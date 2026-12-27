@@ -384,16 +384,19 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   It uses equally scored agreed YES/NO pairs together, and marks the lower
   and upper draw bounds, reporting cutoff and saved 90% recall point with
   filled shapes. Neither view measures accuracy against human labels.
-- **Canaries:** One row per known-answer pair, grouped by saved expected answer
-  (YES, UNCLEAR, NO), with one square per UTC day, under a row of daily matched
-  counts. A square's color is the answer the pair got: agreed, changed on
-  reversal, invalid or no reply. A hatched square differs from that attempt's
-  saved answer; both replies must match to count as a match. A missing saved
-  key leaves the day empty, and a dotted edge marks a new canary-set version.
-  Selected-day details show each pair's expected, original and reversed
-  answers. Counts and kappa use the saved agent-labelled key, not human truth.
-  The existing bounded threshold-history projection supplies the evidence
-  without a separate canary read.
+- **Canaries:** Three timelines, one per saved expected answer (YES, UNCLEAR,
+  NO), align a blue 0%-100% match line above daily blocks in the verdict colors.
+  Each block uses that digest attempt's saved expected pairs as its denominator
+  and stacks agreed YES, UNCLEAR and NO from the top, then changed, invalid and
+  missing replies in separate bands. Both replies must match the saved answer to
+  count as a match. Invalid or missing replies yield open points outside the
+  connected line, not ordinary zeroes. A missing saved key leaves a gap. The line
+  connects only adjacent complete digests with the same recorded canary-set
+  version; dashed dividers mark version changes. Selected-day details show
+  the counts and each pair's expected, original and reversed answers. Counts
+  and kappa use the saved agent-labelled key, not human truth. The existing
+  bounded threshold-history projection supplies the evidence without a
+  separate canary read.
 
 The trial reads named columns through the same live-aware panel door.
 The heavier pair projection starts near the view, is capped at the configured
