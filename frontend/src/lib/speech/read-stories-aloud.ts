@@ -8,9 +8,6 @@ import { createVoiceMix } from './rotate-voices';
 import { splitSentences, type Sentence } from './split-sentences';
 import { wordAt } from './time-words';
 
-// Past this many seconds into a sentence, "say that again" restarts it instead of stepping back.
-const RESTART_AFTER_S = 1.5;
-
 export type ReadingStory = {
 	id: string;
 	title: string;
@@ -299,6 +296,7 @@ export function createStoryReader(options: ReaderOptions) {
 
 	const reader = {
 		stories: () => stories,
+		sentences: (story: number): readonly StorySentence[] => sentencesOf(stories[story]!),
 		subscribe(listener: (state: ReadingState) => void): () => void {
 			listeners.add(listener);
 			listener(state);
@@ -379,7 +377,7 @@ export function createStoryReader(options: ReaderOptions) {
 			if (state.story === null) return;
 			// After a story has finished, its last sentence is the one to repeat.
 			const finished = state.status === 'between' || state.status === 'ended';
-			const restart = finished || state.sentence === 0 || (clip !== null && audio.currentTime > RESTART_AFTER_S);
+			const restart = finished || state.sentence === 0 || (clip !== null && audio.currentTime > config.restart_after_seconds);
 			void speak(state.story, restart ? state.sentence : state.sentence - 1);
 		},
 		retry(): void {

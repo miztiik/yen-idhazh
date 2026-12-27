@@ -1,6 +1,7 @@
 {
-  "version": "2026-12-27T19:00",
+  "version": "2026-12-27T20:00",
   "changelog": [
+    {"version": "2026-12-27T20:00", "change": "Add the read-along scroll band and the say-again restart delay."},
     {"version": "2026-12-27T19:00", "change": "Four selectable voices on a self-hosted runtime, voice mixing and the reading player's knobs."},
     {"version": "2026-12-27", "change": "Declare the Heart v4 local browser speech page, download and cache."}
   ],
@@ -25,5 +26,7 @@
   "story_gap_ms": 700,
   "auto_advance": true,
   "highlight_words": true,
-  "pause_weight": 3
+  "pause_weight": 3,
+  "restart_after_seconds": 1.5,
+  "follow_band": {"top": 0.15, "bottom": 0.65, "aim": 0.3}
 }

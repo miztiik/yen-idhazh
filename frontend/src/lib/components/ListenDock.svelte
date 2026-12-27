@@ -3,22 +3,28 @@
 	import { untrack } from 'svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { readingKey } from '$lib/speech/name-reading-key';
+	import type { ReadAlong } from '$lib/speech/read-along';
 	import type { ReadingState, StoryReader } from '$lib/speech/read-stories-aloud';
 	import type { BrowserSpeechConfig } from '@idhazh/common-contracts/config-files/browser-speech-config';
 	import Notice from './Notice.svelte';
 	import SourceMark from './SourceMark.svelte';
 	import VoiceMenu from './VoiceMenu.svelte';
 
-	let { reader, config }: { reader: StoryReader; config: BrowserSpeechConfig } = $props();
+	const HINT_KEY = 'idhazh-listen-hint';
+
+	let { reader, config, readAlong }: { reader: StoryReader; config: BrowserSpeechConfig; readAlong?: ReadAlong } =
+		$props();
 
 	let reading = $state.raw<ReadingState | null>(null);
 	let notice = $state('');
+	let away = $state(false);
 	let dock: HTMLElement | undefined = $state();
 
 	$effect(() => {
 		const unsubscribe = reader.subscribe((next) => (reading = next));
 		return () => void unsubscribe();
 	});
+	$effect(() => readAlong?.subscribe((next) => (away = next)));
 
 	const story = $derived(reading && reading.story !== null ? reader.stories()[reading.story] : null);
 	const queue = $derived(
@@ -65,6 +71,19 @@
 		notice = `Couldn't get ${name(unavailable)}. Still reading with ${name(voice)}.`;
 	});
 
+	// Said once per device, the first time the player opens.
+	const open = $derived(story !== null);
+	$effect(() => {
+		if (!open || !readAlong) return;
+		try {
+			if (localStorage.getItem(HINT_KEY)) return;
+			localStorage.setItem(HINT_KEY, 'shown');
+		} catch {
+			return;
+		}
+		notice = `${window.matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} any sentence to jump there.`;
+	});
+
 	// The page makes room for the dock, and floating controls sit above it.
 	$effect(() => {
 		if (!dock) return;
@@ -103,13 +122,18 @@
 <Notice text={notice} onClose={() => (notice = '')} />
 
 {#if reading && story}
-	<div class="frame">
-		<section class="dock" aria-label="Listening player" bind:this={dock}>
+	<div class="dock-frame">
+		<section class="dock" aria-label="Listening player" data-listen-dock bind:this={dock}>
 			<div class="now">
 				<SourceMark name={story.byline ?? story.title} sourceId={story.sourceId ?? story.byline ?? story.id} />
 				<div class="text">
 					{#if message}
 						<p class="message" role={downloading ? undefined : 'status'}>{message}</p>
+					{:else if away && readAlong}
+						<button type="button" class="back" onclick={readAlong.back}>
+							<span class="title">{story.title}</span>
+							<span class="place"><Icon id="go-top" size={12} /> Back to reading</span>
+						</button>
 					{:else}
 						<p class="title">{story.title}</p>
 						<p class="place">{place < 0 ? (story.byline ?? '') : `Story ${place + 1} of ${queue.length}`}</p>
@@ -191,7 +215,7 @@
 	:global(body) {
 		padding-block-end: var(--listen-dock-top, 0px);
 	}
-	.frame {
+	.dock-frame {
 		position: fixed;
 		inset-inline: 0;
 		inset-block-end: calc(var(--space-2) + env(safe-area-inset-bottom));
@@ -265,6 +289,21 @@
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
 		font-variant-numeric: tabular-nums;
+	}
+	.back {
+		display: block;
+		max-inline-size: 100%;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		text-align: start;
+	}
+	.back span {
+		display: block;
+	}
+	.back .place {
+		color: var(--color-accent-strong);
 	}
 	.transport {
 		grid-area: transport;

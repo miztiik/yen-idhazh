@@ -133,6 +133,11 @@ too: Space or K, the left and right arrows for sentences, P and N for stories,
 minus and equals for speed, and Escape to close. Keys never act while the reader
 is typing, choosing in a menu or pressing a focused button.
 
+The sentence being read is highlighted and its current word underlined. The
+page scrolls to keep the sentence in view until the reader scrolls by hand;
+**Back to reading** in the player returns. Clicking or tapping a sentence while
+the player is open reads from there.
+
 The voices, Mix run, speeds, prefetch, cache name and download address live in
 [browser.json](../../config/synthesize-speech/browser.json). The shared schema
 refuses insecure addresses and unsafe paths before the page can start.
@@ -159,11 +164,14 @@ Revisions follow each publisher's branch instead of pinning a commit. The commit
 is recorded with every response, so a change in a voice is traceable to the
 files that made it.
 
-The browser trial runs no code it did not commit: the publisher's small
-JavaScript drivers are copied into `frontend/src/lib/speech/vendor/` by
+The browser trial runs no JavaScript it did not commit: the publisher's small
+drivers are copied into `frontend/src/lib/speech/vendor/` by
 `frontend/scripts/vendor-speech-runtime.ts`, so a change in them arrives as a
 diff. Voices, lexicon and WebAssembly stay on the publisher's host and follow its
-branch. Cache Storage is needed because that host serves them with `no-store`.
+branch. That WebAssembly is fetched code, so the committed drivers start it with
+no imports: it can compute on the bytes it is given and nothing else, with no
+route to the network or the page. Cache Storage is needed because that host
+serves the files with `no-store`.
 One voice is held in memory at a time, and a voice the listener has not picked
 or earned through Mix is never downloaded. The host's older American voice was
 dropped after listening to it; the four British voices are also the ones the
