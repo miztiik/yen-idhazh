@@ -6,18 +6,18 @@ import {
 describe("daily console measurements", () => {
   test("retains nearest-rank instrument quartiles and interpolated stage timings", () => {
     const rows = [
-      { hhem: "0.1", fetch_ms: "1" },
-      { hhem: "0.3", fetch_ms: "2" },
-      { hhem: "0.6", fetch_ms: "3" },
-      { hhem: "0.9", fetch_ms: "4" },
-      { hhem: "", fetch_ms: "" },
+      { hhem: "0.1", summarize_ms: "1" },
+      { hhem: "0.3", summarize_ms: "2" },
+      { hhem: "0.6", summarize_ms: "3" },
+      { hhem: "0.9", summarize_ms: "4" },
+      { hhem: "", summarize_ms: "" },
     ];
     expect(aggregateInstruments(rows)).toEqual([{
       column: "hhem",
       stat: { count: 4, total: 1.9, p25: 0.3, p50: 0.6, p75: 0.9, minimum: 0.1, maximum: 0.9 },
     }]);
     expect(aggregateStageTimings(rows)).toEqual([{
-      stage: "fetch", timed: 4, sum_ms: 10, p50_ms: 2, p90_ms: 4, max_ms: 4,
+      stage: "summarize", timed: 4, sum_ms: 10, p50_ms: 2, p90_ms: 4, max_ms: 4,
     }]);
   });
 

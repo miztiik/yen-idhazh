@@ -4,47 +4,12 @@ import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/
 import { RunManifestSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 import { DayMetricsSchema, DAY_METRICS_VERSION } from "../../../packages/common-contracts/src/schemas/day-metrics.schema";
 import {
-  aggregateInstruments, aggregateStageTimings, aggregateThroughput, flag, measured,
+  aggregateInstruments, aggregateStageTimings, aggregateThroughput, flag,
   type MetricsRow,
 } from "./aggregate-day-metrics";
 
 type DigestDay = z.infer<typeof DigestDaySchema>;
 type RunManifest = z.infer<typeof RunManifestSchema>;
-
-function extraction(day: DigestDay, rows: readonly MetricsRow[]) {
-  const published = new Set(day.items.map(item => item.item_id));
-  const charted = new Set(day.items.filter(item =>
-    item.visual?.kind === "chart" && item.visual.state === "rendered")
-    .map(item => item.item_id));
-  let items = 0;
-  let held = 0;
-  let elements = 0;
-  let chartable = 0;
-  let narrative = 0;
-  let unclassified = 0;
-  let chartablePublished = 0;
-  let chartableCharted = 0;
-  for (const row of rows) {
-    if (row.span_integrity == null || typeof row.span_integrity === "string" && !row.span_integrity.trim()) continue;
-    items++;
-    if (!flag(row.span_integrity)) continue;
-    held++;
-    elements += Math.trunc(measured(row.elements_found) ?? 0);
-    const label = row.element_class?.trim();
-    if (label === "narrative") narrative++;
-    if (label === "unclassified") unclassified++;
-    if (label !== "chartable") continue;
-    chartable++;
-    if (!published.has(row.item_id ?? "")) continue;
-    chartablePublished++;
-    if (charted.has(row.item_id ?? "")) chartableCharted++;
-  }
-  if (items === 0) return null;
-  return {
-    items, span_integrity_pass: held, elements_found: elements, chartable, narrative,
-    unclassified, chartable_published: chartablePublished, chartable_charted: chartableCharted,
-  };
-}
 
 function scoredItems(day: DigestDay, rows: readonly MetricsRow[]) {
   const published = new Set(day.items.map(item => item.item_id));
@@ -120,6 +85,5 @@ export function buildDayMetrics(input: {
     stage_timing: aggregateStageTimings(input.healthRows),
     instruments: aggregateInstruments(input.scoreRows),
     sources,
-    extraction: extraction(day, input.healthRows),
   });
 }

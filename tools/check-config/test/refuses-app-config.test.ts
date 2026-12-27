@@ -89,6 +89,7 @@ const refused: [knob: string, edit: (app: Json) => void][] = [
   ["text_fields", set("classification_encoding.comparison_groups.0.text_fields", ["definition", "definition"])],
   ["minimum_similarity", set("classification_encoding.comparison_groups.1.minimum_similarity", null)],
   ["ambiguity_margin", set("classification_encoding.comparison_groups.1.ambiguity_margin", 0.1)],
+  ["allowed only for lenses", set("classification_encoding.comparison_groups.0.minimum_similarity_by_id", { ai: 0.3 })],
   // Retired spellings, each refused by the name it carries.
   ...Object.entries({
     "": "prune finetune council drift",

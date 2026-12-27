@@ -30,7 +30,7 @@ test('live shard timings rank recorded windows and work independently, with arti
 			item_ended_at: new Date(start + (index + 1) * 5000 + article * 1000).toISOString(),
 			queue_wait_ms: article === 0 ? 0 : null,
 			item_total_ms: 800 + cost, summarize_ms: 600 + cost, summary_ms: 430 + cost,
-			label_kind: 'visual_plan', label_ms: 170, visual_plan_ms: 170, visual_plan_ms_is_estimate: false
+			label_kind: 'visual_plan', label_ms: 170, visual_plan_ms: 170
 		});
 	}));
 	const root = await packedPipelines(info.outputPath('timeline-packed'), [{ covers: packed, rows: [timedRow(packed)] }]);

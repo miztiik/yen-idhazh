@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Which sources failed to supply their articles, and how long did fetching take? */
+	/** Which sources failed to supply their articles? */
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
@@ -10,14 +10,13 @@
 	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
 	import { panelReadQueries, providePanelControls } from '$lib/console/panel-controls';
 	import { refreshPanelQueries } from '$lib/console/refresh-panel-queries';
-	import { feedHealthQuery, feedsFailedQuery, fetchTimeQuery, topVoicesQuery } from '$lib/console/queries/voices';
+	import { feedHealthQuery, feedsFailedQuery, topVoicesQuery } from '$lib/console/queries/voices';
 	import { readSession } from '$lib/data/read-session';
 	import type { LedgerReach } from '$lib/data/ledger-reach';
 	import { coverageNotes, evidenceOf, rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
 	import { feedInput, recordReadOf, rowSpan } from '$lib/console/voices/feed-record';
 	import { articleFetchesWaiting, feedFailureRanges, feedsFailed, feedReadNotes, observedFeedDates } from '$lib/console/voices/feeds-failed';
 	import { feedFailurePreview } from '$lib/console/voices/feed-failure-preview';
-	import { fetchTime } from '$lib/console/voices/fetch-time';
 	import { useArticleMix } from '$lib/console/voices/article-mix.svelte';
 	import { feedHealthChart } from '$lib/console/voices/failing-feed-counts';
 	import { useFeedHealthMix } from '$lib/console/voices/feed-health-mix.svelte';
@@ -26,7 +25,6 @@
 	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import FeedsFailedPanel from '$lib/console/voices/FeedsFailedPanel.svelte';
-	import FetchTimePanel from '$lib/console/voices/FetchTimePanel.svelte';
 	import MixPanel from '$lib/console/voices/MixPanel.svelte';
 
 	let { data } = $props();
@@ -47,18 +45,16 @@
 	let comparedAnswer = $state.raw<Answer>('pending');
 	let feedsAnswer = $state.raw<Answer>('pending');
 	let laterAnswer = $state.raw<Answer>({ state: 'quiet' });
-	let fetchAnswer = $state.raw<Answer>('pending');
 	let topSpan = $state<Range | null>(null);
 	let recordSpan = $state<Range | null>(null);
 	let comparedSpan = $state<Range | null>(null);
 	let span = $state<Range | null>(null);
 	let laterSpan = $state<Range | null>(null);
-	let fetchSpan = $state<Range | null>(null);
 	let epoch = 0;
 	let ticketSeq = 0;
 	const askTicket = new Map<string, number>();
 	let session: symbol | null = null;
-	const answers = $derived([topAnswer, recordAnswer, comparedAnswer, feedsAnswer, laterAnswer, fetchAnswer]);
+	const answers = $derived([topAnswer, recordAnswer, comparedAnswer, feedsAnswer, laterAnswer]);
 	const busy = $derived(answers.includes('pending'));
 	const mix = useArticleMix(() => ({ answer: topAnswer, range: topSpan }), floor, () => data.chart);
 	const topVoices = $derived(topVoicesChart(mix.view.slots, knobs.top_voices, floor));
@@ -79,7 +75,6 @@
 		feedsAnswer === 'pending' || feedsAnswer.state !== 'ok' || span === null || feedWindow === null
 		? null : feedsFailed(input, rowsOf(feedsAnswer), span, feedWindow, console.feed_rows,
 			knobs.article_fails_marked, knobs.article_fails_named));
-	const times = $derived(fetchTime(rowsOf(fetchAnswer), console.source_rows, data.number_format));
 	const articleState = $derived(recordAnswer === 'pending' || comparedAnswer === 'pending' ? 'loading'
 		: span === null && laterSpan !== null && feedsAnswer !== 'pending'
 			? laterAnswer !== 'pending' && laterAnswer.state === 'ok' ? 'quiet' : stateOf(laterAnswer)
@@ -91,8 +86,7 @@
 		...panelSourceNotes(feedHealthQuery.ledger, recordAnswer, recordSpan),
 		...panelSourceNotes(feedHealthQuery.ledger, comparedAnswer, comparedSpan),
 		...panelSourceNotes(feedsFailedQuery.ledger, feedsAnswer, span),
-		...panelSourceNotes(feedsFailedQuery.ledger, laterAnswer, laterSpan),
-		...panelSourceNotes(fetchTimeQuery.ledger, fetchAnswer, fetchSpan)
+		...panelSourceNotes(feedsFailedQuery.ledger, laterAnswer, laterSpan)
 	]);
 
 	onMount(() => {
@@ -119,10 +113,9 @@
 		const needCompared = !retry || stateOf(comparedAnswer) === 'unreachable';
 		const needFeeds = !retry || stateOf(feedsAnswer) === 'unreachable';
 		const needLater = !retry || stateOf(laterAnswer) === 'unreachable';
-		const needFetch = !retry || stateOf(fetchAnswer) === 'unreachable';
 		if (retry) retryAsks([
 			...(needTop ? [topVoicesQuery] : []), ...(needRecord || needCompared ? [feedHealthQuery] : []),
-			...(needFeeds || needLater ? [feedsFailedQuery] : []), ...(needFetch ? [fetchTimeQuery] : [])
+			...(needFeeds || needLater ? [feedsFailedQuery] : [])
 		]);
 		const tickets = new Map<Slot, number>();
 		const claim = (slot: Slot) => {
@@ -135,7 +128,6 @@
 		if (needCompared) { claim('compared'); comparedAnswer = 'pending'; }
 		if (needFeeds) { claim('feeds'); feedsAnswer = 'pending'; }
 		if (needLater) { claim('later'); laterAnswer = 'pending'; }
-		if (needFetch) { claim('fetch'); fetchAnswer = 'pending'; }
 		const active = (slot?: Slot) => runEpoch === epoch && current === readSession() &&
 			(slot === undefined || askTicket.get(slot) === tickets.get(slot));
 		const [found, feedFound] = await Promise.all([
@@ -154,14 +146,12 @@
 		// The feed reads end on the newest published day, like every console window.
 		const feedEnd = feedFound.through !== null && feedFound.through > data.publishedOn ? data.publishedOn : feedFound.through;
 		const recordRange = rangeFor(feedHealthQuery, days, { ...feedFound, through: feedEnd }, console.window_presets);
-		const t = rangeFor(fetchTimeQuery, days, found, console.window_presets);
 		const voices = rangeFor(topVoicesQuery, days, found, console.window_presets);
 		if (needTop) topSpan = 'from' in voices ? voices : null;
 		if (needRecord) recordSpan = 'from' in recordRange ? recordRange : null;
 		if (needCompared) comparedSpan = paired;
 		if (needFeeds) span = paired;
 		if (needLater) laterSpan = later;
-		if (needFetch) fetchSpan = 'from' in t ? t : null;
 		const publish = (slot: Slot, answer: Answer) => {
 			if (active(slot)) slots[slot].publish(answer);
 		};
@@ -186,10 +176,6 @@
 			if (later !== null) batch.push({ id: 'later', query: feedsFailedQuery, range: later });
 			else publish('later', { state: 'quiet' });
 		}
-		if (needFetch) {
-			if ('from' in t) batch.push({ id: 'fetch', query: fetchTimeQuery, range: t });
-			else publish('fetch', t);
-		}
 		const reads = coalesceLedgerQueries(batch);
 		const pending: Promise<void>[] = [];
 		for (const [slot, read] of reads) {
@@ -198,17 +184,16 @@
 		}
 		await Promise.all(pending);
 	}
-	type Slot = 'top' | 'record' | 'compared' | 'feeds' | 'later' | 'fetch';
+	type Slot = 'top' | 'record' | 'compared' | 'feeds' | 'later';
 	const slots: Record<Slot, { query: PanelQuery; answer: () => Answer; range: () => Range | null; publish: (answer: Answer) => void }> = {
 		top: { query: topVoicesQuery, answer: () => topAnswer, range: () => topSpan, publish: (answer) => { topAnswer = answer; } },
 		record: { query: feedHealthQuery, answer: () => recordAnswer, range: () => recordSpan, publish: (answer) => { recordAnswer = answer; } },
 		compared: { query: feedHealthQuery, answer: () => comparedAnswer, range: () => comparedSpan, publish: (answer) => { comparedAnswer = answer; } },
 		feeds: { query: feedsFailedQuery, answer: () => feedsAnswer, range: () => span, publish: (answer) => { feedsAnswer = answer; } },
-		later: { query: feedsFailedQuery, answer: () => laterAnswer, range: () => laterSpan, publish: (answer) => { laterAnswer = answer; } },
-		fetch: { query: fetchTimeQuery, answer: () => fetchAnswer, range: () => fetchSpan, publish: (answer) => { fetchAnswer = answer; } }
+		later: { query: feedsFailedQuery, answer: () => laterAnswer, range: () => laterSpan, publish: (answer) => { laterAnswer = answer; } }
 	};
 	const panelSlots: Readonly<Record<string, readonly Slot[]>> = {
-		'top-voices': ['top'], 'feed-health': ['record'], 'feeds-failed': ['record', 'compared', 'feeds', 'later'], 'fetch-time': ['fetch']
+		'top-voices': ['top'], 'feed-health': ['record'], 'feeds-failed': ['record', 'compared', 'feeds', 'later']
 	};
 	providePanelControls((id) => {
 		const used = panelSlots[id] ?? [];
@@ -250,7 +235,6 @@
 			<FeedsFailedPanel days={windowDays} view={failed} {fallback} {articleState} {waiting}
 				pairedLost={comparedState === 'missing' || comparedState === 'unreachable'}
 				width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} tickDensity={data.chart.tick_density} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={failureNotes} feedNotes={input === null ? [] : feedReadNotes(input, feedWindow)}/>
-			<FetchTimePanel days={windowDays} view={times} panelState={stateOf(fetchAnswer)} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={evidenceOf(fetchAnswer, fetchSpan)}/>
 		</PanelGroup>
 	</div>
 </ConsoleRouteFrame>

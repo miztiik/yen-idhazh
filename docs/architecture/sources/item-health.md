@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -34,11 +34,10 @@ The complete column list and field descriptions belong to
 `csv_columns()` derives the list from the contract; this page does not keep a
 second copy or a fixed column count. Common fields are described further down.
 
-`source_form` comes from the `Article` result, both on the worker's row and
-when Assemble rebuilds one. `unknown` is a result without enough evidence;
-null means the row has no observation. Older values remain as recorded.
-[Extraction controls](../../concepts/config/summary-length.md#what-extraction-records-and-what-it-refuses)
-define the evidence and its effect on short text.
+`section_ids` and `tags` say where the article was filed, as the worker's
+labeller chose it. Null means no worker labelled the article; an empty list means
+it was labelled and earned none. The labeller picks at most one section and any
+number of tags ([classification](../../concepts/classification.md)).
 
 **`stage_gap_ms` is the one to watch.** It is `item_total_ms` minus every named
 stage. Unattributed time is the only column that can catch a regression in a
@@ -93,9 +92,9 @@ deletes what it read, stops that day instead
 
 **An absent optional is a null, never a sentinel.** A raw file holds it as a
 null cell. Where a CSV is still made - the published projection - `csv_row`
-writes `""` for it and `from_csv_row` reads `""` back as `None`. There is no
-sentinel number and no `NULL` literal, because both of those get averaged by
-accident one day.
+writes `""` for it and a list as JSON, and `from_csv_row` reads `""` back as
+`None`. There is no sentinel number and no `NULL` literal, because both of those
+get averaged by accident one day.
 
 The columns a reader asks about most, in file order. This is the subset the
 prose below turns on, not the complete list defined by the contract:
@@ -106,20 +105,14 @@ prose below turns on, not the complete list defined by the contract:
 | `date` | `YYYY-MM-DD` | always | the digest day, and the day folder this row is filed under |
 | `run_id` | `<date>-<execution>` | always | which execution wrote it. The trailing field is the CI run id, and a small ordinal on rows written before 2026-08-31 |
 | `item_id` | slug | always | `<vertical>-<ten decimal digits>` on a row written before 2026-09-12, `<vertical>-<sixteen base32 symbols>` after it and `article-<id>` on a row built from the planner's file, derived from the address in every case. Join on `url_key`, and see below |
-| `url_key` | sha256 | always | the stable article key. Join on this, not `item_id` |
-| `canonical_url` | URL | always | the address, after a run artifact has expired |
-| `vertical` | slug | a row planned with a feed topic | which topic queue it was planned into. Null on a row built from the planner's file, which assigns none |
+| `url_key` | sha256 | always | the stable article key. Join on this, not `item_id`; the planner's `selected-articles` ledger holds the address under it |
 | `source_id` | slug | always | which feed contributed it |
 | `stage` | enum | always | where it stopped: `plan`, `fetch`, `extract`, `summarize`, `publish`. The schema lists `visual` because the enum is inlined; this column refuses it |
 | `outcome` | enum | always | `ok` or `failed` |
 | `code` | enum | on failure, or as an `ok` extract signal | the typed cause |
-| `http_status` | 100-599 | `fetch` rows only | what the server said |
-| `source_chars` | int | once extract ran | article size before summarizing |
 | `source_words` | int | once extract ran | the denominator of compression |
 | `summary_words` | int | once summarize succeeded | the numerator of compression |
 | `detail` | <= 2,000 chars, one line of printable ASCII | any failed row, from 2026-09-15 | our own reason, usually the exception message. Never source text |
-| `fetch_ms` | int | once fetch ran | wall-clock for the HTTP read |
-| `extract_ms` | int | once extract ran | wall-clock for text extraction |
 | `analyze_ms` | int | the text-analysis call ran; null on every row before the column existed | wall-clock for the call that names the article's people and places |
 | `summarize_ms` | int | once the model replied | wall-clock for the whole model request |
 | `prefill_ms` | int | when the runtime reports it | the model reading the prompt, added over every call below |
@@ -129,15 +122,13 @@ prose below turns on, not the complete list defined by the contract:
 | `cached_tokens` | int | when the runtime reports it | prompt tokens reused instead of read, added over every call below |
 | `source_words_before_cap` | int | once extract ran, from 2026-08-28 | how long the body was before the cap cut it |
 | `machine_shard` | int | a worker wrote the row, from 2026-08-30; named `shard` until the ledger moved to the door | which of the run's workers took its readings |
-| `span_integrity` | bool | the item carried text, from 2026-09-08 | did every element span cut its own characters out of the article |
-| `elements_found` | int | `span_integrity` is true, from 2026-09-08 | Tier 1 elements the candidate pass kept |
-| `element_class` | enum | `span_integrity` is true, from 2026-09-08 | `chartable`, `narrative` or `unclassified` |
-| `model_calls` | int | a split was recorded, from 2026-09-12 | how many calls the five cells above add up over |
+| `model_calls` | int | a call was recorded, from 2026-09-12 | how many call slots are filled |
 | `label_kind` | enum | a separate call is recorded | `visual_plan` for native Work's chart continuation; historical rows can carry other call kinds |
-| `label_*` | int | the same rows | that call's own five, same names and same order |
+| `label_input_tokens`, `label_cached_tokens` | int | the same rows | that call's prompt tokens and reused tokens |
 | `summary_kind` | enum | a model call returned, from 2026-09-12 | the summary call, including historical calls that also wrote a plan |
-| `summary_*` | int | a model call returned, from 2026-09-12 | that call's own five |
+| `summary_input_tokens`, `summary_cached_tokens` | int | a model call returned, from 2026-09-12 | that call's prompt tokens and reused tokens |
 | `truncation_cap_tokens` | int | the body was cut, from 2026-09-14 | which cap did the cutting |
+| `section_ids`, `tags` | list of slugs | a worker labelled the article, from 2026-12-27 | where the article was filed |
 
 Optional fields are nullable, and an older row can lack a field added later.
 Each field's description is on the contract.
@@ -154,22 +145,22 @@ hide exactly the thing it exists to report. Native Work subtracts `analyze_ms`,
 
 Native Work removes the time parked between preparation and model work from
 the item clock. It records the request stopwatch separately from the whole
-summarize stage and the visual decision. `model_wait_ms` subtracts the
-server's reported prefill and decode from summarize time; it is unknown
-if an issued request lacks either reading. Fetch and extraction preceded
-Work; the selected input does not carry their timing or retry counters.
+summarize stage and the visual decision. Fetch and extraction happen in the
+planner, so this row carries no time for them.
 
-**A call slot fills whole or not at all, and the five flat cells are their sum.**
+**A call slot fills whole or not at all, and the flat token counts are their sum.**
+A slot records its call kind, prompt tokens and reused tokens.
 Native Work omits an incomplete slot rather than treating the saved Summary's
 required numeric fallbacks as measured costs.
-The contract refuses a row that records one call and leaves the totals at that
-call's numbers, which is what lets every reader that pools these cells stay
-pooled and stay correct. **Either slot may stand alone**: an item that makes one
-model call records it in the summary slot and leaves the label slot empty, and a
-row that fills both is as valid as it was. On a row written while an item took two
-calls, read the cache per call rather than off the total: the second call replayed
-the first call's prompt and was answered for it, so `cached_tokens` over the item
-can include both the reused prefix and reuse between items
+The contract refuses a row that records one call and leaves `input_tokens` and
+`cached_tokens` at that call's numbers, which is what lets every reader that
+pools these cells stay pooled and stay correct. **Either slot may stand alone**:
+an item that makes one model call records it in the summary slot and leaves the
+label slot empty, and a row that fills both is as valid as it was. On a row
+written while an item took two calls, read the cache per call rather than off the
+total: the second call replayed the first call's prompt and was answered for it,
+so `cached_tokens` over the item can include both the reused prefix and reuse
+between items
 ([the split](../summarize/throughput.md#each-call-is-charged-on-its-own-and-the-item-is-their-sum)).
 Native Work asks for a separate visual plan only when the item has eligible
 chart evidence. On an older row whose one reply both summarized and planned, the
@@ -275,7 +266,6 @@ none of it is published: `backend/var/` is run scratch, and this ledger under
 **The census prefers the sealed reading.** Record files only sealed members,
 even if the shard ended early. Publisher fills the day's census for selected
 items that did not settle; it does not invent their worker observations.
-Work records the visual extraction cells and measured host cells when present.
 
 **What preferring it costs.** A committed row grew by 206.8 bytes on the fixture
 day (Windows 11, Python 3.14.2, 2026-09-16; five items, 3,495 to 4,529 bytes over
@@ -359,100 +349,25 @@ files by name would put `assemble` first - so the item-health declaration's
 beats a row that does not, and the door's reader applies it
 ([../contracts/persistence.md](../contracts/persistence.md#reading-a-raw-ledger)).
 
-### What the machine had, against what a process held
+### What the machine had
 
-Five memory cells on this row are about a PROCESS, and the column names say
-which: `llama_rss_bytes` and `llama_rss_peak_bytes` are the model server's
-resident set now and over its whole life, `python_rss_bytes` is the worker's,
-and `llama_rss_anon_bytes` and `python_rss_anon_bytes` are the part of each that
-is not file-backed. **None of them can
-say what was left.** File-backed weight pages count in the resident set and
-the page cache, and a page
-two processes share is counted twice. Adding the marks up and subtracting from
-16 GB is a number this project has already withdrawn
-([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md)).
-
-**`llama_rss_anon_bytes` and `python_rss_anon_bytes` are the two that can be
-added to something.** Anonymous memory is not file-backed, so it cannot also be
-counted in the page cache, and a decomposition of the machine's total built from
-those two closes instead of overflowing. A resident-set figure drawn against the
-machine total does not.
-
-`cgroup_peak_bytes` remains in `DROPPED_CELLS` so older item rows can be read.
-A runner's cgroup lifetime peak is neither an item reading nor a memory limit.
-[Private workload accounting](../../reference/host-probe-api.md#private-workload-accounting)
-records verified shard charge in Task Performance instead.
-
-Six `os_` columns are the kernel's own account instead, read from
-`/proc/meminfo` by the same watch that fills `cpu_busy_max`:
+The row keeps two readings of the machine, both from `/proc/meminfo` as the item
+finishes:
 
 | Column | What it is |
 | --- | --- |
-| `os_mem_available_bytes` | What the kernel says a new allocation could have, at the end of the item. This is headroom |
-| `os_mem_total_bytes` | What the machine has. Constant inside a job, recorded per item so a row means something alone |
-| `os_mem_cached_bytes` | Page cache. Most of the weights sit here, so a fall is the kernel evicting what the next item re-reads |
 | `os_swap_free_bytes` | Swap left. A fall here is the machine in trouble before the cgroup kill |
 | `os_swap_total_bytes` | Swap the machine has. Without it a free figure of zero says "no swap here" and "swap consumed" equally |
-| `os_mem_available_min_bytes` | The lowest headroom seen while the model worked on THIS item |
 
-**The last one is the only cell taken over a window rather than at an instant,
-and the window is the reason it is worth having.** The watch opens when the
-model starts on an item and closes when it stops. Selecting samples on
-`item_started_at .. item_ended_at` instead would be the queue window, which
-measured nine times longer, with 19 items of 20 open at the same instant - so
-almost every row would carry the whole job's low-water mark rather than its own
-(Carmack, 2026-09-17, against `state/item-health/2026/09/16.csv`).
-
-**An item whose machine never answered records six nulls, never six zeros.**
+**An item whose machine never answered records two nulls, never two zeros.**
 `/proc/meminfo` does not exist on the machines this project is written on, and a
-zero in the headroom cell would read as a machine with no memory left.
+zero would read as a machine with no swap left.
 
-### What the processors did, and what was taken from them
-
-Four columns are the processor's side of the same window. `cpu_busy_pct` is
-busy ticks over available ticks across the item, differenced from two reads of
-`/proc/stat`. `cpu_busy_max` and `cpu_busy_min` are the highest and lowest the
-sampler saw between the same two ends. `cpu_steal_pct` is the share of the same
-window the host gave to another tenant.
-
-**From 2026-09-20 the busy figure leaves out time the host gave to another
-tenant, and before that date it counted that time as ours.** The kernel reports
-it as `steal` - a processor this machine was charged for and did not get - and
-the sampler treated everything that was not `idle` or `iowait` as our own work.
-So a row written before that date reads high for two reasons that cannot be told
-apart on the row, and the two sides of the date are not comparable. Nothing can
-recover the split for a row already written: the endpoints it was differenced
-from are gone.
-
-**The stolen share costs no extra file read.** Both processor-time texts were
-already opened and already subtracted, so it is taken at the same instant as the
-figure it was removed from. An empty cell is a kernel whose `cpu` line stops
-short of the field, which is not the same fact as a host that took nothing.
-
-**`llama_major_faults` is the one reading that can see the weights being taken
-back.** It is the model server's major page faults across the item, read once as
-the item opens and once as it closes, and recorded as the difference. A major
-fault is a page the process had to wait for off disk. The weight pages are
-file-backed, so a kernel reclaiming them leaves an RSS figure and touches no
-swap counter - this count and the page-cache column beside it are the only two
-cells that would say it happened. `weights_pinned` records a request to lock
-weights through `mlock` or `mmap+mlock`, not proof the OS honored it. An omitted
-load mode stays unknown.
-
-The work invocation passes the model controller's `llama-server.pid` through
-`--server-pid` when memory collection is enabled and that controller completed.
-The existing process watch checks the PID's kernel start tick around each
-status read and across the item's fault counters. An exited or reused process
-leaves those cells unknown. Empty shards return before collection; host-off and
-memory-off paths require no PID and leave disabled readings null. An active
-collector without a supplied PID warns and records no server readings.
-
-Historical rows can lack server readings or parallel counts, and the former
-alias mismatch can leave a false locking request on rows configured with the
-long load-mode spelling. Those rows remain readable and unchanged. Today's
-config cannot recover yesterday's settings. The shared interpretation and
-fingerprint limitation are defined in
-[the model file](../../concepts/config/model-file.md#runtime-settings).
+Memory and processor readings are kept per worker, not per article:
+[Task Performance](../../reference/host-probe-api.md#private-workload-accounting)
+records the workers' processes and the
+[host record](../../reference/host-metrics.md) records the machine. An item
+reaches the host record through `machine_job` and `machine_shard`.
 
 ## Stages and outcomes
 
@@ -527,12 +442,12 @@ the end of an otherwise valid reply does not fail the item.
 
 To track short digest replies, filter `item-health` on `stage = 'summarize'`,
 `outcome = 'failed'`, and `code = 'summary_too_short'`. Group by `source_id`
-for feeds, `url_key` for articles, and `date` and `run_id` for runs.
-`canonical_url` identifies the article for inspection. `detail` records the
-observed character count and required minimum, not the rejected text.
-`source_words` and `source_words_before_cap` measure the source body, not the
-reply. A short reply does not count against the feed or settle the article
-for the day.
+for feeds, `url_key` for articles, and `date` and `run_id` for runs. The
+planner's `selected-articles` ledger holds the address under the same `url_key`.
+`detail` records the observed character count and required minimum, not the
+rejected text. `source_words` and `source_words_before_cap` measure the source
+body, not the reply. A short reply does not count against the feed or settle the
+article for the day.
 
 `detail` is `str | None`, at most 2,000 characters of printable ASCII on one
 line, and belongs on any failed row. A row coded `unknown` must carry one and
@@ -543,11 +458,9 @@ was the cap until 2026-09-15, which cut an exception message off before the
 part that said what broke. A non-empty `detail` beside `unknown` means "mint a
 better enum member".
 
-`http_status` belongs only on `fetch` rows.
-
-`fetch_ms`, `extract_ms`, `analyze_ms` and `summarize_ms` are nullable. Null means the stage
-did not run, or the row predates timing capture. It is not zero. A zero would be
-a measurement.
+`analyze_ms` and `summarize_ms` are nullable. Null means the stage did not run,
+or the row predates timing capture. It is not zero. A zero would be a
+measurement.
 
 ## What the model cost
 
@@ -784,13 +697,9 @@ rather than housekeeping - report it instead of resolving it.
 
 ## Scaling
 
-Measured 2026-09-17 on the committed repository, and the row moved again the
-same day: six `os_` columns landed, so it carries **119**. Every byte figure
-below was taken against the 113-column row, which makes each one a floor rather
-than a reading of today's width - what the six add is on its own line under the
-table. The previous reading was taken on 2026-09-15 against a row that has since
-moved twice, so it was a stale reading rather than history and has been replaced
-(Guardrail #10).
+Measured 2026-09-17 on the committed repository, when the ledger was CSV files
+and the row was wider than today's, so each byte figure below is a ceiling
+rather than a reading of today's row.
 
 | Quantity | Value | How |
 | --- | --- | --- |
@@ -798,23 +707,8 @@ moved twice, so it was a stale reading rather than history and has been replaced
 | Ledger on disk | 5,639,488 bytes | `stat` |
 | Mean row | **439.3 bytes** | size / rows |
 | Widest day, `2026/08/25.csv` | 1,000 rows, 396,015 bytes | `stat` |
-| Published projection `frontend/public/telemetry/2026-09.csv` | 1,373,976 bytes, 49 of the 123 columns | `stat` |
+| Published projection `frontend/public/telemetry/2026-09.csv` | 1,373,976 bytes | `stat` |
 | Mean published row | 180.5 bytes raw, **41.3 bytes gzipped** (4.4x) | gzip at maximum level |
-
-What the 2026-09-17 column change costs the archive, one time, on the first
-append to each day file:
-
-| Move | Bytes | How |
-| --- | --- | --- |
-| `job` added | **+12,933** | one comma on each of 12,837 rows, plus `,job` on 24 headers |
-| `runner_name` dropped | **-23,194** | 12,837 commas, 399 filled values totalling 10,069 characters, and `,runner_name` off 24 headers |
-| Net | **-10,261 bytes** | the row gets narrower, not wider |
-
-The six `os_` columns are the next one-time cost, measured the same day against
-a ledger one run wider - 25 day files and 13,157 rows: **+82,267 bytes**, six
-commas on each row plus the six names on each header. Every cell is empty until
-a run writes one, so this is the cost of the columns existing rather than the
-cost of what they hold.
 
 Projected forward at the current cadence and ceiling:
 
@@ -828,11 +722,10 @@ Three limits, in the order they will actually bite:
 
 1. **The reader's download, first.** The console fetches a whole month shard.
  991 KB gzipped at the end of a busy month is far more than the rest of the
- page. The lever is the projection, not the ledger: the served file carries 49
- of the row's 123 columns and could carry fewer, or become a pre-aggregated
- day-grain file with the per-item rows kept for the operator only. Nothing
- here is measured against a slow connection yet, so that is the next
- measurement rather than the next change.
+ page. The lever is the projection, not the ledger: the served file could carry
+ fewer columns, or become a pre-aggregated day-grain file with the per-item rows
+ kept for the operator only. Nothing here is measured against a slow connection
+ yet, so that is the next measurement rather than the next change.
 2. **Git history, second.** Every write is a new file under its day, and the
  packing replaces a day's raw files with one day file, so the repository grows
  with the rows written rather than with rewrites of one file. The lever if it
@@ -853,19 +746,18 @@ after its summary is written ([Every item, every run, one row](#every-item-every
 
 ## A cell is fitted to its column, by the column
 
-Most of what lands in this row is not ours. `cpu_model` comes from a kernel
-file, `summary_finish_reason` and
-`label_finish_reason` from the runtime, `model_quantisation` from committed
+Most of what lands in this row is not ours. `summary_finish_reason` and
+`label_finish_reason` come from the runtime, `model_quantisation` from committed
 config, and `detail` from whatever went wrong - which, whenever a validation
 error is what went wrong, quotes the value it refused. A page title
 with a curly quote in it therefore arrives inside the message that says the
 title was refused.
 
-Every one of those columns declares what a value may be made of. `detail` and
-`cpu_model` take printable ASCII on one line; the token
-columns take a lowercase name. So a character outside the class made the row
-raise - and the row that raised was the one reporting the failure. The evidence
-and the item were lost together, over a dash.
+Every one of those columns declares what a value may be made of. `detail` takes
+printable ASCII on one line; the token columns take a lowercase name. So a
+character outside the class made the row raise - and the row that raised was the
+one reporting the failure. The evidence and the item were lost together, over a
+dash.
 
 The workers and assemble therefore fold `detail` before they build a row
 (`foldItemHealthDetail` in `packages/common-contracts`). The Python contract
@@ -876,13 +768,12 @@ each run of anything left with a single `?`, and returns a stated floor rather
 than an empty string where nothing survives.
 
 Two things the fold will not do. It never folds a column whose rule names an
-identity: `item_id`, `url_key`, `canonical_url`, `vertical` and `source_id` have
-no foreign value to rescue, and a fold that satisfied `^[0-9a-f]{64}$` would
-have invented a digest. And it never returns nothing: `detail` has
+identity: `item_id`, `url_key` and `source_id` have no foreign value to rescue,
+and a fold that satisfied `^[0-9a-f]{64}$` would have invented a digest. And it
+never returns nothing: `detail` has
 `min_length=1`, so an empty cell raises, and a detail that cannot be printed
 becomes `unspecified failure` while a reading that could not be printed becomes
-`unprintable`. An empty `cpu_model` keeps its own meaning - the probe was not
-taken.
+`unprintable`.
 
 What a reader loses: the exact characters. A Cyrillic headline quoted inside a
 refusal message reads as `?` in the ledger. The trade is one `?` against a
@@ -954,27 +845,37 @@ address, so it survives a re-plan - but it was ten decimal digits until
 date were not rewritten. `url_key` is one shape for every row ever written.
 Authority: Fowler.
 
-The row carries `canonical_url`. About 80 bytes buys back the URL that otherwise
-expires with a run artifact. Authority: Fowler.
+**The article address is not on the row.** `url_key` is the identity, and the
+planner's `selected-articles` ledger holds the address under the same key with
+the same retention. Failed rows filed before 2026-12-09 have their address in no
+other ledger, and reading drops it with the other retired cells. Authority:
+Fowler.
 
-**`analyze_ms` is a named stage, and the last column.** The text-analysis call is
-work an item spends time in, so it is timed beside `fetch_ms` and `extract_ms`
-and `stage_gap_ms` takes it out; left unnamed it would fall into the gap, and the
-one column that exists to catch a stage nobody named would carry a cost somebody
-already knew about. Appended last, so an older header stays a readable prefix of
-the new one. A row written before the column reads it as null, which is not
-zero, and the console's stage stacks read that absence as zero so an older row
-still tiles its item; one item's own reading stays "not measured". **The summary
-slot may be filled alone.** The slot rule is that a call is recorded whole, and
-the earlier rule that a second call follows a first described a stage that made
-two calls: it would refuse the row of an item that made one. Rows that fill both
-slots are unchanged. Authority: Fowler.
+**Sections and tags are lists.** The labeller picks at most one section today,
+and a list takes a second one without another column change. Null and empty
+differ: null means no worker labelled the article, empty means it earned none.
+Authority: Fowler.
+
+**A column nothing reads is removed, not left empty.** An empty column stays
+queryable and misleads. Process and machine readings are held per worker by Task
+Performance and the host record; fetch timings are held by no ledger. Authority:
+Fowler.
+
+**`analyze_ms` is a named stage.** The text-analysis call is work an item spends
+time in, so it is timed and `stage_gap_ms` takes it out; left unnamed it would
+fall into the gap, and the one column that exists to catch a stage nobody named
+would carry a cost somebody already knew about. A row written before the column
+reads it as null, which is not zero, and the console's stage stacks read that
+absence as zero so an older row still tiles its item; one item's own reading
+stays "not measured". **The summary slot may be filled alone.** The slot rule is
+that a call is recorded whole, and the earlier rule that a second call follows a
+first described a stage that made two calls: it would refuse the row of an item
+that made one. Rows that fill both slots are unchanged. Authority: Fowler.
 
 **A logical call counts the work it requested, not its reasoning spans.**
 Summary chat reports one call's totals, including any reasoning. The optional
 chart request still combines its span totals on a thinking preset. Neither
-route adds columns or stores reasoning text. If chat does not report a native
-slot field, the row keeps it null rather than inventing a measurement.
+route adds columns or stores reasoning text.
 
 A worker commits the rows for its own items, and Assemble writes the rest.
 Assemble was the only writer until 2026-08-27, to keep a diagnostic append out of
@@ -1010,7 +911,6 @@ by the row identity above. Authority: Fowler, over Carmack's original ruling.
 | Let a worker record every item it was planned, not only the settled ones | An item the shard was interrupted on would be filed as a failure, and an append-only ledger cannot take that back. |
 | Add a visual-planning or render outcome column | Neither is a terminal item stage: a render failure degrades an item, never fails it. The run manifest and the day payload already carry what the planner did. |
 | Record a render failure as a `visual` row here | It would say the item stopped where it did not - the item publishes, shorter - and it would take one off the `publish` count that `day_metrics` and the console read. The row still shows it: a planned type with no rendered type. |
-| Split the model-server peak into a prefill half and a decode half | There is no single boundary to cut on: an item's model time is a read then a write, repeated once per span the active model decodes in, and how many spans that is comes from config rather than from the pipeline (the design rationale above gives the rule). `prefill_ms` equals `label_prefill_ms + summary_prefill_ms` on 370 of 370 rows carrying two calls (2026-09-17), so the flat cells are already the sum over whatever ran. The split is reachable in-process, since the stage knows which span is running while it runs. **What is refused is the persisted form, and what refusing costs is named rather than implied.** The reader loses the ability to say which half of the model call holds the peak, so a context cut and an output-length cut cannot be told apart on evidence. What it would cost to take: `label_started_at` and `summary_started_at` are task-named timestamp columns, and they would freeze into a contract a call shape one config value controls - clear the thinking marker in a model file and every reader of those columns is wrong with nothing failing. The instrument that answers it without that price is a sample taken inside a call, which costs a sampler change and no new column. |
 
 ## See also
 

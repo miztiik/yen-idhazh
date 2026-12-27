@@ -30,8 +30,7 @@ import { PIPELINE_PUBLISHED_TOKEN } from './theme';
 /** The cells this chart reads, and only those.
  *
  * A slice of the day-metrics record rather than the whole of it, so the server
- * ships four numbers a day instead of a record that also carries the extraction
- * block a panel further down the page already publishes. */
+ * ships four numbers a day instead of the whole record. */
 export type RunYieldSource = Pick<
 	DayMetrics,
 	'date' | 'itemsPlanned' | 'itemsPublished' | 'itemsFailed'

@@ -23,9 +23,7 @@ type Cells = Partial<Omit<ItemHealthRow, "stage"> & DigestCaptureFacts> & {
   };
 };
 
-function publicItemCells({
-  canonical_url: _url, detail: _detail, failed_field: _field, failed_rule: _rule, ...cells
-}: Partial<ItemHealthRow>) {
+function publicItemCells({ detail: _detail, failed_rule: _rule, ...cells }: Partial<ItemHealthRow>) {
   return cells;
 }
 

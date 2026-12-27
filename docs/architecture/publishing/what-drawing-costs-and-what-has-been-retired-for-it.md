@@ -1,6 +1,6 @@
 # What drawing costs, and what has been retired for it
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Three renderers and one whole stage have been deleted from this pipeline, each
 on a measurement rather than a preference. This page keeps those measurements so
@@ -81,7 +81,8 @@ page a reader sees. Seven columns:
 
 The manifest preserves its routing counts, not a count of separate visual
 requests. Its "Asked the model" column can include summary-only items. For
-current visual admission, use `run_visual_decision` on the item-health row.
+current visual admission, a row on item-health whose `label_kind` is
+`visual_plan` asked the model for a plan.
 Drafted against published still compares reported drafts with delivered
 charts. A funnel would make the delivery count the hardest to read, so it is
 a table.
