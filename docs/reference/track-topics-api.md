@@ -37,7 +37,8 @@ The tree stages (`link-story-events`, `assign-event-topics` and
 [persist-state](persist-state-api.md) publishes a snapshot, after the stores are
 checkpointed. `link-story-events` opens the stores on the loaded directory, and
 the other two use them as it left them. Its answer lists what it weighed for each
-new story cluster, which the score stage asks the judge about.
+new story cluster and the story cluster links it made, which the score stage asks
+the judge about.
 
 ## Errors
 

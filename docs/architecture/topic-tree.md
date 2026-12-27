@@ -38,8 +38,48 @@ Otherwise it starts its own event. Names come from the digest job's
 [story facts](track-topics.md#story-facts-from-the-digest-job), and from the
 headline and summary for a story without them.
 
+**A fitted scorer replaces the second rule** once one clears
+[its gates](topic-tree-judging.md#the-join-scorer). The founder floor still
+holds; above it, the cluster joins the likeliest candidate whose probability
+reaches the scorer's cut. It weighs ten measures of the cluster against each
+candidate:
+
+| Measure | What it reads |
+| --- | --- |
+| `founder_similarity`, `similarity`, `member_similarity` | Cosine of the cluster's centre to the founding story and to the event's centre, and its mean over the contributions |
+| `term_similarity` | TF-IDF cosine of their words and names |
+| `shared_entity_weight` | Share of the cluster's names, rarer ones counting more, that the event holds |
+| `place_match`, `time_overlap` | Whether their places and action days meet, from the story facts |
+| `publication_gap_hours`, `silence_ratio` | Hours since the event's newest report, and ln(1 + that silence / the event's fading time) |
+| `margin` | Its centre similarity less the best other candidate's |
+
+A join is weighed by its centre similarity, or by the scorer's probability, and
+names the rule or scorer version that weighed it.
+
 A story whose text, or whose complete full-text fingerprint, its event already
 holds is kept but adds no vote: it moves no centre and no recent member.
+
+## Links between story clusters
+
+Story clusters that share names and mean alike are linked, within one event or
+across events. Each run picks links for every story cluster it changed, at most
+`tree.edge_fanout` (3) a cluster, from its own event's clusters, the events the
+search finds near it and those a published earlier telling connects to it. A
+pair qualifies only with a shared name and meaning vectors at
+`tree.relation_floor` (0.70) cosine or more.
+
+| Kind | When | Direction |
+| --- | --- | --- |
+| `follows` | Action days, leaving out planned and denied actions, or a published earlier telling put one after the other, neither contradicts the other, and the link closes no cycle | Later to earlier |
+| `related` | Any other qualifying pair | None |
+
+Only `follows` links form a thread. A link's weight is the rarity-weighted
+overlap of the two clusters' names, never a join score; it also keeps both
+cosines, the shared names, the time gap and what set its order. A run checks
+again every link of a cluster it changed, so a split or merge never copies one:
+a link that no longer holds is retired, and one to a cluster that has left the
+hot state stays. Each new or retired link is a `follow`, `relate` or `retract`
+change.
 
 ## IDs
 
@@ -100,6 +140,14 @@ link starts a new event.
 
 **Most recent members, not all of them.** Day one and day ten of one story
 differ, so requiring every member would split one event.
+
+**The founder floor stays under the scorer.** Drift builds join by join, and a
+scorer adds up evidence, so names or words a page can stuff could outvote a weak
+resemblance to the founder.
+
+**A link needs a shared name.** Reports of different places can read alike, and
+a same-event score is not relation strength, so nothing is linked just to fill
+the fan-out.
 
 **A nightly pass needs a new event.** Clustering the events a full fit left out
 on their own would turn its noise into topics, and a second run on the same days
