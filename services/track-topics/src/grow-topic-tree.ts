@@ -14,13 +14,14 @@ import { StoryRowSchema } from "./declare-tree-records";
 import type { TreeSettings } from "./declare-tree-settings";
 import { markText } from "./find-story-copy";
 import { holdRunVectors, type RunVectors } from "./hold-run-vectors";
-import { nameJoinRule } from "./join-story-cluster";
+import { nameJoinRule, type JoinPolicy } from "./join-story-cluster";
 import { keepsName } from "./keep-node-name";
 import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
 import { createTreeVectorReader, type Encode } from "./read-tree-vectors";
 import { rebuildEventVectors } from "./rebuild-event-vectors";
 import { createChangeLog, type ChangeLog } from "./record-graph-changes";
+import type { RecoverEvent } from "./recover-cold-events";
 import type { ClusterMembership } from "./resolve-cluster-membership";
 
 export type GrowthInput = {
@@ -40,6 +41,8 @@ export type GrowthInput = {
   settings: { events: TrackTopicsSettings["events"]; tree: TreeSettings; labelReuseOverlap: number };
   baseSnapshotId: string | null;
   now: string;
+  /** Builds how a dormant event comes back, over this run's vectors and changes. */
+  recovery?: ((held: { run: RunVectors; changes: ChangeLog; policy: JoinPolicy }) => RecoverEvent) | undefined;
 };
 
 export type Growth = {
@@ -198,7 +201,10 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     await rebuild(id, founder);
   }
   const decisions = await linkClusterEvents(
-    { tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId },
+    {
+      tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId,
+      recover: input.recovery?.({ run, changes, policy }),
+    },
     [...arrivals, ...moves.arrivals]);
   renameMovedEvents(tree, changes, moves.touched, settings.labelReuseOverlap);
 

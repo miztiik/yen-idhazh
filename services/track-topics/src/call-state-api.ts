@@ -7,7 +7,10 @@ import { LOAD_STATE_SNAPSHOT_PATH, PUBLISH_STATE_SNAPSHOT_PATH } from "@idhazh/p
 import type { StoreCall } from "./post-store-operation";
 
 export type StateClient = {
-  load: (request: { allow_empty_start: boolean; cold_months?: string[] }) => Promise<LoadStateSnapshotResult>;
+  /** With `directory`, downloads more cold months from its own base into it. */
+  load: (request: {
+    allow_empty_start: boolean; cold_months?: string[]; directory?: string;
+  }) => Promise<LoadStateSnapshotResult>;
   publish: (directory: string, head: string | null) => Promise<SnapshotManifest>;
 };
 
