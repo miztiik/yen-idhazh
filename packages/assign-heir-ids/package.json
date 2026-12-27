@@ -1,0 +1,16 @@
+{
+  "name": "@idhazh/assign-heir-ids",
+  "version": "2026.12.27",
+  "private": true,
+  "type": "module",
+  "description": "Which new group of members keeps each earlier ID, shared by the story-cluster service and the topic tree.",
+  "exports": "./src/assign-heir-ids.ts",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

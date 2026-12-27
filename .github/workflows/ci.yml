@@ -262,6 +262,7 @@ jobs:
             tools/summary-generator-caller
             tools/text-analysis-caller
             packages/feed-probe
+            packages/assign-heir-ids
             packages/curious-chat
             tools/curious-chat-eval
           )

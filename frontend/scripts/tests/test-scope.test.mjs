@@ -388,6 +388,7 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['services/text-encoder/src/load-encoder-model.ts'], true, false, true, false, true],
 		[['services/cluster-stories/src/serve-cluster-api.ts'], true, false, true, false, true, false, false, false, false, true],
 		[['services/digest-publisher/src/run-digest-publisher.ts'], true, true, true, false, true],
+		[['packages/assign-heir-ids/src/assign-heir-ids.ts'], true, true, true, false, true],
 		[['packages/data-delivery/src/safe-persist-data.ts'], true, true, true, false, true, false, false, false, true, true],
 		[['.github/actions/digest-publisher-runtime/action.yml'], true, false, true, false, true, false, false, true],
 		[['.github/workflows/pages.yml'], true, false, true, false, false, false, false, true],
