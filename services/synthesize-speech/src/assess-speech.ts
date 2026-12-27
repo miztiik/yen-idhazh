@@ -37,15 +37,22 @@ export function createSpeechAssessor(config: SpeechConfig, phonemizers: Phonemiz
     return { ...loaded, commit: files.commit };
   }
 
+  // A failed load is forgotten, so one bad download does not fail every later recording.
+  const loadOnce = <T>(held: Promise<T> | undefined, load: () => Promise<T>, forget: () => void) =>
+    held ?? load().catch(error => {
+      forget();
+      throw error;
+    });
+
   return {
     async assess(request: AssessRequest): Promise<AssessResponse> {
       const { original, speech } = readRecording(request.audio_base64);
       const phonemize = await phonemizers(request.phonemes);
-      transcriber ??= loadTranscriber({
+      transcriber = loadOnce(transcriber, () => loadTranscriber({
         model: assessment.recogniser_model, revision: assessment.recogniser_revision,
         dtype: assessment.recogniser_dtype, cacheDir: config.cacheDir,
-      });
-      rater ??= openRater();
+      }), () => { transcriber = undefined; });
+      rater = loadOnce(rater, openRater, () => { rater = undefined; });
       const [recogniser, judge] = await Promise.all([transcriber, rater]);
 
       const started = performance.now();
