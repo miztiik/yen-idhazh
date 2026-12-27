@@ -275,10 +275,30 @@ def test_item_health_failure_code_must_belong_to_stage() -> None:
         ItemHealthRow.model_validate(payload)
 
 
-def test_item_health_http_status_belongs_only_to_fetch() -> None:
-    payload = mutate(CONTRACT_FIXTURES_DIR / "item-health-row" / "extract-too-short.json", http_status=200)
-    with pytest.raises(ValueError, match="http_status"):
-        ItemHealthRow.model_validate(payload)
+def test_a_removed_item_health_cell_is_dropped_on_read() -> None:
+    payload = mutate(
+        CONTRACT_FIXTURES_DIR / "item-health-row" / "extract-too-short.json",
+        http_status=200,
+        canonical_url="https://example.test/removed",
+    )
+    row = ItemHealthRow.model_validate(payload)
+    assert (row.section_ids, row.tags) == (None, None)
+    assert {"http_status", "canonical_url"}.isdisjoint(row.csv_row())
+
+
+def test_item_health_sections_and_tags_keep_empty_apart_from_unmeasured() -> None:
+    payload = mutate(
+        CONTRACT_FIXTURES_DIR / "item-health-row" / "published.json",
+        section_ids=["ai"],
+        tags=[],
+    )
+    cells = ItemHealthRow.model_validate(payload).csv_row()
+    assert (cells["section_ids"], cells["tags"]) == ('["ai"]', "[]")
+    back = ItemHealthRow.from_csv_row(cells)
+    assert (back.section_ids, back.tags) == (("ai",), ())
+
+    unlabelled = ItemHealthRow.from_csv_row(cells | {"section_ids": "", "tags": ""})
+    assert (unlabelled.section_ids, unlabelled.tags) == (None, None)
 
 
 def test_a_failed_item_health_row_may_say_why_and_an_ok_one_may_not() -> None:

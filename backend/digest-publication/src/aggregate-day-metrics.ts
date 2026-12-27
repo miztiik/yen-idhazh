@@ -9,16 +9,11 @@ export interface MetricsRow {
   readonly model_id?: string | null;
   readonly scored_at?: string | null;
   readonly extraction_suspect?: FlagCell;
-  readonly span_integrity?: FlagCell;
-  readonly element_class?: string | null;
-  readonly elements_found?: NumericCell;
   readonly prefill_ms?: NumericCell;
   readonly decode_ms?: NumericCell;
   readonly input_tokens?: NumericCell;
   readonly output_tokens?: NumericCell;
   readonly cached_tokens?: NumericCell;
-  readonly fetch_ms?: NumericCell;
-  readonly extract_ms?: NumericCell;
   readonly summarize_ms?: NumericCell;
   readonly compression?: NumericCell;
   readonly hhem?: NumericCell;
@@ -34,9 +29,7 @@ const INSTRUMENT_COLUMNS = [
   "compression", "hhem", "hhem_delta", "hhem_full", "score_ms",
   "source_words", "source_words_before_cap", "summary_words",
 ] as const;
-const TIMING_COLUMNS = [
-  ["fetch", "fetch_ms"], ["extract", "extract_ms"], ["summarize", "summarize_ms"],
-] as const;
+const TIMING_COLUMNS = [["summarize", "summarize_ms"]] as const;
 
 export function measured(cell: NumericCell | undefined): number | null {
   if (cell === undefined || cell === null || typeof cell === "string" && cell.trim() === "") return null;

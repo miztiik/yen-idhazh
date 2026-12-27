@@ -5,22 +5,18 @@
 	 * that is about 150 rows and no trend at all, which answers the question by
 	 * making the operator hold thirty numbers in their head.
 	 *
-	 * Three stages, and they are the three an item waits on. Scoring was a fourth
-	 * line here until 2026-08-31, and on a chart titled `Time per item, by stage`
-	 * a fourth line reads as a fourth thing the run is held up by. It is not: the
-	 * scorer reads a summary the model has already finished. It moved to the Model
-	 * route, beside the cost of writing the summary it checks.
+	 * Two stages, and they are the two an item waits on. Scoring was a line here
+	 * until 2026-08-31, and on a chart titled `Time per item, by stage` it read
+	 * as one more thing the run is held up by. It is not: the scorer reads a
+	 * summary the model has already finished. It moved to the Model route, beside
+	 * the cost of writing the summary it checks.
 	 *
-	 * The y axis is decades. Four stages on one linear scale answered for one
-	 * of them: `summarize` at 110.6 s set the domain on its own and `extract`
-	 * at 42 ms drew flat on the baseline, so three stages shared 2.5% of the
-	 * plot height (measured 2026-08-25 on the committed ledger). On a log axis
-	 * a tenth added to `extract` and a tenth added to `summarize` are the same
-	 * vertical move, so the axis measures change at every size. The composition
-	 * survives it: `summarize` is still on top, `extract` still at the bottom,
-	 * and the gap still reads as about three decades. The padded linear domain
-	 * in `frame.ts` remains the rule for series of comparable size; it yields
-	 * here because the drawn extent spans more than two decades.
+	 * The y axis is decades. `summarize` runs in the tens of seconds and
+	 * `analyze` far shorter, so a linear scale set by the model would draw the
+	 * analysis flat on the baseline. On a log axis a tenth added to either is the
+	 * same vertical move, so the axis measures change at every size. The padded
+	 * linear domain in `frame.ts` remains the rule for series of comparable size;
+	 * it yields here because the drawn extent spans more than two decades.
 	 *
 	 * The x axis is the window the page's control set, not the list of days that
 	 * have rows. A chart that sized itself to its own data drew six columns under
@@ -34,14 +30,14 @@
 	 * chart names whichever of the three happened, because a hole in a line is a
 	 * mystery and three holes that look alike are worse than one.
 	 *
-	 * Three stages, three categorical colours, bound to the stage and never to
-	 * its rank, so sorting the legend never repaints a line. The health ramp is
-	 * not lent out: on a page where green means a clean run and red means a
-	 * failed one, a red fetch line beside a green extract line reads as "fetch is
-	 * broken" when it only means "these are two different stages".
+	 * Two stages, two categorical colours, bound to the stage and never to its
+	 * rank, so sorting the legend never repaints a line. The health ramp is not
+	 * lent out: on a page where green means a clean run and red means a failed
+	 * one, a red line beside a green one reads as "one stage is broken" when it
+	 * only means "these are two different stages".
 	 *
 	 * The strip under the plot is the legend AND the readout, because they were
-	 * the same four numbers. It opens on the newest day and follows a pointer or
+	 * the same numbers. It opens on the newest day and follows a pointer or
 	 * an arrow key; the row order is fixed by the newest day and never re-sorts
 	 * under the eye.
 	 */
@@ -101,18 +97,16 @@
 		readoutMaxShare: number;
 		/** Every day the summarizing pipeline changed, derived once on the server.
 		 *
-		 * This chart qualifies for the rule because two of its three lines are
-		 * drawn by things the stamp covers: `summarize` is the model writing, and
-		 * `extract` moves with the extractor version the same stamp digests. A step
-		 * in either that lines up with a rule has a candidate cause. */
+		 * This chart qualifies for the rule because `summarize` is the model
+		 * writing, which the stamp covers. A step in it that lines up with a rule
+		 * has a candidate cause. */
 		modelChanges?: string[];
 		rule?: ModelRule;
 	} = $props();
 	const numberFormat = useNumberFormat();
 
 	const STAGES = [
-		{ key: 'fetch', label: 'fetch', colour: 'var(--series-1)' },
-		{ key: 'extract', label: 'extract', colour: 'var(--series-2)' },
+		{ key: 'analyze', label: 'analyze', colour: 'var(--series-1)' },
 		{ key: 'summarize', label: 'summarize', colour: 'var(--series-3)' }
 	] as const;
 
@@ -206,7 +200,7 @@
 	const legend = $derived([...STAGES].sort((a, b) => (newestOf(b) ?? -1) - (newestOf(a) ?? -1)));
 
 	/** Which columns carry a timing at all. A day the window covered and nothing
-	 * timed is the fact this chart used to draw as a hole in three lines. */
+	 * timed is the fact this chart used to draw as a hole in its lines. */
 	const timed = $derived(
 		calendar.map((date) => STAGES.some((stage) => timedOn(date, stage.key) > 0))
 	);
@@ -216,9 +210,9 @@
 	const emptySpans = $derived(coverageRegions(covered, calendar, columnsX, box));
 	/** The days this chart drew a timing on, and the items behind them.
 	 *
-	 * The denominator is the day's own item count, never the sum of the three
-	 * stages' totals - one item waits on all three, so summing counts it three
-	 * times. Where the stages reached different amounts of the same days the
+	 * The denominator is the day's own item count, never the sum of the stages'
+	 * totals - one item waits on every stage, so summing counts it once per
+	 * stage. Where the stages reached different amounts of the same days the
 	 * numerator is a range, because picking one of them would be arbitrary. */
 	const timedItems = $derived.by(() => {
 		const withTiming = calendar
@@ -233,10 +227,9 @@
 	});
 	/** One sentence for the whole chart, whatever the series count.
 	 *
-	 * It was one note per stage, and the three said the same window-level fact
-	 * three times in near-identical words - so a fourth stage would have made it
-	 * four. Null where every day was timed in full: a sentence that only ever
-	 * says "all of it" is noise. */
+	 * It was one note per stage, and each said the same window-level fact in
+	 * near-identical words. Null where every day was timed in full: a sentence
+	 * that only ever says "all of it" is noise. */
 	const coverageNote = $derived(coverageSentence(covered, 'We timed', numberFormat, timedItems));
 	/** Missing timings and measured zeros both break the log-scale trace.
 	 * The latter keep their own open marks on the baseline. */
@@ -259,14 +252,14 @@
 	/** One column per day, whether or not the day timed anything. A column the
 	 * strip skipped would be a day an arrow key steps over without saying so.
 	 *
-	 * A day nothing timed prints one sentence rather than three `not timed`
-	 * rows. Measured, the hover worked on those columns and still read as broken,
-	 * because four columns in five carried a date and no values.
+	 * A day nothing timed prints one sentence rather than a `not timed` row per
+	 * stage. Measured, the hover worked on those columns and still read as
+	 * broken, because four columns in five carried a date and no values.
 	 *
 	 * The strip opens on the newest day the window timed, so it is never blank
 	 * and never shifts the page as it fills. Not the window's last column: a
 	 * window runs to today and a run can be hours away, so that column is often
-	 * four `not timed` rows, which is not a resting state anybody can read. */
+	 * all `not timed` rows, which is not a resting state anybody can read. */
 	const readout = $derived(
 		readoutOf({
 			type: 'dateSeries',
@@ -359,9 +352,8 @@
 		the same at 40 ms and at 100 s.
 		{#if coverageNote}
 			<!-- One sentence for the whole chart, above the plot. It was one note per
-			     stage under it, and the three said one window-level fact three times -
-			     so a fourth stage would have made it four. A reader meets a broken
-			     line before he meets the sentence that explains it. -->
+			     stage under it, each saying the same window-level fact. A reader meets
+			     a broken line before he meets the sentence that explains it. -->
 			<span data-coverage-note="timings" data-timing-coverage
 				data-coverage-days={covered.days}
 				data-coverage-measured={covered.measured}

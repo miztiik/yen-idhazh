@@ -139,8 +139,6 @@ export function workerPayloads(
         run_id: RUN_ID,
         item_id: selected.item_id,
         url_key: selected.url_key,
-        canonical_url: selected.canonical_url,
-        vertical: null,
         source_id: selected.feed_id,
         machine_job: "work",
         machine_shard: selected.worker_assignment,

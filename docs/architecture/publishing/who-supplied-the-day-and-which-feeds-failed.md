@@ -1,8 +1,8 @@
 # Who supplied the day, and which feeds failed
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
-The Voices and Ranking tabs answer two questions in eight panels.
+The Voices and Ranking tabs answer two questions in seven panels.
 `/console/voices/` says what the sources supplied and what failed.
 `/console/voices/ranking/` says where each source stands and what the ranking did
 with its articles. What the model said the articles are is its own tab
@@ -43,8 +43,8 @@ or an article ledger.
    carried forward, or a check cut short): it gives way to a read of the same
    feed in the same run, and otherwise counts as not asked. Article failures are
    client errors, rate limits, server errors and
-   network errors. The readout retains outcome, code words, HTTP status, source
-   form, tier and each code/status count out of recorded fetches. The selected
+   network errors. The readout retains outcome, code words, tier and each code
+   count out of recorded fetches. The selected
    comparison span ends no later than the last observed feed ask, even if the
    article ledger extends farther. Only UTC dates with both a feed ask and an
    article fetch enter the failure comparison. Between the first and last such
@@ -71,22 +71,10 @@ or an article ledger.
    named in this view. The window and coverage note distinguish a record with
    no failures from no recorded reads, an unpacked or unreadable record, and
    partial evidence.
-4. **`fetch-time` - Where a fetch spent its time.** Native `fetchTimeQuery`
-   ranks sources by mean whole `fetch_ms`. Rows without a whole or robots clock
-   cannot support this comparison. Robots, previous attempts/retries, connecting,
-   waiting for headers and the remaining fetch time split the whole only when
-   **every row in that source's mean** has the required clocks. A partial
-   population cannot supply parts of a different population's mean. The
-   producer's first-attempt retry count and retry time are recorded zeroes.
-   Null is an untaken reading, never zero. Headers exclude handshake time and
-   body download; retry time precedes the winning attempt. The residual is
-   derived only from a complete, non-overlapping reading. If its parts exceed
-   the whole, the breakdown is refused, not clamped. The whole can remain useful
-   with an explicitly unknown split. The retry-count statement requires recorded
-   retry evidence, not an empty list.
+
 ## The Ranking tab: where the sources stand
 
-5. **`source-health` - Source health and yield.** The source-health view,
+4. **`source-health` - Source health and yield.** The source-health view,
    rebuilt at every publication, draws one bar per complete day of its axis
    (`collect.source_quality_dwell_days`), summed over every source: published at
    the bottom, lost to the source on top, any other unpublished offer between.
@@ -100,7 +88,7 @@ or an article ledger.
    window control does not change it, and links Data Explorer's
    `feed-health-state` for request-level detail. Source-owned failures are never
    subtracted from the offers.
-6. **`retiring` - Source retirement evidence.** The view's target
+5. **`retiring` - Source retirement evidence.** The view's target
    bars (against the former threshold), recorded daily squares, evidence floors,
    unjudged rows and dwell area remain. The producer counted
    `days_under_the_mark` and named `retires_on`; the browser does not make a
@@ -112,7 +100,7 @@ or an article ledger.
 
 ## The Ranking tab: what the ranking did
 
-7. **`ranking-discount` - Feed ranking discounts.** This is the source-health
+6. **`ranking-discount` - Feed ranking discounts.** This is the source-health
    view's reliability, not an item ledger substitute: a refused article may have
    supplied no item row. The ranked value is `1 - reliability`, heaviest
    discount first, with most article checks breaking ties. The rule is
@@ -120,17 +108,18 @@ or an article ledger.
    with article checks get bars. Measured full-weight feeds and unmeasured
    default-full-weight feeds are separately counted in the tail. The panel names
    the publication's run and the reliability span.
-8. **`why-chosen` - Why the newest day's articles were chosen.** Native
-   `whyChosenQuery` supplies each item's own newest **numeric-suffix run** on
-   the newest recorded day. Authority, recency, lens, watchlist and carriage,
-   in that order, must sum to `selection_score` within `0.000001`. Authority
-   already includes tier, feed weight and reliability: these remain readout
-   factors, not extra stacked parts. A short or unrecorded candidate population
-   cannot establish the configured twentieth authority-only threshold.
-   The drawn, complete, hidden and incomplete candidate counts are separate.
-   Unknown newest-day identities also prevent a claim about the bonuses' effect.
-   Recorded zero parts remain readable as zeroes without a filled bar. An
-   incomplete score is not an empty ledger.
+7. **`why-chosen` - Why the newest day's articles were chosen.** Native
+   `whyChosenQuery` reads the planner's `selected-articles` ledger for its newest
+   recorded day, keeping each address's newest **numeric-suffix run**. The saved
+   `ratings` give the parts: authority, recency, substance where it adds, and
+   novelty are stacked, and the printed total is the planner's marginal score.
+   Refusal history, a substance penalty and website and feed repeats show in the
+   readout. A short or unreadable candidate population cannot establish the
+   configured authority-only threshold. The drawn, complete, hidden and
+   incomplete candidate counts are separate. Unknown newest-day identities also
+   prevent a claim about the other parts' effect. Recorded zero parts remain
+   readable as zeroes without a filled bar. An incomplete score is not an empty
+   ledger.
 
 ## The route's read and its four nothings
 
@@ -139,7 +128,8 @@ column declaration. The article record is the consented `item-health` ledger:
 the site stages its compact files, the Gardener packs the archive, and Live
 telemetry publishes the provisional tail. Reach and slices use the shared
 [packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
-The fetch timing and newest-day choice use article ledger reach. The
+Newest-day choice reads the consented `selected-articles` ledger and uses that
+ledger's reach. The
 failure panel asks the same live-consented article query for at most two
 disjoint preset-bounded spans, so a later article day neither rolls the paired
 comparison off the feed record nor makes the query read an unrelated gap.
@@ -208,10 +198,12 @@ The `item-health` columns it read are unchanged.
 
 The watchlist catch-day panel and its dedicated query are permanently absent,
 without a hidden or relocated replacement. Distinct caught addresses, hit dates
-and front-page counts are no longer displayed. The retained selection-score
-panel still includes the watchlist bonus, which answers a different question
-and does not replace those counts. Watchlist configuration, producer fields,
-historical rows and private-reader column compatibility remain unchanged.
+and front-page counts are no longer displayed. Watchlist configuration, producer
+fields and private-reader column compatibility remain unchanged.
+
+The newest day's score parts come from the planner's own record, because the
+article record does not carry them. Where a fetch spent its time is not drawn:
+no ledger keeps fetch timings.
 
 The feed-only preview shows the most persistent failures without making an
 operator scan healthy or unasked feeds. Counting days rather than reads keeps

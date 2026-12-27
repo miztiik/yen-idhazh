@@ -33,7 +33,7 @@ test.beforeAll(async () => {
 				index < one.timed ? timedRow(date, { item_id: `${date}-${index}` }) :
 				nativeRow(date, { item_id: `${date}-${index}`, ...(index < one.timed + one.failures
 					? { stage: index % 2 === 0 ? 'extract' : 'fetch', outcome: 'failed', code: 'timeout' }
-					: { fetch_ms: 100 }) }));
+					: { analyze_ms: 100 }) }));
 			return { covers: date, rows };
 		});
 		roots.set(one.state, await packedPipelines(`window-${one.timed}-${one.failures}`, days,
@@ -88,13 +88,13 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	const root = await packedPipelines(info.outputPath('timing-key'), [
 		{ covers: incomplete, rows: [nativeRow(incomplete)] },
 		{ covers: THROUGH, rows: [
-			timedRow(THROUGH, { item_id: 'gap', analyze_ms: 40, item_total_ms: 840, queue_wait_ms: 0 }),
+			timedRow(THROUGH, { item_id: 'gap', analyze_ms: 160, item_total_ms: 840, queue_wait_ms: 0 }),
 			timedRow(THROUGH, { item_id: 'overlap', item_total_ms: 700, stage_gap_ms: -50,
 				item_started_at: `${THROUGH}T00:00:00Z`, item_ended_at: `${THROUGH}T00:00:03Z` }),
 			nativeRow(THROUGH, { item_id: 'missing', queue_wait_ms: 2600 }),
-			timedRow(THROUGH, { item_id: 'invalid', fetch_ms: -100 }),
-			timedRow(THROUGH, { item_id: 'inconsistent', item_total_ms: 801 })
-		].map((row) => ({ analyze_ms: null, ...row, visual_plan_ms_is_estimate: null })) }
+			timedRow(THROUGH, { item_id: 'invalid', analyze_ms: -100 }),
+			timedRow(THROUGH, { item_id: 'inconsistent', item_total_ms: 799 })
+		] }
 	]);
 	await servePipelines(page, root);
 	await page.goto(routeHref('pipelines'));
@@ -108,7 +108,7 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	await expect(readout.locator('[data-readout-row="Work"]')).toContainText('0.77 s');
 	await expect(readout.locator('[data-readout-row="Parked wait"]')).toContainText('1.3 s (2 of 5)');
 	await expect(readout.locator('[data-readout-row="Recorded elapsed"]')).toContainText('3 s (1 of 5)');
-	await expect(plot.locator(`[data-series-bar][data-series-day="${THROUGH}"]`)).toHaveCount(6);
+	await expect(plot.locator(`[data-series-bar][data-series-day="${THROUGH}"]`)).toHaveCount(4);
 	await expect(plot.locator('[data-stack-overlap]')).toHaveCount(1);
 	const waitDot = plot.locator('[data-series-point="Parked wait"]');
 	const elapsedDot = plot.locator('[data-series-point="Recorded elapsed"]');
@@ -136,12 +136,12 @@ test('the timing key follows the painted marks, not the unplotted call details',
 		}
 	}
 	expect(switched).not.toEqual(initial);
-	await expect(readout.locator('[data-readout-row="Visual planning (attribution not recorded) (detail, not added)"]')).toContainText('0.06 s');
+	await expect(readout.locator('[data-readout-row="Visual planning (detail, not added)"]')).toContainText('0.06 s');
 	await expect(readout.locator('[data-readout-row*="detail, not added"] .readout-swatch, [data-readout-row="Complete clocks"] .readout-swatch')).toHaveCount(0);
 
 	const details = section.locator('[data-time-split-readings]');
 	await details.locator('summary').click();
-	await expect(details).toContainText('Historical planning estimates describe time within the summary call.');
+	await expect(details).toContainText('Planning times from older runs may be estimates made within the summary call.');
 	await expect(details).toContainText('2 of 5 used; 1 missing, 1 invalid, 1 inconsistent; 1 with overlap.');
 	await expect(details.getByText('0.06 s (2 of 2 timed)')).toBeVisible();
 	await waitDot.hover();
@@ -151,7 +151,7 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	await expect(plot.locator('[data-chart-crosshair]')).toHaveAttribute('x1', x!);
 	await plot.press('ArrowLeft');
 	await expect(readout.locator('[data-readout-day]')).toHaveText(shortDate(incomplete));
-	await expect(readout.locator('[data-readout-row="Fetch"]')).toContainText('Not measured for the complete cohort');
+	await expect(readout.locator('[data-readout-row="Analyze"]')).toContainText('Not measured for the complete cohort');
 	await expect(readout.locator('[data-readout-row="Parked wait"]')).toContainText('Not measured (0 of 1)');
 	await expect(readout.locator('[data-readout-row="Recorded elapsed"]')).toContainText('Not measured (0 of 1)');
 	await expect(plot.locator(`[data-series-day="${incomplete}"]`)).toHaveCount(0);
@@ -258,7 +258,7 @@ test('THE ORACLE: before a script reads the window, each panel holds its waiting
 });
 
 const failedItem = (date: string) => telemetryRow({ date, stage: 'fetch', outcome: 'failed', code: 'timeout' });
-const timedItem = (date: string) => telemetryRow({ date, fetch_ms: 100, extract_ms: 20, summarize_ms: 600,
+const timedItem = (date: string) => telemetryRow({ date, analyze_ms: 120, summarize_ms: 600,
 	label_ms: 150, summary_ms: 430, visual_plan_ms: 60, faithfulness_ms: 30, item_total_ms: 800, stage_gap_ms: 50 });
 test('a day with no row draws no column, and its strip says so, while a day that ran clean is a real zero', () => {
 	const window = windowOfDays(THROUGH, 3, 'right');
@@ -274,11 +274,11 @@ test('a day with no row draws no column, and its strip says so, while a day that
 	const split = nativeTimeSplit(nativeRows, calendar);
 	const splitStrip = timeSplitReadout(split, numberFormat);
 	expect(splitStrip.columns).toEqual(['2030-06-13', '2030-06-14', '2030-06-15']);
-	expect(splitStrip.series.slice(0, 8).map((band) => band.values)).toEqual(
-		['0.1 s', '0.02 s', '0 s', '0.6 s', '0.03 s', '0.05 s', '0.8 s', '0 s'].map((value) => [null, null, value]));
+	expect(splitStrip.series.slice(0, 6).map((band) => band.values)).toEqual(
+		['0.12 s', '0.6 s', '0.03 s', '0.05 s', '0.8 s', '0 s'].map((value) => [null, null, value]));
 	expect(splitStrip.notMeasured).toBe('Not measured for the complete cohort');
 	expect(split.series.map((stage) => stage.points.map((point) => point.value))).toEqual(
-		[100, 20, 0, 600, 30, 50].map((value) => [null, null, value]));
+		[120, 600, 30, 50].map((value) => [null, null, value]));
 });
 
 test.describe('a strip keeps room only for what each entry prints', () => {
@@ -353,7 +353,7 @@ test('lagging native endpoints do not move private published-day evidence', asyn
 	const root = await packedPipelines(info.outputPath('lagging-native'),
 		dates.filter((date) => date <= nativeThrough).map((date) => ({
 			covers: date, rows: Array.from({ length: date === nativeThrough ? consoleConfig().fleet_min_rows : 1 }, (_, index) => ({
-				...item, ...timedRow(date, { item_id: `${date}-${index}`, element_class: 'chartable', elements_found: 2, span_integrity: true,
+				...item, ...timedRow(date, { item_id: `${date}-${index}`,
 					time_source: 'feed', item_started_at: `${date}T12:00:00Z`,
 					published_at: new Date(Date.parse(`${date}T12:00:00Z`) - (index + 1) * 3_600_000).toISOString() })
 			}))

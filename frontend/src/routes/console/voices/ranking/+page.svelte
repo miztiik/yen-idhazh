@@ -12,6 +12,7 @@
 	import { retirementDrawing } from '$lib/console/voices/retiring';
 	import { whyChosen } from '$lib/console/voices/why-chosen';
 	import { voicesTabHref, voicesTabs } from '$lib/console/voices/tabs';
+	import { useNumberFormat } from '$lib/number-format-context';
 	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import SourceHealthPanel from '$lib/console/voices/SourceHealthPanel.svelte';
@@ -25,10 +26,11 @@
 	const knobs = routeKnobs('voices', ['why_chosen_rows']);
 	const tabs = voicesTabs(base);
 	const read = usePanelRead(whyChosenQuery, ['why-chosen']);
+	const numberFormat = useNumberFormat();
 	const census = $derived(sourceHealth(data.sourceView, console.source_rows));
 	const discount = $derived(rankingDiscount(data.sourceView, console.source_rows));
 	const retirement = $derived(retirementDrawing(data.retiring, data.chart.tick_density));
-	const chosen = $derived(whyChosen(rowsOf(read.answer), knobs.why_chosen_rows));
+	const chosen = $derived(whyChosen(rowsOf(read.answer), knobs.why_chosen_rows, numberFormat));
 	const sourceReportDay = $derived(typeof data.sourceView?.generated_at === 'string' ? data.sourceView.generated_at.slice(0, 10) : '');
 	const sourceNotes = $derived([
 		...datedSourceNotes('build', 'Source decisions (report day)', sourceReportDay ? [sourceReportDay] : []),

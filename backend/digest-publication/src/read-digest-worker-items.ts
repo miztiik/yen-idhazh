@@ -219,7 +219,6 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
       health.date !== selection.date
       || health.run_id !== runId
       || health.source_id !== selected.feed_id
-      || health.canonical_url !== selected.canonical_url
       || health.machine_shard !== shard
       || health.machine_job !== "work"
       || (input.workExecution !== undefined && (health.machine_pipeline_name !== "digest" || health.machine_task_name !== "work"))

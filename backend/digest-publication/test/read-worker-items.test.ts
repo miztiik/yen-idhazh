@@ -68,13 +68,14 @@ describe("digest worker item admission", () => {
     })).toThrow("disagree on shared pipeline inputs");
   });
 
-  test("refuses health evidence identifying another source URL or worker", () => {
+  test("refuses health evidence identifying another article or worker", () => {
     const item = selectedArticle(1);
-    for (const change of [
-      { canonical_url: "https://example.test/other" },
-      { machine_shard: 1 },
-      { machine_job: "assemble" },
-    ]) {
+    for (const [change, message] of [
+      [{ url_key: "f".repeat(64) }, "worker health identity does not match the selected article"],
+      [{ source_id: "other-feed" }, "worker health row does not match its source, run, or shard"],
+      [{ machine_shard: 1 }, "worker health row does not match its source, run, or shard"],
+      [{ machine_job: "assemble" }, "worker health row does not match its source, run, or shard"],
+    ] as const) {
       const members = workerPayloads(item).map(member => member.name.endsWith(".health.json")
         ? { ...member, bytes: jsonBytes({ ...JSON.parse(new TextDecoder().decode(member.bytes)), ...change }) }
         : member);
@@ -83,7 +84,7 @@ describe("digest worker item admission", () => {
         dispatchCount: 1,
         accountingDate: DATE,
         completedShards: [shard(0, members)],
-      })).toThrow("worker health row does not match its source, run, or shard");
+      })).toThrow(message);
     }
   });
 

@@ -235,9 +235,9 @@ Multi-slice buckets (`lower_thin`, `middle_coarse`, `upper_thin`) auto-coarsen f
   partitioned separately using the smallest divisor `step` of `half_ticks` such that
   `ceil(below_ticks / step) + ceil(above_ticks / step) <= max_slices` (falling back to one
   full-span slice only when `B == 0` or `max_slices == 1`). Each center stays on an
-  exact slice edge across budgets: with `5 / 20 / 10 / 60 / 5` and `min_pairs_per_slice = 3`,
+  exact slice edge across budgets: with `3 / 18 / 10 / 114 / 5` and `min_pairs_per_slice = 3`,
   `upper_thin` stays `12 x 0.01` at budgets 80, 150 and 300, while `lower_thin` coarsens
-  cleanly to `4 x 0.03` at 80, `6 x 0.02` at 150 and `12 x 0.01` at 300.
+  cleanly to `2 x 0.06` at 80, `6 x 0.02` at 150 and `12 x 0.01` at 300.
 
 ## How many pairs each slice gives
 
@@ -248,8 +248,8 @@ uses the night's pair counts and the budget to give each slice a whole number.
    `bucketBudgets()` splits `draw.pair_budget` in proportion to the five
    relative weights in `draw.bucket_weights` (`fully_dissimilar`, `lower_thin`,
    `middle_coarse`, `upper_thin`, `fully_similar`), breaking remainder ties by descending
-   weight and then score order. At 150 pairs with weights 5, 20, 10, 60 and 5, the five
-   planned ceilings are 8, 30, 15, 90 and 7.
+   weight and then score order. At 150 pairs with weights 3, 18, 10, 114 and 5, the five
+   planned ceilings are 3, 18, 10, 114 and 5.
 2. **Each bucket stops at its planned ceiling; unspent pairs stay unspent.** A bucket
    that holds fewer pairs than its ceiling - including a short lightly sampled end or a
    sparse interior bucket - never hands leftover pairs to another bucket. Sparse nights
@@ -257,8 +257,8 @@ uses the night's pair counts and the budget to give each slice a whole number.
 3. **Each slice is limited by its pool and a relative per-slice cap.**
    Before sharing ceiling `B` across `k` slices, each slice pool is capped at
    `ceil((B / k) * draw.slice_overflow_factor)`. At the committed `1.5`, a sibling slice
-   can absorb up to 1.5x the bucket's average share when neighbors are sparse (12 in
-   `upper_thin` and 8 in `lower_thin` at 150 pairs) without exceeding `B`.
+   can absorb up to 1.5x the bucket's average share when neighbors are sparse (15 in
+   `upper_thin` and 5 in `lower_thin` at 150 pairs) without exceeding `B`.
 4. **Each thin band can favor its own center.** When its ratio is set, first
    reserve coverage in each populated slice. The lower band reserves one draw.
    The upper band reserves `draw.min_pairs_per_slice`, limited by its effective
@@ -277,11 +277,11 @@ pairs fall like this:
 
 | Bucket | Pairs a slice, lowest slice first | Pairs |
 | --- | --- | ---: |
-| `fully_dissimilar` | 8 | 8 |
-| `lower_thin` | 3, 5, 7, 7, 5, 3 (previously 5 each) | 30 |
-| `middle_coarse` | 15 | 15 |
-| `upper_thin` | 5, 6, 7, 8, 9, 10, 10, 9, 8, 7, 6, 5 | 90 |
-| `fully_similar` | 7 | 7 |
+| `fully_dissimilar` | 3 | 3 |
+| `lower_thin` | 2, 3, 4, 4, 3, 2 | 18 |
+| `middle_coarse` | 10 | 10 |
+| `upper_thin` | 6, 8, 9, 10, 11, 13, 13, 11, 10, 9, 8, 6 | 114 |
+| `fully_similar` | 5 | 5 |
 
 Because the grid auto-coarsens every funded multi-slice bucket to at most `B` slices,
 any `draw.pair_budget >= 1` produces a drawable grid where every non-empty slice in a
@@ -466,7 +466,9 @@ evidence.
 
 **The judge selects its own served model.** Its `models_file` is required and
 never falls back to Digest. The committed selection is
-`models/qwen3.8-9b-q5km-distill.json`. The judge uses that preset's served entry
+`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, the preset the guardrails judge also
+runs; [its readings across hosted runners](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)
+record what it answers and how long a pair takes. The judge uses that preset's served entry
 for template, reasoning and sampling settings, while its own `judge_temperature`
 still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model
@@ -608,9 +610,9 @@ An explicit `published` origin requires both sides to name their sources. An exp
 How a run uses them:
 
 - **Each pair is judged once a run, on one runner.** The pair at position `i` of the file
-  goes to runner `(i + the date's ordinal) mod the runners`. With eight pairs and eight
-  runners, each gets one. The pairs move one runner a night, so each reaches every runner
-  in eight nights. A night with no draw runs no runner and judges none.
+  goes to runner `(i + the date's ordinal) mod the runners`. With 12 pairs and eight
+  runners, four runners get two. The pairs move one runner a night, so each reaches every
+  runner in eight nights. A night with no draw runs no runner and judges none.
 - **The request is a drawn pair's.** The same prompt, fence, grammar and sampler, with nothing
   marking the pair, so the judge cannot tell it from the night's own. Only the two summary
   texts go to the judge, in file order and then swapped. The text is never presented as an
@@ -632,7 +634,7 @@ How a run uses them:
 
 The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
-and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard
+and 12 known-answer pairs on eight runners, that is 19 + 2 = 21 pairs. The guard
 checks that worst-shard count against `SECONDS_A_JUDGED_PAIR` in
 [`prepare-similarity.ts`](../../../services/content-similarity-judge/src/prepare-similarity.ts) and the
 [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way);
@@ -1128,7 +1130,7 @@ rows, the Gardener compacts them, and Python reads them through the
 | `draw.slice_width` | 0.01 | Thin slice width, spacing of the lower grid and the floor-relative upper grid, and the minimum width of either tail |
 | `draw.thin_band_half_width` | 0.06 | Half-width either side of each sampling center, a whole number of thin slices |
 | `draw.coarse_slice_width` | 0.04 | Coarse slice width, a whole number of thin slices |
-| `draw.bucket_weights` | 5, 20, 10, 60, 5 | Relative weights for `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin` and `fully_similar` |
+| `draw.bucket_weights` | 3, 18, 10, 114, 5 | Relative weights for `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin` and `fully_similar` |
 | `draw.lower_slice_edge_ratio` | 0.25 (even split if omitted or null) | Lower band's edge weight relative to its center, greater than zero and at most one; changes no bucket's budget |
 | `draw.upper_slice_edge_ratio` | 0.25 (even split if omitted or null) | Upper band's edge weight relative to the exact Assembly floor, greater than zero and at most one; changes no bucket's budget |
 | `draw.slice_overflow_factor` | 1.5 | Multiplier on each bucket's average per-slice share (`ceil((B / k) * factor)`) capping sibling absorption inside a bucket |
@@ -1351,10 +1353,13 @@ preparation requirement: changing a band to avoid a refusal would give the colle
 a different experiment from the one requested.
 
 **Upper-first budget weighting and a bounded adaptive evidence window.**
-The draw spends 60 percent of its planned budget near the Assembly floor and 20 percent
-near the lower threshold (`5 / 20 / 10 / 60 / 5` across all five buckets). These shares
-are unchanged from the legacy draw; the upper coverage now follows the publication
-question, not the learned upper estimate. The near-floor count and each learned fit
+The draw spends 76 percent of its planned budget near the Assembly floor and 12 percent
+near the lower threshold (`3 / 18 / 10 / 114 / 5` across all five buckets). Over the 14
+nights to 2026-12-26 none of 742 judged pairs below 0.79 was read YES, so more draws
+there add little, while verdicts near the floor vary. The upper coverage follows the
+publication question, not the learned upper estimate. At 18 a night the lower band holds
+at most 252 drawn pairs over the 14-night cap, only just above the 240 usable pairs a fit
+needs. The near-floor count and each learned fit
 can expand backward day by day to the [configured cap](#settings) and can still be
 short on a sparse night. Stopping depends on usable count, not the balance of YES
 and non-YES answers, and uses the same bounded ledger input (Guardrail #12).

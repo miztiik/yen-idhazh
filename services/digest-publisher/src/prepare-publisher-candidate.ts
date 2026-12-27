@@ -142,7 +142,7 @@ export async function preparePublisherCandidate(input: {
   const observations = await stageDigestObservations({
     snapshot, configRoot, digestRoot: "frontend/public/digest", windowDays: consoleConfig.settings.windowDays,
     admission: admission.workers, writer, settings: observationsConfig.settings,
-    extraction: observationsConfig.extraction, healthRegistration: observationsConfig.healthRegistration,
+    healthRegistration: observationsConfig.healthRegistration,
     evaluationRegistration: observationsConfig.evaluationRegistration, signal: control.signal,
     sourceHealthDays: sourceHealthDays(sourceConfig, input.completedAt.slice(0, 10)),
     ...(input.workFiles === undefined ? {} : { workFiles: input.workFiles }),

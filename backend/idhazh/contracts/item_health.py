@@ -7,12 +7,13 @@ one ledger, because a rate needs its denominator beside its numerator.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Final, Self, get_args
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import AfterValidator, Field, StringConstraints, model_validator
 
 from idhazh.contracts.base import (
     LOWER_TOKEN_PATTERN,
@@ -24,18 +25,15 @@ from idhazh.contracts.base import (
     PipelineName,
     RunId,
     ServerJob,
-    Sha256,
     Slug,
     TaskName,
     Timestamp,
-    Url,
     UrlKey,
     fits_its_column,
     renamed_keys,
     without_retired_keys,
 )
-from idhazh.contracts.call_cost import COST_FIELDS, CallKind
-from idhazh.contracts.source_form import SourceForm
+from idhazh.contracts.call_cost import CallKind
 from idhazh.contracts.taxonomy import SourceTier
 from idhazh.contracts.visual_outcome import validate_visual_outcome
 from idhazh.contracts.visual_type import VisualType
@@ -45,6 +43,12 @@ from idhazh.contracts.visual_type import VisualType
 #: Every per-call cell is this prefix plus the quantity, so a reader that pools
 #: them needs one list and not two.
 CALL_SLOTS: Final = ("label", "summary")
+
+#: The token counts a slot records beside its call kind.
+SLOT_TOKENS: Final = ("input_tokens", "cached_tokens")
+
+#: The columns that hold a list, filed as JSON in a CSV cell.
+LIST_COLUMNS: Final = ("section_ids", "tags")
 
 #: What a failure detail that folded away to nothing records, and what any other
 #: recorded cell that did the same records. Neither is an empty string: a cell
@@ -93,14 +97,14 @@ MACHINE_CELLS_RENAMED: Final[Mapping[str, str]] = MappingProxyType(
 )
 
 #: Headings an earlier row carried, and the column each one is read into now.
-#: The cost cells are derived from CALL_SLOTS so a seventh
-#: cost quantity cannot be added to one side and forgotten on the other.
+#: The cost cells are derived from CALL_SLOTS so a slot cell cannot be added to
+#: one side and forgotten on the other.
 RETIRED_CELLS: Final[Mapping[str, str]] = MappingProxyType(
     {
         **{
             f"call_{turn}_{field}": f"{slot}_{field}"
             for turn, slot in enumerate(CALL_SLOTS, start=1)
-            for field in ("kind", *COST_FIELDS)
+            for field in ("kind", *SLOT_TOKENS)
         },
         **MACHINE_CELLS_RENAMED,
     }
@@ -108,11 +112,12 @@ RETIRED_CELLS: Final[Mapping[str, str]] = MappingProxyType(
 
 #: Headings an earlier row carried that this row no longer
 #: names and that nothing replaced. A retired cell moves to another column; a
-#: dropped one is gone. `runner_name` is answered elsewhere - the host record
-#: carries it at job grain, which an item row reaches through `machine_job` and
-#: `machine_shard` (`docs/reference/host-metrics.md`). `cgroup_peak_bytes` is
-#: answered nowhere: the kernel file it was read from is absent on every runner
-#: this project has probed, so no run has ever put a value under that heading.
+#: dropped one is gone. `runner_name` and the machine readings are answered
+#: elsewhere - the host record and task performance, which an item row reaches
+#: through `machine_job` and `machine_shard` (`docs/reference/host-metrics.md`).
+#: `cgroup_peak_bytes` is answered nowhere: the kernel file it was read from is
+#: absent on every runner this project has probed, so no run has ever put a value
+#: under that heading.
 #:
 #: **This is a contract, not a courtesy.** The row refuses a key it does not
 #: name rather than dropping the cell silently - so a column deleted above
@@ -125,15 +130,94 @@ RETIRED_CELLS: Final[Mapping[str, str]] = MappingProxyType(
 #: is therefore honoured everywhere the row is read, which is what stops a
 #: column leaving the contract while a run is in flight and taking that run's
 #: day with it.
-#:
-#: `max_output_tokens` recorded the configured ceiling on one decode. The two
-#: settings behind it left `inference` on 2026-09-21 and nothing replaced them:
-#: what actually bounded a decode was `label_budget_tokens` and
-#: `summary_budget_tokens`, which are still here: the first call's was derived
-#: from its reply shape and the digest call's is the model file's response limit.
 DROPPED_CELLS: Final[frozenset[str]] = frozenset(
-    {"runner_name", "cgroup_peak_bytes", "max_output_tokens"}
+    {
+        "runner_name",
+        "cgroup_peak_bytes",
+        "max_output_tokens",
+        "vertical",
+        "canonical_url",
+        "http_status",
+        "source_chars",
+        "source_form",
+        "fetch_ms",
+        "extract_ms",
+        "fetch_connect_ms",
+        "fetch_ttfb_ms",
+        "robots_ms",
+        "retry_count",
+        "retry_total_ms",
+        "authority_score",
+        "tier_score",
+        "feed_weight",
+        "feed_reliability",
+        "recency_bonus",
+        "lens_bonus",
+        "watchlist_bonus",
+        "carriage_step",
+        "carried_by",
+        "watchlist_hit",
+        "on_front_page",
+        "slot_id",
+        "kv_tokens_at_start",
+        "prefix_shared_with_previous",
+        "recovered",
+        "label_budget_tokens",
+        "run_visual_decision",
+        "model_wait_ms",
+        "visual_plan_ms_is_estimate",
+        "visual_plan_tokens_written",
+        "label_cache_pct",
+        "summary_cache_pct",
+        "label_prefill_tokens_per_s",
+        "label_decode_tokens_per_s",
+        "summary_prefill_tokens_per_s",
+        "summary_decode_tokens_per_s",
+        "label_prefill_ms",
+        "label_decode_ms",
+        "label_output_tokens",
+        "summary_prefill_ms",
+        "summary_decode_ms",
+        "summary_output_tokens",
+        "stance_gate_open",
+        "raw_stance_on_change",
+        "raw_stance_on_economic_power",
+        "raw_stance_on_state_power",
+        "raw_stance_on_borders",
+        "raw_stance_on_personal_sphere",
+        "failed_field",
+        "weights_pinned",
+        "span_integrity",
+        "elements_found",
+        "element_class",
+        "visual_id",
+        "cpu_model",
+        "cpu_busy_pct",
+        "cpu_busy_max",
+        "cpu_busy_min",
+        "cpu_steal_pct",
+        "load_1m",
+        "llama_rss_bytes",
+        "llama_rss_anon_bytes",
+        "llama_rss_peak_bytes",
+        "llama_major_faults",
+        "python_rss_bytes",
+        "python_rss_anon_bytes",
+        "os_mem_available_bytes",
+        "os_mem_total_bytes",
+        "os_mem_cached_bytes",
+        "os_mem_available_min_bytes",
+    }
 )
+
+
+def _each_named_once(labels: tuple[str, ...]) -> tuple[str, ...]:
+    if len(set(labels)) != len(labels):
+        raise ValueError("names each label once")
+    return labels
+
+
+Labels = Annotated[tuple[Slug, ...], AfterValidator(_each_named_once)]
 
 
 class ItemStage(StrEnum):
@@ -230,13 +314,8 @@ class ElementClass(StrEnum):
     and `unit` - so it is byte-exact and carries no model judgement.
     `classifyElements` in `backend/visuals/src/measure-digest-visual-extraction-health.ts`
     is the query; this is its vocabulary, and
-    `docs/architecture/extraction/elements.md` is the page that owns it.
-
-    **It is declared here rather than beside the element contract**, with the
-    other closed vocabularies this census row carries, because
-    `contracts/element.py` sits above `contracts/article.py`, which sits above
-    this module. A label a census row persists has to be declared at or below the
-    row's own level, and this is the level.
+    `docs/architecture/extraction/elements.md` is the page that owns it. The
+    visual attempt rows record it.
     """
 
     #: The article states at least `visuals.min_chart_points` distinct quantities
@@ -373,6 +452,11 @@ class ItemHealthRow(Contract):
     __schema_stem__: ClassVar[str] = "item-health-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-27",
+            change="Add section_ids and tags; drop the columns no surface reads.",
+            why="Each article row says where it was filed; old files read without those cells.",
+        ),
+        ChangelogEntry(
             version="2026-12-08",
             change="Allow an unknown source vertical for selected digest work.",
             why="New work has feed identity but no feed label; historical values still read.",
@@ -389,11 +473,6 @@ class ItemHealthRow(Contract):
         ),
         ChangelogEntry(
             version="2026-11-28",
-            change="Append editorial classification, stance_gate_open, gated and raw stances.",
-            why="Item ledger records both raw model stances and post-filter values for audit.",
-        ),
-        ChangelogEntry(
-            version="2026-09-21",
             change="Earlier changes are in this contract's git history.",
             why="Git is the archive for older shape changes.",
         ),
@@ -403,14 +482,10 @@ class ItemHealthRow(Contract):
     run_id: RunId
     item_id: ItemId
     url_key: UrlKey
-    canonical_url: Url
-    vertical: Slug | None
     source_id: Slug
     stage: ItemStage
     outcome: ItemOutcome
     code: FailureCode | None = None
-    http_status: int | None = Field(default=None, ge=100, le=599)
-    source_chars: int | None = Field(default=None, ge=0)
     source_words: int | None = Field(default=None, ge=0)
     summary_words: int | None = Field(default=None, ge=0)
     detail: ItemHealthDetail | None = Field(
@@ -422,8 +497,6 @@ class ItemHealthRow(Contract):
             "person debugging a failure had to reproduce it to read it."
         ),
     )
-    fetch_ms: int | None = Field(default=None, ge=0)
-    extract_ms: int | None = Field(default=None, ge=0)
     summarize_ms: int | None = Field(default=None, ge=0)
     prefill_ms: int | None = Field(default=None, ge=0)
     decode_ms: int | None = Field(default=None, ge=0)
@@ -467,34 +540,6 @@ class ItemHealthRow(Contract):
     )
     machine_pipeline_name: PipelineName | None = None
     machine_task_name: TaskName | None = None
-    span_integrity: bool | None = Field(
-        default=None,
-        description=(
-            "Did every element span cut its own characters out of the article text? "
-            "Empty means the pass never ran, because the item carried no text. False "
-            "means it ran and the table would not re-slice, which degrades this item "
-            "alone. The two cells after this one are filled only when it is true."
-        ),
-    )
-    elements_found: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "Tier 1 elements the candidate pass kept for this article, after the rule "
-            "that settles two passes claiming one span and after "
-            "elements.max_per_article. A count, never the elements. Null before "
-            "2026-09-08 and whenever span_integrity is not true."
-        ),
-    )
-    element_class: ElementClass | None = Field(
-        default=None,
-        description=(
-            "What the article's own numbers say it could carry: chartable, narrative, "
-            "or unclassified. Three classes and not five - the other two are claims "
-            "about language and have no query yet. Null on the same terms as "
-            "elements_found."
-        ),
-    )
     model_calls: int | None = Field(
         default=None,
         ge=1,
@@ -513,10 +558,7 @@ class ItemHealthRow(Contract):
             "model reads an item once."
         ),
     )
-    label_prefill_ms: int | None = Field(default=None, ge=0)
-    label_decode_ms: int | None = Field(default=None, ge=0)
     label_input_tokens: int | None = Field(default=None, ge=0)
-    label_output_tokens: int | None = Field(default=None, ge=0)
     label_cached_tokens: int | None = Field(
         default=None,
         ge=0,
@@ -534,10 +576,7 @@ class ItemHealthRow(Contract):
             "model call that returned."
         ),
     )
-    summary_prefill_ms: int | None = Field(default=None, ge=0)
-    summary_decode_ms: int | None = Field(default=None, ge=0)
     summary_input_tokens: int | None = Field(default=None, ge=0)
-    summary_output_tokens: int | None = Field(default=None, ge=0)
     summary_cached_tokens: int | None = Field(default=None, ge=0)
     truncation_cap_tokens: int | None = Field(
         default=None,
@@ -554,11 +593,6 @@ class ItemHealthRow(Contract):
     )
 
     # --- Why this item was in the run at all ---------------------------------
-    #
-    # The ranker computes each of these and then throws all but the total away.
-    # Recorded here, a person can ask which term carried an item onto the page
-    # and what the runner-up was; without them the only honest answer to "why
-    # did this publish" is "the score said so", which is not an answer.
     selection_score: float | None = Field(
         default=None,
         description=(
@@ -566,54 +600,8 @@ class ItemHealthRow(Contract):
             "before 2026-09-15 and on any item the ranker never scored."
         ),
     )
-    authority_score: float | None = Field(
-        default=None, description="The source-authority term of selection_score."
-    )
-    tier_score: float | None = Field(
-        default=None, description="The tier term of selection_score."
-    )
-    feed_weight: float | None = Field(
-        default=None, description="The configured weight of the feed this item came from."
-    )
-    feed_reliability: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "The feed's own recorded reliability at the moment of the run, 0 to 1. "
-            "Read from feed health, so a later read of feed health cannot answer "
-            "what the ranker actually used on the day."
-        ),
-    )
-    lens_bonus: float | None = Field(
-        default=None, description="The lens term of selection_score."
-    )
-    recency_bonus: float | None = Field(
-        default=None, description="The recency term of selection_score."
-    )
-    carriage_step: float | None = Field(
-        default=None, description="The carriage term of selection_score."
-    )
-    watchlist_bonus: float | None = Field(
-        default=None, description="The watchlist term of selection_score."
-    )
-    carried_by: int | None = Field(
-        default=None,
-        ge=0,
-        description="How many runs have carried this item forward without publishing it.",
-    )
-    watchlist_hit: bool | None = Field(
-        default=None, description="Did a watchlist entry match this item?"
-    )
-    on_front_page: bool | None = Field(
-        default=None, description="Did this item reach the published front page?"
-    )
     tier: SourceTier | None = Field(
         default=None, description="The source's tier at the moment of the run."
-    )
-    source_form: SourceForm | None = Field(
-        default=None,
-        description="Observed article form; null when no extraction result was recorded.",
     )
     published_at: Timestamp | None = Field(
         default=None,
@@ -658,37 +646,19 @@ class ItemHealthRow(Contract):
         default=None,
         ge=0,
         description=(
-            "How long the item waited before its worker started it - its own fetch, "
-            "extract and analysis subtracted, because all three are work rather than waiting. "
+            "How long the item waited before its worker started it - its own "
+            "analysis subtracted, because that is work rather than waiting. "
             "Discounted from item_total_ms, so a shard's items do not each count "
             "the queue ahead of them."
         ),
-    )
-    fetch_connect_ms: int | None = Field(
-        default=None, ge=0, description="The connect half of fetch_ms."
-    )
-    fetch_ttfb_ms: int | None = Field(
-        default=None,
-        ge=0,
-        description="Time waiting for the response headers, not the first body byte.",
-    )
-    robots_ms: int | None = Field(
-        default=None, ge=0, description="Time spent fetching or waiting on robots.txt."
-    )
-    retry_count: int | None = Field(
-        default=None, ge=0, description="How many times the fetch was retried."
-    )
-    retry_total_ms: int | None = Field(
-        default=None, ge=0, description="Total wall time spent inside retries and their backoff."
     )
     label_ms: int | None = Field(
         default=None,
         ge=0,
         description=(
             "Wall time of the first call of the two-call design: our own stopwatch around "
-            "the request, so the wait is inside it. Subtract label_prefill_ms and "
-            "label_decode_ms to get what the server did not claim for itself - transport, "
-            "and any queue. Empty on every row written since the model reads an item once."
+            "the request, so the wait is inside it. Empty on every row written since the "
+            "model reads an item once."
         ),
     )
     summary_ms: int | None = Field(
@@ -699,27 +669,10 @@ class ItemHealthRow(Contract):
     visual_plan_ms: int | None = Field(
         default=None,
         ge=0,
-        description=(
-            "Wall time attributed to producing the visual plan. The plan is decoded "
-            "inside the digest's model call, so this is an apportionment and not "
-            "a separate clock - visual_plan_ms_is_estimate says which."
-        ),
-    )
-    visual_plan_ms_is_estimate: bool | None = Field(
-        default=None,
-        description=(
-            "True where visual_plan_ms was apportioned out of the model call rather "
-            "than timed on its own. An estimate that does not say it is one is the "
-            "failure this column exists to prevent (Guardrail #10)."
-        ),
+        description="Wall time of the decision about this item's visual.",
     )
     faithfulness_ms: int | None = Field(
         default=None, ge=0, description="Wall time of the model-free faithfulness scorers."
-    )
-    model_wait_ms: int | None = Field(
-        default=None,
-        ge=0,
-        description="Time the item spent waiting on the model server rather than being served.",
     )
     item_total_ms: int | None = Field(
         default=None,
@@ -744,95 +697,7 @@ class ItemHealthRow(Contract):
         ),
     )
 
-    # --- What the cache and the decoder did ----------------------------------
-    visual_plan_tokens_written: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "Output tokens of the digest's model call that belong to the visual plan rather "
-            "than to the summary. Null where the run asked for no plan."
-        ),
-    )
-    label_cache_pct: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=100.0,
-        description=(
-            "label_cached_tokens as a percentage of label_input_tokens. Recorded "
-            "rather than derived so a reader pooling rows does not have to weight "
-            "the ratio itself and get it wrong. Empty on every row written since the "
-            "model reads an item once."
-        ),
-    )
-    summary_cache_pct: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=100.0,
-        description="summary_cached_tokens as a percentage of summary_input_tokens.",
-    )
-    slot_id: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "Which llama-server prefix-cache slot served this item, from id_slot on the "
-            "reply to its model call. The row holds one set of these three columns, and "
-            "they describe the call whose slot was last touched by the item before this "
-            "one: the item's one call, or the first of two on a row written while an item "
-            "took two calls. Null where the reply named no slot, which is not the same "
-            "as slot 0."
-        ),
-    )
-    kv_tokens_at_start: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "What that slot held once the item's call had been prefilled, from "
-            "tokens_cached on the same reply. It is where the next item starts from. "
-            "The call's cached-token cell is the other half of the pair and answers the "
-            "opposite question: what the call read back out."
-        ),
-    )
-    prefix_shared_with_previous: bool | None = Field(
-        default=None,
-        description=(
-            "Did the item's call read anything at all out of the slot? Taken from "
-            "the same timings.cache_n that the call's cached-token cell is, so the boolean "
-            "and the count cannot disagree about one reply. On a row written while an item "
-            "took two calls it describes the first call only: the second call's prompt "
-            "was the first one's extended, so it reused a prefix on every row and said "
-            "nothing about the item before it. Null where the reply carried no cache_n "
-            "at all."
-        ),
-    )
-    label_prefill_tokens_per_s: float | None = Field(
-        default=None,
-        ge=0.0,
-        description=(
-            "Prefill throughput of the first call of the two-call design, over the tokens "
-            "the server really evaluated - label_input_tokens minus label_cached_tokens. "
-            "Counting the cached ones as work makes this and label_cache_pct the same "
-            "number twice, and reads as a fast server rather than as a cache hit."
-        ),
-    )
-    label_decode_tokens_per_s: float | None = Field(
-        default=None,
-        ge=0.0,
-        description="Decode throughput of the first call of the two-call design.",
-    )
-    summary_prefill_tokens_per_s: float | None = Field(
-        default=None,
-        ge=0.0,
-        description=(
-            "Prefill throughput of the digest's model call, over the tokens the "
-            "server really evaluated. A call whose slot answers most of its prompt reads "
-            "two orders of magnitude apart over the two denominators: on "
-            "2026-09-14 one item read 787 tokens a second over the whole prompt and "
-            "8.4 over the 52 tokens that were new."
-        ),
-    )
-    summary_decode_tokens_per_s: float | None = Field(
-        default=None, ge=0.0, description="Decode throughput of the digest's model call."
-    )
+    # --- How the decoder stopped ----------------------------------------------
     label_finish_reason: Token | None = Field(
         default=None,
         description=(
@@ -848,115 +713,6 @@ class ItemHealthRow(Contract):
     summary_finish_reason: Token | None = Field(
         default=None, description="Why the digest's model call stopped decoding, on the same terms."
     )
-    recovered: bool | None = Field(
-        default=None,
-        description=(
-            "Did a cut reply have to be recovered before it parsed? A run where this "
-            "turns true across many items is a budget that no longer fits."
-        ),
-    )
-
-    # --- What it ran on ------------------------------------------------------
-    #
-    # A throughput number with no machine beside it is not a measurement
-    # (Guardrail #10). These are what let a row from a slower runner be read as
-    # a slower runner rather than as a regression.
-    #
-    # `runner_name` was here until 2026-09-17 and is in `DROPPED_CELLS`. The host
-    # record carries it once a job rather than once an item, and `machine_job`
-    # with `machine_shard` is what reaches that record - a second copy of it here
-    # was a thing that could disagree. `cpu_model` stays, and its reason is the
-    # one thing that separates the two: it crosses to the browser as
-    # the native CPU column, and a browser cannot join.
-    cpu_model: OneLine | None = Field(
-        default=None, description="The CPU the runner reported, verbatim."
-    )
-    cpu_busy_pct: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=100.0,
-        description=(
-            "The share of the item's processor time that was our own work: busy ticks "
-            "over available ticks across the whole item, differenced from two reads of "
-            "/proc/stat. Time the host gave another tenant is taken out and recorded in "
-            "cpu_steal_pct instead. A row written before 2026-09-20 counted that time "
-            "as ours, so the two sides of the change are not comparable and nothing can "
-            "recover the split for a row already written."
-        ),
-    )
-    cpu_busy_max: float | None = Field(
-        default=None, ge=0.0, le=100.0, description="Peak CPU busy over the item."
-    )
-    cpu_busy_min: float | None = Field(
-        default=None, ge=0.0, le=100.0, description="Trough CPU busy over the item."
-    )
-    cpu_steal_pct: float | None = Field(
-        default=None,
-        ge=0.0,
-        le=100.0,
-        description=(
-            "The share of the item's processor time the host gave to another tenant, "
-            "from the same /proc/stat difference cpu_busy_pct is taken from. Neither "
-            "ours nor idle, which is why it is counted apart from both. Null where the "
-            "kernel's cpu line stops short of the field: a kernel that does not account "
-            "stolen time has not told us there was none."
-        ),
-    )
-    load_1m: float | None = Field(
-        default=None, ge=0.0, description="One-minute load average when the item ended."
-    )
-    llama_rss_bytes: int | None = Field(
-        default=None, ge=0, description="Resident memory of the model server when the item ended."
-    )
-    llama_rss_anon_bytes: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "The part of the model server's resident set that is not file-backed, as "
-            "`RssAnon` in `/proc/<pid>/status` reported it. The weights are mapped from "
-            "a file, so they count inside llama_rss_bytes and inside the page cache at "
-            "the same time and the two may not be added; this cell can double-count "
-            "with neither, which is what lets a reader split the machine's memory up "
-            "and have the parts close."
-        ),
-    )
-    llama_rss_peak_bytes: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "The model server's high-water resident memory, as `VmHWM` in "
-            "`/proc/<pid>/status` reported it - the higher of one reading when the item "
-            "opened and one when it closed. It covers the server's whole life up to that "
-            "moment, not this item. And it can read lower than an earlier item's: the "
-            "kernel prints the larger of the current resident set and a stored mark it "
-            "refreshes only when the process itself gives memory back, so a page the "
-            "kernel reclaims takes the figure down with it."
-        ),
-    )
-    llama_major_faults: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "How many pages the model server had to wait for off disk across this item, "
-            "differenced from `/proc/<pid>/stat` at either end. A count over the window "
-            "and never a rate, because the row already carries the interval. It is the "
-            "one reading that can see the kernel taking the weights back: those pages "
-            "are file-backed, so they leave an RSS figure and touch no swap counter on "
-            "the way out. Null where either end could not be read, and null is not zero."
-        ),
-    )
-    python_rss_bytes: int | None = Field(
-        default=None, ge=0, description="Resident memory of the worker process when the item ended."
-    )
-    python_rss_anon_bytes: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "The part of the worker process's resident set that is not file-backed, on "
-            "the same terms as the model server's."
-        ),
-    )
-
     # --- What it ran with ----------------------------------------------------
     #
     # A row that records what a knob produced without recording the knob cannot
@@ -977,79 +733,19 @@ class ItemHealthRow(Contract):
     )
     n_threads: int | None = Field(default=None, ge=1, description="Threads the server was given.")
     n_batch: int | None = Field(default=None, ge=1, description="The server's prefill batch size.")
-    weights_pinned: bool | None = Field(
-        default=None,
-        description=(
-            "Was the server told to lock the weights in memory - `inference.load_mode`, "
-            "which llama-server spells `-lm`? False is the ordinary setting and says the "
-            "kernel may reclaim them, which is the state llama_major_faults exists to "
-            "catch. Recorded because a surface that states the weights are not pinned "
-            "with nothing on the row to check it against starts lying the day somebody "
-            "sets the flag. Null on a row written before the column."
-        ),
-    )
-    label_budget_tokens: int | None = Field(
-        default=None,
-        ge=1,
-        description=(
-            "The output budget the first call of the two-call design ran under. Empty on "
-            "every row written since the model reads an item once."
-        ),
-    )
     summary_budget_tokens: int | None = Field(
         default=None, ge=1, description="The output budget the digest's model call ran under."
-    )
-    run_visual_decision: bool | None = Field(
-        default=None, description="Did this run ask the model call for a visual plan?"
     )
     temperature: float | None = Field(
         default=None, ge=0.0, description="The sampling temperature the item's calls ran at."
     )
 
     # --- What broke --------------------------------------------------------
-    failed_field: OneLine | None = Field(
-        default=None,
-        description=(
-            "The field a schema refusal named, where the failure was a refusal. Our "
-            "own field name and never fetched text (Guardrail #11)."
-        ),
-    )
     failed_rule: OneLine | None = Field(
         default=None, description="The rule that refused it, named by our own validator."
     )
 
     # --- What the machine had ------------------------------------------------
-    #
-    # Every memory cell above is what a PROCESS held, and no sum of those
-    # answers what was left: llama.cpp maps the weights with no `-lm`, so their
-    # resident pages are file-backed and evictable in every RSS figure, and a
-    # page two processes share is counted twice. These six are the kernel's own
-    # account, sampled by the same `Watch` over the same model window.
-    os_mem_available_bytes: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "Memory the kernel says a new allocation could have when the item ended, "
-            "from /proc/meminfo MemAvailable. This is headroom; an RSS mark is not."
-        ),
-    )
-    os_mem_total_bytes: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "What the machine has, from /proc/meminfo MemTotal. Constant within a job; "
-            "recorded per item so a row means something on its own."
-        ),
-    )
-    os_mem_cached_bytes: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "Page cache when the item ended, from /proc/meminfo Cached. Most of the model "
-            "weights sit here, so a drop is the kernel evicting what the next item has to "
-            "read again."
-        ),
-    )
     os_swap_free_bytes: int | None = Field(
         default=None,
         ge=0,
@@ -1069,15 +765,6 @@ class ItemHealthRow(Contract):
             "and only the second is an emergency."
         ),
     )
-    os_mem_available_min_bytes: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "Lowest MemAvailable seen while the model was working on this item, from "
-            "/proc/meminfo sampled by that item's own watch. The closest this item took "
-            "the machine to its limit."
-        ),
-    )
     planned_type: VisualType | None = Field(
         default=None, description="The final visual decision's original typed request."
     )
@@ -1091,22 +778,26 @@ class ItemHealthRow(Contract):
     marks: int | None = Field(
         default=None, ge=1, description="The final decision's delivered mark count."
     )
-    visual_id: Sha256 | None = Field(
-        default=None,
-        description=(
-            "The final decision's canonical human-label join key. Null when no visual "
-            "decision was recorded, and on older rows."
-        ),
-    )
     analyze_ms: int | None = Field(
         default=None,
         ge=0,
         description=(
             "Wall time of the text-analysis call that names the article's people and "
-            "places, on the same stopwatch as fetch_ms and extract_ms. A named stage, so "
-            "stage_gap_ms is taken after it. Null on every row written before the column "
-            "existed and wherever the call never ran, which is not zero."
+            "places. A named stage, so stage_gap_ms is taken after it. Null on every "
+            "row written before the column existed and wherever the call never ran, "
+            "which is not zero."
         ),
+    )
+    section_ids: Labels | None = Field(
+        default=None,
+        description=(
+            "The sections the worker filed the article under. Empty means it was "
+            "labelled and earned none; null means no worker labelled it."
+        ),
+    )
+    tags: Labels | None = Field(
+        default=None,
+        description="The tags the worker gave the article, on the same terms as section_ids.",
     )
     article_kind: Slug | None = Field(
         default=None,
@@ -1115,10 +806,6 @@ class ItemHealthRow(Contract):
     sentiment: Slug | None = Field(
         default=None,
         description="Main-subject outcome sentiment slug assigned in Turn 1, or null.",
-    )
-    stance_gate_open: bool | None = Field(
-        default=None,
-        description="Whether the config-driven stance gate kept raw stances on this item.",
     )
     stance_on_change: Slug | None = Field(
         default=None,
@@ -1139,26 +826,6 @@ class ItemHealthRow(Contract):
     stance_on_personal_sphere: Slug | None = Field(
         default=None,
         description="Post-gate stance on stance-on-personal-sphere axis, or null.",
-    )
-    raw_stance_on_change: Slug | None = Field(
-        default=None,
-        description="Pre-gate raw stance emitted on stance-on-change axis, or null.",
-    )
-    raw_stance_on_economic_power: Slug | None = Field(
-        default=None,
-        description="Pre-gate raw stance emitted on stance-on-economic-power axis, or null.",
-    )
-    raw_stance_on_state_power: Slug | None = Field(
-        default=None,
-        description="Pre-gate raw stance emitted on stance-on-state-power axis, or null.",
-    )
-    raw_stance_on_borders: Slug | None = Field(
-        default=None,
-        description="Pre-gate raw stance emitted on stance-on-borders axis, or null.",
-    )
-    raw_stance_on_personal_sphere: Slug | None = Field(
-        default=None,
-        description="Pre-gate raw stance emitted on stance-on-personal-sphere axis, or null.",
     )
 
     @model_validator(mode="after")
@@ -1212,8 +879,6 @@ class ItemHealthRow(Contract):
 
         if self.code is not None and self.stage not in FAILURE_CODE_STAGES[self.code]:
             raise ValueError("failure code does not belong to item stage")
-        if self.http_status is not None and self.stage is not ItemStage.FETCH:
-            raise ValueError("http_status belongs only on fetch item-health rows")
         if self.code is FailureCode.UNKNOWN and self.detail is None:
             raise ValueError("unknown item-health failure must carry detail")
         return self
@@ -1244,22 +909,8 @@ class ItemHealthRow(Contract):
         return self
 
     @model_validator(mode="after")
-    def _a_counted_element_was_re_sliced_first(self) -> Self:
-        """The three extraction cells fill together, and only behind a passed re-slice.
-
-        A count taken from a table that would not cut its own characters is a
-        number about a string nobody holds, and it reads as a plausible integer.
-        """
-        counted = (self.elements_found, self.element_class)
-        if (self.elements_found is None) != (self.element_class is None):
-            raise ValueError("elements_found and element_class are recorded together")
-        if any(cell is not None for cell in counted) and self.span_integrity is not True:
-            raise ValueError("an element count is recorded only where every span re-sliced")
-        return self
-
-    @model_validator(mode="after")
     def _a_recorded_call_is_recorded_whole(self) -> Self:
-        """A slot fills entirely or not at all, and the flat cells are their sum.
+        """A slot fills entirely or not at all, and the flat token counts are their sum.
 
         Either slot may stand alone: an item that makes one model call records it in
         the summary slot and leaves the label slot empty, and rows that fill both
@@ -1273,7 +924,7 @@ class ItemHealthRow(Contract):
         """
         filled = 0
         for slot in CALL_SLOTS:
-            cells = [getattr(self, f"{slot}_{field}") for field in COST_FIELDS]
+            cells = [getattr(self, f"{slot}_{field}") for field in SLOT_TOKENS]
             kind = getattr(self, f"{slot}_kind")
             if kind is None and all(cell is None for cell in cells):
                 continue
@@ -1288,7 +939,7 @@ class ItemHealthRow(Contract):
             return self
         if self.model_calls != filled:
             raise ValueError("model_calls must equal the number of recorded calls")
-        for field in COST_FIELDS:
+        for field in SLOT_TOKENS:
             total = sum(
                 getattr(self, f"{slot}_{field}")
                 for slot in CALL_SLOTS
@@ -1304,18 +955,25 @@ class ItemHealthRow(Contract):
         return tuple(cls.model_fields)
 
     def csv_row(self) -> dict[str, str]:
-        """Every cell a string. An absent optional is an empty cell."""
+        """Every cell a string. An absent optional is an empty cell, and a list is JSON."""
         payload = self.model_dump(mode="json")
-        return {name: "" if payload[name] is None else str(payload[name]) for name in payload}
+        return {
+            name: ""
+            if value is None
+            else json.dumps(value, separators=(",", ":"))
+            if name in LIST_COLUMNS
+            else str(value)
+            for name, value in payload.items()
+        }
 
     @classmethod
     def from_csv_row(cls, row: dict[str, str]) -> Self:
         """The inverse. An empty cell is an absent value, never the empty string.
 
         **A cell under a retired heading is read into the column that replaced
-        it.** A row an earlier run wrote heads its six first-call cells
-        `call_1_*` and its six second-call cells `call_2_*`. The map is one
-        direction only: nothing writes a retired heading again.
+        it.** A row an earlier run wrote heads its first-call cells `call_1_*`
+        and its second-call cells `call_2_*`. The map is one direction only:
+        nothing writes a retired heading again.
         """
         payload: dict[str, Any] = {name: row.get(name, "") for name in cls.model_fields}
         for retired, current in RETIRED_CELLS.items():
@@ -1331,35 +989,7 @@ class ItemHealthRow(Contract):
             )
             if payload[name] == "" and absent:
                 payload[name] = None
+        for name in LIST_COLUMNS:
+            if payload[name] is not None:
+                payload[name] = json.loads(payload[name])
         return cls.model_validate(payload)
-
-
-#: Active political stance axis slug -> flat ItemHealthRow column stem.
-STANCE_COLUMNS: Final[tuple[tuple[str, str], ...]] = (
-    ("stance-on-change", "stance_on_change"),
-    ("stance-on-economic-power", "stance_on_economic_power"),
-    ("stance-on-state-power", "stance_on_state_power"),
-    ("stance-on-borders", "stance_on_borders"),
-    ("stance-on-personal-sphere", "stance_on_personal_sphere"),
-)
-
-
-def editorial_classification_cells(
-    *,
-    article_kind: str | None,
-    sentiment: str | None,
-    stance_gate_open: bool | None,
-    stances: Mapping[str, str] | None,
-    raw_stances: Mapping[str, str] | None,
-) -> dict[str, Any]:
-    """Flatten effective and raw classification values into ItemHealthRow columns."""
-    cells: dict[str, Any] = {
-        "article_kind": article_kind,
-        "sentiment": sentiment,
-        "stance_gate_open": stance_gate_open,
-    }
-    for axis_id, column in STANCE_COLUMNS:
-        cells[column] = None if stances is None else stances.get(axis_id)
-    for axis_id, column in STANCE_COLUMNS:
-        cells[f"raw_{column}"] = None if raw_stances is None else raw_stances.get(axis_id)
-    return cells

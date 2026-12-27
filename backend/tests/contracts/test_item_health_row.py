@@ -15,9 +15,10 @@ URL = "https://blog.example-lab.org/2026/08/model-release"
 @pytest.mark.parametrize(
     ("version", "added_later"),
     [
-        ("2026-08-23", ("fetch_ms", "extract_ms", "summarize_ms", "analyze_ms")),
+        ("2026-08-23", ("summarize_ms", "analyze_ms")),
         ("2026-08-27", ("source_words_before_cap",)),
         ("2026-08-28", ("machine_shard",)),
+        ("2026-12-08", ("section_ids", "tags")),
     ],
 )
 def test_a_column_the_old_row_never_had_reads_as_unmeasured(
@@ -29,8 +30,6 @@ def test_a_column_the_old_row_never_had_reads_as_unmeasured(
         run_id="2026-08-21-1",
         item_id="article-0000000000000001",
         url_key=derive_url_key(URL),
-        canonical_url=URL,
-        vertical="ai",
         source_id="lab-blog",
         stage=ItemStage.PUBLISH,
         outcome=ItemOutcome.OK,

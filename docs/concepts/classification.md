@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -51,7 +51,7 @@ labels, with a curated phrase tagger when its encoding step failed.
 | `entities` | active organisation entries in `config/watchlist.json` | the article classifier, requiring a configured name or alias as evidence | **nothing** |
 | `article_kind` | active entries in `config/taxonomy.json` | Turn 1 classifies the article itself, not the feed | configured format label for Announcement, Research and Opinion |
 | `sentiments` | active entries in `config/taxonomy.json` | Turn 1 digest model classification (`positive`, `negative`, `neutral`; `mixed` retired 2026-11-29) | tinted outcome pill on the card eyebrow with hover/focus/tap taxonomy tooltip, mapped via `display_name` |
-| `stance_axes` | active axes in `config/taxonomy.json` | Turn 1 digest model classification, gated by a recognized article kind | tinted stance pills on the card eyebrow for non-declined axes with hover/focus/tap taxonomy tooltips; raw and effective stances recorded in `item-health` for classified kinds |
+| `stance_axes` | active axes in `config/taxonomy.json` | Turn 1 digest model classification, gated by a recognized article kind | tinted stance pills on the card eyebrow for non-declined axes with hover/focus/tap taxonomy tooltips; the effective stances are recorded in `item-health` for classified kinds |
 
 The article classifier uses the [job-local search encoder](../architecture/text-encoder.md#the-search-encoder)
 and configured comparison text; it does not ask a prompt to name a lens or
@@ -143,10 +143,30 @@ comparison, as [below](#label-decisions-for-prepared-shards). Our configuration,
 asset digest, binding identity and vector dimension checks still fail the shard
 instead of looking like an empty classification.
 
-The similarity floors and ambiguity margins are tunable policy, not measured
-accuracy. The initial settings came from a small local comparison. The lens
-floor applies to all semantic lens tags, so raising it can also drop valid
-tags. It does not change desk assignment or the phrase fallback.
+`minimum_similarity` is a group's floor. `minimum_similarity_by_id`, allowed
+only for the lens group, gives one tag its own floor. The floors and ambiguity
+margins are tunable policy, not measured accuracy. Changing a tag floor does not
+change desk assignment or the phrase fallback.
+
+The tag floors were set on 2026-12-27 from each tag's highest-scoring articles of
+2026-12-17 to 2026-12-26 (7,285 articles, 2,141 with their full text), judged by
+headline and summary. Each floor sits where right answers thin out: at least 8 in
+10 articles scoring within 0.01 above it were right, and fewer than 8 in 10 of
+those within 0.01 below it.
+
+| Tag | Floor | Articles at or above it | Right among them |
+| --- | --- | --- | --- |
+| `china` | 0.33 | 86 | 93% |
+| `chips` | 0.34 | 83 | 92% |
+| `cyber` | 0.38 | 104 | 92% |
+| `markets` | 0.33 | 23 | 83% |
+| `trade` | 0.36 | 136 | 90% |
+
+`war` has no floor of its own. Book and film pieces scored as high as war
+stories, so no floor separates them, and it keeps the group floor of 0.84, which
+no article reached. A changed tag definition changes its scores, so its floor is
+then read again from a new table.
+
 The consumer stores no target vectors, article vectors, scores or comparison
 matrices. Vectors exist only in the consuming process. New day-metrics records
 omit the retired `label_similarity` diagnostic; the optional field remains in
@@ -163,9 +183,11 @@ never go to the command.
 
 The command chooses at most one section. The winner must meet the configured
 desk floor and be clear of any other qualifying section by the configured margin.
-Each tag must meet the existing semantic lens floor, independently of section
-membership. When semantic comparison drops, the worker sends existing phrase
-matches for active tags instead. Those matches do not assign a section.
+Each tag must meet its own floor, independently of section membership. When
+semantic comparison drops, the worker sends existing phrase matches for active
+tags instead. Those matches do not assign a section. The worker records its
+choice on the [item-health row](../architecture/sources/item-health.md) as
+`section_ids` and `tags`.
 An encoder that does not answer, or one that skips a text, drops semantic comparison
 for the whole shard and logs one `digest_label_evidence_degraded` line naming the
 reason. The client cuts each article to the process's character cap first, so a long
@@ -195,11 +217,11 @@ profile says that a story is about a related industry, not that it names that
 organisation. A configured name or alias supplies the identity evidence; the
 similarity and ambiguity rules only help choose among evidenced candidates.
 
-**Why the score thresholds are estimates.** The initial floors and margins are
-conservative starting values from a bounded local comparison. No labelled
-reference set establishes their accuracy, so they are not reported as measured
-quality. A future change to them should follow the evidence gathered for the
-specific assignment decision.
+**Why the tag floors differ.** The score a right article reaches depends on the
+tag's definition text: the clearest cyber stories score 0.50 to 0.69, and the
+clearest China stories under 0.48, so one floor would drop most China tags or
+admit wrong cyber tags. No labelled reference set establishes their accuracy, so
+they are not reported as measured quality.
 
 **Why new day records omit comparison diagnostics.** Comparison scores are used
 to decide configured article fields during the consuming run. Persisting a

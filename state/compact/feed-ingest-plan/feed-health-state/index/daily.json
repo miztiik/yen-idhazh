@@ -52,7 +52,8 @@
     {"bytes": 63053,"covers": "2026-12-21","file_sha256": "eb3b3e1bf17dc2d14a79c758c78625f9112c72fb7e09b49846786a44436c9325","rows": 1393},
     {"bytes": 71466,"covers": "2026-12-22","file_sha256": "44d38b6f6d3599a125609ab879668cebdfc9f2b2c702e5a780a001cd0892f3e5","rows": 1791},
     {"bytes": 85812,"covers": "2026-12-23","file_sha256": "d6a967bfdc946d98b8ab1d9840249743fbb36898c8c189ae8bad96ae5edc08c1","rows": 2388},
-    {"bytes": 66313,"covers": "2026-12-24","file_sha256": "ba4abb89d722e5262015b803efed3806eb11b85c3abafd0f710d1e7fa3aa30e5","rows": 1592}
+    {"bytes": 66313,"covers": "2026-12-24","file_sha256": "ba4abb89d722e5262015b803efed3806eb11b85c3abafd0f710d1e7fa3aa30e5","rows": 1592},
+    {"bytes": 63491,"covers": "2026-12-25","file_sha256": "45d7fbae0667234feaa00a62bc2362c3b22dbf5ea60e8db8b8c6e8532e48eb62","rows": 1592}
   ],
   "ledger": "feed-health-state",
   "period": "daily",

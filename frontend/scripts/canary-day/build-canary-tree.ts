@@ -12,6 +12,7 @@ import { DIGEST_FIXTURE, askProgram, fileRunRecords, runProgram } from './run-ca
 import { searchAttackDay, writeAttackDay } from './write-attack-day';
 
 const FEED_READS = 'services/digest-publisher/src/write-fixture-feed-health.ts';
+const CHOSEN_ARTICLES = 'services/digest-publisher/src/write-fixture-selected-articles.ts';
 const SOURCE_HEALTH = 'services/digest-publisher/src/write-fixture-source-health.ts';
 
 /**
@@ -58,6 +59,7 @@ export function writeCanaryTree(
 	runProgram(DIGEST_FIXTURE, ['write-days', digest], { days: [], manifests: [JSON.stringify(runs)] });
 	const checks = fileFeedHealth(state);
 	const feedReads = fileRunRecords(FEED_READS, state);
+	const chosen = fileRunRecords(CHOSEN_ARTICLES, state);
 	const sources = askProgram<{ sources: number }>(SOURCE_HEALTH, ['--out', dirname(digest), '--date', DATE]).sources;
 	const scored = fileScores(state, day.items, settings.evaluation);
 	// The day record carries no timing: the site fixture files item-health later, and
@@ -74,6 +76,7 @@ export function writeCanaryTree(
 	console.log(`wrote ${quiet.length} quiet days, ${EARLIER_DAYS[0]} to ${EARLIER_DAYS.at(-1)}`);
 	console.log(`filed ${checks} feed results into feed-health through the ledger door`);
 	console.log(`filed ${feedReads} feed reads into feed-health-state through the ledger door`);
+	console.log(`filed ${chosen} chosen articles into selected-articles through the ledger door`);
 	console.log(`wrote ${shown(join(dirname(digest), 'source-health.json'))}: ${sources} sources`);
 	console.log(`filed ${scored} scored items into summary-quality-evals through the ledger door`);
 	console.log(`wrote ${indexed.day_metrics}: 1 day-metrics record`);
