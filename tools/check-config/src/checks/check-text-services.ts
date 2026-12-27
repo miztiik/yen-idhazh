@@ -45,16 +45,8 @@ export const textServiceCheck: ConfigCheck = {
       requireThat(PRESETS.some((listed) => preset === `config/${listed}`), file,
         `names ${preset}, which is not a committed encoder preset`);
     }
-    const { quality } = await loadTrackTopicsSettings(tree.root);
+    await loadTrackTopicsSettings(tree.root);
     await loadQualitySettings(tree.root);
-    // The map report and the metric registry judge some measures alike, so their targets must agree.
-    const reported: Partial<Record<string, { at_least?: number | undefined; at_most?: number | undefined }>> = quality.targets;
-    const { metrics } = await hold(tree, "topic-metrics.json", TopicMetricsRegistrySchema);
-    for (const metric of metrics) {
-      const target = reported[metric.id];
-      if (target === undefined) continue;
-      requireThat(metric.target?.at_least === target.at_least && metric.target?.at_most === target.at_most,
-        "topic-metrics.json", `${metric.id}'s target differs from config/track-topics.json quality.targets`);
-    }
+    await hold(tree, "topic-metrics.json", TopicMetricsRegistrySchema);
   },
 };

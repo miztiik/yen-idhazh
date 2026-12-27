@@ -4,12 +4,13 @@ import { cosine } from "./compare-vectors";
 import type { TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { StoryEncoder } from "./encode-story-texts";
-import { assessTopicQuality } from "./measure-topic-quality";
+import { assessTopicQuality, type MeasureTargets } from "./measure-topic-quality";
 import { recordStage } from "./record-stage-time";
 
 export async function scoreTopicMap(input: {
   map: TopicMap;
   settings: TrackTopicsSettings;
+  targets: MeasureTargets;
   encoder: StoryEncoder;
   operation: OperationMetadata;
   signal: AbortSignal;
@@ -29,7 +30,7 @@ export async function scoreTopicMap(input: {
   return {
     ...map,
     topics,
-    quality: assessTopicQuality({ ...map, topics }, settings.quality.targets),
+    quality: assessTopicQuality({ ...map, topics }, input.targets),
     stages: recordStage(map.stages, { stage: "score", items: named.length, duration_ms: Math.round(performance.now() - started) }),
   };
 }
