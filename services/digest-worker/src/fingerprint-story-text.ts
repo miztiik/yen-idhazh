@@ -32,7 +32,7 @@ export function fingerprintStoryText(
     sketch.add(createHash("sha1").update(shingle).digest().readUInt32BE(0) >>> (32 - SHINGLE_BITS));
   }
   return {
-    recipe: `minhash-v1-w${settings.shingle_words}-h${settings.hashes}-s${settings.seed}`,
+    recipe: `minhash-v2-w${settings.shingle_words}-h${settings.hashes}-s${settings.seed}`,
     signature: [...sketch._signature],
   };
 }

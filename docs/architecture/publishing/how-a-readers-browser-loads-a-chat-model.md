@@ -54,7 +54,9 @@ Today's builds: Gemma 4's per-layer table is one block of over 1 GB, and the
 browser's CPU engine cannot read its lookup tables, so it needs a GPU that binds
 it whole. The CPU engine reads Gemma 3's 4-bit build but writes about 0.2 tokens
 a second with it, and cannot read its 8-bit block tables, so the CPU build takes
-`int8`.
+`int8`. LFM3 1.7B is a choice only, off phones: it reasons before it answers,
+so its model file turns its thinking switch off and lets it write 2048 tokens.
+[It still runs out on some questions](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#candidates-not-in-the-ladder).
 
 ## Choosing a model
 

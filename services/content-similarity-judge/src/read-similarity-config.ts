@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { listPlantedTreeCases } from "@idhazh/common-contracts";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { PreparedWorkRefused, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
@@ -64,6 +65,7 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
   const system = await readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`, judge.explanation);
   return {
     judge, model, canaries: canaries.pairs,
+    plantedTreeCases: listPlantedTreeCases(canaries.tree_cases),
     system,
     windowHours: clusterRecipe.window_hours,
   };
@@ -91,8 +93,8 @@ export async function readSimilaritySystemPrompt(root: string, path: string, exp
   return system;
 }
 export type LoadedSimilarityConfig = Awaited<ReturnType<typeof loadSimilarityConfig>>;
-export type SimilarityConfig = Omit<LoadedSimilarityConfig, "judge"> & {
-  judge: Omit<LoadedSimilarityConfig["judge"], "draw" | "thresholds" | "diagnostics"> & {
+export type SimilarityConfig = Omit<LoadedSimilarityConfig, "judge" | "plantedTreeCases"> & {
+  judge: Omit<LoadedSimilarityConfig["judge"], "draw" | "thresholds" | "diagnostics" | "tree_cases"> & {
     draw?: { pair_budget: number };
   };
 };

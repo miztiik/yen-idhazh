@@ -501,7 +501,7 @@ test("native Work prepares and records a selected article using recorded service
 
 test("a parse too slow for its limit costs no article its entities or sentences, and no later one is asked", async () => {
   const root = await temporaryRoot();
-  const selected = ["Acme bought Globex.", "Initech hired Hooli.", "Umbrella sold Wayne."]
+  const selected = ["[Acme](/acme) bought Globex.", "Initech hired Hooli.", "Umbrella sold Wayne."]
     .map((article_text, index) => ({ ...selectedArticle(index + 1), article_text }));
   const prepared = prepareDigestShardArticles({
     selection: { articles: selected, rank_offset: 0 } as unknown as
@@ -514,20 +514,21 @@ test("a parse too slow for its limit costs no article its entities or sentences,
     head_index: 1, morphology: null,
   });
   const complete = (feature: string, data: object) => ({ feature, status: "complete", data, error: null });
-  const requested: string[] = [];
+  const requested: string[][] = [];
   const work = await prepareDigestShardWork({
     root: resolve(import.meta.dir, "../../../"), prepared, itemsDirectory: join(root, "items"),
     signal: new AbortController().signal, searchBinding: null, storyFactsDirectory: join(root, "story-facts"),
     textAnalysisTransport: async (_url, init) => {
       const { text, features } = JSON.parse(init.body) as { text: string; features: string[] };
-      requested.push(features.join());
-      const parse = features.includes("linguistic_tokens") || features.includes("relations");
-      if (parse && text === selected[1]!.article_text) throw new DOMException("too slow", "TimeoutError");
-      const name = text.split(" ")[0]!;
+      requested.push([features.join(), text]);
+      const parse = features.includes("linguistic_tokens");
+      if (parse && text.startsWith("Initech")) throw new DOMException("too slow", "TimeoutError");
+      const name = text.match(/[A-Za-z]+/u)![0];
+      const at = text.indexOf(name);
       return Response.json({ features: [
-        complete("entities", { mentions: [{ text: name, label: "ORG", start_char: 0, end_char: name.length }] }),
+        complete("entities", { mentions: [{ text: name, label: "ORG", start_char: at, end_char: at + name.length }] }),
         complete("sentences", { sentences: [{ text, start_char: 0, end_char: text.length, sentence_index: 0 }] }),
-        ...(parse && text === selected[0]!.article_text ? [complete("linguistic_tokens", { tokens: [
+        ...(parse && name === "Acme" ? [complete("linguistic_tokens", { tokens: [
           token("Acme", 0, "nsubj"), token("bought", 5, "ROOT", "buy"), token("Globex", 12, "dobj"),
           token(".", 18, "punct"),
         ] })] : []),
@@ -536,13 +537,20 @@ test("a parse too slow for its limit costs no article its entities or sentences,
   });
   expect(work.map(item => [item.analysis.outcome, item.analysis.mentions.length]))
     .toEqual([["ok", 1], ["ok", 1], ["ok", 1]]);
-  // Every article's evidence is read before the first parse.
-  expect(requested).toEqual(["entities,sentences", "entities,sentences", "entities,sentences",
-    "linguistic_tokens", "linguistic_tokens"]);
+  // The analysis the job uses reads the article as it is; facts are asked about its prose, after every analysis.
+  expect(requested).toEqual([
+    ["entities,sentences", "[Acme](/acme) bought Globex."], ["entities,sentences", "Initech hired Hooli."],
+    ["entities,sentences", "Umbrella sold Wayne."],
+    ["entities,sentences,linguistic_tokens", "Acme bought Globex."],
+    ["entities,sentences,linguistic_tokens", "Initech hired Hooli."],
+  ]);
   const facts = (await readFile(join(root, "story-facts", STORY_FACTS_FILENAME), "utf8")).trim().split("\n")
     .map(line => StoryFactsSchema.parse(JSON.parse(line)));
-  expect(facts.map(row => [row.story_key, row.did]))
-    .toEqual([[selected[0]!.item_id, "buy"], [selected[1]!.item_id, null], [selected[2]!.item_id, null]]);
+  // Without a parse, a name the analysis found stays where the prose keeps it word for word.
+  expect(facts.map(row => [row.story_key, row.did, row.entities.map(entity => entity.text)])).toEqual([
+    [selected[0]!.item_id, "buy", ["Acme"]], [selected[1]!.item_id, null, ["Initech"]],
+    [selected[2]!.item_id, null, ["Umbrella"]],
+  ]);
 });
 
 test("native Work skips a real empty planner HTTP artifact without opening services", async () => {

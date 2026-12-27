@@ -34,17 +34,23 @@ const Reply = z.object({
   })]),
 });
 const refused = { verdict: null, reason: null, margin: null, window: null };
-export function readChatVerdict(reply: Record<string, unknown>, explanation?: ExplanationKnobs) {
-  if ("error" in reply) return refused;
+
+/** The JSON a normally finished assistant reply carries, or undefined for any other reply. */
+export function readChatContent(reply: Record<string, unknown>): unknown {
+  if ("error" in reply) return undefined;
   const parsed = Reply.safeParse(reply);
-  if (!parsed.success) return refused;
-  let content: unknown;
+  if (!parsed.success) return undefined;
   try {
-    content = JSON.parse(parsed.data.choices[0].message.content);
+    return JSON.parse(parsed.data.choices[0].message.content);
   } catch (error) {
-    if (error instanceof SyntaxError) return refused;
+    if (error instanceof SyntaxError) return undefined;
     throw error;
   }
+}
+
+export function readChatVerdict(reply: Record<string, unknown>, explanation?: ExplanationKnobs) {
+  const content = readChatContent(reply);
+  if (content === undefined) return refused;
   const answer = (explanation?.enabled ? explainedContent(explanation.max_chars) : VerdictContent).safeParse(content);
   if (!answer.success) return refused;
   const reason = "reason" in answer.data && typeof answer.data.reason === "string" ? answer.data.reason : null;

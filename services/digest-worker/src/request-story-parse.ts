@@ -1,9 +1,11 @@
-/** Which grammatical parse does the text-analysis service give one article for its story facts? */
+/** Which names and grammatical parse does the text-analysis service give one article's plain text? */
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { z } from "zod";
-import { createDigestTextAnalysisRequest, cutsSource, readFeatureRows, ReplySchema } from "./analyze-digest-article";
-import type { DigestTextAnalysisSettings, DigestTextAnalysisTransport } from "./analyze-digest-article";
+import {
+  createDigestTextAnalysisRequest, cutsSource, readDigestTextAnalysisResponse, readFeatureRows, ReplySchema,
+} from "./analyze-digest-article";
+import type { DigestMention, DigestTextAnalysisSettings, DigestTextAnalysisTransport } from "./analyze-digest-article";
 
 const TokenRowSchema = z.object({
   text: z.string().min(1),
@@ -21,7 +23,7 @@ const TokenRowSchema = z.object({
 export type StoryToken = Omit<z.infer<typeof TokenRowSchema>, "text">;
 
 export type StoryParse =
-  | { outcome: "ok"; tokens: StoryToken[] }
+  | { outcome: "ok"; tokens: StoryToken[]; mentions: DigestMention[] }
   | { outcome: "timed_out" | "unreachable" | "refused" | "malformed" };
 
 /** Undefined unless every token cuts the source: heads name tokens by position, so one bad token breaks them all. */
@@ -58,14 +60,17 @@ export async function requestStoryParse(input: {
   try {
     const request = createDigestTextAnalysisRequest(
       { ...input.settings, request_timeout_seconds: input.timeoutSeconds },
-      input.text, input.signal, input.operation, ["linguistic_tokens"],
+      input.text, input.signal, input.operation, ["entities", "sentences", "linguistic_tokens"],
     );
     limit = request.init.signal;
     const response = await (input.transport ?? fetch)(request.url, request.init);
     answered = true;
     if (response.status !== 200) return { outcome: "refused" };
-    const tokens = readStoryParse(input.text, await readOwnedResponse(response, input.settings.max_response_bytes));
-    return tokens === undefined ? { outcome: "malformed" } : { outcome: "ok", tokens };
+    const value = await readOwnedResponse(response, input.settings.max_response_bytes);
+    const names = readDigestTextAnalysisResponse(input.text, value, 0, response.status);
+    const tokens = readStoryParse(input.text, value);
+    return tokens === undefined || names.outcome !== "ok"
+      ? { outcome: "malformed" } : { outcome: "ok", tokens, mentions: names.mentions };
   } catch (error) {
     input.signal.throwIfAborted();
     if (limit?.aborted || (error instanceof Error && error.name === "TimeoutError")) return { outcome: "timed_out" };

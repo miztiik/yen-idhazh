@@ -265,6 +265,19 @@ test("a value for a metric the registry does not declare is refused", () => {
   ]);
 });
 
+test("a council night's judge measures are not a topic run in the report", () => {
+  const rows = (runId: string, values: MetricValue[], judgeFingerprint: string | null) => buildMetricRows({
+    registry, values, date: "2026-12-26", runId, population: "live", settingDigest: "e".repeat(64), judgeFingerprint,
+  });
+  const topicRun = [
+    ...rows("2026-12-26-1", [{ metric_id: "events_across_topics", numerator: 1, denominator: 9 }], null),
+    ...rows("2026-12-26-1", [{ metric_id: "judge_audit_agreement", numerator: 8, denominator: 9 }], "judge"),
+  ];
+  const councilNight = rows("2026-12-26-7", [{ metric_id: "judge_planted_caught", numerator: 11, denominator: 11 }], "judge");
+  expect(groupRuns([...topicRun, ...councilNight]).map(run => [run.run_id, run.rows.size]))
+    .toEqual([["2026-12-26-1", 2]]);
+});
+
 describe("replaying story sets", () => {
   // Vectors stand in for the encoder: the linker's rules are what is under test.
   const encoder = {
