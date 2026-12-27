@@ -41,7 +41,7 @@ dev = [
     # already there.
     #
     # Measured effect, same box and date (12 logical CPUs, 31.8 GiB RAM, every
-    # case wrapped in backend/utilities/gate_lock.py so no sibling gate could
+    # case wrapped in the heavy-gate lock (frontend/scripts/lock-heavy-gates.ts) so no sibling gate could
     # land inside it): 548.03, 484.68 and 505.78 s serially, against 159.04,
     # 149.60 and 147.67 s under `-n auto` (n=3 each; means 512.83 s and
     # 152.10 s; spreads 63.35 s and 11.37 s). That is 3.37x - about six minutes

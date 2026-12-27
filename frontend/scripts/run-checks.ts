@@ -207,7 +207,9 @@ async function main(args: string[]): Promise<number> {
 	console.log(`Build: ${selected.groups.some((group) => group !== 'backend' && group !== 'logic') ? opts.mode : 'none'}`);
 	console.log(`Test tooling: ${selected.tooling ? 'selected' : 'not selected'}`);
 	if (opts.list) return 0;
-	if (!selected.groups.length) return (await command('whitespace', 'git', ['diff', '--check'], root, process.env)).exitCode;
+	if (!selected.groups.length && !selected.tooling) {
+		return (await command('whitespace', 'git', ['diff', '--check'], root, process.env)).exitCode;
+	}
 	const python = pythonPath(root, opts.python);
 	const npm = npmPath();
 	const env: NodeJS.ProcessEnv = { ...process.env, PYTHONPATH: join(root, 'backend'), IDHAZH_PYTHON: python,
@@ -268,13 +270,13 @@ async function main(args: string[]): Promise<number> {
 		return cached.exitCode;
 	}
 	if (!opts.inside) {
-		const gateLock = join(root, 'backend/utilities/gate_lock.py');
+		const lockGates = join(root, 'frontend/scripts/lock-heavy-gates.ts');
 		const logicOnly = selected.groups.every((group) => group === 'logic');
 		// One run per checkout at a time, because its build and reports are shared;
 		// a browser run then also takes one of the machine-wide seats.
-		const checkoutSeat = [gateLock, '--seats', '1', '--lock-file', join(directory, logicOnly ? 'logic.lock' : 'build.lock'), '--'];
-		const machineSeat = logicOnly ? [] : [python, gateLock, '--'];
-		return (await command('waiting for the test slot', python,
+		const checkoutSeat = [lockGates, '--seats', '1', '--lock-file', join(directory, logicOnly ? 'logic.lock' : 'build.lock'), '--'];
+		const machineSeat = logicOnly ? [] : [process.execPath, lockGates, '--'];
+		return (await command('waiting for the test slot', process.execPath,
 			[...checkoutSeat, ...machineSeat, process.execPath,
 				join(frontend, 'scripts/run-checks.ts'), ...args, '--inside-lock'], root,
 			{ ...env, IDHAZH_CHECK_EXPECTED: id, IDHAZH_CHECK_REQUESTED: String(Date.now()) })).exitCode;
