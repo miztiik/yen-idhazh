@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Mediterranean route",
+    "y": "Arrivals (people)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-kytqbwfhvggyza95",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Central Mediterranean route","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Central Mediterranean route (end of 2026)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Eastern Mediterranean route","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2294-2300","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "66000"},
+    {"derived": null,"element_id": "quantity-2304-2310","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "30000"},
+    {"derived": null,"element_id": "quantity-2849-2854","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "2000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Irregular Mediterranean arrivals fell sharply in 2026",
+  "type": "bar",
+  "version": "2026-11-25"
+}
