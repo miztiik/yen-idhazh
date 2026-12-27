@@ -180,10 +180,15 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			(!Number.isSafeInteger(finite.feed_preview_rows) || finite.feed_preview_rows < 1)) {
 			throw new Error(`${path} knobs.feed_preview_rows must be a positive whole number`);
 		}
-		// One segment fill per named voice; there are five.
-		if (route === 'voices' && panels.has('top-voices') &&
-			(!Number.isSafeInteger(finite.top_voices) || finite.top_voices < 1 || finite.top_voices > 5)) {
-			throw new Error(`${path} knobs.top_voices must be a whole number from 1 to 5`);
+		// One segment fill per named voice or section; there are five.
+		for (const [panel, knob] of [['top-voices', 'top_voices'], ['article-sections', 'top_sections']] as const) {
+			if (route === 'voices' && panels.has(panel) &&
+				(!Number.isSafeInteger(finite[knob]) || finite[knob] < 1 || finite[knob] > 5)) {
+				throw new Error(`${path} knobs.${knob} must be a whole number from 1 to 5`);
+			}
+		}
+		if (route === 'voices' && panels.has('article-tags') && (!Number.isSafeInteger(finite.top_tags) || finite.top_tags < 1)) {
+			throw new Error(`${path} knobs.top_tags must be a positive whole number`);
 		}
 		if (route === 'model' && panels.has('summary-input') &&
 			(!Number.isSafeInteger(finite.input_cut_example_limit) || finite.input_cut_example_limit < 1 ||

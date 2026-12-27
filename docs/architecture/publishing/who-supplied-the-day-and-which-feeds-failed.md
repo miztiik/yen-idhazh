@@ -177,7 +177,9 @@ checks, not substitutes for those built-route states.
 
 The route is tabs rather than one page. One page put failing feeds below the
 source census and mounted every panel at once. The tabs replace the group
-headings and their rail links, as on Operations.
+headings and their rail links, as on Operations. Daily article volume is not
+drawn here: Pipelines' `Run health` panel already draws published against
+planned, by day and run.
 
 Top voices stacks counts, not shares: against every article of a day, five
 sources would be a thin band on a 100% axis. It stacks the sources themselves,

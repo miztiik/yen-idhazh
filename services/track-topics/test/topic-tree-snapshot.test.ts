@@ -73,7 +73,7 @@ afterEach(async () => {
 });
 
 const run = (input: {
-  stories?: Story[]; placed?: Record<string, string>; recipe?: EncoderRecipe;
+  stories?: Story[]; placed?: Record<string, string>; merged?: Record<string, string>; recipe?: EncoderRecipe;
   beforeLink?: () => Promise<void>; wrap?: (clients: Clients) => Clients;
 } = {}) => runTreeJob(harness, {
   stories: STORIES, placed: PLACED, recipe: RECIPE, encode, settings, log: message => logs.push(message), ...input,
@@ -191,6 +191,44 @@ test("the service's later placement, split and rename move members and keep IDs 
     `join story_cluster ${C9}`, `merge event ${lossesEvent}`, `merge story_cluster ${C4}`,
     `merge story_cluster ${C10}`, "reassign story news-03",
   ].sort());
+}, 120_000);
+
+test("a cluster that loses a report while a new one joins it is kept, not merged away and made again", async () => {
+  const stories = [quake, story("news-07", "Cup final tonight", 7)];
+  await run({ stories, placed: { "news-01": C1, "news-07": C2 } });
+  const next = await run({
+    stories: [...stories, story("news-03", "Rescuers search rubble", 3)],
+    placed: { "news-01": C2, "news-07": C2, "news-03": C1 },
+  });
+  const { tree, eventRows } = await published();
+  expect(["news-01", "news-03"].map(id => tree.stories.get(id)!.cluster_id)).toEqual([C2, C1]);
+  // The report that left takes its vector with it.
+  expect(eventRows.find(row => row.event_id === eventOf(tree, "news-03"))!.count).toBe(1);
+  const changes = next.growth.changes.changes().map(change => `${change.op} ${change.subject_id}`);
+  expect(changes).toContain("reassign news-01");
+  expect(changes.filter(change => change.startsWith("merge"))).toEqual([]);
+}, 120_000);
+
+test("a split, a swap and a service merge publish when new reports join the clusters losing theirs", async () => {
+  const stories = [
+    quake, story("news-03", "Rescuers search rubble", 3), story("news-05", "Rebuilding plan set", 5),
+    story("news-06", "Insurers count losses", 6), story("news-07", "Cup final tonight", 7),
+  ];
+  await run({ stories, placed: { "news-01": C1, "news-03": C1, "news-05": C2, "news-07": C3, "news-06": C4 } });
+  // C1 splits off all its reports and takes a new one, C2 and C3 swap theirs and take new ones, and C4 merges into C2.
+  const placed = {
+    "news-01": C9, "news-03": C9, "news-08": C1, "news-05": C3, "news-04": C3, "news-07": C2, "news-09": C2,
+    "news-06": C2,
+  };
+  const later = [
+    ...stories, story("news-04", "Aid reaches quake city", 4), story("news-08", "Rate decision due", 8),
+    story("news-09", "Chip plant opens", 9),
+  ];
+  const next = await run({ stories: later, placed, merged: { [C4]: C2 } });
+  const { tree } = await published();
+  expect(Object.fromEntries([...tree.stories.values()].map(row => [row.id, row.cluster_id]))).toEqual(placed);
+  expect(next.growth.changes.changes().filter(change => change.op === "merge" && change.level === "story_cluster")
+    .flatMap(change => change.from_ids)).toEqual([C4]);
 }, 120_000);
 
 test("a split part is judged without its own reports in the event it left", async () => {
