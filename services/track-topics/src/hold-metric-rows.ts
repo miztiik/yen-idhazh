@@ -14,6 +14,10 @@ export async function writeMetricRows(directory: string, rows: readonly TopicMet
   await rename(`${file}.tmp`, file);
 }
 
+export async function appendMetricRows(directory: string, rows: readonly TopicMetricsRow[]): Promise<void> {
+  await writeMetricRows(directory, [...await readMetricRows(directory) ?? [], ...rows]);
+}
+
 export async function readMetricRows(directory: string): Promise<TopicMetricsRow[] | null> {
   try {
     return z.array(TopicMetricsRowContract.schema).parse(JSON.parse(await readFile(join(directory, METRIC_ROWS_FILE), "utf8")));

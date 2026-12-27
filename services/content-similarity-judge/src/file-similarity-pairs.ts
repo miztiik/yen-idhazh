@@ -23,7 +23,8 @@ function admittedPairs(input: SimilaritySettlementInput, draw: readonly Similari
     seen.add(owner.shard);
     const slots = similaritySlots(owner, trial);
     const verdict = files.get(slots.verdict), runner = files.get(slots.runner);
-    if (files.size !== Number(verdict !== undefined) + Number(runner !== undefined)) throw new Error("Similarity shard contains an unowned return");
+    const owned = [verdict, runner, files.get(slots.tree_verdict)].filter(bytes => bytes !== undefined).length;
+    if (files.size !== owned) throw new Error("Similarity shard contains an unowned return");
     if (verdict !== undefined) {
       const returned = readSimilarityPairRows(verdict);
       if (returned.some(row => row.work_part_index !== owner.shard)) throw new Error("Similarity grade belongs to another shard");

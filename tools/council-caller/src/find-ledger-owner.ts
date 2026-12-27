@@ -2,7 +2,8 @@
 
 // The ledgers each compiled tenant commits. A tenant also owns the rest of their families, which it reads.
 export const TENANT_LEDGERS = {
-  "guardrails-api": ["canary-verdicts"], "similarity-api": ["pair-verdicts", "threshold-history"],
+  "guardrails-api": ["canary-verdicts"],
+  "similarity-api": ["pair-verdicts", "threshold-history", "topic-tree-verdicts", "topic-metrics"],
 } as const;
 
 /** What a night with no loaded tenant knows about ledger owners: none, so no integrity failure belongs to a tenant. */
