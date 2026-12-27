@@ -467,6 +467,10 @@ test('the work-shard runtime selects the checks of the APIs it prepares and of t
 	assert.equal(ciAnswer(['services/text-encoder/src/run-search-encoder-task.ts']).bun, true);
 });
 
+test('a change to the workflow lint settings runs the workflow lint', () => {
+	assert.equal(ciAnswer(['.github/actionlint.yaml']).workflow_files, true);
+});
+
 test('the protected model-label document selects its logic contract', () => {
 	const page = CONSOLE_MODEL_LABELS_PAGE;
 	assert.ok(existsSync(join(FRONTEND, '..', page)));
