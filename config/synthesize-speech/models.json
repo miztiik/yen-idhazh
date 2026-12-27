@@ -1,0 +1,60 @@
+{
+  "version": "2026-12-27",
+  "changelog": [
+    {"version": "2026-12-27", "change": "First registry of swappable speech models."}
+  ],
+  "models": {
+    "mesm-tts": {
+      "repo": "mesmertech/mesm-tts",
+      "revision": "main",
+      "license": "Apache-2.0",
+      "engine": "single-graph",
+      "sample_rate": 24000,
+      "vocab_file": "tokenizer.json",
+      "max_phonemes": 500,
+      "default_voices": ["maeve", "hugh"],
+      "voices": {
+        "maeve": {"gender": "female", "accent": "british", "phonemes": "us", "file": "onnx/voices/maeve.onnx", "gain_db": 1.4, "join": {"gap_scale": 0.756, "lead_keep_s": 0.02}},
+        "bryony": {"gender": "female", "accent": "british", "phonemes": "us", "file": "onnx/voices/bryony.onnx", "gain_db": 0.1, "join": {"gap_scale": 0.75, "lead_keep_s": 0.02}},
+        "hugh": {"gender": "male", "accent": "british", "phonemes": "us", "file": "onnx/voices/hugh.onnx", "gain_db": -1.8, "join": {"gap_scale": 0.898, "lead_keep_s": 0.02}},
+        "edwin": {"gender": "male", "accent": "british", "phonemes": "us", "file": "onnx/voices/edwin.onnx", "gain_db": -1.8, "join": {"gap_scale": 0.92, "lead_keep_s": 0.02}}
+      }
+    },
+    "paradee-8m-v1.3": {
+      "repo": "sahilmahendrakar/Paradee-8M-v1.3",
+      "revision": "main",
+      "license": "Apache-2.0",
+      "engine": "single-graph",
+      "sample_rate": 24000,
+      "vocab_file": "config.json",
+      "max_phonemes": 510,
+      "default_voices": ["bf_isabella", "bm_fable"],
+      "voices": {
+        "bf_isabella": {"gender": "female", "accent": "british", "phonemes": "gb", "file": "onnx/paradee_int8.onnx", "speaker": 1},
+        "bm_fable": {"gender": "male", "accent": "british", "phonemes": "gb", "file": "onnx/paradee_int8.onnx", "speaker": 3}
+      }
+    },
+    "nano-edge-tts": {
+      "repo": "drmhse/nano-edge-tts-standalone",
+      "revision": "main",
+      "license": "Apache-2.0",
+      "engine": "nano",
+      "sample_rate": 24000,
+      "vocab_file": "config.json",
+      "max_phonemes": 510,
+      "default_voices": ["bf_isabella", "bm_fable"],
+      "graphs": {
+        "text_encoder": {"file": "onnx/text_encoder.onnx", "data": "onnx/text_encoder.onnx.data"},
+        "text_frames": {"file": "onnx/text_frames.onnx", "data": "onnx/text_frames.onnx.data"},
+        "decoder": {"file": "onnx/decoder.onnx", "data": "onnx/decoder.onnx.data"}
+      },
+      "styles_file": "voices.safetensors",
+      "voices": {
+        "bf_isabella": {"gender": "female", "accent": "british", "phonemes": "gb"},
+        "bf_emma": {"gender": "female", "accent": "british", "phonemes": "gb"},
+        "bm_fable": {"gender": "male", "accent": "british", "phonemes": "gb"},
+        "bm_george": {"gender": "male", "accent": "british", "phonemes": "gb"}
+      }
+    }
+  }
+}
