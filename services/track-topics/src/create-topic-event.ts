@@ -10,6 +10,7 @@ const meta = {
   version: TRACK_TOPICS_EVENT_VERSION,
   readCompatibility: "current_only; diagnostic readers and writers change together",
   changelog: [
+    { version: TRACK_TOPICS_EVENT_VERSION, change: "Add the place-new-stories operation." },
     { version: TRACK_TOPICS_EVENT_VERSION, change: "Add the link-story-events and assign-event-topics operations." },
     { version: "2026-12-26", change: "Add the link-story-sets operation." },
     { version: "2026-12-25", change: "Remove the assign-story-topics operation and add write-briefing." },
@@ -21,7 +22,7 @@ const meta = {
 export const TrackTopicsEventDataSchema = z.strictObject({
   operation: z.enum([
     "build-topic-map", "label-topic", "digest-event", "score-topic-map", "write-briefing", "link-story-sets",
-    "link-story-events", "assign-event-topics",
+    "link-story-events", "assign-event-topics", "place-new-stories",
   ]),
   stage: z.string().max(32).nullable(),
   duration_ms: NonNegativeSchema,

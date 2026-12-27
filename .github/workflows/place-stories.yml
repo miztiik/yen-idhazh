@@ -1,0 +1,147 @@
+name: Place new stories
+
+# After each digest run, link its new stories into the topic tree, place them into saved topics and publish the next
+# state snapshot. Only the text encoder runs: fits, names, digests and judging stay with Track topics. Only the record
+# job writes to the repository: this run's host fingerprint, task performance and topic-metrics rows.
+
+on:
+  workflow_run:
+    workflows:
+      - Content refresh
+    branches:
+      - main
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Window length in days; empty uses config/track-topics.json
+        type: string
+        default: ''
+      empty_start:
+        description: Start a new tree when the state release holds no snapshot
+        type: boolean
+        default: false
+      record:
+        description: Land the telemetry rows on main
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # The group of Track topics, so two publishers never overlap. Every waiting run is kept: by default a newer run
+  # would cancel a waiting one, and a lost Track topics run is a lost fit and judging night.
+  group: track-topics
+  cancel-in-progress: false
+  queue: max
+
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+  PRESET: config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json
+  RUN_DIR: backend/var/track-topics/run
+  MEASURE: bun run --no-install services/track-topics/src/measure-topic-stage.ts
+  JOB: bun run --no-install services/track-topics/src/run-topic-job.ts
+  ENCODER: bun run --no-install services/text-encoder/src/run-text-encoder-task.ts
+
+jobs:
+  place:
+    # A cancelled or skipped digest run is left to the next placement, which reads the same days.
+    if: >-
+      github.event_name != 'workflow_run'
+      || (github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # The state snapshot is published as assets of the `topic-state` release.
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # A run that waited in the queue reads the newest published days, not those of its trigger.
+          ref: ${{ github.event_name == 'workflow_run' && github.event.repository.default_branch || github.ref }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - name: Install the topic service and everything it runs
+        run: |
+          set -euo pipefail
+          for package in packages/common-contracts packages/ledger-file-writer packages/data-delivery \
+                         packages/assign-heir-ids services/persist-state services/store-vectors \
+                         services/store-graph services/serve-pipeline-apis services/llama-serving \
+                         services/faithfulness-scorer services/cluster-stories services/host-fingerprints \
+                         services/host-probes services/task-performance services/text-encoder \
+                         services/model-guardrails services/content-similarity-judge services/track-topics; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+      - name: Prepare the encoder
+        run: bun run services/text-encoder/scripts/prepare-assets.ts --preset "$PRESET"
+      - name: Place the new stories in the tree and publish it
+        env:
+          DAYS: ${{ inputs.days }}
+          EMPTY_START: ${{ inputs.empty_start }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          args=(place)
+          if [ -n "$DAYS" ]; then args+=(--days "$DAYS"); fi
+          if [ "$EMPTY_START" = "true" ]; then args+=(--allow-empty-start); fi
+          $MEASURE --stage place -- $ENCODER --preset "$PRESET" -- $JOB "${args[@]}"
+      - name: Upload the joins this run made, for the next topic map's judge cases
+        uses: actions/upload-artifact@v7
+        with:
+          name: placement-decisions
+          path: ${{ env.RUN_DIR }}/tree-decisions.json
+          retention-days: 7
+          overwrite: true
+      - name: Upload the telemetry rows
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: topic-telemetry
+          path: |
+            ${{ env.RUN_DIR }}/telemetry/receipts.json
+            ${{ env.RUN_DIR }}/telemetry/topic-metrics.json
+            ${{ env.RUN_DIR }}/telemetry/state
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
+  record:
+    needs: place
+    if: >-
+      always() && needs.place.result != 'skipped' && github.ref == 'refs/heads/main'
+      && (github.event_name != 'workflow_dispatch' || inputs.record)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - uses: ./.github/actions/publication-runtime
+      - name: Install the telemetry writer
+        run: |
+          set -euo pipefail
+          for package in services/serve-pipeline-apis services/host-fingerprints services/task-performance \
+                         services/host-probes services/track-topics; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        id: telemetry
+        with:
+          name: topic-telemetry
+          path: ${{ env.RUN_DIR }}/telemetry
+      - name: Land this run's host fingerprint, task performance and topic-metrics rows
+        if: steps.telemetry.outcome == 'success'
+        run: bun run --no-install services/track-topics/src/record-topic-telemetry.ts
+      - uses: ./.github/actions/upload-run-log
+        if: always()

@@ -34,8 +34,11 @@ permissions:
   contents: read
 
 concurrency:
+  # Shared with Place new stories, so two publishers never overlap. Every waiting run is kept: by default a newer run
+  # would cancel a waiting one.
   group: track-topics
   cancel-in-progress: false
+  queue: max
 
 env:
   ONNXRUNTIME_NODE_INSTALL: skip
@@ -44,6 +47,7 @@ env:
   PRESET: config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json
   RUN_DIR: backend/var/track-topics/run
   PREVIOUS_DIR: backend/var/track-topics/previous
+  PLACED_DIR: backend/var/track-topics/placed
   MEASURE: bun run --no-install services/track-topics/src/measure-topic-stage.ts
   JOB: bun run --no-install services/track-topics/src/run-topic-job.ts
   ENCODER: bun run --no-install services/text-encoder/src/run-text-encoder-task.ts
@@ -109,11 +113,32 @@ jobs:
           if [ -z "$last" ] || ! gh run download "$last" --name topic-state --dir "$PREVIOUS_DIR"; then
             echo "::notice::No saved topic map, so the topics are fitted from scratch"
           fi
+      - name: Restore the joins placement runs made since that map
+        id: placed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The linker asks the judge about joins; placement runs made most of them since the saved map.
+          since=$(jq -r '.generated_at // empty' "$PREVIOUS_DIR/topic-map.json" 2>/dev/null || true)
+          if [ -z "$since" ]; then since=$(date -u -d '-2 days' +%FT%TZ); fi
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=placement-decisions&per_page=100" --jq \
+            "[.artifacts[] | select((.expired | not) and .created_at > \"$since\" and .workflow_run.head_branch == \"main\"
+              and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+              | sort_by(.created_at) | .[].workflow_run.id" || true)
+          args=()
+          for run in $runs; do
+            if gh run download "$run" --name placement-decisions --dir "$PLACED_DIR/$run"; then
+              args+=(--carried-decisions "$PLACED_DIR/$run/tree-decisions.json")
+            fi
+          done
+          echo "args=${args[*]}" >> "$GITHUB_OUTPUT"
       - name: Grow the topic tree with the window's stories and publish it
         env:
           MODE: ${{ inputs.mode || 'auto' }}
           DAYS: ${{ inputs.days }}
           EMPTY_START: ${{ inputs.empty_start }}
+          CARRIED: ${{ steps.placed.outputs.args }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -121,6 +146,8 @@ jobs:
           args=(build --to "$(date -u -d '-3 hours' +%F)" --mode "$MODE" --previous "$PREVIOUS_DIR/topic-map.json")
           if [ -n "$DAYS" ]; then args+=(--days "$DAYS"); fi
           if [ "$EMPTY_START" = "true" ]; then args+=(--allow-empty-start); fi
+          read -r -a carried <<< "$CARRIED"
+          args+=("${carried[@]}")
           $MEASURE --stage build -- $ENCODER --preset "$PRESET" -- $JOB "${args[@]}"
       - name: Name new topics and digest changed events
         env:
