@@ -1,0 +1,54 @@
+name: Temporary persist-state live check
+
+# One-off check of services/persist-state against a throwaway release, removed before review.
+on:
+  push:
+    branches: [feat/persist-state-api]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tmp-persist-state-live-check
+  cancel-in-progress: false
+
+env:
+  SMOKE_TAG: topic-state-smoke-${{ github.run_id }}
+
+jobs:
+  live-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - name: Install the service and the packages it links
+        run: |
+          set -euo pipefail
+          for package in packages/common-contracts packages/data-delivery services/serve-pipeline-apis services/persist-state; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+          bun run --cwd services/persist-state check
+          bun run --cwd services/persist-state test
+      - name: Point the service at a throwaway release
+        run: |
+          jq --arg tag "$SMOKE_TAG" '.release_tag = $tag' config/persist-state.json > live-check-config.json
+          mv live-check-config.json config/persist-state.json
+      - name: Publish to and load from the throwaway release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun run services/persist-state/scripts/smoke-release.ts
+      - name: Delete the throwaway release and its tag
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "$SMOKE_TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$SMOKE_TAG" 2>/dev/null || true
+          if gh release view "$SMOKE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "release remains"; exit 1; fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$SMOKE_TAG" >/dev/null 2>&1; then echo "tag remains"; exit 1; fi
+          echo "throwaway release and tag deleted"
