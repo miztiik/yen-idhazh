@@ -31,14 +31,15 @@ and which voices a caller uses by default.
 
 | Model | How it runs |
 | --- | --- |
+| `kokoro-82m-v1.0` | The original Kokoro-82M at full precision: one ONNX file, and a style file per voice. |
 | `mesm-tts` | One small ONNX file per voice. Its British voices read American phonemes. |
 | `paradee-8m-v1.3` | One int8 ONNX file for all voices; a voice is a number. Distilled from Kokoro-82M. |
 | `nano-edge-tts` | Three ONNX graphs, fed part-of-speech tags, a voice vector and seeded noise. |
 
 Swapping a model or voice is a config change while an engine covers its inputs.
 The `single-graph` engine covers phoneme ids and speed in, waveform out, with an
-optional voice number; `nano` covers the three-graph form. A model with other
-inputs needs a new engine file.
+optional voice number or style file; `nano` covers the three-graph form. A model
+with other inputs needs a new engine file.
 
 The first run downloads each model's files into `cache_dir`, under the commit
 they came from, and every response names that commit.
