@@ -14,5 +14,7 @@
   "negating_words": ["no", "nobody", "nothing", "none", "neither"],
   "future_modals": ["will", "would", "shall", "may", "might", "could"],
   "perfect_future_modals": ["will", "shall"],
-  "self_naming_labels": ["ORG", "GPE"]
+  "self_naming_labels": ["ORG", "GPE"],
+  "bounding_words": ["since", "until", "till", "before", "after"],
+  "plain_text": { "card_lines": 10, "furniture_words": 4, "caption_match_chars": 20, "caption_max_stretch": 2 }
 }
