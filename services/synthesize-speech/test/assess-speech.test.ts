@@ -1,6 +1,7 @@
 /** Are words compared by their sound, and does the verdict name each limit a recording breaks? */
 import { beforeAll, expect, test } from "bun:test";
 import { compareSounds, containsSounds, listSounds } from "../src/compare-transcript";
+import { cutAtPauses } from "../src/cut-at-pauses";
 import { judgeSpeech } from "../src/judge-speech-quality";
 import { loadSpeechConfig } from "../src/load-speech-config";
 import { loadPhonemizer } from "../src/phonemize-text";
@@ -26,6 +27,18 @@ test("a spoken form is found however the recogniser writes it, and a wrong readi
   expect(containsSounds(written, sounds("twelve point five billion euros"))).toBe(true);
   const misread = sounds("The settlement was 8.75 bps.");
   expect(containsSounds(misread, sounds("eight point seven five million pounds"))).toBe(false);
+  const spelled = (text: string) => listSounds(phonemize, text, { spellInitialisms: true });
+  expect(containsSounds(spelled("Guidance for Q3 FY26."), spelled("Q three F Y twenty six"))).toBe(true);
+});
+
+test("a long recording is cut inside its pause, so no part passes the recogniser's window", () => {
+  const rate = 1000;
+  const audio = Float32Array.from({ length: 50 * rate }, (_, i) => (i >= 24 * rate && i < 25 * rate ? 0 : Math.sin(i)));
+  const [first, second, ...rest] = cutAtPauses(audio, rate, 28, 8);
+  expect(rest).toHaveLength(0);
+  expect(first!.length / rate).toBeGreaterThanOrEqual(24);
+  expect(first!.length / rate).toBeLessThan(25);
+  expect(first!.length + second!.length).toBe(audio.length);
 });
 
 test("a recording past a limit is sent for review with the reason", async () => {

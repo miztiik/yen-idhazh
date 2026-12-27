@@ -69,9 +69,9 @@ model's window is cut after its last comma-like mark that fits.
 
 | Field | Meaning |
 | --- | --- |
-| `transcript` | What Whisper base.en heard. |
+| `transcript` | What Whisper base.en heard. A long recording is cut at its quietest pauses into parts the recogniser reads whole. |
 | `word_error_rate`, `misheard_words` | Words not heard, compared by sound, so "80%" matches "eighty percent" and "colour" matches "color". |
-| `said_as_expected` | With `spoken_forms`, whether every sound of one acceptable reading was heard, in any order. |
+| `said_as_expected` | With `spoken_forms`, whether every sound of one acceptable reading was heard, in any order; initialisms count letter by letter. |
 | `naturalness` | UTMOS's predicted listener score, 1 to 5. |
 | `words_per_minute`, `signal` | As above, measured again on the file. |
 | `verdict`, `reasons` | `review` when a limit in `assessment.thresholds` is broken. |

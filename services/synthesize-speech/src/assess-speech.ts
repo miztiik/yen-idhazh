@@ -58,12 +58,14 @@ export function createSpeechAssessor(config: SpeechConfig, phonemizers: Phonemiz
       const comparison = compareSounds(listSounds(phonemize, request.text), heard);
       const signal = measureSignal(original.samples, original.sampleRate, silence_dbfs);
       const wordsPerMinute = signal.duration_s ? request.text.split(/\s+/u).length / (signal.duration_s / 60) : 0;
+      const spelled = { spellInitialisms: true };
       return {
         version: SPEECH_API_VERSION,
         transcript,
         ...comparison,
         said_as_expected: request.spoken_forms
-          ? request.spoken_forms.some(form => containsSounds(heard, listSounds(phonemize, form)))
+          ? request.spoken_forms.some(form =>
+            containsSounds(listSounds(phonemize, transcript, spelled), listSounds(phonemize, form, spelled)))
           : null,
         naturalness,
         words_per_minute: wordsPerMinute,

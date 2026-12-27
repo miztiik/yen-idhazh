@@ -10,12 +10,16 @@ const IGNORED = /[\u02c8\u02cc\u02d0;:,.!?\u2014\u2026"()\u201c\u201d]/g;
 // Codes a recogniser writes for words a newsreader says, fixed by ISO 4217 and newsroom shorthand.
 const SPOKEN_CODES: Record<string, string> = { usd: "dollars", gbp: "pounds", eur: "euros", bn: "billion", tn: "trillion" };
 const CODE = /(?<![a-z])(usd|gbp|eur|bn|tn)(?![a-z])/gi;
+const INITIALISM = /\b[A-Z0-9]*[A-Z][A-Z0-9]*\b/g;
 
 /** The text as the sounds a reader would make, each with the word it came from. */
-export function listSounds(phonemize: Phonemizer, text: string): Sound[] {
-  const written = text.replace(CODE, code => ` ${SPOKEN_CODES[code.toLowerCase()]!} `);
+export function listSounds(phonemize: Phonemizer, text: string, { spellInitialisms = false } = {}): Sound[] {
+  let written = text.replace(CODE, code => ` ${SPOKEN_CODES[code.toLowerCase()]!} `);
+  // Spelled letter by letter, "FY26" and "F Y twenty six" make the same sounds.
+  if (spellInitialisms) written = written.replace(INITIALISM, word => word.replace(/[A-Z]/g, " $& ").replace(/\s+/g, " ").trim());
   return phonemize(written).tokens.flatMap(token => token.phonemes.replace(IGNORED, "").split(/\s+/)
-    .filter(Boolean).map(sound => ({ sound, word: token.text })));
+    // The article "a" and the letter A are the same sound said weakly or strongly.
+    .filter(Boolean).map(sound => ({ sound: sound === "\u0250" ? "A" : sound, word: token.text })));
 }
 
 // Each distinct sound becomes one private-use character, so a character edit distance counts words.
