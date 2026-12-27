@@ -336,7 +336,6 @@
 	--judge-psi-significant: #392924;
 	--judge-unclear: #ffe252;
 	--judge-split: #78cbee;
-	--judge-entropy-middle: var(--judge-unclear);
 	--operation-written: #48c99b;
 	--operation-partial: #f7ce46;
 	--operation-deferred: #f2b54b;
@@ -508,7 +507,6 @@
 	--judge-psi-significant: #fceee8;
 	--judge-unclear: #e8ce24;
 	--judge-split: #78cbee;
-	--judge-entropy-middle: var(--judge-unclear);
 	--operation-written: #258e64;
 	--operation-partial: #e2b019;
 	--operation-deferred: #d97f14;
