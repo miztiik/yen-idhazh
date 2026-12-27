@@ -1,5 +1,5 @@
 /** What do the topic tree's graph node props and vector rows hold? */
-import { Sha256Schema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-contracts";
+import { MonthStampSchema, Sha256Schema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { LabelReasonSchema } from "./declare-topic-contracts";
 
@@ -53,6 +53,8 @@ export const RelationEvidenceSchema = z.strictObject({
 export const EventPropsSchema = z.strictObject({
   founder_story_id: TreeIdSchema,
   founder_cluster_id: TreeIdSchema,
+  /** The founding story's published day, kept once an event comes back without the story itself. */
+  founder_day: z.iso.date().optional(),
   /** The newest contributions, oldest first, in the order of the events table's `recent` vectors. */
   recent: z.array(RecentContributionSchema).max(20),
   /** The most frequent names among its contributions, for its signature. */
@@ -63,7 +65,13 @@ export const EventPropsSchema = z.strictObject({
   digest_named: z.boolean(),
   /** True once a topic fit or a nightly pass has clustered it. */
   weighed: z.boolean(),
-}).meta(meta("Declare the props of an event node."));
+}).meta({
+  ...meta("Declare the props of an event node."),
+  changelog: [
+    { version: TREE_RECORD_VERSION, change: "Keep the founding story's day for an event that comes back from dormancy." },
+    { version: TREE_RECORD_VERSION, change: "Declare the props of an event node." },
+  ],
+});
 
 export const TopicPropsSchema = z.strictObject({
   centroid: Vector,
@@ -111,3 +119,22 @@ export const ClusterRowSchema = z.strictObject({
   first_seen_at: TreeInstantSchema,
 }).meta(meta("Declare a row of the clusters table."));
 export type ClusterRow = z.infer<typeof ClusterRowSchema>;
+
+export const AnchorRowSchema = z.strictObject({
+  event_id: TreeIdSchema,
+  founder: Vector,
+  /** The plain mean of its newest contributions' meaning directions, so a dot product reads their mean cosine. */
+  recent_centroid: Vector,
+  retired_at: TreeInstantSchema,
+}).meta(meta("Declare a row of the cold anchor months."));
+export type AnchorRow = z.infer<typeof AnchorRowSchema>;
+
+export const SignatureRowSchema = z.strictObject({
+  event_id: TreeIdSchema,
+  cold_month: MonthStampSchema,
+  founder_story_id: TreeIdSchema,
+  founder_day: z.iso.date(),
+  /** Entity names and the most frequent words, never a sentence: the snapshot is public. */
+  text: z.string(),
+}).meta(meta("Declare a row of the signatures table."));
+export type SignatureRow = z.infer<typeof SignatureRowSchema>;

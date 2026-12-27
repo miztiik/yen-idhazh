@@ -21,8 +21,10 @@ export async function rebuildEventVectors(input: {
   const { tree, run, eventId, readVectors } = input;
   const event = tree.events.get(eventId)!;
   const stories = storiesOfEvent(tree, eventId);
-  const founderStory = tree.stories.get(event.founder_story_id);
-  const vectors = await readVectors(founderStory === undefined || stories.includes(founderStory)
+  // A founder that left the tree before its event came back is read again from its published day.
+  const founderStory = tree.stories.get(event.founder_story_id)
+    ?? (event.founder_day === undefined ? undefined : { id: event.founder_story_id, day: event.founder_day });
+  const vectors = await readVectors(founderStory === undefined || stories.some(story => story.id === founderStory.id)
     ? stories : [...stories, founderStory]);
   const known = stories.filter(story => vectors.has(story.id));
   const counted = keepFirstTexts(known, new Set());

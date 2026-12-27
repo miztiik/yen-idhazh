@@ -40,6 +40,7 @@ export type TreeEvent = {
   state: "emerging" | "active" | "fading" | "dormant" | null;
   founder_story_id: string;
   founder_cluster_id: string;
+  founder_day?: string | undefined;
   recent: RecentContribution[];
   names: [string, number][];
   named_after: string[];

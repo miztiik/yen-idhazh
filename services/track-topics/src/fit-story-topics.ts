@@ -27,6 +27,8 @@ export type FitInput = {
   settings: TrackTopicsSettings["topics"];
   embed(texts: string[]): Promise<number[][]>;
   signal: AbortSignal;
+  /** How much each document counts towards its topic's words; every document counts once when omitted. */
+  weights?: readonly number[] | undefined;
 };
 
 export async function fitStoryTopics(input: FitInput): Promise<TopicFit> {
@@ -72,7 +74,11 @@ export async function fitProjectedTopics(input: FitInput & { reduced: readonly (
   const vocabulary = buildVocabulary(documents, split, settings.vectorizer.min_df);
   if (vocabulary.length === 0) throw new Error("No term is held by enough stories to name a topic");
   const weights = weighClassTerms({
-    classTexts: order.map(topic => documents.filter((_, row) => topics[row] === topic).join(" ")),
+    classTexts: order.map(topic => {
+      const rows = documents.flatMap((_, row) => topics[row] === topic ? [row] : []);
+      return input.weights === undefined ? rows.map(row => documents[row]!).join(" ")
+        : rows.map(row => ({ text: documents[row]!, weight: input.weights![row]! }));
+    }),
     vocabulary, split, weighting: settings.ctfidf,
   });
   const classes = new Map(order.map((topic, at) => [topic, weights.classes[at]!]));

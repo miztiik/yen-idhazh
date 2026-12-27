@@ -97,6 +97,15 @@ test("class TF-IDF weighs as BERTopic does, and only positive weights become can
   expect(topTerms(weights.classes[0]!, terms, 4)).toEqual(["alpha", "bravo", "", ""]);
 });
 
+test("a faded event weighs less in its topic's words", () => {
+  const terms = ["alpha", "bravo"];
+  const weights = weighClassTerms({
+    classTexts: [[{ text: "alpha alpha", weight: 0.1 }, { text: "bravo", weight: 1 }]],
+    vocabulary: terms, split: text => text.split(" "), weighting: settings.topics.ctfidf,
+  });
+  expect(topTerms(weights.classes[0]!, terms, 1)).toEqual(["bravo"]);
+});
+
 test("representative stories are drawn as NumPy's seeded generator draws them", () => {
   // RandomState(42).choice(7, 4) is [6, 3, 4, 6], so only those three stories are compared.
   const documents = ["zero", "one", "two", "three", "four", "five", "six"];

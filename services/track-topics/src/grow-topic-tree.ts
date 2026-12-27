@@ -18,11 +18,13 @@ import { nameJoinRule } from "./join-story-cluster";
 import { keepsName } from "./keep-node-name";
 import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
-import { measureJoinTauDays } from "./measure-join-tau";
+import { measureEventActivity } from "./measure-event-activity";
+import { measureOwnTauDays } from "./measure-join-tau";
 import { createTreeVectorReader, type Encode } from "./read-tree-vectors";
 import { createStoryTextsReader } from "./read-story-texts";
 import { rebuildEventVectors } from "./rebuild-event-vectors";
 import { createChangeLog, type ChangeLog } from "./record-graph-changes";
+import type { RecoverEvent } from "./recover-cold-events";
 import type { ClusterMembership } from "./resolve-cluster-membership";
 import { weighClusterNameRarity } from "./weigh-shared-entities";
 
@@ -38,13 +40,15 @@ export type GrowthInput = {
   prefixes: { event: string; topic: string };
   settings: {
     events: TrackTopicsSettings["events"]; tree: TreeSettings; labelReuseOverlap: number;
-    /** The topic vectorizer's word pattern, which the join evidence splits text by. */
-    tokenPattern: string;
+    /** The topic vectorizer's word pattern, which the join evidence and event signatures split text by. */
+    vectorizer: Pick<TrackTopicsSettings["topics"]["vectorizer"], "token_pattern">;
     /** The join scorer in force; null joins by the fixed rule. */
     scorer: JoinScorer | null;
   };
   baseSnapshotId: string | null;
   now: string;
+  /** Builds how a dormant event comes back, over this run's vectors and changes. */
+  recovery?: ((held: { run: RunVectors; changes: ChangeLog }) => RecoverEvent) | undefined;
 };
 
 export type Growth = {
@@ -177,13 +181,16 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     weigh: weighStoryTerms([...[...tree.stories.values()].flatMap(story => {
       const found = published.get(story.id);
       return found === undefined ? [] : [{ id: story.id, text: documentText(found), names: story.names }];
-    }), ...arriving], settings.tokenPattern),
+    }), ...arriving], settings.vectorizer.token_pattern),
     rarity: weighClusterNameRarity([...tree.stories.values(), ...arriving]),
     readStoryTexts,
   });
+  // Each event's rhythm before this run's stories join it.
+  const rhythm = measureEventActivity(tree, Date.parse(input.now), settings.tree);
   const decisions = await linkClusterEvents({
     tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId, scorer: settings.scorer,
-    evidence, tauDays: id => measureJoinTauDays(tree, id),
+    evidence, tauDays: event => rhythm.get(event.id)?.tau_days ?? measureOwnTauDays(tree, event, settings.tree),
+    recover: input.recovery?.({ run, changes }),
   }, arriving);
   renameMovedEvents(tree, changes, moves.touched, settings.labelReuseOverlap);
 

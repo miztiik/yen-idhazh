@@ -151,7 +151,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     const encoder = need(input.encoder);
     const tree = need(input.tree ?? null);
     const recipe = nameVectorRecipe(settings.encoder, encoder.identity, tree.precision);
-    const { recipeChanged, growth, tree: grown, relations } = await growStoredTree({
+    const { recipeChanged, growth, tree: grown, relations, lifecycle } = await growStoredTree({
       directory: request.directory,
       storedRecipe: request.stored_recipe,
       recipe,
@@ -160,9 +160,10 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       membership: decodeMembership(request.membership),
       encode: texts => encoder.encode(texts, context, signal),
       readDays: tree.readDays,
+      windowFrom: request.window.from,
       settings: {
         events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
-        tokenPattern: settings.topics.vectorizer.token_pattern, scorer: settings.scorer ?? null,
+        vectorizer: settings.topics.vectorizer, scorer: settings.scorer ?? null,
       },
       baseSnapshotId: request.base_snapshot_id,
       now: new Date().toISOString(),
@@ -176,6 +177,8 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
         unresolved_count: growth.unresolved,
         joined_clusters: joined,
         new_events: growth.decisions.length - joined,
+        recovered_events: lifecycle.recovered,
+        retired_events: lifecycle.signed + lifecycle.forgotten,
         changes: growth.changes.changes().length + relations.changes.length,
         decisions: describeLinkDecisions(grown, growth.decisions),
         relations: describeNewRelations(grown, relations.linked),

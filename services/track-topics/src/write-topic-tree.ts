@@ -33,6 +33,10 @@ export async function writeTopicTree(input: {
   const { graph, stored, now } = input;
   const nodes = encodeTreeNodes(input.tree);
   const memberships = encodeTreeMemberships(input.tree);
+  // A story cluster kept as a stub for its thread may come back, so it leaves the stub's event before it wakes.
+  const added = [...nodes.values()].filter(node => node.kind === "story_cluster" && !stored.nodes.has(node.id));
+  const { edges: held } = await graph.readNodes(added.map(node => node.id));
+  await graph.upsertEdges(held.map(({ id: _old, ...edge }) => ({ ...edge, retired_at: now })));
   await graph.upsertNodes([...nodes].filter(([id, node]) => stored.nodes.get(id) !== JSON.stringify(node))
     .map(([, node]) => node));
   const edges: GraphEdgeInput[] = [];

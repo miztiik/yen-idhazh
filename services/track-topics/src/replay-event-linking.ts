@@ -11,7 +11,7 @@ import { holdRunVectors } from "./hold-run-vectors";
 import { nameJoinRule } from "./join-story-cluster";
 import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
-import { measureJoinTauDays } from "./measure-join-tau";
+import { measureOwnTauDays } from "./measure-join-tau";
 import { documentText } from "./read-story-document";
 import { createStoryTextsReader } from "./read-story-texts";
 import { weighClusterNameRarity } from "./weigh-shared-entities";
@@ -70,7 +70,7 @@ export async function replayEventLinking(input: {
   const decisions = await linkClusterEvents({
     tree, vectors: NOTHING_STORED, policy: { ...rule, retrieval_candidates },
     ruleVersion: scorer === null ? nameJoinRule(rule) : nameJoinScorer(scorer), baseSnapshotId: null,
-    scorer, evidence, tauDays: id => measureJoinTauDays(tree, id), run: holdRunVectors(NOTHING_STORED),
+    scorer, evidence, tauDays: event => measureOwnTauDays(tree, event, held), run: holdRunVectors(NOTHING_STORED),
     changes: { record: () => {}, changes: () => [] },
   }, arrivals);
   const events = [...tree.events.values()].map(event => {

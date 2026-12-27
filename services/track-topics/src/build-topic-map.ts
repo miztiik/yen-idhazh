@@ -13,6 +13,7 @@ import { isUnweighed, lastFullFit } from "./read-fit-history";
 import { fitTreeTopics, type TreeTopicFit } from "./fit-tree-topics";
 import { keywordTitle } from "./label-story-topic";
 import { readTopicTree } from "./map-tree-records";
+import { measureEventActivity } from "./measure-event-activity";
 import { assessTopicQuality, countSimilarPairs, measureTopicQuality, type MeasureTargets } from "./measure-topic-quality";
 import { nameTopicRule } from "./name-topic-rule";
 import type { StoreClients } from "./open-store-clients";
@@ -120,6 +121,7 @@ export async function buildTopicMap(input: TopicMapInput): Promise<TopicMap> {
       tree, events: clustered, continueTopics: fitReason !== null, previous, settings, embed: input.embed,
       signal: AbortSignal.any([signal, AbortSignal.timeout(settings.limits.fit_timeout_ms)]), changes, ruleVersion,
       baseSnapshotId: input.baseSnapshotId, day: window.to, now,
+      activity: measureEventActivity(tree, Date.parse(now), settings.tree),
     });
   }
   const stage = {
