@@ -16,7 +16,7 @@ const topicNodes = (topics: readonly Topic[], groups: readonly StoryGroup[]): No
   story_ids: groups.filter(group => group.topic_id === topic.topic_id).flatMap(group => group.story_ids),
 }));
 
-/** Of last run's nodes with enough stories still in the window, those whose ID now holds most of them. */
+/** Of last run's nodes with enough stories still in the window, those whose ID now holds more than half of them. */
 function retention(
   metricId: string, before: readonly Node[], now: readonly Node[], window: ReadonlySet<string>, minShared: number,
 ): MetricValue {
@@ -26,12 +26,7 @@ function retention(
     const surviving = node.story_ids.filter(id => window.has(id));
     if (surviving.length < minShared) continue;
     counted++;
-    const tally = new Map<string, number>();
-    for (const id of surviving) {
-      const owner = ownerOf.get(id);
-      if (owner !== undefined) tally.set(owner, (tally.get(owner) ?? 0) + 1);
-    }
-    if (tally.has(node.id) && tally.get(node.id) === Math.max(...tally.values())) kept++;
+    if (surviving.filter(id => ownerOf.get(id) === node.id).length * 2 > surviving.length) kept++;
   }
   return { metric_id: metricId, numerator: kept, denominator: counted };
 }

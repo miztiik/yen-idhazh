@@ -164,6 +164,20 @@ test("an ID is kept while it stays with most of its stories, and topics count on
     .toEqual(["cluster_id_retention", "event_id_retention"]);
 });
 
+test("an even split keeps no ID: neither half holds most of a cluster's, an event's or a topic's stories", () => {
+  const stories = ["a", "b", "c", "d", "e", "f"].map(id => story(id, "2026-12-20"));
+  const before = mapOf(stories, [["a"], ["e", "f"]],
+    { clusters: [["a", "b", "c", "d"], ["e"], ["f"]], topicOf: { a: 0, e: 0, f: 0 } });
+  const previous = PreviousTopicMapSchema.parse(Object.fromEntries(
+    Object.keys(PreviousTopicMapSchema.shape).map(key => [key, before[key as keyof TopicMap]])));
+  // The cluster splits 2/2, the two-story event into single stories and the topic 3/3; one half keeps each old ID.
+  const after = mapOf(stories, [["a"], ["e"], ["c"], ["f"]],
+    { fit: true, clusters: [["a", "b"], ["c", "d"], ["e"], ["f"]], topicOf: { a: 0, e: 0, c: 1, f: 1 } });
+  expect(byId(measureIdRetention(previous, after, 3))).toEqual({
+    cluster_id_retention: [0, 1], event_id_retention: [0, 2], topic_id_retention: [0, 1],
+  });
+});
+
 test("story cluster sizes come from the newest observation on the window's newest day", async () => {
   const home = await scratchHome("clusters");
   // Each observation keeps the clusters the one before it held and adds clusters of the given sizes.

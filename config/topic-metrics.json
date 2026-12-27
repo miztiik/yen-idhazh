@@ -30,7 +30,7 @@
      "unit": "share", "direction": "band", "target": null, "role": "watch",
      "informs": "The story-cluster join floor", "cost": "code", "version": "2026-12-27"},
     {"id": "cluster_id_retention", "level": "story_cluster", "name": "Story cluster IDs kept",
-     "meaning": "Share of the last run's story clusters, with two or more stories still in the window, whose ID stays with most of them.",
+     "meaning": "Share of the last run's story clusters, with two or more stories still in the window, whose ID stays with more than half of them.",
      "unit": "share", "direction": "higher", "target": null, "role": "watch",
      "informs": "The story-cluster join floor", "cost": "code", "version": "2026-12-27"},
 
@@ -67,7 +67,7 @@
      "unit": "score", "direction": "higher", "target": null, "role": "veto",
      "informs": "The event join floors", "cost": "code", "version": "2026-12-27"},
     {"id": "event_id_retention", "level": "event", "name": "Event IDs kept",
-     "meaning": "Share of the last run's events, with two or more stories still in the window, whose ID stays with most of them.",
+     "meaning": "Share of the last run's events, with two or more stories still in the window, whose ID stays with more than half of them.",
      "unit": "share", "direction": "higher", "target": null, "role": "watch",
      "informs": "Lifecycle and merge rules", "cost": "code", "version": "2026-12-27"},
     {"id": "digest_pass_rate", "level": "event", "name": "Digests passed",
@@ -144,7 +144,7 @@
      "unit": "count", "direction": "band", "target": null, "role": "watch",
      "informs": "The relation floor for related links", "cost": "code", "version": "2026-12-27"},
     {"id": "topic_id_retention", "level": "topic", "name": "Topic IDs kept",
-     "meaning": "On a fit run, share of the last run's topics, with enough stories still in the window to match, whose key stays with most of them.",
+     "meaning": "On a fit run, share of the last run's topics, with enough stories still in the window to match, whose key stays with more than half of them.",
      "unit": "share", "direction": "higher", "target": null, "role": "veto",
      "informs": "Topic matching and the rename rule", "cost": "code", "version": "2026-12-27"}
   ],

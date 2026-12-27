@@ -164,7 +164,7 @@ All of these are computed by code:
 | Events split across topics, or partly unplaced | Of events with two or more story clusters; both break the rule that an event has one topic |
 | Reports and days per event, one-report events, events across days, past the join window, longest, repeating a headline | From the map, whose story groups are its story clusters |
 | Weakest link | Each event's story clusters ordered by first report; the lowest similarity between consecutive central reports, averaged over events with two or more. It uses the clustering prefix, not the event prefix the linker joins on, so a looser join floor does not move it by construction |
-| IDs kept | Of the last run's story clusters, events and topics with enough stories still in the window (two; a topic needs its match floor), the share whose ID now holds most of them. Topics count on fit runs only, since an update copies them |
+| IDs kept | Of the last run's story clusters, events and topics with enough stories still in the window (two; a topic needs its match floor), the share whose ID now holds more than half of them, so an even split keeps none. Topics count on fit runs only, since an update copies them |
 | Story cluster size (95th percentile, largest) and one-report clusters | The newest `story-clusters` observation on the window's latest day that has one |
 | Repeated reports, topics, unplaced stories, largest topic, DBCV, new clusters unplaced, replies parsed, digests passed, near-copy and related pairs | The map's own counts |
 | Wrong and missed joins (all pairs and pairs on different days), B-Cubed, CEAF-e, near copies | A replay on labelled pairs |
