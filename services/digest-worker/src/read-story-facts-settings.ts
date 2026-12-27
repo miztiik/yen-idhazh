@@ -28,6 +28,15 @@ export const StoryFactsSettingsSchema = z.strictObject({
   // Before "have", only these still look ahead: "may have sold" reports a past guess, "will have sold" does not.
   perfect_future_modals: words("will", "shall"),
   self_naming_labels: words("ORG", "GPE"),
+  // A date these words govern bounds a period rather than naming when the action happened.
+  bounding_words: words("since", "until", "till", "before", "after"),
+  // Facts are read from the article's prose: its markup and page furniture are dropped first.
+  plain_text: z.strictObject({
+    card_lines: z.int().nonnegative().default(10),
+    furniture_words: z.int().nonnegative().default(4),
+    caption_match_chars: z.int().positive().default(20),
+    caption_max_stretch: z.number().min(1).default(2),
+  }).prefault({}),
 });
 
 const RulesList = z.array(z.string().min(1)).min(1);
