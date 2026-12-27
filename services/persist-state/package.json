@@ -7,7 +7,8 @@
   "exports": {
     "./contracts": "./src/declare-state-contracts.ts",
     "./paths": "./src/declare-api-paths.ts",
-    "./config": "./src/load-state-config.ts"
+    "./config": "./src/load-state-config.ts",
+    "./directory": "./src/keep-snapshot-directory.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

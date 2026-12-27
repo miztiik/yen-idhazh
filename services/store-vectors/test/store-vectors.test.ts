@@ -1,8 +1,10 @@
 /** Does the vector store keep revisions, search, retention, retirement and its snapshot files as declared? */
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { STATE_CONTRACT_VERSION } from "@idhazh/persist-state/contracts";
+import { writeSnapshotDraft } from "@idhazh/persist-state/directory";
 import type { ApiApplication } from "@idhazh/serve-pipeline-apis/app";
 import { createVectorApp } from "../src/create-vector-app";
 import type { VectorEvent } from "../src/create-vector-event";
@@ -250,7 +252,7 @@ describe("snapshot files", () => {
     expect((await service.read("stories", ["s1"])).rows).toMatchObject(
       [{ facts, observed_at: "2026-12-23T08:30:00.250Z", meaning: axis(0) }]);
     expect((await service.read("events", ["e1", "none"]))).toEqual(
-      { version, rows: [events], missing: ["none"] });
+      { version, rows: [events], missing: ["none"], stale: [] });
 
     // Merged rows save under the same columns, so the next open accepts them.
     await service.upsert("events", [{ ...events, count: 3 }, event("e2", axis(3), [])]);
@@ -298,7 +300,7 @@ describe("snapshot files", () => {
     await service.upsert("clusters", [cluster("c1", "e1", axis(0)), cluster("c2", "e2", axis(1))]);
 
     expect(await service.answer(RETIRE_VECTOR_ROWS_PATH, { month: "2026-12", anchors: [anchor("e1", axis(0))] }))
-      .toEqual({ version, retired: 1, removed: [{ table: "events", rows: 1 }, { table: "clusters", rows: 1 }] });
+      .toEqual({ version, retired: 1, removed: [{ table: "events", rows: 1 }, { table: "clusters", rows: 1 }], stale: [] });
     expect((await service.read("events", ["e1", "e2"])).missing).toEqual(["e1"]);
     expect((await service.read("clusters", ["c1", "c2"])).missing).toEqual(["c1"]);
     expect((await service.checkpoint()).files).toContainEqual(
@@ -327,6 +329,93 @@ describe("snapshot files", () => {
     expect((await service.checkpoint()).files).toEqual([{ file: "cold-2026-10.tar", table: "anchors-2026-10", rows: 2 }]);
   });
 
+  test("a month of another recipe is reported stale and never deleted or overwritten", async () => {
+    const service = serve();
+    await service.open();
+    await service.answer(RETIRE_VECTOR_ROWS_PATH, { month: "2026-11", anchors: [anchor("e1", axis(0))] });
+    await service.checkpoint();
+    const saved = await fileBytes("cold-2026-11.tar");
+
+    await service.open({ ...RECIPE, event_prefix: "news: " });
+    const stale = ["anchors-2026-11"];
+    expect(await service.read("anchors", ["e1"], "2026-11")).toMatchObject({ rows: [], missing: ["e1"] });
+    expect(await service.checkpoint()).toEqual({ version, removed: [], files: [] });
+    expect(await fileBytes("cold-2026-11.tar")).toEqual(saved);
+
+    await service.upsert("events", [event("e2", axis(1))]);
+    expect(await service.answer(RETIRE_VECTOR_ROWS_PATH, { month: "2026-11", anchors: [anchor("e2", axis(1))] }))
+      .toEqual({ version, retired: 0, removed: [], stale });
+    expect((await service.upsert("anchors", [anchor("e2", axis(1))], { month: "2026-11" })).refused)
+      .toEqual([{ id: "e2", code: "STALE_MONTH", revision: null }]);
+    expect(await service.checkpoint())
+      .toEqual({ version, removed: [], files: [{ file: "events.tar", table: "events", rows: 1 }] });
+    expect(await fileBytes("cold-2026-11.tar")).toEqual(saved);
+    expect(await service.read("anchors", ["e1"], "2026-11")).toMatchObject({ stale });
+    expect(await service.answer(SEARCH_VECTOR_ROWS_PATH,
+      { table: "anchors", month: "2026-11", column: "founder", vector: axis(0), limit: 1 })).toMatchObject({ hits: [], stale });
+    expect(await service.answer(DELETE_VECTOR_ROWS_PATH, { table: "anchors", month: "2026-11", ids: ["e1"] }))
+      .toEqual({ version, deleted: 0, stale });
+
+    expect(await service.answer(RETIRE_VECTOR_ROWS_PATH,
+      { month: "2026-11", anchors: [anchor("e2", axis(1))], replace_stale: true })).toMatchObject({ retired: 1, stale: [] });
+    expect((await service.checkpoint()).files).toContainEqual({ file: "cold-2026-11.tar", table: "anchors-2026-11", rows: 1 });
+    expect((await service.read("anchors", ["e1", "e2"], "2026-11")).missing).toEqual(["e1"]);
+  });
+
+  test("a file of another recipe that arrives after a retire is not overwritten", async () => {
+    const service = serve();
+    await service.open();
+    await service.answer(RETIRE_VECTOR_ROWS_PATH, { month: "2026-10", anchors: [anchor("earlier", axis(1))] });
+    await service.checkpoint();
+    await mkdir(join(root, "release"));
+    await rename(snapshotFile("cold-2026-10.tar"), join(root, "release/cold-2026-10.tar"));
+    const saved = await Bun.file(join(root, "release/cold-2026-10.tar")).bytes();
+
+    await service.open({ ...RECIPE, event_prefix: "news: " });
+    await service.answer(RETIRE_VECTOR_ROWS_PATH, { month: "2026-10", anchors: [anchor("later", axis(2))] });
+    await copyFile(join(root, "release/cold-2026-10.tar"), snapshotFile("cold-2026-10.tar"));
+
+    expect(await service.post(CHECKPOINT_VECTOR_STORE_PATH))
+      .toMatchObject({ status: 409, body: { code: "VECTOR_STALE_MONTH" } });
+    expect(await fileBytes("cold-2026-10.tar")).toEqual(saved);
+  });
+
+  test("a month the snapshot carries is written only once it is loaded", async () => {
+    const directory = { relative: "snapshot", path: join(root, "snapshot") };
+    const head = "20261224T000000000Z-000000000000";
+    const draft = (files: string[], carried_files: string[]) => writeSnapshotDraft(directory, {
+      version: STATE_CONTRACT_VERSION, head_snapshot_id: head, base_snapshot_id: head, encoder: RECIPE,
+      lifecycle_settings: {}, story_days: { covered: [], missing: [] }, consumed_facts: [], integrity: "invalid",
+      input_coverage: "complete", unresolved_count: 0, files, carried_files,
+    });
+    const service = serve();
+    await service.open();
+    await service.answer(RETIRE_VECTOR_ROWS_PATH, { month: "2026-11", anchors: [anchor("e1", axis(0))] });
+    await service.checkpoint();
+    // The snapshot holds the month, and this job has not downloaded it.
+    await mkdir(join(root, "release"));
+    await rename(snapshotFile("cold-2026-11.tar"), join(root, "release/cold-2026-11.tar"));
+    await draft([], ["cold-2026-11.tar"]);
+    await service.open();
+    await service.upsert("events", [event("e2", axis(1))]);
+
+    for (const [path, body] of [
+      [RETIRE_VECTOR_ROWS_PATH, { month: "2026-11", anchors: [anchor("e2", axis(1))] }],
+      [UPSERT_VECTOR_ROWS_PATH, { table: "anchors", month: "2026-11", rows: [anchor("e2", axis(1))] }],
+      [DELETE_VECTOR_ROWS_PATH, { table: "anchors", month: "2026-11", ids: ["e1"] }],
+    ] as const) {
+      expect(await service.post(path, body)).toMatchObject({ status: 409, body: { code: "VECTOR_MONTH_NOT_LOADED" } });
+    }
+    expect((await service.checkpoint()).files).toEqual([{ file: "events.tar", table: "events", rows: 1 }]);
+
+    // Persist-state downloads the month into the same directory.
+    await rename(join(root, "release/cold-2026-11.tar"), snapshotFile("cold-2026-11.tar"));
+    await draft(["cold-2026-11.tar"], []);
+    expect(await service.answer(RETIRE_VECTOR_ROWS_PATH, { month: "2026-11", anchors: [anchor("e2", axis(1))] }))
+      .toMatchObject({ retired: 1, removed: [{ table: "events", rows: 1 }] });
+    expect((await service.checkpoint()).files).toContainEqual({ file: "cold-2026-11.tar", table: "anchors-2026-11", rows: 2 });
+  });
+
   test("deleted rows leave their week, and an emptied table leaves no file", async () => {
     const service = serve();
     await service.open();
@@ -335,7 +424,7 @@ describe("snapshot files", () => {
     await service.checkpoint();
 
     expect(await service.answer(DELETE_VECTOR_ROWS_PATH, { table: "stories", ids: ["s1", "none"] }))
-      .toEqual({ version, deleted: 1 });
+      .toEqual({ version, deleted: 1, stale: [] });
     expect(await service.checkpoint()).toEqual({
       version, removed: ["stories-2026-W52.tar"], files: [{ file: "clusters.tar", table: "clusters", rows: 1 }],
     });

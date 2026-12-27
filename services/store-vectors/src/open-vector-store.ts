@@ -78,10 +78,12 @@ export async function loadPartitions(store: VectorStore, table: StoreTable, part
     const name = physicalTableName(table.name, partition);
     const { description, rows } = await readTableFile(path, name);
     if (hasVectors(table.spec) && digestRecipe(description.recipe) !== store.recipeDigest) {
-      if (state === undefined) {
-        table.partitions.set(partition, "stale");
-        store.staleFound(name);
+      // Rows were written here before this file arrived, so saving them would overwrite it.
+      if (state === "new") {
+        throw new VectorRefusal("VECTOR_STALE_MONTH", `${name}: another recipe's file arrived after a write; open again`);
       }
+      table.partitions.set(partition, "stale");
+      store.staleFound(name);
       continue;
     }
     if (!sameColumns(rows.schema, fileSchema(table.spec, dimensions))) {
@@ -115,17 +117,25 @@ export async function selectTable(store: VectorStore, name: string, month: strin
   return table;
 }
 
+/** The weeks or month made under another recipe, which are not read: the month asked, or all of them. */
+export function staleParts(table: StoreTable, month: string | null = null): string[] {
+  return [...table.partitions]
+    .filter(([partition, state]) => state === "stale" && (month === null || partition === month))
+    .map(([partition]) => physicalTableName(table.name, partition));
+}
+
 export async function describeStore(store: VectorStore): Promise<{ tables: { table: string; rows: number }[]; stale: string[] }> {
   const tables: { table: string; rows: number }[] = [];
-  const stale: string[] = [];
   for (const table of store.tables.values()) {
     for (const [partition, state] of table.partitions) {
-      const name = physicalTableName(table.name, partition);
-      if (state === "stale") stale.push(name);
-      else tables.push({ table: name, rows: await table.lance!.countRows(partitionFilter(partition)) });
+      if (state === "stale") continue;
+      tables.push({
+        table: physicalTableName(table.name, partition),
+        rows: await table.lance!.countRows(partitionFilter(partition)),
+      });
     }
   }
-  return { tables, stale };
+  return { tables, stale: [...store.tables.values()].flatMap(table => staleParts(table)) };
 }
 
 export async function closeVectorStore(store: VectorStore): Promise<void> {

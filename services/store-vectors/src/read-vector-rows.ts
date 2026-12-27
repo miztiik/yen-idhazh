@@ -5,7 +5,7 @@ import { PARTITION_COLUMN, type Row } from "./declare-table-schema";
 import {
   VECTOR_CONTRACT_VERSION, type ReadVectorRowsRequest, type ReadVectorRowsResult,
 } from "./declare-vector-contracts";
-import { selectTable, type StoreTable, type VectorStore } from "./open-vector-store";
+import { selectTable, staleParts, type StoreTable, type VectorStore } from "./open-vector-store";
 import { refuseRequest } from "./refuse-vector-request";
 
 export type StoredPlace = { partition: string; revision: string | null };
@@ -40,5 +40,6 @@ export async function readVectorRows(store: VectorStore, request: ReadVectorRows
     version: VECTOR_CONTRACT_VERSION,
     rows: ids.map(id => rows.get(id)).filter(row => row !== undefined),
     missing: ids.filter(id => !rows.has(id)),
+    stale: staleParts(table, request.month),
   };
 }

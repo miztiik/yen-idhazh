@@ -25,6 +25,8 @@ const TableRefShape = {
 const RowsSchema = z.array(z.record(z.string(), z.unknown())).min(1);
 const IdsSchema = z.array(RowIdSchema).min(1);
 const version = z.literal(VECTOR_CONTRACT_VERSION);
+// Weeks or months made under another recipe: not read, and kept until a write replaces them.
+const StaleSchema = z.array(z.string());
 
 export const OpenVectorStoreRequestSchema = z.strictObject({
   version,
@@ -50,6 +52,10 @@ export const UpsertVectorRowsRequestSchema = z.strictObject({
   rows: RowsSchema,
   // By row id, the revision that row may replace.
   replaces: z.record(RowIdSchema, Sha256Schema).default({}),
+  // Replaces a month made under another recipe; without it, such a month refuses the rows.
+  replace_stale: z.boolean().default(false),
+}).refine(request => !request.replace_stale || request.month !== null, {
+  message: "only a month can be replaced", path: ["replace_stale"],
 }).meta(meta("Declare writing rows."));
 export type UpsertVectorRowsRequest = z.infer<typeof UpsertVectorRowsRequestSchema>;
 
@@ -58,7 +64,7 @@ export const UpsertVectorRowsResultSchema = z.strictObject({
   written: z.array(z.strictObject({ id: RowIdSchema, table: z.string(), revision: Sha256Schema.nullable() })),
   refused: z.array(z.strictObject({
     id: RowIdSchema,
-    code: z.enum(["REVISION_NOT_REPLACED", "OUTSIDE_KEPT_WEEKS"]),
+    code: z.enum(["REVISION_NOT_REPLACED", "OUTSIDE_KEPT_WEEKS", "STALE_MONTH"]),
     // The revision the row holds now.
     revision: Sha256Schema.nullable(),
   })),
@@ -103,6 +109,7 @@ export const SearchVectorRowsResultSchema = z.strictObject({
       text: z.number().nullable(),
     }),
   })),
+  stale: StaleSchema,
 }).meta(meta("Declare searching rows."));
 export type SearchVectorRowsResult = z.infer<typeof SearchVectorRowsResultSchema>;
 
@@ -114,6 +121,7 @@ export const ReadVectorRowsResultSchema = z.strictObject({
   version,
   rows: z.array(z.record(z.string(), z.unknown())),
   missing: z.array(RowIdSchema),
+  stale: StaleSchema,
 }).meta(meta("Declare reading rows."));
 export type ReadVectorRowsResult = z.infer<typeof ReadVectorRowsResultSchema>;
 
@@ -121,18 +129,23 @@ export const DeleteVectorRowsRequestSchema = z.strictObject({ version, ...TableR
   .meta(meta("Declare deleting rows."));
 export type DeleteVectorRowsRequest = z.infer<typeof DeleteVectorRowsRequestSchema>;
 
-export const DeleteVectorRowsResultSchema = z.strictObject({ version, deleted: CountSchema })
+export const DeleteVectorRowsResultSchema = z.strictObject({ version, deleted: CountSchema, stale: StaleSchema })
   .meta(meta("Declare deleting rows."));
 export type DeleteVectorRowsResult = z.infer<typeof DeleteVectorRowsResultSchema>;
 
-export const RetireVectorRowsRequestSchema = z.strictObject({ version, month: MonthSchema, anchors: RowsSchema })
-  .meta(meta("Declare retiring rows into a month."));
+export const RetireVectorRowsRequestSchema = z.strictObject({
+  version,
+  month: MonthSchema,
+  anchors: RowsSchema,
+  replace_stale: z.boolean().default(false),
+}).meta(meta("Declare retiring rows into a month."));
 export type RetireVectorRowsRequest = z.infer<typeof RetireVectorRowsRequestSchema>;
 
 export const RetireVectorRowsResultSchema = z.strictObject({
   version,
   retired: CountSchema,
   removed: z.array(TableRowsSchema),
+  stale: StaleSchema,
 }).meta(meta("Declare retiring rows into a month."));
 export type RetireVectorRowsResult = z.infer<typeof RetireVectorRowsResultSchema>;
 
@@ -152,6 +165,8 @@ export const VectorRefusalCodeSchema = z.enum([
   "VECTOR_INVALID_REQUEST",
   "VECTOR_BODY_TOO_LARGE",
   "VECTOR_NOT_OPEN",
+  "VECTOR_MONTH_NOT_LOADED",
+  "VECTOR_STALE_MONTH",
   "VECTOR_SNAPSHOT_UNREADABLE",
   "VECTOR_OPERATION_FAILED",
   "VECTOR_STARTUP_FAILED",

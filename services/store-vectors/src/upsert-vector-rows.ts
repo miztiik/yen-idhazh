@@ -1,4 +1,5 @@
 /** Which rows does one upsert write, and which does it refuse? */
+import { admitWrite } from "./admit-month-write";
 import { toArrowRows } from "./convert-vector-rows";
 import { checkRows, PARTITION_COLUMN, workingSchema, type Row } from "./declare-table-schema";
 import {
@@ -50,6 +51,10 @@ export async function upsertVectorRows(
   const ids = rows.map(row => row[spec.key] as string);
   const listed = new Set(ids);
   if (Object.keys(request.replaces).some(id => !listed.has(id))) refuseRequest("replaces: names a row not written");
+  if (!await admitWrite(store, table, request.month, request.replace_stale)) {
+    const refused = ids.map(id => ({ id, code: "STALE_MONTH" as const, revision: null }));
+    return { version: VECTOR_CONTRACT_VERSION, written: [], refused };
+  }
   const stored = await locateRows(table, ids, request.month);
   const kept = spec.partition?.by === "iso_week" ? new Set(keptWeeks(now, store.config.story_weeks)) : null;
   const written: UpsertVectorRowsResult["written"] = [];

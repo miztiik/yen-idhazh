@@ -7,7 +7,7 @@ import {
   VECTOR_CONTRACT_VERSION, type SearchVectorRowsRequest, type SearchVectorRowsResult,
 } from "./declare-vector-contracts";
 import { arrow } from "./load-arrow-library";
-import { selectTable, type VectorStore } from "./open-vector-store";
+import { selectTable, staleParts, type VectorStore } from "./open-vector-store";
 import { refuseRequest } from "./refuse-vector-request";
 
 type ChannelHit = { id: string; rowid: bigint; value: number };
@@ -104,5 +104,6 @@ export async function searchVectorRows(store: VectorStore, request: SearchVector
   return {
     version: VECTOR_CONTRACT_VERSION,
     hits: ranked.slice(0, limit).map(({ id, scores }, index) => ({ id, rank: index + 1, scores })),
+    stale: staleParts(table, request.month),
   };
 }
