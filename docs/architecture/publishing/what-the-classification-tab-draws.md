@@ -16,8 +16,9 @@ movement direction and the `top_sections` and `top_tags` counts live in
 A slot is one run or one UTC day. Inside a slot each article counts once, as its
 newest run filed it, so a re-run article does not count twice in a day. Windows of
 30 UTC days or more draw by day only; shorter windows offer a by-run or by-day
-switch, by run first. A pinned slot holds across all three panels until Escape or
-a grain change. The Voices tab's `top-voices` panel draws its slots the same way.
+switch, by run first. A pinned slot holds across every panel on the tab until
+Escape or a grain change. The Voices tab's `top-voices` panel draws its slots the
+same way.
 
 ## What each panel draws
 
@@ -55,6 +56,8 @@ recorded" rather than unclassified.
 
 Shares rather than counts, because the question is what kind of news a day held,
 and the article count already moves with the schedule. The key keeps the counts.
+Unclassified articles are named only in the key: a mark above the bars (a dot, a
+diamond or a strip) was tried and removed.
 
 Sentiment does not stack neutral. It is the common answer and would leave
 positive against negative, the reading the panel exists for, as a thin edge.
