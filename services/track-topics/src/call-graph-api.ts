@@ -1,15 +1,15 @@
 /** How does the topic job read, write and checkpoint the tree through store-graph? */
 import type { TreeChange } from "@idhazh/common-contracts";
 import {
-  CheckpointGraphStoreResultSchema, OpenGraphStoreResultSchema, ReadGraphNodesResultSchema,
+  CheckpointGraphStoreResultSchema, OpenGraphStoreResultSchema, ReadGraphChangesResultSchema, ReadGraphNodesResultSchema,
   RecordGraphChangesResultSchema, ResolveGraphIdsResultSchema, RetireGraphRecordsResultSchema,
   UpsertGraphRecordsResultSchema, WriteGraphAliasesResultSchema,
   type GraphAlias, type GraphEdge, type GraphEdgeInput, type GraphNode, type NodeKind, type RefusedRecord,
 } from "@idhazh/store-graph/contracts";
 import {
-  CHECKPOINT_GRAPH_STORE_PATH, OPEN_GRAPH_STORE_PATH, READ_GRAPH_NODES_PATH, RECORD_GRAPH_CHANGES_PATH,
-  RESOLVE_GRAPH_IDS_PATH, RETIRE_GRAPH_RECORDS_PATH, UPSERT_GRAPH_EDGES_PATH, UPSERT_GRAPH_NODES_PATH,
-  WRITE_GRAPH_ALIASES_PATH,
+  CHECKPOINT_GRAPH_STORE_PATH, OPEN_GRAPH_STORE_PATH, READ_GRAPH_CHANGES_PATH, READ_GRAPH_NODES_PATH,
+  RECORD_GRAPH_CHANGES_PATH, RESOLVE_GRAPH_IDS_PATH, RETIRE_GRAPH_RECORDS_PATH, UPSERT_GRAPH_EDGES_PATH,
+  UPSERT_GRAPH_NODES_PATH, WRITE_GRAPH_ALIASES_PATH,
 } from "@idhazh/store-graph/paths";
 import type { z } from "zod";
 import { inBatches, type StoreCall } from "./post-store-operation";
@@ -30,6 +30,8 @@ export type GraphClient = {
   readNodes: (ids: readonly string[]) => Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }>;
   /** Where each ID lives now: itself, its heir after a merge, or null when the store knows neither. */
   resolveIds: (ids: readonly string[]) => Promise<Map<string, string | null>>;
+  /** Every change decided from `since`, the filed months included, oldest first. */
+  readChanges: (since: string) => Promise<TreeChange[]>;
   upsertNodes: (nodes: readonly GraphNode[]) => Promise<void>;
   upsertEdges: (edges: readonly GraphEdgeInput[]) => Promise<void>;
   writeAliases: (aliases: readonly GraphAlias[]) => Promise<void>;
@@ -81,6 +83,17 @@ export function createGraphClient(call: StoreCall, limits: { batchRecords: numbe
         for (const row of reply.ids) resolved.set(row.id, row.current_id);
       }
       return resolved;
+    },
+    async readChanges(since) {
+      const changes: TreeChange[] = [];
+      let after: z.infer<typeof ReadGraphChangesResultSchema>["next"] = null;
+      do {
+        const page: z.infer<typeof ReadGraphChangesResultSchema> = await call(READ_GRAPH_CHANGES_PATH,
+          { since, until: null, after, limit: limits.readRecords }, ReadGraphChangesResultSchema);
+        changes.push(...page.changes);
+        after = page.next;
+      } while (after !== null);
+      return changes;
     },
     async upsertNodes(nodes) {
       for (const batch of inBatches(nodes, limits.batchRecords)) {

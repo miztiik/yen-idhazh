@@ -1,6 +1,7 @@
 /** How does one topic job grow the stored tree, map its window and publish both? */
 import { join } from "node:path";
 import { createRootContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { STATE_CONTRACT_VERSION } from "@idhazh/persist-state/contracts";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { createStateClient } from "./call-state-api";
@@ -10,6 +11,7 @@ import {
   type BuildTopicMapRequest, type PreviousTopicMap, type Story, type TopicMap,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
+import type { ViewFacts } from "./declare-view-facts";
 import { loadQualitySettings } from "./declare-quality-settings";
 import {
   ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsRequestSchema, AssignEventTopicsResponseSchema, LINK_STORY_EVENTS_PATH,
@@ -23,6 +25,7 @@ import { listStoreListeners, ownStoreListener, type StoreService } from "./own-s
 import { createStoreCall } from "./post-store-operation";
 import { readClusterObservations } from "./read-story-clusters";
 import { readPublishedStories, windowDates } from "./read-published-stories";
+import { readViewFacts } from "./read-view-facts";
 import { encodeMembership, resolveClusterMembership } from "./resolve-cluster-membership";
 import { superviseTopicTask } from "./supervise-topic-task";
 import { updateTreeSnapshot, type TreeStages } from "./update-tree-snapshot";
@@ -60,13 +63,16 @@ async function withStores<Result>(
         work({ "persist-state": state, "store-vectors": vectors, "store-graph": graph }, graphSignal))));
 }
 
-export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; decisions: TreeDecision[] }> {
+export async function runTreeBuild(
+  build: TreeBuild,
+): Promise<{ map: TopicMap; decisions: TreeDecision[]; facts: ViewFacts | null }> {
   const { root, settings, stories, to, days } = build;
   const dates = windowDates(to, days);
   const window = { from: dates[0]!, to };
   const membership = encodeMembership(resolveClusterMembership(await readClusterObservations(root, window)));
   const [quality, access] = await Promise.all([loadQualitySettings(root), readStoreAccess(root, settings)]);
   let decisions: TreeDecision[] = [];
+  let lifecycle = { recovered: 0, retired: 0 };
 
   return withStores(build, (origins, storeSignal) => superviseTopicTask({
     root, directory: `${build.out}/server`, runId: build.runId, attempt: build.attempt,
@@ -81,6 +87,7 @@ export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; d
             stored_recipe: loaded.stored_recipe, window, stories, membership,
           }), LinkStoryEventsResponseSchema);
           decisions = linked.decisions;
+          lifecycle = { recovered: linked.recovered_events, retired: linked.retired_events };
           build.log(JSON.stringify({ joined: linked.joined_clusters, new_events: linked.new_events,
             changes: linked.changes, unresolved: linked.unresolved_count, recipe_changed: linked.recipe_changed,
             recovered: linked.recovered_events, retired: linked.retired_events }));
@@ -116,11 +123,12 @@ export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; d
           return { files: [REPLAY_FILE], removed: [] };
         },
       };
+      const clients = access.clients(signal);
       const run = await updateTreeSnapshot({
         root, window, storyDays: [...new Set(stories.map(story => story.date))],
         settings, allowEmptyStart: build.allowEmptyStart, now: new Date(),
         clients: {
-          ...access.clients(signal),
+          ...clients,
           state: createStateClient(createStoreCall({
             service: "persist-state", origin: origins["persist-state"], version: STATE_CONTRACT_VERSION,
             maxResponseBytes: settings.limits.max_response_bytes, signal,
@@ -129,7 +137,15 @@ export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; d
         stages, log: build.log,
       });
       build.log(`Published snapshot ${run.manifest.snapshot_id}`);
-      return { map: run.view, decisions };
+      const facts = await readViewFacts({
+        graph: clients.graph, window, now: new Date(), settings: settings.tree, lifecycle,
+      }).catch((error: unknown) => {
+        signal.throwIfAborted();
+        // Only the error's name: a message could quote a story.
+        writeLogLine(`::warning title=Topic view::The tree was not read for the view (${error instanceof Error ? error.name : "unknown"})`);
+        return null;
+      });
+      return { map: run.view, decisions, facts };
     },
   }));
 }

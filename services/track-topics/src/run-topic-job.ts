@@ -15,9 +15,11 @@ import { loadTrackTopicsSettings } from "./declare-topic-settings";
 import { describeTopicMap } from "./describe-topic-map";
 import { appendMetricRows } from "./hold-metric-rows";
 import { readTreeDecisions, writeTreeDecisions } from "./hold-tree-decisions";
+import { readHeldViewFacts, writeViewFacts } from "./hold-view-facts";
 import { loadMetricRegistry } from "./load-metric-registry";
 import { measureRunQuality } from "./measure-run-quality";
 import { readReceipts } from "./measure-topic-stage";
+import { readTreeHistory, resolveVerdicts } from "./read-judged-cases";
 import { readPreviousMap } from "./read-previous-map";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import { readSettingsInForce } from "./read-settings-in-force";
@@ -27,6 +29,7 @@ import { renderReportPage } from "./report/render-report-page";
 import { renderRunSummary } from "./report/render-run-summary";
 import { runTreeBuild } from "./run-tree-build";
 import { superviseTopicTask } from "./supervise-topic-task";
+import { draftTopicTreeView, readPreviousView, writeTopicTreeView } from "./write-topic-tree-view";
 
 const DEFAULT_OUT = "backend/var/track-topics/run";
 
@@ -82,7 +85,7 @@ async function main(argv: readonly string[]) {
     const previous = values.previous === undefined ? null
       : await readPreviousMap(resolve(root, values.previous), message => process.stdout.write(`${message}\n`));
     process.stdout.write(`Building a topic map from ${stories.length} stories, ${dates[0]} to ${to}\n`);
-    const { map, decisions } = await runTreeBuild({
+    const { map, decisions, facts } = await runTreeBuild({
       root, out, to, days, previous, stories, encoderBinding, runId, attempt, signal: controller.signal,
       mode: BuildTopicMapRequestSchema.shape.mode.parse(values.mode ?? "auto"),
       settings: await readSettingsInForce(root, settings, to),
@@ -91,6 +94,7 @@ async function main(argv: readonly string[]) {
     });
     await writeAtomic(mapFile, JSON.stringify(map));
     await writeTreeDecisions(join(root, out), decisions);
+    await writeViewFacts(join(root, out), facts);
     process.stdout.write(`${JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages })}\n`);
   } else if (command === "describe") {
     const map = await readMap(mapFile);
@@ -117,6 +121,7 @@ async function main(argv: readonly string[]) {
     if (previous === null) process.stdout.write("No saved map of this format, so no ID retention is measured\n");
     const date = await runDay();
     const inForce = await readSettingsInForce(root, settings, date);
+    const facts = await readHeldViewFacts(join(root, out));
     await supervised(values["encoder-binding"], async (origin, signal) => {
       const scored = await post(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, signal);
       await writeAtomic(mapFile, JSON.stringify(scored));
@@ -125,6 +130,7 @@ async function main(argv: readonly string[]) {
         root, map: scored, previous, settings: inForce, quality, registry, date,
         runId: process.env.GITHUB_RUN_ID ?? "0", signal,
         linkSets: request => post(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, signal),
+        lifecycle: facts !== null && facts.window.to === scored.window.to ? facts.lifecycle : null,
       });
       await appendMetricRows(telemetry, rows);
       process.stdout.write(`${JSON.stringify(Object.fromEntries(
@@ -134,6 +140,22 @@ async function main(argv: readonly string[]) {
       ...await judgedRun(), map: await readMap(mapFile), encoderBinding: values["encoder-binding"],
       decisions: await readTreeDecisions(join(root, out)),
     });
+  } else if (command === "view") {
+    const [map, facts] = await Promise.all([readMap(mapFile), readHeldViewFacts(join(root, out))]);
+    if (facts === null || facts.window.to !== map.window.to) {
+      process.stdout.write("::warning title=Topic view::This run kept no facts of its tree, so no view is drafted\n");
+      return;
+    }
+    const run = await judgedRun();
+    const quality = await loadQualitySettings(root);
+    const judged = quality.judged === null ? null : await readTreeHistory(root, run.date, quality.judged.lookback_days)
+      .then(({ cases, verdicts }) => ({ cases, answers: resolveVerdicts(cases, verdicts) }));
+    const view = draftTopicTreeView({
+      facts, map, previous: await readPreviousView(root), judged, settings, runId: run.runId, now: new Date(),
+    });
+    await writeTopicTreeView(telemetry, view);
+    process.stdout.write(`${JSON.stringify({ view: { topics: view.topics.length, events: view.events.length,
+      changes: view.changes.length, days: view.cluster_days.map(day => day.clusters.length) } })}\n`);
   } else if (command === "report") {
     const map = await readMap(mapFile);
     const machine = readMachineFacts();
@@ -145,7 +167,7 @@ async function main(argv: readonly string[]) {
     if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
   } else {
     throw new Error(
-      "Usage: run-topic-job <build|describe|score|report> [--out dir] [--to date] [--days count] [--previous file] [--mode auto|fit|update] [--allow-empty-start]");
+      "Usage: run-topic-job <build|describe|score|view|report> [--out dir] [--to date] [--days count] [--previous file] [--mode auto|fit|update] [--allow-empty-start]");
   }
 }
 

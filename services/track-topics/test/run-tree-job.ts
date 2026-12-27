@@ -41,6 +41,8 @@ export const TREE: TreeSettings = {
   tau_median_multiple: 3, tau_prior_gaps: 3, tau_min_days: 1, tau_max_days: 30, active_enter: 1.5, active_exit: 0.5,
   dormant_below: 0.05, dormant_after_days: 15, dormant_after_taus: 3, signature_min_contributions: 2,
   signature_names: 30, signature_terms: 20, recovery_rule_names: 10, anchor_months: 12, signature_months: 24,
+  view_days: 30, view_top_topics: 30, view_events_per_topic: 10, view_cluster_days: 3, view_day_clusters: 60,
+  view_row_reports: 30, view_thread_clusters: 30,
 };
 
 export const story = (id: string, title: string, hour: number, summary = `${title}.`): Story => ({

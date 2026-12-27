@@ -1,0 +1,153 @@
+/** Which topics and events does the view's lineage draw, and how active was each on each day? */
+import type {
+  TopicTreeView, ViewChange, ViewEvent, ViewTopic,
+} from "@idhazh/common-contracts/schemas/topic-tree-view";
+import type { TopicMap } from "./declare-topic-contracts";
+import type { TreeSettings } from "./declare-tree-settings";
+import type { ViewFacts } from "./declare-view-facts";
+import { dayOfChange } from "./draft-view-changes";
+import { draftEventThread, indexClusters } from "./draft-event-thread";
+import type { ViewNames } from "./name-view-records";
+import { readEventAnswers } from "./read-event-answers";
+import { traceEventDays, type EventTrace, type TracedStory } from "./trace-event-days";
+
+const NO_TOPIC = "No topic yet";
+
+type Candidate = { event_id: string; topic_id: string | null; total: number; reports: number; build: () => ViewEvent };
+
+const total = (activity: readonly (number | null)[]) => activity.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+
+function storiesByEvent(facts: ViewFacts): Map<string, TracedStory[]> {
+  const eventOf = new Map(facts.clusters.map(cluster => [cluster.cluster_id, cluster.event_id]));
+  const stories = new Map<string, TracedStory[]>();
+  for (const story of facts.stories) {
+    const event = eventOf.get(story.cluster_id)!;
+    const held = stories.get(event) ?? [];
+    if (held.length === 0) stories.set(event, held);
+    held.push(story);
+  }
+  return stories;
+}
+
+/**
+ * An event the hot tree no longer holds keeps the days the previous view recorded: a merged one ends on the day it
+ * joined its heir, and a retired one thins to a hairline on the day it went dormant.
+ */
+function carryEvent(input: {
+  held: ViewEvent;
+  previousDays: readonly string[];
+  days: readonly string[];
+  facts: ViewFacts;
+  changes: readonly ViewChange[];
+}): ViewEvent | null {
+  const { held, days, facts } = input;
+  const recorded = new Map(input.previousDays.map((day, at) => [day, held.activity[at] ?? null]));
+  let activity = days.map(day => recorded.get(day) ?? null);
+  const before = held.states.filter(state => state.from <= days[0]!).at(-1);
+  let states = [
+    ...(before === undefined ? [] : [{ from: days[0]!, state: before.state }]),
+    ...held.states.filter(state => state.from > days[0]!),
+  ];
+  let { state, topic_id } = held;
+  const merge = input.changes.find(change =>
+    change.op === "merge" && change.level === "event" && change.from.some(from => from.id === held.event_id));
+  if (merge !== undefined) {
+    activity = activity.map((value, at) => days[at]! > merge.day ? null : value);
+    topic_id = facts.events.find(event => event.event_id === merge.into[0]!.id)?.topic_id ?? topic_id;
+  } else if (state !== "dormant") {
+    const retired = facts.changes.find(change => change.op === "dormant" && change.subject_id === held.event_id);
+    const after = days.find(day => day > input.previousDays.at(-1)!) ?? days.at(-1)!;
+    const day = retired === undefined ? after : dayOfChange(retired.decided_at, days);
+    activity = activity.map((value, at) => days[at]! > day ? null : days[at] === day ? value ?? 0 : value);
+    states = [...states.filter(one => one.from < day), { from: day < days[0]! ? days[0]! : day, state: "dormant" }];
+    state = "dormant";
+  }
+  const moved = input.changes.find(change =>
+    change.op === "merge" && change.level === "topic" && change.from.some(from => from.id === topic_id));
+  if (moved !== undefined) topic_id = moved.into[0]!.id;
+  if (activity.every(value => value === null)) return null;
+  return { ...held, activity, states, state, topic_id };
+}
+
+export function draftViewLineage(input: {
+  facts: ViewFacts;
+  map: TopicMap;
+  previous: TopicTreeView | null;
+  names: ViewNames;
+  changes: readonly ViewChange[];
+  days: readonly string[];
+  settings: TreeSettings;
+  window_days: number;
+}): { topics: ViewTopic[]; events: ViewEvent[] } {
+  const { facts, map, previous, names, days, settings } = input;
+  const stories = storiesByEvent(facts);
+  const clusters = indexClusters(facts, names);
+  const digests = new Map(map.events.map(event => [event.event_id, event.digest]));
+  const answered = new Map(previous?.events.map(event => [event.event_id, event.five_w1h]) ?? []);
+  const topicSeries = new Map<string | null, number[]>();
+  const addToTopic = (topic: string | null, activity: readonly (number | null)[]) => {
+    const series = topicSeries.get(topic) ?? days.map(() => 0);
+    topicSeries.set(topic, series.map((value, at) => value + (activity[at] ?? 0)));
+  };
+
+  const candidates: Candidate[] = [];
+  for (const event of facts.events) {
+    const held = stories.get(event.event_id) ?? [];
+    if (held.length === 0) continue;
+    const trace: EventTrace = traceEventDays({
+      stories: held, tau_days: event.tau_days, days, read_at: facts.read_at, window_days: input.window_days,
+      state: event.state, settings,
+    });
+    addToTopic(event.topic_id, trace.activity);
+    if (held.length < 2) continue;
+    candidates.push({
+      event_id: event.event_id, topic_id: event.topic_id, total: total(trace.activity), reports: held.length,
+      build: () => ({
+        event_id: event.event_id,
+        topic_id: event.topic_id,
+        name: names.event(event.event_id),
+        state: event.state ?? trace.states.at(-1)?.state ?? "emerging",
+        half_life_days: Math.round(event.tau_days * Math.LN2 * 10) / 10,
+        reports: held.length,
+        activity: trace.activity,
+        states: trace.states,
+        five_w1h: digests.has(event.event_id)
+          ? readEventAnswers(digests.get(event.event_id)!) : answered.get(event.event_id) ?? [],
+        ...draftEventThread({
+          eventId: event.event_id, clusters, relations: facts.relations, limit: settings.view_thread_clusters,
+        }),
+      }),
+    });
+  }
+
+  const live = new Set(facts.events.map(event => event.event_id));
+  for (const held of previous?.events ?? []) {
+    if (live.has(held.event_id)) continue;
+    const carried = carryEvent({ held, previousDays: previous!.days, days, facts, changes: input.changes });
+    if (carried === null) continue;
+    addToTopic(carried.topic_id, carried.activity);
+    candidates.push({
+      event_id: carried.event_id, topic_id: carried.topic_id, total: total(carried.activity),
+      reports: carried.reports, build: () => carried,
+    });
+  }
+
+  const listed = Map.groupBy(candidates, candidate => candidate.topic_id);
+  const weight = (topic: string | null) => total(topicSeries.get(topic) ?? []);
+  const ranked: (string | null)[] = [...listed.keys()].filter((topic): topic is string => topic !== null)
+    .sort((a, b) => weight(b) - weight(a) || a.localeCompare(b))
+    .slice(0, settings.view_top_topics);
+  if (listed.has(null)) ranked.push(null);
+
+  const events = ranked.flatMap(topic => [...listed.get(topic)!]
+    .sort((a, b) => b.total - a.total || b.reports - a.reports || a.event_id.localeCompare(b.event_id))
+    .slice(0, settings.view_events_per_topic)
+    .map(candidate => candidate.build()));
+  const topics = ranked.map(topic => ({
+    topic_id: topic,
+    name: topic === null ? NO_TOPIC : names.topic(topic),
+    activity: (topicSeries.get(topic) ?? days.map(() => 0)).map(value => Math.round(value * 1000) / 1000),
+    events: listed.get(topic)!.length,
+  }));
+  return { topics, events };
+}

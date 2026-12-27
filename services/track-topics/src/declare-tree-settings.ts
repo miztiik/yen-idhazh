@@ -38,6 +38,16 @@ export const TreeSettingsSchema = z.strictObject({
   change_months: positive.max(1200),
   vector_batch_rows: positive.max(10_000),
   graph_batch_records: positive.max(10_000),
+  /** The console view: UTC days of lineage, and how many topics and events of each it lists. */
+  view_days: positive.max(90),
+  view_top_topics: positive.max(200),
+  view_events_per_topic: positive.max(100),
+  /** Newest UTC days whose story clusters the view lists with the judge's marks, and how much of each. */
+  view_cluster_days: positive.max(14),
+  view_day_clusters: positive.max(500),
+  view_row_reports: positive.max(100),
+  /** Story clusters one event's thread lists. */
+  view_thread_clusters: positive.max(200),
 }).refine(tree => tree.tau_min_days <= tree.tau_max_days, "tau_min_days is at most tau_max_days")
   .refine(tree => tree.dormant_below <= tree.active_exit && tree.active_exit <= tree.active_enter,
     "activity thresholds run dormant_below, active_exit, active_enter")

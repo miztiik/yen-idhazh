@@ -9,8 +9,10 @@ import {
   type LinkStorySetsRequest, type LinkStorySetsResponse, type PreviousTopicMap, type Story, type TopicMap,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
+import type { ViewFacts } from "./declare-view-facts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { measureIdRetention } from "./measure-id-retention";
+import { listLifecycleValues } from "./measure-lifecycle";
 import { listTopicValues } from "./measure-topic-quality";
 import {
   listEventThreads, listThreadLinks, measureClusterSizes, measureTreeShape, measureWeakestLinks,
@@ -31,6 +33,8 @@ export async function measureRunQuality(input: {
   date: string;
   runId: string;
   linkSets: LinkSets;
+  /** Null for a run whose tree was not read, such as a saved map scored again. */
+  lifecycle: ViewFacts["lifecycle"] | null;
   signal: AbortSignal;
 }): Promise<TopicMetricsRow[]> {
   const { root, map, previous, settings, signal } = input;
@@ -49,6 +53,7 @@ export async function measureRunQuality(input: {
     ...listTopicValues(map),
     ...measureTreeShape(map, settings.events.join_window_hours),
     ...(previous === null ? [] : measureIdRetention(previous, map, settings.cadence.match_min_shared)),
+    ...(input.lifecycle === null ? [] : listLifecycleValues(input.lifecycle)),
     ...await measureOrSkip("the weakest link", () => measureThreads(listEventThreads(map), input.linkSets)),
     ...await measureOrSkip("story cluster size", async () => {
       const clusters = await readLiveStoryClusters(root, map.window);

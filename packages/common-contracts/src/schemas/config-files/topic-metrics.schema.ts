@@ -25,6 +25,8 @@ export const MetricSchema = z.strictObject({
   direction: z.enum(["higher", "lower", "band"]),
   target: TargetSchema.nullable(),
   role: z.enum(["climb", "veto", "watch"]),
+  /** The score a random answer gets, drawn as the chance line. */
+  chance: z.number().gt(0).lt(1).optional(),
   /** The decision the metric informs; a metric that informs none is not collected. */
   informs: Text,
   cost: z.enum(["code", "judged"]),
