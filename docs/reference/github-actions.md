@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -14,7 +14,6 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `digest.yml` | `Content refresh` | Scheduled in UTC; see [workflow](../../.github/workflows/digest.yml) | Digest and production state |
 | `llm-council.yml` | `LLM-COUNCIL` | Scheduled in UTC; see [workflow](../../.github/workflows/llm-council.yml) | Model judges' verdicts |
 | `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh` or `CI` on `main`; finished `Small model tests` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
-| `drift.yml` | `Drift review` | Scheduled in UTC; see [workflow](../../.github/workflows/drift.yml) | Quality drift review |
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
 | `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
 | `track-topics.yml` | `Track topics` | Daily `30 23 * * *` UTC; manual dispatch | Topic map and report artifacts; `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows |
@@ -26,9 +25,11 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `feed-ingest-plan-test.yml` | `Feed ingest plan test` | none | Run the real planner HTTP API and publish its completed planner and host metadata |
 | `summary-eval-tests.yml` | `summary-eval-tests` | none | Generate natively with one declared model, stop it, score the saved answer through independent HHEM and UniEval APIs with optional independent-reference relevance, and report applicable work and machine/server outcomes without Git delivery |
 | `ner-tests.yml` | `Text analysis results` | none | Report native spaCy and GLiNER results for one source at an immutable commit |
+| `curious-chat-eval.yml` | `curious-chat-eval` | none | Answer [Curious chat's case set](../architecture/publishing/how-a-digest-answer-is-written-and-checked.md) with each ladder step (GPU steps on a Mac GPU, the CPU step on a CPU), grade with the faithfulness scorer and a judge model, and report each share beside its limit; a missed limit fails nothing; no Git delivery |
 | `yen-ai-pipeline.yml` | `Yen-AI-Pipeline` | none | Generate through the independent summary API, stop generation, and report native HHEM and UniEval scores |
 | `ai-pipeline-tests.yml` | `Yen-Summarizers` | none | Generate independent TypeScript summaries, stop generation, and report native HHEM and UniEval scores |
 | `article-illustrator.yml` | `Article illustrator` | none | Sample one reviewed headline prompt for separate model workers, show timing, and attach a direct [HTML comparison](../how-to/compare-digest-illustrations.md#run-on-hosted-workers); no digest write |
+| `narrate-digest.yml` | `Narrate digest` | none | Read one story per section aloud with each voice model, assess the audio and attach a listening file; from `main`, `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows; [how to](../how-to/narrate-the-digest.md) |
 | `model-guardrails-canaries.yml` | `Model guardrails canaries` | none | Run polluted-input canaries and cross-family Gemma 4 12B judging end-to-end over loopback HTTP APIs (`guardrails:8791`, `machine:8788`, `delivery:8789`) without running digest articles |
 | `small-model-tests.yml` | `Small model tests` | none | Run summaries, stances and tags on each configured small model, one task per runner; report speed and answers, and publish the [report page](../how-to/test-a-small-model.md#the-report-page) from `main`; [how to](../how-to/test-a-small-model.md) |
 
@@ -63,19 +64,6 @@ file. Only the digest's `run-model-guardrails-canaries` job sets it, to the file
 its pick step writes. The
 [planner runner](../architecture/sources/feed-plan-runner.md#entry-points-and-controls)
 owns the rules.
-
-## Drift review
-
-The [drift review workflow](../../.github/workflows/drift.yml) runs
-[`drift_report.py`](../../backend/utilities/drift_report.py) against the saved
-evaluation records. The command loads and validates config files from the
-committed `config/` directory by default. A direct invocation may pass
-`--config <directory>` to select another config root; the same loader validates
-it before the report runs. The workflow exposes no config-root input, so its
-scheduled and manually dispatched runs keep the committed default. The Python
-report reads those ledgers through the native TypeScript reader, so the
-workflow installs Bun and the four locked packages that own that command and
-its contracts.
 
 ## Content refresh
 
@@ -692,5 +680,4 @@ and [weight rules](site-weight.md).
 - [../architecture/publishing/idhazh-gardener.md](../architecture/publishing/idhazh-gardener.md) - maintenance tasks and history rewrites.
 - [../architecture/publishing/live-telemetry.md](../architecture/publishing/live-telemetry.md) - intraday uncompacted live telemetry snapshots and orphan branch publisher.
 - [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md) - the nightly model judges.
-- [../how-to/analyze-a-pipeline-artifact.md](../how-to/analyze-a-pipeline-artifact.md) - inspect a run's artifacts.
 - [../how-to/run-the-pipeline.md](../how-to/run-the-pipeline.md) - production stages and where they run.

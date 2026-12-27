@@ -1,6 +1,6 @@
 # How the query door answers a panel
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-27
 
 The query door is the one module a console panel calls to read a committed
 ledger: `slice()` for rows and `ledgerReach()` for how far a ledger reaches, both
@@ -103,8 +103,9 @@ for an `unreachable` with another cause.
 The ledger carries its own indexes, because a browser cannot list a directory:
 `state/compact/<registered-prefix>/index/daily.json`, `index/monthly.json` and
 `index/yearly.json`, written together by the gardener's compaction task - an
-index for a period never packed names nothing - and declared as `CompactIndex` in
-`backend/idhazh/contracts/ledger_index.py`.
+index for a period never packed names nothing - and declared as
+`CompactIndexSchema` in
+`packages/common-contracts/src/schemas/ledger-index.schema.ts`.
 The door reads the [current compact index](../contracts/persistence.md#what-an-index-entry-says).
 Site staging trims file entries and no-file coverage to the same window and
 copies only the Parquet members.
@@ -479,7 +480,7 @@ registry has its own
 the registry weighs 1,761 bytes at Node gzip -5 on the GitHub Ubuntu runner,
 measured on 2026-10-22 UTC. The allowance preserves at least twice that size;
 the contract check also enforces this rule for the registry. The bundle gate weighs all
-three indexes and the registry; `backend/tests/contracts/test_page_ceilings.py`
+three indexes and the registry; the config check (`tools/check-config`)
 also fails when a day or month keep window grows past its bound. A ledger not
 packed yet has no file in the build, so the bundle gate reports its key as not
 weighed and names the ledger. That key fails nothing, so CI and the publish
@@ -487,7 +488,7 @@ after a push to `main` go on while the ledger waits for its first packing. The
 gate looks only for compact files under `state/compact/<prefix>/`, so a
 consented ledger with compact data in the build and no index still fails the gate
 (`frontend/scripts/payload-ceilings.mjs`). Size a key from
-the runner's reading, because zlib-ng, which some local Python builds use, reads
+the runner's reading, because another zlib build, such as zlib-ng, can read
 the same index about 4 percent smaller. **The data files carry no ceiling, and no
 gate yet weighs what one span reads.**
 
@@ -599,7 +600,7 @@ that month's own file fetched whole
 
 `frontend/src/lib/data/compact-index.ts` is the frontend's hand copy of
 the compact index and its file and coverage records, with the stamp this build reads.
-`backend/tests/contracts/test_frontend_index_shapes.py` holds it in step
+`frontend/tests/contract-copies.spec.ts` holds it in step
 ([../contracts/schemas.md](../contracts/schemas.md)).
 
 **An unsupported stamp is refused before any data file is fetched.** The

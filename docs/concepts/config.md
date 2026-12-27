@@ -1,6 +1,6 @@
 # Config
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Where tunable behaviour lives, and the rule that separates a knob from an identifier. Config-driven with sane defaults is a project principle ([principles.md](principles.md), Guardrail #6): a fresh clone runs on the defaults, and no threshold, cap or source list is hardcoded in code.
 
@@ -8,7 +8,7 @@ This page holds the rules every config file obeys. What one individual knob does
 
 ## What `config/` is
 
-`config/` holds **human-edited, schema-validated tunable knobs**. Both sides read it: `backend/` and `services/` at build time, and `frontend/` wherever a published surface needs one. Every config file conforms to a typed schema - a Zod schema under `packages/` or `services/`, or a Pydantic model in `backend/idhazh/contracts/` - before the logic that reads it exists ([../architecture/contracts/schemas.md](../architecture/contracts/schemas.md)). A config file that fails its schema fails the build (`CLAUDE.md` section 1a, which names the one exception).
+`config/` holds **human-edited, schema-validated tunable knobs**. Both sides read it: `backend/` and `services/` at build time, and `frontend/` wherever a published surface needs one. Every config file conforms to a typed schema - a Zod schema under `packages/`, `services/` or `tools/` - before the logic that reads it exists ([../architecture/contracts/schemas.md](../architecture/contracts/schemas.md)); the files the encoder study loads also have a Pydantic copy in `backend/idhazh/contracts/`. A config file that fails its schema fails the build (`CLAUDE.md` section 1a, which names the one exception).
 
 An authored config file is not a recorded pipeline payload. The
 [authored-input update rule](#removing-a-config-field-updates-its-authored-inputs)
@@ -16,15 +16,15 @@ explains what changes together when a setting is removed.
 
 ### The file names every knob it owns, and a default is a floor rather than a hiding place
 
-**`config/` is the one source: the committed file names every knob it owns, at the value in force.** A default in the model keeps a fresh clone running and nothing more. It does not tell the person reading `config/` that the knob exists, and a knob nobody can see is a knob nobody tunes - which is the same failure as [a knob nothing reads](#a-knob-nothing-reads-is-deleted), arriving from the other direction.
+**`config/` is the one source: the committed file names every knob it owns, at the value in force.** A default in code keeps a fresh clone running and nothing more. It does not tell the person reading `config/` that the knob exists, and a knob nobody can see is a knob nobody tunes - which is the same failure as [a knob nothing reads](#a-knob-nothing-reads-is-deleted), arriving from the other direction.
 
 Measured 2026-09-17, before the rule was enforced: `idhazh.json` did not name **18** of the leaves it owns and `appearance.json` **2**, while the other four config files named all of theirs. Among the missing were a summarize setting since retired and a default that three entries of a since-deleted list omitted - a default nested inside a list entry, which is the shape that hides best and the reason the check reads leaf paths rather than top-level keys.
 
-**Owns, not declares, and the difference is load-bearing.** Three blocks sit on two models, and only one file is their source: `appearance.json` owns everything the published surface draws, while `idhazh.json` keeps `ui`, `console` and `assist` as the read-side migration's middle layer. Filling those legacy blocks out to their model would give one knob two answers in two files - the frontend merges the appearance block over the legacy one, so the loser is edited and nothing happens. `CONFIG_NOT_OWNED` names each side's exclusions, derived from the `MOVED_BLOCKS` and `PIPELINE_OWNED` facts that already governed it.
+**Owns, not declares, and the difference is load-bearing.** Three blocks sit in two files, and only one file is their source: `appearance.json` owns everything the published surface draws, while `idhazh.json` keeps `ui`, `console` and `assist` as the read-side migration's middle layer. Filling those legacy blocks out would give one knob two answers in two files - the frontend merges the appearance block over the legacy one, so the loser is edited and nothing happens. So the schema of `idhazh.json` keeps those three blocks partial.
 
-**One knob is absent on purpose.** `summarizer_reasoning` is the digest's optional thinking setting, and the committed `idhazh.json` leaves it out because absent is the value that lets every preset keep its own choice: a trial that names another preset moves only `models_file`, so a committed setting would decide for presets it was never written for. The model's dump leaves an unset key out, so the check below does not ask for it ([the setting](config/model-file.md#the-digests-setting-is-optional)).
+**One knob is absent on purpose.** `summarizer_reasoning` is the digest's optional thinking setting, and the committed `idhazh.json` leaves it out because absent is the value that lets every preset keep its own choice: a trial that names another preset moves only `models_file`, so a committed setting would decide for presets it was never written for. The schema marks it optional, so the check does not ask for it ([the setting](config/model-file.md#the-digests-setting-is-optional)).
 
-`test_the_config_file_names_every_knob_it_owns` holds every file in `CONFIG_FILES` to this. The fix when it fails is never a hand edit: regenerate through the model, then put back what another file owns.
+The config check (`tools/check-config`) holds this. The schemas of `idhazh.json` and `appearance.json` give an owned knob no default, so a file that leaves one out fails, and the curated registries are held the same way by `find-unnamed-knobs.ts`. The fix is to add the key at the value in force.
 
 **What this costs, stated rather than implied.** `idhazh.json` grew from 9,499 to 10,133 bytes and `appearance.json` from 2,856 to 2,911. A reader now scrolls past knobs nobody has moved off their default. That is the price of the alternative being a control surface you can only discover by reading code.
 
@@ -63,9 +63,6 @@ Knobs, by the surface they tune:
 - **Council** - `config/llm_council.json` holds the clocks, width, repair window and `judge_names` for one judging night. The ordered judge list may be empty: every council step still runs and judges nothing. [The council's settings and registration rule](../architecture/publishing/llm-council.md#the-tenant-list-and-the-judge-in-it).
 - **Story clusters** - the recipe selected by `config/cluster-stories/settings.json` sets the merge floor, member and title checks, cross-day window, expiry and encoder preset. The [membership rule](../architecture/publishing/autotune-content-similarity.md#the-score-and-the-figure-veto) distinguishes those settings from the Judge's sampling thresholds.
 - **Retention** - the image age window, the dry-run switch, the deletion fuse, the published-site alarm point and the published-site cap ([../architecture/publishing/layout.md](../architecture/publishing/layout.md)). `retention.site_budget_mb` and `retention.pages_hard_cap_mb` are read by the built-site check (`tools/check-publication`), which runs after the site is built and measures the built bundle - never the committed payload tree, which is a different tree eighteen times smaller. The alarm point warns; the cap fails the job ([config/run-limits.md](config/run-limits.md)).
-- **Drift** - the window and per-domain sample floors and the length/copying
- alert thresholds. The workflow owns the schedule and its date-window inputs
- ([evaluation.md](evaluation.md#comparable-domain-samples)).
 - **Logging** - the level, plus one flag per kind of record the pipeline builds about itself ([telemetry.md](telemetry.md)). The two are unrelated: the flags decide which records exist, the level decides how loud the logger that prints them is.
 - **Observability** - which instruments run, how often the scorer runs, and how long a ledger stays at full grain ([config/retention-ages.md](config/retention-ages.md)).
 - **Gardener** - how many shards a wake splits into and how many times a shard may push, in `config/gardener/config/idhazh_gardener.json`, and one declaration per task under `config/gardener/` ([config/idhazh-gardener.md](config/idhazh-gardener.md)).

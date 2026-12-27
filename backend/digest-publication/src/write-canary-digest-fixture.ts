@@ -5,9 +5,7 @@ import { DigestDaySchema, DigestSourceFormSchema } from "@idhazh/common-contract
 import { RunManifestSchema } from "@idhazh/common-contracts/schemas/run-manifest";
 import { serializeRunManifest } from "@idhazh/common-contracts/serialize-run-manifest";
 import { z } from "zod";
-import { DigestItemIdSchema } from "../../../packages/common-contracts/src/schemas/primitives";
 import { serializeDigestDay } from "./serialize-digest-artifacts";
-import { packDigestVectors } from "./pack-digest-vectors";
 import { projectDigestReaderNote } from "./project-digest-reader-note";
 
 const configRoot = fileURLToPath(new URL("../../../config", import.meta.url));
@@ -47,14 +45,21 @@ async function writeDays(root: string, request: unknown) {
   for (const { path, json } of writes) await writeFixtureFile(path, json);
 }
 
+const gradedScores = z.strictObject({
+  scores: z.array(z.number().min(0).max(1)),
+  thresholds: z.strictObject({ band_high_min: z.number().min(0).max(1), band_medium_min: z.number().min(0).max(1) }),
+});
+
 async function run(command: string | undefined, root: string | undefined, state: string | undefined, request: unknown) {
   if (command === "reader-notes") return readerNoteFacts.parse(request).map(projectDigestReaderNote);
-  if (command === "pack-vectors") {
-    const { ids, vectors } = z.strictObject({
-      ids: z.array(DigestItemIdSchema), vectors: z.array(z.array(z.number())),
-    }).parse(request);
-    const { fixtureSearchModel } = await import("./write-canary-fixture-records");
-    return packDigestVectors(ids, vectors, await fixtureSearchModel(configRoot));
+  if (command === "grade-scores") {
+    const { scores, thresholds } = gradedScores.parse(request);
+    const { gradeFaithfulness } = await import("./project-worker-item-to-digest-item");
+    return scores.map(score => gradeFaithfulness(score, thresholds));
+  }
+  if (command === "encode-search") {
+    const { encodeCanarySearch } = await import("./write-canary-fixture-records");
+    return encodeCanarySearch(configRoot, request);
   }
   if (root !== undefined && command === "write-days") return writeDays(root, request);
   if (root !== undefined && state !== undefined) {

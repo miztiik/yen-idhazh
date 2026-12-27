@@ -14,7 +14,7 @@ const CONTROL_PATHS = [SETTINGS_PATH, RETRY_PATH, LISTENER_PATH] as const;
 const CONTROL_FILE_BYTES = 1024 * 1024;
 const SETTINGS_VERSION = "2026-12-19";
 
-const DigestPublisherSettingsSchema = z.strictObject({
+export const DigestPublisherSettingsSchema = z.strictObject({
   version: z.literal(SETTINGS_VERSION),
   base: z.strictObject({
     max_files: z.int().positive(),

@@ -81,7 +81,7 @@
 		{/if}
 	{/snippet}
 
-	<div class="canary-grid" data-panel-question={`Which ${grid.title.toLowerCase()} got through, day by day?`}
+	<div class="canary-grid" data-panel-question={`Which ${grid.title.toLowerCase()} succeeded, day by day?`}
 		data-model-rule-name={grid.id} data-model-rule={declared.value} data-model-rule-none={declared.none}>
 		<Reserved {panelState} height={knobs.chart_height} width={knobs.chart_width} name={grid.id}
 			label={grid.title} record={!readable}>

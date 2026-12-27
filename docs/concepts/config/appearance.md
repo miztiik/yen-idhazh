@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -28,9 +28,9 @@ Its blocks:
 | `icons` | Icon size, whether an icon takes the hue of what it means, and whether a topic carries a mark. |
 | `motion` | The two durations, and one switch. `prefers-reduced-motion` sits above the switch and is deliberately not configurable. |
 
-The contract is `backend/idhazh/contracts/appearance_config.py`, and it imports `UiConfig`, `ConsoleConfig` and `AssistConfig` from `idhazh.contracts.knobs` rather than copying them: the file moved, the contract did not fork. `AppConfig` keeps the three moved blocks, and the frontend loader merges three layers - defaults, then the legacy block, then the new file - so a checkout that has not been migrated resolves to exactly what it resolved to before (`CLAUDE.md` section 10). The legacy block is a middle layer rather than a discarded one so a partly migrated file cannot snap a knob back to a default nobody chose.
+The contract is `packages/common-contracts/src/schemas/config-files/appearance-config.schema.ts`. `app-config.schema.ts` keeps partial copies of the three moved blocks, and the frontend loader merges three layers - defaults, then the legacy block, then the new file - so a checkout that has not been migrated resolves to exactly what it resolved to before (`CLAUDE.md` section 10). The legacy block is a middle layer rather than a discarded one so a partly migrated file cannot snap a knob back to a default nobody chose.
 
-**One definition, two exposure points, so one new knob is a four-file commit.** `UiConfig`, `ConsoleConfig` and `AssistConfig` are each reachable through `AppConfig` and through `AppearanceConfig`, and each of those two is a contract in its own right. Adding one field to any of the three therefore moves two models, `AppConfig` and `AppearanceConfig`, a `version` stamp and a `changelog` entry on each of those two, and the committed fixture for each under `tests/fixtures/contracts/`. Change the model and stop there and the fixture check fails on a file the commit never mentioned, which reads as an unrelated breakage - each of those two fixtures holds a value for every knob that differs from the committed config, so a knob it has never heard of is a knob it cannot differ from. Plan the second half before writing the first.
+**One definition, two exposure points.** `ui-knobs.schema.ts`, `console-knobs.schema.ts` and `assist-knobs.schema.ts`, beside that schema, declare the knobs once, and both the appearance schema and the pipeline schema build their blocks from them. A new knob is declared there, named in `config/appearance.json` and added to the Python copy in `backend/idhazh/contracts/`, which the encoder study's loader reads and which refuses a key it does not know. Each schema it moves takes a `version` stamp and a `changelog` entry.
 
 ### Every key has one maintainer, and the maintainer is whoever draws it
 
@@ -59,7 +59,7 @@ months. Day-page coverage remains separate.
 
 **Five more are the build's, and neither file's readers are in a tab.** `model_base_url`, `model_cdn_origins`, `model_revision`, `model_digests` and `model_fetch_deadline_ms` are the encoder's failover leg, read by `vite.config.ts` and `svelte.config.js` through `frontend/asset-base.js`. The pipeline file declares them and the appearance file declares none of them, for the same reason as the two above: nothing the published surface is drawn from reads any of them. One of them is roughly 600 bytes of hex, so the keep-list matters more than it did - declared in `AssistConfig` on the frontend they would ride in the prerendered `/archive/` document and its `__data.json` twin, against a ceiling of 7,553 gzipped bytes, for a value no component reads.
 
-**A mirror pinned to the default is only right where a fallback is what it pins.** The browser needs a token cap of its own and holds a hardcoded 256 in `frontend/src/lib/assist/loader.ts`. That copy stays, because `loader.ts` runs in a tab and cannot open `config/idhazh.json`; putting the cap back on the page would undo the 92 bytes the keep-list just took off it. What changed on 2026-09-05 is what the gate compares it against. `test_the_browser_reads_a_query_exactly_as_far_as_the_runner_read_the_items` in `backend/tests/test_pack_vectors.py` compares the literal against the committed `assist.max_tokens`, the cap the digest hands the search encoder. It first compared the contract default, `AssistConfig.max_tokens`, while the runner truncated at the committed knob. Set `assist.max_tokens` to 384 in `config/idhazh.json` and leave `loader.ts` alone and that assertion was still `256 == 256`: green, with the runner reading 384 tokens of every item and a tab reading 256 of the query. Nothing else would have caught it - no error, no 404, just worse search results.
+**A mirror pinned to the default is only right where a fallback is what it pins.** The browser needs a token cap of its own and holds a hardcoded 256 in `frontend/src/lib/assist/loader.ts`. That copy stays, because `loader.ts` runs in a tab and cannot open `config/idhazh.json`; putting the cap back on the page would undo the 92 bytes the keep-list just took off it. `frontend/tests/assist-guard.spec.ts` compares the literal against the committed `assist.max_tokens`, the cap the digest hands the search encoder, and not against the contract default. An earlier check compared the default while the runner truncated at the committed knob: set `assist.max_tokens` to 384 in `config/idhazh.json`, leave `loader.ts` alone, and it stayed green, with the runner reading 384 tokens of every item and a tab reading 256 of the query. Nothing else would have caught it - no error, no 404, just worse search results.
 
 The rule the two shapes of mirror follow:
 
@@ -70,13 +70,13 @@ The rule the two shapes of mirror follow:
 
 `ARCHIVE_RECENT_DAYS`, `payload_slow_ms` and `visual_side` are the first shape and pin to the default, correctly. `MAX_TOKENS` is the second shape and was pinned to the default by copying its neighbours. A check of whether the cap covers the ordinary item has to read the committed knob too, because only the cap that ships can answer it.
 
-**Nothing compares the two files.** A check of committed values across two config files fails on any tune of one of them, and what it guarded - an edit made to the losing copy, which does nothing - is settled by the merge order above, where the appearance file wins. `backend/idhazh/config.py` follows the same rule: it reads `console.max_window_days` out of the appearance file, and says in a comment that `AppConfig.console` is the layer underneath and can disagree.
+**Nothing compares the two files.** A check of committed values across two config files fails on any tune of one of them, and what it guarded - an edit made to the losing copy, which does nothing - is settled by the merge order above, where the appearance file wins.
 
-**A mirror test has to hold the pair that decides the picture.** `test_the_console_chart_size_is_a_knob_the_frontend_agrees_with` used to compare the contract default against `config/idhazh.json` and then against the frontend's own fallback constant. All three were 600 and the console drew at 760, so the gate was green over three copies of a number nothing drew with - which is worse than no gate, because it reads as coverage. It now starts from what `config/appearance.json` declares, because that is the last merge layer and therefore what the console uses, and requires the contract default and the frontend fallback to be that same number.
+**A mirror test has to hold the pair that decides the picture.** An earlier console chart size check compared the contract default against `config/idhazh.json` and then against the frontend's own fallback constant. All three were 600 and the console drew at 760, so the gate was green over three copies of a number nothing drew with - which is worse than no gate, because it reads as coverage. `frontend/tests/appearance-config.spec.ts` now starts from what `config/appearance.json` declares, because that is the last merge layer and therefore what the console uses, and requires the frontend fallback to be that same number.
 
 ### Why a frame width is a knob, despite the objection to one
 
-The objection was that a config able to set the frame to 300px would need a code change to still look right. That is true of an unvalidated number and false of a validated one. **`frame.reading_max_px` cannot be set below 960 or above 1600; `measure_ch` cannot leave 52 to 80; `breakpoints_px` must be exactly three ascending, distinct widths; and a numeric `console_max_px` may not be narrower than `reading_max_px`.** A validator refuses a document that breaks any of them, so no reachable value breaks the design. The contract is the answer to the objection rather than a refusal of the knob, and `backend/tests/test_appearance_config.py` asserts that each of the four is refused.
+The objection was that a config able to set the frame to 300px would need a code change to still look right. That is true of an unvalidated number and false of a validated one. **`frame.reading_max_px` cannot be set below 960 or above 1600; `measure_ch` cannot leave 52 to 80; `breakpoints_px` must be exactly three ascending, distinct widths; and a numeric `console_max_px` may not be narrower than `reading_max_px`.** A validator refuses a document that breaks any of them, so no reachable value breaks the design. The contract is the answer to the objection rather than a refusal of the knob, and `tools/check-config/test/refuses-appearance-config.test.ts` asserts that each of the four is refused.
 
 One cross-block rule keeps the initial coordinate frame within the shared shell:
 `chart.width_px` may not exceed a numeric `frame.console_max_px`. Null is the
@@ -110,7 +110,7 @@ The [story drawing rules](../../architecture/publishing/how-a-story-chart-is-dra
 decide which role a mark takes.
 
 `reader_palette` owns reading-card pill, label, and source-mark colors for both
-themes in `backend/idhazh/contracts/knobs/reader_palette.py`. Sentiment roles
+themes in `packages/common-contracts/src/schemas/config-files/reader-palette.schema.ts`. Sentiment roles
 (`positive`, `negative`, `neutral`) and opposing `stance_pairs` are curated
 lowercase six-digit hex triplets (`bg`, `text`, `border`), validated to stay
 distinct across opposing poles and separate from the confidence ramp. Open-ended
@@ -125,9 +125,9 @@ declared defaults.
 
 ## Console surface
 
-`console_style` is owned only by `AppearanceConfig`, not by `AppConfig` or
-`ConsoleConfig`. Its native model is
-`backend/idhazh/contracts/knobs/console_style.py`; the small frontend copy is
+`console_style` is owned only by the appearance file, not by `idhazh.json` or
+the console knobs. Its native schema is
+`packages/common-contracts/src/schemas/config-files/console-style.schema.ts`; the small frontend copy is
 `frontend/src/lib/console/console-style.ts`. Binding tests hold fields, defaults
 and font/line-cap vocabularies together.
 
@@ -232,7 +232,7 @@ Each route file has these keys. Only `polarity` is optional:
 The frontend config loader refuses unknown route names, missing route files,
 missing or unknown top-level keys, repeated ids and judged ids the route does not
 draw. These are repository-authored config files, not persisted telemetry, so
-their parser owns the validation; no second Pydantic model restates it.
+their parser owns the validation; no second model restates it.
 `console.panel_groups` and `console.judged_panel_ids` are removed from the shared
 appearance block. Named groups on Pipelines, Summaries and Hardware
 supply the existing rail links and matching `PanelGroup` anchors.
@@ -298,7 +298,7 @@ more days. [The window contract](../../architecture/publishing/which-console-sur
 owns the lifetime and exceptions. `failure_list_max` is
 the same idea one level down: the identity-free failure reasons show a page
 at a time and offers the rest, so the charts above it stay reachable.
-`source_rows` bounds Voices' source census, ranking discount, fetch-time,
+`source_rows` bounds Voices' source census, ranking discount,
 truncation and retirement lists. `feed_rows` bounds the failed-feed list.
 These knobs do not imply a source or article identity in the failure-mix query.
 
@@ -325,8 +325,9 @@ All three rules are in the contract, so a config that breaks one fails the build
 rather than the page.
 
 `max_window_days` (366) is not a viewport clamp and lowering it makes no page
-cheaper. **It is a retention floor**: `AppConfig` refuses a cleanup age shorter
-than the months a window this wide can touch, so the number decides how far back
+cheaper. **It is a retention floor**: the gardener refuses a month window shorter
+than the months a window this wide can touch
+(`services/gardener/src/check-reader-windows.ts`), so the number decides how far back
 the month shards may not be deleted. Lower it and the pipeline is authorised to
 delete shards the console can still ask for, and a deleted shard draws as a gap
 that reads like a day the pipeline did nothing
@@ -453,8 +454,9 @@ no longer renders date rows or a calendar.
 `ui.archive_window_days` bounds the initial recent-story list, measured from the
 newest published UTC day. Existing validation against `console.window_presets`
 remains compatible. Dates are now selected with native From and To inputs,
-not a second window strip. `ui.archive_top_viewports` controls when the
-back-to-top button appears, defaulting to one viewport of scrolling. Search has its own scope;
+not a second window strip. `ui.archive_top_viewports` controls how far down the
+archive a reader is before the back-to-top button can show, defaulting to one
+viewport of scrolling. Search has its own scope;
 [the archive behaviour](../../architecture/publishing/how-a-reader-finds-a-story.md#the-archive-lists-stories-and-fetches-them-a-month-at-a-time)
 defines both scopes.
 
@@ -588,8 +590,8 @@ of them are set from what was measured rather than from taste.
 The browser keeps its own copy of the token cap in
 `frontend/src/lib/assist/loader.ts`, because the config reader is server-only and
 a query read further than the items it is matched against is a different
-question asked silently. A backend test compares the two and fails when they
-separate.
+question asked silently. `frontend/tests/assist-guard.spec.ts` compares the two
+and fails when they separate.
 
 **The five `model_` knobs are the encoder's failover leg, and they are read at
 build time rather than by a reader's tab.** Our own origin is primary and the
@@ -617,8 +619,8 @@ disagree. None of them reaches the prerendered `/archive/` document.
  makes a second origin safe at all**: the browser hashes what arrives and
  discards the WHOLE set on any miss - a non-200, a truncation, a timeout or a
  wrong digest - so provenance is never mixed across files. Without it the URL
- above would be a permission rather than a fallback. A backend test hashes the
- committed weights against this map, so a manifest that drifts fails the build
+ above would be a permission rather than a fallback. `frontend/tests/assist-guard.spec.ts`
+ hashes the committed weights against this map, so a manifest that drifts fails the build
  rather than failing closed on every reader.
 - `assist.model_fetch_deadline_ms` (120000) bounds the whole set rather than
  each file, because a reader is waiting on the set and a per-file deadline lets

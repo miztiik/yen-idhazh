@@ -17,6 +17,7 @@ import initializeParquet, {
 import { plannerRecordings } from "../../../packages/ledger-file-writer/test/planner-recordings";
 import { readLedgerParquet } from "@idhazh/ledger-file-writer";
 import { readLedgerDay } from "@idhazh/ledger-file-writer";
+import { ITEM_HEALTH_ROW_SCHEMA_VERSION } from "../src/read-ledger-history/item-health-version";
 import { ItemHealthFailureProjectionContract } from "../src/read-ledger-history/item-health-failure";
 import { readPlannerParquet } from "../src/read-ledger-history/read-planner-parquet";
 import { readPlannerDay } from "../src/read-ledger-history/read-planner-history";
@@ -80,6 +81,10 @@ test("native raw and daily reads preserve another family's original writer ident
     expect(current.envelope).not.toHaveProperty("identity");
     await expect(readLedgerParquet(join(root, planner.files[0]!.path), "selected-articles", SelectedArticleRowContract)).rejects.toThrow();
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("the planner's item-health projections follow the row's current stamp", () => {
+  expect(ITEM_HEALTH_ROW_SCHEMA_VERSION).toBe(ITEM_HEALTH_ROW_VERSION);
 });
 
 test("the item-health failure projection accepts a row filed by a different run", async () => {

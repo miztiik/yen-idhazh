@@ -3,7 +3,7 @@ import {
 	CHAT_EXPORT_VERSION,
 	ChatExportSchema,
 	type ChatExport
-} from '../../../../packages/digest-chat/src/declare-chat-export';
+} from '../../../../packages/curious-chat/src/declare-chat-export';
 
 export function saveChatExport(visit: Omit<ChatExport, 'version'>): void {
 	const exported = ChatExportSchema.parse({ version: CHAT_EXPORT_VERSION, ...visit });

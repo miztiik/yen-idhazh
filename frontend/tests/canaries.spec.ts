@@ -28,9 +28,9 @@ interface Canary {
 }
 /** The canaries this day publishes, named rather than globbed.
  *
- * `backend/utilities/build_canary_day.py` names the same eight in
- * `DAY_CONFIG_CANARIES` and `DAY_BROWSER_CANARIES` and builds the day from those
- * lists, so this is the same question asked on the other side.
+ * `frontend/scripts/canary-day/declare-canary-items.ts` names the same eight in
+ * `CANARY_ITEMS` and the day is built from that list, so this is the same
+ * question asked on the other side.
  *
  * The single browser case verifies its inputs and rendered content before
  * checking that hostile markup and addresses stayed inert. */

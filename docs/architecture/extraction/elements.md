@@ -1,6 +1,6 @@
 # Elements: every fact in an article, with the characters that prove it
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 The extraction subsystem's fact table. This page owns the element shape - the
 six kinds, the two tiers, and the span that makes a drawn figure checkable - the
@@ -33,7 +33,9 @@ One fact, plus the range of characters it was cut from:
 | `sentence_index` | which sentence of `Article.text` the span starts in |
 | `extractor` | `regex` or `model` - which path found it |
 
-`ElementTable` holds one article's elements, the article's identity, the sha256
+`VisualElementTableSchema`, in
+[`declare-visual-elements.ts`](../../../backend/visuals/src/declare-visual-elements.ts),
+holds one article's elements, the article's identity, the sha256
 of the exact string the spans index, and one count per kind of what the pass
 matched before the cap.
 
@@ -74,26 +76,16 @@ The native extractor and extraction-health classifier live together in
 `backend/visuals`, so Work and publication can share the same span and
 classification rules.
 
-**Where the three cells go.** `measureDigestVisualExtractionHealth` runs while the
-Work job builds the item-health row
-([`build-digest-item-health-row.ts`](../../../services/digest-worker/src/build-digest-item-health-row.ts)),
-and it writes `span_integrity`, `elements_found` and
-`element_class` on that row. It lands there rather than beside the visual
-decision because two writers append that ledger and the earlier one runs in the
-`work` job, hours before a plan exists - the settlement keeps one row
-for a key, so a cell only `assemble` could fill would be empty for every item a
-shard had already recorded. `ElementClass` is declared in
-[`backend/idhazh/contracts/item_health.py`](../../../backend/idhazh/contracts/item_health.py)
-with the census row's other three closed vocabularies, because
-`contracts/element.py` sits above `contracts/article.py`, which sits above that
-module, and a label a census row persists has to be declared at or below the
-row's own level.
+**Where the facts go.** `measureDigestVisualExtractionHealth` runs while the Work
+job records the item's visual attempt
+([`prepare-digest-visual-attempt-recorder.ts`](../../../services/digest-worker/src/prepare-digest-visual-attempt-recorder.ts)),
+and the attempt row keeps the class as `potential_primary` and the count as
+`elements_found`. The class is declared as `ItemHealthElementClassSchema` in
+[`item-health-row.schema.ts`](../../../packages/common-contracts/src/schemas/item-health-row.schema.ts),
+which the visual attempt row takes it from.
 
 **Counts and a label cross, never article text.** `span_excerpt` stays inside
-the process that cut it - an article body is never republished to a reader - and
-the browser-safe telemetry projection is untouched: the console reads the day's
-totals from the day record, one file per date, rather than three more cells on
-every published row for ever.
+the process that cut it - an article body is never republished to a reader.
 
 **`elements` is capped and `candidates_found` is not.** How many candidates a
 producer keeps is a tunable (`elements.max_per_article`, 256), so the length of
@@ -115,10 +107,11 @@ double-counts every span they competed for.
 number, so neither a runaway pattern nor two passes together can put more
 elements in an article than the knob names.
 
-**A span here is a character range, not a trace span.**
-[`backend/idhazh/telemetry/spans.py`](../../../backend/idhazh/telemetry/spans.py)
-uses the word for an execution timing. The two never meet: a trace span has a
-name and a duration, an element span has two integers and a string.
+**A span here is a character range, not a trace span.** Tracing uses the word
+for an execution timing
+([record-digest-trace.ts](../../../services/digest-worker/src/record-digest-trace.ts)).
+The two never meet: a trace span has a name and a duration, an element span has
+two integers and a string.
 
 **The string the offsets index is `Article.text`** - post-sanitize and
 post-truncation. It is neither the
@@ -127,8 +120,7 @@ points somewhere else in the article, which is the failure the article hash
 exists to catch.
 
 **One hash per article, not per element.** The table carries
-`source_text_hash`, the sha256 of that string, computed by the same
-`derive_text_digest` the rest of the pipeline uses. A hash on every element
+`source_text_hash`, the sha256 of that string's UTF-8 bytes. A hash on every element
 would be redundant against this one plus a re-slice, and it would be a hash per
 element on every article for ever. The re-slice itself is
 [the span-drift invariant](#the-span-drift-invariant) below.
@@ -146,15 +138,11 @@ reaches them, on any kind.
 pass. Nothing writes it today, and a table written while a model labelled
 quantities stays readable.
 
-The split is enforced three ways, not described:
+The split is enforced by the schema, not described:
 
-- Every Tier 1 field is **required** and every Tier 2 field is **optional**, so
- the generated schema's `required` list is exactly the nine Tier 1 names. An
- element carrying a judgement and no anchor does not load.
-- `TIER_ONE_FIELDS` and `TIER_TWO_FIELDS` are declared in the module, and it
- raises at **import** if a field belongs to neither. A field added without a
- tier is a field with no trust story, and the failure arrives when the module
- is first read rather than when a payload is first written.
+- The nine Tier 1 fields are **required** and every Tier 2 field may be left
+ out, when it reads as null. An element carrying a judgement and no anchor does
+ not load.
 - A judged field carries `label_source` and `ledger_version`; the pair with
  nothing judged is refused too. A claim with no author cannot be measured
  later, and an author with no claim is a record of nothing.
@@ -279,9 +267,9 @@ serial number. Two bounds keep that from raising in the middle of an article:
 - A word too wide to be a unit is read as no unit. The element still lands with
  its span; only the unit reading is refused.
 
-The bounds are the contract's own, exported as `VALUE_MAX_LENGTH` and
-`UNIT_MAX_LENGTH`, so the producer refuses what the shape would refuse rather
-than carrying a second copy of the numbers.
+The two bounds are the schema's own: a value of at most 40 characters and a unit
+of at most 32. The candidate pass holds the same two numbers, so it refuses what
+the schema would refuse.
 
 ### The value is text, and it has one spelling
 
@@ -319,8 +307,9 @@ sanitizer and a truncation cap, so it moves when any of those three move.
 
 `extractDigestVisualElements` re-slices every span against the text it hashed and
 raises `SpanDriftError` on a mismatch, which is its own arithmetic being wrong.
-`measureDigestVisualExtractionHealth` catches that error and writes
-`span_integrity=false` on the item's row: the item degrades and the run
+`measureDigestVisualExtractionHealth` catches that error and returns
+`span_integrity: false` with no element facts, so the attempt record holds none
+for that article: the item degrades and the run
 continues. A shape refusal is deliberately not caught, because a payload the
 contract will not hold is failing for every article that took the same path, and
 a rate that swallowed it would report the run as healthy.
@@ -348,8 +337,8 @@ is refused by the validator, and that one item publishes with no picture
 
 Span integrity is the one invariant asked on both sides of a boundary. Extraction
 raises `SpanDriftError` when an excerpt does not match the article text it was just
-cut from, because that is this run's own arithmetic being wrong. The item-health
-measure records `span_integrity: false` for that item instead: span drift is a
+cut from, because that is this run's own arithmetic being wrong. The health
+measure records no element facts for that item instead: span drift is a
 source text moving, true of one article and saying nothing about a sibling, and a
 day of 500 stories must not fall to one drifted span.
 
@@ -378,7 +367,7 @@ loses - "the survey drew 1994 responses" yields a date and no quantity. Write
 `1,994` and it survives. A missing candidate degrades one chart; a wrong bar
 publishes a figure the article never stated. A test carries the case.
 
-The rule lives in the producer, not the shape: `ElementTable` allows overlap on
+The rule lives in the producer, not the shape: the table allows overlap on
 purpose, because an `entity` holding a `quantity` ("Boeing 737") is a shape the labelled
 kinds make.
 
@@ -449,7 +438,7 @@ asked for.
 | One total instead of a count per kind | It stops answering the density question as soon as the date extractor writes into the same table, and a total cannot be split back apart | Fowler |
 | The quantity wins an overlap, or the longer span wins, or the first pass wins | Length and pass order are accidents of how the code is arranged. On the captured pages the quantity reading was the wrong one every time: eight dropped quantities, eight of them years, two of them years with the next word read as a unit | Andre |
 | Keep the quantity when it carries a unit | `2027 after` and `2027 only` both carry one, because `after` and `only` are not in the 61-word stop list. The unit reading is a guess, so conditioning precedence on it stacks two guesses | Andre |
-| Refuse every overlapping span in `ElementTable` | A `quote` carrying a `quantity` inside it is the shape plan 11 needs, so a blanket validator would have to be reversed. The rule is between the two regex passes and lives with them | Fowler |
+| Refuse every overlapping span in the table | A `quote` carrying a `quantity` inside it is the shape plan 11 needs, so a blanket validator would have to be reversed. The rule is between the two regex passes and lives with them | Fowler |
 | Count `candidates_found` after the overlap rule | A date pattern that swallowed every figure would then report an article with no figures in it - the same silent failure the counter exists to prevent, one level along | Andre |
 | Read `Month YYYY` as a date | The value grammar holds `YYYY` or `YYYY-MM-DD`, so it would need a day nobody wrote. The bare-year branch claims the year anyway, and dropping the branch also stops `may` and `march` being read as month names when no digits are near | Andre |
 | Read a slash date | `03/04/2026` is two different days depending on the country. Choosing one states a date the article did not | Andre, decision 4 |
@@ -461,11 +450,10 @@ asked for.
 | Keep every mention as its own element | Repeated names spend slots of `elements.max_per_article`. The chart resolver can anchor a cited label in its supporting sentence, independently of deduplication. | Andre |
 | Keep only the names near a figure | It needs a distance, which is a new knob and so a design question; `elements.max_per_article` already bounds the table | Andre |
 
-### Why the schema stem is `element-table`
+### Why one table per article
 
 One `source_text_hash` per article, never per element, needs a per-article
-container. The contract is `ElementTable` and its stem mirrors its class, the way
-every other stem here does.
+container, and the table is it.
 
 ## See also
 

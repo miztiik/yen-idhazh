@@ -351,7 +351,7 @@ jobs:
 
       # Native Work reads the same planner contract. The canary starts neither
       # the text analyzer nor the scorer; Work continues without their evidence.
-      # Its private item files go only to the canary result recorder.
+      # Its private item files and replies go only to the canary result recorder.
       - name: Work the picked pages
         if: steps.plan.outputs.selected_count > 0
         env:
@@ -376,6 +376,7 @@ jobs:
         env:
           CANARY_IDS: ${{ steps.pick.outputs.canary_ids }}
           WORKER_ITEMS_ROOT: backend/var/run/${{ steps.plan.outputs.date || env.CANARY_DATE }}/items
+          WORKER_CAPTURES_ROOT: backend/var/run/${{ steps.plan.outputs.date || env.CANARY_DATE }}/captures
           LLAMA_CPP_RELEASE: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
           LLAMA_MODEL_OBSERVATION: ${{ needs.plan-feed-ingestion.outputs.model_observation }}
           COMMIT_CANARIES: 'true'
@@ -416,8 +417,8 @@ jobs:
           artifact-ids: ${{ needs.plan-feed-ingestion.outputs.article_artifact_id }}
           path: ${{ runner.temp }}/digest-selection
 
-      # The listener serves the source-text cleaner as well as the measurements, so a job
-      # that cannot start it stops here, before the model server takes memory and time.
+      # Work measures the machine through this listener, so a job that cannot start it
+      # stops here, before the model server takes memory and time.
       - name: Prepare machine APIs
         uses: ./.github/actions/machine-apis
 
@@ -512,6 +513,19 @@ jobs:
         with:
           name: work-receipts-${{ matrix.worker_assignment }}
           path: backend/var/digest-work/sealed-receipts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # What each story states, one JSON line each, for the topic job. The name carries the run,
+      # attempt and shard, so a later run can list and take every one. Publication never waits on
+      # it, so a failed or stalled upload costs only the facts.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          name: story-facts-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.worker_assignment }}
+          path: backend/var/run/${{ needs.plan-feed-ingestion.outputs.date }}/story-facts/story-facts.jsonl
           retention-days: 7
           if-no-files-found: ignore
 

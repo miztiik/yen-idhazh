@@ -713,7 +713,7 @@
       "item_id": "ai-06",
       "source_id": "canary",
       "item_ended_at": "2026-08-18T06:00:04Z",
-      "item_total_ms": 170,
+      "item_total_ms": 40,
       "source_words": 32
     },
     {
@@ -724,7 +724,7 @@
       "item_id": "ai-07",
       "source_id": "canary",
       "item_ended_at": "2026-08-18T06:00:01Z",
-      "item_total_ms": 260,
+      "item_total_ms": 40,
       "source_words": 27
     },
     {
@@ -735,7 +735,7 @@
       "item_id": "ai-08",
       "source_id": "canary",
       "item_ended_at": "2026-08-18T06:00:07Z",
-      "item_total_ms": 310,
+      "item_total_ms": 40,
       "source_words": 35
     },
     {

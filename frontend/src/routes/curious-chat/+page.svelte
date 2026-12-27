@@ -1,4 +1,5 @@
 <script lang="ts">
+	/** How does a reader ask the digest, and read the answers? */
 	import { onMount, tick } from 'svelte';
 	import { version } from '$app/environment';
 	import { DOWNLOAD_MB } from '$lib/assist/loader';
@@ -7,44 +8,74 @@
 	import { readPublishedDigest } from '$lib/chat/read-published-digest';
 	import { saveChatExport } from '$lib/chat/save-chat-export';
 	import ChatAnswer from '$lib/components/ChatAnswer.svelte';
-	import ChatModelNotice from '$lib/components/ChatModelNotice.svelte';
-	import { createChatRecorder } from '../../../../packages/digest-chat/src/declare-chat-events';
+	import ChatComposer from '$lib/components/ChatComposer.svelte';
+	import ChatEmptyState from '$lib/components/ChatEmptyState.svelte';
+	import ChatModelPicker from '$lib/components/ChatModelPicker.svelte';
+	import SiteHeader from '$lib/components/SiteHeader.svelte';
+	import Icon from '$lib/icons/Icon.svelte';
+	import { createChatRecorder } from '../../../../packages/curious-chat/src/declare-chat-events';
 
 	let { data } = $props();
 
 	let held = $state.raw<HeldChatModel | null>(null);
 	let talk = $state.raw<Conversation | null>(null);
 	let question = $state('');
-	let composer: HTMLFormElement | undefined = $state();
+	let input: HTMLInputElement | undefined = $state();
 
-	const busy = $derived((talk?.busy ?? false) || held?.loading != null);
-	const label = $derived.by(() => {
-		if (held?.loading) return 'Loading the model';
-		if (talk?.busy) return 'Answering';
-		if (held && !held.ready && held.next) return `Download ${held.next.download_mb} MB and ask`;
-		return 'Ask';
-	});
+	const turns = $derived(talk?.turns ?? []);
+	const latest = $derived(turns.at(-1));
+	const status = $derived(held?.status ?? { kind: 'reading' as const });
+	const canSave = $derived(turns.some((turn) => turn.phase === 'done'));
 
 	onMount(() => {
 		// Events stay in this tab; the console is the only place they are written.
 		const record = createChatRecorder((event) => console.info(JSON.stringify(event)));
-		held = new HeldChatModel(data.settings, record);
+		held = new HeldChatModel(data.settings, record, {
+			webgpu: data.runtimeMb.webgpu + DOWNLOAD_MB,
+			wasm: data.runtimeMb.wasm + DOWNLOAD_MB
+		});
 		talk = new Conversation(data.settings, readPublishedDigest(data.months, data.similarityFloor), record);
 		void held.read();
 		return () => held?.close();
 	});
 
-	async function ask(event: SubmitEvent) {
-		event.preventDefault();
-		if (!held || !talk || busy) return;
-		if (!held.ready && !(held.next && (await held.load(held.next)))) return;
-		const text = question.trim();
-		if (!text || !held.ready) return;
+	// Follows an answer as it grows, but not once the reader has scrolled up to read.
+	let following = true;
+	const growth = () => [turns.length, latest?.phase, latest?.streamed, latest?.sentences, latest?.memory];
+	$effect.pre(() => {
+		growth();
+		following = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 96;
+	});
+	$effect(() => {
+		growth();
+		if (following) scrollToEnd();
+	});
+	const scrollToEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+
+	async function send(text = question) {
+		text = text.trim();
+		if (!held || !talk || !text || talk.busy || held.loading || !held.target) return;
 		question = '';
-		const answered = talk.ask(text, held.ready.worker, held.storiesPerAnswer, held.ready.model.id);
+		const turn = talk.open(text);
 		await tick();
-		composer?.scrollIntoView({ block: 'end', behavior: 'smooth' });
-		await answered;
+		scrollToEnd();
+		const model = await held.prepare();
+		if (!model) {
+			talk.drop(turn);
+			question = text;
+			return;
+		}
+		await talk.answer(turn, model, held.storiesPerAnswer);
+	}
+
+	function pick(text: string) {
+		// A tap on a suggestion never starts a first download; it fills the box beside the size.
+		if (status.kind === 'ready' || (status.kind === 'offer' && status.kept)) {
+			void send(text);
+			return;
+		}
+		question = text;
+		input?.focus();
 	}
 
 	function save() {
@@ -66,48 +97,65 @@
 		content="Ask about the stories in {data.ui.site_title}. A model on your device answers from them and cites each one." />
 </svelte:head>
 
-<section data-surface="reading" class="mt-6 flex flex-col gap-4">
-	<header class="flex flex-col gap-2">
-		<h1 class="text-3xl font-semibold text-text">Curious chat</h1>
-		<p class="measure text-text-secondary">
-			Ask about the stories in this digest. A model on your device answers from them and cites each one. What you type
-			stays on your device.
-		</p>
-	</header>
+<section data-surface="chat" class="chat">
+	<SiteHeader title={data.ui.site_title} pageName="Curious chat">
+		{#snippet actions()}
+			{#if canSave}
+				<button
+					type="button"
+					class="round-button"
+					aria-label="Save this conversation"
+					title="Save this conversation"
+					onclick={save}><Icon id="download" size={14} /></button
+				>
+			{/if}
+		{/snippet}
+	</SiteHeader>
 
-	{#each talk?.turns ?? [] as turn (turn.id)}
-		<ChatAnswer
-			{turn}
-			canRecall={!busy && held?.ready != null}
-			onrecall={() => held?.ready && talk?.recall(turn, held.ready.worker)}
-			onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
-		/>
-	{/each}
-
-	{#if held}
-		<ChatModelNotice {held} runtimeMb={data.runtimeMb} searchMb={DOWNLOAD_MB} />
-	{/if}
-
-	<form bind:this={composer} class="flex flex-wrap gap-2" onsubmit={ask}>
-		<label class="sr-only" for="chat-question">Your question</label>
-		<input
-			id="chat-question"
-			class="min-w-0 flex-1 rounded-lg border border-rule-strong bg-surface px-3 py-2 text-text"
-			bind:value={question}
-			placeholder="Ask about the last {data.settings.window_days} days, or name a date"
-			autocomplete="off"
-		/>
-		<button
-			type="submit"
-			class="chat-button"
-			disabled={busy || !held || (!held.ready && !held.next)}>{label}</button
-		>
-		{#if talk?.busy}
-			<button type="button" class="chat-button" onclick={() => talk?.stop()}>Stop</button>
+	<div class="thread">
+		{#if turns.length === 0}
+			<ChatEmptyState suggestions={data.settings.suggestions} onpick={pick} />
+		{:else}
+			{#each turns as turn (turn.id)}
+				<ChatAnswer
+					{turn}
+					canRecall={!talk?.busy && status.kind === 'ready' && held?.ready?.step.id === turn.writtenBy?.id}
+					onrecall={() => held?.ready && talk?.recall(turn, held.ready)}
+					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
+				/>
+			{/each}
 		{/if}
-	</form>
+	</div>
 
-	{#if talk && talk.turns.length > 0}
-		<div><button type="button" class="chat-button" onclick={save}>Save this conversation</button></div>
-	{/if}
+	<ChatComposer
+		bind:value={question}
+		bind:input
+		unavailable={status.kind === 'none'}
+		blocked={status.kind === 'none' || status.kind === 'reading'}
+		working={(talk?.busy ?? false) || status.kind === 'loading'}
+		days={data.settings.window_days}
+		onsend={() => void send()}
+		onstop={() => (held?.loading ? held.cancel() : talk?.stop())}
+	>
+		{#if held}<ChatModelPicker {held} />{/if}
+	</ChatComposer>
 </section>
+
+<style>
+	.chat {
+		display: flex;
+		flex-direction: column;
+		min-block-size: 100dvh;
+	}
+	.thread {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: var(--space-5);
+		padding-block: var(--space-4);
+	}
+	.chat :global(.site-header .round-button) {
+		inline-size: 2rem;
+		block-size: 2rem;
+	}
+</style>

@@ -1,6 +1,6 @@
 # How the pipeline runs
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 What each production stage does, what it writes, and where it runs. Model
 inference runs in GitHub Actions; local inference is not supported.
@@ -134,37 +134,14 @@ the whole committed tree.
 
 ## Reading a run that went wrong
 
-`idhazh telemetry` is the read side of a finished run. Each of its three
-subcommands reads one date, so none of them gets slower as the archive grows:
+Every planned item has a census row in the item-health ledger. That ledger is
+committed and keeps the denominator next to the failure count. Query it from the
+[Data explorer](query-a-ledger-from-the-console.md):
 
-```
-python -m idhazh telemetry show   --date 2026-09-15  # which instrument files that day has
-python -m idhazh telemetry census --date 2026-09-15  # how that day's items ended
-python -m idhazh telemetry item ai-01 --date 2026-09-15
-```
-
-`show` lists a door ledger's raw files for the date, the packed day or month
-file once a compaction has taken it, and the files a day folder outside the
-door holds for that day - a trace, a run's block of the day, the day record.
-
-`census` is the fastest way in: it counts the day's items by stage, outcome and
-failure code, which is the same answer as filtering the census shard by hand.
-
-`item` requires the exact item id and a UTC date. It prints settled health and
-each retained trace tree, grouped by run, attempt, job and shard. Missing or
-expired traces leave health visible with a reason. It reads only the requested
-day and never adds the two passes of an item together. The
-[telemetry page](../concepts/telemetry.md#the-committed-traces-briefly) owns
-retention and legacy-identity behavior.
-
-Every planned item has a census row in the item-health ledger. Read it directly
-when you need a column `census` does not fold, because that ledger is committed
-and keeps the denominator next to the failure count:
-
-1. Read the day through `native_ledger.load_days`, which settles a re-run's rows for you.
+1. Choose the item-health ledger and the day.
 2. Filter by `run_id`.
-3. Read `stage`, `outcome`, `code`, `http_status`, `source_words`,
- `summary_words`, `fetch_ms`, `extract_ms` and `summarize_ms`.
+3. Read `stage`, `outcome`, `code`, `source_words`,
+ `summary_words` and `summarize_ms`.
 4. Treat `detail` as a bug report for the classifier. It appears only when
  `code = unknown`, and it means the enum needs a better member.
 

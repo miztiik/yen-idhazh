@@ -1,0 +1,29 @@
+{
+  "name": "@idhazh/persist-state",
+  "version": "2026.12.27",
+  "private": true,
+  "type": "module",
+  "description": "Job-local API that publishes and loads checked state snapshots as assets of a prerelease, so the topic state never enters git history. Octokit reaches the GitHub releases API; Hono, Zod and shared contracts host and validate it; no published-site bytes.",
+  "exports": {
+    "./contracts": "./src/declare-state-contracts.ts",
+    "./paths": "./src/declare-api-paths.ts",
+    "./config": "./src/load-state-config.ts",
+    "./directory": "./src/keep-snapshot-directory.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/data-delivery": "link:../../packages/data-delivery",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+    "@octokit/rest": "^22.0.1",
+    "hono": "^4.10.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

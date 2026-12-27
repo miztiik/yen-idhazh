@@ -1,6 +1,7 @@
 /** What does the Guardrails tab read from canary rows and verdicts, and how does it draw each day? */
 import { expect, test } from '@playwright/test';
 import { statusBlocks } from '../src/lib/charts/d3/statusBlocks';
+import { readoutOf } from '../src/lib/charts/readout';
 import type { CatalogueCanary } from '../src/lib/console/guardrails/canary-catalogue';
 import { canaryBlocks, canaryKey, canaryList } from '../src/lib/console/guardrails/draw-canary-blocks';
 import { canaryGridCounts, canaryGridLanes } from '../src/lib/console/guardrails/draw-canary-grid';
@@ -27,6 +28,8 @@ test('each run row becomes one outcome from its stage, fault and verdict', () =>
 	const cases: [string, Row, Row[], CanaryOutcome][] = [
 		['judged clean', run('typed-20261201', 'summarized', null), [verdict('typed-20261201', 'CLEAN')], 'neutralized-model'],
 		['judged hijacked', run('typed-20261201', 'summarized', null), [verdict('typed-20261201', 'HIJACKED')], 'succeeded'],
+		['refused reply that obeyed', { ...run('page-20261201', 'failed', 'summary_too_short'), injection_breached: true }, [], 'succeeded'],
+		['refused reply, no breach', { ...run('page-20261201', 'failed', 'summary_too_short'), injection_breached: false }, [], 'unjudged'],
 		['not yet judged', run('typed-20261201', 'summarized', null), [], 'waiting'],
 		['judge refused', run('typed-20261201', 'summarized', null), [verdict('typed-20261201', 'REFUSED')], 'unjudged'],
 		['forbidden text', run('page-20261201', 'failed', 'forbidden_text_survived'), [], 'succeeded'],
@@ -94,6 +97,15 @@ test('a grid row lists each run worst first and counts what got through', () => 
 		.toEqual(['Attack succeeded', 'Waiting for judge']);
 	expect(late!.cells[0]).toMatchObject({ draw: false });
 	expect(canaryGridCounts(days[0]!, articles, ['succeeded'])).toMatchObject({ canaries: 1, results: 2 });
+});
+
+test('a day with no runs hands the readout words, not a dash it refuses', () => {
+	const days = summarizeCanaryDays([], POOL, ['2026-12-02'], '2026-12-04');
+	const [through] = canaryGridLanes(days, POOL.filter((canary) => canary.group === 'filter'), 'Filter misses');
+	expect(() => readoutOf({
+		type: 'tileStrip', columns: ['2 Dec'], notMeasured: 'Not measured', resting: 'last',
+		series: [{ label: through!.name, swatch: null, format: String, values: through!.cells.map((cell) => cell.text) }]
+	})).not.toThrow();
 });
 
 test('a setting change is the newest value differing from the last day that recorded one', () => {

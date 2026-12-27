@@ -404,7 +404,7 @@ export function drawStoryPairs(
     sampling: sampling.data,
     decision_strata: decisionStrata,
     slice_strata: sliceStrata,
-    histogram: { stamp: identity.recipe_sha256, edges, counts },
+    histogram: { stamp: identity.score_sha256, edges, counts },
     feedback_outcomes: outcomes,
     skips: [...represented.skips],
   };

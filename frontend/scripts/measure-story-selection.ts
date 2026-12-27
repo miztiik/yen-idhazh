@@ -1,7 +1,7 @@
 /**
  * How many labelled answers do meaning alone, headline words alone and both fused put in a model's slots?
  *
- * From `frontend/`, after `npm ci` here and `bun install --cwd ../packages/digest-chat`:
+ * From `frontend/`, after `npm ci` here and `bun install --cwd ../packages/curious-chat`:
  *
  *   bun scripts/measure-story-selection.ts
  *
@@ -13,8 +13,8 @@ import { readFile } from 'node:fs/promises';
 import { arch, cpus, platform, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { env, pipeline } from '@huggingface/transformers';
-import { ChatConfigSchema } from '../../packages/digest-chat/src/declare-chat-config.ts';
-import { planStories, selectStories } from '../../packages/digest-chat/src/select-stories.ts';
+import { ChatConfigSchema } from '../../packages/curious-chat/src/declare-chat-config.ts';
+import { planStories, selectStories } from '../../packages/curious-chat/src/select-stories.ts';
 import { ENCODER_GRAPH_LEVEL, ENCODER_PATH } from '../src/lib/assist/encoder.ts';
 import { rank, type SearchableMonth } from '../src/lib/assist/search.ts';
 
@@ -39,7 +39,7 @@ const standardError = (values: number[]) => {
 	return Math.sqrt(values.reduce((sum, value) => sum + (value - average) ** 2, 0) / (values.length - 1) / values.length);
 };
 
-const { browser: settings } = ChatConfigSchema.parse(await readJson('config/digest-chat.json'));
+const { browser: settings } = ChatConfigSchema.parse(await readJson('config/curious-chat/settings.json'));
 const { assist } = await readJson('config/idhazh.json');
 const { queries }: { queries: LabelledQuery[] } = await readJson('tests/fixtures/search/retrieval-queries.json');
 

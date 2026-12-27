@@ -36,7 +36,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 2 | The upkeep record, the picture cleanup's record and the feed retirements are packed live | - | A | PENDING | - | - | - |
 | 3 | The retention windows the person approves go live, one task a pull request | - | A | PENDING | - | - | - |
 
-Rows 1 and 2 also wait on rows of other plans (section 3). The plan-queue reader, `backend/utilities/plan_status.py`, cannot follow a pointer by title, so the maintainer checks those rows at dispatch.
+Rows 1 and 2 also wait on rows of other plans (section 3), so the maintainer checks those rows at dispatch.
 
 ## 2. How a switch is approved, landed and read
 
@@ -52,7 +52,7 @@ Rows 1 and 2 also wait on rows of other plans (section 3). The plan-queue reader
 - **Scope:** `dry_run` in `config/gardener/compact-scores.json` becomes `false`, so the console's eval panels reach past 2026-09-28. Its `monthly_window` and `window` stay `forever`.
 - **Precondition:** the person's approval (section 2). Plan 56's row "The score month summary is retired, and no eval row is ever deleted" must be complete, with `monthly_window` and `window` kept `forever`. Packing (#1177) and publication (#1169) are complete (section 3), and `config.load_gardener()` must accept that declaration. Year packing supports the published `forever` window; #1182 removed the publication-specific minimum wait after year reads gained fresh addresses, not by loosening a retention setting. Section 2's first-wake check still applies.
 - **Files touched:** `config/gardener/compact-scores.json`; `backend/tests/contracts/test_gardener_config.py`; `docs/concepts/config/idhazh-gardener.md`; `docs/architecture/publishing/idhazh-gardener.md`; `docs/architecture/publishing/ledger-compaction.md`; `docs/how-to/run-the-pipeline.md`; `docs/concepts/config/retention-ages.md`; `docs/concepts/evaluation.md`; this plan's Reckoner line.
-- **Acceptance gates:** local: the checks `npm --prefix frontend run test:changed -- --list` selects, which include `pytest backend/tests/contracts/test_gardener_config.py` (its `test_a_switch_ships_in_dry_run_unless_a_named_decision_put_it_live` is red until the entry is added), and `python backend/utilities/doc_load.py` with all touched Markdown paths passed as arguments, before and after. CI: the full suite.
+- **Acceptance gates:** local: the checks `npm --prefix frontend run test:changed -- --list` selects, which include `pytest backend/tests/contracts/test_gardener_config.py` (its `test_a_switch_ships_in_dry_run_unless_a_named_decision_put_it_live` is red until the entry is added), and `node frontend/scripts/check-doc-load.ts` with all touched Markdown paths passed as arguments, before and after. CI: the full suite.
 - **Oracle:** the first scheduled wake after the merge moves the daily mark, the newest day `state/compact/scores/index/daily.json` names, past 2026-09-28. For every day that wake packed or absorbed, `load_days` returns the same rows at the task's commit as at its parent, and no raw file of that day is left. Today it fails: the task only reports, so the mark stays at 2026-09-28. It cannot settle a later wake; the first wake that absorbs a month is read the same way.
 - **Merge window:** section 2, item 4.
 

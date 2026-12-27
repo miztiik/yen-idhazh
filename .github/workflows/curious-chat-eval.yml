@@ -1,0 +1,208 @@
+name: curious-chat-eval
+
+# Scores Curious chat's models on the committed case set, by hand. The plan job reads the
+# runs from the models config/curious-chat/model-strategy.json names, and each build answers on
+# the kind of processor a reader's browser gives it: a WebGPU build on a Mac GPU, a CPU build on
+# a CPU. The faithfulness scorer and a judge model then grade the answers on Linux, and the
+# report job sets each share beside its limit in config/curious-chat/settings.json. A missed
+# limit fails nothing: the report informs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: 'Comma-separated case ids to answer; blank answers every case'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      profiles: ${{ steps.list.outputs.profiles }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - name: Install the chat package and the evaluation tool
+        run: |
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/curious-chat
+          bun install --frozen-lockfile --cwd tools/curious-chat-eval
+      - name: List the runs
+        id: list
+        run: |
+          set -euo pipefail
+          profiles=$(bun run --no-install tools/curious-chat-eval/src/list-eval-profiles.ts)
+          echo "profiles=$profiles" >> "$GITHUB_OUTPUT"
+
+  answer:
+    name: answer ${{ matrix.step }} ${{ matrix.device }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.profiles) }}
+    runs-on: ${{ matrix.device == 'cpu' && 'ubuntu-latest' || 'macos-15' }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - name: Install the chat package and the evaluation tool
+        run: |
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/curious-chat
+          bun install --frozen-lockfile --cwd tools/curious-chat-eval
+      - name: Answer the cases
+        env:
+          STEP: ${{ matrix.step }}
+          DEVICE: ${{ matrix.device }}
+          CASES: ${{ inputs.cases }}
+        run: |
+          args=(--step "$STEP" --device "$DEVICE" --out "backend/var/curious-chat-eval/$STEP-$DEVICE")
+          if [ -n "$CASES" ]; then args+=(--only "$CASES"); fi
+          bun run --no-install tools/curious-chat-eval/src/run-chat-eval.ts "${args[@]}"
+      - name: Keep the answers
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: curious-chat-answers-${{ matrix.step }}-${{ matrix.device }}
+          path: backend/var/curious-chat-eval/${{ matrix.step }}-${{ matrix.device }}/answers.json
+          if-no-files-found: ignore
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
+  grade:
+    name: grade ${{ matrix.step }} ${{ matrix.device }}
+    needs: [plan, answer]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.profiles) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OUT: backend/var/curious-chat-eval/${{ matrix.step }}-${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - uses: actions/download-artifact@v8
+        with:
+          name: curious-chat-answers-${{ matrix.step }}-${{ matrix.device }}
+          path: ${{ env.OUT }}
+      - name: Install the graders
+        run: |
+          set -euo pipefail
+          for package in packages/common-contracts packages/ledger-file-writer services/serve-pipeline-apis \
+                         services/host-fingerprints services/task-performance services/host-probes \
+                         services/llama-serving tools/select-runtime-release services/faithfulness-scorer \
+                         packages/curious-chat tools/curious-chat-eval; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+      - name: Read the judge model
+        id: judge
+        run: |
+          echo "preset=$(jq -r .evaluation.judge_preset config/curious-chat/settings.json)" >> "$GITHUB_OUTPUT"
+      - name: Select the model runtime
+        id: runtime
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts >> "$GITHUB_OUTPUT"
+      - id: serving
+        uses: ./.github/actions/llama-serving
+        with:
+          llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
+          models_file: ${{ steps.judge.outputs.preset }}
+      - name: Grade faithfulness
+        run: |
+          set -euo pipefail
+          bun run --cwd services/faithfulness-scorer prepare-assets
+          bun run --no-install services/faithfulness-scorer/src/run-faithfulness-task.ts -- -- \
+            bun run --no-install tools/curious-chat-eval/src/grade-faithfulness.ts --out "$OUT"
+      - name: Judge relevance
+        env:
+          JUDGE_PRESET: ${{ steps.judge.outputs.preset }}
+          LLAMA_CPP_BUILD: ${{ steps.runtime.outputs.llama_cpp_build }}
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
+        run: |
+          exec bun run --no-install services/llama-serving/src/run-serving-job.ts run \
+            --config-root config --models-file="$JUDGE_PRESET" -- \
+            bun run --no-install tools/curious-chat-eval/src/judge-relevance.ts --out "$OUT"
+      - name: Keep the graded answers
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: curious-chat-graded-${{ matrix.step }}-${{ matrix.device }}
+          path: |
+            ${{ env.OUT }}/answers.json
+            ${{ env.OUT }}/faithfulness.json
+            ${{ env.OUT }}/relevance.json
+          if-no-files-found: warn
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
+  report:
+    needs: [plan, grade]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: curious-chat-graded-*
+          path: backend/var/curious-chat-eval/graded
+      - name: Install the evaluation tool
+        run: |
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/curious-chat
+          bun install --frozen-lockfile --cwd tools/curious-chat-eval
+      - name: Report each share against its limit
+        env:
+          PROFILES: ${{ needs.plan.outputs.profiles }}
+        run: |
+          set -euo pipefail
+          root=backend/var/curious-chat-eval/graded
+          args=()
+          for profile in $(jq -r '.include[] | "\(.step)-\(.device)"' <<< "$PROFILES"); do
+            args+=(--out "$root/curious-chat-graded-$profile")
+          done
+          bun run --no-install tools/curious-chat-eval/src/score-chat-answers.ts "${args[@]}" \
+            --report backend/var/curious-chat-eval/report.md
+          head -c 1000000 backend/var/curious-chat-eval/report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: curious-chat-eval-report
+          path: backend/var/curious-chat-eval/report.md
+          if-no-files-found: warn

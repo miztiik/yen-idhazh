@@ -40,7 +40,7 @@ from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.classification_encoding import ClassificationEncodingConfig
 from idhazh.contracts.knobs.collect import RETIRED_PLAN_SETTINGS, CollectConfig
 from idhazh.contracts.knobs.console import ConsoleConfig
-from idhazh.contracts.knobs.evaluation import DriftConfig, EvaluationConfig
+from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.knobs.extract import ElementsConfig, ExtractConfig
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig
@@ -124,7 +124,6 @@ class AppConfig(Contract):
                 "knobs use declared defaults; "
                 "absent archive controls use defaults; "
                 "absent live telemetry ledger fields use the declared defaults; "
-                "absent ledger.native_ledger_timeout_seconds uses the declared default; "
                 "the retired master host-collection setting is discarded; "
                 "absent summarize length guides and min_summary_chars use defaults; "
                 "absent visual evidence bounds use the declared defaults; "
@@ -137,7 +136,9 @@ class AppConfig(Contract):
                 "are refused by name; "
                 "retired visual type/kind "
                 "tokens remain readable but never enable production choices; "
-                "retired console.doubt_rows and drift.extractiveness_rise are discarded; "
+                "retired console.doubt_rows is discarded; "
+                "the retired drift block is discarded from configurations dated before "
+                "2026-12-26T21:30; "
                 "retired finetune and evaluation training-only settings are discarded "
                 "from configurations dated before 2026-12-06; "
                 "the retired collect.vertical_feed_floors is discarded from configurations "
@@ -155,11 +156,23 @@ class AppConfig(Contract):
                 "the retired summarize.max_paragraphs and summarize.target_max_words are "
                 "discarded from configurations dated before 2026-12-23; "
                 "the retired run.trial_state_dirname and run.trial_case_dirname are "
-                "discarded from configurations dated before 2026-12-25T18:00"
+                "discarded from configurations dated before 2026-12-25T18:00; "
+                "the retired ledger.native_ledger_timeout_seconds is discarded from "
+                "configurations dated before 2026-12-27"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-27",
+            change="Remove ledger.native_ledger_timeout_seconds.",
+            why="The Python ledger bridge it bounded is gone.",
+        ),
+        ChangelogEntry(
+            version="2026-12-26T21:30",
+            change="Remove the drift block.",
+            why="The weekly drift review is gone, so nothing reads its settings.",
+        ),
         ChangelogEntry(
             version="2026-12-25T21:01",
             change="Add ledger.native_ledger_timeout_seconds for native operator-ledger reads.",
@@ -171,17 +184,7 @@ class AppConfig(Contract):
             why="Trial results move under their case when they land, so nothing reads them.",
         ),
         ChangelogEntry(
-            version="2026-12-25T02:00",
-            change="Add summarize.max_prompt_tokens, the most tokens a summary request sends.",
-            why="Reading a very long article did not finish inside the request timeout.",
-        ),
-        ChangelogEntry(
             version="2026-12-25",
-            change="Add summarize.summary_words_ceiling; the share now sets a short article's ask.",
-            why="Uncapped shares asked long articles for more than a request had time to write.",
-        ),
-        ChangelogEntry(
-            version="2026-12-22",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -219,7 +222,6 @@ class AppConfig(Contract):
     summarize: SummarizeConfig = Field(default_factory=SummarizeConfig)
     prompt_files: PromptFilesConfig = Field(default_factory=PromptFilesConfig)
     evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
-    drift: DriftConfig = Field(default_factory=DriftConfig)
     retention: RetentionConfig = Field(default_factory=RetentionConfig)
     visuals: VisualsConfig = Field(default_factory=VisualsConfig)
     assemble: AssembleConfig = Field(default_factory=AssembleConfig)
@@ -385,6 +387,16 @@ class AppConfig(Contract):
 
     @model_validator(mode="before")
     @classmethod
+    def _discard_retired_drift_block(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-26T21:30"
+        ):
+            return without_retired_keys(data, "drift")
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
     def _discard_retired_trial_folders(cls, data: Any) -> Any:
         if (
             isinstance(data, dict)
@@ -394,6 +406,20 @@ class AppConfig(Contract):
             return {
                 **data,
                 "run": without_retired_keys(run, "trial_state_dirname", "trial_case_dirname"),
+            }
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_ledger_timeout(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-27"
+            and isinstance(ledger := data.get("ledger"), dict)
+        ):
+            return {
+                **data,
+                "ledger": without_retired_keys(ledger, "native_ledger_timeout_seconds"),
             }
         return data
 

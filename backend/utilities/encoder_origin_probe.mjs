@@ -6,7 +6,7 @@
  * It is NOT a test and it joins no suite: Guardrail #7 forbids a test that touches
  * the network, and every request below leaves the machine. pytest does not
  * collect a `.mjs`, the frontend selector globs `frontend/tests/`, and
- * `test-scope.ts` widens only for `gate_lock.py`, so nothing here runs on a push.
+ * `test-scope.ts` names no rule for this file, so nothing here runs on a push.
  *
  * Two gates decide whether a cross-origin fetch works, and only one of them is
  * ours. Our Content-Security-Policy `connect-src` is a build-time list we

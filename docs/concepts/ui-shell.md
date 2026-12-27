@@ -49,14 +49,20 @@ for panel titles and "the visual planner" for that actor.
 
 ## What the shell provides, once
 
-- **Page frame:** shared header, navigation, footer and spacing. The same footer
-  band groups edition and project links on reading pages, in the same order
-  when stacked on phones. Only the home page links to the previous published
-  edition when known. The console footer offers Back to digest and Source code,
+- **Page frame:** shared header, navigation, footer and spacing. On reading
+  pages the header holds a menu button at the left (Console, the Lab's pages and
+  the light or dark switch, each a row with its glyph), the wordmark, and a link
+  to Curious chat with its glyph. The footer is one line of links: the previous
+  published edition by its day (home page only), the archive, the Console and
+  the source code. The console footer offers Back to digest and Source code,
   not reader search, a link to itself, or a duplicate theme toggle. The archive
-  omits the band so its single search surface ends with its stories. Every
-  page shares one small floating Back to top button at the lower right, shown
-  once the header has left the window.
+  omits the footer so its single search surface ends with its stories. Every
+  page shares one small floating Back to top button at the lower right. Once
+  the header has left the window it shows only while the reader scrolls back
+  up, and no page or section adds its own. The chat page is a full-screen app
+  instead: the header becomes a slim bar that stays put, with the same menu, and
+  the question box stays at the bottom. It has no footer and no Back to top
+  button.
 - **Story continuation:** Show more stories and the displayed count belong to
   the list before the footer. Only a fully shown, unfiltered edition gets an
   end marker; narrowed views name their own endpoint and unfinished loads keep
@@ -167,6 +173,7 @@ See [deployment](../how-to/ship-to-github-pages.md).
 - Cookies transmit reader state with requests. Local preferences need not leave the device. Offline caches retain requested content without fetching the archive.
 - A service worker can outlive a broken page, so retirement must work from both the worker and the page before registration.
 - Background cache refresh does not update a day already rendered. Network-first day reads prevent an older offline copy from replacing newly published content; a failed cache write must not discard a successful network response.
+- A floating corner button always sits on something: page content runs closer to the window edge than the button is wide. So Back to top shows only when the reader turns back up the page, never while they read down it, and stays in the tab order for keyboard readers.
 
 ## See also
 

@@ -275,9 +275,9 @@ test("the type table is closed: one gardener_ type for each event, equal to its 
 test("every event schema declares the native events stamp and is read only at the commit that wrote it", () => {
   for (const [name, schema] of Object.entries(GARDENER_EVENT_DATA_SCHEMAS)) {
     const metadata = schema.meta() as { version: string; readCompatibility: string; changelog: { version: string }[] };
-    expect(metadata.version, name).toBe("2026-12-23");
+    expect(metadata.version, name).toBe("2026-12-27");
     expect(metadata.readCompatibility.startsWith("current_only"), name).toBe(true);
-    expect(metadata.changelog.map(({ version }) => version), name).toEqual(["2026-12-23", "2026-12-22", "2026-12-21"]);
+    expect(metadata.changelog.map(({ version }) => version), name).toEqual(["2026-12-27", "2026-12-23", "2026-12-22", "2026-12-21"]);
     for (const entry of metadata.changelog) expect(Object.keys(entry).sort(), name).toEqual(["change", "version", "why"]);
   }
 });

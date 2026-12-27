@@ -17,8 +17,9 @@ import type { DigestViewVisual } from '../src/lib/payload/types';
  *
  * `frontend/public/digest/` is the committed day. `projectDay` narrows it into
  * the file the site serves at `<base>/digest/<Y>/<M>/<D>/digest.json`, and from
- * 2026-08-31 that file is a contract - `DigestView`, in
- * `backend/idhazh/contracts/digest_view.py`. This is the reader's half of it.
+ * 2026-08-31 that file is a contract - `DigestViewSchema`, in
+ * `packages/common-contracts/src/schemas/digest-view.schema.ts`. This is the
+ * reader's half of it.
  *
  * **The one claim under test: an absent field reads as unknown, and never as a
  * value.** Every plausible default is a false claim - `0` for `carried_by` says
@@ -158,8 +159,8 @@ const DAYS = [day('a day older than the five fields', LEGACY), day('a day since'
 
 test('every day serves the shape the contract names', () => {
 	// The committed shapes are not guesses: `COMMITTED_FIELDS` is what a day
-	// carries on disk, and a backend contract test holds the served list against
-	// the `DigestView` contract.
+	// carries on disk, and the `DigestView` schema test holds the served list
+	// against the contract.
 	const [legacy, current] = DAYS as [Day, Day];
 	for (const item of legacy.committed.items) {
 		expect(Object.keys(item).sort(), 'the older fixture is not the older shape').toEqual(
@@ -361,9 +362,7 @@ test('a field the shell does not know does not throw and disturbs nothing beside
  * does not carry.
  *
  * `coverageOf` derives them from the grouping the day already recorded, and the
- * page folds a group into one card and prints them. The same cases are asserted
- * in `backend/tests/contracts/test_served_day.py` against the other projector, so
- * a rule that moved in one language and not the other turns one of the two red.
+ * page folds a group into one card and prints them.
  *
  * Nothing here reads a committed day. Every case is a shape the archive has never
  * produced - four outlets on one story, one outlet running it twice, a story

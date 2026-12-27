@@ -1,6 +1,7 @@
 {
-  "version": "2026-12-25",
+  "version": "2026-12-27",
   "changelog": [
+    {"version": "2026-12-27", "change": "Fit topics in TypeScript, and keep only the map-only targets: the metric registry holds the others."},
     {"version": "2026-12-25", "change": "Keep topics between weekly fits, or until new stories stop fitting them, and write a briefing."},
     {"version": "2026-12-24", "change": "Name topics from topic sentences and add the quality targets."},
     {"version": "2026-12-23", "change": "Declare the topic, event and digest settings of the track-topics service."}
@@ -23,9 +24,11 @@
       {"min_cluster_size": 20, "min_samples": 5},
       {"min_cluster_size": 50, "min_samples": 4}
     ],
-    "vectorizer": {"stop_words": "english", "ngram_min": 1, "ngram_max": 3, "min_df": 2, "token_pattern": "(?u)\\b\\w[\\w-]+\\b"},
+    "vectorizer": {"stop_words": "english", "ngram_min": 1, "ngram_max": 3, "min_df": 2,
+      "token_pattern": "(?<![\\p{L}\\p{N}_])[\\p{L}\\p{N}_][\\p{L}\\p{N}_-]*[\\p{L}\\p{N}_](?![\\p{L}\\p{N}_])"},
     "ctfidf": {"bm25_weighting": true, "reduce_frequent_words": true},
-    "keywords": {"top_n": 10, "candidates": 40, "representative_docs": 5, "mmr_diversity": 0.3},
+    "keywords": {"top_n": 10, "candidates": 40, "representative_docs": 5, "mmr_diversity": 0.3,
+      "sample_docs": 500, "sample_seed": 42, "topic_sentences": 3},
     "assign_percentile": 5,
     "assign_floor": 0.5
   },
@@ -71,16 +74,10 @@
   },
   "quality": {
     "targets": {
-      "outlier_share": {"at_least": 0.15, "at_most": 0.3},
       "silhouette": {"at_least": 0.35},
-      "dbcv": {"at_least": 0.25},
       "coherence_cv": {"at_least": 0.55},
       "keyword_diversity": {"at_least": 0.75},
-      "largest_topic_share": {"at_most": 0.15},
-      "label_faithfulness": {"at_least": 0.65},
-      "label_parse_rate": {"at_least": 0.98},
-      "digest_pass_rate": {"at_least": 0.9},
-      "new_unassigned_share": {"at_most": 0.4}
+      "label_faithfulness": {"at_least": 0.65}
     },
     "near_copy_similarity": 0.9,
     "related_similarity": 0.65
@@ -98,6 +95,6 @@
     "max_response_bytes": 67108864,
     "body_read_timeout_ms": 30000,
     "encode_timeout_ms": 180000,
-    "worker_timeout_ms": 1800000
+    "fit_timeout_ms": 1800000
   }
 }

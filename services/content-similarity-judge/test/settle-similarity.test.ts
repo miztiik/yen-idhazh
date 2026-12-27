@@ -188,6 +188,7 @@ test("settlement follows thresholds from the prepared recipe, not a prior stored
   history.pack("threshold-history", earlier.date);
   const scorer = recipeScorer({
     recipe_sha256: "a".repeat(64),
+    score_sha256: "e".repeat(64),
     encoder: { model_id: "google/embeddinggemma-2", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
       runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 8192 },
   });
@@ -237,8 +238,8 @@ function upperFeedback(row: SimilarityThresholdRow) {
   return readDiagnostic(row.judge_feedback!, JudgeFeedback).upper;
 }
 test("frozen advice replays the original raw and packed attempts through retries and a quiet repair", async () => {
-  // The retry case in test_similarity_threshold_advice.py keeps the displaced pair in discovery
-  // and repacks it before the first confirmation. A narrower retry must not replace that proof.
+  // A retry keeps the displaced pair in discovery and repacks it before the first confirmation.
+  // A narrower retry must not replace that proof.
   const { judge } = await readSimilarityReviewSettings(CONFIG);
   const history = new PinnedHistory();
   const settle = await nightlySettlement(CONFIG, history);
@@ -273,8 +274,7 @@ test("frozen advice replays the original raw and packed attempts through retries
 });
 
 test("mature bounded history moves thresholds and measures the exact returned cohort", async () => withScratch(async scratch => {
-  // Paired with test_review_thresholds.py's pull-centre case and
-  // test_review_thresholds_stage.py's bounded drift and packed-fit cases.
+  // Covers the pull centre, bounded drift and packed fit.
   const configRoot = join(scratch, "config");
   const config = JSON.parse(await readFile(join(CONFIG, JUDGE_FILE), "utf8"));
   Object.assign(config.thresholds, {
@@ -373,7 +373,7 @@ test("mature bounded history moves thresholds and measures the exact returned co
   expect(baseline.sources).toEqual([packed, moved].map(row => ({
     date: row.date, run_id: row.run_id, histogram_sha256: shaText(row.score_pool_histogram!),
   })));
-  // As in test_review_thresholds_stage.py's packed-fit case, today's reused training pair is excluded.
+  // The packed fit excludes today's reused training pair.
   const cohort = readDiagnostic(current.judge_probability_evidence!, JudgeProbabilityEvidence);
   expect(cohort).toMatchObject({ source_date: packed.date, source_run_id: packed.run_id, pairs: 7, yes: 5 });
   const baselineChance = 12 / 16; // The prior fit used eight scores per night, six YES each.

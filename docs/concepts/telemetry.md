@@ -1,6 +1,6 @@
 # Telemetry
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How the pipeline records progress, timings and outcomes. Logs explain a running process; committed, validated rows supply later runs and operator views.
 
@@ -66,9 +66,7 @@ source URLs. Do not invent log-only spellings for an existing measurement.
 `observability.tracing_enabled` controls tracing. A span records a start instant,
 duration and parent. Disabling tracing writes no traces and must not change
 pipeline results. Native Work records one `analyze` and one `score` span
-([record-digest-trace.ts](../../services/digest-worker/src/record-digest-trace.ts));
-[telemetry/spans.py](../../backend/idhazh/telemetry/spans.py) also reads the names
-that earlier runs wrote.
+([record-digest-trace.ts](../../services/digest-worker/src/record-digest-trace.ts)).
 
 ### Text never leaves the process
 
@@ -94,31 +92,14 @@ Raw traces retain nesting for recent-run inspection. Their layout is `state/trac
 
 Delete expired traces rather than summarising them again. Item health keeps the stage measurements the console needs. No publication gate or reader page may depend on a raw trace being present. A gap before tracing was enabled is missing instrumentation, not zero work.
 
-`idhazh telemetry item <item_id> --date YYYY-MM-DD` prints the item's settled
-health rows and each matching trace tree. The date is required and means UTC.
-Health uses the shared ledger reader, including packed days, months and years.
-The command reads trace files from that day alone and applies the current
-retention `window` in `config/gardener/traces.json`, the only Gardener setting
-it reads, even when expired files remain.
-Missing or expired traces leave health visible with a reason.
-The diagnostic matches an older per-item trace ID or the validated
-item ID in native Work's W3C analysis and scoring spans. It also checks the
-native span's run and shard against the writer file. Untagged shard work and
-older native spans remain unattributed.
-
-Trace groups name the run, attempt, job and shard in deterministic order.
-Older filenames that did not record an attempt or job label those as unknown.
-Settled health is not attributed to an attempt. Parent links preserve nesting;
-two item passes remain separate lines and their elapsed times are never added.
-
 ## The item-level census
 
 Item health records every planned item, including failures and items not attempted. Keep the denominator beside the outcomes.
 
-The worker seals a validated row while it can still observe host samples, request waits and model timings. Worker publication and assemble prefer that same row. Reconstruct from article and summary payloads only when the sealed row is missing, and leave unobservable cells absent.
+The worker seals a validated row while it can still observe swap, queue waits and model timings. Worker publication and assemble prefer that same row. Reconstruct from article and summary payloads only when the sealed row is missing, and leave unobservable cells absent.
 
 See [item-health clocks](../architecture/sources/item-health.md#the-structure) for
-the meaning of request time, model wait and stage gap.
+the meaning of request time and stage gap.
 
 Workers file settled items. Assemble accounts for missing work after it knows what arrived. Shared ledger identity and settlement rules prevent the two writers or a retry from counting one item twice. [Item health](../architecture/sources/item-health.md) owns column meanings and failure codes.
 
@@ -139,8 +120,8 @@ model declines.
 `VisualAttemptRow` copies the exact decision `visual_id`, requested and delivered
 types, first validator rejection, delivered marks and nullable floor evidence.
 Its `downgrade_depth` means the deepest searched rung, not the selected
-replacement's depth. Extraction count and class use the same article measurement
-as item health. Missing measurements stay null.
+replacement's depth. Extraction count and class come from measuring the article
+text as Work records the attempt. Missing measurements stay null.
 
 A drafted plan remains `decision=visual` when refused: `none_reason` names the
 gate and `state=absent` records no delivery. Five implemented reason members

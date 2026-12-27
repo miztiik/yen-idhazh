@@ -13,10 +13,10 @@ type Column = keyof ItemHealthRow;
 export const ITEM_HEALTH_COLUMN_READERS = {
   "frontend/src/lib/console/queries/shared.ts": ["date", "stage", "outcome", "code", "failed_rule"],
   "frontend/src/lib/console/queries/pipelines.ts": [
-    "item_total_ms", "fetch_ms", "extract_ms", "analyze_ms", "summarize_ms", "label_kind", "label_ms",
-    "summary_ms", "visual_plan_ms", "visual_plan_ms_is_estimate", "faithfulness_ms", "stage_gap_ms",
+    "item_total_ms", "analyze_ms", "summarize_ms", "label_kind", "label_ms",
+    "summary_ms", "visual_plan_ms", "faithfulness_ms", "stage_gap_ms",
     "run_id", "item_id", "source_id", "machine_shard", "item_index", "shard_item_count",
-    "item_started_at", "item_ended_at", "queue_wait_ms", "robots_ms", "published_at", "time_source",
+    "item_started_at", "item_ended_at", "queue_wait_ms", "published_at", "time_source",
     "source_words",
   ],
   "frontend/src/lib/console/queries/model.ts": [
@@ -25,17 +25,11 @@ export const ITEM_HEALTH_COLUMN_READERS = {
     "url_key", "source_words_before_cap", "summary_words",
   ],
   "frontend/src/lib/console/queries/machine.ts": [
-    "cpu_model", "machine_job", "machine_pipeline_name", "machine_task_name", "os_mem_total_bytes",
-    "os_mem_available_min_bytes", "os_mem_available_bytes", "llama_rss_bytes", "python_rss_bytes",
-    "llama_rss_anon_bytes", "python_rss_anon_bytes", "os_swap_total_bytes", "os_swap_free_bytes",
-    "summary_input_tokens", "n_ctx_configured", "n_parallel", "truncation_cap_tokens", "cpu_busy_pct",
+    "summary_input_tokens", "n_ctx_configured", "n_parallel", "truncation_cap_tokens",
     "summary_kind", "summary_cached_tokens",
   ],
   "frontend/src/lib/console/queries/voices.ts": [
-    "http_status", "source_form", "tier", "fetch_connect_ms", "fetch_ttfb_ms", "retry_total_ms",
-    "retry_count", "selection_score", "authority_score", "tier_score", "feed_weight",
-    "feed_reliability", "recency_bonus", "lens_bonus", "watchlist_bonus", "carriage_step",
-    "article_kind", "sentiment", "stance_on_change", "stance_on_economic_power",
+    "tier", "article_kind", "sentiment", "stance_on_change", "stance_on_economic_power",
     "stance_on_state_power", "stance_on_borders", "stance_on_personal_sphere",
   ],
   "frontend/src/lib/data/token-deviation-query.ts": [
@@ -43,11 +37,11 @@ export const ITEM_HEALTH_COLUMN_READERS = {
   ],
   "frontend/src/lib/console/model/work.ts": ["version"],
   "frontend/src/lib/server/payload.ts": ["detail"],
-  "backend/utilities/pipeline_artifact_analyzer.py": [
-    "summary_decode_ms", "summary_output_tokens", "visual_plan_tokens_written",
-  ],
   "services/digest-worker/src/read-digest-visual-history.ts": [
     "planned_type", "rendered_type", "downgrade_depth", "marks",
+  ],
+  "backend/digest-publication/src/console-band-candidates.ts": [
+    "os_swap_total_bytes", "os_swap_free_bytes",
   ],
 } as const satisfies Readonly<Record<string, readonly Column[]>>;
 
@@ -57,39 +51,10 @@ export const ITEM_HEALTH_COLUMN_READERS = {
  * typed in here, where a reviewer sees it.
  */
 export const UNREAD_ITEM_HEALTH_COLUMNS = {
-  "Watchlist catches retained without their day-count view": ["watchlist_hit", "on_front_page"],
-  "Processor-steal, paging and peak-memory readings retained without Hardware views": [
-    "cpu_steal_pct", "llama_major_faults", "llama_rss_peak_bytes", "os_mem_cached_bytes",
-    "weights_pinned",
+  "which sections and tags each day's articles earned": ["section_ids", "tags"],
+  "which worker job and task wrote each article row": [
+    "machine_job", "machine_pipeline_name", "machine_task_name",
   ],
-  "which extraction classes, spans and facts the removed diagnostic compared": [
-    "element_class", "span_integrity", "elements_found",
-  ],
-  "what the ranker was thinking when it chose this item": ["carried_by"],
-  "what arrived from the source, as opposed to what was made of it": ["canonical_url", "source_chars"],
-  "how a call ended, and how much of its prompt the server already held": [
-    "recovered", "slot_id", "kv_tokens_at_start", "prefix_shared_with_previous", "label_cache_pct",
-    "label_prefill_tokens_per_s", "summary_cache_pct", "summary_prefill_tokens_per_s",
-  ],
-  "how processor load explains a slow item": ["cpu_busy_max", "cpu_busy_min", "load_1m"],
-  "which rule refused a reply, and on which field": ["failed_field"],
-  "which visual decision this item-health row identifies for human review": ["visual_id"],
-  "which desk the article was filed under on the day the item ran": ["vertical"],
-  "what output budget the retired first call ran under, and who asked for a chart": [
-    "label_budget_tokens", "run_visual_decision",
-  ],
-  "how many model calls an item made, and how long it waited on the server": [
-    "model_calls", "model_wait_ms",
-  ],
-  // backend/utilities/pipeline_artifact_analyzer.py reads the first four of these by a name it
-  // builds from the call slot, which a search for the column's own name does not find.
-  "how long and how fast each call read and wrote": [
-    "label_prefill_ms", "label_decode_ms", "label_output_tokens", "summary_prefill_ms",
-    "label_decode_tokens_per_s", "summary_decode_tokens_per_s",
-  ],
-  "how the stance filter gated what Turn 1 classified, queried in Data Explorer": [
-    "stance_gate_open", "raw_stance_on_change",
-    "raw_stance_on_economic_power", "raw_stance_on_state_power", "raw_stance_on_borders",
-    "raw_stance_on_personal_sphere",
-  ],
+  "what the ranker was thinking when it chose this item": ["selection_score"],
+  "how many model calls an item made": ["model_calls"],
 } as const satisfies Readonly<Record<string, readonly Column[]>>;

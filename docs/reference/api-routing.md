@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -622,6 +622,113 @@ or `LIVE_RECORD_FAILED`. Commands write `live_delivery_named`,
 None holds a token, a reply body or an exception text; `live_telemetry_failed`
 names only the error classes and typed codes behind the refusal.
 
+## Current speech synthesis family
+
+`services/synthesize-speech` turns text into audio with a registered voice model
+on the job's loopback. Its paths and contracts are declared in
+`services/synthesize-speech/src/declare-speech-contracts.ts`; the
+[architecture page](../architecture/synthesize-speech.md) explains the models and
+measurements.
+
+Table V - Speech synthesis operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| V1 | GET | `/api/2026-12-27/get-speech-health` | The listener is up, and which model it holds. |
+| V2 | GET | `/api/2026-12-27/get-speech-models` | The registered models and their voices. |
+| V3 | POST | `/api/2026-12-27/synthesize-speech` | WAV audio and measurements for one text, model and voice. |
+| V4 | POST | `/api/2026-12-27/assess-speech` | Transcript, word errors, naturalness and verdict for one WAV and its text. |
+
+A refusal is `INVALID_REQUEST`, `BODY_TOO_LARGE`, `NOT_FOUND`, `UNKNOWN_MODEL`,
+`UNKNOWN_VOICE`, `NOTHING_TO_SAY`, `INVALID_AUDIO`, `SYNTHESIS_FAILED` or
+`ASSESSMENT_FAILED`.
+
+## Current labelling family
+
+`services/label-items` serves the [labelling tools](../how-to/label-the-faithfulness-queue.md#label-over-the-api)
+on a developer machine. Its paths and contracts are declared in
+`services/label-items/src/declare-label-api.ts`.
+
+Table W - Labelling operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| W1 | GET | `/api/2026-12-27/get-label-health` | The listener is up. |
+| W2 | POST | `/api/2026-12-27/get-label-queue` | What the faithfulness draw holds and how much of it can be judged. |
+| W3 | POST | `/api/2026-12-27/get-label-item` | The next drawn item a labeller has not judged, with its article and summary. |
+| W4 | POST | `/api/2026-12-27/record-label` | One verdict for the item last served to that labeller. |
+| W5 | POST | `/api/2026-12-27/run-reference-command` | One [reference-set](../how-to/measure-a-classifier.md) verb, with its printed lines and exit code. |
+
+A refusal is `INVALID_REQUEST`, `BODY_TOO_LARGE`, `UNKNOWN_LABELLER`,
+`NOT_SERVED` (`HTTP 409`), `REFUSED`, `NOT_FOUND` or `OPERATION_FAILED`.
+
+## Current persist-state family
+
+`services/persist-state` loads and publishes state snapshots held as assets of a
+prerelease, for the job that runs it. Its paths are declared in
+`services/persist-state/src/declare-api-paths.ts`; the
+[persist-state reference](persist-state-api.md) owns its payloads, rules and
+refusals.
+
+Table X - Persist-state operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| X1 | POST | `/api/2026-12-27/load-state-snapshot` | Download the newest usable snapshot into a job directory. |
+| X2 | POST | `/api/2026-12-27/publish-state-snapshot` | Publish a directory as the next snapshot, unless the head moved. |
+| X3 | GET | `/api/2026-12-27/get-persist-state-health` | Configured release tag and retention, without GitHub reads. |
+| X4 | GET | `/api/2026-12-27/get-persist-state-schema` | The request, result, manifest, draft and refusal JSON Schemas. |
+
+## Current store-vectors family
+
+`services/store-vectors` searches, writes, retires and saves the story, event
+and signature vectors of the job that runs it. Its paths are declared in
+`services/store-vectors/src/declare-api-paths.ts`; the
+[store-vectors reference](store-vectors-api.md) owns its payloads, tables, rules
+and refusals.
+
+Table Y - Store-vectors operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| Y1 | POST | `/api/2026-12-27/open-vector-store` | Load a snapshot directory's table files for one encoder recipe. |
+| Y2 | POST | `/api/2026-12-27/upsert-vector-rows` | Write rows; a changed story names the revision it replaces. |
+| Y3 | POST | `/api/2026-12-27/search-vector-rows` | Rank rows by meaning, words or both. |
+| Y4 | POST | `/api/2026-12-27/read-vector-rows` | Read rows by id. |
+| Y5 | POST | `/api/2026-12-27/delete-vector-rows` | Delete rows by id. |
+| Y6 | POST | `/api/2026-12-27/retire-vector-rows` | File anchors in a month and drop the retired events from the hot tables. |
+| Y7 | POST | `/api/2026-12-27/checkpoint-vector-store` | Write the changed table files into the directory. |
+| Y8 | GET | `/api/2026-12-27/get-store-vectors-health` | Configured precision and weeks, and whether a store is open. |
+| Y9 | GET | `/api/2026-12-27/get-store-vectors-schema` | The request, result and refusal JSON Schemas and the declared tables. |
+
+## Current store-graph family
+
+`services/store-graph` holds the topic tree of the job that runs it: typed
+nodes, edges, aliases, changes and merge or split proposals in one SQLite file
+whose database refuses a broken tree. Its paths are declared in
+`services/store-graph/src/declare-api-paths.ts`; the
+[store-graph reference](store-graph-api.md) owns its payloads, rules and
+refusals.
+
+Table Z - Store-graph operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| Z1 | POST | `/api/2026-12-27/open-graph-store` | Open a snapshot directory's graph, or start an empty one. |
+| Z2 | POST | `/api/2026-12-27/upsert-graph-nodes` | Write nodes; each refused record is reported. |
+| Z3 | POST | `/api/2026-12-27/upsert-graph-edges` | Write or retire edges; each refused record is reported. |
+| Z4 | POST | `/api/2026-12-27/write-graph-aliases` | Point a merged id at its heir. |
+| Z5 | POST | `/api/2026-12-27/resolve-graph-ids` | Answer the current id of each id. |
+| Z6 | POST | `/api/2026-12-27/read-graph-nodes` | Read nodes by id, or one kind page by page. |
+| Z7 | POST | `/api/2026-12-27/read-graph-neighbourhood` | Walk from one node to a depth and limit. |
+| Z8 | POST | `/api/2026-12-27/record-graph-changes` | Record tree changes. |
+| Z9 | POST | `/api/2026-12-27/read-graph-changes` | Read the changes of a time window. |
+| Z10 | POST | `/api/2026-12-27/write-graph-proposals` | Count the runs that agree on a merge or split. |
+| Z11 | POST | `/api/2026-12-27/retire-graph-records` | Retire dormant events and expire old stubs. |
+| Z12 | POST | `/api/2026-12-27/checkpoint-graph-store` | Check the tree and write it into the directory. |
+| Z13 | GET | `/api/2026-12-27/get-store-graph-health` | Whether a store is open. |
+| Z14 | GET | `/api/2026-12-27/get-store-graph-schema` | The request, result, record and refusal JSON Schemas. |
+
 ## Upstream native-protocol exception
 
 Only the serving adapter calls llama-server's native protocol. Completion,
@@ -650,3 +757,6 @@ implementation.
 - [gliner-api.md](gliner-api.md) - direct native schema-driven text analysis.
 - [cluster-stories.md](../architecture/cluster-stories.md) - guarded membership, bounded draw and candidate UUID state.
 - [source-text-api.md](source-text-api.md) - source-text cleaning, fencing and turn-marker operations.
+- [persist-state-api.md](persist-state-api.md) - state snapshot loading and publication.
+- [store-vectors-api.md](store-vectors-api.md) - vector search, rows and table files.
+- [store-graph-api.md](store-graph-api.md) - the topic tree graph, its rules and its checkpoint.

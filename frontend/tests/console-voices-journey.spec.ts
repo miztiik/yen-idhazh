@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LIVE_INDEX_STAMP, type LiveIndex } from '../src/lib/data/live-index';
+import { deriveDigestItemId } from '../../packages/common-contracts/src/derive-digest-item-id';
 import { expect, test } from './support/browser';
 import { buildRows, serveToPage } from './support/ledger-lifecycle';
 
@@ -57,25 +58,36 @@ test('Voices keeps its failures-only preview usable without article rows or Java
 test('Voices advances article panels without moving the paired feed comparison or claiming a missing live day', async ({ page, context }, info) => {
 	const packed = '2026-08-20';
 	const live = '2026-08-22';
-	const row = (date: string, sourceId: string, itemId: string, fetchMs: number) => ({
+	const row = (date: string, sourceId: string, itemId: string) => ({
 		date, source_id: sourceId, run_id: `${date}-1`, item_id: itemId, url_key: itemId, stage: 'fetch',
-		outcome: 'failed', code: 'http_server_error', http_status: 503, source_form: 'article', tier: 1,
-		fetch_ms: fetchMs, fetch_connect_ms: 20, fetch_ttfb_ms: 30, robots_ms: 10, retry_total_ms: 0, retry_count: 0,
-		selection_score: 1, authority_score: 1, tier_score: 1, feed_weight: 1, feed_reliability: 1,
-		recency_bonus: 0, lens_bonus: 0, watchlist_bonus: 0, carriage_step: 0
+		outcome: 'failed', code: 'http_server_error', tier: 1
+	});
+	const urlKey = (name: string) => createHash('sha256').update(name).digest('hex');
+	const chosen = (date: string, sourceId: string, name: string) => ({
+		date, run_id: `${date}-1`, url_key: urlKey(name), feed_id: sourceId,
+		ratings: {
+			base_article_score: 1, marginal_score: 1, recency_score: 0, feed_authority_score: 1,
+			adjustments: ['article_pass_rate', 'substance_quality_score', 'domain_diversity_penalty',
+				'feed_diversity_penalty', 'novelty_bonus'].map((term) => ({ term, value: 0 }))
+		}
 	});
 	const siteRoot = info.outputPath('voices-staged');
 	const liveRoot = info.outputPath('voices-live');
-	await buildRows(siteRoot, 'item-health', [{ covers: packed, rows: [row(packed, 'canary-steady', 'packed-candidate', 100)] }]);
-	await buildRows(liveRoot, 'item-health', [{ covers: live, rows: [row(live, 'live-source', 'live-candidate', 300)] }]);
+	await buildRows(siteRoot, 'item-health', [{ covers: packed, rows: [row(packed, 'canary-steady', 'packed-candidate')] }]);
+	await buildRows(siteRoot, 'selected-articles', [{ covers: packed, rows: [chosen(packed, 'canary-steady', 'packed-candidate')] }]);
+	await buildRows(liveRoot, 'item-health', [{ covers: live, rows: [row(live, 'live-source', 'live-candidate')] }]);
+	await buildRows(liveRoot, 'selected-articles', [{ covers: live, rows: [chosen(live, 'live-source', 'live-candidate')] }]);
 	const [year, month, day] = live.split('-');
-	const bytes = await readFile(join(liveRoot, 'compact', 'item-health', 'daily', year, month, `${day}.parquet`));
+	const folders = { 'item-health': 'item-health', 'selected-articles': 'feed-ingest-plan/selected-articles' };
+	const liveFiles = await Promise.all(Object.entries(folders).map(async ([ledger, folder]) => ({
+		ledger, folder, bytes: await readFile(join(liveRoot, 'compact', ...folder.split('/'), 'daily', year, month, `${day}.parquet`))
+	})));
 	const generated = `${live}T12:00:00Z`;
 	const manifest: LiveIndex = {
 		version: LIVE_INDEX_STAMP, generated_at_utc: generated, max_tail_days: 7,
-		ledgers: { 'item-health': { compact_through: packed, days: [
+		ledgers: Object.fromEntries(liveFiles.map(({ ledger, bytes }) => [ledger, { compact_through: packed, days: [
 			{ covers: live, rows: 1, bytes: bytes.length, file_sha256: createHash('sha256').update(bytes).digest('hex') }
-		] } }
+		] }]))
 	};
 	let filePresent = true;
 	let manifestReads = 0;
@@ -86,13 +98,16 @@ test('Voices advances article panels without moving the paired feed comparison o
 		if (/\/state\/(?:raw\/|(?:compact|live)\/feed-health\/)/.test(path)) privateReads.push(path);
 	});
 	await serveToPage(context, siteRoot, 'item-health');
+	await serveToPage(context, siteRoot, 'selected-articles');
 	await context.addInitScript(() => Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: `${location.origin}/voices-fixture` }));
 	await page.route('**/voices-fixture/state/live/index.json', (route) => {
 		manifestReads++;
 		return route.fulfill({ json: manifest });
 	});
-	await page.route(`**/voices-fixture/state/live/item-health/${year}/${month}/${day}.parquet?*`, (route) =>
-		filePresent ? route.fulfill({ body: bytes }) : route.fulfill({ status: 404 }));
+	for (const { folder, bytes } of liveFiles) {
+		await page.route(`**/voices-fixture/state/live/${folder}/${year}/${month}/${day}.parquet?*`, (route) =>
+			filePresent ? route.fulfill({ body: bytes }) : route.fulfill({ status: 404 }));
+	}
 
 	await page.goto('/console/voices/');
 	const panel = (id: string) => page.locator(`[data-console-panel-id="${id}"]`);
@@ -104,11 +119,10 @@ test('Voices advances article panels without moving the paired feed comparison o
 	await expect(failures.locator('[data-failed-source="live-source"]')).toHaveCount(0);
 	await expect(failures.locator('[data-feed-reliability]')).toHaveAttribute('data-feed-checked', '4');
 	await expect(failures.getByText('Article fetches on 22 Aug 2026 UTC are awaiting feed reads. The last observed feed read was on 20 Aug 2026 UTC.')).toBeVisible();
-	await expect(panel('fetch-time').locator('[data-lede]')).toContainText('live-source is slowest');
 	const openTab = (name: 'Voices' | 'Ranking') => page.getByRole('tab', { name }).click();
 	await openTab('Ranking');
 	await panel('why-chosen').scrollIntoViewIfNeeded();
-	await expect(panel('why-chosen').getByText('live-candidate', { exact: true }).first()).toBeVisible();
+	await expect(panel('why-chosen').getByText(deriveDigestItemId(urlKey('live-candidate')), { exact: true }).first()).toBeVisible();
 	await openTab('Voices');
 
 	const dates = page.locator('[data-console-data-dates]');

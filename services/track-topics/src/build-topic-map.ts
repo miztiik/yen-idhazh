@@ -15,7 +15,7 @@ import { fitStoryTopics } from "./fit-story-topics";
 import { formStoryTopics } from "./form-story-topics";
 import { groupStoryReports } from "./group-story-reports";
 import { linkStoryEvents, type LinkableGroup } from "./link-story-events";
-import { assessTopicQuality, countSimilarPairs, measureTopicQuality } from "./measure-topic-quality";
+import { assessTopicQuality, countSimilarPairs, measureTopicQuality, type MeasureTargets } from "./measure-topic-quality";
 import { planTopicRun } from "./plan-topic-run";
 import { stripPublisherName } from "./strip-publisher-name";
 
@@ -81,16 +81,14 @@ function linkGroups(
 
 export async function buildTopicMap(input: {
   request: BuildTopicMapRequest;
-  root: string;
-  directory: string;
-  modelDirectory: string;
   settings: TrackTopicsSettings;
+  targets: MeasureTargets;
   encoder: StoryEncoder;
   operation: OperationMetadata;
   signal: AbortSignal;
   onStage?: (stage: StageTime) => void;
 }): Promise<TopicMap> {
-  const { request, settings, encoder, operation, signal } = input;
+  const { request, settings, targets, encoder, operation, signal } = input;
   if (request.stories.length > settings.limits.max_stories) throw new Error("The request holds too many stories");
   const stages: StageTime[] = [];
   const stage = async <T>(name: string, items: number, work: () => Promise<T>) => {
@@ -141,20 +139,19 @@ export async function buildTopicMap(input: {
       new_story_groups: carried.fresh,
       new_unassigned_share: carried.fresh === 0 ? null : carried.unassigned / carried.fresh,
     };
-    const ceiling = settings.quality.targets.new_unassigned_share?.at_most ?? 1;
+    const ceiling = targets.new_unassigned_share?.at_most ?? 1;
     refitDue = previous.refit_due
       || (carried.fresh >= settings.cadence.drift_min_groups && carried.unassigned / carried.fresh > ceiling);
   } else {
+    const fitSignal = AbortSignal.any([signal, AbortSignal.timeout(settings.limits.fit_timeout_ms)]);
     const fit = await stage("fit", representatives.length, () => fitStoryTopics({
-      root: input.root,
-      directory: input.directory,
-      modelDirectory: input.modelDirectory,
-      // Publisher names are dropped from what BERTopic reads for keywords; the vectors are unchanged.
+      // Publisher names are dropped from what names topics; the vectors are unchanged.
       documents: representatives.map(story => stripPublisherName(documentText(story), story.source_name)),
       vectors: grouped.vectors,
-      settings,
-      embed: texts => requireVectors(encoder, texts.map(text => settings.encoder.topic_prefix + text), operation, signal),
-      signal,
+      settings: settings.topics,
+      embed: texts => requireVectors(
+        encoder, texts.map(text => settings.encoder.topic_prefix + text), operation, fitSignal),
+      signal: fitSignal,
     }));
     topicsAndGroups = formStoryTopics({ grouped, fit, settings, previous, day: request.window.to });
     fitted = { scores: fit.scores, sweep: fit.sweep, on: request.window.to };
@@ -194,7 +191,7 @@ export async function buildTopicMap(input: {
     events,
     stories: usable,
     metrics,
-    quality: assessTopicQuality({ metrics, topics, events }, settings.quality.targets),
+    quality: assessTopicQuality({ metrics, topics, events }, targets),
     sweep: fitted.sweep,
     stages,
   } satisfies TopicMap);

@@ -10,33 +10,51 @@ loads](how-a-readers-browser-loads-a-chat-model.md) is its own page. The
 [measurement command](../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md)
 measures the choice.
 
-The code is [`packages/digest-chat`](../../../packages/digest-chat). The story
+The code is [`packages/curious-chat`](../../../packages/curious-chat). The story
 choice reads no file and no network:
-[`gather-stories.ts`](../../../packages/digest-chat/src/gather-stories.ts) takes
+[`gather-stories.ts`](../../../packages/curious-chat/src/gather-stories.ts) takes
 a reader of month indexes, day payloads and the meaning ranking, which the site
 implements with its own loaders and search encoder.
 
 ## The chat page
 
-`/curious-chat/` is published and linked in the footer while `browser.enabled`
-is true. Nothing a reader types leaves the device: the question is embedded by
-the site's search encoder, and the answer is written by a model in a worker.
+`/curious-chat/` is published, and linked from the reading pages' header, while
+`browser.enabled` is true. Nothing a reader types leaves the device: the question
+is embedded by the site's search encoder, and the answer is written by a model in
+a worker.
 
-- The first question downloads the model, after a button that states its size
-  and links its licence.
+It is laid out as a chat app that fills the window with a thin margin: its own
+slim bar (the menu, the way home and saving), where alone on the site the
+wordmark's gradient drifts slowly, no site footer, and a question box that stays
+at the bottom. On a wide screen each answer's stories sit beside its text and
+take the room left. Before the first question it offers `browser.suggestions`.
+
+- Sending the first question loads the model. A chip above the box names the
+  model that will answer - Automatic, or the reader's
+  [choice](how-a-readers-browser-loads-a-chat-model.md#choosing-a-model) - with
+  everything a first answer downloads until this browser holds it, and opens the
+  list of models with their sizes and licences. While a download is still to
+  come, a suggestion fills the box instead of sending, so a tap never starts one.
+  The chip turns into the download's progress, and Stop cancels it.
 - The answer streams, then each sentence carries the numbers of the stories it
-  cites, linked to them, with the sources listed below. A sentence the checks
-  could not confirm is underlined.
+  cites, numbered in the order the answer first cites them, with the stories
+  listed below. A sentence the checks could not confirm is underlined, and the
+  answer counts them.
+- Under each answer, two lines say how it was made: the model by its `name`
+  ("on processor" for a CPU build) with the tokens it read and wrote, then the
+  time to its first word, its writing speed and the total time from the question
+  to the checked answer. A count says "No model needed". Only what was measured
+  is shown, and an answer that used all of `output_tokens` says it was cut off.
+  Then a thumb, with a reason on a thumb down.
 - A follow-up keeps the last answer's cited stories, and its prompt carries the
   last two questions and the last answer's confirmed sentences. Each question gets
   a fresh prompt, so the model's context never fills.
-- "Also ask the model's memory" is offered on a standalone question, whose words
-  the memory call can read without the conversation. It runs a second, separate
-  call that sees no story, shown apart as "From the model's memory - no source,
-  may be out of date".
-- Each answer takes a thumb and, on a thumb down, a reason. "Save this
-  conversation" downloads the
-  [chat export](../../../packages/digest-chat/src/declare-chat-export.ts).
+- "Ask the model" is offered on a standalone question, whose words the memory
+  call can read without the conversation. It runs a second, separate call that
+  sees no story, shown apart as "From the model, not the digest", tagged "No
+  sources", with its own token line.
+- "Save this conversation" downloads the
+  [chat export](../../../packages/curious-chat/src/declare-chat-export.ts).
 - Stop ends a reply early; the words written until then are still checked and
   cited. On the CPU it ends the model's worker, which loads again from the
   browser's cache before the next answer.
@@ -86,8 +104,8 @@ leave the text that is ranked. Weekday names are not read as dates.
 
 ## Settings
 
-[`config/digest-chat.json`](../../../config/digest-chat.json), declared in
-[`declare-chat-config.ts`](../../../packages/digest-chat/src/declare-chat-config.ts).
+[`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json), declared in
+[`declare-chat-config.ts`](../../../packages/curious-chat/src/declare-chat-config.ts).
 
 | Key under `browser` | Default | Meaning |
 | --- | --- | --- |
@@ -134,6 +152,13 @@ week" is one day seven days ago), so the calendar ranges would still be written
 here, plus its bytes on the reader's page. A retrieval library or vector
 database is not used: a few thousand headlines in a bounded window rank
 directly.
+
+### Answers are plain text
+
+Model output is never rendered as markdown or HTML: a link or an image in it
+would be an injection path for a small gain in layout. The reader's verdicts stay
+on the device too, since sending them would need a recipient outside this site
+that holds the reader's words.
 
 ## See also
 

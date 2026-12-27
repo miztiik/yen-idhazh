@@ -1,6 +1,6 @@
 # Growing Reads
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 One question, asked of every read:
 
 > **Does this read cost more when a run appended more?**
@@ -84,9 +84,9 @@ outgrows it.
 Sometimes a clock would answer a different question from the one asked. Then the
 answer is a cheaper cover, not a shorter memory.
 
-**One run, or one date.** `telemetry.item.report` takes a date and reads that one
-day of item-health rows through `native_ledger.load_days`. It is bounded by construction -
-the date is the question, and a clock on it would only change the question.
+**One run, or one date.** The day metrics read one day of item-health rows through
+`readOperatorLedgerDays`. It is bounded by construction - the date is the
+question, and a clock on it would only change the question.
 
 ### 3. Unbounded, on purpose, and it says so
 
@@ -102,10 +102,6 @@ stopped evicting. The same mechanism bounds `state/traces/`: the gardener's
 `traces` task deletes whole files past its window, so there is at most a week of
 traces on disk and no read to cover. **A cover can be enforced on the ledger
 instead of on the read**, and where it is, the read needs nothing.
-
-**A validator cannot skip what it has not read.** `contracts.base.Contract.read`
-opens one file, never a collection, and half a payload validated is a payload
-reported good on the half that happened to be first.
 
 **And one whole-tree walk that stayed.** The built-site check
 (`tools/check-publication`) reads the size of every file in the built site and
@@ -136,7 +132,7 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | Read | What it opens | Its cover |
 | --- | --- | --- |
 | `readSourceHealthEvidence` in `services/digest-publisher`, at every publication | the planner's `feed-health-state` compact files and named raw day folders, and the item-health and `rejected-articles` files of the publishing record | named UTC days: the longer of the planner's lifecycle and `collect.reliability_window_days` windows plus `feedback.request_report_closed_days`, and the newest `collect.source_yield_min_complete_days` recorded item-health days looked for within twice that many calendar days |
-| `native_ledger.load_days` | the compact indexes of one door ledger, the one compact file that serves each day it is handed, and the raw files of only the days no index names. A day of a packed year opens that year's whole file, once however many of its days are asked | the days its caller names. The drift review is one such caller |
+| `readOperatorLedgerDays` in `backend/digest-publication`, for the day metrics | the compact indexes of one door ledger, the one compact file that serves each day it is handed, and the raw files of only the days no index names. A day of a packed year opens that year's whole file, once however many of its days are asked | the days its caller names |
 | `loadSimilarityPreparation`, called by Council preparation | the days of the window the council offers, through `openCouncilLedgerReader`: the compact indexes of `state/compact/content-similarity-judge/pair-verdicts/`, the compact file that serves each day, and the raw files under `state/raw/content-similarity-judge/pair-verdicts/` of only the days no index names; plus each offered day's raw folder so a night repaired after the gardener recorded it as quiet is not named again | the council's offered window, a handful of nights the venue hands in, so the same days on the thousandth night as on the first. The ledger is asked for those days and never walked |
 | `loadSimilaritySettlement` and `replay-threshold-advice-cli.ts`, reading `pair-verdicts` | the days the review window names, through `openCouncilLedgerReader`, and tonight's raw folder for the learned review. Advice uses only the just-filed batch for tonight. For a frozen check, the exact reader opens the raw files or packed shard of each named attempt, never another attempt's rows | `thresholds.max_window_nights` (falling back to `thresholds.window_nights`): the days ending on the reviewed digest, named by date arithmetic. The same declared dates bound frozen verification and the collecting job's sparse checkout |
 | `followSimilarityHistory`, called by Council preparation | named prior UTC days in `threshold-history`, filtered to the selected scorer; the newest compatible row can supply a gap without opening any verdict shard | `draw.thresholds_lookback_days` in the Judge settings |
@@ -144,7 +140,7 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | `readPublishedUrlKeys`, at every publication | the days in range, or with `-1` every day from the configured first ledger year: the compact indexes of `state/compact/published/`, the compact file that serves each day, and the raw files under `state/raw/published/` of only the days no index names | `collect.published_window_days`, **committed at 730**, or two years |
 | `evals.retrieval.load_corpus` | day directories of `frontend/public/digest/` | the days its caller names; `measure_retrieval.py` takes them as `--day` |
 | `evals.retrieval.load_index_corpus` | month shards of `frontend/public/assist/index/` | the months its caller names; `measure_retrieval.py` takes them as `--month` |
-| `build_reference_dataset.archive_candidates` | the committed `digest.json` of each day it is given | the days `plan` is given as `--day` |
+| `archiveCandidates` in `services/label-items` | the committed `digest.json` of each day it is given | the days `plan` is given as `--day` |
 | `assembleStoryDay` in `services/cluster-stories` | `digest.json` for the published days the request cutoff can still reach; the API encodes eligible text from those days | the selected recipe's `window_hours`; at 36 hours, at most two named prior UTC days |
 | the gardener's compaction, taking days, months and years | the raw files of each day a pass takes, the day file a re-run's day already has, the day files of each month it absorbs, and the month files of each year it packs, one month at a time | `max_periods_per_run`, committed at 8: at most that many days, and separately that many months and that many years, a pass, with the days a re-run wrote into counted first. A day it takes is a day no later pass opens again, unless a re-run writes into it, and a year is read once, when it is packed |
 
@@ -153,7 +149,6 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | Read | What it opens | Its cover |
 | --- | --- | --- |
 | the Gardener's `prune-ledger-days`, a hand command in `services/gardener` | the three compact indexes of the ledger it is given, the raw day folder of each day in the range, and each compact file that holds one of those days | `--since` to `--until`, typed by the person running it |
-| `ledger_families.listing` | the files under `state/` that `--file` names | the named files; a person types the verb |
 | `CommitCheckout.committedFolders` in `services/gardener`, which says which task folders the commit holds | one `git ls-tree -d --name-only HEAD -- <each folder a shard's tasks own or read>` over the object database, no `-r` | at most one entry per declared folder, never a file. It grows only when a task or a declared folder is added, not with the rows any of them hold. A bounded input cannot answer it: a wake whose checkout is empty for a declared folder can only ask the commit |
 | the `trials` task's walk of each folder the listing hands it | files under the declared case trace folders, currently `state/raw/traces/pipeline-tests/<case>/` | only those trace folders, and its window reports old files. The configured policy is report-only. Trial ledger files remain outside those trace folders |
 | the compaction's raw day names, `rawDays` in `services/gardener` | the day folder names under `state/raw/<ledger>/` in the days and months each step names, never a file's contents | the named periods: days a GitHub re-run may still write into, new days up to `max_periods_per_run`, days the history skipped, and, on a first run, the months it looks back over |
@@ -163,9 +158,8 @@ reads are here and not how many. These are in `backend/` and `services/`;
 
 | Read | What it opens | Why no cover |
 | --- | --- | --- |
-| `contracts.base.Contract.read` | one payload | a validator cannot skip what it has not read |
 | `check-built-site.ts` in `tools/check-publication` | every file under the built tree, and every built day payload | it is the independent audit a maintained total is checked against, and bytes and items have to come from one corpus. It measures from the one inventory it writes |
-| `evals.writer.records` | every row of the eval ledger, through `native_ledger.load_ledger_rows` | `label_queue.py` draws from the whole ledger. It is an operator pass, off the daily path |
+| `openLabelQueue` in `services/label-items` | every row of the eval ledger, through `readOperatorLedgerHistory` | the label queue draws from the whole ledger. It is an operator pass, off the daily path |
 
 ### Native console reads after projection retirement
 
@@ -177,7 +171,6 @@ native span.
 
 | Read | What it opens | Its cover |
 | --- | --- | --- |
-| `telemetry.item.report` | the requested UTC day's item-health rows through `native_ledger.load_days`, and only that day's trace files | one named day; the trace declaration's retention is enforced before opening files, even when old files remain. Each matching writer's tree is printed separately |
 | `prepareConsoleBand`, called by the Digest Publisher on every publication | native manifests and state day-metrics; native host-fingerprint, feed-health, item-health and eval rows through the publisher's own index-selected readers | the widest configured console span, plus at most one equal-length walkback independently for settings and checker movement; never `digest.json` |
 
 **The obsolete public mirrors no longer list source trees.** The band finds its
@@ -477,10 +470,10 @@ the browser job.
 The representative browser case now serves one fixed malformed response to the
 real reader loader and checks that the two renderable stories survive. It neither
 walks published data nor invokes the producer command. Producer validation stays
-in its own tier: `backend/tests/contracts/test_committed_days.py` reads named
-older day shapes, and CI runs the built-site check over the built site. A browser
-fixture proves the reader boundary; it need not repeat the producer's contract
-matrix.
+in its own tier: `packages/common-contracts/test/digest-day.schema.test.ts`
+reads named older day shapes, and CI runs the built-site check over the built
+site. A browser fixture proves the reader boundary; it need not repeat the
+producer's contract matrix.
 
 ## Design rationale
 

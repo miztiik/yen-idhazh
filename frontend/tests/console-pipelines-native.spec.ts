@@ -8,7 +8,6 @@ import * as queries from '../src/lib/console/queries/pipelines';
 import { createQueryWindow, rangeFor, type PanelQuery } from '../src/lib/console/queries/window';
 import { reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { consoleConfig } from '../src/lib/server/config';
-import { backendPython } from './support/backend-python';
 import { buildCanaryDay } from './support/build-canary-day';
 import { runTimeline } from '../src/lib/console/pipelines/run-timeline';
 import { timelineGeometry, timelineItems } from '../src/lib/console/pipelines/run-timeline-geometry';
@@ -38,7 +37,7 @@ test.beforeAll(async ({}, info) => {
 	buildCanaryDay(REPO, join(root, 'digest'), state);
 	execFileSync(process.execPath, [join(REPO, 'frontend', 'scripts', 'build-canary.mjs'),
 		'--fixtures-only', '--fixture-root', root], {
-		cwd: join(REPO, 'frontend'), env: { ...process.env, IDHAZH_PYTHON: backendPython(REPO) }, encoding: 'utf8'
+		cwd: join(REPO, 'frontend'), encoding: 'utf8'
 	});
 	const window = createQueryWindow({
 		reach: (ledger) => reachFromDisk(state, ledger),
@@ -92,9 +91,9 @@ test('recorded endpoints determine elapsed geometry; parked costs and nested cal
 	const item = (fields: Row = {}): Row => ({
 		run_id: '2030-06-01-2', item_id: 'first', machine_shard: 0,
 		item_started_at: '2030-06-01T00:00:00Z', item_ended_at: '2030-06-01T00:02:00Z',
-		item_total_ms: 1000, queue_wait_ms: 119000, fetch_ms: 100, extract_ms: 50,
+		item_total_ms: 1000, queue_wait_ms: 119000, analyze_ms: 150,
 		summarize_ms: 800, faithfulness_ms: 20, stage_gap_ms: 30,
-		label_kind: 'label', label_ms: 250, summary_ms: 550, visual_plan_ms: 100, visual_plan_ms_is_estimate: true, ...fields
+		label_kind: 'label', label_ms: 250, summary_ms: 550, visual_plan_ms: 100, ...fields
 	});
 	const view = runTimeline([
 		item(), item({ item_id: 'second', machine_shard: 1, item_started_at: '2030-06-01T00:00:30Z',
@@ -112,10 +111,10 @@ test('recorded endpoints determine elapsed geometry; parked costs and nested cal
 	expect(work.bars.map(({ shard, ms, offset, width }) => ({ shard: shard.shard, ms, offset, width })))
 		.toEqual([{ shard: 1, ms: 2000, offset: '0.0000%', width: '100.0000%' },
 			{ shard: 0, ms: 1000, offset: '0.0000%', width: '50.0000%' }]);
-	expect(view.shards[0].breakdown.stages.map((stage) => stage.value)).toEqual([100, 50, 0, 800, 20]);
+	expect(view.shards[0].breakdown.stages.map((stage) => stage.value)).toEqual([150, 800, 20]);
 	expect(view.shards[0].breakdown.unattributed).toBe(30);
 	expect(view.items[0].calls.map(({ label, ms }) => [label, ms]))
-		.toEqual([['Label call', 250], ['Summary call', 550], ['Visual planning (estimated)', 100]]);
+		.toEqual([['Label call', 250], ['Summary call', 550], ['Visual planning', 100]]);
 });
 
 test('shard rows follow the newest run identities without a cap or contiguous numbering', () => {
@@ -146,7 +145,7 @@ test('incomplete clocks, zero work and article limits cannot silently drop measu
 	const item = (suffix: string, fields: Row = {}): Row => ({
 		run_id: `2030-06-01-${suffix}`, item_id: suffix, machine_shard: 0,
 		item_started_at: '2030-06-01T00:00:01Z', item_ended_at: '2030-06-01T00:00:01Z',
-		item_total_ms: 0, fetch_ms: 0, ...fields
+		item_total_ms: 0, analyze_ms: 0, ...fields
 	});
 	const newest = '900719925474099312345';
 	const answer = runTimeline([
@@ -218,9 +217,9 @@ test('source-stated ages exclude inferred, invalid and future instants without l
 test('stage clocks, signed gaps and independent cost pairs never fill unknown cells with zero', () => {
 	expect(nativeStageTimings(rows(queries.stageTimingsQuery)).length).toBeGreaterThan(0);
 	expect(nativeTimeSplit(rows(queries.itemTimeSplitQuery)).days.some((day) => day.overlapping > 0)).toBe(true);
-	const stage = nativeStageTimings([{ date: '2030-06-01', fetch_ms: 0, extract_ms: null, summarize_ms: 10 }])[0];
-	expect(stage.fetch).toEqual({ ms: 0, timed: 1 });
-	expect(stage.extract).toEqual({ ms: null, timed: 0 });
+	const stage = nativeStageTimings([{ date: '2030-06-01', analyze_ms: null, summarize_ms: 0 }])[0];
+	expect(stage.analyze).toEqual({ ms: null, timed: 0 });
+	expect(stage.summarize).toEqual({ ms: 0, timed: 1 });
 	const cost = nativeItemCost([
 		{ prefill_ms: 10, input_tokens: 20, cached_tokens: null, decode_ms: 20, output_tokens: 2 },
 		{ prefill_ms: 0, input_tokens: 20, cached_tokens: 0, decode_ms: null, output_tokens: null }
@@ -230,13 +229,13 @@ test('stage clocks, signed gaps and independent cost pairs never fill unknown ce
 	expect(cost.msPerWrittenToken).toBe(10);
 	expect(cost.unknownCache).toBe(1);
 	expect(cost.writeCostRatio).toBeNull();
-	const clock = { date: '2030-06-01', item_total_ms: 800, fetch_ms: 100, extract_ms: 20,
+	const clock = { date: '2030-06-01', item_total_ms: 800, analyze_ms: 120,
 		summarize_ms: 600, label_kind: 'label', label_ms: 150, summary_ms: 430, visual_plan_ms: 60,
-		visual_plan_ms_is_estimate: true, faithfulness_ms: 30, stage_gap_ms: 50 };
+		faithfulness_ms: 30, stage_gap_ms: 50 };
 	const split = nativeTimeSplit([clock, { ...clock, summary_ms: null }]);
 	expect(split.days[0].recorded).toBe(2);
 	expect(split.days[0].count).toBe(2);
-	expect(split.days[0].stages.map((part) => part.value)).toEqual([100, 20, 0, 600, 30]);
+	expect(split.days[0].stages.map((part) => part.value)).toEqual([120, 600, 30]);
 	expect(split.days[0].stages.reduce((sum, part) => sum + part.value!, 0) + split.days[0].unattributed! - split.days[0].overlap!)
 		.toBe(split.days[0].work);
 	expect(split.days[0].details.find((part) => part.cell === 'summary_ms')).toMatchObject({
@@ -246,14 +245,14 @@ test('stage clocks, signed gaps and independent cost pairs never fill unknown ce
 });
 
 test('positive gaps and overlap cannot cancel away; calls are never extra durations', () => {
-	const clock = { date: '2030-06-01', item_total_ms: 800, fetch_ms: 100, extract_ms: 20,
+	const clock = { date: '2030-06-01', item_total_ms: 800, analyze_ms: 120,
 		summarize_ms: 600, faithfulness_ms: 30, stage_gap_ms: 50, label_kind: 'label',
 		label_ms: 0, summary_ms: null, visual_plan_ms: null };
 	const split = nativeTimeSplit([clock, { ...clock, item_total_ms: 700, stage_gap_ms: -50 },
-		{ ...clock, fetch_ms: null }, { ...clock, item_total_ms: 1 }], ['2030-06-01', '2030-06-02']);
+		{ ...clock, summarize_ms: null }, { ...clock, item_total_ms: 1 }], ['2030-06-01', '2030-06-02']);
 	expect(split.days[0]).toMatchObject({ recorded: 4, count: 2, missing: 1, inconsistent: 1,
 		unattributed: 25, overlap: 25, signedGap: 0, work: 750 });
-	expect(split.series.map((series) => series.points[0].value)).toEqual([100, 20, 0, 600, 30, 25]);
+	expect(split.series.map((series) => series.points[0].value)).toEqual([120, 600, 30, 25]);
 	expect(split.days[0].details[0]).toMatchObject({ value: 0, timed: 2 });
 	expect(split.days[1]).toMatchObject({ count: 0, work: null, overlap: null });
 	expect(timeSplitReadout(split, numberFormat).series.find((series) => series.label === 'Overlap')?.values).toEqual(['0.025 s', null]);

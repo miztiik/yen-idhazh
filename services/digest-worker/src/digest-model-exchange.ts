@@ -387,14 +387,7 @@ function readModelReply(response: GenerateModelCompletionResponse): { reply: Dig
     decodeMs: timings?.predicted_ms == null ? null : reply.decode_ms,
     finishReason: reply.finish_reason,
     replyChars: Array.from(reply.content).length,
-    slotId: readOptionalCount(response.id_slot),
-    kvTokensAtStart: readOptionalCount(response.tokens_cached),
-    prefixShared: timings?.cache_n == null ? null : timings.cache_n > 0,
   } };
-}
-
-function readOptionalCount(value: unknown): number | null {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 async function sendCompletion(

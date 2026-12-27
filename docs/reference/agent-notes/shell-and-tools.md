@@ -1,6 +1,6 @@
 # Agent Notes - Shell and Tools
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Checks before trusting command output or an editor operation. Keep instructions portable; omit machine configuration and session transcripts.
 
@@ -21,7 +21,6 @@ Checks before trusting command output or an editor operation. Keep instructions 
 - If a long pasted command has no confirmed result, inspect its effects first. Put a still-needed sequence in a script and invoke it with a short command; do not paste the same writes again on the assumption that none ran.
 - For a non-interactive `gh` watch, redirect output to a unique file. An alternate-screen display alone gives no usable job result; verify the final job states before reporting success.
 - Keep printed output short: write a long result to a file and read the file. A terminal that replays its old scrollback can return thousands of lines and stall the session.
-- For cross-plan dependencies, pass each needed document as `--plan TODO/<file>.md` to `python backend/utilities/plan_status.py --no-gh`. The named set supplies both the dependency index and the report. A dependency in an unnamed plan appears missing. Omit `--no-gh` when remote pull-request checks are needed.
 
 ## The editor's own file and search tools
 
@@ -38,6 +37,12 @@ Checks before trusting command output or an editor operation. Keep instructions 
 
 Internal packages are `link:` dependencies: Bun links each to its source folder
 and does not install that package's own dependencies.
+
+**Bun 1.3.13 on Windows cannot install `link:` dependencies (seen 2026-12-27).**
+`bun install` stops with `FileNotFound: failed linking dependency/workspace to node_modules`. Bun 1.5.0, which CI allows (`>=1.5.0`), links the same packages.
+
+**An install through a registry mirror writes the mirror into `bun.lock` (seen 2026-12-27).**
+Every registry entry gets the mirror's URL in place of `""`, which other machines may not reach. Keep the committed entries as they were, add new ones with `""`, and check with `bun install --frozen-lockfile`.
 
 **`bun run --cwd services/feed-ingest-plan check` prints hundreds of `Cannot find module` errors after the planner's own install finished (seen 2026-12-19).**
 The check compiles the source of every package the planner links, and each resolves `zod` and its own imports from its own `node_modules`, which the planner's install does not create. The tell: the first error paths start with `../`, not `src/`. Install the planner and the eight packages it reaches, then check again:

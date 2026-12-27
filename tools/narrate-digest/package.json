@@ -1,0 +1,24 @@
+{
+  "name": "@idhazh/narrate-digest",
+  "version": "2026.12.27",
+  "private": true,
+  "type": "module",
+  "description": "Narrate one median-length story per digest section with every registered voice model, assess each clip, and report it with the runner's fingerprint and task performance. Calls the synthesize-speech API.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 60000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/data-delivery": "link:../../packages/data-delivery",
+    "@idhazh/host-probes": "link:../../services/host-probes",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+    "@idhazh/synthesize-speech": "link:../../services/synthesize-speech",
+    "@idhazh/task-performance": "link:../../services/task-performance",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

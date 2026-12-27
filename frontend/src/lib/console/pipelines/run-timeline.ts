@@ -22,7 +22,6 @@ export interface TimelineItem {
 	elapsedMs: number | null;
 	workMs: number | null;
 	queueMs: number | null;
-	robotsMs: number | null;
 	gapMs: number | null;
 	outcome: string | null;
 	stage: string | null;
@@ -76,7 +75,7 @@ function itemOf(row: Row): TimelineItem {
 	return {
 		itemId, sourceId: text(row.source_id), shard: whole(row.machine_shard),
 		index: whole(row.item_index), ...articleClocks(row),
-		robotsMs: measuredDuration(row.robots_ms), gapMs: finiteCell(row.stage_gap_ms),
+		gapMs: finiteCell(row.stage_gap_ms),
 		outcome: text(row.outcome), stage: text(row.stage), code: text(row.code),
 		stages: DURATION_STAGES.map(([cell, label, token]) => ({ cell, label, token, ms: measuredDuration(row[cell]) })),
 		calls: callClocks(row).filter(({ ms }) => ms !== null)

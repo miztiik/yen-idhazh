@@ -10,7 +10,6 @@ import { createOwnedView, dropOwnedViews } from '../src/lib/data/ask-reader';
 import { nodeEngine } from '../src/lib/data/engine';
 import { engineExtensionRepository, explorerConfig } from '../src/lib/server/config';
 import { sliceFromDisk } from '../src/lib/server/ledger-disk';
-import { backendPython } from './support/backend-python';
 import { buildCanaryDay } from './support/build-canary-day';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -21,13 +20,6 @@ const TODAY = '2026-08-20';
 let canary: string;
 let staged: string;
 
-function python(args: string[]): string {
-	return execFileSync(backendPython(REPO), args, {
-		cwd: REPO, encoding: 'utf8',
-		env: { ...process.env, PYTHONPATH: path.join(REPO, 'backend') }
-	});
-}
-
 test.beforeAll(() => {
 	test.setTimeout(300_000);
 	canary = test.info().outputPath('native-canary');
@@ -36,9 +28,7 @@ test.beforeAll(() => {
 	buildCanaryDay(REPO, digest, state);
 	execFileSync(process.execPath, [
 		path.join('scripts', 'build-canary.mjs'), '--fixtures-only', '--fixture-root', canary
-	], {
-		cwd: FRONTEND, env: { ...process.env, IDHAZH_PYTHON: backendPython(REPO) }
-	});
+	], { cwd: FRONTEND });
 
 	const build = test.info().outputPath('publication');
 	mkdirSync(build, { recursive: true });

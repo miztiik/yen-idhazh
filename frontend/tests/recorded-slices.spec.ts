@@ -15,9 +15,8 @@ import { joinItemHosts } from '../src/lib/console/queries/shared';
 import type { SliceResult } from '../src/lib/data/slice-shapes';
 import { consoleConfig } from '../src/lib/server/config';
 import { reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
-import { backendPython } from './support/backend-python';
 import { buildCanaryDay } from './support/build-canary-day';
-import { countersFrom, processors } from '../src/lib/console/machine/records';
+import { countersFrom } from '../src/lib/console/machine/records';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FIXTURES = path.join(REPO, 'tests', 'fixtures', 'console');
@@ -26,19 +25,12 @@ const MODULES = { pipelines, model, machine, voices } satisfies
 	Record<string, Readonly<Record<string, PanelQuery>>>;
 const RECORDED_ROUTES: Readonly<Record<string, string>> = {
 	itemCostQuery: 'pipelines', writeCostQuery: 'model',
-	tailTrendQuery: 'machine', slowerOnSameWorkQuery: 'pipelines'
+	tailTrendQuery: 'machine'
 };
 let state: string;
 
 function queriesIn(exports: Readonly<Record<string, PanelQuery>>): PanelQuery[] {
 	return [...new Map(Object.values(exports).map((query) => [query.name, query])).values()];
-}
-
-function python(args: string[]): string {
-	return execFileSync(backendPython(REPO), args, {
-		cwd: REPO, encoding: 'utf8',
-		env: { ...process.env, PYTHONPATH: path.join(REPO, 'backend') }
-	});
 }
 
 test.beforeAll(() => {
@@ -49,10 +41,7 @@ test.beforeAll(() => {
 	buildCanaryDay(REPO, path.join(root, 'digest'), state);
 	execFileSync(process.execPath, [
 		path.join('scripts', 'build-canary.mjs'), '--fixtures-only', '--fixture-root', root
-	], {
-		cwd: path.join(REPO, 'frontend'), encoding: 'utf8',
-		env: { ...process.env, IDHAZH_PYTHON: backendPython(REPO) }
-	});
+	], { cwd: path.join(REPO, 'frontend'), encoding: 'utf8' });
 });
 
 /** Ordering is not declared by PanelQuery; keep every row and every cell. */
@@ -85,7 +74,7 @@ function expectedRange(query: PanelQuery, preset: number, reach: RouteReach): Ra
 	const to = Date.parse(`${reach.through}T00:00:00Z`);
 	const first = Date.parse(`${own.first}T00:00:00Z`);
 	const from = Math.max(first, to - (asked - 1) * 86_400_000);
-	const completions = ['writeCostQuery', 'scoreCostQuery', 'memoryHeldQuery'];
+	const completions = ['writeCostQuery', 'scoreCostQuery'];
 	return {
 		from: new Date(from).toISOString().slice(0, 10), to: reach.through,
 		days: (to - from) / 86_400_000 + 1, asked,
@@ -124,14 +113,13 @@ for (const [route, exports] of Object.entries(MODULES)) {
 	}
 }
 
-test('the packed canary retains length, inferred time, watchlist, negative gap and failed re-slice states', async () => {
+test('the packed canary retains length, inferred time, negative gap and section states', async () => {
 	const reach = await reachFromDisk(state, 'item-health');
 	if (reach.state !== 'ok') throw new Error('native item-health canary was not packed');
 	const answer = await sliceFromDisk(state, 'item-health', {
 		columns: [
 			'date', 'stage', 'outcome', 'summary_finish_reason', 'label_finish_reason',
-			'watchlist_hit', 'on_front_page', 'published_at', 'time_source',
-			'stage_gap_ms', 'span_integrity', 'elements_found', 'element_class',
+			'published_at', 'time_source', 'stage_gap_ms', 'section_ids', 'tags',
 			'machine_job', 'machine_shard', 'run_id'
 		],
 		from: reach.first, to: reach.through
@@ -140,10 +128,12 @@ test('the packed canary retains length, inferred time, watchlist, negative gap a
 	expect(answer.state).toBe('ok');
 	const rows = answer.rows;
 	expect(rows.some((row) => row.summary_finish_reason === 'length' || row.label_finish_reason === 'length')).toBe(true);
-	expect(rows.some((row) => row.watchlist_hit === true && row.on_front_page === true)).toBe(true);
 	expect(rows.some((row) => row.time_source === 'first_seen' && typeof row.published_at === 'string')).toBe(true);
 	expect(rows.some((row) => typeof row.stage_gap_ms === 'number' && row.stage_gap_ms < 0)).toBe(true);
-	expect(rows.some((row) => row.span_integrity === false && row.elements_found === null && row.element_class === null)).toBe(true);
+	// An article with a section and no tag, one with a tag, and one no worker labelled.
+	expect(rows.some((row) => row.section_ids === '["ai"]' && row.tags === '[]')).toBe(true);
+	expect(rows.some((row) => row.tags === '["chips"]')).toBe(true);
+	expect(rows.some((row) => row.section_ids === null && row.tags === null)).toBe(true);
 	const legacy = rows.filter((row) => row.machine_job === null && row.machine_shard !== null);
 	expect(legacy.length).toBeGreaterThan(0);
 	const hosts = await sliceFromDisk(state, 'host-fingerprint', {
@@ -200,30 +190,31 @@ test('real packed Hardware keeps CPU identity, counts and serving evidence on th
 		host_unit_id: captured.unit_id, run_id: captured.run_id, attempt: captured.attempt,
 		task_name: 'serve-summarizer', 'llamacpp:prompt_tokens_total': 2400, 'llamacpp:prompt_seconds_total': 80
 	}));
-	expect(processors(hosts.rows)).toHaveLength(12);
-	expect(processors(hosts.rows).some((row) => row.cpu_logical_processors === null)).toBe(true);
 });
 
-const FETCH_STATES = [
-	'import json, sys',
-	'from pathlib import Path',
-	'from idhazh.contracts.base import derive_url_key',
-	'from idhazh.contracts.item_health import ItemHealthRow, ItemStage, ItemOutcome, FailureCode',
-	'from idhazh.contracts.ledger_name import LedgerName',
-	'from utilities import build_canary_day as canary',
-	'root = Path(sys.argv[1])',
-	'rows = []',
-	'for suffix, code, status in [("rate", FailureCode.HTTP_RATE_LIMITED, 429), ("network", FailureCode.NETWORK_ERROR, None)]:',
-	'    url = "https://canary.example/fetch-" + suffix',
-	'    rows.append(ItemHealthRow(version=ItemHealthRow.schema_version(), date=canary.DATE, run_id=canary.SCORE_RUN_ID, item_id="fetch-" + suffix + "-0001", url_key=derive_url_key(url), canonical_url=url, vertical="ai", source_id="canary-" + suffix, stage=ItemStage.FETCH, outcome=ItemOutcome.FAILED, code=code, http_status=status))',
-	'canary.file_ledger_rows(root / "state", rows, ledger=LedgerName.ITEM_HEALTH, covers=canary.DATE, identity=canary._fixture_writer(canary.SCORE_RUN_ID))',
-	'canary.pack_fixture_ledgers(root / "state")',
-	'print(json.dumps({"day": canary.DATE, "rows": len(rows)}))'
-].join('\n');
+const FETCH_STATES = `
+import { join } from 'node:path';
+import { ItemHealthRowSchema } from '../packages/common-contracts/src/schemas/item-health-row.schema';
+import { deriveUrlKey } from '../packages/common-contracts/src/schemas/primitives';
+import { DATE, fixtureWriter, SCORE_RUN_ID } from './scripts/canary-day/declare-canary-day';
+import { fileLedgerWrites, packCanaryLedgers } from './scripts/canary-day/run-canary-programs';
+const state = join(process.argv[1], 'state');
+const rows = [['rate', 'http_rate_limited'], ['network', 'network_error']].map(([suffix, code]) => {
+	return ItemHealthRowSchema.parse({
+		date: DATE, run_id: SCORE_RUN_ID, item_id: 'fetch-' + suffix + '-0001',
+		url_key: deriveUrlKey('https://canary.example/fetch-' + suffix),
+		source_id: 'canary-' + suffix, stage: 'fetch', outcome: 'failed', code
+	});
+});
+fileLedgerWrites(state, [{ ledger: 'item-health', covers: DATE, writer: fixtureWriter(SCORE_RUN_ID), rows }]);
+packCanaryLedgers(state);
+console.log(JSON.stringify({ day: DATE, rows: rows.length }));
+`;
 
 test('feedsFailedQuery records real 429 and network failures without moving shared canary counts', async () => {
 	const root = test.info().outputPath('fetch-states');
-	const filed: { day: string; rows: number } = JSON.parse(python(['-c', FETCH_STATES, root]).trim().split('\n').at(-1)!);
+	const printed = execFileSync('bun', ['-e', FETCH_STATES, root], { cwd: path.join(REPO, 'frontend'), encoding: 'utf8' });
+	const filed: { day: string; rows: number } = JSON.parse(printed.trim().split('\n').at(-1)!);
 	expect(filed.rows).toBe(2);
 	const query = voices.feedsFailedQuery;
 	const answer = await sliceFromDisk(path.join(root, 'state'), query.ledger, {
@@ -231,8 +222,8 @@ test('feedsFailedQuery records real 429 and network failures without moving shar
 	});
 	expect(answer.state).toBe('ok');
 	expect(answer.rows).toHaveLength(2);
-	expect(answer.rows.some((row) => row.code === 'http_rate_limited' && row.http_status === 429)).toBe(true);
-	expect(answer.rows.some((row) => row.code === 'network_error' && row.http_status === null)).toBe(true);
+	expect(answer.rows.some((row) => row.code === 'http_rate_limited')).toBe(true);
+	expect(answer.rows.some((row) => row.code === 'network_error')).toBe(true);
 	record('voices', 'feedsFailedStates', answer);
 });
 

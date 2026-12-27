@@ -305,7 +305,7 @@
 					<span class="pill-chevron" aria-hidden="true"><Icon id="choice-list" size={13} /></span>
 				</button>
 			{/if}
-			<ThemeToggle compact />
+			<ThemeToggle />
 		</div>
 		<HorizonBeam active={windowSource.busy} placement="bottom" thicknessPx={2} reducedOpacity={0.55} />
 	</header>
@@ -345,7 +345,7 @@
 			}
 		</style>
 	</noscript>
-	<span id="console-top" class="console-top-anchor" data-console-scroll-sentinel aria-hidden="true"></span>
+	<span class="console-top-anchor" data-console-scroll-sentinel aria-hidden="true"></span>
 	<section class="console-shell" data-rail-collapsed={railCollapsed ? 'true' : 'false'}>
 		{#if !isBelowDesktop}
 			<ConsoleNav {routes} {active} groups={contents} collapsed={railCollapsed} onToggleCollapse={toggleRail} />

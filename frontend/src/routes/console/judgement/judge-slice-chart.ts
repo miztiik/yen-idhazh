@@ -101,7 +101,8 @@ export function judgeSliceColumns(
 	const columns = ranges.map((range, index) => {
 		const center = band(String(index))! + band.bandwidth() / 2;
 		let start = 0;
-		const segments = (range.counts ?? []).flatMap((count, part) => {
+		// Stacked from the bottom, so the parts go in reverse to read YES first from the top.
+		const segments = [...(range.counts ?? []).entries()].reverse().flatMap(([part, count]) => {
 			if (count === 0) return [];
 			const floor = axis.scale(start);
 			start += count;
