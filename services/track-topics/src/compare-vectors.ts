@@ -17,6 +17,21 @@ export function meanVector(vectors: readonly (readonly number[])[]): number[] {
   return norm === 0 ? sum : sum.map(value => value / norm);
 }
 
+const unit = (vector: readonly number[]) => {
+  const norm = Math.hypot(...vector);
+  return norm === 0 ? [...vector] : vector.map(value => value / norm);
+};
+
+/** The plain mean of the vectors' directions: a direction's dot product with it is its mean cosine to them. */
+export function meanDirection(vectors: readonly (readonly number[])[]): number[] {
+  const units = vectors.map(unit);
+  return (units[0] ?? []).map((_, i) => units.reduce((sum, vector) => sum + vector[i]!, 0) / units.length);
+}
+
+export function meanCosine(vector: readonly number[], direction: readonly number[]): number {
+  return unit(vector).reduce((sum, value, i) => sum + value * direction[i]!, 0);
+}
+
 /** Members ordered by closeness to their mean; a member without a vector sorts last. */
 export function orderByCentrality<T>(members: readonly T[], vectorOf: (member: T) => readonly number[] | null): T[] {
   const vectors = members.map(vectorOf).filter((vector): vector is readonly number[] => vector !== null);

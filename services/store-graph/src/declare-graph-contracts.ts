@@ -264,7 +264,15 @@ export const RetireCountsSchema = z.strictObject({
 export type RetireCounts = z.infer<typeof RetireCountsSchema>;
 export const RetireGraphRecordsResultSchema = z.strictObject({
   version: Version, counts: RetireCountsSchema, refused: z.array(RefusedRecordSchema),
-}).meta(meta("Declare cold retirement."));
+  // The stubs this call expired, so a caller drops what else it keeps of them.
+  expired_ids: z.array(GraphIdSchema),
+}).meta({
+  ...meta("Declare cold retirement."),
+  changelog: [
+    { version: GRAPH_CONTRACT_VERSION, change: "Answer the ids of the stubs a retirement expired." },
+    { version: GRAPH_CONTRACT_VERSION, change: "Declare cold retirement." },
+  ],
+});
 
 export const CheckpointGraphStoreRequestSchema = z.strictObject({
   version: Version,

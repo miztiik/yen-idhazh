@@ -11,6 +11,7 @@ import {
 } from "./join-story-cluster";
 import { addContributions, extendMean, startEventMemory, type Contribution } from "./keep-event-vectors";
 import type { ChangeLog } from "./record-graph-changes";
+import type { RecoverEvent } from "./recover-cold-events";
 import { findCandidateEvents } from "./retrieve-candidate-events";
 
 export type ArrivingStory = Omit<TreeStory, "contributes"> & {
@@ -36,6 +37,8 @@ export type LinkContext = {
   policy: JoinPolicy & { recent_members: number; retrieval_candidates: number };
   ruleVersion: string;
   baseSnapshotId: string | null;
+  /** Asked only when no hot event passes, it brings a dormant event back into the tree. */
+  recover?: RecoverEvent | undefined;
 };
 
 const contribution = (story: ArrivingStory): Contribution =>
@@ -106,8 +109,12 @@ async function linkNewCluster(
     vectors: context.vectors, tree, changed: run.changed, limit: policy.retrieval_candidates,
     cluster: { centroid, text: central.text, story_ids: stories.map(story => story.id) },
   });
-  const decision = joinStoryCluster(
-    { centroid, names: mergeNames(stories.flatMap(story => story.names)) }, await listCandidates(context, found), policy);
+  const names = mergeNames(stories.flatMap(story => story.names));
+  const hot = joinStoryCluster({ centroid, names }, await listCandidates(context, found), policy);
+  const recovered = hot.joined !== null || context.recover === undefined ? null : await context.recover({
+    id: clusterId, centroid, names, text: central.text, topic: meanVector(own.map(story => story.topic)),
+  });
+  const decision = recovered === null ? hot : { joined: recovered, candidates: [recovered, ...hot.candidates] };
   const shownScore = decision.joined ?? decision.candidates[0] ?? null;
   const shownEvent = shownScore === null ? null : tree.events.get(shownScore.event_id)!;
   const shown = shownScore === null ? null : {
@@ -124,13 +131,15 @@ async function linkNewCluster(
     const eventId = decision.joined.event_id;
     const event = tree.events.get(eventId)!;
     if (event.cluster_ids.size === 1) {
-      // Until now the founder stood for the only cluster, whose mean is the event's.
+      // Until now the founder stood for the only cluster, whose mean is the event's; a recovered event's has its own.
       const [first] = event.cluster_ids;
-      const { vectors } = await run.memoryOf(tree, eventId);
-      run.setCluster(first!, {
-        meaning: vectors.sum.map(value => value / Math.max(1, vectors.count)),
-        first_seen_at: tree.clusters.get(first!)!.created_at,
-      });
+      if (await run.meanOf(first!) === undefined) {
+        const { vectors } = await run.memoryOf(tree, eventId);
+        run.setCluster(first!, {
+          meaning: vectors.sum.map(value => value / Math.max(1, vectors.count)),
+          first_seen_at: tree.clusters.get(first!)!.created_at,
+        });
+      }
     }
     addCluster(tree, { ...cluster, event_id: eventId, weight: { value: decision.joined.similarity, version: context.ruleVersion } });
     await addToEvent(context, eventId, stories);

@@ -37,7 +37,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 6 | Graph store API (store-graph) | - | B | DONE | topic-row-6 | - | row-6 worker |
 | 7 | Topic method in TypeScript, Python workers removed | 1 | B | DONE | topic-row-7 | - | row-7 worker |
 | 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | DONE | topic-row-8 | - | row-8 worker |
-| 9 | Event lifecycle, cold memory and activity | 8 | D | PENDING | - | - | - |
+| 9 | Event lifecycle, cold memory and activity | 8 | D | DONE | topic-row-9 | - | row-9 worker |
 | 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | PENDING | - | - | - |
 | 11 | 5W1H per event | 8, 13 | D | PENDING | - | - | - |
 | 12 | Console topic page: quality, health and lineage | 9, 10, 11, 14 | F | PENDING | - | - | - |
@@ -550,11 +550,17 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
   - services/track-topics/src/retire-dormant-events.ts (new)
   - services/track-topics/src/write-event-signatures.ts (new)
   - services/track-topics/src/recover-cold-events.ts (new)
+  - services/track-topics/src/age-cold-months.ts (new)
   - services/track-topics/src/weigh-class-terms.ts
-  - services/track-topics/src/run-topic-job.ts
+  - services/track-topics/src/grow-stored-tree.ts
+  - services/track-topics/src/link-cluster-events.ts
+  - services/store-graph/src/retire-graph-records.ts
+  - services/store-graph/src/write-graph-aliases.ts
   - services/track-topics/test/topic-structure.test.ts
+  - services/track-topics/test/topic-tree-lifecycle.test.ts (new)
   - config/track-topics.json
   - docs/architecture/track-topics.md
+  - docs/architecture/topic-tree.md
 - **Acceptance gates:** Local: type check and tests with in-memory clocks. CI: full suite.
 - **Oracle:** An event with weekly reports stays hot between them; a state near a threshold does not flip back and forth; a report four months after dormancy gets the old event ID back; edges across months resolve through stubs; a copy or a replay does not change activity. It cannot settle the right thresholds.
 

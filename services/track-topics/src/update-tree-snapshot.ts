@@ -4,6 +4,7 @@ import { readSnapshotDraft, writeSnapshotDraft } from "@idhazh/persist-state/dir
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
 import { join } from "node:path";
 import { readSnapshotFile } from "../../persist-state/src/name-state-assets";
+import { isExpiredColdFile, monthOf, monthsBefore } from "./age-cold-months";
 import type { GraphClient } from "./call-graph-api";
 import type { StateClient } from "./call-state-api";
 import type { VectorClient } from "./call-vector-api";
@@ -37,6 +38,7 @@ export type TreeRunInput<View> = {
   /** The window's published days that hold stories. */
   storyDays: readonly string[];
   settings: Pick<TrackTopicsSettings, "events" | "tree">;
+  now: Date;
   /** Set only by a named workflow input: without it a run with no usable snapshot fails. */
   allowEmptyStart: boolean;
   clients: { state: StateClient; vectors: Pick<VectorClient, "checkpoint">; graph: Pick<GraphClient, "checkpoint"> };
@@ -68,18 +70,27 @@ function settleDraft<View>(input: {
     if (!windowDays.has(date)) missing.push(date);
   }
   const { founder_floor, recent_members, retrieval_candidates } = run.settings.tree;
+  const {
+    tau_median_multiple, tau_prior_gaps, tau_min_days, tau_max_days, active_enter, active_exit, dormant_below,
+    dormant_after_days, dormant_after_taus, signature_min_contributions, anchor_months, signature_months,
+  } = run.settings.tree;
   const { link_similarity, anchored_similarity, anchored_shared } = run.settings.events;
+  // Anchors past the months kept leave the snapshot; a signature that old is checked against its founding story.
+  const oldestAnchors = monthsBefore(monthOf(run.now), anchor_months);
+  const dropped = [...removed, ...[...files, ...draft.carried_files].filter(file => isExpiredColdFile(file, oldestAnchors))];
   return {
     ...draft,
     encoder: input.recipe,
     lifecycle_settings: {
       founder_floor, recent_members, retrieval_candidates, link_similarity, anchored_similarity, anchored_shared,
+      tau_median_multiple, tau_prior_gaps, tau_min_days, tau_max_days, active_enter, active_exit, dormant_below,
+      dormant_after_days, dormant_after_taus, signature_min_contributions, anchor_months, signature_months,
     },
     story_days: { covered, missing },
     integrity: "valid",
     unresolved_count: input.unresolved,
-    files,
-    carried_files: draft.carried_files.filter(file => !removed.includes(file) && !files.includes(file)),
+    files: files.filter(file => !dropped.includes(file)),
+    carried_files: draft.carried_files.filter(file => !dropped.includes(file) && !files.includes(file)),
   };
 }
 
@@ -87,7 +98,6 @@ async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> 
   const { state, vectors, graph } = input.clients;
   const load = await state.load({ allow_empty_start: input.allowEmptyStart });
   const directory = { relative: load.directory, path: join(input.root, load.directory) };
-  const draft = await readSnapshotDraft(directory);
   const loaded: LoadedTree = {
     directory: load.directory,
     base_snapshot_id: load.manifest?.snapshot_id ?? null,
@@ -107,7 +117,8 @@ async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> 
     throw new Error(`The tree breaks ${graphFiles.violation_count} rules (${rules}), so nothing is published`);
   }
   await writeSnapshotDraft(directory, settleDraft({
-    draft, run: input, recipe: linked.recipe, unresolved: linked.unresolved_count,
+    // The stages may have downloaded cold months, so the draft is read again.
+    draft: await readSnapshotDraft(directory), run: input, recipe: linked.recipe, unresolved: linked.unresolved_count,
     files: [graphFiles.file, ...graphFiles.change_files, ...vectorFiles.files.map(file => file.file), ...kept.files],
     removed: [...vectorFiles.removed, ...graphFiles.removed_files, ...kept.removed],
   }));

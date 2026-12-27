@@ -1,4 +1,4 @@
-/** Draw observed score intervals at their exact edges, with a count-scaled composition tick. */
+/** Draw observed score intervals as filled bars whose area follows the pairs drawn in them. */
 import { dayColumns, dayTicks, linearAxis, type Frame } from '../frame';
 
 export interface IntervalDay {
@@ -12,6 +12,9 @@ interface ScoreContext {
 	readonly focus: number;
 	readonly share: number;
 }
+
+// Keeps a sparse wide interval, such as the lower tail, visible rather than a sub-pixel sliver.
+const MIN_BAR_PX = 2;
 
 function intervalAxis(box: Frame, floor: number, ceiling: number, density: number, context: ScoreContext | null) {
 	const options = { zero: false, nice: false, tickCount: density };
@@ -40,8 +43,9 @@ export function scoreIntervals(
 	const pitch = box.innerWidth / days.length;
 	const xs = dayColumns(days.length, box, pitch / 2);
 	const axis = intervalAxis(box, floor, ceiling, density, context);
-	const max = Math.max(1, ...days.map(({ slices }) =>
-		slices.reduce((largest, { parts }) => Math.max(largest, parts.reduce((total, n) => total + n, 0)), 0)));
+	const total = (parts: readonly number[]) => parts.reduce((sum, n) => sum + n, 0);
+	const perScore = ({ low, high, parts }: IntervalDay['slices'][number]) => total(parts) / (high - low);
+	const densest = Math.max(0, ...days.flatMap(({ slices }) => slices.map(perScore)));
 	const guide = (side: number) => days.flatMap(({ used, decided }, at) => {
 		const value = used[side], next = days[at + 1]?.used[side], after = decided[side];
 		if (value == null) return [];
@@ -54,17 +58,17 @@ export function scoreIntervals(
 	const columns = days.map(({ slices, date }, at) => ({
 		date,
 		x: xs[at],
-		marks: slices.map(({ low, high, parts }) => {
-			const total = parts.reduce((sum, n) => sum + n, 0);
-			// Leave room for the interval on the neighbouring date, even at the largest draw.
-			const unit = pitch * 0.8 / max;
-			let left = xs[at] - total * unit / 2;
-			const middle = (low + high) / 2;
+		marks: slices.map((slice) => {
+			const { low, high, parts } = slice;
+			const drawn = total(parts);
+			// The densest interval fills most of its date's column and leaves a gap to the next.
+			const width = drawn ? Math.max(MIN_BAR_PX, pitch * 0.8 * perScore(slice) / densest) : 0;
+			let left = xs[at] - width / 2;
 			return {
-				low, high, y0: axis.scale(low), y1: axis.scale(high), y: axis.scale(middle),
+				low, high, y0: axis.scale(low), y1: axis.scale(high),
 				segments: parts.map((n) => {
 					const start = left;
-					left += n * unit;
+					left += drawn ? width * n / drawn : 0;
 					return { start, end: left };
 				})
 			};

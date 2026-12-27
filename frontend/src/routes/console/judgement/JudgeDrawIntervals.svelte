@@ -2,6 +2,7 @@
 	import Panel from '$lib/components/Panel.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
 	import ScoreIntervals from '$lib/charts/d3/ScoreIntervals.svelte';
+	import { DRAW_DENSITY_UNIT } from '$lib/charts/d3/drawSliceDistribution';
 	import { scoreIntervals } from '$lib/charts/d3/scoreIntervals';
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
@@ -36,7 +37,9 @@
 	const tokens = outcomes.map(({ token }) => token);
 	const dates = $derived(calendar.map((date) => ({ date, ...drawOf(rows.get(date) ?? null) })));
 	const chosen = $derived(dates.find(({ date }) => date === selected));
-	const min = $derived(Math.min(...dates.flatMap(({ bounds, decided }) => [bounds?.lower, decided?.lower])
+	// Only the lower tail, below every sampled band and bound, is squeezed: its bars would otherwise take most of the height.
+	const min = $derived(Math.min(...dates.flatMap(({ bounds, decided, slices }) => [bounds?.lower, decided?.lower,
+		...(slices ?? []).filter(({ bucket }) => bucket !== 'fully_dissimilar').map(({ low }) => low)])
 		.filter((n): n is number => n !== undefined)));
 	const columns = $derived(DRAW_PARTS.filter((key) =>
 		key === 'yes' || key === 'no' || chosen?.slices?.some((slice) => sliceParts(slice)[key] > 0)));
@@ -83,7 +86,7 @@
 <Panel title="Draw ranges and bounds by date" heading="h3" wide>
 	<div use:observeWidth={(width) => measured = width} data-panel-question="Where was the nightly draw and what came back?"
 		data-model-rule="no" data-model-rule-name={name} data-model-rule-none="The draw does not compare summary settings.">
-		<p data-lede>Each upright spans the saved score range. The crossbar grows with the draw size and is split by outcome.</p>
+		<p data-lede>Each bar spans a saved score range. Its width shows pairs per {DRAW_DENSITY_UNIT} of score, colored by answer: yes, unclear, split, no.</p>
 		<p data-comparison="Sampling references against learned changes.">Dashed lower and solid upper lines are sampling references. Open diamonds mark changes to the learned bounds after review.</p>
 		{#if answer === 'pending'}
 			<Reserved panelState="loading" height={knobs.chart_height} width={knobs.chart_width}
