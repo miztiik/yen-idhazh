@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -130,12 +130,15 @@ scheduler reads `pair-verdicts` only, so it does not name the night again; the r
 readings that would have gone onto the row are artifacts that expire, and only the
 threshold columns can be worked out again from the ledger.
 
-The score has a recorded scorer slug: the encoder's name plus a digest of the
-cluster recipe and pinned encoder preset. Preparations and settlement use only
-that exact scorer's thresholds, feedback, fit rows and drift history. A new
-recipe starts at the configured lower threshold; the selected recipe supplies
-the fixed upper sampling center. A prior draw keeps its original bytes and
-evidence, and its verdicts can still show that a digest was judged.
+The score has a recorded scorer slug: the encoder's name plus a digest of what scores
+a pair or admits it: the encoder's model, revision, runtime, prefix, vector size,
+context and asset bytes, and the recipe's representation, vector format, cosine weight,
+identical-title rule, time window and undated same-day admission. Preparations and
+settlement use only that exact scorer's thresholds, feedback, fit rows and drift history.
+A change to one of those starts at the configured lower threshold; a merge rule, draw,
+changelog or runtime floor edit keeps the history. The selected recipe supplies the fixed
+upper sampling center. A prior draw keeps its original bytes and evidence, and its
+verdicts can still show that a digest was judged.
 
 The draw file and the verdict file are one shape. The draw leaves every judge column,
 the usable count and the sampling chance empty; a shard fills the judge columns; the
@@ -155,9 +158,9 @@ is the one kept, because the judge reads the night's own copy of an address.
 
 The picker counts this distinct pool in equal-width bins from -1 to 1 before drawing.
 An interior edge goes in the higher bin; 1 goes in the last bin. The histogram's stamp
-names the scoring and pool rules, including the scorer model, vendored encoder revision,
-cosine weight, headline-match setting and earlier-day time window. Moving cuts, judge
-settings and the publication floor are not part of that stamp. The histogram travels
+is the scorer slug's digest, so drift compares only pools scored and admitted the same
+way. Moving cuts, judge settings and the publication floor are not part of it. The
+histogram travels
 beside the draw in the preparation receipt; settlement reads only that declared
 file, for the same digest, Council run and attempt. A missing declaration or an unreadable
 payload after verified transfer leaves drift unmeasured. A declared file missing or changed
@@ -1236,6 +1239,15 @@ to a wrong known answer, accuracy evidence from people, and a re-run that judges
 lacks.
 
 ## Design rationale
+
+### The scorer slug names only what scores or admits a pair
+
+The slug used to hash the whole cluster recipe and encoder preset files. Between
+2026-12-15 and 2026-12-25 three edits that changed no score - a merge rule, a retired
+verifier and a runtime floor - each restarted the thresholds, prior fit and drift
+baseline, so no threshold ever gathered its evidence. Hashing only the named inputs keeps
+that history through such edits. The cost is that a new input to the score has to be added
+to `identifyClusterScore`, or evidence scored differently is pooled.
 
 ### Read-compatible model notes
 

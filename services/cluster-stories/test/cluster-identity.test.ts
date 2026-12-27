@@ -1,5 +1,6 @@
 import { deriveUrlKey } from "@idhazh/common-contracts";
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import type { z } from "zod";
 import { ClusterInputError } from "../src/cluster-errors";
 import { hoursToMicros, instantMicros, UtcCutoff, UtcInstant } from "../src/cluster-utc";
@@ -9,6 +10,22 @@ import { CLUSTER_VERSION, HEALTH_PATH, SCHEMA_PATH } from "../src/declare-cluste
 import { describeClusterRoutes } from "../src/describe-cluster-routes";
 import { proposeClusterState } from "../src/propose-cluster-state";
 import { resolveClusterIds } from "../src/resolve-cluster-ids";
+import { identifyClusterScore, loadClusterRecipe, loadClusterSettings, SETTINGS_FILE } from "../src/load-cluster-settings";
+
+const ROOT = join(import.meta.dir, "../../..");
+
+test("the score identity moves only with what changes a score", async () => {
+  const recipe = await loadClusterRecipe(ROOT, await loadClusterSettings(join(ROOT, SETTINGS_FILE)));
+  const preset = await Bun.file(join(ROOT, recipe.encoder_preset_file)).json();
+  const score = identifyClusterScore(recipe, preset);
+  expect(identifyClusterScore(
+    { ...recipe, changelog: [], draw: { ...recipe.draw, pair_budget: 1 }, policy: { ...recipe.policy, floor_min: 0.99 } },
+    { ...preset, version: "2099-01-01", threads: 1, runtime_versions: {} },
+  )).toBe(score);
+  expect(identifyClusterScore({ ...recipe, policy: { ...recipe.policy, cosine_weight: 0.5 } }, preset)).not.toBe(score);
+  expect(identifyClusterScore({ ...recipe, window_hours: 12 }, preset)).not.toBe(score);
+  expect(identifyClusterScore(recipe, { ...preset, prefix: "other: " })).not.toBe(score);
+});
 
 const CUTOFF = "2026-12-06T23:00:00.123456Z";
 const EXPIRY = "2026-12-08T11:00:00.123456Z";
@@ -291,6 +308,7 @@ test("assigns a repeated canonical URL to the earliest full placement without ad
     version: CLUSTER_VERSION,
     recipe: {
       recipe_sha256: "a".repeat(64),
+      score_sha256: "d".repeat(64),
       encoder: {
         model_id: "owner/model", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
         runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 2048,

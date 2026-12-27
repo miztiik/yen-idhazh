@@ -1,4 +1,4 @@
-"""Does native private evidence retain the Python reader's fields and digest rule?"""
+"""Do the TypeScript private evidence contract and the Python model keep the same fields and digest rule?"""
 
 import hashlib
 import json
@@ -35,7 +35,7 @@ def test_native_evidence_matches_python_reader() -> None:
     valid = EvidenceItem.model_validate(item).model_dump(mode="json")
     invalid = {**valid, "premise": "Changed."}
     code = """
-import { EvidenceItemSchema } from "./src/write-digest-private-evidence.ts";
+import { EvidenceItemSchema } from "@idhazh/common-contracts/schemas/evidence-item";
 const items = await Bun.stdin.json();
 console.log(JSON.stringify({
   fields: Object.keys(EvidenceItemSchema.shape).sort(),

@@ -1,6 +1,6 @@
 # Source-text API
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Which local HTTP operations clean source text, fence it for a model and check a turn marker, and what must a caller do with the answers? The rules the cleaner applies, and why it removes what it removes, belong to [the trust boundary](../architecture/sources/trust-boundary.md).
 
@@ -62,7 +62,7 @@ Python keeps two constants of its own, the link and blob placeholders, and a sma
 A command that reaches a cleaning call needs the listener, and the listener is started around the command rather than by it. From the repository root, once the machine runtime is installed (the `machine-apis` workflow action installs it):
 
 ```text
-bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python3 backend/utilities/build_reference_dataset.py split --extractor <reader identity>
+bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python3 <script that cleans>
 ```
 
 Table D - How each kind of command gets the listener
@@ -72,7 +72,7 @@ Table D - How each kind of command gets the listener
 | D1 | Native Work, its planted canaries and the pipeline trial shards | The shared native cleaner runs in process. Scheduled Work starts the machine listener for measurement, not to clean text. |
 | D2 | The Digest entry proof and retained replay | Native Work uses the same in-process cleaner as its item requests. |
 | D3 | The summary-evaluation generation phase | Its own supervised machine listener, started before the phase reads the model's turn markers. |
-| D4 | A utility run by hand, such as `build_reference_dataset.py split` or `label_queue.py` | `run-listener-task.ts` as above. |
+| D4 | A one-off Python script that cleans | `run-listener-task.ts` as above. The [labelling tools](../how-to/label-the-faithfulness-queue.md) clean in process. |
 | D5 | The Python tests | The per-worker listener above, selected by the test fixtures and never by the environment. |
 
 Without a listener a Python caller fails at its first cleaning call and names the launcher. Two listener commands that run together contend for the committed port, so a job wraps one command at a time.
@@ -87,7 +87,7 @@ The two knobs sit in `config/host-probes.json` because every harness that starts
 
 Fencing is an operation of its own so that a block is never built from text nobody cleaned: one call cleans and frames.
 
-The Python client uses the standard library's `http.client` and keeps no dependency, because it makes one small request and an HTTP library would add install time and a proxy setting to read for nothing it needs. The cost is a connection per call: 15 ms to open one against 0.8 ms for a request on a reused one, measured on a Windows development machine. Its callers are hand-run utilities and the tests, so that cost does not earn a reused connection, which would need reconnect and retry logic because the listener closes an idle connection after 30 seconds. There is no batch route for the same reason.
+The Python client uses the standard library's `http.client` and keeps no dependency, because it makes one small request and an HTTP library would add install time and a proxy setting to read for nothing it needs. The cost is a connection per call: 15 ms to open one against 0.8 ms for a request on a reused one, measured on a Windows development machine. Its callers are one-off scripts and the tests, so that cost does not earn a reused connection, which would need reconnect and retry logic because the listener closes an idle connection after 30 seconds. There is no batch route for the same reason.
 
 ## See also
 

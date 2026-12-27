@@ -35,6 +35,7 @@ export type ClusterDrawRequest = z.infer<typeof ClusterDrawRequest>;
 export const EncoderPresetFile = z.string().regex(/^config\/text-encoder\/presets\/[a-z0-9-]+\.json$/);
 export const RecipeIdentity = z.strictObject({
   recipe_sha256: Sha256Schema,
+  score_sha256: Sha256Schema,
   encoder: z.strictObject({
     model_id: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)
       .refine(id => id.split("/").every(part => part !== "." && part !== "..")),

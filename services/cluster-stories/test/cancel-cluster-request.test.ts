@@ -52,7 +52,9 @@ async function startStalledListener() {
   app = createClusterApp({
     settings: { ...settings, host: { ...settings.host, listener: { ...settings.host.listener, port: server.port! } } },
     recipe, encoder, lease,
-    identity: RecipeIdentity.parse({ recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder }),
+    identity: RecipeIdentity.parse({
+      recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder,
+    }),
   });
   return {
     app, encoding, cancelled,

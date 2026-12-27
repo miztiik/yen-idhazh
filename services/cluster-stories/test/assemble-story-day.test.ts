@@ -287,7 +287,7 @@ describe("assemble-story-day route and ownership checks", () => {
       const settings = await loadClusterSettings(SETTINGS_PATH);
       const recipe = await loadClusterRecipe(ROOT, settings);
       const encoder = createDeterministicEncoder();
-      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder };
       const app = createClusterApp({
         settings,
         recipe,
@@ -568,7 +568,7 @@ describe("assemble-story-day route and ownership checks", () => {
       const settings = await loadClusterSettings(SETTINGS_PATH);
       const recipe = await loadClusterRecipe(ROOT, settings);
       const encoder = createDeterministicEncoder();
-      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder };
 
       const makeObservation = (day: string, uuid: string, url: string) => {
         const cutoff = `${day}T18:00:00Z`;
@@ -970,7 +970,7 @@ describe("assemble-story-day route and ownership checks", () => {
       const settings = await loadClusterSettings(SETTINGS_PATH);
       const recipe = await loadClusterRecipe(ROOT, settings);
       const encoder = createDeterministicEncoder();
-      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder };
       const app = createClusterApp({
         settings,
         recipe,
@@ -1214,7 +1214,7 @@ describe("assemble-story-day route and ownership checks", () => {
       const settings = await loadClusterSettings(SETTINGS_PATH);
       const recipe = await loadClusterRecipe(ROOT, settings);
       const encoder = createDeterministicEncoder();
-      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder };
       const app = createClusterApp({
         settings,
         recipe,
@@ -1334,7 +1334,7 @@ describe("assemble-story-day route and ownership checks", () => {
       const settings = await loadClusterSettings(SETTINGS_PATH);
       const recipe = await loadClusterRecipe(ROOT, settings);
       const encoder = createDeterministicEncoder();
-      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder };
 
       const rev1Uuid = "aaaaaaaa-1111-5111-8111-111111111111";
       const rev2Uuid = "bbbbbbbb-2222-5222-8222-222222222222";

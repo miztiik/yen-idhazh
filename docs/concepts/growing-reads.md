@@ -1,6 +1,6 @@
 # Growing Reads
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 One question, asked of every read:
 
 > **Does this read cost more when a run appended more?**
@@ -144,7 +144,7 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | `readPublishedUrlKeys`, at every publication | the days in range, or with `-1` every day from the configured first ledger year: the compact indexes of `state/compact/published/`, the compact file that serves each day, and the raw files under `state/raw/published/` of only the days no index names | `collect.published_window_days`, **committed at 730**, or two years |
 | `evals.retrieval.load_corpus` | day directories of `frontend/public/digest/` | the days its caller names; `measure_retrieval.py` takes them as `--day` |
 | `evals.retrieval.load_index_corpus` | month shards of `frontend/public/assist/index/` | the months its caller names; `measure_retrieval.py` takes them as `--month` |
-| `build_reference_dataset.archive_candidates` | the committed `digest.json` of each day it is given | the days `plan` is given as `--day` |
+| `archiveCandidates` in `services/label-items` | the committed `digest.json` of each day it is given | the days `plan` is given as `--day` |
 | `assembleStoryDay` in `services/cluster-stories` | `digest.json` for the published days the request cutoff can still reach; the API encodes eligible text from those days | the selected recipe's `window_hours`; at 36 hours, at most two named prior UTC days |
 | the gardener's compaction, taking days, months and years | the raw files of each day a pass takes, the day file a re-run's day already has, the day files of each month it absorbs, and the month files of each year it packs, one month at a time | `max_periods_per_run`, committed at 8: at most that many days, and separately that many months and that many years, a pass, with the days a re-run wrote into counted first. A day it takes is a day no later pass opens again, unless a re-run writes into it, and a year is read once, when it is packed |
 
@@ -165,7 +165,7 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | --- | --- | --- |
 | `contracts.base.Contract.read` | one payload | a validator cannot skip what it has not read |
 | `check-built-site.ts` in `tools/check-publication` | every file under the built tree, and every built day payload | it is the independent audit a maintained total is checked against, and bytes and items have to come from one corpus. It measures from the one inventory it writes |
-| `evals.writer.records` | every row of the eval ledger, through `native_ledger.load_ledger_rows` | `label_queue.py` draws from the whole ledger. It is an operator pass, off the daily path |
+| `openLabelQueue` in `services/label-items` | every row of the eval ledger, through `readOperatorLedgerHistory` | the label queue draws from the whole ledger. It is an operator pass, off the daily path |
 
 ### Native console reads after projection retirement
 
