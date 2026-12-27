@@ -107,7 +107,8 @@ test("a refitted topic keeps its key only when most of the stories both runs hel
 test("an update keeps each story's topic, places new ones and drops a topic with no stories left", () => {
   const topic = (topic_id: number, centroid: number[]): Topic => ({
     topic_id, topic_key: `t-${topic_id}`, first_seen: "2026-12-20", label: `name ${topic_id}`, summary: "s",
-    label_reason: null, label_faithfulness: 0.9, keywords: [], topic_sentences: [{ story_id: "gone", sentence: "Gone." }],
+    label_reason: null, label_check: "passed", label_faithfulness: 0.9, keywords: [],
+    topic_sentences: [{ story_id: "gone", sentence: "Gone." }],
     story_count: 1, source_count: 1, central_story_ids: [], centroid, assign_threshold: 0.5,
   });
   const previous = {
@@ -126,8 +127,9 @@ test("an update keeps each story's topic, places new ones and drops a topic with
   // A known story keeps its saved topic even though its vector now points elsewhere.
   expect(placed.groups.map(group => group.topic_id)).toEqual([0, 0, -1]);
   expect([fresh, unassigned]).toEqual([2, 1]);
-  expect(placed.topics.map(row => [row.topic_key, row.label, row.story_count, row.topic_sentences.length]))
-    .toEqual([["t-0", "name 0", 2, 0]]);
+  // A carried name is checked again only after the describe step reads today's members.
+  expect(placed.topics.map(row => [row.topic_key, row.label, row.label_check, row.story_count, row.topic_sentences.length]))
+    .toEqual([["t-0", "name 0", "not_checked", 2, 0]]);
 });
 
 test("a saved digest is kept until its event gains a report or loses one it read", () => {

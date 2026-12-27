@@ -1,7 +1,7 @@
 {
   "version": "2026-12-27",
   "changelog": [
-    {"version": "2026-12-27", "change": "Fit topics in TypeScript, and keep only the map-only targets: the metric registry holds the others."},
+    {"version": "2026-12-27", "change": "Fit topics in TypeScript, keep only the map-only targets, and name topics from noun phrases."},
     {"version": "2026-12-25", "change": "Keep topics between weekly fits, or until new stories stop fitting them, and write a briefing."},
     {"version": "2026-12-24", "change": "Name topics from topic sentences and add the quality targets."},
     {"version": "2026-12-23", "change": "Declare the topic, event and digest settings of the track-topics service."}
@@ -48,7 +48,14 @@
     "max_tokens": 65,
     "temperature": 0.1,
     "title_chars": 40,
-    "summary_chars": 180
+    "summary_chars": 180,
+    "name_words": 4,
+    "word_support": 2,
+    "audit_share": 0.25,
+    "headlines": 8,
+    "phrases": 12,
+    "neighbours": 2,
+    "neighbour_headlines": 4
   },
   "digests": {
     "prompt_file": "config/prompts/track-topics/digest-event.txt",

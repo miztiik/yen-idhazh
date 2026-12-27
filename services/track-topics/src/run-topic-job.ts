@@ -6,8 +6,8 @@ import { z } from "zod";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
-  LABEL_TOPIC_PATH, LabelTopicResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsResponseSchema,
-  SCORE_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, WRITE_BRIEFING_PATH, WriteBriefingResponseSchema,
+  LINK_STORY_SETS_PATH, LinkStorySetsResponseSchema, SCORE_TOPIC_MAP_PATH, SUGGEST_TOPIC_NAMES_PATH,
+  SuggestTopicNamesResponseSchema, TopicMapSchema, TRACK_TOPICS_VERSION, WRITE_BRIEFING_PATH, WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
 import { loadQualitySettings } from "./declare-quality-settings";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "./declare-topic-settings";
@@ -98,7 +98,7 @@ async function main(argv: readonly string[]) {
         map,
         settings,
         generation: health.generation,
-        label: request => call(origin, LABEL_TOPIC_PATH, request, LabelTopicResponseSchema, settings, signal),
+        suggest: request => call(origin, SUGGEST_TOPIC_NAMES_PATH, request, SuggestTopicNamesResponseSchema, settings, signal),
         digest: request => call(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, settings, signal),
         brief: request => call(origin, WRITE_BRIEFING_PATH, request, WriteBriefingResponseSchema, settings, signal),
         save: updated => writeAtomic(mapFile, JSON.stringify(updated)),

@@ -61,6 +61,7 @@ export function formStoryTopics(input: {
       label: named?.label ?? keywordTitle(keywords.map(keyword => keyword.term)),
       summary: named?.summary ?? null,
       label_reason: named === null ? "not_labelled" as const : null,
+      label_check: "not_checked" as const,
       label_faithfulness: null,
       keywords,
       topic_sentences: (fit.representatives[String(topicId)] ?? [])

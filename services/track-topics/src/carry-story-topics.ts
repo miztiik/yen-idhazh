@@ -43,6 +43,7 @@ export function carryStoryTopics(grouped: GroupedStories, previous: PreviousTopi
     topicVectors.push(rows.map(row => row.vector));
     return [{
       ...topic,
+      label_check: "not_checked" as const,
       label_faithfulness: null,
       topic_sentences: topic.topic_sentences.filter(row => grouped.byId.has(row.story_id)),
       ...countTopicStories(rows, grouped),

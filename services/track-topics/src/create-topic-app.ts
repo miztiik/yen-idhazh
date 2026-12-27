@@ -10,9 +10,9 @@ import { buildTopicMap } from "./build-topic-map";
 import { createTrackTopicsEvent, type TrackTopicsEvent, type TrackTopicsEventData } from "./create-topic-event";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, describeTrackTopicsRoutes, DIGEST_EVENT_PATH,
-  DigestEventRequestSchema, DigestEventResponseSchema, HEALTH_PATH, LABEL_TOPIC_PATH, LabelTopicRequestSchema,
-  LabelTopicResponseSchema, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH, ScoreTopicMapRequestSchema, TopicMapSchema,
-  TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema, WRITE_BRIEFING_PATH,
+  DigestEventRequestSchema, DigestEventResponseSchema, HEALTH_PATH, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH,
+  ScoreTopicMapRequestSchema, SUGGEST_TOPIC_NAMES_PATH, SuggestTopicNamesRequestSchema, SuggestTopicNamesResponseSchema,
+  TopicMapSchema, TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema, WRITE_BRIEFING_PATH,
   WriteBriefingRequestSchema, WriteBriefingResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsRequestSchema,
   type GenerationRecipe, type TrackTopicsRefusal,
 } from "./declare-topic-contracts";
@@ -20,11 +20,11 @@ import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { digestStoryEvent } from "./digest-story-event";
 import type { StoryEncoder } from "./encode-story-texts";
 import type { Generate } from "./generate-text";
-import { labelStoryTopic } from "./label-story-topic";
 import { linkStorySets } from "./link-story-sets";
 import type { MeasureTargets } from "./measure-topic-quality";
 import type { Score } from "./score-faithfulness";
 import { scoreTopicMap } from "./score-topic-map";
+import { suggestTopicName } from "./suggest-topic-names";
 import { writeBriefing } from "./write-briefing";
 
 export type TopicAppInputs = {
@@ -133,11 +133,11 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     return { body: map, items: request.stories.length };
   });
 
-  route(LABEL_TOPIC_PATH, "label-topic", LabelTopicRequestSchema, async (request, _context, signal) => {
-    const label = await labelStoryTopic({
+  route(SUGGEST_TOPIC_NAMES_PATH, "suggest-topic-names", SuggestTopicNamesRequestSchema, async (request, _context, signal) => {
+    const name = await suggestTopicName({
       request, settings: settings.labels, system: input.prompts.label, generate: need(input.generate), signal,
     });
-    return { body: LabelTopicResponseSchema.parse({ version: TRACK_TOPICS_VERSION, ...label }), items: 1 };
+    return { body: SuggestTopicNamesResponseSchema.parse({ version: TRACK_TOPICS_VERSION, ...name }), items: 1 };
   });
 
   route(DIGEST_EVENT_PATH, "digest-event", DigestEventRequestSchema, async (request, _context, signal) => {

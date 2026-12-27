@@ -76,15 +76,33 @@ fingerprint, and each files its duration and outcome. A measurement that fails
 never stops the stage. The `record` job files the metric rows with the other
 rows, so one commit holds a run's measurements.
 
-## How a topic is named (LimTopic)
+## How a topic is named
 
-Following LimTopic ([arXiv 2503.10658](https://arxiv.org/abs/2503.10658)), the
-model sees each topic's keywords and its **topic sentences**: the first
-sentence of each of the topic's three most representative stories. With one
-example in the prompt, it returns a 2 to 4 word name and a one-sentence summary.
-Sentences from several stories keep the name about the topic rather than one
-article. A reply that does not parse, or a title that is a sentence, names the
-topic from its keywords and records why.
+Each new topic gets a name of at most 4 words and a one-sentence summary from
+`suggest-topic-names`, one topic at a time, largest first:
+
+1. **Hold headlines back.** One story cluster in four, chosen by a hash of its
+   founding story (`labels.audit_share`), is never shown to the namer, so the
+   name can be tested on headlines it never saw.
+2. **List phrases.** `compromise` reads noun phrases from the other clusters'
+   headlines. A phrase needs 2 clusters (`word_support`) and must be rarer in the
+   nearest topics. A longer phrase goes first when it is at least half as common
+   as the commonest single word.
+3. **Ask the model** with those phrases, the keywords, some headlines, the
+   **topic sentences** of LimTopic ([arXiv 2503.10658](https://arxiv.org/abs/2503.10658)),
+   which open the most representative stories, and the names and headlines of the
+   2 nearest topics. With one example in the prompt, it picks a phrase or edits
+   one.
+4. **Check the name.** It holds at most 4 words (`name_words`) of plain text.
+   Every word but words such as "of" or "and" is used by at least 2 of the topic's
+   story clusters; plurals and verb endings match, and an acronym needs a capital,
+   so "US" is not "us". No other topic holds the same content words.
+5. **Fall back.** A refused name or an unreadable reply leaves the first phrase
+   that passes. With none, the keywords stand in.
+
+`label_reason` says why a name is not the model's. `label_check` records whether
+the stored name passed, checked again by every describe step against the topic's
+current stories and every other name. Only a `passed` name may reach a reader.
 
 ## The report
 
@@ -318,6 +336,25 @@ window, `min_cluster_size` 30 with `min_samples` 4 put 6 of 9 unrelated pairs in
 one topic (renewables with US politics); 15 with 5 put none, splitting only
 solar from grid and hydrogen. The report's clustering variants table still shows
 30/4.
+
+**A name says only what its stories say.** Every proper noun must appear in
+member text, and code cannot tell a proper noun reliably: `compromise` reads most
+title-cased words as proper nouns and many names, such as "musk", as plain ones.
+So every word of a name must appear, not only the names. A name that needs a word
+no story uses falls back to a headline phrase, which is made of the same words.
+
+**Two story clusters, not one.** Names are model output from strangers' pages, so
+one page's words alone can never name a topic.
+
+**The namer never reads a quarter of the clusters.** Testing a name on headlines
+the namer read would measure how well it read its prompt. The split is by story
+cluster, so a copy cannot carry a held-out headline to the namer, and keywords
+the other stories do not use are left out. The hash never changes, so a name
+carried across runs was made without them too.
+
+**Headlines are read with a leading "The".** `compromise` reads a headline's
+first word as a command ("Dam failure floods villages"), and headlines drop
+their articles.
 
 **A false event link is the main risk.** A digest of two different events can
 read well and still pass a faithfulness check, because each sentence has some
