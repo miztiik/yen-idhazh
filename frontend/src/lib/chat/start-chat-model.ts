@@ -93,6 +93,7 @@ async function openWorker(
 
 	return {
 		revision,
+		maxOutputTokens: step.max_output_tokens,
 		async countTokens(messages) {
 			await ready();
 			const answer = await ask({ type: 'count', messages });
@@ -104,7 +105,7 @@ async function openWorker(
 			if (signal?.aborted) return stoppedReply('');
 			let written = '';
 			onText = (text) => {
-				written += text;
+				written = text;
 				onReplyText?.(text);
 			};
 			const stop = () => {

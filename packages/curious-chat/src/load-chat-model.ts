@@ -1,6 +1,7 @@
 /** How is one ladder step loaded in this JavaScript realm, and how does it answer a prompt? */
 import type { LadderStep } from "./declare-chat-config";
 import type { ExportedTurn } from "./declare-chat-export";
+import { promptOpensReasoning, readAnswer } from "./read-answer";
 
 type Transformers = typeof import("@huggingface/transformers");
 export type ModelRuntimeEnv = Transformers["env"];
@@ -16,7 +17,8 @@ export interface ChatReply {
 }
 export interface ReplyOptions {
   maxNewTokens: number;
-  onText?: (text: string) => void;
+  /** The answer so far, its reasoning left out. */
+  onText?: (answer: string) => void;
   /**
    * Stops after the token being written; the reply holds the words written until then. It is
    * checked between tokens, so a signal raised by a message is heard only where writing a token
@@ -27,6 +29,8 @@ export interface ReplyOptions {
 export interface LoadedChatModel {
   /** The commit whose files were downloaded; null when the model host did not name it. */
   revision: string | null;
+  /** The model file's own output limit; without one, the chat settings' limits apply. */
+  maxOutputTokens: number | undefined;
   reply(messages: ChatMessage[], options: ReplyOptions): Promise<ChatReply>;
   /** Tokens the model reads for these messages, its chat template included. */
   countTokens(messages: ChatMessage[]): number;
@@ -67,7 +71,7 @@ export async function loadChatModel(
     : await readKeptText(env, `${repoUrl}chat_template.jinja`);
   commit ??= await readKeptHeader(env, `${repoUrl}config.json`, "x-repo-commit");
 
-  const template = { chat_template, add_generation_prompt: true } as const;
+  const template = { ...step.chat_template_kwargs, chat_template, add_generation_prompt: true };
   const encode = (messages: ChatMessage[]) =>
     tokenizer.apply_chat_template(messages, { ...template, return_dict: true }) as { input_ids: { dims: number[] } };
   const countTokens = (messages: ChatMessage[]) => encode(messages).input_ids.dims.at(-1) ?? 0;
@@ -77,18 +81,25 @@ export async function loadChatModel(
   ): Promise<ChatReply> {
     const prompt = tokenizer.apply_chat_template(messages, { ...template, tokenize: false }) as string;
     const inputs = encode(messages);
+    const opened = promptOpensReasoning(prompt);
+    let written = "";
     let answer = "";
     let decoded = 0;
+    let firstTokenAt: number | null = null;
     let firstWordAt: number | null = null;
     const streamer = new TextStreamer(tokenizer, {
       skip_prompt: true,
       skip_special_tokens: true,
       callback_function: text => {
-        answer += text;
-        onText?.(text);
+        written += text;
+        const next = readAnswer(written, opened);
+        if (next === answer) return;
+        answer = next;
+        if (answer) firstWordAt ??= performance.now();
+        onText?.(answer);
       },
       token_callback_function: tokens => {
-        firstWordAt ??= performance.now();
+        firstTokenAt ??= performance.now();
         decoded += tokens.length;
       },
     });
@@ -107,16 +118,16 @@ export async function loadChatModel(
       signal?.removeEventListener("abort", stop);
     }
     const ended = performance.now();
-    const firstWordMs = firstWordAt === null ? null : firstWordAt - started;
+    const firstTokenMs = firstTokenAt === null ? null : firstTokenAt - started;
     const prefill = inputs.input_ids.dims.at(-1) ?? 0;
-    const decodeSeconds = firstWordAt === null ? 0 : (ended - firstWordAt) / 1000;
+    const decodeSeconds = firstTokenAt === null ? 0 : (ended - firstTokenAt) / 1000;
     return {
       prompt,
-      answer,
+      answer: readAnswer(written, opened),
       timings: {
-        first_word_ms: firstWordMs === null ? null : Math.round(firstWordMs),
+        first_word_ms: firstWordAt === null ? null : Math.round(firstWordAt - started),
         prefill_tokens: prefill,
-        prefill_tps: firstWordMs ? round(prefill / (firstWordMs / 1000)) : null,
+        prefill_tps: firstTokenMs ? round(prefill / (firstTokenMs / 1000)) : null,
         decode_tokens: decoded,
         decode_tps: decoded > 1 && decodeSeconds > 0 ? round((decoded - 1) / decodeSeconds) : null,
       },
@@ -124,7 +135,7 @@ export async function loadChatModel(
   }
 
   if (step.device === "webgpu") await reply([{ role: "user", content: "Say hello." }], { maxNewTokens: 4 });
-  return { revision: commit, reply, countTokens };
+  return { revision: commit, maxOutputTokens: step.max_output_tokens, reply, countTokens };
 }
 
 const round = (value: number) => Math.round(value * 10) / 10;

@@ -17,6 +17,7 @@ export interface TurnStory extends PromptStory {
 export interface AnswerModel {
   reply: LoadedChatModel["reply"];
   countTokens(messages: ChatMessage[]): number | Promise<number>;
+  maxOutputTokens: LoadedChatModel["maxOutputTokens"];
 }
 
 export interface ChatTurnResult {
@@ -41,6 +42,11 @@ export interface TurnOptions {
 const replyOptions = (maxNewTokens: number, { onText, signal }: Pick<TurnOptions, "onText" | "signal">) =>
   ({ maxNewTokens, ...(onText ? { onText } : {}), ...(signal ? { signal } : {}) }) satisfies ReplyOptions;
 
+/** The most tokens one reply may write: the model file's own limit, else the chat settings'. */
+export const outputLimit = (
+  ownLimit: number | undefined, settings: BrowserChatSettings, reply: keyof BrowserChatSettings["output_tokens"],
+) => ownLimit ?? settings.output_tokens[reply];
+
 /** An answer that code wrote: a count, or that the digest has no story to read. */
 function writeByCode(answer: string, refused: boolean): ChatTurnResult {
   const sentence = { text: answer, wrote: [], cites: [], assigned: false, claim: false, similarity: null, flags: [] };
@@ -64,9 +70,10 @@ export async function runChatTurn(
   const { model, embed, settings } = options;
   if (turn.count) return writeByCode(turn.count.sentence, false);
   if (turn.stories.length === 0) return writeByCode(settings.not_covered_reply, true);
-  const prompt = await fitAnswerPrompt(turn, settings, messages => model.countTokens(messages));
+  const limit = outputLimit(model.maxOutputTokens, settings, "answer");
+  const prompt = await fitAnswerPrompt(turn, settings, messages => model.countTokens(messages), limit);
   const stories = turn.stories.slice(0, prompt.stories);
-  const reply = await model.reply(prompt.messages, replyOptions(settings.output_tokens.answer, options));
+  const reply = await model.reply(prompt.messages, replyOptions(limit, options));
   const citable = stories.map(story => ({
     date: story.date, item_id: story.item_id, vector: story.vector,
     text: writeStoryText(story, settings.story_chars_max),
@@ -78,5 +85,6 @@ export async function runChatTurn(
 /** What the model says from its own memory, shown apart from the cited answer. */
 export function recallFromMemory(question: string, options: Omit<TurnOptions, "embed">): Promise<ChatReply> {
   const { model, settings } = options;
-  return model.reply(buildMemoryMessages(question, settings), replyOptions(settings.output_tokens.memory, options));
+  const limit = outputLimit(model.maxOutputTokens, settings, "memory");
+  return model.reply(buildMemoryMessages(question, settings), replyOptions(limit, options));
 }
