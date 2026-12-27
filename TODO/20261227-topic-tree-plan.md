@@ -31,7 +31,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Metrics registry, ledger and code measures on today's output | - | A | IN-FLIGHT | topic-row-1 | - | - |
 | 2 | Judge, frozen replay sets and quality scores | 1 | B | PENDING | - | - | - |
-| 3 | Stop the story-cluster carry-over | - | A | IN-FLIGHT | topic-row-3 | - | - |
+| 3 | Stop the story-cluster carry-over | - | A | DONE | topic-row-3 | - | row-3 worker |
 | 4 | Publish state snapshots as release assets (persist-state) | - | B | IN-FLIGHT | topic-row-4 | - | - |
 | 5 | Vector store API (store-vectors) | - | B | PENDING | - | - | - |
 | 6 | Graph store API (store-graph) | - | B | PENDING | - | - | - |
