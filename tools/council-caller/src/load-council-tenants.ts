@@ -24,7 +24,9 @@ export type LoadedTenant = {
   worker: CouncilWorker;
   failure?: undefined;
   schedule: (request: ScheduleRequest) => Promise<string[]>;
-  prepare: (input: { cell: CouncilCell; trial: boolean; signal: AbortSignal; encoderReady: boolean }) => Promise<PreparedUnit>;
+  prepare: (input: {
+    cell: CouncilCell; trial: boolean; signal: AbortSignal; encoderReady: boolean; anchor_date: string;
+  }) => Promise<PreparedUnit>;
   closePreparation?: () => Promise<void>;
   checkPlanningFit?: (dates: number, minutes: number) => void;
   paths: string[];

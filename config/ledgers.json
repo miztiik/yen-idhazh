@@ -433,6 +433,51 @@
       ]
     },
     {
+      "name": "topic-tree-cases",
+      "lifecycle_status": "active",
+      "description": "The questions Track topics asks the similarity judge about its topics, events and story clusters.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-tree-cases",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-tree-cases"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-tree-verdicts",
+      "lifecycle_status": "active",
+      "description": "The similarity judge's two readings of each topic-tree question.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-tree-verdicts",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-tree-verdicts"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "tree-setting-trials",
+      "lifecycle_status": "active",
+      "description": "Every grouping setting tried on the topic tree, its gain and whether it is in force.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "tree-setting-trials",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["tree-setting-trials"],
+          "suffix": null
+        }
+      ]
+    },
+    {
       "name": "model-guardrails",
       "lifecycle_status": "active",
       "description": "Daily polluted-input canary runs against the live summarizer model and nightly cross-family judge verdicts.",

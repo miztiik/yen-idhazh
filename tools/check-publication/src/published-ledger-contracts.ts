@@ -8,7 +8,8 @@ import {
   HostFingerprintRowContract, ItemHealthRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
   SeenRowContract, SelectedTopStoryRowContract, SelectionRunRowContract,
   SimilarityHoldoutPairSchema, StoryClustersRowSchema, StoryGroupingRowSchema, StrictPublishedRowContract,
-  TaskPerformanceRawContracts, TopicMetricsRowContract, TopicQualityRowContract, VisualAttemptRowContract,
+  TaskPerformanceRawContracts, TopicMetricsRowContract, TopicQualityRowContract, TopicTreeCasesRowContract,
+  TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract, VisualAttemptRowContract,
   VisualPruneRowContract, corpusReceiptContract, runShardsContract,
 } from "@idhazh/common-contracts";
 import { appendIdentityColumns, describeObjectSchema, type LogicalField, type LogicalType } from "@idhazh/ledger-file-writer";
@@ -55,6 +56,9 @@ const ledgerContracts: Readonly<Record<string, ContractSource>> = {
   "threshold-history": SimilarityThresholdStoredRowContract,
   "topic-metrics": TopicMetricsRowContract,
   "topic-quality": TopicQualityRowContract,
+  "topic-tree-cases": TopicTreeCasesRowContract,
+  "topic-tree-verdicts": TopicTreeVerdictsRowContract,
+  "tree-setting-trials": TreeSettingTrialsRowContract,
   "visual-design-attempts": VisualAttemptRowContract,
   "visual-prunes": VisualPruneRowContract,
 };

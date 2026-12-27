@@ -63,7 +63,8 @@ jobs:
           for package in packages/common-contracts packages/ledger-file-writer packages/data-delivery \
                          services/serve-pipeline-apis services/llama-serving services/faithfulness-scorer \
                          services/cluster-stories services/host-fingerprints services/host-probes \
-                         services/task-performance services/text-encoder services/track-topics; do
+                         services/task-performance services/text-encoder services/model-guardrails \
+                         services/content-similarity-judge services/track-topics; do
             bun install --frozen-lockfile --ignore-scripts --cwd "$package"
           done
       - name: Prepare the encoder
@@ -156,6 +157,7 @@ jobs:
           path: |
             ${{ env.RUN_DIR }}/telemetry/receipts.json
             ${{ env.RUN_DIR }}/telemetry/topic-metrics.json
+            ${{ env.RUN_DIR }}/telemetry/topic-tree.json
             ${{ env.RUN_DIR }}/telemetry/state
           retention-days: 7
           overwrite: true

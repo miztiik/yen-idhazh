@@ -1,0 +1,47 @@
+/** What does the planner hand a shard about the topic tree's questions, and what does the shard hand back? */
+import { z } from "zod";
+import { Sha256Schema, SlugSchema, TreeJudgeTaskSchema, TreeSubjectRoleSchema } from "@idhazh/common-contracts";
+import { DrawAttemptSchema, UtcDay } from "./declare-similarity-preparation";
+
+export const TREE_FILE_VERSION = "2026-12-27" as const;
+
+const PreparedSubjectSchema = z.strictObject({ story_key: Sha256Schema, day: UtcDay, role: TreeSubjectRoleSchema });
+export type PreparedSubject = z.infer<typeof PreparedSubjectSchema>;
+
+export const PreparedTreeCaseSchema = z.strictObject({
+  case_id: SlugSchema,
+  task: TreeJudgeTaskSchema,
+  shard: z.int().nonnegative(),
+  /** Read by settlement only; the shard never shows or compares it. */
+  planted_expected: z.string().min(1).nullable(),
+  subjects: z.array(PreparedSubjectSchema).min(2).max(12),
+});
+export type PreparedTreeCase = z.infer<typeof PreparedTreeCaseSchema>;
+
+export const PreparedTreeCasesSchema = z.strictObject({
+  version: z.literal(TREE_FILE_VERSION),
+  ...DrawAttemptSchema.shape,
+  shards: z.int().positive(),
+  cases: z.array(PreparedTreeCaseSchema).min(1),
+}).refine(file => new Set(file.cases.map(held => held.case_id)).size === file.cases.length
+  && file.cases.every(held => held.shard < file.shards), "Prepared tree cases need distinct ids dealt to real shards");
+export type PreparedTreeCases = z.infer<typeof PreparedTreeCasesSchema>;
+
+export const TreeReadingSchema = z.strictObject({
+  case_id: SlugSchema,
+  answer: z.string().min(1).nullable(),
+  answer_swapped: z.string().min(1).nullable(),
+  readings_agree: z.boolean(),
+  prompt_digest: Sha256Schema,
+  decode_seconds: z.number().finite().nonnegative(),
+});
+export type TreeReading = z.infer<typeof TreeReadingSchema>;
+
+export const TreeShardFileSchema = z.strictObject({
+  version: z.literal(TREE_FILE_VERSION),
+  ...DrawAttemptSchema.shape,
+  work_part_index: z.int().nonnegative(),
+  judge_model: SlugSchema,
+  readings: z.array(TreeReadingSchema),
+});
+export type TreeShardFile = z.infer<typeof TreeShardFileSchema>;

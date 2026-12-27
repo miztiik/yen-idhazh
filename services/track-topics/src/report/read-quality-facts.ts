@@ -22,7 +22,8 @@ export function groupRuns(rows: readonly TopicMetricsRow[]): RunMeasures[] {
     run.rows.set(row.metric_id, row);
     runs.set(row.run_id, run);
   }
-  return [...runs.values()];
+  // A council night files only judged rows under its own run id, so it is not a topic run.
+  return [...runs.values()].filter(run => [...run.rows.values()].some(row => row.judge_fingerprint === null));
 }
 
 export async function readQualityFacts(root: string, directory: string): Promise<QualityFacts> {
