@@ -9,7 +9,7 @@ const READ_VERSIONS: readonly string[] = STORY_CLUSTERS_READ_VERSIONS;
 export const storyClustersAdmission: LedgerAdmission<StoryClustersRow> = {
   contracts: StoryClustersRowReadContracts,
   keepRecordedVersion: true,
-  // The schema defaults an absent active.version; Python refuses the stored cell instead.
+  // The schema defaults an absent active.version, but a stored cell without one is refused.
   cellsComplete: ({ active }) => typeof active !== "object" || active === null || Object.hasOwn(active, "version"),
   rowBelongs: (row, identity, envelope) => row.date === identity.covers
     && (envelope.tier !== "raw" || row.assembly_git_sha === envelope.identity.git_sha),

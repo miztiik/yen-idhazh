@@ -20,6 +20,15 @@ test("the file, the key and the pattern the Gardener reads are this contract's",
   }
 });
 
+test("settings accept a dataset root only as one folder inside the corpus", () => {
+  const shape = CorpusSettingsSchema.shape.dataset_root;
+  expect(shape.safeParse("corpus/other-articles").success).toBe(true);
+  for (const root of ["corpus", "corpus/../elsewhere", "corpus/nested/parts", "corpus\\windows", "/corpus/absolute",
+    "corpus/trailing\n", null]) {
+    expect(shape.safeParse(root).success, JSON.stringify(root)).toBe(false);
+  }
+});
+
 test("the committed settings locate the same corpus folder for both readers", async () => {
   const repository = fileURLToPath(new URL("../../../", import.meta.url));
   const committed = CorpusSettingsSchema.parse(await Bun.file(new URL(`../../../${CORPUS_SETTINGS_PATH}`, import.meta.url)).json());

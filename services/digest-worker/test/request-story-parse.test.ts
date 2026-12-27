@@ -7,8 +7,12 @@ import { readStoryParse, requestStoryParse } from "../src/request-story-parse";
 
 const REPOSITORY = resolve(import.meta.dir, "../../..");
 const settings = await readDigestTextAnalysisSettings(REPOSITORY);
-const reply = (tokens: unknown[], status = "complete") => ({
-  features: [{ feature: "linguistic_tokens", status, data: status === "complete" ? { tokens } : null }],
+const reply = (tokens: unknown[], status = "complete", mentions: unknown[] = [], sentences: unknown[] = []) => ({
+  features: [
+    { feature: "entities", status: "complete", data: { mentions } },
+    { feature: "sentences", status: "complete", data: { sentences } },
+    { feature: "linguistic_tokens", status, data: status === "complete" ? { tokens } : null },
+  ],
 });
 
 test("a parse is kept only when every token cuts the source and every head names one", () => {
@@ -30,7 +34,7 @@ test("a parse is kept only when every token cuts the source and every head names
   }
 });
 
-test("the parse asks for tokens alone, within its own limit, and every failure is an outcome", async () => {
+test("the parse asks for names, sentences and tokens, within its own limit, and every failure is an outcome", async () => {
   const asked: unknown[] = [];
   const ask = (transport: (signal: AbortSignal) => Promise<Response>, signal = new AbortController().signal) =>
     requestStoryParse({
@@ -48,7 +52,7 @@ test("the parse asks for tokens alone, within its own limit, and every failure i
   expect(await ask(async () => new Response(null, { status: 429 }))).toEqual({ outcome: "refused" });
   expect(await ask(async () => new Response("not json"))).toEqual({ outcome: "malformed" });
   expect(await ask(async () => { throw new TypeError("connection refused"); })).toEqual({ outcome: "unreachable" });
-  expect(asked).toEqual(Array(4).fill(["linguistic_tokens"]));
+  expect(asked).toEqual(Array(4).fill(["entities", "sentences", "linguistic_tokens"]));
   const cancelled = new AbortController();
   cancelled.abort(new Error("shard stopped"));
   await expect(ask(never, cancelled.signal)).rejects.toThrow("shard stopped");
@@ -62,6 +66,8 @@ test("the parse of an article at the extraction cap stays within the committed b
     `Reuters said on Tuesday, in Berlin, that Acme Holdings will ${index % 2 ? "acquire" : "divest"} units.`);
   const text = sentences.join(" ");
   const tokens: object[] = [];
+  const mentions: object[] = [];
+  const sentenceRows: object[] = [];
   let offset = 0;
   for (const [sentence_index, sentence] of sentences.entries()) {
     const from = tokens.length;
@@ -70,15 +76,21 @@ test("the parse of an article at the extraction cap stays within the committed b
         sentence_index, lemma: match[0].toLowerCase(), part_of_speech: "PROPN", dependency: "compound",
         head_index: from, morphology: "Number=Sing|Person=3|Tense=Pres|VerbForm=Fin" });
     }
+    for (const [word, label] of [["Reuters", "ORG"], ["Tuesday", "DATE"], ["Berlin", "GPE"], ["Acme Holdings", "ORG"]]) {
+      const start_char = offset + sentence.indexOf(word!);
+      mentions.push({ text: word, start_char, end_char: start_char + word!.length, sentence_index, label });
+    }
+    sentenceRows.push({ text: sentence, start_char: offset, end_char: offset + sentence.length, sentence_index });
     offset += sentence.length + 1;
   }
-  const body = JSON.stringify(reply(tokens));
+  const body = JSON.stringify(reply(tokens, "complete", mentions, sentenceRows));
   const parse = await requestStoryParse({
     settings, timeoutSeconds: 10, text, signal: new AbortController().signal,
     transport: async () => new Response(body, { headers: { "Content-Type": "application/json" } }),
   });
   expect(Buffer.byteLength(body)).toBeLessThan(settings.max_response_bytes);
   expect(parse).toMatchObject({ outcome: "ok" });
+  expect(parse).toHaveProperty("mentions.length", mentions.length);
 });
 
 test("the parse's feature stays aligned with the spaCy wire contract", async () => {

@@ -9,10 +9,8 @@ import { FRONTEND_GROUPS, groupedSpecs, groupForSpec } from '../test-groups.ts';
 import { changedPaths, ciAnswer, selectPaths, selectionForChange } from '../test-scope.ts';
 
 const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-test('pipeline APIs select the native gate and all named module dependants', () => {
-	for (const path of ['services/serve-pipeline-apis/src/create-api-app.ts',
-		'services/serve-pipeline-apis/src/supervise-http-child.ts',
-		'services/feed-ingest-plan/scripts/serve-feed-apis.ts',
+test('native services run their own Bun checks, and the search encoder listener also runs the backend suite', () => {
+	const native = ['services/feed-ingest-plan/scripts/serve-feed-apis.ts',
 		'services/host-probes/src/api/serve-machine-apis.ts',
 		'services/host-fingerprints/src/api/server.ts', 'services/host-probes/src/api/server.ts',
 		'services/top-stories/src/serve-top-stories-api.ts',
@@ -26,16 +24,25 @@ test('pipeline APIs select the native gate and all named module dependants', () 
 		'services/content-similarity-judge/src/score-prepared-pairs.ts',
 		'tools/council-caller/src/run-council-shard.ts', 'config/council-worker-routing.json',
 		'.github/workflows/llm-council.yml',
-		'config/hono-server.json', 'config/top-stories.json', 'config/model-guardrails-canaries.json',
+		'config/top-stories.json', 'config/model-guardrails-canaries.json',
 		'config/canaries/model-guardrails/manifest.json', 'config/canaries/model-guardrails/rss/inject-sample.xml',
 		'config/corpus-harvester/harvest-corpus.json',
-		'.github/workflows/feed-ingest-plan-test.yml']) {
-		for (const separator of ['/', '\\']) {
-			const selected = selectPaths([path.replaceAll('/', separator)]);
-			assert.deepEqual(selected.groups, ['backend']);
-			assert.match(selected.reasons[0].reason, /composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs/);
-			assert.equal(ciAnswer([path.replaceAll('/', separator)]).bun, true);
-
+		'.github/workflows/feed-ingest-plan-test.yml'];
+	const listener = ['services/serve-pipeline-apis/src/create-api-app.ts',
+		'services/serve-pipeline-apis/src/supervise-http-child.ts', 'config/hono-server.json'];
+	for (const [paths, groups, reason] of [
+		[native, [], /^native services; CI runs their own Bun checks$/],
+		[listener, ['backend'], /the search encoder is served through/]
+	]) {
+		for (const path of paths) {
+			for (const separator of ['/', '\\']) {
+				const selected = selectPaths([path.replaceAll('/', separator)]);
+				assert.deepEqual(selected.groups, groups, path);
+				assert.match(selected.reasons[0].reason, reason, path);
+				const answer = ciAnswer([path.replaceAll('/', separator)]);
+				assert.equal(answer.code, true, path);
+				assert.equal(answer.bun, true, path);
+			}
 		}
 	}
 	assert.deepEqual(selectPaths(['packages/common-contracts/src/schemas/cloud-event.schema.ts']).groups,
@@ -303,20 +310,19 @@ test('data helpers select ledger logic and console consumers without unrelated f
 		const selection = selectPaths([path]);
 		assert.deepEqual(selection.groups, ['logic', 'console', 'publishing'], path);
 		assert.deepEqual(selection.backendFiles, []);
-		assert.equal(selection.contracts, false);
 		assert.equal(selection.tooling, false);
 		assert.equal(selection.reasons[0].reason, 'ledger queries and console consumers');
 	}
 });
 
-test('each route-owned config selects local console and contract checks', () => {
+test('each route-owned config selects local console checks', () => {
 	for (const route of ['pipelines', 'model', 'machine', 'voices', 'judgement', 'data-explorer']) {
 		for (const path of [
 			`config/console/${route}.json`, `config\\console\\${route}.json`
 		]) {
 			const selection = selectPaths([path]);
 			assert.deepEqual(selection.groups, ['logic', 'console', 'publishing'], path);
-			assert.equal(selection.contracts, true, path);
+			assert.equal(selection.code, true, path);
 			assert.equal(selection.tooling, false, path);
 			assert.equal(selection.reasons[0].reason, 'route-owned console config and panel checks', path);
 
@@ -354,15 +360,15 @@ test('the data mapping preserves broader mixed edits and the unknown-path fallba
 	assert.deepEqual(selectPaths(['frontend/src/lib/database/query.ts']).groups, [...FRONTEND_GROUPS]);
 });
 
-test('unknown inputs and backend contracts fail toward full coverage', () => {
-	for (const path of ['new-area/module.ts', 'backend/idhazh/contracts/article.py', '.github/workflows/ci.yml']) {
+test('unknown inputs fail toward full coverage', () => {
+	for (const path of ['new-area/module.ts', '.github/workflows/ci.yml']) {
 		assert.deepEqual(selectPaths([path]).groups, ['backend', ...FRONTEND_GROUPS], path);
 		assert.equal(selectPaths([path]).backendFiles, null);
 	}
 });
 
-test('an unmapped backend module selects the whole backend suite locally', () => {
-	for (const path of ['backend/idhazh/assemble.py', 'backend/idhazh/config.py']) {
+test('a backend module or contract selects the whole backend suite locally', () => {
+	for (const path of ['backend/idhazh/evals/retrieval.py', 'backend/idhazh/config.py', 'backend/idhazh/contracts/digest_day.py']) {
 		assert.deepEqual(selectPaths([path]).groups, ['backend'], path);
 		assert.equal(selectPaths([path]).backendFiles, null, path);
 	}
@@ -384,7 +390,8 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true, true, false, false, true, true],
 		[['config/hono-server.json'], true, true, false, false, true, true, false, false, true, true],
 		[['tests/fixtures/feed-ingest-plan/entry-points/response.json'], true, true, true, false, false],
-		[['backend/idhazh/contracts/article.py'], true, true, true, false, true],
+		[['backend/idhazh/contracts/digest_day.py'], true, false, false, false, false],
+		[['frontend/src/lib/payload/project.ts'], true, true, true, false, false],
 		[['services/text-encoder/src/load-encoder-model.ts'], true, false, true, false, true],
 		[['services/cluster-stories/src/serve-cluster-api.ts'], true, false, true, false, true, false, false, false, false, true],
 		[['services/digest-publisher/src/run-digest-publisher.ts'], true, true, true, false, true],
@@ -427,13 +434,10 @@ test('the Gardener package and what it reads select its own job', () => {
 	}
 });
 
-test('the Gardener package selects the whole backend suite, which holds tests that compact with it', () => {
+test('the Gardener package selects its own job and no Python suite', () => {
 	for (const separator of ['/', '\\']) {
 		const path = 'services/gardener/src/plan-gardener-shards.ts'.replaceAll('/', separator);
-		const selected = selectPaths([path]);
-		assert.deepEqual(selected.groups, ['backend'], path);
-		assert.equal(selected.backendFiles, null, path);
-		assert.match(selected.reasons[0].reason, /the Python tests that compact with the Gardener/, path);
+		assert.deepEqual(selectPaths([path]).groups, [], path);
 		const answer = ciAnswer([path]);
 		assert.equal(answer.code, true, path);
 		// Its own job checks and tests the package, so the Bun gate of the other packages is not selected for it.
@@ -443,7 +447,6 @@ test('the Gardener package selects the whole backend suite, which holds tests th
 
 test('changes to the digest faithfulness path select its owned-model check', () => {
 	for (const path of [
-		'backend/idhazh/evals/call_faithfulness.py',
 		'services/faithfulness-scorer/scripts/prepare-assets.ts',
 		'services/faithfulness-scorer/src/load-faithfulness-model.ts',
 		'tests/fixtures/hhem-evaluator/model-predictions.json'
@@ -482,16 +485,6 @@ test('the chart vocabulary page selects the logic spec that reads it', () => {
 	assert.equal(answer.logic, true);
 });
 
-test('specific backend modules select existing module and integration tests', () => {
-	// The Python door to the cleaner selects the tests that run it against a real listener.
-	const selection = selectPaths(['backend/idhazh/sanitize.py']);
-	assert.deepEqual(selection.groups, ['backend', 'logic', 'publishing']);
-	assert.deepEqual(selection.backendFiles, [
-		'backend/tests/contracts/test_source_text_binding.py', 'backend/tests/test_source_text_client.py'
-	]);
-	assert.deepEqual(selectPaths(['backend/tests/test_ledger.py']).backendFiles, ['backend/tests/test_ledger.py']);
-});
-
 test('a tool nothing else runs selects only its own tooling test', () => {
 	const selection = selectPaths(['frontend/scripts/check-doc-load.ts']);
 	assert.deepEqual(selection.groups, []);
@@ -500,31 +493,55 @@ test('a tool nothing else runs selects only its own tooling test', () => {
 	assert.deepEqual(selectPaths(['frontend/scripts/lock-heavy-gates.ts']).groups, [...FRONTEND_GROUPS]);
 });
 
-test('a test module inside a package is selected like a flat one', () => {
-	// The five biggest test modules became packages. A selector that only knew
-	// the flat shape would answer "documentation only" for a change to one of
-	// them and run nothing at all.
-	const selection = selectPaths(['backend/tests/contracts/test_app_config.py']);
-	assert.deepEqual(selection.groups, ['backend']);
-	assert.deepEqual(selection.backendFiles, ['backend/tests/contracts/test_app_config.py']);
-	assert.equal(selection.reasons[0].reason, 'changed backend test module');
-});
-
-test('contract and config changes include both languages', () => {
-	for (const path of ['config/appearance.json', 'backend/idhazh/contracts/article.py']) {
+test('a changed backend test module selects only itself, flat or inside a package', () => {
+	// A selector that only knew the flat shape would answer "documentation only"
+	// for a change to a module inside a package and run nothing at all.
+	for (const path of ['backend/tests/test_pack_vectors.py', 'backend/tests/contracts/test_encoder_reading.py']) {
 		const selection = selectPaths([path]);
-		assert.deepEqual(selection.groups, ['backend', ...FRONTEND_GROUPS]);
-		assert.equal(selection.contracts, true);
+		assert.deepEqual(selection.groups, ['backend'], path);
+		assert.deepEqual(selection.backendFiles, [path]);
+		assert.equal(selection.reasons[0].reason, 'changed backend test module');
 	}
 });
 
-test('the labelling tools select their Bun checks and the Python label binding', () => {
+test('a config change includes both languages', () => {
+	const selection = selectPaths(['config/appearance.json']);
+	assert.deepEqual(selection.groups, ['backend', ...FRONTEND_GROUPS]);
+	assert.equal(selection.code, true);
+});
+
+test('the labelling tools select their own Bun checks', () => {
 	const path = 'services/label-items/src/draw-label-queue.ts';
-	assert.deepEqual(selectPaths([path]).backendFiles, ['backend/tests/contracts/test_label_row_binding.py']);
+	assert.deepEqual(selectPaths([path]).groups, []);
 	const answer = ciAnswer([path]);
 	assert.equal(answer.code, true);
 	assert.equal(answer.bun, true);
 	assert.equal(answer.logic, false);
+});
+
+test('the command CI runs prints one line per suite for the changed range', () => {
+	const root = mkdtempSync(join(tmpdir(), 'idhazh-ci-scope-'));
+	const git = (...args) => execFileSync('git', ['-C', root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { encoding: 'utf8' });
+	try {
+		git('init', '--quiet');
+		writeFileSync(join(root, 'seed'), 'original\n');
+		git('add', 'seed');
+		git('commit', '--quiet', '-m', 'seed');
+		const base = git('rev-parse', 'HEAD').trim();
+		mkdirSync(join(root, 'services', 'feed-ingest-plan'), { recursive: true });
+		writeFileSync(join(root, 'services', 'feed-ingest-plan', 'bun.lock'), 'changed\n');
+		git('add', 'services/feed-ingest-plan/bun.lock');
+		git('commit', '--quiet', '-m', 'change');
+		const printed = execFileSync(process.execPath, [join(FRONTEND, 'scripts/test-scope.ts'), '--ci'], {
+			cwd: root, encoding: 'utf8', env: { ...process.env, BASE: base, HEAD: git('rev-parse', 'HEAD').trim() }
+		});
+		assert.deepEqual(Object.fromEntries(printed.trim().split('\n').map((line) => line.split('='))), {
+			code: 'true', bun: 'true', logic: 'false', tooling: 'false', text_encoder: 'false', faithfulness: 'false',
+			unieval: 'false', gardener: 'false', track_topics: 'false', workflow_files: 'false'
+		});
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });
 
 test('changed paths include commits, staged, unstaged, untracked and both rename sides', () => {

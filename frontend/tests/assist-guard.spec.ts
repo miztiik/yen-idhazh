@@ -31,6 +31,8 @@ test('the committed config names the encoder this build ships, byte for byte', (
 	const { assist, classification_encoding: encoding } = JSON.parse(readFileSync(join(REPO, 'config', 'idhazh.json'), 'utf8'));
 	const directory = `frontend/static/assist/models/${ENCODER_ID}/${ENCODER_DIRECTORY}`;
 	expect(encoding.asset_directory).toBe(directory);
+	// The pipeline stamps each month's vectors with these, and the browser searches only a month that matches its own.
+	expect([encoding.model_id, encoding.dimensions]).toEqual([ENCODER_ID, ENCODER_DIMENSIONS]);
 	expect(assist.model_revision).toBe(ENCODER_VERSION);
 	expect(Object.keys(assist.model_digests).sort()).toEqual(ENCODER_FILES);
 	// The browser checks a fetch from the second origin against these, and the runner loads the same files.

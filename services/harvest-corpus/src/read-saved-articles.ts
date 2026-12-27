@@ -42,7 +42,7 @@ const ArticleFailureCodes = new Set([
   "too_short", "not_prose", "boilerplate", "contaminated", "paywalled", "unsupported_form", "unknown",
 ]);
 const ExtractSignals = new Set(["too_short", "not_prose", "boilerplate", "contaminated"]);
-/** Full wire copy of backend/idhazh/contracts/article.py, not a corpus projection. */
+/** The full saved article as written, not a corpus projection. */
 export const SavedArticleFieldsSchema = z.strictObject({
   version: SchemaVersionSchema.default(ARTICLE_WRITE_VERSION),
   item_id: ItemIdSchema,
