@@ -382,6 +382,38 @@ test("mature bounded history moves thresholds and measures the exact returned co
     .toBeCloseTo((5 * (1 - baselineChance) ** 2 + 2 * baselineChance ** 2) / 7, 12);
 }));
 
+/** The same prepared night with one planted tree question, and shard 0's answer to it. */
+function withTreeCase(work: Work, broken: boolean): Work {
+  const { date, run_id, attempt, shards } = work.cell, slots = similaritySlots(work.cell, false);
+  const tree = Buffer.from(JSON.stringify({ version: "2026-12-27", date, run_id, attempt, shards, cases: [{
+    case_id: "planted-copy", task: "same_occurrence", shard: 0, planted_expected: "YES",
+    subjects: ["first", "second"].map(role => ({ story_key: shaText(role), day: date, role })),
+  }] }));
+  const preparedFiles = new Map([...work.preparedFiles, [slots.tree_cases, tree]]);
+  const receipt = Buffer.from(JSON.stringify({ ...JSON.parse(work.preparationReceiptBytes.toString()),
+    files: [...preparedFiles].map(([path, bytes]) => ({ path, ...measureBytes(bytes) })) }));
+  const answered = broken ? Buffer.from("{") : Buffer.from(JSON.stringify({ version: "2026-12-27", date, run_id, attempt,
+    work_part_index: 0, judge_model: "judge-a", readings: [{ case_id: "planted-copy", answer: "YES",
+      answer_swapped: "YES", readings_agree: true, prompt_digest: "1".repeat(64), decode_seconds: 30 }] }));
+  return { ...work, preparedFiles, preparationReceiptBytes: receipt, preparationHash: measureBytes(receipt).sha256,
+    shards: work.shards.map(held => held.cell.shard !== 0 ? held : { ...held,
+      files: new Map([...held.files, [similaritySlots(held.cell, false).tree_verdict, answered]]) }) };
+}
+
+test("tree answers are filed beside the pair verdicts, and an unreadable tree file costs only the tree", async () => {
+  const { judge } = await readSimilarityReviewSettings(CONFIG);
+  for (const broken of [false, true]) {
+    const history = new PinnedHistory();
+    const settlement = await loadSimilaritySettlement({ root: ROOT, configRoot: CONFIG, readLedger: history.read });
+    const cell = asCell("2026-12-04", "2026-12-04-9");
+    const { writes, save } = capturedWrites();
+    const work = withTreeCase(prepare(cell, [[0.81, "NO"]], 0, judge, judge.thresholds.lower_start, 0.85), broken);
+    expect(await settlement.settle({ ...work, save })).toEqual({ outcome: "completed" });
+    expect(writes.map(write => write.ledger).sort()).toEqual(broken ? ["pair-verdicts", "threshold-history"]
+      : ["pair-verdicts", "threshold-history", "topic-metrics", "topic-tree-verdicts"]);
+  }
+});
+
 test("a mismatched learned lower threshold does not roll back pair filing", async () => {
   const { judge } = await readSimilarityReviewSettings(CONFIG);
   const stored = new PinnedHistory();
