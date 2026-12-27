@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Fiscal year (\u20b9 crore)",
+    "y": "Amount released"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-cyemysm3d4h1f9zd",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "11,830 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "14,186 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "81,195 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "1,09,554 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "1,49,484 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "1,50,000 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "95,999 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1653-1659","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "11830"},
+    {"derived": null,"element_id": "quantity-1688-1694","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "14186"},
+    {"derived": null,"element_id": "quantity-1709-1715","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "81195"},
+    {"derived": null,"element_id": "quantity-1730-1731","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": null,"value": "1"},
+    {"derived": null,"element_id": "quantity-1753-1754","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": null,"value": "1"},
+    {"derived": null,"element_id": "quantity-1766-1770","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": null,"value": "2025"},
+    {"derived": null,"element_id": "quantity-1824-1830","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": null,"value": "95999"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "SASCI special assistance by fiscal year",
+  "type": "bar",
+  "version": "2026-11-25"
+}

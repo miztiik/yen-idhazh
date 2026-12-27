@@ -170,7 +170,11 @@ test("a match older than the cold months kept is checked against its founding st
     published: stories,
   });
   expect(third.manifest.assets.filter(asset => asset.name.startsWith("cold-2027-01"))).toEqual([]);
-  expect(eventOf((await readPublished(harness, RECIPE, noon("2028-03-20"))).tree, "news-06")).toBe(quakeEvent);
+  const back = (await readPublished(harness, RECIPE, noon("2028-03-20"))).tree;
+  expect(eventOf(back, "news-06")).toBe(quakeEvent);
+  // An event no topic holds counts as recovered too.
+  expect(back.events.get(quakeEvent)!.topic_id).toBeNull();
+  expect(third.lifecycle.recovered).toBe(1);
 
   // Past the signature months the cup's stub and signature go; the quake, dormant again, keeps its first founder.
   const fourth = await run("2029-03-20", [on("2029-03-19", "news-07", "Chip plant opens")]);

@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Date",
+    "y": "Price per unit"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m2",
+      "m3"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-2a6ee18twqny8j5y",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1380-1382","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1425-1427"],"source_unit": null,"unit": "\u20b9","unit_table_version": null,"value": "-1","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "\u20b91","text": null,"time": null,"unit": "\u20b9","value": "-1"},
+    {"derived": null,"element_id": "date-56-60","mark_id": "m2","source_text": null,"text": "2026","time": "2026","unit": null,"value": null},
+    {"derived": null,"element_id": "date-1827-1831","mark_id": "m3","source_text": null,"text": "2027","time": "2027","unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Gold price swings in 2026",
+  "type": "line",
+  "version": "2026-11-25"
+}
