@@ -18,6 +18,16 @@ test("the committed settings, strategy and model files make a ladder", () => {
   expect(settings.ladder.length).toBeGreaterThan(0);
 });
 
+test("a model whose output limit leaves no room for a prompt is refused, naming the file", () => {
+  const committed = (file: string) =>
+    JSON.parse(readFileSync(new URL(`../../../config/curious-chat/${file}`, import.meta.url), "utf8"));
+  const files: Record<string, unknown> = {
+    "model-strategy.json": strategy(["a"]),
+    "models/a.json": model({ max_output_tokens: committed("settings.json").browser.context_tokens }),
+  };
+  expect(() => buildChatSettings(file => files[file] ?? committed(file))).toThrow("models/a.json: max_output_tokens");
+});
+
 test("Automatic's models come first, and each model file gives its id and what the GPU must offer", () => {
   const files = { a: model(), b: model({ name: "Big", repo: "org/big", device: "webgpu", dtype: "q4f16" }) };
   expect(ladderOf(strategy(["a"], ["b"]), files).map(step => [step.id, step.automatic, step.needs_shader_f16]))
