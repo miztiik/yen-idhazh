@@ -42,6 +42,31 @@ export const LinkStoryEventsRequestSchema = z.strictObject({
 }).meta(meta);
 export type LinkStoryEventsRequest = z.infer<typeof LinkStoryEventsRequestSchema>;
 
+/** What the linker weighed for one new story cluster, so the judge can be asked about the join it made or refused. */
+export const TreeDecisionSchema = z.strictObject({
+  cluster_id: TreeIdSchema,
+  joined: z.boolean(),
+  /** The event it joined, or the closest one refused; null when none was found. */
+  candidate: z.strictObject({
+    event_id: TreeIdSchema,
+    founder_cluster_id: TreeIdSchema,
+    /** How many clusters the event held before this one. */
+    clusters: Count,
+    similarity: z.number(),
+    founder_similarity: z.number(),
+    recent_passed: Count,
+    recent_members: Count,
+    shared_names: Count,
+    last_report_at: TreeInstantSchema,
+    rank: z.int().positive(),
+    margin: z.number(),
+    /** The founding cluster, then its newest, each with one published story to show. */
+    members: z.array(z.strictObject({ cluster_id: TreeIdSchema, story_id: z.string().min(1), day: z.iso.date() }))
+      .min(1).max(4),
+  }).nullable(),
+});
+export type TreeDecision = z.infer<typeof TreeDecisionSchema>;
+
 export const LinkStoryEventsResponseSchema = z.strictObject({
   version,
   /** The recipe of every vector the run holds now. */
@@ -51,6 +76,8 @@ export const LinkStoryEventsResponseSchema = z.strictObject({
   joined_clusters: Count,
   new_events: Count,
   changes: Count,
+  /** One per new story cluster, in the order they were linked. */
+  decisions: z.array(TreeDecisionSchema),
 }).meta(meta);
 export type LinkStoryEventsResponse = z.infer<typeof LinkStoryEventsResponseSchema>;
 

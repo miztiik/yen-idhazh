@@ -3,7 +3,7 @@ import { deriveUrlKey } from "@idhazh/common-contracts";
 import type { GraphAlias } from "@idhazh/store-graph/contracts";
 import { idOfUnplacedCluster } from "./allocate-tree-ids";
 import { applyClusterMoves, mergeEmptiedEvents } from "./apply-cluster-moves";
-import { documentText } from "./build-topic-map";
+import { documentText } from "./read-story-document";
 import type { GraphClient } from "./call-graph-api";
 import type { VectorClient } from "./call-vector-api";
 import type { Story } from "./declare-topic-contracts";

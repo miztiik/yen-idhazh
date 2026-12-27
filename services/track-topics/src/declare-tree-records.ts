@@ -50,6 +50,8 @@ export const EventPropsSchema = z.strictObject({
   named_after: z.array(TreeIdSchema).max(10_000),
   /** True once a digest headline named it; until then its name is a story cluster's headline. */
   digest_named: z.boolean(),
+  /** True once a topic fit or a nightly pass has clustered it. */
+  weighed: z.boolean(),
 }).meta(meta("Declare the props of an event node."));
 
 export const TopicPropsSchema = z.strictObject({
@@ -62,6 +64,8 @@ export const TopicPropsSchema = z.strictObject({
   /** The events its name was given for. */
   named_after: z.array(TreeIdSchema).max(10_000),
   runs_seen: z.int().nonnegative(),
+  /** The UTC day of the full fit that made or last kept it; a nightly pass inherits the last one. */
+  fitted_on: z.iso.date(),
 }).meta(meta("Declare the props of a topic node."));
 
 export const StoryRowSchema = z.strictObject({

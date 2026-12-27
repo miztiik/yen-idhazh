@@ -6,6 +6,7 @@ import type { TopicTree } from "./declare-topic-tree";
 import { StoryRowSchema } from "./declare-tree-records";
 import { growTopicTree, type Growth, type GrowthInput } from "./grow-topic-tree";
 import { readTopicTree } from "./map-tree-records";
+import { sameRecipe } from "./name-vector-recipe";
 import type { StoreClients } from "./open-store-clients";
 import { captureStoredTree, writeTopicTree } from "./write-topic-tree";
 
@@ -17,9 +18,6 @@ export type StoredGrowthInput =
     recipe: EncoderRecipe;
     clients: StoreClients;
   };
-
-const sameRecipe = (a: EncoderRecipe, b: EncoderRecipe) =>
-  JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
 /** A recipe change drops stored vectors, so the facts kept beside them are read first. */
 async function readStoredFacts(
@@ -35,7 +33,9 @@ async function readStoredFacts(
 }
 
 /** The stores hold the grown tree afterwards, open and unsaved, for the run's later stages. */
-export async function growStoredTree(input: StoredGrowthInput): Promise<{ recipeChanged: boolean; growth: Growth }> {
+export async function growStoredTree(
+  input: StoredGrowthInput,
+): Promise<{ recipeChanged: boolean; growth: Growth; tree: TopicTree }> {
   const { directory, storedRecipe, recipe, clients: { graph, vectors }, ...rest } = input;
   await graph.open(directory);
   const tree = await readTopicTree(graph);
@@ -52,5 +52,5 @@ export async function growStoredTree(input: StoredGrowthInput): Promise<{ recipe
   await writeTopicTree({
     graph, stored, tree, aliases: growth.aliases, changes: growth.changes.changes(), now: rest.now,
   });
-  return { recipeChanged, growth };
+  return { recipeChanged, growth, tree };
 }

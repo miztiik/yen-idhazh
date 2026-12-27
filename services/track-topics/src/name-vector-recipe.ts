@@ -16,3 +16,7 @@ export function nameVectorRecipe(
     precision,
   };
 }
+
+/** Vectors made under recipes that differ in any part are never compared. */
+export const sameRecipe = (a: EncoderRecipe, b: EncoderRecipe) =>
+  JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());

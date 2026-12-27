@@ -10,66 +10,68 @@ publishes nothing on the site.
 
 | Level | What it holds | How it is formed |
 | --- | --- | --- |
-| Topic | A broad subject over the window | [UMAP and HDBSCAN](#the-topic-method) over story clusters, named by the local model |
-| Event | One happening, followed across days | Story groups linked by vector similarity and shared names |
-| Story group | Reports of the same story | The published day's own `same_story_as` and `also_ran_earlier` links |
+| Topic | A broad subject over events | [UMAP and HDBSCAN](#the-topic-method) over one vector per event, named by the local model |
+| Event | One happening, followed across days | Story clusters joined by the [founder floor and recent-member rule](topic-tree.md#how-a-new-story-cluster-finds-its-event) |
+| Story cluster | Reports of one occurrence | The [story-cluster service](cluster-stories.md), read from the `story-clusters` ledger |
 | Digest | One consolidated summary of an event | The local model, checked against the reports it summarises: the central one, the newest and a spread between |
+
+Each run grows one [strict topic tree](topic-tree.md) with lasting IDs from the
+last published snapshot, and maps the window of it.
 
 A repeated story is not dropped as a duplicate. Its reports become the inputs of
 one digest, which also says what each report adds and where reports disagree.
 
 ## One run
 
-1. **Read** the last `window_days` published days by name, and the map the last
-   run saved.
-2. **Embed** every story once with EmbeddingGemma-2 and the clustering prefix,
-   through the [job-local text encoder](text-encoder.md).
-3. **Group** reports with the published links, and pick each group's most
-   central report.
-4. **Fit or update topics** ([which run does which](#running-every-day)). A fit
-   runs [the topic method](#the-topic-method) on one report per group. An update
-   keeps the saved topics and places only new groups. Groups that fit no topic
-   stay unassigned.
-5. **Link events** across days with a second set of vectors (the similarity
-   prefix) and the [story-cluster anchor checks](cluster-stories.md).
-6. **Name** new topics (below) and **digest** new or changed multi-report events
+1. **Read** the last `window_days` published days by name, the story clusters
+   their days recorded, the new [story facts](#story-facts-from-the-digest-job)
+   and the map the last run saved, and load the newest state snapshot.
+2. **Embed** each new story with EmbeddingGemma-2 twice, under the similarity and
+   the clustering prefix, through the [job-local text encoder](text-encoder.md).
+3. **Link** new story clusters into events, and apply the story-cluster
+   service's merges, splits and renames ([the tree](topic-tree.md)).
+4. **Place** new events into saved topics.
+5. **Fit or update topics** over events ([which run does which](#running-every-day))
+   and build the window's map.
+6. **Publish** the tree, its vectors and changes as the next snapshot.
+7. **Name** new topics (below) and **digest** new or changed multi-report events
    with the local summary model, and score digests with the
    [faithfulness scorer](evaluation/digest-faithfulness.md). The model then
    writes a **briefing** of 3 to 5 sentences from the biggest events.
-7. **Score** the map: each name against its topic's centre, then every map check
+8. **Score** the map: each name against its topic's centre, then every map check
    against its target, then the [topic metrics](#the-topic-metrics).
-8. **Report** ([what it shows](#the-report)).
+9. **Report** ([what it shows](#the-report)).
 
 The score step also draws the night's judge cases and files setting trials, and
-the event join floor a trial adopted applies to every later run
-([judging the topic tree](topic-tree-judging.md)).
+the event join floor or topic clustering a trial adopted applies to every later
+run ([judging the topic tree](topic-tree-judging.md)).
 
-Steps 1-5 and 7 need the encoder; step 6 needs llama serving.
+Steps 1-6 and 8 need the encoder; step 7 needs llama serving.
 
 ## Running every day
 
 The `Track topics` workflow runs at 23:30 UTC, after the last digest run of the
-day. The map it saves is the only state the next map is built from.
+day. The next run grows the tree from the published snapshot; the saved map only
+hands it the topic names and event digests written since.
 
 | Run | When | What happens to topics |
 | --- | --- | --- |
-| Update | Every day without a fit | Saved topics stay; a new story group joins the topic whose centre is closest, above that topic's own cut-off, or stays unassigned |
-| Fit | No saved map, another encoder or settings version, 7 days since the last fit, or drift | Clusters again from scratch |
+| Update | Every day without a fit | Saved topics stay; a new event joins the topic whose centre is closest, above that topic's own cut-off, and unplaced events are clustered again |
+| Fit | A new tree, another encoder or settings version, 7 days since the last fit, or drift | Clusters every window event again |
 
-Drift means at least 50 new story groups of which more than 40% fit no topic;
+Drift means at least 50 new story clusters of which more than 40% fit no topic;
 the next run then fits. All four values are in `config/track-topics.json`.
 
-A fitted topic keeps its `topic_key` and first day when it holds most of a saved
-topic's stories, and its name too when 80% of the shared stories agree. Keys come
-from story ids, never from the model. A saved digest is reused until its event
-gains a report or loses one it read. A new model or prompt writes every name and
-digest again.
+Topic IDs [follow their events](topic-tree.md#ids), never a model's words. A
+saved digest is reused until its event gains a report or loses one it read. A new
+model or prompt writes every name and digest again.
 
 ## What a run keeps
 
 | What | Where | For |
 | --- | --- | --- |
-| The map | `topic-state` artifact, 90 days | The next run |
+| The tree, its vectors and changes | The `topic-state` release ([what it holds](topic-tree.md#the-state)) | The next run |
+| The map | `topic-state` artifact, 90 days | Reading, and carrying names and digests into the tree |
 | Report and run summary | `topic-report` artifact, 90 days | Reading |
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
@@ -116,7 +118,10 @@ Each digest work shard writes what its stories state, so a topic run can read
 names and who did what without running spaCy again. The
 [story facts contract](../../packages/common-contracts/src/schemas/story-facts.schema.ts)
 declares each line and [`config/story-facts.json`](../../config/story-facts.json)
-holds its settings. The topic job does not read them yet.
+holds its settings. The topic run reads each artifact once, from the
+`tree.facts.lookback_days` before its window ends and only from runs on
+`tree.facts.branch`, and keeps the facts beside the story's vector without the
+evidence sentence.
 
 Once every article of the shard has its names and sentences, the worker asks
 the text-analysis service for each article's names and parse in a second request
@@ -153,8 +158,9 @@ publishes.
 
 ## The topic method
 
-A fit clusters one report per story cluster, all in TypeScript, with the
-settings under `topics` in `config/track-topics.json`:
+A fit clusters one vector per event, the mean of its contributions' clustering
+vectors, and reads words from each event's central report, all in TypeScript,
+with the settings under `topics` in `config/track-topics.json`:
 
 | Step | What it does |
 | --- | --- |
@@ -166,7 +172,8 @@ settings under `topics` in `config/track-topics.json`:
 | Scores | Silhouette and DBCV on the 5D points, C_v coherence of the keywords |
 
 The code is `fit-story-topics.ts` and the modules it names. An update places a
-new story cluster by cosine to the saved topic centres and never runs this.
+new event by cosine to the saved topic centres, and runs this only on the events
+left unplaced.
 
 ## Settings
 
@@ -193,7 +200,7 @@ The map's own checks, shown in the report and saved in the map.
 | Digests passed | 90% or more | Summaries failing the fact checks |
 | New groups unassigned, on an update | 40% or less | Events the saved topics do not cover; the next run fits |
 
-The map also counts pairs of stories inside a topic that are near copies
+The map also counts pairs of events inside a topic that are near copies
 (cosine 0.90 or more) or related (0.65 to 0.90). Targets come from the
 [metric registry](../../config/topic-metrics.json), and for silhouette,
 coherence, keyword variety and name faithfulness, which it does not hold, from
@@ -239,10 +246,10 @@ A measure with nothing to average over writes no row, and reads as not measured.
 
 ## Design rationale
 
-**The saved map is the state.** It already holds every topic's centre, cut-off,
-keywords and name, so a second store would only repeat it. A map of another
-format version is not read: the run fits instead. That departs from the usual
-read-side migration, because one run rebuilds the state from published days.
+**The tree is the state.** The snapshot holds every ID, centre, cut-off and name,
+so the saved map only hands over the names and digests the model wrote after the
+snapshot was published. A map of an older format is read once, for those names
+and digests by shared stories; its IDs are not used.
 
 **The topic method is TypeScript.** The topic job installs no Python. Only UMAP
 (`umap-js`) and the seeded generators (`pure-rand`) are bought: no TypeScript
@@ -277,8 +284,8 @@ news the old topics miss.
 reads 8,192 tokens against 256, and Assembly already embeds stories with it.
 The cost is time: roughly ten times slower per story on a runner.
 
-**One vote per story group.** Fitting on every report would let one syndicated
-story become a topic of its own.
+**One vote per event.** Fitting on every report would let one syndicated story
+become a topic of its own.
 
 **Choices in the topic method.** Each is deliberate:
 
@@ -287,12 +294,12 @@ story become a topic of its own.
 - Maximal marginal relevance receives exactly the `top_n` words it may keep, so
   `mmr_diversity` changes nothing at these settings.
 - The token pattern reads any script and keeps hyphens and accents.
-- A story group joins a saved topic by cosine to its centre. The cut-off is the
+- An event joins a saved topic by cosine to its centre. The cut-off is the
   topic's own 5th percentile, never under 0.5.
-- No fixed duplicate or same-event bands: the published links already mark
-  repeats, and event links need shared names below 0.88 similarity. Words that
-  belong to one written name, such as a given name and surname, a place and its
-  short form, or a name and its initials, count as one shared name.
+- No fixed duplicate band: the story-cluster service already groups repeats, and
+  event links need shared names below 0.88 similarity. Words that belong to one
+  written name, such as a given name and surname, a place and its short form, or
+  a name and its initials, count as one shared name.
 - A keyword whose words all appear in a higher-ranked keyword is dropped.
 
 **No two-dimensional projection.** The report lists topics, events and stories;
@@ -315,23 +322,20 @@ labelled reports together would score every join between two unlabelled pairs as
 wrong. Each connected set of pairs is linked alone instead, at the cost of not
 seeing chains, which the map measures report.
 
-**Event linking is tuned on one window.** Replayed on a 14-day window of 6,039
-story groups against 37 hand-labelled report pairs, linking at 0.88 and, with
-shared names, at 0.85 joins 16 of 17 same-event pairs and wrongly joins 4 of 20
-different-event pairs; a 0.80 floor joined 14 and 13. Average linkage scored the
-same and costs more code. Templated daily reports, such as city gold prices,
-still join into one series.
+**The join floors move by trial.** 0.88, and 0.85 with shared names, were set on
+37 hand-labelled report pairs; [judged trials](topic-tree-judging.md) move them.
+Templated daily reports, such as city gold prices, still join into one series.
 
-**Clusters hold at least 15 story groups.** On 20 labelled story pairs from one
-window, `min_cluster_size` 30 with `min_samples` 4 put 6 of 9 unrelated pairs in
-one topic (renewables with US politics); 15 with 5 put none, splitting only
-solar from grid and hydrogen. The report's clustering variants table still shows
-30/4.
+**Clusters hold at least 15 events.** On 20 labelled story pairs from one window,
+`min_cluster_size` 30 with `min_samples` 4 put 6 of 9 unrelated pairs in one
+topic (renewables with US politics); 15 with 5 put none, splitting only solar
+from grid and hydrogen. The report's clustering variants table still shows 30/4,
+and a topic trial may adopt it only on judged evidence.
 
 **A false event link is the main risk.** A digest of two different events can
 read well and still pass a faithfulness check, because each sentence has some
-supporting report. The controls are the anchor checks, the per-report
-additions and the source headlines shown beside every digest.
+supporting report. The controls are the founder floor and recent-member rule, the
+per-report additions and the source headlines shown beside every digest.
 
 **A digest is checked sentence by sentence against all its reports.** A merged
 sentence draws on several reports, so no single one need support it. The
@@ -376,5 +380,6 @@ reaches its cap is cut back to a whole sentence.
 ## See also
 
 - [Judging the topic tree](topic-tree-judging.md)
+- [The topic tree](topic-tree.md)
 - [How the local cluster API proposes event membership](cluster-stories.md)
 - [What still runs in Python](what-still-runs-in-python.md)

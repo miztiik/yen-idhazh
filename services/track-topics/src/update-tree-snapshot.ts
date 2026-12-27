@@ -30,6 +30,8 @@ export type TreeStages<View> = {
     Promise<{ recipe: EncoderRecipe; recipe_changed: boolean; unresolved_count: number }>;
   place: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<unknown>;
   view: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<View>;
+  /** Snapshot files the run rewrites or drops beside the stores' own. */
+  keep?: (tree: LoadedTree) => Promise<{ files: string[]; removed: string[] }>;
 };
 
 export type TreeRunInput<View> = {
@@ -104,6 +106,7 @@ async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> 
   const grown = { ...loaded, recipe_changed: linked.recipe_changed };
   await input.stages.place(grown);
   const view = await input.stages.view(grown);
+  const kept = await input.stages.keep?.(loaded) ?? { files: [], removed: [] };
 
   const vectorFiles = await vectors.checkpoint();
   const graphFiles = await graph.checkpoint(input.settings.tree.change_retention_days, input.settings.tree.change_months);
@@ -113,8 +116,8 @@ async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> 
   }
   await writeSnapshotDraft(directory, settleDraft({
     draft, run: input, recipe: linked.recipe, consumed: folded.consumed, unresolved: linked.unresolved_count,
-    files: [graphFiles.file, ...graphFiles.change_files, ...vectorFiles.files.map(file => file.file)],
-    removed: [...vectorFiles.removed, ...graphFiles.removed_files],
+    files: [graphFiles.file, ...graphFiles.change_files, ...vectorFiles.files.map(file => file.file), ...kept.files],
+    removed: [...vectorFiles.removed, ...graphFiles.removed_files, ...kept.removed],
   }));
   const manifest = await state.publish(load.directory, load.head);
   return { manifest, view };

@@ -231,6 +231,10 @@ export const BuildTopicMapRequestSchema = z.strictObject({
   /** "auto" refits when the saved map is missing, stale or drifting; "update" keeps it when it can. */
   mode: z.enum(["auto", "fit", "update"]),
   previous: PreviousTopicMapSchema.nullable(),
+  /** The snapshot the run loaded, part of every ID it mints; null for an empty start. */
+  base_snapshot_id: z.string().max(200).nullable(),
+  /** The link stage embedded the tree with a new recipe, so saved topic centres mean nothing now. */
+  recipe_changed: z.boolean(),
 }).meta(meta);
 export type BuildTopicMapRequest = z.infer<typeof BuildTopicMapRequestSchema>;
 

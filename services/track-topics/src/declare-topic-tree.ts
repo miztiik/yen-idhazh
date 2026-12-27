@@ -44,6 +44,7 @@ export type TreeEvent = {
   names: [string, number][];
   named_after: string[];
   digest_named: boolean;
+  weighed: boolean;
   cluster_ids: Set<string>;
 };
 

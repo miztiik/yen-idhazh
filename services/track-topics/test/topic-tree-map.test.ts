@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
-import { buildTreeMap } from "../src/build-tree-map";
+import { buildTopicMap } from "../src/build-topic-map";
 import {
   PreviousTopicMapSchema, type PreviousTopicMap, type Recipe, type Story, type TopicMap,
 } from "../src/declare-topic-contracts";
@@ -102,7 +102,7 @@ afterEach(async () => {
 const run = (stories: Story[], previous: PreviousTopicMap, mode: "auto" | "fit" = "auto") =>
   runTreeJob<TopicMap>(harness, {
     stories, placed: {}, recipe: RECIPE, encode, settings,
-    view: (clients, loaded) => buildTreeMap({
+    view: (clients, loaded) => buildTopicMap({
       window: WINDOW, stories, mode, previous, recipeChanged: loaded.recipe_changed,
       baseSnapshotId: loaded.base_snapshot_id, recipe: MAP_RECIPE, settings, targets: {}, clients, embed,
       signal: new AbortController().signal, now: NOW.toISOString(),
@@ -142,27 +142,43 @@ test("a first fit takes the saved map's words by shared stories, and later runs 
 const node = (id: string, named_after: string[]): TreeTopic => ({
   id, created_at: NOW.toISOString(), name: id, summary: null, label_reason: null, named_after,
   first_seen: "2026-12-19", centroid: hashVector(id), assign_threshold: 0.5, keywords: [], runs_seen: 1,
+  fitted_on: "2026-12-19",
 });
 const event = (id: string, topic_id: string | null, created_at = NOW.toISOString()): TreeEvent => ({
   id, topic_id, topic_weight: null, name: id, created_at, last_report_at: created_at, state: null,
   founder_story_id: id, founder_cluster_id: id, recent: [], names: [], named_after: [id], digest_named: false,
-  cluster_ids: new Set(),
+  weighed: false, cluster_ids: new Set(),
 });
 
-/** A full fit of the given stories, each its own event in the saved topic named beside it. */
-async function refit(tree: TopicTree, placed: readonly (readonly [Story, string | null])[]) {
-  const events: WindowEvent[] = await Promise.all(placed.map(async ([row, topic]) => {
-    const held = event(row.story_id, topic);
+/** A fit of the given stories, each its own event in the saved topic named beside it. */
+async function refit(
+  tree: TopicTree, placed: readonly (readonly [Story, string | null])[], continueTopics = true,
+  weighed: (row: number) => boolean = () => false,
+) {
+  const events: WindowEvent[] = await Promise.all(placed.map(async ([row, topic], at) => {
+    const held = { ...event(row.story_id, topic), weighed: weighed(at) };
     tree.events.set(held.id, held);
     return { event: held, clusters: [], stories: [row], topic: (await encode([row.title]))[0]! };
   }));
   const changes = createChangeLog({ baseSnapshotId: null, decidedAt: NOW.toISOString(), ruleVersion: "topics-test" });
   const fit = await fitTreeTopics({
-    tree, events, continueTopics: true, previous: null, settings, embed, signal: new AbortController().signal,
+    tree, events, continueTopics, previous: null, settings, embed, signal: new AbortController().signal,
     changes, ruleVersion: "topics-test", baseSnapshotId: null, day: WINDOW.to, now: NOW.toISOString(),
   });
   return { fit, recorded: changes.changes().map(change => `${change.op} ${change.level} ${change.subject_id}`) };
 }
+
+test("a pass between full fits adds a topic only where a new event gathers", async () => {
+  const unclaimed = [...floods, ...chips].map(row => [row, null] as const);
+  const tree = emptyTree();
+  // Events a full fit left out, clustered alone again, would make the topics that fit refused.
+  await refit(tree, unclaimed, false, () => true);
+  expect(tree.topics.size).toBe(0);
+  await refit(tree, unclaimed, false, row => row > 0);
+  expect([...tree.topics.keys()]).toHaveLength(1);
+  expect(tree.events.get("flood-0")!.topic_id).toBe([...tree.topics.keys()][0]!);
+  expect([...tree.events.values()].every(held => held.weighed)).toBe(true);
+}, 120_000);
 
 test("a refit that joins two saved topics keeps one ID and moves all of the other's events", async () => {
   const tree = emptyTree();

@@ -25,9 +25,9 @@ export function encodeTreeNodes(tree: TopicTree): Map<string, GraphNode> {
       cluster.created_at, cluster.last_report_at));
   }
   for (const event of tree.events.values()) {
-    const { founder_story_id, founder_cluster_id, recent, names, named_after, digest_named } = event;
+    const { founder_story_id, founder_cluster_id, recent, names, named_after, digest_named, weighed } = event;
     nodes.push(node(event.id, "event", event.name,
-      { founder_story_id, founder_cluster_id, recent, names, named_after, digest_named },
+      { founder_story_id, founder_cluster_id, recent, names, named_after, digest_named, weighed },
       event.created_at, event.last_report_at, event.state));
   }
   for (const { id, name, created_at, ...props } of tree.topics.values()) {

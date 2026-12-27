@@ -1,12 +1,7 @@
 /** Which saved topic does each newly fitted topic continue, judged by the stories both runs held? */
-import { createHash } from "node:crypto";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 
 export type TopicMatch = { saved: number; overlap: number };
-
-/** A key for a topic no saved topic explains, made from story ids and never from a model's words. */
-export const newTopicKey = (storyIds: readonly string[]) =>
-  `t-${createHash("sha256").update([...storyIds].sort().join("\n")).digest("hex").slice(0, 12)}`;
 
 /**
  * One saved topic per fitted topic at most, best overlap first. Overlap is Jaccard over only the stories both runs

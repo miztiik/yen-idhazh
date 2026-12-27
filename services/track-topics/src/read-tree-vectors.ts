@@ -1,5 +1,5 @@
 /** What are the text, meaning and topic vectors of stories the tree already holds? */
-import { documentText } from "./build-topic-map";
+import { documentText } from "./read-story-document";
 import type { VectorClient } from "./call-vector-api";
 import type { Story } from "./declare-topic-contracts";
 import type { TreeStory } from "./declare-topic-tree";

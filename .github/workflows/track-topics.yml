@@ -1,9 +1,10 @@
 name: Track topics
 
-# Once a day, place the last 14 days of published stories into topics and events, name and
-# digest only what is new, and keep the map for the next run. Topics are fitted again weekly,
-# or sooner when new stories stop fitting them. Only the record job writes to the repository,
-# and it writes this run's host fingerprint, task performance and topic-metrics rows.
+# Once a day, grow the strict topic tree with the last 14 days of published stories: link new story
+# clusters into events, place events into topics fitted over them weekly, and publish the tree, its
+# vectors and changes as the next state snapshot (release assets). The map job also names and digests
+# only what is new. Only the record job writes to the repository, and it writes this run's host
+# fingerprint, task performance, topic-metrics rows and judge cases.
 
 on:
   schedule:
@@ -20,6 +21,10 @@ on:
         description: Window length in days; empty uses config/track-topics.json
         type: string
         default: ''
+      empty_start:
+        description: Start a new tree when the state release holds no snapshot
+        type: boolean
+        default: false
       record:
         description: Land the telemetry rows on main
         type: boolean
@@ -48,7 +53,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:
-      contents: read
+      # The state snapshot is published as assets of the `topic-state` release.
+      contents: write
       actions: read
     steps:
       - uses: actions/checkout@v6
@@ -61,10 +67,11 @@ jobs:
         run: |
           set -euo pipefail
           for package in packages/common-contracts packages/ledger-file-writer packages/data-delivery \
-                         services/serve-pipeline-apis services/llama-serving services/faithfulness-scorer \
-                         services/cluster-stories services/host-fingerprints services/host-probes \
-                         services/task-performance services/text-encoder services/model-guardrails \
-                         services/content-similarity-judge services/track-topics; do
+                         packages/assign-heir-ids services/persist-state services/store-vectors \
+                         services/store-graph services/serve-pipeline-apis services/llama-serving \
+                         services/faithfulness-scorer services/cluster-stories services/host-fingerprints \
+                         services/host-probes services/task-performance services/text-encoder \
+                         services/model-guardrails services/content-similarity-judge services/track-topics; do
             bun install --frozen-lockfile --ignore-scripts --cwd "$package"
           done
       - name: Prepare the encoder
@@ -102,15 +109,19 @@ jobs:
           if [ -z "$last" ] || ! gh run download "$last" --name topic-state --dir "$PREVIOUS_DIR"; then
             echo "::notice::No saved topic map, so the topics are fitted from scratch"
           fi
-      - name: Place the window's stories into topics and events
+      - name: Grow the topic tree with the window's stories and publish it
         env:
           MODE: ${{ inputs.mode || 'auto' }}
           DAYS: ${{ inputs.days }}
+          EMPTY_START: ${{ inputs.empty_start }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # A run delayed past midnight still ends its window on the day it was scheduled for.
           args=(build --to "$(date -u -d '-3 hours' +%F)" --mode "$MODE" --previous "$PREVIOUS_DIR/topic-map.json")
           if [ -n "$DAYS" ]; then args+=(--days "$DAYS"); fi
+          if [ "$EMPTY_START" = "true" ]; then args+=(--allow-empty-start); fi
           $MEASURE --stage build -- $ENCODER --preset "$PRESET" -- $JOB "${args[@]}"
       - name: Name new topics and digest changed events
         env:

@@ -64,7 +64,6 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     link_similarity: ratio,
     anchored_similarity: ratio,
     anchored_shared: positive,
-    uncorroborated_ceiling: ratio,
   }),
   tree: TreeSettingsSchema,
   labels: z.strictObject({

@@ -2,11 +2,12 @@
 import type { GraphAlias } from "@idhazh/store-graph/contracts";
 import { assignThreshold } from "./assign-story-topics";
 import { assignTopicHeirs } from "./assign-topic-heirs";
-import { documentText } from "./build-topic-map";
+import { documentText } from "./read-story-document";
 import { cosine, meanVector } from "./compare-vectors";
 import type { PreviousTopicMap, SweepRow, TopicMetrics, TopicSentence } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TopicTree, TreeTopic } from "./declare-topic-tree";
+import { isUnweighed, lastFullFit } from "./read-fit-history";
 import { fitStoryTopics, type TopicFit } from "./fit-story-topics";
 import { keepsName } from "./keep-node-name";
 import { distinctKeywords, keywordTitle } from "./label-story-topic";
@@ -88,8 +89,12 @@ function splitSource(members: readonly WindowEvent[], keptIds: ReadonlySet<strin
 export async function fitTreeTopics(input: TreeFitInput): Promise<TreeTopicFit> {
   const { tree, events, continueTopics, settings, changes, ruleVersion } = input;
   const fit = await fitEvents(input);
-  const labels = [...new Set(fit.topics.filter(label => label >= 0))].sort((a, b) => a - b);
-  const groups = labels.map(label => events.filter((_, row) => fit.topics[row] === label));
+  // A pass between full fits adds a topic only where a new event gathers, never regrouping what a fit left out alone.
+  const found = [...new Set(fit.topics.filter(label => label >= 0))].sort((a, b) => a - b)
+    .map(label => ({ label, members: events.filter((_, row) => fit.topics[row] === label) }))
+    .filter(({ members }) => continueTopics || members.some(row => isUnweighed(row.event)));
+  const labels = found.map(held => held.label);
+  const groups = found.map(held => held.members);
   const saved = continueTopics ? [...tree.topics.keys()].map(id => ({
     id, event_ids: events.filter(row => row.event.topic_id === id).map(row => row.event.id),
   })) : [];
@@ -101,6 +106,7 @@ export async function fitTreeTopics(input: TreeFitInput): Promise<TreeTopicFit> 
   const keptIds = new Set(heirs.ids.filter(id => tree.topics.has(id)));
   const splits = groups.map((members, at) => tree.topics.has(heirs.ids[at]!) ? null : splitSource(members, keptIds));
   const sentences = new Map<string, TopicSentence[]>();
+  const lastFit = lastFullFit(tree);
   // Events that have left the window keep their topic, so they still count for its name.
   const fitted = new Set(events.map(row => row.event.id));
   const outside = [...tree.events.values()].filter(event => !fitted.has(event.id));
@@ -130,6 +136,7 @@ export async function fitTreeTopics(input: TreeFitInput): Promise<TreeTopicFit> 
         members.map(row => cosine(row.topic, centroid)), settings.topics.assign_percentile, settings.topics.assign_floor),
       keywords,
       runs_seen: existing?.runs_seen ?? 0,
+      fitted_on: continueTopics ? input.day : lastFit ?? input.day,
     };
     tree.topics.set(id, topic);
     if (existing === undefined) {
@@ -184,5 +191,6 @@ export async function fitTreeTopics(input: TreeFitInput): Promise<TreeTopicFit> 
       reason: "most of its events are in it now",
     });
   }
+  for (const { event } of events) event.weighed = true;
   return { scores: fit.scores, sweep: fit.sweep, sentences, aliases };
 }

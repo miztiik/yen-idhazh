@@ -1,5 +1,5 @@
 /** How long do events chain across days, and how many of them hold the same headline on different days? */
-import { storyTime } from "./build-topic-map";
+import { storyTime } from "./read-story-document";
 import type { TopicMap } from "./declare-topic-contracts";
 
 const DAY_MS = 86_400_000;

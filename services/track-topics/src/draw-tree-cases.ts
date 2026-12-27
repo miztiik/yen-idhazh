@@ -67,18 +67,27 @@ export function drawTreeCases(input: {
       }
     }
   }
-  return open.flatMap(held => held.drawn.flat().map(({ candidate, case_id }) =>
-    TopicTreeCasesRowContract.schema.parse({
-      date, run_id: input.runId, case_id, task: candidate.task,
-      subject_ids: candidate.subjects.map(subject => ({
-        story_key: storyKey(subject.story), day: subject.story.date, role: subject.role,
-        story_cluster_id: subject.story_cluster_id, event_id: subject.event_id,
-      })),
-      features: candidate.features, day_gap: candidate.day_gap,
-      // The share of the stratum the draw went through: every unit it passed over was drawn or held nothing.
-      sampling_probability: held.at / held.queue.length,
-      planted_expected: null, window: input.window,
-    })));
+  return open.flatMap(held => held.drawn.flat().map(({ candidate, case_id }) => toCaseRow(candidate, case_id, {
+    date, runId: input.runId, window: input.window,
+    // The share of the stratum the draw went through: every unit it passed over was drawn or held nothing.
+    sampling_probability: held.at / held.queue.length,
+  })));
+}
+
+/** One drawn question as the judge ledger files it. */
+export function toCaseRow(
+  candidate: CaseCandidate, case_id: string,
+  draw: { date: string; runId: string; window: MetricPopulation; sampling_probability: number },
+): TopicTreeCasesRow {
+  return TopicTreeCasesRowContract.schema.parse({
+    date: draw.date, run_id: draw.runId, case_id, task: candidate.task,
+    subject_ids: candidate.subjects.map(subject => ({
+      story_key: storyKey(subject.story), day: subject.story.date, role: subject.role,
+      story_cluster_id: subject.story_cluster_id, event_id: subject.event_id,
+    })),
+    features: candidate.features, day_gap: candidate.day_gap, sampling_probability: draw.sampling_probability,
+    planted_expected: null, window: draw.window,
+  });
 }
 
 /** The planted known-answer cases, filed with every draw so the judge asks them that night. */

@@ -7,7 +7,9 @@ import { GRAPH_CONTRACT_VERSION } from "@idhazh/store-graph/contracts";
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
 import { createTopicApp } from "../src/create-topic-app";
 import { keepStoredFacts } from "../src/declare-stored-facts";
-import { TRACK_TOPICS_VERSION, type Story } from "../src/declare-topic-contracts";
+import {
+  BUILD_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, type Story,
+} from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "../src/declare-topic-settings";
 import {
   ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsResponseSchema, LINK_STORY_EVENTS_PATH, LinkStoryEventsResponseSchema,
@@ -93,7 +95,7 @@ const seedTopic = () => harness.withJob(async clients => {
     retired_at: null, cold_month: null,
     props: {
       centroid: degrees(0), assign_threshold: 0.9, first_seen: "2026-12-19", keywords: [], summary: null,
-      label_reason: null, named_after: [], runs_seen: 1,
+      label_reason: null, named_after: [], runs_seen: 1, fitted_on: "2026-12-19",
     },
   }]);
   const checkpoint = await clients.graph.checkpoint(7, 24);
@@ -258,9 +260,16 @@ test("the API stages grow the loaded tree and place its events", async () => {
     }));
     expect(linked).toMatchObject({ recipe_changed: false, unresolved_count: 0, new_events: 3, joined_clusters: 2 });
     expect(linked.recipe.preset).toBe(`${settings.encoder.preset_file}@${identity.preset_sha256}`);
+    // Each join names the event's founding cluster first, for the judge's question.
+    expect(linked.decisions.filter(one => one.joined).map(one => one.candidate!.members.map(member => member.cluster_id)))
+      .toEqual([[C1], [C1, C2]]);
     expect(AssignEventTopicsResponseSchema.parse(await post(ASSIGN_EVENT_TOPICS_PATH, {
       base_snapshot_id: null, window: WINDOW, recipe_changed: false,
     }))).toMatchObject({ placed: 0, unplaced: 3 });
+    const map = TopicMapSchema.parse(await post(BUILD_TOPIC_MAP_PATH, {
+      window: WINDOW, stories: STORIES, mode: "auto", previous: null, base_snapshot_id: null, recipe_changed: false,
+    }));
+    expect([map.fit_reason, map.events.length, map.story_groups.length]).toEqual(["first_run", 3, 5]);
     await app.close();
   });
 }, 120_000);

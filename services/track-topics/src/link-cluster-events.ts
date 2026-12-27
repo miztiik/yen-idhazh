@@ -163,7 +163,7 @@ async function linkNewCluster(
       id: eventId, topic_id: null, topic_weight: null, name: central.title, state: null,
       created_at: founder.created_at, last_report_at: cluster.last_report_at, founder_story_id: founder.id,
       founder_cluster_id: clusterId, recent: [], names: [], named_after: stories.map(story => story.id),
-      digest_named: false, cluster_ids: new Set(),
+      digest_named: false, weighed: false, cluster_ids: new Set(),
     });
     addCluster(tree, { ...cluster, event_id: eventId, weight: null });
     const counting = new Set(own.map(story => story.id));

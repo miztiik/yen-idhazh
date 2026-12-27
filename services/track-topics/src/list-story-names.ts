@@ -1,7 +1,7 @@
 /** Which specific names does one story state, from its spaCy facts or else from its headline and summary? */
 import type { StoryFacts } from "@idhazh/common-contracts";
 import { extractArticleEventAnchors, isBroadBackdropName } from "../../cluster-stories/src/extract-event-anchors";
-import { documentText } from "./build-topic-map";
+import { documentText } from "./read-story-document";
 import { mergeNames, type Name } from "./count-shared-names";
 import type { Story } from "./declare-topic-contracts";
 

@@ -1,7 +1,7 @@
 {
   "version": "2026-12-27",
   "changelog": [
-    {"version": "2026-12-27", "change": "Grow the strict topic tree: declare its joining, memory and story-fact settings."},
+    {"version": "2026-12-27", "change": "Grow the strict topic tree: declare its joining, memory and story-fact settings, and drop the anchor-veto ceiling."},
     {"version": "2026-12-27", "change": "Fit topics in TypeScript, and keep only the map-only targets: the metric registry holds the others."},
     {"version": "2026-12-25", "change": "Keep topics between weekly fits, or until new stories stop fitting them, and write a briefing."},
     {"version": "2026-12-24", "change": "Name topics from topic sentences and add the quality targets."},
@@ -37,8 +37,7 @@
     "join_window_hours": 72,
     "link_similarity": 0.88,
     "anchored_similarity": 0.85,
-    "anchored_shared": 2,
-    "uncorroborated_ceiling": 0.88
+    "anchored_shared": 2
   },
   "tree": {
     "founder_floor": 0.75,

@@ -22,16 +22,19 @@ import {
   LINK_STORY_EVENTS_PATH, LinkStoryEventsRequestSchema, LinkStoryEventsResponseSchema,
 } from "./declare-tree-stage-contracts";
 import { digestStoryEvent } from "./digest-story-event";
+import { describeLinkDecisions } from "./describe-link-decisions";
 import type { StoryEncoder } from "./encode-story-texts";
 import type { Generate } from "./generate-text";
 import { growStoredTree } from "./grow-stored-tree";
 import { labelStoryTopic } from "./label-story-topic";
 import { linkStorySets } from "./link-story-sets";
 import type { MeasureTargets } from "./measure-topic-quality";
+import { nameMapRecipe } from "./name-map-recipe";
 import { nameTopicRule } from "./name-topic-rule";
 import { nameVectorRecipe } from "./name-vector-recipe";
 import type { StoreAccess } from "./open-store-clients";
 import { placeStoredEvents } from "./place-stored-events";
+import { requireVectors } from "./require-vectors";
 import { decodeMembership } from "./resolve-cluster-membership";
 import type { Score } from "./score-faithfulness";
 import { scoreTopicMap } from "./score-topic-map";
@@ -148,7 +151,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     const encoder = need(input.encoder);
     const tree = need(input.tree ?? null);
     const recipe = nameVectorRecipe(settings.encoder, encoder.identity, tree.precision);
-    const { recipeChanged, growth } = await growStoredTree({
+    const { recipeChanged, growth, tree: grown } = await growStoredTree({
       directory: request.directory,
       storedRecipe: request.stored_recipe,
       recipe,
@@ -172,6 +175,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
         joined_clusters: joined,
         new_events: growth.decisions.length - joined,
         changes: growth.changes.changes().length,
+        decisions: describeLinkDecisions(grown, growth.decisions),
       }),
       items: request.stories.length,
     };
@@ -193,9 +197,24 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
   });
 
   route(BUILD_TOPIC_MAP_PATH, "build-topic-map", BuildTopicMapRequestSchema, async (request, context, signal) => {
+    const encoder = need(input.encoder);
+    const tree = need(input.tree ?? null);
     const map = await buildTopicMap({
-      request, settings, targets: input.targets,
-      encoder: need(input.encoder), operation: context, signal,
+      window: request.window,
+      stories: request.stories,
+      mode: request.mode,
+      previous: request.previous,
+      recipeChanged: request.recipe_changed,
+      baseSnapshotId: request.base_snapshot_id,
+      recipe: nameMapRecipe(settings, encoder.identity),
+      settings,
+      targets: input.targets,
+      clients: tree.clients(signal),
+      embed: texts => requireVectors(
+        encoder, texts.map(text => settings.encoder.topic_prefix + text), context, signal,
+      ),
+      signal,
+      now: new Date().toISOString(),
       onStage: time => writeEvent(createTrackTopicsEvent("track_topics_stage_completed", context, {
         operation: "build-topic-map", stage: time.stage, duration_ms: time.duration_ms, items: time.items, code: null,
       })),
