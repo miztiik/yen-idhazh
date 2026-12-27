@@ -1,0 +1,11 @@
+{
+  "version": "2026-12-27",
+  "changelog": [
+    {"version": "2026-12-27", "change": "First labelling service settings."}
+  ],
+  "hostname": "127.0.0.1",
+  "port": 8806,
+  "idle_timeout_seconds": 30,
+  "max_body_bytes": 65536,
+  "body_read_timeout_ms": 10000
+}

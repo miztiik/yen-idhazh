@@ -49,7 +49,7 @@ const BUN_TEST_INPUTS = [
 	DIGEST_WORKFLOW_INPUTS,
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
 	/^(?:backend\/(?:digest-publication|visuals)|services\/digest-(?:publisher|worker))\//,
-	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|serve-litert|serve-pipeline-apis|summary-generator|synthesize-speech|top-stories)\//,
+	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|label-items|live-telemetry|llama-serving|model-guardrails|pages-publication|serve-litert|serve-pipeline-apis|summary-generator|synthesize-speech|top-stories)\//,
 	// The work-shard composer's test reads each wrapper entry its list names.
 	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
 	// The Curious chat evaluation type-checks against the scorer's API declarations.
@@ -224,6 +224,10 @@ export function selectPaths(paths: readonly string[]): Selection {
 		} else if (/^frontend\//.test(path)) {
 			selected = [...FRONTEND_GROUPS];
 			reason = 'shared or unmapped frontend input';
+		} else if (/^services\/label-items\//.test(path)) {
+			selected = ['backend'];
+			backendFiles.add('backend/tests/contracts/test_label_row_binding.py');
+			reason = 'hand-run labelling tools; their own Bun checks and the Python label binding';
 		} else if (/^services\/(?:content-similarity-judge|serve-pipeline-apis|data-delivery|feed-ingest-plan|gardener|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|top-stories)\//.test(path)
 			|| /^tools\/council-caller\//.test(path)
 			|| path === 'config/council-worker-routing.json'
