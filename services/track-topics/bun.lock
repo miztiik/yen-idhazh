@@ -5,12 +5,16 @@
     "": {
       "name": "@idhazh/track-topics",
       "dependencies": {
+        "@idhazh/assign-heir-ids": "link:../../packages/assign-heir-ids",
         "@idhazh/common-contracts": "link:../../packages/common-contracts",
         "@idhazh/data-delivery": "link:../../packages/data-delivery",
         "@idhazh/host-probes": "link:../host-probes",
         "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
         "@idhazh/llama-serving": "link:../llama-serving",
+        "@idhazh/persist-state": "link:../persist-state",
         "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+        "@idhazh/store-graph": "link:../store-graph",
+        "@idhazh/store-vectors": "link:../store-vectors",
         "@idhazh/task-performance": "link:../task-performance",
         "compromise": ">=14.19.0",
         "hono": "^4.10.0",
@@ -23,6 +27,8 @@
     },
   },
   "packages": {
+    "@idhazh/assign-heir-ids": ["@idhazh/assign-heir-ids@link:../../packages/assign-heir-ids", {}],
+
     "@idhazh/common-contracts": ["@idhazh/common-contracts@link:../../packages/common-contracts", {}],
 
     "@idhazh/data-delivery": ["@idhazh/data-delivery@link:../../packages/data-delivery", {}],
@@ -33,7 +39,13 @@
 
     "@idhazh/llama-serving": ["@idhazh/llama-serving@link:../llama-serving", {}],
 
+    "@idhazh/persist-state": ["@idhazh/persist-state@link:../persist-state", {}],
+
     "@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@link:../serve-pipeline-apis", {}],
+
+    "@idhazh/store-graph": ["@idhazh/store-graph@link:../store-graph", {}],
+
+    "@idhazh/store-vectors": ["@idhazh/store-vectors@link:../store-vectors", {}],
 
     "@idhazh/task-performance": ["@idhazh/task-performance@link:../task-performance", {}],
 

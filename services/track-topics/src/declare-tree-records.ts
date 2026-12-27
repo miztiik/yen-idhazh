@@ -1,0 +1,94 @@
+/** What do the topic tree's graph node props and vector rows hold? */
+import { Sha256Schema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-contracts";
+import { z } from "zod";
+import { StoredStoryFactsSchema } from "./declare-stored-facts";
+
+export const TREE_RECORD_VERSION = "2026-12-27" as const;
+
+const meta = (change: string) => ({
+  version: TREE_RECORD_VERSION,
+  readCompatibility: "current_only; a later shape change ships a reader for this one in the same commit",
+  changelog: [{ version: TREE_RECORD_VERSION, change }],
+});
+
+const Name = z.string().min(1).max(200);
+/** Each name as the ways it is written, the full phrase first. */
+const Names = z.array(z.array(Name).min(1).max(20)).max(40);
+const Vector = z.array(z.number().finite()).min(1);
+
+export const StoryPropsSchema = z.strictObject({
+  /** The published UTC day, so its text can be read again by name. */
+  day: z.iso.date(),
+  /** SHA-256 of the source URL, the key story clusters know it by. */
+  url_key: Sha256Schema,
+  /** SHA-256 of the embedded headline and summary. */
+  text_sha: Sha256Schema,
+  /** False when another story of its event already counted this text. */
+  contributes: z.boolean(),
+  names: Names,
+}).meta(meta("Declare the props of a story node."));
+
+export const ClusterPropsSchema = z.strictObject({
+  /** Distinct texts among its stories. */
+  contributions: z.int().nonnegative(),
+}).meta(meta("Declare the props of a story cluster node."));
+
+export const RecentContributionSchema = z.strictObject({
+  story_id: TreeIdSchema, at: TreeInstantSchema, names: Names,
+});
+export type RecentContribution = z.infer<typeof RecentContributionSchema>;
+
+export const EventPropsSchema = z.strictObject({
+  founder_story_id: TreeIdSchema,
+  founder_cluster_id: TreeIdSchema,
+  /** The newest contributions, oldest first, in the order of the events table's `recent` vectors. */
+  recent: z.array(RecentContributionSchema).max(20),
+  /** The most frequent names among its contributions, for its signature. */
+  names: z.array(z.tuple([Name, z.int().positive()])).max(100),
+  /** The stories its name was given for; it keeps the name while enough of them stay. */
+  named_after: z.array(TreeIdSchema).max(10_000),
+}).meta(meta("Declare the props of an event node."));
+
+export const TopicPropsSchema = z.strictObject({
+  centroid: Vector,
+  assign_threshold: z.number().min(-1).max(1),
+  first_seen: z.iso.date(),
+  keywords: z.array(z.strictObject({ term: z.string().max(200), score: z.number().finite() })).max(100),
+  summary: z.string().max(2000).nullable(),
+  label_reason: z.string().max(64).nullable(),
+  /** The events its name was given for. */
+  named_after: z.array(TreeIdSchema).max(10_000),
+  runs_seen: z.int().nonnegative(),
+}).meta(meta("Declare the props of a topic node."));
+
+export const StoryRowSchema = z.strictObject({
+  story_id: TreeIdSchema,
+  revision: Sha256Schema,
+  text: z.string(),
+  meaning: Vector,
+  facts: StoredStoryFactsSchema.nullable(),
+  observed_at: TreeInstantSchema,
+}).meta(meta("Declare a row of the weekly stories tables."));
+export type StoryRow = z.infer<typeof StoryRowSchema>;
+
+export const EventRowSchema = z.strictObject({
+  event_id: TreeIdSchema,
+  /** The plain mean of its contributions' topic vectors. */
+  topic: Vector,
+  founder: Vector,
+  recent: z.array(Vector).max(20),
+  /** The sum of its contributions' meaning vectors, and how many. */
+  sum: Vector,
+  count: z.int().nonnegative(),
+  signature: z.string(),
+}).meta(meta("Declare a row of the events table."));
+export type EventRow = z.infer<typeof EventRowSchema>;
+
+export const ClusterRowSchema = z.strictObject({
+  story_cluster_id: TreeIdSchema,
+  event_id: TreeIdSchema,
+  /** The plain mean of its contributions' meaning vectors. */
+  meaning: Vector,
+  first_seen_at: TreeInstantSchema,
+}).meta(meta("Declare a row of the clusters table."));
+export type ClusterRow = z.infer<typeof ClusterRowSchema>;
