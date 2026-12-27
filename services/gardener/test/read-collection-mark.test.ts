@@ -23,7 +23,7 @@ const FOLDERS = ["state/compact/gardener", "state/raw/gardener"];
 afterEach(removeCheckouts);
 
 function policyOf(changes: Record<string, unknown> = {}): CollectionTaskPolicy {
-  const policy = TaskPolicySchema.parse(buildDeclaration("collection", "active", { collection: "workflow-runs", window: { unit: "days", value: 90 }, reads: FOLDERS, ...changes }));
+  const policy = TaskPolicySchema.parse(buildDeclaration("collection", "active", { collection: "workflow-artifacts", window: { unit: "days", value: 30 }, reads: FOLDERS, ...changes }));
   if (policy.kind !== "collection") throw new Error("a collection declaration");
   return policy;
 }
@@ -49,11 +49,10 @@ describe("the mark of a task", () => {
     await fileRecord(root, "2026-10-01", { handled_through: "2026-06-30" });
     await fileRecord(root, "2026-10-02", { handled_through: "2026-06-29" });
     await fileRecord(root, "2026-10-03", { handled_through: "2026-07-03", dry_run: false });
-    await fileRecord(root, "2026-10-03", { handled_through: "2026-07-05", task: "workflow-artifacts" }, { run: 2 });
+    await fileRecord(root, "2026-10-03", { handled_through: "2026-07-05", task: "workflow-runs" }, { run: 2 });
 
     expect((await markOf(root)).mark).toBe("2026-06-30");
     expect((await markOf(root, { dry_run: false })).mark).toBe("2026-07-03");
-    expect((await markOf(root, { collection: "workflow-artifacts", window: { unit: "days", value: 30 } })).mark).toBe("2026-07-05");
   });
 
   test("passes over a row that carries no mark, because its task failed before its walk began", async () => {

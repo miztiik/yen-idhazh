@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { SnapshotDraftSchema, type SnapshotDraft } from "./declare-state-contracts";
+import { retireLegacyConsumedFacts, SnapshotDraftSchema, type SnapshotDraft } from "./declare-state-contracts";
 import { StateRefusal } from "./refuse-state-request";
 
 export const STATE_WORK_DIRECTORY = "backend/var/persist-state";
@@ -28,7 +28,9 @@ export function openSnapshotDirectory(root: string, workDirectory: string, relat
 
 export async function readSnapshotDraft(directory: SnapshotDirectory): Promise<SnapshotDraft> {
   try {
-    return SnapshotDraftSchema.parse(await Bun.file(join(directory.path, SNAPSHOT_DRAFT_FILE)).json());
+    return SnapshotDraftSchema.parse(
+      retireLegacyConsumedFacts(await Bun.file(join(directory.path, SNAPSHOT_DRAFT_FILE)).json()),
+    );
   } catch (error) {
     throw new StateRefusal("STATE_SNAPSHOT_INVALID", "the snapshot draft is missing or breaks its contract", { cause: error });
   }
