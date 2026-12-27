@@ -54,17 +54,18 @@ what the story is about. Null is unknown, never "no second desk".
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Final, Literal, Self
+from enum import StrEnum
+from typing import Annotated, Any, ClassVar, Final, Literal, Self
 
 from pydantic import (
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    StringConstraints,
     model_serializer,
     model_validator,
 )
 
-from idhazh.contracts.article import UntrustedLine
 from idhazh.contracts.base import (
     ChangelogEntry,
     Contract,
@@ -80,10 +81,64 @@ from idhazh.contracts.base import (
     records_json,
     without_retired_keys,
 )
-from idhazh.contracts.eval_row import BandReason, ConfidenceBand
-from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.source_form import SourceForm
-from idhazh.contracts.visual_decision import VisualKind, VisualState
+from idhazh.contracts.visual_type import VisualKind, VisualState
+
+# Structural bounds on untrusted text that reaches a page or a log line. Not a
+# tunable: the extraction caps a reasonable operator would move live in config.
+UntrustedLine = Annotated[str, StringConstraints(min_length=1, max_length=500)]
+
+
+class TimeSource(StrEnum):
+    """Which clock the time on an item came from.
+
+    A usable feed date is the publisher's clock. First sight is ours. Keep the
+    label with the value so a reader never mistakes one for the other.
+    """
+
+    #: The feed's own publish date.
+    FEED = "feed"
+    #: When this project first saw the address. The feed gave no usable date.
+    FIRST_SEEN = "first_seen"
+    #: Neither clock gave a time, so the item carries none.
+    UNKNOWN = "unknown"
+
+    @property
+    def names_a_clock(self) -> bool:
+        """`unknown` is the one member that goes with no time at all."""
+        return self is not TimeSource.UNKNOWN
+
+
+class ConfidenceBand(StrEnum):
+    """The band, not the number, is what drives behaviour and what a reader sees."""
+
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class BandReason(StrEnum):
+    """Why an item did not reach the top band.
+
+    An identifier, never copy: the sentence a reader sees is owned by the site
+    and can be rewritten without a schema change. A `high` item has no reason,
+    because there is nothing to explain.
+    """
+
+    #: Retained for historical published items; no fresh verdict produces it.
+    UNSUPPORTED_NUMBER = "unsupported_number"
+    #: No faithfulness score exists, so the item cannot claim the top band.
+    NOT_SCORED = "not_scored"
+    #: The names and figures in the article's opening did not survive. Nothing
+    #: produces this any more: a slow opening is not a worse story, so the band
+    #: stopped reading it. The member stays because committed published days
+    #: carry it, and a reader of one of those days still has to name the reason.
+    LEAD_MISSING = "lead_missing"
+    #: Retained for historical published items; no fresh verdict produces it.
+    HEDGE_DROPPED = "hedge_dropped"
+    #: The faithfulness score itself put the item here.
+    FAITHFULNESS = "faithfulness"
+
 
 
 class DigestVisual(Model):

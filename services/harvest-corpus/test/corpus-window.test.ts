@@ -104,6 +104,26 @@ test("changing capacity changes growth, while lowered capacity and byte excess r
   expect(before.parts[0]!.rows).toEqual([row(0), row(1)]);
 });
 
+test("a stored checkpoint may not spend more than its frozen monthly allowance or opening capacity", () => {
+  const held = {
+    version: CORPUS_VERSION, rows: 2, parts: [{ sha256: "a".repeat(64), rows: 2, bytes: 12 }],
+    rotation_month: "2026-12", month_capacity_rows: 3, month_refresh_percent: 50, opening_rows_remaining: 1,
+    evicted_keys_this_month: ["b".repeat(64)],
+  };
+  // floor(3 * 50 / 100) = 1, not two.
+  for (const [change, accepted] of [
+    [{}, true],
+    [{ evicted_keys_this_month: ["b".repeat(64), "c".repeat(64)] }, false],
+    [{ month_capacity_rows: 2, month_refresh_percent: 100, opening_rows_remaining: 2 }, false],
+    [{ rows: 0, parts: [], opening_rows_remaining: 0, evicted_keys_this_month: [] }, false],
+    [{ month_capacity_rows: 2, month_refresh_percent: 100 }, true],
+    // Growth may exceed the frozen opening capacity.
+    [{ month_capacity_rows: 1, month_refresh_percent: 0, evicted_keys_this_month: [] }, true],
+  ] as const) {
+    expect(CorpusSnapshotSchema.safeParse({ ...held, ...change }).success, JSON.stringify(change)).toBe(accepted);
+  }
+});
+
 test("intact parts survive prefix eviction and appended parts obey exact LF byte bounds", () => {
   const before = baseline(4);
   before.parts = [encodePart([row(0), row(1)]), encodePart([row(2), row(3)])];

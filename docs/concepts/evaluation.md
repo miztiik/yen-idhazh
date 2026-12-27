@@ -467,10 +467,9 @@ the drawing would have looked like.
 **A fourth population is named by the plan that asked for this surface and has
 no producer.** A config-B case is a second configuration's render of the same
 day, and nothing in this build can select one. There is no member for it and no
-empty section pretending otherwise, for the reason `NoneReason` already gives
-about its own vocabulary: a word nobody can write is a word nobody can retire
-and nobody can tell from a bug. It arrives with the row that builds the second
-case.
+empty section pretending otherwise, for the reason the `none_reason` vocabulary
+follows: a word nobody can write is a word nobody can retire and nobody can tell
+from a bug. It arrives with the row that builds the second case.
 
 ### How a reviewer gets the tree
 
@@ -597,7 +596,7 @@ remove the retained HHEM evaluation or its provenance.
 | --- | --- | --- |
 | [`../../backend/visuals/src/validate-visual-plan.ts`](../../backend/visuals/src/validate-visual-plan.ts) - the checks over a visual plan, all deterministic code | a judge that shares the failure modes of the thing judged is not a measurement, so no check calls a model | a model judge is permitted |
 | [`../../services/faithfulness-scorer/src/evaluate-faithfulness.ts`](../../services/faithfulness-scorer/src/evaluate-faithfulness.ts) - a separate cross-encoder that scores faithfulness | an independent check was needed, because a summarizer grading itself agrees with itself for exactly the reasons you wanted the check | the summarizer's own model may judge. Keeping a separate instrument is an argument about measurement error now, not a rule |
-| the human label ledger - [`../../backend/idhazh/contracts/label_row.py`](../../backend/idhazh/contracts/label_row.py), [`../../services/label-items/src/declare-label-row.ts`](../../services/label-items/src/declare-label-row.ts), [`../../services/label-items/src/label-queue.ts`](../../services/label-items/src/label-queue.ts) | `labeller` is a required name checked against `evaluation.labellers`, there is no `model_id` and no nullable author, and neither the command nor the API takes a model or a file | a model could fill it. Doing so still needs a schema change, a changelog entry and a Level 5 consultation, and that is the control that survives |
+| the human label ledger - [`../../services/label-items/src/declare-label-row.ts`](../../services/label-items/src/declare-label-row.ts), [`../../services/label-items/src/label-queue.ts`](../../services/label-items/src/label-queue.ts) | `labeller` is a required name checked against `evaluation.labellers`, there is no `model_id` and no nullable author, and neither the command nor the API takes a model or a file | a model could fill it. Doing so still needs a schema change, a changelog entry and a Level 5 consultation, and that is the control that survives |
 | [`../../services/digest-publisher/src/digest-review-queue.ts`](../../services/digest-publisher/src/digest-review-queue.ts) - a day's visual decisions, laid out for a person | a model verdict could not reach publication, so the tree gates nothing and no publish decision reads it | a verdict can reach publication now |
 
 **This is a finding and not a proposal.** Nothing in the table is scheduled, nothing here asks for a decision, and no current plan carries a row for any of it. Each of the four is its own product decision, and each needs the same thing before a human comes out of the loop: a measurement showing the model is at least as good as the person or the deterministic check it would replace. Section 1a removed the rule that said no. It did not supply that measurement, and removing a human on a permission is not the same as removing one on a number.

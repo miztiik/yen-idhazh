@@ -1,6 +1,6 @@
 # Which judges and dates does the council run?
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 The local Council planner selects judges and their own dates once, before
 preparation or any model job. The venue's clocks and publication rules are in
@@ -10,7 +10,7 @@ preparation or any model job. The venue's clocks and publication rules are in
 
 The scheduled anchor date defaults to yesterday UTC. It is an offered date,
 not compulsory work. The council gives each active plugin a `ScheduleRequest`;
-the plugin's `schedule(request=...)` returns its complete `JudgeSchedule`.
+the plugin's `schedule(request)` returns the dates it chose.
 The council never opens a judge's ledger to decide what is outstanding.
 Paused and retired packages are not imported.
 

@@ -7,6 +7,10 @@ export const CHAT_MODELS_CHANGELOG = [{
   change: "Declare one file per model build under config/curious-chat/models/, and a strategy naming the files "
     + "Automatic tries and the files a reader can also choose.",
   why: "A model is added, removed or reordered by editing JSON, not code.",
+}, {
+  version: "2026-12-27",
+  change: "Add each model's chat_template_kwargs and max_output_tokens.",
+  why: "A model that reasons before it answers needs its template switches and more room than the others.",
 }] as const;
 
 export const ModelIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -24,6 +28,10 @@ export const ChatModelSchema = z.strictObject({
     .describe("The largest buffer the build binds at once; a GPU that binds less skips it. 0 skips no GPU."),
   download_mb: z.int().positive().describe("Model files a first load downloads, in decimal megabytes."),
   licence_url: z.url({ protocol: /^https$/ }),
+  chat_template_kwargs: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({})
+    .describe("Values the model's chat template reads, such as enable_thinking."),
+  max_output_tokens: z.int().positive().optional().describe(
+    "The most tokens this model may write, reasoning included; without it, settings.output_tokens decides."),
 }).refine(model => model.device === "webgpu" || model.gpu_block_bytes === 0, "a CPU build cannot ask anything of a GPU");
 export type ChatModel = z.infer<typeof ChatModelSchema>;
 

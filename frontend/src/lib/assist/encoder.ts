@@ -1,22 +1,22 @@
-/** What the browser and the runner must agree about, in one place.
+/** What the browser and the pipeline must agree about, in one place.
  *
- * `backend/idhazh/pack_vectors.py` holds the identifier every day payload
- * carries, and the search encoder loads the weights from the directory these
- * constants name (`classification_encoding.asset_directory` in
- * `config/idhazh.json`). The browser reads that payload and fetches that
- * directory. A disagreement between this file and the runner's is neither a
- * type error nor a 404 - it is a search that returns confident nonsense - so
- * `backend/tests/test_pack_vectors.py` reads this file and fails when they drift.
+ * The pipeline stamps every day payload with `classification_encoding.model_id`
+ * from `config/idhazh.json`, and the search encoder loads the weights from the
+ * directory these constants name (`classification_encoding.asset_directory`).
+ * The browser reads that payload and fetches that directory. A disagreement
+ * between this file and the pipeline's settings is neither a type error nor a
+ * 404 - it is a search that returns confident nonsense - so
+ * `frontend/tests/assist-guard.spec.ts` reads this file and fails when they drift.
  *
- * Contract, not configuration, for the reason the runner's own copy is one: a
- * knob here is a way to turn the guard off by accident.
+ * Contract, not configuration: a knob here is a way to turn the guard off by
+ * accident.
  *
  * Nothing framework-specific is imported, on purpose. `search.ts` depends on
  * this module, and the browser suite imports `search.ts` directly in Node,
  * where `$lib` and `$app` do not resolve.
  */
 
-/** The identifier the runner stamps into `embeddings.model_id`.
+/** The identifier the pipeline stamps into `embeddings.model_id`.
  *
  * Lower case because the payload contract types that field as a slug -
  * `^[a-z0-9]+(?:-[a-z0-9]+)*$` - so the upstream repository's mixed-case name
@@ -43,7 +43,7 @@ export const ENCODER_DIRECTORY = '2026-08-22';
 /** The upstream commit the committed weights are the bytes of.
  *
  * Forty hex characters, and the same value as `assist.model_revision` in
- * `config/idhazh.json` - `backend/tests/test_pack_vectors.py` fails when the two
+ * `config/idhazh.json` - `frontend/tests/assist-guard.spec.ts` fails when the two
  * differ. It is what the failover leg pins its fetch to, so the second origin
  * is asked for the bytes this manifest describes rather than for whatever was
  * uploaded to a branch last.

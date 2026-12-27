@@ -118,7 +118,7 @@ export type ModelRow =
 	| { kind: 'day'; day: ModelDay }
 	| { kind: 'swap'; date: string; model: string };
 
-/** Python writes `True` and `False`; a hand-written fixture may write either. */
+/** A text cell spells a flag `True` or `False`; a hand-written fixture may write it in lower case. */
 function flag(value: string | undefined): boolean {
 	return value === 'True' || value === 'true';
 }
@@ -348,7 +348,7 @@ function identitiesByDate(
  * What is compared is each run's recorded input manifest: the weights and their
  * digest, the llama.cpp build, the chat template, the prompt, the output schema,
  * the truncation cap, the decode and runtime settings, and the extractor and
- * sanitizer versions (`backend/idhazh/contracts/fingerprint.py`). Companion
+ * sanitizer versions (`PipelineInputsSchema`). Companion
  * identities compare against the most recent known list: an unrecorded day
  * cannot replace a recorded list, but a recorded empty list can.
  *

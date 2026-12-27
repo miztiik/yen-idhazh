@@ -74,16 +74,17 @@ export function buildAnswerMessages(
 }
 
 /**
- * The prompt of one answer, cut until it leaves room for the answer: first the last answer's
- * sentences, then the oldest question, then the story ranked last. Only the last two questions
- * are read.
+ * The prompt of one answer, cut until it leaves `answerTokens` for the answer: first the last
+ * answer's sentences, then the oldest question, then the story ranked last. Only the last two
+ * questions are read.
  */
 export async function fitAnswerPrompt(
   turn: { question: string; kind: QuestionKind; stories: readonly PromptStory[]; earlier: readonly EarlierExchange[] },
   settings: BrowserChatSettings,
   countTokens: (messages: ChatMessage[]) => number | Promise<number>,
+  answerTokens: number = settings.output_tokens.answer,
 ): Promise<AnswerPrompt> {
-  const room = settings.context_tokens - settings.output_tokens.answer;
+  const room = settings.context_tokens - answerTokens;
   const storyTexts = turn.stories.map(story => writeStoryText(story, settings.story_chars_max));
   let earlier = turn.earlier.slice(-2).map(exchange => ({ ...exchange }));
   for (;;) {

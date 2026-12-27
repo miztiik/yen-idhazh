@@ -1,9 +1,8 @@
-/** Does the TypeScript copy of the reasoning setting accept and refuse exactly what its Python twin does? */
+/** What does a stage's reasoning setting accept and refuse? */
 import { describe, expect, test } from "bun:test";
 import { ReasoningSettingSchema } from "../src/declare-reasoning-setting";
 import type { ReasoningSetting } from "../src/declare-reasoning-setting";
 
-// `backend/tests/contracts/test_reasoning_setting.py` runs these cases under the same names against the Pydantic model.
 const accepts = (value: unknown) => ReasoningSettingSchema.safeParse(value).success;
 
 describe("reasoning setting", () => {

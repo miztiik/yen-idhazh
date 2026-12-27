@@ -1,6 +1,6 @@
 # Instrument switches and cleanup ages
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-27
 
 live in one JSON block - `observability` in `config/idhazh.json` - with the ages
 a publisher reads, because a switch that stops a record being written and an age
@@ -46,9 +46,9 @@ and it is described in
 **The item-health census is not on that list and is not going to be.** Every
 rate the console and the dashboard print divides by it, so switching it off does
 not thin a measurement - it makes every other measurement unreadable. A failure
-rate with no denominator beside it is the defect the census exists to prevent. A
-contract test holds the retained switch list, so adding a
-switch has to be argued for rather than typed. The three cost knobs are not on
+rate with no denominator beside it is the defect the census exists to prevent. The
+observability schema is strict, so a new switch is a schema change that has to be
+argued for rather than typed. The three cost knobs are not on
 that list because none of them is a boolean and none of them switches an
 instrument. Their retained values do not change collection.
 

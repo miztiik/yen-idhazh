@@ -98,6 +98,22 @@ const DARK = declaredIn(block(TOKENS, BASE_SELECTOR));
 const LIGHT = declaredIn(block(TOKENS, OVERRIDE_SELECTOR));
 
 test.describe('the token layer', () => {
+	test('the shell, the theme reader and the committed default agree with the base theme', () => {
+		const theme = /^:root\s*,\s*\[data-theme=['"](\w+)['"]\]\s*\{/m.exec(TOKENS)?.[1];
+		const app = readFileSync(join(FRONTEND, 'src', 'app.html'), 'utf8');
+		const reader = readFileSync(join(FRONTEND, 'src', 'lib', 'theme.ts'), 'utf8');
+		const appearance = JSON.parse(readFileSync(join(FRONTEND, '..', 'config', 'appearance.json'), 'utf8'));
+		const fallbacks = {
+			'appearance.json digest.theme_default': appearance.digest.theme_default,
+			'app.html initial choice': /var\s+choice\s*=\s*'(\w+)'/.exec(app)?.[1],
+			'app.html storage refusal': /catch\s*\([^)]*\)\s*\{\s*choice\s*=\s*'(\w+)'/.exec(app)?.[1],
+			'theme.ts absent storage': /if\s*\(typeof localStorage[^;]+return\s*'(\w+)'/.exec(reader)?.[1],
+			'theme.ts absent choice': /return localStorage\.getItem[^;]+:\s*'(\w+)'/.exec(reader)?.[1],
+			'theme.ts storage refusal': /return typeof document[^;]+:\s*'(\w+)'/.exec(reader)?.[1]
+		};
+		expect(fallbacks).toEqual(Object.fromEntries(Object.keys(fallbacks).map((name) => [name, theme])));
+	});
+
 	test('the base theme is dark, and light only overrides it', () => {
 		// The whole of "dark by default". A document with no `data-theme` - no
 		// script yet, or no script at all - matches `:root` and nothing else, so
