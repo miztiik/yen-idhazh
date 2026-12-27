@@ -13,7 +13,8 @@ const PAINT_ROLES = [
   "chart_hardware_read", "chart_hardware_written", "chart_timing_faster", "chart_timing_slower", "chart_thermal_ice",
   "chart_thermal_blue", "chart_thermal_violet", "chart_thermal_yellow", "chart_context_limit", "judge_draw_lower",
   "judge_draw_middle", "judge_draw_upper", "judge_baseline_brier", "judge_psi_quiet", "judge_psi_moderate",
-  "judge_psi_significant", "judge_unclear", "judge_split", "operation_written", "operation_partial",
+  "judge_psi_significant", "judge_unclear", "judge_split", "judge_entropy_low", "judge_entropy_middle",
+  "judge_entropy_high", "operation_written", "operation_partial",
   "operation_deferred", "operation_limit", "operation_failed", "operation_no_run", "chart_crosshair",
   "headline_delta_good", "headline_delta_bad",
 ] as const;
