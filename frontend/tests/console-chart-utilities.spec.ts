@@ -290,7 +290,7 @@ test.describe('shared visual utility markup contracts', () => {
 		expect(chipHtml).toContain('data-pin-chip');
 		expect(chipHtml).toContain('aria-label="Unpin 03 Dec"');
 		expect(chipHtml).toContain('rotate(45 12 12)');
-		expect(chipHtml).toContain('stroke-width="2.8"');
+		expect(chipHtml).toContain('fill="currentColor" stroke="none"');
 		expect(chipHtml).toContain('stroke-width="1.5"');
 
 		const metricSeries: DailySeriesPoint[] = [

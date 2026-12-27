@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Draw the inspection guide and the marks that identify an explicitly held column. */
+	import { PIN_CAP_DIAMETER, PIN_CAP_CLEARANCE } from '$lib/charts/pin-layout';
 	import Icon from '$lib/icons/Icon.svelte';
-	import { PIN_CAP_DIAMETER, PIN_CAP_CLEARANCE } from './pin-layout';
 
 	let {
 		x,
