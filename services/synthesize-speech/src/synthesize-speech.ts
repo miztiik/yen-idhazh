@@ -20,7 +20,7 @@ export function createSpeechSynthesizer(config: SpeechConfig, phonemizers: Phone
 
     const started = performance.now();
     const { tokens, guessed } = phonemize(request.text);
-    const chunks = encodeChunks(tokens, loaded.vocabulary, loaded.model.max_phonemes);
+    const chunks = encodeChunks(tokens, loaded.vocabulary, loaded.model.max_phonemes, loaded.model.min_phonemes);
     if (!chunks.length) throw new SpeechRefusal("NOTHING_TO_SAY");
     const phonemized = performance.now();
     const parts: Float32Array[] = [];

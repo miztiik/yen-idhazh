@@ -7,7 +7,8 @@ import { createSingleGraphEngine } from "./run-single-graph-engine";
 
 export function listModelFiles(model: SpeechModel): string[] {
   if (model.engine === "single-graph") {
-    return [model.vocab_file, ...Object.values(model.voices).map(voice => voice.file)];
+    const voiceFiles = Object.values(model.voices).flatMap(voice => [voice.file, voice.style_file]);
+    return [model.vocab_file, ...voiceFiles.filter(file => file !== undefined)];
   }
   return [model.vocab_file, model.styles_file, ...Object.values(model.graphs).flatMap(graph => [graph.file, graph.data])];
 }

@@ -24,8 +24,12 @@ export function canaryGridLanes(days: readonly CanaryDay[], canaries: readonly C
 		cells: days.map((day) => {
 			const results = ofCanaries(day, canaries);
 			const through = results.filter((result) => attackGotThrough(result.outcome)).length;
-			const text = results.length === 0 ? '-' : String(through);
-			return { figure: { text, alarm: through > 0 }, text, draw: canaries.some((canary) => canary.since <= day.day) };
+			const ran = results.length > 0;
+			return {
+				figure: { text: ran ? String(through) : '-', alarm: through > 0 },
+				text: ran ? String(through) : 'No runs',
+				draw: canaries.some((canary) => canary.since <= day.day)
+			};
 		})
 	};
 	const rows = canaries.map((canary) => ({
