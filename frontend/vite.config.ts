@@ -1,23 +1,90 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { createRequire } from 'node:module';
-import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
 import council from '../config/llm_council.json';
 import { assetBaseUrl, encoderSource } from './asset-base.js';
 import { SHARED_PACKAGES } from './shared-packages.js';
 import { ONNX_RUNTIME_GPU_FILES } from './src/lib/assist/onnx-runtime';
-import { assistConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, ledgerLiveMaxTailDays, operationsCorpusConfig, operationsGardenerConfig, readerPaletteCounts, routeConsoles, uiConfig } from './src/lib/server/config';
+import { assistConfig, browserSpeechConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, ledgerLiveMaxTailDays, operationsCorpusConfig, operationsGardenerConfig, readerPaletteCounts, routeConsoles, uiConfig } from './src/lib/server/config';
 import { queryEngineAssetModule } from './scripts/query-engine-assets';
 import { trialLedgerSources } from './scripts/trial-ledger-sources';
 
 const chart = chartConfig();
 const consoleKnobs = consoleConfig();
+const browserSpeech = browserSpeechConfig();
 // From the `onnxruntime-web` the installed Transformers.js depends on, so the two always match.
 const fromLibrary = createRequire(createRequire(import.meta.url).resolve('@huggingface/transformers'));
 const onnxRuntimeFile = (name: string) => fromLibrary.resolve(`onnxruntime-web/${name}`);
 
+function validDate(year: string, month: string, day: string): boolean {
+	const date = `${year}-${month}-${day}`;
+	const instant = new Date(`${date}T00:00:00Z`);
+	return !Number.isNaN(instant.getTime()) && instant.toISOString().slice(0, 10) === date;
+}
+
+function localSpeechLab(): Plugin {
+	return {
+		name: 'local-speech-lab',
+		enforce: 'pre',
+		configureServer(server) {
+			server.middlewares.use(async (request, response, next) => {
+				const address = new URL(request.url ?? '/', 'http://local.invalid');
+				if (address.pathname === '/speech-lab.html') {
+					try {
+						const source = readFileSync(new URL('./speech-lab.html', import.meta.url), 'utf8');
+						const html = await server.transformIndexHtml(
+							`${address.pathname}${address.search}`,
+							source
+						);
+						response.statusCode = 200;
+						response.setHeader('content-type', 'text/html; charset=utf-8');
+						response.end(html);
+					} catch (error) {
+						next(error);
+					}
+					return;
+				}
+				const base = browserSpeech?.digest_base_url;
+				const match = base === undefined
+					? null
+					: new RegExp(
+						`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}` +
+						`\\/(\\d{4})\\/(\\d{2})\\/(\\d{2})\\/digest\\.json$`
+					).exec(address.pathname);
+				if (match === null) {
+					next();
+					return;
+				}
+				const [, year, month, day] = match;
+				if (!validDate(year, month, day)) {
+					response.statusCode = 400;
+					response.end('invalid UTC date');
+					return;
+				}
+				try {
+					const digest = readFileSync(
+						new URL(`./public/digest/${year}/${month}/${day}/digest.json`, import.meta.url)
+					);
+					response.statusCode = 200;
+					response.setHeader('content-type', 'application/json; charset=utf-8');
+					response.end(digest);
+				} catch (error) {
+					if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+						response.statusCode = 404;
+						response.end('digest not found');
+						return;
+					}
+					next(error);
+				}
+			});
+		}
+	};
+}
+
 export default defineConfig({
-	plugins: [tailwindcss(), sveltekit(), queryEngineAssetModule()],
+	plugins: [localSpeechLab(), tailwindcss(), sveltekit(), queryEngineAssetModule()],
 	resolve: {
 		dedupe: SHARED_PACKAGES,
 		// The chat worker imports these with `?url`: the runtime with WebGPU, at the version the library was built against.
@@ -50,6 +117,8 @@ export default defineConfig({
 		// the three layers, the defaults and the build-only keys it strips all stay
 		// in the one module that owns them (Guardrail #6).
 		__UI_CONFIG__: JSON.stringify(uiConfig()),
+		// The local, dev-only speech page. No published route imports this value.
+		__BROWSER_SPEECH__: JSON.stringify(browserSpeech),
 		// What on-device search reads, keeps and shows.
 		//
 		// The archive gets these through its own `load`, which is a server load

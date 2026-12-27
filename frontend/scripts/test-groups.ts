@@ -44,7 +44,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'platform-mix', 'preview-port', 'prompt-reuse',
 		'publication',
 		'recorded-slices', 'repository-attributes', 'run-axis', 'run-yield', 'served-day', 'settings-moved',
-		'span-sentences', 'span-words', 'statement', 'story-grouping',
+		'span-sentences', 'span-words', 'speech-lab', 'statement', 'story-grouping',
 		'telemetry-hold', 'throughput-window', 'time-split', 'tokens',
 		'top-stories-console',
 		'topics', 'vocabulary', 'weights'
