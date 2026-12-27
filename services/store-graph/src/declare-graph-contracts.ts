@@ -1,6 +1,9 @@
 /** What does the graph store hold, and what may a caller ask its API? */
 import { z } from "zod";
-import { CountSchema, MonthStampSchema, RelPathSchema } from "@idhazh/common-contracts";
+import {
+  CountSchema, MonthStampSchema, RelPathSchema, TREE_CHANGE_OPS, TREE_LEVELS, TreeChangeSchema, TreeIdSchema,
+  TreeInstantSchema, TreeJsonObjectSchema, TreeLevelSchema, TreeVersionTagSchema, type TreeChange, type TreeLevel,
+} from "@idhazh/common-contracts";
 
 export const GRAPH_CONTRACT_VERSION = "2026-12-27" as const;
 
@@ -11,28 +14,25 @@ const meta = (change: string, readCompatibility = "current_only; the callers and
 });
 const STORED = "current_only; a later shape change ships a reader or a migration for this one in the same commit";
 
-/** Lowest level first: a parent is the next level up. */
-export const NODE_KINDS = ["story", "story_cluster", "event", "topic"] as const;
-export const NodeKindSchema = z.enum(NODE_KINDS);
-export type NodeKind = z.infer<typeof NodeKindSchema>;
+/** The tree's levels, lowest first, as the shared tree-change contract names them. */
+export const NODE_KINDS = TREE_LEVELS;
+export const NodeKindSchema = TreeLevelSchema;
+export type NodeKind = TreeLevel;
 export const EDGE_KINDS = ["member_of", "follows", "related"] as const;
 export const EdgeKindSchema = z.enum(EDGE_KINDS);
 export type EdgeKind = z.infer<typeof EdgeKindSchema>;
 export const WEIGHT_KINDS = ["cosine", "join_probability", "relation"] as const;
 export const NODE_STATES = ["emerging", "active", "fading", "dormant"] as const;
-export const CHANGE_OPS = [
-  "create", "join", "follow", "relate", "retract", "merge", "split", "reassign", "rename", "dormant", "recover",
-] as const;
+export const CHANGE_OPS = TREE_CHANGE_OPS;
 export const PROPOSAL_KINDS = ["merge", "split"] as const;
 
-export const GraphIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/);
-// One spelling in the database, so instants compare as text.
-export const InstantSchema = z.iso.datetime().overwrite(value => new Date(value).toISOString());
+export const GraphIdSchema = TreeIdSchema;
+export const InstantSchema = TreeInstantSchema;
 export const CalendarMonthSchema = MonthStampSchema.refine(
   month => Number(month.slice(5)) >= 1 && Number(month.slice(5)) <= 12, "not a calendar month",
 );
-const JsonObjectSchema = z.record(z.string().max(128), z.json());
-const VersionTagSchema = z.string().min(1).max(64);
+const JsonObjectSchema = TreeJsonObjectSchema;
+const VersionTagSchema = TreeVersionTagSchema;
 
 export const GraphNodeSchema = z.strictObject({
   id: GraphIdSchema,
@@ -88,24 +88,12 @@ export const GraphAliasSchema = z.strictObject({
 }).meta(meta("Declare graph aliases.", STORED));
 export type GraphAlias = z.infer<typeof GraphAliasSchema>;
 
-const ChangeShape = {
-  change_id: GraphIdSchema,
-  op: z.enum(CHANGE_OPS),
-  level: NodeKindSchema,
-  subject_id: GraphIdSchema,
-  from_ids: z.array(GraphIdSchema).max(10_000),
-  to_ids: z.array(GraphIdSchema).max(10_000),
-  weight: z.number().finite().nullable(),
-  evidence: JsonObjectSchema,
-  reason: z.string().min(1).max(1024),
-  rule_version: VersionTagSchema,
-  decided_at: InstantSchema,
-};
-export const GraphChangeSchema = z.strictObject(ChangeShape).meta(meta("Declare graph changes.", STORED));
-export type GraphChange = z.infer<typeof GraphChangeSchema>;
+/** The shared tree-change contract: the store records exactly what the topic job decides. */
+export const GraphChangeSchema = TreeChangeSchema;
+export type GraphChange = TreeChange;
 /** One line of a month file of older changes. */
 export const FiledGraphChangeSchema = z.strictObject({
-  version: z.literal(GRAPH_CONTRACT_VERSION), ...ChangeShape,
+  version: z.literal(GRAPH_CONTRACT_VERSION), ...TreeChangeSchema.shape,
 }).meta(meta("Declare the month files of older graph changes.", STORED));
 
 export const GraphProposalSchema = z.strictObject({

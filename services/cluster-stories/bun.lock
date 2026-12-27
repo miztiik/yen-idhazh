@@ -5,6 +5,7 @@
     "": {
       "name": "@idhazh/cluster-stories",
       "dependencies": {
+        "@idhazh/assign-heir-ids": "link:../../packages/assign-heir-ids",
         "@idhazh/common-contracts": "link:../../packages/common-contracts",
         "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
         "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
@@ -17,6 +18,8 @@
     },
   },
   "packages": {
+    "@idhazh/assign-heir-ids": ["@idhazh/assign-heir-ids@link:../../packages/assign-heir-ids", {}],
+
     "@idhazh/common-contracts": ["@idhazh/common-contracts@link:../../packages/common-contracts", {}],
 
     "@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@link:../../packages/ledger-file-writer", {}],

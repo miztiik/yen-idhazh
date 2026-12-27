@@ -11,8 +11,6 @@ import { contextTokens, replyTokens } from "./check-model-presets";
 const PROMPT_OVERHEAD_TOKENS = 997;
 // The most tokens a word any published item reached: (7,093 - 997) / 3,846 source words, 2026-09-09.
 const WORST_TOKENS_A_WORD = 1.585;
-/** The labelling sitting the label docs describe: six rows a decile after ten run-days at one scorer. */
-const LABEL_SITTING = { label_draw_per_decile: 6, label_min_run_days: 10 } as const;
 
 const Listener = z.object({ listener: z.object({ host: z.string(), port: z.int() }) });
 
@@ -39,9 +37,5 @@ export const appConfigCheck: ConfigCheck = {
       "text_analysis.base_url is not the address text-analysis/settings.json listens on");
     requireThat(app.retention.site_budget_mb < app.retention.pages_hard_cap_mb, file,
       "retention.site_budget_mb must sit below pages_hard_cap_mb, or the alarm never warns");
-    for (const [knob, value] of Object.entries(LABEL_SITTING)) {
-      requireThat(app.evaluation[knob as keyof typeof LABEL_SITTING] === value, file,
-        `evaluation.${knob} must be ${value}, the sitting the labelling docs describe`);
-    }
   },
 };

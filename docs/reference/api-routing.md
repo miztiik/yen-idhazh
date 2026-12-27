@@ -179,7 +179,7 @@ Table E - Text-analysis operations
 | E2 | GET | `/api/2026-11-08/get-spacy-health` | Read configured capacity, resolved language defaults and applicable term limits without loading a model. |
 | E3 | GET | `/api/2026-11-08/get-spacy-schema` | Read the current native OpenAPI document without an interactive UI. |
 
-The current settings and changed native definitions use `2026-11-09`;
+The current settings and changed native definitions use `2026-12-27`;
 unchanged raw/event definitions and retained evidence keep their own metadata.
 The package release, spaCy version and model versions are separate identities.
 The former `2026-11-07` analysis, health and schema paths return 404 without
@@ -600,25 +600,6 @@ Table V - Speech synthesis operations
 A refusal is `INVALID_REQUEST`, `BODY_TOO_LARGE`, `NOT_FOUND`, `UNKNOWN_MODEL`,
 `UNKNOWN_VOICE`, `NOTHING_TO_SAY`, `INVALID_AUDIO`, `SYNTHESIS_FAILED` or
 `ASSESSMENT_FAILED`.
-
-## Current labelling family
-
-`services/label-items` serves the [labelling tools](../how-to/label-the-faithfulness-queue.md#label-over-the-api)
-on a developer machine. Its paths and contracts are declared in
-`services/label-items/src/declare-label-api.ts`.
-
-Table W - Labelling operations
-
-| Id | Method | Path | Meaning |
-| --- | --- | --- | --- |
-| W1 | GET | `/api/2026-12-27/get-label-health` | The listener is up. |
-| W2 | POST | `/api/2026-12-27/get-label-queue` | What the faithfulness draw holds and how much of it can be judged. |
-| W3 | POST | `/api/2026-12-27/get-label-item` | The next drawn item a labeller has not judged, with its article and summary. |
-| W4 | POST | `/api/2026-12-27/record-label` | One verdict for the item last served to that labeller. |
-| W5 | POST | `/api/2026-12-27/run-reference-command` | One [reference-set](../how-to/measure-a-classifier.md) verb, with its printed lines and exit code. |
-
-A refusal is `INVALID_REQUEST`, `BODY_TOO_LARGE`, `UNKNOWN_LABELLER`,
-`NOT_SERVED` (`HTTP 409`), `REFUSED`, `NOT_FOUND` or `OPERATION_FAILED`.
 
 ## Current persist-state family
 

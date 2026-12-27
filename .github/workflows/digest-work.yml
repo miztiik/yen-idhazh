@@ -109,16 +109,6 @@ jobs:
           path: backend/var/digest-work/sealed-receipts/
           retention-days: 7
           if-no-files-found: ignore
-      # Story facts for the topic job; a failed or stalled upload costs only the facts.
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() && steps.selected-input.outputs.has_items == 'true' }}
-        continue-on-error: true
-        timeout-minutes: 2
-        with:
-          name: story-facts-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.worker_assignment }}
-          path: backend/var/run/${{ needs.resolve-plan.outputs.date }}/story-facts/story-facts.jsonl
-          retention-days: 7
-          if-no-files-found: ignore
       - uses: ./.github/actions/upload-run-log
         if: always()
 

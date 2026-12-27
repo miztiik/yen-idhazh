@@ -15,7 +15,8 @@ export async function readSettingsInForce(
   const days = Array.from({ length: judged.lookback_days + 1 }, (_, back) => utcDayBefore(today, judged.lookback_days - back));
   try {
     const trials = await readDayRows<TreeSettingTrialsRow>(root, "tree-setting-trials", TreeSettingTrialsRowContract, days);
-    return applyTreeSetting(settings, readSettingInForce(trials));
+    return applyTreeSetting(
+      applyTreeSetting(settings, readSettingInForce(trials, "event")), readSettingInForce(trials, "topic"));
   } catch (error) {
     // The run goes on with the committed settings; the adopted step applies once its rows read again.
     writeLogLine(`::warning title=Topic settings::The adopted trial setting was not read (${

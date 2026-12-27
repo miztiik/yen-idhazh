@@ -1,6 +1,10 @@
 {
-  "version": "2026-12-25",
+  "version": "2026-12-27",
   "changelog": [
+    {
+      "version": "2026-12-27",
+      "change": "Retire orphan linguistic-token extraction."
+    },
     {
       "version": "2026-12-25",
       "change": "Accept this spaCy release or newer."
@@ -35,7 +39,6 @@
     "sentences",
     "relations",
     "noun_phrases",
-    "linguistic_tokens",
     "document_metrics",
     "named_entities",
     "important_terms"
@@ -54,7 +57,6 @@
         "sentences",
         "relations",
         "noun_phrases",
-        "linguistic_tokens",
         "document_metrics",
         "named_entities",
         "important_terms"
@@ -84,7 +86,6 @@
         "entities",
         "sentences",
         "relations",
-        "linguistic_tokens",
         "document_metrics"
       ],
       "profiles": {
