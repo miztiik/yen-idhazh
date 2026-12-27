@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -518,7 +518,7 @@ not zero. No process details, text or individual samples are filed.
 
 ### Python-owned ledger rows
 
-**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Gardener record row, `collection-prune-row.schema.ts`, the picture-cleanup row, `visual-prunes-row.schema.ts`, the topic-quality row, `topic-quality-row.schema.ts`, the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`, and the model-guardrails canary rows, `model-guardrails-canary-run.schema.ts` and `model-guardrails-canary-verdict.schema.ts`; their tests run in the TypeScript gate.
+**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Gardener record row, `collection-prune-row.schema.ts`, the picture-cleanup row, `visual-prunes-row.schema.ts`, the topic-metrics row, `topic-metrics-row.schema.ts`, and the retired topic-quality row, `topic-quality-row.schema.ts`, the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`, and the model-guardrails canary rows, `model-guardrails-canary-run.schema.ts` and `model-guardrails-canary-verdict.schema.ts`; their tests run in the TypeScript gate.
 
 Three ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
 
@@ -716,8 +716,8 @@ no test binds the two.
 | `gardener/config/idhazh_gardener.json`, each task it names, `gardener-service.json` | the Gardener's own loader |
 | `llm_council.json`, `llm_council_job_timeouts.json`, `council-worker-routing.json` | `tools/council-caller` |
 | `judges/`, `model-guardrails-canaries.json`, `canaries/model-guardrails/` (the manifest and each case's RSS and article files) | the judge and guardrail services |
-| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher*.json`, `digest-review.json`, `curious-chat/settings.json`, `feed-ingest-plan*.json`, `corpus-harvester/`, `hono-server.json`, `host-*.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `pipeline-tests.json`, `run-log.json`, `top-stories.json` | each service's own settings schema |
-| `text-analysis/`, `text-encoder/`, `track-topics.json`, `topic-quality.json` | the text-analysis caller, text encoder and track topics services |
+| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher*.json`, `digest-review.json`, `curious-chat/settings.json`, `feed-ingest-plan*.json`, `corpus-harvester/`, `hono-server.json`, `host-*.json`, `label-items.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `persist-state.json`, `pipeline-tests.json`, `run-log.json`, `store-graph.json`, `store-vectors.json`, `top-stories.json` | each service's own settings schema |
+| `text-analysis/`, `text-encoder/`, `track-topics.json`, `topic-quality.json`, `topic-metrics.json` | the text-analysis caller, text encoder and track topics services; `topic-metrics.json` by `config-files/topic-metrics` |
 | `summary-generator/`, `summary-evals/`, `small-model-tests.json`, `article-illustrator/` | their callers' loaders |
 | `story-dataset.json`, `encoder-comparison.json`, `test-marks.json`, `canary.json` | `config-files/` schemas |
 | `prompts/`, by name | present and not empty |

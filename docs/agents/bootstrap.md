@@ -30,6 +30,8 @@ Then read the one page that owns the thing you are changing.
 | Which model runs, or which settings belong to it | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | Serving a LiteRT model beside llama.cpp | [`../architecture/serve-litert.md`](../architecture/serve-litert.md) |
 | Turning text into speech, voice models, or their measurements | [`../architecture/synthesize-speech.md`](../architecture/synthesize-speech.md) |
+| Labelling summaries by hand, or the classification reference sets (`services/label-items`) | [`../how-to/label-the-faithfulness-queue.md`](../how-to/label-the-faithfulness-queue.md), [`../how-to/measure-a-classifier.md`](../how-to/measure-a-classifier.md) |
+| Narrating the day's digest, its news-reading cases, or its run summary | [`../how-to/narrate-the-digest.md`](../how-to/narrate-the-digest.md) |
 | What a column on the eval row means | [`../concepts/summary-metrics.md`](../concepts/summary-metrics.md) - arrive holding the column name |
 | Which model configuration the pipeline uses | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | Checking a model or pipeline change on the production path | [`../reference/github-actions.md`](../reference/github-actions.md#pipeline-tests) |

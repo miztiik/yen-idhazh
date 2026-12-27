@@ -14,7 +14,7 @@ export type OpenDigestItemWindow = (signal: AbortSignal) => Promise<{
 } | undefined>;
 
 export function observeDigestItemWindows(input: {
-  machine: Machine; target: OwnedProcess; server: OwnedProcess | null;
+  machine: Machine; target: OwnedProcess;
   waitingHeartbeatSeconds: number; warn: (stage: string) => void;
 }): OpenDigestItemWindow {
   const { machine } = input;
@@ -28,9 +28,8 @@ export function observeDigestItemWindows(input: {
     try {
       const command = StartItemWindowSchema.parse({
         identity, target: input.target, waiting_heartbeat_seconds: input.waitingHeartbeatSeconds,
-        ...(input.server === null ? {} : { server: input.server }),
       });
-      // The owned listener applies this job's resolved memory policy; CPU/load can still be measured when memory is off.
+      // The owned listener applies this job's resolved memory policy.
       const start = StartItemWindowResponseSchema.parse(await machine.post(START_ITEM_WINDOW_PATH, command, signal));
       if (start.status === "disabled") return undefined;
       opened = start;

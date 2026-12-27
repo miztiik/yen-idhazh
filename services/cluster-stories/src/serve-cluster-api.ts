@@ -7,7 +7,7 @@ import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { createClusterApp } from "./create-cluster-app";
 import { LoopbackOriginSchema } from "./declare-cluster-contracts";
 import { emitClusterEvent } from "./emit-cluster-event";
-import { identifyClusterRecipe, loadClusterRecipe, loadClusterSettings } from "./load-cluster-settings";
+import { loadClusterRecipe, loadClusterSettings, readRecipeIdentity } from "./load-cluster-settings";
 import { readEncoderBinding, verifyClusterEncoder } from "./read-cluster-encoder";
 import { resolveOwnedConfigDir } from "./resolve-owned-config-dir";
 
@@ -48,7 +48,7 @@ async function serveClusterApi() {
     emitClusterEvent(operation, { phase: "started" }, true);
     const encoder = await verifyClusterEncoder(values.root, binding, signal);
     signal.throwIfAborted();
-    const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: binding.encoder };
+    const identity = await readRecipeIdentity(values.root, recipe, binding.encoder);
     const realRoot = await realpath(values.root);
     const configDir = values["config-dir"] === undefined
       ? undefined : await resolveOwnedConfigDir(realRoot, values["config-dir"]);

@@ -1,6 +1,6 @@
 # Retained article verification
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-27
 
 Which inputs and native artifacts establish a fixed-input production-call
 observation without publishing or fetching an article again.
@@ -115,9 +115,9 @@ skipped or failed visual request does not discard a successful summary.
 Distinguish `not_reachable`, a failed request and a genuine model decline in
 the native decision; a skipped or failed request is not evidence that the
 model declined. The existing `asked_the_model` field stays true because the
-summary request ran. Read `run_visual_decision` for visual admission and the
-visual capture for the prompt and any reply. These observations cannot force
-the producer to draw or weaken native validation.
+summary request ran. A row whose `label_kind` is `visual_plan` asked for a
+plan; read the visual capture for the prompt and any reply. These observations
+cannot force the producer to draw or weaken native validation.
 
 Only the read-only plan and replay jobs run in retained mode. Experimental
 cases, their report and the ledger-commit job are skipped. No production ledger,

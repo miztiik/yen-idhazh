@@ -44,12 +44,13 @@ test("replays settled members into distinct verified attempts, including decline
       const healthPath = join(root, `health-${index}.json`);
       await writeFile(healthPath, JSON.stringify({
         date, run_id: writer.run_id, item_id: visual.item_id, url_key: visual.url_key,
-        canonical_url: "https://example.test/article", source_id: "feed-a", vertical: null,
-        stage: "publish", outcome: "ok", machine_shard: 0, machine_job: "work",
-        visual_id: visualId, elements_found: 12, element_class: "chartable", span_integrity: true,
+        source_id: "feed-a", stage: "publish", outcome: "ok", machine_shard: 0, machine_job: "work",
       }));
       const health = ItemHealthRowSchema.parse(await readRequiredDigestMember(healthPath));
-      const result = await recordDigestVisualAttempt({ date, writer, visual, health, stateRoot: root, registration, ledgerSettings });
+      const extraction = { elements_found: 12, element_class: "chartable" as const };
+      const result = await recordDigestVisualAttempt({
+        date, writer, visual, health, extraction, stateRoot: root, registration, ledgerSettings,
+      });
       expect(result.status).toBe("written");
       if (result.status !== "written") throw new Error("attempt not written");
       const receipt = result.files[0]!;
@@ -67,7 +68,7 @@ test("replays settled members into distinct verified attempts, including decline
       ids.push(checked.envelope.unit_id);
       if (index === 0) {
         const paused = await recordDigestVisualAttempt({
-          date, writer, visual, health, stateRoot: root,
+          date, writer, visual, health, extraction, stateRoot: root,
           registration: { ...registration, lifecycle_status: "paused" }, ledgerSettings,
         });
         expect(paused.status).toBe("skipped");

@@ -297,15 +297,18 @@ describe("host-fingerprint", () => {
 });
 
 describe("ledgers that read through their own schema's migration", () => {
-  test("item-health accepts the cells its schema discards and refuses any other", async () => {
+  test("item-health reads older files, discarding retired cells and leaving the labels unknown", async () => {
     const root = await scratch();
     const registration = registrationOf("item-health");
     const row = ItemHealthRowSchema.parse({
       version: "2026-09-29", date: DAY, run_id: "2026-11-01-1", item_id: "world-01", url_key: SHA,
-      canonical_url: "https://example.org/a", vertical: null, source_id: "feed-a", stage: "publish", outcome: "ok",
+      source_id: "feed-a", stage: "publish", outcome: "ok",
     });
-    const newerThanTheFile = ["raw_stance_on_change", "raw_stance_on_state_power", "stance_gate_open"];
-    const retired = [nullableColumn("runner_name", "string"), nullableColumn("max_output_tokens", "int64")];
+    const newerThanTheFile = ["section_ids", "tags"];
+    const retired = [
+      nullableColumn("runner_name", "string"), nullableColumn("max_output_tokens", "int64"),
+      nullableColumn("cpu_model", "string"), nullableColumn("visual_id", "string"),
+    ];
     const write = (extra: ArrowColumn[]) => writeStoredFile({
       root, registration, covers: DAY, period: "daily", rowSchemaVersion: "2026-10-27T11:32",
       columns: columnsOf(ItemHealthRowSchema, newerThanTheFile, extra),
@@ -313,6 +316,7 @@ describe("ledgers that read through their own schema's migration", () => {
     });
     const file = await readStoredLedgerFile({ root, path: (await write(retired)).path, registration, admission: itemHealthAdmission });
     expect(file.rows[0]!.row).toEqual(row);
+    expect([row.section_ids, row.tags]).toEqual([null, null]);
     expect(file.migrated).toBe(true);
     const stray = await write([nullableColumn("not_a_retired_cell", "string")]);
     expect((await refusal(() => readStoredLedgerFile({ root, path: stray.path, registration, admission: itemHealthAdmission }))).reason)

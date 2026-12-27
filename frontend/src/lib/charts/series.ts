@@ -19,16 +19,15 @@ export interface StageTiming {
 
 /** One day's median milliseconds per stage, over the item-health census.
  *
- * The three stages an item waits on, and only those. Scoring is timed too and
- * it is not here: it runs after the summary is written, so nothing waits on it
- * and a fourth line on a critical-path chart read as a fourth constraint. It is
- * on the Model route, beside the cost of writing the summary it checks.
+ * The stages an item waits on, and only those. Scoring is timed too and it is
+ * not here: it runs after the summary is written, so nothing waits on it and
+ * another line on a critical-path chart read as another constraint. It is on the
+ * Model route, beside the cost of writing the summary it checks.
  */
 export interface StageTimingDay {
 	date: string;
 	items: number;
-	fetch: StageTiming;
-	extract: StageTiming;
+	analyze: StageTiming;
 	summarize: StageTiming;
 }
 

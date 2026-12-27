@@ -68,6 +68,7 @@ export async function runDigestShard(input: {
   performanceDirectory: string;
   captureDirectory?: string;
   evidenceDirectory?: string;
+  storyFactsDirectory?: string;
   visualAttemptStateRoot?: string;
   onVisualAttempt?: (file: DigestRecordCompletedFile) => void | Promise<void>;
   visualHistoryPath?: string;
@@ -229,7 +230,6 @@ export async function runDigestShard(input: {
   let observed: Awaited<ReturnType<typeof beginDigestWork>> | undefined;
   const itemWindow = recording?.target == null ? undefined : observeDigestItemWindows({
     machine: recording.machine, target: recording.target,
-    server: recording.inventory.processes.find(entry => entry.role === "model-server" && entry.slot === 0)?.pin ?? null,
     waitingHeartbeatSeconds: settings.logging.waiting_heartbeat_seconds,
     warn: stage => writeEventLine({ event: "digest_item_measurement_unavailable", stage }),
   });
@@ -244,10 +244,11 @@ export async function runDigestShard(input: {
       textAnalysisTransport: input.textAnalysisTransport,
       searchBinding: input.searchBinding,
       sealedItemIds: resumed.sealed,
+      storyFactsDirectory: input.storyFactsDirectory,
       operation, observations, trace, events,
       onItemStarted: settings.logging.item_lines ? (article, startedAt) => events.itemStarted({
         ...digestItemStartCells(selection, writer, article, plan), ...runtimeFacts,
-        model_id: exchange.runtime.modelId, cpu_model: recording?.machine.cpuModel,
+        model_id: exchange.runtime.modelId,
         item_started_at: startedAt,
       }) : undefined,
       onReady: async () => {
@@ -266,7 +267,7 @@ export async function runDigestShard(input: {
       ...(plan === undefined ? {} : { plan }),
       exchange, contextTokens: exchange.contextWindowTokens!, scoring, publishedMarks, deadline,
       signal: input.signal, evidenceDirectory, recordVisual,
-      openItemWindow: itemWindow, cpuModel: recording?.machine.cpuModel, runtimeFacts, events,
+      openItemWindow: itemWindow, runtimeFacts, events,
       onModelCall: observation => observed?.observeModelCall(observation),
       onFinalized: () => { finalized += 1; },
     });

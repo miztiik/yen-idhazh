@@ -1,5 +1,6 @@
 /** Do the services that analyse text hold their settings, and name only committed encoder presets? */
 import { z } from "zod";
+import { TopicMetricsRegistrySchema } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { GlinerServiceSettingsSchema } from "../../../text-analysis-caller/src/contracts/gliner-wire.schema";
 import { SpacyServiceSettingsSchema } from "../../../text-analysis-caller/src/contracts/spacy-wire.schema";
 import { loadCallerSettings } from "../../../text-analysis-caller/src/contracts/caller-settings.schema";
@@ -32,7 +33,7 @@ export const textServiceCheck: ConfigCheck = {
   name: "text service settings",
   files: () => [
     "text-analysis/caller.json", "text-analysis/settings.json", ...Object.keys(SCHEMAS), ...PRESETS,
-    "track-topics.json", "topic-quality.json",
+    "track-topics.json", "topic-quality.json", "topic-metrics.json",
   ],
   async run(tree) {
     const spacy = await hold(tree, "text-analysis/settings.json", SpacyServiceSettingsSchema);
@@ -46,5 +47,6 @@ export const textServiceCheck: ConfigCheck = {
     }
     await loadTrackTopicsSettings(tree.root);
     await loadQualitySettings(tree.root);
+    await hold(tree, "topic-metrics.json", TopicMetricsRegistrySchema);
   },
 };

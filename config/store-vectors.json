@@ -1,0 +1,82 @@
+{
+  "version": "2026-12-27",
+  "precision": "float32",
+  "story_weeks": 5,
+  "ann_index_above_rows": 100000,
+  "rrf_k": 60,
+  "max_rows_per_request": 10000,
+  "max_search_limit": 1000,
+  "listener": { "hostname": "127.0.0.1", "port": 8808 },
+  "max_request_bytes": 67108864,
+  "body_read_timeout_ms": 60000,
+  "tables": {
+    "stories": {
+      "file": "stories",
+      "partition": { "by": "iso_week", "column": "observed_at" },
+      "key": "story_id",
+      "revision": { "column": "revision", "of": "text" },
+      "full_text": "text",
+      "columns": [
+        { "name": "story_id", "type": "string" },
+        { "name": "revision", "type": "string" },
+        { "name": "text", "type": "string" },
+        { "name": "meaning", "type": "vector" },
+        { "name": "facts", "type": "json", "nullable": true },
+        { "name": "observed_at", "type": "timestamp" }
+      ]
+    },
+    "events": {
+      "file": "events",
+      "key": "event_id",
+      "columns": [
+        { "name": "event_id", "type": "string" },
+        { "name": "topic", "type": "vector" },
+        { "name": "founder", "type": "vector" },
+        { "name": "recent", "type": "vector_list" },
+        { "name": "sum", "type": "vector" },
+        { "name": "count", "type": "integer" },
+        { "name": "signature", "type": "string" }
+      ]
+    },
+    "clusters": {
+      "file": "clusters",
+      "key": "story_cluster_id",
+      "columns": [
+        { "name": "story_cluster_id", "type": "string" },
+        { "name": "event_id", "type": "string" },
+        { "name": "meaning", "type": "vector" },
+        { "name": "first_seen_at", "type": "timestamp" }
+      ]
+    },
+    "anchors": {
+      "file": "cold",
+      "partition": { "by": "month" },
+      "key": "event_id",
+      "columns": [
+        { "name": "event_id", "type": "string" },
+        { "name": "founder", "type": "vector" },
+        { "name": "recent_centroid", "type": "vector" },
+        { "name": "retired_at", "type": "timestamp" }
+      ]
+    },
+    "signatures": {
+      "file": "signatures",
+      "key": "event_id",
+      "full_text": "text",
+      "columns": [
+        { "name": "event_id", "type": "string" },
+        { "name": "cold_month", "type": "month" },
+        { "name": "founder_story_id", "type": "string" },
+        { "name": "founder_day", "type": "date" },
+        { "name": "text", "type": "string" }
+      ]
+    }
+  },
+  "retire": {
+    "into": "anchors",
+    "remove_from": [
+      { "table": "events", "column": "event_id" },
+      { "table": "clusters", "column": "event_id" }
+    ]
+  }
+}

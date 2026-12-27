@@ -1,6 +1,6 @@
 # What still runs in Python
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Which parts of the pipeline still need Python, what keeping each one costs, and what would move it to TypeScript.
 
@@ -16,7 +16,9 @@ The [Pages publication](../reference/github-actions.md#pages-publication) and
 Python: TypeScript APIs decide, publish and record them. The
 [Gardener](publishing/idhazh-gardener.md) jobs and its
 [operator commands](publishing/idhazh-gardener.md#local-runs) start no Python
-either. The [pipeline tests](../reference/github-actions.md#pipeline-tests) plan,
+either. The `Track topics` workflow starts no Python: the
+[topic method](track-topics.md#the-topic-method) is TypeScript. The
+[pipeline tests](../reference/github-actions.md#pipeline-tests) plan,
 run, report and commit in TypeScript; Python reaches them only through the spaCy
 text-analysis service in Table A. The frontend CI job installs no Python: the
 test site the browser specs use is built in TypeScript.
@@ -62,8 +64,7 @@ Table A - What is left in Python
 | A2 | GLiNER2 entity extraction: `services/text_analysis/gliner` | Only the manual `ner-tests.yml` workflow runs it; the digest never does. The SDK (`gliner2`) and `torch` sit in the service's own lock, apart from the spaCy service's: 38 wheels and about 231 MB for Linux x86-64 and CPython 3.12, summed from its `uv.lock` on 2026-12-19. Its caller, `tools/text-analysis-caller`, is TypeScript. [How the service runs](text-analysis/gliner-api.md). | A verified ONNX export of the configured checkpoint (third-party exports of fragments exist and are unverified here), and a maintained TypeScript host that does what the Python SDK does today: schema building, span decoding, overlap policy and long-text chunking, proven on recorded spans, which must match exactly, and on recorded confidences (Level 5). |
 | A3 | spaCy text analysis: `services/text_analysis/spacy` | The digest's work job and the pipeline tests start it through the `text-analysis-service` action, so Python stays installed there. It brings no heavy dependency: its lock has no `torch` or `transformers`, because the configured pipelines are the small, medium and large English models (`config/text-analysis/settings.json`), which are convolutional, not transformer. [How the service runs](text-analysis/text-analysis-api.md). | A TypeScript equivalent with recorded mention, sentence and span parity, or a decision to drop what it provides. Changing a configured pipeline to a transformer one would add `torch` and `transformers` to this service, and that change would carry its own move to TypeScript. |
 | A4 | Story-dataset tools: `backend/idhazh/story_dataset/`, the offline article-neighbour evaluation | A person runs them; no workflow runs them. Their encoding commands import `torch` and `sentence-transformers`, which the Python package does not install. `numpy` is not in the base install: these modules run where the `dev` extra (through `scikit-learn` and `scipy`) installs it. | A person retires them or ports them. Porting the encoding needs one text-encoder preset for each candidate that survives and a check against recorded vectors at a measured tolerance; the one candidate that runs remote model code (`trust_remote_code` in `config/encoder-comparison.json`) has no preset path (Level 5). |
-| A8 | Topic grouping and its scores: `services/track-topics/worker/` (BERTopic; `gensim` for coherence, a 27 MB wheel) | No mature TypeScript library covers BERTopic's pipeline: `umap-js` and `hdbscan-ts` give parts of it, without class-based TF-IDF, representative documents or model saving. The workers embed nothing and install no PyTorch; only the [topic service](track-topics.md) runs them. | A TypeScript pipeline whose topics a person judges as good as these on the same stories (Level 5). |
-| A11 | Hand tools in `backend/utilities`, with Python contracts and the native ledger-read bridge | A person runs them for labelling, the reference set and lookups; no digest or publication job runs them. Python validates bounded responses from the native reader and owns no second Parquet implementation. | Move each hand tool to TypeScript, then remove its native bridge call. |
+| A11 | Hand tools in `backend/utilities`, with Python contracts and the native ledger-read bridge | A person runs them for the encoder study, lookups and test housekeeping; no digest or publication job runs them. Python validates bounded responses from the native reader and owns no second Parquet implementation. Labelling and the reference sets run in [`services/label-items`](../how-to/label-the-faithfulness-queue.md). | Move each hand tool to TypeScript, then remove its native bridge call. |
 
 ## See also
 

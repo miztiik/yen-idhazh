@@ -31,14 +31,15 @@ and which voices a caller uses by default.
 
 | Model | How it runs |
 | --- | --- |
+| `kokoro-82m-v1.0` | The original Kokoro-82M at full precision: one ONNX file, and a style file per voice. |
 | `mesm-tts` | One small ONNX file per voice. Its British voices read American phonemes. |
 | `paradee-8m-v1.3` | One int8 ONNX file for all voices; a voice is a number. Distilled from Kokoro-82M. |
 | `nano-edge-tts` | Three ONNX graphs, fed part-of-speech tags, a voice vector and seeded noise. |
 
 Swapping a model or voice is a config change while an engine covers its inputs.
 The `single-graph` engine covers phoneme ids and speed in, waveform out, with an
-optional voice number; `nano` covers the three-graph form. A model with other
-inputs needs a new engine file.
+optional voice number or style file; `nano` covers the three-graph form. A model
+with other inputs needs a new engine file.
 
 The first run downloads each model's files into `cache_dir`, under the commit
 they came from, and every response names that commit.
@@ -48,7 +49,9 @@ they came from, and every response names that commit.
 `misaki-js` writes phonemes with the British or American dictionary each voice
 was trained on. A word neither holds is guessed by a small network and listed in
 `guessed_words`. Each sentence is one model call; a sentence longer than the
-model's window is cut after its last comma-like mark that fits.
+model's window is cut after its last comma-like mark that fits. A sentence
+shorter than the model's `min_phonemes` is read with its neighbour, because
+Kokoro-82M garbles very short inputs.
 
 ## Measurements
 
@@ -113,4 +116,5 @@ files that made it.
 ## See also
 
 - [api-routing.md](../reference/api-routing.md#current-speech-synthesis-family) - route convention and operations.
+- [narrate-the-digest.md](../how-to/narrate-the-digest.md) - the workflow that narrates each day's stories through this service.
 - [repository-layout.md](../reference/repository-layout.md) - where the service and its settings live.

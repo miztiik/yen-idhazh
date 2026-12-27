@@ -10,7 +10,7 @@
 	import { factsOf } from '$lib/charts/readout';
 	import { judgeCutoffSweep, judgeZoneMatrix, SCORE_ZONES, type CutoffReading } from '$lib/console/judge-cutoff-evidence';
 	import { judgeScore } from '$lib/console/judge-draw';
-	import { judgeDecimal, judgeNumber, judgeShare } from '$lib/console/judge-observations';
+	import { judgeNumber, judgeShare } from '$lib/console/judge-observations';
 	import { CLASSIFIED_OUTCOMES, type PairDay } from '$lib/console/judge-pair-evidence';
 	import type { Row } from '$lib/data/ledger';
 	import { longDate } from '$lib/format';
@@ -33,7 +33,7 @@
 
 	const number = $derived(numberFormatter(chart.number_format));
 	const exact = (n: number) => number(n, { exact: true });
-	const score = (n: number) => judgeDecimal(n, chart.number_format);
+	const score = (n: number) => number(n, { si: false });
 	const percent = (n: number) => `${number(100 * n, { si: false })}%`;
 	const reading = $derived(day?.state === 'ready' ? day : null);
 	const sweep = $derived(reading === null ? null : judgeCutoffSweep(reading.pairs));
@@ -49,7 +49,7 @@
 			const share = judgeShare(count, n, chart.number_format);
 			return {
 				text: exact(count), diagonal: judge === 'yes' && zone === 'upper' || judge === 'no' && zone === 'lower',
-				paint: n > 0 ? `color-mix(in oklab, var(${outcome.token}) calc(${100 * count / n}% * var(--chart-spread-mix)), var(--color-surface))` : null,
+				paint: n > 0 ? `color-mix(in oklab, var(${outcome.token}) ${100 * count / n}%, var(--color-surface))` : null,
 				facts: factsOf(`${outcome.label} / ${zoneLabels[zone]}`, [
 					{ label: 'Count', value: exact(count) }, { label: 'Share of this judge outcome', value: share },
 					{ label: 'Row support', value: exact(n) }

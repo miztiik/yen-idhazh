@@ -1,8 +1,8 @@
 """How a contract writes CSV rows and how a CSV file's header is checked.
 
-No ledger in the registry is CSV. Two kinds of CSV file are left: the files
-one job of a workflow hands the next, and the label file a person appends to
-(`evals/labels.py`). A row is rendered here in exactly one place, so two
+No ledger in the registry is CSV. The CSV files left in Python are the ones one
+job of a workflow hands the next; the label file a person appends to is written
+by `services/label-items`. A row is rendered here in exactly one place, so two
 callers that write the same rows write the same bytes.
 
 Nothing here knows which file it is writing. The columns and the rows are

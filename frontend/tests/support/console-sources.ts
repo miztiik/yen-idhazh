@@ -99,11 +99,11 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'top-stories-rows.ts', 'top-stories.ts', 'TopStoriesCoverage.svelte', 'TopStoriesReasons.svelte', 'TopStoriesCuts.svelte'
 	],
 	'src/lib/console/voices': [
-		'record.ts', 'feed-record.ts', 'source-health.ts', 'source-yield.ts', 'feeds-failed.ts', 'feed-failure-preview.ts', 'fetch-time.ts',
+		'record.ts', 'feed-record.ts', 'source-health.ts', 'source-yield.ts', 'feeds-failed.ts', 'feed-failure-preview.ts',
 		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts', 'classification.ts', 'tabs.ts',
 		'article-mix.ts', 'article-mix.svelte.ts', 'slot-mix.ts', 'mix-view.svelte.ts', 'top-voices.ts', 'failing-feed-counts.ts', 'feed-health-mix.svelte.ts',
 		'SourceHealthPanel.svelte', 'FeedsFailedPanel.svelte', 'FeedTiles.svelte', 'FeedFailurePreview.svelte', 'FeedDayGrid.svelte',
-		'FetchTimePanel.svelte', 'RetiringPanel.svelte',
+		'RetiringPanel.svelte',
 		'RankingDiscountPanel.svelte', 'WhyChosenPanel.svelte', 'MixPanel.svelte'
 	],
 	'src/lib/console/explorer': [
@@ -118,7 +118,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'CacheDistributionChart.svelte', 'CandleMarks.svelte', 'HardwarePlot.svelte',
 		'LinkedModelPanels.svelte', 'MeasuredWash.svelte', 'PairedTokenPanel.svelte', 'PromptSlotPanels.svelte', 'RunnerPlacements.svelte',
 		'ServingPhaseColumn.svelte', 'ServingThroughput.svelte', 'ShardRamPanel.svelte', 'TaskResourcePanel.svelte', 'TimePerUnitPanel.svelte',
-		'article-cost.ts', 'counters.ts', 'hardware-selection.svelte.ts', 'hardware-slots.ts', 'host-types.ts',
+		'counters.ts', 'hardware-selection.svelte.ts', 'hardware-slots.ts', 'host-types.ts',
 		'machine-read-plan.ts', 'machine-reads.svelte.ts', 'model-server-cores.ts', 'process-roles.ts', 'prompt-distributions.ts', 'prompt-reuse.ts',
 		'ready-work.ts', 'records.ts', 'retained-reading.ts', 'run-axis.ts', 'runner-placements.ts', 'serving-cohorts.ts', 'serving-speed.ts',
 		'serving-traces.ts', 'shard-ram.ts', 'slot-window.ts', 'summary-context.ts', 'tabs.ts', 'task-resource-series.ts', 'token-deviations.ts'
@@ -147,7 +147,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'JudgeMetricTrend.svelte', 'JudgeScoreRanges.svelte', 'JudgeSliceChart.svelte',
 		'JudgeCutoffDiagnostics.svelte', 'JudgeDrawHistogram.svelte', 'JudgeDrawIntervals.svelte', 'JudgePairEvidence.svelte', 'JudgePercentStacks.svelte',
 		'JudgeVerdictHeatmaps.svelte', 'JudgeVisualTrial.svelte',
-		'judge-canary-timeline.ts', 'judge-slice-chart.ts', 'judge-trial-style.ts', 'PairScoreDrift.svelte'
+		'judge-canary-grid.ts', 'judge-slice-chart.ts', 'judge-trial-style.ts', 'PairScoreDrift.svelte'
 	],
 	'src/routes/console/judgement/[[tab]]': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/machine/[[tab]]': ['+page.server.ts', '+page.svelte'],

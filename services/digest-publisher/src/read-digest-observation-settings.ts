@@ -14,8 +14,6 @@ const App = z.object({
     compression_raw: z.enum(["snappy", "zstd", "none"]),
     compression_compact: z.enum(["snappy", "zstd", "none"]),
   }),
-  elements: z.object({ max_per_article: z.int().positive().default(256) }),
-  visuals: z.object({ min_chart_points: z.int().min(2).default(3) }),
 });
 
 export async function readDigestObservationSettings(input: {
@@ -40,10 +38,6 @@ export async function readDigestObservationSettings(input: {
   }
   return {
     settings: app.ledger,
-    extraction: {
-      max_per_article: app.elements.max_per_article,
-      min_chart_points: app.visuals.min_chart_points,
-    },
     healthRegistration: registration("item-health"),
     evaluationRegistration: registration("summary-quality-evals"),
     publishedRegistration: registration("published"),

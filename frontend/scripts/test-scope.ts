@@ -49,13 +49,13 @@ const BUN_TEST_INPUTS = [
 	DIGEST_WORKFLOW_INPUTS,
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
 	/^(?:backend\/(?:digest-publication|visuals)|services\/digest-(?:publisher|worker))\//,
-	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|serve-litert|serve-pipeline-apis|summary-generator|synthesize-speech|top-stories)\//,
+	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|label-items|live-telemetry|llama-serving|model-guardrails|pages-publication|persist-state|serve-litert|serve-pipeline-apis|store-graph|store-vectors|summary-generator|synthesize-speech|top-stories)\//,
 	// The work-shard composer's test reads each wrapper entry its list names.
 	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
 	// The Curious chat evaluation type-checks against the scorer's API declarations.
 	/^services\/faithfulness-scorer\/src\/declare-faithfulness-api\.ts$/,
 	/^services\/text-encoder\/src\/run-search-encoder-task\.ts$/,
-	/^tools\/(?:article-illustrator|check-publication|council-caller|curious-chat-eval|select-runtime-release|small-model-tests|summary-eval|summary-generator-caller|text-analysis-caller)\//,
+	/^tools\/(?:article-illustrator|check-publication|council-caller|curious-chat-eval|narrate-digest|select-runtime-release|small-model-tests|summary-eval|summary-generator-caller|text-analysis-caller)\//,
 	/^\.github\/(?:actions\/(?:council-runtime|digest-work-runtime)\/|workflows\/(?:backfill\.yml|idhazh-pipeline-tests\.yaml)$)/,
 	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|summary-eval-tests|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
@@ -111,7 +111,7 @@ const TRACK_TOPICS_TEST_INPUTS = [
 	/^services\/(?:track-topics|serve-pipeline-apis|host-fingerprints|host-probes|task-performance)\//,
 	/^packages\/(?:common-contracts|data-delivery|ledger-file-writer)\//,
 	/^services\/(?:cluster-stories|faithfulness-scorer|llama-serving)\/src\//,
-	/^config\/(?:(?:track-topics|topic-quality|hono-server|ledgers)\.json$|prompts\/track-topics\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
+	/^config\/(?:(?:track-topics|topic-quality|topic-metrics|hono-server|ledgers)\.json$|prompts\/track-topics\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
 	/^corpus\/encoder-comparison-1\/judgments\//,
 	/^\.github\/workflows\/ci\.yml$/,
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
@@ -148,12 +148,13 @@ const MODULE_TESTS: Record<string, string[]> = {
 	]
 };
 
-// A utility that no stage, build or workflow imports or runs, so a change to it
-// can break only its own test module. One that something else reaches stays off
-// this list and falls to full coverage.
-const UTILITY_TESTS: Record<string, string> = {
-	'backend/utilities/doc_load.py': 'backend/tests/test_doc_load.py'
-};
+// A tool that no stage, build or workflow imports or runs, and its own tooling
+// test, can break only that test. One that something else reaches stays off this
+// list and falls to full coverage.
+const TOOLING_ONLY = new Set([
+	'frontend/scripts/check-doc-load.ts',
+	'frontend/scripts/tests/check-doc-load.test.mjs'
+]);
 export function selectPaths(paths: readonly string[]): Selection {
 	const groups = new Set<TestGroup>();
 	const backendFiles = new Set<string>();
@@ -170,6 +171,9 @@ export function selectPaths(paths: readonly string[]): Selection {
 			reason = 'documentation a test reads';
 		} else if (/^(docs\/|TODO\/|(?:README|AGENTS|CLAUDE)\.md$|\.claude\/|\.github\/(agents|instructions|prompts|skills)\/)/.test(path)) {
 			selected = [];
+		} else if (TOOLING_ONLY.has(path)) {
+			selected = [];
+			reason = 'tool nothing else runs; its own tooling test';
 		} else if (/^backend\/tests\/(?:[^/]+\/)?test_[^/]+\.py$/.test(path)) {
 			selected = ['backend'];
 			backendFiles.add(path);
@@ -220,7 +224,11 @@ export function selectPaths(paths: readonly string[]): Selection {
 		} else if (/^frontend\//.test(path)) {
 			selected = [...FRONTEND_GROUPS];
 			reason = 'shared or unmapped frontend input';
-		} else if (/^services\/(?:content-similarity-judge|serve-pipeline-apis|data-delivery|feed-ingest-plan|gardener|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|top-stories)\//.test(path)
+		} else if (/^services\/label-items\//.test(path)) {
+			selected = ['backend'];
+			backendFiles.add('backend/tests/contracts/test_label_row_binding.py');
+			reason = 'hand-run labelling tools; their own Bun checks and the Python label binding';
+		} else if (/^services\/(?:content-similarity-judge|serve-pipeline-apis|data-delivery|feed-ingest-plan|gardener|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|persist-state|store-graph|store-vectors|top-stories)\//.test(path)
 			|| /^tools\/council-caller\//.test(path)
 			|| path === 'config/council-worker-routing.json'
 			|| path === '.github/workflows/llm-council.yml'
@@ -230,6 +238,9 @@ export function selectPaths(paths: readonly string[]): Selection {
 			|| path === 'config/top-stories.json'
 			|| path === 'config/pages-publication.json'
 			|| path === 'config/live-telemetry.json'
+			|| path === 'config/persist-state.json'
+			|| path === 'config/store-graph.json'
+			|| path === 'config/store-vectors.json'
 			|| path === 'config/model-guardrails-canaries.json'
 			|| /^config\/canaries\/model-guardrails\//.test(path)
 			|| path === '.github/workflows/feed-ingest-plan-test.yml') {
@@ -241,10 +252,6 @@ export function selectPaths(paths: readonly string[]): Selection {
 			for (const name of MODULE_TESTS[module]) backendFiles.add(name);
 			selected = ['backend', 'logic', 'publishing'];
 			reason = 'module tests and declared consumers';
-		} else if (Object.hasOwn(UTILITY_TESTS, path)) {
-			selected = ['backend'];
-			backendFiles.add(UTILITY_TESTS[path]);
-			reason = 'utility nothing else runs; its own tests';
 		} else if (/^backend\/idhazh\/(?!contracts\/).+\.py$/.test(path)) {
 			selected = ['backend'];
 			fullBackend = true;
@@ -257,7 +264,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 		if (/^(config\/|backend\/idhazh\/contracts\/|pyproject\.toml$)/.test(path)) {
 			contracts = true;
 		}
-		if (/^(frontend\/(scripts\/|playwright(?:\.logic)?\.config\.ts$|package(?:-lock)?\.json$)|\.github\/workflows\/ci\.yml$|backend\/utilities\/gate_lock\.py$|pyproject\.toml$|unresolved-change-base$|full-ci-run$)/.test(path)) {
+		if (/^(frontend\/(scripts\/|playwright(?:\.logic)?\.config\.ts$|package(?:-lock)?\.json$)|\.github\/workflows\/ci\.yml$|pyproject\.toml$|unresolved-change-base$|full-ci-run$)/.test(path)) {
 			tooling = true;
 		}
 		for (const group of selected) groups.add(group);

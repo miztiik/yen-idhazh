@@ -1,6 +1,6 @@
 # Measure a classifier
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How `corpus/reference-dataset-1/` is built, why it is built that way, and what a
 person does with it. It exists so that an accuracy figure for the article
@@ -14,9 +14,9 @@ Labelling itself is not here. What a desk, a lens or an article kind means is
 
 | Piece | Where | Who runs it |
 | --- | --- | --- |
-| The row shape | `backend/idhazh/contracts/reference_dataset.py` | nothing; it is a contract |
+| The row shape | `services/label-items/src/declare-reference-rows.ts` | nothing; it is a contract |
 | The floors the set is built to | `config/idhazh.json`, block `reference_dataset` | read by the builder |
-| The builder, three verbs | `backend/utilities/build_reference_dataset.py` | a person, by hand |
+| The builder, three verbs | `services/label-items/src/build-reference-set.ts` | a person, by hand |
 | The frozen set | `corpus/reference-dataset-1/` | written once, labelled 2026-09-13 |
 | The labelling pass | a person | plan 23 row #P3 |
 
@@ -44,7 +44,7 @@ than the classifier is. Nothing about that failure is visible in the number.
 So the unit of the split is the **registrable domain** - the name somebody
 registered, read through the public suffix list, so `bbc.co.uk` stays whole and
 every newsletter on `substack.com` counts as one outlet. An outlet lands wholly
-on one side. `build_reference_dataset.py split` refuses to write a set where any
+on one side. The builder's `split` verb refuses to write a set where any
 domain reaches both.
 
 **A disjointness check passes on an empty set**, which is why it is never the
@@ -75,16 +75,24 @@ folder, so the frozen set needs no more and a new set needs its text from a read
 built for that request.
 
 ```powershell
-python backend/utilities/build_reference_dataset.py plan --day 2026-09-01
-python backend/utilities/build_reference_dataset.py split --extractor <reader identity>
-python backend/utilities/build_reference_dataset.py verify
+bun install --frozen-lockfile --cwd packages/common-contracts
+bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+bun install --frozen-lockfile --cwd tools/text-analysis-caller
+bun install --frozen-lockfile --cwd services/label-items
+bun run services/label-items/src/build-reference-set.ts plan --day 2026-09-01
+bun run services/label-items/src/build-reference-set.ts split --extractor <reader identity>
+bun run services/label-items/src/build-reference-set.ts verify
 ```
 
 `split` records the reader's and the cleaner's identity on each row. Name the
-reader that produced the text with `--extractor`, and run `split` under the
-machine listener that serves the cleaner. `plan` and `verify` do not reach it:
-`bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/build_reference_dataset.py split --extractor <reader identity>`
-([how a command gets the listener](../reference/source-text-api.md#run-a-command-that-cleans)).
+reader that produced the text with `--extractor`. The cleaner's identity is read
+in the same process, so no listener is needed.
+
+The same verbs, and the labelling verbs below, also answer on the
+[loopback labelling API](label-the-faithfulness-queue.md#label-over-the-api) at
+`run-reference-command`, whose paths stay under the checkout. A collection built
+from supplied addresses is scanned with
+`services/label-items/src/scan-reference-articles.ts --extraction <articles.json>`.
 
 - **`plan`** reads the days named with `--day`, drops every address the set
   already holds, and takes at most `reference_dataset.rows_per_domain_max`
@@ -124,8 +132,9 @@ its caveats gets quoted without them.
 
 Row #P3 of [`../../TODO/20260910-23-article-classification-plan.md`](../../TODO/20260910-23-article-classification-plan.md).
 All 641 rows were labelled on 2026-09-13 against `config/taxonomy.json` version
-`2026-09-12`, through `backend/utilities/label_reference_dataset.py`, which
-refuses any value the committed vocabulary does not name.
+`2026-09-12`, through the labelling tool
+(`services/label-items/src/label-reference-set.ts`: `plan`, `apply`, `retire`,
+`status`), which refuses any value the committed vocabulary does not name.
 
 **Agents wrote those labels, standing in for a person, and the rows record
 `labelled_by` of `human`.** Every article was read in full. What that
@@ -143,10 +152,9 @@ Three rules bind any pass, this one and the next:
   without anybody choosing it. When the definition text changes, every figure
   taken against the old text is marked stale rather than deleted, because the
   before-and-after is the interesting comparison.
-- **Three of the five label fields name a vocabulary `config/taxonomy.json` does
-  not carry yet.** `article_kind`, `stances` and `sentiment` were taken from plan
-  23 rows #8, #10 and #11, and the utility holds that list until those rows land.
-  A pass taken before they land is measuring against a plan, not against config.
+- **`article_kind`, `stances` and `sentiment` come from `config/taxonomy.json`.**
+  The 2026-09-13 pass took them from a list the labelling tool held, before the
+  taxonomy carried them, so those labels were measured against a plan, not config.
 
 Agreement between two people is reported as **Cohen's kappa** - two raters, a
 nominal scale, computed per field - with the raw agreement percentage beside it

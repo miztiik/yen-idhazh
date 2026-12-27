@@ -45,7 +45,22 @@ test("item-health reads the retired machine headings and drops retired cells", a
   expect(currentWins.machine_shard).toBe(1);
 });
 
-test("item-health enforces terminal state, code stage and extraction evidence", async () => {
+test("item-health reads a retained row without its retired cells and with unknown labels", async () => {
+  const parsed = ItemHealthRowSchema.parse(await fixture("published-with-elements.json"));
+  for (const retired of ["elements_found", "element_class", "span_integrity", "canonical_url", "vertical"]) {
+    expect(parsed).not.toHaveProperty(retired);
+  }
+  expect([parsed.section_ids, parsed.tags]).toEqual([null, null]);
+});
+
+test("item-health keeps each label once and tells none earned from never labelled", async () => {
+  const published = await fixture("published.json");
+  expect(ItemHealthRowSchema.parse({ ...published, section_ids: [], tags: ["chips"] }))
+    .toMatchObject({ section_ids: [], tags: ["chips"] });
+  expect(ItemHealthRowSchema.safeParse({ ...published, tags: ["chips", "chips"] }).success).toBe(false);
+});
+
+test("item-health enforces terminal state and code stage", async () => {
   const failed = await fixture("extract-too-short.json");
   expect(ItemHealthRowSchema.safeParse({ ...failed, stage: "fetch" }).success).toBe(false);
   expect(ItemHealthRowSchema.safeParse({
@@ -55,11 +70,6 @@ test("item-health enforces terminal state, code stage and extraction evidence", 
   }).success).toBe(false);
 
   const published = await fixture("published.json");
-  expect(ItemHealthRowSchema.safeParse({
-    ...published,
-    elements_found: 1,
-    element_class: "chartable",
-  }).success).toBe(false);
   expect(ItemHealthRowSchema.safeParse({
     ...published,
     machine_job: "work",

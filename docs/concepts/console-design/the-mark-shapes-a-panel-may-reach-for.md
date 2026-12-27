@@ -1,6 +1,6 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Chart types, the house style they draw with, five named mark shapes and
 three panel-level controls. **Each view in a panel uses one chart type, and a mark
@@ -558,9 +558,7 @@ not reflow on the morning something goes wrong.
 **Where the underlying figure changed meaning on a date, the strip prints the
 correction.** A reading that was collected differently before some date is two
 readings sharing one name, and a panel that draws both without saying so reports
-a clean past. The processor-lost strip carries that sentence because the busy
-figure counted stolen time as ours until 2026-09-20
-([../../architecture/sources/item-health.md](../../architecture/sources/item-health.md#what-the-processors-did-and-what-was-taken-from-them)).
+a clean past.
 
 ## A console panel reserves its room, and names which nothing it is holding
 

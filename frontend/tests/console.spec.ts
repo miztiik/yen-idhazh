@@ -103,12 +103,12 @@ test('a stage colour is categorical, never a health band', () => {
     // Green, amber and red mean good, watch and bad everywhere else on this page.
     // Lending them to the stages says the slowest one is the failing one.
     expect(source).not.toContain('--band-');
-    // Three stages since 2026-08-31: `score` left this chart for the Model route,
-    // and `--series-4` went with it. One series per stage and no spare.
-    for (const series of ['--series-1', '--series-2', '--series-3']) {
+    // Two stages: the two an item waits on. `score` left this chart for the Model
+    // route on 2026-08-31. One series per stage and no spare.
+    for (const series of ['--series-1', '--series-3']) {
         expect(source).toContain(series);
     }
-    expect(source, 'a fourth series here means a fourth stage nobody declared').not.toContain('--series-4');
+    expect(source, 'a further series here means a stage nobody declared').not.toMatch(/--series-[24]/);
 });
 test("a day's two rates are its whole tokens over its whole seconds, and each run keeps its own", () => {
     // Three items over two runs, written here. Pooled, the day read 3,000 tokens in
