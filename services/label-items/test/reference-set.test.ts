@@ -6,7 +6,7 @@ import {
   ReferenceDatasetRowSchema, ReferenceExtractionRowSchema, ReferenceLocalConfigSchema, ReferenceManifestRowSchema,
   ReferenceMetadataSchema, ReferenceSelectionRowSchema,
 } from "../src/declare-reference-rows";
-import { declareReferenceCommand } from "../src/declare-reference-command";
+import { ReferenceCommandSchema } from "../src/declare-reference-command";
 import { flagsOf, nearDuplicates, sketchText } from "../src/flag-article-text";
 import { applyLabels, retireRows } from "../src/label-reference-rows";
 import { archiveCandidates, readCandidates } from "../src/plan-reference-set";
@@ -14,7 +14,6 @@ import { readDataset, readSplit } from "../src/read-reference-files";
 import {
   assignDomains, buildRows, floorFaults, leakageFaults, splitReferenceSet, textFaults, verifyReferenceSet,
 } from "../src/split-reference-set";
-import { RelPathSchema } from "@idhazh/common-contracts";
 
 const CHECKOUT = fileURLToPath(new URL("../../..", import.meta.url));
 const FIXTURES = join(CHECKOUT, "tests", "fixtures", "reference-dataset");
@@ -120,11 +119,9 @@ test("plan reads the named days only", async () => {
     .toEqual(["https://example.org/bridge", "example.org", "unknown"]);
 });
 
-test("the API's command keeps paths under the checkout and days real", () => {
-  const command = declareReferenceCommand(RelPathSchema);
-  expect(command.safeParse({ verb: "verify", dataset_dir: "../elsewhere" }).success).toBe(false);
-  expect(command.safeParse({ verb: "plan", days: ["2026-02-30"] }).success).toBe(false);
-  expect(command.safeParse({ verb: "export-urls", run_id: "../run" }).success).toBe(false);
+test("a command refuses a day that is not real and a run name that is a path", () => {
+  expect(ReferenceCommandSchema.safeParse({ verb: "plan", days: ["2026-02-30"] }).success).toBe(false);
+  expect(ReferenceCommandSchema.safeParse({ verb: "export-urls", run_id: "../run" }).success).toBe(false);
 });
 
 test("the text checks flag what is not an article, and near copies", () => {

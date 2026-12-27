@@ -29,6 +29,10 @@ import type { NumberFormatConfig } from '../number-format';
 import { resolveConsoleStyle, type ConsoleStyleInput } from '../console/console-style';
 import type { StoryComparisonColors } from '../visual/comparison-colors';
 import type { ReaderPaletteInput } from '../../../scripts/reader-palette';
+import {
+	BrowserSpeechConfigSchema,
+	type BrowserSpeechConfig
+} from '../../../../packages/common-contracts/src/schemas/config-files/browser-speech-config.schema';
 export type { ConsoleStyleConfig, ConsoleType } from '../console/console-style';
 
 export { routeConsolesFrom } from '../console/route-console';
@@ -837,6 +841,19 @@ const raw = once<RawConfig>('config', 'idhazh.json');
  * fallback below exists for.
  */
 const appearance = once<RawAppearance>('config', 'appearance.json');
+
+let browserSpeech: BrowserSpeechConfig | null | undefined;
+
+/** The browser-only speech lab, or null when a checkout has not enabled it. */
+export function browserSpeechConfig(): BrowserSpeechConfig | null {
+	if (browserSpeech === undefined) {
+		const rawConfig = readJson<unknown>('config', 'synthesize-speech', 'browser.json');
+		browserSpeech = rawConfig === null
+			? null
+			: frozen(BrowserSpeechConfigSchema.parse(rawConfig));
+	}
+	return browserSpeech;
+}
 
 /** Three layers, most specific last: defaults, the legacy block, the new file.
  *

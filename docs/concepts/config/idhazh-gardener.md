@@ -26,7 +26,7 @@ says which shapes outlive a run and which words Python keeps a copy of.
 | `task_names` | Named list in the file | The declarations to read under `config/gardener/`. Empty means no tasks. Missing named files and repeated names are refused. |
 | `max_downloaded_mb` | `128` | The most file content one shard may download for its tasks, in megabytes of 1024 x 1024 bytes. A shard checks out only its code and config, so this is the day and month folders its tasks read. A compaction takes only periods that fit what is left of it and stops at `ceiling` at the first that does not, or ends `failed` with fault `manual-action` when a period is larger than the whole budget. A shard that downloads more anyway runs its tasks, lands its record and exits 1, because a task downloaded without choosing by the budget. The number is an estimate. Reset it from what the wakes that did not stop at it downloaded, because one that stopped at it records the budget rather than what it needed ([why 128](../../architecture/publishing/idhazh-gardener.md#what-a-shard-downloads)) |
 | `max_shard_minutes` | `12` | The most minutes one shard may spend running its tasks, counted from when it starts them. A task that reads the time left stops at the next period that does not fit and lands what it did, so a shard is not killed by its own work. A whole number, 1 or more; left out, it is 12. The number is a provisional estimate, not a measurement: the `run-tasks` job ends at 20 minutes (`timeout-minutes` in `.github/workflows/idhazh-gardener.yml`), and 12 leaves an unmeasured 8 for checkout, install and landing. The first measurement on `ubuntu-latest` replaces it. The shard library hands every task how much of it is left as `time_left_ms()`, and the compaction steps read it to pick the periods that fit; the hand command sets no time limit. The shard route runs the library under it and refuses a config whose number is not below the shard owner's wait, `shard_timeout_ms` in `config/gardener-service.json` (18 minutes), as the Gardener config with the closed word `shard-budget-past-owner-timeout`, so the owner never stops a shard that still has time. That wait sits under the job's 20 minutes, which no code can read, so the three numbers are kept in order by review: `max_shard_minutes` below `shard_timeout_ms` below `timeout-minutes` |
-| `github_request_timeout_seconds` | `30` | The seconds one request to GitHub may take before it is ended and read as GitHub not answering, for the two collection tasks and for the shard's lookup of the size of a file it never downloaded. A whole number, 1 or more; left out, it is 30. The shard route reads it and hands it to the GitHub transport it builds for each run's tasks and to the lookup of a tree's file sizes, and the hand command reads it too |
+| `github_request_timeout_seconds` | `30` | The seconds one request to GitHub may take before it is ended and read as GitHub not answering, for the collection task and for the shard's lookup of the size of a file it never downloaded. A whole number, 1 or more; left out, it is 30. The shard route reads it and hands it to the GitHub transport it builds for each run's tasks and to the lookup of a tree's file sizes, and the hand command reads it too |
 | `first_ledger_year` | `"2026"` | The UTC year, as `YYYY`, from which a compaction looks for year and month files when one of a ledger's indexes is absent and is rebuilt from the files in the year folders it names ([ledger-compaction.md](../../architecture/publishing/ledger-compaction.md#the-three-indexes-and-a-file-that-is-missing)). No folder from before it is named, because no ledger holds a row from before it: the repository was created on 2026-08-20. Required, with no default, so the loader refuses a file that leaves it out |
 
 **`attempts` must be above `shards`.** Every shard of a wake pushes to one
@@ -62,7 +62,7 @@ Each kind adds its own keys, and a key on the wrong kind is refused by name:
 | Kind | Its own keys |
 | --- | --- |
 | `retention` | no additional field: one whole-day or forever window and an optional lookback. A `fold` or `series` block is refused by name because the task declares one retention window, not several grains |
-| `collection` | `collection` (required): `workflow-artifacts` or `workflow-runs`, the GitHub collection it deletes from, and the file is named for it. Its `window` is whole days and nothing else, because a pass counts a member's age in days. `mark_lookback_days`, default 7, at least 1: how many UTC days of the gardener's record, today included, a pass reads to find the day its last pass handled through. With no row in reach it starts with no mark, which is correct and only slower ([how the mark is used](../../architecture/publishing/idhazh-gardener.md#the-collection-tasks)) |
+| `collection` | `collection` (required): `workflow-artifacts`, the GitHub collection it deletes from, and the file is named for it. Its `window` is whole days and nothing else, because a pass counts a member's age in days. `mark_lookback_days`, default 7, at least 1: how many UTC days of the gardener's record, today included, a pass reads to find the day its last pass handled through. With no row in reach it starts with no mark, which is correct and only slower ([how the mark is used](../../architecture/publishing/idhazh-gardener.md#the-collection-tasks)) |
 | `compaction` | `ledger` and the keys in [the table below](#the-keys-of-a-compaction). Packing keys are required; the two yearly expiry keys have compatibility defaults. Its `window` is always `{unit: forever}` and its `max_deletes_per_run` always `null`: the periods are how far back it keeps, and `max_periods_per_run` is its budget, spent separately on days, months, years, old months dropped and indexed years expired |
 | `history` | `every_days`, how many whole days apart two rewrites may run; `push_attempts`, how many pushes one run makes in all, at least 1; `push_retry_delay_seconds`, how long a run waits after a refused push before it squashes again, at least 0. None of the three has a default. Its `window` is whole days and nothing else, because the squash cuts history at 00:00 UTC on the day that many days back |
 
@@ -161,11 +161,11 @@ whether the window's deletions are among the changes: a ledger can pack live
 while its window only reports, and a person turns the window live after reading
 what it would take. With `dry_run` `true` a pass changes nothing either way.
 
-## The collection declarations that ship
+## The collection declaration that ships
 
-Each deletes members of one collection GitHub keeps for this repository - never
-a file in it - past its window, and each ships `dry_run: true`. Each owns no
-folder, so `owns` is `[]`. The ages and ceilings were `prune.collections` in
+It deletes members of one collection GitHub keeps for this repository - never a
+file in it - past its window, and it ships `dry_run: true`. It owns no folder, so
+`owns` is `[]`. The age and ceiling were `prune.collections` in
 `config/idhazh.json` until 2026-09-28 and moved here with no value changed; a
 `prune` block left there is now refused by name, pointing here. How a pass runs
 is
@@ -174,17 +174,18 @@ is
 | Task | Collection | Window | At most, a pass |
 | --- | --- | --- | --- |
 | `workflow-artifacts` | the files workflow runs upload. 612 of them held 1,063 MB on 2026-09-17 | 30 days | 50 |
-| `workflow-runs` | the runs themselves, each with its logs. 3,551 of them on 2026-09-17 | 90 days | 50 |
+
+No task deletes workflow runs: GitHub deletes them itself after the
+repository's retention period.
 
 **The ceiling is also a request budget.** A pass spends one request to list
 each page of 100 members and one request a delete, and the token Actions hands
 a run has an hourly allowance, so the ceiling bounds what one wake spends of it.
 
-**Both collection tasks read their own record.** Each names `state/raw/gardener`
-and `state/compact/gardener`, which `compact-gardener` owns, under `reads`, and
+**The task reads its own record.** It names `state/raw/gardener` and
+`state/compact/gardener`, which `compact-gardener` owns, under `reads`, and
 `mark_lookback_days: 7`, so it finds the day its last pass handled through and
-asks GitHub only for what was created after it: `workflow-runs` searches the
-days after it, and `workflow-artifacts` reads its pages from the oldest end.
+reads its pages from the oldest end.
 
 ## The history declaration: `corpus-squash`
 
@@ -218,7 +219,7 @@ checkpoint to see whether the cleanup landed.
 the two live retention tasks above and every compaction, each compaction with
 `yearly_prune_enable: true` too;
 `services/gardener/test/bind-committed-declarations.test.ts` holds the compactions to that.
-The other retention declarations and both collection declarations ship
+The other retention declarations and the collection declaration ship
 `dry_run: true`. A compaction's `month_deletes_dry_run` is `false` in some and
 `true` in the rest, and no month is dropped either way, because every monthly
 window is forever. The commit that turns a switch live says why.

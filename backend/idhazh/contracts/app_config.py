@@ -71,17 +71,15 @@ from idhazh.contracts.knobs.visuals import VisualsConfig
 #: names which one, so the old block is refused by name rather than lifted: a
 #: lift would read one model out of the shared file while `models_file` named
 #: another, and the run would stand a server up on whichever won. `prune` held
-#: the two GitHub collections' ages for a utility a person ran by hand; each
-#: collection is a gardener task now, and its age lives in its own declaration.
+#: two GitHub collections' ages for a utility a person ran by hand. The artifacts'
+#: age lives in their gardener task's declaration now, and GitHub expires old
+#: workflow runs itself.
 #: `council` lives in its workflow's own config file, beside its judge list.
 SUPERSEDED_APP_NAMES: Final[Mapping[str, str]] = MappingProxyType(
     {
         "council": "config/llm_council.json",
         "models": "models_file",
-        "prune": (
-            "window.value in config/gardener/workflow-artifacts.json and "
-            "config/gardener/workflow-runs.json"
-        ),
+        "prune": "window.value in config/gardener/workflow-artifacts.json",
     }
 )
 
@@ -158,11 +156,18 @@ class AppConfig(Contract):
                 "the retired run.trial_state_dirname and run.trial_case_dirname are "
                 "discarded from configurations dated before 2026-12-25T18:00; "
                 "the retired ledger.native_ledger_timeout_seconds is discarded from "
-                "configurations dated before 2026-12-27"
+                "configurations dated before 2026-12-27; "
+                "the retired evaluation.labellers, label_draw_per_decile and label_min_run_days "
+                "are discarded from configurations dated before 2026-12-27T15:40"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-27T15:40",
+            change="Remove evaluation.labellers, label_draw_per_decile and label_min_run_days.",
+            why="The human labelling tool that read them is gone.",
+        ),
         ChangelogEntry(
             version="2026-12-27",
             change="Remove ledger.native_ledger_timeout_seconds.",
@@ -180,11 +185,6 @@ class AppConfig(Contract):
         ),
         ChangelogEntry(
             version="2026-12-25T18:00",
-            change="Remove run.trial_state_dirname and run.trial_case_dirname.",
-            why="Trial results move under their case when they land, so nothing reads them.",
-        ),
-        ChangelogEntry(
-            version="2026-12-25",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -420,6 +420,22 @@ class AppConfig(Contract):
             return {
                 **data,
                 "ledger": without_retired_keys(ledger, "native_ledger_timeout_seconds"),
+            }
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_labelling_knobs(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-27T15:40"
+            and isinstance(evaluation := data.get("evaluation"), dict)
+        ):
+            return {
+                **data,
+                "evaluation": without_retired_keys(
+                    evaluation, "labellers", "label_draw_per_decile", "label_min_run_days"
+                ),
             }
         return data
 
