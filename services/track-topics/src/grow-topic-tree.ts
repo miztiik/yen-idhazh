@@ -16,7 +16,7 @@ import { createJoinEvidence, weighStoryTerms } from "./gather-join-evidence";
 import { holdRunVectors, type RunVectors } from "./hold-run-vectors";
 import { nameJoinRule } from "./join-story-cluster";
 import { keepsName } from "./keep-node-name";
-import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
+import { linkClusterEvents, type ArrivingStory, type LinkContext, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
 import { measureEventActivity } from "./measure-event-activity";
 import { measureOwnTauDays } from "./measure-join-tau";
@@ -164,6 +164,25 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
 
   const moving = new Map([...destinations]
     .filter(([story, cluster]) => tree.stories.has(story) && tree.stories.get(story)!.cluster_id !== cluster));
+  // A cluster losing reports takes its new ones before the moves, so it is never merged away and then made again.
+  const losing = new Set([...moving.keys()].map(story => tree.stories.get(story)!.cluster_id));
+  const published = new Map(input.stories.map(story => [story.story_id, story]));
+  const evidence = createJoinEvidence({
+    weigh: weighStoryTerms([...[...tree.stories.values()].flatMap(story => {
+      const found = published.get(story.id);
+      return found === undefined ? [] : [{ id: story.id, text: documentText(found), names: story.names }];
+    }), ...arrivals], settings.vectorizer.token_pattern),
+    rarity: weighClusterNameRarity([...tree.stories.values(), ...arrivals]),
+    readStoryTexts: createStoryTextsReader(vectors, new Map(arrivals.map(story => [story.id, story.text]))),
+  });
+  // Each event's rhythm before this run's stories join it.
+  const rhythm = measureEventActivity(tree, Date.parse(input.now), settings.tree);
+  const linking: LinkContext = {
+    tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId, scorer: settings.scorer,
+    evidence, tauDays: event => rhythm.get(event.id)?.tau_days ?? measureOwnTauDays(tree, event, settings.tree),
+    recover: input.recovery?.({ run, changes }),
+  };
+  await linkClusterEvents(linking, arrivals.filter(story => losing.has(story.cluster_id)));
   const moves = await applyClusterMoves({
     tree, run, changes, destinations: moving, readVectors, readDays: input.readDays, now: input.now,
   });
@@ -174,24 +193,8 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     const { vectors: { founder } } = await run.memoryOf(tree, id);
     await rebuild(id, founder);
   }
-  const arriving = [...arrivals, ...moves.arrivals];
-  const readStoryTexts = createStoryTextsReader(vectors, new Map(arrivals.map(story => [story.id, story.text])));
-  const published = new Map(input.stories.map(story => [story.story_id, story]));
-  const evidence = createJoinEvidence({
-    weigh: weighStoryTerms([...[...tree.stories.values()].flatMap(story => {
-      const found = published.get(story.id);
-      return found === undefined ? [] : [{ id: story.id, text: documentText(found), names: story.names }];
-    }), ...arriving], settings.vectorizer.token_pattern),
-    rarity: weighClusterNameRarity([...tree.stories.values(), ...arriving]),
-    readStoryTexts,
-  });
-  // Each event's rhythm before this run's stories join it.
-  const rhythm = measureEventActivity(tree, Date.parse(input.now), settings.tree);
-  const decisions = await linkClusterEvents({
-    tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId, scorer: settings.scorer,
-    evidence, tauDays: event => rhythm.get(event.id)?.tau_days ?? measureOwnTauDays(tree, event, settings.tree),
-    recover: input.recovery?.({ run, changes }),
-  }, arriving);
+  const decisions = await linkClusterEvents(
+    linking, [...arrivals.filter(story => !losing.has(story.cluster_id)), ...moves.arrivals]);
   renameMovedEvents(tree, changes, moves.touched, settings.labelReuseOverlap);
 
   return { run, changes, aliases: [...moves.aliases, ...eventAliases], decisions, unresolved: fresh.length - rows.length };

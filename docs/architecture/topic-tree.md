@@ -92,6 +92,7 @@ a merged ID never comes back.
 | --- | --- |
 | The service merges clusters | The emptied cluster becomes an alias of the one that took most of its stories; an event left empty becomes an alias of the event that took them |
 | The service splits a cluster | The part it names anew is linked like any new cluster, after its old event is rebuilt without it |
+| Reports leave a cluster while new ones join it | The new ones join first, so the cluster keeps its ID; its event is rebuilt without the ones that left |
 | The service renames a cluster | The new ID takes the old one's place in the same event |
 | A full fit regroups events | Each saved topic's ID goes to the new group sharing most of its events; a saved topic left without one, whose events moved into another, becomes that topic's alias; a group that takes no ID is a new topic, recorded as split from the topic most of its events had |
 
@@ -221,8 +222,9 @@ of its members: five reports 0.85 alike make a report that averages 0.83 with th
 read 0.885 against their centre, past the 0.88 floor. A plain mean of unit
 vectors gives the average itself at the same size.
 
-**A shared name gates recovery.** Reports of different places can read alike,
-and `tree.anchor_months` already caps what a run downloads.
+**A shared name gates recovery.** Reports of different places can read alike, so a
+dormant event sharing no name is left alone. The gate does not bound downloads;
+`tree.anchor_months` does.
 
 **Stale months are replaced, not mixed.** Vectors of another recipe cannot be
 compared, so retiring into such a month writes it again, and recovery then reads
