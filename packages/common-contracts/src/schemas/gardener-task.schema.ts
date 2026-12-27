@@ -3,11 +3,16 @@ import { z } from "zod";
 import { LedgerNameSchema } from "./envelope.schema";
 import { RelPathSchema, reject } from "./primitives";
 
-export const GARDENER_TASK_VERSION = "2026-12-24" as const;
+export const GARDENER_TASK_VERSION = "2026-12-27" as const;
 const taskContract = {
   version: GARDENER_TASK_VERSION,
   readCompatibility: "current_only; a declaration is committed with the code that reads it and read within one run at one commit",
   changelog: [
+    {
+      version: "2026-12-27",
+      change: "Add the leftover-workflow-runs collection.",
+      why: "Runs of workflows that only lived on deleted branches keep those workflows listed under Actions.",
+    },
     {
       version: "2026-12-24",
       change: "Remove unused multi-series retention and name the hand prune command.",
@@ -44,7 +49,7 @@ export type TaskKind = z.infer<typeof TaskKindSchema>;
 
 // A closed vocabulary: a deletion whose destination is an arbitrary string would be a deletion primitive
 // pointed at whatever the file happened to say (Guardrail 11).
-export const PrunableCollectionSchema = z.enum(["workflow-artifacts", "workflow-runs"]);
+export const PrunableCollectionSchema = z.enum(["workflow-artifacts", "workflow-runs", "leftover-workflow-runs"]);
 export type PrunableCollection = z.infer<typeof PrunableCollectionSchema>;
 
 export const DaysWindowSchema = z.strictObject({ unit: z.literal("days"), value: z.int().min(1) })

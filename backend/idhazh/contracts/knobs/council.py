@@ -5,11 +5,9 @@ from __future__ import annotations
 import keyword
 from enum import UNIQUE, StrEnum, verify
 from pathlib import Path
-from typing import Annotated
 
 from pydantic import Field, PrivateAttr, TypeAdapter, field_validator
 
-from idhazh.contracts.app_config import ModelsFile
 from idhazh.contracts.base import DateStamp, Model, Slug, TaskName
 
 
@@ -41,19 +39,6 @@ class JudgeDeclaration(Model):
 
     lifecycle_status: JudgeLifecycleStatus
     runs_model: bool = Field(strict=True)
-
-
-ServerOverrides = dict[str, Annotated[int, Field(strict=True)]]
-
-
-class JudgeModelSource(Model):
-    """The preset and local launch settings read only when this judge is selected."""
-
-    models_file: ModelsFile | None = None
-    server_overrides: ServerOverrides = Field(
-        default_factory=dict,
-        description="Judge-local context and RAM cache flags, using native server spellings.",
-    )
 
 
 class JudgeRefusalError(ValueError):

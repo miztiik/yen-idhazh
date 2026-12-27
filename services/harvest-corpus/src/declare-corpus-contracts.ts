@@ -1,4 +1,4 @@
-/** Python-owned corpus storage copies and private operator-only API controls. */
+/** Which corpus storage shapes and private operator-only API controls does the harvester accept? */
 import { z } from "zod";
 import {
   AccountingDaySchema, CORPUS_VERSION, CorpusFaultReasonSchema, CountSchema, PositiveCountSchema,

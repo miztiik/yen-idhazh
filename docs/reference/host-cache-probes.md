@@ -1,10 +1,10 @@
 # What optional cache probes measure
 
-**Last Updated**: 2026-11-09
+**Last Updated**: 2026-12-27
 
 The TypeScript host probe separates last-level-cache event counts from a
 controlled working-set latency curve. Neither is the existing memory-copy
-benchmark. No cache result changes a host-fingerprint row or a Python contract.
+benchmark. No cache result changes a host-fingerprint row or its contract.
 L3 means the third-level cache; the last-level cache is called LLC and is not
 necessarily L3 on every processor.
 

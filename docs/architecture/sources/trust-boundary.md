@@ -18,7 +18,7 @@ Three things are controls, because none of them are the model's to reinterpret:
 | **The fence** | The authority. Source text sits in the user turn, labelled as data, inside markers it cannot close. |
 | **The output schema** | The reach. The response shape is pinned by constrained decoding, so content is all an attack can move. |
 
-There is one sanitizer and one fence, and no caller keeps a copy. They are the `source-text` module in `packages/common-contracts/src/source-text/`: the cleaning rules, the invisible-character classes, the fence, the check for a forged turn marker, the check for an address in model text and the identity string. The feed planner, the model-guardrails runner and the content-similarity judge import it. Python reaches the same code over loopback HTTP: the machine listener serves it ([the source-text API](../../reference/source-text-api.md)), and `backend/idhazh/sanitize.py` is only the door, one call per function. A Python process with no listener fails at its first cleaning call and names the cause; nothing falls back to another cleaner.
+There is one sanitizer and one fence, and no caller keeps a copy. They are the `source-text` module in `packages/common-contracts/src/source-text/`: the cleaning rules, the invisible-character classes, the fence, the check for a forged turn marker, the check for an address in model text and the identity string. The feed planner, the Work job, the model-guardrails runner and the content-similarity judge import it. The machine listener also serves it over loopback HTTP, for a caller outside TypeScript ([the source-text API](../../reference/source-text-api.md)).
 
 ## The sanitizer removes machinery, not English
 
@@ -89,7 +89,7 @@ A forged turn is written in whatever syntax the attacker picks. An article is fe
 | The half-delimited spelling, where the pipe sits on one side only | `<\|turn>` opens and `<turn\|>` closes | Gemma 4, for both its turns and its thinking channel |
 | The reasoning channel | `<think>`, `</think>` | Qwen, DeepSeek-R1 - and the weights running here, which open a reply by closing an empty one |
 
-**That list cannot be complete**, because somebody ships a new family every few months. What closes the gap is a refusal rather than a wider pattern: the model-server entry proof renders every turn marker the configured model's own template writes, asks the cleaner (`why_a_forged_turn_would_survive`, the listener's `check-turn-marker` route) whether the pattern strips it, and stops the run naming the marker when it does not. An unknown family is a refusal before the first article, not an open turn boundary on it.
+**That list cannot be complete**, because somebody ships a new family every few months. What closes the gap is a refusal rather than a wider pattern: the Work job's model-server proof ([`derive-digest-turn-markers.ts`](../../../services/digest-worker/src/derive-digest-turn-markers.ts)) renders every turn marker the configured model's own template writes, asks the cleaner (`explainSurvivingTurnMarker`) whether the pattern strips it, and stops the run naming the marker when it does not. An unknown family is a refusal before the first article, not an open turn boundary on it.
 
 **The eighth row is there because the refusal fired, and it is worth reading as evidence rather than as a change note.** On 2026-09-14 a Gemma 4 candidate was dispatched at the bench. Its config was correct, its digests matched, and the run stopped before the first article with the marker quoted back: `<|turn>system` reached neither the ChatML family, which needs a delimiter at both ends, nor the bare-token family, which needs a letter straight after the bracket. So the family was three characters away from two the pattern already knew, it was shipped by a publisher whose previous major version used a spelling the pattern did know, and no amount of care reading the model card would have caught it. That is the case the refusal exists for. The repair is the one the message names - teach the family to the chat-control pattern, and the cleaner's identity moves with it - and it is a repair precisely because the alternative was not a worse summary but an open turn boundary on every article that run fetched.
 
@@ -101,9 +101,9 @@ It asks two questions, because either alone lets a marker through. **Is the mark
 
 ## The fence is guaranteed, not requested
 
-`untrusted_block` (TypeScript: `untrustedBlock`) is the only way source text is ever handed to a model. It applies sanitization itself rather than trusting a caller to have done it earlier, and sanitization removes the fence markers - so the text inside can never close the fence around it. The TypeScript pattern that removes the markers is built from the two marker constants, matching any letter case and a long s wherever a marker has an `S`, so a marker cannot be changed in one place and still survive in the other.
+`untrustedBlock` is the only way source text is ever handed to a model. It applies sanitization itself rather than trusting a caller to have done it earlier, and sanitization removes the fence markers - so the text inside can never close the fence around it. The pattern that removes the markers is built from the two marker constants, matching any letter case and a long s wherever a marker has an `S`, so a marker cannot be changed in one place and still survive in the other.
 
-The cleaner's identity is a recorded pipeline input ([../contracts/determinism.md](../contracts/determinism.md)). A hand-kept version would let a changed transformation leave every prior summary looking current, so nothing is kept by hand: the implementation files are hashed with SHA-256, and the cleaner is named by one identity string, `idhazh-sanitizer-4-` and the first 16 hex digits of that hash. The planner stamps the identity on every article and on its configuration digest, the canary rows record it as `sanitizer_version`, Python records the string the listener declares (`sanitizer_version()`, asked once per process), and a frozen similarity evaluation set records the full hash as `sanitizer_sha256`. An edit to those files therefore changes the identity and the planner's configuration digest, and a set frozen before the edit is refused until it is frozen again. A reader compares the identity and never parses it, so a stamp written by an earlier build stays readable as an opaque label.
+The cleaner's identity is a recorded pipeline input ([../contracts/determinism.md](../contracts/determinism.md)). A hand-kept version would let a changed transformation leave every prior summary looking current, so nothing is kept by hand: the implementation files are hashed with SHA-256, and the cleaner is named by one identity string, `idhazh-sanitizer-4-` and the first 16 hex digits of that hash. The planner stamps the identity on every article and on its configuration digest, the canary rows record it as `sanitizer_version`, and a frozen similarity evaluation set records the full hash as `sanitizer_sha256`. An edit to those files therefore changes the identity and the planner's configuration digest, and a set frozen before the edit is refused until it is frozen again. A reader compares the identity and never parses it, so a stamp written by an earlier build stays readable as an opaque label.
 
 ## The address is untrusted before the text is
 
@@ -134,8 +134,8 @@ What stays is vocabulary, because those rows and traces are still read and the c
 
 | Kept word | Where it lives | Who still reads it |
 | --- | --- | --- |
-| `RobotsOutcome` (`allowed`, `denied`, `unreachable`) and `FetchOutcome.ROBOTS_DENIED` | `backend/idhazh/contracts/feed_health.py` | The Voices failure panel counts `robots_denied` reads. |
-| `FailureCode.ROBOTS_DENIED` and `ROBOTS_UNREACHABLE` | `backend/idhazh/contracts/item_health.py` | The console names both codes on older rows. |
+| `robots_denied` feed-health outcome | `packages/common-contracts/src/schemas/feed-health.schema.ts` | The Voices failure panel counts `robots_denied` reads. |
+| `robots_denied` and `robots_unreachable` failure codes | `packages/common-contracts/src/schemas/item-health-failure.schema.ts` | The console names both codes on older rows. |
 
 ## Extraction records shape and access
 
@@ -233,8 +233,8 @@ check that source text cannot close its own fence or supply recognized role mark
 ## The text-analysis service is a second recipient of article text
 
 Article text leaves the process in exactly one more place: the work stage sends
-`Article.text` to the text-analysis service, once per item, before the model reads
-it. The service is a process the digest job starts on the same runner and
+it to the text-analysis service, before the model reads it: `Article.text` once
+per item, and its prose once more for the story facts. The service is a process the digest job starts on the same runner and
 `text_analysis.base_url` is a committed config value that the schema holds to this
 machine, so moving it is a diff a person reads. An environment value is not an
 acceptable control for a destination, so there is none: the analysis request names
@@ -249,13 +249,13 @@ a promise from the service:
 | Control | What it removes |
 | --- | --- |
 | **Named fields read** | A mention is read as a label, a start and an end, and a token as offsets, base form, part of speech, dependency, head and morphology. Nothing else in the reply is kept or sent on. |
-| **Re-slice** | The words the reply carries are compared with what those offsets cut from `Article.text` and then thrown away. A mention that does not point at the words it names is dropped, and one such token drops the whole parse. |
+| **Re-slice** | The words the reply carries are compared with what those offsets cut from the text sent and then thrown away. A mention that does not point at the words it names is dropped, and one such token drops the whole parse. |
 | **A lookup key, not text** | The label selects an entry of `elements.label_kinds`. It reaches no prompt, path, URL or command. |
 
 The [story facts](../track-topics.md#story-facts-from-the-digest-job) keep words
-cut from `Article.text` by those offsets, and a verb's base form only when it is
-one plain word. They leave the run as a private workflow artifact and reach no
-prompt, path, URL or command.
+cut from the prose of `Article.text` by those offsets, and a verb's base form only
+when it is one plain word. They leave the run as a private workflow artifact and
+reach no prompt, path, URL or command.
 
 The [worker's analysis test](../../../services/digest-worker/test/analyze-digest-article.test.ts)
 returns words that their offsets do not cut, and asserts that mention is dropped
@@ -298,7 +298,7 @@ Splitting the sanitizer into its own module rather than burying it in the extrac
 
 **Cleaning time grows in proportion to the text.** A page of unclosed comment openers made the comment pattern retry every opener from the start, so time grew with the square of the length (100 KB took 0.86 s and 200 KB took 7.4 s on a developer machine). The cleaner now finds each comment in one pass, and a differential test holds it to the spans the former pattern found. A page a stranger writes must not decide how long a shared listener is busy ([the source-text API](../../reference/source-text-api.md) serves every caller from one). The other patterns, swept with hostile shapes up to 16 MiB, grew in proportion to length.
 
-One sanitizer, and no copy in any language. Two copies of the rules drift, and a drift cleans one article two ways while both claim the same identity; a parity test sees only the inputs it was given, not every article (the two former copies differed on 6.1% of 30,000 random hostile strings and on none of 1,311 real articles). So Python calls the TypeScript module over loopback HTTP instead of keeping a copy, and the planner, the guardrails runner and the similarity judge import it. The marker pattern and the invisible-character classes are derived from one declaration rather than typed again. What it costs: a Python process needs the machine listener before it can clean anything, so each workflow command that cleans runs under `services/host-probes/src/api/run-listener-task.ts`, which does not start the command unless the listener answered, and a utility run by hand does the same. One call is a loopback POST: 0.8 ms on a reused connection and 15 ms on a new one on a Windows development machine, with cleaning itself about 140 ms per MiB. A worker makes an estimated ten to forty calls per item (counted from the call sites, not measured on a run), a small part of the minutes a model spends on one item. And the module is a shared dependency, so an edit to its implementation files moves the planner's stamp and invalidates every frozen similarity evaluation set together. Authority: Fowler.
+One sanitizer, and no second copy. Two copies of the rules drift, and a drift cleans one article two ways while both claim the same identity; a parity test sees only the inputs it was given, not every article (a former Python copy differed from the TypeScript one on 6.1% of 30,000 random hostile strings and on none of 1,311 real articles). So the planner, the Work job, the guardrails runner and the similarity judge import the one module. The marker pattern and the invisible-character classes are derived from one declaration rather than typed again. Because the module is a shared dependency, an edit to its implementation files moves the planner's stamp and invalidates every frozen similarity evaluation set together. Authority: Fowler.
 
 Accepting that prose instructions survive - and saying so - is the honest position. A sanitizer that tried to detect and remove instructions would be a classifier with no ground truth, would delete legitimate quoted text, and would create exactly the false confidence that makes the fence feel optional. Authority: Andre ([../../../.github/agents/andre.agent.md](../../../.github/agents/andre.agent.md)).
 
@@ -311,15 +311,14 @@ is a link.
 **No client of a server this run controls obeys a proxy from the environment.**
 A client library follows `http_proxy` for a loopback address too, so a machine that
 sets one would send an item to that proxy before the model server saw it. The
-text-analysis request passes an empty `proxy`, the model-server client opens a
-direct agent, and the source-text client opens its connection with `http.client`
-directly, which has no proxy to read. What this gives up is a model server on
+text-analysis request passes an empty `proxy` and the model-server client opens a
+direct agent. What this gives up is a model server on
 another machine that can be reached only through a proxy: `model_server.base_url`
 allows another host, though nothing committed uses one. If one ever does, the way
 back is a committed setting a person reads in a diff, as the address is, and not an
 environment one.
 
-**No code reads robots files, and the words older rows carry stay.** The planner is the only reader of pages, and it reads no robots file. The planner's own checks govern the address, and the sanitizer, the fence and the output schema govern the text; a robots file governed neither (Guardrail #11). What this leaves: nothing asks a publisher's robots file before a page is read, which has held since the planner stopped asking, and nothing checks the address a name resolves to, as the first section of this page says. The vocabulary stays because a committed row is not rewritten and its readers would lose the words they decode; deleting `RobotsOutcome`, the two failure codes or the `robots_ms` cell would move a persisted shape. A reader of robots files belongs in the planner's fetcher, where the page is read. Authority: Fowler.
+**No code reads robots files, and the words older rows carry stay.** The planner is the only reader of pages, and it reads no robots file. The planner's own checks govern the address, and the sanitizer, the fence and the output schema govern the text; a robots file governed neither (Guardrail #11). What this leaves: nothing asks a publisher's robots file before a page is read, which has held since the planner stopped asking, and nothing checks the address a name resolves to, as the first section of this page says. The vocabulary stays because a committed row is not rewritten and its readers would lose the words they decode; deleting the `robots_denied` outcome or the two failure codes would move a persisted shape. A reader of robots files belongs in the planner's fetcher, where the page is read. Authority: Fowler.
 
 ## Rejected alternatives
 
@@ -330,8 +329,7 @@ environment one.
 | Refuse any page with an invisible character | Indic and Arabic-script words need joiners, emoji need joiners and selectors, England, Scotland and Wales flags are tag characters, and German text carries soft hyphens: refusing them would silence honest sources. Only the marks with no honest reading are counted. | Guardrail #11 |
 | Add the canaries after the pipeline works | Reader-before-writer: the assertion must exist before the surface it guards. | Fowler |
 | Make the sanitization bounds config knobs | A knob that weakens the trust boundary is a knob that gets widened during an incident. | Carmack |
-| Keep a Python copy of the rules and hold it equal to the TypeScript one with a parity test | The two copies differed on 6.1% of 30,000 random hostile strings while agreeing on every committed canary: a parity test sees the inputs it is given, and a drift cleans an article two ways under one identity. | Fowler |
-| Start a TypeScript program for each Python cleaning call | A process start costs far more than the cleaning it wraps, and a Python process cleaning hundreds of strings would pay it each time. One listener, started once around a command, answers every call. | Carmack |
+| Keep a second copy of the rules in another language and hold it equal with a parity test | A former Python copy differed on 6.1% of 30,000 random hostile strings while agreeing on every committed canary: a parity test sees the inputs it is given, and a drift cleans an article two ways under one identity. | Fowler |
 | Keep source URLs in the body text | The item's link comes from the feed, not the page's prose, so a body address has no legitimate reader and one hostile use. | Andre |
 | Keep the prompt beside the summary | The prompt contains the article body, and that non-goal is the one still standing. It stays behind its own flag, default off. | Guardrail #11 |
 

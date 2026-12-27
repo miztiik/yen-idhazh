@@ -1,7 +1,23 @@
-"""Which visual forms can current and historical typed plans name?"""
+"""Which visual forms, kinds and states can a published story name?"""
 
 from enum import StrEnum
 from typing import Final
+
+
+class VisualKind(StrEnum):
+    CHART = "chart"
+    # Historical outcome token only; no producer or reader implements this kind.
+    WHOWHAT = "whowhat"
+    NONE = "none"
+
+
+class VisualState(StrEnum):
+    """What became of the visual. "Could not make it" and "made it then threw it
+    away" are different facts, so they never share a member."""
+
+    ABSENT = "absent"
+    RENDERED = "rendered"
+    RENDER_FAILED = "render_failed"
 
 
 class VisualType(StrEnum):

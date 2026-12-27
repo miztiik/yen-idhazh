@@ -2,11 +2,7 @@
 import { ReasoningSettingSchema } from "./declare-reasoning-setting";
 import type { ReasoningSetting } from "./declare-reasoning-setting";
 
-/**
- * What a `summarizer_reasoning` that carries a budget is refused with, in the same words in both languages:
- * `idhazh.contracts.knobs.summarizer_reasoning.BUDGET_REFUSAL` is the Python copy, and
- * `test/declare-summarizer-reasoning.test.ts` and `backend/tests/contracts/test_summarizer_reasoning.py` hold the two equal.
- */
+/** What a `summarizer_reasoning` that carries a budget is refused with. */
 export const SUMMARIZER_BUDGET_REFUSAL =
   "summarizer_reasoning takes no budget_tokens: the digest does not cap thinking separately, "
   + "and sampling.max_tokens in the model file bounds the whole reply. Leave budget_tokens out.";

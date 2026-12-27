@@ -9,7 +9,7 @@ import { type BrowserChatSettings } from "@idhazh/curious-chat/chat-config";
 import { splitAnswer, type Embed } from "@idhazh/curious-chat/check-answer";
 import { loadChatModel, type LoadedChatModel, type ModelRuntimeEnv } from "@idhazh/curious-chat/load-chat-model";
 import { loadSentenceEncoder } from "@idhazh/curious-chat/load-sentence-encoder";
-import { recallFromMemory, runChatTurn, type TurnStory } from "@idhazh/curious-chat/run-chat-turn";
+import { outputLimit, recallFromMemory, runChatTurn, type TurnStory } from "@idhazh/curious-chat/run-chat-turn";
 import { planStories, selectStories } from "@idhazh/curious-chat/select-stories";
 import { z } from "zod";
 import {
@@ -126,7 +126,8 @@ async function main(root: string, args: string[]) {
     stories_limit: limit,
     settings: {
       support_floor: settings.support_floor, citation_move_margin: settings.citation_move_margin,
-      context_tokens: settings.context_tokens, answer_tokens: settings.output_tokens.answer,
+      context_tokens: settings.context_tokens,
+      answer_tokens: outputLimit(step.max_output_tokens, settings, "answer"),
     },
     machine: {
       cpu: cpus()[0]?.model.trim() ?? "unknown", cores: cpus().length, memory_gib: Math.round(totalmem() / 2 ** 30),

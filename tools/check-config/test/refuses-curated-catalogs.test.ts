@@ -1,4 +1,4 @@
-/** Does the config check refuse every curated catalog edit the Python loader and tests refuse? */
+/** Which curated catalog edits does the config check refuse? */
 import { expect, test } from "bun:test";
 import { sourceRegistryCheck } from "../src/checks/check-source-registries";
 import { committed, expectRefused, put, refusalOf, type Json } from "./refuse-edited-config";

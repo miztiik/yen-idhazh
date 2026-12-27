@@ -267,12 +267,12 @@ describe("host-fingerprint settles by the task a row measured", () => {
       expect(marksOf(settle(same, true).rows)).toEqual(["new reading"]);
     });
 
-    test("names the legacy CPU and model cells the same way Python's constants do", () => {
+    test("names the legacy CPU and model cells stored host rows carried", () => {
       expect([...HOST_MODEL_FIELDS].sort()).toEqual(["model_load_ms", "server_prompt_seconds", "server_prompt_tokens"]);
       expect([...LEGACY_CPU_FIELDS].sort()).toEqual(["cores", "mhz_at_probe", "mhz_max", "threads"]);
     });
 
-    test("counts any filled cell of the dropped row, so a lost job label alone refuses, as in Python", () => {
+    test("counts any filled cell of the dropped row, so a lost job label alone refuses", () => {
       const labelled = model("labelled", { job: "work", model_load_ms: null, server_prompt_tokens: null, server_prompt_seconds: null });
 
       expect(refusalOf(() => settle([[own(labelled, 1, 1)], [own(hardware("fresh"), 1, 2)]], true)))

@@ -47,7 +47,6 @@ from idhazh.story_dataset.workers import (
     latest_annotations,
 )
 
-pytestmark = pytest.mark.contract
 FIXTURE = Path(__file__).parent / "fixtures" / "story-dataset"
 
 

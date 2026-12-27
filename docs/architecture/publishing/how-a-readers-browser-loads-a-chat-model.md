@@ -22,6 +22,13 @@ Each file under `models/` describes one build of one model, as
 [`declare-chat-models.ts`](../../../packages/curious-chat/src/declare-chat-models.ts)
 declares it: the repository, the weight format, the device, whether phones get
 it, the download size, the licence and, for a GPU, the largest buffer it binds.
+Two optional fields tune how it writes:
+
+- `chat_template_kwargs` are switches the model's chat template reads, such as
+  `enable_thinking`.
+- `max_output_tokens` is the most one reply may write, reasoning included.
+  Without it, `output_tokens` in `settings.json` decides. It must leave room in
+  `context_tokens` for the prompt.
 
 - A phone or tablet is offered only the builds whose `on_phones` is true.
 - A device skips a GPU build when it has no WebGPU, binds less than
@@ -47,7 +54,9 @@ Today's builds: Gemma 4's per-layer table is one block of over 1 GB, and the
 browser's CPU engine cannot read its lookup tables, so it needs a GPU that binds
 it whole. The CPU engine reads Gemma 3's 4-bit build but writes about 0.2 tokens
 a second with it, and cannot read its 8-bit block tables, so the CPU build takes
-`int8`.
+`int8`. LFM3 1.7B is a choice only, off phones: it reasons before it answers,
+so its model file turns its thinking switch off and lets it write 2048 tokens.
+[It still runs out on some questions](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#candidates-not-in-the-ladder).
 
 ## Choosing a model
 
@@ -107,8 +116,15 @@ host sends on the small files it serves itself; nothing is pinned.
 ## Answering and stopping
 
 The page talks to the worker as `runChatTurn` needs: it answers messages and
-counts their tokens, one request at a time. A stop given during an answer ends
-it with the words written so far:
+counts their tokens, one request at a time.
+
+A model may write its reasoning first, between `<think>` tags. The page shows
+"Thinking..." until the answer starts, and keeps only what follows the reasoning,
+for the screen, the citation check and the export. A model still thinking when it
+reaches its limit leaves no answer, and the page says so. The token count includes
+the reasoning.
+
+A stop given during an answer ends it with the words written so far:
 
 - On a GPU step the worker hears the stop between tokens, and the answer ends
   after the token being written.
