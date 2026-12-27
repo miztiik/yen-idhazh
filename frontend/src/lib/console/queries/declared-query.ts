@@ -15,6 +15,7 @@ import type { ItemHealthRow } from '../../../../../packages/common-contracts/src
 import type { LiveTelemetryRunRow } from '../../../../../packages/common-contracts/src/schemas/live-telemetry-runs-row.schema.ts';
 import type { PagesPublicationRow } from '../../../../../packages/common-contracts/src/schemas/pages-publications-row.schema.ts';
 import type { RunShardsRow } from '../../../../../packages/common-contracts/src/schemas/run-shards-row.schema.ts';
+import type { SelectedArticleRow } from '../../../../../packages/common-contracts/src/schemas/selected-article.schema.ts';
 import type { SelectedTopStoryRow } from '../../../../../packages/common-contracts/src/schemas/selected-top-story-row.schema.ts';
 import type { SelectionRunRow } from '../../../../../packages/common-contracts/src/schemas/selection-run-row.schema.ts';
 import type { StoryClustersRow } from '../../../../../packages/common-contracts/src/schemas/story-clusters-row.schema.ts';
@@ -41,6 +42,7 @@ interface StoredRows {
 	'pages-publications': PagesPublicationRow;
 	'pair-verdicts': SimilarityPairRow | Writer<'attempt'>;
 	'run-shards': RunShardsRow;
+	'selected-articles': SelectedArticleRow;
 	'selected-top-stories': SelectedTopStoryRow;
 	'selection-runs': SelectionRunRow;
 	'story-clusters': StoryClustersRow;

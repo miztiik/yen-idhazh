@@ -61,7 +61,6 @@ export async function processDigestShardWork(input: {
   itemsDirectory: string;
   evidenceDirectory?: string;
   openItemWindow?: OpenDigestItemWindow;
-  cpuModel?: string | null;
   runtimeFacts?: DigestItemHealthMeasurements;
   events?: ReturnType<typeof createDigestWorkEvents>;
   recordVisual?: (item: { article: Article; summary: Summary; visual: VisualDecision }) => Promise<void>;
@@ -183,14 +182,9 @@ export async function processDigestShardWork(input: {
       selection: input.selection, writer: input.writer, article: work.article, summary, visual, evalRow,
       ...(input.plan === undefined ? {} : { plan: input.plan }),
       observedCalls: calls,
-      visualExtractionSettings: {
-        max_per_article: input.exchange.elements.max_per_article,
-        min_chart_points: input.exchange.visuals.min_chart_points,
-      },
       measurements: {
         ...input.runtimeFacts,
         ...measured,
-        cpu_model: input.cpuModel,
         item_started_at: work.startedAt, item_ended_at: utcNow(),
         queue_wait_ms: Math.trunc(parked),
         ...digestItemMeasurements({

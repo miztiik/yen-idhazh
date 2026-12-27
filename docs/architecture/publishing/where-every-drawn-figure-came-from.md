@@ -1,6 +1,6 @@
 # Where every drawn figure came from
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Every number a reader reads off an axis has exactly one of two origins, and this
 page is the whole of that promise: it is characters the article itself wrote, or
@@ -269,7 +269,7 @@ a corpus build does today.
  digest off the air to punish one story is the trade section 1a already refuses.
 - **Span integrity breaks the build on its write side and degrades the item on its read
  side.** Extraction raises `SpanDriftError` when an excerpt does not match the article text, and the
- item-health measure records `span_integrity: false` for the item instead, rather than one
+ health measure records no element facts for the item instead, rather than one
  build-failing gate.
 
 **The span invariant is the exception because it is the only one asked on both sides of a boundary,

@@ -52,12 +52,10 @@ function codeCounts(rows: readonly Row[]): string {
 	const counts = new Map<string, number>();
 	for (const row of rows) {
 		const code = FAILS[wordOf(row.code)] ?? wordOf(row.code);
-		const status = numberOf(row.http_status);
-		const label = `${code} (${status === null ? 'status not recorded' : `HTTP ${status}`})`;
-		counts.set(label, (counts.get(label) ?? 0) + 1);
+		counts.set(code, (counts.get(code) ?? 0) + 1);
 	}
 	return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-		.map(([label, count]) => `${label} on ${count} of ${rows.length} fetches`).join('; ') || 'not recorded';
+		.map(([code, count]) => `${code} on ${count} of ${rows.length} fetches`).join('; ') || 'not recorded';
 }
 export function feedsFailed(input: FeedInput, articles: readonly Row[], range: Range, feedWindow: TimeWindow, cap: number, marked: number, named: number) {
 	articles = articles.filter((row) => wordOf(row.date, '') >= range.from && wordOf(row.date, '') <= range.to);
@@ -103,7 +101,7 @@ export function feedsFailed(input: FeedInput, articles: readonly Row[], range: R
 				{ label: 'State', value: ARTICLE_STATE_WORDS[day.article.state] },
 				{ label: 'Article fetches', value: day.article.state === 'absent' ? 'not recorded as asked' : `${day.article.reading} failed of ${day.articleDay.length} recorded fetches` },
 				{ label: 'Code counts', value: codeCounts(day.articleDay) },
-				{ label: 'Answers', value: day.articleDay.map((row) => `${FAILS[wordOf(row.code)] ?? wordOf(row.code)}, ${wordOf(row.outcome)}${numberOf(row.http_status) === null ? '' : `, HTTP ${row.http_status}`}; ${wordOf(row.source_form)}, tier ${numberOf(row.tier) ?? 'not recorded'}`).join('; ') || 'not recorded' }
+				{ label: 'Answers', value: day.articleDay.map((row) => `${FAILS[wordOf(row.code)] ?? wordOf(row.code)}, ${wordOf(row.outcome)}; tier ${numberOf(row.tier) ?? 'not recorded'}`).join('; ') || 'not recorded' }
 			]
 		})));
 		return {

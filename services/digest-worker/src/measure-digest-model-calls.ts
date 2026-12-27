@@ -9,9 +9,6 @@ export type DigestModelReadings = {
   decodeMs: number | null;
   finishReason: string | null;
   replyChars: number;
-  slotId: number | null;
-  kvTokensAtStart: number | null;
-  prefixShared: boolean | null;
 };
 
 export type DigestModelCallObservation = {

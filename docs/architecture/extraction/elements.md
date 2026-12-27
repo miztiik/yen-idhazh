@@ -1,6 +1,6 @@
 # Elements: every fact in an article, with the characters that prove it
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 The extraction subsystem's fact table. This page owns the element shape - the
 six kinds, the two tiers, and the span that makes a drawn figure checkable - the
@@ -74,26 +74,17 @@ The native extractor and extraction-health classifier live together in
 `backend/visuals`, so Work and publication can share the same span and
 classification rules.
 
-**Where the three cells go.** `measureDigestVisualExtractionHealth` runs while the
-Work job builds the item-health row
-([`build-digest-item-health-row.ts`](../../../services/digest-worker/src/build-digest-item-health-row.ts)),
-and it writes `span_integrity`, `elements_found` and
-`element_class` on that row. It lands there rather than beside the visual
-decision because two writers append that ledger and the earlier one runs in the
-`work` job, hours before a plan exists - the settlement keeps one row
-for a key, so a cell only `assemble` could fill would be empty for every item a
-shard had already recorded. `ElementClass` is declared in
-[`backend/idhazh/contracts/item_health.py`](../../../backend/idhazh/contracts/item_health.py)
-with the census row's other three closed vocabularies, because
-`contracts/element.py` sits above `contracts/article.py`, which sits above that
-module, and a label a census row persists has to be declared at or below the
-row's own level.
+**Where the facts go.** `measureDigestVisualExtractionHealth` runs while the Work
+job records the item's visual attempt
+([`prepare-digest-visual-attempt-recorder.ts`](../../../services/digest-worker/src/prepare-digest-visual-attempt-recorder.ts)),
+and the attempt row keeps the class as `potential_primary` and the count as
+`elements_found`. `ElementClass` is declared in
+[`backend/idhazh/contracts/item_health.py`](../../../backend/idhazh/contracts/item_health.py),
+below `contracts/element.py` in the import order, because a label a row persists
+has to be declared at or below that row's own level.
 
 **Counts and a label cross, never article text.** `span_excerpt` stays inside
-the process that cut it - an article body is never republished to a reader - and
-the browser-safe telemetry projection is untouched: the console reads the day's
-totals from the day record, one file per date, rather than three more cells on
-every published row for ever.
+the process that cut it - an article body is never republished to a reader.
 
 **`elements` is capped and `candidates_found` is not.** How many candidates a
 producer keeps is a tunable (`elements.max_per_article`, 256), so the length of
@@ -320,8 +311,9 @@ sanitizer and a truncation cap, so it moves when any of those three move.
 
 `extractDigestVisualElements` re-slices every span against the text it hashed and
 raises `SpanDriftError` on a mismatch, which is its own arithmetic being wrong.
-`measureDigestVisualExtractionHealth` catches that error and writes
-`span_integrity=false` on the item's row: the item degrades and the run
+`measureDigestVisualExtractionHealth` catches that error and returns
+`span_integrity: false` with no element facts, so the attempt record holds none
+for that article: the item degrades and the run
 continues. A shape refusal is deliberately not caught, because a payload the
 contract will not hold is failing for every article that took the same path, and
 a rate that swallowed it would report the run as healthy.
@@ -349,8 +341,8 @@ is refused by the validator, and that one item publishes with no picture
 
 Span integrity is the one invariant asked on both sides of a boundary. Extraction
 raises `SpanDriftError` when an excerpt does not match the article text it was just
-cut from, because that is this run's own arithmetic being wrong. The item-health
-measure records `span_integrity: false` for that item instead: span drift is a
+cut from, because that is this run's own arithmetic being wrong. The health
+measure records no element facts for that item instead: span drift is a
 source text moving, true of one article and saying nothing about a sibling, and a
 day of 500 stories must not fall to one drifted span.
 

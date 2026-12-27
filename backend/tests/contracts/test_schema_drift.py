@@ -21,6 +21,7 @@ from idhazh.contracts import CONTRACTS
 from idhazh.contracts.base import Contract
 from idhazh.contracts.eval_row import DROPPED_CELLS as DROPPED_EVAL_CELLS
 from idhazh.contracts.fingerprint import PipelineInputs
+from idhazh.contracts.item_health import DROPPED_CELLS as DROPPED_ITEM_HEALTH_CELLS
 from idhazh.contracts.knobs.prompts import PromptFilesConfig
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.visual_decision import VisualKind
@@ -114,22 +115,20 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
             expected = original | dict.fromkeys(contract.model_fields.keys() - original.keys())
         elif contract.__schema_stem__ == "item-health-row":
             expected = {
-                "visual_id": None,
                 "analyze_ms": None,
+                "section_ids": None,
+                "tags": None,
                 "article_kind": None,
                 "sentiment": None,
-                "stance_gate_open": None,
                 "stance_on_change": None,
                 "stance_on_economic_power": None,
                 "stance_on_state_power": None,
                 "stance_on_borders": None,
                 "stance_on_personal_sphere": None,
-                "raw_stance_on_change": None,
-                "raw_stance_on_economic_power": None,
-                "raw_stance_on_state_power": None,
-                "raw_stance_on_borders": None,
-                "raw_stance_on_personal_sphere": None,
-                **original,
+                **{
+                    key: value for key, value in original.items()
+                    if key not in DROPPED_ITEM_HEALTH_CELLS
+                },
             }
         elif contract.__schema_stem__ == "summary":
             expected = {

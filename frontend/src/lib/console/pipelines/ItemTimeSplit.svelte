@@ -44,7 +44,7 @@
 {#if split.recorded > 0}
 	<details class="console-disclosure" data-time-split-readings>
 		<summary class="console-summary">Clock exclusions and calls</summary>
-		<p>Call times are part of Summarize, not extra time. Historical planning estimates describe time within the summary call.</p>
+		<p>Call times are part of Summarize, not extra time. Planning times from older runs may be estimates made within the summary call.</p>
 		{#each split.days.filter((day) => day.recorded > 0) as day (day.date)}
 			{@const calls = day.details.filter((part) => part.timed > 0)}
 			<p><time datetime={day.date}>{shortDate(day.date)} UTC</time>: {day.count} of {day.recorded} used; {day.missing} missing, {day.invalid} invalid, {day.inconsistent} inconsistent; {day.overlapping} with overlap.</p>

@@ -23,7 +23,6 @@ export async function stageDigestObservations(input: {
   admission: CensusInput["admission"];
   writer: CensusInput["writer"];
   settings: CensusInput["settings"];
-  extraction: CensusInput["extraction"];
   healthRegistration: CensusInput["registration"];
   evaluationRegistration: EvaluationInput["registration"];
   signal: AbortSignal;
@@ -40,9 +39,7 @@ export async function stageDigestObservations(input: {
   signal.throwIfAborted();
   const stateRoot = join(snapshot.outputRoot, "state");
   const common = { admission, writer: input.writer, settings: input.settings, outputRoot: stateRoot };
-  const health = await writeDigestCensus({
-    ...common, extraction: input.extraction, registration: input.healthRegistration,
-  });
+  const health = await writeDigestCensus({ ...common, registration: input.healthRegistration });
   signal.throwIfAborted();
   const evaluations = await writeDigestEvaluations({ ...common, registration: input.evaluationRegistration });
   signal.throwIfAborted();
