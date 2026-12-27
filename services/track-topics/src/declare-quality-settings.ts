@@ -3,11 +3,43 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 
-const SETTINGS_VERSION = "2026-12-26" as const;
+const SETTINGS_VERSION = "2026-12-27" as const;
 export const QUALITY_SETTINGS_FILE = "config/topic-quality.json";
 
 const relativePath = z.string().min(1).refine(path =>
   !path.startsWith("/") && !path.includes("\\") && !path.split("/").includes(".."), "Must be a repository-relative path");
+const count = z.int().nonnegative();
+const similarityStep = z.number().gt(0).lt(1);
+const UtcDay = z.iso.date();
+const Window = z.strictObject({ from: UtcDay, to: UtcDay }).refine(window => window.from <= window.to,
+  "A frozen window ends on or after the day it starts");
+
+const JudgedSettingsSchema = z.strictObject({
+  /** Past UTC days of cases, verdicts and trials a run reads. */
+  lookback_days: z.int().positive().max(365),
+  /** A run scores the verdicts of the council night this many days back, which has finished by then. */
+  verdict_lag_days: z.int().positive().max(7),
+  /** Days a drawn case waits for the judge before it may be drawn again. */
+  redraw_after_days: z.int().positive().max(30),
+  /** The window trials replay, and the one only the accept check reads. */
+  tune: Window,
+  holdout: Window,
+  frozen_nightly: z.strictObject({ tune_joins: count, holdout_joins: count, tune_blocks: count, holdout_blocks: count }),
+  /** How a day gap's quota of refused joins splits between near misses, rejections and shared rare names. */
+  miss_split: z.strictObject({ near: z.number().min(0), rejected: z.number().min(0), rare: z.number().min(0) }),
+  near_miss_margin: similarityStep,
+  rejection_margin: similarityStep,
+  rare_name_max_events: z.int().positive(),
+  cross_cluster_days: z.int().nonnegative().max(14),
+  join_trial_step: similarityStep,
+  trial_expiry_days: z.int().positive().max(60),
+  /** New cases one trial may ask the judge. */
+  trial_new_cases: count,
+  /** Judged tune cases a trial needs before it is decided. */
+  min_trial_cases: z.int().positive(),
+  bootstrap: z.strictObject({ resamples: z.int().min(100).max(10_000), confidence: z.number().gt(0.5).lt(1) }),
+});
+export type JudgedSettings = z.infer<typeof JudgedSettingsSchema>;
 
 // Kept apart from config/track-topics.json, whose version change makes the next run cluster topics again.
 export const QualitySettingsSchema = z.strictObject({
@@ -17,6 +49,8 @@ export const QualitySettingsSchema = z.strictObject({
   labelled_pairs: z.strictObject({ pairs_file: relativePath, verdicts_file: relativePath }).nullable(),
   /** Past UTC days of ledger rows the report compares against. */
   trend_days: z.int().positive().max(365),
+  /** Null turns the judged cases, scores and trials off. */
+  judged: JudgedSettingsSchema.nullable(),
 }).refine(value => value.changelog[0]?.version === value.version, "The first changelog entry names this version");
 export type QualitySettings = z.infer<typeof QualitySettingsSchema>;
 
