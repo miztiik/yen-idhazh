@@ -11,7 +11,7 @@ publishes nothing on the site.
 | Level | What it holds | How it is formed |
 | --- | --- | --- |
 | Topic | A broad subject over events | [UMAP and HDBSCAN](#the-topic-method) over one vector per event, named by the local model |
-| Event | One happening, followed across days | Story clusters joined by the [founder floor and recent-member rule](topic-tree.md#how-a-new-story-cluster-finds-its-event) |
+| Event | One happening, followed across days | Story clusters joined by the [founder floor, then the recent-member rule or a fitted scorer](topic-tree.md#how-a-new-story-cluster-finds-its-event) |
 | Story cluster | Reports of one occurrence | The [story-cluster service](cluster-stories.md), read from the `story-clusters` ledger |
 | Digest | One consolidated summary of an event | The local model, checked against the reports it summarises: the central one, the newest and a spread between |
 
@@ -30,7 +30,8 @@ one digest, which also says what each report adds and where reports disagree.
    the clustering prefix, through the [job-local text encoder](text-encoder.md).
 3. **Link** new story clusters into events, apply the story-cluster service's
    merges, splits and renames, bring back a dormant event a new cluster matches,
-   and let faded events go ([the tree](topic-tree.md)).
+   [link related story clusters](topic-tree.md#links-between-story-clusters) and
+   let faded events go ([the tree](topic-tree.md)).
 4. **Place** new events into saved topics.
 5. **Fit or update topics** over events ([which run does which](#running-every-day))
    and build the window's map.
@@ -88,8 +89,8 @@ failed placement leaves the last snapshot, and the next run places what it
 missed.
 
 Each placement files `new_unassigned_share`, the share of its new story clusters
-no saved topic covers, and uploads the joins it weighed; the next topic map asks
-the judge about them beside its own.
+no saved topic covers, and uploads the joins it weighed and the story cluster
+links it made; the next topic map asks the judge about them beside its own.
 
 ## What a run keeps
 
@@ -97,7 +98,7 @@ the judge about them beside its own.
 | --- | --- | --- |
 | The tree, its vectors and changes | The `topic-state` release ([what it holds](topic-tree.md#the-state)) | The next run |
 | The map | `topic-state` artifact, 90 days | Reading, and carrying names and digests into the tree |
-| The joins placement runs weighed | `placement-decisions` artifact, 7 days | The next map's judge cases |
+| The joins placement runs weighed and the links they made | `placement-decisions` artifact, 7 days | The next map's judge cases |
 | Report and run summary | `topic-report` artifact, 90 days | Reading |
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
@@ -160,9 +161,10 @@ left unplaced.
 ## Settings
 
 `config/track-topics.json` holds every tunable value of the map,
-`config/topic-metrics.json` the metric registry, and `config/topic-quality.json`
-the labelled pairs, the report's `trend_days` and the judged cases and trials; a
-fresh clone runs on them.
+`config/topic-metrics.json` the metric registry, `config/topic-quality.json`
+the labelled pairs, the report's `trend_days` and the judged cases and trials,
+and `config/topic-join-scorer.json` the [join scorer](topic-tree-judging.md#the-join-scorer);
+a fresh clone runs on them.
 The [API reference](../reference/track-topics-api.md) lists the methods.
 
 ## The quality measures
@@ -215,7 +217,8 @@ All of these are computed by code:
 | Wrong and missed joins (all pairs and pairs on different days), B-Cubed, CEAF-e, near copies | A replay on labelled pairs |
 
 The judged metrics, the frozen windows they replay and the trials that move the
-event join floors are in [judging the topic tree](topic-tree-judging.md).
+event join floors and adopt a fitted join scorer are in
+[judging the topic tree](topic-tree-judging.md).
 
 **The replay** runs the linker on the pairs of
 `corpus/encoder-comparison-1/judgments/`, each connected set of pairs on its own,
@@ -325,8 +328,9 @@ and a topic trial may adopt it only on judged evidence.
 
 **A false event link is the main risk.** A digest of two different events can
 read well and still pass a faithfulness check, because each sentence has some
-supporting report. The controls are the founder floor and recent-member rule, the
-per-report additions and the source headlines shown beside every digest.
+supporting report. The controls are the founder floor, the recent-member rule or
+a scorer proven on held-out judged joins, the per-report additions and the
+source headlines shown beside every digest.
 
 **A digest is checked sentence by sentence against all its reports.** A merged
 sentence draws on several reports, so no single one need support it. The

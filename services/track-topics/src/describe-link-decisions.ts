@@ -1,8 +1,9 @@
-/** What did the linker weigh when each new story cluster joined an event or started one? */
+/** What did the linker weigh when each new story cluster joined an event or started one, and which pairs did it link? */
 import type { CaseDecision } from "./declare-case-tree";
-import type { TreeDecision } from "./declare-tree-stage-contracts";
+import type { TreeDecision, TreeRelation } from "./declare-tree-stage-contracts";
 import { byObservation, type TopicTree } from "./declare-topic-tree";
 import type { LinkDecision } from "./link-cluster-events";
+import type { Relation } from "./link-story-clusters";
 
 const NEWEST_CLUSTERS = 3;
 const HOUR_MS = 3_600_000;
@@ -15,7 +16,7 @@ export type WeighedDecision = {
 
 export function weighDecision({ cluster_id, joined, shown, candidates }: LinkDecision): WeighedDecision {
   if (shown === null) return { cluster_id, joined, candidate: null };
-  const { score, founder_cluster_id, cluster_ids, last_report_at } = shown;
+  const { score, founder_cluster_id, cluster_ids, last_report_at, features } = shown;
   const others = candidates.filter(other => other.event_id !== score.event_id);
   return { cluster_id, joined, candidate: {
     event_id: score.event_id,
@@ -30,6 +31,7 @@ export function weighDecision({ cluster_id, joined, shown, candidates }: LinkDec
     last_report_at,
     rank: 1 + others.filter(other => other.similarity > score.similarity).length,
     margin: score.similarity - Math.max(0, ...others.map(other => other.similarity)),
+    features,
   } };
 }
 
@@ -46,6 +48,17 @@ function shownStory(tree: TopicTree, clusterId: string, founderStoryId: string) 
   const stories = [...tree.clusters.get(clusterId)!.story_ids].map(id => tree.stories.get(id)!).sort(byObservation);
   return stories.find(story => story.id === founderStoryId)
     ?? stories.reduce((latest, story) => story.published_at > latest.published_at ? story : latest);
+}
+
+/** Each newly linked pair with one story of each cluster to show the judge. */
+export function describeNewRelations(tree: TopicTree, linked: readonly Relation[]): TreeRelation[] {
+  return linked.map(({ kind, source_id, target_id, weight }) => ({
+    kind, weight,
+    ends: [source_id, target_id].map(id => {
+      const story = shownStory(tree, id, tree.events.get(tree.clusters.get(id)!.event_id)!.founder_story_id);
+      return { cluster_id: id, story_id: story.id, day: story.day };
+    }),
+  }));
 }
 
 /** Read after linking, when the tree holds every cluster a decision named before the new one joined. */

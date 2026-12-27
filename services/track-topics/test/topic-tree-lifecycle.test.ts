@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { readSnapshotDraft, writeSnapshotDraft } from "@idhazh/persist-state/directory";
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
+import type { JoinScorer } from "../src/declare-join-scorer";
 import type { Story } from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "../src/declare-topic-settings";
 import {
@@ -108,13 +109,15 @@ test("a report four months after dormancy brings its event back under its ID, an
   // A link between story clusters of two events: the rate decision follows the quake.
   await amend("2026-12-24", graph => graph.upsertEdges([{
     kind: "follows", source_id: C4, target_id: C1, weight: 0.9, weight_kind: "relation", weight_version: "test",
-    evidence: {}, created_at: noon("2026-12-24").toISOString(), retired_at: null,
+    evidence: {
+      similarity: 0.8, event_similarity: 0.8, shared_names: ["rates"], gap_hours: 48, basis: "reference", linked_by: C4,
+    },
+    created_at: noon("2026-12-24").toISOString(), retired_at: null,
   }]));
 
-  // Four months on only the rate decision still reports: the quake leaves a signature, the single cup report nothing.
-  const second = await run("2027-04-20", [on("2027-04-19", "news-05", "Rates held again")], {
-    placed: { "news-05": C4 },
-  });
+  // Four months on only the rate decision still reports, in a new story cluster of its event, so the linked cluster is
+  // unchanged: the quake leaves a signature, the single cup report nothing.
+  const second = await run("2027-04-20", [on("2027-04-19", "news-05", "Rates held again")]);
   expect(second.lifecycle).toEqual({ signed: 1, forgotten: 1, expired: 0, recovered: 0 });
   const gone = await inspect("2027-04-20", async clients => ({
     nodes: (await clients.graph.readNodes([quakeEvent, cupEvent, C1])).nodes,
@@ -192,6 +195,22 @@ test("a report that shares no name with a dormant event starts a new one, howeve
   await run("2027-04-20", [on("2027-04-19", "news-08", "Quake shakes Lorimer Bay")]);
   const { tree } = await readPublished(harness, RECIPE, noon("2027-04-20"));
   expect(eventOf(tree, "news-08")).not.toBe(quakeEvent);
+}, 120_000);
+
+test("a dormant event comes back by the fixed rule, whatever the scorer in force says", async () => {
+  await run("2026-12-24", [quake, rescue], { placed: { "news-01": C1, "news-02": C1 } });
+  const quakeEvent = eventOf((await readPublished(harness, RECIPE)).tree, "news-01");
+  await run("2027-01-20", [on("2027-01-19", "news-05", "Chip plant opens")]);
+  // Only joins into hot events are judged, so no scorer is gated on dormant ones. This one refuses every candidate.
+  const scorer: JoinScorer = { features: ["similarity"], means: [0], scales: [1], weights: [0], intercept: -30, cut: 0.5 };
+  const third = await run("2027-04-20", [on("2027-04-19", "news-12", "Port Azure reopens after quake")], { scorer });
+  const { tree } = await readPublished(harness, RECIPE, noon("2027-04-20"));
+  expect(eventOf(tree, "news-12")).toBe(quakeEvent);
+  const fixedRule = expect.stringMatching(/^join-/);
+  expect(tree.clusters.get(tree.stories.get("news-12")!.cluster_id)!.weight)
+    .toEqual({ value: expect.any(Number), version: fixedRule });
+  expect(third.growth.changes.changes().filter(change => change.op === "recover" || change.op === "join")
+    .map(change => [change.op, change.rule_version])).toEqual([["recover", fixedRule], ["join", fixedRule]]);
 }, 120_000);
 
 test("a recipe change replaces a cold month of the other recipe, and recovery reads the founding story", async () => {
