@@ -490,13 +490,12 @@ test('specific backend modules select existing module and integration tests', ()
 	assert.deepEqual(selectPaths(['backend/tests/test_ledger.py']).backendFiles, ['backend/tests/test_ledger.py']);
 });
 
-test('a utility nothing else runs selects only its own test module', () => {
-	const path = 'backend/utilities/doc_load.py';
-	const selection = selectPaths([path]);
-	assert.deepEqual(selection.groups, ['backend']);
-	assert.deepEqual(selection.backendFiles, ['backend/tests/test_doc_load.py']);
+test('a tool nothing else runs selects only its own tooling test', () => {
+	const selection = selectPaths(['frontend/scripts/check-doc-load.ts']);
+	assert.deepEqual(selection.groups, []);
+	assert.equal(selection.tooling, true);
 	// A closed list, not a directory rule: the check runner runs this one.
-	assert.equal(selectPaths(['backend/utilities/gate_lock.py']).backendFiles, null);
+	assert.deepEqual(selectPaths(['frontend/scripts/lock-heavy-gates.ts']).groups, [...FRONTEND_GROUPS]);
 });
 
 test('a test module inside a package is selected like a flat one', () => {
@@ -515,6 +514,15 @@ test('contract and config changes include both languages', () => {
 		assert.deepEqual(selection.groups, ['backend', ...FRONTEND_GROUPS]);
 		assert.equal(selection.contracts, true);
 	}
+});
+
+test('the labelling tools select their Bun checks and the Python label binding', () => {
+	const path = 'services/label-items/src/draw-label-queue.ts';
+	assert.deepEqual(selectPaths([path]).backendFiles, ['backend/tests/contracts/test_label_row_binding.py']);
+	const answer = ciAnswer([path]);
+	assert.equal(answer.code, true);
+	assert.equal(answer.bun, true);
+	assert.equal(answer.logic, false);
 });
 
 test('changed paths include commits, staged, unstaged, untracked and both rename sides', () => {

@@ -43,7 +43,7 @@ const WORKTREES = [
  * happens to be in instead of the behaviour. */
 const NOTHING_SET: Record<string, string | undefined> = {};
 
-/** The values `backend/utilities/gate_lock.py` reads as "not a runner". */
+/** The values the heavy-gate lock reads as "not a runner". */
 const CI_MEANS_OFF = ['', '0', 'false', 'no', 'off', ' FALSE ', 'Off'];
 
 test.describe('the preview port', () => {

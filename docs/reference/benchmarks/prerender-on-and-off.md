@@ -29,7 +29,7 @@ root document at all on the case without the declarations, because
 | The pin | `BUILD_VERSION=1788285804815`, one literal string across both cases and all six builds. **13 characters**, because a string of another length moves the bytes it was set to hold still ([`../agent-notes/gates-and-builds.md`](../agent-notes/gates-and-builds.md)) |
 | Build | `npm run build`, the whole chain. `vite build` alone is not the build - it skips four asset steps and measures whatever the last run left in `static/` |
 | Box | Intel Core i7-1265U, 10 cores and 12 logical processors, 31.8 GB, Windows 11 build 26200. node v24.12.0, npm 11.6.2 |
-| Load | A shared developer machine with three other agents building and testing in their own worktrees throughout. Every build ran under `backend/utilities/gate_lock.py`, which holds one heavy gate at a time across every worktree |
+| Load | A shared developer machine with three other agents building and testing in their own worktrees throughout. Every build ran under the heavy-gate lock with one seat, which holds one heavy gate at a time across every worktree |
 | Passes | Three a case, **interleaved** - A, B, A, B, A, B - in one session at one pin |
 
 **Every quantity here is a byte or a file count, so the box bears on none of
