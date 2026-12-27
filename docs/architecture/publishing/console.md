@@ -352,23 +352,25 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   Split answers are slate because neither answer was agreed; refused,
   unclassified and missing returns keep their neutral
   fills. Every judge chart, legend and table reads in one order: agreed YES,
-  agreed UNCLEAR, agreed NO, split, refused, then unclassified and no return.
+  agreed UNCLEAR, split, agreed NO, refused, then unclassified and no return.
   The coverage stack reads that order from the top. The coverage and interval
   charts share one exact-attempt draw projection. The panel explains the [judge's three
   answers and two story orders](how-the-content-similarity-judge-follows-its-thresholds.md#how-the-judge-reads-a-pair).
 - **Answers by score range:** Each horizontal stack is 100% of the original
   draw in that band, with its exact draw count beside it. Agreed YES,
-  UNCLEAR, NO, split, refused and unreturned are disjoint. An unsampled gap has
-  no stack. The **draw ranges and bounds by date** plot uses actual saved
-  intervals and count-scaled composition ticks in the verdict colors. The
+  UNCLEAR, split, NO, refused and unreturned are disjoint. An unsampled gap has
+  no stack. The **draw ranges and bounds by date** plot draws each actual saved
+  interval as a filled bar in the verdict colors. Its height is the interval
+  and its width is pairs per 0.01 of score, so equal counts keep equal area
+  within one scale; a sparse interval keeps a visible sliver. The
   stepped lines show sampling references; open diamonds mark changes to the learned bounds after
   review, even when the applied sampling references are different. The
-  signed scale keeps every interval, compressing scores below the lowest
-  shown lower bound into the configured `judge_visual_trial_context_share`
+  signed scale keeps every interval, compressing only the lower tail, below
+  every sampled band and bound, into the configured `judge_visual_trial_context_share`
   of the plot when that expands the range of interest. A scale mark labels
   that transition. Exact slice counts and fit support are compact tables.
 - **Verdict and entropy heatmaps:** Date and fixed score band locate
-  separate agreed YES, UNCLEAR, NO and split percentages over all recorded
+  separate agreed YES, UNCLEAR, split and NO percentages over all recorded
   pair rows. Each percentage scale runs from blank at 0% to the full outcome
   color at 100%. A score band no pair reached in the shown dates is left out.
   Entropy instead uses only two valid orders per pair and groups split with
