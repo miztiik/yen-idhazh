@@ -206,7 +206,7 @@ def test_item_health_csv_round_trip_uses_empty_cells_for_absent_values() -> None
     )
     cells = row.csv_row()
     assert cells["code"] == ""
-    assert cells["http_status"] == ""
+    assert cells["section_ids"] == ""
     assert ItemHealthRow.from_csv_row(cells) == row
 
 

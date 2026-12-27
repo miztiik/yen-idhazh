@@ -90,7 +90,6 @@ function checkItemIdentity(input: {
     || writer.job !== health.machine_job
     || article.item_id !== health.item_id
     || article.url_key !== health.url_key
-    || article.canonical_url !== health.canonical_url
     || article.source_id !== health.source_id
   ) throw new Error("Digest item identity differs across its writer, article and health row");
 

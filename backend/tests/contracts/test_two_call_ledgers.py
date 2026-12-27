@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh.contracts.call_cost import CallCost, CallKind
-from idhazh.contracts.item_health import CALL_SLOTS, RETIRED_CELLS, ItemHealthRow
+from idhazh.contracts.item_health import CALL_SLOTS, RETIRED_CELLS, SLOT_TOKENS, ItemHealthRow
 from idhazh.contracts.summary import Summary
 
 pytestmark = pytest.mark.contract
@@ -123,12 +123,9 @@ def test_a_row_that_records_one_call_may_not_keep_the_other_call_s_total() -> No
     whole: dict[str, object] = {"model_calls": 2}
     for slot, call in zip(CALL_SLOTS, (first, second), strict=True):
         whole[f"{slot}_kind"] = call.kind
-        for field in ("prefill_ms", "decode_ms", "input_tokens", "output_tokens", "cached_tokens"):
+        for field in SLOT_TOKENS:
             whole[f"{slot}_{field}"] = getattr(call, field)
-    totals = {
-        field: getattr(first, field) + getattr(second, field)
-        for field in ("prefill_ms", "decode_ms", "input_tokens", "output_tokens", "cached_tokens")
-    }
+    totals = {field: getattr(first, field) + getattr(second, field) for field in SLOT_TOKENS}
     assert row.model_copy(update={**whole, **totals}).model_calls == 2
 
     with pytest.raises(ValidationError, match="sum over the recorded calls"):
@@ -150,15 +147,14 @@ def test_a_row_may_record_the_summary_call_alone() -> None:
     slots stay valid (the tests above).
     """
     _, only = _two_calls()
-    fields = ("prefill_ms", "decode_ms", "input_tokens", "output_tokens", "cached_tokens")
     row = ItemHealthRow.model_validate(
         json.loads(read_text(CONTRACT_FIXTURES_DIR / "item-health-row" / "published.json"))
     )
     alone: dict[str, object] = {
         "model_calls": 1,
         "summary_kind": only.kind,
-        **{f"summary_{name}": getattr(only, name) for name in fields},
-        **{name: getattr(only, name) for name in fields},
+        **{f"summary_{name}": getattr(only, name) for name in SLOT_TOKENS},
+        **{name: getattr(only, name) for name in SLOT_TOKENS},
     }
 
     built = ItemHealthRow.model_validate({**row.model_dump(), **alone})
@@ -181,14 +177,13 @@ def test_a_shard_written_under_the_retired_headings_still_reads() -> None:
     red on the day the last one aged out (`CLAUDE.md` section 12).
     """
     first, second = _two_calls()
-    fields = ("prefill_ms", "decode_ms", "input_tokens", "output_tokens", "cached_tokens")
     split: dict[str, object] = {
         "model_calls": 2,
-        **{name: getattr(first, name) + getattr(second, name) for name in fields},
+        **{name: getattr(first, name) + getattr(second, name) for name in SLOT_TOKENS},
     }
     for slot, call in zip(CALL_SLOTS, (first, second), strict=True):
         split[f"{slot}_kind"] = call.kind
-        split |= {f"{slot}_{name}": getattr(call, name) for name in fields}
+        split |= {f"{slot}_{name}": getattr(call, name) for name in SLOT_TOKENS}
     row = ItemHealthRow.model_validate(
         json.loads(read_text(CONTRACT_FIXTURES_DIR / "item-health-row" / "published.json"))
     ).model_copy(update=split)
@@ -197,16 +192,10 @@ def test_a_shard_written_under_the_retired_headings_still_reads() -> None:
     retired = row.csv_row()
     historical_headings = {
         "call_1_kind": "label_kind",
-        "call_1_prefill_ms": "label_prefill_ms",
-        "call_1_decode_ms": "label_decode_ms",
         "call_1_input_tokens": "label_input_tokens",
-        "call_1_output_tokens": "label_output_tokens",
         "call_1_cached_tokens": "label_cached_tokens",
         "call_2_kind": "summary_kind",
-        "call_2_prefill_ms": "summary_prefill_ms",
-        "call_2_decode_ms": "summary_decode_ms",
         "call_2_input_tokens": "summary_input_tokens",
-        "call_2_output_tokens": "summary_output_tokens",
         "call_2_cached_tokens": "summary_cached_tokens",
         "job": "machine_job",
         "shard": "machine_shard",
@@ -215,16 +204,10 @@ def test_a_shard_written_under_the_retired_headings_still_reads() -> None:
         retired[old] = retired.pop(new)
     assert not set(retired) & {
         "label_kind",
-        "label_prefill_ms",
-        "label_decode_ms",
         "label_input_tokens",
-        "label_output_tokens",
         "label_cached_tokens",
         "summary_kind",
-        "summary_prefill_ms",
-        "summary_decode_ms",
         "summary_input_tokens",
-        "summary_output_tokens",
         "summary_cached_tokens",
         "machine_job",
         "machine_shard",

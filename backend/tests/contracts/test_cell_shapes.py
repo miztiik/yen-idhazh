@@ -228,19 +228,17 @@ def test_the_constraints_are_declared_before_the_fold_and_the_fold_runs_first() 
         assert "\u2014" not in fitted, f"{model.__name__}.{name} ran its constraints first"
 
 
-#: The census columns that hold text somebody else wrote - a kernel file, an
-#: environment variable, a runtime's finish reason, a Pydantic message quoting
-#: the value it refused. Named here rather than walked, because the point of the
-#: two tests below is that the row is built by hand with no helper in the way.
+#: The census columns that hold text somebody else wrote - a config value, a
+#: runtime's finish reason, a Pydantic message quoting the value it refused.
+#: Named here rather than walked, because the point of the two tests below is
+#: that the row is built by hand with no helper in the way.
 FOREIGN_CENSUS_CELLS: tuple[str, ...] = (
     "detail",
 
     "label_finish_reason",
     "summary_finish_reason",
-    "cpu_model",
     "model_id",
     "model_quantisation",
-    "failed_field",
     "failed_rule",
 )
 
@@ -260,8 +258,6 @@ def _failed_census_row(**cells: Any) -> Any:
         "run_id": "2026-09-15-1",
         "item_id": "world-abcdefghjkmnpqrs",
         "url_key": "a" * 64,
-        "canonical_url": "https://example.com/a",
-        "vertical": "world",
         "source_id": "a-source",
         "stage": ItemStage.SUMMARIZE,
         "outcome": ItemOutcome.FAILED,
@@ -391,9 +387,9 @@ def test_the_fold_refuses_a_column_that_names_an_identity() -> None:
 def test_the_census_row_fits_every_cell_a_stage_hands_it() -> None:
     """The cells a stage records reach the ledger through the row, and it folds.
 
-    They come from a kernel file, an environment variable, a runtime's finish
-    reason and a Pydantic message quoting text it refused - four producers, and
-    the column is what covers all of them.
+    They come from a config value, a runtime's finish reason and a Pydantic
+    message quoting text it refused - three producers, and the column is what
+    covers all of them.
     """
     from idhazh.contracts.item_health import ItemHealthRow
 

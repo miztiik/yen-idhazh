@@ -109,7 +109,6 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     const observations = await readDigestObservationSettings({ snapshot: first, config: configSnapshot });
     expect(observations.healthRegistration.name).toBe("item-health");
     expect(observations.selectedRegistration.prefix).toEqual(["top-stories", "selected-top-stories"]);
-    expect(observations.extraction.max_per_article).toBe(JSON.parse(await config("idhazh.json")).elements.max_per_article);
     const dirtySettings = structuredClone(settings);
     dirtySettings.ui.leading_stories += 1;
     await put("config/idhazh.json", JSON.stringify(dirtySettings));
