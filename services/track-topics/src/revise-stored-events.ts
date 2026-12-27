@@ -1,13 +1,34 @@
 /** How does one run apply its agreed event merges and splits to the stored tree and its vectors? */
 import type { TrackTopicsSettings } from "./declare-topic-settings";
+import type { TopicTree } from "./declare-topic-tree";
+import type { TreeRevision } from "./declare-tree-stage-contracts";
+import type { TreeSettings } from "./declare-tree-settings";
 import { holdRunVectors } from "./hold-run-vectors";
 import { readTopicTree } from "./map-tree-records";
+import { measureEventActivity } from "./measure-event-activity";
 import { nameRevisionRule } from "./name-revision-rule";
 import type { StoreClients } from "./open-store-clients";
 import { createTreeVectorReader, type ReadTreeVectors } from "./read-tree-vectors";
 import { createChangeLog } from "./record-graph-changes";
 import { reviseEventTree, type EventRevisionOutcome } from "./revise-event-tree";
+import { nextEventState } from "./set-event-state";
 import { captureStoredTree, writeTopicTree } from "./write-topic-tree";
+
+/**
+ * A split or merge changes what an event holds, so its state is weighed again, a split-off event from nothing.
+ * Dormancy is left to the next link stage, which retires what it makes dormant.
+ */
+function restateRevisedEvents(
+  tree: TopicTree, revisions: readonly TreeRevision[], now: string, settings: TreeSettings,
+): void {
+  if (revisions.length === 0) return;
+  const activity = measureEventActivity(tree, Date.parse(now), settings);
+  const revised = revisions.flatMap(one => one.kind === "split" ? [one.event_id, one.other_event_id] : [one.event_id]);
+  for (const id of new Set(revised)) {
+    const event = tree.events.get(id);
+    if (event !== undefined) event.state = nextEventState(event.state, activity.get(id)!, settings, true);
+  }
+}
 
 /** Reads and writes the stores the link stage left open. */
 export async function reviseStoredEvents(input: {
@@ -39,6 +60,7 @@ export async function reviseStoredEvents(input: {
     tree, run, changes, graph, readVectors, recentMembers: settings.tree.recent_members, baseSnapshotId, now,
     ruleVersion, window: input.window, runId: input.runId, settings,
   });
+  restateRevisedEvents(tree, outcome.revisions, now, settings.tree);
   await run.write(tree);
   await writeTopicTree({ graph, stored, tree, aliases: outcome.aliases, changes: changes.changes(), now });
   return outcome;

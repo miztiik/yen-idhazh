@@ -12,13 +12,14 @@ import type { TopicTree, TreeStory } from "./declare-topic-tree";
 import type { TreeSettings } from "./declare-tree-settings";
 import { markText } from "./find-story-copy";
 import { holdRunVectors, type RunVectors } from "./hold-run-vectors";
-import { nameJoinRule } from "./join-story-cluster";
+import { nameJoinRule, type JoinPolicy } from "./join-story-cluster";
 import { keepsName } from "./keep-node-name";
 import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
 import { createTreeVectorReader, type Encode } from "./read-tree-vectors";
 import { rebuildEventVectors } from "./rebuild-event-vectors";
 import { createChangeLog, type ChangeLog } from "./record-graph-changes";
+import type { RecoverEvent } from "./recover-cold-events";
 import type { ClusterMembership } from "./resolve-cluster-membership";
 
 export type GrowthInput = {
@@ -34,6 +35,8 @@ export type GrowthInput = {
   settings: { events: TrackTopicsSettings["events"]; tree: TreeSettings; labelReuseOverlap: number };
   baseSnapshotId: string | null;
   now: string;
+  /** Builds how a dormant event comes back, over this run's vectors and changes. */
+  recovery?: ((held: { run: RunVectors; changes: ChangeLog; policy: JoinPolicy }) => RecoverEvent) | undefined;
 };
 
 export type Growth = {
@@ -151,7 +154,10 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     .filter(([story, cluster]) => tree.stories.has(story) && tree.stories.get(story)!.cluster_id !== cluster));
   // A cluster losing reports takes its new ones before the moves, so it is never merged away and then made again.
   const losing = new Set([...moving.keys()].map(story => tree.stories.get(story)!.cluster_id));
-  const linking = { tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId };
+  const linking = {
+    tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId,
+    recover: input.recovery?.({ run, changes, policy }),
+  };
   await linkClusterEvents(linking, arrivals.filter(story => losing.has(story.cluster_id)));
   const moves = await applyClusterMoves({
     tree, run, changes, destinations: moving, readVectors, readDays: input.readDays, now: input.now,

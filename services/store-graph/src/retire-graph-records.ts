@@ -71,7 +71,7 @@ function retireNode(db: Database, id: string, month: string, retiredAt: string, 
 
 export function retireGraphRecords(
   db: Database, request: RetireGraphRecordsRequest, retiredAt: string,
-): { counts: RetireCounts; refused: RefusedRecord[] } {
+): { counts: RetireCounts; refused: RefusedRecord[]; expired_ids: string[] } {
   // A refusal's index counts through ids, then history_only_ids.
   const retirements = [
     ...request.ids.map(id => ({ id, keepNode: true })),
@@ -79,23 +79,24 @@ export function retireGraphRecords(
   ];
   return db.transaction(() => {
     const counts: RetireCounts = { ...NOTHING, expired_stubs: 0 };
+    let expired: string[] = [];
     const { refused } = writeEachRecord(db, numberRecords(retirements), each => each.id, ({ id, keepNode }) => {
       const retired = retireNode(db, id, request.month, retiredAt, keepNode);
       for (const key of Object.keys(retired) as (keyof Retired)[]) counts[key] += retired[key];
     });
     if (request.expire_cold_months_before !== null) {
       // A stub a live node hangs from is kept: removing it would leave that node with no parent.
-      const expired = db.query<{ id: string }, [string]>(`
+      expired = db.query<{ id: string }, [string]>(`
         SELECT id FROM node WHERE cold_month < ? AND NOT EXISTS (
           SELECT 1 FROM edge JOIN node AS child ON child.id = edge.source_id
           WHERE edge.target_id = node.id AND edge.kind = 'member_of' AND edge.retired_at IS NULL
-            AND child.retired_at IS NULL)`)
+            AND child.retired_at IS NULL) ORDER BY id`)
         .all(request.expire_cold_months_before).map(row => row.id);
       const gone = removeGraphNodes(db, expired);
       dropProposalsNaming(db, expired);
       counts.expired_stubs = gone.nodes;
       counts.removed_edges += gone.edges;
     }
-    return { counts, refused };
+    return { counts, refused, expired_ids: expired };
   })();
 }

@@ -3,14 +3,15 @@ import type { TreeChange } from "@idhazh/common-contracts";
 import {
   CheckpointGraphStoreResultSchema, OpenGraphStoreResultSchema, ReadGraphChangesResultSchema,
   ReadGraphNodesResultSchema, RecordGraphChangesResultSchema, ResolveGraphIdsResultSchema,
-  UpsertGraphRecordsResultSchema, WriteGraphAliasesResultSchema, WriteGraphProposalsResultSchema,
+  RetireGraphRecordsResultSchema, UpsertGraphRecordsResultSchema, WriteGraphAliasesResultSchema,
+  WriteGraphProposalsResultSchema,
   type GraphAlias, type GraphEdge, type GraphEdgeInput, type GraphNode, type GraphProposal, type NodeKind,
   type RefusedRecord,
 } from "@idhazh/store-graph/contracts";
 import {
   CHECKPOINT_GRAPH_STORE_PATH, OPEN_GRAPH_STORE_PATH, READ_GRAPH_CHANGES_PATH, READ_GRAPH_NODES_PATH,
-  RECORD_GRAPH_CHANGES_PATH, RESOLVE_GRAPH_IDS_PATH, UPSERT_GRAPH_EDGES_PATH, UPSERT_GRAPH_NODES_PATH,
-  WRITE_GRAPH_ALIASES_PATH, WRITE_GRAPH_PROPOSALS_PATH,
+  RECORD_GRAPH_CHANGES_PATH, RESOLVE_GRAPH_IDS_PATH, RETIRE_GRAPH_RECORDS_PATH, UPSERT_GRAPH_EDGES_PATH,
+  UPSERT_GRAPH_NODES_PATH, WRITE_GRAPH_ALIASES_PATH, WRITE_GRAPH_PROPOSALS_PATH,
 } from "@idhazh/store-graph/paths";
 import type { z } from "zod";
 import { inBatches, type StoreCall } from "./post-store-operation";
@@ -27,6 +28,8 @@ export type GraphClient = {
   open: (directory: string) => Promise<void>;
   /** Every node of one kind, stubs left out, with the active edges that start at them. */
   readKind: (kind: NodeKind) => Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }>;
+  /** These nodes, stubs included, with the active member edges that start at them. */
+  readNodes: (ids: readonly string[]) => Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }>;
   /** Where each ID lives now: itself, its heir after a merge, or null when the store knows neither. */
   resolveIds: (ids: readonly string[]) => Promise<Map<string, string | null>>;
   upsertNodes: (nodes: readonly GraphNode[]) => Promise<void>;
@@ -44,6 +47,10 @@ export type GraphClient = {
   writeProposals: (
     runId: string, proposals: readonly Pick<GraphProposal, "kind" | "node_ids">[], checkedIds: readonly string[],
   ) => Promise<GraphProposal[]>;
+  /** Retires nodes into a cold month; returns the stubs old enough to have expired. */
+  retire: (request: {
+    ids: readonly string[]; history_only_ids: readonly string[]; month: string; expire_cold_months_before: string;
+  }) => Promise<string[]>;
   checkpoint: (changeRetentionDays: number, changeMonths: number) =>
     Promise<z.infer<typeof CheckpointGraphStoreResultSchema>>;
 };
@@ -68,6 +75,16 @@ export function createGraphClient(call: StoreCall, limits: { batchRecords: numbe
         edges.push(...page.edges);
         after = page.next;
       } while (after !== null);
+      return { nodes, edges };
+    },
+    async readNodes(ids) {
+      const nodes: GraphNode[] = [];
+      const edges: GraphEdge[] = [];
+      for (const batch of inBatches(ids, limits.readRecords)) {
+        const page = await call(READ_GRAPH_NODES_PATH, { ids: batch, edge_kinds: ["member_of"] }, ReadGraphNodesResultSchema);
+        nodes.push(...page.nodes);
+        edges.push(...page.edges);
+      }
       return { nodes, edges };
     },
     async resolveIds(ids) {
@@ -138,6 +155,22 @@ export function createGraphClient(call: StoreCall, limits: { batchRecords: numbe
         held.push(...reply.proposals);
       }
       return held;
+    },
+    async retire({ ids, history_only_ids, month, expire_cold_months_before }) {
+      const asked = [...ids.map(id => ({ id, stub: true })), ...history_only_ids.map(id => ({ id, stub: false }))];
+      // Expiry goes with the last batch, and alone when nothing retires.
+      const batches = asked.length === 0 ? [[]] : inBatches(asked, limits.batchRecords);
+      const expired: string[] = [];
+      for (const [index, batch] of batches.entries()) {
+        const reply = await call(RETIRE_GRAPH_RECORDS_PATH, {
+          ids: batch.filter(row => row.stub).map(row => row.id),
+          history_only_ids: batch.filter(row => !row.stub).map(row => row.id),
+          month, expire_cold_months_before: index === batches.length - 1 ? expire_cold_months_before : null,
+        }, RetireGraphRecordsResultSchema);
+        refuseAny("retirement", reply.refused);
+        expired.push(...reply.expired_ids);
+      }
+      return expired;
     },
     async checkpoint(changeRetentionDays, changeMonths) {
       return call(CHECKPOINT_GRAPH_STORE_PATH,

@@ -59,7 +59,7 @@ export async function splitEvent(
   const originalFounder = (await run.memoryOf(tree, original.id)).vectors.founder;
   const id = idOfNewEvent(founder.cluster_id, moves.baseSnapshotId);
   tree.events.set(id, {
-    id, topic_id: null, topic_weight: null, name: tree.clusters.get(founder.cluster_id)!.name, state: original.state,
+    id, topic_id: null, topic_weight: null, name: tree.clusters.get(founder.cluster_id)!.name, state: null,
     created_at: founder.created_at, last_report_at: founder.published_at, founder_story_id: founder.id,
     founder_cluster_id: founder.cluster_id, recent: [], names: [], named_after: stories.map(story => story.id).sort(),
     digest_named: false, weighed: false, cluster_ids: new Set(),
