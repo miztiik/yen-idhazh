@@ -12,6 +12,7 @@ import { parseDigestIntakeSettings } from "../../../../services/digest-publisher
 import { DigestPublisherSettingsSchema } from "../../../../services/digest-publisher/src/read-digest-publisher-settings";
 import { DigestReviewSettingsSchema } from "../../../../services/digest-publisher/src/run-digest-review";
 import { DigestTrialPolicySchema } from "../../../../services/digest-worker/src/read-digest-trial-policy";
+import { StoryFactsSettingsSchema } from "../../../../services/digest-worker/src/read-story-facts-settings";
 import { ServiceSettingsSchema } from "../../../../services/feed-ingest-plan/src/config/service-settings";
 import { CorpusSettingsSchema } from "../../../../services/harvest-corpus/src/load-corpus-settings";
 import { ServiceConfigSchema as FingerprintServiceSchema } from "../../../../services/host-fingerprints/src/config";
@@ -50,6 +51,7 @@ const SERVICE_SCHEMAS = {
   "digest-publisher-console.json": DigestConsoleSettingsSchema,
   "digest-review.json": DigestReviewSettingsSchema,
   "pipeline-tests.json": DigestTrialPolicySchema,
+  "story-facts.json": StoryFactsSettingsSchema,
   "run-log.json": RunLogSettingsSchema,
   "label-items.json": LabelSettingsSchema,
   "synthesize-speech/settings.json": SpeechSettingsSchema,

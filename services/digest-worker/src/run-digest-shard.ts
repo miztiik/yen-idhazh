@@ -68,6 +68,7 @@ export async function runDigestShard(input: {
   performanceDirectory: string;
   captureDirectory?: string;
   evidenceDirectory?: string;
+  storyFactsDirectory?: string;
   visualAttemptStateRoot?: string;
   onVisualAttempt?: (file: DigestRecordCompletedFile) => void | Promise<void>;
   visualHistoryPath?: string;
@@ -243,6 +244,7 @@ export async function runDigestShard(input: {
       textAnalysisTransport: input.textAnalysisTransport,
       searchBinding: input.searchBinding,
       sealedItemIds: resumed.sealed,
+      storyFactsDirectory: input.storyFactsDirectory,
       operation, observations, trace, events,
       onItemStarted: settings.logging.item_lines ? (article, startedAt) => events.itemStarted({
         ...digestItemStartCells(selection, writer, article, plan), ...runtimeFacts,
