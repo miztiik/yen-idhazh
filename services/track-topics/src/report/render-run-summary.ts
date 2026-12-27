@@ -1,7 +1,7 @@
 /** What does the workflow's run page show: health, briefing, biggest events, time and checks, in Markdown? */
 import type { TopicMap } from "../declare-topic-contracts";
 import { count, dayRange, duration, escapeMarkdown, percent, shortDay } from "./format-report-text";
-import { FIT_REASONS, LINKING_MEASURES, linkingValue, MEASURE_NAMES, measureValue, STAGE_NAMES, targetText } from "./name-quality-measures";
+import { FIT_REASONS, linkingMetrics, MEASURE_NAMES, measureValue, metricValue, STAGE_NAMES, targetText } from "./name-quality-measures";
 import type { MachineFacts } from "./read-machine-facts";
 import type { QualityFacts } from "./read-quality-facts";
 import { eventCounts, headlineOf, readReportFacts } from "./read-report-facts";
@@ -49,11 +49,12 @@ export function renderRunSummary(map: TopicMap, machine: MachineFacts | null, qu
     `- Encoder ${md(map.recipe.encoder_model)}; text model ${md(map.generation?.model_id ?? "none")}.`,
     ...(machine === null ? [] : [`- ${md(machine.cpu)}, ${machine.cores} cores, ${machine.memory_gb.toFixed(1)} GB.`]),
   ].join("\n");
-  const { current, history } = quality;
+  const { registry, current, history } = quality;
   const previous = history.at(-1);
-  const linking = current === null ? null : table(["Event linking", "This run", previous ? shortDay(previous.date) : "Last run"],
-    LINKING_MEASURES.map(measure => [
-      measure.name, linkingValue(measure, current), previous ? linkingValue(measure, previous) : "-",
+  const linking = registry === null || current === null ? null
+    : table(["Event linking", "This run", previous ? shortDay(previous.date) : "Last run"], linkingMetrics(registry).map(metric => [
+      md(metric.name), metricValue(metric, current.rows.get(metric.id)),
+      previous ? metricValue(metric, previous.rows.get(metric.id)) : "-",
     ]));
   return [
     `## Topic map, ${dayRange(map.window.from, map.window.to)}`,
