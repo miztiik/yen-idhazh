@@ -9,7 +9,7 @@ from typing import Any, Final, Self
 from pydantic import Field, model_validator
 
 from idhazh.contracts.base import Model
-from idhazh.contracts.item_health import FailureCode
+from idhazh.contracts.failure_code import FailureCode
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
 #: The settings the Python plan stage read and nothing reads now, each with the

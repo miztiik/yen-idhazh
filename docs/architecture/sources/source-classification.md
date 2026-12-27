@@ -1,6 +1,6 @@
 # Source classification
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-27
 
 How source authority tiers are configured, and what historical digests retain.
 [Classification](../../concepts/classification.md) owns article labels.
@@ -56,11 +56,10 @@ defaults for an unregistered address.
 
 ## Verification
 
-`backend/tests/contracts/test_source_classification_history.py` reads named
-historical payload fixtures and checks the recorded identifier shapes.
-
-`test_source_classification_binding.py` checks tier changes through planning and
-publication, configured defaults and named configuration refusals.
+`packages/common-contracts/test/digest-day.schema.test.ts` and
+`digest-view.schema.test.ts` read named historical days.
+`tools/check-config/test/refuses-curated-catalogs.test.ts` holds the refusals for
+tiers that are repeated, unregistered or missing a weight.
 
 ## See also
 

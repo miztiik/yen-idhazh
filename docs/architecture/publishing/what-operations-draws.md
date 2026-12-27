@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-27
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, Gardener task reports, and retained pack writes under one UTC interval without
@@ -43,8 +43,9 @@ paint.
 
 The configured `corpus-harvester` panel reads named scalar columns from
 `harvest-corpus-runs` through the same bounded staged, bridged and live query
-door. The harvest publication process produces these receipts; their native
-contract is `backend/idhazh/contracts/harvest_corpus_run.py`. Preparing an
+door. The harvest publication process produces these receipts; their
+contract is `corpusReceiptContract` in
+`packages/common-contracts/src/schemas/harvest-corpus-run-row.schema.ts`. Preparing an
 update or publishing a digest is not evidence that the corpus changed.
 
 The panel draws three synchronized UTC bands over the selected window, with a

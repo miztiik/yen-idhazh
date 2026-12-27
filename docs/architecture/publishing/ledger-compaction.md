@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -870,18 +870,14 @@ day file older than the days in the table stays out of the rebuilt index.
 Looking further back would grow the read with time (CLAUDE.md Guardrail #12).
 A pass reads these folders only when it finds an index absent.
 
-**A missing file has one of four names**, declared once as `LEDGER_FAULTS` in
-`frontend/src/lib/data/slice-shapes.ts`. The backend's copy is `LedgerFault` in
-`backend/idhazh/contracts/ledger_fault.py`, and
-`backend/tests/contracts/test_frontend_index_shapes.py` holds the two to one list.
-The Gardener's TypeScript events take the same words from `LedgerFaultSchema`
-in `packages/common-contracts`, which
-`backend/tests/contracts/test_gardener_typescript_bindings.py` holds to
-`LedgerFault`. The query door carries the name on its answer
+**A missing file has one of four names**, declared as `LedgerFaultSchema` in
+`packages/common-contracts`, which the Gardener's events take them from. The
+frontend's copy is `LEDGER_FAULTS` in `frontend/src/lib/data/slice-shapes.ts`,
+and `frontend/tests/contract-copies.spec.ts` holds the two to one list. The
+query door carries the name on its answer
 ([how-the-query-door-answers-a-panel.md](how-the-query-door-answers-a-panel.md#when-a-file-is-missing)),
-the Gardener's events carry it under `ledger_fault`, and the backend's own
-ledger reader prints it as `fault=<name>`, so a search for the bare word finds a
-fault on both sides.
+and the Gardener's events carry it under `ledger_fault`, so a search for the
+bare word finds a fault on both sides.
 
 | # | Name | What is missing | What the gardener does |
 | --- | --- | --- | --- |

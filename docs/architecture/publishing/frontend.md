@@ -1,6 +1,6 @@
 # Published Frontend
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-27
 
 What a build writes, what a reader's browser fetches, and where each part of the
 reader's surface is written up. This page holds the shell: the documents a build
@@ -120,8 +120,9 @@ and `check-publication` does not refuse it.
 
 **The third empty day is refused, and it is the one that cannot be told apart
 from the first.** The [named-day gate](what-stops-a-broken-day-being-published.md) stops a day that
-planned stories, failed none and published none. `ItemOutcome` has two members,
-so every story the pipeline touched is `ok` or `failed`; a day holding neither
+planned stories, failed none and published none. An item's outcome is `ok` or
+`failed` and nothing else,
+so every story the pipeline touched is one of them; a day holding neither
 has lost its whole plan with nothing recording where it went, and the reader is
 shown "Nothing was published" for a day where a great deal was attempted. The
 producer refuses it at the moment it is written, which is the only moment a day

@@ -1,6 +1,7 @@
 # Partitions
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
+
 A **partition** is one file holding one period of a collection that grows. The
 directory is the collection and the name says the period - `<YYYY-MM>` for a month,
 `<YYYY>/<MM>/<DD>` for a day. A reader opens the periods its window names and skips
@@ -64,40 +65,26 @@ behind every published quality claim. The `history` job of `idhazh-gardener.yml`
 ([../../CLAUDE.md](../../CLAUDE.md) section 7), so a file it removed would not come
 back. The committed guard covered `notes.csv`, which every reader already refused.
 
-**The ASCII clause is not decoration.** `str.isdigit` and `int` both accept another
-script's numerals, so a stem in Arabic-Indic digits reads as January 2025 to a naive
-check while a writer names its own file `2025-01`. That is two files
-claiming one month, and a fold would summarise over one of them. CPython's date parser
-happens to refuse that stem today, but through how it compiles its digit class rather
-than through anything this rule asked for, and a detail is not a rule - so the check is
-written out. JavaScript's `\d` matches ASCII digits only, so the Gardener's pattern
-needs no extra clause, and `services/gardener/test/name-utc-periods.test.ts` holds it
-to the cases above.
+**The ASCII clause is not decoration.** Some parsers accept another script's
+numerals - Python's `str.isdigit` and `int` do - so a stem in Arabic-Indic digits
+could read as January 2025 while a writer names its own file `2025-01`. That is two
+files claiming one month, and a fold would summarise over one of them. JavaScript's
+`\d` matches ASCII digits only, so the Gardener's pattern needs no extra clause, and
+`services/gardener/test/name-utc-periods.test.ts` holds it to the cases above.
 
 Authority: Guardrail #5 - a structural fix rather than a third copy of the rule.
 
 ## What counts as a day folder
 
 **Three folders of ASCII digits that spell a real date: `<YYYY>/<MM>/<DD>/`.**
-`idhazh.day_partition.is_segment` decides what one of those folder names may be
-for the Python paths that still use the day partition. The native ledger reader
-validates named UTC days before building raw-day addresses, and the Gardener
-applies the same clause in
-[`read-named-trees.ts`](../../services/gardener/src/read-named-trees.ts).
-`day_partition.days_in_window` names the days a cover of `n` days asks for - both
-ends, so a cover of `n` returns `n + 1` dates.
+The native ledger reader validates named UTC days before building raw-day
+addresses, and the Gardener applies the same clause in
+[`read-named-trees.ts`](../../services/gardener/src/read-named-trees.ts). A walk
+that let another script's digits pass would let an empty month directory named
+in them survive every read, so
+`services/gardener/test/read-named-trees.test.ts` holds the ASCII rule.
 
-The ASCII clause is the same clause for the same reason as the month rule above,
-and it was not always written out: `\d` in a Python pattern matches another
-script's numerals, so a walk that used it accepted a day stem in Arabic-Indic
-digits and left the refusal to `date.fromisoformat` one level further down. An
-empty directory never reaches that level, so an empty month directory named in
-another script's digits survived every read. `backend/tests/test_day_partition.py`
-holds the rule for Python and `services/gardener/test/read-named-trees.test.ts`
-for the Gardener.
-
-Authority: Guardrail #5, 2026-09-11. `day_partition` is a **peer** of `month_partition`
-rather than a replacement: both grains are live, so both modules are.
+Authority: Guardrail #5, 2026-09-11.
 
 ## Every committed path is one of two classes, and no path is in both
 
@@ -173,7 +160,7 @@ A partition is **closed** when the writer's own date no longer falls in it. Not
 a daily pipeline is the first run of the next month.
 
 The rule binds writes to time partitions, not reads. A closed partition is
-still opened when `day_partition.days_in_window` names it. What bounds reads is
+still opened when a reader's window names it. What bounds reads is
 [CLAUDE.md](../../CLAUDE.md) Guardrail #12, not whether a partition is closed.
 
 ## The partitioned collections
@@ -194,7 +181,7 @@ still opened when `day_partition.days_in_window` names it. What bounds reads is
 | Holdout marks | `state/raw/content-similarity-judge/holdout-pairs/<YYYY>/<MM>/<DD>/`, packed under `state/compact/content-similarity-judge/holdout-pairs/` | [`build-holdout-sheet-cli.ts`](../../services/content-similarity-judge/src/build-holdout-sheet-cli.ts) (`--harvest`), run by a person through `@idhazh/ledger-file-writer` | Each harvest is filed under `--labelled-on`, not either article's digest date. Data explorer reads a selected period; `similarity.holdout_reach_days` governs preservation. |
 | Pair verdicts | `state/raw/content-similarity-judge/pair-verdicts/<YYYY>/<MM>/<DD>/`, packed under `state/compact/content-similarity-judge/pair-verdicts/` | Similarity settlement in the Council collector | Partitioned by **judged day**: it files by the digest date the pair came from rather than the day the run started, nested under the judge's folder inside each door root. Each row names its part as `work_part_index`, and the key keeps two runs of one night apart. Its read carries a window: a reader names the nights it wants, and `openCouncilLedgerReader` opens only those. Closed once the run's date leaves the day. |
 | Threshold history | `state/raw/content-similarity-judge/threshold-history/<YYYY>/<MM>/<DD>/`, packed under `state/compact/content-similarity-judge/threshold-history/` | Similarity settlement in the Council collector, after pair verdicts are filed | Partitioned by **judged day**, nested under the judge's folder. One row a run describes both thresholds for the night it judged, and names no part. A second run of one night keeps its own row beside the first, and the door keeps the order the rows were filed in, so the last row of a date is the newest. Its read carries a window: a reader names the nights it wants, and `openCouncilLedgerReader` opens only those. Closed once the run's date leaves the day. |
-| Traces | `state/traces/<YYYY>/<MM>/<DD>/` | `telemetry.traces` | Partitioned by **day** the whole time, and a **day directory** since 2026-09-22 - the day used to be a prefix on the filename. A trace carries no date cell, so the run id is what says which day it belongs under. It is JSON lines rather than CSV, which is the whole of what it does differently, and the gardener's `traces` task deletes whole files past its window rather than folding them: a trace is a lookup, and a fold of it would invent a total nobody reads. |
+| Traces | `state/traces/<YYYY>/<MM>/<DD>/` | [`record-digest-trace.ts`](../../services/digest-worker/src/record-digest-trace.ts) | Partitioned by **day** the whole time, and a **day directory** since 2026-09-22 - the day used to be a prefix on the filename. A trace carries no date cell, so the run id is what says which day it belongs under. It is JSON lines rather than CSV, which is the whole of what it does differently, and the gardener's `traces` task deletes whole files past its window rather than folding them: a trace is a lookup, and a fold of it would invent a total nobody reads. |
 
 Each listed collection is a live or deliberately retained source. There is no
 empty derived item-health ledger waiting for a future summariser.
@@ -249,8 +236,8 @@ A commit that removes rows from a shard, rebased onto a tip that added some, is 
 rebase git cannot apply - so the removal stops the push rather than landing
 half-done. And no committed path takes a union merge driver, so the same rebase
 never resolves by keeping both sides and silently undoing the removal.
-A correction therefore ships as a committed one-shot utility under
-`backend/utilities/`, not as an ad-hoc script. It takes named input files.
+A correction therefore ships as a committed one-shot utility in the service or
+tool that owns the collection, not as an ad-hoc script. It takes named input files.
 A utility whose input layout no longer exists is deleted with the layout.
 
 ### A deletion

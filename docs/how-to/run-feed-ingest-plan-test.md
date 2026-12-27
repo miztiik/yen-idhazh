@@ -1,6 +1,6 @@
 # Run the isolated feed planner checks
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How do you check the TypeScript planner without changing daily publication?
 Use offline cases for validation. The manual workflow performs real feed work
@@ -102,12 +102,7 @@ bun run --cwd services/feed-ingest-plan check
 bun run --cwd services/feed-ingest-plan test
 ```
 
-Planner contracts are owned and tested in TypeScript. A change to a Python-owned
-shape copied into TypeScript still runs the native binding test:
-
-```text
-python -m pytest backend/tests/contracts/test_native_typescript_bindings.py
-```
+Planner contracts are owned and tested in TypeScript.
 
 The service suite includes the existing workflow/report cases. Its case
 timeout bounds test execution; it is not a planner speed

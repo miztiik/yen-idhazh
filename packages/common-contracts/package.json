@@ -46,7 +46,6 @@
     "./config-files/watchlist": "./src/schemas/config-files/watchlist.schema.ts",
     "./config-files/story-dataset": "./src/schemas/config-files/story-dataset.schema.ts",
     "./config-files/encoder-comparison": "./src/schemas/config-files/encoder-comparison.schema.ts",
-    "./config-files/test-marks": "./src/schemas/config-files/test-marks.schema.ts",
     "./config-files/canary-day": "./src/schemas/config-files/canary-day.schema.ts",
     "./config-files/server-address": "./src/schemas/config-files/server-address.ts",
     "./config-files/topic-metrics": "./src/schemas/config-files/topic-metrics.schema.ts",
@@ -91,8 +90,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test",
-    "schema-binding": "bun run test/schema-binding.ts"
+    "test": "bun test"
   },
   "dependencies": {
     "@opentelemetry/api": ">=1.9.0",

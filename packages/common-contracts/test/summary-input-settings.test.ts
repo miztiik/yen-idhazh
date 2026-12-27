@@ -29,7 +29,7 @@ describe("summary input settings projections", () => {
     }).success).toBe(false);
   });
 
-  test("rejects identities and titles outside the Python projection's fields", () => {
+  test("rejects identities and titles outside the projection's fields", () => {
     expect(SourceFeedNamesProjectionSchema.safeParse({
       feeds: [{ id: "Not a slug", title: "Feed" }],
     }).success).toBe(false);

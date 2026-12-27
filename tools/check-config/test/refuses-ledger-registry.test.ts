@@ -1,4 +1,4 @@
-/** Does the config check refuse every ledger registry and page ceiling edit the Python tests refuse? */
+/** Which ledger registry and page ceiling edits does the config check refuse? */
 import { expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 import { ledgerRegistryCheck } from "../src/checks/check-ledger-registry";

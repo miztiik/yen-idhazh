@@ -41,9 +41,9 @@ export interface RecordedRunDay {
  * Declaration order is `PipelineInputs`' own, so a readout naming several reads
  * in the order the contract writes them rather than in an order that changes
  * with the data. The keys must cover that contract exactly -
- * `backend/tests/contracts/test_frontend_console_lists.py` reads
- * `PipelineInputs` and fails on a field with no words or
- * words with no field, so a field added next month cannot go unnamed.
+ * `frontend/tests/contract-copies.spec.ts` reads `PipelineInputsSchema` and
+ * fails on a field with no words or words with no field, so a field added next
+ * month cannot go unnamed.
  *
  * The words are not the field names. `n_ctx` is what the runtime calls it and
  * "the context size" is what it is, and a term from a subsystem is not a term
@@ -84,9 +84,10 @@ const KEYED_SETTINGS: readonly string[] = ['sampling', 'runtime_flags'];
  *
  * **This table is closed and cannot grow.** It names spellings that existed in
  * records written before 2026-09-22 and nowhere else; the writer stopped
- * emitting every one of them on that day. `RENAMED_FLAGS` in
- * `backend/idhazh/contracts/fingerprint.py` is the same table for the same
- * reason, and two copies of a set that will never gain a member cannot drift.
+ * emitting every one of them on that day. `renamedFlags` in
+ * `packages/common-contracts/src/schemas/pipeline-inputs.schema.ts` is the same
+ * table for the same reason, and two copies of a set that will never gain a
+ * member cannot drift.
  */
 const RENAMED_FLAGS: Readonly<Record<string, string>> = {
 	cache_type_k: '-ctk',
