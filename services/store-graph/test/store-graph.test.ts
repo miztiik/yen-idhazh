@@ -250,9 +250,24 @@ test("a dormant event leaves a stub that linked story clusters resolve to, until
   expect(await service.current(["e3", "c4"])).toEqual([null, "c4"]);
   expect((await service.checkpoint()).integrity).toBe("valid");
 
-  expect((await service.retire({ expire_cold_months_before: "2026-12" })).counts.expired_stubs).toBe(0);
-  expect((await service.retire({ expire_cold_months_before: "2027-01" })).counts.expired_stubs).toBe(3);
+  expect((await service.retire({ expire_cold_months_before: "2026-12" })).expired_ids).toEqual([]);
+  const expired = await service.retire({ expire_cold_months_before: "2027-01" });
+  expect([expired.counts.expired_stubs, expired.expired_ids]).toEqual([3, ["c1", "c4", "e1"]]);
   expect(ids((await service.around("c3", ["follows", "related", "member_of"])).nodes)).toEqual(["c3", "e2", "t1"]);
+  expect((await service.checkpoint()).integrity).toBe("valid");
+});
+
+test("a merge takes the old topic's stubs to the heir, their scores to the old topic dropped", async () => {
+  const service = serve();
+  await seed(service);
+  await service.nodes([node("t2", "topic"), node("e2", "event")]);
+  await service.edges([member("e2", "t2", { weight: 0.7, weight_kind: "cosine", weight_version: "v1" })]);
+  await service.retire({ ids: ["e2"] });
+
+  expect((await service.alias("t2", "t1")).refused).toEqual([]);
+  const moved = await service.around("e2", ["member_of"], { direction: "out" });
+  expect(ids(moved.nodes)).toEqual(["e2", "t1"]);
+  expect(moved.edges).toMatchObject([{ source_id: "e2", target_id: "t1", weight: null, weight_version: null }]);
   expect((await service.checkpoint()).integrity).toBe("valid");
 });
 
