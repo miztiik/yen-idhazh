@@ -140,8 +140,6 @@ beside the compact root by their registered prefix.
 
 This rule concerns committed row storage. Scratch CSV passed between jobs of one workflow is not ledger storage.
 
-**The local faithfulness label file is not a registered ledger.** The label queue in `services/label-items` can append to `state/labels.csv`, but no instance is committed. [Its retention rule](../../concepts/adaptive-pruning.md) keeps it forever. Before registering or committing it, obtain a retention decision: a new door ledger's yearly expiry would shorten that rule, and the state CSV guard refuses a committed CSV instance.
-
 ### Cluster observations
 
 `story-clusters` binds the grouping counts, accepted UUID state and (`2026-12-13`
