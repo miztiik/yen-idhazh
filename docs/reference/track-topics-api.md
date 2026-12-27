@@ -35,9 +35,11 @@ The tree stages (`link-story-events`, `assign-event-topics` and
 `build-topic-map`) write into the job's open [vector](store-vectors-api.md) and
 [graph](store-graph-api.md) stores and publish nothing; only
 [persist-state](persist-state-api.md) publishes a snapshot, after the stores are
-checkpointed. `link-story-events` opens the stores on the loaded directory, and
-the other two use them as it left them. Its answer lists what it weighed for each
-new story cluster, which the score stage asks the judge about.
+checkpointed. `link-story-events` opens the stores on the loaded directory and
+downloads the cold months it needs through persist-state, and the other two use
+the stores as it left them. Its answer lists what it weighed for each new story
+cluster, which the score stage asks the judge about, and counts the events it
+brought back and retired.
 
 ## Errors
 
