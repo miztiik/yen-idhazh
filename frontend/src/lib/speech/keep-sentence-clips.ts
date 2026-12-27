@@ -1,5 +1,5 @@
 /** Which playable clip does each sentence have, and when is it freed? */
-import type { SentenceAudio } from './connect-voice-worker';
+import type { SentenceAudio } from './declare-voice-engine';
 import { encodeWav, silentEdges } from './encode-sentence-audio';
 import { timeWords, type TimedWord } from './time-words';
 

@@ -1,4 +1,5 @@
 /** What tree do judge questions and scores read: its story clusters, its events and how each new cluster joined? */
+import type { TreeFeature } from "@idhazh/common-contracts";
 import { extractArticleEventAnchors, type EventAnchors } from "../../cluster-stories/src/extract-event-anchors";
 import type { Story } from "./declare-topic-contracts";
 import { storyTime } from "./read-story-document";
@@ -32,6 +33,8 @@ export type JoinCandidate = {
   rank: number;
   /** This event's similarity less the closest other candidate's, 0 standing for none. */
   margin: number;
+  /** The join scorer's measures, absent when a question was drawn without the linker weighing the pair. */
+  features?: readonly TreeFeature[];
 };
 export type CaseDecision = { group_id: string; joined: boolean; candidate: JoinCandidate | null };
 

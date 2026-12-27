@@ -7,6 +7,8 @@ import { bindMediaControls } from '$lib/speech/bind-media-controls';
 import { connectVoiceWorker } from '$lib/speech/connect-voice-worker';
 import { readAlong, type PageText, type ReadAlong } from '$lib/speech/read-along';
 import { createStoryReader, type ReadingState, type StoryReader } from '$lib/speech/read-stories-aloud';
+import { rememberChoices, rememberedChoice } from '$lib/speech/remember-voice-choice';
+import { createBrowserVoice } from '$lib/speech/speak-with-browser-voice';
 import {
 	digestUrl,
 	readSpeechDigest,
@@ -34,8 +36,6 @@ const storyCount = element<HTMLElement>('story-count');
 const listenAll = element<HTMLButtonElement>('listen-all');
 const listenNote = element<HTMLElement>('listen-note');
 const clearButton = element<HTMLButtonElement>('clear-voice');
-
-const CHOICE_KEY = 'idhazh-voice';
 
 let reader: StoryReader | null = null;
 let follower: ReadAlong | null = null;
@@ -236,30 +236,14 @@ dateInput.value = new Date().toISOString().slice(0, 10);
 if (config === null || !config.enabled) {
 	listenNote.textContent = 'Enable the browser speech config to use this page.';
 } else {
-	let remembered: string | null = null;
-	try {
-		remembered = localStorage.getItem(CHOICE_KEY);
-	} catch {
-		// Private windows may refuse storage; the default voice still works.
-	}
 	reader = createStoryReader({
 		config,
 		connect: connectVoiceWorker(config),
+		browserVoice: createBrowserVoice(),
 		audio: new Audio(),
-		choice: remembered ?? undefined,
-		saveData: () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true
+		choice: rememberedChoice()
 	});
-	let saved: string | null = null;
-	reader.subscribe((state) => {
-		if (saved !== null && state.choice !== saved) {
-			try {
-				localStorage.setItem(CHOICE_KEY, state.choice);
-			} catch {
-				// Not remembered; the choice still applies to this visit.
-			}
-		}
-		saved = state.choice;
-	});
+	rememberChoices(reader);
 	bindMediaControls(reader, document.title);
 	void refreshCacheStatus();
 	reader.subscribe(showReading);

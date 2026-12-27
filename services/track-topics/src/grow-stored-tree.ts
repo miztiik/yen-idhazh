@@ -1,12 +1,12 @@
 /** How do a loaded snapshot's graph and vector stores take in one window's stories, and let old events go? */
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
-import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TopicTree } from "./declare-topic-tree";
 import { growTopicTree, type Growth, type GrowthInput } from "./grow-topic-tree";
 import { readTopicTree, type Membership } from "./map-tree-records";
 import { measureEventActivity } from "./measure-event-activity";
 import { sameRecipe } from "./name-vector-recipe";
 import type { StoreClients } from "./open-store-clients";
+import { relateTouchedClusters, type RunRelations } from "./relate-touched-clusters";
 import { createEventRecovery } from "./recover-cold-events";
 import { retireDormantEvents, type Retirement } from "./retire-dormant-events";
 import { setEventStates } from "./set-event-state";
@@ -14,7 +14,7 @@ import { createWordSplitter } from "./write-event-signatures";
 import { captureStoredTree, writeTopicTree } from "./write-topic-tree";
 
 export type StoredGrowthInput =
-  Omit<GrowthInput, "tree" | "recipeChanged" | "graph" | "vectors" | "prefixes" | "recovery" | "settings"> & {
+  Omit<GrowthInput, "tree" | "recipeChanged" | "graph" | "vectors" | "prefixes" | "recovery"> & {
     directory: string;
     /** The recipe of the snapshot's stored vectors; null for an empty start. */
     storedRecipe: EncoderRecipe | null;
@@ -22,7 +22,6 @@ export type StoredGrowthInput =
     clients: StoreClients;
     /** First day of the run's window: an event with a story on or after it stays hot. */
     windowFrom: string;
-    settings: GrowthInput["settings"] & { vectorizer: Pick<TrackTopicsSettings["topics"]["vectorizer"], "token_pattern"> };
   };
 
 export type Lifecycle = Retirement & { recovered: number };
@@ -30,7 +29,7 @@ export type Lifecycle = Retirement & { recovered: number };
 /** The stores hold the grown tree afterwards, open and unsaved, for the run's later stages. */
 export async function growStoredTree(
   input: StoredGrowthInput,
-): Promise<{ recipeChanged: boolean; growth: Growth; tree: TopicTree; lifecycle: Lifecycle }> {
+): Promise<{ recipeChanged: boolean; growth: Growth; tree: TopicTree; relations: RunRelations; lifecycle: Lifecycle }> {
   const { directory, storedRecipe, recipe, windowFrom, clients: { graph, vectors, state }, ...rest } = input;
   await graph.open(directory);
   const tree = await readTopicTree(graph);
@@ -51,9 +50,19 @@ export async function growStoredTree(
   const activity = measureEventActivity(tree, Date.parse(rest.now), rest.settings.tree);
   setEventStates(tree, activity, windowFrom, rest.settings.tree);
   await growth.run.write(tree);
+  const { relation_floor, edge_fanout, retrieval_candidates } = rest.settings.tree;
+  const relations = await relateTouchedClusters({
+    tree, graph, vectors, run: growth.run, stored: stored.memberships,
+    compared: new Map(growth.decisions.map(decision =>
+      [decision.cluster_id, decision.candidates.map(candidate => candidate.event_id)])),
+    published: new Map(rest.stories.map(story => [story.story_id, story])),
+    rule: { relation_floor, edge_fanout }, retrievalCandidates: retrieval_candidates,
+    baseSnapshotId: rest.baseSnapshotId, now: rest.now,
+  });
   await writeTopicTree({
     graph, stored: { nodes: stored.nodes, memberships: new Map([...stored.memberships, ...recoveredMemberships]) }, tree,
-    aliases: growth.aliases, changes: growth.changes.changes(), now: rest.now,
+    aliases: growth.aliases, relations: relations.edges,
+    changes: [...growth.changes.changes(), ...relations.changes], now: rest.now,
   });
   const retirement = await retireDormantEvents({
     tree, activity, graph, vectors, state, directory, readDays: rest.readDays, split, settings: rest.settings.tree,
@@ -61,5 +70,5 @@ export async function growStoredTree(
   });
   // The memberships hold only the events a topic holds, so the recoveries are counted from the changes.
   const recovered = growth.changes.changes().filter(change => change.op === "recover").length;
-  return { recipeChanged, growth, tree, lifecycle: { ...retirement, recovered } };
+  return { recipeChanged, growth, tree, relations, lifecycle: { ...retirement, recovered } };
 }
