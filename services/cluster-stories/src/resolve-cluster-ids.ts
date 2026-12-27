@@ -153,28 +153,31 @@ function settleMembership({
   const members = new Map([...assigned].map(([index, id]) => [id, new Set(canonicalGroups[index]!)]));
   const inherited = new Map([...live].map(([id, cluster]) => [id, instantMicros(cluster.last_report_at)]));
   for (const [id, cluster] of live) {
+    const keys = cluster.keys.map(key => key.canonical_key);
+    // Outside the window a cluster keeps only recent members, so old reports cannot chain forward.
+    const carried = keys.filter(key => !groupByKey.has(key) && times.get(key)! + inactivity > cutoff);
     const claim = strongestClaim.get(id);
     if (claim === undefined) {
-      members.set(id, new Set(cluster.keys.map(key => key.canonical_key)));
+      // A merged clock can outlive every member; the cluster then keeps them until it expires.
+      members.set(id, new Set(carried.length ? carried : keys));
       continue;
     }
-    const heir = heirs.get(id);
-    const target = assigned.get(heir ?? claim)!;
-    for (const key of cluster.keys) {
-      if (!groupByKey.has(key.canonical_key)) members.get(target)!.add(key.canonical_key);
+    if (heirs.has(id)) {
+      for (const key of carried) members.get(id)!.add(key);
+      continue;
     }
-    if (heir === undefined) {
-      const clock = inherited.get(id)!;
-      if (clock > inherited.get(target)!) inherited.set(target, clock);
-      changes.push({
-        cluster_id: id,
-        state: "merged",
-        changed_at: request.cutoff,
-        last_report_at: cluster.last_report_at,
-        expires_at: cluster.expires_at,
-        survivor_id: target,
-      });
-    }
+    // An absorbed cluster's unobserved members leave the slice; only its clock passes on.
+    const target = assigned.get(claim)!;
+    const clock = inherited.get(id)!;
+    if (clock > inherited.get(target)!) inherited.set(target, clock);
+    changes.push({
+      cluster_id: id,
+      state: "merged",
+      changed_at: request.cutoff,
+      last_report_at: cluster.last_report_at,
+      expires_at: cluster.expires_at,
+      survivor_id: target,
+    });
   }
 
   const active: ActiveCluster[] = [];
