@@ -1,0 +1,74 @@
+/** How does a dormant event leave the hot store as a stub, and when does the stub go? */
+import type { Database } from "bun:sqlite";
+import type { NodeKind, RefusedRecord, RetireCounts, RetireGraphRecordsRequest } from "./declare-graph-contracts";
+import { removeGraphNodes } from "./remove-graph-nodes";
+import { numberRecords, RecordRefusal, writeEachRecord } from "./write-each-record";
+import { dropProposalsNaming } from "./write-graph-proposals";
+
+type Retired = Pick<RetireCounts, "retired" | "removed_nodes" | "removed_edges" | "removed_aliases">;
+const NOTHING: Retired = { retired: 0, removed_nodes: 0, removed_edges: 0, removed_aliases: 0 };
+
+/**
+ * The node stays as a stub with its name, last report, cold month and parent. Its members leave, except a story
+ * cluster another one still links to, which stays as a stub so that link keeps both ends.
+ */
+function retireNode(db: Database, id: string, month: string, retiredAt: string): Retired {
+  const node = db.query<{ retired_at: string | null }, [string]>("SELECT retired_at FROM node WHERE id = ?").get(id);
+  if (node === null) throw new RecordRefusal("UNKNOWN_ID");
+  if (node.retired_at !== null) return NOTHING;
+  const members = db.query<{ id: string; kind: NodeKind; retired_at: string | null }, [string]>(`
+    WITH RECURSIVE under (id) AS (
+      SELECT source_id FROM edge WHERE target_id = ?1 AND kind = 'member_of' AND retired_at IS NULL
+      UNION
+      SELECT edge.source_id FROM under
+        JOIN edge ON edge.target_id = under.id AND edge.kind = 'member_of' AND edge.retired_at IS NULL
+    )
+    SELECT node.id, node.kind, node.retired_at FROM under JOIN node ON node.id = under.id`).all(id);
+  const live = members.filter(member => member.retired_at === null);
+  if (live.some(member => member.kind === "event" || member.kind === "topic")) {
+    throw new RecordRefusal("HAS_LIVE_MEMBERS");
+  }
+  const leaving = JSON.stringify([id, ...members.map(member => member.id)]);
+  const linked = new Set(db.query<{ id: string }, [string]>(`
+    SELECT source_id AS id FROM edge WHERE source_id IN (SELECT value FROM json_each(?1))
+      AND target_id NOT IN (SELECT value FROM json_each(?1)) AND kind <> 'member_of' AND retired_at IS NULL
+    UNION
+    SELECT target_id FROM edge WHERE target_id IN (SELECT value FROM json_each(?1))
+      AND source_id NOT IN (SELECT value FROM json_each(?1)) AND kind <> 'member_of' AND retired_at IS NULL`)
+    .all(leaving).map(row => row.id));
+  const stubs = [id, ...live.filter(member => linked.has(member.id)).map(member => member.id)];
+  const removed = live.filter(member => !linked.has(member.id)).map(member => member.id);
+  const gone = removeGraphNodes(db, removed);
+  const kept = JSON.stringify(stubs);
+  // History lives in the change records, so the stubs shed their retired edges.
+  const shed = db.query(`DELETE FROM edge WHERE retired_at IS NOT NULL
+    AND (source_id IN (SELECT value FROM json_each(?1)) OR target_id IN (SELECT value FROM json_each(?1)))`).run(kept).changes;
+  db.query(`UPDATE node SET retired_at = ?, cold_month = ?, state = 'dormant'
+    WHERE id IN (SELECT value FROM json_each(?))`).run(retiredAt, month, kept);
+  dropProposalsNaming(db, [...stubs, ...removed]);
+  return {
+    retired: stubs.length, removed_nodes: gone.nodes, removed_edges: gone.edges + shed, removed_aliases: gone.aliases,
+  };
+}
+
+export function retireGraphRecords(
+  db: Database, request: RetireGraphRecordsRequest, retiredAt: string,
+): { counts: RetireCounts; refused: RefusedRecord[] } {
+  return db.transaction(() => {
+    const counts: RetireCounts = { ...NOTHING, expired_stubs: 0 };
+    const { refused } = writeEachRecord(db, numberRecords(request.ids), id => id, id => {
+      const retired = retireNode(db, id, request.month, retiredAt);
+      for (const key of Object.keys(retired) as (keyof Retired)[]) counts[key] += retired[key];
+    });
+    if (request.expire_cold_months_before !== null) {
+      const expired = db.query<{ id: string }, [string]>("SELECT id FROM node WHERE cold_month < ?")
+        .all(request.expire_cold_months_before).map(row => row.id);
+      const gone = removeGraphNodes(db, expired);
+      dropProposalsNaming(db, expired);
+      counts.expired_stubs = gone.nodes;
+      counts.removed_edges += gone.edges;
+      counts.removed_aliases += gone.aliases;
+    }
+    return { counts, refused };
+  })();
+}
