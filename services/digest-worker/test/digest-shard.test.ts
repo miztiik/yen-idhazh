@@ -13,6 +13,8 @@ import {
   createRootContext,
   readTraceContext,
   readDigestSelection,
+  STORY_FACTS_FILENAME,
+  StoryFactsSchema,
   writeTraceContext,
   WorkerSummaryCaptureReadSchema,
 } from "@idhazh/common-contracts";
@@ -412,7 +414,7 @@ test("native Work prepares and records a selected article using recorded service
   let analysisTrace = "";
   const result = await runDigestShard({
     root: repo, selectedArticlesPath, itemsDirectory, performanceDirectory,
-    captureDirectory,
+    captureDirectory, storyFactsDirectory: join(root, "story-facts"),
     visualAttemptStateRoot: stateRoot,
     onVisualAttempt: file => { completedVisuals.push(file); },
     dispatchCount, shard, writer,
@@ -448,6 +450,9 @@ test("native Work prepares and records a selected article using recorded service
     }),
   });
   expect(result).toEqual({ planned: 1, completed: 1, abandoned: 0 });
+  // The recorded reply answers no parse, so the shard's facts hold the text's fingerprint and no action.
+  const facts = StoryFactsSchema.parse(JSON.parse((await readFile(join(root, "story-facts", STORY_FACTS_FILENAME), "utf8")).trim()));
+  expect(facts).toMatchObject({ story_key: selected.item_id, did: null, fingerprint_complete: true });
   const tracePath = join(performanceDirectory, ...digestTracePaths(writer).source_path.split("/"));
   const traceText = await readFile(tracePath, "utf8");
   const span = JSON.parse(traceText.trim());

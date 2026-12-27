@@ -93,6 +93,13 @@ jobs:
           path: backend/var/run/${{ needs.resolve-plan.outputs.date }}/items/
           retention-days: 7
           if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.selected-input.outputs.has_items == 'true' }}
+        with:
+          name: story-facts-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.worker_assignment }}
+          path: backend/var/run/${{ needs.resolve-plan.outputs.date }}/story-facts/story-facts.jsonl
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Record verified Work evidence locally
         if: ${{ always() && steps.selected-input.outputs.has_items == 'true' }}
         continue-on-error: true

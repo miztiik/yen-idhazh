@@ -9,6 +9,7 @@ import {
 } from "./analyze-digest-article";
 import type { DigestTextAnalysisResult, DigestTextAnalysisTransport } from "./analyze-digest-article";
 import { labelDigestArticles } from "./classify-digest-labels";
+import { openShardStoryFacts } from "./file-story-facts";
 import type { FittedDigestArticle } from "./fit-digest-summary-article";
 import { writeDigestPreparedArticle } from "./write-digest-item-members";
 import { measureDigestOperations } from "./measure-digest-operations";
@@ -46,6 +47,8 @@ export async function prepareDigestShardWork(input: {
   operation?: OperationMetadata;
   observations?: ReturnType<typeof measureDigestOperations>;
   trace?: ReturnType<typeof createDigestTrace>;
+  /** Where this shard keeps its story facts; none are read when the caller gives no directory. */
+  storyFactsDirectory?: string;
 }): Promise<PreparedDigestWork[]> {
   const prepared = input.prepared
     .map((item, index) => ({ ...item, index }))
@@ -63,6 +66,10 @@ export async function prepareDigestShardWork(input: {
     trace: input.trace,
   });
   const settings = await readDigestTextAnalysisSettings(input.root);
+  const storyFacts = input.storyFactsDirectory === undefined ? undefined : await openShardStoryFacts({
+    root: input.root, language: settings.language, itemsDirectory: input.itemsDirectory,
+    directory: input.storyFactsDirectory,
+  });
   await input.onReady?.();
   const work: PreparedDigestWork[] = [];
   for (const [decisionIndex, item] of prepared.entries()) {
@@ -106,12 +113,18 @@ export async function prepareDigestShardWork(input: {
       });
     }
     await writeDigestPreparedArticle(input.itemsDirectory, article);
+    await storyFacts?.record({
+      item_id: article.item_id, title: article.title, text: article.text, sourceText: item.sourceText,
+      published_at: article.published_at, truncated: article.truncated, analysis,
+    });
+    // Only the facts read the parse; keeping its tokens for every waiting item costs memory for nothing.
+    const { grammar: _grammar, ...evidence } = analysis;
     work.push({
       selected: item.selected,
       article,
       sourceText: item.sourceText,
       summaryAdmission: item.summaryAdmission,
-      analysis,
+      analysis: evidence,
       startedAt,
       started,
       ready: performance.now(),

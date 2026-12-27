@@ -1,6 +1,6 @@
 # Topics, events and consolidated digests
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How does a window of published stories become topics, events across days and one
 consolidated summary per event? The `track-topics` service builds that map; it
@@ -105,6 +105,36 @@ digests from the local model; keywords and topic sentences from BERTopic.
 The workflow's run page shows a Markdown summary: health, briefing, biggest
 events, a chart of minutes per stage, the checks and event linking against the
 last run.
+
+## Story facts from the digest job
+
+Each digest work shard writes what its stories state, so a topic run can read
+names and who did what without running spaCy again. The
+[story facts contract](../../packages/common-contracts/src/schemas/story-facts.schema.ts)
+declares each line and [`config/story-facts.json`](../../config/story-facts.json)
+holds its settings. The topic job does not read them yet.
+
+| What | How |
+| --- | --- |
+| Artifact | `story-facts-<run id>-<run attempt>-<shard>`, kept 7 days, from the `Content refresh` and `Digest Work` workflows. A reader lists every artifact whose name starts `story-facts-` |
+| File | `story-facts.jsonl`: UTF-8, one JSON object a line, one line a story whose names spaCy read. A story can be in more than one artifact |
+| Key | `story_key`, the published `item_id` |
+
+| Field | What it holds |
+| --- | --- |
+| `entities` | Every spaCy mention as `text` and `label`, once each |
+| `who`, `did`, `whom` | The main action's actors, its verb's base form and its objects. The headline verb picks it from the spaCy relations and parse |
+| `where` | Place names in that sentence |
+| `when_from`, `when_to`, `when_precision` | The UTC days of a date the action's verbs govern, resolved against publication time: `day`, `week`, `month` or `year` |
+| `negated`, `planned` | Read from the parse: "not", "no" or "failed to"; "will", "plans to" or "expected to" |
+| `evidence_sentence` | The sentence the action came from |
+| `text_fingerprint` | A MinHash signature of the article's 5-word shingles and its recipe; only equal recipes compare |
+| `fingerprint_complete` | False when extraction cut the article, so a match never removes such a story |
+
+An empty list or a null is unknown. A story has no line when the text-analysis
+service could not read its names or the line could not be written, and its
+action fields are empty when the reply had no parse. None of this changes what
+publishes.
 
 ## Where Python is, and why
 
@@ -246,6 +276,17 @@ weakest sentence decides, and a refused draft stays in the map and the report.
 `compromise`, already used by feed planning, splits the sentences. The briefing
 passes the same number and faithfulness checks against the digests it reads, or
 the report shows none.
+
+**Story facts leave a digest run as an artifact, not a ledger.** A line a story
+would grow `main` with article words that the topic state keeps anyway. Every
+word kept is cut from the article, except a verb's base form, kept only when it
+is one plain word. The fingerprint covers the whole text the job holds, so two
+copies match even when the model was given a shorter one. Its hash functions
+come from a configured seed, because the MinHash library's factory draws them at
+random and no two runs could then be compared. Dates come from `chrono-node`;
+a quarter, a span of time, a bare clock time or a date counted from another
+event stays unknown. Headline verb forms come from `compromise`, already used
+here.
 
 **Fetched text.** Titles and summaries reach the model only inside the untrusted
 fence, replies are bound by a JSON schema, and the report escapes all story

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { classifyDigestConnectionFailure } from "./classify-digest-connection-failure";
 
 const SPACY_ANALYZE_PATH = "/api/2026-11-08/run-ner-spacy";
-const SPACY_FEATURES = ["entities", "sentences"] as const;
+const SPACY_FEATURES = ["entities", "sentences", "relations", "linguistic_tokens"] as const;
 const SpacyAnalyzeRequestSchema = z.strictObject({
   text: z.string().min(1),
   language: z.enum(["en", "zh"]),
@@ -31,6 +31,23 @@ const SpanSchema = z.object({
   label: z.string().min(1).optional(),
 }).passthrough();
 
+const TokenRowSchema = z.object({
+  text: z.string().min(1),
+  start_char: z.number().int(),
+  end_char: z.number().int(),
+  sentence_index: z.number().int().nonnegative(),
+  lemma: z.string().nullable(),
+  part_of_speech: z.string().nullable(),
+  dependency: z.string().nullable(),
+  head_index: z.number().int().nullable(),
+});
+
+const RelationRowSchema = z.object({
+  action: SpanSchema,
+  actors: z.array(SpanSchema),
+  objects: z.array(SpanSchema),
+});
+
 const ReplySchema = z.object({
   features: z.array(z.record(z.string(), z.unknown())),
 }).passthrough();
@@ -51,6 +68,21 @@ export type DigestSentence = {
   end_char: number;
 };
 
+export type DigestSpan = { start_char: number; end_char: number };
+
+/** One token's annotations; `head_index` is the position of its head in the same list. */
+export type DigestToken = DigestSpan & {
+  sentence_index: number;
+  lemma: string | null;
+  part_of_speech: string | null;
+  dependency: string | null;
+  head_index: number | null;
+};
+
+export type DigestRelation = { action: DigestSpan; actors: DigestSpan[]; objects: DigestSpan[] };
+
+export type DigestGrammar = { tokens: DigestToken[]; relations: DigestRelation[] };
+
 export type DigestTextAnalysisOutcome =
   | "ok"
   | "unreachable"
@@ -66,6 +98,8 @@ export type DigestTextAnalysisResult = {
   http_status: number | null;
   dropped_mentions: number;
   dropped_sentences: number;
+  /** Absent when the tokens or relations did not answer; only the story facts read it. */
+  grammar?: DigestGrammar;
 };
 
 function parseLoopbackBaseUrl(value: string): URL {
@@ -133,8 +167,8 @@ export type DigestTextAnalysisTransport = (
 
 function readFeatureRows(
   features: Record<string, unknown>[],
-  featureName: "entities" | "sentences",
-  fieldName: "mentions" | "sentences",
+  featureName: "entities" | "sentences" | "relations" | "linguistic_tokens",
+  fieldName: "mentions" | "sentences" | "relations" | "tokens",
 ): { rows: unknown[]; valid: boolean } {
   const matching = features.filter(feature => feature.feature === featureName);
   if (matching.length !== 1) return { rows: [], valid: false };
@@ -153,6 +187,36 @@ function readFeatureRows(
 
 function sourceSlice(codepoints: string[], start: number, end: number): string {
   return codepoints.slice(start, end).join("");
+}
+
+function cutsSource(codepoints: string[], span: DigestSpan & { text: string }): boolean {
+  return span.start_char >= 0 && span.start_char < span.end_char && span.end_char <= codepoints.length
+    && sourceSlice(codepoints, span.start_char, span.end_char) === span.text;
+}
+
+function readGrammar(features: Record<string, unknown>[], codepoints: string[]): DigestGrammar | undefined {
+  const tokenRows = readFeatureRows(features, "linguistic_tokens", "tokens");
+  const relationRows = readFeatureRows(features, "relations", "relations");
+  if (!tokenRows.valid || !relationRows.valid) return undefined;
+  const tokens: DigestToken[] = [];
+  for (const row of tokenRows.rows) {
+    const token = TokenRowSchema.safeParse(row);
+    // Heads name tokens by position, so one unbound token makes every head unreliable.
+    if (!token.success || !cutsSource(codepoints, token.data)) return undefined;
+    const { text: _text, ...annotations } = token.data;
+    if (annotations.head_index !== null
+      && (annotations.head_index < 0 || annotations.head_index >= tokenRows.rows.length)) return undefined;
+    tokens.push(annotations);
+  }
+  const place = ({ start_char, end_char }: DigestSpan): DigestSpan => ({ start_char, end_char });
+  const relations = relationRows.rows.flatMap(row => {
+    const relation = RelationRowSchema.safeParse(row);
+    if (!relation.success) return [];
+    const { action, actors, objects } = relation.data;
+    if (![action, ...actors, ...objects].every(span => cutsSource(codepoints, span))) return [];
+    return [{ action: place(action), actors: actors.map(place), objects: objects.map(place) }];
+  });
+  return { tokens, relations };
 }
 
 export function readDigestTextAnalysisResponse(
@@ -218,6 +282,7 @@ export function readDigestTextAnalysisResponse(
     }
   }
 
+  const grammar = readGrammar(parsed.data.features, codepoints);
   return {
     mentions,
     sentences,
@@ -226,6 +291,7 @@ export function readDigestTextAnalysisResponse(
     http_status: httpStatus,
     dropped_mentions: droppedMentions,
     dropped_sentences: droppedSentences,
+    ...(grammar === undefined ? {} : { grammar }),
   };
 }
 
