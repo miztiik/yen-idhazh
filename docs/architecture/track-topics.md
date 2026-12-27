@@ -230,6 +230,31 @@ keywords and name, so a second store would only repeat it. A map of another
 format version is not read: the run fits instead. That departs from the usual
 read-side migration, because one run rebuilds the state from published days.
 
+**The topic method is TypeScript.** The topic job installs no Python. Only UMAP
+(`umap-js`) and the seeded generators (`pure-rand`) are bought: no TypeScript
+library covers the rest, `hdbscan-ts` squares distances and so picks other
+clusters, `hdbscanjs` builds the merge tree but selects no cluster from it, and
+`clusternova` keeps every pair of points in memory.
+
+**HDBSCAN is the `hdbscan` package's, with a fixed tie order.** On one window of
+9,475 stories (7,076 story clusters) and the same 5D points, the two give the
+same clusters and probabilities, and the whole method the same topics, words,
+representative stories and scores, when both break ties alike. Against the
+package's default call the adjusted Rand index is 0.98 at 15/5 and 0.94 to 0.99
+across the sweep: that call approximates the spanning tree and sorts tied edges
+in an order that depends on the CPU, and its own exact mode agrees with it only
+at 0.95 to 0.98.
+
+**The layout starts at random.** umap-learn starts from a spectral layout that
+`umap-js` lacks, so the projections cannot match and are judged by the measures,
+on that window with three seeds each. Topic count (103 to 114 against 105 to
+116), unplaced share, DBCV, coherence and keyword variety are close to Python's.
+Silhouette is 0.56 to 0.58 against 0.59 to 0.61, and the largest topic holds 4.5
+to 4.7% of stories against 2.3 to 3.7%, because the renewable-energy stories form
+one topic rather than two or three. umap-learn with a random start merged them
+too in some seeds, so the start does it. Every target holds. A fit takes about
+27 s after embedding on a 4 vCPU runner, as the Python fit did.
+
 **Daily updates, weekly fits.** A daily fit would rename topics every day.
 Updates keep names steady and cost a fraction of a fit; the drift rule catches
 news the old topics miss.
