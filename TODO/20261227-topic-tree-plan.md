@@ -41,7 +41,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | PENDING | - | - | - |
 | 11 | 5W1H per event | 8, 13 | D | PENDING | - | - | - |
 | 12 | Console topic page: quality, health and lineage | 9, 10, 11, 14 | F | PENDING | - | - | - |
-| 13 | Story facts from the digest job | - | A | IN-FLIGHT | topic-row-13 | - | - |
+| 13 | Story facts from the digest job | - | A | DONE | topic-row-13 | - | row-13 worker |
 | 14 | Merge and split passes | 8 | E | PENDING | - | - | - |
 | 15 | Topic names from noun phrases | 7 | C | PENDING | - | - | - |
 | 16 | Place new stories after every digest run | 8, 9, 13 | E | PENDING | - | - | - |
