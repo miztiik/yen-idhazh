@@ -246,19 +246,13 @@ function sectionsOf(items: readonly DigestViewItem[]): DigestSectionList {
 
 /** What each story in a day carries as its publisher stack, by item id.
  *
- * The same rule as `coverage_names` in
- * `backend/idhazh/contracts/digest_view.py`, and a contract test drives both
- * over one day and compares - two languages cannot be allowed to name two
- * different stacks for one story.
- *
  * One entry per outlet, strongest piece first. Other outlets are listed ahead of
  * the item's own outlet so cross-source corroboration never loses a capped slot
  * to a same-publisher fold, while a same-publisher group still links its folded
  * piece so nothing disappears behind an empty stack.
  *
  * Ordered by `rank_score`, strongest first, with an unscored piece last and
- * `item_id` breaking every tie - a total order, so neither language can sort one
- * day two ways.
+ * `item_id` breaking every tie - a total order, so one day never sorts two ways.
  */
 export function coverageOf(items: readonly CoverageSource[]): Map<string, DigestCoverage[]> {
 	const present = new Set(items.map((item) => item.item_id).filter((id) => typeof id === 'string'));

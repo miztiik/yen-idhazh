@@ -1,5 +1,4 @@
-"""The build-time producer for yen-idhazh.
+"""The encoder study for yen-idhazh, and the config contracts it loads.
 
-Runs in GitHub Actions and on a developer machine, never as a service
-(CLAUDE.md Guardrail #1).
+Runs on a developer machine and in CI, never as a service (CLAUDE.md Guardrail #1).
 """

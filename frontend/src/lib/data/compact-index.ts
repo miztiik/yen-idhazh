@@ -2,12 +2,13 @@
  * Can this build read a compact index, and what does the index say?
  *
  * `state/compact/<ledger>/index/<period>.json` is written by the gardener's
- * compaction task, one writer per ledger, and declared once, as `CompactIndex`
- * and its records in `backend/idhazh/contracts/ledger_index.py`. This module
+ * compaction task, one writer per ledger, and declared once, as
+ * `CompactIndexSchema` and its records in
+ * `packages/common-contracts/src/schemas/ledger-index.schema.ts`. This module
  * is the frontend's hand copy of those shapes, the stamp this build reads,
  * and the guard that decides whether a fetched index may be acted on.
- * `backend/tests/contracts/test_frontend_index_shapes.py` holds the copy and the
- * stamp in step with the Pydantic originals.
+ * `frontend/tests/contract-copies.spec.ts` holds the copy and the stamp in step
+ * with the schema.
  *
  * Only the current compact index layout is read. `entries` lists live files;
  * `coverage` records periods with no file. Range readers use both lists.

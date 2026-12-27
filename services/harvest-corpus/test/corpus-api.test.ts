@@ -3,10 +3,10 @@ import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRootContext, deriveDigestItemId } from "@idhazh/common-contracts";
+import { createRootContext, CorpusFaultReasonSchema, deriveDigestItemId } from "@idhazh/common-contracts";
 import { ARTICLE_VERSION } from "@idhazh/common-contracts/schemas/article";
 import { createHash } from "node:crypto";
-import { CORPUS_VERSION, CorpusSealSchema, CorpusSnapshotSchema, CorpusStartupSchema } from "../src/declare-corpus-contracts";
+import { CORPUS_VERSION, CorpusFault, CorpusSealSchema, CorpusSnapshotSchema, CorpusStartupSchema } from "../src/declare-corpus-contracts";
 import { CorpusSettingsSchema } from "../src/load-corpus-settings";
 import {
   CORPUS_HEALTH_PATH, CORPUS_SCHEMA_PATH, createCorpusApp, HARVEST_CORPUS_PATH, PREPARE_CORPUS_UPDATE_PATH,
@@ -288,6 +288,13 @@ test("scratch cannot overlap input or baseline, escape the checkout, or overwrit
     expect((await post(app)).status).toBe(200);
     await expect(runCorpusOperation({ root, startup, settings, signal: new AbortController().signal })).rejects.toThrow();
   } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("every fault carries only its closed code, never a detail of the input", () => {
+  for (const code of CorpusFaultReasonSchema.options) {
+    const fault = new CorpusFault(code);
+    expect([fault instanceof Error, fault.code, fault.message]).toEqual([true, code, "Corpus operation refused"]);
+  }
 });
 
 test("interruption is terminal evidence rather than a prepared update", async () => {

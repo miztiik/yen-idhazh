@@ -1,6 +1,5 @@
-/** Does native observation match the selected candidate and Python-owned ledger? */
+/** Does native observation match the selected candidate and its stored ledger rows? */
 import { expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,27 +15,22 @@ import { selectTopStories } from "../../../services/top-stories/src/select-top-s
 import { serializeDigestDay } from "../src/serialize-digest-artifacts";
 import { digestTopStoriesPolicy, projectTopStoriesObservations } from "../src/project-top-stories-observations";
 
-test("retains the Python config digest and zero-lead row in real Parquet", async () => {
+test("keeps the stored policy digest rule and a zero-lead row in real Parquet", async () => {
+  // Stored rows carry this digest, so its bytes may not move: sorted keys, two-space indent,
+  // a float spelled with its point (1.0) and one trailing newline.
+  expect(digestTopStoriesPolicy({
+    leading_stories: 6, leading_per_desk: 2, leading_min: 3, lead_cluster_floor: 3,
+    lead_shared_subject_weight: 0.25, lead_max_yesterday: 1, lead_rank_weight: 1,
+    lead_multi_outlet_floor: 3, lead_multi_outlet_weight: 0, lead_multi_outlet_cap: 1.5,
+    lead_cluster_min_summary_words: 10, freshness_offset_hours: 6, freshness_scale_hours: 24,
+    freshness_decay_at_scale: 0.5,
+  })).toBe("391ed4a81e8ab188fe403a1ad63fdff0124ea93056b6e513570ca85c453ba3a1");
   const config = JSON.parse(await readFile(resolve(import.meta.dir, "../../../config/idhazh.json"), "utf8"));
   const policy = TopStoriesPolicySchema.parse(Object.fromEntries(
     Object.keys(TopStoriesPolicySchema.shape)
       .filter(key => Object.hasOwn({ ...config.ui, ...config.placement }, key))
       .map(key => [key, { ...config.ui, ...config.placement }[key]]),
   ));
-  const pythonDigest = execFileSync("python", ["-c", [
-    "import json,sys",
-    "from idhazh.contracts.base import canonical_json, derive_text_digest",
-    "from idhazh.contracts.knobs.ui import UiConfig",
-    "from idhazh.contracts.knobs.placement import PlacementConfig",
-    "from idhazh.contracts.top_stories_selection import TopStoriesPolicyPayload",
-    "config=json.load(sys.stdin)",
-    "fields=set(TopStoriesPolicyPayload.model_fields)",
-    "ui=UiConfig.model_validate(config['ui']).model_dump(mode='json',include=fields)",
-    "placement=PlacementConfig.model_validate(config['placement']).model_dump(mode='json',include=fields)",
-    "assert (ui.keys() | placement.keys()) == fields",
-    "print(derive_text_digest(canonical_json(ui | placement)))",
-  ].join(";")], { encoding: "utf8", input: JSON.stringify(config) }).trim();
-  expect(digestTopStoriesPolicy(policy)).toBe(pythonDigest);
   const date = "2026-12-18";
   const at = `${date}T12:00:00Z`;
   const runId = `${date}-17`;

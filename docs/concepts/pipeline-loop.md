@@ -1,6 +1,6 @@
 # Pipeline Loop
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 The stages one article passes through, what each stage owns, and the rule that they talk in payloads rather than calls. This is the build-time equivalent of a product's core loop: it is the thing that happens over and over, and every other concept doc hangs off it.
 
@@ -29,7 +29,7 @@ Each stage consumes one validated payload and emits another. It never reaches in
 - **Every stage is invocable alone**, with a file in and a file out. A stage that can only run as part of the whole pipeline cannot be tested, and is a design error.
 - **Every boundary is a fixture.** Because a payload is plain serializable data, a real captured payload can be replayed in a test with no mocks and no network (Guardrail #7).
 
-The payload shapes are Zod schemas under `packages/common-contracts/` or Pydantic models under `backend/idhazh/contracts/`, written before the logic that reads them (Guardrail #3). See [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md).
+The payload shapes are Zod schemas under `packages/common-contracts/` or beside the service that owns them, written before the logic that reads them (Guardrail #3). See [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md).
 
 ## The stages
 

@@ -6,8 +6,8 @@ import {
 } from "@idhazh/common-contracts";
 import { UtcInstantSchema } from "../utc-instant";
 
-// Read copies of contracts/seen.py, item_health.py and digest_day.py.
-// Projections strip unrelated columns; they are not contracts for writing those payloads.
+// Read projections of the published, item-health and digest-day shapes.
+// They strip unrelated columns; they are not contracts for writing those payloads.
 export const ItemHealthPublicationSchema = z.object({
   date: DateStampSchema, run_id: RunIdSchema, item_id: DigestItemIdSchema,
   url_key: Sha256Schema, source_id: SlugSchema,

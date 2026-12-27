@@ -1,6 +1,6 @@
 # Harvest corpus API
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-27
 
 How one native operation prepares a bounded collection of saved cleaned
 articles without writing the active corpus or making the digest depend on it.
@@ -60,7 +60,7 @@ Scratch must be a fresh directory beneath `backend/var`, disjoint from
 the baseline and downloads. Existing scratch is refused rather than overwritten.
 `snapshot_root` names a corpus directory holding `corpus.meta.json` and any
 manifest-listed `active/<sha256>.jsonl` parts. For an empty baseline, use the
-current generated `ArticleCorpusSnapshot` schema with zero rows, empty parts
+current `CorpusSnapshotSchema` with zero rows, empty parts
 and evictions, zero opening rows, and null month and policy fields.
 
 From the repository root, with a trusted startup packet already saved:
@@ -128,10 +128,9 @@ word count are only used to choose articles, not stored.
 
 ## Rolling policy and formats
 
-Pydantic owns the persisted row, snapshot and seal shapes in
-`backend/idhazh/contracts/article_corpus.py`. Native Zod copies are checked by
-`backend/tests/contracts/test_corpus_typescript_bindings.py`; the service does
-not start Python. These formats accept only their current dated version.
+`services/harvest-corpus/src/declare-corpus-contracts.ts` declares the persisted
+row, snapshot and seal shapes. These formats accept only their current dated
+version.
 
 Each row contains only `version`, `url_key`, `captured_at` (UTC, from the saved
 Article's `fetched_at`), `text` and `truncated`. Exact UTF-8 JSON Lines bytes,

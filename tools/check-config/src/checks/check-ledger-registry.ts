@@ -3,7 +3,6 @@ import { parseLedgerCatalog, type LedgerCatalog } from "@idhazh/common-contracts
 import { LedgerNameSchema } from "@idhazh/common-contracts/schemas/envelope";
 import { z } from "zod";
 import { LEDGER_DECLARATIONS } from "../../../../packages/ledger-file-writer/src/declare-ledger-settlement";
-import { PythonOwnedLedgerProjections } from "../../../check-publication/src/python-owned-ledger-projections";
 import { type ConfigCheck, holdValue, refuse, requireThat } from "../declare-config-check";
 import type { ConfigTree } from "../read-config-tree";
 
@@ -23,8 +22,11 @@ const FILED_BY_DAY: Partial<Record<LedgerName, string>> = {
   "day-metrics": "day .json", traces: "tree", "digest-fragments": "tree",
 };
 // The console reads these from the Data explorer's compact files.
-const SHOWN_IN_THE_EXPLORER = ["task-performance", "pair-verdicts", "threshold-history",
-  ...Object.keys(PythonOwnedLedgerProjections)];
+const SHOWN_IN_THE_EXPLORER = [
+  "task-performance", "pair-verdicts", "threshold-history", "run-shards", "seen", "feed-health", "feed-retirements",
+  "visual-design-attempts", "item-health", "harvest-corpus-runs", "summary-quality-evals", "published",
+  "counterfactual-scores", "selected-top-stories", "selection-runs",
+];
 
 const Suffixes = z.object({
   families: z.array(z.object({ ledgers: z.array(z.object({ name: z.string(), suffix: z.string().nullish() })) })),

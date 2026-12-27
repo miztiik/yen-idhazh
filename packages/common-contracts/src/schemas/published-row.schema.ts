@@ -12,8 +12,8 @@ export const PublishedRowContract = {
   schema: PublishedRowSchema, schemaVersion: PUBLISHED_ROW_SCHEMA_VERSION,
 } as const;
 
-// backend/idhazh/contracts/seen.py owns the row. PublishedRowSchema above strips an unknown key and needs a
-// stamp, which the model refuses and supplies; this is the exact copy, for code that rewrites rows.
+// PublishedRowSchema above strips an unknown key and needs a stamp; this one refuses an unknown key and supplies the
+// stamp, for code that rewrites rows.
 export const StrictPublishedRowSchema = z.strictObject({
   version: SchemaVersionSchema.default(PUBLISHED_ROW_SCHEMA_VERSION),
   url_key: Sha256Schema,
