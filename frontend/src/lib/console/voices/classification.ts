@@ -3,10 +3,13 @@ import taxonomy from '../../../../../config/taxonomy.json' with { type: 'json' }
 import type { Row } from '../../data/slice-shapes';
 import { classifierTone } from '../../reader-tones';
 import type { SlotRows } from '../machine/hardware-slots';
-import { tally } from './article-mix';
+import { labelTally, tally } from './article-mix';
 import { shareHeadline, total, type MixCount, type SlotMix } from './slot-mix';
 
 const meaning = (entry: { display_name: string; definition: string }) => `${entry.display_name}: ${entry.definition}`;
+
+const nameOf = (entries: readonly { readonly id: string; readonly display_name: string }[], id: string) =>
+	entries.find((entry) => entry.id === id)?.display_name ?? id;
 
 /** The key reads as the bars usually stack: the window's largest class first. */
 const largestFirst = <T extends MixCount>(parts: readonly T[]) => parts.toSorted((a, b) => total(b.counts) - total(a.counts));
@@ -40,6 +43,48 @@ export function sentimentChart(slots: readonly SlotRows<Row>[], floor: number): 
 		measure: 'share', barOf: 'marked positive or negative', stackOrder: 'series', ...split,
 		headline: shareHeadline('Positive share', split.parts[0].counts, split.drawn, floor)
 	};
+}
+
+/** Bars split the articles filed under a section; the most used keep a colour and any others share a grey part. */
+export function sectionCharts(slots: readonly SlotRows<Row>[], limit: number, floor: number): SlotMix[] {
+	const sections = labelTally(slots, 'section_ids');
+	if (sections.ranked.length === 0) return [];
+	const parts = sections.ranked.slice(0, limit).map((id, index) => ({
+		label: nameOf(taxonomy.sections, id), fill: `var(--chart-segment-${index + 1})`, counts: sections.marks([id])
+	}));
+	const others = sections.ranked.slice(limit);
+	if (others.length > 0) {
+		parts.push({ label: 'Other sections', fill: 'var(--color-text-tertiary)', counts: sections.marks(others) });
+	}
+	const filed = sections.totals.map((count, index) => count - sections.unlabelled[index]);
+	return [{
+		id: 'article-sections', title: null,
+		about: taxonomy.sections.filter((entry) => entry.status === 'active').map(meaning),
+		measure: 'share', barOf: 'filed under a section', stackOrder: 'descending', parts,
+		aside: [{ label: 'Unclassified', counts: sections.unlabelled }],
+		drawn: slots.map((_, index) => total(parts.map((part) => part.counts[index]))), totals: sections.totals,
+		headline: shareHeadline('Filed under a section', filed, sections.totals, floor)
+	}];
+}
+
+/** One bar timeline per tag, the most used first, all on one scale. */
+export function tagCharts(slots: readonly SlotRows<Row>[], limit: number): SlotMix[] {
+	const tags = labelTally(slots, 'tags');
+	const top = tags.ranked.slice(0, limit).map((id) => ({ id, counts: tags.marks([id]) }));
+	const ceiling = Math.max(...top.flatMap(({ counts }) => counts));
+	return top.map(({ id, counts }) => {
+		const entry = taxonomy.tags.find((tag) => tag.id === id);
+		const label = nameOf(taxonomy.tags, id);
+		return {
+			id: `article-tag-${id}`, title: label, about: entry === undefined ? [] : [entry.definition],
+			measure: 'count', ceiling, stackOrder: 'series', parts: [{ label, fill: 'var(--chart-segment-1)', counts }],
+			aside: [{ label: 'No tag', counts: tags.unlabelled }], drawn: counts, totals: tags.totals,
+			headline: {
+				label: 'Stories tagged', unit: 'count',
+				values: counts.map((count, index) => tags.totals[index] === 0 ? null : count)
+			}
+		};
+	});
 }
 
 /** An axis is charted once some slot holds enough positions; the rest are only counted. */
