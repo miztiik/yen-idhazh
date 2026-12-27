@@ -1,6 +1,6 @@
 # Measure and record a completed task
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Which local HTTP commands measure and record an operator-owned task?
 The Bun host probe includes PID CPU and optional process and machine RAM.
@@ -229,19 +229,19 @@ available when its throttling and memory charge are not.
 ## Item windows
 
 The digest selects the item-only mode with
-`POST /api/2026-11-26/start-item-profile` and
-`POST /api/2026-11-26/stop-item-profile`. Start takes the same identity and
-process pins as the generic task command, plus the digest's configured
+`POST /api/2026-12-27/start-item-profile` and
+`POST /api/2026-12-27/stop-item-profile`. Start takes the same identity and
+worker pin as the generic task command, plus the digest's configured
 `waiting_heartbeat_seconds`. Zero means endpoints only. The optional
 `memory_profiling_enabled: false` can narrow the listener's job selection;
-the request cannot enable memory or turn on the instrument. The model
-server's pin comes from its launcher, not a search for a running model.
+the request cannot enable memory or turn on the instrument. The item window
+does not read the model server.
 
 Start returns its operation, `status`, `handle`, UTC `expires_at` and
-`version: "2026-11-26"`, without process details. Stop takes the same
+`version: "2026-12-27"`, without process details. Stop takes the same
 `{handle, outcome}` as the generic command. It returns a versioned `profile`
-with the original operation and identity, outcome, end reason and flat
-`cells` for the unchanged [item-health row](../architecture/sources/item-health.md).
+with the original operation and identity, outcome, end reason and `cells` with
+free and total swap for the [item-health row](../architecture/sources/item-health.md).
 An item handle cannot be closed through the generic route, or vice versa.
 The same capacity, expiry, process pinning and repeated-stop rules apply.
 This mode returns no raw samples, starts no cache counter, and does not

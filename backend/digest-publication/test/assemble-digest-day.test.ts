@@ -350,7 +350,6 @@ describe("native day assembly", () => {
           lifecycle_status: "active", prefix: ["item-health"],
         },
         settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
-        extraction: { max_per_article: 50, min_chart_points: 2 },
       });
       if (result.status !== "written") throw new Error("Expected one census file");
       const held = await readLedgerParquet(join(root, ...result.files[0]!.path.split("/")), "item-health", {

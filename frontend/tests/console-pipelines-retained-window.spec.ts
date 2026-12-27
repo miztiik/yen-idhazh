@@ -8,7 +8,7 @@ import { runHealthGrid } from '../src/lib/console/pipelines/run-health';
 
 test('retained timing columns span the selected calendar, not the lone measured day', async ({ page }) => {
 	await openRetained(page, (window) => [
-		telemetryRow({ date: window.end, fetch_ms: 300, extract_ms: 40, summarize_ms: 1000 })
+		telemetryRow({ date: window.end, analyze_ms: 340, summarize_ms: 1000 })
 	]);
 	const plot = page.locator('[data-timing="plot"]');
 	await expect(page.locator('[data-window-control] input').first()).toBeEnabled();

@@ -33,7 +33,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 2 | Judge, frozen replay sets and quality scores | 1 | B | PENDING | - | - | - |
 | 3 | Stop the story-cluster carry-over | - | A | DONE | topic-row-3 | - | row-3 worker |
 | 4 | Publish state snapshots as release assets (persist-state) | - | B | DONE | topic-row-4 | - | row-4 worker |
-| 5 | Vector store API (store-vectors) | - | B | PENDING | - | - | - |
+| 5 | Vector store API (store-vectors) | - | B | DONE | topic-row-5 | - | row-5 worker |
 | 6 | Graph store API (store-graph) | - | B | PENDING | - | - | - |
 | 7 | Topic method in TypeScript, Python workers removed | 1 | B | PENDING | - | - | - |
 | 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | PENDING | - | - | - |
@@ -404,7 +404,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 | # | Decision | Authority |
 | --- | --- | --- |
 | 1 | `@lancedb/lancedb` with its RRF reranker | Fowler; hybrid search verified under Bun |
-| 2 | float32 vectors; one story table per ISO week; a closed week is compacted once, running `optimize` twice because one pass leaves the old files (tested under Bun) | Fowler |
+| 2 | float32 vectors; one story file per ISO week holding its live rows as Arrow IPC, so no old version leaves the job and no compaction is needed; in the job the kept weeks are one table, so BM25 weighs them alike | Fowler, CLAUDE.md G12 |
 | 3 | Table schemas are declared in config and checked on every write | Fowler |
 
 | # | Option | Why rejected | What it would cost to take | Authority |

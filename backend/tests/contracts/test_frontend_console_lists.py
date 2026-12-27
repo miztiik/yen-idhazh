@@ -2,7 +2,7 @@
 
 Console modules carry a value that has to match what a Pydantic contract
 declares - the eval panel's column map, the settings vocabulary,
-the bandwidth margin, the prompt-reuse column grammar, the date the
+the bandwidth margin, the prompt-reuse call kinds, the date the
 busy share stopped holding the stolen half, the article record's columns, the
 columns the run timeline reads off every row, and the routes the strip draws. A
 copy that has fallen behind its contract draws a panel with a column missing from
@@ -191,23 +191,6 @@ def test_the_page_grades_bandwidth_by_the_margin_the_probe_sized_its_buffer_with
     found = re.search(r"^\thost_fingerprint_bandwidth_cache_multiple: (\d+),$", text, re.MULTILINE)
     assert found, "config.ts no longer carries a fallback for the bandwidth cache multiple"
     assert int(found[1]) == shipped
-
-
-def test_every_request_the_item_ledger_names_carries_its_reading_speed_column() -> None:
-    """The pairing the prompt-reuse panel draws, asserted on the contract that writes it.
-
-    The column grammar is the frontend's `REUSE_COLUMN`, restated here because
-    this is the side that owns the columns. How many requests the pipeline makes
-    is a config value, so what is asserted is the property rather than a count.
-    """
-    columns = list(ItemHealthRow.model_fields)
-    names = [found[1] for column in columns if (found := re.fullmatch(r"(.+)_cache_pct", column))]
-
-    assert names, "ItemHealthRow names no request at all"
-    for name in names:
-        assert f"{name}_prefill_tokens_per_s" in columns, (
-            f"{name} carries no reading-speed column to pair with"
-        )
 
 
 def test_prompt_cache_call_kinds_match_the_item_ledger_contract() -> None:

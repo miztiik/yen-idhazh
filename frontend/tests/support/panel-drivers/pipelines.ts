@@ -18,10 +18,8 @@ export async function populatedPanels(page: Page, worker: number): Promise<void>
 				item_id: `article-${item}`, url_key: `article-${date}-${item}`, machine_shard: item % 2,
 				item_index: item, item_started_at: `${date}T12:00:${String(item).padStart(2, '0')}Z`,
 				item_ended_at: `${date}T12:00:${String(item).padStart(2, '0')}.800Z`,
-				cpu_model: 'fixture-reference-cpu',
 				prefill_ms: 100 + item, decode_ms: 400 + item, input_tokens: 100, cached_tokens: 10,
-				output_tokens: 40, published_at: `${date}T00:00:00Z`, time_source: 'feed',
-				element_class: 'narrative', span_integrity: true, elements_found: item
+				output_tokens: 40, published_at: `${date}T00:00:00Z`, time_source: 'feed'
 			})),
 			nativeRow(date, { item_id: 'failed', url_key: `failed-${date}`, stage: 'fetch', outcome: 'failed', code: 'timeout', failed_rule: 'timeout' })
 		] };

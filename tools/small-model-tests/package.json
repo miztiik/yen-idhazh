@@ -12,6 +12,7 @@
     "@idhazh/common-contracts": "link:../../packages/common-contracts",
     "@idhazh/data-delivery-api": "link:../../services/data-delivery",
     "@idhazh/host-probes": "link:../../services/host-probes",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
     "@idhazh/serve-litert": "link:../../services/serve-litert",
     "zod": "^4.1.12"
   },

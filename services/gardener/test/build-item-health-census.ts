@@ -18,10 +18,10 @@ export type CensusStage = (typeof CENSUS_STAGES)[number];
 // would have carried and no others, and the failure code each stage really produces: a plan row is a refusal and a
 // publish row is the census's one unambiguous success.
 const CLOCKS_REACHED = {
-  plan: [], fetch: ["fetch_ms"], extract: ["fetch_ms", "extract_ms"],
-  summarize: ["fetch_ms", "extract_ms", "summarize_ms"], publish: ["fetch_ms", "extract_ms", "summarize_ms"],
+  plan: [], fetch: [], extract: [],
+  summarize: ["analyze_ms", "summarize_ms"], publish: ["analyze_ms", "summarize_ms"],
 } as const;
-const CLOCK_MS = { fetch_ms: 900, extract_ms: 1_400, summarize_ms: 62_000 } as const;
+const CLOCK_MS = { analyze_ms: 340, summarize_ms: 62_000 } as const;
 const FAILURE_OF = { plan: "not_attempted", fetch: "http_server_error", extract: "paywalled", summarize: "bad_shape", publish: null } as const;
 
 export type CensusRowInput = Readonly<{ day: string; run?: number; number: number; stage: CensusStage; cells?: Record<string, unknown> }>;
@@ -39,14 +39,11 @@ export function censusRow(input: CensusRowInput): ItemHealthRow {
     run_id: `${day}-${run}`,
     item_id: `ai-${String(number).padStart(4, "0")}`,
     url_key: createHash("sha256").update(`${day}-${number}`).digest("hex"),
-    canonical_url: `https://example.test/${day}/${number}`,
-    vertical: "ai",
     source_id: "example",
     stage,
     outcome: code === null ? "ok" : "failed",
     code,
-    fetch_ms: clock("fetch_ms"),
-    extract_ms: clock("extract_ms"),
+    analyze_ms: clock("analyze_ms"),
     summarize_ms: clock("summarize_ms"),
     ...input.cells,
   });
@@ -164,7 +161,7 @@ export function totalsOf(rows: readonly ItemHealthRow[]): Map<string, readonly [
   for (const row of rows) {
     const key = `${row.date} ${row.stage}`;
     const held = totals.get(key) ?? [0, 0, 0];
-    totals.set(key, [held[0] + 1, held[1] + (row.outcome === "ok" ? 0 : 1), held[2] + (row.fetch_ms ?? 0) + (row.extract_ms ?? 0) + (row.summarize_ms ?? 0)]);
+    totals.set(key, [held[0] + 1, held[1] + (row.outcome === "ok" ? 0 : 1), held[2] + (row.analyze_ms ?? 0) + (row.summarize_ms ?? 0)]);
   }
   return totals;
 }

@@ -13,8 +13,8 @@ function admitted(members: ReturnType<typeof workerPayloads>) {
     completedShards: members.length ? [shard(0, members)] : [],
   }).items[0]!;
 }
-function row(item: ReturnType<typeof admitted>, extraction: Parameters<typeof buildCensusRow>[0]["extraction"] = null) {
-  return buildCensusRow({ item, extraction, date: DATE, runId: RUN_ID });
+function row(item: ReturnType<typeof admitted>) {
+  return buildCensusRow({ item, date: DATE, runId: RUN_ID });
 }
 
 describe("digest census", () => {
@@ -22,12 +22,13 @@ describe("digest census", () => {
     const result = row(admitted([]));
     expect([result.item_id, result.stage, result.outcome, result.code, result.machine_shard])
       .toEqual([chosen.item_id, "plan", "failed", "not_attempted", null]);
+    expect([result.section_ids, result.tags]).toEqual([null, null]);
   });
 
-  test("preserves sealed worker evidence while overlaying only extraction cells", () => {
+  test("preserves sealed worker evidence", () => {
     const item = admitted(workerPayloads(chosen));
-    const result = row(item, { span_integrity: false, elements_found: null, element_class: null });
-    expect(result).toEqual({ ...item.health!, span_integrity: false, elements_found: null, element_class: null });
+    const result = row(item);
+    expect(result).toEqual(item.health!);
     expect(result.machine_job).toBe("work");
   });
 
@@ -36,6 +37,7 @@ describe("digest census", () => {
     const result = row(item);
     expect([result.stage, result.outcome, result.article_kind, result.summary_words])
       .toEqual(["publish", "ok", "report", 9]);
+    expect([result.section_ids, result.tags]).toEqual([["world"], ["policy"]]);
     expect(result.model_calls).toBeNull();
   });
 
@@ -49,7 +51,7 @@ describe("digest census", () => {
       });
 
     const result = row(admitted(members));
-    expect([result.stage, result.outcome, result.code, result.http_status]).toEqual(["fetch", "failed", "http_rate_limited", 429]);
+    expect([result.stage, result.outcome, result.code]).toEqual(["fetch", "failed", "http_rate_limited"]);
   });
 
   test("preserves returned call evidence on a typed summary refusal", () => {
@@ -70,19 +72,19 @@ describe("digest census", () => {
     const result = row(admitted(members));
     expect([result.stage, result.outcome, result.code, result.detail])
       .toEqual(["summarize", "failed", "summary_too_short", "Too short"]);
-    expect([result.model_calls, result.summary_cache_pct, result.summary_prefill_tokens_per_s])
-      .toEqual([1, 20, 800]);
+    expect([result.model_calls, result.summary_kind, result.summary_input_tokens, result.summary_cached_tokens])
+      .toEqual([1, "summarize", 100, 20]);
   });
 
-  test("records the actual call slots and rounds rates like the existing producer", () => {
+  test("files each actual call in its own slot", () => {
     const calls = flattenCensusCalls(null, {
       kind: "summarize", input_tokens: 4000, cached_tokens: 107, output_tokens: 10,
       prefill_ms: 1000, decode_ms: 2000,
     });
     expect(calls).toMatchObject({
-      model_calls: 1, label_kind: null, summary_kind: "summarize",
-      summary_cache_pct: 2.67, summary_prefill_tokens_per_s: 3893,
-      summary_decode_tokens_per_s: 5,
+      model_calls: 1, label_kind: null, label_input_tokens: null, label_cached_tokens: null,
+      summary_kind: "summarize", summary_input_tokens: 4000, summary_cached_tokens: 107,
     });
+    expect(Object.keys(calls)).toHaveLength(7);
   });
 });

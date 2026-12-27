@@ -180,25 +180,18 @@ function summaryOf(selected: ReturnType<typeof selectedArticle>) {
 }
 
 function healthOf(selected: ReturnType<typeof selectedArticle>) {
-  const visual = visualOf(selected);
-  const visualId = createHash("sha256")
-    .update(["visual-id-v1", visual.item_id, visual.url_key, visual.decided_at].join("\0")).digest("hex");
   return ItemHealthRowSchema.parse({
     date: "2026-12-18",
     run_id: "2026-12-18-1",
     item_id: selected.item_id,
     url_key: selected.url_key,
-    canonical_url: selected.canonical_url,
     source_id: selected.feed_id,
-    vertical: null,
     stage: "publish",
     outcome: "ok",
-    source_chars: selected.article_text.length,
     source_words: selected.word_count,
     source_words_before_cap: selected.word_count,
     machine_shard: 0,
     machine_job: "work",
-    visual_id: visualId,
   });
 }
 
@@ -491,14 +484,12 @@ test("native Work prepares and records a selected article using recorded service
   const visual = VisualDecisionSchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.visual.json`)).json());
   expect(visual).toMatchObject({ kind: "none", none_reason: "not_reachable", asked_the_model: true });
   expect(health).toMatchObject({
-    summary_budget_tokens: summaryBudget, run_visual_decision: false, slot_id: 0, kv_tokens_at_start: 64,
-    prefix_shared_with_previous: true, summary_cache_pct: 20, summary_prefill_tokens_per_s: 72_000,
-    summary_decode_tokens_per_s: 21_000, summary_finish_reason: "stop", label_budget_tokens: null,
+    summary_budget_tokens: summaryBudget, summary_finish_reason: "stop",
     n_ctx_configured: inputs.n_ctx, n_threads: inputs.n_threads, n_batch: inputs.n_batch,
     model_quantisation: inputs.quantisation.toLowerCase(), temperature: Number(inputs.sampling.temperature),
+    section_ids: [], tags: ["chips"],
   });
   expect(health.summary_ms).toBeGreaterThanOrEqual(0);
-  expect(health.model_wait_ms).toBe(Math.max(health.summarize_ms! - 3, 0));
   expect(health.stage_gap_ms).toBe(health.item_total_ms! - health.analyze_ms! - health.summarize_ms!);
   expect(completedVisuals).toHaveLength(1);
   expect(completedVisuals[0]!.visual_id).toMatch(/^[a-f0-9]{64}$/u);
@@ -719,7 +710,7 @@ test("model work takes the shortest sources first and keeps selection order for 
   const sealed = records.filter(record => record.name === "item.done");
   expect(sealed.map(record => record.item_id)).toEqual(modelOrder);
   const health = ItemHealthRowSchema.parse(await Bun.file(join(itemsDirectory, `${modelOrder[0]}.health.json`)).json());
-  expect(sealed[0]).toMatchObject({ code: health.code, stage_gap_ms: health.stage_gap_ms, model_wait_ms: null });
+  expect(sealed[0]).toMatchObject({ code: health.code, stage_gap_ms: health.stage_gap_ms });
   expect(records.some(record => record.name === "model.waiting")).toBe(false);
   expect(records.at(-1)).toMatchObject({ name: "shard.done", items: 3, failures: { model_refused: 3 } });
   expect(lines.join("")).not.toContain(work[0]!.article.canonical_url);
@@ -1292,8 +1283,6 @@ test("Work retains wind decisions before scoring and seals items without optiona
     const decision = await Bun.file(join(itemsDirectory, `${article.item_id}.visual.json`)).json();
     expect(decision.kind).toBe(outcome);
     if (outcome === "chart") {
-      const health = ItemHealthRowSchema.parse(await Bun.file(join(itemsDirectory, `${article.item_id}.health.json`)).json());
-      expect(health.run_visual_decision).toBe(true);
       expect(decision.model_reason).toBeNull();
       expect(visualCapture.finish_reason).toBe("length");
       expect(visualCapture.reply).toEndWith('"model_reason":"Unfinished');

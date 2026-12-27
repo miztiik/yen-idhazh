@@ -1,6 +1,5 @@
 /** Project observed call, queue and stage clocks onto the existing health row. */
 import type { DigestItemHealthMeasurements } from "./build-digest-item-health-row";
-import { digestCallServerMs } from "./measure-digest-model-calls";
 import type { DigestItemCalls, DigestModelCallObservation } from "./measure-digest-model-calls";
 
 export function digestMeasurementToken(value: string): string | null {
@@ -34,28 +33,14 @@ export function digestItemMeasurements(input: {
   const { summary, label } = input.calls;
   const summaryTiming = summary === undefined ? null : digestCallTiming(summary);
   const labelTiming = label === undefined ? null : digestCallTiming(label);
-  const summaryServed = digestCallServerMs(summary?.readings ?? null);
-  const labelServed = label === undefined ? 0 : digestCallServerMs(label.readings);
   return {
     item_total_ms: input.itemMs, analyze_ms: input.analyzeMs, summarize_ms: input.summarizeMs,
     faithfulness_ms: input.faithfulnessMs,
     stage_gap_ms: input.itemMs - input.analyzeMs - (input.summarizeMs ?? 0) - (input.faithfulnessMs ?? 0),
-    model_wait_ms: input.summarizeMs === null || summaryServed === null || labelServed === null
-      ? null : Math.max(input.summarizeMs - summaryServed - labelServed, 0),
     summary_ms: summaryTiming?.wallMs ?? null, label_ms: labelTiming?.wallMs ?? null,
     summary_finish_reason: summaryTiming?.finishReason ?? null,
     label_finish_reason: labelTiming?.finishReason ?? null,
     summary_budget_tokens: summary?.budgetTokens ?? null,
-    run_visual_decision: summary === undefined ? null : label !== undefined,
     visual_plan_ms: input.visualDecisionMs,
-    visual_plan_ms_is_estimate: input.visualDecisionMs === null ? null : false,
-    visual_plan_tokens_written: label?.readings?.outputTokens ?? null,
-    summary_cache_pct: summaryTiming?.cachePct ?? null, label_cache_pct: labelTiming?.cachePct ?? null,
-    summary_prefill_tokens_per_s: summaryTiming?.prefillRate ?? null,
-    label_prefill_tokens_per_s: labelTiming?.prefillRate ?? null,
-    summary_decode_tokens_per_s: summaryTiming?.decodeRate ?? null,
-    label_decode_tokens_per_s: labelTiming?.decodeRate ?? null,
-    slot_id: summary?.readings?.slotId ?? null, kv_tokens_at_start: summary?.readings?.kvTokensAtStart ?? null,
-    prefix_shared_with_previous: summary?.readings?.prefixShared ?? null,
   };
 }

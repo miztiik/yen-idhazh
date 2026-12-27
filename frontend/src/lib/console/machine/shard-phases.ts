@@ -31,7 +31,7 @@ export function shardPhases(rows: readonly Row[], hosts: readonly Row[]) {
 		metadata.set(key, held);
 	}
 	const shards = new Map<string, {
-		key: string; label: string; cpus: Set<string>;
+		key: string; label: string;
 		articles: number; prefill: number; decode: number; input: number; output: number
 	}>();
 	let excluded = 0;
@@ -47,9 +47,8 @@ export function shardPhases(rows: readonly Row[], hosts: readonly Row[]) {
 			? `${row.machine_pipeline_name}/${row.machine_task_name}` : row.machine_job || 'work';
 		const held = shards.get(key) ?? {
 			key, label: `${row.date} UTC; run ${row.run_id}; ${task}; shard ${row.machine_shard}`,
-			cpus: new Set<string>(), articles: 0, prefill: 0, decode: 0, input: 0, output: 0
+			articles: 0, prefill: 0, decode: 0, input: 0, output: 0
 		};
-		if (typeof row.cpu_model === 'string' && row.cpu_model.trim()) held.cpus.add(row.cpu_model);
 		held.articles++;
 		held.prefill += prefill / MS_PER_SECOND;
 		held.decode += decode / MS_PER_SECOND;
@@ -59,14 +58,14 @@ export function shardPhases(rows: readonly Row[], hosts: readonly Row[]) {
 	}
 	return {
 		excluded,
-		shards: [...shards.values()].map(({ cpus, ...shard }) => {
+		shards: [...shards.values()].map((shard) => {
 			const host = metadata.get(shard.key);
 			const prefillTps = shard.input / shard.prefill;
 			const decodeTps = shard.output / shard.decode;
 			return {
 				...shard, prefillTps, decodeTps, total: shard.prefill + shard.decode,
 				prefillShare: 100 * shard.prefill / (shard.prefill + shard.decode),
-				cpuModels: [...(host?.cpus.size ? host.cpus : cpus)].sort(),
+				cpuModels: [...(host?.cpus ?? [])].sort(),
 				l3CacheBytes: [...(host?.caches ?? [])].sort((a, b) => a - b)
 			};
 		}).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label))

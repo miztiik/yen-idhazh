@@ -78,10 +78,10 @@ export function fileStagedRows(state: string, staged: string): Partial<Record<Le
 
 /** One raw day written after packing, so the raw writer keeps real coverage. */
 export function fileUnpackedDay(state: string): number {
-	const url = 'https://canary.example.com/unpacked-ledger';
 	const row = ItemHealthRowSchema.parse({
-		date: UNPACKED_DATE, run_id: `${UNPACKED_DATE}-1`, item_id: 'unpacked-0001', url_key: deriveUrlKey(url),
-		canonical_url: url, vertical: 'ai', stage: 'publish', source_id: 'canary-steady', outcome: 'ok', code: null
+		date: UNPACKED_DATE, run_id: `${UNPACKED_DATE}-1`, item_id: 'unpacked-0001',
+		url_key: deriveUrlKey('https://canary.example.com/unpacked-ledger'),
+		stage: 'publish', source_id: 'canary-steady', outcome: 'ok', code: null
 	});
 	return fileLedgerWrites(state, itemWrites([row]));
 }

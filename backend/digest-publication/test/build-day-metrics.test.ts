@@ -35,16 +35,16 @@ test("projects corrected published items and settled measurements into one day",
       { item_id: first.item_id, run_id: `${DATE}-2`, model_id: "model", scored_at: AT, hhem: "0.9", extraction_suspect: "false" },
     ],
     healthRows: [
-      { item_id: first.item_id, span_integrity: "true", elements_found: "4", element_class: "chartable", fetch_ms: "10" },
-      { item_id: second.item_id, span_integrity: "false", fetch_ms: "20" },
+      { item_id: first.item_id, summarize_ms: "10" },
+      { item_id: second.item_id, summarize_ms: "20" },
     ],
   });
   expect(metrics).toMatchObject({
     date: DATE, revision: 2, runs: 2, items_published: 2, items_planned: 4, items_failed: 0,
     items_truncated: 1, summaries_scored: 1, extraction_suspect: 0, sources_present: 1,
     sources: [{ source_id: first.feed_id, published: 2, truncated: 1 }],
-    extraction: { items: 2, span_integrity_pass: 1, elements_found: 4, chartable: 1, chartable_published: 1, chartable_charted: 0 },
-    stage_timing: [{ stage: "fetch", timed: 2, sum_ms: 30, p50_ms: 15, p90_ms: 19, max_ms: 20 }],
+    extraction: null,
+    stage_timing: [{ stage: "summarize", timed: 2, sum_ms: 30, p50_ms: 15, p90_ms: 19, max_ms: 20 }],
     instruments: [{ column: "hhem", stat: { count: 2, total: 1.4, p25: 0.5, p50: 0.9, p75: 0.9 } }],
   });
 });

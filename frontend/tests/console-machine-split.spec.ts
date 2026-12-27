@@ -44,10 +44,10 @@ test('a later or different host attempt never fills an article reading', () => {
 	const host = { version: HOST_SCHEMA_VERSION, date, run_id, attempt: 2, pipeline_name: 'digest',
 		task_name: 'work', shard: 0, unit_id: 'host-a', cpu_model: 'CPU A', l3_cache_bytes: 64 };
 	const item = { date, run_id, attempt: 2, machine_pipeline_name: 'digest', machine_task_name: 'work',
-		machine_shard: 0, cpu_model: 'Item CPU', input_tokens: 300, cached_tokens: 100, output_tokens: 40,
+		machine_shard: 0, input_tokens: 300, cached_tokens: 100, output_tokens: 40,
 		prefill_ms: 1000, decode_ms: 2000 };
 	expect(shardPhases([item], [{ ...host, attempt: 1 }]).shards[0])
-		.toMatchObject({ cpuModels: ['Item CPU'], l3CacheBytes: [] });
+		.toMatchObject({ cpuModels: [], l3CacheBytes: [] });
 	expect(shardPhases([item], [host]).shards[0])
 		.toMatchObject({ cpuModels: ['CPU A'], l3CacheBytes: [64] });
 });
