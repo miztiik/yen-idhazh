@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Utility type",
+    "y": "Bill reduction (yen)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-apx4hvn5r166p555",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "\u00a5713 electricity cut lower bound","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "\u00a5910 electricity cut upper bound","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "\u00a5179 gas cut lower bound","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "\u00a5236 gas cut upper bound","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-77-80","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "713"},
+    {"derived": null,"element_id": "quantity-86-89","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "910"},
+    {"derived": null,"element_id": "quantity-925-928","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "179"},
+    {"derived": null,"element_id": "quantity-934-937","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "236"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "January bill cuts for standard households",
+  "type": "bar",
+  "version": "2026-11-25"
+}
