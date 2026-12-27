@@ -1048,6 +1048,7 @@ not.
 | Case | Decides | Status |
 | --- | --- | --- |
 | Same-story pairs | which pairs the judge reads, and where its two thresholds belong, read by score slice | ships today, [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) |
+| Topic-tree cases | whether reports belong together, so the topic tree can be scored and its join floors moved; the content-similarity judge answers them after its pairs | ships today, [judging the topic tree](../topic-tree-judging.md) |
 | Summary fluency | a 1-5 readability score, summary only, sampled | design of record, [autotune-summary-quality.md](autotune-summary-quality.md) |
 
 Every page named in the See also below describes a knob a person sets by hand

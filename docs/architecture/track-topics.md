@@ -156,7 +156,8 @@ installed without its declared dependencies, so PyTorch is never installed.
 
 `config/track-topics.json` holds every tunable value of the map,
 `config/topic-metrics.json` the metric registry, and `config/topic-quality.json`
-the labelled pairs and the report's `trend_days`; a fresh clone runs on them.
+the labelled pairs, the report's `trend_days` and the judged cases and trials; a
+fresh clone runs on them.
 The [API reference](../reference/track-topics-api.md) lists the methods.
 
 ## The quality measures
@@ -204,6 +205,9 @@ All of these are computed by code:
 | Story cluster size (95th percentile, largest) and one-report clusters | The newest `story-clusters` observation on the window's latest day that has one |
 | Repeated reports, topics, unplaced stories, largest topic, DBCV, new clusters unplaced, replies parsed, digests passed, near-copy and related pairs | The map's own counts |
 | Wrong and missed joins (all pairs and pairs on different days), B-Cubed, CEAF-e, near copies | A replay on labelled pairs |
+
+The judged metrics, the frozen windows they replay and the trials that move the
+event join floors are in [judging the topic tree](topic-tree-judging.md).
 
 **The replay** runs the linker on the pairs of
 `corpus/encoder-comparison-1/judgments/`, each connected set of pairs on its own,
@@ -324,5 +328,6 @@ reaches its cap is cut back to a whole sentence.
 
 ## See also
 
+- [Judging the topic tree](topic-tree-judging.md)
 - [How the local cluster API proposes event membership](cluster-stories.md)
 - [What still runs in Python](what-still-runs-in-python.md)
