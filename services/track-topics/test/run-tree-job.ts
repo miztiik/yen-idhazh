@@ -168,7 +168,9 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
           clients, window, runId: input.revise!,
           settings: {
             events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
+            vectorizer: settings.topics.vectorizer,
           },
+          scorer: input.scorer ?? null,
           readDays, encode, prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },
           baseSnapshotId: loaded.base_snapshot_id, now: now.toISOString(),
         });

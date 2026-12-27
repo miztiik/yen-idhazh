@@ -1,8 +1,10 @@
 /** How does one run apply its agreed event merges and splits to the stored tree and its vectors? */
+import { nameJoinScorer, type JoinScorer } from "./declare-join-scorer";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TopicTree } from "./declare-topic-tree";
 import type { TreeRevision } from "./declare-tree-stage-contracts";
 import type { TreeSettings } from "./declare-tree-settings";
+import type { EventPoints } from "./find-event-revisions";
 import { holdRunVectors } from "./hold-run-vectors";
 import { readTopicTree } from "./map-tree-records";
 import { measureEventActivity } from "./measure-event-activity";
@@ -11,6 +13,7 @@ import type { StoreClients } from "./open-store-clients";
 import { createTreeVectorReader, type ReadTreeVectors } from "./read-tree-vectors";
 import { createChangeLog } from "./record-graph-changes";
 import { reviseEventTree, type EventRevisionOutcome } from "./revise-event-tree";
+import { scoreClusterPairs } from "./score-cluster-pairs";
 import { nextEventState } from "./set-event-state";
 import { captureStoredTree, writeTopicTree } from "./write-topic-tree";
 
@@ -35,14 +38,19 @@ export async function reviseStoredEvents(input: {
   clients: StoreClients;
   window: { from: string; to: string };
   runId: string;
-  settings: Pick<TrackTopicsSettings, "events" | "tree"> & { labelReuseOverlap: number };
+  settings: Pick<TrackTopicsSettings, "events" | "tree"> & {
+    labelReuseOverlap: number;
+    vectorizer: Pick<TrackTopicsSettings["topics"]["vectorizer"], "token_pattern">;
+  };
+  /** The join scorer in force; null groups story clusters by the fixed rule. */
+  scorer: JoinScorer | null;
   readDays: Parameters<typeof createTreeVectorReader>[0]["readDays"];
   encode: Parameters<typeof createTreeVectorReader>[0]["encode"];
   prefixes: { event: string; topic: string };
   baseSnapshotId: string | null;
   now: string;
 }): Promise<EventRevisionOutcome> {
-  const { clients: { graph, vectors }, settings, now, baseSnapshotId } = input;
+  const { clients: { graph, vectors }, settings, scorer, now, baseSnapshotId } = input;
   const tree = await readTopicTree(graph);
   const stored = captureStoredTree(tree);
   const run = holdRunVectors(vectors);
@@ -50,15 +58,18 @@ export async function reviseStoredEvents(input: {
     settings.tree;
   const ruleVersion = nameRevisionRule({
     ...settings.events, founder_floor, merge_gap_days, merge_name_max_events, merge_shared_names,
-    merge_split_agreeing_runs,
+    merge_split_agreeing_runs, ...scorer === null ? {} : { join_scorer: nameJoinScorer(scorer) },
   });
   const changes = createChangeLog({ baseSnapshotId, decidedAt: now, ruleVersion });
   const readVectors: ReadTreeVectors = createTreeVectorReader({
     vectors, readDays: input.readDays, encode: input.encode, prefixes: input.prefixes, reuseStored: true,
   });
+  const scoreJoins = scorer === null ? undefined
+    : (events: ReadonlyMap<string, EventPoints>, grouped: ReadonlySet<string>) => scoreClusterPairs(
+      { tree, vectors, readDays: input.readDays, window: input.window, scorer, settings, now }, events, grouped);
   const outcome = await reviseEventTree({
     tree, run, changes, graph, readVectors, recentMembers: settings.tree.recent_members, baseSnapshotId, now,
-    ruleVersion, window: input.window, runId: input.runId, settings,
+    ruleVersion, window: input.window, runId: input.runId, settings, scoreJoins,
   });
   restateRevisedEvents(tree, outcome.revisions, now, settings.tree);
   await run.write(tree);

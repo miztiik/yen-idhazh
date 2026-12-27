@@ -5,6 +5,7 @@ import { readSnapshotDraft, writeSnapshotDraft } from "@idhazh/persist-state/dir
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
 import { idOfNewTopic } from "../src/allocate-tree-ids";
 import { carryTreeNames, forgetRenamedTopics } from "../src/carry-tree-names";
+import type { JoinScorer } from "../src/declare-join-scorer";
 import type { PreviousTopicMap, Story } from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "../src/declare-topic-settings";
 import { emptyTree, type TreeTopic } from "../src/declare-topic-tree";
@@ -43,8 +44,10 @@ afterEach(async () => {
   await harness.close();
 });
 
-const run = (runId: string, stories: Story[], placed: Record<string, string>) =>
-  runTreeJob(harness, { stories, placed, recipe: RECIPE, encode, settings, revise: runId });
+const run = (runId: string, stories: Story[], placed: Record<string, string>, scorer?: JoinScorer) =>
+  runTreeJob(harness, {
+    stories, placed, recipe: RECIPE, encode, settings, revise: runId, ...scorer === undefined ? {} : { scorer },
+  });
 const published = () => readPublished(harness, RECIPE);
 const resolve = (ids: string[]) => harness.withJob(async clients => {
   const load = await clients.state.load({ allow_empty_start: false });
@@ -150,22 +153,24 @@ describe("events", () => {
     expect(eventOf((await published()).tree, "news-04")).not.toBe(event);
   }, 120_000);
 
+  // Two founders apart at first, whose second story cluster then draws close to the first one.
+  const founders = [
+    report("news-01", "Regulators probe Zorvex Labs recall", 0, 1), report("news-02", "Zorvex Labs halts sales", 35, 2),
+  ];
+  const widened = [
+    ...founders, report("news-03", "Zorvex Labs widens recall", 5, 3), report("news-04", "Zorvex Labs expands recall", 8, 4),
+  ];
+  const widenedInto = { "news-01": C1, "news-02": C2, "news-03": C2, "news-04": C2 };
+
   test("two founders grouped together merge after two agreeing runs, the other ID kept as an alias", async () => {
-    const stories = [
-      report("news-01", "Regulators probe Zorvex Labs recall", 0, 1), report("news-02", "Zorvex Labs halts sales", 35, 2),
-    ];
-    await run("run-1", stories, { "news-01": C1, "news-02": C2 });
+    await run("run-1", founders, { "news-01": C1, "news-02": C2 });
     const before = (await published()).tree;
     const [first, second] = [eventOf(before, "news-01"), eventOf(before, "news-02")];
     expect(first).not.toBe(second);
-    const later = [
-      ...stories, report("news-03", "Zorvex Labs widens recall", 5, 3), report("news-04", "Zorvex Labs expands recall", 8, 4),
-    ];
-    const laterPlaced = { "news-01": C1, "news-02": C2, "news-03": C2, "news-04": C2 };
-    const proposed = await run("run-2", later, laterPlaced);
+    const proposed = await run("run-2", widened, widenedInto);
     expect(proposed.revised).toMatchObject({ proposed: { merges: 1, splits: 0 }, revisions: [] });
 
-    const merged = await run("run-3", later, laterPlaced);
+    const merged = await run("run-3", widened, widenedInto);
     const { tree, eventRows } = await published();
     expect(tree.events.has(first)).toBe(false);
     expect([...tree.events.get(second)!.cluster_ids].sort()).toEqual([C1, C2]);
@@ -175,6 +180,22 @@ describe("events", () => {
       kind: "merge", event_id: second, other_event_id: first, cluster_ids: [C1],
       report: { story_id: "news-01" }, members: [{ story_id: "news-02" }],
     }]);
+  }, 120_000);
+
+  // Joins story clusters whose meaning cosine clears `at`, so each case says how lenient the scorer is.
+  const scorerAt = (at: number): JoinScorer =>
+    ({ features: ["similarity"], means: [at], scales: [1], weights: [1000], intercept: 0, cut: 0.5 });
+
+  test("the join scorer in force vetoes the split the fixed rule would propose", async () => {
+    await run("run-1", founding, placed, scorerAt(0.4));
+    const vetoed = await run("run-2", drifted, driftedInto, scorerAt(0.4));
+    expect(vetoed.revised).toMatchObject({ proposed: { merges: 0, splits: 0 } });
+  }, 120_000);
+
+  test("the join scorer in force vetoes the merge the fixed rule would propose", async () => {
+    await run("run-1", founders, { "news-01": C1, "news-02": C2 }, scorerAt(0.99));
+    const vetoed = await run("run-2", widened, widenedInto, scorerAt(0.99));
+    expect(vetoed.revised).toMatchObject({ proposed: { merges: 0, splits: 0 } });
   }, 120_000);
 });
 

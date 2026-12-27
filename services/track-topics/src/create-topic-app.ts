@@ -247,7 +247,11 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       clients: tree.clients(signal),
       window: request.window,
       runId: request.run_id,
-      settings: { events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap },
+      settings: {
+        events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
+        vectorizer: settings.topics.vectorizer,
+      },
+      scorer: settings.scorer ?? null,
       readDays: tree.readDays,
       encode: texts => encoder.encode(texts, context, signal),
       prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },

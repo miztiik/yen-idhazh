@@ -7,8 +7,8 @@ import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { byObservation, storiesOfEvent, type TopicTree } from "./declare-topic-tree";
 import type { TreeRevision } from "./declare-tree-stage-contracts";
 import {
-  findEventMerge, findEventSplits,
-  type ClusterPoint, type EventMerge, type EventPoints, type EventSplit, type RevisionRule,
+  findEventMerge, findEventSplits, mayMerge,
+  type ClusterPoint, type EventMerge, type EventPoints, type EventSplit, type JoinScore, type RevisionRule,
 } from "./find-event-revisions";
 import { renameMovedEvents } from "./grow-topic-tree";
 import { listMergeCandidates } from "./list-merge-candidates";
@@ -19,6 +19,8 @@ const NEWEST_CLUSTERS = 3;
 
 export type EventRevisionInput = EventMoves & {
   graph: Pick<GraphClient, "writeProposals" | "readRelations" | "readChanges">;
+  /** The join score of the scorer in force over the compared events; absent groups story clusters by the fixed rule. */
+  scoreJoins?: ((events: ReadonlyMap<string, EventPoints>, grouped: ReadonlySet<string>) => Promise<JoinScore>) | undefined;
   /** Events holding a story of these days are checked. */
   window: { from: string; to: string };
   runId: string;
@@ -60,8 +62,9 @@ async function listEventPoints(input: EventRevisionInput, ids: readonly string[]
     const clusters: ClusterPoint[] = [];
     for (const clusterId of event.cluster_ids) {
       const cluster = tree.clusters.get(clusterId)!;
-      // A one-cluster event keeps no cluster row: its own vectors stand for it.
-      const meaning = event.cluster_ids.size > 1 ? (await run.meanOf(clusterId))?.meaning : vectors.sum;
+      // A one-cluster event keeps no cluster row: the mean of its own vectors stands for it.
+      const meaning = event.cluster_ids.size > 1 ? (await run.meanOf(clusterId))?.meaning
+        : vectors.sum.map(value => value / Math.max(1, vectors.count));
       if (meaning === undefined) break;
       clusters.push({
         id: clusterId, meaning, contributions: cluster.contributions, created_at: cluster.created_at,
@@ -77,22 +80,22 @@ async function listEventPoints(input: EventRevisionInput, ids: readonly string[]
   return points;
 }
 
-async function listRelatedEvents(input: EventRevisionInput): Promise<[string, string][]> {
+/** A follows or related link between two events' story clusters. */
+async function listLinkedEvents(input: EventRevisionInput): Promise<[string, string][]> {
   const eventOf = (cluster: string) => input.tree.clusters.get(cluster)?.event_id;
   return (await input.graph.readRelations()).flatMap((edge): [string, string][] => {
-    if (edge.kind !== "related") return [];
     const [a, b] = [eventOf(edge.source_id), eventOf(edge.target_id)];
     return a !== undefined && b !== undefined && a !== b ? [[a, b]] : [];
   });
 }
 
-/** Pairs close enough in time to compare, among events sharing rare names or linked by a related edge. */
+/** Pairs close enough in time to compare, among events sharing rare names or whose story clusters are linked. */
 async function listPairs(input: EventRevisionInput, checked: ReadonlySet<string>, rule: RevisionRule) {
   const { tree, settings } = input;
   const names = new Map([...tree.events.keys()].map(id =>
     [id, uniqueNames(storiesOfEvent(tree, id).flatMap(story => story.names))]));
   const pairs = listMergeCandidates({
-    names, related: await listRelatedEvents(input), checked,
+    names, related: await listLinkedEvents(input), checked,
     maxHolders: settings.tree.merge_name_max_events, sharedNames: settings.tree.merge_shared_names,
   });
   const spans = new Map([...new Set(pairs.flat())].map(id => [id, spanOf(tree, id)]));
@@ -205,13 +208,18 @@ export async function reviseEventTree(input: EventRevisionInput): Promise<EventR
   const points = await listEventPoints(input, [...new Set([...shown, ...pairs.flat()])].sort());
   // Only events compared here may drop a held proposal.
   const checked = [...shown].filter(id => points.has(id)).sort();
-
-  const found = checked.map(id => findEventSplits(points.get(id)!, rule));
-  const splits = found.flatMap(result => result.splits);
-  const merges = pairs.flatMap(([a, b]) => {
+  const comparable = pairs.flatMap(([a, b]): [EventPoints, EventPoints][] => {
     const [left, right] = [points.get(a), points.get(b)];
-    return left === undefined || right === undefined ? [] : findEventMerge(left, right, rule) ?? [];
+    return left === undefined || right === undefined || !mayMerge(left, right, rule) ? [] : [[left, right]];
   });
+  const grouped = new Set([
+    ...checked.filter(id => points.get(id)!.clusters.length > 1), ...comparable.flat().map(event => event.id),
+  ]);
+  const joins = grouped.size === 0 ? undefined : await input.scoreJoins?.(points, grouped);
+
+  const found = checked.map(id => findEventSplits(points.get(id)!, rule, joins));
+  const splits = found.flatMap(result => result.splits);
+  const merges = comparable.flatMap(([a, b]) => findEventMerge(a, b, rule, joins) ?? []);
   const proposed = await graph.writeProposals(runId, [
     ...splits.map(split => ({ kind: "split" as const, node_ids: [split.event_id, split.anchor_id] })),
     ...merges.map(merge => ({ kind: "merge" as const, node_ids: merge.event_ids })),

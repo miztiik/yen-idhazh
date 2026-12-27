@@ -169,17 +169,22 @@ the change is applied once `tree.merge_split_agreeing_runs` (2) workflow runs
 have proposed it. A run that checks the same events and does not propose it again
 drops it.
 
-**Events.** Average-link clustering (`ml-hclust`) of story clusters by meaning,
-whatever order they arrived in:
+**Events.** Average-link clustering (`ml-hclust`) of story clusters, whatever
+order they arrived in. While a
+[join scorer](topic-tree-judging.md#the-join-scorer) is in force, two clusters
+score its probability that they report one happening, measured as the linker
+does: the later cluster arrives and the earlier one stands as an event of its
+own. Otherwise they score their meaning cosine.
 
 | Change | Proposed when | What happens |
 | --- | --- | --- |
-| Split | Average link at `tree.founder_floor` (0.75) keeps a part of the event apart from its founding cluster, and the part's centre is below that floor against the founder | The part becomes a new event, founded by its earliest report; the old event keeps its ID. While a leaving part holds more reports than the founder's part, the whole split waits, since the ID would have to follow it |
-| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, and whose founding clusters average link at `events.link_similarity` (0.88, with the join rule's lift for shared names) puts together | The event with more reports keeps its ID and founder; the other becomes its alias |
+| Split | Average link keeps a part of the event apart from its founding cluster, at the scorer's cut, or else at `tree.founder_floor` (0.75), and the part's centre is below that floor against the founder | The part becomes a new event, founded by its earliest report; the old event keeps its ID. While a leaving part holds more reports than the founder's part, the whole split waits, since the ID would have to follow it |
+| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, and whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.88, with the join rule's lift for shared names) | The event with more reports keeps its ID and founder; the other becomes its alias |
 
 A pair is compared for a merge when the two share at least
 `tree.merge_shared_names` (1) name that at most `tree.merge_name_max_events` (5)
-events use, or a `related` edge links their story clusters.
+events use, or a [link](#links-between-story-clusters) joins their story
+clusters.
 
 **Topics**, on runs that keep the saved topics:
 
@@ -282,6 +287,10 @@ change made on one run could be undone the next.
 **Founders decide merges and splits.** Average link alone would let a chain of
 overlapping reports join two stories that began apart, and a part that only
 drifted a little from the founder is still the same story.
+
+**The scorer groups the passes too.** A second score could undo what the scorer
+decided at linking for a reason it weighs, such as two different places, so
+while it joins, it can veto a merge or a split.
 
 **A fit does not undo a topic merge.** The weekly fit clusters the events again,
 so parts of one topic that the merge rule would rejoin stay together.

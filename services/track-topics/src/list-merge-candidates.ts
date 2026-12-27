@@ -1,10 +1,10 @@
-/** Which pairs of events are worth comparing for a merge: events sharing rare names, or with related clusters? */
+/** Which pairs of events are worth comparing for a merge: events sharing rare names, or with linked clusters? */
 import type { Name } from "./count-shared-names";
 
 export function listMergeCandidates(input: {
   /** Each event's names as its stories write them. */
   names: ReadonlyMap<string, readonly Name[]>;
-  /** Event pairs whose story clusters a related edge links. */
+  /** Event pairs whose story clusters a follows or related edge links. */
   related: readonly (readonly [string, string])[];
   /** Only pairs holding one of these events are listed. */
   checked: ReadonlySet<string>;

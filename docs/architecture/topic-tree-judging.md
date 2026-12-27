@@ -120,7 +120,9 @@ A logistic model over the
 [ten measures](topic-tree.md#how-a-new-story-cluster-finds-its-event) of a story
 cluster and a hot candidate event, joining above the founder floor; a
 [dormant event comes back](topic-tree.md#how-events-fade-and-come-back) by the
-fixed rule. `config/topic-join-scorer.json` holds its settings.
+fixed rule. While in force, it also groups story clusters for
+[merges and splits](topic-tree.md#merging-and-splitting).
+`config/topic-join-scorer.json` holds its settings.
 
 | Step | Rule |
 | --- | --- |
