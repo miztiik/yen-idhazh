@@ -46,6 +46,7 @@ export function liveQuotas(registry: TopicMetricsRegistry, judged: JudgedSetting
     one("block", blocks - disputed), one("block", disputed, "contradiction"),
     one("odd_event", sample("topic_intruder_accuracy")), one("duplicate", sample("topic_duplicate_share")),
     one("odd_story", sample("event_intruder_accuracy")),
+    one("name", sample("topic_name_coverage")), one("foil", sample("topic_name_foil_share")),
   ];
 }
 

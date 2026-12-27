@@ -22,7 +22,7 @@ export const TreeFeatureSchema = z.strictObject({
 });
 export type TreeFeature = z.infer<typeof TreeFeatureSchema>;
 
-export const TopicTreeCasesRowSchema = z.strictObject({
+const treeCaseCells = z.strictObject({
   version: SchemaVersionSchema.default(TOPIC_TREE_CASES_ROW_VERSION),
   date: AccountingDaySchema.describe("UTC day the topic run drew the case."),
   run_id: RunIdSchema.describe("The topic run that drew it."),
@@ -34,19 +34,36 @@ export const TopicTreeCasesRowSchema = z.strictObject({
   sampling_probability: z.number().gt(0).max(1).describe("The chance this case had of being drawn from its stratum."),
   planted_expected: NonEmptySchema.nullable().describe("The known answer of a planted case; null for a real one."),
   window: MetricPopulationSchema.describe("The live tree, or a frozen tune or holdout window."),
-}).superRefine((row, ctx) => {
+  topic_name: NonEmptySchema.nullable().default(null)
+    .describe("The topic name a drawn name_coverage case asks about; null for every other case."),
+});
+type TreeCaseCells = z.infer<typeof treeCaseCells>;
+/** A row read from a file written before the name column lacks it. */
+export type TopicTreeCasesRow = Omit<TreeCaseCells, "topic_name"> & Partial<Pick<TreeCaseCells, "topic_name">>;
+
+function checkTreeCase(row: TopicTreeCasesRow, ctx: z.RefinementCtx): void {
   const planted = row.planted_expected !== null;
   if (planted !== row.case_id.startsWith("planted-")) reject(ctx, "only a planted case carries a known answer", ["planted_expected"]);
   if (planted !== (row.subject_ids.length === 0)) reject(ctx, "a planted case names no published story; a real one does", ["subject_ids"]);
-}).meta({
+  if (((row.topic_name ?? null) !== null) !== (row.task === "name_coverage" && !planted)) {
+    reject(ctx, "only a drawn name_coverage case names a topic", ["topic_name"]);
+  }
+}
+
+export const TopicTreeCasesRowSchema = treeCaseCells.superRefine(checkTreeCase).meta({
   version: TOPIC_TREE_CASES_ROW_VERSION,
   changelog: [{
     version: TOPIC_TREE_CASES_ROW_VERSION,
-    change: "Initial shape: one judge question per row, with its stories, features and draw.",
+    change: "Initial shape: one judge question per row, with its stories, features, draw and any topic name it asks about.",
     why: "Judged answers score any setting by replaying it.",
   }],
 });
-export type TopicTreeCasesRow = z.infer<typeof TopicTreeCasesRowSchema>;
 export const TopicTreeCasesRowContract = {
   schemaVersion: TOPIC_TREE_CASES_ROW_VERSION, schema: TopicTreeCasesRowSchema,
 } as const;
+const RowBeforeTopicNameSchema = treeCaseCells.omit({ topic_name: true }).superRefine(checkTreeCase);
+/** Every stored layout a reader opens, current first; writers use only the current contract. */
+export const TopicTreeCasesRowReadContracts: { schema: z.ZodType<TopicTreeCasesRow>; schemaVersion: string }[] = [
+  TopicTreeCasesRowContract,
+  { schema: RowBeforeTopicNameSchema, schemaVersion: TOPIC_TREE_CASES_ROW_VERSION },
+];

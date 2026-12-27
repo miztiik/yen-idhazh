@@ -3,14 +3,18 @@ import { z } from "zod";
 import { SameStoryVerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
 
 export const TreeJudgeTaskSchema = z.enum([
-  "same_occurrence", "event_join", "odd_story", "odd_event", "duplicate_topic", "block_grouping",
+  "same_occurrence", "event_join", "odd_story", "odd_event", "duplicate_topic", "block_grouping", "name_coverage",
 ]);
 export type TreeJudgeTask = z.infer<typeof TreeJudgeTaskSchema>;
 export const TreeVerdictSchema = SameStoryVerdictSchema;
 
-/** Where a subject sits in its question. A role orders the prompt or keys the answer; the judge never sees it. */
+/**
+ * Where a subject sits in its question. A role orders the prompt or keys the answer; the judge never sees it. A
+ * name_coverage subject is `held_out` when its topic holds it and `foil` when it belongs to the nearest topic.
+ */
 export const TreeSubjectRoleSchema = z.enum([
   "first", "second", "new_report", "founder", "newest", "member", "intruder", "group_a", "group_b", "block",
+  "held_out", "foil",
 ]);
 export type TreeSubjectRole = z.infer<typeof TreeSubjectRoleSchema>;
 

@@ -28,11 +28,15 @@ waits for a person.
 | `block_grouping` | How do up to six related reports group into events and occurrences? | A cluster with a copy and its neighbours; reports whose pair answers contradict each other |
 | `odd_story`, `odd_event` | Which of six reports or headlines does not belong? Chance is 1 in 6 | Five from an event or topic and one from the nearest; a topic gets up to three different draws |
 | `duplicate_topic` | Are two groups of headlines one subject? | Each topic beside its nearest one |
+| `name_coverage` | Is a headline about the subject a topic's name says? | For each passed name, one headline of the topic the namer never read, and one of the nearest topic's as a foil |
 
 A question never shows a score, the current grouping or a role. Both readings
 swap the sides or reshuffle the items. A case's id comes from its task and its
 stories, so one question keeps one id. The judge reads each story's text from
-the published days by story key, inside the untrusted fence.
+the published days by story key, inside the untrusted fence. A `name_coverage`
+question also shows the topic's name, fenced too because a model wrote it from
+strangers' headlines; its readings swap the name and the headline, and its id
+includes the name, so a renamed topic is asked again.
 
 **Planted cases** with known answers live in
 `config/judges/content-similarity-canaries.json` (`tree_cases`). A council run
@@ -57,10 +61,11 @@ one out, which counts each reading.
 | --- | --- | --- |
 | Story cluster | B-Cubed F0.5 on judged blocks | Recall, mate precision, largest cluster |
 | Event | B-Cubed F1 on judged joins and blocks | CEAF-e, events per judged event, weakest link |
-| Topic | Odd-one-out accuracy | Unplaced share, topic count, duplicate topics, IDs kept |
+| Topic | Odd-one-out accuracy | Unplaced share, topic count, duplicate topics, IDs kept, name coverage |
 
 The [registry](../../config/topic-metrics.json) names every metric, including
-precision, recall, wrong and missed joins by day gap, and the judge's own health
+precision, recall, wrong and missed joins by day gap, the share of held-out
+headlines and of foils that a name covers, and the judge's own health
 (planted caught, same answer both ways, unresolved share, minutes). Intervals
 are 95 percent over 1,000 resamples of the cases, drawn from a seeded stream, so
 a re-run gives the same numbers. `population` says whether a row scored the live
@@ -95,7 +100,7 @@ scores and trials off; the rows already filed stay.
 | `config/topic-metrics.json` `nightly_sample` | How many live cases each kind draws a night |
 | `config/judges/content-similarity-judge.json` `tree_cases` | Cases a night, lookback, reasoning budgets, repeat penalty, one prompt file a task |
 
-A night draws about 105 live and 35 frozen cases, plus up to 20 for a trial.
+A night draws about 120 live and 35 frozen cases, plus up to 20 for a trial.
 Tree cases run after the pair draw and stop at the shard's deadline; what is
 left is asked on a later night.
 
@@ -107,6 +112,10 @@ with the system it grades.
 **Verdicts are scored two days late.** The council judging a day's cases starts
 at 22:00 UTC the next day and runs for hours, so a run scores the council night
 two days back, which has finished.
+
+**Names are tested on headlines the namer never read.** A name judged on the
+headlines it was written from would score itself. The foil from the nearest
+topic catches a name so broad that it covers anything.
 
 **One trial at a time.** Every new question costs a model call, and two
 candidates would split the same nightly budget.

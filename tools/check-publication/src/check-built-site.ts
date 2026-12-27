@@ -25,7 +25,7 @@ import {
 } from "@idhazh/ledger-file-writer";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import {
-  fieldsForEnvelope, fieldsFromSchema, fieldsToLogical, publishedContractForLedger,
+  fieldsForEnvelope, fieldsFromSchema, fieldsToLogical, priorLayout, publishedContractForLedger,
   taskPerformanceLayout, typeToLogical, type PublishedField,
 } from "./published-ledger-contracts";
 import { z } from "zod";
@@ -712,7 +712,8 @@ async function checkPublishedParquet(siteTree: string, repositoryRoot: string): 
       } else if (current) {
         checkParquetFields(
           file, ledger, contract.schemaVersion,
-          fieldsForEnvelope(contract, envelope.version), false,
+          priorLayout(ledger, envelope.version, names, actual.length) ?? fieldsForEnvelope(contract, envelope.version),
+          false,
         );
       } else {
         checkParquetFields(file, ledger, null, contract.fields, true);

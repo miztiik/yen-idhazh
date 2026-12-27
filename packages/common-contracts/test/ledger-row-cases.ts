@@ -366,18 +366,23 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   TopicTreeCasesRowContract: {
     fieldOrder: [
       "version", "date", "run_id", "case_id", "task", "subject_ids", "features", "day_gap", "sampling_probability",
-      "planted_expected", "window",
+      "planted_expected", "window", "topic_name",
     ],
     cases: [
       treeCaseCases.accept("two drawn reports"),
       treeCaseCases.accept("a planted case names its answer and no published story", {
         case_id: "planted-syndicated-copy", subject_ids: [], features: [], planted_expected: "YES",
       }),
+      treeCaseCases.accept("a name check names a topic and one of its reports", {
+        task: "name_coverage", subject_ids: [{ ...subject, role: "held_out" }], topic_name: "River Flooding",
+      }),
       treeCaseCases.accept("an unstamped row takes the current stamp", { version: undefined }),
       treeCaseCases.refuse("a real case with a known answer", { planted_expected: "YES" }),
       treeCaseCases.refuse("a planted case with published stories", {
         case_id: "planted-syndicated-copy", planted_expected: "YES",
       }),
+      treeCaseCases.refuse("a name check without its topic name", { task: "name_coverage" }),
+      treeCaseCases.refuse("a topic name on another question", { topic_name: "River Flooding" }),
       treeCaseCases.refuse("a case that could not have been drawn", { sampling_probability: 0 }),
       treeCaseCases.refuse("an unknown task", { task: "relation" }),
       treeCaseCases.refuse("an unknown window", { window: "test" }),

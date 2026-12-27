@@ -46,7 +46,7 @@ export async function auditJudgedCases(input: {
     .slice(0, judged.audit_cases);
   if (sample.length === 0) return null;
   const subjects = await readCaseSubjects(root, sample.map(({ row }) => ({
-    case_id: row.case_id, task: row.task, shard: 0, planted_expected: null,
+    case_id: row.case_id, task: row.task, shard: 0, planted_expected: null, topic_name: null,
     subjects: row.subject_ids.map(({ story_key, day, role }) => ({ story_key, day, role })),
   })), []);
 

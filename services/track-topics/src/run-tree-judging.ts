@@ -18,6 +18,7 @@ import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { drawTreeCases, listPlantedRows, treeCaseId } from "./draw-tree-cases";
 import { freezeReplaySet, labelsOfTree, type ReplaySet } from "./freeze-replay-set";
+import { listNameStrata } from "./list-name-cases";
 import {
   joinCase, listBlockStrata, listJoinStrata, listPairStrata, listTopicStrata, type CaseCandidate,
 } from "./list-tree-candidates";
@@ -91,6 +92,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     strata: [
       ...listJoinStrata(tree, floor, judged), ...listPairStrata(tree, related, judged),
       ...listBlockStrata(tree, related, judged, contradictions), ...listTopicStrata(map, tree, date),
+      ...listNameStrata(map, date, settings.labels.audit_share),
     ],
     quotas: liveQuotas(registry, judged, contradictions.length), window: "live", date, runId, exclude,
   }));

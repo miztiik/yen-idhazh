@@ -1,6 +1,6 @@
 /** Which topic-tree questions did trusted council nights answer, and what did the drawn tree say about each? */
 import {
-  listTrustedRuns, TopicTreeCasesRowContract, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
+  listTrustedRuns, TopicTreeCasesRowReadContracts, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
   type MetricPopulation, type TopicTreeCasesRow, type TopicTreeVerdictsRow, type TreeSettingTrialsRow,
 } from "@idhazh/common-contracts";
 import { connectedSets } from "./read-labelled-pairs";
@@ -16,7 +16,7 @@ export const utcDayBefore = (date: string, days: number) =>
 export async function readTreeHistory(root: string, today: string, days: number) {
   const named = Array.from({ length: days + 1 }, (_, back) => utcDayBefore(today, days - back));
   const [cases, verdicts, trials] = await Promise.all([
-    readDayRows<TopicTreeCasesRow>(root, "topic-tree-cases", TopicTreeCasesRowContract, named),
+    readDayRows<TopicTreeCasesRow>(root, "topic-tree-cases", TopicTreeCasesRowReadContracts, named),
     readDayRows<TopicTreeVerdictsRow>(root, "topic-tree-verdicts", TopicTreeVerdictsRowContract, named),
     readDayRows<TreeSettingTrialsRow>(root, "tree-setting-trials", TreeSettingTrialsRowContract, named),
   ]);

@@ -10,10 +10,14 @@ import { storyKey } from "./replay-tree-setting";
 // A namespace constant: changing it would give every question a new id and ask judged questions again.
 const TREE_CASE_NAMESPACE = "5b7a3c2e-9d41-4f6a-8c1b-2e7d9a4f6c13";
 
-/** The question itself: its task and who plays which part, so the same question keeps one id in every window. */
-export function treeCaseId(candidate: Pick<CaseCandidate, "task" | "subjects">): string {
+/**
+ * The question itself: its task, who plays which part and any topic name it asks about, so the same question keeps one
+ * id in every window.
+ */
+export function treeCaseId(candidate: Pick<CaseCandidate, "task" | "subjects" | "topic_name">): string {
   const parts = candidate.subjects.map(subject => `${subject.role}:${storyKey(subject.story)}`).sort();
-  return createUuidV5(TREE_CASE_NAMESPACE, JSON.stringify([candidate.task, parts]));
+  const question = candidate.topic_name === undefined ? [candidate.task, parts] : [candidate.task, parts, candidate.topic_name];
+  return createUuidV5(TREE_CASE_NAMESPACE, JSON.stringify(question));
 }
 
 const rank = (seed: string, id: string) => createHash("sha256").update(`${seed}|${id}`).digest("hex");
@@ -83,7 +87,7 @@ export function drawTreeCases(input: {
       features: candidate.features, day_gap: candidate.day_gap,
       // The share of the stratum the draw went through: every unit it passed over was drawn or held nothing.
       sampling_probability: held.at / held.queue.length,
-      planted_expected: null, window: input.window,
+      planted_expected: null, window: input.window, topic_name: candidate.topic_name ?? null,
     })));
 }
 

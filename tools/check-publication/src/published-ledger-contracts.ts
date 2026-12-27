@@ -9,7 +9,7 @@ import {
   SeenRowContract, SelectedTopStoryRowContract, SelectionRunRowContract,
   SimilarityHoldoutPairSchema, StoryClustersRowSchema, StoryGroupingRowSchema, StrictPublishedRowContract,
   TaskPerformanceRawContracts, TopicMetricsRowContract, TopicQualityRowContract, TopicTreeCasesRowContract,
-  TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract, VisualAttemptRowContract,
+  TopicTreeCasesRowReadContracts, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract, VisualAttemptRowContract,
   VisualPruneRowContract, corpusReceiptContract, runShardsContract,
 } from "@idhazh/common-contracts";
 import { appendIdentityColumns, describeObjectSchema, type LogicalField, type LogicalType } from "@idhazh/ledger-file-writer";
@@ -147,6 +147,24 @@ export function fieldsForEnvelope(contract: PublishedContract, envelopeVersion: 
     const version = ROW_IDENTITY_COLUMN_VERSIONS[field.name];
     return version === undefined || version <= envelopeVersion;
   });
+}
+
+// Layouts a ledger wrote under its current row schema version before a nullable column was added.
+const priorLayouts: Readonly<Record<string, readonly ContractSource[]>> = {
+  "topic-tree-cases": TopicTreeCasesRowReadContracts.slice(1),
+};
+
+export function priorLayout(
+  ledger: string,
+  envelopeVersion: string,
+  fieldNames: ReadonlySet<string>,
+  fieldCount: number,
+): PublishedField[] | undefined {
+  return (priorLayouts[ledger] ?? [])
+    .map((candidate) => fieldsFromSchema(candidate.schema, envelopeVersion))
+    .find((fields) =>
+      fields.length === fieldCount && fields.every((field) => fieldNames.has(field.name)),
+    );
 }
 
 export function taskPerformanceLayout(

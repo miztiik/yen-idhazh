@@ -108,6 +108,8 @@ Each new topic gets a name of at most 4 words and a one-sentence summary from
 `label_reason` says why a name is not the model's. `label_check` records whether
 the stored name passed, checked again by every describe step against the topic's
 current stories and every other name. Only a `passed` name may reach a reader.
+[The judge](topic-tree-judging.md) asks of each passed name whether it covers a
+held-out headline, and whether it also covers one of the nearest topic's.
 
 ## The report
 
