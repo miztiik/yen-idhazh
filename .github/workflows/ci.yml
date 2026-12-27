@@ -464,9 +464,10 @@ jobs:
         run: |
           set -euo pipefail
           for package in packages/common-contracts packages/ledger-file-writer packages/data-delivery \
-                         services/serve-pipeline-apis services/llama-serving services/faithfulness-scorer \
-                         services/cluster-stories services/host-fingerprints services/host-probes \
-                         services/task-performance services/text-encoder services/track-topics; do
+                         packages/assign-heir-ids services/serve-pipeline-apis services/llama-serving \
+                         services/faithfulness-scorer services/cluster-stories services/host-fingerprints \
+                         services/host-probes services/task-performance services/text-encoder \
+                         services/persist-state services/store-vectors services/store-graph services/track-topics; do
             bun install --frozen-lockfile --ignore-scripts --cwd "$package"
           done
           python -m pip install -r services/track-topics/worker/requirements.txt
