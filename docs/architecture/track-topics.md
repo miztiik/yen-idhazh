@@ -1,6 +1,6 @@
 # Topics, events and consolidated digests
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How does a window of published stories become topics, events across days and one
 consolidated summary per event? The `track-topics` service builds that map; it
@@ -37,8 +37,8 @@ one digest, which also says what each report adds and where reports disagree.
    [faithfulness scorer](evaluation/digest-faithfulness.md). After a fit, the
    names are written back into the saved BERTopic model. The model then writes a
    **briefing** of 3 to 5 sentences from the biggest events.
-7. **Score** the map: each name against its topic's centre, then every measure
-   against its target, then the [event-linking measures](#event-linking-measures).
+7. **Score** the map: each name against its topic's centre, then every map check
+   against its target, then the [topic metrics](#the-topic-metrics).
 8. **Report** ([what it shows](#the-report)).
 
 Steps 1-5 and 7 need the encoder; step 6 needs llama serving.
@@ -71,11 +71,11 @@ digest again.
 | Fitted BERTopic model, after a fit | `topic-model` artifact, 90 days | Inspection and reuse |
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
-| One quality row | The [`topic-quality` ledger](contracts/state-ledgers.md#what-each-ledger-answers) on `main` | Comparing quality across runs, after the artifacts expire |
+| One row per metric | The [`topic-metrics` ledger](contracts/state-ledgers.md#what-each-ledger-answers) on `main` | Comparing runs after the artifacts expire |
 
 Each stage runs as a measured task: the first captures the runner's
 fingerprint, and each files its duration and outcome. A measurement that fails
-never stops the stage. The `record` job files the quality row with the other
+never stops the stage. The `record` job files the metric rows with the other
 rows, so one commit holds a run's measurements.
 
 ## How a topic is named (LimTopic)
@@ -99,7 +99,7 @@ digests from the local model; keywords and topic sentences from BERTopic.
 | Overview | The briefing, counts, health, the biggest events with reports per day, stories per day, largest topics |
 | Events | Each digest with who, where, when and why, what each report adds, disagreements and a timeline |
 | Topics | Every topic's name, keywords, topic sentences, events and newest stories |
-| Health | Every measure against its target, event-linking measures with their past runs, digest faithfulness, refusals, clustering variants |
+| Health | Every map check against its target, the linking measures run by run, every recorded metric beside the last run, digest faithfulness, refusals, clustering variants |
 | Run | Time per stage, the machine, the models and settings |
 
 The workflow's run page shows a Markdown summary: health, briefing, biggest
@@ -118,12 +118,14 @@ installed without its declared dependencies, so PyTorch is never installed.
 
 ## Settings
 
-`config/track-topics.json` holds every tunable value of the map, and
-`config/topic-quality.json` the labelled pairs and the report's `trend_days`; a
-fresh clone runs on them.
+`config/track-topics.json` holds every tunable value of the map,
+`config/topic-metrics.json` the metric registry, and `config/topic-quality.json`
+the labelled pairs and the report's `trend_days`; a fresh clone runs on them.
 The [API reference](../reference/track-topics-api.md) lists the methods.
 
 ## The quality measures
+
+The map's own checks, shown in the report and saved in the map.
 
 | Measure | Target | What a miss suggests |
 | --- | --- | --- |
@@ -143,33 +145,40 @@ The map also counts pairs of stories inside a topic that are near copies
 configuration and never used to choose output. On an update, silhouette, DBCV and
 coherence are those of the last fit.
 
-## Event linking measures
+## The topic metrics
 
-Two kinds, both in the quality row, neither with a target yet.
+Each run files what it measured to the
+[`topic-metrics` ledger](contracts/state-ledgers.md#what-each-ledger-answers),
+one row per metric. [`config/topic-metrics.json`](../../config/topic-metrics.json)
+names each metric once: its meaning, unit, better direction, target, role (climb,
+veto or watch), the decision it informs and a version; what was considered and
+left out is under `not_collected`. A value under an unlisted id is refused, so a
+new metric is a registry entry and its measuring code, never a new column. A row
+keeps numerator and denominator, so runs combine, a digest of the grouping
+settings behind the map and, for judged values, the judge.
 
-**From the map, needing no labels:**
+All of these are computed by code:
 
-| Measure | What it shows |
+| Measures | How they are read |
 | --- | --- |
-| Events spanning two or more days | How much the run follows stories across days |
-| Events longer than the join window | Chains: each join was close enough, the whole is not |
-| Longest event, in days | The worst chain |
-| Events repeating a headline on another day | Two reports from different days whose headlines match without numbers and date words, as a templated daily price report does |
+| Events split across topics, or partly unplaced | Of events with two or more story clusters; both break the rule that an event has one topic |
+| Reports and days per event, one-report events, events across days, past the join window, longest, repeating a headline | From the map, whose story groups are its story clusters |
+| Weakest link | Each event's story clusters ordered by first report; the lowest similarity between consecutive central reports, averaged over events with two or more. It uses the clustering prefix, not the event prefix the linker joins on, so a looser join floor does not move it by construction |
+| IDs kept | Of the last run's story clusters, events and topics with enough stories still in the window (two; a topic needs its match floor), the share whose ID now holds most of them. Topics count on fit runs only, since an update copies them |
+| Story cluster size (95th percentile, largest) and one-report clusters | The newest `story-clusters` observation on the window's latest day that has one |
+| Repeated reports, topics, unplaced stories, largest topic, DBCV, new clusters unplaced, replies parsed, digests passed, near-copy and related pairs | The map's own counts |
+| Wrong and missed joins (all pairs and pairs on different days), B-Cubed, CEAF-e, near copies | A replay on labelled pairs |
 
-**From a replay on labelled pairs:** the linker runs on the pairs of
+**The replay** runs the linker on the pairs of
 `corpus/encoder-comparison-1/judgments/`, each connected set of pairs on its own,
 so a pair nobody labelled is never counted as an error. A model wrote the labels
-and no person has confirmed them, so read the values as a trend, not a truth.
+and no person has confirmed them, so read the values as a trend, not a truth. The
+pairs are all same-day or next-day, so the replay measures the joins that form a
+long chain, not the chain itself; the map measures show the chain.
 
-| Measure | What it shows |
-| --- | --- |
-| Wrong joins and missed joins, all pairs and pairs on different days | The single decision the linker makes |
-| B-Cubed precision, recall and F1 | How pure and complete each story's event is |
-| CEAF-e F1 | The same over whole events, so small events weigh as much as large ones |
-| Near-copy precision | How often a pair at or above the near-copy similarity is labelled one event |
+A measure with nothing to average over writes no row, and reads as not measured.
 
-The pairs are all same-day or next-day, so the replay measures the joins that
-form a long chain, not the chain itself; the map measures above show the chain.## Design rationale
+## Design rationale
 
 **The saved map is the state.** It already holds every topic's centre, cut-off,
 keywords and name, so a second store would only repeat it. A map of another
@@ -208,12 +217,16 @@ story become a topic of its own.
 **No two-dimensional projection.** The report lists topics, events and stories;
 a scatter plot adds little to reading them.
 
-**Quality rows go to a ledger.** The map and report artifacts expire after 90
-days, so a change in linking could not be compared with last quarter's. One row a
-run is small, and the report reads it back for its trend. The measures stay out of
-the saved map, so adding one never forces a refit. For the same reason their
-settings are in their own file: a new `config/track-topics.json` version makes the
-next run cluster again.
+**One long metrics ledger.** The map and report artifacts expire after 90 days,
+so a change in linking could not be compared with last quarter's. One row per
+metric per run is small, the report reads it back for its trend, and a new metric
+needs no schema change, where a column on the old `topic-quality` row would have
+changed its contract each time. That ledger is no longer written; its rows stay
+readable. The measures stay out of the saved map, so adding one never forces a
+refit. For the same reason their settings are in their own files: a new
+`config/track-topics.json` version makes the next run cluster again. The registry
+targets for measures the map also checks match `quality.targets`, and the config
+check refuses a difference.
 
 **The replay links each set of pairs on its own.** B-Cubed and CEAF-e need a
 complete grouping, and no full event labelling of a window exists. Linking all

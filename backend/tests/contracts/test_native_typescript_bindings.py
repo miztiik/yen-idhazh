@@ -800,6 +800,7 @@ def test_every_raw_and_compact_ledger_has_one_contract_owner() -> None:
             "canary-runs",
             "canary-verdicts",
             "topic-quality",
+            "topic-metrics",
             "pages-publications",
             "live-telemetry-runs",
             "gardener",

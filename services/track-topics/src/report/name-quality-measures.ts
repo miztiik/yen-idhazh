@@ -1,5 +1,6 @@
 /** What is each quality measure and stage called, and how is its value and target written? */
-import type { TopicQualityRow } from "@idhazh/common-contracts";
+import type { TopicMetricsRow } from "@idhazh/common-contracts";
+import type { Metric, MetricLevel, TopicMetricsRegistry } from "@idhazh/common-contracts/config-files/topic-metrics";
 import type { MeasureId, QualityMeasure } from "../declare-topic-contracts";
 import { count, percent } from "./format-report-text";
 
@@ -48,19 +49,37 @@ export const FIT_REASONS: Record<string, string> = {
   drift: "new stories stopped fitting", scheduled: "weekly refit",
 };
 
-/** The event-linking measures the report compares run by run. */
-export const LINKING_MEASURES: readonly {
-  name: string; value: (row: TopicQualityRow) => number | null; format: (value: number) => string;
-}[] = [
-  { name: "B-Cubed F1", value: row => row.b_cubed_f1, format: value => value.toFixed(3) },
-  { name: "CEAF-e F1", value: row => row.ceaf_e_f1, format: value => value.toFixed(3) },
-  { name: "Wrong joins", value: row => row.wrong_join_share, format: percent },
-  { name: "Missed joins", value: row => row.missed_join_share, format: percent },
-  { name: "Longest event, days", value: row => row.longest_event_days, format: count },
-  { name: "Events repeating a headline", value: row => row.repeated_headline_events, format: count },
+export const LEVEL_NAMES: Record<MetricLevel, string> = {
+  tree: "Tree rules", story_cluster: "Story clusters", event: "Events", topic: "Topics", judge: "Judge",
+  store: "Store", hot_pill: "Hot topic pill",
+};
+
+/** The event-linking measures the report compares run by run, by registry id. */
+const LINKING_METRICS = [
+  "labelled_b_cubed_f1", "labelled_ceaf_e_f1", "labelled_wrong_join_share", "labelled_missed_join_share",
+  "events_across_topics", "event_weakest_link", "longest_event_days", "repeated_headline_events",
 ];
 
-export const linkingValue = (measure: (typeof LINKING_MEASURES)[number], row: TopicQualityRow) => {
-  const value = measure.value(row);
-  return value === null ? "not measured" : measure.format(value);
-};
+export const linkingMetrics = (registry: TopicMetricsRegistry): Metric[] =>
+  LINKING_METRICS.flatMap(id => registry.metrics.filter(metric => metric.id === id));
+
+function written(metric: Metric, value: number): string {
+  if (metric.unit === "share") return percent(value);
+  if (metric.unit === "score") return value.toFixed(3);
+  return Number.isInteger(value) ? count(value) : value.toFixed(1);
+}
+
+/** A share of counted things also says how many of how many. */
+export function metricValue(metric: Metric, row: TopicMetricsRow | undefined): string {
+  if (row === undefined) return "not measured";
+  const value = written(metric, row.numerator / row.denominator);
+  return metric.unit === "share" && row.denominator > 1 && Number.isInteger(row.numerator)
+    ? `${value} (${count(row.numerator)} of ${count(row.denominator)})` : value;
+}
+
+export function metricTarget(metric: Metric): string {
+  const { at_least, at_most } = metric.target ?? {};
+  if (at_least !== undefined && at_most !== undefined) return `${written(metric, at_least)} to ${written(metric, at_most)}`;
+  if (at_least !== undefined) return `${written(metric, at_least)} or more`;
+  return at_most === undefined ? "none" : `${written(metric, at_most)} or less`;
+}
