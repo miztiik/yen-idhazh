@@ -52,7 +52,8 @@
     {"bytes": 110595,"covers": "2026-12-21","file_sha256": "35589c8ea30c5baf76bd728433a7686fb3c80525664b84ea1688b3b9205d8d24","rows": 3017},
     {"bytes": 121573,"covers": "2026-12-22","file_sha256": "acab0e3b0660f32832111c1fb68d5170996ac173bcfa8a9e21304693ed2c1bef","rows": 3316},
     {"bytes": 126485,"covers": "2026-12-23","file_sha256": "ebf6e226c2a8a43c572d618f1901a7651b05be4278ebdec25107df8d88e212bf","rows": 3424},
-    {"bytes": 94714,"covers": "2026-12-24","file_sha256": "6693049c508eb501ca0fdd0c39e2ad4839fd7a22cdfbc5feca063790822a103a","rows": 2569}
+    {"bytes": 94714,"covers": "2026-12-24","file_sha256": "6693049c508eb501ca0fdd0c39e2ad4839fd7a22cdfbc5feca063790822a103a","rows": 2569},
+    {"bytes": 63198,"covers": "2026-12-25","file_sha256": "5b6b17dbf113cc9070ac663ed826076fd009c13cb42435870a6dfebc0a10e787","rows": 1710}
   ],
   "ledger": "discovered-articles",
   "period": "daily",
