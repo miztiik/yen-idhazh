@@ -14,7 +14,7 @@ import { judgeCutoffTrialQuery, judgeDrawTrialQuery, judgePairTrialQuery } from 
 import { createQueryWindow } from '../src/lib/console/queries/window';
 import { judgeObservationRules } from '../src/lib/console/route-console';
 import type { Row } from '../src/lib/data/slice-shapes';
-import { judgeCanaryTimeline } from '../src/routes/console/judgement/judge-canary-timeline';
+import { judgeCanaryGrid } from '../src/routes/console/judgement/judge-canary-grid';
 import { numberFormat } from './support/number-format';
 import { renderConfigured, serverCompiler, type Rewrite } from './support/server-render';
 
@@ -205,64 +205,50 @@ const canaryReference = {
 	canary_kappa: 0.5, canary_kappa_pairs: 6
 };
 
-test('canary lines curve within a set, keep incomplete days visible, and never bridge a gap or set change', () => {
-	const days = ['20', '21', '22', '23', '24', '25', '26', '27', '28'].map((day) => `2026-11-${day}`);
-	const complete = { canary_expectations: '{"same":"YES"}', canary_answers: '{"same":["YES","YES"]}' };
-	const older = { ...complete, config_versions: setVersion('2026-11-18') };
-	const recent = { ...complete, config_versions: canaryReference.config_versions };
-	const mixed = { ...recent, canary_expectations: '{"a":"YES","b":"YES","c":"YES","d":"YES"}',
-		canary_answers: '{"a":["NO","NO"],"b":["UNCLEAR","UNCLEAR"],"c":["YES","YES"],"d":["UNCLEAR","UNCLEAR"]}' };
-	const readings = latestJudgeReadings([
-		older, older, canaryReference, mixed, recent, { canary_answers: canaryReference.canary_answers },
-		{ ...recent, canary_answers: '{"same":[null,"YES"]}' }, recent, { ...recent, config_versions: null }
-	].map((cells, index) => ({ ...canaryReference, ...cells, date: days[index],
-		canary_expectations: 'canary_expectations' in cells ? cells.canary_expectations : null })));
-	const box = frame(520, 108);
-	const plot = judgeCanaryTimeline(judgeCanaryDays(days, readings), box, 6);
-	const [same, unclear, different] = plot.timelines;
-	expect(same.columns[2].point).toMatchObject({ y: box.top, incomplete: false, alone: false });
-	expect(unclear.columns[2].point).toMatchObject({ y: plot.stripBottom, incomplete: false, alone: true });
-	expect(different.columns[2].point).toMatchObject({ y: box.top, incomplete: false, alone: true });
-	expect([same, unclear, different].map(({ columns }) => columns[2].segments.map(({ band }) => band)))
-		.toEqual([['YES'], ['NO'], ['NO']]);
-	const segments = same.columns[3].segments;
-	const height = box.bottom - plot.blockTop;
-	expect(segments.map(({ band, height: part }) => [band, part / height]))
-		.toEqual([['YES', 0.25], ['UNCLEAR', 0.5], ['NO', 0.25]]);
-	expect(same.columns[3].point?.y).toBeCloseTo(plot.stripBottom - (plot.stripBottom - box.top) * 0.25);
-	expect(same.columns[5]).toMatchObject({ point: null, segments: [] });
-	expect(same.columns[6]).toMatchObject({ point: { y: plot.stripBottom, incomplete: true, alone: true }, segments: [{ band: 'invalid' }] });
-	expect(same.columns[8].point).toMatchObject({ y: box.top, alone: true });
-	expect(same.path.match(/[MCL]/g)).toEqual(['M', 'L', 'M', 'C', 'C']);
-	expect(plot.changes).toEqual([{ date: days[2], x: (same.columns[1].x + same.columns[2].x) / 2 }]);
+test('canary rows group by expected answer, hatch what differs from the key and mark a new set', () => {
+	const older = { ...canaryReference, date: '2026-11-21', config_versions: setVersion('2026-11-18') };
+	const readings = latestJudgeReadings([older, canaryReference]);
+	const grid = judgeCanaryGrid(judgeCanaryDays(['2026-11-20', '2026-11-21', canaryReference.date], readings), () => 'Not recorded.');
+	expect(grid.lanes.map(({ name }) => name)).toEqual(['Matched', 'same-1 (YES)', 'same-2 (YES)',
+		'unclear-1 (UNCLEAR)', 'unclear-2 (UNCLEAR)', 'different-1 (NO)', 'different-2 (NO)']);
+	const [matched, same, , unclear] = grid.lanes;
+	expect(matched!.cells.map(({ text }) => text)).toEqual(['Not recorded.', '4 of 6', '4 of 6']);
+	expect(same!.cells[2]).toMatchObject({ text: 'YES', marks: [{ fill: 'var(--fill-high)', pattern: 'solid' }] });
+	expect(unclear!.cells[2]).toMatchObject({
+		text: 'NO, expected UNCLEAR', marks: [{ fill: 'var(--fill-low)', pattern: 'stripe-diagonal' }]
+	});
+	expect(grid.rule).toMatchObject({ changes: [{ date: canaryReference.date, kind: 'checker' }] });
+	expect(grid.bands).toEqual(['YES', 'NO']);
 });
 
-test('the Canaries panel keeps three timelines and exact selected-day answers without a table', async ({}, testInfo) => {
+test('the Canaries panel keeps one row a pair and exact selected-day answers without a table', async ({}, testInfo) => {
 	const compile = serverCompiler(testInfo.outputPath('canary-chart'));
 	const href = (file: string) => pathToFileURL(resolve(file)).href;
-	const rewrites: Rewrite[] = ['charts/frame', 'charts/label-context', 'charts/readout', 'charts/readout-view',
-		'console/judge-canaries', 'format', 'number-format'].map((file) => [`$lib/${file}`, href(`src/lib/${file}.ts`)]);
-	for (const file of ['components/Panel', 'components/ChartReadout']) {
+	const rewrites: Rewrite[] = ['charts/frame', 'charts/label-context', 'charts/readout', 'charts/readout-view', 'charts/day-slots',
+		'charts/run-history', 'console/judge-canaries', 'format', 'number-format'].map((file) => [`$lib/${file}`, href(`src/lib/${file}.ts`)]);
+	for (const file of ['components/Panel', 'components/ChartReadout', 'console/operations/OutcomeSwatch']) {
 		const name = file.split('/').at(-1)!;
 		rewrites.push([`$lib/${file}.svelte`, href(await compile(`src/lib/${file}.svelte`, name, rewrites))]);
 	}
+	const grid = await compile('src/lib/charts/d3/DateTileGrid.svelte', 'DateTileGrid',
+		[...rewrites, ['./model-rule', href('src/lib/charts/d3/model-rule.ts')]]);
 	const route = 'src/routes/console/judgement';
 	const details = await compile(`${route}/JudgeCanaryDetails.svelte`, 'JudgeCanaryDetails', rewrites);
 	const module = await compile(`${route}/JudgeCanaryChart.svelte`, 'JudgeCanaryChart', [
-		...rewrites, ['./JudgeCanaryDetails.svelte', href(details)], ['./judge-trial-style', href(`${route}/judge-trial-style.ts`)],
-		['./judge-canary-timeline', href(`${route}/judge-canary-timeline.ts`)]
+		...rewrites, ['./JudgeCanaryDetails.svelte', href(details)], ['$lib/charts/d3/DateTileGrid.svelte', href(grid)],
+		['./judge-canary-grid', href(`${route}/judge-canary-grid.ts`)]
 	]);
 	const { default: chart } = await import(href(module));
 	const plot = (rows: Row[]) => renderConfigured(chart, { props: {
 		selected: canaryReference.date, calendar: [canaryReference.date], readings: latestJudgeReadings(rows),
 		noteFor: () => 'Unavailable', knobs: { chart_width: 520 },
-		chart: { number_format: numberFormat, readout_max_share: 1, sparkline_height_px: 36, tick_density: 6 }
+		chart: { number_format: numberFormat, readout_max_share: 1, tick_density: 6 }
 	} }).body.replace(/<!--[\s\S]*?-->/g, '');
 	const measured = plot([canaryReference, { ...canaryReference, attempt: 1, canary_expectations: '{"earlier":"YES"}' }]);
-	expect(measured.match(/data-chart-name="judge-canaries-(yes|unclear|no)"/g)).toEqual([
-		'data-chart-name="judge-canaries-yes"', 'data-chart-name="judge-canaries-unclear"', 'data-chart-name="judge-canaries-no"'
-	]);
-	expect(measured.match(/\d\/2 matched/g)).toEqual(['2/2 matched', '0/2 matched', '2/2 matched']);
+	expect(measured).toContain('data-chart-name="judge-canaries"');
+	expect(measured).toContain('unclear-2 (UNCLEAR)');
+	expect(measured).not.toContain('earlier');
+	expect(measured).toContain('4 of 6');
 	expect(measured).toMatch(/Expected: UNCLEAR\s+\u00b7\s*Original: NO\s+\u00b7 Reversed: NO/);
 	expect(measured).not.toContain('<table');
 	expect(measured).not.toContain('model note, unchecked');
@@ -283,7 +269,7 @@ test('the Canaries panel keeps three timelines and exact selected-day answers wi
 		expect(plot([{ ...canaryReference, canary_reasons }])).not.toContain('model note, unchecked');
 	}
 	expect(plot([{ ...canaryReference, canary_expectations: null }])).toContain('The observed answers are not graded.');
-	expect(plot([])).not.toContain('data-chart-type="canaryTimeline"');
+	expect(plot([])).not.toContain('data-chart-type="tileStrip"');
 });
 
 test('an exact attempt is counted once, with threshold-edge zones and binary cutoff ties', () => {
