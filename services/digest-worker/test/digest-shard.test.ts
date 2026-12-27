@@ -13,6 +13,8 @@ import {
   createRootContext,
   readTraceContext,
   readDigestSelection,
+  STORY_FACTS_FILENAME,
+  StoryFactsSchema,
   writeTraceContext,
   WorkerSummaryCaptureReadSchema,
 } from "@idhazh/common-contracts";
@@ -35,6 +37,7 @@ import { recordDigestShard } from "../src/record-digest-shard";
 import { requestDigestSummary, type DigestModelExchange } from "../src/digest-model-exchange";
 import { fitDigestSummaryArticle } from "../src/fit-digest-summary-article";
 import { prepareDigestShardArticles } from "../src/prepare-digest-shard-articles";
+import { prepareDigestShardWork } from "../src/prepare-digest-shard-work";
 import { processDigestShardWork } from "../src/process-digest-shard-work";
 import { runDigestShard } from "../src/run-digest-shard";
 import { createDigestMachine } from "../src/record-digest-performance";
@@ -405,13 +408,16 @@ test("native Work prepares and records a selected article using recorded service
   let analysisTrace = "";
   const result = await runDigestShard({
     root: repo, selectedArticlesPath, itemsDirectory, performanceDirectory,
-    captureDirectory,
+    captureDirectory, storyFactsDirectory: join(root, "story-facts"),
     visualAttemptStateRoot: stateRoot,
     onVisualAttempt: file => { completedVisuals.push(file); },
     dispatchCount, shard, writer,
     faithfulness: false, signal: new AbortController().signal, searchBinding: null,
     textAnalysisTransport: async (_url, init) => {
-      analysisTrace = new Headers(init.headers).get("traceparent") ?? "";
+      // The story facts ask for a parse after the analysis; only the analysis is traced.
+      if (!(init.body as string).includes("linguistic_tokens")) {
+        analysisTrace = new Headers(init.headers).get("traceparent") ?? "";
+      }
       return Response.json({
         features: [
           { feature: "entities", status: "complete", data: { mentions: [] } },
@@ -441,6 +447,9 @@ test("native Work prepares and records a selected article using recorded service
     }),
   });
   expect(result).toEqual({ planned: 1, completed: 1, abandoned: 0 });
+  // The recorded reply answers no parse, so the shard's facts hold the text's fingerprint and no action.
+  const facts = StoryFactsSchema.parse(JSON.parse((await readFile(join(root, "story-facts", STORY_FACTS_FILENAME), "utf8")).trim()));
+  expect(facts).toMatchObject({ story_key: selected.item_id, did: null, fingerprint_complete: true });
   const tracePath = join(performanceDirectory, ...digestTracePaths(writer).source_path.split("/"));
   const traceText = await readFile(tracePath, "utf8");
   const span = JSON.parse(traceText.trim());
@@ -489,6 +498,52 @@ test("native Work prepares and records a selected article using recorded service
   });
   expect(persisted).toMatchObject({ status: "written", items_planned: 1, items_recorded: 1 });
 }, PLANNER_AND_WORK_TEST_TIMEOUT_MS);
+
+test("a parse too slow for its limit costs no article its entities or sentences, and no later one is asked", async () => {
+  const root = await temporaryRoot();
+  const selected = ["Acme bought Globex.", "Initech hired Hooli.", "Umbrella sold Wayne."]
+    .map((article_text, index) => ({ ...selectedArticle(index + 1), article_text }));
+  const prepared = prepareDigestShardArticles({
+    selection: { articles: selected, rank_offset: 0 } as unknown as
+      Parameters<typeof prepareDigestShardArticles>[0]["selection"],
+    shard: 0, dispatchCount: 1, truncationCapTokens: 1_000, minimumSourceWords: 0,
+  });
+  const token = (text: string, start_char: number, dependency: string, lemma = text) => ({
+    text, start_char, end_char: start_char + text.length, sentence_index: 0, lemma,
+    part_of_speech: dependency === "ROOT" ? "VERB" : dependency === "punct" ? "PUNCT" : "PROPN", dependency,
+    head_index: 1, morphology: null,
+  });
+  const complete = (feature: string, data: object) => ({ feature, status: "complete", data, error: null });
+  const requested: string[] = [];
+  const work = await prepareDigestShardWork({
+    root: resolve(import.meta.dir, "../../../"), prepared, itemsDirectory: join(root, "items"),
+    signal: new AbortController().signal, searchBinding: null, storyFactsDirectory: join(root, "story-facts"),
+    textAnalysisTransport: async (_url, init) => {
+      const { text, features } = JSON.parse(init.body) as { text: string; features: string[] };
+      requested.push(features.join());
+      const parse = features.includes("linguistic_tokens") || features.includes("relations");
+      if (parse && text === selected[1]!.article_text) throw new DOMException("too slow", "TimeoutError");
+      const name = text.split(" ")[0]!;
+      return Response.json({ features: [
+        complete("entities", { mentions: [{ text: name, label: "ORG", start_char: 0, end_char: name.length }] }),
+        complete("sentences", { sentences: [{ text, start_char: 0, end_char: text.length, sentence_index: 0 }] }),
+        ...(parse && text === selected[0]!.article_text ? [complete("linguistic_tokens", { tokens: [
+          token("Acme", 0, "nsubj"), token("bought", 5, "ROOT", "buy"), token("Globex", 12, "dobj"),
+          token(".", 18, "punct"),
+        ] })] : []),
+      ] });
+    },
+  });
+  expect(work.map(item => [item.analysis.outcome, item.analysis.mentions.length]))
+    .toEqual([["ok", 1], ["ok", 1], ["ok", 1]]);
+  // Every article's evidence is read before the first parse.
+  expect(requested).toEqual(["entities,sentences", "entities,sentences", "entities,sentences",
+    "linguistic_tokens", "linguistic_tokens"]);
+  const facts = (await readFile(join(root, "story-facts", STORY_FACTS_FILENAME), "utf8")).trim().split("\n")
+    .map(line => StoryFactsSchema.parse(JSON.parse(line)));
+  expect(facts.map(row => [row.story_key, row.did]))
+    .toEqual([[selected[0]!.item_id, "buy"], [selected[1]!.item_id, null], [selected[2]!.item_id, null]]);
+});
 
 test("native Work skips a real empty planner HTTP artifact without opening services", async () => {
   const repo = resolve(import.meta.dir, "../../../");

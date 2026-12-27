@@ -41,7 +41,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | PENDING | - | - | - |
 | 11 | 5W1H per event | 8, 13 | D | PENDING | - | - | - |
 | 12 | Console topic page: quality, health and lineage | 9, 10, 11, 14 | F | PENDING | - | - | - |
-| 13 | Story facts from the digest job | - | A | IN-FLIGHT | topic-row-13 | - | - |
+| 13 | Story facts from the digest job | - | A | DONE | topic-row-13 | - | row-13 worker |
 | 14 | Merge and split passes | 8 | E | PENDING | - | - | - |
 | 15 | Topic names from noun phrases | 7 | C | PENDING | - | - | - |
 | 16 | Place new stories after every digest run | 8, 9, 13 | E | PENDING | - | - | - |
@@ -688,7 +688,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 
 ### Row #13 - Story facts from the digest job
 
-- **Scope:** The digest job saves each story's spaCy entities, who-did-what, where, when and a full-text fingerprint from its existing spaCy call, as a run artifact.
+- **Scope:** The digest job saves each story's spaCy entities, who-did-what, where, when and a full-text fingerprint from its spaCy service, as a run artifact.
 - **Files touched:**
   - services/digest-worker/src/analyze-digest-article.ts
   - services/digest-worker/src/extract-story-facts.ts (new)
@@ -707,7 +707,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | Request spaCy `linguistic_tokens` and `relations` besides today's `entities` and sentences; save the entities with labels; the headline verb picks the main action; token dependencies give negation and plans; `chrono-node` resolves dates against publication time and keeps precision | Andre, research: three clocks |
+| 1 | Keep today's `entities` and sentences request; once every article has them, ask for `linguistic_tokens` in a second, time-limited request. Save the entities with labels; read the action from token dependencies, not `relations`, which run past the 15 s limit at about 7,000 words; the headline verb picks the main action; dependencies give negation and plans; `chrono-node` resolves dates against publication time and keeps precision | Andre, research: three clocks; review of #2855 |
 | 2 | A MinHash fingerprint of the sanitized article text the job holds; when extraction cut the text it is marked partial and never suppresses a contribution; a mature library first (npm `minhash` is at 0.0.9) | Research: copy evidence, CLAUDE.md G8 |
 | 3 | Each shard uploads its facts as an artifact kept 7 days; a topic run takes every one not in `consumed_facts`, since digest runs overlap; a lost artifact falls back to the event-anchor extractor | Fowler |
 
