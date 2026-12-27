@@ -110,25 +110,30 @@ Vite's development middleware and is not present in the static build. Choose a
 local `digest.json`, or load one named UTC day from the checkout. It reads one
 selected file and never walks the digest archive.
 
-Preparing the voice is lazy. The first explicit preparation downloads the
-configured static model, keeps that response in the browser's Cache Storage,
-and starts one TypeScript module worker. Later preparations reuse the saved
-bytes. The supporting module, WebAssembly engine and phoneme data are browser
-assets fetched by the configured runtime; none receives story text. All
-synthesis and Web Audio playback stay in the tab.
+Stories are read by one of four British voices: Maeve (the default), Edwin,
+Bryony or Hugh. Mix, on by default, changes voice after a random run of stories
+heard to the end. It fetches the next voice only after the current one finishes
+a story, and only rotates downloaded voices when the browser asks to save data.
+Picking a voice turns Mix off; the choice is remembered on the device.
 
-The page's voice, runtime destinations, cache name, digest root and playback
-limits live in
+Nothing downloads until a reader presses Listen. The first listen fetches about
+6.4 MB: 0.7 MB of engine, lexicon and tuning, and the 5.8 MB Maeve voice. Each
+further voice adds 5.8 to 6.9 MB, compared with nothing for the published
+native-speech control. The files are kept in the browser's Cache Storage.
+
+A module worker runs the voice publisher's WebAssembly engine. Each sentence
+becomes one audio clip with that voice's published pause and loudness tuning,
+played by an `<audio>` element so a speed change keeps its pitch. The voice
+reports no word timings, so the word to highlight is estimated from the sounds
+each word holds. No story text leaves the tab.
+
+The voices, Mix run, speeds, prefetch, cache name and download address live in
 [browser.json](../../config/synthesize-speech/browser.json). The shared schema
-refuses insecure destinations and unsafe paths before the page can start.
-The current Heart v4 model file is 578,376 raw bytes, compared with zero model
-bytes downloaded by the published native-speech control. The external runtime
-also supplies compressed WebAssembly and phoneme assets.
+refuses insecure addresses and unsafe paths before the page can start.
 
-This trial does not replace the published `Listen` control. That replacement
-is a separate model and trust-boundary decision because the production page
-would then run a moving third-party runtime and would need an explicit
-content-security policy change.
+This trial does not replace the published `Listen` control. That replacement is
+a separate trust-boundary decision, because the published page would need a
+content-security policy that allows the voice host and locally made audio.
 
 ## Design rationale
 
@@ -148,12 +153,15 @@ Revisions follow each publisher's branch instead of pinning a commit. The commit
 is recorded with every response, so a change in a voice is traceable to the
 files that made it.
 
-The local browser trial downloads only after an explicit reader gesture. Cache
-Storage is the bounded integration point because the model host serves the
-model with `no-store`; ordinary HTTP cache headers alone would not make the
-model reliably available on a later preparation. The page exposes a clear
-action because a hidden delete or automatic large download would make it
-indistinguishable from normal reading traffic.
+The browser trial runs no code it did not commit: the publisher's small
+JavaScript drivers are copied into `frontend/src/lib/speech/vendor/` by
+`frontend/scripts/vendor-speech-runtime.ts`, so a change in them arrives as a
+diff. Voices, lexicon and WebAssembly stay on the publisher's host and follow its
+branch. Cache Storage is needed because that host serves them with `no-store`.
+One voice is held in memory at a time, and a voice the listener has not picked
+or earned through Mix is never downloaded. The host's older American voice was
+dropped after listening to it; the four British voices are also the ones the
+service already tunes.
 
 ## See also
 

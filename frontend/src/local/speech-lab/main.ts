@@ -1,11 +1,12 @@
-/** The local digest listening page, wired to the browser-only speech worker. */
+/** The local digest listening page, wired to the browser-only reading player. */
 import '../../styles/app.css';
 import './style.css';
-import { BrowserSpeech, type BrowserSpeechEvent } from '$lib/speech/browser-speech';
+import { bindMediaControls } from '$lib/speech/bind-media-controls';
+import { connectVoiceWorker } from '$lib/speech/connect-voice-worker';
+import { createStoryReader, type ReadingState, type StoryReader } from '$lib/speech/read-stories-aloud';
 import {
 	digestUrl,
 	readSpeechDigest,
-	speechText,
 	type SpeechDigest,
 	type SpeechDigestItem
 } from './digest';
@@ -29,12 +30,14 @@ const search = element<HTMLInputElement>('story-search');
 const storyCount = element<HTMLElement>('story-count');
 const voiceLabel = element<HTMLElement>('voice-label');
 const voiceLicense = element<HTMLElement>('voice-license');
+const voiceChoice = element<HTMLSelectElement>('voice-choice');
 const voiceStatus = element<HTMLElement>('voice-status');
-const prepareButton = element<HTMLButtonElement>('prepare-voice');
 const stopButton = element<HTMLButtonElement>('stop-voice');
 const clearButton = element<HTMLButtonElement>('clear-voice');
 
-let speech: BrowserSpeech | null = null;
+const CHOICE_KEY = 'idhazh-voice';
+
+let reader: StoryReader | null = null;
 let stories: SpeechDigestItem[] = [];
 
 function setVoiceStatus(message: string, state: string): void {
@@ -42,77 +45,52 @@ function setVoiceStatus(message: string, state: string): void {
 	voiceStatus.dataset.state = state;
 }
 
-function updateVoiceActions(working: boolean): void {
-	prepareButton.disabled = working;
-	clearButton.disabled = working;
-	prepareButton.textContent = working ? 'Preparing...' : 'Prepare voice';
+function voiceName(id: string): string {
+	return config?.voices.find((voice) => voice.id === id)?.label ?? id;
 }
 
-function updateListenButtons(): void {
-	for (const button of list.querySelectorAll<HTMLButtonElement>('[data-story-listen]')) {
-		const key = button.dataset.storyListen ?? '';
-		const active = speech?.active === key;
+function downloadMessage(state: ReadingState): string | null {
+	const { download } = state;
+	if (!download || (download.voice !== state.voice && download.voice !== state.choice)) return null;
+	const size = download.total > 0 ? ` (${Math.round(download.total / 1e6)} MB, first time only)` : '';
+	const percent = download.total > 0 ? ` ${Math.round((download.received / download.total) * 100)}%` : '';
+	return `Getting ${voiceName(download.voice)}${size}${percent}`;
+}
+
+const ERRORS = {
+	download: "The voice didn't download. Press Listen to try again.",
+	offline: "You're offline. Connect once to get the voice.",
+	speech: 'Reading stopped. Press Listen to try again.'
+} as const;
+
+function showReading(state: ReadingState): void {
+	for (const [index, button] of list.querySelectorAll<HTMLButtonElement>('[data-story-listen]').entries()) {
+		const active = state.story === index && state.wantsPlay;
 		button.textContent = active ? 'Stop' : 'Listen';
 		button.setAttribute('aria-pressed', String(active));
 		const row = button.closest<HTMLElement>('[data-story-row]');
 		if (row !== null) row.dataset.playing = String(active);
 	}
-	stopButton.hidden = speech?.active === null || speech?.active === undefined;
-}
-
-function titleFor(key: string): string {
-	const title = stories.find((item) => item.item_id === key)?.title ?? 'the selected story';
-	return title.replace(/[.!?]+$/, '');
-}
-
-function onSpeech(event: BrowserSpeechEvent): void {
-	switch (event.kind) {
-		case 'download': {
-			const { received, total } = event.progress;
-			const message = total === null
-				? `Downloading voice (${Math.ceil(received / 1024)} KiB)`
-				: `Downloading voice (${Math.round(received / total * 100)}%)`;
-			setVoiceStatus(message, 'loading');
-			updateVoiceActions(true);
-			break;
-		}
-		case 'loading':
-			setVoiceStatus(event.cached ? 'Starting the cached voice...' : 'Starting the downloaded voice...', 'loading');
-			updateVoiceActions(true);
-			break;
-		case 'ready':
-			setVoiceStatus('Voice ready in this tab.', 'ready');
-			updateVoiceActions(false);
-			void refreshCacheStatus();
-			break;
-		case 'queued':
-			setVoiceStatus(`Preparing to read ${titleFor(event.key)}.`, 'loading');
-			updateListenButtons();
-			break;
-		case 'speaking':
-			setVoiceStatus(`Reading ${titleFor(event.key)}.`, 'speaking');
-			updateListenButtons();
-			break;
-		case 'finished':
-			setVoiceStatus(`Finished ${titleFor(event.key)}.`, 'ready');
-			updateListenButtons();
-			break;
-		case 'stopped':
-			setVoiceStatus('Stopped.', 'ready');
-			updateListenButtons();
-			break;
-		case 'error':
-			setVoiceStatus(event.message, 'error');
-			updateVoiceActions(false);
-			updateListenButtons();
-			break;
+	stopButton.hidden = state.story === null;
+	voiceLabel.textContent = voiceName(state.voice);
+	const downloading = downloadMessage(state);
+	if (state.error !== null) setVoiceStatus(ERRORS[state.error], 'error');
+	else if (state.unavailable !== null) {
+		setVoiceStatus(`Couldn't get ${voiceName(state.unavailable)}. Still reading with ${voiceName(state.voice)}.`, 'error');
+	} else if (downloading !== null) setVoiceStatus(downloading, 'loading');
+	else if (state.status === 'ended') setVoiceStatus("That's every story on this page.", 'idle');
+	else if (state.story !== null) {
+		const title = stories[state.story]?.title ?? '';
+		const where = `sentence ${state.sentence + 1} of ${state.sentences.length}`;
+		const verb = state.status === 'playing' ? 'Reading' : state.status === 'paused' ? 'Paused' : 'Preparing';
+		setVoiceStatus(`${verb}: ${title} (${where})`, state.status === 'playing' ? 'speaking' : 'loading');
+		if (state.status === 'playing') void refreshCacheStatus();
 	}
 }
 
 async function refreshCacheStatus(): Promise<void> {
-	if (speech === null) return;
-	const cached = await speech.isCached();
-	clearButton.hidden = !cached;
+	if (config === null) return;
+	clearButton.hidden = !('caches' in window && (await caches.has(config.cache_name)));
 }
 
 function reportDigestError(error: unknown): void {
@@ -122,10 +100,9 @@ function reportDigestError(error: unknown): void {
 }
 
 function renderDigest(digest: SpeechDigest, label: string): void {
-	if (speech !== null && speech.active !== null) speech.stop();
 	stories = digest.items;
 	const fragment = document.createDocumentFragment();
-	for (const item of digest.items) {
+	for (const [index, item] of digest.items.entries()) {
 		const node = template.content.firstElementChild?.cloneNode(true);
 		if (!(node instanceof HTMLElement)) throw new Error('The story template is empty.');
 		const title = node.querySelector<HTMLElement>('[data-story-title]');
@@ -146,27 +123,22 @@ function renderDigest(digest: SpeechDigest, label: string): void {
 		} else {
 			sourceLink.href = item.source_url;
 		}
-		button.dataset.storyListen = item.item_id;
 		button.addEventListener('click', () => {
-			if (speech === null) {
-				setVoiceStatus('The browser voice is unavailable.', 'error');
-				return;
-			}
-			if (speech.active === item.item_id) {
-				speech.stop();
-				return;
-			}
-			void speech.speak(item.item_id, speechText(item)).catch((error) => {
-				onSpeech({
-					kind: 'error',
-					key: item.item_id,
-					message: error instanceof Error ? error.message : String(error)
-				});
-			});
+			if (reader === null) return;
+			if (button.getAttribute('aria-pressed') === 'true') reader.stop();
+			else void reader.play(index);
 		});
 		fragment.append(node);
 	}
 	list.replaceChildren(fragment);
+	reader?.load(
+		digest.items.map((item) => ({
+			id: item.item_id,
+			title: item.title,
+			byline: item.source_name ?? undefined,
+			texts: [item.title, item.summary]
+		}))
+	);
 	emptyState.textContent = digest.items.length === 0
 		? 'The selected digest has no readable stories.'
 		: '';
@@ -176,7 +148,6 @@ function renderDigest(digest: SpeechDigest, label: string): void {
 	sourceStatus.textContent = digest.date === null ? label : `${label} - ${digest.date} UTC`;
 	sourceStatus.dataset.state = 'ready';
 	search.value = '';
-	updateListenButtons();
 }
 
 function applySearch(): void {
@@ -243,38 +214,15 @@ dateForm.addEventListener('submit', (event) => {
 
 search.addEventListener('input', applySearch);
 
-prepareButton.addEventListener('click', () => {
-	if (speech === null) return;
-	updateVoiceActions(true);
-	void speech.prepare().catch((error) => {
-		onSpeech({
-			kind: 'error',
-			key: null,
-			message: error instanceof Error ? error.message : String(error)
-		});
-	});
-});
-
-stopButton.addEventListener('click', () => speech?.stop());
+stopButton.addEventListener('click', () => reader?.stop());
 
 clearButton.addEventListener('click', () => {
-	if (speech === null) return;
-	updateVoiceActions(true);
-	void speech.clearCache().then(
-		(cleared) => {
-			updateVoiceActions(false);
-			clearButton.hidden = true;
-			stopButton.hidden = true;
-			setVoiceStatus(cleared ? 'Cached voice cleared.' : 'No local voice cache was available.', 'ready');
-		},
-		(error) => {
-			onSpeech({
-				kind: 'error',
-				key: null,
-				message: error instanceof Error ? error.message : String(error)
-			});
-		}
-	);
+	if (reader === null || config === null) return;
+	reader.stop();
+	void caches.delete(config.cache_name).then(() => {
+		clearButton.hidden = true;
+		setVoiceStatus('Cached voice cleared. Reload the page to download it again.', 'ready');
+	});
 });
 
 dateInput.value = new Date().toISOString().slice(0, 10);
@@ -282,24 +230,45 @@ dateInput.value = new Date().toISOString().slice(0, 10);
 if (config === null || !config.enabled) {
 	voiceLabel.textContent = 'Browser voice disabled';
 	voiceLicense.textContent = '';
+	voiceChoice.disabled = true;
 	setVoiceStatus('Enable the browser speech config to use this page.', 'error');
-	prepareButton.disabled = true;
 	clearButton.hidden = true;
 } else {
-	voiceLabel.textContent = config.model_label;
 	voiceLicense.textContent = config.license;
-	speech = new BrowserSpeech(config, onSpeech);
-	prepareButton.disabled = !speech.supported;
-	if (!speech.supported) {
-		setVoiceStatus('This browser does not expose the Web Audio API.', 'error');
-	} else {
-		setVoiceStatus('Voice not prepared. The first use downloads one static model.', 'idle');
-		void refreshCacheStatus().then(async () => {
-			if (await speech?.isCached()) setVoiceStatus('Voice cached on this device.', 'ready');
-		});
+	voiceChoice.append(
+		new Option(`Mix - a new voice every ${config.mix.min_stories}-${config.mix.max_stories} stories`, 'mix'),
+		...config.voices.map((voice) => new Option(`${voice.label} - ${voice.hint}`, voice.id))
+	);
+	let remembered: string | null = null;
+	try {
+		remembered = localStorage.getItem(CHOICE_KEY);
+	} catch {
+		// Private windows may refuse storage; the default voice still works.
 	}
+	reader = createStoryReader({
+		config,
+		connect: connectVoiceWorker(config),
+		audio: new Audio(),
+		choice: remembered ?? undefined,
+		saveData: () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true
+	});
+	let picked = false;
+	reader.subscribe((state) => {
+		voiceChoice.value = state.choice;
+		if (!picked) return;
+		try {
+			localStorage.setItem(CHOICE_KEY, state.choice);
+		} catch {
+			// Not remembered; the choice still applies to this visit.
+		}
+	});
+	voiceChoice.addEventListener('change', () => {
+		picked = true;
+		reader?.chooseVoice(voiceChoice.value);
+	});
+	bindMediaControls(reader, document.title);
+	setVoiceStatus('Press Listen on any story. The first time downloads the voice.', 'idle');
+	void refreshCacheStatus();
+	reader.subscribe(showReading);
+	window.addEventListener('pagehide', () => reader?.destroy());
 }
-
-window.addEventListener('pagehide', () => {
-	void speech?.destroy();
-});
