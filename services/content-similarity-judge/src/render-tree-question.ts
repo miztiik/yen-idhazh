@@ -43,7 +43,7 @@ const numbered = (subjects: readonly TreeSubjectText[], task: TreeJudgeTask) =>
 
 function userTurn(task: TreeJudgeTask, subjects: readonly TreeSubjectText[], swapped: boolean): string {
   const role = (name: TreeSubjectRole) => subjects.filter(subject => subject.role === name);
-  if (task === "same_occurrence") {
+  if (task === "same_occurrence" || task === "relation") {
     const [first, second] = [role("first")[0]!, role("second")[0]!];
     const [left, right] = swapped ? [second, first] : [first, second];
     return `First:\n${block(left, task)}\n\nSecond:\n${block(right, task)}`;
