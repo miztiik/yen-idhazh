@@ -14,8 +14,8 @@ import type { Pass } from "../src/declare-task-pass";
 import { GithubPageRefused } from "../src/read-github-page";
 import { readGardenerDeclarations } from "../src/read-gardener-declarations";
 import {
-  ENVIRONMENT, REPOSITORY, artifactAddress, artifactPages, branchRun, branchesAddress, countThrough, crowdedDayAnswers, dayPages, daySpan, hourSpan,
-  leftoverAnswers, mainWorkflowsAddress, oldestFirstArtifacts, repositoryCreated, runsOfDay, searchAddress, serveGithub, workflowRunsAddress, workflowsAddress,
+  ENVIRONMENT, REPOSITORY, artifactAddress, artifactPages, countThrough, crowdedDayAnswers, dayPages, daySpan, hourSpan, oldestFirstArtifacts,
+  repositoryCreated, runsOfDay, searchAddress, serveGithub,
 } from "./build-github-replies";
 import type { ServeOptions } from "./build-github-replies";
 import { buildTaskContext } from "./build-task-context";
@@ -40,8 +40,7 @@ const ARTIFACT_LINE = "2026-09-05";
 
 const RUNS = "workflow-runs";
 const ARTIFACTS = "workflow-artifacts";
-const LEFTOVERS = "leftover-workflow-runs";
-type CollectionName = typeof RUNS | typeof ARTIFACTS | typeof LEFTOVERS;
+type CollectionName = typeof RUNS | typeof ARTIFACTS;
 
 const REPOSITORY_CREATED = { "": repositoryCreated("2026-08-20T10:00:00Z") };
 // None on or before 2026-08-21, 43 on or before 2026-08-22: the oldest day with a run is the 22nd.
@@ -101,15 +100,8 @@ describe("the declarations the one task serves", () => {
     }
   });
 
-  test("leftover runs ship live, under a ceiling, owning and reading nothing in the repository", () => {
-    const policy = committed.get(LEFTOVERS);
-
-    expect([policy?.dry_run, policy?.max_deletes_per_run, policy?.owns, policy?.reads]).toEqual([false, 50, [], []]);
-  });
-
   test.each([...PrunableCollectionSchema.options])("the collection %s in the vocabulary is served: a word served with nothing would report success and do nothing", async name => {
-    const replies = { answers: { ...artifactReplies().answers, ...leftoverAnswers({ listed: [], onMain: [".github/workflows/ci.yml"], branches: ["main"] }) } };
-    const ran = await setup(await makeFolder(), name, WAKE, replies);
+    const ran = await setup(await makeFolder(), name, WAKE, artifactReplies());
 
     const pass = await ran.run();
 
@@ -209,70 +201,6 @@ describe("the artifacts, walked from the oldest end", () => {
     expect([stopped.so_far.taken, stopped.so_far.stopped_because, stopped.so_far.fault]).toEqual([[], "failed", "raised"]);
     expect(github.removed).toEqual([]);
     expect(stopped.message).not.toContain("ghp_secretvalue");
-  });
-});
-
-describe("the leftover runs of workflows the trunk no longer has, on branches that are gone", () => {
-  const CI = ".github/workflows/ci.yml";
-  const PROBE = ".github/workflows/probe.yml";
-  const world = {
-    listed: [CI, "dynamic/pages/pages-build-deployment", PROBE],
-    onMain: [CI],
-    branches: ["main", "probe/live"],
-  };
-  const PROBE_RUNS = [
-    branchRun(31, "probe/gone"),
-    branchRun(32, "probe/live"),
-    branchRun(33, "main"),
-    branchRun(34, "probe/gone", { status: "in_progress" }),
-    branchRun(35, "probe/gone", { head_repository: { id: 2 } }),
-    branchRun(36, "probe/gone", { head_repository: null }),
-    branchRun(37, "probe/gone", { created_at: `${WAKE}T00:05:00Z` }),
-    branchRun(38, "probe/older"),
-  ];
-  const replies = (changes: Record<string, unknown> = {}): ServeOptions => ({ answers: { ...leftoverAnswers({ ...world, runs: { 3: PROBE_RUNS } }), ...changes } });
-
-  test("deletes only ended runs of a stray workflow, from a deleted branch of this repository, made before today", async () => {
-    const { github, run, context } = await setup(await makeFolder(), LEFTOVERS, WAKE, replies());
-
-    const row = rowOf(await run(), context);
-
-    expect(github.removed).toEqual(["actions/runs/31", "actions/runs/38"]);
-    expect(github.read).toEqual([workflowsAddress, mainWorkflowsAddress, branchesAddress(), workflowRunsAddress(3)]);
-    expect([row.deleted, row.since, row.until, row.stopped_because, row.handled_through]).toEqual([2, null, "2026-09-17", "exhausted", null]);
-  });
-
-  test("reads every page of branches, so a branch named on a later page keeps its runs", async () => {
-    const fullPage = Array.from({ length: 100 }, (_unused, index) => ({ name: index === 0 ? "main" : `b${index}` }));
-    const { github, run } = await setup(await makeFolder(), LEFTOVERS, WAKE, replies({
-      [branchesAddress()]: fullPage, [branchesAddress(2)]: [{ name: "probe/gone" }, { name: "probe/live" }],
-    }));
-
-    await run();
-
-    expect(github.removed).toEqual(["actions/runs/38"]);
-  });
-
-  test("with every listed workflow on main, reads no branch and no run", async () => {
-    const answers = leftoverAnswers({ ...world, listed: [CI] });
-    const { github, run } = await setup(await makeFolder(), LEFTOVERS, WAKE, { answers });
-
-    const pass = await run();
-
-    expect(github.read).toEqual([workflowsAddress, mainWorkflowsAddress]);
-    expect([pass.seen, pass.stopped_because]).toEqual([0, "exhausted"]);
-  });
-
-  test.each([
-    ["the trunk lists no workflow file", { [mainWorkflowsAddress]: [] }],
-    ["the branches listed do not name the trunk", { [branchesAddress()]: [{ name: "probe/live" }] }],
-  ])("deletes nothing when %s", async (_case, changes) => {
-    const { github, run } = await setup(await makeFolder(), LEFTOVERS, WAKE, replies(changes));
-
-    const stopped = await stoppedBy(run());
-
-    expect(stopped.cause).toBeInstanceOf(TaskInputError);
-    expect(github.removed).toEqual([]);
   });
 });
 

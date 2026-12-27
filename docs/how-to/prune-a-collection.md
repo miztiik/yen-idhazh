@@ -6,11 +6,10 @@ How do I delete the old members of a collection, safely, without taking the
 whole backlog in one go?
 
 Two routes. The Gardener's operator command `prune-ledger-days` takes a range of
-days out of a ledger the door files under `state/`. The gardener's three
-collection tasks take members out of a collection GitHub holds for us. A GitHub
-collection loses one member at a time; a ledger changes one file at a time, each
-written whole. Every route stops at a ceiling and says where the next pass
-resumes. What "atomic" means here and why a range is not one is in
+days out of a ledger the door files under `state/`. The gardener's two collection tasks take members
+out of a collection GitHub holds for us. A GitHub collection loses one member at
+a time; a ledger changes one file at a time, each written whole. Every route
+stops at a ceiling and says where the next pass resumes. What "atomic" means here and why a range is not one is in
 [../concepts/atomic-deletes.md](../concepts/atomic-deletes.md).
 
 ## Before you start
@@ -24,16 +23,12 @@ resumes. What "atomic" means here and why a range is not one is in
 
 ## Prune a collection GitHub holds
 
-`workflow-artifacts`, `workflow-runs` and `leftover-workflow-runs` are gardener
-tasks. Each is one declaration under `config/gardener/`, named for its
-collection, and `.github/workflows/idhazh-gardener.yml` runs them at every wake
-and lands their rows in its shards' records
+`workflow-artifacts` and `workflow-runs` are gardener tasks. Each is one
+declaration under `config/gardener/`, named for its collection, and
+`.github/workflows/idhazh-gardener.yml` runs both at every wake and lands their
+rows in its shards' records
 ([../architecture/publishing/idhazh-gardener.md](../architecture/publishing/idhazh-gardener.md)).
-The two age tasks, `workflow-artifacts` and `workflow-runs`, ship
-`dry_run: true`. `leftover-workflow-runs` ships live: it deletes ended runs on
-deleted branches of workflows that are not on `main`, at most
-`max_deletes_per_run` a wake. To stop it, set its declaration's `dry_run` to
-`true`, or its `lifecycle_status` to `paused`.
+Both ship `dry_run: true`.
 
 ### 1. See what the window selects
 
@@ -41,11 +36,10 @@ Read the task's row in the gardener's record from the last wake, under
 `state/raw/gardener/<YYYY>/<MM>/<DD>/`: `selected` is how many members the window
 holds, `deleted` is how many a live pass would take, up to the ceiling, and
 `stopped_because` says whether there is more. That wake's log lists every member
-by id, in `data.taken` of the task's `gardener_task_finished` event. Each age
-task reads only what was created after the newest `handled_through` on its recent
-rows with the same `dry_run`, so its `selected` counts the members of those days,
-and `handled_through` says how far its walk has got. `leftover-workflow-runs`
-looks again at every wake.
+by id, in `data.taken` of the task's `gardener_task_finished` event. Each task
+reads only what was created after the newest `handled_through` on its recent rows
+with the same `dry_run`, so its `selected` counts the members of those days, and
+`handled_through` says how far its walk has got.
 
 To see it now, install the package
 ([Local runs](../architecture/publishing/idhazh-gardener.md#local-runs)), export
