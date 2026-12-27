@@ -59,20 +59,20 @@ const events: Record<GardenerEventName, { valid: object; bad: [object, PropertyK
     bad: [{ heaviest_folders: [] }, ["heaviest_folders"]],
   },
   WindowChosen: {
-    valid: { severity, collection: "workflow-runs", since: null, until: "2026-08-28", ceiling: 50, dry_run: true, mark: "2026-08-24" },
+    valid: { severity, collection: "workflow-artifacts", since: null, until: "2026-08-28", ceiling: 50, dry_run: true, mark: "2026-08-24" },
     bad: [{ ceiling: -1 }, ["ceiling"]],
   },
   MemberOutOfOrder: {
-    valid: { severity, collection: "workflow-runs", day: "2026-08-20", after: "2026-08-24" },
+    valid: { severity, collection: "workflow-artifacts", day: "2026-08-20", after: "2026-08-24" },
     bad: [{ day: "2026-8-20" }, ["day"]],
   },
-  PageOutOfOrder: { valid: { severity, collection: "workflow-runs", page: 2 }, bad: [{ page: 0 }, ["page"]] },
+  PageOutOfOrder: { valid: { severity, collection: "workflow-artifacts", page: 2 }, bad: [{ page: 0 }, ["page"]] },
   PageCountChanged: {
-    valid: { severity, collection: "workflow-runs", page: 2, counted: 140, expected: 150 },
+    valid: { severity, collection: "workflow-artifacts", page: 2, counted: 140, expected: 150 },
     bad: [{ collection: "" }, ["collection"]],
   },
   ListEndMissing: {
-    valid: { severity, collection: "workflow-runs", page: 3, first_count: 214 },
+    valid: { severity, collection: "workflow-artifacts", page: 3, first_count: 214 },
     bad: [{ first_count: 1.5 }, ["first_count"]],
   },
   ExpiredYearsChosen: {
@@ -127,7 +127,7 @@ test("a finished task carries what a compaction took period by period, and text 
   expect(issuesOf(TaskFinishedDataSchema, { ...finished, periods: { ...periods, days_packed: ["2026-9-20"] } }))
     .toEqual([{ code: "invalid_format", path: ["periods", "days_packed", 0] }]);
   expect(issuesOf(TaskFinishedDataSchema, { ...finished, periods: { ...periods, spare: [] } })).toEqual([{ code: "unrecognized_keys", path: ["periods"] }]);
-  expect(issuesOf(TaskFinishedDataSchema, { ...finished, collection: "workflow-runs", taken: ["32869125768"], periods: null })).toEqual([]);
+  expect(issuesOf(TaskFinishedDataSchema, { ...finished, collection: "workflow-artifacts", taken: ["32869125768"], periods: null })).toEqual([]);
   expect(issuesOf(TaskFinishedDataSchema, { ...finished, collection: "workflow-caches" })).toEqual([{ code: "invalid_value", path: ["collection"] }]);
   expect(issuesOf(TaskFinishedDataSchema, { ...finished, resume_from: "see /etc/passwd now" })).toEqual([{ code: "invalid_format", path: ["resume_from"] }]);
   expect(issuesOf(TaskFinishedDataSchema, { ...finished, error: "KeyError: 'secret row'" })).toEqual([{ code: "invalid_format", path: ["error"] }]);
@@ -141,7 +141,7 @@ test("a finished task carries what a compaction took period by period, and text 
 test("a counted or named value from outside is taken as given, so logging cannot stop a pass", () => {
   const raw = { severity: "warning", path: "state/raw/gardener/two words.txt" };
   expect(issuesOf(GARDENER_EVENT_DATA_SCHEMAS.RawFileSkipped, raw)).toEqual([]);
-  const counts = { severity: "warning", collection: "workflow-runs", page: 2, counted: -4, expected: 99999999 };
+  const counts = { severity: "warning", collection: "workflow-artifacts", page: 2, counted: -4, expected: 99999999 };
   expect(issuesOf(GARDENER_EVENT_DATA_SCHEMAS.PageCountChanged, counts)).toEqual([]);
 });
 

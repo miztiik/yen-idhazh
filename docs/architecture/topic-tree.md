@@ -34,14 +34,13 @@ both:
    `events.anchored_similarity` (0.85) with `events.anchored_shared` (2) names in
    common.
 
-Otherwise it starts its own event. Names come from the digest job's
-[story facts](track-topics.md#story-facts-from-the-digest-job), and from the
-headline and summary for a story without them.
+Otherwise it starts its own event. Names come from each story's headline and
+summary.
 
 **A fitted scorer replaces the second rule** once one clears
 [its gates](topic-tree-judging.md#the-join-scorer). The founder floor still
 holds; above it, the cluster joins the likeliest candidate whose probability
-reaches the scorer's cut. It weighs ten measures of the cluster against each
+reaches the scorer's cut. It weighs eight measures of the cluster against each
 candidate:
 
 | Measure | What it reads |
@@ -49,15 +48,14 @@ candidate:
 | `founder_similarity`, `similarity`, `member_similarity` | Cosine of the cluster's centre to the founding story and to the event's centre, and its mean over the contributions |
 | `term_similarity` | TF-IDF cosine of their words and names |
 | `shared_entity_weight` | Share of the cluster's names, rarer ones counting more, that the event holds |
-| `place_match`, `time_overlap` | Whether their places and action days meet, from the story facts |
 | `publication_gap_hours`, `silence_ratio` | Hours since the event's newest report, and ln(1 + that silence / the event's fading time) |
 | `margin` | Its centre similarity less the best other candidate's |
 
 A join is weighed by its centre similarity, or by the scorer's probability, and
 names the rule or scorer version that weighed it.
 
-A story whose text, or whose complete full-text fingerprint, its event already
-holds is kept but adds no vote: it moves no centre and no recent member.
+A story whose text its event already holds is kept but adds no vote: it moves no
+centre and no recent member.
 
 ## Links between story clusters
 
@@ -70,7 +68,7 @@ pair qualifies only with a shared name and meaning vectors at
 
 | Kind | When | Direction |
 | --- | --- | --- |
-| `follows` | Action days, leaving out planned and denied actions, or a published earlier telling put one after the other, neither contradicts the other, and the link closes no cycle | Later to earlier |
+| `follows` | A published earlier telling puts one after the other, and the link closes no cycle | Later to earlier |
 | `related` | Any other qualifying pair | None |
 
 Only `follows` links form a thread. A link's weight is the rarity-weighted
@@ -119,7 +117,7 @@ Each run loads the newest snapshot of the `topic-state` release through
 | --- | --- |
 | `graph.sqlite` | The tree, its aliases and the last `tree.change_retention_days` of changes |
 | Change files | Every change, one file a month for `tree.change_months` |
-| Weekly story tables | Each story's text, meaning vector and story facts, without the evidence sentence |
+| Weekly story tables | Each story's text and meaning vector |
 | `events` and `clusters` tables | Each event's founder, recent and summed vectors, topic vector and signature; each cluster's mean where an event holds two or more |
 | `replay.tar` | The vectors of the [frozen judging windows](topic-tree-judging.md#frozen-windows-and-trials), so no run encodes them again |
 

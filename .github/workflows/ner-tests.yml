@@ -1,4 +1,4 @@
-name: Text analysis results
+name: spaCy text analysis results
 
 on:
   workflow_dispatch:
@@ -21,7 +21,7 @@ on:
           - default
           - all
       text:
-        description: "Text analyzed by both providers; visible in dispatch, artifacts, and run summary"
+        description: "Text analyzed by spaCy; visible in dispatch, artifacts, and run summary"
         required: true
         type: string
         default: |-
@@ -40,7 +40,7 @@ permissions:
 
 jobs:
   text_analysis:
-    name: Text analysis
+    name: spaCy text analysis
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -52,7 +52,6 @@ jobs:
           set -euo pipefail
           UTC_DATE="$(date -u +%Y%m%d)"
           echo "spacy=spacy-results-${UTC_DATE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
-          echo "gliner=gliner-results-${UTC_DATE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v6
         with:
@@ -86,13 +85,9 @@ jobs:
         run: |
           uv lock --locked --project services/local_api_host
           uv lock --locked --project services/text_analysis/spacy
-          uv lock --locked --project services/text_analysis/gliner
 
       - name: Sync the standalone spaCy environment
         run: uv sync --project services/text_analysis/spacy --frozen
-
-      - name: Sync the standalone GLiNER environment
-        run: uv sync --project services/text_analysis/gliner --frozen --extra model --no-dev
 
       - name: Install the TypeScript text-analysis caller
         run: |
@@ -106,18 +101,12 @@ jobs:
           uv run --project services/text_analysis/spacy --no-sync python
           services/text_analysis/spacy/scripts/prepare-selected-model.py
 
-      - name: Prepare the configured GLiNER model
-        run: >-
-          uv run --project services/text_analysis/gliner --no-sync
-          python services/text_analysis/gliner/scripts/prepare_model.py --root .
-
       - name: Analyze and report results
         env:
           TEXT_ANALYSIS_PROFILE: ${{ inputs.profile }}
           TEXT_ANALYSIS_FEATURE_MODE: ${{ inputs.feature_mode }}
           TEXT_ANALYSIS_OUTPUT_DIRECTORY: ${{ runner.temp }}/text-analysis-results
           TEXT_ANALYSIS_SPACY_ARTIFACT: ${{ steps.artifacts.outputs.spacy }}
-          TEXT_ANALYSIS_GLINER_ARTIFACT: ${{ steps.artifacts.outputs.gliner }}
         run: >-
           bun run --no-install tools/text-analysis-caller/src/run-analysis.ts
           < "$GITHUB_EVENT_PATH"
@@ -128,14 +117,5 @@ jobs:
         with:
           name: ${{ steps.artifacts.outputs.spacy }}
           path: ${{ runner.temp }}/text-analysis-results/spacy
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Upload GLiNER results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ steps.artifacts.outputs.gliner }}
-          path: ${{ runner.temp }}/text-analysis-results/gliner
           if-no-files-found: error
           retention-days: 90

@@ -1,24 +1,20 @@
-/** Which event vectors, cluster means and story marks does a topic run load, change and write back? */
+/** Which event vectors and cluster means does a topic run load, change and write back? */
 import type { VectorClient } from "./call-vector-api";
 import type { TopicTree } from "./declare-topic-tree";
-import { ClusterRowSchema, EventRowSchema, StoryRowSchema, type ClusterRow } from "./declare-tree-records";
-import type { StoryMark } from "./find-story-copy";
+import { ClusterRowSchema, EventRowSchema, type ClusterRow } from "./declare-tree-records";
 import { signatureOf, startEventMemory, type EventMemory, type EventVectors } from "./keep-event-vectors";
 
 export type ClusterMean = { meaning: number[]; first_seen_at: string };
 
 export type RunVectors = ReturnType<typeof holdRunVectors>;
 
-export function holdRunVectors(
-  vectors: Pick<VectorClient, "read" | "upsert" | "remove">, fresh: ReadonlyMap<string, StoryMark>,
-) {
+export function holdRunVectors(vectors: Pick<VectorClient, "read" | "upsert" | "remove">) {
   const events = new Map<string, EventVectors>();
   const changed = new Map<string, EventVectors>();
   const removedEvents = new Set<string>();
   const clusters = new Map<string, ClusterMean>();
   const changedClusters = new Set<string>();
   const removedClusters = new Set<string>();
-  const marks = new Map<string, StoryMark>(fresh);
 
   async function loadEvents(ids: readonly string[]): Promise<void> {
     const missing = ids.filter(id => !events.has(id));
@@ -85,21 +81,6 @@ export function holdRunVectors(
       clusters.delete(id);
       changedClusters.delete(id);
       removedClusters.add(id);
-    },
-    /** Text hashes from the tree; fingerprints from the run's facts or the kept weeks of stories. */
-    async marksOf(tree: TopicTree, storyIds: readonly string[]): Promise<StoryMark[]> {
-      const unread = storyIds.filter(id => !marks.has(id));
-      if (unread.length > 0) {
-        for (const row of await vectors.read("stories", unread)) {
-          const { story_id, facts } = StoryRowSchema.parse(row);
-          marks.set(story_id, {
-            text_sha: tree.stories.get(story_id)!.text_sha,
-            fingerprint: facts?.text_fingerprint ?? null, fingerprint_complete: facts?.fingerprint_complete ?? false,
-          });
-        }
-      }
-      return storyIds.map(id => marks.get(id)
-        ?? { text_sha: tree.stories.get(id)!.text_sha, fingerprint: null, fingerprint_complete: false });
     },
     /** The rows to write and delete: events that changed, and story clusters of events holding two or more. */
     async write(tree: TopicTree): Promise<void> {

@@ -10,8 +10,8 @@ const taskContract = {
   changelog: [
     {
       version: "2026-12-27",
-      change: "Add the leftover-workflow-runs collection.",
-      why: "Runs of workflows that only lived on deleted branches keep those workflows listed under Actions.",
+      change: "Remove the workflow-runs collection.",
+      why: "GitHub deletes old workflow runs itself.",
     },
     {
       version: "2026-12-24",
@@ -49,7 +49,7 @@ export type TaskKind = z.infer<typeof TaskKindSchema>;
 
 // A closed vocabulary: a deletion whose destination is an arbitrary string would be a deletion primitive
 // pointed at whatever the file happened to say (Guardrail 11).
-export const PrunableCollectionSchema = z.enum(["workflow-artifacts", "workflow-runs", "leftover-workflow-runs"]);
+export const PrunableCollectionSchema = z.enum(["workflow-artifacts"]);
 export type PrunableCollection = z.infer<typeof PrunableCollectionSchema>;
 
 export const DaysWindowSchema = z.strictObject({ unit: z.literal("days"), value: z.int().min(1) })

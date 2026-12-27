@@ -1,5 +1,4 @@
-/** Which specific names does one story state, from its spaCy facts or else from its headline and summary? */
-import type { StoryFacts } from "@idhazh/common-contracts";
+/** Which specific names does one story's headline and summary state? */
 import { extractArticleEventAnchors, isBroadBackdropName } from "../../cluster-stories/src/extract-event-anchors";
 import { documentText } from "./read-story-document";
 import { mergeNames, type Name } from "./count-shared-names";
@@ -50,20 +49,8 @@ function anchorNames(story: Pick<Story, "title" | "summary" | "source_id" | "sou
   });
 }
 
-function factNames(facts: Pick<StoryFacts, "entities">, labels: ReadonlySet<string>): Name[] {
-  return facts.entities.flatMap(entity => {
-    const phrase = normalizeName(entity.text);
-    if (!labels.has(entity.label) || [...phrase].length < 2 || isBroadBackdropName(phrase)) return [];
-    const initials = initialsOf(phrase);
-    return [initials === null ? [phrase] : [phrase, initials]];
-  });
-}
-
 export function listStoryNames(
   story: Pick<Story, "title" | "summary" | "source_id" | "source_name">,
-  facts: Pick<StoryFacts, "entities"> | null,
-  labels: readonly string[],
 ): string[][] {
-  return mergeNames(facts === null ? anchorNames(story) : factNames(facts, new Set(labels)))
-    .slice(0, MAX_NAMES).map(name => name.slice(0, 20));
+  return mergeNames(anchorNames(story)).slice(0, MAX_NAMES).map(name => name.slice(0, 20));
 }

@@ -158,7 +158,6 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       clients: tree.clients(signal),
       stories: request.stories,
       membership: decodeMembership(request.membership),
-      facts: new Map(request.facts.map(row => [row.story_key, row])),
       encode: texts => encoder.encode(texts, context, signal),
       readDays: tree.readDays,
       settings: {

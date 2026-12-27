@@ -9,8 +9,8 @@ export function digestTreeSetting(
 ): string {
   const { preset_sha256, topic_prefix, event_prefix } = recipe;
   const { topics, events, cadence, scorer } = settings;
-  const { founder_floor, recent_members, retrieval_candidates, fingerprint_match_floor, name_labels } = settings.tree;
-  const tree = { founder_floor, recent_members, retrieval_candidates, fingerprint_match_floor, name_labels };
+  const { founder_floor, recent_members, retrieval_candidates } = settings.tree;
+  const tree = { founder_floor, recent_members, retrieval_candidates };
   return createHash("sha256")
     .update(canonicalSimilarityJson({
       preset_sha256, topic_prefix, event_prefix, topics, events, cadence, tree,

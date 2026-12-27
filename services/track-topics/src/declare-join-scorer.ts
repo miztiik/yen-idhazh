@@ -20,10 +20,6 @@ export const JOIN_FEATURES = [
   "term_similarity",
   /** Share of the cluster's names, rarer ones counting more, that the event also holds. */
   "shared_entity_weight",
-  /** 1 when both name a place in common, -1 when both name places and none match, 0 when either names none. */
-  "place_match",
-  /** 1 when the periods their actions fell in overlap, -1 when they do not, 0 when either states none. */
-  "time_overlap",
   /** Hours from the event's newest report to the cluster's first; negative when they ran together. */
   "publication_gap_hours",
   /** ln(1 + the silence before the cluster / the event's decay time tau). */

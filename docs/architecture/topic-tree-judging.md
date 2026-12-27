@@ -109,14 +109,13 @@ scores and trials off; the rows already filed stay.
 ## The join scorer
 
 A logistic model over the
-[ten measures](topic-tree.md#how-a-new-story-cluster-finds-its-event) of a story
+[eight measures](topic-tree.md#how-a-new-story-cluster-finds-its-event) of a story
 cluster and a candidate event, joining above the founder floor.
 `config/topic-join-scorer.json` holds its settings.
 
 | Step | Rule |
 | --- | --- |
 | Fit | On a run that fitted topics, at most once in `cadence.fit_every_days`, `ml-logistic-regression` learns from the agreed YES or NO `event_join` answers the linker measured, leaving out the `holdout` window and every story published in its days; it needs `min_cases` (200) |
-| Measures | Only those the held-out joins vary are fitted, so no gate passes a measure it could not check. Replays read no story facts, so today `place_match` and `time_overlap` are left out |
 | Cut | The probability with the best F1 whose precision on those answers reaches `precision_floor` (0.90), at most `max_cut_step` (0.05) from the cut in force |
 | Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, the lower 95% bound of its precision reaches `precision_floor`, and its event B-Cubed F1 is surely above the fixed rule's |
 | Trial | A version that clears the gates is tried like a floor step, ahead of any step, and must clear them again when decided; one that fails them is filed `held` with why |

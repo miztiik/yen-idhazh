@@ -1,8 +1,7 @@
-/** What words, names, places and action days do an arriving story cluster and a candidate event hold? */
+/** What words and names do an arriving story cluster and a candidate event hold? */
 import type { Name } from "./count-shared-names";
-import { listFactPlaces, spanActionDays } from "./read-fact-spans";
-import type { ReadStoryNotes } from "./read-story-notes";
-import type { ArrivingSide, EventSide, JoinSide } from "./measure-join-features";
+import type { ReadStoryTexts } from "./read-story-texts";
+import type { ArrivingSide, EventSide } from "./measure-join-features";
 import type { RecentContribution } from "./declare-tree-records";
 import { createTermSplitter } from "./split-story-terms";
 import { buildVocabulary, weighClassTerms } from "./weigh-class-terms";
@@ -17,7 +16,7 @@ export type EvidenceStory = { id: string; text: string; names: readonly Name[] }
 
 export type JoinEvidence = {
   rarity: NameRarity;
-  ofCluster: (stories: readonly EvidenceStory[], centroid: readonly number[], firstAt: number) => Promise<ArrivingSide>;
+  ofCluster: (stories: readonly EvidenceStory[], centroid: readonly number[], firstAt: number) => ArrivingSide;
   /** The founding story and newest contributions speak for the event. */
   ofEvent: (event: {
     founder_story_id: string; recent: readonly RecentContribution[]; names: readonly (readonly [string, number])[];
@@ -42,34 +41,21 @@ export function createJoinEvidence(input: {
   weigh: TermWeigher;
   /** How rare a shared name is among the story clusters. */
   rarity: NameRarity;
-  notes: ReadStoryNotes;
+  readStoryTexts: ReadStoryTexts;
 }): JoinEvidence {
   const { weigh } = input;
-
-  const side = async (ids: readonly string[], texts: readonly string[], names: readonly Name[]): Promise<JoinSide> => {
-    const notes = [...(await input.notes(ids)).values()];
-    const facts = notes.map(note => note.facts);
-    return {
-      names, terms: weigh(document([...texts, ...notes.flatMap(note => note.text ?? [])], names)),
-      places: listFactPlaces(facts), period: spanActionDays(facts),
-    };
-  };
-
   return {
     rarity: input.rarity,
-    async ofCluster(stories, centroid, firstAt) {
+    ofCluster(stories, centroid, firstAt) {
       const names = stories.flatMap(story => story.names);
-      const notes = [...(await input.notes(stories.map(story => story.id))).values()];
-      const facts = notes.map(note => note.facts);
-      return {
-        names, terms: weigh(document(stories.map(story => story.text), names)),
-        places: listFactPlaces(facts), period: spanActionDays(facts), centroid, first_at: firstAt,
-      };
+      return { names, terms: weigh(document(stories.map(story => story.text), names)), centroid, first_at: firstAt };
     },
     async ofEvent(event, vectors, tauDays) {
       const ids = [...new Set([event.founder_story_id, ...event.recent.map(entry => entry.story_id)])];
+      const names = event.names.map(([name]) => [name]);
+      const texts = [...(await input.readStoryTexts(ids)).values()].flatMap(text => text ?? []);
       return {
-        ...await side(ids, [], event.names.map(([name]) => [name])),
+        names, terms: weigh(document(texts, names)),
         sum: vectors.sum, count: vectors.count, last_report_at: Date.parse(event.last_report_at), tau_days: tauDays,
       };
     },

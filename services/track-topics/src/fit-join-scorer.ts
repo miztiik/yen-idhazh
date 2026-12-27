@@ -37,13 +37,6 @@ export function listJoinExamples(answered: readonly AnsweredCase[], features: Jo
 }
 
 /**
- * The measures the held-out joins vary. A measure they never vary, such as the facts a replay reads none of, could
- * not be checked by the gates, so no scorer is fitted on it.
- */
-export const listCheckableFeatures = (features: JoinScorer["features"], holdout: readonly JoinExample[]) =>
-  features.filter(name => new Set(holdout.map(one => one.features[name])).size > 1);
-
-/**
  * The held-out joins are the holdout window's. The fit sees no story published in that window, so no story, and no
  * near copy of one, sits on both sides.
  */

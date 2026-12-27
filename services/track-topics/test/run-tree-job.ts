@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { deriveUrlKey, type StoryFacts } from "@idhazh/common-contracts";
+import { deriveUrlKey } from "@idhazh/common-contracts";
 import { STATE_CONTRACT_VERSION } from "@idhazh/persist-state/contracts";
 import { loadStateConfig } from "@idhazh/persist-state/config";
 import { GRAPH_CONTRACT_VERSION } from "@idhazh/store-graph/contracts";
@@ -36,10 +36,9 @@ const scratch = join(repository, "backend/var/topic-tree-test");
 export const NOW = new Date("2026-12-24T12:00:00Z");
 export const WINDOW = { from: "2026-12-20", to: "2026-12-24" };
 export const TREE: TreeSettings = {
-  founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, fingerprint_match_floor: 0.9,
-  relation_floor: 0.7, edge_fanout: 3, scorer_enforced: true,
-  name_labels: ["PERSON", "ORG", "GPE"], change_retention_days: 7, change_months: 24, vector_batch_rows: 200,
-  graph_batch_records: 1000, facts: { lookback_days: 8, branch: "main" },
+  founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, relation_floor: 0.7, edge_fanout: 3,
+  scorer_enforced: true, change_retention_days: 7, change_months: 24, vector_batch_rows: 200,
+  graph_batch_records: 1000,
 };
 
 export const story = (id: string, title: string, hour: number, summary = `${title}.`): Story => ({
@@ -117,8 +116,8 @@ export type TreeJobInput<View> = {
   encode: Encode;
   settings: TrackTopicsSettings;
   scorer?: JoinScorer;
-  facts?: StoryFacts[];
-  duringFacts?: () => Promise<void>;
+  /** Runs after the snapshot is loaded and before the tree grows. */
+  beforeLink?: () => Promise<void>;
   wrap?: (clients: Clients) => Clients;
   log?: (message: string) => void;
   view?: (clients: Clients, loaded: LoadedTree & { recipe_changed: boolean }) => Promise<View>;
@@ -132,17 +131,13 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
     const grown: Growth[] = [];
     const result = await updateTreeSnapshot({
       root: harness.root, window: WINDOW, storyDays: [...new Set(stories.map(row => row.date))],
-      readFacts: async consumed => {
-        await input.duringFacts?.();
-        return { facts: new Map((input.facts ?? []).map(row => [row.story_key, row])), consumed: [...consumed] };
-      },
       settings, allowEmptyStart: true, clients,
       stages: {
         link: async loaded => {
+          await input.beforeLink?.();
           const { growth, recipeChanged } = await growStoredTree({
             directory: loaded.directory, storedRecipe: loaded.stored_recipe, recipe, clients, stories,
-            membership: membership(stories, input.placed),
-            facts: new Map(loaded.facts.map(row => [row.story_key, row])), encode,
+            membership: membership(stories, input.placed), encode,
             readDays: async days => stories.filter(row => days.includes(row.date)),
             settings: {
               events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,

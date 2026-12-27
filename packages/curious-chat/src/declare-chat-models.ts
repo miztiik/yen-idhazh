@@ -11,6 +11,10 @@ export const CHAT_MODELS_CHANGELOG = [{
   version: "2026-12-27",
   change: "Add each model's chat_template_kwargs and max_output_tokens.",
   why: "A model that reasons before it answers needs its template switches and more room than the others.",
+}, {
+  version: "2026-12-27",
+  change: "Add each model's repetition_penalty.",
+  why: "A small model can write one sentence over and over until its limit.",
 }] as const;
 
 export const ModelIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -32,6 +36,8 @@ export const ChatModelSchema = z.strictObject({
     .describe("Values the model's chat template reads, such as enable_thinking."),
   max_output_tokens: z.int().positive().optional().describe(
     "The most tokens this model may write, reasoning included; without it, settings.output_tokens decides."),
+  repetition_penalty: z.number().min(1).max(2).optional().describe(
+    "Above 1, a token already in the prompt or the answer is less likely; without it, the model repo's default."),
 }).refine(model => model.device === "webgpu" || model.gpu_block_bytes === 0, "a CPU build cannot ask anything of a GPU");
 export type ChatModel = z.infer<typeof ChatModelSchema>;
 

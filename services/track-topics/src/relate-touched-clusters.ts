@@ -14,8 +14,6 @@ import {
   linkStoryClusters, relationKey, type LinkableCluster, type Relation, type RelationRule,
 } from "./link-story-clusters";
 import type { Membership } from "./map-tree-records";
-import { actionHappened, spanActionDays } from "./read-fact-spans";
-import type { ReadStoryNotes } from "./read-story-notes";
 import { createChangeLog } from "./record-graph-changes";
 import { findCandidateEvents } from "./retrieve-candidate-events";
 import { weighClusterNameRarity } from "./weigh-shared-entities";
@@ -32,20 +30,14 @@ export type RunRelations = {
   linked: Relation[];
 };
 
-/** Clusters that gained or lost a story since the tree was loaded, or whose stories got facts, oldest first. */
-function listTouchedClusters(
-  tree: TopicTree, stored: ReadonlyMap<string, Membership>, lateFacts: Iterable<string>,
-): string[] {
+/** Clusters that gained or lost a story since the tree was loaded, oldest first. */
+function listTouchedClusters(tree: TopicTree, stored: ReadonlyMap<string, Membership>): string[] {
   const touched = new Set<string>();
   for (const story of tree.stories.values()) {
     const before = stored.get(story.id)?.target_id;
     if (before === story.cluster_id) continue;
     touched.add(story.cluster_id);
     if (before !== undefined && tree.clusters.has(before)) touched.add(before);
-  }
-  for (const id of lateFacts) {
-    const story = tree.stories.get(id);
-    if (story !== undefined) touched.add(story.cluster_id);
   }
   return [...touched].map(id => tree.clusters.get(id)!)
     .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)).map(cluster => cluster.id);
@@ -79,8 +71,6 @@ export async function relateTouchedClusters(input: {
   stored: ReadonlyMap<string, Membership>;
   /** New cluster -> the events its join was compared with, so they are not searched twice. */
   compared: ReadonlyMap<string, readonly string[]>;
-  lateFacts: Iterable<string>;
-  notes: ReadStoryNotes;
   published: ReadonlyMap<string, Story>;
   rule: RelationRule;
   retrievalCandidates: number;
@@ -93,7 +83,7 @@ export async function relateTouchedClusters(input: {
     return [relationKey(relation), { relation, edge }] as const;
   }));
   const held = [...current.values()].map(one => one.relation);
-  const touched = listTouchedClusters(tree, input.stored, input.lateFacts);
+  const touched = listTouchedClusters(tree, input.stored);
   if (touched.length === 0) return { edges: [], changes: [], linked: [] };
 
   const earlier = listEarlierTellings(tree, input.published);
@@ -140,7 +130,6 @@ export async function relateTouchedClusters(input: {
   const readable = [...wanted].filter(id => tree.clusters.has(id)).sort();
   await run.loadEvents([...new Set(readable.map(eventOf))]);
   await run.loadClusters(readable.filter(id => tree.events.get(eventOf(id))!.cluster_ids.size > 1));
-  const notes = await input.notes(readable.flatMap(id => [...tree.clusters.get(id)!.story_ids]));
 
   const clusters = new Map<string, LinkableCluster>();
   for (const id of readable) {
@@ -153,7 +142,6 @@ export async function relateTouchedClusters(input: {
       names: mergeNames(stories.flatMap(story => story.names)),
       meaning,
       event_meaning: (await run.memoryOf(tree, cluster.event_id)).vectors.sum,
-      period: spanActionDays(stories.map(story => notes.get(story.id)!.facts), actionHappened),
       reported_at: Math.min(...stories.map(story => Date.parse(story.published_at))),
       earlier: earlier.get(id) ?? new Set(),
     });

@@ -2,12 +2,11 @@
 import { describe, expect, test } from "bun:test";
 import { TaskInputError } from "../src/declare-task-errors";
 import {
-  GITHUB_PAGE_REFUSALS, GithubPageRefused, dayOf, readArtifactPage, readArtifactsListed, readBranchRunPage, readPageCount, readRepositoryCreatedAt, readRunPage,
+  GITHUB_PAGE_REFUSALS, GithubPageRefused, dayOf, readArtifactPage, readArtifactsListed, readPageCount, readRepositoryCreatedAt,
 } from "../src/read-github-page";
 import type { GithubPageRefusal } from "../src/read-github-page";
 
 const ARTIFACT = { id: 9472586501, name: "bench-corpus", size_in_bytes: 1557, created_at: "2026-08-22T06:23:11Z", expired: false };
-const RUN = { id: 32869125768, name: "ci", created_at: "2026-08-22T01:02:03Z", status: "completed" };
 
 const refusalOf = (read: () => unknown): GithubPageRefusal | "none" => {
   try {
@@ -24,6 +23,12 @@ describe("a page of artifacts", () => {
     expect(readArtifactPage({ total_count: 1, artifacts: [ARTIFACT] })).toEqual([
       { id: "9472586501", created_at: "2026-08-22T06:23:11Z", size_bytes: 1557, label: "bench-corpus" },
     ]);
+  });
+
+  test("reads an instant with a fraction of a second, which the API may spell, and a member with no name", () => {
+    const [member] = readArtifactPage({ total_count: 1, artifacts: [{ ...ARTIFACT, name: null, created_at: "2026-08-22T06:23:11.456Z" }] });
+
+    expect([member?.created_at, member?.label]).toEqual(["2026-08-22T06:23:11.456Z", ""]);
   });
 
   test("keeps the order the page listed its members in and reads past cells it has no use for", () => {
@@ -76,49 +81,14 @@ describe("a page of artifacts", () => {
 
   test("every word a refusal can carry is one of the closed list", () => {
     expect(new Set(GITHUB_PAGE_REFUSALS).size).toBe(GITHUB_PAGE_REFUSALS.length);
-    expect(new Set(GITHUB_PAGE_REFUSALS)).toEqual(new Set([
-      "not-an-object", "count-invalid", "members-missing", "member-not-an-object", "id-invalid", "date-invalid", "size-invalid",
-      "path-invalid", "status-invalid", "branch-invalid", "repository-invalid",
-    ]));
+    expect(new Set(GITHUB_PAGE_REFUSALS)).toEqual(new Set(["not-an-object", "count-invalid", "members-missing", "member-not-an-object", "id-invalid", "date-invalid", "size-invalid"]));
   });
 });
 
-describe("a page of runs", () => {
-  test("is its members as validated records, with no size and a label when the run has a name", () => {
-    expect(readRunPage({ total_count: 2, workflow_runs: [RUN, { ...RUN, id: 7, name: null }] })).toEqual([
-      { id: "32869125768", created_at: "2026-08-22T01:02:03Z", label: "ci" },
-      { id: "7", created_at: "2026-08-22T01:02:03Z", label: "" },
-    ]);
-  });
-
-  test("reads an instant with a fraction of a second, which the API may spell", () => {
-    expect(readRunPage({ total_count: 1, workflow_runs: [{ ...RUN, created_at: "2026-08-22T01:02:03.456Z" }] })[0]?.created_at).toBe("2026-08-22T01:02:03.456Z");
-  });
-
-  test.each<[string, GithubPageRefusal, unknown]>([
-    ["the artifacts key where the runs key belongs", "members-missing", { total_count: 1, artifacts: [RUN] }],
-    ["a run without an id", "id-invalid", { total_count: 1, workflow_runs: [{ ...RUN, id: null }] }],
-    ["a run without an instant", "date-invalid", { total_count: 1, workflow_runs: [{ ...RUN, created_at: null }] }],
-  ])("%s is refused as %s", (_label, reason, answer) => {
-    expect(refusalOf(() => readRunPage(answer))).toBe(reason);
-  });
-
-  test.each<[string, GithubPageRefusal, Record<string, unknown>]>([
-    ["no status", "status-invalid", { status: undefined }],
-    ["a head branch that is not text", "branch-invalid", { head_branch: 7 }],
-    ["no repository", "repository-invalid", { repository: undefined }],
-    ["no head repository cell", "repository-invalid", { head_repository: undefined }],
-  ])("a branch run with %s is refused as %s", (_label, reason, changes) => {
-    const run = { ...RUN, head_branch: "main", repository: { id: 1 }, head_repository: { id: 1 }, ...changes };
-
-    expect(refusalOf(() => readBranchRunPage({ total_count: 1, workflow_runs: [run] }))).toBe(reason);
-  });
-});
-
-describe("the count of a search", () => {
+describe("the count of a list", () => {
   test("is a whole number from zero up", () => {
-    expect(readPageCount({ total_count: 0 }, "runs")).toBe(0);
-    expect(readPageCount({ total_count: 1001, workflow_runs: [] }, "runs")).toBe(1001);
+    expect(readPageCount({ total_count: 0 }, "artifacts")).toBe(0);
+    expect(readPageCount({ total_count: 1001, artifacts: [] }, "artifacts")).toBe(1001);
   });
 
   test.each<[string, unknown]>([

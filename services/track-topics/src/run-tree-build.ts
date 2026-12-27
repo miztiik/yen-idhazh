@@ -3,10 +3,8 @@ import { join } from "node:path";
 import { createRootContext } from "@idhazh/common-contracts";
 import { STATE_CONTRACT_VERSION } from "@idhazh/persist-state/contracts";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
-import { callFactArtifacts } from "./call-fact-artifacts";
 import { createStateClient } from "./call-state-api";
 import { callTopicApi } from "./call-topic-api";
-import { keepStoredFacts } from "./declare-stored-facts";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, TopicMapSchema, TRACK_TOPICS_VERSION,
   type BuildTopicMapRequest, type PreviousTopicMap, type Story, type TopicMap,
@@ -25,7 +23,6 @@ import { readStoreAccess } from "./open-store-clients";
 import { listStoreListeners, ownStoreListener, type StoreService } from "./own-store-listener";
 import { createStoreCall } from "./post-store-operation";
 import { readClusterObservations } from "./read-story-clusters";
-import { readStoryFacts, type FoldedFacts } from "./read-story-facts";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import { encodeMembership, resolveClusterMembership } from "./resolve-cluster-membership";
 import { superviseTopicTask } from "./supervise-topic-task";
@@ -50,24 +47,6 @@ export type TreeBuild = {
   signal: AbortSignal;
   log: (message: string) => void;
 };
-
-/** Without a token, such as on a laptop, stories take their names from their own text. */
-function factsReader(build: TreeBuild): (consumed: readonly number[]) => Promise<FoldedFacts> {
-  const { GITHUB_REPOSITORY: repository, GH_TOKEN: token } = process.env;
-  const { facts } = build.settings.tree;
-  return async consumed => {
-    if (!repository || !token) {
-      build.log("No repository token, so no story facts are read");
-      return { facts: new Map(), consumed: [...consumed] };
-    }
-    return readStoryFacts({
-      source: callFactArtifacts({ repository, branch: facts.branch }), consumed,
-      directory: join(build.root, build.out, "story-facts"),
-      since: new Date(Date.parse(`${build.to}T00:00:00Z`) - facts.lookback_days * DAY_MS).toISOString(),
-      signal: build.signal, log: build.log,
-    });
-  };
-}
 
 /** Runs `work` while the three stores listen, and stops them after it. */
 async function withStores<Result>(
@@ -101,7 +80,6 @@ export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; d
           const linked = await post(LINK_STORY_EVENTS_PATH, LinkStoryEventsRequestSchema.parse({
             version: TRACK_TOPICS_VERSION, directory: loaded.directory, base_snapshot_id: loaded.base_snapshot_id,
             stored_recipe: loaded.stored_recipe, window, stories, membership,
-            facts: loaded.facts.map(keepStoredFacts),
           }), LinkStoryEventsResponseSchema);
           decisions = { joins: linked.decisions, links: linked.relations };
           build.log(JSON.stringify({ joined: linked.joined_clusters, new_events: linked.new_events,
@@ -139,7 +117,7 @@ export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; d
         },
       };
       const run = await updateTreeSnapshot({
-        root, window, storyDays: [...new Set(stories.map(story => story.date))], readFacts: factsReader(build),
+        root, window, storyDays: [...new Set(stories.map(story => story.date))],
         settings, allowEmptyStart: build.allowEmptyStart,
         clients: {
           state: createStateClient(createStoreCall({

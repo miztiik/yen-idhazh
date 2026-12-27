@@ -6,7 +6,7 @@ import { cosine, meanVector } from "./compare-vectors";
 import { mergeNames } from "./count-shared-names";
 import type { JoinFeatures, JoinScorer } from "./declare-join-scorer";
 import { addCluster, byObservation, placeStory, storiesOfEvent, type TopicTree, type TreeStory } from "./declare-topic-tree";
-import { isStoryCopy, type StoryMark } from "./find-story-copy";
+import { keepFirstTexts } from "./find-story-copy";
 import type { JoinEvidence } from "./gather-join-evidence";
 import type { RunVectors } from "./hold-run-vectors";
 import {
@@ -23,7 +23,6 @@ export type ArrivingStory = Omit<TreeStory, "contributes"> & {
   text: string;
   meaning: number[];
   topic: number[];
-  mark: StoryMark;
 };
 
 /** What the linker knew about the event it joined, or the closest one it refused, before this cluster arrived. */
@@ -43,7 +42,7 @@ export type LinkContext = {
   vectors: Pick<VectorClient, "search">;
   run: RunVectors;
   changes: ChangeLog;
-  policy: JoinPolicy & { recent_members: number; retrieval_candidates: number; fingerprint_match_floor: number };
+  policy: JoinPolicy & { recent_members: number; retrieval_candidates: number };
   /** The scorer in force; null joins by the fixed rule. */
   scorer: JoinScorer | null;
   evidence: JoinEvidence;
@@ -56,29 +55,19 @@ export type LinkContext = {
 const contribution = (story: ArrivingStory): Contribution =>
   ({ story_id: story.id, at: story.created_at, names: story.names, meaning: story.meaning, topic: story.topic });
 
-/** Keeps the stories whose text no earlier one holds, adding each kept mark to `earlier`. */
-function distinct(stories: readonly ArrivingStory[], earlier: StoryMark[], floor: number): ArrivingStory[] {
-  return stories.filter(story => {
-    if (isStoryCopy(story.mark, earlier, floor)) return false;
-    earlier.push(story.mark);
-    return true;
-  });
-}
-
 const treeStory = (story: ArrivingStory, contributes: boolean): TreeStory => {
-  const { title: _title, text: _text, meaning: _meaning, topic: _topic, mark: _mark, ...held } = story;
+  const { title: _title, text: _text, meaning: _meaning, topic: _topic, ...held } = story;
   return { ...held, contributes };
 };
 
-async function eventMarks(context: LinkContext, eventId: string): Promise<StoryMark[]> {
-  const counted = storiesOfEvent(context.tree, eventId).filter(story => story.contributes).map(story => story.id);
-  return context.run.marksOf(context.tree, counted);
-}
+/** The texts the event already counts. */
+const eventTexts = (tree: TopicTree, eventId: string) =>
+  new Set(storiesOfEvent(tree, eventId).filter(story => story.contributes).map(story => story.text_sha));
 
 /** Places the stories, counting the ones whose text the event had not seen into its vectors. */
 async function addToEvent(context: LinkContext, eventId: string, stories: readonly ArrivingStory[]): Promise<void> {
   const { tree, run, policy } = context;
-  const counted = distinct(stories, await eventMarks(context, eventId), policy.fingerprint_match_floor);
+  const counted = keepFirstTexts(stories, eventTexts(tree, eventId));
   const counting = new Set(counted.map(story => story.id));
   for (const story of stories) placeStory(tree, treeStory(story, counting.has(story.id)));
   if (counted.length > 0) {
@@ -88,10 +77,9 @@ async function addToEvent(context: LinkContext, eventId: string, stories: readon
 }
 
 async function addToCluster(context: LinkContext, clusterId: string, stories: readonly ArrivingStory[]): Promise<void> {
-  const { tree, run, policy } = context;
+  const { tree, run } = context;
   const cluster = tree.clusters.get(clusterId)!;
-  const before = await run.marksOf(tree, [...cluster.story_ids]);
-  const own = distinct(stories, before, policy.fingerprint_match_floor);
+  const own = keepFirstTexts(stories, new Set([...cluster.story_ids].map(id => tree.stories.get(id)!.text_sha)));
   await addToEvent(context, cluster.event_id, stories);
   if (tree.events.get(cluster.event_id)!.cluster_ids.size > 1 && own.length > 0) {
     const held = await run.meanOf(clusterId);
@@ -179,7 +167,7 @@ async function linkNewCluster(
   context: LinkContext, clusterId: string, stories: readonly ArrivingStory[],
 ): Promise<LinkDecision> {
   const { tree, run, changes, policy, scorer } = context;
-  const own = distinct(stories, [], policy.fingerprint_match_floor);
+  const own = keepFirstTexts(stories, new Set());
   const centroid = meanVector(own.map(story => story.meaning));
   const central = [...own].sort((a, b) =>
     cosine(b.meaning, centroid) - cosine(a.meaning, centroid) || a.id.localeCompare(b.id))[0]!;
@@ -189,7 +177,7 @@ async function linkNewCluster(
   });
   const rule = joinStoryCluster(
     { centroid, names: mergeNames(stories.flatMap(story => story.names)) }, await listCandidates(context, found), policy);
-  const arriving = await context.evidence.ofCluster(
+  const arriving = context.evidence.ofCluster(
     stories, centroid, Math.min(...stories.map(story => Date.parse(story.published_at))));
   const choice = await chooseEvent(context, arriving, rule);
   const shownEvent = choice.shown === null ? null : tree.events.get(choice.shown.event_id)!;

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="dark light" />
+		<title>Digest listening lab</title>
+		<!--
+			THESIS: A compact listening workbench, not a replacement reading page.
+			OWN-WORLD: The existing reading tokens, hairlines, type and dark/light surfaces.
+			STORY: Load one digest, prepare one local voice, then read every story aloud.
+			FIRST VIEWPORT: Voice state and digest source first, the interactive story list immediately below.
+			FORM: A dev-only extension of the current reading surface; no new visual world.
+		-->
+	</head>
+	<body>
+		<main class="speech-lab">
+			<header class="lab-header">
+				<h1>Listen to a digest.</h1>
+				<p>
+					Choose a local <code>digest.json</code>, prepare the browser voice once, then listen
+					to any story. The first preparation downloads a small static model; the story text
+					stays in this tab.
+				</p>
+			</header>
+
+			<section class="voice-bar" aria-label="Browser voice">
+				<div>
+					<div class="voice-name">
+						<strong id="voice-label">Browser voice</strong>
+						<span id="voice-license"></span>
+					</div>
+					<p class="voice-note">No install. Later preparations use this device's cache.</p>
+				</div>
+				<div class="voice-actions">
+					<button id="prepare-voice" type="button">Prepare voice</button>
+					<button id="stop-voice" type="button" hidden>Stop reading</button>
+					<button id="clear-voice" type="button" hidden>Clear cache</button>
+				</div>
+				<p id="voice-status" class="voice-status" role="status" aria-live="polite" data-state="idle">
+					Checking browser support...
+				</p>
+			</section>
+
+			<section class="digest-loader" aria-label="Load a digest">
+				<label class="field file-field" for="digest-file">
+					<span>Choose a local digest.json</span>
+					<input id="digest-file" type="file" accept=".json,application/json" />
+				</label>
+				<form id="digest-date-form" class="field">
+					<label for="digest-date">Or read one UTC day from this checkout</label>
+					<div class="date-row">
+						<input id="digest-date" type="date" required />
+						<div class="source-actions">
+							<button type="submit">Load day</button>
+						</div>
+					</div>
+				</form>
+				<p id="digest-status" class="digest-status" role="status" aria-live="polite" data-state="idle">
+					No digest loaded.
+				</p>
+			</section>
+
+			<section aria-labelledby="feed-title">
+				<header class="feed-header">
+					<div>
+						<h2 id="feed-title" class="feed-title">Stories</h2>
+						<p id="story-count" class="story-count">0 stories</p>
+					</div>
+					<label class="field story-search" for="story-search">
+						<span>Filter this digest</span>
+						<input id="story-search" type="search" placeholder="Title, summary or source" disabled />
+					</label>
+				</header>
+				<p id="empty-state" class="empty-state">Choose a digest file or load a UTC day to start.</p>
+				<ol id="story-list" class="story-list"></ol>
+			</section>
+		</main>
+
+		<template id="story-template">
+			<li class="story-row" data-story-row>
+				<article>
+					<h3 class="story-title" data-story-title></h3>
+					<p class="story-summary" data-story-summary></p>
+					<div class="story-meta">
+						<span data-story-source></span>
+						<a data-story-link target="_blank" rel="noreferrer">Original</a>
+					</div>
+				</article>
+				<button
+					class="story-listen"
+					type="button"
+					data-story-listen
+					aria-pressed="false"
+				>Listen</button>
+			</li>
+		</template>
+
+		<script type="module" src="/src/local/speech-lab/main.ts"></script>
+	</body>
+</html>

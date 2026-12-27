@@ -115,7 +115,6 @@ jobs:
           DAYS: ${{ inputs.days }}
           EMPTY_START: ${{ inputs.empty_start }}
           GITHUB_TOKEN: ${{ github.token }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # A run delayed past midnight still ends its window on the day it was scheduled for.

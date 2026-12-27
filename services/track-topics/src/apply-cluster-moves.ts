@@ -61,19 +61,18 @@ export async function applyClusterMoves(input: {
   const arriving = moves.filter(({ to }) => !tree.clusters.has(to));
   if (arriving.length > 0) {
     const stories = arriving.map(row => row.story);
-    const [marks, vectors, published] = [
-      await run.marksOf(tree, stories.map(story => story.id)),
+    const [vectors, published] = [
       await input.readVectors(stories),
       new Map((await input.readDays([...new Set(stories.map(story => story.day))].sort()))
         .map(story => [story.story_id, story])),
     ];
-    arriving.forEach(({ story, to }, index) => {
+    arriving.forEach(({ story, to }) => {
       const found = vectors.get(story.id);
       const title = published.get(story.id)?.title;
       // Without its text a story cannot be placed, so it stays where it was.
       if (found === undefined || title === undefined) return;
       const { contributes: _contributes, ...held } = story;
-      result.arrivals.push({ ...held, cluster_id: to, title, ...found, mark: marks[index]! });
+      result.arrivals.push({ ...held, cluster_id: to, title, ...found });
     });
   }
   const placedLater = new Set(result.arrivals.map(story => story.id));

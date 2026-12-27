@@ -67,6 +67,29 @@ prompt tokens, Gemma 4's median first word took 14 s on this virtual GPU, and
 prompts under 200. With 10 unanswerable cases, one case moves the refusal share
 by 0.1. The graders are models themselves.
 
+## Repeat penalty
+
+Gemma 3 1B can loop: asked why Kyiv is attacked, with six stories on it, the
+GPU build wrote the refusal once per story. The page now stops a reply at its
+first repeated sentence. A `repetition_penalty` was measured as the other cure,
+on the same 50 cases, and no model sets one:
+
+| Gemma 3 1B build | Penalty | Replies that loop | Cited by the model (>= 0.95) | Unanswerable refused (>= 0.9) |
+| --- | --- | --- | --- | --- |
+| GPU, q4 | none | 1 of 47 | 0.69 (81/117) | 6 of 10 |
+| GPU, q4 | 1.1 | 1 of 47 | 0.69 (86/124) | 3 of 10 |
+| GPU, q4 | 1.2 | 0 of 47 | 0.60 (83/139) | 3 of 10 |
+| CPU, int8 | none | 3 of 47 | 0.15 (20/131) | 2 of 10 |
+| CPU, int8 | 1.1 | 1 of 47 | 0.13 (20/160) | 2 of 10 |
+| CPU, int8 | 1.2 | 1 of 47 | 0.08 (14/175) | 2 of 10 |
+
+A penalty makes every word already in the prompt less likely, the stories' own
+words included, so the GPU build cites less and stops saying it does not know.
+At 1.2 it does answer the Kyiv question. These runs used the native CPU engine
+on `ubuntu-latest`. With no penalty, the GPU build's figures match the Mac GPU
+run above; the CPU build ran on an AMD EPYC 7763, where it scores lower than on
+the 9V74 above.
+
 ## Candidates not in the ladder
 
 Would another model answer better? These builds answered the same 50 cases, a

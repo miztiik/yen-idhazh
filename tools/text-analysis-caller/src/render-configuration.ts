@@ -1,15 +1,8 @@
-/** Which effective settings rows explain each saved provider result? */
-import {
-  OUTPUT_CONTROLS,
-  eventStructure,
-  projectClassificationRequest,
-} from "./project-gliner-analysis";
-import type { ClassificationReport } from "./render-classifications";
+/** Which effective settings rows explain each saved spaCy result? */
 import {
   formatPythonJson,
   readList,
   readObject,
-  readScore,
   readText,
   renderCell,
   renderTable,
@@ -19,9 +12,7 @@ const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 export function renderSettingsLink(
   repository: string | null | undefined,
-  options?: { gliner?: boolean },
 ): string {
-  const gliner = options?.gliner ?? false;
   if (repository === null || repository === undefined) {
     return "Current settings link unavailable: repository context was not provided.";
   }
@@ -32,7 +23,7 @@ export function renderSettingsLink(
   ) {
     throw new Error("Invalid report repository identifier");
   }
-  const path = `config/text-analysis/${gliner ? "gliner/" : ""}settings.json`;
+  const path = "config/text-analysis/settings.json";
   return `Current settings: [settings.json](/${repository}/blob/main/${path})`;
 }
 
@@ -126,125 +117,4 @@ export function renderSpacyConfiguration(
   }
   rows.push(rowPair("Entity result limit", "All returned groups retained"));
   return renderTable("A", "spaCy configuration", ["Setting", "Effective value"], rows);
-}
-
-export function renderGlinerConfiguration(
-  request: Record<string, unknown> | null,
-  result: Record<string, unknown> | null,
-  settings: Record<string, unknown> | null,
-  labels: readonly string[] | null,
-  options?: { classification?: ClassificationReport | null },
-): string {
-  const classification = options?.classification ?? null;
-  const rows: [string, string][] = [
-    rowPair(
-      "Extraction operation",
-      renderOperation(
-        request !== null && Object.hasOwn(request, "schema")
-          ? "analyze-text-gliner"
-          : "run-ner-gliner",
-        request,
-        result,
-      ),
-    ),
-    rowPair(
-      "Entity labels (ordered)",
-      labels !== null
-        ? `${formatPythonJson([...labels])}${request !== null ? " (request.json)" : ""}`
-        : "Not recorded; no saved label selection",
-    ),
-    rowPair(
-      "Configured model identity",
-      settings !== null
-        ? formatPythonJson(readObject(settings.model))
-        : "Not recorded; no saved model settings",
-    ),
-    rowPair("Report grouping", "Exact entity text and requested label (report projection only)"),
-    rowPair("Entity result limit", "All returned mentions retained"),
-    rowPair(
-      "Classification",
-      classification !== null
-        ? renderOperation(
-            classification.request !== null && Object.hasOwn(classification.request, "schema")
-              ? "analyze-text-gliner"
-              : "classify-text-gliner",
-            classification.request,
-            classification.result,
-            "classification/",
-          )
-        : "Not requested",
-    ),
-  ];
-
-  if (classification !== null && classification.request !== null) {
-    const projected = projectClassificationRequest(classification.request);
-    for (const [name, value] of Object.entries(readObject(projected.tasks))) {
-      const task = readObject(value);
-      const mode = task.multi_label ? "multi-label" : "single-label";
-      rows.push(
-        rowPair(
-          `Classification task: ${name}`,
-          `${mode}; ${formatPythonJson(task.labels)} (classification/request.json)`,
-        ),
-      );
-    }
-  }
-  if (settings !== null && Object.hasOwn(settings, "entity_confidence_threshold")) {
-    const threshold = readScore(settings.entity_confidence_threshold, { confidence: true });
-    rows.push(rowPair("Entity confidence default", threshold));
-  }
-  if (settings !== null && Object.hasOwn(settings, "overlap_policy")) {
-    rows.push(rowPair("Native overlap policy (per entity type)", settings.overlap_policy));
-  }
-  if (request !== null && Object.hasOwn(request, "schema")) {
-    const schema = readObject(request.schema);
-    if (
-      typeof schema.entities === "object"
-      && schema.entities !== null
-      && !Array.isArray(schema.entities)
-    ) {
-      rows.push(rowPair("Entity definitions (ordered)", formatPythonJson(schema.entities)));
-    }
-    const controls = Object.fromEntries(
-      OUTPUT_CONTROLS.filter(name => Object.hasOwn(request, name)).map(name => [
-        name,
-        request[name],
-      ]),
-    );
-    rows.push(
-      rowPair(
-        "Extraction output controls",
-        Object.keys(controls).length > 0 ? formatPythonJson(controls) : "Not recorded",
-      ),
-    );
-    const structure = eventStructure(request);
-    rows.push(
-      rowPair("Event structure", structure !== null ? formatPythonJson(structure) : "Not requested"),
-    );
-  }
-  if (classification !== null && classification.request !== null) {
-    const clsRequest = classification.request;
-    const controls = Object.fromEntries(
-      OUTPUT_CONTROLS.filter(name => Object.hasOwn(clsRequest, name)).map(name => [
-        name,
-        clsRequest[name],
-      ]),
-    );
-    rows.push(
-      rowPair(
-        "Classification output controls",
-        Object.keys(controls).length > 0 ? formatPythonJson(controls) : "Not recorded",
-      ),
-    );
-  }
-  return renderTable(
-    "J",
-    "GLiNER configuration",
-    ["Setting", "Effective value"],
-    rows,
-    "Model identity comes from the saved configuration, not NER response metadata. "
-      + "Output controls apply to leaf evidence; native aggregate record scores can remain. "
-      + "Explicit per-label cutoffs override the saved entity default, including zero. "
-      + "The overlap policy applies within each entity type, not across types.",
-  );
 }

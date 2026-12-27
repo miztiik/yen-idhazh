@@ -2,7 +2,6 @@
 import { cosine } from "./compare-vectors";
 import type { Name } from "./count-shared-names";
 import { MAX_SHARED_NAMES } from "./declare-tree-records";
-import type { Period } from "./measure-join-features";
 import { weighSharedEntities, type NameRarity } from "./weigh-shared-entities";
 
 export type LinkableCluster = {
@@ -12,8 +11,6 @@ export type LinkableCluster = {
   meaning: readonly number[];
   /** The sum of its event's contributions' meaning vectors. */
   event_meaning: readonly number[];
-  /** When its actions happened, by its story facts; planned and negated actions left out. */
-  period: Period | null;
   /** Its first report, in ms. */
   reported_at: number;
   /** Clusters holding the earlier tellings its published stories name. */
@@ -22,7 +19,7 @@ export type LinkableCluster = {
 
 export type RelationKind = "follows" | "related";
 /** What supports the order of a follows edge. */
-export type OrderBasis = "event_time" | "reference" | "both" | "none";
+export type OrderBasis = "reference" | "none";
 export type RelationEvidence = {
   /** Cosine of the two clusters' meaning vectors. */
   similarity: number;
@@ -55,21 +52,11 @@ const rounded = (value: number) => Math.round(value * 1e6) / 1e6;
 
 type Match = { similarity: number; shared: string[]; overlap: number };
 
-/** +1 when `a` happened after `b`, -1 when before, 0 when their periods do not say. */
-function orderByTime(a: LinkableCluster, b: LinkableCluster): number {
-  if (a.period === null || b.period === null) return 0;
-  return a.period.from > b.period.to ? 1 : b.period.from > a.period.to ? -1 : 0;
-}
-
-/** Which way a supported order runs; null when nothing supports one, or time and reference disagree. */
-function supportedOrder(a: LinkableCluster, b: LinkableCluster) {
-  const timed = orderByTime(a, b);
-  const referred = Number(a.earlier.has(b.id)) - Number(b.earlier.has(a.id));
-  const order = timed || referred;
-  if (order === 0 || (timed !== 0 && referred !== 0 && timed !== referred)) return null;
-  const [later, earlier] = order > 0 ? [a, b] : [b, a];
-  const basis: OrderBasis = timed !== 0 && referred !== 0 ? "both" : timed !== 0 ? "event_time" : "reference";
-  return { later, earlier, basis };
+/** Later and earlier by the earlier tellings one side's stories name; null when neither or both do. */
+function referredOrder(a: LinkableCluster, b: LinkableCluster) {
+  const order = Number(a.earlier.has(b.id)) - Number(b.earlier.has(a.id));
+  if (order === 0) return null;
+  return order > 0 ? { later: a, earlier: b } : { later: b, earlier: a };
 }
 
 /**
@@ -128,7 +115,7 @@ export function linkStoryClusters(input: {
   };
 
   const build = (a: LinkableCluster, b: LinkableCluster, linkedBy: string): Relation | null => {
-    const order = supportedOrder(a, b);
+    const order = referredOrder(a, b);
     const acyclic = order !== null && !reaches(order.earlier.id, order.later.id);
     const [source, target] = acyclic ? [order.later, order.earlier] : a.id < b.id ? [a, b] : [b, a];
     const found = match(source, target);
@@ -141,7 +128,7 @@ export function linkStoryClusters(input: {
         event_similarity: rounded(cosine(source.meaning, target.event_meaning)),
         shared_names: found.shared.slice(0, MAX_SHARED_NAMES),
         gap_hours: Math.abs(source.reported_at - target.reported_at) / 3_600_000,
-        basis: acyclic ? order.basis : "none",
+        basis: acyclic ? "reference" : "none",
         linked_by: linkedBy,
       },
     };

@@ -58,8 +58,8 @@ describe("the summary of a finished task", () => {
   });
 
   test("says which GitHub collection a collection task took members of, so a count of members is not read as a count of files", () => {
-    const summary = summarizeFinishedTask(TaskFinishedDataSchema.parse(buildFinishedTask({ collection: "workflow-runs", taken: ["111", "112"] })));
+    const summary = summarizeFinishedTask(TaskFinishedDataSchema.parse(buildFinishedTask({ collection: "workflow-artifacts", taken: ["111", "112"] })));
 
-    expect([summary.collection, summary.taken_count]).toEqual(["workflow-runs", 2]);
+    expect([summary.collection, summary.taken_count]).toEqual(["workflow-artifacts", 2]);
   });
 });

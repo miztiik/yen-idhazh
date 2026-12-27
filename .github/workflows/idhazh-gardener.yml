@@ -202,8 +202,8 @@ jobs:
       GIT_CONFIG_KEY_0: index.sparse
       GIT_CONFIG_VALUE_0: 'true'
     # `contents: write` pushes the shard's record. `actions: write` lets the
-    # collection tasks list this repository's workflows, artifacts and runs, and
-    # delete the artifacts and runs of each task whose dry run is off.
+    # collection task list this repository's workflow artifacts, and delete them
+    # once a person turns its dry run off.
     permissions:
       contents: write
       actions: write

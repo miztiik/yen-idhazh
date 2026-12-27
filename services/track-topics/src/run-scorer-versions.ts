@@ -9,7 +9,7 @@ import {
 } from "./decide-tree-trial";
 import type { JoinScorer, JoinScorerSettings } from "./declare-join-scorer";
 import {
-  checkJoinScorer, fitJoinScorer, limitCutStep, listCheckableFeatures, listJoinExamples, splitJoinExamples,
+  checkJoinScorer, fitJoinScorer, limitCutStep, listJoinExamples, splitJoinExamples,
 } from "./fit-join-scorer";
 import { listAnsweredCases, utcDayBefore } from "./read-judged-cases";
 import type { BootstrapOptions } from "./score-reference-groups";
@@ -61,12 +61,7 @@ export function fitScorerVersion(input: {
   const { history, settings, date } = input;
   if (!input.fitRun || !isFitDue(history.trials, date, input.fitEveryDays)) return null;
   const examples = listScorerExamples(history, settings, input.holdout);
-  const features = listCheckableFeatures(settings.features, examples.holdout);
-  if (features.length === 0) {
-    writeEventLine({ event: "join_scorer_not_fitted", reason: "no held-out judged joins to check a scorer on" });
-    return null;
-  }
-  const fitted = fitJoinScorer(examples.fit, { ...settings, features }, input.founderFloor);
+  const fitted = fitJoinScorer(examples.fit, settings, input.founderFloor);
   if (fitted.scorer === null) {
     writeEventLine({ event: "join_scorer_not_fitted", reason: fitted.reason });
     return null;

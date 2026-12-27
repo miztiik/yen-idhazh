@@ -39,7 +39,7 @@ describe("the task table of a run", () => {
   test("builds a collection task that fails as one task, naming the variable to set, when the run's environment names no repository", async () => {
     const root = await makeCheckout();
     const context = await buildTaskContext(root, [], [], {
-      policy: TaskPolicySchema.parse(buildDeclaration("collection", "active", { collection: "workflow-runs", dry_run: true })), owned_folders: [],
+      policy: TaskPolicySchema.parse(buildDeclaration("collection", "active", { collection: "workflow-artifacts", dry_run: true })), owned_folders: [],
     });
 
     const run = tablesFor({}).shared.collection?.run;
