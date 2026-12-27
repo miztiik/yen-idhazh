@@ -1,0 +1,360 @@
+/** Draw questions from a tree, score replays on the answers and adopt a trial setting only on evidence. */
+import { describe, expect, test } from "bun:test";
+import { createHash, randomUUID } from "node:crypto";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { listPlantedTreeCases, type TopicTreeCasesRow } from "@idhazh/common-contracts";
+import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
+import { auditJudgedCases } from "../src/audit-judged-cases";
+import { decideEventTrial } from "../src/decide-tree-trial";
+import { loadJoinScorerSettings, readJoinFeatures, type JoinScorer } from "../src/declare-join-scorer";
+import { loadQualitySettings } from "../src/declare-quality-settings";
+import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
+import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story } from "../src/declare-topic-contracts";
+import type { TreeDecision, TreeRelation } from "../src/declare-tree-stage-contracts";
+import { drawTreeCases } from "../src/draw-tree-cases";
+import {
+  mergeTreeDecisions, readCarriedDecisions, TREE_DECISIONS_FILE, writeTreeDecisions, type TreeDecisions,
+} from "../src/hold-tree-decisions";
+import type { CaseCandidate } from "../src/list-tree-candidates";
+import { loadMetricRegistry } from "../src/load-metric-registry";
+import { resolveVerdicts } from "../src/read-judged-cases";
+import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
+import { listScorerExamples } from "../src/run-scorer-versions";
+import { scoreEventJoin } from "../src/score-event-join";
+import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from "../src/score-reference-groups";
+import { viewRunTree } from "../src/view-run-tree";
+
+const root = join(import.meta.dir, "../../..");
+const settings = await loadTrackTopicsSettings(root);
+const scorerSettings = await loadJoinScorerSettings(root);
+const registry = await loadMetricRegistry(root);
+const committed = (await loadQualitySettings(root)).judged!;
+const judged = { ...committed, min_trial_cases: 1, bootstrap: { resamples: 200, confidence: 0.95 } };
+const planted = listPlantedTreeCases(SimilarityCanariesSchema.parse(JSON.parse(
+  await readFile(join(root, "config/judges/content-similarity-canaries.json"), "utf8"))).tree_cases);
+const bootstrap = { ...judged.bootstrap, seed: "2026-12-27" };
+
+const key = (text: string) => createHash("sha256").update(text).digest("hex");
+
+describe("scoring a replay", () => {
+  const subjects = ["a", "b", "c", "d"].map(name => ({ story_key: key(name), role: "block" as const }));
+  const block: JudgedCase = {
+    case_id: "block", task: "block_grouping", weight: 4, day_gap: 1, subjects, agreed: true,
+    answer: JSON.stringify({ events: [[key("a"), key("b"), key("c")], [key("d")]], occurrences: [[key("a")], [key("b")], [key("c")], [key("d")]] }),
+    answer_swapped: null,
+  };
+  const join_: JudgedCase = {
+    case_id: "join", task: "event_join", weight: 2, day_gap: 3, agreed: true, answer: "NO", answer_swapped: "NO",
+    subjects: [{ story_key: key("a"), role: "new_report" }, { story_key: key("d"), role: "founder" }],
+  };
+  const labels = (events: Record<string, string>) => ({
+    cluster: (story: string) => `c-${story}`, event: (story: string) => events[story],
+  });
+  const tree = { [key("a")]: "x", [key("b")]: "x", [key("c")]: "y", [key("d")]: "x" };
+  const renamed = Object.fromEntries(Object.entries(tree).map(([story, event]) => [story, `renamed-${event}`]));
+
+  test("renaming a tree's ids changes no score, interval or gain", () => {
+    const tallies = (events: Record<string, string>) => [block, join_].map(one => tallyCase(one, labels(events)));
+    expect(measureWithIntervals(tallies(renamed), bootstrap)).toEqual(measureWithIntervals(tallies(tree), bootstrap));
+    for (const held of compareTallies(tallies(tree), tallies(renamed), bootstrap).values()) {
+      expect([held.gain, held.low, held.high]).toEqual([0, 0, 0]);
+    }
+  });
+
+  test("a wrong join is counted by its weight and day gap, and a block scores B-Cubed against the judge", () => {
+    const values = new Map(measureWithIntervals([tallyCase(join_, labels(tree))], bootstrap)
+      .map(value => [value.metric_id, value]));
+    expect(values.get("event_wrong_join_share_gap_2_4")).toMatchObject({ numerator: 2, denominator: 2 });
+    const scores = new Map(measureWithIntervals([tallyCase(block, labels(tree))], bootstrap)
+      .map(value => [value.metric_id, value.numerator / value.denominator]));
+    // Predicted {a b d} and {c} against gold {a b c} and {d}: a and b are 2/3 pure and 2/3 complete.
+    expect(scores.get("event_b_cubed_precision")).toBeCloseTo((2 / 3 + 2 / 3 + 1 / 3 + 1) / 4, 10);
+    expect(scores.get("event_b_cubed_recall")).toBeCloseTo((2 / 3 + 2 / 3 + 1 / 3 + 1) / 4, 10);
+    expect(scores.get("cluster_b_cubed_precision")).toBe(1);
+  });
+
+  test("a trial is adopted only on a sure gain that no veto or holdout contradicts", () => {
+    const comparison = (gain: number, low: number, high = gain + 0.05) => ({ current: 0.5, candidate: 0.5 + gain, gain, low, high });
+    const decide = (tune: [string, ReturnType<typeof comparison>][], holdoutGain: number, weakest = 0.9) => decideEventTrial({
+      tune: new Map(tune), holdout: new Map([["event_b_cubed_f1", comparison(holdoutGain, holdoutGain - 0.1)]]),
+      weakest: { current: { low: 0.88, high: 0.91 }, candidate: { low: weakest - 0.02, high: weakest } },
+    }).status;
+    const better: [string, ReturnType<typeof comparison>] = ["event_b_cubed_f1", comparison(0.1, 0.02)];
+    expect(decide([better], 0)).toBe("active");
+    expect(decide([["event_b_cubed_f1", comparison(0.1, -0.01)]], 0)).toBe("held");
+    expect(decide([better, ["event_ceaf_e_f1", comparison(-0.1, -0.2, -0.01)]], 0)).toBe("held");
+    expect(decide([better], -0.01)).toBe("held");
+    expect(decide([better], 0, 0.87)).toBe("held");
+    // A veto that only might be worse, and a weakest link whose intervals overlap, do not block.
+    expect(decide([better, ["event_ceaf_e_f1", comparison(-0.02, -0.1, 0.05)]], 0, 0.89)).toBe("active");
+  });
+});
+
+/** Stories whose topic the title names; "flood b" sits 0.87 from "flood a", just under the plain join floor. */
+const vectorOf = (text: string) => text.includes("flood b") ? [0.87, Math.sqrt(1 - 0.87 ** 2), 0, 0]
+  : text.includes("flood a") ? [1, 0, 0, 0] : text.includes("vote") ? [0, 0, 1, 0] : [0, 0, 0, 1];
+const story = (date: string, title: string, copyOf: string | null = null): Story => ({
+  story_id: `${date}-${title.replaceAll(" ", "-")}`, date, published_at: null, source_id: "wire", source_name: "Wire",
+  title, summary: title, url: `https://example.test/${date}/${title.replaceAll(" ", "-")}`, same_story_as: copyOf,
+  ran_earlier: [],
+});
+const windowStories = (first: number) => {
+  const day = (offset: number) => `2026-12-${String(first + offset).padStart(2, "0")}`;
+  const fire = story(day(0), "fire crews");
+  return [story(day(0), "flood a"), story(day(1), "flood b"), story(day(1), "vote talks"), fire,
+    story(day(0), "fire crews return", fire.story_id)];
+};
+
+function liveMap(first = 22) {
+  const stories = windowStories(first);
+  const groups = [[0], [1], [2], [3, 4]].map(members => ({
+    group_id: stories[members[0]!]!.story_id, story_ids: members.map(index => stories[index]!.story_id),
+    central_story_id: stories[members[0]!]!.story_id, topic_id: -1, probability: 0,
+  }));
+  // One event per cluster, but flood b joined the flood a event.
+  const events = [[0, 1], [2], [3]].map(members => ({
+    event_id: `event-${groups[members[0]!]!.group_id}`, topic_id: -1,
+    group_ids: members.map(index => groups[index]!.group_id), central_group_id: groups[members[0]!]!.group_id,
+    story_ids: members.flatMap(index => groups[index]!.story_ids), source_count: 1, first_published_at: null,
+    last_published_at: null, digest: null,
+  }));
+  return TopicMapSchema.parse({
+    version: TRACK_TOPICS_VERSION, window: { from: "2026-12-13", to: "2026-12-26" }, generated_at: "2026-12-26T23:40:00Z",
+    recipe: { encoder_model: "m", encoder_revision: "r", preset_sha256: "a".repeat(64), topic_prefix: "",
+      event_prefix: "", settings_version: "2026-12-25" },
+    generation: null, fit_reason: null, fitted_on: "2026-12-20", refit_due: false, briefing: null, topics: [],
+    story_groups: groups, events, stories,
+    metrics: { stories: 5, story_groups: 4, topics: 0, events: 3, multi_report_events: 1, outlier_share: 1,
+      largest_topic_share: 0, keyword_diversity: 0, silhouette: null, dbcv: null, coherence_cv: null,
+      near_copy_pairs: 0, related_pairs: 0, skipped_stories: 0, new_story_groups: 0, new_unassigned_share: null },
+    quality: [], sweep: [], stages: [],
+  });
+}
+
+/** How this run linked flood b, the only new cluster it compared with an event. */
+function liveDecisions(first = 22): TreeDecision[] {
+  const [floodA, floodB] = windowStories(first);
+  return [{
+    cluster_id: floodB!.story_id, joined: true,
+    candidate: {
+      event_id: `event-${floodA!.story_id}`, founder_cluster_id: floodA!.story_id, clusters: 1, similarity: 0.87,
+      founder_similarity: 0.87, recent_passed: 1, recent_members: 1, shared_names: 0,
+      last_report_at: "2026-12-22T00:00:00Z", rank: 1, margin: 0.87, features: [],
+      members: [{ cluster_id: floodA!.story_id, story_id: floodA!.story_id, day: floodA!.date }],
+    },
+  }];
+}
+
+test("joins made by placement runs are asked beside the run's own, each cluster once, on the map's events", async () => {
+  const scratch = join(root, `backend/var/track-topics/test-carried-${randomUUID()}`);
+  const [floodA, floodB] = windowStories(22);
+  // The placement run linked flood b to an event a later run merged into the flood a event.
+  const [decision] = liveDecisions();
+  const carried = { ...decision!, candidate: { ...decision!.candidate!, event_id: "event-merged-since" } };
+  const link: TreeRelation = { kind: "related", weight: 0.5, ends: [floodB!, floodA!].map(held =>
+    ({ cluster_id: held.story_id, story_id: held.story_id, day: held.date })) };
+  try {
+    await mkdir(scratch, { recursive: true });
+    await writeTreeDecisions(scratch, { joins: [carried], links: [link] });
+    // A placement run made before links were carried uploaded its joins alone, without their measures.
+    const { features: _features, ...unmeasured } = carried.candidate!;
+    await writeFile(join(scratch, "before.json"), JSON.stringify([
+      { ...carried, cluster_id: "news-before", candidate: unmeasured },
+    ]));
+    const own: TreeDecisions = {
+      joins: [
+        { cluster_id: floodB!.story_id, joined: false, candidate: null },
+        { cluster_id: "news-own", joined: false, candidate: null },
+      ],
+      links: [link],
+    };
+    const merged = mergeTreeDecisions(await readCarriedDecisions(
+      [join(scratch, TREE_DECISIONS_FILE), join(scratch, "before.json"), join(scratch, "absent.json")]), own);
+    expect(merged.joins.map(held => [held.cluster_id, held.joined]))
+      .toEqual([[floodB!.story_id, true], ["news-before", true], ["news-own", false]]);
+    expect(merged.links).toEqual([link]);
+
+    const tree = await viewRunTree({
+      map: liveMap(), decisions: merged.joins, relations: merged.links, readDays: async () => [],
+      encode: async texts => texts.map(() => [1, 0]), eventPrefix: "",
+    });
+    expect(tree.decisions.map(held => held.group_id)).toEqual([floodB!.story_id]);
+    expect(tree.eventOfGroup.get(floodA!.story_id)).toBe(`event-${floodA!.story_id}`);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("a topic's repeated odd-one-out draws are asked once, and another topic makes up the quota", () => {
+  const question = (names: readonly string[]): CaseCandidate => ({
+    task: "odd_event", features: [], day_gap: 0,
+    subjects: names.map((name, index) => ({
+      story: story("2026-12-26", name), role: index === 0 ? "intruder" : "member",
+      story_cluster_id: name, event_id: name,
+    })),
+  });
+  // Beside a topic with few events, a topic of exactly five draws the same members and intruder again.
+  const repeated = question(["x", "a", "b", "c", "d", "e"]);
+  const strata = [{ pool: "odd_event", name: "odd_event", size: 3, units: [
+    { key: "narrow", build: () => [repeated, repeated, repeated] },
+    { key: "wide", build: () => ["f", "g", "h"].map(intruder => question([intruder, "i", "j", "k", "l", "m"])) },
+  ] }];
+  const rows = drawTreeCases({
+    strata, quotas: [{ pool: "odd_event", name: "odd_event", quota: 4 }], window: "live", date: "2026-12-27",
+    runId: "2026-12-27-1", exclude: new Set(),
+  });
+  expect(rows).toHaveLength(4);
+  expect(new Set(rows.map(row => row.case_id)).size).toBe(4);
+});
+
+test("a second model family audits the judge's answers, and a judge of its own family is skipped", async () => {
+  const scratch = join(root, `backend/var/track-topics/test-audit-${randomUUID()}`);
+  try {
+    const judge = JSON.parse(await readFile(join(root, "config/judges/content-similarity-judge.json"), "utf8"));
+    for (const path of ["config/judges/content-similarity-judge.json", `config/${judge.models_file}`,
+      "config/llama-serving.json", "config/idhazh.json",
+      ...Object.values<string>(judge.tree_cases.prompt_files).map(prompt => `config/${prompt}`)]) {
+      await mkdir(dirname(join(scratch, path)), { recursive: true });
+      await copyFile(join(root, path), join(scratch, path));
+    }
+    const items = ["Ferry resumes", "Ferry back in service"].map(title =>
+      ({ source_url: `https://example.test/${title.replaceAll(" ", "-")}`, title, summary: title }));
+    await mkdir(join(scratch, "frontend/public/digest/2026/12/26"), { recursive: true });
+    await writeFile(join(scratch, "frontend/public/digest/2026/12/26/digest.json"),
+      JSON.stringify({ date: "2026-12-26", items }));
+    const subjects = items.map((item, index) => ({ story_key: key(item.source_url), day: "2026-12-26",
+      role: index === 0 ? "first" : "second", story_cluster_id: null, event_id: null }));
+    const row = { version: "2026-12-27", date: "2026-12-26", run_id: "2026-12-26-1", case_id: "pair-1",
+      task: "same_occurrence", subject_ids: subjects, features: [], day_gap: 0, sampling_probability: 0.5,
+      planted_expected: null, window: "live" };
+    const known = planted[0]!;
+    const verdict = (case_id: string, answer: string) => ({ version: "2026-12-27", date: "2026-12-26",
+      run_id: "2026-12-26-2", case_id, judge_model: "judge-a", prompt_digest: key("prompt"), answer,
+      answer_swapped: answer, readings_agree: true, decode_seconds: 1 });
+    const history = { trials: [], cases: [row, { ...row, case_id: known.case_id, task: known.task, subject_ids: [],
+      sampling_probability: 1, planted_expected: known.expected }],
+    verdicts: [verdict("pair-1", "YES"), verdict(known.case_id, known.expected)] } as never;
+    const asked: string[] = [];
+    const audit = (arch: string, verdict: string, held = history, scorer: JoinScorer | null = null) => auditJudgedCases({
+      root: scratch, judged, date: "2026-12-28", history: held, signal: new AbortController().signal, scorer,
+      auditor: { model_id: "auditor", arch, generate: async input => {
+        asked.push(input.user);
+        return JSON.stringify({ verdict });
+      } },
+    });
+    const first = await audit("qwen35", "NO");
+    expect(first).toMatchObject({ values: [{ metric_id: "judge_audit_agreement", numerator: 0, denominator: 1 }],
+      fingerprint: "judge-a audited by auditor" });
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toContain("Ferry resumes");
+    expect((await audit("qwen35", "YES"))!.values[0]).toMatchObject({ numerator: 1, denominator: 1 });
+    expect(await audit("gemma4", "YES")).toBeNull();
+
+    // Only a join the scorer in force made is audited: another version's gave its pair another probability.
+    const scorer: JoinScorer = { features: ["similarity"], means: [0], scales: [1], weights: [40], intercept: -30, cut: 0.5 };
+    const join_ = (case_id: string, probability: number) => ({ ...row, case_id, task: "event_join",
+      subject_ids: [{ ...subjects[0]!, role: "new_report" }, { ...subjects[1]!, role: "founder" }],
+      features: [{ name: "joined", value: 1 }, { name: "similarity", value: 0.8 },
+        { name: "join_probability", value: probability }] });
+    const made = scoreEventJoin(scorer, readJoinFeatures(new Map([["similarity", 0.8]])));
+    const joins = { trials: [], verdicts: [], cases: [join_("join-now", made), join_("join-before", 0.6)] } as never;
+    expect((await audit("qwen35", "YES", joins, scorer))!.values)
+      .toEqual([{ metric_id: "event_join_audit_precision", numerator: 1, denominator: 1 }]);
+    expect(await audit("qwen35", "YES", joins)).toBeNull();
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+const firstDay = (window: { from: string }) => Number(window.from.slice(8));
+const published = [...windowStories(firstDay(judged.tune)), ...windowStories(firstDay(judged.holdout))];
+
+function night(date: string, history: TreeJudgingInput["history"], changed: Partial<TreeJudgingInput> = {}) {
+  return runTreeJudging({
+    map: liveMap(), decisions: liveDecisions(), relations: [], settings, judged, scorerSettings, audit: null,
+    pastRows: [], registry, planted, history, date, runId: `${date}-1`,
+    signal: new AbortController().signal, encode: async texts => texts.map(vectorOf),
+    readStories: async ({ from, to }) => published.filter(held => held.date >= from && held.date <= to),
+    ...changed,
+  });
+}
+
+/** No frozen draw takes a join, so only the trial asks the pair its candidate tree joins differently. */
+const trialJoinsOnly = {
+  judged: { ...judged, frozen_nightly: { ...judged.frozen_nightly, tune_joins: 0, holdout_joins: 0 } },
+};
+const trialJoins = (rows: readonly TopicTreeCasesRow[]) =>
+  rows.filter(row => row.task === "event_join" && row.window !== "live" && row.planted_expected === null);
+const measuresOf = (row: TopicTreeCasesRow) => new Map(row.features.map(({ name, value }) => [name, value]));
+
+test("a trial's join questions carry the measures their answers are fitted and gated on", async () => {
+  const first = await night("2026-12-26", { cases: [], verdicts: [], trials: [] }, trialJoinsOnly);
+  const asked = trialJoins(first.cases);
+  expect(asked.map(row => row.window).sort()).toEqual(["holdout", "tune"]);
+  for (const row of asked) {
+    // The candidate joins what the rule in force refuses, 0.87 being under its 0.88.
+    expect([measuresOf(row).get("joined"), measuresOf(row).get("rule_passes")]).toEqual([0, 0]);
+    expect(measuresOf(row).get("founder_similarity")).toBeCloseTo(0.87, 6);
+  }
+  const verdicts = first.cases.map(row => ({
+    version: "2026-12-27", date: "2026-12-26", run_id: "2026-12-26-2", case_id: row.case_id, judge_model: "judge-a",
+    prompt_digest: key("prompt"), answer: row.planted_expected ?? "YES", answer_swapped: row.planted_expected ?? "YES",
+    readings_agree: true, decode_seconds: 1,
+  }));
+  const { holdout } = listScorerExamples(
+    { cases: first.cases, answers: resolveVerdicts(first.cases, verdicts), trials: first.trials },
+    scorerSettings, judged.holdout);
+  expect(holdout.map(one => one.judged.case_id))
+    .toEqual(asked.filter(row => row.window === "holdout").map(row => row.case_id));
+});
+
+test("a join asked without the linker's measures is asked again with them", async () => {
+  const first = await night("2026-12-26", { cases: [], verdicts: [], trials: [] }, trialJoinsOnly);
+  const pair = trialJoins(first.cases).find(row => row.window === "tune")!;
+  const bare = { ...pair, features: [{ name: "joined", value: 0 }] };
+  const later = await night("2026-12-27", { cases: [bare], verdicts: [], trials: [] }, trialJoinsOnly);
+  expect(measuresOf(later.cases.find(row => row.case_id === pair.case_id)!).has("rule_passes")).toBe(true);
+
+  // So is one the live draw asks that way in the same run, which files only the measured question.
+  const tune = firstDay(judged.tune);
+  const sameRun = await night("2026-12-26", { cases: [], verdicts: [], trials: [] },
+    { ...trialJoinsOnly, map: liveMap(tune), decisions: liveDecisions(tune) });
+  expect(sameRun.cases.filter(row => row.case_id === pair.case_id)
+    .map(row => [row.window, measuresOf(row).has("rule_passes")])).toEqual([["tune", true]]);
+});
+
+test("a trial is filed, judged and adopted, then carried as the setting in force", async () => {
+  const first = await night("2026-12-26", { cases: [], verdicts: [], trials: [] });
+  expect(first.trials.map(row => [row.status, row.setting]))
+    .toEqual([["tried", '{"events":{"anchored_similarity":0.85,"founder_floor":0.75,"link_similarity":0.86}}']]);
+  expect(first.cases.filter(row => row.planted_expected !== null)).toHaveLength(planted.length);
+  expect(new Set(first.cases.map(row => row.window))).toEqual(new Set(["live", "tune", "holdout"]));
+  // The live join is asked from what the run's linker weighed, not from a replay.
+  expect(first.cases.find(row => row.window === "live" && row.task === "event_join")!.features)
+    .toEqual(expect.arrayContaining([{ name: "founder_similarity", value: 0.87 }]));
+  for (const row of first.cases) expect(row.sampling_probability).toBeGreaterThan(0);
+
+  const unanswered = (row: TopicTreeCasesRow) => row.planted_expected === null && row.task === "block_grouping";
+  const answer = (row: TopicTreeCasesRow) => unanswered(row) ? null
+    : row.planted_expected ?? (row.task === "event_join" ? "YES" : "NO");
+  const verdicts = first.cases.map(row => ({
+    version: "2026-12-27", date: "2026-12-26", run_id: "2026-12-26-2", case_id: row.case_id, judge_model: "judge-a",
+    prompt_digest: key("prompt"), answer: answer(row), answer_swapped: answer(row),
+    readings_agree: !unanswered(row), decode_seconds: 1,
+  }));
+  const second = await night("2026-12-27", { cases: first.cases, verdicts, trials: first.trials });
+  expect(second.trials).toMatchObject([{ status: "active", trial_id: first.trials[0]!.trial_id }]);
+  expect(second.trials[0]!.gain).toBeGreaterThan(0);
+  expect(second.cases.map(row => row.case_id)).not.toContain(first.cases.find(row => row.task === "event_join")!.case_id);
+
+  const third = await night("2026-12-28", {
+    cases: [...first.cases, ...second.cases], verdicts, trials: [...first.trials, ...second.trials],
+  });
+  expect(third.trials.filter(row => row.status === "active").map(row => [row.reason, row.setting]))
+    .toEqual([["carried: the setting in force", second.trials[0]!.setting]]);
+  const live = third.metrics.filter(row => row.population === "live");
+  expect(live.map(row => row.metric_id)).toContain("event_b_cubed_f1");
+  expect(new Set(third.metrics.map(row => row.setting_digest))).not.toContain(first.metrics[0]?.setting_digest);
+  for (const row of third.metrics) expect(row.judge_fingerprint).toStartWith("judge-a ");
+});

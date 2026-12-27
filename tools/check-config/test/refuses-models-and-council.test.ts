@@ -1,4 +1,4 @@
-/** Does the config check refuse every model preset, council and judge edit the Python tests refuse? */
+/** Which model preset, council and judge edits does the config check refuse? */
 import { expect, test } from "bun:test";
 import { councilCheck } from "../src/checks/check-council";
 import { judgeCheck } from "../src/checks/check-judges";

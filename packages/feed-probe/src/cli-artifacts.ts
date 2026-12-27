@@ -37,7 +37,6 @@ function forbiddenRelativePath(relativePath: string): boolean {
     "backend/models/",
     "backend/bin/",
     "backend/utilities/",
-    "backend/var/evidence/",
     "backend/var/council/",
     "backend/tests/",
     "services/feed-ingest-plan/",

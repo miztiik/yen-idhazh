@@ -6,7 +6,7 @@ export const EXPECT: RouteExpect | null = {
 		{ id: 'what-the-sources-supplied', title: '', panels: ['top-voices'] },
 		{ id: 'where-the-sources-stand', title: '', panels: ['feed-health', 'feeds-failed', 'feed-recovery', 'feed-recovery-failures'] },
 		{ id: 'what-the-ranking-did', title: '', panels: ['publisher-selections', 'selection-scores', 'why-chosen', 'article-failure-reasons', 'article-requests', 'article-publication', 'zero-publications'] },
-		{ id: 'what-the-classifier-said', title: '', panels: ['article-kinds', 'article-sentiment', 'article-stances'] }
+		{ id: 'what-the-classifier-said', title: '', panels: ['article-kinds', 'article-sentiment', 'article-stances', 'article-sections', 'article-tags'] }
 	],
 	verdict: null, runSquares: false, prerender: true,
 	grains: {}

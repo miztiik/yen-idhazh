@@ -1,4 +1,5 @@
 /** How does accepted evidence deterministically become a candidate UUID slice? */
+import { assignHeirIds } from "@idhazh/assign-heir-ids";
 import { createHash } from "node:crypto";
 import { ClusterInputError } from "./cluster-errors";
 import { formatInstantMicros, hoursToMicros, instantMicros } from "./cluster-utc";
@@ -51,55 +52,17 @@ function mintClusterId(request: ResolveClusterIdsRequest, group: string[]): stri
   return ClusterUuid.parse(uuid.toString("hex"));
 }
 
-interface Overlap {
-  clusterId: string;
-  groupIndex: number;
-  shared: number;
-  earliest: bigint;
-}
-
 function allocateHeirs(
   live: ReadonlyMap<string, ActiveCluster>,
   groupByKey: ReadonlyMap<string, number>,
   times: ReadonlyMap<string, bigint>,
 ) {
-  const edges: Overlap[] = [];
-  for (const [clusterId, cluster] of live) {
-    const overlaps = new Map<number, Overlap>();
-    for (const key of cluster.keys) {
-      const groupIndex = groupByKey.get(key.canonical_key);
-      if (groupIndex === undefined) continue;
-      const at = times.get(key.canonical_key)!;
-      const edge = overlaps.get(groupIndex);
-      if (edge === undefined) {
-        overlaps.set(groupIndex, { clusterId, groupIndex, shared: 1, earliest: at });
-      } else {
-        edge.shared++;
-        if (at < edge.earliest) edge.earliest = at;
-      }
-    }
-    for (const edge of overlaps.values()) edges.push(edge);
-  }
-  edges.sort((left, right) =>
-    right.shared - left.shared
-    || (left.earliest < right.earliest ? -1 : left.earliest > right.earliest ? 1 : 0)
-    || compareIdentities(left.clusterId, right.clusterId)
-    || left.groupIndex - right.groupIndex
-  );
-
-  const heirs = new Map<string, number>();
-  const assigned = new Map<number, string>();
-  const strongestClaim = new Map<string, number>();
-  const claimed = new Set<number>();
-  for (const { clusterId, groupIndex } of edges) {
-    if (!strongestClaim.has(clusterId)) strongestClaim.set(clusterId, groupIndex);
-    claimed.add(groupIndex);
-    if (!heirs.has(clusterId) && !assigned.has(groupIndex)) {
-      heirs.set(clusterId, groupIndex);
-      assigned.set(groupIndex, clusterId);
-    }
-  }
-  return { heirs, assigned, strongestClaim, claimed };
+  return assignHeirIds({
+    earlier: [...live].map(([id, cluster]) => [id, cluster.keys.map(key => key.canonical_key)] as const),
+    groupOf: key => groupByKey.get(key),
+    firstSeenOf: key => times.get(key)!,
+    compareIds: compareIdentities,
+  });
 }
 
 function newestAcceptance(keys: Iterable<string>, times: ReadonlyMap<string, bigint>): bigint {

@@ -18,12 +18,10 @@ from text_analysis.declare_api_contracts import (
     FeatureData,
     FeatureResult,
     ImportantTermsData,
-    LinguisticTokensData,
     NounPhrasesData,
     RelationsData,
     SentencesData,
     SentenceSpan,
-    TokenRecord,
 )
 from text_analysis.declare_service_settings import FeatureName, ServiceSettings
 from text_analysis.extract_relations import extract_relations
@@ -130,25 +128,6 @@ def extract_feature_results(
             )
         )
 
-    def linguistic_tokens() -> LinguisticTokensData:
-        _sentence_list, sentence_indexes = sentences()
-        return LinguisticTokensData(
-            tokens=tuple(
-                TokenRecord(
-                    text=source[token.idx:token.idx + len(token)],
-                    start_char=token.idx,
-                    end_char=token.idx + len(token),
-                    sentence_index=sentence_indexes[token.i],
-                    lemma=token.lemma_ or None,
-                    part_of_speech=token.pos_ or None,
-                    dependency=token.dep_ or None,
-                    head_index=token.head.i if token.dep_ else None,
-                    morphology=str(token.morph) or None,
-                )
-                for token in doc
-            )
-        )
-
     def important_terms() -> ImportantTermsData:
         if settings.important_terms.max_results == 0:
             return ImportantTermsData(terms=())
@@ -185,7 +164,6 @@ def extract_feature_results(
         "sentences": sentence_spans,
         "relations": relations,
         "noun_phrases": noun_phrases,
-        "linguistic_tokens": linguistic_tokens,
         "document_metrics": document_metrics,
         "named_entities": lambda: group_named_entities(
             entities(),

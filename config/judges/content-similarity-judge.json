@@ -49,5 +49,21 @@
     "max_chars": 140
   },
   "request_timeout_minutes": 30,
+  "tree_cases": {
+    "nightly_limit": 170,
+    "lookback_days": 7,
+    "reasoning_budget_tokens": 128,
+    "block_reasoning_budget_tokens": 256,
+    "repeat_penalty": 1.0,
+    "prompt_files": {
+      "same_occurrence": "prompts/judge-topic-tree/same-occurrence.txt",
+      "event_join": "prompts/judge-topic-tree/event-join.txt",
+      "odd_story": "prompts/judge-topic-tree/odd-story.txt",
+      "odd_event": "prompts/judge-topic-tree/odd-event.txt",
+      "duplicate_topic": "prompts/judge-topic-tree/duplicate-topic.txt",
+      "block_grouping": "prompts/judge-topic-tree/block-grouping.txt",
+      "relation": "prompts/judge-topic-tree/relation.txt"
+    }
+  },
   "version": "2026-12-27"
 }

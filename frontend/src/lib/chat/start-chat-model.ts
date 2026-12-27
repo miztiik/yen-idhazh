@@ -5,6 +5,7 @@ import type { ChatMessage, ChatReply } from '../../../../packages/curious-chat/s
 import type { AnswerModel } from '../../../../packages/curious-chat/src/run-chat-turn';
 import type { ChatWorkerAnswer, ChatWorkerRequest } from './chat-model-worker';
 import workerUrl from './chat-model-worker?worker&url';
+import { makePolicedWorkerUrl } from '../make-policed-worker-url';
 import { loadMarked } from './mark-model-loads';
 
 /** A step's model in its worker, which `runChatTurn` writes with. The page asks one thing at a time. */
@@ -28,11 +29,8 @@ export function startChatModel(
 async function openWorker(
 	step: LadderStep, modelHost: string, onBytes: (bytes: number) => void, leaving: AbortSignal
 ): Promise<ChatModelWorker> {
-	// A worker made from a `blob:` URL keeps this page's Content-Security-Policy, so `connect-src`
-	// still bounds what it can reach. One made from the script's own URL would take no policy at all,
-	// because GitHub Pages sends none with the script.
-	const script = JSON.stringify(absolute(workerUrl));
-	const bootstrap = URL.createObjectURL(new Blob([`import ${script};`], { type: 'text/javascript' }));
+	// `connect-src` still bounds what the worker can reach.
+	const bootstrap = makePolicedWorkerUrl(workerUrl);
 	let worker: Worker | null = null;
 	let onText: (text: string) => void = () => {};
 	let waiting: { resolve: (answer: ChatWorkerAnswer) => void; reject: (error: Error) => void } | null = null;
@@ -93,6 +91,7 @@ async function openWorker(
 
 	return {
 		revision,
+		maxOutputTokens: step.max_output_tokens,
 		async countTokens(messages) {
 			await ready();
 			const answer = await ask({ type: 'count', messages });
@@ -104,7 +103,7 @@ async function openWorker(
 			if (signal?.aborted) return stoppedReply('');
 			let written = '';
 			onText = (text) => {
-				written += text;
+				written = text;
 				onReplyText?.(text);
 			};
 			const stop = () => {
@@ -137,5 +136,3 @@ function stoppedReply(answer: string): ChatReply {
 		timings: { first_word_ms: null, prefill_tokens: null, prefill_tps: null, decode_tokens: null, decode_tps: null }
 	};
 }
-
-const absolute = (url: string) => new URL(url, location.href).href;

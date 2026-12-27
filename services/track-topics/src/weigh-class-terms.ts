@@ -22,28 +22,34 @@ export function buildVocabulary(documents: readonly string[], split: SplitTerms,
   return [...held].filter(([, count]) => count >= minDocuments).map(([term]) => term).sort();
 }
 
+/** One text of a class and how much it counts. */
+export type WeightedText = { text: string; weight: number };
+
 export function weighClassTerms(input: {
-  /** One joined text per class: every story of a topic, or of the unassigned group. */
-  classTexts: readonly string[];
+  /** One per class: every story of a topic, or of the unassigned group, joined or each with its weight. */
+  classTexts: readonly (string | readonly WeightedText[])[];
   vocabulary: readonly string[];
   split: SplitTerms;
   weighting: TrackTopicsSettings["topics"]["ctfidf"];
 }): ClassWeights {
   const { vocabulary, split, weighting } = input;
   const indexOf = new Map(vocabulary.map((term, index) => [term, index]));
-  const count = (text: string) => {
-    const counts = new Map<number, number>();
+  const count = (text: string, weight = 1, counts = new Map<number, number>()) => {
     for (const term of split(text)) {
       const index = indexOf.get(term);
-      if (index !== undefined) counts.set(index, (counts.get(index) ?? 0) + 1);
+      if (index !== undefined) counts.set(index, (counts.get(index) ?? 0) + weight);
     }
     return counts;
   };
-  const counted = input.classTexts.map(count);
+  const counted = input.classTexts.map(held => typeof held === "string" ? count(held)
+    : held.reduce((counts, { text, weight }) => count(text, weight, counts), new Map<number, number>()));
+  // How rare a term is does not depend on how current its stories are, so rarity counts every text once.
+  const plain = input.classTexts.map((held, at) => typeof held === "string" ? counted[at]!
+    : held.reduce((counts, { text }) => count(text, 1, counts), new Map<number, number>()));
 
   const frequency = new Float64Array(vocabulary.length);
   let total = 0;
-  for (const counts of counted) {
+  for (const counts of plain) {
     for (const [index, value] of counts) {
       frequency[index]! += value;
       total += value;
@@ -58,7 +64,7 @@ export function weighClassTerms(input: {
     let sum = 0;
     for (const value of counts.values()) sum += value;
     return new Map([...counts].map(([index, value]) => {
-      const share = value / sum;
+      const share = sum === 0 ? 0 : value / sum;
       return [index, (weighting.reduce_frequent_words ? Math.sqrt(share) : share) * inverse[index]!];
     }));
   };

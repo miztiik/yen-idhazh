@@ -30,7 +30,7 @@ operator console, not on the news-reading pages.
 
 | | |
 | --- | --- |
-| Contract | [`backend/idhazh/contracts/host_fingerprint.py`](../../backend/idhazh/contracts/host_fingerprint.py) |
+| Contract | [`host-fingerprint.schema.ts`](../../packages/common-contracts/src/schemas/host-fingerprint.schema.ts) |
 | Schema | `HostHardwareRow` for captures; `HostFingerprintRow` for supported retained hardware and model readings |
 | Ledger | The caller's state root, then `raw/host-fingerprint/<YYYY>/<MM>/<DD>/`; compaction uses the matching `compact/host-fingerprint/` path |
 | Files | one immutable `<file_id>.parquet` per completed write in the day directory. The reader settles the later whole row of the same work unit; neither file is edited. |
@@ -241,14 +241,10 @@ Windows and macOS return unavailable hardware, never invented measurements.
 
 The named Bun checks cover authored Linux-format input transcripts, the
 independently recorded full schema/types/nullability and hardware hash bytes,
-real API-handler/CLI writes, and real Parquet WASM/Arrow readback. They run no
-Python, read no backend source, install no Python package, and do not claim
-that a Python reader ran. Backend code is not a TS test/runtime prerequisite.
-The schema fixture records the shared row's columns, types, nullability and a
-complete value. `test_native_host_snapshot_matches_the_authoritative_contract`
-in `backend/tests/contracts/test_native_typescript_bindings.py` binds that
-snapshot to the Pydantic model in CI. The Bun checks use the recorded snapshot
-without a Python prerequisite; they do not claim that Python ran.
+real API-handler/CLI writes, and real Parquet WASM/Arrow readback. The schema
+fixture records the shared row's columns, types, nullability and a complete
+value, and `packages/common-contracts/test/host-fingerprint.test.ts` holds the
+row schema to it.
 No test contacts an external service: loopback checks use the real HTTP listener,
 placement replays bounded native response bodies
 and transport failures; the CLI placement read is explicitly off. The live-Linux
@@ -264,8 +260,6 @@ From `services/host-probes`, run
 The single-interval command does not create hardware identities or write state files.
 
 `config/host-probes.json` owns the sampling interval, listener and read limit.
-Its `source_text` block holds the bounds of the [source-text API](source-text-api.md)
-that the same machine listener serves; sampling never reads it.
 The defaults wait 1000 milliseconds between CPU snapshots, bind loopback
 `127.0.0.1` on port 3005, and read at most 1048576 bytes (1 MiB) per proc file.
 Missing or invalid controls fail startup by field name. No environment setting

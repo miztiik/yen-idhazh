@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -347,6 +347,8 @@ Do not use spinners. Keep existing reading content available while more arrives;
 ## A machine's state is a sentence, never a dot
 
 State cost before a download, progress while it is measurable, readiness when complete, and a useful failure with retry. Every cancellable wait offers a stop without disabling unrelated content. Use the configured download size rather than a copied number. Do not imply that initialization progress is measured when the runtime reports none.
+
+The one exception to this rule, and to "Do not use spinners", is Curious chat: while an answer has no words yet, eight dots in the wordmark's gradient may fill and drain beside its sentence, as decoration only, never in place of the sentence, still under reduced motion, and on no other surface.
 
 ## Icons
 

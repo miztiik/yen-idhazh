@@ -498,8 +498,9 @@ not published to the Data explorer, so the browser cannot ask for it. The route
 load reads it through `visualAttemptRows` over the widest window, groups the
 rows into small per-day counts, and the page filters those counts to the
 selected window. The view uses only the date and first refusal columns; the
-shared reader retains its day/run ordering columns. A backend test holds the
-view's column list to `VisualAttemptRow`. No ledger, column or producer is added.
+shared reader retains its day/run ordering columns.
+`frontend/tests/contract-copies.spec.ts` holds the view's column list to the
+visual attempt row schema. No ledger, column or producer is added.
 
 `visual-refusals` shows each recorded first validator refusal
 (`rejection_reason`) as a daily line, including requests that were later written.

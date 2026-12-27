@@ -1,11 +1,34 @@
 {
-  "version": "2026-12-26",
+  "version": "2026-12-27",
   "changelog": [
+    {"version": "2026-12-27", "change": "Declare how a topic setting trial is judged."},
+    {"version": "2026-12-27", "change": "Declare the judged cases drawn each night, the frozen tune and holdout windows and the setting trials."},
     {"version": "2026-12-26", "change": "Declare the labelled pairs replayed for event linking and the report's trend length."}
   ],
   "labelled_pairs": {
     "pairs_file": "corpus/encoder-comparison-1/judgments/pairs.json",
     "verdicts_file": "corpus/encoder-comparison-1/judgments/verdicts.jsonl"
   },
-  "trend_days": 30
+  "trend_days": 30,
+  "judged": {
+    "lookback_days": 45,
+    "verdict_lag_days": 2,
+    "redraw_after_days": 7,
+    "tune": {"from": "2026-12-10", "to": "2026-12-13"},
+    "holdout": {"from": "2026-12-14", "to": "2026-12-17"},
+    "frozen_nightly": {"tune_joins": 10, "holdout_joins": 15, "tune_blocks": 5, "holdout_blocks": 5},
+    "miss_split": {"near": 0.5, "rejected": 0.25, "rare": 0.25},
+    "near_miss_margin": 0.03,
+    "rejection_margin": 0.1,
+    "rare_name_max_events": 5,
+    "cross_cluster_days": 2,
+    "join_trial_step": 0.02,
+    "trial_expiry_days": 14,
+    "trial_new_cases": 20,
+    "min_trial_cases": 30,
+    "topic_trial_duplicate_cases": 10,
+    "topic_trial_min_retention": 0.5,
+    "audit_cases": 10,
+    "bootstrap": {"resamples": 1000, "confidence": 0.95}
+  }
 }

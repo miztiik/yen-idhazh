@@ -4,7 +4,7 @@ import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CLUSTER_UUID_NAMESPACE, TopicQualityRowContract, type StoryClustersRow } from "@idhazh/common-contracts";
 import { createUuidV5, recordStoryClustersObservation } from "@idhazh/ledger-file-writer";
-import { buildMetricRows, type MetricValue } from "../src/build-metric-rows";
+import { buildMetricRows, listPlacementValues, type MetricValue } from "../src/build-metric-rows";
 import { PreviousTopicMapSchema, TopicMapSchema, TRACK_TOPICS_VERSION, type Story, type TopicMap } from "../src/declare-topic-contracts";
 import { loadQualitySettings } from "../src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
@@ -162,6 +162,8 @@ test("an ID is kept while it stays with most of its stories, and topics count on
   });
   expect(measureIdRetention(previous, after(false), 3).map(value => value.metric_id))
     .toEqual(["cluster_id_retention", "event_id_retention"]);
+  // A map saved before IDs lasted would otherwise read as every ID lost.
+  expect(measureIdRetention({ ...previous, version: "2026-12-25" }, after(true), 3)).toEqual([]);
 });
 
 test("an even split keeps no ID: neither half holds most of a cluster's, an event's or a topic's stories", () => {
@@ -263,6 +265,21 @@ test("a value for a metric the registry does not declare is refused", () => {
   expect(build([{ metric_id: "events_across_topics", numerator: 42, denominator: 647 }])).toMatchObject([
     { metric_id: "events_across_topics", level: "tree", metric_version: "2026-12-27", judge_fingerprint: null },
   ]);
+});
+
+test("a council night's judge measures and a placement run's drift are not topic runs in the report", () => {
+  const rows = (runId: string, values: MetricValue[], judgeFingerprint: string | null) => buildMetricRows({
+    registry, values, date: "2026-12-26", runId, population: "live", settingDigest: "e".repeat(64), judgeFingerprint,
+  });
+  const topicRun = [
+    ...rows("2026-12-26-1", [{ metric_id: "events_across_topics", numerator: 1, denominator: 9 }], null),
+    ...rows("2026-12-26-1", [{ metric_id: "judge_audit_agreement", numerator: 8, denominator: 9 }], "judge"),
+  ];
+  const councilNight = rows("2026-12-26-7", [{ metric_id: "judge_planted_caught", numerator: 11, denominator: 11 }], "judge");
+  const placementRun = rows("2026-12-26-9", listPlacementValues({ new_clusters: 40, uncovered: 4 }), null);
+  expect(placementRun).toMatchObject([{ metric_id: "new_unassigned_share", numerator: 4, denominator: 40 }]);
+  expect(groupRuns([...topicRun, ...councilNight, ...placementRun]).map(run => [run.run_id, run.rows.size]))
+    .toEqual([["2026-12-26-1", 2]]);
 });
 
 describe("replaying story sets", () => {

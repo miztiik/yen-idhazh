@@ -167,6 +167,14 @@ const PHRASE_ALIASES: readonly (readonly [string, readonly string[]])[] = [
   ["group of seven", ["g7"]],
 ];
 
+/** Does a written name stand only for a backdrop unrelated stories share, such as a large country or a forum? */
+export function isBroadBackdropName(name: string): boolean {
+  const key = publishedCasefold(name).trim().replace(/\s+/g, " ").replace(/^the /, "");
+  const aliases = PHRASE_ALIASES.find(([phrase]) => phrase === key)?.[1];
+  const forms = [key.replaceAll(" ", "_"), key.replaceAll(".", ""), DEMONYMS[key], aliases?.length === 1 ? aliases[0] : undefined];
+  return forms.some(form => form !== undefined && BROAD_BACKDROP_ANCHORS.has(form));
+}
+
 // Generic news-role, institutional, beat, and headline words that never identify a specific event.
 const GENERIC_STOPWORDS = new Set([
   ...Object.keys(MONTHS),

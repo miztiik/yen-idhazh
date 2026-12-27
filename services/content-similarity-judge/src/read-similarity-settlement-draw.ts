@@ -6,7 +6,7 @@ import { typedPairRow } from "./declare-similarity-pair-row";
 import { DrawSamplingSchema, ScorePoolSchema, sameAttempt } from "./declare-similarity-preparation";
 import type { SimilaritySettlementInput } from "./declare-similarity-settlement";
 import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
-import { readPairCsv, similaritySlots, verifyPreparedPairProvenance } from "./read-prepared-pairs";
+import { readPairCsv, readPreparedTreeCases, similaritySlots, verifyPreparedPairProvenance } from "./read-prepared-pairs";
 import { decodeUtf8 } from "./read-similarity-config";
 import { verifySimilarityDrawDeal } from "./verify-similarity-draw-deal";
 
@@ -32,7 +32,7 @@ async function readAdmittedDraw(root: string, input: SimilaritySettlementInput) 
   const declared = new Set(receipt.files.map(file => file.path)), modern = declared.has(slots.draw);
   if (declared.size !== receipt.files.length || preparedFiles.size !== declared.size
     || modern === declared.has(slots.legacy) || modern !== declared.has(slots.sampling)
-    || receipt.files.some(file => ![slots.draw, slots.legacy, slots.sampling, slots.pool].includes(file.path))) {
+    || receipt.files.some(file => ![slots.draw, slots.legacy, slots.sampling, slots.pool, slots.tree_cases].includes(file.path))) {
     throw new Error("Similarity ready receipt does not declare exactly its draw files");
   }
   for (const proof of receipt.files) {
@@ -65,6 +65,7 @@ async function readAdmittedDraw(root: string, input: SimilaritySettlementInput) 
   return {
     sampling,
     draw: rows.map(typedPairRow),
+    treeCases: preparedFiles.has(slots.tree_cases) ? readPreparedTreeCases(preparedFiles.get(slots.tree_cases)!, cell) : undefined,
     readHistogram() {
       const pool = readPoolPayload();
       if (pool !== null) return pool.histogram;

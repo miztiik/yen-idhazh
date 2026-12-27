@@ -37,6 +37,8 @@
 	   ground is dark and the light theme's is white, so the same share reads as a
 	   whisper on one and a block on the other. --color-text stays the ink on top. */
 	--color-mark: #2e3250;
+	/* The sentence being read aloud; not the search match, which means something else. */
+	--color-spoken: #123238;
 	--code-ground: #0f131b;
 	--code-text: #e6edf5;
 	--code-keyword: #a5a5ff;
@@ -197,6 +199,7 @@
 	--shadow-md: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
 	--shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
 	--shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.07);
+	--shadow-dock: 0 -8px 24px rgba(0, 0, 0, 0.5);
 	--shadow-focus: 0 0 0 3px rgba(139, 139, 245, 0.35);
 }
 
@@ -226,6 +229,7 @@
 	/* A smaller share than the dark theme's, because this ground is white: the
 	   same fifth that reads as a whisper on #141922 reads as a block here. */
 	--color-mark: #dfdefa;
+	--color-spoken: #cdedf0;
 	--code-ground: #ffffff;
 	--code-text: #101828;
 	--code-keyword: #3f37c9;
@@ -359,6 +363,7 @@
 	--shadow-md: 0 4px 8px -2px rgba(16, 24, 40, 0.08), 0 2px 4px -2px rgba(16, 24, 40, 0.04);
 	--shadow-lg: 0 12px 24px -6px rgba(16, 24, 40, 0.1), 0 4px 8px -3px rgba(16, 24, 40, 0.05);
 	--shadow-panel: 0 1px 3px rgba(16, 24, 40, 0.06), 0 0 0 1px rgba(16, 24, 40, 0.05);
+	--shadow-dock: 0 -6px 20px -6px rgba(16, 24, 40, 0.14), 0 -1px 4px rgba(16, 24, 40, 0.06);
 	--shadow-focus: 0 0 0 3px rgba(79, 70, 229, 0.2);
 }
 

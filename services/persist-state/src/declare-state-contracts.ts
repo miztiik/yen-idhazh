@@ -14,7 +14,7 @@ const meta = (change: string, readCompatibility = "current_only; the workflow ca
   readCompatibility,
   changelog: [{ version: STATE_CONTRACT_VERSION, change }],
 });
-const STORED = "current_only; a later shape change ships a reader for this one in the same commit";
+const STORED = "Current state is written without consumed_facts; valid historical arrays are removed while invalid values are refused.";
 
 export const SnapshotIdSchema = z.string().regex(SNAPSHOT_ID_PATTERN);
 
@@ -34,12 +34,22 @@ const SnapshotStateShape = {
     covered: z.array(DateStampSchema).max(10_000),
     missing: z.array(DateStampSchema).max(10_000),
   }),
-  // Artifact IDs of story facts already folded in, while GitHub still keeps the artifacts.
-  consumed_facts: z.array(z.int().positive()).max(10_000),
   integrity: z.enum(["valid", "invalid"]),
   input_coverage: z.enum(["complete", "partial"]),
   unresolved_count: CountSchema,
 };
+
+const LegacyConsumedFactsSchema = z.array(z.int().positive()).max(10_000);
+
+/** Remove only the validated retired story-fact index from historical state reads. */
+export function retireLegacyConsumedFacts(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  const state = value as Record<string, unknown>;
+  if (!Object.hasOwn(state, "consumed_facts")) return value;
+  if (!LegacyConsumedFactsSchema.safeParse(state.consumed_facts).success) return value;
+  const { consumed_facts: _retired, ...current } = state;
+  return current;
+}
 
 export const SnapshotAssetSchema = z.strictObject({
   name: z.string().max(200),
@@ -62,7 +72,7 @@ export const SnapshotManifestSchema = z.strictObject({
   assets: z.array(SnapshotAssetSchema).max(MAX_SNAPSHOT_ASSETS),
 }).refine(manifest => new Set(manifest.assets.map(asset => readReleaseAsset(asset.name)?.name)).size === manifest.assets.length, {
   message: "a snapshot holds one asset for each file", path: ["assets"],
-}).meta(meta("Declare the snapshot manifest.", STORED));
+}).meta(meta("Retire the orphan consumed story-fact index from snapshot manifests.", STORED));
 export type SnapshotManifest = z.infer<typeof SnapshotManifestSchema>;
 
 const SnapshotFileNameSchema = z.string().max(64).refine(name => readSnapshotFile(name) !== null, "not a snapshot file name");
@@ -83,7 +93,7 @@ export const SnapshotDraftSchema = z.strictObject({
   message: "each file is listed once", path: ["files"],
 }).refine(draft => draft.base_snapshot_id !== null || draft.carried_files.length === 0, {
   message: "only a base snapshot has files to carry", path: ["carried_files"],
-}).meta(meta("Declare the draft of the next manifest."));
+}).meta(meta("Retire the orphan consumed story-fact index from snapshot drafts.", STORED));
 export type SnapshotDraft = z.infer<typeof SnapshotDraftSchema>;
 
 export const LoadStateSnapshotRequestSchema = z.strictObject({

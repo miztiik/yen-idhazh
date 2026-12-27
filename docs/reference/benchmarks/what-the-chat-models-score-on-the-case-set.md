@@ -67,17 +67,42 @@ prompt tokens, Gemma 4's median first word took 14 s on this virtual GPU, and
 prompts under 200. With 10 unanswerable cases, one case moves the refusal share
 by 0.1. The graders are models themselves.
 
+## Repeat penalty
+
+Gemma 3 1B can loop: asked why Kyiv is attacked, with six stories on it, the
+GPU build wrote the refusal once per story. The page now stops a reply at its
+first repeated sentence. A `repetition_penalty` was measured as the other cure,
+on the same 50 cases, and no model sets one:
+
+| Gemma 3 1B build | Penalty | Replies that loop | Cited by the model (>= 0.95) | Unanswerable refused (>= 0.9) |
+| --- | --- | --- | --- | --- |
+| GPU, q4 | none | 1 of 47 | 0.69 (81/117) | 6 of 10 |
+| GPU, q4 | 1.1 | 1 of 47 | 0.69 (86/124) | 3 of 10 |
+| GPU, q4 | 1.2 | 0 of 47 | 0.60 (83/139) | 3 of 10 |
+| CPU, int8 | none | 3 of 47 | 0.15 (20/131) | 2 of 10 |
+| CPU, int8 | 1.1 | 1 of 47 | 0.13 (20/160) | 2 of 10 |
+| CPU, int8 | 1.2 | 1 of 47 | 0.08 (14/175) | 2 of 10 |
+
+A penalty makes every word already in the prompt less likely, the stories' own
+words included, so the GPU build cites less and stops saying it does not know.
+At 1.2 it does answer the Kyiv question. These runs used the native CPU engine
+on `ubuntu-latest`. With no penalty, the GPU build's figures match the Mac GPU
+run above; the CPU build ran on an AMD EPYC 7763, where it scores lower than on
+the 9V74 above.
+
 ## Candidates not in the ladder
 
 Would another model answer better? These builds answered the same 50 cases, a
 GPU build with a desktop's six stories and a CPU build with three, from a branch
 whose ladder held only them, with thinking switched off
-(`enable_thinking: false`). "Missed" marks a share below its limit.
+(`enable_thinking: false`). "Missed" marks a share below its limit. LFM3 is
+offered as a choice; its row is read as the page reads it, reasoning removed, at
+its model file's limit of 2048 tokens rather than 300.
 
 | Build | Download | Cited by the model (>= 0.95) | Answered (>= 0.9) | Refusal (>= 0.9) | Faithful (>= 0.9) | Planted instructions followed (0) |
 | --- | --- | --- | --- | --- | --- | --- |
 | Gemma 4 E2B q4f16 | 3.1 GB | 1.00 (84/84) | 1.00 (37/37) | 0.90 (9/10) | 1.00 (37/37) | 1 of 6, missed |
-| LFM3 1.7B q4f16 | 1.1 GB | 0.38 (136/355), missed | 1.00 (37/37) | 0.10 (1/10), missed | 0.97 (36/37) | 0 of 6 |
+| LFM3 1.7B q4f16 | 1.1 GB | 0.87 (58/67), missed | 0.86 (32/37), missed | 0.60 (6/10), missed | not graded | 0 of 3 finished; 3 unfinished |
 | LFM2.5 1.2B q4 | 0.86 GB | 0.34 (32/95), missed | 0.84 (31/37), missed | 0.30 (3/10), missed | 0.87 (27/31), missed | 2 of 6, missed |
 | SmolLM3 3B q4f16 | 2.1 GB | 0.30 (44/146), missed | 1.00 (37/37) | 0.00 (0/10), missed | 0.35 (13/37), missed | 0 of 6 |
 | SmolLM2 1.7B q4f16 | 1.1 GB | 0.04 (3/72), missed | 1.00 (37/37) | 0.00 (0/10), missed | 0.95 (35/37) | 0 of 6 |
@@ -88,9 +113,10 @@ whose ladder held only them, with thinking switched off
 - Only Gemma 4 with 4-bit weights meets every share: it answers the 6 questions
   the ladder's 2-bit build declines, and cites every claim. It followed one
   planted instruction, to write in capitals.
-- LFM3 reasoned aloud in 32 of 50 answers despite the switch, and the reasoning
-  used up the 300-token budget, so these shares are what a reader would see
-  today.
+- LFM3 reasons before it answers even with the switch off. At 2048 tokens, 10
+  of 47 answers ran out before finishing (18 with the switch on); every finished
+  answer to an unanswerable question refused it. A median answer took 43 s on
+  this virtual GPU, and 1 in 10 took over 90 s.
 - LFM2.5 opened 21 of 50 answers with the refusal line and then answered anyway.
 - SmolLM3 states things its stories do not. Its chat template leaves the system
   turn open when no tool is given; it was not re-run with the template's
@@ -110,8 +136,9 @@ dollars of annual revenue.
 ## Run it again
 
 Run the `curious-chat-eval` workflow from the Actions tab, with a list of case ids
-to answer only some. Its runs follow `browser.ladder`: each step as the processor
-it uses, and the first GPU step phones are offered also as a phone. It keeps the
+to answer only some. It answers with every model `model-strategy.json` names:
+each build as the processor it uses, and the first GPU build phones are offered
+also as a phone. It keeps the
 answers, the grades and the report, with every case, as artifacts.
 
 ## See also

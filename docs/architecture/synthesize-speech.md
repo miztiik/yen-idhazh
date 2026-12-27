@@ -7,7 +7,9 @@ service report?
 
 `services/synthesize-speech` turns a piece of text into a WAV file with one of
 the registered voice models, on the job's own CPU, and answers on loopback. No
-text leaves the runner, and no model ships to the browser.
+text leaves the runner. The published site keeps using the browser's own speech
+voices; the separate local page below is the trial for a downloaded on-device
+model.
 
 ```mermaid
 flowchart LR
@@ -95,6 +97,59 @@ Port, size limits, threads, the silence floor, the assessment models and the
 listening limits are in
 [settings.json](../../config/synthesize-speech/settings.json).
 
+## Local browser trial
+
+Run the frontend development server:
+
+```bash
+npm --prefix frontend run dev
+```
+
+Then open `http://127.0.0.1:5173/speech-lab.html`. The page is served only by
+Vite's development middleware and is not present in the static build. Choose a
+local `digest.json`, or load one named UTC day from the checkout. It reads one
+selected file and never walks the digest archive.
+
+Stories are read by one of four British voices: Maeve (the default), Edwin,
+Bryony or Hugh. Mix, on by default, changes voice after a random run of stories
+heard to the end. It fetches the next voice only after the current one finishes
+a story, and only rotates downloaded voices when the browser asks to save data.
+Picking a voice turns Mix off; the choice is remembered on the device.
+
+Nothing downloads until a reader presses Listen. The first listen fetches about
+6.4 MB: 0.7 MB of engine, lexicon and tuning, and the 5.8 MB Maeve voice. Each
+further voice adds 5.8 to 6.9 MB, compared with nothing for the published
+native-speech control. The files are kept in the browser's Cache Storage.
+
+A module worker runs the voice publisher's WebAssembly engine. Each sentence
+becomes one audio clip with that voice's published pause and loudness tuning,
+played by an `<audio>` element so a speed change keeps its pitch. The voice
+reports no word timings, so the word to highlight is estimated from the sounds
+each word holds. No story text leaves the tab.
+
+Where a voice cannot be downloaded or run, the browser's own voice reads the same
+sentences, with the same player. Picking a voice in the player tries the
+downloaded voices again.
+
+While a story plays, a player docked to the bottom of the screen offers say
+again, play or pause, next story, speed, voice and autoplay. The keyboard works
+too: Space or K, the left and right arrows for sentences, P and N for stories,
+minus and equals for speed, and Escape to close. Keys never act while the reader
+is typing, choosing in a menu or pressing a focused button.
+
+The sentence being read is highlighted and its current word underlined. The
+page scrolls to keep the sentence in view until the reader scrolls by hand;
+**Back to reading** in the player returns. Clicking or tapping a sentence while
+the player is open reads from there.
+
+The voices, Mix run, speeds, prefetch, cache name and download address live in
+[browser.json](../../config/synthesize-speech/browser.json). The shared schema
+refuses insecure addresses and unsafe paths before the page can start.
+
+This trial does not replace the published `Listen` control. That replacement is
+a separate trust-boundary decision, because the published page would need a
+content-security policy that allows the voice host and locally made audio.
+
 ## Design rationale
 
 The service calls `onnxruntime-node` itself because no TypeScript speech library
@@ -112,6 +167,25 @@ each model's timings are its own.
 Revisions follow each publisher's branch instead of pinning a commit. The commit
 is recorded with every response, so a change in a voice is traceable to the
 files that made it.
+
+The browser trial runs no JavaScript it did not commit: the publisher's small
+drivers are copied into `frontend/src/lib/speech/vendor/` by
+`frontend/scripts/vendor-speech-runtime.ts`, so a change in them arrives as a
+diff. Voices, lexicon and WebAssembly stay on the publisher's host and follow its
+branch. That WebAssembly is fetched code, so the committed drivers start it with
+no imports: it can compute on the bytes it is given and nothing else, with no
+route to the network or the page. Cache Storage is needed because that host
+serves the files with `no-store`.
+One voice is held in memory at a time, and a voice the listener has not picked
+or earned through Mix is never downloaded. The host's older American voice was
+dropped after listening to it; the four British voices are also the ones the
+service already tunes.
+
+The voice worker starts from a `blob:` URL, so the page's content-security policy
+bounds where it can reach; GitHub Pages sends no policy with the worker's own
+script. The voice cache is named outside the offline worker's `idhazh-` prefix,
+because that worker clears every such cache on each new build, and the schema
+refuses a name that would bring it back.
 
 ## See also
 

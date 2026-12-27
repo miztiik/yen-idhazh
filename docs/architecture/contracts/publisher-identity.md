@@ -145,12 +145,11 @@ historical-read meanings as well as the scalar spelling.
 Hand-written catalog configuration uses reader-native validation of the
 fields its readers compute on, under `CLAUDE.md` Guardrail #3. It does not need
 a second persisted-payload schema just because it is configuration.
-Publisher identity is carried by the TypeScript `SourceSnapshotSchema` and by the
-Python `Sources` and `FeedHealthRow` contracts, with versioned compatible readers
-and the named binding tests.
+Publisher identity is carried by the TypeScript `SourceSnapshotSchema` and
+`FeedHealthRowSchema`, with versioned compatible readers and the named tests;
+the Python `Sources` copy serves the encoder study's config loader.
 Follow
-[the schema contract](schemas.md#what-holds-the-copy-in-step), including
-`backend/tests/contracts/test_native_typescript_bindings.py`.
+[the schema contract](schemas.md#what-holds-the-copy-in-step).
 The planner-only TypeScript event exception stays narrow; a publisher slug
 does not create another exception.
 

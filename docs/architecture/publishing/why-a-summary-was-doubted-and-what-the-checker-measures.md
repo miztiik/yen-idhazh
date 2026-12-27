@@ -1,6 +1,6 @@
 # What the summary console measures
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-27
 
 `/console/model/` answers what the model wrote, how long it took, and what it got
 wrong. Its panels are the retained measure cards, throughput, model read/write
@@ -84,7 +84,7 @@ Per-call charging follows
 assigns active measurements through `DRAWN_BY`, measurements no panel reads from
 this ledger through `UNDRAWN`, and identities through `NOT_A_MEASUREMENT`. Together they
 name every native `EvalRow` property exactly once, and nothing else.
-`backend/tests/contracts/test_frontend_console_lists.py` compares the sets;
+`frontend/tests/contract-copies.spec.ts` compares the sets;
 [../../../frontend/tests/console-model-instruments.spec.ts](../../../frontend/tests/console-model-instruments.spec.ts)
 checks retained reductions and proves omitted diagnostics are not requested.
 The build-time score reader requests only active measurements and identities.

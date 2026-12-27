@@ -30,21 +30,21 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Metrics registry, ledger and code measures on today's output | - | A | DONE | topic-row-1 | - | row-1 worker |
-| 2 | Judge, frozen replay sets and quality scores | 1 | B | PENDING | - | - | - |
+| 2 | Judge, frozen replay sets and quality scores | 1 | B | DONE | topic-row-2 | - | row-2 worker |
 | 3 | Stop the story-cluster carry-over | - | A | DONE | topic-row-3 | - | row-3 worker |
 | 4 | Publish state snapshots as release assets (persist-state) | - | B | DONE | topic-row-4 | - | row-4 worker |
 | 5 | Vector store API (store-vectors) | - | B | DONE | topic-row-5 | - | row-5 worker |
 | 6 | Graph store API (store-graph) | - | B | DONE | topic-row-6 | - | row-6 worker |
 | 7 | Topic method in TypeScript, Python workers removed | 1 | B | DONE | topic-row-7 | - | row-7 worker |
-| 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | PENDING | - | - | - |
-| 9 | Event lifecycle, cold memory and activity | 8 | D | PENDING | - | - | - |
-| 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | PENDING | - | - | - |
+| 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | DONE | topic-row-8 | - | row-8 worker |
+| 9 | Event lifecycle, cold memory and activity | 8 | D | DONE | topic-row-9 | - | row-9 worker |
+| 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | DONE | topic-row-10 | - | row-10 worker |
 | 11 | 5W1H per event | 8, 13 | D | PENDING | - | - | - |
 | 12 | Console topic page: quality, health and lineage | 9, 10, 11, 14 | F | PENDING | - | - | - |
 | 13 | Story facts from the digest job | - | A | DONE | topic-row-13 | - | row-13 worker |
 | 14 | Merge and split passes | 8 | E | PENDING | - | - | - |
 | 15 | Topic names from noun phrases | 7 | C | PENDING | - | - | - |
-| 16 | Place new stories after every digest run | 8, 9, 13 | E | PENDING | - | - | - |
+| 16 | Place new stories after every digest run | 8, 9, 13 | E | DONE | topic-row-16 | - | row-16 worker |
 | 17 | Hot-topic pill on the home page | 2, 15, 16 | F | PENDING | - | - | - |
 
 ## 2. Shapes (declared once; rows point here)
@@ -550,11 +550,17 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
   - services/track-topics/src/retire-dormant-events.ts (new)
   - services/track-topics/src/write-event-signatures.ts (new)
   - services/track-topics/src/recover-cold-events.ts (new)
+  - services/track-topics/src/age-cold-months.ts (new)
   - services/track-topics/src/weigh-class-terms.ts
-  - services/track-topics/src/run-topic-job.ts
+  - services/track-topics/src/grow-stored-tree.ts
+  - services/track-topics/src/link-cluster-events.ts
+  - services/store-graph/src/retire-graph-records.ts
+  - services/store-graph/src/write-graph-aliases.ts
   - services/track-topics/test/topic-structure.test.ts
+  - services/track-topics/test/topic-tree-lifecycle.test.ts (new)
   - config/track-topics.json
   - docs/architecture/track-topics.md
+  - docs/architecture/topic-tree.md
 - **Acceptance gates:** Local: type check and tests with in-memory clocks. CI: full suite.
 - **Oracle:** An event with weekly reports stays hot between them; a state near a threshold does not flip back and forth; a report four months after dormancy gets the old event ID back; edges across months resolve through stubs; a copy or a replay does not change activity. It cannot settle the right thresholds.
 
@@ -598,11 +604,12 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | Features: both cosines, the average member cosine, TF-IDF cosine over words and entities, rarity-weighted shared entities, place match and event-time overlap (row 13 facts), publication gap, log(1 + silence / tau), and the margin over the runner-up candidate | Research: admission scoring; arXiv 2101.11059, 2004.08123, 2304.04099 |
+| 1 | Features: both cosines, the average member cosine, TF-IDF cosine over words and entities, rarity-weighted shared entities, place match and event-time overlap (the countries and dates headlines and summaries state, read in one place so story facts can feed them), publication gap, log(1 + silence / tau), and the margin over the runner-up candidate | Research: admission scoring; arXiv 2101.11059, 2004.08123, 2304.04099 |
 | 2 | Fit on the weekly fit run from `event_join` verdicts, including gaps of 15+ days; fit and held-out sets split by whole story; `ml-logistic-regression`; every version filed in L4 | Research, Andre |
 | 3 | A version turns active only when its held-out precision lower bound reaches `precision_floor` and beats the fixed rule; the cut moves at most `max_cut_step` a week; a failed audit by the second judge rolls back | Andre |
 | 4 | Splits and merges never copy old edges; they are re-checked | Research: corrections |
 | 5 | Edge weight is the 2.2 relation score, never the join score; a view fades it by activity | Research: relation score is separate from same-event score; view weight is separate |
+| 6 | The scorer joins hot events only; a dormant event comes back by the fixed rule, whatever the scorer says, instead of 2.9's one join rule | Row 9's lifecycle: no judged case can hold a dormant event, so no gate measures a scorer on one |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
@@ -778,18 +785,30 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 
 ### Row #16 - Place new stories after every digest run
 
-- **Scope:** A short topic run after each digest run embeds the new stories, folds in their facts, places them in events and topics, updates states and publishes the next snapshot.
+- **Scope:** A short topic run after each digest run embeds the new stories, places them in events and topics, updates states and publishes the next snapshot.
 - **Files touched:**
   - .github/workflows/place-stories.yml (new)
+  - .github/workflows/track-topics.yml
+  - .github/actionlint.yaml (new)
+  - frontend/scripts/test-scope.ts
   - services/track-topics/src/place-new-stories.ts (new)
-  - services/track-topics/src/read-story-facts.ts
+  - services/track-topics/src/run-tree-placement.ts (new)
   - services/track-topics/src/run-topic-job.ts
+  - services/track-topics/src/run-tree-build.ts
   - services/track-topics/src/create-topic-app.ts
-  - services/track-topics/src/declare-topic-contracts.ts
+  - services/track-topics/src/create-topic-event.ts
+  - services/track-topics/src/declare-tree-stage-contracts.ts
   - services/track-topics/src/build-metric-rows.ts
-  - services/track-topics/test/topic-structure.test.ts
-  - config/track-topics.json
+  - services/track-topics/src/report/read-quality-facts.ts
+  - services/track-topics/src/hold-tree-decisions.ts
+  - services/track-topics/src/view-run-tree.ts
+  - services/track-topics/test/topic-tree-snapshot.test.ts
+  - services/track-topics/test/topic-quality.test.ts
+  - services/track-topics/test/tree-judging.test.ts
   - docs/architecture/track-topics.md
+  - docs/architecture/topic-tree.md
+  - docs/how-to/run-the-gates.md
+  - docs/reference/github-actions.md
   - docs/reference/track-topics-api.md
 - **Acceptance gates:** Local: type check and tests. CI: full suite, then one dispatch on the branch: a run takes at most 15 minutes (estimate) and changes no existing ID.
 - **Oracle:** In memory, a new story joins its event and the event keeps its ID; a run whose base moved retries once; no model is asked; neither the full fit nor the judge runs. It cannot settle runner time on a busy day.

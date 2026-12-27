@@ -1121,8 +1121,8 @@ declarations. Their JSON Schemas are produced on demand with `z.toJSONSchema`.
 The runner report likewise has one TypeScript declaration, with its unchanged
 `2026-12-10` stamp. The two ledger contracts are shared TypeScript declarations
 and the only row and publication column source: the TypeScript writer files the
-rows, the Gardener compacts them, and Python reads them through the
-[ledger bridge](../contracts/persistence.md#the-door).
+rows and the Gardener compacts them
+([persistence.md](../contracts/persistence.md#the-door)).
 
 | Key | Default | What it sets |
 | --- | ---: | --- |

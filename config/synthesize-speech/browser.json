@@ -1,0 +1,41 @@
+{
+  "version": "2026-12-27T22:00",
+  "changelog": [
+    {"version": "2026-12-27T22:00", "change": "Let the published page use the voices: download hosts for its security policy, and a cache the offline worker keeps."},
+    {"version": "2026-12-27T20:00", "change": "Add the read-along scroll band and the say-again restart delay."},
+    {"version": "2026-12-27T19:00", "change": "Four selectable voices on a self-hosted runtime, voice mixing and the reading player's knobs."},
+    {"version": "2026-12-27", "change": "Declare the Heart v4 local browser speech page, download and cache."}
+  ],
+  "enabled": true,
+  "license": "Apache-2.0",
+  "voice_base_url": "https://huggingface.co/mesmertech/mesm-tts/resolve/main/",
+  "voice_cdn_origins": [
+    "https://aws.cdn.hf.co",
+    "https://us.aws.cdn.hf.co",
+    "https://us-east-1.aws.cdn.hf.co",
+    "https://us-west-2.aws.cdn.hf.co",
+    "https://eu-west-3.aws.cdn.hf.co",
+    "https://ap-southeast-1.aws.cdn.hf.co"
+  ],
+  "voices": [
+    {"id": "maeve", "label": "Maeve", "hint": "British, bright"},
+    {"id": "edwin", "label": "Edwin", "hint": "British, crisp"},
+    {"id": "bryony", "label": "Bryony", "hint": "British, warm"},
+    {"id": "hugh", "label": "Hugh", "hint": "British, gentle"}
+  ],
+  "default_voice": "maeve",
+  "mix": {"on_by_default": true, "min_stories": 2, "max_stories": 4},
+  "cache_name": "browser-voices",
+  "digest_base_url": "/speech-lab-digest",
+  "sample_rate": 24000,
+  "max_phonemes": 500,
+  "rates": [0.8, 1, 1.15, 1.25, 1.5, 1.75, 2],
+  "default_rate": 1,
+  "sentences_ahead": 2,
+  "story_gap_ms": 700,
+  "auto_advance": true,
+  "highlight_words": true,
+  "pause_weight": 3,
+  "restart_after_seconds": 1.5,
+  "follow_band": {"top": 0.15, "bottom": 0.65, "aim": 0.3}
+}

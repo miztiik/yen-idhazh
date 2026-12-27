@@ -33,7 +33,6 @@
     "./schemas/digest-content-labels": "./src/schemas/digest-content-labels.schema.ts",
     "./schemas/operation-metadata": "./src/schemas/operation-metadata.schema.ts",
     "./schemas/digest-stage-evidence": "./src/schemas/digest-stage-evidence.schema.ts",
-    "./schemas/evidence-item": "./src/schemas/evidence-item.schema.ts",
     "./schemas/llama-serving": "./src/schemas/llama-serving.schema.ts",
     "./schemas/work-receipts-manifest": "./src/schemas/work-receipts-manifest.schema.ts",
     "./read-sealed-digest-selection": "./src/read-sealed-digest-selection.ts",
@@ -42,11 +41,11 @@
     "./schemas/task-sample-phase": "./src/schemas/task-sample-phase.schema.ts",
     "./config-files/app-config": "./src/schemas/config-files/app-config.schema.ts",
     "./config-files/appearance-config": "./src/schemas/config-files/appearance-config.schema.ts",
+    "./config-files/browser-speech-config": "./src/schemas/config-files/browser-speech-config.schema.ts",
     "./config-files/sources-catalog": "./src/schemas/config-files/sources-catalog.schema.ts",
     "./config-files/watchlist": "./src/schemas/config-files/watchlist.schema.ts",
     "./config-files/story-dataset": "./src/schemas/config-files/story-dataset.schema.ts",
     "./config-files/encoder-comparison": "./src/schemas/config-files/encoder-comparison.schema.ts",
-    "./config-files/test-marks": "./src/schemas/config-files/test-marks.schema.ts",
     "./config-files/canary-day": "./src/schemas/config-files/canary-day.schema.ts",
     "./config-files/server-address": "./src/schemas/config-files/server-address.ts",
     "./config-files/topic-metrics": "./src/schemas/config-files/topic-metrics.schema.ts",
@@ -91,8 +90,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test",
-    "schema-binding": "bun run test/schema-binding.ts"
+    "test": "bun test"
   },
   "dependencies": {
     "@opentelemetry/api": ">=1.9.0",

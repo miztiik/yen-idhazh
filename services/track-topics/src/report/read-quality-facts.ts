@@ -2,6 +2,7 @@
 import type { TopicMetricsRow } from "@idhazh/common-contracts";
 import type { TopicMetricsRegistry } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
+import { PLACEMENT_METRIC_ID } from "../build-metric-rows";
 import { loadQualitySettings } from "../declare-quality-settings";
 import { readMetricHistory } from "../file-metric-rows";
 import { readMetricRows } from "../hold-metric-rows";
@@ -22,7 +23,9 @@ export function groupRuns(rows: readonly TopicMetricsRow[]): RunMeasures[] {
     run.rows.set(row.metric_id, row);
     runs.set(row.run_id, run);
   }
-  return [...runs.values()];
+  // A council night files only judged rows and a placement run only its new clusters' drift; neither mapped a window.
+  return [...runs.values()].filter(run => [...run.rows.values()]
+    .some(row => row.judge_fingerprint === null && row.metric_id !== PLACEMENT_METRIC_ID));
 }
 
 export async function readQualityFacts(root: string, directory: string): Promise<QualityFacts> {

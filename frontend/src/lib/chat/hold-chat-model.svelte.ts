@@ -1,5 +1,5 @@
 /** Which model does the reader's choice give this visit, and is it loaded? */
-import type { BrowserChatSettings, LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
+import type { ChatPageSettings, LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 import type { createChatRecorder } from '../../../../packages/curious-chat/src/declare-chat-events';
 import type { DeviceReport, ExportedModel, LoadAttempt } from '../../../../packages/curious-chat/src/declare-chat-export';
 import { readModelChoice, writeModelChoice } from '../../../../packages/curious-chat/src/keep-model-choice';
@@ -98,14 +98,14 @@ export class HeldChatModel {
 		return { kind: 'stepped_down', failed: failed.name, next: next.name };
 	});
 
-	private readonly settings: BrowserChatSettings;
+	private readonly settings: ChatPageSettings;
 	private readonly record: ChatRecorder;
 	private readonly besideModelMb: Record<LadderStep['device'], number>;
 	private readonly leaving = new AbortController();
 	private cancelling: AbortController | null = null;
 
 	/** `besideModelMb` is what a first answer downloads besides the model: its runtime and search's encoder. */
-	constructor(settings: BrowserChatSettings, record: ChatRecorder, besideModelMb: Record<LadderStep['device'], number>) {
+	constructor(settings: ChatPageSettings, record: ChatRecorder, besideModelMb: Record<LadderStep['device'], number>) {
 		this.settings = settings;
 		this.record = record;
 		this.besideModelMb = besideModelMb;

@@ -12,6 +12,9 @@ import { createStoryEncoder } from "./encode-story-texts";
 import { createGenerator, sha256 } from "./generate-text";
 import { loadMetricRegistry } from "./load-metric-registry";
 import { readMeasureTargets } from "./measure-topic-quality";
+import { readStoreAccess } from "./open-store-clients";
+import { readPublishedStories } from "./read-published-stories";
+import { readSettingsInForce } from "./read-settings-in-force";
 import { readTrackTopicsIdentity, TrackTopicsStartupSchema } from "./read-topic-startup";
 import { createFaithfulnessScorer } from "./score-faithfulness";
 
@@ -22,7 +25,7 @@ export function runTopicApiServer() {
       shutdownTimeoutMs: startup.server.supervision.shutdown_timeout_ms,
       start: async signal => {
         const root = process.cwd();
-        const settings = await loadTrackTopicsSettings(root);
+        const settings = await readSettingsInForce(root, await loadTrackTopicsSettings(root));
         const targets = readMeasureTargets(await loadMetricRegistry(root), settings.quality.targets);
         const [label, digest, briefing] = await Promise.all(
           [settings.labels.prompt_file, settings.digests.prompt_file, settings.briefing.prompt_file]
@@ -33,6 +36,10 @@ export function runTopicApiServer() {
         const serving = process.env[SERVING_BINDING_ENV] === undefined ? null : await createGenerator(root);
         const score = process.env[BINDING_ENV] === undefined ? null : await createFaithfulnessScorer(root);
         const identity = readTrackTopicsIdentity(startup, process.pid);
+        const tree = {
+          ...await readStoreAccess(root, settings),
+          readDays: (days: readonly string[]) => readPublishedStories(root, settings.published_root, days),
+        };
         signal.throwIfAborted();
         try {
           const server = await serveApiApp(startup.server, createApiApp({
@@ -44,6 +51,7 @@ export function runTopicApiServer() {
                 ...serving.model, label_prompt_sha256: sha256(label!), digest_prompt_sha256: sha256(digest!),
               },
               score,
+              tree,
             }),
           }));
           return { server, ready: { ...identity, port: server.port } };

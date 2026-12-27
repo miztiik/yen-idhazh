@@ -1,44 +1,36 @@
-/** Run one window's topic map through the track-topics API: build it, name it, score it, then report it. */
+/** Run one window's topic map through the track-topics API, or only place its new stories into the stored tree. */
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
+import { addAuditRows, addJudgedRows } from "./add-judged-rows";
+import { buildMetricRows, listPlacementValues } from "./build-metric-rows";
+import { callTopicApi } from "./call-topic-api";
 import {
-  BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
+  BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
   LABEL_TOPIC_PATH, LabelTopicResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsResponseSchema,
   SCORE_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, WRITE_BRIEFING_PATH, WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
 import { loadQualitySettings } from "./declare-quality-settings";
-import { loadTrackTopicsSettings, type TrackTopicsSettings } from "./declare-topic-settings";
+import { loadTrackTopicsSettings } from "./declare-topic-settings";
 import { describeTopicMap } from "./describe-topic-map";
-import { writeMetricRows } from "./hold-metric-rows";
+import { appendMetricRows } from "./hold-metric-rows";
+import { mergeTreeDecisions, readCarriedDecisions, readTreeDecisions, writeTreeDecisions } from "./hold-tree-decisions";
 import { loadMetricRegistry } from "./load-metric-registry";
 import { measureRunQuality } from "./measure-run-quality";
 import { readReceipts } from "./measure-topic-stage";
 import { readPreviousMap } from "./read-previous-map";
 import { readPublishedStories, windowDates } from "./read-published-stories";
+import { readSettingsInForce } from "./read-settings-in-force";
 import { readMachineFacts } from "./report/read-machine-facts";
 import { readQualityFacts } from "./report/read-quality-facts";
 import { renderReportPage } from "./report/render-report-page";
 import { renderRunSummary } from "./report/render-run-summary";
+import { runTreeBuild } from "./run-tree-build";
+import { runTreePlacement } from "./run-tree-placement";
 import { superviseTopicTask } from "./supervise-topic-task";
 
 const DEFAULT_OUT = "backend/var/track-topics/run";
-
-async function call<T>(
-  origin: string, path: string, body: unknown, schema: z.ZodType<T>, settings: TrackTopicsSettings, signal: AbortSignal,
-): Promise<T> {
-  const response = await fetch(new URL(path, origin), {
-    method: "POST", redirect: "error", proxy: "", timeout: false, signal,
-    headers: { "content-type": "application/json" }, body: JSON.stringify(body),
-  } as RequestInit & { timeout: false });
-  if (response.status !== 200) {
-    await response.body?.cancel();
-    throw new Error(`${path} refused with status ${response.status}`);
-  }
-  return schema.parse(await readOwnedResponse(response, settings.limits.max_response_bytes));
-}
 
 async function writeAtomic(path: string, content: string) {
   await writeFile(`${path}.tmp`, content);
@@ -52,7 +44,8 @@ async function main(argv: readonly string[]) {
     args: [...argv], allowPositionals: true,
     options: {
       out: { type: "string" }, to: { type: "string" }, days: { type: "string" }, "encoder-binding": { type: "string" },
-      previous: { type: "string" }, mode: { type: "string" },
+      previous: { type: "string" }, mode: { type: "string" }, "allow-empty-start": { type: "boolean" },
+      "carried-decisions": { type: "string", multiple: true },
     },
   });
   const [command] = positionals;
@@ -67,29 +60,66 @@ async function main(argv: readonly string[]) {
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   await mkdir(join(root, out), { recursive: true });
+  const telemetry = join(root, out, "telemetry");
+  const runDay = async () =>
+    (await readReceipts(join(telemetry, "receipts.json")))?.date ?? new Date().toISOString().slice(0, 10);
+  const judgedRun = async () => {
+    const date = await runDay();
+    return { root, telemetry, date, runId: `${date}-${process.env.GITHUB_RUN_ID ?? "0"}`, signal: controller.signal };
+  };
   const supervised = (encoderBinding: string | null, request: Parameters<typeof superviseTopicTask>[0]["request"]) =>
     superviseTopicTask({
       root, directory: `${out}/server`, runId, attempt, encoderBinding,
       signal: controller.signal, request,
     });
-
-  if (command === "build") {
-    if (values["encoder-binding"] === undefined) throw new Error("Run build under the text encoder task");
+  const post = <T>(origin: string, path: string, body: unknown, schema: z.ZodType<T>, signal: AbortSignal) =>
+    callTopicApi(origin, path, body, schema, settings.limits.max_response_bytes, signal);
+  const log = (message: string) => process.stdout.write(`${message}\n`);
+  /** The window a build or a placement reads, its stories and the settings in force at its end. */
+  const readWindow = async () => {
     const to = values.to ?? new Date().toISOString().slice(0, 10);
     const days = z.coerce.number().int().positive().max(90).parse(values.days ?? settings.window_days);
     const dates = windowDates(to, days);
-    const stories = await readPublishedStories(root, settings.published_root, dates);
+    return {
+      to, days, from: dates[0]!,
+      stories: await readPublishedStories(root, settings.published_root, dates),
+      settings: await readSettingsInForce(root, settings, to),
+    };
+  };
+
+  if (command === "build") {
+    const encoderBinding = values["encoder-binding"];
+    if (encoderBinding === undefined) throw new Error("Run build under the text encoder task");
+    const window = await readWindow();
     const previous = values.previous === undefined ? null
-      : await readPreviousMap(resolve(root, values.previous), message => process.stdout.write(`${message}\n`));
-    const request = BuildTopicMapRequestSchema.parse({
-      version: TRACK_TOPICS_VERSION, window: { from: dates[0]!, to }, stories, mode: values.mode ?? "auto", previous,
+      : await readPreviousMap(resolve(root, values.previous), log);
+    const carried = await readCarriedDecisions(values["carried-decisions"] ?? []);
+    log(`Building a topic map from ${window.stories.length} stories, ${window.from} to ${window.to}`);
+    const { map, decisions } = await runTreeBuild({
+      root, out, to: window.to, days: window.days, previous, stories: window.stories, encoderBinding, runId, attempt,
+      signal: controller.signal, mode: BuildTopicMapRequestSchema.shape.mode.parse(values.mode ?? "auto"),
+      settings: window.settings, allowEmptyStart: values["allow-empty-start"] ?? false, log,
     });
-    process.stdout.write(`Building a topic map from ${stories.length} stories, ${dates[0]} to ${to}\n`);
-    await supervised(values["encoder-binding"], async (origin, signal) => {
-      const map = await call(origin, BUILD_TOPIC_MAP_PATH, request, TopicMapSchema, settings, signal);
-      await writeAtomic(mapFile, JSON.stringify(map));
-      process.stdout.write(`${JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages })}\n`);
+    await writeAtomic(mapFile, JSON.stringify(map));
+    await writeTreeDecisions(join(root, out), mergeTreeDecisions(carried, decisions));
+    process.stdout.write(`${JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages })}\n`);
+  } else if (command === "place") {
+    const encoderBinding = values["encoder-binding"];
+    if (encoderBinding === undefined) throw new Error("Run place under the text encoder task");
+    const window = await readWindow();
+    log(`Placing the new stories among ${window.stories.length}, ${window.from} to ${window.to}`);
+    const { manifest, placement } = await runTreePlacement({
+      root, out, to: window.to, days: window.days, stories: window.stories, encoderBinding, runId, attempt,
+      signal: controller.signal, settings: window.settings, allowEmptyStart: values["allow-empty-start"] ?? false, log,
     });
+    await writeTreeDecisions(join(root, out), { joins: placement.decisions, links: placement.relations });
+    const date = await runDay();
+    await appendMetricRows(telemetry, buildMetricRows({
+      registry: await loadMetricRegistry(root), values: listPlacementValues(placement.topic_coverage), date,
+      runId: `${date}-${process.env.GITHUB_RUN_ID ?? "0"}`, population: "live",
+      settingDigest: placement.setting_digest, judgeFingerprint: null,
+    }));
+    log(`Published snapshot ${manifest.snapshot_id}`);
   } else if (command === "describe") {
     const map = await readMap(mapFile);
     await supervised(null, async (origin, signal, health) => {
@@ -98,12 +128,13 @@ async function main(argv: readonly string[]) {
         map,
         settings,
         generation: health.generation,
-        label: request => call(origin, LABEL_TOPIC_PATH, request, LabelTopicResponseSchema, settings, signal),
-        digest: request => call(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, settings, signal),
-        brief: request => call(origin, WRITE_BRIEFING_PATH, request, WriteBriefingResponseSchema, settings, signal),
+        label: request => post(origin, LABEL_TOPIC_PATH, request, LabelTopicResponseSchema, signal),
+        digest: request => post(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, signal),
+        brief: request => post(origin, WRITE_BRIEFING_PATH, request, WriteBriefingResponseSchema, signal),
         save: updated => writeAtomic(mapFile, JSON.stringify(updated)),
       });
     });
+    await addAuditRows({ ...await judgedRun(), map });
   } else if (command === "score") {
     if (values["encoder-binding"] === undefined) throw new Error("Run score under the text encoder task");
     const map = await readMap(mapFile);
@@ -112,24 +143,29 @@ async function main(argv: readonly string[]) {
     const previous = values.previous === undefined ? null
       : await readPreviousMap(resolve(root, values.previous), () => {});
     if (previous === null) process.stdout.write("No saved map of this format, so no ID retention is measured\n");
-    const telemetry = join(root, out, "telemetry");
-    const date = (await readReceipts(join(telemetry, "receipts.json")))?.date ?? new Date().toISOString().slice(0, 10);
+    const date = await runDay();
+    const inForce = await readSettingsInForce(root, settings, date);
     await supervised(values["encoder-binding"], async (origin, signal) => {
-      const scored = await call(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, settings, signal);
+      const scored = await post(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, signal);
       await writeAtomic(mapFile, JSON.stringify(scored));
       process.stdout.write(`${JSON.stringify(scored.quality)}\n`);
       const rows = await measureRunQuality({
-        root, map: scored, previous, settings, quality, registry, date, runId: process.env.GITHUB_RUN_ID ?? "0", signal,
-        linkSets: request => call(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, settings, signal),
+        root, map: scored, previous, settings: inForce, quality, registry, date,
+        runId: process.env.GITHUB_RUN_ID ?? "0", signal,
+        linkSets: request => post(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, signal),
       });
-      await writeMetricRows(telemetry, rows);
+      await appendMetricRows(telemetry, rows);
       process.stdout.write(`${JSON.stringify(Object.fromEntries(
         rows.map(row => [row.metric_id, row.numerator / row.denominator])))}\n`);
+    });
+    await addJudgedRows({
+      ...await judgedRun(), map: await readMap(mapFile), encoderBinding: values["encoder-binding"],
+      decisions: await readTreeDecisions(join(root, out)),
     });
   } else if (command === "report") {
     const map = await readMap(mapFile);
     const machine = readMachineFacts();
-    const quality = await readQualityFacts(root, join(root, out, "telemetry"));
+    const quality = await readQualityFacts(root, telemetry);
     const summary = renderRunSummary(map, machine, quality);
     await writeAtomic(join(root, out, "topic-report.html"),
       renderReportPage(map, { machine, digestFloor: settings.digests.faithfulness_floor, quality }));
@@ -137,7 +173,7 @@ async function main(argv: readonly string[]) {
     if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
   } else {
     throw new Error(
-      "Usage: run-topic-job <build|describe|score|report> [--out dir] [--to date] [--days count] [--previous file] [--mode auto|fit|update]");
+      "Usage: run-topic-job <build|place|describe|score|report> [--out dir] [--to date] [--days count] [--previous file] [--mode auto|fit|update] [--allow-empty-start] [--carried-decisions file]...");
   }
 }
 

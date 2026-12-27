@@ -3,10 +3,11 @@
 **Last Updated**: 2026-12-27
 
 Voices separates published coverage from the work that supplied it. The main
-tab shows Top voices, counting published articles by source. Classification
-still shows what the model said the published articles are. Content Curation
-keeps the old `/console/voices/ranking/` address and explains what the planner
-read, rejected, and selected. It does not change ranking or feed policy.
+tab shows Top voices, counting published articles by source.
+[Classification](what-the-classification-tab-draws.md) describes published
+articles. Content Curation keeps the `/console/voices/ranking/` address and
+explains what the planner read, rejected, and selected. It does not change
+ranking or feed policy.
 `config/console/voices.json` names the shared navigation inventory and the
 number of leaders shown.
 
@@ -70,7 +71,9 @@ the scoring rule.
 Content Curation asks the browser Query Door for bounded, explicit columns of
 the consented `feed-health-state`, `selected-articles`, `rejected-articles`, and
 `item-health` ledgers. It uses the same packed and live handoff, Query actions
-and refresh rules as the rest of the Console. It reads the preceding filed
+and refresh rules as the rest of the Console. The
+[packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff)
+keeps missing data distinct from a recorded zero. Content Curation reads the preceding filed
 feed day where available to establish a recovery at the start of the window.
 It also keeps the preceding rejection day to pair the last closed publication
 day with the planner, even in a one-day window ending today.
@@ -85,3 +88,18 @@ feed checks and planner article reasons. The old
 [`source-health.json` projection](../sources/health.md#three-facts-about-one-address-published-as-three-facts)
 is still written; this does not change its contract or remove its historical
 files.
+
+## Design rationale
+
+Keeping the tabs separate gives readers published coverage without mounting
+pipeline diagnostics. Top voices stacks source counts rather than shares so
+changes in each source's output stay visible. Overall volume belongs to
+Pipelines' Run health panel, and source cuts belong to
+[Article inputs cut before summarizing](console-truncation.md). The removed
+watchlist panel has no replacement here; the producer fields are unchanged.
+
+## See also
+
+- [console.md](console.md): console route questions.
+- [../sources/health.md](../sources/health.md): what the saved feed rows and the source-health view say.
+- [../../concepts/console-design/what-the-quality-and-source-panels-draw.md](../../concepts/console-design/what-the-quality-and-source-panels-draw.md): source/readout doctrine.

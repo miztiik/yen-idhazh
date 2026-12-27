@@ -104,11 +104,6 @@ with a different wrong number. Null is the fact; zero would say the article was
 empty. Rows are selected by their own `version` stamp, so the **220** rows the
 fixed writer had already produced were left alone.
 
-The label queue learned what an empty cell means in the same commit: it stopped
-reading the column at all - a labeller judges the summary against the premise in
-front of them, which is the truncated text, so `LabelRow` carries
-`source_seen_word_count` and can never be handed a blank.
-
 ### The runtime must refuse, not shift
 
 A llama.cpp server shifts an oversized prompt by default. It drops the middle
@@ -134,13 +129,9 @@ The geometry is two knobs, `evaluation.chunk_words` (900) and
 
 **Neither default moves today.** HHEM-2.1-Open has no maximum input length, so a
 wider window is mechanically allowed. What is missing is a reason to pick a
-number: **0 of 60 drawn rows carry a human label**, so nothing here can say
-whether a wider window scores more truthfully or just differently, and a sweep
-would show only that the number moves (Guardrail #10). **Read that zero as an
-instrument nobody could run, not as a question nobody wants answered.**
-`evaluation.labellers` was an empty list until 2026-09-22, and an empty roster
-refuses every write by name. Moving this knob is a measurement this project has
-not yet taken, not a tuning nobody got around to.
+number: **no human labels exist**, so nothing here can say whether a wider window
+scores more truthfully or just differently, and a sweep would show only that the
+number moves (Guardrail #10).
 
 **Every window is now the full window, the last one included.** Until 2026-08-28
 the walk stepped past the end of the article and the final window was whatever
@@ -169,14 +160,8 @@ cut items says what is left.
 
 **What this reset cost, stated rather than implied.** `scorer_version` now spells
 the geometry as `window=900/150/anchored`, between the instrument's identity and
-the thresholds read off it. That is a new string, and the ten-run-day gate below
-counts run-days at **one** `scorer_version`, so the count goes back to **zero of
-ten**. Measured by the label queue on 2026-08-28, immediately
-before the change: **3 run-days of 10** (2026-08-26, 2026-08-27, 2026-08-28) over
-567 eligible rows. Those 3 days are the price. It is a real cost and a small one:
-the gate has never once been met, the longest run at any one scorer is 3 days,
-and 0 of the 60 drawn rows is labellable, so nothing that was going to be decided
-this week is delayed. The alternative - leaving the geometry out of the string -
+the thresholds read off it, so rows measured under the older geometry belong to a
+different instrument. The alternative - leaving the geometry out of the string -
 is worse, because rows measured over a 900-word premise and rows measured over a
 runt would pool silently and nobody could tell them apart afterwards.
 
@@ -224,15 +209,14 @@ scoring 5 at-cap premises both ways moved the number by 0.000000 every time.
 
 **No default moves, and this measurement does not say one should.** It says the
 instrument moves with slicing; it does not say the whole-article reading is the
-truer one. That still needs the human labels this page has been waiting on -
-**0 of 60, on a roster that was empty until 2026-09-22**. What has changed is
+truer one. That still needs human labels, and none exist. What has changed is
 that `evaluation.chunk_words` can no longer be called a neutral number nobody
 needs to look at.
 
 **What it does settle is the cost.** A single 1,923-word pass costs **less** than
 today's two or three 900-word passes, not more: 4.278 s against 4.815 s a pass on
-the hardware in the reference page. Whichever way the label queue eventually
-points, a one-slice window is affordable in time; check its
+the hardware in the reference page. A one-slice window is affordable in time;
+check its
 [memory cost](../architecture/evaluation/digest-faithfulness.md#memory-grows-faster-than-the-word-count)
 as well.
 
@@ -242,17 +226,13 @@ as well.
 
 **2. LLM-as-judge is primary evaluation where applicable.** A model verdict may run in a production workflow, may score live content, and may determine publication ([../../CLAUDE.md](../../CLAUDE.md) section 1a).
 
-Discouragement is not a control, so four things make it structurally hard rather than merely forbidden. `LabelRow` has no author field a model could fill and no nullable one it could leave blank - `labeller` is required and checked against `evaluation.labellers`. The two writers, a command that asks one keystroke a row and a loopback API that records only the item it last served, take no model and no file. `seconds_spent` has a floor, and the API measures it itself. And the draw module may not import a model or the scorer, asserted by a test, so the loop cannot close on itself after a refactor by somebody who never read this paragraph. A script could answer the API one item at a time, so reading the committed `state/labels.csv` in review is part of the control.
-
-Not to be done: seeding the queue with model pre-labels for a human to confirm. Confirmation is anchoring, and it turns an independent measurement into an expensive agreement rate with the model - LLM-as-judge with a rubber stamp.
-
 ## Bands, not raw numbers
 
 Scores are bucketed into a small number of confidence bands for recorded
 evaluation and operator inspection. Reader pages show neither confidence text
 nor a quality glyph. The thresholds are tunable
-(`evaluation.band_high_min` and `evaluation.band_medium_min`) and are re-calibrated
-against the human spot-checks rather than being fixed by taste.
+(`evaluation.band_high_min` and `evaluation.band_medium_min`); nothing has yet
+measured their error rate.
 
 A low-confidence item still publishes. Its saved band and reason remain
 available to operators without adding a reader-facing quality marker.
@@ -299,141 +279,19 @@ confidence, not a new HHEM instrument.
 Saved scorer identities remain unchanged, and a run with no evaluated rows
 continues to record no scorer identity.
 
-## The human labels: the instrument, and what it still needs
+## No human labels
 
 The thresholds are a promise to a reader and nothing has measured their error
-rate. `state/labels.csv` is where that measurement would live, and the
-[label queue](../how-to/label-the-faithfulness-queue.md) is how a person fills it.
-
-**The draw.** Six rows from each `hhem` decile, deterministic by hash over the
-address, the inputs, the words, the scorer and the draw id. Sixty rows. Uniform
-across deciles rather than crowded at the cuts, because the first question is a
-level question - what does `high` mean at all - and a boundary-weighted draw
-would speak about 0.75 to 0.85 and stay silent about the rest of the ledger. A
-uniform draw re-weights to the live distribution; the reverse is not available.
-
-**A label is a fact about a (summary, article) pair, not about a score.**
-`output_digest` pins the exact words judged. The scorer's number at draw time is
-recorded and hidden - recorded so an analysis can refuse to mix instruments,
-hidden so it cannot anchor the labeller. When the scorer moves, the label stays
-valid as a label and stops being evidence about that scorer's numbers, so the
-read side re-joins on `output_digest` and takes the live score from this ledger.
-
-**Hidden from the labeller, without exception:** `hhem`, `hhem_full`,
-`hhem_delta`, the band, the band reason, every automatic reading, `model_id`,
-`summary_attempt`, `pipeline_fingerprint`, `scorer_version`, any other row's label, the
-running tally, and the row's decile. The queue is never ordered by score - that
-would leak the gradient off the sequence.
-
-**Shown:** our summary as published, the source's own headline, the date, the
-link, and the extracted article text. The extracted text is the authority for the
-verdict; the link exists to decide whether that text is the article at all. URL
-alone would have the labeller judging a page that has since changed. Extracted
-text alone would hide the case where the extractor grabbed navigation chrome,
-which is what the `not_the_article` tag is for.
-
-**One binary verdict plus one closed tag.** Every tag names a human-observed
-defect with a different fix: `invented_fact`, `wrong_number`, `overstated`,
-`wrong_subject`, `not_the_article`, `unjudgeable`, and `none` for a supported
-summary. These judgements remain available independently of automatic metrics.
-
-`LabelRow` retains the copied `extraction_suspect` reading. Its historical
-number and hedge measurements are discarded on JSON and CSV reads; current
-writers omit them. Verdicts, tags, scorer identities and recorded human work
-are unchanged. Null extraction state means unrecorded, never false.
-
-Short-source rows stay in the pool. They are extraction failures rather than
-summary defects, and dropping them would bias the sample toward well-extracted
-items - the sampling error this whole page argues against. `unjudgeable` carries
-them, and the rate is reported with and without.
-
-### The label queue, and the four rules that hold a draw honest
-
-**A labeller sees the exact premise the scorer read, or the row is not
-labellable.** The run writes that premise and the summary to
-`backend/var/evidence/<date>/` and records a `source_digest` on the eval row; the
-CLI refuses any row whose text does not match its digest. **All 2,232 rows
-written before 2026-08-27 predate that column and are marked not labellable
-rather than guessed at** - which is the correct state, not a defect to repair.
-
-**The strata are how rows are chosen, never how they are ordered.** An order that
-walks the deciles leaks the hidden score gradient: the number is hidden and the
-stratum is not. `draw` returns one global `label_id` sort, and `label_id` is
-already a sha256 over the address, the inputs, the words, the instrument and the
-draw, so the shuffle needs no seed and two labellers can compare notes by
-position. Measured over the 38 rows at `draw_id=d1`: 9 runs of equal decile
-before, 28 after.
-
-**A global hash shuffle does not balance a prefix, and the first version of this
-rule said it did.** Over those same 38 rows the first ten deciles run 9, 9, 8, 9,
-9, 9, 5, 8, 9, 7. Balance is a property in expectation, not per draw. Stopping
-early gives a roughly balanced sample, and **a partial draw may not be reported
-as stratified.**
-
-**One draw is one `scorer_version`, and that is the whole of the pool rule.**
-`eligible`, `draw` and
-`run_days` require the scorer with no default, because the cuts being calibrated
-live inside that string: a row read by a different instrument answers a different
-question. **The pipeline stamp left the draw entirely on 2026-09-12**: nothing
-writes it, so `strata`, the per-producer mix and
-`evaluation.label_min_stratum_rows` went with it, and a draw is one pool whose
-figure is read rather than withheld.
-
-Requiring both was unreachable rather than strict - the stamp digests seventeen
-inputs, so a reworded prompt or a llama.cpp rebuild resets the count to zero, and
-no pair has ever held for more than three consecutive run-days. The trade is
-stated rather than hidden: **a rate read off a pooled draw is a prior with wide
-bounds, never a calibration.** The tool refuses to let the split go unprinted,
-and an empty pool exits non-zero listing every pair with its rows and dates.
-Article bodies remain local and uncommitted.
-
-**The exact remaining requirement**, taken by
-[the label queue](../how-to/label-the-faithfulness-queue.md)
-against the committed ledger on 2026-09-22. These are exact counts over
-committed files rather than a timing, so there is no spread: the same commit
-gives the same numbers on any machine.
-
-| What | Have | Need |
-| --- | --- | --- |
-| Labels | **0** | 60 |
-| Distinct run-days at the current `scorer_version` | **25** (`2026-08-29` to `2026-09-22`) | 10 |
-| Eligible rows at that scorer | 9,402 | not the constraint |
-| Rows the draw can fill | **60 of 60**, no decile short | 60 |
-| Names in `evaluation.labellers` | **1** | at least 1 |
-
-**The run-day gate is met, and the roster was the thing holding this up.** Every
-version of this page before 2026-09-22 read 2 of 10, because the count was taken
-on 2026-08-28, four days after a geometry change reset it. It has since run 25
-consecutive days at one `scorer_version` - the longest this ledger has ever
-held, against a previous record of 3. So the labels are what is missing, and
-until 2026-09-22 nothing could collect them: `evaluation.labellers` was `[]`,
-and an empty roster refuses every write by name. The list now carries one name.
-
-The current scorer is
-`hhem-2.1-open@8e4a2e6e;weights-841b70e0;metrics-3;window=900/150/anchored;bands=0.80/0.50;lead=0.30`.
-The band values sit **inside** that string, so moving a threshold also mints a
-new scorer version and restarts the run-day count. That is correct, and it is
-why a cut cannot move halfway through a collection. What sends the count back to
-zero, and what that costs, is in [Design rationale](#design-rationale) below.
-
-**A sitting needs the evidence package too, and that is not in git.** The draw
-names 60 rows, and a row is labellable only if `backend/var/evidence/` holds the
-premise the scorer read. That directory is gitignored, so on a machine that has
-not run the pipeline the queue reports `labellable 0 of 60` and says so before
-anybody starts. The package comes from a local run, or from the workflow
-artifact for the day being labelled.
-
-**Nothing here may move a threshold.** The run-days are banked; the labels are
-not collected. Until they are, any re-cut is a number chosen so a chart looks
-humbler.
+rate: no person has recorded a verdict on any summary, and the project has no
+labelling tool. Until a person's verdicts exist, any re-cut is a number chosen so
+a chart looks humbler.
 
 ## The review tree: where a person looks at a day's visuals
 
-The label queue above asks whether a summary is faithful. **The review tree asks
-the other half: is the visual the machine kept the visual a person would have
-kept?** Nothing has asked it yet, and this is the place to.
+**The review tree asks whether the visual the machine kept is the visual a person
+would have kept.** Nothing has asked it yet, and this is the place to.
 
-It gates nothing, the same way the label queue gates nothing. No publish
+It gates nothing. No publish
 decision reads it, nothing downloads it back into a run, and no later row may
 make one. **The verdict here is a person's by choice, not by rule.** `CLAUDE.md`
 section 1a would now let a model grade a published visual; nobody has asked a
@@ -467,10 +325,9 @@ the drawing would have looked like.
 **A fourth population is named by the plan that asked for this surface and has
 no producer.** A config-B case is a second configuration's render of the same
 day, and nothing in this build can select one. There is no member for it and no
-empty section pretending otherwise, for the reason `NoneReason` already gives
-about its own vocabulary: a word nobody can write is a word nobody can retire
-and nobody can tell from a bug. It arrives with the row that builds the second
-case.
+empty section pretending otherwise, for the reason the `none_reason` vocabulary
+follows: a word nobody can write is a word nobody can retire and nobody can tell
+from a bug. It arrives with the row that builds the second case.
 
 ### How a reviewer gets the tree
 
@@ -566,8 +423,8 @@ cells and day aggregates are discarded by name when read; see the
 
 **Native retirement is a read-side projection, not a history rewrite.**
 Eval rows discard named retired cells; day metrics discard retired confidence,
-source-doubt and difference aggregates and named instruments; run and label
-records discard their retired copies. Unknown keys and invalid retained values
+source-doubt and difference aggregates and named instruments; run records
+discard their retired copies. Unknown keys and invalid retained values
 still fail. Recorded scorer identities and historical publication decisions stay
 unchanged. The checker bundle advances to `metrics-6` without changing the HHEM
 instrument, geometry or cuts. No identity is invented for an unevaluated run.
@@ -581,30 +438,19 @@ remove the retained HHEM evaluation or its provenance.
 
 **A re-observation writes no row (2026-08-24).** The page has said since it was written that an item whose inputs did not change writes no row at all, and the writer did not enforce it. The rule was the better one - a ledger of measurements, not of times the pipeline looked - so the code changed. Authority: Fowler, closing known defect 6.
 
-**A fingerprint change restarts the run-day count at zero (2026-08-27).** The requirement above has asked for ten run-days at one `scorer_version` and one `pipeline_fingerprint` since it was written, and the page never said what happens when one of the two moves. The count goes back to zero, and it has to. The fingerprint exists so that ten days of scores are ten days of the *same* pipeline; a count carried across a model swap would average two different systems and present the result as one measurement. This is not a policy bolted on afterwards. `model_sha256` is a declared field of `PipelineInputs` in [`../../packages/common-contracts/src/schemas/pipeline-inputs.schema.ts`](../../packages/common-contracts/src/schemas/pipeline-inputs.schema.ts), and the stamp was a digest over that model's own serialization, so a model swap could not leave the stamp still - and neither could a reworded prompt, a llama.cpp rebuild, a changed truncation cap, or any other declared input. **Nothing has written that column since 2026-09-12 and the method that produced it went on 2026-09-21**, so this rule now describes the rows already committed rather than a stamp a run still takes; what a live run records instead is named values, one per input ([../architecture/contracts/determinism.md](../architecture/contracts/determinism.md)). Authority: the determinism contract, read rather than argued.
-
-**The measured reset rate (2026-08-27, `state/scores.csv` and `state/fingerprints.csv` at commit `c08d8b5`).** 2,232 eval rows, written by 18 runs across **5 scored run-days** (`2026-08-22` to `2026-08-26`), carry **5 distinct `pipeline_fingerprint` values** and **4 distinct `scorer_version` values** - one new pipeline stamp per scored day, on average. `2026-08-26` alone carried three different (`scorer_version`, `pipeline_fingerprint`) pairs: the stamp moved at that day's second run and again at its fifth, and the scorer version moved at the fifth with it. Every one of those 2,232 rows names the same `model_id`, `qwen3-8b-q4-k-m` - the model did not change once and the stamp still moved four times, so a model swap is *one* cause of a reset rather than the cause. `state/fingerprints.csv` holds a single row, because the ledger that expands a stamp into its inputs only started on 2026-08-26; four of the five stamps can no longer be expanded at all. Authority: measurement.
-
-**The consequence, and how it was resolved (2026-08-27).** The longest run of consecutive run-days under a single (`scorer_version`, `pipeline_fingerprint`) pair is **3** - `2026-08-24` to `2026-08-26`, under `969b1917...d2b945` - and the pair survived only the first of five runs on the third of those days. Three of ten, once, in the ledger's whole history. Adopting Qwen3.5-9B-Q4_K_M (commit `5d8ba60`, 2026-08-27) moved `model_sha256` and `chat_template_sha256` together, which is the one reset `state/fingerprints.csv` can expand into its cause. At the observed rate of pipeline change, every model or runtime improvement spent the whole window, so the pair requirement was unreachable rather than strict - a live tension between shipping a better pipeline and measuring the one already running. **The chosen rule is to count run-days at one `scorer_version`, and to carry `pipeline_fingerprint` as a reported stratum rather than a disqualification.** The rejected alternative was to freeze the pipeline for ten days; it was declined because the claim it buys expires at the next prompt change, so the freeze would be paid repeatedly, and because a repository shipping several fixes a day cannot stand still that long. What the chosen rule gives up is stated wherever a result is printed: a rate over a pooled draw is a prior with wide bounds, not a calibration, and a stratum under `evaluation.label_min_stratum_rows` may not move a threshold at all. Measured effect on the same ledger: the drawable sample went from 32 of 60 with seven deciles short to **60 of 60**. Nothing here moves a threshold. **Completed 2026-09-12**: the stamp stopped being written at all, so the reported stratum, the mix and `evaluation.label_min_stratum_rows` went with it and a draw is one pool.
-
-**How a faithfulness sample is drawn (2026-09-22).** Sixty rows, `evaluation.label_draw_per_decile` from each of ten `hhem` deciles, picked by [`../../services/label-items/src/draw-label-queue.ts`](../../services/label-items/src/draw-label-queue.ts) and by nothing else. Four properties carry the design, and each is there for its own reason. **Uniform across deciles, not crowded at the cuts.** The first question these labels answer is a level question - what does `high` mean at all - and a boundary-weighted draw would speak about 0.75 to 0.85 and stay silent about the rest of the ledger. A uniform draw can be re-weighted to the live distribution afterwards; the reverse is not available. **Deterministic by hash** over the address, the words, the instrument and the draw id, so the same ledger and the same draw id give the same sixty rows on any machine. A draw is reproducible rather than remembered, which is what lets two labellers compare notes by position. **One `scorer_version` is the whole pool**, because the cuts being calibrated are spelled inside that string, so a row read by another instrument answers a different question. **A short decile contributes all it has and the shortfall is printed**, because a stratum that quietly borrows from its neighbour is not the stratum it is named after. The strata pick the rows and never order them: the queue comes back in one global `label_id` sort, so the sequence leaks no gradient. What sixty rows cannot buy is a calibration - a rate over a pooled draw is a prior with wide bounds, and the counts it needs first are in the table above. Authority: Andre.
-
-**The roster carries a name, and an agent still does not fill the ledger (2026-09-22).** `evaluation.labellers` was `[]` from the day the instrument was written. The required `labeller` check refused every write, so no label has ever been recorded, and that is what the **0 of 60** on this page has always measured - the roster, never the demand. The list now carries one name, the identity this repository commits under ([../../CLAUDE.md](../../CLAUDE.md) section 7). A person changes it by editing one line of `config/idhazh.json`, and no schema moves when they do: the field default is still an empty list, so a clone that supplies its own config still cannot record a verdict. **Adding a name does not make the first sitting an agent's job.** `state/labels.csv` is the only file this project treats as ground truth, and a fabricated row in it would be indistinguishable from a real one - worse than no row, because the whole value of the file is that a machine did not write it. So the change that made the queue runnable wrote no row. It proved the write path end to end against a temporary state root instead, which is what [`../../services/label-items/test/label-queue.test.ts`](../../services/label-items/test/label-queue.test.ts) now holds. The first sitting is sixty rows at roughly 90 s each, about 90 minutes in one pass - an estimate, because `seconds_spent` is the only pace this project has ever recorded (Guardrail #10).
-
-**Four surfaces here were shaped by a ban that is gone, and none of them has been reconsidered (2026-09-24).** [../../CLAUDE.md](../../CLAUDE.md) section 1a makes LLM-as-judge primary evaluation: a model verdict may run in a production workflow, may score live content, and may determine publication. Four things in this repository were built while the opposite was the rule. None of them is dead and none is deletable - every one still runs and still produces something a person or a gate reads - but every one took the shape it has because a model was not allowed to judge, so every one can now be asked a question it could not be asked before.
+**Three surfaces here were shaped by a ban that is gone, and none of them has been reconsidered (2026-09-24).** [../../CLAUDE.md](../../CLAUDE.md) section 1a makes LLM-as-judge primary evaluation: a model verdict may run in a production workflow, may score live content, and may determine publication. Three things in this repository were built while the opposite was the rule. None of them is dead and none is deletable - every one still runs and still produces something a person or a gate reads - but every one took the shape it has because a model was not allowed to judge, so every one can now be asked a question it could not be asked before.
 
 | What it is | Why it took this shape | What section 1a changes |
 | --- | --- | --- |
 | [`../../backend/visuals/src/validate-visual-plan.ts`](../../backend/visuals/src/validate-visual-plan.ts) - the checks over a visual plan, all deterministic code | a judge that shares the failure modes of the thing judged is not a measurement, so no check calls a model | a model judge is permitted |
 | [`../../services/faithfulness-scorer/src/evaluate-faithfulness.ts`](../../services/faithfulness-scorer/src/evaluate-faithfulness.ts) - a separate cross-encoder that scores faithfulness | an independent check was needed, because a summarizer grading itself agrees with itself for exactly the reasons you wanted the check | the summarizer's own model may judge. Keeping a separate instrument is an argument about measurement error now, not a rule |
-| the human label ledger - [`../../backend/idhazh/contracts/label_row.py`](../../backend/idhazh/contracts/label_row.py), [`../../services/label-items/src/declare-label-row.ts`](../../services/label-items/src/declare-label-row.ts), [`../../services/label-items/src/label-queue.ts`](../../services/label-items/src/label-queue.ts) | `labeller` is a required name checked against `evaluation.labellers`, there is no `model_id` and no nullable author, and neither the command nor the API takes a model or a file | a model could fill it. Doing so still needs a schema change, a changelog entry and a Level 5 consultation, and that is the control that survives |
 | [`../../services/digest-publisher/src/digest-review-queue.ts`](../../services/digest-publisher/src/digest-review-queue.ts) - a day's visual decisions, laid out for a person | a model verdict could not reach publication, so the tree gates nothing and no publish decision reads it | a verdict can reach publication now |
 
-**This is a finding and not a proposal.** Nothing in the table is scheduled, nothing here asks for a decision, and no current plan carries a row for any of it. Each of the four is its own product decision, and each needs the same thing before a human comes out of the loop: a measurement showing the model is at least as good as the person or the deterministic check it would replace. Section 1a removed the rule that said no. It did not supply that measurement, and removing a human on a permission is not the same as removing one on a number.
+**This is a finding and not a proposal.** Nothing in the table is scheduled, nothing here asks for a decision, and no current plan carries a row for any of it. Each of the three is its own product decision, and each needs the same thing before a human comes out of the loop: a measurement showing the model is at least as good as the person or the deterministic check it would replace. Section 1a removed the rule that said no. It did not supply that measurement, and removing a human on a permission is not the same as removing one on a number.
 
-**Where a later plan would start.** [../architecture/publishing/autotune-search-quality.md](../architecture/publishing/autotune-search-quality.md) sketches a judge and names none of these four, which is the useful part - it hands over pieces rather than a design. The venue is [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md), which owns the workflow, the verbs and the tenancy protocol. The night's shape is: draw a sample, ask a model for a verdict on each item, turn the verdicts into one reading. **The label ledger and the review tree are the two that shape fits with nothing added**, because both already draw a sample and seat a person in the verdict chair; swapping the chair is the whole change. The validator and the faithfulness scorer fit it less well - both run on every item rather than on a draw, so a plan for either starts by measuring a model judge against the instrument already there. And where a reading has to move a number, [`../../packages/common-contracts/src/similarity-judge/threshold-row.ts`](../../packages/common-contracts/src/similarity-judge/threshold-row.ts) is the template that records the evidence, the estimate, the gap and the capped move. This records what section 1a opened; none of the four has been proposed or decided.
+**Where a later plan would start.** [../architecture/publishing/autotune-search-quality.md](../architecture/publishing/autotune-search-quality.md) sketches a judge and names none of these three, which is the useful part - it hands over pieces rather than a design. The venue is [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md), which owns the workflow, the verbs and the tenancy protocol. The night's shape is: draw a sample, ask a model for a verdict on each item, turn the verdicts into one reading. **The review tree is the one that shape fits with nothing added**, because it already draws a sample and seats a person in the verdict chair; swapping the chair is the whole change. The validator and the faithfulness scorer fit it less well - both run on every item rather than on a draw, so a plan for either starts by measuring a model judge against the instrument already there. And where a reading has to move a number, [`../../packages/common-contracts/src/similarity-judge/threshold-row.ts`](../../packages/common-contracts/src/similarity-judge/threshold-row.ts) is the template that records the evidence, the estimate, the gap and the capped move. This records what section 1a opened; none of the three has been proposed or decided.
 
-**Eval rows are kept until yearly expiry, and nothing summarises a month.** The rows are the evidence behind every quality claim this project publishes. The month summary they replaced kept totals and distributions, and gave up item-level lookup, a late draw into the label queue, recalculation under
+**Eval rows are kept until yearly expiry, and nothing summarises a month.** The rows are the evidence behind every quality claim this project publishes. The month summary they replaced kept totals and distributions, and gave up item-level lookup, recalculation under
 new thresholds, an exact percentile and any slice its key did not name - and it
 existed only so that rows older than fourteen months could be deleted. Keeping the rows keeps all of that, and a chart that wants a monthly figure computes it from the rows when it draws. The cost is bytes, and parquet keeps them small: the eval ledger held 4,893,746 bytes, about 4.9 MB, on 2026-09-30, over 40 days of rows. One estimate put the growth at about 29 MB a year; those first 40 days grew at about 45 MB a year, and the committed size of `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` a year from now settles which is nearer. The `monthly_window` of `config/gardener/compact-summary-quality-evals.json` is `forever`, so the compaction may pack a month and never drops one on its own; a row goes only with its year, 36 calendar months after that year ends ([ledger compaction](../architecture/publishing/ledger-compaction.md#yearly-expiry)).
 
@@ -751,10 +597,6 @@ A year goes 36 calendar months after it ends
 ([yearly expiry](../architecture/publishing/ledger-compaction.md#yearly-expiry)).
 Why the rows are kept rather than summarised, and what that costs in bytes, is
 the [design rationale](#design-rationale) above.
-
-**Every retained utility that needs an item-level row reaches every month.**
-The label queue reads the rows through the ledger door, so it has no month it
-cannot see.
 
 **It packs live.** The console reads the packed files, so the declaration says
 `dry_run: false`, and a live compaction deletes a raw file once its rows are

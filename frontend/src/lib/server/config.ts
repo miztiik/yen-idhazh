@@ -29,6 +29,10 @@ import type { NumberFormatConfig } from '../number-format';
 import { resolveConsoleStyle, type ConsoleStyleInput } from '../console/console-style';
 import type { StoryComparisonColors } from '../visual/comparison-colors';
 import type { ReaderPaletteInput } from '../../../scripts/reader-palette';
+import {
+	BrowserSpeechConfigSchema,
+	type BrowserSpeechConfig
+} from '../../../../packages/common-contracts/src/schemas/config-files/browser-speech-config.schema';
 export type { ConsoleStyleConfig, ConsoleType } from '../console/console-style';
 
 export { routeConsolesFrom } from '../console/route-console';
@@ -838,6 +842,19 @@ const raw = once<RawConfig>('config', 'idhazh.json');
  */
 const appearance = once<RawAppearance>('config', 'appearance.json');
 
+let browserSpeech: BrowserSpeechConfig | null | undefined;
+
+/** The browser-only speech lab, or null when a checkout has not enabled it. */
+export function browserSpeechConfig(): BrowserSpeechConfig | null {
+	if (browserSpeech === undefined) {
+		const rawConfig = readJson<unknown>('config', 'synthesize-speech', 'browser.json');
+		browserSpeech = rawConfig === null
+			? null
+			: frozen(BrowserSpeechConfigSchema.parse(rawConfig));
+	}
+	return browserSpeech;
+}
+
 /** Three layers, most specific last: defaults, the legacy block, the new file.
  *
  * The legacy block sits in the middle rather than being ignored, so a knob a
@@ -885,8 +902,7 @@ export function storyChartGeometryConfig(): StoryChartGeometryConfig {
  * inlined into every prerendered document, so a build-only number put there
  * would ride to every reader on every page for ever.
  *
- * The fallback is the same number `UiConfig.shell_seed_items` defaults to, and
- * `backend/tests/contracts/` fails if the two copies drift.
+ * The fallback applies when neither config file names a seed size.
  */
 const SHELL_SEED_ITEMS = 15;
 
@@ -907,8 +923,9 @@ export function shellSeedItems(): number {
  * decides the block and publishes the answer on the day. The Summaries console
  * reads it so its Top stories target line reads config instead of a literal.
  *
- * The fallback is the same number `UiConfig.leading_stories` defaults to, and
- * `backend/tests/contracts/` fails if the two copies drift.
+ * The fallback is the same number the config rules assume for an absent
+ * `leading_stories`, and `frontend/tests/contract-copies.spec.ts` fails if the
+ * two copies drift.
  */
 const LEADING_STORIES = 5;
 
@@ -918,9 +935,10 @@ export function leadingStories(): number {
 
 /** The fewest leads worth drawing the Top stories block for.
  *
- * The fallback matches `UiConfig.leading_min`, held in step by a backend
- * contract test. Passed to the Summaries console so the Top stories threshold
- * line reads config instead of a literal.
+ * The fallback matches what the config rules assume for an absent `leading_min`,
+ * held in step by `frontend/tests/contract-copies.spec.ts`. Passed to the
+ * Summaries console so the Top stories threshold line reads config instead of a
+ * literal.
  */
 const LEADING_MIN = 3;
 

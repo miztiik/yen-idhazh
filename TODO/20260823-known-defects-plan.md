@@ -1,6 +1,6 @@
 # Known defects
 
-**Last Updated**: 2026-11-09
+**Last Updated**: 2026-12-27
 
 **The open defects have named maintainers below.** Five of them need evidence or a ruling before any code
 is worth writing; the rest are known fixes
@@ -71,6 +71,14 @@ Defect 22 was reported from the published days on 2026-09-14 and closed the same
 day; like defect 20, the symptom pointed at a number and the fault was upstream
 of it.
 
+On 2026-12-27 the Python that nothing kept needs was deleted. Defects 18, 24,
+27, 28, 36, 53, 54, 59, 64, 68 and 74 closed: each one's code was already gone
+or left with that change, or the TypeScript that replaced it does not have the
+fault. Defects 2, 26, 29, 48, 49, 62, 69 and 75 now point at the code that holds
+them today. Defects 77 to 80 were filed the same day, when the Voices plan closed,
+from what it left open. Defect 81 was filed the same day from a check of the live
+Stances panel.
+
 Closed rows are removed after checking their current production code, regression
 tests and canonical docs. Git history holds their execution record; the living
 docs hold the rules they established.
@@ -80,29 +88,29 @@ decision. Current project behaviour belongs in `docs/` (Guardrail #4).
 
 | # | Defect | Level | Status |
 | --- | --- | --- | --- |
-| 2 | The faithfulness thresholds have no labelled error rate | 5 | **OPEN - queue repaired, counting rule settled; 0 of 60 labels; 2 of 10 run-days** |
+| 2 | The faithfulness thresholds have no labelled error rate | 5 | **OPEN - no labels and no labelling tool; measuring it needs a new instrument** |
 | 15 | A stage that did not run and a stage that took no time arrive as the same zero | 3 | CLOSED 2026-08-27 (PR #180) |
 | 16 | The truncation-gap detector has never been fed, and the run pays twice for the answer | 5 | CLOSED 2026-08-27 |
 | 17 | Two different word counters share one string and read as truncation | 5 | CLOSED 2026-08-27 |
-| 18 | The truncation flag still cannot fire, now for a different reason | 5 | **OPEN - not measurable without the scorer weights** |
+| 18 | The truncation flag still cannot fire, now for a different reason | 5 | CLOSED 2026-12-27 - the flag reads `Article.truncated` |
 | 19 | A summarize call that failed on its reply reports no cost at all | 2 | CLOSED 2026-09-13 (PR #657) |
 | 20 | The `publishing` group dirties a file the build fingerprint hashes, so it can never certify its own build | 2 | CLOSED 2026-09-13 (PR #660) |
 | 21 | A test walked every published telemetry shard, and it was the only thing reading them back | 2 | CLOSED 2026-09-13 |
 | 22 | The same story publishes several times in one day, and each copy says only one source carried it | 3 | CLOSED 2026-09-14 |
 | 23 | The canary day records no settings, so nothing renders the rules that say a setting moved | 2 | **OPEN - the pure module is tested; the page is not** |
-| 24 | `failed_field` costs a cell on every row and answers nobody | 5 | **OPEN - draw it or migrate it out** |
+| 24 | `failed_field` costs a cell on every row and answers nobody | 5 | CLOSED 2026-12-27 (PR #2860 dropped the column) |
 | 25 | `host_model` is a column nothing fills, and two rulings disagree about whether it should | 5 | CLOSED 2026-10-04 - the council record rationale ([llm-council.md](../docs/architecture/publishing/llm-council.md#the-venue-files-the-row-not-the-tenant)) keeps machine details out of each row |
 | 26 | The settlement-key check reads one constant twice, so it cannot see a key lose a cell | 2 | **OPEN - every keyed ledger is exposed** |
-| 27 | The decode stamp excludes the grammar but not the schema | 3 | **OPEN - changing it moves every summariser digest** |
-| 28 | The one-at-a-time guard tells the operator the wrong verb | 1 | **OPEN - about four lines across three call sites** |
-| 29 | A shard is called a `unit` in the council's workflow and its tests | 1 | **OPEN - one borrowed word replaced by another** |
+| 27 | The decode stamp excludes the grammar but not the schema | 3 | CLOSED 2026-12-27 - no decode stamp remains |
+| 28 | The one-at-a-time guard tells the operator the wrong verb | 1 | CLOSED 2026-12-27 - the guard is deleted |
+| 29 | A shard is called a `unit` in the council's workflow | 1 | **OPEN - one borrowed word replaced by another** |
 | 30 | A third spelling of the vector norm lives in the canary builder | 1 | CLOSED 2026-12-26 (PR #2836; the TypeScript builder computes no norm of its own) |
 | 31 | The council's selection artifact is named for one date and carries several | 1 | **OPEN - cosmetic today, wrong the day somebody reads the name** |
 | 32 | The console reads the score ledger raw, so the newest day counts twice | 2 | CLOSED 2026-09-23 |
 | 33 | The console reads the machine ledger raw, so every job counts twice and one copy has no machine | 3 | CLOSED 2026-09-27 |
 | 34 | `donut_thickness_px` is a knob nothing reads | 1 | CLOSED 2026-09-27 |
 | 35 | The chart loading flag flips at import, so the waiting sentence goes while the box is still empty | 2 | CLOSED 2026-09-27 |
-| 36 | The band above every console route calls every run written in two halves unreadable | 2 | **OPEN - merge or settle is the one ruling it needs** |
+| 36 | The band above every console route calls every run written in two halves unreadable | 2 | CLOSED 2026-12-27 - the band settles host rows by key first |
 | 37 | Two colours of the dark chart ramp look the same, so two machines read as one | 2 | **OPEN - one colour to pick, then every pair measured again** |
 | 38 | The machine colours go to the first machines by an arbitrary key, not to the most-placed ones | 2 | CLOSED 2026-09-30 |
 | 39 | The run-counter records name no machine, so the Hardware route counts 10 machines where there are 8 | 3 | CLOSED 2026-09-30 |
@@ -119,28 +127,105 @@ decision. Current project behaviour belongs in `docs/` (Guardrail #4).
 | 50 | A publisher link on the home page named a story the page did not draw, so a news run's site build failed | 2 | CLOSED 2026-09-30 (PR #1168) |
 | 51 | The canary builder's score-key step aborted at exit, after printing its whole answer | 2 | CLOSED 2026-10-13 (PR #1592) - 836 Gate 4 runs had no aborts, wrong answers or other exits; all five engine calls kept the thread count at 5 |
 | 52 | Reading one month of a packed ledger downloads every month file of its year | 3 | **OPEN - costs nothing until a compaction runs live** |
-| 53 | The `traces` upkeep task cannot date eight old trace files, so it never deletes them | 2 | **OPEN - matters from the day the task deletes live** |
-| 54 | The first squash that rewrites history may not fit in its 30-minute job | 2 | **OPEN - due 2026-10-29: raise the limit, or time one replay first** |
+| 53 | The `traces` upkeep task cannot date eight old trace files, so it never deletes them | 2 | CLOSED 2026-12-27 (PR #2683 deleted the eight files) |
+| 54 | The first squash that rewrites history may not fit in its 30-minute job | 2 | CLOSED 2026-12-27 - the squash ran on 2026-11-29 |
 | 55 | The query-door page names a deleted test, so nothing may hold the rule it states | 2 | **OPEN - find the test that holds the rule, or restore one over named config** |
 | 56 | A byte-range test counts a correct 304 as a failure | 1 | FIXED 2026-10-06 (PR #1354) |
 | 57 | A day page stopped drawing during a browser test, and the test waited three minutes for it | 2 | CLOSED 2026-10-10 (PR #1526; the test driver visits each visual article without the page animation clock) |
 | 58 | A ledger test expects an order for two runs written in the same millisecond | 1 | CLOSED 2026-10-09 (plan 60 row 44) |
-| 59 | Reading named days of a door ledger lists every raw day folder the ledger holds | 2 | **OPEN - one function; costs little until a ledger packed report-only grows** |
+| 59 | Reading named days of a door ledger lists every raw day folder the ledger holds | 2 | CLOSED 2026-12-27 - the reader is deleted |
 | 60 | On open, the data explorer fetches each chosen ledger's three indexes twice | 1 | CLOSED 2026-10-08 (PR #1435) |
 | 61 | Three backend command lines stamp log records in local time | 1 | FIXED 2026-10-10 (plan 60 row 46, PR #1525) |
 | 62 | In a worktree with no `.venv`, the test launcher hands its inner run a Python it then refuses | 1 | **OPEN - hand the inner run a full path; until then, set `IDHAZH_PYTHON`** |
-| 64 | The canary's telemetry step refuses a repository path spelled with a short name | 1 | **OPEN - resolve the path before `relative_to`; until then, name the copy by the long form of `TEMP`** |
+| 64 | The canary's telemetry step refuses a repository path spelled with a short name | 1 | CLOSED 2026-12-27 - the step is deleted |
 | 65 | A retention task run over a person's range that finds nothing ends not-due | 1 | CLOSED 2026-10-10 (PR #1524) |
 | 67 | A browser test of a summary with a paragraph break failed once, and passed when run again | 2 | **OPEN - one failure seen; make it come back before changing code** |
-| 68 | The merge line's hold has no floor on its pair count, so one pair can hold a run | 2 | **OPEN - reasoned, not measured; whether one pair may hold a run is Andre's to rule** |
+| 68 | The merge line's hold has no floor on its pair count, so one pair can hold a run | 2 | CLOSED 2026-12-27 - PR #2112 replaced that hold; the new one has a floor |
 | 69 | A re-run of a day that predates fragments may record a line it did not use | 5 | **OPEN - reasoned, not measured; measure the preserved day and its run record before any contract decision** |
 | 70 | The raw-listing test does not check the value included in the built site | 2 | **OPEN - check the real build on generated data against written-out days** |
 | 71 | The canary uses one model, so the model-swap plots have no browser parity case | 2 | **OPEN - record a model swap in the canary and check the drawn points** |
 | 72 | A chart test excludes all reader pages when the worktree name contains console | 1 | **OPEN - filter the build-relative console route segment, not the absolute path** |
 | 73 | The manifest shard count can differ from the dispatched worker matrix | 5 | CLOSED 2026-10-12 (PR #1588) |
-| 74 | A stale-payload test assumes its scratch folder is outside the repository | 2 | **OPEN - check both repository-owned and external scratch paths** |
+| 74 | A stale-payload test assumes its scratch folder is outside the repository | 2 | CLOSED 2026-12-27 - the test and the error are deleted |
 | 75 | A full re-run that plans again leaves the earlier plan's rows under the same run id | 5 | **OPEN - reasoned, not measured; first count the run ids with run-plan rows from attempt 2 or later** |
 | 76 | Quiet tokenizer loading leaves a later diagnostic writing to a closed stream | 2 | **OPEN - reproduce the retained logging sink and repair its lifetime without changing token policy** |
+| 77 | Feed failures has shown no article-fetch failure since 2026-12-09 | 3 | **OPEN - read them from `rejected-articles` and choose what counts as a fetch that succeeded** |
+| 78 | Source retirement evidence counts down to a rule nothing applies | 2 | **OPEN - remove the panel, or say what it is for** |
+| 79 | No article can be tagged `war` | 3 | **OPEN - narrow the definition, then read its floor again** |
+| 80 | The personal-freedom stance question reads badly as a chart heading | 5 | **OPEN - reword it only with a paired re-label that holds** |
+| 81 | The stance questions barely answer, and the borders one leans Nationalism | 5 | **OPEN - hand-label a sample before changing any wording** |
+
+## 81 - The stance questions barely answer, and the borders one leans Nationalism (OPEN)
+
+**The Stances panel on `/console/voices/classification/` charts only the borders
+question, and nearly every side it shows is Nationalism.** In the packed
+item-health days 2026-12-14 to 2026-12-25 (8,566 published articles), 2,570 took a
+side on borders, 2,510 of them (98%) Nationalism. The change and state-power
+questions drew 4 sides each, and economic power and personal sphere drew none. The
+2026-12-27 runs match: 116 of 300 articles Nationalism, 2 Globalism, and 1 side on
+the other four questions together.
+
+A title-only read of that day's Nationalism labels finds articles with no borders
+position, among them a robotaxi ride review (`article-2sq091js7rjyv5sz`) and a
+film-studio interview (`article-2wta6zvh9rsjrchv`).
+
+**Cause not measured.** The estimate is that the model reads any story naming a
+country as Nationalism. Hand-label one sample on each question and measure the
+error, then change a definition or the classification prompt only if a paired
+re-label holds, as for defect 80. Andre sets the sample and the tolerance.
+
+## 80 - The personal-freedom stance question reads badly as a chart heading (OPEN)
+
+**The Stances panel heads each chart with the exact question the model is asked**,
+and the axis `stance-on-personal-sphere` in `config/taxonomy.json` asks "Private
+life off-limits to states and companies?". A new heading alone would show a
+question the model was never asked, so the question itself has to change, and it
+reaches the classification prompt.
+
+**Candidate question: "Personal freedom or community rules?"** Before it merges,
+measure the run-to-run spread of one sample of articles under one wording, then
+re-label the same sample under the old and the new wording. The change holds only
+if the stance answers and the share of articles that take a side move no more than
+that spread. Andre sets the sample and the tolerance first.
+
+## 79 - No article can be tagged `war` (OPEN)
+
+**`war` keeps the group floor of 0.84, which no article has reached**, so the Tags
+chart never shows war news. None of the 600 article rows the 2026-12-27 runs
+filed carried the tag, while 34 carried another. Book and film pieces scored as
+high as war stories, so no floor separates them
+([classification](../docs/concepts/classification.md)).
+
+**Candidate fix: narrow the definition in `config/taxonomy.json`** so books, films
+and other pieces about a war fall outside it, then read its floor again from a new
+table of its highest-scoring articles.
+
+## 78 - Source retirement evidence counts down to a rule nothing applies (OPEN)
+
+**The `retiring` panel on `/console/voices/ranking/` draws each judged source's
+distance to a former retirement rule**, with labels such as "3 days short of the
+former rule". No job files a retirement from yield any more
+([source lifecycle](../docs/concepts/config/source-lifecycle.md)), so the
+countdown never ends and can be read as a live one.
+
+**Candidate fix: remove the panel**, `voices/retiring.ts`,
+`voices/RetiringPanel.svelte`, `server/source-retiring.ts` if nothing else reads
+it, and their prose. Source health and yield stays.
+
+## 77 - Feed failures has shown no article-fetch failure since 2026-12-09 (OPEN)
+
+**The article row of the failures panel on `/console/voices/` reads item-health
+rows at stage `fetch`** (`feedsFailedQuery` in
+`frontend/src/lib/console/queries/voices.ts`). Item-health holds 19 to 55 of them a
+day from 2026-12-01 to 2026-12-08 and none from 2026-12-09 to 2026-12-27. The
+planner records article fetch failures in its `rejected-articles` ledger instead:
+1,418 on 2026-12-25 alone, 1,353 of them HTTP errors. So over a window after
+2026-12-08 the panel draws feeds alone and reads as if no article fetch failed.
+
+**Candidate fix: read article failures from `rejected-articles`**, the rows that
+carry a `fetch_failure`, which the browser may already read
+(`config/ledgers.json`). That ledger holds only refusals, so the panel also has to
+choose what counts as a fetch that succeeded, or it cannot draw a clean tile.
 
 ## 76 - Quiet tokenizer loading leaves a later diagnostic writing to a closed stream (OPEN)
 
@@ -188,9 +273,11 @@ writer, so every later job of the attempt reads the new plan. The new plan can
 be smaller, because the published ledger now refuses what the first attempt
 published, so its fan-out can start fewer workers. The machine and article rows
 that the first attempt's other workers filed stay under the run id, because the
-new attempt filed nothing for those shards. Reasoned from the code at `72569d67`
-(`backend/idhazh/run_context.py`, and `settle_rows` in
-`backend/idhazh/ledger/raw_files.py`), not measured.
+new attempt filed nothing for those shards. Reasoned from the code, not
+measured: the run id is the plan's date and the GitHub run id
+(`services/feed-ingest-plan/src/resolve-run-context.ts`), and the ledger keeps
+each work unit's latest attempt
+(`packages/ledger-file-writer/src/settle/keep-latest-attempt-per-unit.ts`).
 
 **One consequence is visible and one is silent.** When the new attempt
 assembles, the run records the new plan's shard count, so Hardware, and on the
@@ -214,7 +301,7 @@ misreads an attempt that stops before assembly.
 Found by Fowler's review of defect 73 and filed on 2026-10-12 with the maintainer's
 ruling on that defect.
 
-## 74 - A stale-payload test assumes its scratch folder is outside the repository (OPEN)
+## 74 - A stale-payload test assumes its scratch folder is outside the repository (CLOSED 2026-12-27)
 
 The named stale-error test in `backend/tests/contracts/test_stamped_boundary.py`
 changes into its scratch folder and expects the payload name to be only
@@ -231,6 +318,9 @@ stale-payload path helper it reads if that helper violates the contract, and
 needs clarification. Oracle: both cases name their independently expected
 POSIX relative path, with no drive, backslash or absolute-path disclosure.
 Status: OPEN; the known-defects execution maintainer takes this row.
+
+Closed 2026-12-27: the stale-payload error, its test and the payload-name helper
+were Python that nothing kept needs, so they are deleted.
 
 ## 73 - The manifest shard count can differ from the dispatched worker matrix (CLOSED 2026-10-12, PR #1588)
 
@@ -305,19 +395,17 @@ that completed plan is deleted; it is not claimed fixed.
 
 ## 69 - A re-run of a day that predates fragments may record a line it did not use (OPEN)
 
-**`stage_assemble` keeps the published day unchanged when its previous
+**`publishDigestDay` keeps the published day unchanged when its previous
 `digest.json` predates run fragments, but still writes the selected floor to
 the new `run.json`.** The branch is in
-`backend/idhazh/stages/assemble.py`: it assigns `day = previous_day` and skips
-`assemble_day`, then builds the new manifest with
-`same_story_floor_applied=same_story.floor_min`. The field description in
-`backend/idhazh/contracts/run_manifest.py` says it is the line the run grouped
-the day at. Reasoned from the code, not measured. No such day is the newest
-published day.
+`backend/digest-publication/src/publish-digest-day.ts`: it keeps the previous
+day, then builds the new run record with `same_story_floor_applied` taken from
+this run's story grouping. Reasoned from the code, not measured. No such day is
+the newest published day.
 
 **The smallest measurement is one generated two-run case.** First build a day
 with a known `same_story_floor_applied` value and its matching digest. Then
-make the next run take the `predates_fragments` branch with the adaptive switch
+make the next run take the `predatesFragments` branch with the adaptive switch
 enabled and a different selected line. Compare the digest before and after,
 then compare the new run record's `same_story_floor_applied` with the value
 that built the preserved digest. This establishes whether the new persisted
@@ -332,7 +420,7 @@ does not choose a fix, change backend code or change a shape.
 Found in plan 62's row L52 follow-up 4, while recording #1469's findings, and
 filed on 2026-10-09.
 
-## 68 - The merge line's hold has no floor on its pair count, so one pair can hold a run (OPEN)
+## 68 - The merge line's hold has no floor on its pair count, so one pair can hold a run (CLOSED 2026-12-27)
 
 **A day on which the judge read one pair, and its two readings disagreed, can
 hold the merge line where it was.** `set_merge_line.py`
@@ -367,6 +455,12 @@ page draws.
 
 Found by plan 62's row L40 (#1448), its third follow-up, and filed on
 2026-10-08.
+
+Closed 2026-12-27: #2112 replaced the one merge line and its two rates with a
+two-threshold settlement. A side moves only when it has at least
+`thresholds.minimum_usable_pairs` pairs
+(`services/content-similarity-judge/src/decide-threshold-move.ts`), so one pair
+cannot hold or move anything by a rate.
 
 ## 67 - A browser test of a summary with a paragraph break failed once, and passed when run again (OPEN)
 
@@ -423,7 +517,7 @@ The persisted words and report text did not change.
 
 Found by plan 60's row 21 (#1387), and filed on 2026-10-07.
 
-## 64 - The canary's telemetry step refuses a repository path spelled with a short name (OPEN)
+## 64 - The canary's telemetry step refuses a repository path spelled with a short name (CLOSED 2026-12-27)
 
 **Where `TEMP` is a short 8.3 name, with a `~1` in it, a canary build in a copy
 under it stops in its telemetry step with `ValueError: ... is not in the
@@ -448,17 +542,19 @@ wrong version stops the first canary build that meets a short name.
 
 Found by plan 62's row L25 (#1384), and filed on 2026-10-07.
 
+Closed 2026-12-27: the TypeScript canary build replaced that step, and
+`backend/idhazh/telemetry/publish/public_telemetry.py` is deleted.
+
 ## 62 - In a worktree with no `.venv`, the test launcher hands its inner run a Python it then refuses (OPEN)
 
 **In a worktree with no `.venv`, `npm run test:changed` stops with "The
 selected Python executable does not exist." whenever it selects a test
 group.** `pythonPath` in `frontend/scripts/run-checks.ts` finds no `.venv` and
-falls back to the bare name `python`, or `python3` off Windows (line 182). The
-launcher starts its test lock with that name, which the system finds on the
-`PATH`, and hands the same name to the run inside the lock as `IDHAZH_PYTHON`
-(line 220). That run calls `pythonPath` again, which requires `IDHAZH_PYTHON`
-to name a file that exists (lines 174 to 176), and a bare name does not. So the
-fallback can never work. Plan 62's row L20 met it on 2026-10-07.
+falls back to the bare name `python`, or `python3` off Windows. The launcher
+hands that name to the run inside the test lock as `IDHAZH_PYTHON`, and that run
+calls `pythonPath` again, which requires `IDHAZH_PYTHON` to name a file that
+exists, and a bare name does not. So the fallback can never work. Plan 62's row
+L20 met it on 2026-10-07.
 
 **Doing nothing costs a stopped check in every worktree without a `.venv`, and
 the time to find out why.** The workaround is to set `IDHAZH_PYTHON` to the
@@ -521,7 +617,7 @@ Level 1.
 
 Found by plan 62's row L10 (#1360), and filed on 2026-10-07.
 
-## 59 - Reading named days of a door ledger lists every raw day folder the ledger holds (OPEN)
+## 59 - Reading named days of a door ledger lists every raw day folder the ledger holds (CLOSED 2026-12-27)
 
 **`ledger.load_days` lists every raw day folder its ledger holds, then keeps the
 days it was handed.** It finds raw files with `raw_files.list_raw_files` and its
@@ -556,6 +652,11 @@ reads that walk a whole raw root - `ledger.raw_days`, `list_raw_files` and
 `named_trees.raw_days` - log it as a stray folder (plan 60's row 18 report).
 The fix above stops that warning in a read of named days, and a walk it keeps
 still logs it.
+
+Closed 2026-12-27: `ledger.load_days` and `raw_files.py` are deleted. The
+TypeScript readers open only the day folders they are given
+(`services/gardener/src/create-ledger-day-reader.ts`,
+`packages/ledger-file-writer/src/read-period.ts`).
 
 ## 58 - A ledger test expects an order for two runs written in the same millisecond (CLOSED 2026-10-09)
 
@@ -729,7 +830,7 @@ fixed list of console query modules and checks that every declared query uses
 an explorer-consented registry entry and its actual row columns. This holds
 the panel-to-ledger rule without scanning a growing frontend tree.
 
-## 54 - The first squash that rewrites history may not fit in its 30-minute job (OPEN)
+## 54 - The first squash that rewrites history may not fit in its 30-minute job (CLOSED 2026-12-27)
 
 **The first corpus squash that collapses commits is due at the upkeep wake of
 2026-10-29, and at the only measured rate one replay needs about twice the
@@ -771,7 +872,12 @@ Level 2 - that test and the comment above the workflow's cron line hold the 30.
 Found by plan 50's row 13 (#1167), whose worker timed the replay, and filed on
 2026-09-30, when plan 50 closed.
 
-## 53 - The `traces` upkeep task cannot date eight old trace files, so it never deletes them (OPEN)
+Closed 2026-12-27: the squash ran on 2026-11-29 (commit `722b508285`, the root
+of `main`). `services/gardener/src/replay-history-above-boundary.ts`, which
+recreates each commit from its tree, replaced the Python rebase this entry
+timed.
+
+## 53 - The `traces` upkeep task cannot date eight old trace files, so it never deletes them (CLOSED 2026-12-27)
 
 **Eight trace files sit where the task that deletes old traces cannot date
 them, so it will never delete them.** They are
@@ -814,6 +920,9 @@ for good. Level 2 - `trace_date` decides what the `traces` task deletes, and
 
 Found on 2026-09-26 by plan 50's row 10, while it was held, and filed on
 2026-09-30, when plan 50 closed.
+
+Closed 2026-12-27: #2683 deleted the eight files on 2026-12-24, and the
+`traces` task is now `services/gardener/src/run-traces-retention.ts`.
 
 ## 52 - Reading one month of a packed ledger downloads every month file of its year (OPEN)
 
@@ -959,27 +1068,18 @@ its `--check`, and commit what it moved.
 knows**, where the backend test modules that import it would do.
 `npm --prefix frontend run test:changed` takes its choice from `selectPaths` in
 `frontend/scripts/test-scope.ts`, which knows a backend test module only as
-`test_*.py` at most one folder below `backend/tests/`. A helper such as
-`backend/tests/workflows/_harness.py` or
-`backend/tests/workflows/_ledger_derivation.py` matches no rule, so it falls to
-the last one, "shared or unknown input; full coverage": the whole backend suite,
-all eight frontend groups, and so a canary site build. Counted on `main` on
-2026-09-30, the same rule catches all 14 helpers under `backend/tests/` and the 14
-test modules two folders down, in `backend/tests/gardener/tasks/`. A row that
-edits one helper is asked to run the whole local suite for it.
-
-Plan 60's row 35 met it on 2026-10-08: `frontend/scripts/test-scope.ts` takes a
-backend test module as one only at most one folder under `backend/tests/`, so a
-change to `backend/tests/gardener/tasks/test_yearly_expiry.py` alone falls to
-"shared or unknown input; full coverage", which selects every frontend group and
-turns on CI's browser job (`ciAnswer` does so for any group but `backend` and
-`logic`).
+`test_*.py` at most one folder below `backend/tests/`. A helper -
+`backend/tests/conftest.py`, `backend/tests/contracts/__init__.py` or a file
+under `backend/tests/support/` - matches no rule, so it falls to the last one,
+"shared or unknown input; full coverage": the whole backend suite, all eight
+frontend groups, and so a canary site build. A row that edits one helper is
+asked to run the whole local suite for it.
 
 **The home is `test-scope.ts`**: send a file under `backend/tests/` that is not a
 test module to the backend group alone, since no frontend test or script reads
-one; let the test-module rule match at any depth; and add both cases to the truth
-table in `frontend/scripts/tests/test-scope.test.mjs`. Defect 45 changes the same
-file. Level 2 - the truth table is the dependant to check.
+one, and add the case to the truth table in
+`frontend/scripts/tests/test-scope.test.mjs`. Defect 45 changes the same file.
+Level 2 - the truth table is the dependant to check.
 
 Found on 2026-09-29 by the worker of plan 50's row 12, whose change edited one of
 them.
@@ -992,10 +1092,10 @@ last 200 read that way on 2026-09-28, while every commit the pipeline's runner
 writes ends in `Z`. The instant is right and only its offset is wrong, but
 CLAUDE.md section 2 says a commit time is UTC, and two such times compared as text
 rather than as instants sort a merge and a pipeline commit in the wrong order.
-The one program here that reads commit dates, `backend/utilities/corpus_history.py`,
-decides by `%at`, which carries no offset, so no decision reads it today; its
-dry-run line prints the boundary's author time with whatever offset that commit
-carries.
+The one program here that reads commit dates,
+`services/gardener/src/find-corpus-history-boundary.ts`, decides by `%at`, which
+carries no offset, so no decision reads it today; the boundary's author time it
+reports keeps whatever offset that commit carries.
 
 **The home is outside the repository, and it is not yet known where.** A commit
 made on this machine takes `TZ=UTC` for the commit
@@ -1209,7 +1309,7 @@ of that row: the fault is in the colours the whole site shares, so it takes its
 own change and its own browser check, and it is the next thing to fix on that
 chart.
 
-## 36 - The band above every console route calls every run written in two halves unreadable (OPEN)
+## 36 - The band above every console route calls every run written in two halves unreadable (CLOSED 2026-12-27)
 
 **This is defect 33's backend twin.** `console_band._machine_rows` in
 `backend/idhazh/telemetry/publish/console_band.py` reads `state/host-fingerprint/`
@@ -1239,6 +1339,11 @@ band's own tests.
 
 Found on 2026-09-27 by plan 51's row 1, which closed defect 33 and was scoped to no
 backend change.
+
+Closed 2026-12-27: the Python reader is deleted. The band producer is now
+`backend/digest-publication/src/read-console-band-host-evidence.ts`, which
+settles host rows by their key before `console-band-machine.ts` compares them,
+so two halves of one job are one reading.
 
 ## 32 - The console reads the score ledger raw, so the newest day counts twice (CLOSED 2026-09-23)
 
@@ -1284,23 +1389,22 @@ The Python builder declared its own `_vector_norm` beside the public rule in
 `idhazh.assemble`. PR #2836 replaced that builder with a TypeScript one that
 computes no norm of its own, so the duplicate is gone.
 
-## 29 - A shard is called a `unit` in the council's workflow and its tests (OPEN)
+## 29 - A shard is called a `unit` in the council's workflow (OPEN)
 
-The scrub that deleted `leg` on 2026-09-21 replaced it with `unit` across
-`backend/tests/workflows/test_llm_council_workflow.py` and
-`.github/workflows/llm-council.yml` - six test names and about forty comments,
-`test_one_server_per_unit`, `Run this unit of the tenant's work`.
+The scrub that deleted `leg` on 2026-09-21 replaced it with `unit` in
+`.github/workflows/llm-council.yml` and its Python tests. The tests are deleted
+now; the word stays in the workflow, in about forty comments and in step names
+such as `Run this unit of the tenant's work`.
 
 **`unit` is a second name for `shard`, which is already the column, the knob and
 the count.** `CLAUDE.md` section 0b says a borrowed second name is deleted
-rather than replaced, so the scrub swapped one for another and is not done. The
-guard test was renamed at the time; nothing else was.
+rather than replaced, so the scrub swapped one for another and is not done.
 
-A rename of test names and comments, no behaviour. What makes it worth writing
+A rename of step names and comments, no behaviour. What makes it worth writing
 down is that this is the **fifth** borrowed word this repository has had to
 remove, and the first one removed by substituting a sixth.
 
-## 28 - The one-at-a-time guard tells the operator the wrong verb (OPEN)
+## 28 - The one-at-a-time guard tells the operator the wrong verb (CLOSED 2026-12-27)
 
 `backend/idhazh/gardener/one_at_a_time.refuse_by_name` spells the word "prune" into
 the message it refuses with. The helper is general - it is what stops any verb
@@ -1311,7 +1415,10 @@ About four lines across three call sites, plus the assertions that read the
 wording. Level 1: a wrong word in an operator message, with nothing depending on
 it today because nothing else uses the helper yet.
 
-## 27 - The decode stamp excludes the grammar but not the schema (OPEN)
+Closed 2026-12-27: the helper is deleted, and the TypeScript Gardener has no
+shared guard that names a verb.
+
+## 27 - The decode stamp excludes the grammar but not the schema (CLOSED 2026-12-27)
 
 `UNSTAMPED_REQUEST_KEYS` at `backend/idhazh/llm/server.py:127` leaves `grammar`
 out of the decode digest and leaves `json_schema` in. A caller on the grammar
@@ -1325,20 +1432,23 @@ change with a reset behind it, the same shape as the one the judge's record
 took on 2026-09-21 and recorded in
 `docs/reference/benchmarks/what-the-margin-rule-changes.md`.
 
+Closed 2026-12-27: the decode stamp and `UNSTAMPED_REQUEST_KEYS` are deleted
+with the Python model client, and no TypeScript payload carries a decode digest.
+
 ## 26 - The settlement-key check reads one constant twice, so it cannot see a key lose a cell (OPEN)
 
-`backend/tests/workflows/test_ledger_staging.py` checks that a ledger's writer
-and the settlement registry agree on the key a row is settled by. Both sides
-read the **same constant**, so the check compares a value with itself and passes
-whatever that value is.
+`packages/ledger-file-writer/test/ledger-declarations.test.ts` checks that every
+key cell is a declared column, that the judge and planner declarations match the
+key tables they read, and the two keys it spells out (`gardener` and
+`visual-prunes`). The planner check compares `PLANNER_ROW_KEYS` with itself.
 
 What it cannot catch is the failure it exists for: a key that loses a cell. Drop
-a column from the key and both sides drop it together, the check stays green,
-and two rows that differ only in the dropped cell start settling as one.
+a column from any other key and the check stays green, and two rows that differ
+only in the dropped cell start settling as one.
 
-**Every keyed ledger is exposed to this**, not just the one it was found on. The
-fix is for one side to be derived from something other than the constant - the
-committed header, or the contract's own field list.
+**Every keyed ledger but those two is exposed to this**, not just the one it was
+found on. The fix is for one side to be derived from something other than the
+constant - the committed header, or the contract's own field list.
 
 Execution maintainer: this plan's row 26 worker; for each key cell, a bounded fixture pair differing only in that cell must stay separate, and dropping the cell must fail without deriving the expected answer from the key constant.
 
@@ -1361,7 +1471,7 @@ filled legacy cell during migration.
 
 Found 2026-09-21, while the council's own record was being built.
 
-## 24 - `failed_field` costs a cell on every row and answers nobody (OPEN)
+## 24 - `failed_field` costs a cell on every row and answers nobody (CLOSED 2026-12-27)
 
 `backend/utilities/empty_column_census.py` exits non-zero naming one column.
 `failed_field` on the item row is empty on all **14,026 committed rows**,
@@ -1384,6 +1494,8 @@ choice this defect is open on.
 
 Found on 2026-09-21 by the census that shipped with the reader annotations, which
 declined to widen into it.
+
+Closed 2026-12-27: #2860 dropped `failed_field` from the item row.
 
 ## 23 - The canary day records no settings, so nothing renders the rules (OPEN)
 
@@ -1477,7 +1589,7 @@ Fowler the same day. No row was cut, and
 [`20260910-24-day-sharded-ledgers-plan.md`](20260910-24-day-sharded-ledgers-plan.md)
 closed with it outstanding.
 
-## 18 - The truncation flag still cannot fire, now for a different reason (OPEN)
+## 18 - The truncation flag still cannot fire, now for a different reason (CLOSED 2026-12-27)
 
 Row 16 fed the scorer the real pre-cap body, so `hhem_full` now reads a
 different text from `hhem`. The flag built on the gap between them still cannot
@@ -1513,72 +1625,19 @@ nothing reads, and the console counter is pointed at the flag that moved. The
 second changes what a committed column means and what an operator page reports,
 so it is Level 5 and needs a maintainer ruling before any of it is written.
 
+Closed 2026-12-27: the TypeScript row writer takes the second path (#2529).
+`truncation_flagged` is `Article.truncated`, and `evaluation.truncation_gap_max`
+is gone. A truncated article still gets the second scoring pass, which fills
+`hhem_full` and `hhem_delta`.
+
 ## 2 - The faithfulness thresholds have no labelled error rate (OPEN)
 
 No current threshold has a measured human error rate. Re-cutting the bands is a
 Level-5 reader-facing decision, so no threshold moves until the evidence exists
 (Guardrail #10).
 
-### The three queue repairs shipped on 2026-08-27
-
-A person could not use the queue. All three gaps are now closed.
-
-- **The labeller was never shown the article.** `state/scores.csv` carries no
-  summary text and no source text, so the CLI printed a fallback string on every
-  row. The run now writes the exact premise the scorer read, plus the summary,
-  to `backend/var/evidence/<date>/`, and the work job uploads it. The CLI shows
-  both, and refuses any row whose text does not match its recorded digest. A row
-  scored before that column existed is marked not labellable rather than guessed
-  at. PR #178 added the `source_digest` column; PR #182 added the package.
-- **The draw leaked the score stratum through its order.** `draw()` returned
-  rows decile block by decile block, so a labeller working down the queue was
-  handed the confidence gradient in order. It now returns one global `label_id`
-  sort. Measured over the 38 rows at `draw_id=d1`: 9 runs of equal decile
-  before, 28 after. PR #179.
-- **A draw could silently mix pipelines.** `eligible()` filtered on
-  `scorer_version` only, and warned about mixed fingerprints instead of refusing
-  them. Both halves are now required. An empty pool exits non-zero and prints
-  every `(scorer_version, pipeline_fingerprint)` pair in the ledger with its row
-  count and date range. PR #179.
-
-Measurement corrected one design note. A global hash shuffle removes the
-ordering leak but **does not balance a prefix**. Over the same 38 rows the first
-ten deciles run 9, 9, 8, 9, 9, 9, 5, 8, 9, 7. Balance holds in expectation, not
-per draw, so stopping early gives a roughly balanced sample rather than a
-guaranteed one.
-
-### What is left is not engineering
-
-**0 of 60 labels.** No `state/labels.csv` is committed.
-
-**2 of 10 run-days.** The maintainer settled the counting rule on 2026-08-27: count
-run-days at one `scorer_version`, and carry `pipeline_fingerprint` as a reported
-stratum rather than a disqualification. The pair rule it replaced was
-unreachable - the stamp digests seventeen inputs, so a reworded prompt or a
-sanitizer fix reset the count, and no pair ever held for more than three
-consecutive run-days. Measured effect on the same ledger: the drawable sample
-went from 32 of 60 with seven deciles short to **60 of 60**, over 450 eligible
-rows at `hhem-2.1-open@8e4a2e6e`. What it gives up is stated wherever a result
-prints: a rate over a pooled draw is a prior with wide bounds, and a stratum
-under `evaluation.label_min_stratum_rows` may not move a threshold. The rule,
-the rejected freeze and the measured reset rate are stated once, in
-[`docs/concepts/evaluation.md`](../docs/concepts/evaluation.md#design-rationale).
-
-**The evidence packages are not on this machine.** `label_queue.py` reports
-`labellable 0 of 60`: 34 rows have no package here, and 26 predate the
-`source_digest` column and can never be proved against their article. The run
-writes packages to `backend/var/evidence/<date>/` and the `work` job uploads
-them, so a labeller downloads that artifact before starting. Nothing is broken;
-the evidence simply lives where the run put it.
-
-Remaining steps, in order:
-
-1. Download the evidence artifact for the run-days in the draw.
-2. Draw and label 60 rows, six per HHEM decile. Keep the score, band,
-   counterweights, model identity, fingerprint and running tally hidden.
-3. Collect the remaining run-days at `hhem-2.1-open@8e4a2e6e`.
-4. Re-test the cuts by stratum. Move a threshold only when the labels support
-   the new cut, and never on a stratum under the floor.
+No label was ever recorded, and the labelling tool was deleted on 2026-12-27.
+Measuring an error rate now needs a new instrument.
 
 The canonical measurement contract lives in
 [`docs/concepts/evaluation.md`](../docs/concepts/evaluation.md).

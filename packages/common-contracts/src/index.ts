@@ -39,7 +39,7 @@ export * from "./schemas/planner-failure.schema";
 export * from "./schemas/planner-workflow-failure.schema";
 export * from "./schemas/planner-response.schema";
 export * from "./schemas/article-entities.schema";
-export * from "./schemas/story-facts.schema";
+export * from "./schemas/tree-change.schema";
 export * from "./schemas/parsed-article.schema";
 export * from "./schemas/planner-stage.schema";
 export * from "./schemas/document-work.schema";
@@ -82,9 +82,7 @@ export * from "./schemas/publication-receipt.schema";
 export * from "./schemas/live-index.schema";
 export * from "./escape-workflow-command";
 
-// Python-owned ledger rows: the Pydantic model is the authority, and
-// test_native_typescript_bindings.py holds each copy to it. Each contract
-// object is `{ schemaVersion, schema }`.
+// Ledger rows. Each contract object is `{ schemaVersion, schema }`.
 export * from "./schemas/seen-row.schema";
 export * from "./schemas/feed-retirements-row.schema";
 export * from "./schemas/counterfactual-scores-row.schema";
@@ -104,6 +102,14 @@ export * from "./schemas/pages-publications-row.schema";
 export * from "./schemas/live-telemetry-runs-row.schema";
 export * from "./schemas/topic-quality-row.schema";
 export * from "./schemas/topic-metrics-row.schema";
+export * from "./schemas/topic-tree-cases-row.schema";
+export * from "./schemas/topic-tree-verdicts-row.schema";
+export * from "./schemas/tree-setting-trials-row.schema";
+
+// The topic tree's judge questions and planted cases.
+export * from "./tree-judge/declare-tree-judge";
+export * from "./tree-judge/declare-planted-tree-cases";
+export * from "./tree-judge/list-trusted-tree-runs";
 
 // What an omitted `lookback` means for each Gardener task declaration.
 export * from "./declare-gardener-lookback";

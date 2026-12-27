@@ -30,9 +30,9 @@ leaves its own copy of the row beside the item's other payloads, which is
 [the file below](#the-row-on-the-shard-before-the-ledger-has-it).
 
 The complete column list and field descriptions belong to
-[`ItemHealthRow`](../../../backend/idhazh/contracts/item_health.py).
-`csv_columns()` derives the list from the contract; this page does not keep a
-second copy or a fixed column count. Common fields are described further down.
+[`ItemHealthRowSchema`](../../../packages/common-contracts/src/schemas/item-health-row.schema.ts).
+A raw file's columns are its fields in order; this page does not keep a second
+copy or a fixed column count. Common fields are described further down.
 
 `section_ids` and `tags` say where the article was filed, as the worker's
 labeller chose it. Null means no worker labelled the article; an empty list means
@@ -69,17 +69,12 @@ These files carry one item-health row, and each owns one thing:
 
 | Where | What it owns |
 | --- | --- |
-| `backend/idhazh/contracts/item_health.py` | the shape: field order, types, enums, the validator, and `csv_columns` |
-| `ItemHealthRow` | the contract. Every column is declared here first (Guardrail #3) |
-| `packages/common-contracts/src/schemas/item-health-row.schema.ts` | the Zod copy the workers and assemble write through |
+| `packages/common-contracts/src/schemas/item-health-row.schema.ts` | the shape: field order, types, words and rules. Every column is declared here first (Guardrail #3), and the workers and assemble write through it |
 | `packages/ledger-file-writer` | the ledger door: the raw file each write becomes, its name and its envelope |
-| `backend/idhazh/native_ledger.py` | the Python read for hand tools: `load_days` for named days and `load_ledger_rows` for the whole ledger, answered by the TypeScript reader |
 
-**One definition of the column list.** A raw file's columns are the contract's
-fields in order, which `backend/tests/contracts/test_native_typescript_bindings.py`
-holds the Zod copy to, and `ItemHealthRow.csv_columns` returns the same
-`tuple(model_fields)` for the published projection. A writer and a reader cannot
-disagree, and there is no second list to forget.
+**One definition of the column list.** A raw file's columns are the schema's
+fields in order. `frontend/tests/contract-copies.spec.ts` holds the console's and
+the canary day's copies of that list to it.
 
 **The file layout.** One directory per calendar day of the `date` column, nested
 `<YYYY>/<MM>/<DD>/` under `state/raw/item-health/`, and one parquet file inside it
@@ -91,10 +86,8 @@ deletes what it read, stops that day instead
 ([../contracts/persistence.md](../contracts/persistence.md#reading-a-raw-ledger)).
 
 **An absent optional is a null, never a sentinel.** A raw file holds it as a
-null cell. Where a CSV is still made - the published projection - `csv_row`
-writes `""` for it and a list as JSON, and `from_csv_row` reads `""` back as
-`None`. There is no sentinel number and no `NULL` literal, because both of those
-get averaged by accident one day.
+null cell. There is no sentinel number and no `NULL` literal, because both of
+those get averaged by accident one day.
 
 The columns a reader asks about most, in file order. This is the subset the
 prose below turns on, not the complete list defined by the contract:
@@ -231,8 +224,9 @@ body it would have to count is gone.
 ## The row on the shard, before the ledger has it
 
 Native Work atomically writes `backend/var/run/<date>/items/<item_id>.health.json`
-last, after the other completed members. It validates the row as `ItemHealthRow`
-before the rename; the file is the item's seal, not a second payload shape.
+last, after the other completed members. It validates the row with
+`ItemHealthRowSchema` before the rename; the file is the item's seal, not a second
+payload shape.
 
 **It exists because the row used to die with the shard.** The recorder validates
 every cell of the row an item at a time, and until 2026-09-15 the only place they
@@ -379,16 +373,13 @@ The outcome is either `ok` or `failed`. A failed row has one failure code that
 belongs to its stage. A successful row usually has no code, but may carry an
 extract signal: `too_short`, `not_prose`, `boilerplate` or `contaminated`.
 
-**`ItemStage` holds a sixth name and this column refuses it.** `visual` is the
+**The stage vocabulary has a sixth name this column refuses.** `visual` is the
 step that plans and draws a picture, and it is a stage the pipeline can name
 rather than a place an item can stop: an item whose picture failed still reaches
-the digest, so it leaves a `publish` row. `contracts.item_health.TERMINAL_STAGES`
-is the five this column accepts and a validator raises on anything else, so a
-row carrying `visual` cannot be written rather than being merely unusual. The
-same enum types `telemetry.event(src=...)`, which names the step that wrote a
-log line, and `DayStageTiming.stage`, which names the step a clock was read at -
-neither of those two means an ending. Before 2026-09-14 there was no name at
-all, and a render failure was silent.
+the digest, so it leaves a `publish` row. `ItemHealthStageSchema` is the five this
+column accepts, so a row carrying `visual` cannot be written rather than being
+merely unusual. The day metrics' stage clock (`DayMetricsStageSchema`) names the
+step a clock was read at, which is not an ending, so it does hold `visual`.
 
 **A successful item leaves a `publish` row, so `summarize` rows are a failure
 count and nothing else.** The stage on the row is where the item STOPPED, not
@@ -425,9 +416,9 @@ not the current digest floor. Older rows still read.
 `labels_truncated` is the same: the first model call that could cut its reply is
 gone, so no run produces it, and an older row still reads.
 
-`FailureCode` and `FAILURE_CODE_STAGES` declare the code and where it can stop
-an item. Add it to `SOURCE_NEUTRAL_FAILURE_CODES` in `packages/common-contracts`
-when a failure is not chargeable
+`ItemHealthFailureCodeSchema` declares each code, and the row schema declares the
+stages it can stop an item at. Add the code to `SOURCE_NEUTRAL_FAILURE_CODES` in
+`packages/common-contracts` when a failure is not chargeable
 to a feed. `collect.settled_failure_codes` controls the planner's
 [same-day failure memory](freshness.md#a-failed-article-is-not-retried-on-the-same-utc-day),
 including capacity and infrastructure failures. A signal that can still publish also needs
@@ -601,14 +592,13 @@ alone, and what an older file does with it depends on the kind of change.
 1. **An added column costs no code.** A nullable field reads as absent from an
  older file, and empty is correct: those runs measured nothing. A field with no
  default would make every older file fail to read.
-2. **A removed column is named in `DROPPED_CELLS`, in the same commit.** The
- row's before-validator drops it from an older file's rows. Without the entry,
- every file that still carries it is refused: a reader skips each one with a
- warning, and the compaction stops at its day.
-3. **A renamed column is named in the row's rename map, in the same commit**, the
- way `job` and `shard` became `machine_job` and `machine_shard`
- (`MACHINE_CELLS_RENAMED`). The same map reads a sealed per-item payload and a
- committed CSV heading under the new name.
+2. **A removed column is named in `ITEM_HEALTH_DROPPED_CELLS`, in the same
+ commit.** The row schema drops it from an older file's rows before it checks
+ them. Without the entry, every file that still carries it is refused: a reader
+ skips each one with a warning, and the compaction stops at its day.
+3. **A renamed column is named in the row schema's rename map, in the same
+ commit**, the way `job` and `shard` became `machine_job` and `machine_shard`.
+ The same map reads a sealed per-item payload and a filed row under the new name.
 
 Each file's envelope records the version stamp of the shape it was written under,
 and the door refuses a file written under a newer shape than the build reading it
@@ -760,35 +750,29 @@ one reporting the failure. The evidence and the item were lost together, over a
 dash.
 
 The workers and assemble therefore fold `detail` before they build a row
-(`foldItemHealthDetail` in `packages/common-contracts`). The Python contract
-folds its text columns inside validation too: `base.fits_its_column` puts
-`base.fit_cell` there, reading the class and the length off the column being
-written. Either fold turns Western punctuation into its ASCII spelling, replaces
-each run of anything left with a single `?`, and returns a stated floor rather
-than an empty string where nothing survives.
+(`foldItemHealthDetail` in `packages/common-contracts`). The fold turns Western
+punctuation into its ASCII spelling, replaces each run of anything left with a
+single `?`, and returns `unspecified failure` rather than an empty string where
+nothing survives, because `detail` refuses an empty cell.
 
-Two things the fold will not do. It never folds a column whose rule names an
-identity: `item_id`, `url_key` and `source_id` have no foreign value to rescue,
-and a fold that satisfied `^[0-9a-f]{64}$` would have invented a digest. And it
-never returns nothing: `detail` has
-`min_length=1`, so an empty cell raises, and a detail that cannot be printed
-becomes `unspecified failure` while a reading that could not be printed becomes
-`unprintable`.
+The fold does not touch a column whose rule names an identity: `item_id`,
+`url_key` and `source_id` have no foreign value to rescue, and a fold that
+satisfied `^[0-9a-f]{64}$` would have invented a digest.
 
 What a reader loses: the exact characters. A Cyrillic headline quoted inside a
 refusal message reads as `?` in the ledger. The trade is one `?` against a
-missing row, and `backend/tests/contracts/test_cell_shapes.py` holds it.
+missing row, and `packages/common-contracts/test/fold-item-health-detail.test.ts`
+holds it.
 
 **The fold does not reach a column whose vocabulary is ours.** `time_source`
 says which clock a story's time came off, and the three answers - `feed`,
 `first_seen`, `unknown` - are minted in this repository rather than read off
-somebody's page. So the column is the `TimeSource` enum and not a token shaped
-like one: a producer selects a member, and a fourth spelling is refused at the
-boundary instead of being folded into a legal-looking cell nobody declared.
-Folding here would keep the row and lose the answer, which is the opposite trade
-to `detail`. A reader loses nothing by it, because there was never a foreign
-value in this column to rescue. `backend/tests/contracts/test_closed_vocabularies.py`
-holds that.
+somebody's page. So the column is a closed list and not a token shaped like one:
+a producer selects a member, and a fourth spelling is refused at the boundary
+instead of being folded into a legal-looking cell nobody declared. Folding here
+would keep the row and lose the answer, which is the opposite trade to `detail`.
+A reader loses nothing by it, because there was never a foreign value in this
+column to rescue.
 
 ## Design rationale
 

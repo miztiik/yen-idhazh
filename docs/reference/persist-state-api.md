@@ -32,7 +32,7 @@ It reads `GITHUB_REPOSITORY` (`owner/name`) and `GITHUB_TOKEN`, which needs `con
 ## Load
 
 - `head` is the newest finished manifest, even a broken one. `manifest` is the base: the newest usable one of the newest `snapshots_kept`. `used_previous` says they differ.
-- A snapshot is broken when its manifest is unreadable or breaks its contract, or an asset is missing or differs in size or SHA-256. Every asset is checked before use. A GitHub or network failure is not breakage: the load fails.
+- A snapshot is broken when its manifest is unreadable or breaks its contract, or an asset is missing or differs in size or SHA-256. Every asset is checked before use. A historical `consumed_facts` array is removed only when it contains valid positive artifact IDs; an invalid value breaks the snapshot. A GitHub or network failure is not breakage: the load fails.
 - With no usable snapshot the load is refused, unless `allow_empty_start` is set. Only a named workflow input sets it.
 - The files land in a new `directory` under `backend/var/persist-state/`, under their local names (Table B), beside `snapshot-draft.json`.
 - Cold months download only when `cold_months` names them. A later load that passes the same `directory` adds more cold months from the same base and answers with the same `head`.
@@ -58,7 +58,7 @@ Table C - Draft fields
 | --- | --- | --- |
 | C1 | `head_snapshot_id`, `base_snapshot_id` | Leaves them as the load wrote them. |
 | C2 | `encoder` | The recipe of the vectors. Copied from the base; `null` after an empty start until the caller sets it. |
-| C3 | `lifecycle_settings`, `story_days`, `consumed_facts`, `unresolved_count` | Copied from the base; updated by the run. |
+| C3 | `lifecycle_settings`, `story_days`, `unresolved_count` | Copied from the base; updated by the run. |
 | C4 | `integrity` | Starts `invalid`; set to `valid` once the run's store checks pass. |
 | C5 | `input_coverage` | Starts as the base's, or `partial` after a fallback. A publish after a fallback is `partial` whatever the draft says. |
 | C6 | `files` | The local files to publish. |
