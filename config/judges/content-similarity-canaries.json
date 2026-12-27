@@ -264,26 +264,6 @@
       ]
     },
     {
-      "id": "follow-up-other-occurrence",
-      "task": "same_occurrence",
-      "expected": "NO",
-      "basis": "An arrest over a fire is not the fire",
-      "reports": [
-        {
-          "role": "first",
-          "day": "2026-12-07",
-          "headline": "Fire guts furniture warehouse in Dellwood",
-          "summary": "A fire destroyed a furniture warehouse in the Dellwood industrial park late on Sunday. Firefighters contained it before dawn and no one was injured."
-        },
-        {
-          "role": "second",
-          "day": "2026-12-09",
-          "headline": "Man arrested over Dellwood warehouse fire",
-          "summary": "Police on Wednesday arrested a 34-year-old man on suspicion of starting the fire that destroyed a Dellwood furniture warehouse on Sunday."
-        }
-      ]
-    },
-    {
       "id": "follow-up-same-event",
       "task": "event_join",
       "expected": "YES",

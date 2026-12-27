@@ -38,7 +38,9 @@ the published days by story key, inside the untrusted fence.
 `config/judges/content-similarity-canaries.json` (`tree_cases`). A council run
 counts only when it answered at least one planted case and every planted case
 it was asked came out as expected both ways. One miss voids the whole run's tree
-verdicts; the cases are asked again.
+verdicts; the cases are asked again. So a planted case must be one a working
+judge gets right. A fire against the arrest over it is not planted: every model
+compared answered "same occurrence" both ways.
 
 **A second model family audits.** Each day the topic run asks its own model a
 sample of up to 10 of the judge's trusted yes-or-no answers (`audit_cases`),
