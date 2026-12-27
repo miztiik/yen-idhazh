@@ -1,49 +1,87 @@
-/** What topic-quality row does one scored map earn, its labelled replay included? */
+/** Which topic-metrics rows does one scored map earn, its story clusters and labelled replay included? */
+import type { TopicMetricsRow } from "@idhazh/common-contracts";
+import type { TopicMetricsRegistry } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
-import { buildTopicQualityRow } from "./build-topic-quality-row";
+import { buildMetricRows, type MetricValue } from "./build-metric-rows";
 import type { QualitySettings } from "./declare-quality-settings";
 import {
   LinkStorySetsRequestSchema, TRACK_TOPICS_VERSION,
-  type LinkStorySetsRequest, type LinkStorySetsResponse, type TopicMap,
+  type LinkStorySetsRequest, type LinkStorySetsResponse, type PreviousTopicMap, type Story, type TopicMap,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
-import { measureEventChains } from "./measure-event-chains";
+import { digestTreeSetting } from "./digest-tree-setting";
+import { measureIdRetention } from "./measure-id-retention";
+import { listTopicValues } from "./measure-topic-quality";
+import {
+  listEventThreads, listThreadLinks, measureClusterSizes, measureTreeShape, measureWeakestLinks,
+} from "./measure-tree-shape";
 import { readLabelledPairs } from "./read-labelled-pairs";
-import { scoreLabelledPairs, type LabelledScores } from "./score-labelled-pairs";
+import { readLiveStoryClusters } from "./read-story-clusters";
+import { listLabelledValues, scoreLabelledPairs } from "./score-labelled-pairs";
+
+type LinkSets = (request: LinkStorySetsRequest) => Promise<LinkStorySetsResponse>;
 
 export async function measureRunQuality(input: {
   root: string;
   map: TopicMap;
+  previous: PreviousTopicMap | null;
   settings: TrackTopicsSettings;
   quality: QualitySettings;
+  registry: TopicMetricsRegistry;
   date: string;
   runId: string;
-  linkSets: (request: LinkStorySetsRequest) => Promise<LinkStorySetsResponse>;
+  linkSets: LinkSets;
   signal: AbortSignal;
-}) {
-  const { map, settings, quality, signal } = input;
-  let labelled: LabelledScores | null = null;
-  if (quality.labelled_pairs !== null) {
+}): Promise<TopicMetricsRow[]> {
+  const { root, map, previous, settings, signal } = input;
+  const measureOrSkip = async (what: string, measure: () => Promise<MetricValue[]>) => {
     try {
-      const { sets, pairs } = await readLabelledPairs(input.root, quality.labelled_pairs);
-      if (pairs.length > 0) {
-        const linked = await input.linkSets(LinkStorySetsRequestSchema.parse({
-          version: TRACK_TOPICS_VERSION, sets, compare: pairs.map(pair => [pair.a, pair.b]),
-        }));
-        labelled = scoreLabelledPairs({
-          pairs, events: linked.events, similarity: linked.similarity,
-          nearCopySimilarity: settings.quality.near_copy_similarity,
-        });
-      }
+      return await measure();
     } catch (error) {
       signal.throwIfAborted();
-      // Only the error's code or name: a message could quote a labelled headline.
+      // Only the error's code or name: a message could quote a story or a labelled headline.
       const why = (error as NodeJS.ErrnoException).code ?? (error instanceof Error ? error.name : "unknown");
-      writeLogLine(`::warning title=Topic quality::the labelled replay failed (${why})`);
+      writeLogLine(`::warning title=Topic metrics::${what} was not measured (${why})`);
+      return [];
     }
-  }
-  return buildTopicQualityRow({
-    map, date: input.date, runId: input.runId, labelled,
-    chains: measureEventChains(map, settings.events.join_window_hours),
+  };
+  const values = [
+    ...listTopicValues(map),
+    ...measureTreeShape(map, settings.events.join_window_hours),
+    ...(previous === null ? [] : measureIdRetention(previous, map, settings.cadence.match_min_shared)),
+    ...await measureOrSkip("the weakest link", () => measureThreads(listEventThreads(map), input.linkSets)),
+    ...await measureOrSkip("story cluster size", async () => {
+      const clusters = await readLiveStoryClusters(root, map.window);
+      return clusters === null ? [] : measureClusterSizes(clusters);
+    }),
+    ...await measureOrSkip("the labelled replay", () => replayLabelledPairs(input)),
+  ];
+  return buildMetricRows({
+    registry: input.registry, values, date: input.date, runId: `${input.date}-${input.runId}`, population: "live",
+    settingDigest: digestTreeSetting(map.recipe, settings), judgeFingerprint: null,
   });
+}
+
+async function measureThreads(threads: Story[][], linkSets: LinkSets): Promise<MetricValue[]> {
+  if (threads.length === 0) return [];
+  const linked = await linkSets(LinkStorySetsRequestSchema.parse({
+    version: TRACK_TOPICS_VERSION, sets: threads, compare: listThreadLinks(threads),
+  }));
+  return [measureWeakestLinks(threads, linked.similarity)];
+}
+
+async function replayLabelledPairs(
+  input: { root: string; settings: TrackTopicsSettings; quality: QualitySettings; linkSets: LinkSets },
+): Promise<MetricValue[]> {
+  const { labelled_pairs: files } = input.quality;
+  if (files === null) return [];
+  const { sets, pairs } = await readLabelledPairs(input.root, files);
+  if (pairs.length === 0) return [];
+  const linked = await input.linkSets(LinkStorySetsRequestSchema.parse({
+    version: TRACK_TOPICS_VERSION, sets, compare: pairs.map(pair => [pair.a, pair.b]),
+  }));
+  return listLabelledValues(scoreLabelledPairs({
+    pairs, events: linked.events, similarity: linked.similarity,
+    nearCopySimilarity: input.settings.quality.near_copy_similarity,
+  }));
 }

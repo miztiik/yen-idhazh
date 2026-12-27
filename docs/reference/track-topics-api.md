@@ -1,6 +1,6 @@
 # Track topics API
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 The job-local API of the [topic service](../architecture/track-topics.md). It
 listens on the `track-topics` listener in `config/hono-server.json` (loopback,
@@ -24,8 +24,9 @@ port 8804). Every request and response has a schema in
 centre only means something in its own space. `build-topic-map` fits again
 instead.
 
-`link-story-sets` serves the [labelled replay](../architecture/track-topics.md#event-linking-measures);
-it reads no saved map and writes nothing.
+`link-story-sets` serves the [topic metrics](../architecture/track-topics.md#the-topic-metrics),
+both the labelled replay and each event's weakest link; it reads no saved map and
+writes nothing.
 
 ## Errors
 
@@ -69,21 +70,22 @@ bun run services/llama-serving/src/run-serving-job.ts run --config-root config -
 
 bun run services/text-encoder/src/run-text-encoder-task.ts \
   --preset config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json -- \
-  bun run services/track-topics/src/run-topic-job.ts score
+  bun run services/track-topics/src/run-topic-job.ts score --previous <saved topic-map.json>
 
 bun run services/track-topics/src/run-topic-job.ts report
 ```
 
 `build` takes `--to` (a UTC day), `--days`, `--previous` and `--mode`
-(`auto`, `fit` or `update`); without a saved map it fits. Outputs go to
+(`auto`, `fit` or `update`); without a saved map it fits. `score` takes the same
+`--previous` map to measure which IDs it kept. Outputs go to
 `backend/var/track-topics/run` unless `--out` says otherwise: `topic-map.json`,
-`topic-report.html`, `summary.md`, `telemetry/topic-quality.json` and, after a
+`topic-report.html`, `summary.md`, `telemetry/topic-metrics.json` and, after a
 fit, the saved BERTopic model in `model/`.
 
 The workflow wraps each command in
 `measure-topic-stage.ts --stage <name> -- <command>`, which files the runner's
 fingerprint and the stage's performance under `telemetry/`;
-`record-topic-telemetry.ts` lands those rows and the quality row on `main`.
+`record-topic-telemetry.ts` lands those rows and the metric rows on `main`.
 
 ## Logging
 

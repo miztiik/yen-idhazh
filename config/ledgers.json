@@ -404,8 +404,8 @@
     },
     {
       "name": "topic-quality",
-      "lifecycle_status": "active",
-      "description": "One row per Track topics run: topic measures, event-chain measures and labelled event-linking scores.",
+      "lifecycle_status": "retired",
+      "description": "One row per Track topics run until topic-metrics took over: topic, event-chain and labelled linking measures.",
       "onboarded": "2026-12-26",
       "ledgers": [
         {
@@ -413,6 +413,21 @@
           "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["topic-quality"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-metrics",
+      "lifecycle_status": "active",
+      "description": "One row per metric each Track topics run measured, named by config/topic-metrics.json.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-metrics",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-metrics"],
           "suffix": null
         }
       ]

@@ -102,6 +102,7 @@ export * from "./schemas/visual-prunes-row.schema";
 export * from "./schemas/pages-publications-row.schema";
 export * from "./schemas/live-telemetry-runs-row.schema";
 export * from "./schemas/topic-quality-row.schema";
+export * from "./schemas/topic-metrics-row.schema";
 
 // What an omitted `lookback` means for each Gardener task declaration.
 export * from "./declare-gardener-lookback";

@@ -1,20 +1,39 @@
-/** Which topic-quality rows does the report compare: this run's and the ledger's past days? */
-import type { TopicQualityRow } from "@idhazh/common-contracts";
+/** Which topic-metrics values does the report compare: this run's and the ledger's past runs? */
+import type { TopicMetricsRow } from "@idhazh/common-contracts";
+import type { TopicMetricsRegistry } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadQualitySettings } from "../declare-quality-settings";
-import { readQualityHistory } from "../file-quality-row";
-import { readQualityRow } from "../hold-quality-row";
+import { readMetricHistory } from "../file-metric-rows";
+import { readMetricRows } from "../hold-metric-rows";
+import { loadMetricRegistry } from "../load-metric-registry";
 
-export type QualityFacts = { current: TopicQualityRow | null; history: readonly TopicQualityRow[] };
+/** One run's live values, by metric id. */
+export type RunMeasures = { date: string; run_id: string; rows: ReadonlyMap<string, TopicMetricsRow> };
+export type QualityFacts = {
+  registry: TopicMetricsRegistry | null;
+  current: RunMeasures | null;
+  history: readonly RunMeasures[];
+};
+
+export function groupRuns(rows: readonly TopicMetricsRow[]): RunMeasures[] {
+  const runs = new Map<string, { date: string; run_id: string; rows: Map<string, TopicMetricsRow> }>();
+  for (const row of rows.filter(each => each.population === "live")) {
+    const run = runs.get(row.run_id) ?? { date: row.date, run_id: row.run_id, rows: new Map() };
+    run.rows.set(row.metric_id, row);
+    runs.set(row.run_id, run);
+  }
+  return [...runs.values()];
+}
 
 export async function readQualityFacts(root: string, directory: string): Promise<QualityFacts> {
-  const current = await readQualityRow(directory);
-  if (current === null) return { current, history: [] };
+  const [current = null] = groupRuns(await readMetricRows(directory) ?? []);
+  if (current === null) return { registry: null, current, history: [] };
+  const registry = await loadMetricRegistry(root);
   try {
     const { trend_days } = await loadQualitySettings(root);
-    return { current, history: await readQualityHistory(root, current.date, trend_days) };
+    return { registry, current, history: groupRuns(await readMetricHistory(root, current.date, trend_days)) };
   } catch (error) {
-    writeLogLine(`::warning title=Topic quality::past rows were not read (${error instanceof Error ? error.name : "unknown"})`);
-    return { current, history: [] };
+    writeLogLine(`::warning title=Topic metrics::past rows were not read (${error instanceof Error ? error.name : "unknown"})`);
+    return { registry, current, history: [] };
   }
 }

@@ -100,6 +100,13 @@ const quality = {
 };
 const qualityCases = casesFor(quality);
 
+const metric = {
+  version: "2026-12-27", date: "2026-12-27", run_id: "2026-12-27-42", metric_id: "events_across_topics",
+  metric_version: "2026-12-27", level: "tree", population: "live", numerator: 42, denominator: 647,
+  interval_low: null, interval_high: null, setting_digest: SHA, judge_fingerprint: null,
+};
+const metricCases = casesFor(metric);
+
 /** One entry per contract object the Python parity test names; the key is the contract's export name. */
 export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   SeenRowContract: {
@@ -310,6 +317,26 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       qualityCases.refuse("an unknown fit reason", { fit_reason: "manual" }),
       qualityCases.refuse("a negative count", { longest_event_days: -1 }),
       qualityCases.refuse("an unknown cell", { nmi: 0.5 }),
+    ],
+  },
+  TopicMetricsRowContract: {
+    pythonFieldOrder: [
+      "version", "date", "run_id", "metric_id", "metric_version", "level", "population", "numerator", "denominator",
+      "interval_low", "interval_high", "setting_digest", "judge_fingerprint",
+    ],
+    cases: [
+      metricCases.accept("a code measure of the live tree"),
+      metricCases.accept("a judged replay with its interval", {
+        metric_id: "event_b_cubed_f1", level: "event", population: "holdout", numerator: 0.8, denominator: 1,
+        interval_low: 0.7, interval_high: 0.9, judge_fingerprint: "model prompt",
+      }),
+      metricCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      metricCases.refuse("nothing to average over", { numerator: 0, denominator: 0 }),
+      metricCases.refuse("one bound of an interval", { interval_low: 0.1 }),
+      metricCases.refuse("an interval the wrong way round", { interval_low: 0.9, interval_high: 0.1 }),
+      metricCases.refuse("an unknown population", { population: "test" }),
+      metricCases.refuse("an id that is not a metric name", { metric_id: "Events across topics" }),
+      metricCases.refuse("an unknown cell", { story_count: 1 }),
     ],
   },
 };

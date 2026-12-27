@@ -1,4 +1,4 @@
-/** How do one topic run's host fingerprint, performance and topic-quality rows reach their ledgers on main? */
+/** How do one topic run's host fingerprint, performance and topic-metrics rows reach their ledgers on main? */
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -6,27 +6,28 @@ import { parseArgs } from "node:util";
 import { landCompletedMainBatch, PushRetrySchema, SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
 import { loadHostFingerprintRegistration } from "@idhazh/host-probes/machine-telemetry";
 import { loadTaskPerformanceRegistration } from "@idhazh/task-performance/api";
-import { loadQualityRegistration, persistQualityRow } from "./file-quality-row";
-import { readQualityRow } from "./hold-quality-row";
+import { loadMetricsRegistration, persistMetricRows } from "./file-metric-rows";
+import { readMetricRows } from "./hold-metric-rows";
 import { PIPELINE_NAME, readReceipts } from "./measure-topic-stage";
 
 export async function recordTopicTelemetry(input: { root: string; directory: string; runId: string; attempt: number }) {
   const telemetryRoot = join(input.root, input.directory);
-  const [receipts, quality] = await Promise.all([
-    readReceipts(join(telemetryRoot, "receipts.json")), readQualityRow(telemetryRoot),
+  const [receipts, metrics] = await Promise.all([
+    readReceipts(join(telemetryRoot, "receipts.json")), readMetricRows(telemetryRoot),
   ]);
-  if ((receipts?.files.length ?? 0) === 0 && quality === null) return null;
+  const rows = metrics ?? [];
+  if ((receipts?.files.length ?? 0) === 0 && rows.length === 0) return null;
   const config = join(input.root, "config");
   const ledgers = await Promise.all([
     loadHostFingerprintRegistration(config), loadTaskPerformanceRegistration(join(config, "ledgers.json")),
-    loadQualityRegistration(input.root),
+    loadMetricsRegistration(input.root),
   ]);
   const readConfig = async (name: string): Promise<unknown> => JSON.parse(await readFile(join(config, name), "utf8"));
   const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: input.root }).stdout.toString().trim();
-  const qualityFiles = quality === null ? [] : await persistQualityRow({
-    root: input.root, outputRoot: join(telemetryRoot, "state"), row: quality, attempt: input.attempt, revision: head,
+  const metricFiles = await persistMetricRows({
+    root: input.root, outputRoot: join(telemetryRoot, "state"), rows, attempt: input.attempt, revision: head,
   });
-  const files = [...(receipts?.files ?? []), ...qualityFiles];
+  const files = [...(receipts?.files ?? []), ...metricFiles];
   const writes = await Promise.all(files.map(async file => ({
     path: `state/${file.path}`,
     sha256: createHash("sha256").update(await readFile(join(telemetryRoot, "state", file.path))).digest("hex"),
@@ -45,7 +46,7 @@ export async function recordTopicTelemetry(input: { root: string; directory: str
     },
     request: {
       source_tip: head, writes, deletions: [],
-      message: `${PIPELINE_NAME}: record run ${input.runId} on ${receipts?.date ?? quality!.date} (${writes.length} ledger files)`,
+      message: `${PIPELINE_NAME}: record run ${input.runId} on ${receipts?.date ?? rows[0]!.date} (${writes.length} ledger files)`,
     },
   }, { repository: input.root, sourceRoot: telemetryRoot });
 }
