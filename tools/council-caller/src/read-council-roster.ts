@@ -4,7 +4,7 @@ import { CouncilDateSchema, CouncilJudgeStatusSchema, JobNameSchema, SlugSchema 
 import type { CouncilSelectedJudge, CouncilSelection } from "@idhazh/common-contracts";
 import { offsetDay, readCouncilJson } from "./council-invocation";
 
-const RosterSchema = z.strictObject({
+export const RosterSchema = z.strictObject({
   first_night: CouncilDateSchema.default("2026-09-19"),
   judge_names: z.array(SlugSchema.refine(name => JobNameSchema.safeParse(`prepare-${name}`).success && /^[a-z]/.test(name)))
     .refine(names => new Set(names).size === names.length).default([]),
