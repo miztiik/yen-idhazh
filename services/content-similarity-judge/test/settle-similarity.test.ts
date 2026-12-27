@@ -390,7 +390,7 @@ function withTreeCase(work: Work, broken: boolean): Work {
     subjects: ["first", "second"].map(role => ({ story_key: shaText(role), day: date, role })),
   }] }));
   const preparedFiles = new Map([...work.preparedFiles, [slots.tree_cases, tree]]);
-  const receipt = Buffer.from(JSON.stringify({ ...JSON.parse(work.preparationReceiptBytes.toString()),
+  const receipt = Buffer.from(JSON.stringify({ ...JSON.parse(work.preparationReceiptBytes!.toString()),
     files: [...preparedFiles].map(([path, bytes]) => ({ path, ...measureBytes(bytes) })) }));
   const answered = broken ? Buffer.from("{") : Buffer.from(JSON.stringify({ version: "2026-12-27", date, run_id, attempt,
     work_part_index: 0, judge_model: "judge-a", readings: [{ case_id: "planted-copy", answer: "YES",
