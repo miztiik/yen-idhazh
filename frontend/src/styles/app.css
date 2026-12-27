@@ -99,6 +99,7 @@
 	--shadow-md: var(--shadow-md);
 	--shadow-lg: var(--shadow-lg);
 	--shadow-panel: var(--shadow-panel);
+	--shadow-dock: var(--shadow-dock);
 
 	--font-display: var(--font-display);
 	--font-reading:

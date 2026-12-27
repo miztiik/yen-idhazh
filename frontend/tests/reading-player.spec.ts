@@ -6,6 +6,7 @@ import { VoiceError, type ConnectVoices, type VoiceEvents } from '../src/lib/spe
 import type { SentenceRequest, VoiceStatus } from '../src/lib/speech/declare-voice-messages';
 import { createStoryReader, type ReadingState, type ReadingStory } from '../src/lib/speech/read-stories-aloud';
 import { createVoiceMix } from '../src/lib/speech/rotate-voices';
+import { readingKey } from '../src/lib/speech/name-reading-key';
 import { splitSentences } from '../src/lib/speech/split-sentences';
 
 const VOICES = ['maeve', 'edwin', 'bryony', 'hugh'];
@@ -209,6 +210,18 @@ test('a failed download says so and retrying opens a fresh voice', async () => {
 	expect(voices.closed()).toBe(1);
 	reader.retry();
 	await playing(0, 0);
+});
+
+test('keys never take over typing, a menu choice or a focused button', () => {
+	const press = (key: string, inside: string | null = null, extra: Partial<KeyboardEvent> = {}) => {
+		const target = { closest: (selector: string) => (inside && selector.includes(inside) ? {} : null) };
+		return readingKey({ key, target, ...extra } as unknown as KeyboardEvent);
+	};
+	expect([press(' '), press('K'), press('ArrowRight'), press('=')]).toEqual(['toggle', 'toggle', 'next-sentence', 'faster']);
+	expect(press(' ', 'button')).toBeNull();
+	expect(press('n', 'input')).toBeNull();
+	expect(press('ArrowRight', '[popover]')).toBeNull();
+	expect(press('p', null, { ctrlKey: true })).toBeNull();
 });
 
 test('Mix gives every other voice a turn before repeating one', () => {
