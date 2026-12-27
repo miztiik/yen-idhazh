@@ -4,9 +4,9 @@
 
 How is a publisher ID created once, then kept stable as names and feeds change?
 
-**Status**: Eight reviewed publisher IDs name 20 active and retired feeds in
-the catalog. Other feed mappings remain unknown until publisher-owned evidence
-confirms their editorial identity. Recorded publisher identity remains metadata
+**Status**: The source catalog carries the current reviewed publisher mappings.
+A feed remains unassigned until publisher-owned evidence confirms its editorial
+identity. Recorded publisher identity remains metadata
 in the isolated planner. Its [selection contract](../sources/feed-curation.md)
 counts current winners by feed and canonical website, not publisher ID.
 I Feed remains a design proposal, not a deployed engine.
@@ -41,7 +41,9 @@ Apply this procedure when adding a publisher or assigning a feed:
    publication from publisher-owned evidence before assigning an ID. AI may
    help find and compare that evidence, but a feed-ID prefix, domain, feed
    title or parsed article text alone is not proof. Leave uncertain matches
-   unknown.
+   unknown. For a relay, confirm the supplied publication, not the relay's
+   owner. A feed endpoint that now resolves to a parked page cannot supply
+   that confirmation.
 2. Reuse an existing ID when the publication is confirmed to be the same.
    If identity is uncertain, leave it unknown and obtain operator confirmation.
    Do not create a guessed publisher to complete a mapping.
