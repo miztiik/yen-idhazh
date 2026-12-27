@@ -24,6 +24,7 @@ stages in `declare-tree-stage-contracts.ts`, version `2026-12-27`.
 | POST | `/api/2026-12-27/revise-event-tree` | encoder; stores | The window and the workflow run: merges and splits of the window's events, applied once enough runs agree |
 | POST | `/api/2026-12-27/assign-event-topics` | stores | Window events without a topic join the saved topic whose centre is closest, above its cut-off |
 | POST | `/api/2026-12-27/revise-topic-tree` | encoder; stores | The saved map, the mode and the judge's odd-one-out answers: merges and splits of saved topics, unless a full fit is due |
+| POST | `/api/2026-12-27/place-new-stories` | encoder; stores | A `link-story-events` request, linked and then placed in one call, with the new story clusters no saved topic covers |
 
 `score-topic-map` refuses another encoder's vectors (`preset_sha256`), because a
 centre only means something in its own space. `build-topic-map` fits again
@@ -34,16 +35,20 @@ both the labelled replay and each event's weakest link; it reads no saved map an
 writes nothing.
 
 The tree stages (`link-story-events`, `revise-event-tree`,
-`assign-event-topics`, `revise-topic-tree` and `build-topic-map`) write into the
-job's open [vector](store-vectors-api.md) and [graph](store-graph-api.md) stores
-and publish nothing; only [persist-state](persist-state-api.md) publishes a
-snapshot, after the stores are checkpointed. `link-story-events` opens the stores
-on the loaded directory and downloads the cold months it needs through
-persist-state, and the others use the stores as it left them. Its answer lists
-what it weighed for each new story cluster, which the score stage asks the judge
-about, and counts the events it brought back and retired; `revise-event-tree`
-answers with the merges and splits it applied, which the judge is asked about
-too.
+`assign-event-topics`, `revise-topic-tree`, `place-new-stories` and
+`build-topic-map`) write into the job's open [vector](store-vectors-api.md) and
+[graph](store-graph-api.md) stores and publish nothing; only
+[persist-state](persist-state-api.md) publishes a snapshot, after the stores are
+checkpointed. `link-story-events` and `place-new-stories` open the stores on the
+loaded directory and download the cold months they need through persist-state,
+and the others use the stores as they left them. Their answer lists what they
+weighed for each new story cluster, which the score stage asks the judge about,
+and counts the events they brought back and retired; `revise-event-tree` answers
+with the merges and splits it applied, which the judge is asked about too.
+
+`place-new-stories` refuses a snapshot made with another encoder recipe (event
+code `RECIPE_CHANGED`): only a map run embeds the whole tree again. It merges and
+splits nothing, which only the daily map run does.
 
 ## Errors
 
@@ -59,7 +64,9 @@ A refusal body is `{"version", "code"}`.
 ## Running it
 
 The [`Track topics` workflow](../../.github/workflows/track-topics.yml) runs the
-whole pipeline every day. To run it by hand, set up once:
+whole pipeline every day, and
+[`Place new stories`](../../.github/workflows/place-stories.yml) runs `place`
+after each digest run. To run either by hand, set up once:
 
 1. Run `bun install --frozen-lockfile --cwd <package>` for each of
    `packages/common-contracts`, `packages/ledger-file-writer`,
@@ -89,15 +96,21 @@ bun run services/text-encoder/src/run-text-encoder-task.ts \
   bun run services/track-topics/src/run-topic-job.ts score --previous <saved topic-map.json>
 
 bun run services/track-topics/src/run-topic-job.ts report
+
+bun run services/text-encoder/src/run-text-encoder-task.ts \
+  --preset config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json -- \
+  bun run services/track-topics/src/run-topic-job.ts place
 ```
 
 `build` takes `--to` (a UTC day), `--days`, `--previous`, `--mode`
-(`auto`, `fit` or `update`) and `--allow-empty-start`. It starts the
+(`auto`, `fit` or `update`), `--allow-empty-start` and, once for each file a
+placement run uploaded, `--carried-decisions`. It starts the
 [state](persist-state-api.md), [vector](store-vectors-api.md) and
 [graph](store-graph-api.md) listeners itself, loads the newest snapshot and
 publishes the next, so it needs `GITHUB_REPOSITORY` and a `GITHUB_TOKEN` with
 `contents: write`. `--allow-empty-start` starts a new tree when the release holds
-no snapshot.
+no snapshot. `place` takes `--to`, `--days` and `--allow-empty-start`, needs the
+same access, and writes `tree-decisions.json` and `telemetry/topic-metrics.json`.
 `score` takes the same `--previous` map to measure which IDs it kept. Outputs go
 to `backend/var/track-topics/run` unless `--out` says otherwise:
 `topic-map.json`, `tree-decisions.json`, `topic-report.html`, `summary.md` and

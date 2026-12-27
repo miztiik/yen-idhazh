@@ -12,6 +12,13 @@ export type MetricValue = {
   interval?: { low: number; high: number };
 };
 
+/** The only metric a placement run files: how many of its new story clusters the saved topics miss. */
+export const PLACEMENT_METRIC_ID = "new_unassigned_share";
+
+export const listPlacementValues = (coverage: { new_clusters: number; uncovered: number } | null): MetricValue[] =>
+  coverage === null ? []
+    : [{ metric_id: PLACEMENT_METRIC_ID, numerator: coverage.uncovered, denominator: coverage.new_clusters }];
+
 export function buildMetricRows(input: {
   registry: TopicMetricsRegistry;
   values: readonly MetricValue[];

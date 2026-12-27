@@ -13,6 +13,10 @@ const meta = {
   readCompatibility: "current_only; the API and its callers change together",
   changelog: [
     { version: TRACK_TOPICS_VERSION, change: "Declare the stages that merge and split events and topics." },
+    {
+      version: TRACK_TOPICS_VERSION,
+      change: "Declare place-new-stories, which links a run's new stories and places them into saved topics in one call.",
+    },
     { version: TRACK_TOPICS_VERSION, change: "Count the events a link run brings back from dormancy or retires." },
     {
       version: TRACK_TOPICS_VERSION,
@@ -183,11 +187,28 @@ export const ReviseTopicTreeResponseSchema = z.strictObject({
 }).meta(meta);
 export type ReviseTopicTreeResponse = z.infer<typeof ReviseTopicTreeResponseSchema>;
 
+/** place-new-stories takes a link-story-events request and answers with both stages' results. */
+export const PlaceNewStoriesResponseSchema = z.strictObject({
+  ...LinkStoryEventsResponseSchema.shape,
+  /** Window events newly in a saved topic, and those still in none. */
+  placed: Count,
+  unplaced: Count,
+  /**
+   * Of the new story clusters the tree still holds, those whose event is in no topic; null when there was no saved
+   * topic to try.
+   */
+  topic_coverage: z.strictObject({ new_clusters: Count, uncovered: Count }).nullable(),
+  /** Digest of the grouping settings used, for the run's metric rows. */
+  setting_digest: Sha256Schema,
+}).meta(meta);
+export type PlaceNewStoriesResponse = z.infer<typeof PlaceNewStoriesResponseSchema>;
+
 const route = `/api/${TRACK_TOPICS_VERSION}`;
 export const LINK_STORY_EVENTS_PATH = `${route}/link-story-events` as const;
 export const ASSIGN_EVENT_TOPICS_PATH = `${route}/assign-event-topics` as const;
 export const REVISE_EVENT_TREE_PATH = `${route}/revise-event-tree` as const;
 export const REVISE_TOPIC_TREE_PATH = `${route}/revise-topic-tree` as const;
+export const PLACE_NEW_STORIES_PATH = `${route}/place-new-stories` as const;
 
 export function describeTreeStageRoutes() {
   return {
@@ -196,6 +217,7 @@ export function describeTreeStageRoutes() {
       [ASSIGN_EVENT_TOPICS_PATH]: describePostRoute("AssignEventTopicsRequest", "AssignEventTopicsResponse"),
       [REVISE_EVENT_TREE_PATH]: describePostRoute("ReviseEventTreeRequest", "ReviseEventTreeResponse"),
       [REVISE_TOPIC_TREE_PATH]: describePostRoute("ReviseTopicTreeRequest", "ReviseTopicTreeResponse"),
+      [PLACE_NEW_STORIES_PATH]: describePostRoute("LinkStoryEventsRequest", "PlaceNewStoriesResponse"),
     },
     schemas: {
       LinkStoryEventsRequest: describeSchema(LinkStoryEventsRequestSchema),
@@ -206,6 +228,7 @@ export function describeTreeStageRoutes() {
       ReviseEventTreeResponse: describeSchema(ReviseEventTreeResponseSchema),
       ReviseTopicTreeRequest: describeSchema(ReviseTopicTreeRequestSchema),
       ReviseTopicTreeResponse: describeSchema(ReviseTopicTreeResponseSchema),
+      PlaceNewStoriesResponse: describeSchema(PlaceNewStoriesResponseSchema),
     },
   };
 }
