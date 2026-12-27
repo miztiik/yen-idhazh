@@ -1,20 +1,13 @@
 /** What topics does a fresh fit give these story groups, and which saved topics do they continue? */
 import { assignThreshold } from "./assign-story-topics";
-import { cleanLine } from "./clean-model-line";
 import { cosine, meanVector } from "./compare-vectors";
-import type { PreviousTopicMap, Story, StoryGroup, Topic, TopicSentence } from "./declare-topic-contracts";
+import type { PreviousTopicMap, StoryGroup, Topic } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { countTopicStories, type GroupedStories, type PlacedTopics } from "./describe-topic-members";
 import type { TopicFit } from "./fit-story-topics";
 import { distinctKeywords, keywordTitle } from "./label-story-topic";
 import { matchTopics, newTopicKey } from "./match-topic-keys";
-import { splitSentences } from "./split-sentences";
-
-/** LimTopic's topic sentence: the sentence that opens one representative story. */
-function topicSentence(story: Story, chars: number): TopicSentence {
-  const lead = splitSentences(cleanLine(story.summary))[0] ?? cleanLine(story.title);
-  return { story_id: story.story_id, sentence: lead.slice(0, chars) };
-}
+import { pickTopicSentence } from "./pick-topic-sentence";
 
 export function formStoryTopics(input: {
   grouped: GroupedStories;
@@ -64,7 +57,7 @@ export function formStoryTopics(input: {
       label_faithfulness: null,
       keywords,
       topic_sentences: (fit.representatives[String(topicId)] ?? [])
-        .map(index => topicSentence(grouped.representatives[index]!, settings.labels.sentence_chars)),
+        .map(index => pickTopicSentence(grouped.representatives[index]!, settings.labels.sentence_chars)),
       ...countTopicStories(rows.map(row => ({ group: row.group, vector: grouped.vectors[row.index]! })), grouped),
       centroid,
       assign_threshold: assignThreshold(
