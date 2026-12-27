@@ -12,31 +12,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tags:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      ONNXRUNTIME_NODE_INSTALL: skip
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/publication-runtime
-      - uses: ./.github/actions/machine-apis
-        with:
-          publication_runtime_ready: 'true'
-      - run: |
-          bun install --frozen-lockfile --cwd services/text-encoder
-          bun install --frozen-lockfile --cwd backend/visuals
-          bun install --frozen-lockfile --cwd backend/digest-publication
-          bun install --frozen-lockfile --cwd services/digest-worker
-      - run: bun run services/text-encoder/src/run-search-encoder-task.ts -- -- bun run services/digest-worker/scripts/tmp-score-tags.ts
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tag-scores
-          path: tmp-tag-scores.*
-
   site:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ref: '', spec: '' }
+          - { ref: main, spec: tests/console-pipelines-components.spec.ts }
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -48,6 +30,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          ref: ${{ matrix.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -66,25 +49,19 @@ jobs:
             bun install --frozen-lockfile --cwd "$package"
           done
       - uses: ./.github/actions/prepare-duckdb
-      - name: Record the panel slices
-        run: IDHAZH_RECORD_SLICES=1 npx playwright test --config playwright.logic.config.ts tests/recorded-slices.spec.ts
-      - uses: actions/upload-artifact@v4
-        with:
-          name: console-fixtures
-          path: tests/fixtures/console
+      - run: npm run check
       - name: Logic tests
-        if: always()
+        if: matrix.spec == ''
         run: npm run test:logic -- --forbid-only
       - name: Build the canary site
         if: always()
         run: npm run build:canary
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: canary-site
-          path: frontend/build
       - name: Console journeys
         if: always()
         run: |
           npx playwright install --with-deps chromium
-          npm run test:browser -- --project=offline --project=console
+          if [ -n "${{ matrix.spec }}" ]; then
+            npm run test:browser -- --project=console --no-deps "${{ matrix.spec }}"
+          else
+            npm run test:browser -- --project=offline --project=console
+          fi
