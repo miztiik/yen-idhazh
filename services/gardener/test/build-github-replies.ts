@@ -99,30 +99,6 @@ export function pagesOf(address: (page: number) => string, key: "artifacts" | "w
 
 export const artifactAddress = (page: number): string => `actions/artifacts?per_page=100&page=${page}`;
 export const searchAddress = (span: string, page = 1): string => `actions/runs?created=${span}&per_page=100&page=${page}`;
-export const workflowsAddress = "actions/workflows?per_page=100&page=1";
-export const mainWorkflowsAddress = "contents/.github/workflows?ref=main";
-export const branchesAddress = (page = 1): string => `branches?per_page=100&page=${page}`;
-export const workflowRunsAddress = (id: number): string => `actions/workflows/${id}/runs?per_page=100&page=1`;
-
-/** A run as GitHub lists a branch's: ended, on a branch of this repository, unless `changes` says otherwise. */
-export const branchRun = (id: number, branch: string, changes: Record<string, unknown> = {}) => ({
-  ...workflowRun(id, "2026-09-10T12:00:00Z"), head_branch: branch, repository: { id: 1 }, head_repository: { id: 1 }, ...changes,
-});
-
-/**
- * The recorded answers of a leftover walk: the workflows GitHub lists by path, ids counted from 1; the workflow
- * files main holds; the branches; and the runs of each stray workflow by its id.
- */
-export function leftoverAnswers(world: {
-  listed: readonly string[]; onMain: readonly string[]; branches: readonly string[]; runs?: Readonly<Record<number, readonly unknown[]>>;
-}): Record<string, unknown> {
-  return {
-    [workflowsAddress]: { total_count: world.listed.length, workflows: world.listed.map((path, index) => ({ id: index + 1, path })) },
-    [mainWorkflowsAddress]: world.onMain.map(path => ({ path })),
-    [branchesAddress()]: world.branches.map(name => ({ name })),
-    ...Object.fromEntries(Object.entries(world.runs ?? {}).map(([id, runs]) => [workflowRunsAddress(Number(id)), { total_count: runs.length, workflow_runs: runs }])),
-  };
-}
 export const daySpan = (day: string): string => `${day}T00:00:00Z..${day}T23:59:59Z`;
 export const hourSpan = (day: string, hour: number): string => `${day}T${String(hour).padStart(2, "0")}:00:00Z..${day}T${String(hour).padStart(2, "0")}:59:59Z`;
 export const countThrough = (day: string): string => `actions/runs?created=%3C%3D${day}T23:59:59Z&per_page=1`;
