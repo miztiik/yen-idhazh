@@ -69,8 +69,25 @@ function fitSentence(sentence: PhonemeToken[], vocabulary: Vocabulary, limit: nu
   return groups;
 }
 
-export function encodeChunks(tokens: readonly PhonemeToken[], vocabulary: Vocabulary, limit: number): SpeechChunk[] {
-  return splitSentences(tokens)
+// Kokoro garbles very short inputs, so a sentence below the minimum is read with its neighbour when both fit.
+function joinShort(sentences: PhonemeToken[][], vocabulary: Vocabulary, minimum: number, limit: number): PhonemeToken[][] {
+  const short = (group: PhonemeToken[]) => phonemeCount(group, vocabulary) < minimum;
+  const groups: PhonemeToken[][] = [];
+  for (const sentence of sentences) {
+    const last = groups.at(-1);
+    if (last && (short(last) || short(sentence)) && phonemeCount([...last, ...sentence], vocabulary) <= limit) {
+      last.push(...sentence);
+    } else {
+      groups.push([...sentence]);
+    }
+  }
+  return groups;
+}
+
+export function encodeChunks(
+  tokens: readonly PhonemeToken[], vocabulary: Vocabulary, limit: number, minimum = 0,
+): SpeechChunk[] {
+  return joinShort(splitSentences(tokens), vocabulary, minimum, limit)
     .flatMap(sentence => fitSentence(sentence, vocabulary, limit))
     .map(group => encode(group, vocabulary))
     .filter(chunk => chunk.ids.length > 2);

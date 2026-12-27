@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -149,7 +149,12 @@ active evidence and lifecycle changes. Only fresh admissions extend clocks.
 Replay keeps clocks; expiry excludes an identity at its deadline.
 One-to-one shared-key matching preserves an identity across anchor changes
 and UTC rollover. Splits preserve inherited acceptance times; merges
-identify their surviving UUID. Unobserved live keys and untouched clocks
+identify their surviving UUID. A key that this run placed in no group stays
+only with its own cluster, and only while it was accepted less than
+`inactivity_hours` before the cutoff, so an absorbed cluster's unplaced keys
+leave the active slice. A cluster with no placed key and no recent key keeps
+what it has until it expires, because a live cluster must hold a key and a
+merge can leave its clock later than its newest member. Untouched clocks
 remain in the candidate.
 
 The reply binds all changes to the caller's base, cutoff and delivery. The
@@ -205,6 +210,13 @@ independent of their runtimes and model assets.
 An ordinary refused startup is filed once as failed preparation; successful
 cleanup does not repeat it or prevent an independent judge from preparing.
 Cancellation, ownership-integrity and cleanup failures remain fatal.
+
+### Why unplaced keys do not travel
+
+Moving every unplaced key to the surviving cluster lets clusters chain: each
+merge carries the absorbed cluster's old keys forward, so one cluster keeps
+growing with reports no run grouped there. Moving them only when most of a
+cluster's members moved would not stop a slow chain.
 
 ### One draw request, one committed limit
 
