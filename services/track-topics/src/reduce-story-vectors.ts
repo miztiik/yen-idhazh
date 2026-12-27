@@ -29,11 +29,24 @@ export async function reduceStoryVectors(
   });
   umap.setPrecomputedKNN(indices, distances);
   const epochs = umap.initializeFit(vectors as number[][]);
+  stretchRandomStart(umap.getEmbedding());
   for (let epoch = 0; epoch < epochs; epoch++) {
     if (epoch % EPOCHS_PER_TURN === 0) await takeTurn(signal);
     umap.step();
   }
   return umap.getEmbedding().map(row => row.map(value => Number.isNaN(value) ? 0 : value));
+}
+
+/** Each axis of the start spans 0 to 10, as umap-learn stretches it; umap-js would leave -10 to 10. */
+function stretchRandomStart(points: number[][]): void {
+  for (let axis = 0; axis < points[0]!.length; axis++) {
+    let low = Infinity, high = -Infinity;
+    for (const point of points) {
+      low = Math.min(low, point[axis]!);
+      high = Math.max(high, point[axis]!);
+    }
+    for (const point of points) point[axis] = 10 * (point[axis]! - low) / (high - low || 1);
+  }
 }
 
 /** Each vector's own row first, then its `neighbors - 1` closest others by cosine distance, ties by row. */
