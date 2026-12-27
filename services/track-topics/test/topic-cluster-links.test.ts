@@ -1,5 +1,6 @@
 /** Do story clusters link only where shared names and meaning support it, without a follows cycle? */
 import { expect, test } from "bun:test";
+import { RelationEvidenceSchema } from "../src/declare-tree-records";
 import {
   linkStoryClusters, type LinkableCluster, type Relation, type RelationRule,
 } from "../src/link-story-clusters";
@@ -68,6 +69,21 @@ test("a follows edge never closes a cycle, and a related edge is no part of any 
   const open = link([a, { ...b, earlier: new Set() }, c], ["c"],
     [edge("follows", "a", "b"), edge("related", "b", "c")]);
   expect(shape(open.written)).toContainEqual(["follows", "c", "a"]);
+});
+
+test("a cluster keeps a partner a search misses, and its shared names fit the edge's evidence", () => {
+  const names = Array.from({ length: 45 }, (_, index) => `name${index}`);
+  const later = cluster("b", 0, names, { period: day("2026-12-24") });
+  const earlier = cluster("a", 0, names, { period: day("2026-12-20") });
+  const [linked] = link([later, earlier], ["b"]).written;
+  expect(linked!.evidence.shared_names).toHaveLength(40);
+  expect(RelationEvidenceSchema.parse(linked!.evidence)).toEqual(linked!.evidence);
+
+  const again = linkStoryClusters({
+    clusters: new Map([later, earlier].map(one => [one.id, one])), touched: ["b"], candidates: new Map(),
+    held: [linked!], rarity, rule,
+  });
+  expect([again.written, again.retired]).toEqual([[], []]);
 });
 
 test("a cluster picks at most its fan-out, strongest shared names first, and drops links that no longer hold", () => {

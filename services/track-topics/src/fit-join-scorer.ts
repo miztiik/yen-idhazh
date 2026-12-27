@@ -3,7 +3,7 @@ import LogisticRegression from "ml-logistic-regression";
 import { Matrix } from "ml-matrix";
 import { boundShare } from "./bound-share";
 import {
-  JOIN_FEATURES, type JoinFeatures, type JoinScorer, type JoinScorerSettings,
+  readJoinFeatures, type JoinFeatures, type JoinScorer, type JoinScorerSettings,
 } from "./declare-join-scorer";
 import type { AnsweredCase } from "./read-judged-cases";
 import { scoreEventJoin, clearsJoinBar } from "./score-event-join";
@@ -31,10 +31,17 @@ export function listJoinExamples(answered: readonly AnsweredCase[], features: Jo
     if (rule === undefined || ["founder_similarity" as const, ...features].some(name => !held.has(name))) return [];
     return [{
       judged, window: row.window, days: row.subject_ids.map(subject => subject.day), rule_joins: rule === 1,
-      features: Object.fromEntries(JOIN_FEATURES.map(name => [name, held.get(name) ?? 0])) as JoinFeatures,
+      features: readJoinFeatures(held),
     }];
   });
 }
+
+/**
+ * The measures the held-out joins vary. A measure they never vary, such as the facts a replay reads none of, could
+ * not be checked by the gates, so no scorer is fitted on it.
+ */
+export const listCheckableFeatures = (features: JoinScorer["features"], holdout: readonly JoinExample[]) =>
+  features.filter(name => new Set(holdout.map(one => one.features[name])).size > 1);
 
 /**
  * The held-out joins are the holdout window's. The fit sees no story published in that window, so no story, and no

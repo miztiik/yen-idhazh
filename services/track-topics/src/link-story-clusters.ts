@@ -1,6 +1,7 @@
 /** Which follows and related edges does each story cluster a run touched keep, gain or lose? */
 import { cosine } from "./compare-vectors";
 import type { Name } from "./count-shared-names";
+import { MAX_SHARED_NAMES } from "./declare-tree-records";
 import type { Period } from "./measure-join-features";
 import { weighSharedEntities, type NameRarity } from "./weigh-shared-entities";
 
@@ -138,7 +139,7 @@ export function linkStoryClusters(input: {
       evidence: {
         similarity: rounded(found.similarity),
         event_similarity: rounded(cosine(source.meaning, target.event_meaning)),
-        shared_names: found.shared,
+        shared_names: found.shared.slice(0, MAX_SHARED_NAMES),
         gap_hours: Math.abs(source.reported_at - target.reported_at) / 3_600_000,
         basis: acyclic ? order.basis : "none",
         linked_by: linkedBy,
@@ -165,9 +166,11 @@ export function linkStoryClusters(input: {
     const cluster = clusters.get(id);
     if (cluster === undefined) continue;
     const others = new Set([...input.candidates.get(id) ?? [], ...cluster.earlier, ...referredBy.get(id) ?? []]);
-    others.delete(id);
     const readable = (edge: Relation) => clusters.has(edge.source_id) && clusters.has(edge.target_id);
     const own = [...edges.values()].filter(edge => edge.evidence.linked_by === id);
+    // What it already links competes again, so a search that misses a partner this run does not drop the link.
+    for (const edge of own) others.add(edge.source_id === id ? edge.target_id : edge.source_id);
+    others.delete(id);
     const picked = [...others].flatMap(other => {
       const held = clusters.get(other);
       const found = held === undefined ? null : match(cluster, held);

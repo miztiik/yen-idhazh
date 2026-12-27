@@ -11,9 +11,11 @@ import {
   readTreeAnswer, renderTreeReadings, treeAnswerBytes, treeAnswerSchema,
 } from "../../content-similarity-judge/src/render-tree-question";
 import type { MetricValue } from "./build-metric-rows";
+import { readJoinFeatures, type JoinScorer } from "./declare-join-scorer";
 import type { JudgedSettings } from "./declare-quality-settings";
 import type { Generate } from "./generate-text";
 import { listAnsweredCases, resolveVerdicts, utcDayBefore, type readTreeHistory } from "./read-judged-cases";
+import { scoreEventJoin } from "./score-event-join";
 
 export const JUDGE_CONFIG_FILE = "config/judges/content-similarity-judge.json";
 /** The architecture without its version, so two releases of one family count as one. */
@@ -29,9 +31,11 @@ export async function auditJudgedCases(input: {
   date: string;
   history: Awaited<ReturnType<typeof readTreeHistory>>;
   auditor: { model_id: string; arch: string; generate: Generate };
+  /** The join scorer in force, whose own live joins are audited; null when the fixed rule joins. */
+  scorer: JoinScorer | null;
   signal: AbortSignal;
 }): Promise<Audit | null> {
-  const { root, judged, date, history, auditor, signal } = input;
+  const { root, judged, date, history, auditor, scorer, signal } = input;
   if (judged.audit_cases === 0) return null;
   const judge = SimilarityJudgeSchema.parse(JSON.parse(await readFile(join(root, JUDGE_CONFIG_FILE), "utf8")));
   const { entry: judgeModel } = await readServingPreset({ configRoot: join(root, "config"), modelsFile: judge.models_file });
@@ -49,9 +53,10 @@ export async function auditJudgedCases(input: {
     .filter(({ verdict, judged: held }) => verdict.date === night && held.agreed
       && (held.answer === "YES" || held.answer === "NO")
       && (held.task === "same_occurrence" || held.task === "event_join")), one => one.row.case_id);
-  // The join scorer's own live joins, whether or not the judge has answered them.
-  const scorerJoins = byDate(history.cases.filter(row => row.date === night && row.window === "live"
-    && row.task === "event_join" && row.planted_expected === null && isScorerJoin(row)), row => row.case_id);
+  // The scorer's own live joins, whether or not the judge has answered them.
+  const scorerJoins = scorer === null ? [] : byDate(history.cases.filter(row => row.date === night
+    && row.window === "live" && row.task === "event_join" && row.planted_expected === null && isJoinOf(scorer, row)),
+  row => row.case_id);
   if (sample.length + scorerJoins.length === 0) return null;
   const subjects = await readCaseSubjects(root, [...sample.map(one => one.row), ...scorerJoins].map(row => ({
     case_id: row.case_id, task: row.task, shard: 0, planted_expected: null,
@@ -106,9 +111,15 @@ export async function auditJudgedCases(input: {
   };
 }
 
-/** Whether the join scorer in force made this join when the case was drawn. */
-const isScorerJoin = (row: TopicTreeCasesRow) =>
-  row.features.some(feature => feature.name === "join_probability")
-  && row.features.some(feature => feature.name === "joined" && feature.value === 1);
+/**
+ * Whether this scorer made the join: it says the probability the case kept, so another version's join is never
+ * held against it.
+ */
+function isJoinOf(scorer: JoinScorer, row: TopicTreeCasesRow): boolean {
+  const held = new Map(row.features.map(({ name, value }) => [name, value]));
+  const probability = held.get("join_probability");
+  return probability !== undefined && held.get("joined") === 1
+    && Math.abs(scoreEventJoin(scorer, readJoinFeatures(held)) - probability) < 1e-9;
+}
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");

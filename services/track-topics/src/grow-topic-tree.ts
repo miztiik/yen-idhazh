@@ -14,7 +14,7 @@ import { keepStoredFacts, type StoredStoryFacts } from "./declare-stored-facts";
 import { StoryRowSchema } from "./declare-tree-records";
 import type { TreeSettings } from "./declare-tree-settings";
 import { markText } from "./find-story-copy";
-import { createJoinEvidence } from "./gather-join-evidence";
+import { createJoinEvidence, weighStoryTerms } from "./gather-join-evidence";
 import { holdRunVectors, type RunVectors } from "./hold-run-vectors";
 import { nameJoinRule } from "./join-story-cluster";
 import { keepsName } from "./keep-node-name";
@@ -217,12 +217,12 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     return [story.id, { text: story.text, facts: facts === undefined ? null : keepStoredFacts(facts) }];
   })));
   const evidence = createJoinEvidence({
-    corpus: [...[...tree.stories.values()].flatMap(story => {
+    weigh: weighStoryTerms([...[...tree.stories.values()].flatMap(story => {
       const found = published.get(story.id);
       return found === undefined ? [] : [{ id: story.id, text: documentText(found), names: story.names }];
-    }), ...arriving],
+    }), ...arriving], settings.tokenPattern),
     rarity: weighClusterNameRarity([...tree.stories.values(), ...arriving]),
-    tokenPattern: settings.tokenPattern, notes,
+    notes,
   });
   const decisions = await linkClusterEvents({
     tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId, scorer: settings.scorer,

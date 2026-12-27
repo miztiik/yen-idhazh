@@ -10,7 +10,8 @@ import { loadJoinScorerSettings, type JoinFeatures, type JoinScorer } from "../s
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { digestTreeSetting } from "../src/digest-tree-setting";
 import {
-  checkJoinScorer, fitJoinScorer, limitCutStep, listJoinExamples, splitJoinExamples, type JoinExample,
+  checkJoinScorer, fitJoinScorer, limitCutStep, listCheckableFeatures, listJoinExamples, splitJoinExamples,
+  type JoinExample,
 } from "../src/fit-join-scorer";
 import { measureJoinFeatures, type ArrivingSide, type EventSide } from "../src/measure-join-features";
 import type { AnsweredCase } from "../src/read-judged-cases";
@@ -75,6 +76,9 @@ describe("a fitted scorer", () => {
   });
 
   test("is not fitted on too few joins, or on one answer only, and moves its cut one step a week", () => {
+    expect(listCheckableFeatures(["similarity", "place_match", "term_similarity"], holdout))
+      .toEqual(["similarity", "term_similarity"]);
+    expect(listCheckableFeatures(["similarity"], [])).toEqual([]);
     expect(fitJoinScorer(fit.slice(0, 49), settings, FLOOR).scorer).toBeNull();
     expect(fitJoinScorer(fit.filter(one => one.judged.answer === "YES"), settings, FLOOR).scorer).toBeNull();
     const at = (cut: number) => ({ ...fitted.scorer, cut });
@@ -119,7 +123,9 @@ describe("a fitted scorer", () => {
     };
     const first = row("11111111-1111-4111-8111-111111111111", "2026-12-12", 0.6);
     const second = row("22222222-2222-4222-8222-222222222222", "2026-12-19", 0.7);
-    const night = { trials: [first, second], date: "2026-12-27", runId: "2026-12-27-1", floor: 0.9, confidence: 0.95 };
+    const night = {
+      trials: [first, second], date: "2026-12-27", runId: "2026-12-27-1", floor: 0.9, confidence: 0.95, adopted: false,
+    };
     expect(rollBackScorer({ ...night, audit: { numerator: 9, denominator: 10 } })).toEqual([]);
     expect(rollBackScorer({ ...night, audit: null })).toEqual([]);
 
@@ -127,6 +133,9 @@ describe("a fitted scorer", () => {
     expect(rows.map(one => [one.trial_id, one.status])).toEqual([
       [second.trial_id, "rolled_back"], [first.trial_id, "active"],
     ]);
+    // A scorer adopted tonight takes over, so nothing older is restored over it.
+    expect(rollBackScorer({ ...night, audit: { numerator: 6, denominator: 10 }, adopted: true })
+      .map(one => [one.trial_id, one.status])).toEqual([[second.trial_id, "rolled_back"]]);
     const inForce = readScorerInForce([first, second, ...rows])!;
     expect(parseScorer(inForce).cut).toBe(0.6);
     // A join-floor step is never read as a scorer, nor a scorer as a step.

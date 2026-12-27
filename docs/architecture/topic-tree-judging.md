@@ -116,10 +116,11 @@ cluster and a candidate event, joining above the founder floor.
 | Step | Rule |
 | --- | --- |
 | Fit | On a run that fitted topics, at most once in `cadence.fit_every_days`, `ml-logistic-regression` learns from the agreed YES or NO `event_join` answers the linker measured, leaving out the `holdout` window and every story published in its days; it needs `min_cases` (200) |
+| Measures | Only those the held-out joins vary are fitted, so no gate passes a measure it could not check. Replays read no story facts, so today `place_match` and `time_overlap` are left out |
 | Cut | The probability with the best F1 whose precision on those answers reaches `precision_floor` (0.90), at most `max_cut_step` (0.05) from the cut in force |
 | Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, the lower 95% bound of its precision reaches `precision_floor`, and its event B-Cubed F1 is surely above the fixed rule's |
 | Trial | A version that clears the gates is tried like a floor step, ahead of any step, and must clear them again when decided; one that fails them is filed `held` with why |
-| Rollback | A second model family judges up to `judged.audit_cases` (10) of its live joins a night; when even the upper bound of the share it confirms is below `precision_floor`, the version is filed `rolled_back` and the one before it, or the fixed rule, joins again |
+| Rollback | A second model family judges up to `judged.audit_cases` (10) of the live joins the version in force made, a night; when even the upper bound of the share it confirms is below `precision_floor`, the version is filed `rolled_back` and the one before it, or the fixed rule, joins again |
 
 The fit, the cut and the gates weigh each case by the inverse of its sampling
 chance, measure joins under the founder floor as the linker decides them, and

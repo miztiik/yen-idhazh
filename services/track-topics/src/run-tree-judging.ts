@@ -153,6 +153,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
   result.trials.push(...rollBackScorer({
     trials: history.trials, audit: input.audit, floor: input.scorerSettings.precision_floor,
     confidence: judged.bootstrap.confidence, date, runId,
+    adopted: result.trials.some(row => row.status === "active" && holdsScorer(row)),
   }));
   for (const [level, setting] of inForce) if (setting !== null) carrySetting(level, setting);
   if (scorerRow !== null) carryScorer(scorerRow);

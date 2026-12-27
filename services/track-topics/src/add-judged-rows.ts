@@ -35,15 +35,16 @@ export const addAuditRows = (input: RunInput) => orWarn("The second-family audit
   const { root, date, signal } = input;
   const { judged } = await loadQualitySettings(root);
   if (judged === null) return;
-  const [{ generate, model }, preset, history] = await Promise.all([
+  const [{ generate, model }, preset, history, settings] = await Promise.all([
     createGenerator(root), readServingPreset({ configRoot: join(root, "config") }),
     readTreeHistory(root, date, judged.lookback_days),
+    loadTrackTopicsSettings(root).then(committed => readSettingsInForce(root, committed, date)),
   ]);
   const audit = await auditJudgedCases({
     root, judged, date, history, signal, auditor: { model_id: model.model_id, arch: preset.entry.arch, generate },
+    scorer: settings.scorer ?? null,
   });
   if (audit === null) return;
-  const settings = await readSettingsInForce(root, await loadTrackTopicsSettings(root), date);
   await appendMetricRows(input.telemetry, buildMetricRows({
     registry: await loadMetricRegistry(root), values: audit.values, date, runId: input.runId, population: "live",
     settingDigest: digestTreeSetting(input.map.recipe, settings), judgeFingerprint: audit.fingerprint,

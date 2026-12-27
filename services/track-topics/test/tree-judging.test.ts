@@ -7,7 +7,7 @@ import { listPlantedTreeCases, type TopicTreeCasesRow } from "@idhazh/common-con
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { auditJudgedCases } from "../src/audit-judged-cases";
 import { decideEventTrial } from "../src/decide-tree-trial";
-import { loadJoinScorerSettings } from "../src/declare-join-scorer";
+import { loadJoinScorerSettings, readJoinFeatures, type JoinScorer } from "../src/declare-join-scorer";
 import { loadQualitySettings } from "../src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story } from "../src/declare-topic-contracts";
@@ -16,6 +16,7 @@ import { drawTreeCases } from "../src/draw-tree-cases";
 import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
+import { scoreEventJoin } from "../src/score-event-join";
 import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from "../src/score-reference-groups";
 
 const root = join(import.meta.dir, "../../..");
@@ -189,8 +190,8 @@ test("a second model family audits the judge's answers, and a judge of its own f
       sampling_probability: 1, planted_expected: known.expected }],
     verdicts: [verdict("pair-1", "YES"), verdict(known.case_id, known.expected)] } as never;
     const asked: string[] = [];
-    const audit = (arch: string, verdict: string) => auditJudgedCases({
-      root: scratch, judged, date: "2026-12-28", history, signal: new AbortController().signal,
+    const audit = (arch: string, verdict: string, held = history, scorer: JoinScorer | null = null) => auditJudgedCases({
+      root: scratch, judged, date: "2026-12-28", history: held, signal: new AbortController().signal, scorer,
       auditor: { model_id: "auditor", arch, generate: async input => {
         asked.push(input.user);
         return JSON.stringify({ verdict });
@@ -203,6 +204,18 @@ test("a second model family audits the judge's answers, and a judge of its own f
     expect(asked[0]).toContain("Ferry resumes");
     expect((await audit("qwen35", "YES"))!.values[0]).toMatchObject({ numerator: 1, denominator: 1 });
     expect(await audit("gemma4", "YES")).toBeNull();
+
+    // Only a join the scorer in force made is audited: another version's gave its pair another probability.
+    const scorer: JoinScorer = { features: ["similarity"], means: [0], scales: [1], weights: [40], intercept: -30, cut: 0.5 };
+    const join_ = (case_id: string, probability: number) => ({ ...row, case_id, task: "event_join",
+      subject_ids: [{ ...subjects[0]!, role: "new_report" }, { ...subjects[1]!, role: "founder" }],
+      features: [{ name: "joined", value: 1 }, { name: "similarity", value: 0.8 },
+        { name: "join_probability", value: probability }] });
+    const made = scoreEventJoin(scorer, readJoinFeatures(new Map([["similarity", 0.8]])));
+    const joins = { trials: [], verdicts: [], cases: [join_("join-now", made), join_("join-before", 0.6)] } as never;
+    expect((await audit("qwen35", "YES", joins, scorer))!.values)
+      .toEqual([{ metric_id: "event_join_audit_precision", numerator: 1, denominator: 1 }]);
+    expect(await audit("qwen35", "YES", joins)).toBeNull();
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

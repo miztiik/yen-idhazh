@@ -6,7 +6,7 @@ import { nameJoinScorer } from "./declare-join-scorer";
 import type { Story } from "./declare-topic-contracts";
 import { emptyTree, storiesOfEvent } from "./declare-topic-tree";
 import { markText } from "./find-story-copy";
-import { createJoinEvidence } from "./gather-join-evidence";
+import { createJoinEvidence, weighStoryTerms, type TermWeigher } from "./gather-join-evidence";
 import { holdRunVectors } from "./hold-run-vectors";
 import { nameJoinRule } from "./join-story-cluster";
 import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
@@ -21,8 +21,7 @@ const NOTHING_STORED: Pick<VectorClient, "search" | "read" | "upsert" | "remove"
   search: async () => [], read: async () => [], upsert: async () => [], remove: async () => {},
 };
 
-export type ReplayVectors = { meaning: number[]; topic: number[] };
-export type ReplayCluster = { id: string; stories: readonly Story[] };
+export type ReplayVectors = { meaning: number[]; topic: number[] };export type ReplayCluster = { id: string; stories: readonly Story[] };
 export type ReplayEvent = {
   event_id: string;
   /** In the order they joined, the founding one first. */
@@ -33,13 +32,21 @@ export type ReplayEvent = {
   contributing: string[];
 };
 
+const evidenceStory = (story: Story, nameLabels: readonly string[]) =>
+  ({ id: story.story_id, text: documentText(story), names: listStoryNames(story, null, nameLabels) });
+
+/** The words' weights over many stories at once, for callers that link them in small sets. */
+export const weighReplayTerms = (stories: readonly Story[], settings: Pick<AppliedSettings, "tree" | "topics">) =>
+  weighStoryTerms(stories.map(story => evidenceStory(story, settings.tree.name_labels)),
+    settings.topics.vectorizer.token_pattern);
+
 /** One night's linking over the clusters, from an empty tree, by the fixed rule or the scorer the settings name. */
 export async function replayEventLinking(input: {
   clusters: readonly ReplayCluster[];
   vectorsOf: (storyId: string) => ReplayVectors;
   settings: Pick<AppliedSettings, "events" | "tree" | "topics" | "scorer">;
-  /** Further stories whose words and the replayed ones' weigh the join evidence; the replayed ones alone otherwise. */
-  corpus?: readonly Story[];
+  /** How the words weigh; weighed over the replayed stories alone when not given. */
+  weigh?: TermWeigher;
 }): Promise<{ events: ReplayEvent[]; decisions: LinkDecision[] }> {
   const { events: { link_similarity, anchored_similarity, anchored_shared }, tree: held, topics } = input.settings;
   const { founder_floor, recent_members, retrieval_candidates, fingerprint_match_floor, name_labels } = held;
@@ -58,10 +65,8 @@ export async function replayEventLinking(input: {
   }));
   const tree = emptyTree();
   const evidence = createJoinEvidence({
-    corpus: input.corpus === undefined ? arrivals : input.corpus.map(story =>
-      ({ id: story.story_id, text: documentText(story), names: listStoryNames(story, null, name_labels) })),
+    weigh: input.weigh ?? weighStoryTerms(arrivals, topics.vectorizer.token_pattern),
     rarity: weighClusterNameRarity(arrivals),
-    tokenPattern: topics.vectorizer.token_pattern,
     notes: createStoryNotesReader(NOTHING_STORED,
       new Map(arrivals.map(story => [story.id, { text: story.text, facts: null }]))),
   });

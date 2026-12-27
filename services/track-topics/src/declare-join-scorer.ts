@@ -35,6 +35,10 @@ export const JoinFeatureSchema = z.enum(JOIN_FEATURES);
 export type JoinFeatureName = z.infer<typeof JoinFeatureSchema>;
 export type JoinFeatures = Record<JoinFeatureName, number>;
 
+/** The measures a stored join case kept; one it did not keep reads as 0. */
+export const readJoinFeatures = (held: ReadonlyMap<string, number>) =>
+  Object.fromEntries(JOIN_FEATURES.map(name => [name, held.get(name) ?? 0])) as JoinFeatures;
+
 const numbers = z.array(z.number().finite()).min(1);
 
 /** A logistic model over standardised features; a candidate joins when its probability reaches the cut. */

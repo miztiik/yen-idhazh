@@ -25,21 +25,26 @@ export type JoinEvidence = {
   }, vectors: { sum: readonly number[]; count: number }, tauDays: number) => Promise<EventSide>;
 };
 
-export function createJoinEvidence(input: {
-  /** The window's stories: how often a word or name occurs in them sets what it weighs. */
-  corpus: readonly EvidenceStory[];
-  /** How rare a shared name is among the story clusters. */
-  rarity: NameRarity;
-  tokenPattern: string;
-  notes: ReadStoryNotes;
-}): JoinEvidence {
-  const split = createTermSplitter({ token_pattern: input.tokenPattern, ngram_min: 1, ngram_max: 1 });
-  const documents = input.corpus.map(story => document([story.text], story.names));
-  // TF-IDF with each story as one class, weighed by the topic vectorizer's class TF-IDF.
-  const { weigh } = weighClassTerms({
+/** A text's words and names, weighed by how often the compared stories use each. */
+export type TermWeigher = ReturnType<typeof weighClassTerms>["weigh"];
+
+/** TF-IDF with each story as one class, weighed by the topic vectorizer's class TF-IDF. */
+export function weighStoryTerms(corpus: readonly EvidenceStory[], tokenPattern: string): TermWeigher {
+  const split = createTermSplitter({ token_pattern: tokenPattern, ngram_min: 1, ngram_max: 1 });
+  const documents = corpus.map(story => document([story.text], story.names));
+  return weighClassTerms({
     classTexts: documents, vocabulary: buildVocabulary(documents, split, 1), split,
     weighting: { bm25_weighting: false, reduce_frequent_words: false },
-  });
+  }).weigh;
+}
+
+export function createJoinEvidence(input: {
+  weigh: TermWeigher;
+  /** How rare a shared name is among the story clusters. */
+  rarity: NameRarity;
+  notes: ReadStoryNotes;
+}): JoinEvidence {
+  const { weigh } = input;
 
   const side = async (ids: readonly string[], texts: readonly string[], names: readonly Name[]): Promise<JoinSide> => {
     const notes = [...(await input.notes(ids)).values()];

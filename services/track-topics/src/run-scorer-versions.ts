@@ -9,7 +9,7 @@ import {
 } from "./decide-tree-trial";
 import type { JoinScorer, JoinScorerSettings } from "./declare-join-scorer";
 import {
-  checkJoinScorer, fitJoinScorer, limitCutStep, listJoinExamples, splitJoinExamples,
+  checkJoinScorer, fitJoinScorer, limitCutStep, listCheckableFeatures, listJoinExamples, splitJoinExamples,
 } from "./fit-join-scorer";
 import { listAnsweredCases, utcDayBefore } from "./read-judged-cases";
 import type { BootstrapOptions } from "./score-reference-groups";
@@ -61,7 +61,12 @@ export function fitScorerVersion(input: {
   const { history, settings, date } = input;
   if (!input.fitRun || !isFitDue(history.trials, date, input.fitEveryDays)) return null;
   const examples = listScorerExamples(history, settings, input.holdout);
-  const fitted = fitJoinScorer(examples.fit, settings, input.founderFloor);
+  const features = listCheckableFeatures(settings.features, examples.holdout);
+  if (features.length === 0) {
+    writeEventLine({ event: "join_scorer_not_fitted", reason: "no held-out judged joins to check a scorer on" });
+    return null;
+  }
+  const fitted = fitJoinScorer(examples.fit, { ...settings, features }, input.founderFloor);
   if (fitted.scorer === null) {
     writeEventLine({ event: "join_scorer_not_fitted", reason: fitted.reason });
     return null;
@@ -75,11 +80,17 @@ export function fitScorerVersion(input: {
  * The rows that roll back the scorer in force and restore the one before it, when the second model family confirms
  * so few of its joins that its precision is surely below the floor.
  */
+/**
+ * The rows that roll back the scorer in force and restore the one before it, when the second model family confirms
+ * so few of its joins that its precision is surely below the floor. Nothing is restored when tonight already adopted
+ * a scorer, which takes over instead.
+ */
 export function rollBackScorer(input: Night & {
   trials: readonly TreeSettingTrialsRow[];
   audit: ScorerAudit | null;
   floor: number;
   confidence: number;
+  adopted: boolean;
 }): TreeSettingTrialsRow[] {
   const { trials, audit, date, runId } = input;
   const inForce = readScorerInForce(trials);
@@ -94,6 +105,7 @@ export function rollBackScorer(input: Night & {
     });
   const rolled = refiled(inForce, "rolled_back",
     `the audit confirmed ${numerator} of ${denominator} of its joins, surely below ${input.floor} precision`);
-  const earlier = readScorerInForce(listLatestTrials(trials).filter(row => row.trial_id !== inForce.trial_id));
+  const earlier = input.adopted
+    ? null : readScorerInForce(listLatestTrials(trials).filter(row => row.trial_id !== inForce.trial_id));
   return earlier === null ? [rolled] : [rolled, refiled(earlier, "active", "restored after a failed audit")];
 }
