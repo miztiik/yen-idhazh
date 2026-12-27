@@ -22,6 +22,7 @@ import { PagesConfigSchema } from "../../../../services/pages-publication/src/lo
 import { StateConfigSchema } from "../../../../services/persist-state/src/load-state-config";
 import { ServingSettingsSchema as LitertServingSchema } from "../../../../services/serve-litert/src/declare-serving-contracts";
 import { HonoServerConfigSchema } from "../../../../services/serve-pipeline-apis/src/load-settings";
+import { GraphConfigSchema } from "../../../../services/store-graph/src/load-graph-config";
 import { VectorConfigSchema } from "../../../../services/store-vectors/src/load-vector-config";
 import { ModelRegistrySchema } from "../../../../services/synthesize-speech/src/declare-model-registry";
 import { SpeechSettingsSchema } from "../../../../services/synthesize-speech/src/declare-speech-settings";
@@ -36,6 +37,7 @@ const SERVICE_SCHEMAS = {
   "live-telemetry.json": LiveConfigSchema,
   "pages-publication.json": PagesConfigSchema,
   "persist-state.json": StateConfigSchema,
+  "store-graph.json": GraphConfigSchema,
   "store-vectors.json": VectorConfigSchema,
   "llama-serving.json": LlamaServingSchema,
   "serve-litert.json": LitertServingSchema,
