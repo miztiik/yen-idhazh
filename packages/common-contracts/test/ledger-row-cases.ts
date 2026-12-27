@@ -107,6 +107,30 @@ const metric = {
 };
 const metricCases = casesFor(metric);
 
+const subject = { story_key: SHA, day: "2026-12-26", role: "first", story_cluster_id: "cluster-1", event_id: "event-1" };
+const treeCase = {
+  version: "2026-12-27", date: "2026-12-27", run_id: "2026-12-27-42",
+  case_id: "0b1c2d3e-4f50-5a6b-8c7d-9e0f1a2b3c4d", task: "same_occurrence",
+  subject_ids: [subject, { ...subject, story_key: "b".repeat(64), role: "second" }],
+  features: [{ name: "joined", value: 1 }], day_gap: 0, sampling_probability: 0.25, planted_expected: null,
+  window: "live",
+};
+const treeCaseCases = casesFor(treeCase);
+
+const treeVerdict = {
+  version: "2026-12-27", date: "2026-12-27", run_id: "2026-12-27-7", case_id: "planted-syndicated-copy",
+  judge_model: "qwen3-8-9b", prompt_digest: SHA, answer: "YES", answer_swapped: "YES", readings_agree: true,
+  decode_seconds: 120.5,
+};
+const treeVerdictCases = casesFor(treeVerdict);
+
+const trial = {
+  version: "2026-12-27", date: "2026-12-27", run_id: "2026-12-27-42",
+  trial_id: "0b1c2d3e-4f50-5a6b-8c7d-9e0f1a2b3c4d", level: "event", setting: '{"events":{"link_similarity":0.86}}',
+  setting_digest: SHA, gain: 0.02, gain_low: 0.01, gain_high: 0.03, status: "active", reason: "gain shown",
+};
+const trialCases = casesFor(trial);
+
 /** One entry per contract object; the key is the contract's export name. */
 export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   SeenRowContract: {
@@ -337,6 +361,61 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       metricCases.refuse("an unknown population", { population: "test" }),
       metricCases.refuse("an id that is not a metric name", { metric_id: "Events across topics" }),
       metricCases.refuse("an unknown cell", { story_count: 1 }),
+    ],
+  },
+  TopicTreeCasesRowContract: {
+    fieldOrder: [
+      "version", "date", "run_id", "case_id", "task", "subject_ids", "features", "day_gap", "sampling_probability",
+      "planted_expected", "window",
+    ],
+    cases: [
+      treeCaseCases.accept("two drawn reports"),
+      treeCaseCases.accept("a planted case names its answer and no published story", {
+        case_id: "planted-syndicated-copy", subject_ids: [], features: [], planted_expected: "YES",
+      }),
+      treeCaseCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      treeCaseCases.refuse("a real case with a known answer", { planted_expected: "YES" }),
+      treeCaseCases.refuse("a planted case with published stories", {
+        case_id: "planted-syndicated-copy", planted_expected: "YES",
+      }),
+      treeCaseCases.refuse("a case that could not have been drawn", { sampling_probability: 0 }),
+      treeCaseCases.refuse("an unknown task", { task: "relation" }),
+      treeCaseCases.refuse("an unknown window", { window: "test" }),
+      treeCaseCases.refuse("an unknown cell", { score: 0.9 }),
+    ],
+  },
+  TopicTreeVerdictsRowContract: {
+    fieldOrder: [
+      "version", "date", "run_id", "case_id", "judge_model", "prompt_digest", "answer", "answer_swapped",
+      "readings_agree", "decode_seconds",
+    ],
+    cases: [
+      treeVerdictCases.accept("two readings that agree"),
+      treeVerdictCases.accept("two readings that differ", { answer_swapped: "NO", readings_agree: false }),
+      treeVerdictCases.accept("an unreadable reply", { answer: null, readings_agree: false, decode_seconds: null }),
+      treeVerdictCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      treeVerdictCases.refuse("an agreement the answers do not show", { answer_swapped: "NO" }),
+      treeVerdictCases.refuse("two missing answers called agreement", { answer: null, answer_swapped: null }),
+      treeVerdictCases.refuse("an empty answer", { answer: "", answer_swapped: "" }),
+      treeVerdictCases.refuse("an unknown cell", { expected: "YES" }),
+    ],
+  },
+  TreeSettingTrialsRowContract: {
+    fieldOrder: [
+      "version", "date", "run_id", "trial_id", "level", "setting", "setting_digest", "gain", "gain_low", "gain_high",
+      "status", "reason",
+    ],
+    cases: [
+      trialCases.accept("an adopted setting"),
+      trialCases.accept("a trial waiting for verdicts", {
+        status: "tried", gain: null, gain_low: null, gain_high: null,
+      }),
+      trialCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      trialCases.refuse("a gain without its interval", { gain_low: null }),
+      trialCases.refuse("an interval the wrong way round", { gain_low: 0.05 }),
+      trialCases.refuse("an unknown status", { status: "kept" }),
+      trialCases.refuse("an id that is not a uuid", { trial_id: "trial-1" }),
+      trialCases.refuse("an unknown cell", { gain_p: 0.04 }),
     ],
   },
 };

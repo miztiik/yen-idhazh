@@ -475,7 +475,8 @@ jobs:
           for package in packages/common-contracts packages/ledger-file-writer packages/data-delivery \
                          services/serve-pipeline-apis services/llama-serving services/faithfulness-scorer \
                          services/cluster-stories services/host-fingerprints services/host-probes \
-                         services/task-performance services/text-encoder services/track-topics; do
+                         services/task-performance services/text-encoder services/model-guardrails \
+                         services/content-similarity-judge services/track-topics; do
             bun install --frozen-lockfile --ignore-scripts --cwd "$package"
           done
       - name: Check and test the topic service

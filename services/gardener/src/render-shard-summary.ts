@@ -25,9 +25,7 @@ type Counted = readonly [base: string, past: string, count: number, one: string,
 const BYTES_PER_KILOBYTE = 1024;
 
 // What one member of what a task takes is called: a file, unless the task takes from one of GitHub's collections.
-const COLLECTION_NOUNS = {
-  "workflow-runs": "run", "workflow-artifacts": "artifact", "leftover-workflow-runs": "run",
-} as const satisfies Record<NonNullable<TaskSummary["collection"]>, string>;
+const COLLECTION_NOUNS = { "workflow-runs": "run", "workflow-artifacts": "artifact" } as const satisfies Record<NonNullable<TaskSummary["collection"]>, string>;
 
 // Each character Markdown would read as markup, and what shows it as written.
 const MARKDOWN: Readonly<Record<string, string>> = {

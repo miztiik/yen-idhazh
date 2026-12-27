@@ -65,7 +65,8 @@ async function readShard(input: { root: string; base: string; candidate: Candida
       || manifest.date !== cell.date || manifest.judge_id !== cell.judge_id || manifest.shard !== cell.shard
       || manifest.shards !== cell.shards) throw new PreparedWorkRefused("Foreign Council output manifest");
     const similarity = similaritySlots(cell, trial);
-    const owned = worker === "guardrails-api" ? [guardrailsSlots(cell, trial).verdict] : [similarity.verdict, similarity.runner];
+    const owned = worker === "guardrails-api"
+      ? [guardrailsSlots(cell, trial).verdict] : [similarity.verdict, similarity.runner, similarity.tree_verdict];
     for (const file of manifest.files) {
       if (!owned.includes(file.path)) throw new PreparedWorkRefused("Council output is not a declared file of its shard");
       returned.set(file.path, await readCouncilBytesWithProof(root, `${relative}/${file.path}`, file));
