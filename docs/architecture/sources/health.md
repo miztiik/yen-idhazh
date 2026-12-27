@@ -128,7 +128,7 @@ An item never rests or retires a feed. It either publishes or stops at a stage, 
 
 ## Three facts about one address, published as three facts
 
-Reading, retirement and the publishing record are decided from different rows, and the Digest Publisher writes them together to `frontend/public/source-health.json`, validated by `SourceHealthViewSchema` in `packages/common-contracts`. Three Voices panels read it at build time: `Source health and yield`, `Source retirement evidence` and `Feed ranking discounts` ([what the route draws](../publishing/who-supplied-the-day-and-which-feeds-failed.md)).
+Reading, retirement and the publishing record are decided from different rows. The Digest Publisher still writes the former build-time report to `frontend/public/source-health.json`, validated by `SourceHealthViewSchema` in `packages/common-contracts`. Content Curation reads [the published ledgers](../publishing/who-supplied-the-day-and-which-feeds-failed.md) directly instead. The description below defines the saved report, not the tab.
 
 | Column | What it answers | Read from |
 | --- | --- | --- |
@@ -150,7 +150,7 @@ Reading, retirement and the publishing record are decided from different rows, a
 
 **Every state names what the reader loses while it holds.** A state named and not costed is a state nobody can weigh, so the console prints the cost beside each count.
 
-**The file is a projection and never control state.** Nothing in the pipeline reads it back, and nothing fetches it: the console reads it at build time, so it is prerendered with every other panel on the route. Delete it and each of the three panels says, in place of its drawing, that the view is not there, while a run behaves exactly as it did. That is also why the console renders the view rather than re-deriving retirement in the browser: two reducers over one record are two answers.
+**The file is a projection and never control state.** Nothing in the pipeline reads it back. The console's current feed lifecycle panels show decisions recorded by the planner, not new decisions calculated from publication yield.
 
 **Every publication rebuilds it.** `run_id` and `generated_at` name the publication. If the rebuild fails, the publisher keeps the committed view, reports `unavailable` in its `digest_publish_source_health` event and publishes anyway.
 

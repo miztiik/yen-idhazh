@@ -85,7 +85,7 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	await expect(dot).toHaveAttribute('data-series-day', measured!);
 	const cutPlot = input.locator('[data-chart-name="article-input-cuts"]');
 	await expect(cutPlot.locator('[data-series-bar][data-series-day="2026-08-17"]')).toHaveCount(5);
-	await expect(cutPlot.locator('path.round-stack-top[data-series-day="2026-08-17"]')).toHaveCount(1);
+	await expect(cutPlot.locator('path.round-stack-top[data-series-stack-outline="2026-08-17"]')).toHaveCount(1);
 	await expect(input.locator('[data-input-cut-reading]')).toContainText('Other feeds: 1');
 
 	const cutHelp = input.getByRole('button', { name: 'How to read article cuts' });

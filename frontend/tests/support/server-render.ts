@@ -45,7 +45,7 @@ export function renderConfigured(
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHARED_COMPONENTS: readonly (readonly [string, string, string, readonly Rewrite[]])[] = [
-	['$lib/charts/ChartCrosshair.svelte', 'src/lib/charts/ChartCrosshair.svelte', 'ChartCrosshair', []],
+	['$lib/charts/ChartCrosshair.svelte', 'src/lib/charts/ChartCrosshair.svelte', 'ChartCrosshair', [['./pin-layout', '$lib/charts/pin-layout']]],
 	['$lib/charts/TrendDots.svelte', 'src/lib/charts/TrendDots.svelte', 'TrendDots', []],
 	['$lib/components/HorizonBeam.svelte', 'src/lib/components/HorizonBeam.svelte', 'HorizonBeam', []],
 	['$lib/components/SlidingGroove.svelte', 'src/lib/components/SlidingGroove.svelte', 'SlidingGroove', []],

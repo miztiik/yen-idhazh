@@ -208,13 +208,12 @@ root font size changes.
 Console histogram bins (continuous intervals) and compact single-series count
 bars keep square corners, flat tops and straight baselines. Stacked daily
 columns (`DateSeries` with `roundStackTops = true` by default and
-`CorpusBarPlot`) round only the upper corners of the topmost non-zero segment
-per column through `roundBarTopPath` in `frontend/src/lib/charts/round-bar-top.ts`
-(default `6px` radius clamped to `min(radiusPx, barWidth / 2, segHeight)`,
-returning `0` below `4px` bar width or `2px` segment height so thin 30d/90d
-columns stay sharp). Baselines remain flat and square, and joins between
-positive stacked segments remain straight with surface-coloured separators.
-Zero parts stay in the readout; they never cap a positive stack. A named
+`CorpusBarPlot`) clip the stack to one rounded upper outline. The total height
+determines the radius, so a thin top segment does not square the whole stack.
+The helper clamps the default `6px` radius to half the column width and the
+column height, with no rounding below a `4px` width or `2px` height.
+Baselines stay square and joins stay straight inside the outline. Zero parts
+stay in the readout; they never cap a positive stack. A named
 baseline-zero mark is opt-in and appears only once on a wholly zero stack.
 Legends sit strictly below their chart and are never duplicated above a
 readout strip. A compact key centres its swatches, labels and values on one

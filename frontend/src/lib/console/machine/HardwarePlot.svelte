@@ -20,6 +20,7 @@
 	import { emptyState } from '$lib/charts/d3/empty';
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
+	import { CHART_PIN_TOP } from '$lib/charts/pin-layout';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import type { ReadoutLine } from '$lib/charts/readout';
 	import { shortDate } from '$lib/format';
@@ -31,7 +32,7 @@
 	let {
 		name, label, chart, slots, series, selection, events, marks, overlay, top, names, valueFormat, domain, floor, extent, guides, rule = noSettingsRule,
 		stacked = false, overlaid = false, integerTicks = false, zero = true, log = false, omitMissing = false,
-		markPickedPoints = false, fitCandles = false, stackOrder = 'descending', markBarZeros,
+		markPickedPoints = false, fitCandles = false, stackOrder = 'descending', markBarZeros, showDateAxis = true,
 		empty = 'Nothing recorded for this comparison.'
 	}: {
 		name: string; label: string; chart: ChartConfig; slots: readonly HardwareSlot[];
@@ -54,6 +55,7 @@
 		stackOrder?: 'series' | 'descending';
 		/** A zero part of a stack is marked unless the caller says not to. */
 		markBarZeros?: boolean;
+		showDateAxis?: boolean;
 	} = $props();
 	const frame = useChartFrame(() => chart);
 	const heights = lineHeights();
@@ -63,7 +65,7 @@
 	// Line plots get a taller box than bars so small differences stay readable.
 	const height = $derived(stacked || overlaid ? chart.height_px
 		: phone.current ? heights.line_plot_height_phone_px : heights.line_plot_height_px);
-	const box = $derived(frame(chartWidth(measured, chart.width_px), height));
+	const box = $derived(frame(chartWidth(measured, chart.width_px), height, CHART_PIN_TOP));
 	// A day chart keeps every day in the range; only run slots are windowed.
 	const shown = $derived(fitCandles && slots[0]?.runId != null
 		? slotWindow(slots.length, box.innerWidth, minSlot, selection.held)
@@ -78,7 +80,7 @@
 	const geometry = $derived(dateSeries(shownSeries, {
 		frame: box, density: chart.tick_density, valueTicks: chart.tick_density, padding: 0.2,
 		number_format: chart.number_format, rule, rules: guides, domain, minimumCeiling: floor,
-		stacked, overlaid, stackOrder, markBarZeros: markBarZeros ?? stacked, integerTicks, zero, valueFormat,
+		stacked, overlaid, stackOrder, markBarZeros, integerTicks, zero, valueFormat,
 		logZeroLane: log, logTightTop: log, logExtent: log ? extent : undefined, extent: log ? undefined : extent,
 		names: names?.slice(shown.start, shown.end)
 	}));
@@ -95,7 +97,7 @@
 	<DateSeries {geometry} {readout} empty={emptyState('quiet', empty)} {name} {label}
 		width={box.width} height={box.height} readoutMaxShare={chart.readout_max_share}
 		picked={local(selection.picked)} held={local(selection.held)} inspected={local(selection.inspected)} tintPicked
-		sharedReadout markInspectedPoints {markPickedPoints} footnote={false} plotMarks={marks} plotOverlay={overlay}
+		sharedReadout {showDateAxis} markInspectedPoints {markPickedPoints} footnote={false} plotMarks={marks} plotOverlay={overlay}
 		plotTop={top}
 		onInspect={(index) => selection.inspect(index === null ? null : index + shown.start)}
 		onPick={(index) => selection.pin(index + shown.start)} onClear={selection.clear} />

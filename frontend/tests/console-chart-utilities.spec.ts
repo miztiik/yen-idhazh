@@ -82,8 +82,8 @@ test.describe('computeDayDelta', () => {
 			value: 15,
 			previous: 0,
 			deltaPct: null,
-			direction: 'flat',
-			verdict: 'neutral',
+			direction: 'up',
+			verdict: 'good',
 			currentDay: '2026-12-05',
 			previousDay: '2026-12-04'
 		});

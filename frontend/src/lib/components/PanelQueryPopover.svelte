@@ -91,10 +91,10 @@
 			<strong>DuckDB Query</strong>
 			<button type="button" aria-label="Close query" onclick={close}><Icon id="forget" size={18} /></button>
 		</header>
-		<p>These SQL reads feed the chart. Some reads are shared with other panels. Data Explorer uses its own archive and live data; its rows may differ.</p>
+		<p class="query-intro">These SQL reads feed the chart. Some reads are shared with other panels. Data Explorer uses its own archive and live data; its rows may differ.</p>
 		{#each queries as read (read.sql)}
 			<div class="statement">
-				<p>{read.ledger} <span>Filed: {read.from} to {read.to} UTC</span></p>
+				<p>{read.ledgers?.join(', ') ?? read.ledger} <span>Filed: {read.from} to {read.to} UTC</span></p>
 				{#if read.window}
 					<p>Panel window: {read.window.from} to {read.window.to} UTC</p>
 				{/if}
@@ -138,6 +138,7 @@
 	}
 	header { justify-content: space-between; }
 	p { margin: 0; color: var(--color-text-secondary); }
+	.query-intro { margin-block-start: var(--space-2); }
 	.statement { margin-block-start: var(--space-3); }
 	.statement > p { justify-content: space-between; overflow-wrap: anywhere; }
 	pre {
@@ -148,6 +149,7 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
+	code { font-family: var(--console-code-face, monospace); }
 	.query-actions :is(button, a), header button {
 		display: inline-flex;
 		align-items: center;
@@ -161,6 +163,7 @@
 		cursor: pointer;
 	}
 	header button { border: 0; background: transparent; }
+	.query-actions a { text-decoration: none; }
 	.query-actions :is(button, a):hover, header button:hover { background: var(--color-surface-sunken); }
 	.copy-status { min-block-size: var(--console-small-leading); }
 </style>
