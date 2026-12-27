@@ -30,7 +30,7 @@ export const ITEM_HEALTH_COLUMN_READERS = {
   ],
   "frontend/src/lib/console/queries/voices.ts": [
     "tier", "article_kind", "sentiment", "stance_on_change", "stance_on_economic_power",
-    "stance_on_state_power", "stance_on_borders", "stance_on_personal_sphere",
+    "stance_on_state_power", "stance_on_borders", "stance_on_personal_sphere", "section_ids", "tags",
   ],
   "frontend/src/lib/data/token-deviation-query.ts": [
     "n_threads", "n_batch", "model_quantisation", "temperature", "summary_budget_tokens",
@@ -51,7 +51,6 @@ export const ITEM_HEALTH_COLUMN_READERS = {
  * typed in here, where a reviewer sees it.
  */
 export const UNREAD_ITEM_HEALTH_COLUMNS = {
-  "which sections and tags each day's articles earned": ["section_ids", "tags"],
   "which worker job and task wrote each article row": [
     "machine_job", "machine_pipeline_name", "machine_task_name",
   ],
