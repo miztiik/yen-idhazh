@@ -88,7 +88,7 @@ Move the members to the heir with one edge batch, then alias the old id to the h
 ## Changes and proposals
 
 - `read-graph-changes` answers changes from `since` (included) to `until` (excluded), oldest first, from the store and the month files the window covers. Pass `next` back as `after`.
-- `write-graph-proposals` sends the proposals a run found and the nodes it checked. `run_id` is the workflow run's id (`GITHUB_RUN_ID`), the same on every attempt. Each run that sends a proposal adds one to `agreeing_runs`, however many calls it takes; a held one that names a checked node and that the run did not send is dropped. The caller applies those that reach its own run count.
+- `write-graph-proposals` sends the proposals a run found and the nodes it checked. A proposal is the same one only when its kind and node set match, so a split names a stable set of nodes. `run_id` is the workflow run's id (`GITHUB_RUN_ID`), the same on every attempt. Each run that sends a proposal adds one to `agreeing_runs`, however many calls it takes; a held one that names a checked node and that the run did not send is dropped. The caller applies those that reach its own run count.
 
 ## Checkpoint
 
