@@ -132,6 +132,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          # The config check reads which files the change adds under config/.
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -192,6 +194,30 @@ jobs:
           npm ci --ignore-scripts --prefix frontend
           npm ci --ignore-scripts --prefix tools/check-publication
 
+      # Every file under config/ keeps the TypeScript contract that reads it. The step installs each package the
+      # check imports, so it does not lean on the steps around it.
+      - name: Check every config file
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          imported=(
+            packages/{common-contracts,curious-chat,data-delivery,ledger-file-writer}
+            services/{cluster-stories,content-similarity-judge,data-delivery,digest-publisher,digest-worker}
+            services/{feed-ingest-plan,gardener,harvest-corpus,host-fingerprints,host-probes,live-telemetry}
+            services/{llama-serving,model-guardrails,pages-publication,serve-litert,serve-pipeline-apis}
+            services/{summary-generator,task-performance,text-encoder,top-stories,track-topics}
+            tools/{article-illustrator,council-caller,small-model-tests,summary-eval}
+            tools/{summary-generator-caller,text-analysis-caller,check-config}
+          )
+          for package in "${imported[@]}"; do
+            bun install --frozen-lockfile --cwd "$package"
+          done
+          bun run --cwd tools/check-config check
+          bun run --cwd tools/check-config test
+          bun run --no-install tools/check-config/src/check-config.ts
+
       - name: Python checks and tests
         run: |
           pip install -e ".[dev]"
@@ -220,6 +246,7 @@ jobs:
             services/pages-publication
             services/serve-litert
             services/summary-generator
+            services/synthesize-speech
             services/top-stories
             services/harvest-corpus
             tools/article-illustrator

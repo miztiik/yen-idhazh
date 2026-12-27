@@ -1,0 +1,50 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year or group",
+    "y": "Share of people"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m4",
+      "m5"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ad39jczx5k9yk157",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1849-1860","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "40"},
+    {"derived": null,"element_id": "quantity-1963-1974","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "37"},
+    {"derived": null,"element_id": "quantity-3182-3193","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "40"},
+    {"derived": null,"element_id": "quantity-7170-7180","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "9"},
+    {"derived": null,"element_id": "date-1914-1918","mark_id": "m4","source_text": null,"text": "2020","time": "2020","unit": null,"value": null},
+    {"derived": null,"element_id": "date-1957-1961","mark_id": "m5","source_text": null,"text": "2025","time": "2025","unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Speakerphone use, 2020-21 to 2025","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Adult smokers today","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Speakerphone use and smoking rates over time",
+  "type": "slope",
+  "version": "2026-11-25"
+}

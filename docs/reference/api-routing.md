@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -621,6 +621,25 @@ or `LIVE_RECORD_FAILED`. Commands write `live_delivery_named`,
 `live_run_record_finished` or `live_telemetry_failed` CloudEvents to stderr.
 None holds a token, a reply body or an exception text; `live_telemetry_failed`
 names only the error classes and typed codes behind the refusal.
+
+## Current speech synthesis family
+
+`services/synthesize-speech` turns text into audio with a registered voice model
+on the job's loopback. Its paths and contracts are declared in
+`services/synthesize-speech/src/declare-speech-contracts.ts`; the
+[architecture page](../architecture/synthesize-speech.md) explains the models and
+measurements.
+
+Table V - Speech synthesis operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| V1 | GET | `/api/2026-12-27/get-speech-health` | The listener is up, and which model it holds. |
+| V2 | GET | `/api/2026-12-27/get-speech-models` | The registered models and their voices. |
+| V3 | POST | `/api/2026-12-27/synthesize-speech` | WAV audio and measurements for one text, model and voice. |
+
+A refusal is `INVALID_REQUEST`, `BODY_TOO_LARGE`, `NOT_FOUND`, `UNKNOWN_MODEL`,
+`UNKNOWN_VOICE`, `NOTHING_TO_SAY` or `SYNTHESIS_FAILED`.
 
 ## Upstream native-protocol exception
 

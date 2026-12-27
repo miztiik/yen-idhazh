@@ -1,6 +1,6 @@
 # Agent Bootstrap
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 What to read before answering. Not a ritual - a routing table. Read the page
 that owns what you are about to change, and stop.
@@ -29,6 +29,7 @@ Then read the one page that owns the thing you are changing.
 | What still runs in Python, what keeping it costs, and what would move it to TypeScript | [`../architecture/what-still-runs-in-python.md`](../architecture/what-still-runs-in-python.md) |
 | Which model runs, or which settings belong to it | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | Serving a LiteRT model beside llama.cpp | [`../architecture/serve-litert.md`](../architecture/serve-litert.md) |
+| Turning text into speech, voice models, or their measurements | [`../architecture/synthesize-speech.md`](../architecture/synthesize-speech.md) |
 | What a column on the eval row means | [`../concepts/summary-metrics.md`](../concepts/summary-metrics.md) - arrive holding the column name |
 | Which model configuration the pipeline uses | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | Checking a model or pipeline change on the production path | [`../reference/github-actions.md`](../reference/github-actions.md#pipeline-tests) |
