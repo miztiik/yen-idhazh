@@ -701,6 +701,34 @@ Table Y - Store-vectors operations
 | Y8 | GET | `/api/2026-12-27/get-store-vectors-health` | Configured precision and weeks, and whether a store is open. |
 | Y9 | GET | `/api/2026-12-27/get-store-vectors-schema` | The request, result and refusal JSON Schemas and the declared tables. |
 
+## Current store-graph family
+
+`services/store-graph` holds the topic tree of the job that runs it: typed
+nodes, edges, aliases, changes and merge or split proposals in one SQLite file
+whose database refuses a broken tree. Its paths are declared in
+`services/store-graph/src/declare-api-paths.ts`; the
+[store-graph reference](store-graph-api.md) owns its payloads, rules and
+refusals.
+
+Table Z - Store-graph operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| Z1 | POST | `/api/2026-12-27/open-graph-store` | Open a snapshot directory's graph, or start an empty one. |
+| Z2 | POST | `/api/2026-12-27/upsert-graph-nodes` | Write nodes; each refused record is reported. |
+| Z3 | POST | `/api/2026-12-27/upsert-graph-edges` | Write or retire edges; each refused record is reported. |
+| Z4 | POST | `/api/2026-12-27/write-graph-aliases` | Point a merged id at its heir. |
+| Z5 | POST | `/api/2026-12-27/resolve-graph-ids` | Answer the current id of each id. |
+| Z6 | POST | `/api/2026-12-27/read-graph-nodes` | Read nodes by id, or one kind page by page. |
+| Z7 | POST | `/api/2026-12-27/read-graph-neighbourhood` | Walk from one node to a depth and limit. |
+| Z8 | POST | `/api/2026-12-27/record-graph-changes` | Record tree changes. |
+| Z9 | POST | `/api/2026-12-27/read-graph-changes` | Read the changes of a time window. |
+| Z10 | POST | `/api/2026-12-27/write-graph-proposals` | Count the runs that agree on a merge or split. |
+| Z11 | POST | `/api/2026-12-27/retire-graph-records` | Retire dormant events and expire old stubs. |
+| Z12 | POST | `/api/2026-12-27/checkpoint-graph-store` | Check the tree and write it into the directory. |
+| Z13 | GET | `/api/2026-12-27/get-store-graph-health` | Whether a store is open. |
+| Z14 | GET | `/api/2026-12-27/get-store-graph-schema` | The request, result, record and refusal JSON Schemas. |
+
 ## Upstream native-protocol exception
 
 Only the serving adapter calls llama-server's native protocol. Completion,
@@ -731,3 +759,4 @@ implementation.
 - [source-text-api.md](source-text-api.md) - source-text cleaning, fencing and turn-marker operations.
 - [persist-state-api.md](persist-state-api.md) - state snapshot loading and publication.
 - [store-vectors-api.md](store-vectors-api.md) - vector search, rows and table files.
+- [store-graph-api.md](store-graph-api.md) - the topic tree graph, its rules and its checkpoint.

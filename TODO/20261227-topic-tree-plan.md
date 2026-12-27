@@ -34,7 +34,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 3 | Stop the story-cluster carry-over | - | A | DONE | topic-row-3 | - | row-3 worker |
 | 4 | Publish state snapshots as release assets (persist-state) | - | B | DONE | topic-row-4 | - | row-4 worker |
 | 5 | Vector store API (store-vectors) | - | B | DONE | topic-row-5 | - | row-5 worker |
-| 6 | Graph store API (store-graph) | - | B | PENDING | - | - | - |
+| 6 | Graph store API (store-graph) | - | B | DONE | topic-row-6 | - | row-6 worker |
 | 7 | Topic method in TypeScript, Python workers removed | 1 | B | PENDING | - | - | - |
 | 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | PENDING | - | - | - |
 | 9 | Event lifecycle, cold memory and activity | 8 | D | PENDING | - | - | - |
@@ -153,7 +153,7 @@ Requests and responses are declared in each service's contract file before its l
 | A11 | `store-graph`: read-graph-nodes, read-graph-neighbourhood | ids or kind and limit; id, edge kinds, depth -> nodes, edges |
 | A12 | `store-graph`: record-graph-changes, read-graph-changes, write-graph-proposals | changes, a retention window or proposals -> changes |
 | A13 | `store-graph`: retire-graph-records | ids, month -> counts |
-| A14 | `store-graph`: checkpoint-graph-store | - -> integrity, file |
+| A14 | `store-graph`: checkpoint-graph-store | change_retention_days, change_months -> integrity, file |
 | A15 | `track-topics` (exists) | adds link-story-events, assign-event-topics, measure-topic-tree (2.10 scores for the current tree or a replayed setting), split out of build-topic-map; revise-event-tree, revise-topic-tree (row 14); suggest-topic-names (row 15); explain-event (row 11); place-new-stories (row 16); rank-hot-topics (row 17) |
 
 ### 2.7 Join and evolve rules

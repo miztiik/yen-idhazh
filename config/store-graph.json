@@ -1,0 +1,17 @@
+{
+  "version": "2026-12-27",
+  "allowed_parent_kinds": {
+    "story": ["story_cluster"],
+    "story_cluster": ["event"],
+    "event": ["topic"],
+    "topic": []
+  },
+  "parent_required_kinds": ["story", "story_cluster"],
+  "acyclic_kinds": ["follows"],
+  "max_batch_records": 10000,
+  "max_read_records": 10000,
+  "max_neighbourhood_depth": 8,
+  "listener": { "hostname": "127.0.0.1", "port": 8809 },
+  "max_request_bytes": 16777216,
+  "body_read_timeout_ms": 30000
+}
