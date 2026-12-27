@@ -1,11 +1,11 @@
 {
-  "version": "2026-12-21",
+  "version": "2026-12-27",
   "changelog": [
+    {"version": "2026-12-27", "change": "Move draw pairs from the low and end buckets to the upper band."},
     {"version": "2026-12-21", "change": "Retire sequence-pair verification while preserving Council draw strata."},
     {"version": "2026-12-20", "change": "Disable Stage-2 verification by default while retaining explicit opt-in modes."},
     {"version": "2026-12-15", "change": "Enforce Stage-2 verification, tighten diameter/backdrop guards, and rank central hard-news anchors."},
-    {"version": "2026-12-11", "change": "Add hubness scaling, event-anchor and diameter guards, undated same-day admission, and shadow Stage-2 verification."},
-    {"version": "2026-12-08", "change": "Earlier changes are in git."}
+    {"version": "2026-12-11", "change": "Earlier changes are in git."}
   ],
   "representation": "headline-summary",
   "vector_format": "float",
@@ -45,7 +45,7 @@
   "draw": {
     "pair_budget": 150, "slice_width": 0.01, "thin_band_half_width": 0.06,
     "coarse_slice_width": 0.04,
-    "bucket_weights": {"fully_dissimilar": 5, "lower_thin": 20, "middle_coarse": 10, "upper_thin": 60, "fully_similar": 5},
+    "bucket_weights": {"fully_dissimilar": 3, "lower_thin": 18, "middle_coarse": 10, "upper_thin": 114, "fully_similar": 5},
     "lower_slice_edge_ratio": 0.25, "upper_slice_edge_ratio": 0.25,
     "slice_overflow_factor": 1.5, "min_pairs_per_slice": 3, "thresholds_lookback_days": 14
   },
