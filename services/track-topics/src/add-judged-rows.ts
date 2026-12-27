@@ -7,7 +7,7 @@ import { buildMetricRows } from "./build-metric-rows";
 import { loadQualitySettings } from "./declare-quality-settings";
 import type { TopicMap } from "./declare-topic-contracts";
 import { loadTrackTopicsSettings } from "./declare-topic-settings";
-import type { TreeDecision } from "./declare-tree-stage-contracts";
+import type { TreeDecision, TreeRevision } from "./declare-tree-stage-contracts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { createStoryEncoder } from "./encode-story-texts";
 import { createGenerator } from "./generate-text";
@@ -51,15 +51,17 @@ export const addAuditRows = (input: RunInput) => orWarn("The second-family audit
 });
 
 /** The score stage's rows: judged scores, the cases drawn for tonight and the setting trials. */
-export const addJudgedRows = (input: RunInput & { encoderBinding: string; decisions: readonly TreeDecision[] }) =>
+export const addJudgedRows = (
+  input: RunInput & { encoderBinding: string; decisions: readonly TreeDecision[]; revisions?: readonly TreeRevision[] },
+) =>
   orWarn("Scoring the judged tree", input.signal, async () => {
     const { root, signal } = input;
     const quality = await loadQualitySettings(root);
     if (quality.judged === null) return;
     const settings = await loadTrackTopicsSettings(root);
     const judging = await scoreJudgedTree({
-      root, map: input.map, decisions: input.decisions, settings, quality, registry: await loadMetricRegistry(root),
-      date: input.date, runId: input.runId, signal,
+      root, map: input.map, decisions: input.decisions, revisions: input.revisions ?? [], settings, quality,
+      registry: await loadMetricRegistry(root), date: input.date, runId: input.runId, signal,
       encoder: await createStoryEncoder({ root, settings, bindingFile: join(root, input.encoderBinding), signal }),
     });
     if (judging === null) return;

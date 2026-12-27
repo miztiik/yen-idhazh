@@ -72,7 +72,7 @@ async function storeStories(vectors: VectorClient, rows: readonly object[]) {
   if (refused.length > 0) throw new Error(`store-vectors refused ${refused.length} story rows: ${refused[0]!.code}`);
 }
 
-function renameMovedEvents(tree: TopicTree, changes: ChangeLog, events: Iterable<string>, overlap: number): void {
+export function renameMovedEvents(tree: TopicTree, changes: ChangeLog, events: Iterable<string>, overlap: number): void {
   for (const id of events) {
     const event = tree.events.get(id);
     if (event === undefined) continue;

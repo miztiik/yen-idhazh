@@ -16,10 +16,11 @@ import type { CaseTree } from "./declare-case-tree";
 import type { JudgedSettings } from "./declare-quality-settings";
 import type { Story, TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
-import type { TreeDecision } from "./declare-tree-stage-contracts";
+import type { TreeDecision, TreeRevision } from "./declare-tree-stage-contracts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { drawTreeCases, listPlantedRows, treeCaseId } from "./draw-tree-cases";
 import { freezeReplaySet, labelsOfTree } from "./freeze-replay-set";
+import { listRevisionStrata } from "./judge-tree-revisions";
 import {
   joinCase, listBlockStrata, listJoinStrata, listPairStrata, listTopicStrata, type CaseCandidate,
 } from "./list-tree-candidates";
@@ -44,6 +45,8 @@ export type TreeJudgingInput = {
   map: TopicMap;
   /** How this run's new story clusters joined events, empty when the run linked none. */
   decisions: readonly TreeDecision[];
+  /** This run's merges and splits, which the judge is asked about. */
+  revisions?: readonly TreeRevision[];
   settings: TrackTopicsSettings;
   judged: JudgedSettings;
   registry: TopicMetricsRegistry;
@@ -90,6 +93,8 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
   };
 
   // Live: the answers of the council night that has surely finished, scored against the tree each was drawn from.
+  const readDays = async (days: readonly string[]) =>
+    (await Promise.all(days.map(day => input.readStories({ from: day, to: day })))).flat();
   const lagDay = utcDayBefore(date, judged.verdict_lag_days);
   const live = listAnsweredCases(history.cases, answers, "live");
   const rows = new Map(live.map(held => [held.judged.case_id, held.row]));
@@ -98,7 +103,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
 
   const tree = await viewRunTree({
     map, decisions: input.decisions, encode, eventPrefix: prefixes.event,
-    readDays: async days => (await Promise.all(days.map(day => input.readStories({ from: day, to: day })))).flat(),
+    readDays,
   });
   const floor = settings.events.anchored_similarity;
   const related = floor - judged.rejection_margin;
@@ -107,6 +112,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     strata: [
       ...listJoinStrata(tree, floor, judged), ...listPairStrata(tree, related, judged),
       ...listBlockStrata(tree, related, judged, contradictions), ...listTopicStrata(map, tree, date),
+      ...await listRevisionStrata(input.revisions ?? [], readDays),
     ],
     quotas: liveQuotas(registry, judged, contradictions.length), window: "live", date, runId, exclude,
   }));

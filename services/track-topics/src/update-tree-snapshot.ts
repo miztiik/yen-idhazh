@@ -25,7 +25,10 @@ export type LoadedTree = {
 /** Each stage reads and writes the job's stores; `view` reads the grown tree for the run's caller. */
 export type TreeStages<View> = {
   link: (tree: LoadedTree) => Promise<{ recipe: EncoderRecipe; recipe_changed: boolean; unresolved_count: number }>;
+  /** Merges and splits events and topics once runs agree; a run that only places new stories has neither. */
+  reviseEvents?: (tree: LoadedTree) => Promise<unknown>;
   place: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<unknown>;
+  reviseTopics?: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<unknown>;
   view: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<View>;
   /** Snapshot files the run rewrites or drops beside the stores' own. */
   keep?: (tree: LoadedTree) => Promise<{ files: string[]; removed: string[] }>;
@@ -96,7 +99,9 @@ async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> 
 
   const linked = await input.stages.link(loaded);
   const grown = { ...loaded, recipe_changed: linked.recipe_changed };
+  await input.stages.reviseEvents?.(loaded);
   await input.stages.place(grown);
+  await input.stages.reviseTopics?.(grown);
   const view = await input.stages.view(grown);
   const kept = await input.stages.keep?.(loaded) ?? { files: [], removed: [] };
 

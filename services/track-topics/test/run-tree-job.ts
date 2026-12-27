@@ -17,8 +17,9 @@ import { createVectorApp } from "../../store-vectors/src/create-vector-app";
 import { createGraphClient } from "../src/call-graph-api";
 import { createStateClient } from "../src/call-state-api";
 import { createVectorClient } from "../src/call-vector-api";
-import type { Story } from "../src/declare-topic-contracts";
+import type { PreviousTopicMap, Recipe as MapRecipe, Story } from "../src/declare-topic-contracts";
 import type { TrackTopicsSettings } from "../src/declare-topic-settings";
+import type { IntruderResult } from "../src/declare-tree-stage-contracts";
 import type { TreeSettings } from "../src/declare-tree-settings";
 import { growStoredTree } from "../src/grow-stored-tree";
 import type { Growth } from "../src/grow-topic-tree";
@@ -27,6 +28,10 @@ import { placeStoredEvents } from "../src/place-stored-events";
 import { createStoreCall } from "../src/post-store-operation";
 import type { Encode } from "../src/read-tree-vectors";
 import type { ClusterMembership } from "../src/resolve-cluster-membership";
+import type { EventRevisionOutcome } from "../src/revise-event-tree";
+import { reviseStoredEvents } from "../src/revise-stored-events";
+import { reviseStoredTopics } from "../src/revise-stored-topics";
+import type { TopicRevisionOutcome } from "../src/revise-topic-tree";
 import { updateTreeSnapshot, type LoadedTree } from "../src/update-tree-snapshot";
 
 export const repository = resolve(import.meta.dir, "../../..");
@@ -35,7 +40,9 @@ const scratch = join(repository, "backend/var/topic-tree-test");
 export const NOW = new Date("2026-12-24T12:00:00Z");
 export const WINDOW = { from: "2026-12-20", to: "2026-12-24" };
 export const TREE: TreeSettings = {
-  founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, change_retention_days: 7, change_months: 24,
+  founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, merge_split_agreeing_runs: 2, merge_gap_days: 10,
+  merge_name_max_events: 5, merge_shared_names: 1, topic_term_count: 10, topic_shared_terms: 5,
+  intruder_min_readings: 4, intruder_accuracy_floor: 0.5, reversal_days: 30, change_retention_days: 7, change_months: 24,
   vector_batch_rows: 200, graph_batch_records: 1000,
 };
 
@@ -122,6 +129,10 @@ export type TreeJobInput<View> = {
   wrap?: (clients: Clients) => Clients;
   log?: (message: string) => void;
   view?: (clients: Clients, loaded: LoadedTree & { recipe_changed: boolean }) => Promise<View>;
+  /** Runs the merge and split passes as one workflow run of this id, as the nightly job does. */
+  revise?: string;
+  /** With `revise`, the topic pass runs too, keeping the saved topics. */
+  topics?: { intruder: IntruderResult[] };
 };
 
 /** One job run, its stages called in-process as the track-topics API calls them. */
@@ -130,16 +141,42 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
   return harness.withJob(async held => {
     const clients = (input.wrap ?? (value => value))(held);
     const grown: Growth[] = [];
+    let revised: EventRevisionOutcome | null = null;
+    let revisedTopics: TopicRevisionOutcome | null = null;
+    const readDays = async (days: readonly string[]) => stories.filter(row => days.includes(row.date));
+    const reviseStages = input.revise === undefined ? {} : {
+      reviseEvents: async (loaded: LoadedTree) => {
+        revised = await reviseStoredEvents({
+          clients, window: WINDOW, runId: input.revise!,
+          settings: {
+            events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
+          },
+          readDays, encode, prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },
+          baseSnapshotId: loaded.base_snapshot_id, now: NOW.toISOString(),
+        });
+      },
+      ...input.topics === undefined ? {} : {
+        reviseTopics: async (loaded: LoadedTree & { recipe_changed: boolean }) => {
+          const saved = { recipe: recipe, topics: [{}], refit_due: false } as unknown as PreviousTopicMap;
+          revisedTopics = await reviseStoredTopics({
+            clients, window: WINDOW, runId: input.revise!, settings, intruder: input.topics!.intruder, mode: "update",
+            previous: saved, recipeChanged: loaded.recipe_changed, recipe: recipe as unknown as MapRecipe,
+            baseSnapshotId: loaded.base_snapshot_id, now: NOW.toISOString(), signal: new AbortController().signal,
+          });
+        },
+      },
+    };
     const result = await updateTreeSnapshot({
       root: harness.root, window: WINDOW, storyDays: [...new Set(stories.map(row => row.date))],
       settings, allowEmptyStart: true, clients,
       stages: {
+        ...reviseStages,
         link: async loaded => {
           await input.beforeLink?.();
           const { growth, recipeChanged } = await growStoredTree({
             directory: loaded.directory, storedRecipe: loaded.stored_recipe, recipe, clients, stories,
             membership: membership(stories, input.placed, input.merged), encode,
-            readDays: async days => stories.filter(row => days.includes(row.date)),
+            readDays,
             settings: {
               events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
             },
@@ -156,7 +193,10 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
       },
       log: input.log ?? (() => {}),
     });
-    return { ...result, growth: grown.at(-1)! };
+    return {
+      ...result, growth: grown.at(-1)!,
+      revised: revised as EventRevisionOutcome | null, revisedTopics: revisedTopics as TopicRevisionOutcome | null,
+    };
   });
 }
 

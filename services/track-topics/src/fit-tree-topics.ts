@@ -1,5 +1,6 @@
 /** Which topics does a fit of these window events give, and which saved topics do they continue? */
 import type { GraphAlias } from "@idhazh/store-graph/contracts";
+import { countTopicNames } from "./apply-topic-revisions";
 import { assignThreshold } from "./assign-story-topics";
 import { assignTopicHeirs } from "./assign-topic-heirs";
 import { documentText } from "./read-story-document";
@@ -8,6 +9,7 @@ import type { PreviousTopicMap, SweepRow, TopicMetrics, TopicSentence } from "./
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TopicTree, TreeTopic } from "./declare-topic-tree";
 import { isUnweighed, lastFullFit } from "./read-fit-history";
+import { findDuplicateTopics, weighTopicNames } from "./find-duplicate-topics";
 import { fitStoryTopics, type TopicFit } from "./fit-story-topics";
 import { keepsName } from "./keep-node-name";
 import { distinctKeywords, keywordTitle } from "./label-story-topic";
@@ -76,23 +78,55 @@ function matchSavedTopics(input: TreeFitInput, groups: readonly (readonly Window
   ).map(match => match === null ? null : { topic: saved[match.saved]!, overlap: match.overlap });
 }
 
-/** The topic most of these events had, when it lives on elsewhere: the new topic split from it. */
-function splitSource(members: readonly WindowEvent[], keptIds: ReadonlySet<string>): string | null {
+/** The topic most of these events had, when any had one. */
+function mainSource(members: readonly WindowEvent[]): [string, number] | undefined {
   const counts = new Map<string, number>();
   for (const { event } of members) {
     if (event.topic_id !== null) counts.set(event.topic_id, (counts.get(event.topic_id) ?? 0) + 1);
   }
-  const [most] = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+}
+
+/** The topic most of these events had, when it lives on elsewhere: the new topic split from it. */
+function splitSource(members: readonly WindowEvent[], keptIds: ReadonlySet<string>): string | null {
+  const most = mainSource(members);
   return most !== undefined && most[1] * 2 > members.length && keptIds.has(most[0]) ? most[0] : null;
+}
+
+type Found = { label: number; members: WindowEvent[] };
+
+/**
+ * A fit never splits a saved topic into two parts the merge rule would put back together: parts mostly from one topic,
+ * each other's nearest and sharing their heaviest names, stay one group.
+ */
+export function rejoinDuplicates(found: readonly Found[], settings: TrackTopicsSettings): Found[] {
+  const terms = weighTopicNames(found.map(({ members }) => countTopicNames(members.map(row => row.event))),
+    settings.tree.topic_term_count, settings.topics.ctfidf);
+  const pairs = findDuplicateTopics(found.map(({ members }, at) => ({
+    id: String(at), centroid: meanVector(members.map(row => row.topic)), terms: terms[at]!.map(word => word.term),
+  })), settings.tree.topic_shared_terms);
+  const joined = [...found];
+  const dropped = new Set<number>();
+  for (const [a, b] of pairs.map(pair => pair.map(Number))) {
+    const [left, right] = [found[a!]!, found[b!]!];
+    const source = mainSource(left.members)?.[0];
+    if (source === undefined || source !== mainSource(right.members)?.[0]) continue;
+    // The larger part keeps its words and representative events.
+    const [keeper, other] = left.members.length >= right.members.length ? [a!, b!] : [b!, a!];
+    joined[keeper] = { label: found[keeper]!.label, members: [...found[keeper]!.members, ...found[other]!.members] };
+    dropped.add(other);
+  }
+  return joined.filter((_, at) => !dropped.has(at));
 }
 
 export async function fitTreeTopics(input: TreeFitInput): Promise<TreeTopicFit> {
   const { tree, events, continueTopics, settings, changes, ruleVersion } = input;
   const fit = await fitEvents(input);
   // A pass between full fits adds a topic only where a new event gathers, never regrouping what a fit left out alone.
-  const found = [...new Set(fit.topics.filter(label => label >= 0))].sort((a, b) => a - b)
+  const grouped = [...new Set(fit.topics.filter(label => label >= 0))].sort((a, b) => a - b)
     .map(label => ({ label, members: events.filter((_, row) => fit.topics[row] === label) }))
     .filter(({ members }) => continueTopics || members.some(row => isUnweighed(row.event)));
+  const found = continueTopics ? rejoinDuplicates(grouped, settings) : grouped;
   const labels = found.map(held => held.label);
   const groups = found.map(held => held.members);
   const saved = continueTopics ? [...tree.topics.keys()].map(id => ({

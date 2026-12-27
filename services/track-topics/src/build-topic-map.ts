@@ -16,7 +16,7 @@ import { readTopicTree } from "./map-tree-records";
 import { assessTopicQuality, countSimilarPairs, measureTopicQuality, type MeasureTargets } from "./measure-topic-quality";
 import { nameTopicRule } from "./name-topic-rule";
 import type { StoreClients } from "./open-store-clients";
-import { planTopicRun } from "./plan-topic-run";
+import { planTreeFit } from "./plan-topic-run";
 import { createChangeLog } from "./record-graph-changes";
 import { viewWindowTree, type WindowEvent } from "./view-window-tree";
 import { captureStoredTree, writeTopicTree } from "./write-topic-tree";
@@ -104,12 +104,10 @@ export async function buildTopicMap(input: TopicMapInput): Promise<TopicMap> {
 
   // The tree knows when its topics were last fitted; the saved map may be older or gone.
   const lastFit = lastFullFit(tree);
-  const fitReason: FitReason | null = input.recipeChanged ? "recipe_changed"
-    : lastFit === null ? "first_run"
-      : planTopicRun({
-        previous: previous && { ...previous, fitted_on: lastFit }, mode: input.mode, recipe: input.recipe,
-        day: window.to, fitEveryDays: settings.cadence.fit_every_days,
-      });
+  const fitReason: FitReason | null = planTreeFit({
+    lastFit, recipeChanged: input.recipeChanged, previous, mode: input.mode, recipe: input.recipe,
+    day: window.to, fitEveryDays: settings.cadence.fit_every_days,
+  });
   // Between full fits, the unclaimed events are clustered again, into new topics, only when new ones arrived.
   const unclaimed = events.filter(row => row.event.topic_id === null);
   const clustered = fitReason !== null ? events : unclaimed;

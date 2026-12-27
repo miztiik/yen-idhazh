@@ -3,15 +3,21 @@ import { Sha256Schema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-co
 import { EncoderRecipeSchema } from "@idhazh/persist-state/contracts";
 import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { z } from "zod";
-import { describePostRoute, describeSchema, StorySchema, TRACK_TOPICS_VERSION } from "./declare-topic-contracts";
+import {
+  BuildTopicMapRequestSchema, describePostRoute, describeSchema, PreviousTopicMapSchema, StorySchema,
+  TRACK_TOPICS_VERSION,
+} from "./declare-topic-contracts";
 
 const meta = {
   version: TRACK_TOPICS_VERSION,
   readCompatibility: "current_only; the API and its callers change together",
-  changelog: [{
-    version: TRACK_TOPICS_VERSION,
-    change: "Declare the stages that link stories into the stored tree and place events into saved topics.",
-  }],
+  changelog: [
+    { version: TRACK_TOPICS_VERSION, change: "Declare the stages that merge and split events and topics." },
+    {
+      version: TRACK_TOPICS_VERSION,
+      change: "Declare the stages that link stories into the stored tree and place events into saved topics.",
+    },
+  ],
 };
 
 const version = z.literal(TRACK_TOPICS_VERSION);
@@ -19,6 +25,8 @@ const Count = z.int().nonnegative();
 const Window = z.strictObject({ from: z.iso.date(), to: z.iso.date() });
 /** The snapshot the run loaded, part of every ID it mints; null for an empty start. */
 const BaseSnapshot = z.string().max(200).nullable();
+/** The workflow run's id, the same on every attempt, so a proposal counts a run once. */
+const RunId = z.string().regex(/^[A-Za-z0-9._-]{1,64}$/);
 
 /** Which story cluster holds each story URL key, and when the story-cluster service first accepted it. */
 export const MembershipSchema = z.strictObject({
@@ -96,21 +104,104 @@ export const AssignEventTopicsResponseSchema = z.strictObject({
 }).meta(meta);
 export type AssignEventTopicsResponse = z.infer<typeof AssignEventTopicsResponseSchema>;
 
+/** One published report that shows the judge a story cluster. */
+const RevisionReportSchema = z.strictObject({ cluster_id: TreeIdSchema, story_id: z.string().min(1), day: z.iso.date() });
+
+/** One merge or split a run applied, kept for the score stage's counts and judge questions. */
+export const TreeRevisionSchema = z.strictObject({
+  kind: z.enum(["merge", "split"]),
+  /** The event that kept its ID. */
+  event_id: TreeIdSchema,
+  /** The event merged into it, or the new event split from it. */
+  other_event_id: TreeIdSchema,
+  /** The story clusters that moved. */
+  cluster_ids: z.array(TreeIdSchema).min(1),
+  /** A split that moved out story clusters a recent merge had moved in. */
+  reverses_merge: z.boolean(),
+  /** The moved part's founding report. */
+  report: RevisionReportSchema,
+  /** The kept event's founding report, then up to three of its newest. */
+  members: z.array(RevisionReportSchema).min(1).max(4),
+});
+export type TreeRevision = z.infer<typeof TreeRevisionSchema>;
+
+export const ReviseEventTreeRequestSchema = z.strictObject({
+  version,
+  base_snapshot_id: BaseSnapshot,
+  window: Window,
+  run_id: RunId,
+}).meta(meta);
+export type ReviseEventTreeRequest = z.infer<typeof ReviseEventTreeRequestSchema>;
+
+export const ReviseEventTreeResponseSchema = z.strictObject({
+  version,
+  checked_events: Count,
+  proposed_merges: Count,
+  proposed_splits: Count,
+  /** Events whose split waits because a leaving part holds more stories than the founder's. */
+  held_splits: Count,
+  revisions: z.array(TreeRevisionSchema),
+}).meta(meta);
+export type ReviseEventTreeResponse = z.infer<typeof ReviseEventTreeResponseSchema>;
+
+/** One judged odd-one-out question about a topic's events. */
+export const IntruderResultSchema = z.strictObject({
+  member_event_ids: z.array(TreeIdSchema).min(1).max(10),
+  readings: z.int().positive(),
+  found: Count,
+});
+export type IntruderResult = z.infer<typeof IntruderResultSchema>;
+
+export const ReviseTopicTreeRequestSchema = z.strictObject({
+  version,
+  base_snapshot_id: BaseSnapshot,
+  window: Window,
+  run_id: RunId,
+  /** As build-topic-map reads them: a run about to fit every topic again revises none first. */
+  mode: BuildTopicMapRequestSchema.shape.mode,
+  previous: PreviousTopicMapSchema.nullable(),
+  recipe_changed: z.boolean(),
+  intruder_results: z.array(IntruderResultSchema),
+}).meta(meta);
+export type ReviseTopicTreeRequest = z.infer<typeof ReviseTopicTreeRequestSchema>;
+
+export const ReviseTopicTreeResponseSchema = z.strictObject({
+  version,
+  /** A full fit follows, so no topic was revised. */
+  fit_due: z.boolean(),
+  checked_topics: Count,
+  proposed_merges: Count,
+  proposed_splits: Count,
+  merged_topics: Count,
+  new_topics: Count,
+  /** Topics that kept too few of their named events, so the saved map's words for them no longer apply. */
+  renamed_topic_ids: z.array(TreeIdSchema),
+}).meta(meta);
+export type ReviseTopicTreeResponse = z.infer<typeof ReviseTopicTreeResponseSchema>;
+
 const route = `/api/${TRACK_TOPICS_VERSION}`;
 export const LINK_STORY_EVENTS_PATH = `${route}/link-story-events` as const;
 export const ASSIGN_EVENT_TOPICS_PATH = `${route}/assign-event-topics` as const;
+export const REVISE_EVENT_TREE_PATH = `${route}/revise-event-tree` as const;
+export const REVISE_TOPIC_TREE_PATH = `${route}/revise-topic-tree` as const;
 
 export function describeTreeStageRoutes() {
   return {
     paths: {
       [LINK_STORY_EVENTS_PATH]: describePostRoute("LinkStoryEventsRequest", "LinkStoryEventsResponse"),
       [ASSIGN_EVENT_TOPICS_PATH]: describePostRoute("AssignEventTopicsRequest", "AssignEventTopicsResponse"),
+      [REVISE_EVENT_TREE_PATH]: describePostRoute("ReviseEventTreeRequest", "ReviseEventTreeResponse"),
+      [REVISE_TOPIC_TREE_PATH]: describePostRoute("ReviseTopicTreeRequest", "ReviseTopicTreeResponse"),
     },
     schemas: {
       LinkStoryEventsRequest: describeSchema(LinkStoryEventsRequestSchema),
       LinkStoryEventsResponse: describeSchema(LinkStoryEventsResponseSchema),
       AssignEventTopicsRequest: describeSchema(AssignEventTopicsRequestSchema),
       AssignEventTopicsResponse: describeSchema(AssignEventTopicsResponseSchema),
+      ReviseEventTreeRequest: describeSchema(ReviseEventTreeRequestSchema),
+      ReviseEventTreeResponse: describeSchema(ReviseEventTreeResponseSchema),
+      ReviseTopicTreeRequest: describeSchema(ReviseTopicTreeRequestSchema),
+      ReviseTopicTreeResponse: describeSchema(ReviseTopicTreeResponseSchema),
     },
   };
 }

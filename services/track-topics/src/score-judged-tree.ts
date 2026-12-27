@@ -7,7 +7,7 @@ import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-ju
 import type { QualitySettings } from "./declare-quality-settings";
 import type { TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
-import type { TreeDecision } from "./declare-tree-stage-contracts";
+import type { TreeDecision, TreeRevision } from "./declare-tree-stage-contracts";
 import type { StoryEncoder } from "./encode-story-texts";
 import { readTreeHistory } from "./read-judged-cases";
 import { readPublishedStories, windowDates } from "./read-published-stories";
@@ -21,6 +21,8 @@ export async function scoreJudgedTree(input: {
   map: TopicMap;
   /** How this run's new story clusters joined events. */
   decisions: readonly TreeDecision[];
+  /** This run's merges and splits. */
+  revisions?: readonly TreeRevision[];
   /** The committed settings; the run applies the adopted trial setting itself. */
   settings: TrackTopicsSettings;
   quality: QualitySettings;
@@ -39,8 +41,9 @@ export async function scoreJudgedTree(input: {
   ]);
   const operation = createRootContext();
   return runTreeJudging({
-    map: input.map, decisions: input.decisions, settings, judged, registry: input.registry,
-    planted: listPlantedTreeCases(canaries.tree_cases), history, date: input.date, runId: input.runId, signal,
+    map: input.map, decisions: input.decisions, revisions: input.revisions ?? [], settings, judged,
+    registry: input.registry, planted: listPlantedTreeCases(canaries.tree_cases), history, date: input.date,
+    runId: input.runId, signal,
     encode: texts => encoder.encode([...texts], operation, signal),
     readStories: ({ from, to }) => readPublishedStories(root, settings.published_root,
       windowDates(to, (Date.parse(to) - Date.parse(from)) / DAY_MS + 1)),

@@ -12,8 +12,11 @@ import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story } from "../src/declare-topic-contracts";
 import type { TreeDecision } from "../src/declare-tree-stage-contracts";
 import { drawTreeCases } from "../src/draw-tree-cases";
+import { listRevisionStrata } from "../src/judge-tree-revisions";
 import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
+import { liveQuotas } from "../src/plan-tree-draw";
+import { labelsOfRow, listAnsweredCases } from "../src/read-judged-cases";
 import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
 import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from "../src/score-reference-groups";
 
@@ -136,6 +139,31 @@ function liveDecisions(): TreeDecision[] {
     },
   }];
 }
+
+test("a run's merge and split questions score only whether the revision was right", async () => {
+  const [floodA, floodB, vote] = windowStories(22);
+  const ref = (held: Story) => ({ cluster_id: held.story_id, story_id: held.story_id, day: held.date });
+  const revision = (kind: "merge" | "split", moved: Story, kept: Story) => ({
+    kind, event_id: "kept", other_event_id: `other-${kind}`, cluster_ids: [moved.story_id], reverses_merge: false,
+    report: ref(moved), members: [ref(kept)],
+  });
+  const strata = await listRevisionStrata([revision("merge", floodB!, floodA!), revision("split", vote!, floodA!)],
+    async days => windowStories(22).filter(held => days.includes(held.date)));
+  const rows = drawTreeCases({
+    strata, quotas: liveQuotas(registry, judged, 0), window: "live", date: "2026-12-27", runId: "2026-12-27-1",
+    exclude: new Set(),
+  });
+  // The judge says the absorbed report belongs, and that the split one did not.
+  const answers = new Map(rows.map(row => {
+    const answer = row.features.some(feature => feature.name === "revision_merge") ? "YES" : "NO";
+    return [row.case_id, { case_id: row.case_id, answer, answer_swapped: answer, readings_agree: true } as never];
+  }));
+  const tallies = listAnsweredCases(rows, answers, "live")
+    .map(held => tallyCase(held.judged, labelsOfRow(held.row)));
+  expect(tallies.flatMap(tally => Object.keys(tally)).sort()).toEqual(["event_merge", "event_split"]);
+  expect(measureWithIntervals(tallies, bootstrap).map(value => [value.metric_id, value.numerator, value.denominator]))
+    .toEqual([["event_merge_precision", 1, 1], ["event_split_precision", 1, 1]]);
+});
 
 test("a topic's repeated odd-one-out draws are asked once, and another topic makes up the quota", () => {
   const question = (names: readonly string[]): CaseCandidate => ({

@@ -1,14 +1,16 @@
 /** How does the topic job read, write and checkpoint the tree through store-graph? */
 import type { TreeChange } from "@idhazh/common-contracts";
 import {
-  CheckpointGraphStoreResultSchema, OpenGraphStoreResultSchema, ReadGraphNodesResultSchema,
-  RecordGraphChangesResultSchema, ResolveGraphIdsResultSchema, UpsertGraphRecordsResultSchema,
-  WriteGraphAliasesResultSchema,
-  type GraphAlias, type GraphEdge, type GraphEdgeInput, type GraphNode, type NodeKind, type RefusedRecord,
+  CheckpointGraphStoreResultSchema, OpenGraphStoreResultSchema, ReadGraphChangesResultSchema,
+  ReadGraphNodesResultSchema, RecordGraphChangesResultSchema, ResolveGraphIdsResultSchema,
+  UpsertGraphRecordsResultSchema, WriteGraphAliasesResultSchema, WriteGraphProposalsResultSchema,
+  type GraphAlias, type GraphEdge, type GraphEdgeInput, type GraphNode, type GraphProposal, type NodeKind,
+  type RefusedRecord,
 } from "@idhazh/store-graph/contracts";
 import {
-  CHECKPOINT_GRAPH_STORE_PATH, OPEN_GRAPH_STORE_PATH, READ_GRAPH_NODES_PATH, RECORD_GRAPH_CHANGES_PATH,
-  RESOLVE_GRAPH_IDS_PATH, UPSERT_GRAPH_EDGES_PATH, UPSERT_GRAPH_NODES_PATH, WRITE_GRAPH_ALIASES_PATH,
+  CHECKPOINT_GRAPH_STORE_PATH, OPEN_GRAPH_STORE_PATH, READ_GRAPH_CHANGES_PATH, READ_GRAPH_NODES_PATH,
+  RECORD_GRAPH_CHANGES_PATH, RESOLVE_GRAPH_IDS_PATH, UPSERT_GRAPH_EDGES_PATH, UPSERT_GRAPH_NODES_PATH,
+  WRITE_GRAPH_ALIASES_PATH, WRITE_GRAPH_PROPOSALS_PATH,
 } from "@idhazh/store-graph/paths";
 import type { z } from "zod";
 import { inBatches, type StoreCall } from "./post-store-operation";
@@ -31,6 +33,17 @@ export type GraphClient = {
   upsertEdges: (edges: readonly GraphEdgeInput[]) => Promise<void>;
   writeAliases: (aliases: readonly GraphAlias[]) => Promise<void>;
   recordChanges: (changes: readonly TreeChange[]) => Promise<void>;
+  /** Changes decided at or after `since`, oldest first. */
+  readChanges: (since: string) => Promise<TreeChange[]>;
+  /** Every active follows and related edge, those of stubs included. */
+  readRelations: () => Promise<GraphEdge[]>;
+  /**
+   * The proposals this run found, answered with the runs that agree on each. A held one naming a checked node that the
+   * run does not send again goes at the checkpoint.
+   */
+  writeProposals: (
+    runId: string, proposals: readonly Pick<GraphProposal, "kind" | "node_ids">[], checkedIds: readonly string[],
+  ) => Promise<GraphProposal[]>;
   checkpoint: (changeRetentionDays: number, changeMonths: number) =>
     Promise<z.infer<typeof CheckpointGraphStoreResultSchema>>;
 };
@@ -87,6 +100,44 @@ export function createGraphClient(call: StoreCall, limits: { batchRecords: numbe
         refuseAny("change",
           (await call(RECORD_GRAPH_CHANGES_PATH, { changes: batch }, RecordGraphChangesResultSchema)).refused);
       }
+    },
+    async readChanges(since) {
+      const changes: TreeChange[] = [];
+      let after: z.infer<typeof ReadGraphChangesResultSchema>["next"] = null;
+      do {
+        const page: z.infer<typeof ReadGraphChangesResultSchema> = await call(READ_GRAPH_CHANGES_PATH,
+          { since, after, limit: limits.readRecords }, ReadGraphChangesResultSchema);
+        changes.push(...page.changes);
+        after = page.next;
+      } while (after !== null);
+      return changes;
+    },
+    async readRelations() {
+      const edges: GraphEdge[] = [];
+      let after: string | null = null;
+      do {
+        const page: z.infer<typeof ReadGraphNodesResultSchema> = await call(READ_GRAPH_NODES_PATH, {
+          kind: "story_cluster", limit: limits.readRecords, after, include_retired: true,
+          edge_kinds: ["follows", "related"],
+        }, ReadGraphNodesResultSchema);
+        edges.push(...page.edges);
+        after = page.next;
+      } while (after !== null);
+      return edges;
+    },
+    async writeProposals(runId, proposals, checkedIds) {
+      // Batches are sized apart: the store counts a proposal once a run, whichever call sends or checks it first.
+      const batches = inBatches(proposals, limits.batchRecords);
+      const checked = inBatches(checkedIds, limits.batchRecords);
+      const held: GraphProposal[] = [];
+      for (let at = 0; at < Math.max(batches.length, checked.length); at++) {
+        const reply = await call(WRITE_GRAPH_PROPOSALS_PATH,
+          { run_id: runId, proposals: batches[at] ?? [], checked_ids: checked[at] ?? [] },
+          WriteGraphProposalsResultSchema);
+        refuseAny("proposal", reply.refused);
+        held.push(...reply.proposals);
+      }
+      return held;
     },
     async checkpoint(changeRetentionDays, changeMonths) {
       return call(CHECKPOINT_GRAPH_STORE_PATH,

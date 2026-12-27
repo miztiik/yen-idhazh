@@ -1,0 +1,45 @@
+/** How does one run apply its agreed event merges and splits to the stored tree and its vectors? */
+import type { TrackTopicsSettings } from "./declare-topic-settings";
+import { holdRunVectors } from "./hold-run-vectors";
+import { readTopicTree } from "./map-tree-records";
+import { nameRevisionRule } from "./name-revision-rule";
+import type { StoreClients } from "./open-store-clients";
+import { createTreeVectorReader, type ReadTreeVectors } from "./read-tree-vectors";
+import { createChangeLog } from "./record-graph-changes";
+import { reviseEventTree, type EventRevisionOutcome } from "./revise-event-tree";
+import { captureStoredTree, writeTopicTree } from "./write-topic-tree";
+
+/** Reads and writes the stores the link stage left open. */
+export async function reviseStoredEvents(input: {
+  clients: StoreClients;
+  window: { from: string; to: string };
+  runId: string;
+  settings: Pick<TrackTopicsSettings, "events" | "tree"> & { labelReuseOverlap: number };
+  readDays: Parameters<typeof createTreeVectorReader>[0]["readDays"];
+  encode: Parameters<typeof createTreeVectorReader>[0]["encode"];
+  prefixes: { event: string; topic: string };
+  baseSnapshotId: string | null;
+  now: string;
+}): Promise<EventRevisionOutcome> {
+  const { clients: { graph, vectors }, settings, now, baseSnapshotId } = input;
+  const tree = await readTopicTree(graph);
+  const stored = captureStoredTree(tree);
+  const run = holdRunVectors(vectors);
+  const { founder_floor, merge_gap_days, merge_name_max_events, merge_shared_names, merge_split_agreeing_runs } =
+    settings.tree;
+  const ruleVersion = nameRevisionRule({
+    ...settings.events, founder_floor, merge_gap_days, merge_name_max_events, merge_shared_names,
+    merge_split_agreeing_runs,
+  });
+  const changes = createChangeLog({ baseSnapshotId, decidedAt: now, ruleVersion });
+  const readVectors: ReadTreeVectors = createTreeVectorReader({
+    vectors, readDays: input.readDays, encode: input.encode, prefixes: input.prefixes, reuseStored: true,
+  });
+  const outcome = await reviseEventTree({
+    tree, run, changes, graph, readVectors, recentMembers: settings.tree.recent_members, baseSnapshotId, now,
+    ruleVersion, window: input.window, runId: input.runId, settings,
+  });
+  await run.write(tree);
+  await writeTopicTree({ graph, stored, tree, aliases: outcome.aliases, changes: changes.changes(), now });
+  return outcome;
+}

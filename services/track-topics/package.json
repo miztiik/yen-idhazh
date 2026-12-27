@@ -25,6 +25,7 @@
     "@idhazh/task-performance": "link:../task-performance",
     "compromise": ">=14.19.0",
     "hono": "^4.10.0",
+    "ml-hclust": ">=4.0.0",
     "pure-rand": ">=8.4.2",
     "simple-statistics": "^8.0.0",
     "umap-js": ">=1.4.0",
