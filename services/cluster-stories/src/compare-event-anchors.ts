@@ -101,7 +101,7 @@ function datesAgree(leftDate: string, rightDate: string): boolean {
   return leftDate.slice(-5) === rightDate.slice(-5);
 }
 
-function compareExplicitDates(
+export function compareExplicitDates(
   leftDates: ReadonlySet<string>,
   rightDates: ReadonlySet<string>,
 ): "unknown" | "match" | "clash" {
