@@ -1,15 +1,23 @@
 /** Preserve prepared-draw integrity through the Council worker boundary. */
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { cp, mkdir, rm, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import {
+  listPlantedTreeCases, TopicMetricsRowContract, TopicTreeCasesRowContract, TopicTreeVerdictsRowContract,
+} from "@idhazh/common-contracts";
+import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
 import { readPreparedPairs } from "@idhazh/content-similarity-judge/prepared";
+import { persistLedger } from "@idhazh/ledger-file-writer";
+import { GenerateModelCompletionResponseSchema } from "@idhazh/llama-serving/contracts";
 import { COUNCIL_DIRECTORY, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { findCouncilIntegrityRefusal } from "../src/council-integrity-veto";
 import { readPreparation } from "../src/council-preparation-files";
 import { readCouncilEvents } from "../src/read-council-report-events";
 import { runCouncilShard } from "../src/run-council-shard";
 import { bindRecordedCouncilServing, withRecordedCouncilServing } from "./bind-recorded-council-serving";
+import { collectOnSeparateOrigin, readLandedLedger } from "./collect-on-separate-origin";
 import { DAY, localCouncil, oracleArchive, output, planRecordedCouncil, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { ownedSimilarityArchive, prepareSimilarityOracle } from "./prepare-similarity-oracle";
@@ -143,6 +151,59 @@ test("the mapped Similarity worker proves a changed local draw without entering 
       identity: { ...cell, preparation_sha256: admitted.receiptSha256 },
       evidence: { cause: "prepared-input-bytes", observed: measureBytes(corrupted) },
     } });
+  } finally { await rm(directory.scratch, { recursive: true }); }
+}, 180_000);
+
+const registration = (name: "topic-tree-cases" | "topic-tree-verdicts" | "topic-metrics") =>
+  ({ name, family: name, grain: "raw-and-compact" as const, prefix: [name], lifecycle_status: "active" as const });
+const PlantedCase = listPlantedTreeCases(SimilarityCanariesSchema.parse(
+  await Bun.file(join(ROOT, "config/judges/content-similarity-canaries.json")).json()).tree_cases)
+  .find(held => held.task === "same_occurrence" && held.expected === "NO")!;
+
+/** One planted question and one about two of the operator day's stories, as a topic run files them. */
+async function seedTreeCases(root: string) {
+  const story = (position: number) => createHash("sha256").update(`https://wire${position}.test/news`).digest("hex");
+  const row = { date: DAY, run_id: `${DAY}-1`, task: "same_occurrence" as const, features: [], day_gap: 0, window: "live" };
+  const written = await persistLedger({
+    ledger: "topic-tree-cases", rowContract: TopicTreeCasesRowContract, outputRoot: join(root, "state"),
+    registryEntry: registration("topic-tree-cases"),
+    ledgerSettings: { format: "parquet", compression_raw: "zstd", compression_compact: "zstd" },
+    writerContext: { run_id: `${DAY}-1`, attempt: 1, job: null, pipeline_name: "track-topics", task_name: "record",
+      shard: 0, producer: "track-topics.record", git_sha: "a".repeat(40) },
+    period: { tier: "raw", covers: DAY },
+    rows: [
+      { ...row, case_id: PlantedCase.case_id, subject_ids: [], sampling_probability: 1,
+        planted_expected: PlantedCase.expected },
+      { ...row, case_id: "operator-pair", sampling_probability: 0.5, planted_expected: null,
+        subject_ids: [1, 2].map(position => ({ story_key: story(position), day: DAY,
+          role: position === 1 ? "first" : "second", story_cluster_id: null, event_id: null })) },
+    ].map(each => TopicTreeCasesRowContract.schema.parse(each)),
+  });
+  return written.files.map(file => `state/${file.path}`);
+}
+
+test("tree cases are answered after the pairs, and their verdicts and judge measures land", async () => {
+  const directory = await ownedSimilarityArchive();
+  try {
+    const oracle = await prepareSimilarityOracle({ directory, nativeOrigin: "http://127.0.0.1:9", seed: seedTreeCases });
+    const { root, cell, workerEnv } = oracle;
+    oracle.verify();
+    const signal = new AbortController().signal;
+    const answer = { choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: '{"verdict":"NO"}' } }],
+      usage: { prompt_tokens: 10, completion_tokens: 5 } };
+    expect(await withRecordedCouncilServing({
+      root, env: workerEnv, signal, complete: async () => GenerateModelCompletionResponseSchema.parse(answer),
+      use: serving => runCouncilShard({ root, env: workerEnv, signal, serving }),
+    })).toBe(0);
+    await oracle.stageWorker();
+    const landed = await collectOnSeparateOrigin({ root, env: oracle.reportEnv(), expected: 0 });
+    const verdicts = await readLandedLedger(
+      landed, registration("topic-tree-verdicts"), cell.date, TopicTreeVerdictsRowContract);
+    expect(verdicts.rows.map(each => [each.row.case_id, each.row.answer, each.row.readings_agree]).sort())
+      .toEqual([["operator-pair", "NO", true], [PlantedCase.case_id, "NO", true]]);
+    const metrics = await readLandedLedger(landed, registration("topic-metrics"), cell.date, TopicMetricsRowContract);
+    expect(metrics.rows.find(each => each.row.metric_id === "judge_planted_caught")?.row)
+      .toMatchObject({ numerator: 1, denominator: 1 });
   } finally { await rm(directory.scratch, { recursive: true }); }
 }, 180_000);
 

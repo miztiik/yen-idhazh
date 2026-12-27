@@ -1,5 +1,8 @@
-/** Resolves the four Council inputs against the ledger registry and known read formats. */
-import { CANARY_RUN_VERSION, CANARY_VERDICT_VERSION, RelPathSchema } from "@idhazh/common-contracts";
+/** Resolves the Council inputs against the ledger registry and known read formats. */
+import {
+  CANARY_RUN_VERSION, CANARY_VERDICT_VERSION, RelPathSchema,
+  TOPIC_TREE_CASES_ROW_VERSION, TOPIC_TREE_VERDICTS_ROW_VERSION,
+} from "@idhazh/common-contracts";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import type { LedgerRegistration } from "./ledger-types";
@@ -22,6 +25,12 @@ const LEDGERS = {
   },
   "threshold-history": {
     family: "content-similarity-judge", version: threshold.schemaVersion, key: threshold.settleKey,
+  },
+  "topic-tree-cases": {
+    family: "topic-tree-cases", version: TOPIC_TREE_CASES_ROW_VERSION, key: ["run_id", "case_id"],
+  },
+  "topic-tree-verdicts": {
+    family: "topic-tree-verdicts", version: TOPIC_TREE_VERDICTS_ROW_VERSION, key: ["run_id", "case_id"],
   },
 } as const;
 type CouncilLedgerName = keyof typeof LEDGERS;
