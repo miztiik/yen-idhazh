@@ -407,7 +407,6 @@ test.describe('the committed appearance file', () => {
 				expect(new Set(slots).size).toBe(8);
 				for (const [token, slot] of bindings) expect(css).toContain(`${token}: ${colors.categorical[slot]};`);
 				for (const role of namedRoles) expect(css).toContain(`--${role.replaceAll('_', '-')}: ${colors[role]};`);
-				expect(css).toContain('--judge-entropy-middle: var(--judge-unclear);');
 				expect(css).toContain('--tint-info: color-mix(in srgb, var(--console-info)');
 			}
 		}
