@@ -32,6 +32,8 @@ function retention(
 }
 
 export function measureIdRetention(previous: PreviousTopicMap, map: TopicMap, topicMinShared: number): MetricValue[] {
+  // A map saved before IDs lasted names nothing this one could keep.
+  if (previous.version !== map.version) return [];
   const window = new Set(map.stories.map(story => story.story_id));
   return [
     retention("cluster_id_retention", clusterNodes(previous.story_groups), clusterNodes(map.story_groups), window, MIN_SHARED),
