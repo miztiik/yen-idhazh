@@ -2,9 +2,10 @@
 import { expect, test } from '@playwright/test';
 import type { BrowserSpeechConfig } from '@idhazh/common-contracts/config-files/browser-speech-config';
 import { readVoiceTunings, tuneSentence } from '../src/lib/speech/apply-voice-tuning';
-import { VoiceError, type ConnectVoices, type VoiceEvents } from '../src/lib/speech/connect-voice-worker';
+import { VoiceError, type ConnectVoices, type VoiceEvents } from '../src/lib/speech/declare-voice-engine';
 import type { SentenceRequest, VoiceStatus } from '../src/lib/speech/declare-voice-messages';
 import { createStoryReader, type ReadingState, type ReadingStory } from '../src/lib/speech/read-stories-aloud';
+import type { BrowserVoice, SpokenEvents } from '../src/lib/speech/speak-with-browser-voice';
 import { createVoiceMix } from '../src/lib/speech/rotate-voices';
 import { readingKey } from '../src/lib/speech/name-reading-key';
 import { sentenceAtOffset } from '../src/lib/speech/find-pointed-sentence';
@@ -14,11 +15,12 @@ import { splitSentences } from '../src/lib/speech/split-sentences';
 const VOICES = ['maeve', 'edwin', 'bryony', 'hugh'];
 
 const CONFIG: BrowserSpeechConfig = {
-	version: '2026-12-27T20:00',
-	changelog: [{ version: '2026-12-27T20:00', change: 'test' }],
+	version: '2026-12-27T22:00',
+	changelog: [{ version: '2026-12-27T22:00', change: 'test' }],
 	enabled: true,
 	license: 'Apache-2.0',
 	voice_base_url: 'https://voice.test/',
+	voice_cdn_origins: [],
 	voices: VOICES.map((id) => ({ id, label: id, hint: id })),
 	default_voice: 'maeve',
 	mix: { on_by_default: true, min_stories: 2, max_stories: 2 },
@@ -107,11 +109,12 @@ function story(id: string, ...texts: string[]): ReadingStory {
 	return { id, title: texts[0] ?? id, texts };
 }
 
-function open(stories: readonly ReadingStory[], voices = fakeVoices()) {
+function open(stories: readonly ReadingStory[], voices = fakeVoices(), browserVoice?: BrowserVoice) {
 	const audio = new FakeAudio();
 	const reader = createStoryReader({
 		config: CONFIG,
 		connect: voices.connect,
+		browserVoice,
 		audio: audio as unknown as HTMLAudioElement,
 		random: () => 0
 	});
@@ -198,6 +201,32 @@ test('sentences keep titles, initials and quoted questions whole', () => {
 		'"Why now?" she asked.',
 		'Markets fell.'
 	]);
+});
+
+test('the browser voice carries on when the downloaded one cannot, until a voice is picked', async () => {
+	const said: { text: string; events: SpokenEvents }[] = [];
+	const browserVoice: BrowserVoice = { speak: (text, _rate, events) => said.push({ text, events }), stop: () => {} };
+	const { reader, voices, playing, state } = open([story('a', 'One. Two.')], fakeVoices(true), browserVoice);
+	reader.play(0);
+	await playing(0, 0);
+	expect([state().fallback, said.at(-1)!.text]).toEqual(['download', 'One.']);
+	said.at(-1)!.events.end();
+	await playing(0, 1);
+	expect(said.at(-1)!.text).toBe('Two.');
+	reader.chooseVoice('edwin');
+	await expect.poll(() => [state().fallback, voices.sentences.at(-1)?.voice]).toEqual([null, 'edwin']);
+});
+
+test('a changed list keeps the story being read and carries on into the new list', async () => {
+	const stories = [story('a', 'One.'), story('b', 'Two.'), story('c', 'Three.')];
+	const { reader, audio, playing, state } = open(stories);
+	reader.play(1);
+	await playing(1, 0);
+	reader.follow([stories[2]!]);
+	expect([state().story, reader.stories()[0]!.id]).toEqual([0, 'b']);
+	audio.finish();
+	await playing(1, 0);
+	expect(reader.stories()[state().story!]!.id).toBe('c');
 });
 
 test('audio made for a story the listener has skipped is never played', async () => {

@@ -71,6 +71,13 @@
 		notice = `Couldn't get ${name(unavailable)}. Still reading with ${name(voice)}.`;
 	});
 
+	const fallback = $derived(reading?.fallback ?? null);
+	$effect(() => {
+		if (!fallback || fallback === 'unsupported') return;
+		const why = { offline: "You're offline. ", download: "The voice didn't download. ", speech: '' }[fallback];
+		notice = `${why}Reading with your browser's voice.`;
+	});
+
 	// Said once per device, the first time the player opens.
 	const open = $derived(story !== null);
 	$effect(() => {
@@ -192,7 +199,9 @@
 						<Icon id="plus" size={14} />
 					</button>
 				</div>
-				<VoiceMenu {reading} {config} onchoose={reader.chooseVoice} />
+				{#if fallback !== 'unsupported'}
+					<VoiceMenu {reading} {config} onchoose={reader.chooseVoice} />
+				{/if}
 			</div>
 
 			<div class="end">
