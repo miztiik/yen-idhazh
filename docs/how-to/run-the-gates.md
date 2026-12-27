@@ -302,64 +302,13 @@ uv lock --locked --project .\services\text_analysis\spacy
 Do not install, import, lint, type-check, start or load this service locally.
 The [operator guide](run-spacy-tests.md) owns manual dispatch and result
 inspection. The manual workflow is not a functional gate or a test suite:
-it prepares both providers, sends one spaCy analysis request and concurrent
-GLiNER NER/classification requests for the same source, and reports their
-independent native results. Native GLiNER operations still share one model
-and execute serially. The report does not claim recognition quality.
-The [explicit GLiNER checks](#independent-gliner2-api) exercise native schemas,
-application refusals and shared-host construction on Linux without downloading
-weights or running inference.
-
-### Independent GLiNER2 API
-
-The provider has its own CPython 3.12 manifest and frozen lock under
-`services/text_analysis/gliner/`. Neither its production nor its development
-dependencies import spaCy model, settings or feature logic.
-Executable validation of the pinned SDK's native schemas requires the
-existing model extra; the
-[dependency reference](../architecture/text-analysis/gliner-api.md#dependency-cost)
-explains its tensor-runtime import. This does not require prepared weights
-or inference.
-
-Verify the named lock without installing a provider:
-
-```powershell
-uv lock --locked --project .\services\text_analysis\gliner
-```
-
-Follow the text-analysis no-local-provider-execution rule above. Do not install,
-import, lint, type-check or start this provider on the developer host.
-The [independent API guide](run-ner-api-tests.md) describes Linux preparation and
-manual result collection. The reporting workflow does not run provider or
-host regression suites, and does not produce JUnit evidence. Inspect the
-shared changed-test selection and follow applicable ordinary CI gates
-independently. A result observation is not a test pass.
-
-These checks are not part of routine CI. Run them on demand on allowed Linux
-when the provider changes. From `services/text_analysis/gliner/`:
-
-```bash
-uv sync --frozen --extra model --group dev
-uv run --no-sync ruff check --config pyproject.toml src tests
-uv run --no-sync mypy --config-file pyproject.toml src tests
-uv run --no-sync pytest -c pyproject.toml tests
-```
-
-These are real SDK schema/validation and model-free application checks,
-without weights, inference or internal extraction mocks. They include
-current (`2026-12-17`) and exact previous (`2026-11-10` and `2026-11-08`)
-settings, independent output controls, native record metadata/capability
-refusals, empty-root handling and caller configuration schema binding.
+it prepares one selected model, sends one spaCy analysis request and reports
+that native result. The report does not claim recognition quality.
 The TypeScript caller checks (`tools/text-analysis-caller`) run automatically
 in CI's selected Bun gate.
-Use the existing reporting workflow separately on the exact candidate
-after applicable CI passes to observe real native entity/event extraction
-and independent classification. That observation does not establish
-recognition accuracy or replace the contract suite.
-
-The [API reference](../reference/gliner-api.md) owns payload and configuration
-details; the [architecture](../architecture/text-analysis/gliner-api.md) owns
-native lifecycle and diagnostic safety.
+Use the reporting workflow separately on the exact candidate after applicable
+CI passes to observe real native extraction. That observation does not
+establish recognition accuracy or replace the contract suite.
 
 ### Independent TypeScript packages and services
 

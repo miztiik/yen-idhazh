@@ -1,10 +1,9 @@
-/** How are native spaCy and GLiNER entity mentions grouped and sorted for display? */
+/** How are native spaCy entity mentions grouped and sorted for display? */
 import { sliceCodepoints, toCodepoints } from "./codepoints";
 import {
   readInteger,
   readList,
   readObject,
-  readScore,
   readText,
   renderCell,
   renderTable,
@@ -81,62 +80,6 @@ export function projectSpacyGroups(items: unknown, source: string): EntityGroup[
   });
 }
 
-const ALLOWED_GLINER_ENTITY_KEYS = new Set([
-  "text",
-  "label",
-  "score",
-  "start_char",
-  "end_char",
-]);
-
-export function projectGlinerGroups(
-  items: unknown,
-  source: string,
-  labels: readonly string[] | null,
-): EntityGroup[] {
-  const sourcePoints = toCodepoints(source);
-  const grouped = new Map<string, { text: string; label: string; spans: Record<string, unknown>[] }>();
-  for (const value of readList(items)) {
-    const item = readObject(value);
-    if (
-      !Object.hasOwn(item, "text")
-      || !Object.hasOwn(item, "label")
-      || Object.keys(item).some(key => !ALLOWED_GLINER_ENTITY_KEYS.has(key))
-    ) {
-      throw new Error("Invalid GLiNER entity evidence");
-    }
-    const text = readText(item.text, { nonblank: true });
-    const label = readText(item.label, { nonblank: true });
-    if (Object.hasOwn(item, "score")) {
-      readScore(item.score, { confidence: true });
-    }
-    if (Object.hasOwn(item, "start_char") || Object.hasOwn(item, "end_char")) {
-      const [start, end] = positionTuple(item);
-      if (start >= end || end > sourcePoints.length || sliceCodepoints(sourcePoints, start, end) !== text) {
-        throw new Error("GLiNER span does not match the source");
-      }
-    }
-    if (labels !== null && !labels.includes(label)) {
-      throw new Error("GLiNER entity label was not requested");
-    }
-    const key = JSON.stringify([text, label]);
-    const existing = grouped.get(key);
-    if (existing !== undefined) {
-      existing.spans.push(item);
-    } else {
-      grouped.set(key, { text, label, spans: [item] });
-    }
-  }
-  return [...grouped.values()].map((entry, index) => ({
-    text: entry.text,
-    kind: entry.label,
-    occurrences: entry.spans.every(span => Object.hasOwn(span, "start_char"))
-      ? [...entry.spans].sort(comparePositions)
-      : [...entry.spans],
-    order: index + 1,
-  }));
-}
-
 function tableLetter(prefix: string, index: number): string {
   let current = index;
   let suffix = "";
@@ -151,26 +94,16 @@ function tableLetter(prefix: string, index: number): string {
   }
 }
 
-export function renderNativeEvidence(span: Record<string, unknown>): string {
-  const parts = Object.hasOwn(span, "start_char") ? [renderOffset(span)] : [];
-  if (Object.hasOwn(span, "score")) {
-    parts.push(`score ${renderCell(span.score)}`);
-  }
-  return parts.join("; ");
-}
-
 export function renderEntityTables(
   groups: readonly EntityGroup[],
   types: readonly string[] | null,
   options: {
     prefix: string;
     state?: string | null;
-    gliner?: boolean;
   },
 ): string {
   const { prefix } = options;
   const state = options.state ?? null;
-  const gliner = options.gliner ?? false;
   if (state !== null && groups.length > 0) {
     throw new Error("Unavailable entity tables cannot contain successful groups");
   }
@@ -215,25 +148,16 @@ export function renderEntityTables(
         }
         return left.order - right.order;
       });
-    const metadata = !gliner || selected.some(group =>
-      group.occurrences.some(
-        span => Object.hasOwn(span, "start_char") || Object.hasOwn(span, "score"),
-      ),
-    );
     const rows = selected.map(group => {
-      const positions = group.occurrences.map(span =>
-        gliner ? renderNativeEvidence(span) : renderEvidence(span),
-      );
+      const positions = group.occurrences.map(span => renderEvidence(span));
       const row = [renderCell(group.text), String(group.occurrences.length)];
-      if (metadata) {
-        row.push(positions.join("<br>"));
-      }
+      row.push(positions.join("<br>"));
       return row;
     });
     const columns = [
       "Original entity text",
       "Returned occurrence count",
-      ...(metadata ? [gliner ? "Native evidence" : "Source positions"] : []),
+      "Source positions",
     ];
     return renderTable(
       tableLetter(prefix, index),

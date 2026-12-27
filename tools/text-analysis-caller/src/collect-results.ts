@@ -1,19 +1,7 @@
-/** How does the caller validate settings and collect spaCy and GLiNER extraction responses? */
+/** How does the caller validate settings and collect spaCy extraction responses? */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Outcome } from "./collect-operations";
-import type { CallerSettings } from "./contracts/caller-settings.schema";
 import type { DispatchInputs } from "./contracts/dispatch-inputs.schema";
-import {
-  GLINER_ANALYZE_PATH,
-  GLINER_SETTINGS_PATH,
-  GlinerAnalyzeRequestSchema,
-  GlinerAnalyzeResultSchema,
-  GlinerErrorResultSchema,
-  GlinerServiceSettingsSchema,
-  type GlinerServiceSettings,
-  validateGlinerAnalysisResults,
-} from "./contracts/gliner-wire.schema";
 import {
   SPACY_ANALYZE_PATH,
   SPACY_SETTINGS_PATH,
@@ -30,32 +18,20 @@ import { writeAtomic } from "./write-atomic";
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
-export interface SavedProviderSettings {
-  readonly spacy: SpacyServiceSettings;
-  readonly gliner: GlinerServiceSettings;
+export interface Outcome {
+  readonly result?: Record<string, unknown>;
+  readonly error?: string;
+  readonly incomplete?: boolean;
 }
 
-export function saveProviderSettings(
+export function saveSpacySettings(
   root: string,
   outputDirectory: string,
-): SavedProviderSettings {
+): SpacyServiceSettings {
   const spacyBytes = new Uint8Array(readFileSync(join(root, SPACY_SETTINGS_PATH)));
   const spacy = SpacyServiceSettingsSchema.parse(JSON.parse(utf8Decoder.decode(spacyBytes)));
   writeAtomic(join(outputDirectory, "spacy", "settings.json"), spacyBytes);
-
-  const glinerBytes = new Uint8Array(readFileSync(join(root, GLINER_SETTINGS_PATH)));
-  const gliner = GlinerServiceSettingsSchema.parse(JSON.parse(utf8Decoder.decode(glinerBytes)));
-  writeAtomic(join(outputDirectory, "gliner", "settings.json"), glinerBytes);
-
-  return { spacy, gliner };
-}
-
-export function glinerLabels(settings: SpacyServiceSettings): string[] {
-  const labels = [...new Set(Object.values(settings.named_entities.label_map))];
-  if (labels.length === 0) {
-    throw new Error("No configured entity labels are available for GLiNER.");
-  }
-  return labels;
+  return spacy;
 }
 
 export function buildSpacyRequest(
@@ -166,40 +142,5 @@ export async function collectSpacy(
     return { error: `${error.error.code}: ${error.error.message}` };
   } catch {
     return { error: "The spaCy request failed or returned an invalid response." };
-  }
-}
-
-export async function collectGliner(
-  baseUrl: string,
-  inputs: DispatchInputs,
-  settings: CallerSettings,
-  outputDirectory: string,
-  requestTimeoutMs?: number,
-): Promise<Outcome> {
-  try {
-    const wireRequest = {
-      text: inputs.text,
-      schema: settings.schema,
-      include_confidence: settings.include_confidence,
-      include_spans: settings.include_spans,
-    };
-    const request = GlinerAnalyzeRequestSchema.parse(wireRequest);
-    const response = await sendNativeRequest(
-      baseUrl,
-      GLINER_ANALYZE_PATH,
-      utf8Encoder.encode(JSON.stringify(wireRequest)),
-      join(outputDirectory, "gliner"),
-      requestTimeoutMs,
-    );
-    const decoded: unknown = JSON.parse(utf8Decoder.decode(response.bodyBytes));
-    if (response.status === 200) {
-      const wire = GlinerAnalyzeResultSchema.parse(decoded);
-      const validated = validateGlinerAnalysisResults(wire.result, request);
-      return { result: validated as unknown as Record<string, unknown> };
-    }
-    const error = GlinerErrorResultSchema.parse(decoded);
-    return { error: `${error.error.code}: ${error.error.message}` };
-  } catch {
-    return { error: "The GLiNER NER request failed or returned an invalid response." };
   }
 }
