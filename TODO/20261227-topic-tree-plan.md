@@ -36,7 +36,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 5 | Vector store API (store-vectors) | - | B | DONE | topic-row-5 | - | row-5 worker |
 | 6 | Graph store API (store-graph) | - | B | DONE | topic-row-6 | - | row-6 worker |
 | 7 | Topic method in TypeScript, Python workers removed | 1 | B | DONE | topic-row-7 | - | row-7 worker |
-| 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | PENDING | - | - | - |
+| 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | DONE | topic-row-8 | - | row-8 worker |
 | 9 | Event lifecycle, cold memory and activity | 8 | D | PENDING | - | - | - |
 | 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | PENDING | - | - | - |
 | 11 | 5W1H per event | 8, 13 | D | PENDING | - | - | - |

@@ -3,17 +3,18 @@ import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { addAuditRows, addJudgedRows } from "./add-judged-rows";
+import { callTopicApi } from "./call-topic-api";
 import {
-  BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
+  BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
   LABEL_TOPIC_PATH, LabelTopicResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsResponseSchema,
   SCORE_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, WRITE_BRIEFING_PATH, WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
 import { loadQualitySettings } from "./declare-quality-settings";
-import { loadTrackTopicsSettings, type TrackTopicsSettings } from "./declare-topic-settings";
+import { loadTrackTopicsSettings } from "./declare-topic-settings";
 import { describeTopicMap } from "./describe-topic-map";
 import { appendMetricRows } from "./hold-metric-rows";
+import { readTreeDecisions, writeTreeDecisions } from "./hold-tree-decisions";
 import { loadMetricRegistry } from "./load-metric-registry";
 import { measureRunQuality } from "./measure-run-quality";
 import { readReceipts } from "./measure-topic-stage";
@@ -24,23 +25,10 @@ import { readMachineFacts } from "./report/read-machine-facts";
 import { readQualityFacts } from "./report/read-quality-facts";
 import { renderReportPage } from "./report/render-report-page";
 import { renderRunSummary } from "./report/render-run-summary";
+import { runTreeBuild } from "./run-tree-build";
 import { superviseTopicTask } from "./supervise-topic-task";
 
 const DEFAULT_OUT = "backend/var/track-topics/run";
-
-async function call<T>(
-  origin: string, path: string, body: unknown, schema: z.ZodType<T>, settings: TrackTopicsSettings, signal: AbortSignal,
-): Promise<T> {
-  const response = await fetch(new URL(path, origin), {
-    method: "POST", redirect: "error", proxy: "", timeout: false, signal,
-    headers: { "content-type": "application/json" }, body: JSON.stringify(body),
-  } as RequestInit & { timeout: false });
-  if (response.status !== 200) {
-    await response.body?.cancel();
-    throw new Error(`${path} refused with status ${response.status}`);
-  }
-  return schema.parse(await readOwnedResponse(response, settings.limits.max_response_bytes));
-}
 
 async function writeAtomic(path: string, content: string) {
   await writeFile(`${path}.tmp`, content);
@@ -54,7 +42,7 @@ async function main(argv: readonly string[]) {
     args: [...argv], allowPositionals: true,
     options: {
       out: { type: "string" }, to: { type: "string" }, days: { type: "string" }, "encoder-binding": { type: "string" },
-      previous: { type: "string" }, mode: { type: "string" },
+      previous: { type: "string" }, mode: { type: "string" }, "allow-empty-start": { type: "boolean" },
     },
   });
   const [command] = positionals;
@@ -81,24 +69,29 @@ async function main(argv: readonly string[]) {
       root, directory: `${out}/server`, runId, attempt, encoderBinding,
       signal: controller.signal, request,
     });
+  const post = <T>(origin: string, path: string, body: unknown, schema: z.ZodType<T>, signal: AbortSignal) =>
+    callTopicApi(origin, path, body, schema, settings.limits.max_response_bytes, signal);
 
   if (command === "build") {
-    if (values["encoder-binding"] === undefined) throw new Error("Run build under the text encoder task");
+    const encoderBinding = values["encoder-binding"];
+    if (encoderBinding === undefined) throw new Error("Run build under the text encoder task");
     const to = values.to ?? new Date().toISOString().slice(0, 10);
     const days = z.coerce.number().int().positive().max(90).parse(values.days ?? settings.window_days);
     const dates = windowDates(to, days);
     const stories = await readPublishedStories(root, settings.published_root, dates);
     const previous = values.previous === undefined ? null
       : await readPreviousMap(resolve(root, values.previous), message => process.stdout.write(`${message}\n`));
-    const request = BuildTopicMapRequestSchema.parse({
-      version: TRACK_TOPICS_VERSION, window: { from: dates[0]!, to }, stories, mode: values.mode ?? "auto", previous,
-    });
     process.stdout.write(`Building a topic map from ${stories.length} stories, ${dates[0]} to ${to}\n`);
-    await supervised(values["encoder-binding"], async (origin, signal) => {
-      const map = await call(origin, BUILD_TOPIC_MAP_PATH, request, TopicMapSchema, settings, signal);
-      await writeAtomic(mapFile, JSON.stringify(map));
-      process.stdout.write(`${JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages })}\n`);
+    const { map, decisions } = await runTreeBuild({
+      root, out, to, days, previous, stories, encoderBinding, runId, attempt, signal: controller.signal,
+      mode: BuildTopicMapRequestSchema.shape.mode.parse(values.mode ?? "auto"),
+      settings: await readSettingsInForce(root, settings, to),
+      allowEmptyStart: values["allow-empty-start"] ?? false,
+      log: message => process.stdout.write(`${message}\n`),
     });
+    await writeAtomic(mapFile, JSON.stringify(map));
+    await writeTreeDecisions(join(root, out), decisions);
+    process.stdout.write(`${JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages })}\n`);
   } else if (command === "describe") {
     const map = await readMap(mapFile);
     await supervised(null, async (origin, signal, health) => {
@@ -107,9 +100,9 @@ async function main(argv: readonly string[]) {
         map,
         settings,
         generation: health.generation,
-        label: request => call(origin, LABEL_TOPIC_PATH, request, LabelTopicResponseSchema, settings, signal),
-        digest: request => call(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, settings, signal),
-        brief: request => call(origin, WRITE_BRIEFING_PATH, request, WriteBriefingResponseSchema, settings, signal),
+        label: request => post(origin, LABEL_TOPIC_PATH, request, LabelTopicResponseSchema, signal),
+        digest: request => post(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, signal),
+        brief: request => post(origin, WRITE_BRIEFING_PATH, request, WriteBriefingResponseSchema, signal),
         save: updated => writeAtomic(mapFile, JSON.stringify(updated)),
       });
     });
@@ -125,19 +118,22 @@ async function main(argv: readonly string[]) {
     const date = await runDay();
     const inForce = await readSettingsInForce(root, settings, date);
     await supervised(values["encoder-binding"], async (origin, signal) => {
-      const scored = await call(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, settings, signal);
+      const scored = await post(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, signal);
       await writeAtomic(mapFile, JSON.stringify(scored));
       process.stdout.write(`${JSON.stringify(scored.quality)}\n`);
       const rows = await measureRunQuality({
         root, map: scored, previous, settings: inForce, quality, registry, date,
         runId: process.env.GITHUB_RUN_ID ?? "0", signal,
-        linkSets: request => call(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, settings, signal),
+        linkSets: request => post(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, signal),
       });
       await appendMetricRows(telemetry, rows);
       process.stdout.write(`${JSON.stringify(Object.fromEntries(
         rows.map(row => [row.metric_id, row.numerator / row.denominator])))}\n`);
     });
-    await addJudgedRows({ ...await judgedRun(), map: await readMap(mapFile), encoderBinding: values["encoder-binding"] });
+    await addJudgedRows({
+      ...await judgedRun(), map: await readMap(mapFile), encoderBinding: values["encoder-binding"],
+      decisions: await readTreeDecisions(join(root, out)),
+    });
   } else if (command === "report") {
     const map = await readMap(mapFile);
     const machine = readMachineFacts();
@@ -149,7 +145,7 @@ async function main(argv: readonly string[]) {
     if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
   } else {
     throw new Error(
-      "Usage: run-topic-job <build|describe|score|report> [--out dir] [--to date] [--days count] [--previous file] [--mode auto|fit|update]");
+      "Usage: run-topic-job <build|describe|score|report> [--out dir] [--to date] [--days count] [--previous file] [--mode auto|fit|update] [--allow-empty-start]");
   }
 }
 
