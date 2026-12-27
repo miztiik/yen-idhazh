@@ -40,6 +40,11 @@ counts only when it answered at least one planted case and every planted case
 it was asked came out as expected both ways. One miss voids the whole run's tree
 verdicts; the cases are asked again.
 
+**A second model family audits.** Each day the topic run asks its own model a
+sample of up to 10 of the judge's trusted yes-or-no answers (`audit_cases`),
+both ways, and records `judge_audit_agreement`. A judge and auditor of one
+family are not compared.
+
 ## The scores
 
 Each case counts by the inverse of its sampling chance. Unreadable, disagreeing

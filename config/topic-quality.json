@@ -25,6 +25,7 @@
     "trial_expiry_days": 14,
     "trial_new_cases": 20,
     "min_trial_cases": 30,
+    "audit_cases": 10,
     "bootstrap": {"resamples": 1000, "confidence": 0.95}
   }
 }

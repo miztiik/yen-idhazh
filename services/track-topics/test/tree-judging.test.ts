@@ -1,10 +1,11 @@
 /** Draw questions from a tree, score replays on the answers and adopt a trial setting only on evidence. */
 import { describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { listPlantedTreeCases, type TopicTreeCasesRow } from "@idhazh/common-contracts";
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
+import { auditJudgedCases } from "../src/audit-judged-cases";
 import { decideEventTrial } from "../src/decide-tree-trial";
 import { loadQualitySettings } from "../src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
@@ -111,6 +112,53 @@ function liveMap() {
     quality: [], sweep: [], stages: [],
   });
 }
+
+test("a second model family audits the judge's answers, and a judge of its own family is skipped", async () => {
+  const scratch = join(root, `backend/var/track-topics/test-audit-${randomUUID()}`);
+  try {
+    const judge = JSON.parse(await readFile(join(root, "config/judges/content-similarity-judge.json"), "utf8"));
+    for (const path of ["config/judges/content-similarity-judge.json", `config/${judge.models_file}`,
+      "config/llama-serving.json", "config/idhazh.json",
+      ...Object.values<string>(judge.tree_cases.prompt_files).map(prompt => `config/${prompt}`)]) {
+      await mkdir(dirname(join(scratch, path)), { recursive: true });
+      await copyFile(join(root, path), join(scratch, path));
+    }
+    const items = ["Ferry resumes", "Ferry back in service"].map(title =>
+      ({ source_url: `https://example.test/${title.replaceAll(" ", "-")}`, title, summary: title }));
+    await mkdir(join(scratch, "frontend/public/digest/2026/12/26"), { recursive: true });
+    await writeFile(join(scratch, "frontend/public/digest/2026/12/26/digest.json"),
+      JSON.stringify({ date: "2026-12-26", items }));
+    const subjects = items.map((item, index) => ({ story_key: key(item.source_url), day: "2026-12-26",
+      role: index === 0 ? "first" : "second", story_cluster_id: null, event_id: null }));
+    const row = { version: "2026-12-27", date: "2026-12-26", run_id: "2026-12-26-1", case_id: "pair-1",
+      task: "same_occurrence", subject_ids: subjects, features: [], day_gap: 0, sampling_probability: 0.5,
+      planted_expected: null, window: "live" };
+    const known = planted[0]!;
+    const verdict = (case_id: string, answer: string) => ({ version: "2026-12-27", date: "2026-12-26",
+      run_id: "2026-12-26-2", case_id, judge_model: "judge-a", prompt_digest: key("prompt"), answer,
+      answer_swapped: answer, readings_agree: true, decode_seconds: 1 });
+    const history = { trials: [], cases: [row, { ...row, case_id: known.case_id, task: known.task, subject_ids: [],
+      sampling_probability: 1, planted_expected: known.expected }],
+    verdicts: [verdict("pair-1", "YES"), verdict(known.case_id, known.expected)] } as never;
+    const asked: string[] = [];
+    const audit = (arch: string, verdict: string) => auditJudgedCases({
+      root: scratch, judged, date: "2026-12-28", history, signal: new AbortController().signal,
+      auditor: { model_id: "auditor", arch, generate: async input => {
+        asked.push(input.user);
+        return JSON.stringify({ verdict });
+      } },
+    });
+    const first = await audit("qwen35", "NO");
+    expect(first).toMatchObject({ values: [{ metric_id: "judge_audit_agreement", numerator: 0, denominator: 1 }],
+      fingerprint: "judge-a audited by auditor" });
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toContain("Ferry resumes");
+    expect((await audit("qwen35", "YES"))!.values[0]).toMatchObject({ numerator: 1, denominator: 1 });
+    expect(await audit("gemma4", "YES")).toBeNull();
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
 
 test("a trial is filed, judged and adopted, then carried as the setting in force", async () => {
   const published = [...windowStories(7), ...windowStories(14)];

@@ -37,6 +37,8 @@ const JudgedSettingsSchema = z.strictObject({
   trial_new_cases: count,
   /** Judged tune cases a trial needs before it is decided. */
   min_trial_cases: z.int().positive(),
+  /** Answered yes-or-no cases a second model family judges again each day; 0 turns the audit off. */
+  audit_cases: count,
   bootstrap: z.strictObject({ resamples: z.int().min(100).max(10_000), confidence: z.number().gt(0.5).lt(1) }),
 });
 export type JudgedSettings = z.infer<typeof JudgedSettingsSchema>;
