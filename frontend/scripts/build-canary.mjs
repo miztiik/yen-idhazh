@@ -170,167 +170,48 @@ function writeItemHealthCanary() {
 	// needs a day of its own to sit on: a stage nothing timed, a stage timed at
 	// zero, and a day timed in part.
 	//
-	// The machine cells that no committed run has written yet are named and left
-	// empty - the stolen share. A plausible figure nobody measured is worse here
-	// than a dash: this file is what the console's arithmetic is checked against.
-	// The six `os_` ones and the two anonymous-memory readings are filled on four
-	// of the days, from the committed readings and from a model that says it is
-	// one (`READINGS`).
-	//
-	// The newest day is not one of those four. It carries the kernel's own
-	// account - what the machine has, what was left at the item's worst moment
-	// and what was left when it ended - written row by row instead. That is the
-	// shape the committed archive has: the three columns landed late, so most
-	// days carry none of them. The memory panels lead with that account, so a
-	// fixture without it could only ever reach their empty states.
-	//
-	// The fault count, the pinning setting and the disk copies are filled on three
-	// named days as well, and `memory` below says exactly which and why. They are
-	// fixture, like the stage clock: the states the disk-read panel exists to tell
-	// apart have never been produced by a committed run, and a panel drawing a
-	// state nothing can reach is a panel nobody can tell from a broken one.
+	// The swap cells are filled on four of the days, from committed readings
+	// (`READINGS`). The newest day carries none, so the low-swap warning reads
+	// only the earlier days.
 	const COLUMNS = [
-		'version', 'date', 'run_id', 'item_id', 'url_key', 'canonical_url', 'vertical',
-		'source_id', 'stage', 'outcome', 'code', 'http_status', 'source_chars', 'source_words',
-		'summary_words', 'detail', 'fetch_ms', 'extract_ms', 'summarize_ms', 'prefill_ms',
+		'version', 'date', 'run_id', 'item_id', 'url_key', 'source_id', 'stage', 'outcome', 'code',
+		'source_words', 'summary_words', 'detail', 'summarize_ms', 'prefill_ms',
 		'decode_ms', 'input_tokens', 'output_tokens', 'cached_tokens', 'source_words_before_cap',
-		'machine_shard', 'machine_job', 'machine_pipeline_name', 'machine_task_name',
-		'span_integrity', 'elements_found', 'element_class', 'model_calls',
-		'label_kind', 'label_prefill_ms', 'label_decode_ms', 'label_input_tokens',
-		'label_output_tokens', 'label_cached_tokens', 'summary_kind', 'summary_prefill_ms',
-		'summary_decode_ms', 'summary_input_tokens', 'summary_output_tokens', 'summary_cached_tokens',
-		'truncation_cap_tokens', 'selection_score', 'authority_score', 'tier_score', 'feed_weight',
-		'feed_reliability', 'lens_bonus', 'recency_bonus', 'carriage_step', 'watchlist_bonus',
-		'carried_by', 'watchlist_hit', 'on_front_page', 'tier', 'source_form', 'published_at',
+		'machine_shard', 'machine_job', 'machine_pipeline_name', 'machine_task_name', 'model_calls',
+		'label_kind', 'label_input_tokens', 'label_cached_tokens', 'summary_kind',
+		'summary_input_tokens', 'summary_cached_tokens',
+		'truncation_cap_tokens', 'selection_score', 'tier', 'published_at',
 		'time_source', 'item_started_at', 'item_ended_at', 'item_index', 'shard_item_count',
-		'queue_wait_ms', 'fetch_connect_ms', 'fetch_ttfb_ms', 'robots_ms', 'retry_count',
-		'retry_total_ms', 'label_ms', 'summary_ms', 'visual_plan_ms', 'visual_plan_ms_is_estimate',
-		'faithfulness_ms', 'model_wait_ms', 'item_total_ms', 'stage_gap_ms',
-		'visual_plan_tokens_written', 'label_cache_pct', 'summary_cache_pct', 'slot_id',
-		'kv_tokens_at_start', 'prefix_shared_with_previous', 'label_prefill_tokens_per_s',
-		'label_decode_tokens_per_s', 'summary_prefill_tokens_per_s', 'summary_decode_tokens_per_s',
-		'label_finish_reason', 'summary_finish_reason', 'recovered', 'cpu_model',
-		'cpu_busy_pct', 'cpu_busy_max', 'cpu_busy_min', 'cpu_steal_pct', 'load_1m',
-		'llama_rss_bytes', 'llama_rss_anon_bytes', 'llama_rss_peak_bytes', 'llama_major_faults',
-		'python_rss_bytes', 'python_rss_anon_bytes', 'model_id',
+		'queue_wait_ms', 'label_ms', 'summary_ms', 'visual_plan_ms', 'faithfulness_ms', 'item_total_ms',
+		'stage_gap_ms', 'label_finish_reason', 'summary_finish_reason', 'model_id',
 		'model_quantisation', 'n_ctx_configured', 'n_parallel', 'n_threads', 'n_batch',
-		'weights_pinned', 'label_budget_tokens', 'summary_budget_tokens',
-		'run_visual_decision',
-		'temperature', 'failed_field', 'failed_rule', 'os_mem_available_bytes',
-		'os_mem_total_bytes', 'os_mem_cached_bytes', 'os_swap_free_bytes', 'os_swap_total_bytes',
-		'os_mem_available_min_bytes', 'planned_type', 'rendered_type', 'downgrade_depth', 'marks',
-		'visual_id', 'analyze_ms',
-		'article_kind', 'sentiment', 'stance_gate_open',
+		'summary_budget_tokens', 'temperature', 'failed_rule', 'os_swap_free_bytes', 'os_swap_total_bytes',
+		'planned_type', 'rendered_type', 'downgrade_depth', 'marks', 'analyze_ms', 'section_ids', 'tags',
+		'article_kind', 'sentiment',
 		'stance_on_change', 'stance_on_economic_power', 'stance_on_state_power',
-		'stance_on_borders', 'stance_on_personal_sphere',
-		'raw_stance_on_change', 'raw_stance_on_economic_power', 'raw_stance_on_state_power',
-		'raw_stance_on_borders', 'raw_stance_on_personal_sphere'
+		'stance_on_borders', 'stance_on_personal_sphere'
 	];
-	/** What the machine itself had, on the days this fixture gives one.
+	/** The swap the machine had, on the days this fixture gives one.
 	 *
-	 * **The six `os_` cells and the two process readings are real**, taken from
-	 * the tightest committed row of 2026-09-19 and of 2026-09-20 - the two days
-	 * `state/item-health/` carries a machine reading on, measured 2026-09-21.
-	 * Nothing here invents a memory figure the pipeline has never produced.
-	 *
-	 * **The two anonymous cells are modelled, and that is the honest word for
-	 * them.** No committed row carries either: they landed with row #5 and no run
-	 * has written a day since, so a four-segment bar is unreachable without a
-	 * fixture. The server's is its resident set less the measured weight file,
-	 * 5,680,522,464 bytes - the same model the plan's own arithmetic used. The
-	 * worker's is 0.92 of its resident set, and that fraction is a fixture:
-	 * nothing has measured how much of our python is file-backed. Neither is a
-	 * claim about the runner.
-	 *
-	 * **One day is constructed to disagree.** The modelled remainder is positive
-	 * on all 378 committed rows, 0.26 GiB at its smallest, so the one state the
-	 * panel must never clamp - the two own-memory readings exceeding what the
-	 * kernel says is held - has no real row to render on.
-	 *
-	 * The newest day is left blank on purpose. The memory-held panel reads the
-	 * newest day's rows, and a fixture that filled them would move that panel
-	 * while answering a different question.
+	 * The readings are real, taken from committed rows measured 2026-09-21. One
+	 * day holds the worst committed swap use, 657.9 MiB, and one had pushed
+	 * nothing out to disk.
 	 */
 	const READINGS = {
-		// Four segments that close, off 2026-09-19.
-		[earlier]: {
-			os_mem_total_bytes: 16766414848,
-			os_mem_available_bytes: 5455843328,
-			os_mem_available_min_bytes: 5455843328,
-			os_mem_cached_bytes: 5035253760,
-			os_swap_total_bytes: 3221221376,
-			os_swap_free_bytes: 3179167744,
-			llama_rss_bytes: 13723394048,
-			llama_rss_anon_bytes: 8042871584,
-			python_rss_bytes: 1188237312,
-			python_rss_anon_bytes: 1093178327
-		},
-		// The same machine, with the two own-memory readings put past what the
-		// kernel says is held. Its swap is the worst committed row, 657.9 MiB.
-		[earliest]: {
-			os_mem_total_bytes: 16766414848,
-			os_mem_available_bytes: 8000000000,
-			os_mem_available_min_bytes: 7900000000,
-			os_mem_cached_bytes: 5035253760,
-			os_swap_total_bytes: 3221221376,
-			os_swap_free_bytes: 2531356672,
-			llama_rss_bytes: 13723394048,
-			llama_rss_anon_bytes: 8500000000,
-			python_rss_bytes: 1188237312,
-			python_rss_anon_bytes: 1100000000
-		},
-		// Two segments and two brackets, off 2026-09-20 - the shape every
-		// committed row is in.
-		[sourceDay]: {
-			os_mem_total_bytes: 16765374464,
-			os_mem_available_bytes: 2982404096,
-			os_mem_available_min_bytes: 2963472384,
-			os_mem_cached_bytes: 2699153408,
-			os_swap_total_bytes: 3221221376,
-			os_swap_free_bytes: 2816811008,
-			llama_rss_bytes: 13546360832,
-			python_rss_bytes: 1085865984
-		},
-		// Ten days back, so the narrowest preset cannot reach it and the widest
-		// can. Nothing had been pushed out to disk here, which 32 of the 378
-		// committed rows also read.
-		[outsideWindow]: {
-			os_mem_total_bytes: 16766414848,
-			os_mem_available_bytes: 6800000000,
-			os_mem_available_min_bytes: 6800000000,
-			os_mem_cached_bytes: 5035253760,
-			os_swap_total_bytes: 3221221376,
-			os_swap_free_bytes: 3221221376,
-			llama_rss_bytes: 13723394048,
-			python_rss_bytes: 1188237312
-		}
-	};
-
-	/** One row's reading, with the day's spare memory nudged by item id.
-	 *
-	 * A panel that draws one bar a day has to pick a row, and a day where every
-	 * row reads the same leaves the pick untested. The nudge is in hundreds of
-	 * megabytes, always upward, so the item with no nudge keeps the day's real
-	 * committed figures and is the one the panel draws.
-	 */
-	const memoryReading = (rowDate, id) => {
-		const reading = READINGS[rowDate];
-		if (reading === undefined || id === undefined) return {};
-		const nudge = ([...id].reduce((total, letter) => total + letter.charCodeAt(0), 0) % 5) * 1e8;
-		return {
-			...reading,
-			os_mem_available_bytes: reading.os_mem_available_bytes + nudge,
-			os_mem_available_min_bytes: reading.os_mem_available_min_bytes + nudge
-		};
+		[earlier]: { os_swap_total_bytes: 3221221376, os_swap_free_bytes: 3179167744 },
+		[earliest]: { os_swap_total_bytes: 3221221376, os_swap_free_bytes: 2531356672 },
+		[sourceDay]: { os_swap_total_bytes: 3221221376, os_swap_free_bytes: 2816811008 },
+		// Ten days back, so the narrowest preset cannot reach it and the widest can.
+		[outsideWindow]: { os_swap_total_bytes: 3221221376, os_swap_free_bytes: 3221221376 }
 	};
 
 	// Named cells, so a column added to the row cannot silently shift every
 	// number one place to the left.
 	//
-	// The memory reading is spread in first rather than written on each row, so
+	// The swap reading is spread in first rather than written on each row, so
 	// every builder on this day - published, dropped, refused, article - carries
 	// it, and an explicit cell still wins.
-	const line = (cells) => stagedRow(COLUMNS, { ...memoryReading(cells.date, cells.item_id), ...cells });
+	const line = (cells) => stagedRow(COLUMNS, { ...READINGS[cells.date], ...cells });
 	const keyOf = scoredKeys();
 	const item = (rowDate, run, id) => ({
 		version: '2026-08-24T18:30',
@@ -338,47 +219,41 @@ function writeItemHealthCanary() {
 		run_id: `${rowDate}-${run}`,
 		item_id: id,
 		url_key: keyOf.get(id) ?? standInKey(id),
-		canonical_url: `https://canary.example/${id}`,
-		vertical: 'ai',
 		source_id: 'canary'
 	});
 
 	/** An item that reached the digest, so every stage timed itself.
 	 *
-	 * `cut` is `[source_chars, source_words, source_words_before_cap]` and those
-	 * three numbers are fixture values, not measurements - unlike every token and
-	 * millisecond above. The truncation cap never fired in the run this canary was
-	 * taken from, so the one state the new column exists for, a body trimmed before
-	 * the model read it, is unreachable without them. 1923 is
+	 * `cut` is `[source_words, source_words_before_cap]` and those two numbers
+	 * are fixture values, not measurements - unlike every token and millisecond
+	 * above. The truncation cap never fired in the run this canary was taken
+	 * from, so the one state the column exists for, a body trimmed before the
+	 * model read it, is unreachable without them. 1923 is
 	 * `int(extract.truncation_cap_tokens / 1.3)` at the committed cap of 2500, so
 	 * the post-cap count sits on the ceiling a real cut leaves it on. A row without
 	 * `cut` leaves the cell empty, which is what every run before 2026-08-28 wrote.
 	 */
-	const published = (rowDate, run, id, [fetchMs, extractMs, summarizeMs], model, cut, calls) =>
+	const published = (rowDate, run, id, [analyzeMs, summarizeMs], model, cut, calls) =>
 		line({
 			...item(rowDate, run, id),
 			stage: 'publish',
 			outcome: 'ok',
-			source_chars: cut?.[0] ?? 1200,
-			source_words: cut?.[1] ?? 180,
+			source_words: cut?.[0] ?? 180,
 			summary_words: 45,
-			fetch_ms: fetchMs,
-			extract_ms: extractMs,
+			analyze_ms: analyzeMs,
 			summarize_ms: summarizeMs,
 			prefill_ms: model[0],
 			decode_ms: model[1],
 			input_tokens: model[2],
 			output_tokens: model[3],
 			cached_tokens: model[4],
-			source_words_before_cap: cut?.[2],
-			// The cut article also exercises the ranker's watchlist and inferred clock.
-			...(id === 'ai-04' ? {
-				watchlist_hit: true, on_front_page: true,
-				published_at: `${rowDate}T05:00:00Z`, time_source: 'first_seen'
-			} : {}),
-			...extraction(id),
+			source_words_before_cap: cut?.[1],
+			section_ids: ['ai'],
+			tags: [],
+			// The cut article also exercises a tag and the inferred clock.
+			...(id === 'ai-04' ? { tags: ['chips'], published_at: `${rowDate}T05:00:00Z`, time_source: 'first_seen' } : {}),
 			...perCall(model, calls, cut),
-			...clock(rowDate, run, id, [fetchMs, extractMs, summarizeMs], model, calls)
+			...clock(rowDate, run, id, [analyzeMs, summarizeMs], calls)
 		});
 
 	/** Where each shard is up to, in whole seconds from its run's own start.
@@ -423,194 +298,52 @@ function writeItemHealthCanary() {
 		};
 	};
 
-	/** Whether the machine took the model's memory back, on three named days.
-	 *
-	 * **Fixture, and a set of states no committed run has produced.** No row of
-	 * the committed item ledger carries `llama_major_faults` or
-	 * `weights_pinned` at all, and the rows carrying `os_mem_cached_bytes` sit
-	 * on two days - measured 2026-09-21 over 13,946 rows across 28 days, and it
-	 * is the property rather than the count that matters, because the ledger
-	 * grows every run. So every state the disk-read panel exists to tell apart
-	 * is unreachable from the archive, and three of them have to sit on a
-	 * fixture or no test can see them.
-	 *
-	 * One day a state, because a day is one tile:
-	 *
-	 * - The newest day waited on the disk AND its disk copies collapsed by about
-	 *   a third over the day. That is the machine reclaiming, and it is the one
-	 *   the panel exists to catch.
-	 * - The day before waited on the disk while its disk copies never moved.
-	 *   Same tile on the upper strip, a different one underneath, and the two
-	 *   have different fixes - which is the whole reason the second strip is
-	 *   drawn beside the first rather than instead of it.
-	 * - The day forty days back counted and found nothing, and it is the one day
-	 *   here whose memory was held down. A quiet strip on a run that pinned its
-	 *   weights is the expected reading; a quiet strip on a run that did not is
-	 *   luck, and the panel must be able to say which it is looking at.
-	 *
-	 * Every other day leaves all three cells empty, which is what every run
-	 * before the columns wrote and which must never draw as a quiet day.
-	 *
-	 * The count climbs with the seat so that the day's own arithmetic is
-	 * checkable from this file. The FIRST article of a shard carries a far larger
-	 * one - `starting` - because a server that has just started really does read
-	 * its whole weight file in, and that is the read the panel leaves out. Left
-	 * at zero it would make the exclusion untestable: a fold that quietly counted
-	 * the first article would get the same total as one that did not.
-	 *
-	 * Both pinning settings are real: `config/models/qwen3.5-9b-q4km.json` sets
-	 * `-lm` and the other four leave it out, so neither value
-	 * here is a setting the repository cannot produce.
-	 */
-	const MEMORY_DAYS = new Map([
-		[
-			date,
-			{ waits: 4100, starting: 148000, copies: 10_400_000_000, step: 1_900_000_000, pinned: false }
-		],
-		[earlier, { waits: 1700, starting: 148000, copies: 10_200_000_000, step: 0, pinned: false }],
-		[longAgo, { waits: 0, starting: 148000, copies: 11_000_000_000, step: 0, pinned: true }]
-	]);
-
-	const memory = (rowDate, seat) => {
-		const day = MEMORY_DAYS.get(rowDate);
-		if (!day) return {};
-		return {
-			llama_major_faults: seat === 0 ? day.starting : day.waits * seat,
-			os_mem_cached_bytes: day.copies - day.step * seat,
-			weights_pinned: day.pinned
-		};
-	};
-
-	/** The item's own clock, the per-call rates, and what it ran on.
+	/** The item's own clock and what it ran under.
 	 *
 	 * **Fixture, and derived from the milliseconds already on the row.** The run
 	 * this canary was taken from predates the item clock, so `item_total_ms` and
 	 * `stage_gap_ms` cannot be read off it - but a panel that draws where an
 	 * item's time went is a panel no test can reach without them.
 	 *
-	 * The contract refuses a row whose gap is not what the named stages left
-	 * over, so the total is built from the stages rather than the other way
-	 * round: fetch, extract, summarize and faithfulness, plus a remainder that
-	 * varies by item id so the top band is not a flat ribbon across the chart.
+	 * The total is built from the stages rather than the other way round:
+	 * analyze, summarize and faithfulness, plus a remainder that varies by item id
+	 * so the top band is not a flat ribbon across the chart. The bands split
+	 * `summarize_ms` in the calls' own proportion, because the stage clock is a
+	 * fixture and the model clock is a measurement.
 	 *
-	 * The six derived cells are `CallCost`'s arithmetic in JavaScript, to two
-	 * decimals: a share of the prompt that was cached, and two rates. A prefill
-	 * rate is over the tokens the server really evaluated - `input_tokens` minus
-	 * `cached_tokens` - because over the whole prompt a warm slot reads as a fast
-	 * server and the cell says the same thing as `cache_pct`. Those milliseconds
-	 * are the server's real numbers, so they are used for the rates and NOT for the bands: this
-	 * canary's stage clock is a fixture and its model clock is a measurement, so
-	 * `prefill_ms + decode_ms` is far larger than `summarize_ms` on the rows that
-	 * carry both. The bands split `summarize_ms` in the calls' own proportion
-	 * instead, which keeps the stack adding up to the item rather than drawing a
-	 * band tens of seconds below the axis.
-	 *
-	 * `cpu_model` is the machine record's fallback and not its instrument: the
-	 * Hardware page reads the processor off `state/host-fingerprint/` and only
-	 * reaches for this cell on a shard that record never reached, so a row here
-	 * may name a different machine than the record without the page saying two
-	 * things at once.
-	 *
-	 * The three memory cells and `n_ctx_configured` are fixture as well, and they
-	 * are what the Hardware page folds per shard: a high-water for the server,
-	 * one for the Python process, one for the whole cgroup, and the window the
-	 * prompt had to fit. Each one ends in the item id's own spread, so a reader
-	 * checking the page against this file can see which row a figure came from.
-	 * `n_ctx_configured` is the committed `--ctx-size`, because a fixture
-	 * that disagreed with the config would draw a context share no run had.
-	 *
-	 * `kernelRecorded` is what puts the newest day's kernel account on the row
-	 * and leaves the refused row without one. See the comment beside it.
+	 * `n_ctx_configured` is the committed `--ctx-size`, because a fixture that
+	 * disagreed with the config would draw a context share no run had.
 	 *
 	 * `gapMs` overrides the unclaimed remainder. Only the refused row below sets
-	 * it, and only to a negative value - see that row for why. The total is built
-	 * from the stages plus the gap either way, so the contract's rule that the
-	 * gap is what the named stages left over holds whichever branch runs.
+	 * it, and only to a negative value - see that row for why.
 	 */
-	const clock = (rowDate, run, id, [fetchMs, extractMs, summarizeMs], model, calls, gapMs) => {
+	const clock = (rowDate, run, id, [analyzeMs, summarizeMs], calls, gapMs) => {
 		const spread = [...id].reduce((total, letter) => total + letter.charCodeAt(0), 0);
 		const faithfulness = 20 + (spread % 40);
 		const gap = gapMs ?? 60 + (spread % 120);
-		const rate = (tokens, ms) => (ms > 0 ? Math.round(((1000 * tokens) / ms) * 100) / 100 : '');
-		const share = (cached, prompt) =>
-			prompt > 0 ? Math.round(((100 * cached) / prompt) * 100) / 100 : '';
 		const [label, summary] = calls ?? [];
 		const wire = (calls ?? []).reduce((total, call) => total + call[1] + call[2], 0);
 		const labelMs = label && wire > 0 ? Math.round((summarizeMs * (label[1] + label[2])) / wire) : '';
 		const summaryMs = summary ? summarizeMs - labelMs : '';
 		const planMs = summary ? Math.round(summaryMs * 0.18) : '';
-		const totalMs = fetchMs + extractMs + summarizeMs + faithfulness + gap;
+		const totalMs = analyzeMs + summarizeMs + faithfulness + gap;
 		if (totalMs < 0) {
 			throw new Error(
 				`canary item ${id} would cost ${totalMs} ms, and an item cannot cost less than nothing`
 			);
 		}
 		const waitMs = spread % 900;
-		const seat = place(rowDate, run, id, totalMs, waitMs);
-		// The one shard the machine record reached with no processor on it. Its item
-		// rows name none either, so the two records agree that its machine is not
-		// recorded, and no reading from it can be attributed to a processor.
-		const unrecorded = `${rowDate}-${run}-${seat.machine_shard}` === `${date}-2-1`;
-		// The kernel's own account, on the newest day and on every row of it but
-		// the refused one. `gapMs` is set by the refused builder and by nothing
-		// else, so it is what marks the row this fixture uses to carry states no
-		// committed day holds - here, an item with no kernel reading, which the
-		// memory panels must leave out rather than read as zero.
-		const kernelRecorded = rowDate === date && gapMs === undefined;
-		// A day `READINGS` already answers is left alone below. An empty cell beats
-		// the reading spread in by `line`, so writing one here would draw a day that
-		// has a reading as a day that has none.
-		const dayHasReading = READINGS[rowDate] !== undefined;
-		// Inside the range 378 committed rows carrying the floor actually span,
-		// measured 2026-09-21: 2.96 to 9.48 GB left, on a machine reporting
-		// 16,766,410,752 B. The server's end-of-item figure sits 50 to 70 MB under
-		// its own high-water mark, which is the gap those rows show.
-		//
-		// The item ids on a day are consecutive, so `spread` is too - and a floor
-		// stepping one unit an item would draw four marks a reader cannot tell
-		// apart. 173 is coprime with 1000, so it scatters those consecutive ids
-		// across the whole range in steps of about a gigabyte.
-		const scatter = (spread * 173) % 1000;
-		const floor = 3200000000 + scatter * 6000000;
-		const peak = 12000000000 + (spread % 1000) * 1000000;
 		return {
-			...seat,
+			...place(rowDate, run, id, totalMs, waitMs),
 			queue_wait_ms: waitMs,
 			faithfulness_ms: faithfulness,
-			model_wait_ms: Math.round(summarizeMs * 0.02),
 			item_total_ms: totalMs,
 			stage_gap_ms: gap,
 			label_ms: labelMs,
 			summary_ms: summaryMs,
 			visual_plan_ms: planMs,
-			visual_plan_ms_is_estimate: summary ? true : '',
-			visual_plan_tokens_written: summary ? Math.round(summary[4] * 0.2) : '',
-			label_cache_pct: label ? share(label[5], label[3]) : '',
-			summary_cache_pct: summary ? share(summary[5], summary[3]) : '',
-			label_prefill_tokens_per_s: label ? rate(label[3] - label[5], label[1]) : '',
-			label_decode_tokens_per_s: label ? rate(label[4], label[2]) : '',
-			summary_prefill_tokens_per_s: summary ? rate(summary[3] - summary[5], summary[1]) : '',
-			summary_decode_tokens_per_s: summary ? rate(summary[4], summary[2]) : '',
-			cpu_model: unrecorded ? '' : 'AMD EPYC 7763 64-Core Processor',
-			cpu_busy_pct: Math.round((60 + (spread % 3500) / 100) * 100) / 100,
-			load_1m: Math.round((2 + (spread % 600) / 100) * 100) / 100,
-			llama_rss_peak_bytes: peak,
-			python_rss_bytes: 1700000000 + (spread % 1000) * 100000,
-			...(dayHasReading
-				? {}
-				: {
-						llama_rss_bytes: peak - 50000000 - (spread % 200) * 100000,
-						os_mem_total_bytes: kernelRecorded ? 16766410752 : '',
-						os_mem_available_min_bytes: kernelRecorded ? floor : '',
-						os_mem_available_bytes: kernelRecorded ? floor + (scatter % 300) * 1000000 : ''
-					}),
 			n_ctx_configured: COMMITTED_SERVER['--ctx-size'],
-			n_parallel: COMMITTED_SERVER['--parallel'] ?? COMMITTED_SERVER['-np'] ?? '',
-			// Last, so the three disk-read cells beat `READINGS` on the one day both
-			// name. `READINGS` sets the copies flat across that day, and this day is
-			// here to say the copies did not move - the same fact, written by the
-			// side whose panel reads it.
-			...memory(rowDate, seat.item_index)
+			n_parallel: COMMITTED_SERVER['--parallel'] ?? COMMITTED_SERVER['-np'] ?? ''
 		};
 	};
 
@@ -632,9 +365,8 @@ function writeItemHealthCanary() {
 		const names = ['prefill_ms', 'decode_ms', 'input_tokens', 'output_tokens', 'cached_tokens'];
 		calls.forEach(([kind, ...numbers], index) => {
 			cells[`${slots[index]}_kind`] = kind;
-			names.forEach((name, at) => {
-				cells[`${slots[index]}_${name}`] = numbers[at];
-			});
+			cells[`${slots[index]}_input_tokens`] = numbers[2];
+			cells[`${slots[index]}_cached_tokens`] = numbers[4];
 			cells[`${slots[index]}_finish_reason`] = stoppedBecause(index, cut);
 		});
 		names.forEach((name, at) => {
@@ -661,45 +393,26 @@ function writeItemHealthCanary() {
 	 */
 	const stoppedBecause = (index, cut) => (index === 1 && cut ? 'length' : 'stop');
 
-	/** What the candidate pass got out of one article, as a published row holds it.
-	 *
-	 * Fixture, not measurement: this canary never runs the extractor, and the
-	 * article text a span was cut from is not in the ledger to re-read. The split
-	 * is by item id so it is stable across builds and so each of the three classes
-	 * is on the day - a fixture that only ever wrote one class is a panel two
-	 * thirds of which no test can reach.
-	 */
-	const extraction = (id) => {
-		const bucket = [...id].reduce((total, letter) => total + letter.charCodeAt(0), 0) % 4;
-		if (bucket === 0) return { span_integrity: true, elements_found: 0, element_class: 'narrative' };
-		if (bucket === 1)
-			return { span_integrity: true, elements_found: 2, element_class: 'unclassified' };
-		return { span_integrity: true, elements_found: 5, element_class: 'chartable' };
-	};
-
 	/** An item the extractor threw away. Not a failure: dropping a page that is
 	 * not an article is the job, so the row is `ok` and no failure panel counts
-	 * it. It fetched and it parsed, so those two stages have a
-	 * number. The model never saw it, so summarize has none.
+	 * it. It was analysed, so that stage has a number. The model never saw it, so
+	 * summarize has none.
 	 *
 	 * It carries an item clock all the same, because it really did occupy a shard
 	 * for as long as it took. That is the state the run timeline draws as a short
-	 * bar with two steps on it and the rest unaccounted - the case the contract
+	 * bar with one step on it and the rest unaccounted - the case the contract
 	 * names when it says an absent step is not a zero. */
-	const dropped = (rowDate, run, id, code, chars, words, fetchMs, extractMs) =>
+	const dropped = (rowDate, run, id, code, words, analyzeMs) =>
 		line({
 			...item(rowDate, run, id),
 			stage: 'extract',
 			outcome: 'ok',
 			code,
-			source_chars: chars,
 			source_words: words,
-			fetch_ms: fetchMs,
-			extract_ms: extractMs,
-			...(code === 'boilerplate' ? { span_integrity: false } : {}),
-			...place(rowDate, run, id, fetchMs + extractMs + 40, 0),
+			analyze_ms: analyzeMs,
+			...place(rowDate, run, id, analyzeMs + 40, 0),
 			queue_wait_ms: 0,
-			item_total_ms: fetchMs + extractMs + 40,
+			item_total_ms: analyzeMs + 40,
 			stage_gap_ms: 40
 		});
 
@@ -728,32 +441,21 @@ function writeItemHealthCanary() {
 	 */
 	const UNCLAIMED_BELOW_ZERO_MS = -852;
 
-	const refused = (rowDate, run, id, [fetchMs, extractMs, summarizeMs], model) =>
+	const refused = (rowDate, run, id, [analyzeMs, summarizeMs], model) =>
 		line({
 			...item(rowDate, run, id),
 			stage: 'summarize',
 			outcome: 'failed',
 			code: 'model_refused',
-			source_chars: 9400,
 			source_words: 1410,
-			fetch_ms: fetchMs,
-			extract_ms: extractMs,
+			analyze_ms: analyzeMs,
 			summarize_ms: summarizeMs,
 			prefill_ms: model[0],
 			decode_ms: model[1],
 			input_tokens: model[2],
 			output_tokens: model[3],
 			cached_tokens: model[4],
-			...extraction(id),
-			...clock(
-				rowDate,
-				run,
-				id,
-				[fetchMs, extractMs, summarizeMs],
-				model,
-				undefined,
-				UNCLAIMED_BELOW_ZERO_MS
-			)
+			...clock(rowDate, run, id, [analyzeMs, summarizeMs], undefined, UNCLAIMED_BELOW_ZERO_MS)
 		});
 
 	/** What the cap cost each source, so the source table has a table to draw.
@@ -802,12 +504,9 @@ function writeItemHealthCanary() {
 			run_id: `${rowDate}-${run}`,
 			item_id: id,
 			url_key: standInKey(id),
-			canonical_url: `https://canary.example/${id}`,
-			vertical: 'ai',
 			source_id: source,
 			stage: 'publish',
 			outcome: 'ok',
-			source_chars: after * 6,
 			source_words: after,
 			summary_words: summaryWords,
 			source_words_before_cap: before
@@ -892,7 +591,7 @@ function writeItemHealthCanary() {
 				// row it publishes through that contract, so a loose fixture id is a
 				// publish failure rather than a cosmetic one.
 				`tail-${run}-${String(index).padStart(2, '0')}`,
-				[120, 20, summarizeMs],
+				[140, summarizeMs],
 				['', '', '', '', '']
 			)
 		);
@@ -900,34 +599,33 @@ function writeItemHealthCanary() {
 
 	const currentRows = [
 		// The oldest day found three pages too short to be articles and
-		// summarised none of them. Parsing 200 characters finished inside the
-		// millisecond clock, so extract reads 0 on all three: a measurement,
-		// not a gap. The score ledger recorded exactly that on 2026-08-22, on
-		// all ten of that day's rows. Summarize has no number at all here,
-		// which is the other fact - and the chart must not draw them alike.
-		dropped(earliest, 1, 'ai-06', 'too_short', 214, 32, 130, 0),
-		dropped(earliest, 1, 'ai-07', 'too_short', 186, 27, 220, 0),
-		dropped(earliest, 1, 'ai-08', 'too_short', 241, 35, 270, 0),
-		// fetch,extract,summarize | prefill,decode,input,output,cached
-		published(earlier, 1, 'ai-01', [120, 20, 610], [53309, 40210, 1497, 215, 900]),
-		published(earlier, 1, 'ai-02', [210, 30, 720], [77778, 43436, 1765, 230, 900]),
+		// summarised none of them. Analysing them finished inside the
+		// millisecond clock, so analyze reads 0 on all three: a measurement,
+		// not a gap. Summarize has no number at all here, which is the other
+		// fact - and the chart must not draw them alike.
+		dropped(earliest, 1, 'ai-06', 'too_short', 32, 0),
+		dropped(earliest, 1, 'ai-07', 'too_short', 27, 0),
+		dropped(earliest, 1, 'ai-08', 'too_short', 35, 0),
+		// analyze,summarize | prefill,decode,input,output,cached
+		published(earlier, 1, 'ai-01', [140, 610], [53309, 40210, 1497, 215, 900]),
+		published(earlier, 1, 'ai-02', [240, 720], [77778, 43436, 1765, 230, 900]),
 		// An earlier day's item whose cost is split by call, so the projection's
 		// per-call cells reach a page at all. Its totals are the same measured numbers
 		// the other rows carry; only the split beside them is a fixture. The two
 		// cached_tokens are 0 and 900 - a first call that read its prompt cold and a
 		// second that was answered from the cache, which one folded cell cannot say.
-		published(earlier, 1, 'ai-03', [260, 35, 780], [63586, 50753, 1608, 270, 900], undefined, [
+		published(earlier, 1, 'ai-03', [295, 780], [63586, 50753, 1608, 270, 900], undefined, [
 			['label', 45000, 8000, 708, 60, 0],
 			['summarize_and_plan', 18586, 42753, 900, 210, 900]
 		]),
-		// The newest day's fetch, extract and summarize values straddle 200, 30
-		// and 700 so its medians stay where the stage-timing test pins them.
-		published(date, 1, 'ai-01', [100, 20, 600], [79100, 29062, 942, 170, 0]),
-		published(date, 1, 'ai-02', [150, 25, 650], [7120, 28206, 975, 167, 900]),
-		published(date, 2, 'ai-03', [250, 35, 750], [8883, 22537, 999, 129, 900]),
+		// The newest day's analyze and summarize values straddle 230 and 700 so
+		// its medians stay put when a row is added.
+		published(date, 1, 'ai-01', [120, 600], [79100, 29062, 942, 170, 0]),
+		published(date, 1, 'ai-02', [175, 650], [7120, 28206, 975, 167, 900]),
+		published(date, 2, 'ai-03', [285, 750], [8883, 22537, 999, 129, 900]),
 		// The one cut row, so both shapes of the cell are on the day: a body the
 		// cap trimmed from 2612 words to 1923, beside four rows that carry nothing.
-		// Its 4200 ms is a fixture value like the three word counts beside it: at
+		// Its 4200 ms is a fixture value like the two word counts beside it: at
 		// 800 the day's split by cut printed the same second as the day itself, so
 		// a table that never split at all read the same. It sits either side of
 		// this day's summarize median, so the median does not move.
@@ -936,15 +634,15 @@ function writeItemHealthCanary() {
 		// a fully accounted bar on the run timeline: without a split, a row's whole
 		// model call falls into the residual, and a panel demonstrated on nothing but
 		// hollow bars is a panel nobody can tell from a broken one. The two calls add
-		// up to the folded totals beside them cell by cell, which the contract
-		// requires and `perCall` re-checks.
+		// up to the folded totals beside them cell by cell, which `perCall`
+		// re-checks.
 		published(
 			date,
 			2,
 			'ai-04',
-			[300, 40, 4200],
+			[340, 4200],
 			[82146, 33203, 1337, 189, 383],
-			[12800, 1923, 2612],
+			[1923, 2612],
 			[
 				['label', 20000, 8000, 437, 40, 0],
 				['summarize_and_plan', 62146, 25203, 900, 149, 383]
@@ -952,14 +650,14 @@ function writeItemHealthCanary() {
 		),
 		// A whole page parsed, then thrown away for boilerplate. It makes the
 		// newest day a partly timed one for summarize: five items of six. Its
-		// fetch and extract are that day's own medians, so neither median moves
-		// and the sixth item only widens the denominator.
-		dropped(date, 2, 'ai-05', 'boilerplate', 1180, 174, 200, 30),
+		// analyze time is that day's own median, so the median does not move and
+		// the sixth item only widens the denominator.
+		dropped(date, 2, 'ai-05', 'boilerplate', 174, 230),
 		// The model read this one whole and refused to answer. It is also the
 		// only failed row this fixture writes, so the failure mix and the run
 		// timeline's stage-and-code line for a failed item draw something rather
 		// than their empty states.
-		refused(date, 2, 'ai-09', [200, 30, 700], [64000, 10300, 1700, 60, 100]),
+		refused(date, 2, 'ai-09', [230, 700], [64000, 10300, 1700, 60, 100]),
 		...sourceCutRows()
 	];
 	// Forty days back, on the day the counters fixture already uses for its

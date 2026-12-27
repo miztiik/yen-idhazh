@@ -11,7 +11,7 @@ test.beforeAll(async () => {
 	const dates = Array.from({ length: days + 1 }, (_, index) => dayBefore(THROUGH, days - index));
 	root = await packedPipelines('lifecycle', [
 		...dates.map((date) => ({ covers: date, rows: date < dayBefore(THROUGH, 7) && date !== dayBefore(THROUGH, defaultDays()) ? [] : [timedRow(date, {
-			url_key: `url-${date}`, element_class: 'narrative', elements_found: 0, span_integrity: true
+			url_key: `url-${date}`
 		}), nativeRow(date, { item_id: 'failed', url_key: `failed-${date}`, stage: 'fetch',
 			outcome: 'failed', code: 'timeout', failed_rule: 'timeout' })] }))
 	], dates.map((date) => ({ covers: date, rows: date < dayBefore(THROUGH, 7) ? [] : [{ date, url_key: `url-${date}`, extraction_suspect: false }] })));

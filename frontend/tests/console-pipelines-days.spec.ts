@@ -75,7 +75,7 @@ test('THE ORACLE: the stage note names the items within one day and keeps seven-
 	for (const preset of [1, 7]) {
 		const timing = { ms: 100, timed: 2 };
 		await drawRecord(page, 'StageTimings', {
-			days: windowDates(preset).map((date) => ({ date, items: 2, fetch: timing, extract: timing, summarize: timing })),
+			days: windowDates(preset).map((date) => ({ date, items: 2, analyze: timing, summarize: timing })),
 			span: windowOfDays(JUDGED_THROUGH, preset, 'right'), ...DRAWN_AT
 		});
 		await expect(page.locator('h2 + p')).toHaveText(
