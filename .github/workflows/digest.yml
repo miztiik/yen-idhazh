@@ -516,6 +516,19 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # What each story states, one JSON line each, for the topic job. The name carries the run,
+      # attempt and shard, so a later run can list and take every one. Publication never waits on
+      # it, so a failed or stalled upload costs only the facts.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          name: story-facts-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.worker_assignment }}
+          path: backend/var/run/${{ needs.plan-feed-ingestion.outputs.date }}/story-facts/story-facts.jsonl
+          retention-days: 7
+          if-no-files-found: ignore
+
       # Retain article/summary evidence for manual faithfulness labelling.
       # See docs/how-to/label-the-faithfulness-queue.md.
       - uses: actions/upload-artifact@v7

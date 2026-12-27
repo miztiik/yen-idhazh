@@ -1,12 +1,27 @@
 /** What do a topic map's own counts say about its quality, and which targets do they meet? */
+import type { TopicMetricsRegistry } from "@idhazh/common-contracts/config-files/topic-metrics";
 import type { MetricValue } from "./build-metric-rows";
 import { cosine } from "./compare-vectors";
-import type {
-  MeasureId, QualityMeasure, StoryEvent, StoryGroup, Topic, TopicMap, TopicMetrics,
+import {
+  MeasureIdSchema,
+  type MeasureId, type QualityMeasure, type StoryEvent, type StoryGroup, type Topic, type TopicMap, type TopicMetrics,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 
 const share = (part: number, whole: number) => whole === 0 ? 0 : part / whole;
+
+export type MeasureTargets = Partial<Record<MeasureId, { at_least?: number | undefined; at_most?: number | undefined }>>;
+
+/** The registry's target for each map check it collects, and the settings' for the checks it does not. */
+export function readMeasureTargets(
+  registry: TopicMetricsRegistry, mapOnly: TrackTopicsSettings["quality"]["targets"],
+): MeasureTargets {
+  const collected = new Map(registry.metrics.map(metric => [metric.id, metric.target]));
+  return Object.fromEntries(MeasureIdSchema.options.flatMap(id => {
+    const target = collected.has(id) ? collected.get(id) : (mapOnly as MeasureTargets)[id];
+    return target ? [[id, target]] : [];
+  }));
+}
 
 /** Pairs of stories inside one topic that are near copies, or related but not copies. */
 export function countSimilarPairs(
@@ -101,7 +116,7 @@ export function listTopicValues(map: TopicMap): MetricValue[] {
 
 export function assessTopicQuality(
   map: Pick<TopicMap, "metrics" | "topics" | "events">,
-  targets: TrackTopicsSettings["quality"]["targets"],
+  targets: MeasureTargets,
 ): QualityMeasure[] {
   const replies = countReplies(map);
   const rate = (good: number, total: number) => total === 0 ? null : good / total;
