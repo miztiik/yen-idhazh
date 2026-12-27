@@ -234,7 +234,7 @@ check that source text cannot close its own fence or supply recognized role mark
 
 Article text leaves the process in exactly one more place: the work stage sends
 it to the text-analysis service, before the model reads it: `Article.text` once
-per item, and its prose once more for the story facts. The service is a process the digest job starts on the same runner and
+per item. The service is a process the digest job starts on the same runner and
 `text_analysis.base_url` is a committed config value that the schema holds to this
 machine, so moving it is a diff a person reads. An environment value is not an
 acceptable control for a destination, so there is none: the analysis request names
@@ -248,14 +248,9 @@ a promise from the service:
 
 | Control | What it removes |
 | --- | --- |
-| **Named fields read** | A mention is read as a label, a start and an end, and a token as offsets, base form, part of speech, dependency, head and morphology. Nothing else in the reply is kept or sent on. |
-| **Re-slice** | The words the reply carries are compared with what those offsets cut from the text sent and then thrown away. A mention that does not point at the words it names is dropped, and one such token drops the whole parse. |
+| **Named fields read** | A mention is read as a label, a start and an end; a sentence is read as text and two offsets. Nothing else in the reply is kept or sent on. |
+| **Re-slice** | The words the reply carries are compared with what those offsets cut from the text sent and then thrown away. A mention or sentence that does not point at the words it names is dropped. |
 | **A lookup key, not text** | The label selects an entry of `elements.label_kinds`. It reaches no prompt, path, URL or command. |
-
-The [story facts](../track-topics.md#story-facts-from-the-digest-job) keep words
-cut from the prose of `Article.text` by those offsets, and a verb's base form only
-when it is one plain word. They leave the run as a private workflow artifact and
-reach no prompt, path, URL or command.
 
 The [worker's analysis test](../../../services/digest-worker/test/analyze-digest-article.test.ts)
 returns words that their offsets do not cut, and asserts that mention is dropped
@@ -263,9 +258,9 @@ while its valid sibling stays. For the model's side of the run only a label and 
 offsets of each mention survive, so the service's words reach neither the model nor
 the published summary.
 
-A service that cannot answer costs the item only its date and time filter and its
-story facts: no retry, one warning that carries the item's id and no text, and the
-item publishes on the figures and dates the patterns found.
+A service that cannot answer costs the item only its spaCy-derived mention and
+sentence evidence: no retry, one warning that carries the item's id and no text,
+and the item publishes on the figures and dates the patterns found.
 
 ## Chart readings cross as data
 

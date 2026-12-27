@@ -23,9 +23,6 @@
     "@idhazh/task-performance": "link:../task-performance",
     "@idhazh/text-encoder": "link:../text-encoder",
     "@idhazh/visuals": "link:../../backend/visuals",
-    "bloom-filters": "^3.0.4",
-    "chrono-node": "^2.10.3",
-    "compromise": "14.19.0",
     "zod": "^4.1.12"
   },
   "devDependencies": {
