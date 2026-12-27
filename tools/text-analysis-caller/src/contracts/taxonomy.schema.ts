@@ -1,12 +1,9 @@
-/** Which active taxonomy definitions build the default GLiNER classification tasks? */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+/** Which taxonomy shapes and lifecycle values may current and historical configs use? */
 import { z } from "zod";
 import { isNonblankUtf8 } from "../codepoints";
-import { NonblankUtf8Schema, UtcDateStampSchema } from "./caller-settings.schema";
+import { UtcDateStampSchema } from "./validation.schema";
 
-export const TAXONOMY_TASKS_VERSION = "2026-12-17" as const;
-export const TAXONOMY_PATH = "config/taxonomy.json" as const;
+export const TAXONOMY_VERSION = "2026-12-17" as const;
 
 const SlugSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const LifecycleStatusSchema = z.enum(["draft", "active", "retired"]);
@@ -191,108 +188,17 @@ export const TaxonomyConfigSchema = z.strictObject({
     }
   }
 }).meta({
-  version: TAXONOMY_TASKS_VERSION,
+  version: TAXONOMY_VERSION,
   readCompatibility:
     "Accepts current sections/tags and historical verticals/lenses taxonomy files while refusing ambiguous dual keys.",
   changelog: [
     {
-      version: TAXONOMY_TASKS_VERSION,
-      change: "Validate taxonomy vocabularies in TypeScript for default GLiNER classification.",
-    },
-  ],
-});
-
-export type ClassificationTaskDefinition = {
-  labels: Record<string, string>;
-  multi_label: boolean;
-};
-
-export const ClassificationTaskDefinitionSchema = z.strictObject({
-  labels: z.record(NonblankUtf8Schema, NonblankUtf8Schema).refine(
-    labels => Object.keys(labels).length > 0,
-    "Classification tasks require at least one label.",
-  ),
-  multi_label: z.boolean(),
-});
-
-export const ClassificationTasksMapSchema = z.record(
-  NonblankUtf8Schema,
-  ClassificationTaskDefinitionSchema,
-).refine(
-  tasks => Object.keys(tasks).length > 0,
-  "Classification requires at least one task.",
-).meta({
-  version: TAXONOMY_TASKS_VERSION,
-  readCompatibility: "Caller-defined tasks map task names to label definitions and multi_label.",
-  changelog: [
-    {
-      version: TAXONOMY_TASKS_VERSION,
-      change: "Declare caller-defined classification task maps.",
+      version: TAXONOMY_VERSION,
+      change: "Validate taxonomy vocabularies in TypeScript.",
     },
   ],
 });
 
 export function taxonomyConfigJsonSchema(): Record<string, unknown> {
   return z.toJSONSchema(TaxonomyConfigSchema, { io: "input" }) as Record<string, unknown>;
-}
-
-function activeLabels(values: unknown): Record<string, string> {
-  if (!Array.isArray(values)) {
-    throw new Error("Expected a taxonomy entry array.");
-  }
-  const labels: Record<string, string> = {};
-  for (const item of values) {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) {
-      throw new Error("Expected a taxonomy entry object.");
-    }
-    const record = item as Record<string, unknown>;
-    const status = record.status ?? "active";
-    if (status !== "active") continue;
-    const id = record.id;
-    const definition = record.definition;
-    if (typeof id !== "string" || !isNonblankUtf8(id)) {
-      throw new Error("Active classification label ID must be nonblank text.");
-    }
-    if (Object.hasOwn(labels, id)) {
-      throw new Error("Default classification labels have duplicate active IDs.");
-    }
-    if (typeof definition !== "string" || !isNonblankUtf8(definition)) {
-      throw new Error("Active classification label definition must be nonblank text.");
-    }
-    labels[id] = definition;
-  }
-  if (Object.keys(labels).length === 0) {
-    throw new Error("Default classification has no active labels.");
-  }
-  return labels;
-}
-
-export function buildDefaultClassificationTasks(
-  taxonomy: Record<string, unknown>,
-): Record<string, ClassificationTaskDefinition> {
-  const hasSections = Object.hasOwn(taxonomy, "sections") && taxonomy.sections !== undefined;
-  const hasVerticals = Object.hasOwn(taxonomy, "verticals") && taxonomy.verticals !== undefined;
-  const hasTags = Object.hasOwn(taxonomy, "tags") && taxonomy.tags !== undefined;
-  const hasLenses = Object.hasOwn(taxonomy, "lenses") && taxonomy.lenses !== undefined;
-  if (hasSections === hasVerticals || hasTags === hasLenses) {
-    throw new Error("Taxonomy must supply unambiguous vertical and lens vocabularies.");
-  }
-  const verticals = activeLabels(hasSections ? taxonomy.sections : taxonomy.verticals);
-  const lenses = activeLabels(hasTags ? taxonomy.tags : taxonomy.lenses);
-  return {
-    vertical: { labels: { ...verticals }, multi_label: false },
-    desk: { labels: { ...verticals }, multi_label: false },
-    lenses: { labels: lenses, multi_label: true },
-  };
-}
-
-export function loadDefaultClassificationTasks(
-  root: string,
-): Record<string, ClassificationTaskDefinition> {
-  const raw: unknown = JSON.parse(readFileSync(join(root, TAXONOMY_PATH), "utf8"));
-  const parsed = TaxonomyConfigSchema.parse(raw);
-  return buildDefaultClassificationTasks({
-    verticals: parsed.sections ?? parsed.verticals,
-    lenses: parsed.tags ?? parsed.lenses,
-  });
 }
