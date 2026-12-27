@@ -159,7 +159,6 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | Read | What it opens | Why no cover |
 | --- | --- | --- |
 | `check-built-site.ts` in `tools/check-publication` | every file under the built tree, and every built day payload | it is the independent audit a maintained total is checked against, and bytes and items have to come from one corpus. It measures from the one inventory it writes |
-| `openLabelQueue` in `services/label-items` | every row of the eval ledger, through `readOperatorLedgerHistory` | the label queue draws from the whole ledger. It is an operator pass, off the daily path |
 
 ### Native console reads after projection retirement
 

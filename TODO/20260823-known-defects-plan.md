@@ -75,7 +75,9 @@ On 2026-12-27 the Python that nothing kept needs was deleted. Defects 18, 24,
 27, 28, 36, 53, 54, 59, 64, 68 and 74 closed: each one's code was already gone
 or left with that change, or the TypeScript that replaced it does not have the
 fault. Defects 2, 26, 29, 48, 49, 62, 69 and 75 now point at the code that holds
-them today.
+them today. Defects 77 to 80 were filed the same day, when the Voices plan closed,
+from what it left open. Defect 81 was filed the same day from a check of the live
+Stances panel.
 
 Closed rows are removed after checking their current production code, regression
 tests and canonical docs. Git history holds their execution record; the living
@@ -86,7 +88,7 @@ decision. Current project behaviour belongs in `docs/` (Guardrail #4).
 
 | # | Defect | Level | Status |
 | --- | --- | --- | --- |
-| 2 | The faithfulness thresholds have no labelled error rate | 5 | **OPEN - queue repaired, counting rule settled; 0 of 60 labels; 2 of 10 run-days** |
+| 2 | The faithfulness thresholds have no labelled error rate | 5 | **OPEN - no labels and no labelling tool; measuring it needs a new instrument** |
 | 15 | A stage that did not run and a stage that took no time arrive as the same zero | 3 | CLOSED 2026-08-27 (PR #180) |
 | 16 | The truncation-gap detector has never been fed, and the run pays twice for the answer | 5 | CLOSED 2026-08-27 |
 | 17 | Two different word counters share one string and read as truncation | 5 | CLOSED 2026-08-27 |
@@ -147,6 +149,83 @@ decision. Current project behaviour belongs in `docs/` (Guardrail #4).
 | 74 | A stale-payload test assumes its scratch folder is outside the repository | 2 | CLOSED 2026-12-27 - the test and the error are deleted |
 | 75 | A full re-run that plans again leaves the earlier plan's rows under the same run id | 5 | **OPEN - reasoned, not measured; first count the run ids with run-plan rows from attempt 2 or later** |
 | 76 | Quiet tokenizer loading leaves a later diagnostic writing to a closed stream | 2 | **OPEN - reproduce the retained logging sink and repair its lifetime without changing token policy** |
+| 77 | Feed failures has shown no article-fetch failure since 2026-12-09 | 3 | **OPEN - read them from `rejected-articles` and choose what counts as a fetch that succeeded** |
+| 78 | Source retirement evidence counts down to a rule nothing applies | 2 | **OPEN - remove the panel, or say what it is for** |
+| 79 | No article can be tagged `war` | 3 | **OPEN - narrow the definition, then read its floor again** |
+| 80 | The personal-freedom stance question reads badly as a chart heading | 5 | **OPEN - reword it only with a paired re-label that holds** |
+| 81 | The stance questions barely answer, and the borders one leans Nationalism | 5 | **OPEN - hand-label a sample before changing any wording** |
+
+## 81 - The stance questions barely answer, and the borders one leans Nationalism (OPEN)
+
+**The Stances panel on `/console/voices/classification/` charts only the borders
+question, and nearly every side it shows is Nationalism.** In the packed
+item-health days 2026-12-14 to 2026-12-25 (8,566 published articles), 2,570 took a
+side on borders, 2,510 of them (98%) Nationalism. The change and state-power
+questions drew 4 sides each, and economic power and personal sphere drew none. The
+2026-12-27 runs match: 116 of 300 articles Nationalism, 2 Globalism, and 1 side on
+the other four questions together.
+
+A title-only read of that day's Nationalism labels finds articles with no borders
+position, among them a robotaxi ride review (`article-2sq091js7rjyv5sz`) and a
+film-studio interview (`article-2wta6zvh9rsjrchv`).
+
+**Cause not measured.** The estimate is that the model reads any story naming a
+country as Nationalism. Hand-label one sample on each question and measure the
+error, then change a definition or the classification prompt only if a paired
+re-label holds, as for defect 80. Andre sets the sample and the tolerance.
+
+## 80 - The personal-freedom stance question reads badly as a chart heading (OPEN)
+
+**The Stances panel heads each chart with the exact question the model is asked**,
+and the axis `stance-on-personal-sphere` in `config/taxonomy.json` asks "Private
+life off-limits to states and companies?". A new heading alone would show a
+question the model was never asked, so the question itself has to change, and it
+reaches the classification prompt.
+
+**Candidate question: "Personal freedom or community rules?"** Before it merges,
+measure the run-to-run spread of one sample of articles under one wording, then
+re-label the same sample under the old and the new wording. The change holds only
+if the stance answers and the share of articles that take a side move no more than
+that spread. Andre sets the sample and the tolerance first.
+
+## 79 - No article can be tagged `war` (OPEN)
+
+**`war` keeps the group floor of 0.84, which no article has reached**, so the Tags
+chart never shows war news. None of the 600 article rows the 2026-12-27 runs
+filed carried the tag, while 34 carried another. Book and film pieces scored as
+high as war stories, so no floor separates them
+([classification](../docs/concepts/classification.md)).
+
+**Candidate fix: narrow the definition in `config/taxonomy.json`** so books, films
+and other pieces about a war fall outside it, then read its floor again from a new
+table of its highest-scoring articles.
+
+## 78 - Source retirement evidence counts down to a rule nothing applies (OPEN)
+
+**The `retiring` panel on `/console/voices/ranking/` draws each judged source's
+distance to a former retirement rule**, with labels such as "3 days short of the
+former rule". No job files a retirement from yield any more
+([source lifecycle](../docs/concepts/config/source-lifecycle.md)), so the
+countdown never ends and can be read as a live one.
+
+**Candidate fix: remove the panel**, `voices/retiring.ts`,
+`voices/RetiringPanel.svelte`, `server/source-retiring.ts` if nothing else reads
+it, and their prose. Source health and yield stays.
+
+## 77 - Feed failures has shown no article-fetch failure since 2026-12-09 (OPEN)
+
+**The article row of the failures panel on `/console/voices/` reads item-health
+rows at stage `fetch`** (`feedsFailedQuery` in
+`frontend/src/lib/console/queries/voices.ts`). Item-health holds 19 to 55 of them a
+day from 2026-12-01 to 2026-12-08 and none from 2026-12-09 to 2026-12-27. The
+planner records article fetch failures in its `rejected-articles` ledger instead:
+1,418 on 2026-12-25 alone, 1,353 of them HTTP errors. So over a window after
+2026-12-08 the panel draws feeds alone and reads as if no article fetch failed.
+
+**Candidate fix: read article failures from `rejected-articles`**, the rows that
+carry a `fetch_failure`, which the browser may already read
+(`config/ledgers.json`). That ledger holds only refusals, so the panel also has to
+choose what counts as a fetch that succeeded, or it cannot draw a clean tile.
 
 ## 76 - Quiet tokenizer loading leaves a later diagnostic writing to a closed stream (OPEN)
 
@@ -1557,66 +1636,8 @@ No current threshold has a measured human error rate. Re-cutting the bands is a
 Level-5 reader-facing decision, so no threshold moves until the evidence exists
 (Guardrail #10).
 
-### The three queue repairs shipped on 2026-08-27
-
-A person could not use the queue. All three gaps are now closed.
-
-- **The labeller was never shown the article.** `state/scores.csv` carries no
-  summary text and no source text, so the CLI printed a fallback string on every
-  row. The run now writes the exact premise the scorer read, plus the summary,
-  to `backend/var/evidence/<date>/`, and the work job uploads it. The CLI shows
-  both, and refuses any row whose text does not match its recorded digest. A row
-  scored before that column existed is marked not labellable rather than guessed
-  at. PR #178 added the `source_digest` column; PR #182 added the package.
-- **The draw leaked the score stratum through its order.** `draw()` returned
-  rows decile block by decile block, so a labeller working down the queue was
-  handed the confidence gradient in order. It now returns one global `label_id`
-  sort. Measured over the 38 rows at `draw_id=d1`: 9 runs of equal decile
-  before, 28 after. PR #179.
-- **A draw could silently mix pipelines.** `eligible()` filtered on
-  `scorer_version` only, and warned about mixed fingerprints instead of refusing
-  them. Both halves are now required. An empty pool exits non-zero and prints
-  every `(scorer_version, pipeline_fingerprint)` pair in the ledger with its row
-  count and date range. PR #179.
-
-Measurement corrected one design note. A global hash shuffle removes the
-ordering leak but **does not balance a prefix**. Over the same 38 rows the first
-ten deciles run 9, 9, 8, 9, 9, 9, 5, 8, 9, 7. Balance holds in expectation, not
-per draw, so stopping early gives a roughly balanced sample rather than a
-guaranteed one.
-
-### What is left is not engineering
-
-**0 of 60 labels.** No `state/labels.csv` is committed.
-
-**2 of 10 run-days.** The maintainer settled the counting rule on 2026-08-27: count
-run-days at one `scorer_version`, and carry `pipeline_fingerprint` as a reported
-stratum rather than a disqualification. The pair rule it replaced was
-unreachable - the stamp digests seventeen inputs, so a reworded prompt or a
-sanitizer fix reset the count, and no pair ever held for more than three
-consecutive run-days. Measured effect on the same ledger: the drawable sample
-went from 32 of 60 with seven deciles short to **60 of 60**, over 450 eligible
-rows at `hhem-2.1-open@8e4a2e6e`. What it gives up is stated wherever a result
-prints: a rate over a pooled draw is a prior with wide bounds, and a stratum
-under `evaluation.label_min_stratum_rows` may not move a threshold. The rule,
-the rejected freeze and the measured reset rate are stated once, in
-[`docs/concepts/evaluation.md`](../docs/concepts/evaluation.md#design-rationale).
-
-**The evidence packages are not on this machine.** `label-queue.ts` reports
-`labellable 0 of 60`: 34 rows have no package here, and 26 predate the
-`source_digest` column and can never be proved against their article. The run
-writes packages to `backend/var/evidence/<date>/` and the `work` job uploads
-them, so a labeller downloads that artifact before starting. Nothing is broken;
-the evidence simply lives where the run put it.
-
-Remaining steps, in order:
-
-1. Download the evidence artifact for the run-days in the draw.
-2. Draw and label 60 rows, six per HHEM decile. Keep the score, band,
-   counterweights, model identity, fingerprint and running tally hidden.
-3. Collect the remaining run-days at `hhem-2.1-open@8e4a2e6e`.
-4. Re-test the cuts by stratum. Move a threshold only when the labels support
-   the new cut, and never on a stratum under the floor.
+No label was ever recorded, and the labelling tool was deleted on 2026-12-27.
+Measuring an error rate now needs a new instrument.
 
 The canonical measurement contract lives in
 [`docs/concepts/evaluation.md`](../docs/concepts/evaluation.md).

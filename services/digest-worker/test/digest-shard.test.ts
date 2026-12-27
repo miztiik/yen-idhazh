@@ -1032,17 +1032,15 @@ test("Work retains wind decisions before scoring and seals items without optiona
     const root = await temporaryRoot();
     const recording = await writeRecording(root);
     const itemsDirectory = join(root, "new-items");
-    const evidenceDirectory = join(root, "evidence");
     const captureDirectory = join(root, "captures");
     if (outcome === "telemetry-unavailable") {
       await mkdir(join(recording.stateRoot, "raw"));
       await Promise.all([
-        writeFile(evidenceDirectory, ""),
         writeFile(captureDirectory, ""),
         writeFile(join(recording.stateRoot, "raw", "visual-design-attempts"), ""),
       ]);
     } else {
-      await Promise.all([mkdir(evidenceDirectory), mkdir(captureDirectory)]);
+      await mkdir(captureDirectory);
     }
     const rawSelection = await Bun.file(recording.selectedArticlesPath).json();
     const text = "Wind output reached 1,000 MW in 2023.\n\nIt reached 1,200 MW in 2024.\n\nIt reached 900 MW in 2025.";
@@ -1135,7 +1133,7 @@ test("Work retains wind decisions before scoring and seals items without optiona
     await writeDigestPipelineInputs(itemsDirectory, inputs);
     await writeDigestPreparedArticle(itemsDirectory, article);
     const processing = processDigestShardWork({
-      selection, writer: recordInput(recording).writer, itemsDirectory, exchange, evidenceDirectory, recordVisual,
+      selection, writer: recordInput(recording).writer, itemsDirectory, exchange, recordVisual,
       contextTokens: inputs.n_ctx,
       work: [{
         selected, article, sourceText: fitted.sourceText, summaryAdmission: fitted.summaryAdmission, index: 0,
@@ -1216,14 +1214,6 @@ test("Work retains wind decisions before scoring and seals items without optiona
       source_digest: createHash("sha256").update(text, "utf8").digest("hex"),
     });
     expect(evalRow).not.toHaveProperty("coherence");
-    const evidenceName = createHash("sha256")
-      .update([evalRow.url_key, evalRow.output_digest, evalRow.scorer_version].join("|")).digest("hex");
-    const evidence = await Bun.file(join(evidenceDirectory, `${evidenceName}.json`)).json();
-    expect(evidence).toMatchObject({
-      version: "2026-09-13T22:00", url_key: evalRow.url_key, output_digest: evalRow.output_digest,
-      scorer_version: evalRow.scorer_version, premise: text, source_digest: evalRow.source_digest,
-      summary: "Wind output increased over two years, with the largest reported figure reached in 2024.",
-    });
 
     const decision = await Bun.file(join(itemsDirectory, `${article.item_id}.visual.json`)).json();
     expect(decision.kind).toBe(outcome);
@@ -1345,12 +1335,12 @@ test("private output directories cannot overlap uploaded item or performance pat
   })).rejects.toThrow("must not overlap");
   await expect(resolveDigestPrivateDirectories({
     itemsDirectory, performanceDirectory, captureDirectory: join(root, "private"),
-    evidenceDirectory: join(root, "private", "evidence"),
+    visualAttemptStateRoot: join(root, "private", "state"),
   })).rejects.toThrow("must not overlap");
   const alias = join(root, "items-alias");
   await symlink(itemsDirectory, alias, "junction");
   await expect(resolveDigestPrivateDirectories({
-    itemsDirectory, performanceDirectory, evidenceDirectory: join(alias, "evidence"),
+    itemsDirectory, performanceDirectory, captureDirectory: join(alias, "captures"),
   })).rejects.toThrow("must not overlap");
 });
 

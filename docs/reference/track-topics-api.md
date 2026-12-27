@@ -5,20 +5,23 @@
 The job-local API of the [topic service](../architecture/track-topics.md). It
 listens on the `track-topics` listener in `config/hono-server.json` (loopback,
 port 8804). Every request and response has a schema in
-`services/track-topics/src/declare-topic-contracts.ts`, version `2026-12-25`.
+`services/track-topics/src/declare-topic-contracts.ts`, and those of the tree
+stages in `declare-tree-stage-contracts.ts`, version `2026-12-27`.
 
 ## Methods
 
 | Method | Path | Needs | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/2026-12-25/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available, and which model and prompts write text |
-| GET | `/api/2026-12-25/get-track-topics-schema` | - | OpenAPI document |
-| POST | `/api/2026-12-25/build-topic-map` | encoder | Stories, a mode and the saved map to topics, story groups, events and measures |
-| POST | `/api/2026-12-25/label-topic` | llama | Keywords and topic sentences to a short name and one sentence, or why not |
-| POST | `/api/2026-12-25/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
-| POST | `/api/2026-12-25/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
-| POST | `/api/2026-12-25/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
-| POST | `/api/2026-12-25/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
+| GET | `/api/2026-12-27/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available, and which model and prompts write text |
+| GET | `/api/2026-12-27/get-track-topics-schema` | - | OpenAPI document |
+| POST | `/api/2026-12-27/build-topic-map` | encoder; stores | The window's stories, a mode and the saved map, after the link and placement stages: topics over the tree's events, story clusters, events and measures |
+| POST | `/api/2026-12-27/label-topic` | llama | Keywords and topic sentences to a short name and one sentence, or why not |
+| POST | `/api/2026-12-27/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
+| POST | `/api/2026-12-27/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
+| POST | `/api/2026-12-27/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
+| POST | `/api/2026-12-27/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
+| POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories and their story clusters: each new story cluster joins an event or starts one |
+| POST | `/api/2026-12-27/assign-event-topics` | stores | Window events without a topic join the saved topic whose centre is closest, above its cut-off |
 
 `score-topic-map` refuses another encoder's vectors (`preset_sha256`), because a
 centre only means something in its own space. `build-topic-map` fits again
@@ -27,6 +30,14 @@ instead.
 `link-story-sets` serves the [topic metrics](../architecture/track-topics.md#the-topic-metrics),
 both the labelled replay and each event's weakest link; it reads no saved map and
 writes nothing.
+
+The tree stages (`link-story-events`, `assign-event-topics` and
+`build-topic-map`) write into the job's open [vector](store-vectors-api.md) and
+[graph](store-graph-api.md) stores and publish nothing; only
+[persist-state](persist-state-api.md) publishes a snapshot, after the stores are
+checkpointed. `link-story-events` opens the stores on the loaded directory, and
+the other two use them as it left them. Its answer lists what it weighed for each
+new story cluster, which the score stage asks the judge about.
 
 ## Errors
 
@@ -46,10 +57,11 @@ whole pipeline every day. To run it by hand, set up once:
 
 1. Run `bun install --frozen-lockfile --cwd <package>` for each of
    `packages/common-contracts`, `packages/ledger-file-writer`,
-   `packages/data-delivery` and, under `services/`, `serve-pipeline-apis`,
+   `packages/data-delivery`, `packages/assign-heir-ids` and, under `services/`,
+   `persist-state`, `store-vectors`, `store-graph`, `serve-pipeline-apis`,
    `llama-serving`, `faithfulness-scorer`, `cluster-stories`,
-   `host-fingerprints`, `host-probes`, `task-performance`, `text-encoder` and
-   `track-topics`.
+   `host-fingerprints`, `host-probes`, `task-performance`, `text-encoder`,
+   `model-guardrails`, `content-similarity-judge` and `track-topics`.
 2. `bun run services/text-encoder/scripts/prepare-assets.ts --preset config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json`
 3. For `describe` only: `bun run --cwd services/faithfulness-scorer prepare-assets`,
    and prepare the llama server as in [the model on a runner](ci-model-runtime.md).
@@ -73,11 +85,17 @@ bun run services/text-encoder/src/run-text-encoder-task.ts \
 bun run services/track-topics/src/run-topic-job.ts report
 ```
 
-`build` takes `--to` (a UTC day), `--days`, `--previous` and `--mode`
-(`auto`, `fit` or `update`); without a saved map it fits. `score` takes the same
-`--previous` map to measure which IDs it kept. Outputs go to
-`backend/var/track-topics/run` unless `--out` says otherwise: `topic-map.json`,
-`topic-report.html`, `summary.md` and `telemetry/topic-metrics.json`.
+`build` takes `--to` (a UTC day), `--days`, `--previous`, `--mode`
+(`auto`, `fit` or `update`) and `--allow-empty-start`. It starts the
+[state](persist-state-api.md), [vector](store-vectors-api.md) and
+[graph](store-graph-api.md) listeners itself, loads the newest snapshot and
+publishes the next, so it needs `GITHUB_REPOSITORY` and a `GITHUB_TOKEN` with
+`contents: write`. `--allow-empty-start` starts a new tree when the release holds
+no snapshot.
+`score` takes the same `--previous` map to measure which IDs it kept. Outputs go
+to `backend/var/track-topics/run` unless `--out` says otherwise:
+`topic-map.json`, `tree-decisions.json`, `topic-report.html`, `summary.md` and
+`telemetry/topic-metrics.json`.
 
 The workflow wraps each command in
 `measure-topic-stage.ts --stage <name> -- <command>`, which files the runner's
@@ -92,4 +110,5 @@ counts and durations. No event carries story text.
 ## See also
 
 - [Topics, events and consolidated digests](../architecture/track-topics.md)
+- [The topic tree](../architecture/topic-tree.md)
 - [Serve pipeline APIs](serve-pipeline-apis.md)

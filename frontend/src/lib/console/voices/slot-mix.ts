@@ -12,7 +12,7 @@ export interface MixCount {
 /** Bars split each slot into shares, or count it. */
 type Measure =
 	| { readonly measure: 'share'; /** What an article in a bar is. */ readonly barOf: string }
-	| { readonly measure: 'count' };
+	| { readonly measure: 'count'; /** The y scale charts side by side share. */ readonly ceiling?: number };
 
 export type SlotMix = Measure & {
 	readonly id: string;

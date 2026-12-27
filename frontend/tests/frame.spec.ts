@@ -245,7 +245,7 @@ const BOX = frame(760, 220);
  * passes, so the even-spacing rule is tested on the arithmetic it will meet. */
 const MONTH = dayColumns(30, BOX);
 const WEEK_PADDED = dayColumns(7, BOX, 12);
-/** Article lengths on a log axis, which is what the source-cut range draws.
+/** Article lengths on a log axis.
  * Ascending and unevenly spaced, so it is the ordered search's own case. Powers
  * of two would not be: a doubling series on a log axis comes out evenly spaced,
  * and the first draft of this fixture was answered by the arithmetic rule. */

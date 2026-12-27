@@ -37,8 +37,6 @@ const refused: [knob: string, edit: (app: Json) => void][] = [
   ["lets through", set("extract.truncation_cap_tokens", 100_000)],
   ["chunk_overlap_words", set("evaluation.chunk_overlap_words", 900)],
   ["band_medium_min", set("evaluation.band_medium_min", 0.9)],
-  ["label_draw_per_decile", set("evaluation.label_draw_per_decile", 7)],
-  ["label_min_run_days", set("evaluation.label_min_run_days", 9)],
   ["thinking_close", set("summarizer_reasoning", { mode: "on" })],
   ["budget_tokens", set("summarizer_reasoning", { mode: "on", budget_tokens: 100 })],
   ["summarizer_reasoning", set("summarizer_reasoning", null)],
