@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -136,7 +136,6 @@ What stays is vocabulary, because those rows and traces are still read and the c
 | --- | --- | --- |
 | `RobotsOutcome` (`allowed`, `denied`, `unreachable`) and `FetchOutcome.ROBOTS_DENIED` | `backend/idhazh/contracts/feed_health.py` | The Voices failure panel counts `robots_denied` reads. |
 | `FailureCode.ROBOTS_DENIED` and `ROBOTS_UNREACHABLE` | `backend/idhazh/contracts/item_health.py` | The console names both codes on older rows. |
-| The `robots_ms` cell | `ItemHealthRow` | The run timeline and the fetch-time panel read the cell from older rows. |
 
 ## Extraction records shape and access
 
