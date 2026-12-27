@@ -265,6 +265,7 @@ test("wires diagnostics and vector_cache_hits through createClusterApp without l
   const harness = createCountingEncoder();
   const identity = RecipeIdentity.parse({
     recipe_sha256: identifyClusterRecipe(recipe),
+    score_sha256: "d".repeat(64),
     encoder: harness.encoder.binding.encoder,
   });
   const lease = "ab".repeat(settings.lease_bytes);
