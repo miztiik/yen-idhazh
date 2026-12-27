@@ -38,36 +38,42 @@ export function drawTreeCases(input: {
     stratum,
     queue: [...stratum.units].sort((a, b) => rank(date, a.key).localeCompare(rank(date, b.key))),
     at: 0,
-    drawn: [] as Drawn[],
+    drawn: [] as Drawn,
   }));
-  /** Reach the stratum's next unit in its drawn order that still holds a question; false when none is left. */
+  /**
+   * Draw from the stratum's next unit in its drawn order that still holds a new question, each question once; false
+   * when none is left.
+   */
   const reach = (held: (typeof open)[number]) => {
     while (held.at < held.queue.length) {
-      const unit = held.queue[held.at++]!.build()
-        .map(candidate => ({ candidate, case_id: treeCaseId(candidate) })).filter(one => !exclude.has(one.case_id));
-      if (unit.length === 0) continue;
-      for (const one of unit) exclude.add(one.case_id);
-      held.drawn.push(unit);
-      return true;
+      const before = held.drawn.length;
+      for (const candidate of held.queue[held.at++]!.build()) {
+        const case_id = treeCaseId(candidate);
+        if (exclude.has(case_id)) continue;
+        exclude.add(case_id);
+        held.drawn.push({ candidate, case_id });
+      }
+      if (held.drawn.length > before) return true;
     }
     return false;
   };
   for (const held of open) {
-    const units = Math.ceil((wanted.get(held.stratum.name) ?? 0) / held.stratum.size);
-    while (held.drawn.length < units && reach(held));
+    const quota = wanted.get(held.stratum.name) ?? 0;
+    while (held.drawn.length < quota && reach(held));
   }
   for (const pool of new Set(open.map(held => held.stratum.pool))) {
     const own = open.filter(held => held.stratum.pool === pool);
     let spare = input.quotas.filter(held => held.pool === pool).reduce((total, held) => total + held.quota, 0)
-      - own.reduce((total, held) => total + held.drawn.length * held.stratum.size, 0);
+      - own.reduce((total, held) => total + held.drawn.length, 0);
     for (let moved = true; moved && spare > 0;) {
       moved = false;
       for (const held of own) {
-        if (spare >= held.stratum.size && reach(held)) [moved, spare] = [true, spare - held.stratum.size];
+        const before = held.drawn.length;
+        if (spare >= held.stratum.size && reach(held)) [moved, spare] = [true, spare - (held.drawn.length - before)];
       }
     }
   }
-  return open.flatMap(held => held.drawn.flat().map(({ candidate, case_id }) =>
+  return open.flatMap(held => held.drawn.map(({ candidate, case_id }) =>
     TopicTreeCasesRowContract.schema.parse({
       date, run_id: input.runId, case_id, task: candidate.task,
       subject_ids: candidate.subjects.map(subject => ({

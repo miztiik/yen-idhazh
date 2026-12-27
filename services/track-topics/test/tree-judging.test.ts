@@ -10,6 +10,8 @@ import { decideEventTrial } from "../src/decide-tree-trial";
 import { loadQualitySettings } from "../src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story } from "../src/declare-topic-contracts";
+import { drawTreeCases } from "../src/draw-tree-cases";
+import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
 import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from "../src/score-reference-groups";
@@ -112,6 +114,28 @@ function liveMap() {
     quality: [], sweep: [], stages: [],
   });
 }
+
+test("a topic's repeated odd-one-out draws are asked once, and another topic makes up the quota", () => {
+  const question = (names: readonly string[]): CaseCandidate => ({
+    task: "odd_event", features: [], day_gap: 0,
+    subjects: names.map((name, index) => ({
+      story: story("2026-12-26", name), role: index === 0 ? "intruder" : "member",
+      story_cluster_id: name, event_id: name,
+    })),
+  });
+  // Beside a topic with few events, a topic of exactly five draws the same members and intruder again.
+  const repeated = question(["x", "a", "b", "c", "d", "e"]);
+  const strata = [{ pool: "odd_event", name: "odd_event", size: 3, units: [
+    { key: "narrow", build: () => [repeated, repeated, repeated] },
+    { key: "wide", build: () => ["f", "g", "h"].map(intruder => question([intruder, "i", "j", "k", "l", "m"])) },
+  ] }];
+  const rows = drawTreeCases({
+    strata, quotas: [{ pool: "odd_event", name: "odd_event", quota: 4 }], window: "live", date: "2026-12-27",
+    runId: "2026-12-27-1", exclude: new Set(),
+  });
+  expect(rows).toHaveLength(4);
+  expect(new Set(rows.map(row => row.case_id)).size).toBe(4);
+});
 
 test("a second model family audits the judge's answers, and a judge of its own family is skipped", async () => {
   const scratch = join(root, `backend/var/track-topics/test-audit-${randomUUID()}`);
