@@ -4,12 +4,15 @@ import { join } from "node:path";
 import { readSnapshotDraft, writeSnapshotDraft } from "@idhazh/persist-state/directory";
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
 import { idOfNewTopic } from "../src/allocate-tree-ids";
-import type { Story } from "../src/declare-topic-contracts";
+import { carryTreeNames, forgetRenamedTopics } from "../src/carry-tree-names";
+import type { PreviousTopicMap, Story } from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "../src/declare-topic-settings";
+import { emptyTree, type TreeTopic } from "../src/declare-topic-tree";
 import type { IntruderResult } from "../src/declare-tree-stage-contracts";
 import { findEventSplits, type ClusterPoint } from "../src/find-event-revisions";
 import { rejoinDuplicates } from "../src/fit-tree-topics";
 import { listMergeCandidates } from "../src/list-merge-candidates";
+import { createChangeLog } from "../src/record-graph-changes";
 import type { WindowEvent } from "../src/view-window-tree";
 import {
   eventOf, NOW, openTreeHarness, readPublished, repository, runTreeJob, story, TREE, type TreeHarness,
@@ -69,6 +72,18 @@ describe("rules", () => {
     const names = new Map([["a", [...acme, ...zorvex]], ["b", [...acme, ...zorvex]], ["c", acme], ["d", acme]]);
     expect(listMergeCandidates({ names, related: [["c", "d"]], checked: new Set(["a", "c"]), maxHolders: 2, sharedNames: 1 }))
       .toEqual([["a", "b"], ["c", "d"]]);
+  });
+
+  test("a topic a revision renamed is named again instead of taking the saved map's words", () => {
+    const tree = emptyTree();
+    tree.topics.set("t1", { name: "new words", summary: null, label_reason: "not_labelled" } as unknown as TreeTopic);
+    const previous = {
+      topics: [{ topic_key: "t1", label: "old words", summary: null, label_reason: null, topic_sentences: [] }],
+      events: [],
+    } as unknown as PreviousTopicMap;
+    const changes = createChangeLog({ baseSnapshotId: null, decidedAt: NOW.toISOString(), ruleVersion: "test" });
+    carryTreeNames({ tree, previous: forgetRenamedTopics(previous, new Set(["t1"])), changes });
+    expect(tree.topics.get("t1")!.name).toBe("new words");
   });
 
   test("a full fit keeps one saved topic whose parts the merge rule would put back together", () => {

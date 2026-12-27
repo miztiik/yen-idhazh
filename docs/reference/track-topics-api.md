@@ -113,8 +113,9 @@ no snapshot. `place` takes `--to`, `--days` and `--allow-empty-start`, needs the
 same access, and writes `tree-decisions.json` and `telemetry/topic-metrics.json`.
 `score` takes the same `--previous` map to measure which IDs it kept. Outputs go
 to `backend/var/track-topics/run` unless `--out` says otherwise:
-`topic-map.json`, `tree-decisions.json`, `topic-report.html`, `summary.md` and
-`telemetry/topic-metrics.json`.
+`topic-map.json`, `tree-decisions.json`, `tree-revisions.json` (the merges and
+splits `score` counts and asks the judge about), `topic-report.html`,
+`summary.md` and `telemetry/topic-metrics.json`.
 
 The workflow wraps each command in
 `measure-topic-stage.ts --stage <name> -- <command>`, which files the runner's

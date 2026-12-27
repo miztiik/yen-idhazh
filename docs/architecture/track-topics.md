@@ -49,7 +49,8 @@ the event join floor or topic clustering a trial adopted applies to every later
 run ([judging the topic tree](topic-tree-judging.md)).
 
 Steps 1-6 and 8 need the encoder; step 7 needs llama serving. A
-[placement run](#after-each-digest-run) takes steps 1 to 4 and 6 only.
+[placement run](#after-each-digest-run) takes steps 1 to 4 and 6 only, without
+merging or splitting.
 
 ## Running every day
 
@@ -81,6 +82,7 @@ snapshot. Of the models, only the text encoder runs.
 | Left to Track topics | Why |
 | --- | --- |
 | Topic fits, names, event digests, the briefing and judging | They ask the local model or cluster the whole window |
+| [Merges and splits](topic-tree.md#merging-and-splitting) | Each waits for two agreeing runs, counted a day apart |
 | A changed encoder recipe | It embeds the whole tree again and needs a fit, so a placement run refuses and publishes nothing |
 
 Both workflows share one concurrency group, so only one publishes at a time, with

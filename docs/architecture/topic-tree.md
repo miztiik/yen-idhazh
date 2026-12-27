@@ -118,8 +118,9 @@ current. Its name counts events that have gone dormant as still its own.
 
 ## Merging and splitting
 
-After linking, each run checks again the events and topics that hold a story of
-its window. It only proposes a change; the graph store holds the proposal, and
+After linking, each daily [map run](track-topics.md#running-every-day) checks
+again the events and topics that hold a story of its window; a placement run
+checks none. It only proposes a change; the graph store holds the proposal, and
 the change is applied once `tree.merge_split_agreeing_runs` (2) workflow runs
 have proposed it. A run that checks the same events and does not propose it again
 drops it.
