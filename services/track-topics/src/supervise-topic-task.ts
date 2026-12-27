@@ -25,7 +25,6 @@ function readDiagnostic(raw: unknown): ApiDiagnostic<never, TrackTopicsEventData
 export async function superviseTopicTask<T>(input: {
   root: string;
   directory: string;
-  modelDirectory: string;
   runId: string;
   attempt: number;
   encoderBinding: string | null;
@@ -40,7 +39,6 @@ export async function superviseTopicTask<T>(input: {
     directory: input.directory,
     run: { run_id: input.runId, attempt: input.attempt, started_at: new Date().toISOString(), context: createRootContext() },
     encoder_binding: input.encoderBinding,
-    model_directory: input.modelDirectory,
   });
   const failure = captureTopicFailure();
   let health: TrackTopicsHealth | undefined;
