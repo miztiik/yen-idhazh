@@ -90,17 +90,30 @@ const refused: [knob: string, edit: (app: Json) => void][] = [
   ["minimum_similarity", set("classification_encoding.comparison_groups.1.minimum_similarity", null)],
   ["ambiguity_margin", set("classification_encoding.comparison_groups.1.ambiguity_margin", 0.1)],
   // Retired spellings, each refused by the name it carries.
-  ...["run.judge_shard_timeout_minutes", "run.settled_fold_after_days", "run.shard_size", "run.max_parallel",
-    "run.safety_ceiling_per_day", "run.safety_ceiling_per_run", "run.trial_state_dirname", "run.two_calls_per_item",
-    "run.visual_planner_budget_minutes", "run.route_budget_minutes", "summarize.asks_for_a_visual_plan",
-    "summarize.target_max_words", "summarize.max_paragraphs", "prompt_files.generate_labels",
-    "prompt_files.verify_story_event", "evaluation.corpus_compression_ceiling", "evaluation.verbatim_reject_ceiling",
-    "collect.watchlist_max_entities", "collect.quarantine_after_failures", "collect.tier_weights",
-    "collect.vertical_feed_floors", "collect.max_per_source", "observability.host_telemetry_enabled",
-    "observability.trace_window_days", "observability.feed_health_keep_months", "observability.scores_full_grain_months",
-    "retention.dry_run", "retention.max_deletes_per_run", "retention.trial_state_days", "assemble.group_identical_titles",
-    "assemble.same_story", "assemble.same_story_window_hours", "assemble.duplicate_similarity_min", "prune", "finetune"]
-    .map((path): [string, (app: Json) => void] => [path.split(".").at(-1)!, set(path, 1)]),
+  ...Object.entries({
+    "": "prune finetune council drift",
+    run: "judge_shard_timeout_minutes settled_fold_after_days shard_size max_parallel safety_ceiling_per_day "
+      + "safety_ceiling_per_run trial_state_dirname trial_case_dirname two_calls_per_item "
+      + "visual_planner_budget_minutes route_budget_minutes",
+    summarize: "asks_for_a_visual_plan target_max_words max_paragraphs",
+    prompt_files: "generate_labels verify_story_event",
+    evaluation: "corpus_compression_ceiling verbatim_reject_ceiling",
+    collect: "watchlist_max_entities quarantine_after_failures vertical_feed_floors availability_rest_runs "
+      + "feed_http_410_runs_before_retirement robots_denied_recheck_runs robots_unreachable_recheck_runs "
+      + "max_per_source max_source_share_per_day tier_weights carriage_step watchlist_bonus recency_weight "
+      + "recency_half_life_hours max_age_hours blocked_url_markers dedup_similarity_min dedup_enforce",
+    observability: "host_telemetry_enabled keep_months hard_delete_after_months public_scores_keep_months "
+      + "public_feed_health_keep_months runtime_counters_scrape visuals_full_grain_months "
+      + "visual_aggregate_keep_months trace_window_days item_health_full_grain_months "
+      + "item_health_aggregate_keep_months public_telemetry_keep_months public_run_timeline_keep_months "
+      + "telemetry_publish feed_health_keep_months host_fingerprint_keep_months scores_full_grain_months "
+      + "score_archive_keep_months",
+    retention: "dry_run max_deletes_per_run trial_state_days",
+    assemble: "group_identical_titles same_story same_story_window_hours duplicate_similarity_min",
+    console: "pan_days zoom_factor band_outlier_rows plot_min_fill_share panel_groups judged_panel_ids "
+      + "precision_axis_multiple",
+  }).flatMap(([block, names]) => names.split(" ")
+    .map((name): [string, (app: Json) => void] => [name, set(block ? `${block}.${name}` : name, 1)])),
 ];
 
 test("the committed config/idhazh.json passes", async () => {
