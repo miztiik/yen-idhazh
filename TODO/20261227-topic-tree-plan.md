@@ -29,7 +29,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Metrics registry, ledger and code measures on today's output | - | A | IN-FLIGHT | topic-row-1 | - | - |
+| 1 | Metrics registry, ledger and code measures on today's output | - | A | DONE | topic-row-1 | - | row-1 worker |
 | 2 | Judge, frozen replay sets and quality scores | 1 | B | PENDING | - | - | - |
 | 3 | Stop the story-cluster carry-over | - | A | DONE | topic-row-3 | - | row-3 worker |
 | 4 | Publish state snapshots as release assets (persist-state) | - | B | IN-FLIGHT | topic-row-4 | - | - |
