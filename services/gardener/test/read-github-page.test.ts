@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { TaskInputError } from "../src/declare-task-errors";
 import {
-  GITHUB_PAGE_REFUSALS, GithubPageRefused, dayOf, readArtifactPage, readArtifactsListed, readPageCount, readRepositoryCreatedAt, readRunPage,
+  GITHUB_PAGE_REFUSALS, GithubPageRefused, dayOf, readArtifactPage, readArtifactsListed, readBranchRunPage, readPageCount, readRepositoryCreatedAt, readRunPage,
 } from "../src/read-github-page";
 import type { GithubPageRefusal } from "../src/read-github-page";
 
@@ -76,7 +76,10 @@ describe("a page of artifacts", () => {
 
   test("every word a refusal can carry is one of the closed list", () => {
     expect(new Set(GITHUB_PAGE_REFUSALS).size).toBe(GITHUB_PAGE_REFUSALS.length);
-    expect(new Set(GITHUB_PAGE_REFUSALS)).toEqual(new Set(["not-an-object", "count-invalid", "members-missing", "member-not-an-object", "id-invalid", "date-invalid", "size-invalid"]));
+    expect(new Set(GITHUB_PAGE_REFUSALS)).toEqual(new Set([
+      "not-an-object", "count-invalid", "members-missing", "member-not-an-object", "id-invalid", "date-invalid", "size-invalid",
+      "path-invalid", "status-invalid", "branch-invalid", "repository-invalid",
+    ]));
   });
 });
 
@@ -98,6 +101,17 @@ describe("a page of runs", () => {
     ["a run without an instant", "date-invalid", { total_count: 1, workflow_runs: [{ ...RUN, created_at: null }] }],
   ])("%s is refused as %s", (_label, reason, answer) => {
     expect(refusalOf(() => readRunPage(answer))).toBe(reason);
+  });
+
+  test.each<[string, GithubPageRefusal, Record<string, unknown>]>([
+    ["no status", "status-invalid", { status: undefined }],
+    ["a head branch that is not text", "branch-invalid", { head_branch: 7 }],
+    ["no repository", "repository-invalid", { repository: undefined }],
+    ["no head repository cell", "repository-invalid", { head_repository: undefined }],
+  ])("a branch run with %s is refused as %s", (_label, reason, changes) => {
+    const run = { ...RUN, head_branch: "main", repository: { id: 1 }, head_repository: { id: 1 }, ...changes };
+
+    expect(refusalOf(() => readBranchRunPage({ total_count: 1, workflow_runs: [run] }))).toBe(reason);
   });
 });
 
