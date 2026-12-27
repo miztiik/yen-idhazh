@@ -679,6 +679,28 @@ Table X - Persist-state operations
 | X3 | GET | `/api/2026-12-27/get-persist-state-health` | Configured release tag and retention, without GitHub reads. |
 | X4 | GET | `/api/2026-12-27/get-persist-state-schema` | The request, result, manifest, draft and refusal JSON Schemas. |
 
+## Current store-vectors family
+
+`services/store-vectors` searches, writes, retires and saves the story, event
+and signature vectors of the job that runs it. Its paths are declared in
+`services/store-vectors/src/declare-api-paths.ts`; the
+[store-vectors reference](store-vectors-api.md) owns its payloads, tables, rules
+and refusals.
+
+Table Y - Store-vectors operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| Y1 | POST | `/api/2026-12-27/open-vector-store` | Load a snapshot directory's table files for one encoder recipe. |
+| Y2 | POST | `/api/2026-12-27/upsert-vector-rows` | Write rows; a changed story names the revision it replaces. |
+| Y3 | POST | `/api/2026-12-27/search-vector-rows` | Rank rows by meaning, words or both. |
+| Y4 | POST | `/api/2026-12-27/read-vector-rows` | Read rows by id. |
+| Y5 | POST | `/api/2026-12-27/delete-vector-rows` | Delete rows by id. |
+| Y6 | POST | `/api/2026-12-27/retire-vector-rows` | File anchors in a month and drop the retired events from the hot tables. |
+| Y7 | POST | `/api/2026-12-27/checkpoint-vector-store` | Write the changed table files into the directory. |
+| Y8 | GET | `/api/2026-12-27/get-store-vectors-health` | Configured precision and weeks, and whether a store is open. |
+| Y9 | GET | `/api/2026-12-27/get-store-vectors-schema` | The request, result and refusal JSON Schemas and the declared tables. |
+
 ## Upstream native-protocol exception
 
 Only the serving adapter calls llama-server's native protocol. Completion,
@@ -708,3 +730,4 @@ implementation.
 - [cluster-stories.md](../architecture/cluster-stories.md) - guarded membership, bounded draw and candidate UUID state.
 - [source-text-api.md](source-text-api.md) - source-text cleaning, fencing and turn-marker operations.
 - [persist-state-api.md](persist-state-api.md) - state snapshot loading and publication.
+- [store-vectors-api.md](store-vectors-api.md) - vector search, rows and table files.
