@@ -41,6 +41,10 @@ SHA-256 is `547c967aba14e42e708e9635cac3cd98282b513e89ac18d87d0c07db3e2748da`.
 Measured 2026-10-08: 35 files, 4,251 B of marks, against the 40 KB budget in the rows
 that added them.
 
+The listening player's `play`, `pause`, `rotate-ccw`, `skip-forward`,
+`skip-back`, `shuffle`, `user-round`, `minus` and `plus` are unmodified Lucide
+0.544.0 sources of the same names.
+
 Each vendored file keeps its upstream geometry, 24-unit box and `currentColor`
 stroke. The filename is a semantic id this project chose - `topic-ai`, not
 `cpu` - because the page names what a mark means, never what it looks like.

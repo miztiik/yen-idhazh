@@ -127,6 +127,12 @@ played by an `<audio>` element so a speed change keeps its pitch. The voice
 reports no word timings, so the word to highlight is estimated from the sounds
 each word holds. No story text leaves the tab.
 
+While a story plays, a player docked to the bottom of the screen offers say
+again, play or pause, next story, speed, voice and autoplay. The keyboard works
+too: Space or K, the left and right arrows for sentences, P and N for stories,
+minus and equals for speed, and Escape to close. Keys never act while the reader
+is typing, choosing in a menu or pressing a focused button.
+
 The voices, Mix run, speeds, prefetch, cache name and download address live in
 [browser.json](../../config/synthesize-speech/browser.json). The shared schema
 refuses insecure addresses and unsafe paths before the page can start.
