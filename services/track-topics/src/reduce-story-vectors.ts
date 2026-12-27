@@ -1,6 +1,6 @@
 /** Which low-dimensional point does UMAP give each story vector, from exact cosine neighbours and a fixed seed? */
-import { mersenne } from "pure-rand/generator/mersenne";
-import { uniformFloat64 } from "pure-rand/distribution/uniformFloat64";
+import { uniformFloat32 } from "pure-rand/distribution/uniformFloat32";
+import { xoroshiro128plus } from "pure-rand/generator/xoroshiro128plus";
 import { UMAP } from "umap-js";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 
@@ -20,12 +20,12 @@ export async function reduceStoryVectors(
   const neighbors = Math.min(settings.n_neighbors, vectors.length - 1);
   if (neighbors < 2) return vectors.map(() => new Array<number>(settings.n_components).fill(0));
   const { indices, distances } = await findCosineNeighbors(vectors, neighbors, signal);
-  const random = mersenne(settings.random_state);
+  const random = xoroshiro128plus(settings.random_state);
   const umap = new UMAP({
     nNeighbors: neighbors, nComponents: settings.n_components, minDist: settings.min_dist,
     // umap-learn's own epoch counts, which umap-js would otherwise cut for larger inputs.
     nEpochs: vectors.length <= 10_000 ? 500 : 200,
-    random: () => uniformFloat64(random),
+    random: () => uniformFloat32(random),
   });
   umap.setPrecomputedKNN(indices, distances);
   const epochs = umap.initializeFit(vectors as number[][]);
