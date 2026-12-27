@@ -220,6 +220,7 @@ jobs:
             services/pages-publication
             services/serve-litert
             services/summary-generator
+            services/synthesize-speech
             services/top-stories
             services/harvest-corpus
             tools/article-illustrator

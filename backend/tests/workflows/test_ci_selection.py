@@ -169,6 +169,15 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             },
         ),
         (
+            "pull_request",
+            ["services/synthesize-speech/src/synthesize-speech.ts"],
+            {
+                "code": "true", "bun": "true", "logic": "true", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "false", "track_topics": "false", "workflow_files": "false",
+            },
+        ),
+        (
             "push",
             ["docs/a.md"],
             {

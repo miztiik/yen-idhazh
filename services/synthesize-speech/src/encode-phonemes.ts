@@ -7,7 +7,8 @@ export type SpeechChunk = { ids: number[]; tags: number[] };
 // spaCy tags . ! ? as "." and the closing quote or bracket after them belongs to the same sentence.
 const SENTENCE_END_TAG = ".";
 const CLOSING_TAGS = new Set(["''", "-RRB-"]);
-const CLAUSE_END = /^[,;:—…]+$/u;
+// Comma, semicolon, colon, em dash and ellipsis.
+const CLAUSE_END = /^[,;:\u2014\u2026]+$/u;
 
 function splitSentences(tokens: readonly PhonemeToken[]): PhonemeToken[][] {
   const sentences: PhonemeToken[][] = [];
