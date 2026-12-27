@@ -137,7 +137,7 @@ test("settles one heir per UUID, keeps inherited clocks, and expires at equality
     last_report_at: early, expires_at: earlyExpiry,
   });
   expect(result.active.clusters[0]).toEqual(activeCluster(
-    A, [["a", early], ["b", early], ["c", early], ["hidden", early]], CUTOFF, EXPIRY,
+    A, [["a", early], ["b", early], ["c", early]], CUTOFF, EXPIRY,
   ));
   expect(result.lifecycle.find(change => change.cluster_id === B)).toEqual({
     cluster_id: B, state: "merged", survivor_id: A,
@@ -150,6 +150,56 @@ test("settles one heir per UUID, keeps inherited clocks, and expires at equality
     cluster_id: D, state: "expired", survivor_id: null,
     changed_at: cutoff, last_report_at: expiredAt, expires_at: cutoff,
   }]);
+});
+
+function keysOf(candidate: CandidateClusterIds, id: string) {
+  return candidate.active.clusters.find(cluster => cluster.cluster_id === id)?.keys.map(key => key.canonical_key);
+}
+
+test("an absorbed cluster's out-of-window members leave instead of chaining onto the survivor", () => {
+  const accepted = "2026-12-06T12:00:00Z";
+  const expiry = "2026-12-08T00:00:00Z";
+  const chain = Array.from({ length: 36 }, (_, index) => `chain-${String(index).padStart(2, "0")}`);
+  const request = evidence({
+    admitted_fresh_keys: ["new"],
+    accepted: {
+      cutoff: CUTOFF,
+      clusters: [
+        activeCluster(A, chain.map(key => [key, accepted]), accepted, expiry),
+        activeCluster(B, [["b", accepted], ["c", accepted]], accepted, expiry),
+      ],
+    },
+  });
+  const groups = [["b", "c", "chain-00"], ["new"]].map(canonical_keys => ({ canonical_keys }));
+  const result = resolveClusterIds(request, groups, INACTIVITY_HOURS);
+  expect(keysOf(result, B)).toEqual(["b", "c", "chain-00"]);
+  expect(keysOf(result, A)).toBeUndefined();
+  expect(result.lifecycle.find(change => change.cluster_id === A))
+    .toMatchObject({ state: "merged", survivor_id: B });
+});
+
+test("a cluster carries an out-of-window member only while it was accepted within inactivity", () => {
+  const recent = "2026-12-06T12:00:00Z";
+  const expiry = "2026-12-08T00:00:00Z";
+  const threeDaysOld = "2026-12-03T23:00:00.123456Z";
+  const atLimit = "2026-12-05T11:00:00.123456Z";
+  const inside = "2026-12-05T11:00:00.123457Z";
+  const request = evidence({
+    admitted_fresh_keys: ["new"],
+    accepted: {
+      cutoff: CUTOFF,
+      clusters: [
+        activeCluster(A, [["heir", recent], ["old", threeDaysOld], ["edge", atLimit], ["kept", inside]], recent, expiry),
+        activeCluster(B, [["quiet", recent], ["quiet-old", threeDaysOld]], recent, expiry),
+        // A merged clock can keep a cluster live after its last member aged out.
+        activeCluster(C, [["aged", threeDaysOld]], recent, expiry),
+      ],
+    },
+  });
+  const result = resolveClusterIds(request, [{ canonical_keys: ["heir", "new"] }], INACTIVITY_HOURS);
+  expect(keysOf(result, A)).toEqual(["heir", "kept", "new"]);
+  expect(keysOf(result, B)).toEqual(["quiet"]);
+  expect(keysOf(result, C)).toEqual(["aged"]);
 });
 
 test("does not merge an accepted UUID that still has an heir in another group", () => {
