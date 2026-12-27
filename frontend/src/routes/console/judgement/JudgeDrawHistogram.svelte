@@ -32,7 +32,8 @@
 		fully_dissimilar: { label: 'Lower tail', short: 'Tail', fill: 'var(--judge-draw-lower)' },
 		lower_thin: { label: 'Lower sampling band', short: 'Lower', fill: 'var(--judge-draw-lower)' },
 		middle_coarse: { label: 'Coarse middle', short: 'Middle', fill: 'var(--judge-draw-middle)' },
-		upper_thin: { label: 'Upper sampling band', short: 'Upper', fill: 'var(--judge-draw-upper)' },
+		upper_thin: { label: 'Upper sampling band', short: 'Upper',
+			fill: 'linear-gradient(90deg in oklab, var(--judge-draw-lower), var(--judge-draw-upper))' },
 		fully_similar: { label: 'High-score checks', short: 'Checks', fill: `url(#${name}-checks)` }
 	};
 	const number = $derived(numberFormatter(chart.number_format));
@@ -55,6 +56,13 @@
 	const prior = $derived(drawOf(previous));
 	const drawing = $derived(drawSliceDistribution(draw, assemblyFloor, box, chart.tick_density, chart.number_format,
 		tailShare, prior));
+	// The upper band is where NO turns into YES, so each of its bars shades toward YES with its score.
+	const upperBand = $derived(drawing?.bands.find((band) => band.bucket === 'upper_thin'));
+	function barFill(bar: { bucket: PairBucket; low: number; high: number }): string {
+		if (bar.bucket !== 'upper_thin' || !upperBand) return bands[bar.bucket].fill;
+		const share = ((bar.low + bar.high) / 2 - upperBand.low) / (upperBand.high - upperBand.low);
+		return `color-mix(in oklab, var(--judge-draw-upper) ${100 * share}%, var(--judge-draw-lower))`;
+	}
 	const tailBand = $derived(drawing?.bands.find((band) => band.bucket === 'fully_dissimilar'));
 	const tailLabel = $derived(tailBand ? `${exact(tailBand.count)} draws` : '');
 	const tailShareLabel = $derived(tailBand ? share(tailBand.count) ?? '' : '');
@@ -103,7 +111,8 @@
 		data-readout-records={drawing?.bars.length}>
 		{#if drawing !== null && draw.drawn !== null}
 			<p data-lede><strong>{date === null ? '' : `${longDate(date)} (UTC): `}{exact(draw.drawn)} pairs drawn.</strong>
-				Bar labels are pair counts. A {DRAW_DENSITY_UNIT}-wide bar at 6% holds 6% of all draws.</p>
+				Bar labels are pair counts. A {DRAW_DENSITY_UNIT}-wide bar at 6% holds 6% of all draws.
+				Colors show the answer each band is expected to give, not what the judge said.</p>
 			{#if previousDate !== null}
 				<p class="comparison">
 					{#if drawing.trace.length > 0 && prior.drawn !== null}
@@ -175,7 +184,7 @@
 					{#each drawing.bars as bar (bar.low)}
 						{#if bar.count > 0}
 							<rect x={bar.start} y={bar.top} width={bar.end - bar.start} height={bar.height}
-								fill={bands[bar.bucket].fill} data-drawn-slice={bar.bucket} />
+								fill={barFill(bar)} data-drawn-slice={bar.bucket} />
 						{/if}
 					{/each}
 					{#if drawing.tail}

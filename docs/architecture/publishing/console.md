@@ -307,9 +307,11 @@ intervals. A missing, zero-draw or incomparable prior attempt names the reason
 and leaves today's bars usable. A shift describes the sampled draw, not a change
 in the scoring rule or in the eligible score pool.
 
-The declared lower band is teal, the coarse middle is muted periwinkle, the
-upper band is pink and high-score checks are striped. These colors identify
-sampling bands, not judge verdicts. Brackets anchor the saved band extents.
+The lower tail and lower band are red (NO), the coarse middle is yellow
+(UNCLEAR), the upper band shades from red to green with score, and high-score
+checks are striped green (YES). These colors show the answer each band is
+expected to give, not what the judge said. Brackets anchor the saved band
+extents.
 The solid guide marks the current **Assembly merge floor**, read from committed
 config rather than the selected digest. If the floor falls inside the lower
 tail, the plot draws the guide on that part of the axis. The dotted lower
@@ -371,9 +373,10 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   color at 100%. A score band no pair reached in the shown dates is left out.
   Entropy instead uses only two valid orders per pair and groups split with
   agreed UNCLEAR. One populated group gives zero bits; equal thirds give
-  `log2(3)` bits. Its scale runs from blank to a color no verdict uses, so a
-  mixed cell never reads as an answer: the scale measures entropy, not verdict
-  identity or accuracy. Show support and distinguish zero from no evidence.
+  `log2(3)` bits. Its scale runs red (0 bits) through yellow to green (an even
+  mix). The colors repeat the answer colors but here mean only how mixed the
+  answers were, not which answer or how accurate, so the scale keeps its own
+  key. Show support and distinguish zero from no evidence.
   Changes in the mix or in recorded settings are not proof of judge drift.
   Negative scores occupy an underflow band in these heatmaps.
 - **Score zone matrix and precision vs recall:** The matrix crosses agreed
