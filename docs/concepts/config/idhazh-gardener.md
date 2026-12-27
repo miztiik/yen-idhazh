@@ -62,7 +62,7 @@ Each kind adds its own keys, and a key on the wrong kind is refused by name:
 | Kind | Its own keys |
 | --- | --- |
 | `retention` | no additional field: one whole-day or forever window and an optional lookback. A `fold` or `series` block is refused by name because the task declares one retention window, not several grains |
-| `collection` | `collection` (required): `workflow-artifacts` or `workflow-runs`, the GitHub collection it deletes from, and the file is named for it. Its `window` is whole days and nothing else, because a pass counts a member's age in days. `mark_lookback_days`, default 7, at least 1: how many UTC days of the gardener's record, today included, a pass reads to find the day its last pass handled through. With no row in reach it starts with no mark, which is correct and only slower ([how the mark is used](../../architecture/publishing/idhazh-gardener.md#the-collection-tasks)) |
+| `collection` | `collection` (required): `workflow-artifacts`, `workflow-runs` or `leftover-workflow-runs`, the GitHub collection it deletes from, and the file is named for it. Its `window` is whole days and nothing else, because a pass counts a member's age in days. `mark_lookback_days`, default 7, at least 1: how many UTC days of the gardener's record, today included, a pass reads to find the day its last pass handled through. With no row in reach it starts with no mark, which is correct and only slower ([how the mark is used](../../architecture/publishing/idhazh-gardener.md#the-collection-tasks)). `leftover-workflow-runs` keeps no mark and does not use it |
 | `compaction` | `ledger` and the keys in [the table below](#the-keys-of-a-compaction). Packing keys are required; the two yearly expiry keys have compatibility defaults. Its `window` is always `{unit: forever}` and its `max_deletes_per_run` always `null`: the periods are how far back it keeps, and `max_periods_per_run` is its budget, spent separately on days, months, years, old months dropped and indexed years expired |
 | `history` | `every_days`, how many whole days apart two rewrites may run; `push_attempts`, how many pushes one run makes in all, at least 1; `push_retry_delay_seconds`, how long a run waits after a refused push before it squashes again, at least 0. None of the three has a default. Its `window` is whole days and nothing else, because the squash cuts history at 00:00 UTC on the day that many days back |
 
@@ -164,23 +164,24 @@ what it would take. With `dry_run` `true` a pass changes nothing either way.
 ## The collection declarations that ship
 
 Each deletes members of one collection GitHub keeps for this repository - never
-a file in it - past its window, and each ships `dry_run: true`. Each owns no
-folder, so `owns` is `[]`. The ages and ceilings were `prune.collections` in
-`config/idhazh.json` until 2026-09-28 and moved here with no value changed; a
-`prune` block left there is now refused by name, pointing here. How a pass runs
-is
+a file in it - past its window. Each owns no folder, so `owns` is `[]`. The two
+age tasks ship `dry_run: true`; their ages and ceilings were `prune.collections`
+in `config/idhazh.json` until 2026-09-28 and moved here with no value changed; a
+`prune` block left there is now refused by name, pointing here.
+`leftover-workflow-runs` ships `dry_run: false`. How a pass runs is
 [../../architecture/publishing/idhazh-gardener.md](../../architecture/publishing/idhazh-gardener.md#the-collection-tasks).
 
 | Task | Collection | Window | At most, a pass |
 | --- | --- | --- | --- |
 | `workflow-artifacts` | the files workflow runs upload. 612 of them held 1,063 MB on 2026-09-17 | 30 days | 50 |
 | `workflow-runs` | the runs themselves, each with its logs. 3,551 of them on 2026-09-17 | 90 days | 50 |
+| `leftover-workflow-runs` | ended runs on deleted branches of workflows that are not on `main` | 1 day | 50 |
 
 **The ceiling is also a request budget.** A pass spends one request to list
 each page of 100 members and one request a delete, and the token Actions hands
 a run has an hourly allowance, so the ceiling bounds what one wake spends of it.
 
-**Both collection tasks read their own record.** Each names `state/raw/gardener`
+**The two age tasks read their own record.** Each names `state/raw/gardener`
 and `state/compact/gardener`, which `compact-gardener` owns, under `reads`, and
 `mark_lookback_days: 7`, so it finds the day its last pass handled through and
 asks GitHub only for what was created after it: `workflow-runs` searches the
@@ -215,13 +216,14 @@ or review the job's `timeout-minutes`. After a timeout, check the committed
 checkpoint to see whether the cleanup landed.
 
 **Which switches are live.** `corpus-squash` ships `dry_run: false`, and so do
-the two live retention tasks above and every compaction, each compaction with
-`yearly_prune_enable: true` too;
-`services/gardener/test/bind-committed-declarations.test.ts` holds the compactions to that.
-The other retention declarations and both collection declarations ship
-`dry_run: true`. A compaction's `month_deletes_dry_run` is `false` in some and
-`true` in the rest, and no month is dropped either way, because every monthly
-window is forever. The commit that turns a switch live says why.
+the two live retention tasks above, `leftover-workflow-runs` and every
+compaction, each compaction with `yearly_prune_enable: true` too;
+`services/gardener/test/bind-committed-declarations.test.ts` holds the
+compactions to that. The other retention declarations and the two age collection
+declarations ship `dry_run: true`. A compaction's `month_deletes_dry_run` is
+`false` in some and `true` in the rest, and no month is dropped either way,
+because every monthly window is forever. The commit that turns a switch live
+says why.
 
 ## What the loader refuses
 
