@@ -4,20 +4,22 @@ import type {
   PlantedTreeCase, TopicMetricsRow, TopicTreeCasesRow, TreeSettingTrialsRow,
 } from "@idhazh/common-contracts";
 import { TreeSettingTrialsRowContract } from "@idhazh/common-contracts";
-import type { TopicMetricsRegistry } from "@idhazh/common-contracts/config-files/topic-metrics";
+import type { MetricLevel, TopicMetricsRegistry } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { canonicalSimilarityJson } from "@idhazh/common-contracts/similarity-judge/canonical-json";
 import { createUuidV5 } from "@idhazh/ledger-file-writer";
 import { buildMetricRows } from "./build-metric-rows";
 import {
-  applyTreeSetting, decideEventTrial, encodeTreeSetting, listEventCandidates, listLatestTrials, readSettingInForce,
-  type TreeSetting,
+  applyTreeSetting, decideEventTrial, encodeTreeSetting, listEventCandidates, listLatestTrials, parseTreeSetting,
+  readSettingInForce, type TreeSetting,
 } from "./decide-tree-trial";
+import type { CaseTree } from "./declare-case-tree";
 import type { JudgedSettings } from "./declare-quality-settings";
 import type { Story, TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
+import type { TreeDecision } from "./declare-tree-stage-contracts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { drawTreeCases, listPlantedRows, treeCaseId } from "./draw-tree-cases";
-import { freezeReplaySet, labelsOfTree, type ReplaySet } from "./freeze-replay-set";
+import { freezeReplaySet, labelsOfTree } from "./freeze-replay-set";
 import { listNameStrata } from "./list-name-cases";
 import {
   joinCase, listBlockStrata, listJoinStrata, listPairStrata, listTopicStrata, type CaseCandidate,
@@ -27,10 +29,12 @@ import {
   labelsOfRow, listAnsweredCases, listContradictions, resolveVerdicts, utcDayBefore,
   type AnsweredCase, type readTreeHistory,
 } from "./read-judged-cases";
-import { listMapGroups, listWeakestLinks, replayTreeSetting, type Encode, type ReplayedTree } from "./replay-tree-setting";
+import { listWeakestLinks, replayTreeSetting, type Encode } from "./replay-tree-setting";
+import { runTopicTrials, type FrozenWindow } from "./run-topic-trials";
 import {
   compareTallies, measureMean, measureWithIntervals, tallyCase, type TreeLabels,
 } from "./score-reference-groups";
+import { viewRunTree } from "./view-run-tree";
 
 // A namespace constant: a trial keeps one id from the night it is filed to the night it is decided.
 const TRIAL_NAMESPACE = "c1f2a7d4-3b8e-4e59-9a6c-0d5b8f2e7a31";
@@ -39,6 +43,8 @@ export type TreeJudging = { metrics: TopicMetricsRow[]; cases: TopicTreeCasesRow
 
 export type TreeJudgingInput = {
   map: TopicMap;
+  /** How this run's new story clusters joined events, empty when the run linked none. */
+  decisions: readonly TreeDecision[];
   settings: TrackTopicsSettings;
   judged: JudgedSettings;
   registry: TopicMetricsRegistry;
@@ -48,12 +54,14 @@ export type TreeJudgingInput = {
   runId: string;
   encode: Encode;
   readStories: (days: { from: string; to: string }) => Promise<Story[]>;
+  signal: AbortSignal;
 };
 
 export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudging> {
   const { map, judged, registry, history, date, runId, encode } = input;
-  const inForce = readSettingInForce(history.trials);
-  const settings = applyTreeSetting(input.settings, inForce);
+  const levels: MetricLevel[] = ["event", "topic"];
+  const inForce = levels.map(level => [level, readSettingInForce(history.trials, level)] as const);
+  const settings = inForce.reduce((held, [, setting]) => applyTreeSetting(held, setting), input.settings);
   const prefixes = { topic: settings.encoder.topic_prefix, event: settings.encoder.event_prefix };
   const digestOf = (held: TrackTopicsSettings) => digestTreeSetting(map.recipe, held);
   const bootstrap = { ...judged.bootstrap, seed: date };
@@ -64,8 +72,11 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
   ]);
   const result: TreeJudging = { metrics: [], cases: [], trials: [] };
 
-  const scored = (answered: readonly AnsweredCase[], labels: (held: AnsweredCase) => TreeLabels,
-    population: "live" | "tune" | "holdout", settingDigest: string) => {
+  const scored = (
+    answered: readonly Pick<AnsweredCase, "judged" | "verdict">[],
+    labels: (held: Pick<AnsweredCase, "judged" | "verdict">) => TreeLabels,
+    population: "live" | "tune" | "holdout", settingDigest: string,
+  ) => {
     // One set of rows per judge model, so answers from two judges are never averaged together.
     for (const model of new Set(answered.map(held => held.verdict.judge_model))) {
       const own = answered.filter(held => held.verdict.judge_model === model);
@@ -82,9 +93,14 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
   // Live: the answers of the council night that has surely finished, scored against the tree each was drawn from.
   const lagDay = utcDayBefore(date, judged.verdict_lag_days);
   const live = listAnsweredCases(history.cases, answers, "live");
-  scored(live.filter(held => held.verdict.date === lagDay), held => labelsOfRow(held.row), "live", digestOf(settings));
+  const rows = new Map(live.map(held => [held.judged.case_id, held.row]));
+  scored(live.filter(held => held.verdict.date === lagDay),
+    held => labelsOfRow(rows.get(held.judged.case_id)!), "live", digestOf(settings));
 
-  const tree = replayTreeSetting(await listMapGroups(map, encode, prefixes.event), settings.events);
+  const tree = await viewRunTree({
+    map, decisions: input.decisions, encode, eventPrefix: prefixes.event,
+    readDays: async days => (await Promise.all(days.map(day => input.readStories({ from: day, to: day })))).flat(),
+  });
   const floor = settings.events.anchored_similarity;
   const related = floor - judged.rejection_margin;
   const contradictions = listContradictions(live);
@@ -97,13 +113,13 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     quotas: liveQuotas(registry, judged, contradictions.length), window: "live", date, runId, exclude,
   }));
 
-  const frozen: { set: ReplaySet; tree: ReplayedTree }[] = [];
+  const frozen: FrozenWindow[] = [];
   for (const window of ["tune", "holdout"] as const) {
     const set = await freezeReplaySet({
       window, days: judged[window], readStories: input.readStories, encode, prefixes, cases: history.cases, answers,
     });
     if (set.groups.length === 0) continue;
-    const replayed = replayTreeSetting(set.groups, settings.events);
+    const replayed = await replayTreeSetting(set, settings);
     frozen.push({ set, tree: replayed });
     result.cases.push(...drawTreeCases({
       strata: [...listJoinStrata(replayed, floor, judged), ...listBlockStrata(replayed, related, judged)],
@@ -111,37 +127,50 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
       window, date, runId, exclude,
     }));
     const labels = labelsOfTree(replayed);
-    scored(set.answered, () => labels, window, digestOf(settings));
+    // Topic questions on a frozen window belong to a topic trial, which scores each side on its own.
+    scored(set.answered.filter(held => !isTopicQuestion(held.judged.task)), () => labels, window, digestOf(settings));
   }
-  if (frozen.length === 2) await runEventTrials();
-  if (inForce !== null) carrySetting(inForce);
+  if (frozen.length === 2) {
+    const asked = await runEventTrials();
+    const topics = await runTopicTrials({
+      trials: history.trials, frozen, settings, judged, registry, answers, exclude, date, runId, bootstrap, digestOf,
+      budget: Math.max(0, judged.trial_new_cases - asked), signal: input.signal, score: scored,
+    });
+    result.cases.push(...topics.cases);
+    result.trials.push(...topics.trials);
+  }
+  for (const [level, setting] of inForce) if (setting !== null) carrySetting(level, setting);
   if (result.cases.length > 0) result.cases.push(...listPlantedRows(input.planted, date, runId));
   return result;
 
   /** Decide the waiting trial once its cases are answered, or file the next one and ask its new cases. */
-  async function runEventTrials() {
+  async function runEventTrials(): Promise<number> {
     const latest = listLatestTrials(history.trials).filter(row => row.level === "event");
     const expired = utcDayBefore(date, judged.trial_expiry_days);
     const waiting = latest.find(row => row.status === "tried");
     if (waiting !== undefined) {
       await decideTrial(waiting, waiting.date <= expired);
-      return;
+      return 0;
     }
     const recent = new Set(latest.filter(row => row.date > expired).map(row => row.setting_digest));
     const next = listEventCandidates(settings.events, judged.join_trial_step)
       .find(candidate => !recent.has(digestOf(applyTreeSetting(settings, candidate))));
-    if (next !== undefined) fileTrial(next);
+    return next === undefined ? 0 : fileTrial(next);
   }
 
-  function candidateTrees(candidate: TreeSetting) {
-    const events = applyTreeSetting(settings, candidate).events;
-    return frozen.map(({ set, tree: current }) => ({ set, current, candidate: replayTreeSetting(set.groups, events) }));
+  async function candidateTrees(candidate: TreeSetting) {
+    const applied = applyTreeSetting(settings, candidate);
+    const trees = [];
+    for (const { set, tree: current } of frozen) {
+      trees.push({ set, current, candidate: await replayTreeSetting(set, applied) });
+    }
+    return trees;
   }
 
-  function fileTrial(candidate: TreeSetting) {
+  async function fileTrial(candidate: TreeSetting): Promise<number> {
     const digest = digestOf(applyTreeSetting(settings, candidate));
     let asked = 0;
-    for (const { set, current, candidate: other } of candidateTrees(candidate)) {
+    for (const { set, current, candidate: other } of await candidateTrees(candidate)) {
       const drawn = drawTreeCases({
         strata: [{ pool: "trial", name: "trial", size: 1,
           units: differingJoins(current, other).map(one => ({ key: treeCaseId(one), build: () => [one] })) }],
@@ -157,11 +186,14 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
       level: "event", setting, setting_digest: digest, gain: null, gain_low: null, gain_high: null, status: "tried",
       reason: `waiting for its tune and holdout cases to be judged, ${asked} of them new`,
     }));
+    return asked;
   }
 
   async function decideTrial(trial: TreeSettingTrialsRow, expired: boolean) {
-    const trees = candidateTrees(JSON.parse(trial.setting) as TreeSetting);
-    const judgedCount = trees.find(held => held.set.window === "tune")!.set.answered.length;
+    const trees = await candidateTrees(parseTreeSetting(trial.setting));
+    const judgedEvents = (answered: readonly AnsweredCase[]) =>
+      answered.filter(held => !isTopicQuestion(held.judged.task));
+    const judgedCount = judgedEvents(trees.find(held => held.set.window === "tune")!.set.answered).length;
     const changed = new Set(trees.flatMap(held => differingJoins(held.current, held.candidate)).map(treeCaseId));
     const pending = history.cases.some(row =>
       row.run_id === trial.run_id && changed.has(row.case_id) && !answers.has(row.case_id));
@@ -171,11 +203,12 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     const compared = new Map<string, ReturnType<typeof compareTallies>>();
     const weakest = { current: [] as number[], candidate: [] as number[] };
     for (const { set, current, candidate } of trees) {
+      const answered = judgedEvents(set.answered);
       const [before, after] = [labelsOfTree(current), labelsOfTree(candidate)];
       compared.set(set.window, compareTallies(
-        set.answered.map(held => tallyCase(held.judged, before)), set.answered.map(held => tallyCase(held.judged, after)),
+        answered.map(held => tallyCase(held.judged, before)), answered.map(held => tallyCase(held.judged, after)),
         bootstrap));
-      scored(set.answered, () => after, set.window, trial.setting_digest);
+      scored(answered, () => after, set.window, trial.setting_digest);
       weakest.current.push(...await listWeakestLinks(current, encode, prefixes.topic));
       weakest.candidate.push(...await listWeakestLinks(candidate, encode, prefixes.topic));
     }
@@ -191,9 +224,9 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
   }
 
   /** The newest adopted setting is filed again each day, so it stays inside the lookback. */
-  function carrySetting(setting: TreeSetting) {
-    if (result.trials.some(row => row.status === "active")) return;
-    const held = listLatestTrials(history.trials).filter(row => row.status === "active")
+  function carrySetting(level: MetricLevel, setting: TreeSetting) {
+    if (result.trials.some(row => row.level === level && row.status === "active")) return;
+    const held = listLatestTrials(history.trials).filter(row => row.level === level && row.status === "active")
       .find(row => row.setting === encodeTreeSetting(setting));
     if (held === undefined) return;
     result.trials.push(TreeSettingTrialsRowContract.schema.parse({
@@ -203,9 +236,11 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
   }
 }
 
+const isTopicQuestion = (task: AnsweredCase["judged"]["task"]) => task === "odd_event" || task === "duplicate_topic";
+
 /** The questions where the candidate tree puts a cluster into another event than the tree in force. */
-function differingJoins(current: ReplayedTree, candidate: ReplayedTree): CaseCandidate[] {
-  const earlier = (held: ReplayedTree) => {
+function differingJoins(current: CaseTree, candidate: CaseTree): CaseCandidate[] {
+  const earlier = (held: CaseTree) => {
     const members = new Map(held.events.map(event => [event.event_id, event.group_ids]));
     return (groupId: string) => {
       const ids = members.get(held.eventOfGroup.get(groupId)!)!;

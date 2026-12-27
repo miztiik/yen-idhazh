@@ -30,6 +30,13 @@
 	// A model that ran out of room while thinking, or was stopped first, leaves nothing to show.
 	const NO_ANSWER = "The model didn't write an answer.";
 
+	const WAITS: Partial<Record<ShownTurn['phase'], string>> = {
+		waiting: 'Getting the model',
+		finding: 'Searching the digest'
+	};
+	// Each dot's turn, as the grid lists them: the bottom row first, the right column leading.
+	const DOT_ORDER = [7, 6, 5, 4, 3, 2, 1, 0];
+
 	const FLAG_WORDS: Record<SentenceFlag, string> = {
 		uncited_sentence: 'No story is cited for this.',
 		unsupported_sentence: 'The cited story may not say this.',
@@ -47,6 +54,13 @@
 	const streamed = $derived(cleanStreamedText(turn.streamed));
 	const inShownOrder = (cites: number[]) => [...cites].sort((a, b) => shown.get(a)! - shown.get(b)!);
 </script>
+
+<!-- Decoration beside a waiting sentence: dots that fill and drain for as long as it waits. -->
+{#snippet dots()}
+	<span class="dots" aria-hidden="true">
+		{#each DOT_ORDER as step (step)}<span style:--step={step}></span>{/each}
+	</span>
+{/snippet}
 
 <article class="turn" aria-busy={turn.phase !== 'done' && turn.phase !== 'failed'}>
 	<h2 class="question">{turn.record.question}</h2>
@@ -83,16 +97,13 @@
 					<ChatSources sources={turn.sources} {order} caption={turn.record.kind === 'count' ? 'Newest matches' : ''} />
 				{/if}
 			</div>
-		{:else if turn.phase === 'writing'}
-			{#if streamed}
-				<p class="words">{streamed}<span class="caret" aria-hidden="true"></span></p>
-			{:else}
-				<p role="status" class="status">Thinking&hellip;</p>
-			{/if}
 		{:else if turn.phase === 'failed'}
 			<p role="status" class="status">Couldn't answer: {turn.record.error}</p>
+		{:else if streamed}
+			<p class="words">{streamed}<span class="caret" aria-hidden="true"></span></p>
 		{:else}
-			<p role="status" class="status">{turn.phase === 'waiting' ? 'Getting the model' : 'Searching the digest'}&hellip;</p>
+			<!-- One line for every wait, so the dots keep moving while its words change. -->
+			<p role="status" class="status waiting">{@render dots()}{WAITS[turn.phase] ?? 'Thinking'}</p>
 		{/if}
 	</div>
 
@@ -118,8 +129,10 @@
 			</p>
 			{#if turn.memory.text}
 				<p class="words">{turn.memory.text}{#if !turn.memory.done}<span class="caret" aria-hidden="true"></span>{/if}</p>
+			{:else if turn.memory.done}
+				<p role="status" class="status">{NO_ANSWER}</p>
 			{:else}
-				<p role="status" class="status">{turn.memory.done ? NO_ANSWER : 'Thinking…'}</p>
+				<p role="status" class="status waiting">{@render dots()}Thinking</p>
 			{/if}
 			{#if turn.memory.cutOff}<p class="status">Cut off at the length limit</p>{/if}
 			<p class="caption">May be out of date.</p>
@@ -225,6 +238,52 @@
 	}
 	.caption {
 		font-size: var(--text-xs);
+	}
+	.waiting {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.dots {
+		display: grid;
+		flex: none;
+		grid-template-columns: repeat(2, 0.25rem);
+		grid-auto-rows: 0.25rem;
+		gap: 0.125rem 0.25rem;
+		/* A dot drops in at the top edge and leaves at the bottom one. */
+		overflow: hidden;
+		/* Centred on the capitals rather than on the line box. */
+		position: relative;
+		inset-block-start: 0.0625rem;
+	}
+	/* Each dot drops into place, waits, then drops out, a twentieth after the one before: the grid
+	   fills, holds all eight, empties and fills again. */
+	.dots span {
+		border-radius: var(--radius-full);
+		background: var(--color-accent);
+		/* What shows when motion is reduced: every dot in place, evenly lit. */
+		opacity: 0.5;
+		animation: dot-fill var(--dur-shimmer) ease-in-out infinite;
+		animation-delay: calc((var(--step) - 20) * var(--dur-shimmer) / 20);
+	}
+	@keyframes dot-fill {
+		0% {
+			opacity: 0.4;
+			transform: translateY(-0.75rem);
+		}
+		10%,
+		55% {
+			opacity: 1;
+			transform: translateY(0);
+		}
+		65% {
+			opacity: 0;
+			transform: translateY(0.75rem);
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-0.75rem);
+		}
 	}
 	.caret {
 		display: inline-block;

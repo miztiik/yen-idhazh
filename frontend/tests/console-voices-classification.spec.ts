@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import taxonomy from '../../config/taxonomy.json' with { type: 'json' };
 import { classificationQuery } from '../src/lib/console/queries/voices';
 import { articleSlots } from '../src/lib/console/voices/article-mix';
-import { kindChart, sentimentChart, stanceCharts } from '../src/lib/console/voices/classification';
+import { kindChart, sectionCharts, sentimentChart, stanceCharts, tagCharts } from '../src/lib/console/voices/classification';
 import { countStillGrowing, mixKey } from '../src/lib/console/voices/slot-mix';
 import { topVoicesChart } from '../src/lib/console/voices/top-voices';
 import type { Row } from '../src/lib/data/slice-shapes';
@@ -76,6 +76,37 @@ test('a stance axis is charted once it holds enough positions, and is only count
 	expect(charts.map((chart) => chart.title)).toEqual([borders.question]);
 	expect(unplotted).toContainEqual({ question: change.question, positions: 1 });
 	expect(unplotted).toHaveLength(activeAxes.length - 1);
+});
+
+test('section bars split filed stories, group all but the most used and count unfiled ones beside them', () => {
+	const rows = [
+		...articles(4, { section_ids: '["india"]' }, 'i'), ...articles(2, { section_ids: '["ai"]' }, 'a'),
+		...articles(1, { section_ids: '["climate"]' }, 'c'), ...articles(3, { section_ids: '[]' }, 'u'),
+		...articles(2, { section_ids: null, date: '2026-12-21', run_id: '2026-12-21-1' }, 'o')
+	];
+	const [sections] = sectionCharts(day(rows, ['2026-12-21', DAY]), 2, 5);
+	expect(sections.parts.map((part) => [part.label, part.counts])).toEqual([
+		['India', [0, 4]], ['AI', [0, 2]], ['Other sections', [0, 1]]
+	]);
+	expect(sections.aside).toEqual([{ label: 'Unclassified', counts: [0, 3] }]);
+	expect(sections.headline.values).toEqual([null, 70]);
+	expect(mixKey(sections, 0, 5, String).note).toBe('Not recorded');
+});
+
+test('each top tag keeps its own bars on one scale, and a story with two tags counts under both', () => {
+	const rows = [
+		...articles(3, { tags: '["chips"]' }, 'c'), row({ item_id: 'x', tags: '["chips","trade"]' }),
+		...articles(2, { tags: '["trade"]', date: '2026-12-21', run_id: '2026-12-21-1' }, 't'),
+		...articles(4, { tags: '[]' }, 'n'), row({ item_id: 'o', tags: null })
+	];
+	const slots = day(rows, ['2026-12-21', DAY]);
+	const charts = tagCharts(slots, 6);
+	expect(charts.map((chart) => [chart.title, chart.drawn])).toEqual([['Chips', [0, 4]], ['Trade and tariffs', [2, 1]]]);
+	expect(charts.map((chart) => chart.measure === 'count' && chart.ceiling)).toEqual([4, 4]);
+	expect(charts[0].aside).toEqual([{ label: 'No tag', counts: [0, 4] }]);
+	expect(charts[0].totals).toEqual([2, 8]);
+	expect(tagCharts(slots, 1).map((chart) => chart.title)).toEqual(['Chips']);
+	expect(tagCharts(day([row({ tags: '[]' })]), 6)).toEqual([]);
 });
 
 test('a count on a UTC day still running is not compared with a whole day', () => {

@@ -150,17 +150,19 @@ export function measureWithIntervals(tallies: readonly Tally[], options: Bootstr
 }
 
 /**
- * Candidate less current on the same cases, resampled together. A higher score is better for every veto, so the count
- * ratio is scored by how far it sits from 1.
+ * Candidate less current, resampled together when both sides answered the same cases, apart when each side asked its
+ * own. A higher score is better for every veto, so the count ratio is scored by how far it sits from 1.
  */
 export function compareTallies(
-  current: readonly Tally[], candidate: readonly Tally[], options: BootstrapOptions,
+  current: readonly Tally[], candidate: readonly Tally[], options: BootstrapOptions, paired = true,
 ): Map<string, Comparison> {
-  if (current.length !== candidate.length) throw new Error("A paired comparison needs the same cases on both sides");
+  if (paired && current.length !== candidate.length) throw new Error("A paired comparison needs the same cases on both sides");
   const scores = (tallies: readonly Tally[]) => new Map([...valueOf(measureTallies(tallies))].map(
     ([metric, value]) => [metric, metric === "event_count_ratio" ? -Math.abs(Math.log(value)) : value]));
-  const samples = resampleIndexes(current.length, options).map(indexes => [
-    scores(indexes.map(index => current[index]!)), scores(indexes.map(index => candidate[index]!))] as const);
+  const drawnBefore = resampleIndexes(current.length, options);
+  const drawnAfter = paired ? drawnBefore : resampleIndexes(candidate.length, { ...options, seed: `${options.seed}|candidate` });
+  const samples = drawnBefore.map((indexes, at) => [
+    scores(indexes.map(index => current[index]!)), scores(drawnAfter[at]!.map(index => candidate[index]!))] as const);
   const [before, after] = [scores(current), scores(candidate)];
   return new Map([...before].flatMap(([metric, value]) => {
     if (!after.has(metric)) return [];

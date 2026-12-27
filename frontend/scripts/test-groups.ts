@@ -42,9 +42,9 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'lenses', 'live-telemetry', 'manifest', 'model-cards',
 		'number-format', 'one-pass-reductions', 'panel-query-contracts', 'payload-ceilings',
 		'platform-mix', 'preview-port', 'prompt-reuse',
-		'publication',
+		'publication', 'reading-player',
 		'recorded-slices', 'repository-attributes', 'run-axis', 'run-yield', 'served-day', 'settings-moved',
-		'span-sentences', 'span-words', 'statement', 'story-grouping',
+		'span-sentences', 'span-words', 'speech-lab', 'statement', 'story-grouping',
 		'telemetry-hold', 'throughput-window', 'time-split', 'tokens',
 		'top-stories-console',
 		'topics', 'vocabulary', 'weights'

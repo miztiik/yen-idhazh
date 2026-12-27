@@ -1,6 +1,6 @@
 # Summary Metrics
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 What a retained measurement says about a summary, an extraction or a run.
 
@@ -88,7 +88,7 @@ promotion targets were retired; it has no replacement promotion rule.
 
 ## See also
 
-- [evaluation.md](evaluation.md) - faithfulness, confidence and human labels.
+- [evaluation.md](evaluation.md) - faithfulness and confidence.
 - [config/summary-length.md](config/summary-length.md) - what gets summarized, and the extraction cutoffs.
 - [../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md](../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md) - retained console consumers.
 - [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md) - native contract and compatibility rules.

@@ -194,11 +194,6 @@
     "band_medium_min": 0.5,
     "chunk_overlap_words": 150,
     "chunk_words": 900,
-    "label_draw_per_decile": 6,
-    "label_min_run_days": 10,
-    "labellers": [
-      "miztiik"
-    ],
     "max_window_response_bytes": 1024,
     "spot_checks_per_week": 10
   },
@@ -398,7 +393,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-27",
+  "version": "2026-12-27T15:40",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

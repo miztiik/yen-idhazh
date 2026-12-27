@@ -395,6 +395,7 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['services/text-encoder/src/load-encoder-model.ts'], true, false, true, false, true],
 		[['services/cluster-stories/src/serve-cluster-api.ts'], true, false, true, false, true, false, false, false, false, true],
 		[['services/digest-publisher/src/run-digest-publisher.ts'], true, true, true, false, true],
+		[['packages/assign-heir-ids/src/assign-heir-ids.ts'], true, true, true, false, true, false, false, false, false, true],
 		[['packages/data-delivery/src/safe-persist-data.ts'], true, true, true, false, true, false, false, false, true, true],
 		[['.github/actions/digest-publisher-runtime/action.yml'], true, false, true, false, true, false, false, true],
 		[['.github/workflows/pages.yml'], true, false, true, false, false, false, false, true],
@@ -405,7 +406,8 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true, true, true, true],
 		[['full-ci-run'], true, true, true, true, true, true, true, true, true, true],
 		[['unresolved-change-base'], true, true, true, true, true, true, true, true, true, true],
-		[['services/track-topics/src/build-topic-map.ts'], true, false, true, false, false, false, false, false, false, true]
+		[['services/track-topics/src/build-topic-map.ts'], true, false, true, false, false, false, false, false, false, true],
+		[['services/store-vectors/src/open-vector-store.ts'], true, true, false, false, false, false, false, false, false, true]
 	];
 	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false, workflow_files = false, gardener = false, track_topics = false] of cases) {
 		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval, gardener, track_topics, workflow_files }, paths.join(', '));
@@ -465,6 +467,10 @@ test('the work-shard runtime selects the checks of the APIs it prepares and of t
 	assert.equal(ciAnswer(['services/text-encoder/src/run-search-encoder-task.ts']).bun, true);
 });
 
+test('a change to the workflow lint settings runs the workflow lint', () => {
+	assert.equal(ciAnswer(['.github/actionlint.yaml']).workflow_files, true);
+});
+
 test('the protected model-label document selects its logic contract', () => {
 	const page = CONSOLE_MODEL_LABELS_PAGE;
 	assert.ok(existsSync(join(FRONTEND, '..', page)));
@@ -510,8 +516,8 @@ test('a config change includes both languages', () => {
 	assert.equal(selection.code, true);
 });
 
-test('the labelling tools select their own Bun checks', () => {
-	const path = 'services/label-items/src/draw-label-queue.ts';
+test('the reference-set tools select their own Bun checks', () => {
+	const path = 'services/label-items/src/build-reference-set.ts';
 	assert.deepEqual(selectPaths([path]).groups, []);
 	const answer = ciAnswer([path]);
 	assert.equal(answer.code, true);

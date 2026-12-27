@@ -1,0 +1,261 @@
+/** Does the reading player speak the right sentence, in the right voice, at the right time? */
+import { expect, test } from '@playwright/test';
+import type { BrowserSpeechConfig } from '@idhazh/common-contracts/config-files/browser-speech-config';
+import { readVoiceTunings, tuneSentence } from '../src/lib/speech/apply-voice-tuning';
+import { VoiceError, type ConnectVoices, type VoiceEvents } from '../src/lib/speech/connect-voice-worker';
+import type { SentenceRequest, VoiceStatus } from '../src/lib/speech/declare-voice-messages';
+import { createStoryReader, type ReadingState, type ReadingStory } from '../src/lib/speech/read-stories-aloud';
+import { createVoiceMix } from '../src/lib/speech/rotate-voices';
+import { readingKey } from '../src/lib/speech/name-reading-key';
+import { sentenceAtOffset } from '../src/lib/speech/find-pointed-sentence';
+import { scrollFor } from '../src/lib/speech/follow-reading';
+import { splitSentences } from '../src/lib/speech/split-sentences';
+
+const VOICES = ['maeve', 'edwin', 'bryony', 'hugh'];
+
+const CONFIG: BrowserSpeechConfig = {
+	version: '2026-12-27T20:00',
+	changelog: [{ version: '2026-12-27T20:00', change: 'test' }],
+	enabled: true,
+	license: 'Apache-2.0',
+	voice_base_url: 'https://voice.test/',
+	voices: VOICES.map((id) => ({ id, label: id, hint: id })),
+	default_voice: 'maeve',
+	mix: { on_by_default: true, min_stories: 2, max_stories: 2 },
+	cache_name: 'test-voices',
+	digest_base_url: '/digest',
+	sample_rate: 24_000,
+	max_phonemes: 500,
+	rates: [1, 1.25],
+	default_rate: 1,
+	sentences_ahead: 0,
+	story_gap_ms: 0,
+	auto_advance: true,
+	highlight_words: false,
+	pause_weight: 3,
+	restart_after_seconds: 1.5,
+	follow_band: { top: 0.15, bottom: 0.65, aim: 0.3 }
+};
+
+/** The audio element's part the player uses; `finish` stands in for a clip playing to its end. */
+class FakeAudio {
+	src = '';
+	currentTime = 0;
+	playbackRate = 1;
+	paused = true;
+	ended = false;
+	private listeners = new Map<string, () => void>();
+	addEventListener(name: string, listener: () => void): void {
+		this.listeners.set(name, listener);
+	}
+	async play(): Promise<void> {
+		this.paused = false;
+		this.ended = false;
+	}
+	pause(): void {
+		this.paused = true;
+	}
+	finish(): void {
+		this.paused = true;
+		this.ended = true;
+		this.listeners.get('ended')!();
+	}
+}
+
+/** The voice worker's part: records requests, answers sentences at once and fetches on demand. */
+function fakeVoices(failDownload = false) {
+	const sentences: SentenceRequest[] = [];
+	const fetches: { voice: string; resolve(): void; reject(error: Error): void }[] = [];
+	const ready = new Set<string>();
+	let events: VoiceEvents;
+	let connections = 0;
+	let closed = 0;
+
+	const catalogue = (): VoiceStatus[] => VOICES.map((id) => ({ id, bytes: null, ready: ready.has(id) }));
+	const connect: ConnectVoices = (given) => {
+		events = given;
+		connections += 1;
+		const broken = failDownload && connections === 1;
+		return {
+			async synthesize(request) {
+				sentences.push(request);
+				if (broken) throw new VoiceError('no network', 'download');
+				ready.add(request.voice);
+				events.catalogue(catalogue());
+				return { samples: new Float32Array(240).fill(0.5), words: [] };
+			},
+			fetch: (voice) => new Promise<void>((resolve, reject) => {
+				fetches.push({
+					voice,
+					resolve: () => {
+						ready.add(voice);
+						events.catalogue(catalogue());
+						resolve();
+					},
+					reject
+				});
+			}),
+			close: () => {
+				closed += 1;
+			}
+		};
+	};
+	return { connect, sentences, fetches, closed: () => closed };
+}
+
+function story(id: string, ...texts: string[]): ReadingStory {
+	return { id, title: texts[0] ?? id, texts };
+}
+
+function open(stories: readonly ReadingStory[], voices = fakeVoices()) {
+	const audio = new FakeAudio();
+	const reader = createStoryReader({
+		config: CONFIG,
+		connect: voices.connect,
+		audio: audio as unknown as HTMLAudioElement,
+		random: () => 0
+	});
+	let state!: ReadingState;
+	reader.subscribe((next) => {
+		state = next;
+	});
+	reader.load(stories);
+	const playing = (storyIndex: number, sentence: number) =>
+		expect.poll(() => [state.status, state.story, state.sentence]).toEqual(['playing', storyIndex, sentence]);
+	return { reader, audio, voices, state: () => state, playing };
+}
+
+test('it reads each sentence, then moves to the next story it may read', async () => {
+	const { reader, audio, playing, state } = open([
+		story('a', 'One.', 'Two. Three.'),
+		{ ...story('b', 'Hidden.'), available: () => false },
+		story('c', 'Four.')
+	]);
+	reader.play(0);
+	for (const sentence of [0, 1, 2]) {
+		await playing(0, sentence);
+		audio.finish();
+	}
+	await playing(2, 0);
+	audio.finish();
+	expect(state().status).toBe('ended');
+});
+
+test('Mix fetches its next voice after one story and changes to it after the run', async () => {
+	const stories = [story('a', 'One.'), story('b', 'Two.'), story('c', 'Three.')];
+	const { reader, audio, voices, playing, state } = open(stories);
+	reader.play(0);
+	await playing(0, 0);
+	expect(voices.fetches).toEqual([]);
+	audio.finish();
+	await playing(1, 0);
+	expect(voices.fetches.map((fetch) => fetch.voice)).toEqual(['edwin']);
+	voices.fetches[0]!.resolve();
+	audio.finish();
+	await playing(2, 0);
+	expect(state().voice).toBe('edwin');
+	expect(voices.sentences.at(-1)!.voice).toBe('edwin');
+});
+
+test('a picked voice takes over once fetched, and a failed one leaves reading as it was', async () => {
+	const { reader, voices, playing, state } = open([story('a', 'One. Two.')]);
+	reader.play(0, 1);
+	await playing(0, 1);
+	reader.chooseVoice('hugh');
+	expect(state().voice).toBe('maeve');
+	voices.fetches[0]!.resolve();
+	await playing(0, 1);
+	expect(state().voice).toBe('hugh');
+	await expect.poll(() => voices.sentences.at(-1)).toMatchObject({ voice: 'hugh', text: 'Two.' });
+
+	reader.chooseVoice('bryony');
+	voices.fetches[1]!.reject(new Error('404'));
+	await expect.poll(() => state().unavailable).toBe('bryony');
+	expect([state().choice, state().voice]).toEqual(['hugh', 'hugh']);
+});
+
+test('"say that again" restarts a sentence heard for a while, else steps back one', async () => {
+	const { reader, audio, playing, state } = open([story('a', 'One. Two.')]);
+	reader.play(0, 1);
+	await playing(0, 1);
+	audio.currentTime = 2;
+	reader.previousSentence();
+	await playing(0, 1);
+	audio.currentTime = 0.5;
+	reader.previousSentence();
+	await playing(0, 0);
+	reader.play(0, 1);
+	await playing(0, 1);
+	audio.finish();
+	expect(state().status).toBe('ended');
+	reader.previousSentence();
+	await playing(0, 1);
+});
+
+test('sentences keep titles, initials and quoted questions whole', () => {
+	expect(splitSentences('Dr. A. Rao spoke. "Why now?" she asked. Markets fell.').map((s) => s.text)).toEqual([
+		'Dr. A. Rao spoke.',
+		'"Why now?" she asked.',
+		'Markets fell.'
+	]);
+});
+
+test('audio made for a story the listener has skipped is never played', async () => {
+	const { reader, playing } = open([story('a', 'One.'), story('b', 'Two.')]);
+	reader.play(0);
+	reader.nextStory();
+	await playing(1, 0);
+});
+
+test('a failed download says so and retrying opens a fresh voice', async () => {
+	const { reader, voices, playing, state } = open([story('a', 'One.')], fakeVoices(true));
+	reader.play(0);
+	await expect.poll(() => state().error).toBe('download');
+	expect(voices.closed()).toBe(1);
+	reader.retry();
+	await playing(0, 0);
+});
+
+test('keys never take over typing, a menu choice or a focused button', () => {
+	const press = (key: string, inside: string | null = null, extra: Partial<KeyboardEvent> = {}) => {
+		const target = { closest: (selector: string) => (inside && selector.includes(inside) ? {} : null) };
+		return readingKey({ key, target, ...extra } as unknown as KeyboardEvent);
+	};
+	expect([press(' '), press('K'), press('ArrowRight'), press('=')]).toEqual(['toggle', 'toggle', 'next-sentence', 'faster']);
+	expect(press(' ', 'button')).toBeNull();
+	expect(press('n', 'input')).toBeNull();
+	expect(press('ArrowRight', '[popover]')).toBeNull();
+	expect(press('p', null, { ctrlKey: true })).toBeNull();
+});
+
+test('pointing picks the sentence under the pointer, and following scrolls only outside the band', () => {
+	const sentences = [
+		{ part: 0, start: 0, end: 4, text: 'One.' },
+		{ part: 1, start: 0, end: 4, text: 'Two.' },
+		{ part: 1, start: 5, end: 11, text: 'Three.' }
+	];
+	expect([sentenceAtOffset(sentences, 1, 6), sentenceAtOffset(sentences, 1, 4)]).toEqual([2, -1]);
+	const band = { top: 0.15, bottom: 0.65, aim: 0.3 };
+	expect([scrollFor(300, 800, band), scrollFor(700, 800, band), scrollFor(40, 800, band)]).toEqual([null, 460, -200]);
+});
+
+test('Mix gives every other voice a turn before repeating one', () => {
+	const mix = createVoiceMix('maeve', { min: 1, max: 1, voices: () => VOICES, random: () => 0 });
+	const turns = Array.from({ length: 3 }, () => mix.finishStory(() => true));
+	expect(new Set(turns)).toEqual(new Set(['edwin', 'bryony', 'hugh']));
+});
+
+test('a voice plays with its publisher tuning, or untuned when the list is unreadable', async () => {
+	const list = JSON.stringify({
+		voices: {
+			maeve: { gain_db: 6, join: null, files: [{ path: 'web/voices/maeve.pdn', bytes: 100 }] },
+			other: 'not a voice'
+		}
+	});
+	const tuning = readVoiceTunings(list, ['maeve']).get('maeve')!;
+	expect(tuning.bytes).toBe(100);
+	const [loud] = await tuneSentence([Float32Array.of(0.8)], tuning, true, true);
+	expect(loud).toBeGreaterThan(0.9);
+	expect(loud).toBeLessThan(1);
+	expect(readVoiceTunings('<html>', ['maeve']).size).toBe(0);
+});

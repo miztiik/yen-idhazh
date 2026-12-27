@@ -69,7 +69,7 @@ const TEXT_ENCODER_TEST_INPUTS = [
 	/^services\/(?:text-encoder|cluster-stories|digest-publisher|data-delivery|harvest-corpus|model-guardrails|serve-pipeline-apis|host-fingerprints|host-probes|task-performance|top-stories)\//,
 	/^services\/content-similarity-judge\/(?:src\/(?:declare-cluster-draw(?:-failure)?|load-cluster-encoder-task|open-cluster-draw|own-cluster-draw-process|prepare-similarity|read-cluster-draw-plan|render-cluster-draw)\.ts|test\/owned-cluster-draw\.test\.ts|package\.json|bun\.lock)$/,
 	/^tools\/council-caller\/(?:package\.json|src\/(?:load-council-tenants|prepare-council-work)\.ts|test\/(?:council-similarity-handoff\.test|prepare-(?:council|similarity)-oracle)\.ts)$/,
-	/^packages\/(?:common-contracts|data-delivery|ledger-file-writer)\//,
+	/^packages\/(?:assign-heir-ids|common-contracts|data-delivery|ledger-file-writer)\//,
 	/^config\/(?:text-encoder\/|cluster-stories\/|(?:digest-publisher(?:-console|-intake)?|data-delivery|top-stories|push-retry|hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
 	/^(?:backend\/digest-publication|tools\/check-publication)\//,
 	/^\.github\/(?:actions\/(?:council-runtime|digest-publisher-runtime|publication-runtime|machine-apis|prepare-story-services|prepare-work-apis)\/|workflows\/(?:ci|llm-council)\.yml$)/,
@@ -106,14 +106,14 @@ const GARDENER_TEST_INPUTS = [
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
-// The topic service, the listener host, telemetry and delivery packages it runs through, the sibling sources it reaches,
-// its settings, prompts and labelled pairs, and this file.
+// The topic service, the listener host, store services, telemetry and delivery packages it runs through, the sibling
+// sources it reaches, its settings, prompts and labelled pairs, and this file.
 const TRACK_TOPICS_TEST_INPUTS = [
-	/^services\/(?:track-topics|serve-pipeline-apis|host-fingerprints|host-probes|task-performance)\//,
-	/^packages\/(?:common-contracts|data-delivery|ledger-file-writer)\//,
+	/^services\/(?:track-topics|serve-pipeline-apis|host-fingerprints|host-probes|task-performance|persist-state|store-graph|store-vectors)\//,
+	/^packages\/(?:assign-heir-ids|common-contracts|data-delivery|ledger-file-writer)\//,
 	/^services\/(?:cluster-stories|faithfulness-scorer|llama-serving)\/src\//,
 	/^services\/content-similarity-judge\/src\/(?:judge-tree-cases|render-tree-question|read-tree-case-texts)\.ts$/,
-	/^config\/(?:(?:track-topics|topic-quality|topic-metrics|hono-server|ledgers)\.json$|judges\/content-similarity-(?:judge|canaries)\.json$|prompts\/(?:track-topics|judge-topic-tree)\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
+	/^config\/(?:(?:track-topics|topic-quality|topic-metrics|hono-server|ledgers|persist-state|store-graph|store-vectors)\.json$|judges\/content-similarity-(?:judge|canaries)\.json$|prompts\/(?:track-topics|judge-topic-tree)\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
 	/^corpus\/encoder-comparison-1\/judgments\//,
 	/^\.github\/workflows\/ci\.yml$/,
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
@@ -122,6 +122,7 @@ const TRACK_TOPICS_TEST_INPUTS = [
 // A dispatch or an unreadable range cannot say which file changed, so it lints too.
 const WORKFLOW_FILE_INPUTS = [
 	/^\.github\/(?:workflows|actions)\//,
+	/^\.github\/actionlint\.ya?ml$/,
 	/^(?:full-ci-run|unresolved-change-base)$/
 ];
 

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { MeasureIdSchema } from "./declare-topic-contracts";
+import { TreeSettingsSchema } from "./declare-tree-settings";
 
 const SETTINGS_VERSION = "2026-12-27" as const;
 export const SETTINGS_FILE = "config/track-topics.json";
@@ -63,8 +64,8 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     link_similarity: ratio,
     anchored_similarity: ratio,
     anchored_shared: positive,
-    uncorroborated_ceiling: ratio,
   }),
+  tree: TreeSettingsSchema,
   labels: z.strictObject({
     prompt_file: relativePath, max_topics: z.int().nonnegative(), keywords: positive, sentences: z.int().min(1).max(5),
     sentence_chars: positive.max(1000), max_tokens: positive, temperature: z.number().min(0),

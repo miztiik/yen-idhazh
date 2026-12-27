@@ -92,6 +92,12 @@ export function createMemoryRelease(repository = "owner/repo", pageSize = 100) {
     interruptUploads(match: (name: string) => boolean) {
       interrupted = match;
     },
+    rewriteJson(name: string, edit: (value: Record<string, unknown>) => unknown) {
+      const asset = byName(name)!;
+      const value = JSON.parse(new TextDecoder().decode(asset.bytes)) as Record<string, unknown>;
+      asset.bytes = new TextEncoder().encode(`${JSON.stringify(edit(value))}\n`);
+      asset.digest = `sha256:${sha256(asset.bytes)}`;
+    },
     /** Changes one stored byte while the listing keeps the old size and digest. */
     corrupt(name: string) {
       const asset = byName(name)!;

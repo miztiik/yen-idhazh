@@ -1,28 +1,42 @@
-/** Which event-join setting is tried next, which is in force, and does a tried one beat it? */
+/** Which grouping setting is in force, which event-join step is tried next, and does a tried one beat it? */
 import type { TreeSettingTrialsRow } from "@idhazh/common-contracts";
+import type { MetricLevel } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { canonicalSimilarityJson } from "@idhazh/common-contracts/similarity-judge/canonical-json";
 import { z } from "zod";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { Comparison } from "./score-reference-groups";
 
-const TreeSettingSchema = z.strictObject({
-  events: z.strictObject({ link_similarity: z.number().min(0).max(1), anchored_similarity: z.number().min(0).max(1) }),
-});
+const TreeSettingSchema = z.union([
+  z.strictObject({
+    events: z.strictObject({ link_similarity: z.number().min(0).max(1), anchored_similarity: z.number().min(0).max(1) }),
+  }),
+  z.strictObject({
+    topics: z.strictObject({
+      hdbscan: z.strictObject({ min_cluster_size: z.int().min(2), min_samples: z.int().positive() }),
+    }),
+  }),
+]);
 export type TreeSetting = z.infer<typeof TreeSettingSchema>;
+
+export const parseTreeSetting = (text: string) => TreeSettingSchema.parse(JSON.parse(text));
 
 export const encodeTreeSetting = (setting: TreeSetting) => canonicalSimilarityJson(TreeSettingSchema.parse(setting), false);
 
 export function applyTreeSetting(settings: TrackTopicsSettings, setting: TreeSetting | null): TrackTopicsSettings {
-  return setting === null ? settings : { ...settings, events: { ...settings.events, ...setting.events } };
+  if (setting === null) return settings;
+  if ("events" in setting) return { ...settings, events: { ...settings.events, ...setting.events } };
+  return {
+    ...settings, topics: { ...settings.topics, hdbscan: { ...settings.topics.hdbscan, ...setting.topics.hdbscan } },
+  };
 }
 
 const newest = (rows: readonly TreeSettingTrialsRow[]) =>
   [...rows].sort((a, b) => b.date.localeCompare(a.date) || b.run_id.localeCompare(a.run_id))[0];
 
-/** The newest adopted setting, or null when the committed config still holds. */
-export function readSettingInForce(trials: readonly TreeSettingTrialsRow[]): TreeSetting | null {
-  const active = newest(trials.filter(row => row.level === "event" && row.status === "active"));
-  return active === undefined ? null : TreeSettingSchema.parse(JSON.parse(active.setting));
+/** The newest setting a level adopted, or null when the committed config still holds. */
+export function readSettingInForce(trials: readonly TreeSettingTrialsRow[], level: MetricLevel): TreeSetting | null {
+  const active = newest(trials.filter(row => row.level === level && row.status === "active"));
+  return active === undefined ? null : parseTreeSetting(active.setting);
 }
 
 /** Each trial's newest row, the trials still waiting for their cases first. */

@@ -22,7 +22,7 @@ Table A - Graph store operations, all under `/api/2026-12-27/`
 | A8 | POST | `record-graph-changes` | `changes` | `recorded`, `refused` |
 | A9 | POST | `read-graph-changes` | `since`, `until`, `after`, `limit` | `changes`, `next` |
 | A10 | POST | `write-graph-proposals` | `run_id`; `proposals`: `kind`, `node_ids`; `checked_ids` | `proposals`, `unseen`, `refused` |
-| A11 | POST | `retire-graph-records` | `ids`, `history_only_ids`, `month`, `expire_cold_months_before` | `counts`, `refused` |
+| A11 | POST | `retire-graph-records` | `ids`, `history_only_ids`, `month`, `expire_cold_months_before` | `counts`, `refused`, `expired_ids` |
 | A12 | POST | `checkpoint-graph-store` | `change_retention_days`, `change_months` | `integrity`, `violations`, `violation_count`, `file`, `change_files`, `removed_files`, `counts` |
 | A13 | GET | `get-store-graph-health` | none | `store_open` |
 | A14 | GET | `get-store-graph-schema` | none | the JSON Schemas of every operation and record |
@@ -49,7 +49,7 @@ Table B - Records
 | --- | --- | --- |
 | B1 | node | `id`, `kind` (`story`, `story_cluster`, `event`, `topic`), `name`, `props`, `state` (`emerging`, `active`, `fading`, `dormant` or null), `created_at`, `last_report_at`, `retired_at`, `cold_month` |
 | B2 | edge | `id`, `kind` (`member_of`, `follows`, `related`), `source_id`, `target_id`, `weight`, `weight_kind` (`cosine`, `join_probability`, `relation`), `weight_version`, `evidence`, `created_at`, `retired_at` |
-| B3 | change | `change_id`, `op`, `level`, `subject_id`, `from_ids`, `to_ids`, `weight`, `evidence`, `reason`, `rule_version`, `decided_at` |
+| B3 | change | `change_id`, `op`, `level`, `subject_id`, `from_ids`, `to_ids`, `weight`, `evidence`, `reason`, `rule_version`, `decided_at`: the [tree-change contract](../../packages/common-contracts/src/schemas/tree-change.schema.ts), which the topic job writes |
 | B4 | proposal | `id`, `kind` (`merge`, `split`), `node_ids`, `first_seen_at`, `agreeing_runs` |
 
 - An upsert replaces every field but `created_at`. To retire an edge, send it with `retired_at`; to recover a stub, send the node with `retired_at` and `cold_month` null.
@@ -73,7 +73,7 @@ Table C - Record refusals
 | C5 | `LINK_KIND` | `follows` or `related` between anything but two story clusters. |
 | C6 | `KIND_CHANGED` | A node changes its kind. |
 | C7 | `ID_ALIASED` | A node id that was merged away. A merged id is never free again, even after its heir leaves the store. |
-| C8 | `SELF_ALIAS`, `ALIAS_CYCLE`, `ALIAS_KIND`, `HAS_MEMBERS` | An alias to itself, back to itself through an earlier alias, across levels, or from a node that still has members. |
+| C8 | `SELF_ALIAS`, `ALIAS_CYCLE`, `ALIAS_KIND`, `HAS_MEMBERS` | An alias to itself, back to itself through an earlier alias, across levels, or from a node that still has live members. |
 | C9 | `HAS_LIVE_MEMBERS` | Retiring a node, by `retire-graph-records` or an upsert, while live events or members hang from it. |
 | C10 | `RETIRED_PARENT` | A live node under a stub: an active parent edge to a retired node, or a node coming back before its parent. |
 | C11 | `CHANGE_ID_TAKEN` | Another change under a recorded id. The same change again is accepted. |
@@ -81,11 +81,11 @@ Table C - Record refusals
 
 ## Merge
 
-Move the members to the heir with one edge batch, then alias the old id to the heir. The old node and its edges leave the store; ids merged into it earlier now resolve to the heir. An alias is kept for good, so `resolve-graph-ids` answers a merged id with its heir even after the heir has left.
+Move the live members to the heir with one edge batch, then alias the old id to the heir. The old node and its edges leave the store; its stubs move to the heir with it, their join scores dropped, and ids merged into it earlier now resolve to the heir. An alias is kept for good, so `resolve-graph-ids` answers a merged id with its heir even after the heir has left.
 
 ## Retire and expire
 
-`retire-graph-records` turns each node in `ids` into a stub: it keeps its name, `last_report_at`, `cold_month` and parent, and its state becomes `dormant`. Its members leave, except story clusters that a staying story cluster still links with `follows` or `related`, along the whole thread; they stay as stubs so no link loses an end. Staying means outside what is retiring, or already a stub. `history_only_ids` names dormant events too small for a signature: nothing could find them again, so they leave the same way but keep no stub of their own. A node already retired is left as it is; a refusal's `index` counts through `ids`, then `history_only_ids`. `expire_cold_months_before` removes stubs filed before that month, with their edges, but never a stub a live node hangs from: pass the oldest month whose signatures are still kept.
+`retire-graph-records` turns each node in `ids` into a stub: it keeps its name, `last_report_at`, `cold_month` and parent, and its state becomes `dormant`. Its members leave, except story clusters that a staying story cluster still links with `follows` or `related`, along the whole thread; they stay as stubs so no link loses an end. Staying means outside what is retiring, or already a stub. `history_only_ids` names dormant events too small for a signature: nothing could find them again, so they leave the same way but keep no stub of their own. A node already retired is left as it is; a refusal's `index` counts through `ids`, then `history_only_ids`. `expire_cold_months_before` removes stubs filed before that month, with their edges, but never a stub a live node hangs from: pass the oldest month whose signatures are still kept. The answer lists the expired stubs in `expired_ids`, so the caller drops their signatures.
 
 ## Changes and proposals
 

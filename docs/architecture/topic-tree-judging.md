@@ -2,10 +2,10 @@
 
 **Last Updated**: 2026-12-27
 
-How do judged cases score the topic tree and move its event join floors? The
-topic run asks questions about its own tree, the nightly content-similarity
-judge answers them, and the answers score any setting by replaying it. No step
-waits for a person.
+How do judged cases score the topic tree, move its event join floors and try its
+topic clustering? The topic run asks questions about [its own tree](topic-tree.md),
+the nightly content-similarity judge answers them, and the answers score any
+setting by replaying it. No step waits for a person.
 
 ## The loop
 
@@ -15,20 +15,23 @@ waits for a person.
    case twice and files `topic-tree-verdicts`.
 3. Two days later a topic run scores the trusted answers per level and files
    `topic-metrics` rows with bootstrap intervals.
-4. The same run replays two frozen windows under candidate join floors and
-   files `tree-setting-trials`. The newest adopted floor is the one every later
-   run uses.
+4. The same run replays two frozen windows under candidate join floors and topic
+   clusterings and files `tree-setting-trials`. The newest adopted setting of
+   each level is the one every later run uses.
 
 ## The questions
 
 | Task | Asks | Cases drawn from |
 | --- | --- | --- |
 | `same_occurrence` | Do two reports tell the same occurrence? | Pairs inside a story cluster, every pair weighing the same, with identical headlines sampled on their own; a cluster and its closest other cluster |
-| `event_join` | Does a new report belong to an event, shown its founder and up to three newest reports? | The linker's joins, near misses and rejections, and reports sharing only a rare name, each split by days since the event's newest report (0-1, 2-4, 5-14, 15 or more) |
+| `event_join` | Does a new report belong to an event, shown its founder and up to three newest reports? | The joins, near misses and rejections of the run's new story clusters, and reports sharing only a rare name, each split by days since the event's newest report (0-1, 2-4, 5-14, 15 or more) |
 | `block_grouping` | How do up to six related reports group into events and occurrences? | A cluster with a copy and its neighbours; reports whose pair answers contradict each other |
 | `odd_story`, `odd_event` | Which of six reports or headlines does not belong? Chance is 1 in 6 | Five from an event or topic and one from the nearest; a topic gets up to three different draws |
 | `duplicate_topic` | Are two groups of headlines one subject? | Each topic beside its nearest one |
 | `name_coverage` | Is a headline about the subject a topic's name says? | For each passed name, one headline of the topic the namer never read, and one of the nearest topic's as a foil |
+
+Each join case keeps what the linker weighed: both floors, the recent members
+passed, shared names, the publication gap and the candidate's rank and margin.
 
 A question never shows a score, the current grouping or a role. Both readings
 swap the sides or reshuffle the items. A case's id comes from its task and its
@@ -63,7 +66,7 @@ one out, which counts each reading.
 | --- | --- | --- |
 | Story cluster | B-Cubed F0.5 on judged blocks | Recall, mate precision, largest cluster |
 | Event | B-Cubed F1 on judged joins and blocks | CEAF-e, events per judged event, weakest link |
-| Topic | Odd-one-out accuracy | Unplaced share, topic count, duplicate topics, IDs kept, name coverage |
+| Topic | Odd-one-out accuracy | Unplaced share, duplicate topics, IDs kept |
 
 The [registry](../../config/topic-metrics.json) names every metric, including
 precision, recall, wrong and missed joins by day gap, the share of held-out
@@ -76,21 +79,32 @@ tree or a frozen window.
 ## Frozen windows and trials
 
 `tune` (2026-12-10 to 13) and `holdout` (2026-12-14 to 17) hold fixed published
-days. Four days cover the longest gap one join can span (`join_window_hours`, 72),
-and each run encodes them again when its vector cache is cold, which costs more
-the longer they are. A candidate is one event join floor moved by 0.02
-(`link_similarity` or `anchored_similarity`); one trial runs at a time. The run
-asks up to 20 questions only where the candidate tree differs, and decides once
-30 tune cases and every changed join are answered, or after 14 days.
+days. A replay groups their reports by the published links, takes names from the
+text and links them from an empty tree. Their story vectors stay in the
+[state snapshot](topic-tree.md#the-state), so each is encoded once. A level runs
+one trial at a time, and the two share up to 20 new questions a night.
 
-A candidate is adopted only when:
+**Event join floors.** A candidate moves `link_similarity` or
+`anchored_similarity` by 0.02. The run asks only where the candidate tree
+differs, and decides once 30 tune cases and every changed join are answered, or
+after 14 days. It is adopted only when:
 
 - the interval of its paired B-Cubed F1 gain on `tune` is wholly above zero;
 - neither CEAF-e nor events per judged event is surely worse, and the weakest
   link's interval is not wholly below the current one;
 - its gain on `holdout`, which no trial chooses against, is not negative.
 
-Otherwise it is held. An adopted floor is filed again every day, so it stays
+**Topic clustering.** A candidate is one `topics.sweep` setting. Both sides
+cluster the same replayed events from the same projection, and each asks its own
+up to 30 odd-one-out and 10 duplicate-topic questions a window. It is decided once
+every question is answered, or after 14 days, and adopted only when:
+
+- the interval of its unpaired odd-one-out gain on `tune` is wholly above zero;
+- topics are not surely duplicated more, the unplaced share lies no further
+  outside 15 to 30%, and half the current topics or more would keep their ID;
+- its gain on `holdout` is not negative.
+
+Otherwise it is held. An adopted setting is filed again every day, so it stays
 inside the days the run reads. Setting `judged` to null turns the judged cases,
 scores and trials off; the rows already filed stay.
 
@@ -98,11 +112,11 @@ scores and trials off; the rows already filed stay.
 
 | File | Holds |
 | --- | --- |
-| `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, expiry and sizes, bootstrap |
+| `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, expiry, sizes and topic vetoes, bootstrap |
 | `config/topic-metrics.json` `nightly_sample` | How many live cases each kind draws a night |
 | `config/judges/content-similarity-judge.json` `tree_cases` | Cases a night, lookback, reasoning budgets, repeat penalty, one prompt file a task |
 
-A night draws about 120 live and 35 frozen cases, plus up to 20 for a trial.
+A night draws about 120 live and 35 frozen cases, plus up to 20 for the trials.
 Tree cases run after the pair draw and stop at the shard's deadline; what is
 left is asked on a later night.
 
@@ -119,21 +133,20 @@ two days back, which has finished.
 headlines it was written from would score itself. The foil from the nearest
 topic catches a name so broad that it covers anything.
 
-**One trial at a time.** Every new question costs a model call, and two
-candidates would split the same nightly budget.
+**Live joins come from the linker's own decisions.** The tree grows night by
+night, so replaying one window from nothing would not give the joins it made.
+
+**One trial a level.** Every new question costs a model call, and two candidates
+of one level would split the same nightly budget.
 
 **The committed judge stays the similarity judge.** A second tenant would
 duplicate its shard, settle and report code. Its model was compared with two
 others on these questions and kept
 ([readings](../reference/benchmarks/what-candidate-judges-answer-on-tree-questions.md)).
 
-**Topic settings are not trialled yet.** A topic trial needs its own odd-one-out
-answers for every candidate clustering, and the topic fit is due to read one
-vector per event instead of per story, which changes what a candidate means.
-Only event join floors are trialled.
-
 ## See also
 
+- [The topic tree](topic-tree.md)
 - [Topics, events and consolidated digests](track-topics.md)
 - [The LLM-COUNCIL](publishing/llm-council.md)
 - [State ledgers](contracts/state-ledgers.md)

@@ -1,0 +1,188 @@
+# The topic tree
+
+**Last Updated**: 2026-12-27
+
+How does each topic run grow one strict tree of published stories, keep its IDs,
+and publish it for the next run? The [topic service](track-topics.md) does the
+grouping; the site shows nothing of it yet.
+
+## The tree
+
+| Level | What it holds | Parent |
+| --- | --- | --- |
+| Story | One published item | Exactly one story cluster |
+| Story cluster | Reports of one occurrence, as the [story-cluster service](cluster-stories.md) groups them | Exactly one event |
+| Event | One happening followed across days | At most one topic |
+| Topic | A broad subject over events | None |
+
+A story's cluster comes from the `story-clusters` ledger rows of the window's
+days; a story the service never placed stands alone in a cluster made from its
+URL. No rule follows links between members to define an event or a topic.
+
+## How a new story cluster finds its event
+
+A new story in a cluster the tree holds joins that cluster's event. A new cluster
+is compared with candidate events: the hybrid search over the kept weeks of
+stories, the events' founder and recent vectors, and the events this run made or
+changed (`tree.retrieval_candidates`, 15). It joins the closest one that passes
+both:
+
+1. **The founder floor.** Cosine to the event's founding story is at least
+   `tree.founder_floor` (0.75), so a chain cannot drift away from its start.
+2. **Most recent members.** More than half of the newest `tree.recent_members`
+   (5) contributions are at `events.link_similarity` (0.88) or above, or at
+   `events.anchored_similarity` (0.85) with `events.anchored_shared` (2) names in
+   common.
+
+Otherwise it starts its own event. Names come from each story's headline and
+summary.
+
+A story whose text its event already holds is kept but adds no vote: it moves no
+centre and no recent member.
+
+## IDs
+
+An event or topic ID is made once, from its first member and the snapshot the run
+loaded, and never changes. A retry from the same snapshot makes the same IDs, and
+a merged ID never comes back.
+
+| What happens | Effect |
+| --- | --- |
+| The service merges clusters | The emptied cluster becomes an alias of the one that took most of its stories; an event left empty becomes an alias of the event that took them |
+| The service splits a cluster | The part it names anew is linked like any new cluster, after its old event is rebuilt without it |
+| Reports leave a cluster while new ones join it | The new ones join first, so the cluster keeps its ID; its event is rebuilt without the ones that left |
+| The service renames a cluster | The new ID takes the old one's place in the same event |
+| A full fit regroups events | Each saved topic's ID goes to the new group sharing most of its events; a saved topic left without one, whose events moved into another, becomes that topic's alias; a group that takes no ID is a new topic, recorded as split from the topic most of its events had |
+
+An event's name is its founding cluster's headline until a digest headline names
+it, and it keeps that name while enough of the stories it was named after stay
+(`cadence.label_reuse_overlap`). Every join, move, merge, split, rename,
+retraction, dormancy and recovery is one [tree change](../../packages/common-contracts/src/schemas/tree-change.schema.ts)
+in the snapshot it describes.
+
+## How events fade and come back
+
+After linking, each run measures every event's activity: the sum over its
+contributions of `exp(-age / tau)`, age counted from when the story-cluster
+service first accepted the story. A copy adds nothing. An event's `tau`, its
+fading time, is `tree.tau_median_multiple` (3) times its gap between report days:
+its own median, leaning on the tree's median until it has about
+`tree.tau_prior_gaps` (3) gaps, kept between `tree.tau_min_days` (1) and
+`tree.tau_max_days` (30).
+
+| State | When |
+| --- | --- |
+| Emerging | Activity has not yet reached `tree.active_enter` (1.5) |
+| Active | It reached `active_enter`, and stays until below `tree.active_exit` (0.5) |
+| Fading | Below `active_exit` after being active |
+| Dormant | Below `tree.dormant_below` (0.05) and silent longer than the larger of `tree.dormant_after_days` (15) and `tree.dormant_after_taus` (3) times `tau`; an event with a story in the run's window never is |
+
+A dormant event leaves the hot state in the same run:
+
+| Kept | Events with `tree.signature_min_contributions` (2) or more contributions | Smaller ones |
+| --- | --- | --- |
+| Its changes | Yes | Yes |
+| A graph stub: name, topic, last report, cold month | For `tree.signature_months` (24) | No |
+| A signature: names, frequent words, founding story and its day | For `tree.signature_months` | No |
+| Founder and recent-centroid vectors, in a file for its month | For `tree.anchor_months` (12) | No |
+
+A story cluster on a link thread stays as a stub so the link keeps both ends, and
+a stub follows its topic or event into a merge.
+
+**Coming back.** Only a new story cluster that no hot event takes looks among the
+dormant ones:
+
+1. Search the signatures by the cluster's names and its central story's words.
+2. Keep the hits that share a name with the cluster; a cluster or an event with no
+   names at all is compared by words alone.
+3. Download only the months those hits name. A match older than the months kept,
+   or whose month was made under another encoder recipe, is compared with its
+   founding story, read from its published day and embedded again.
+4. Apply the join rule. The founder floor reads the anchor founder, and the
+   recent-member rule reads the recent centroid as the members' mean cosine, with
+   the event's `tree.recovery_rule_names` (10) most frequent names.
+
+The best event that passes comes back under its ID and topic, its founder
+unchanged. A dormant event with no signature starts afresh.
+
+## Topics over events
+
+| When | What happens |
+| --- | --- |
+| Every run | A new event joins the saved topic whose centre is closest, above that topic's own cut-off |
+| Every map run without a fit | The events in no topic are clustered again; a cluster becomes a topic only when it holds an event no fit has weighed |
+| Weekly, a new recipe or setting, drift, or a first run | [The topic method](track-topics.md#the-topic-method) clusters one vector per event: the mean of its contributions' topic vectors |
+
+A topic's words weigh each event by its activity, so they follow what is
+current. Its name counts events that have gone dormant as still its own.
+
+## The state
+
+Each run loads the newest snapshot of the `topic-state` release through
+[persist-state](../reference/persist-state-api.md), grows it in the job's own
+[graph](../reference/store-graph-api.md) and
+[vector](../reference/store-vectors-api.md) stores, and publishes the next one.
+The daily map run and the
+[placement after each digest run](track-topics.md#after-each-digest-run) both do
+so.
+
+| Kept | Holds |
+| --- | --- |
+| `graph.sqlite` | The tree, its stubs and aliases, and the last `tree.change_retention_days` of changes |
+| Change files | Every change, one file a month for `tree.change_months` |
+| Weekly story tables | Each story's text and meaning vector |
+| `events` and `clusters` tables | Each hot event's founder, recent and summed vectors, topic vector and signature; each cluster's mean where an event holds two or more |
+| `signatures.tar` and `cold-<month>.tar` | What [a dormant event leaves](#how-events-fade-and-come-back); a run downloads a month only when a signature names it or events retire into it |
+| `replay.tar` | The vectors of the [frozen judging windows](topic-tree-judging.md#frozen-windows-and-trials), so no run encodes them again |
+
+The publish is the only commit point. A run whose tree breaks a rule publishes
+nothing, and a publish refused because another run published first grows the
+tree again from that snapshot. An empty release fails the run unless the
+workflow's `empty_start` input is set. A changed encoder recipe embeds the tree
+again and keeps every ID; only the map run does it.
+
+Release assets are public, so a snapshot holds no sentence copied from an
+article: a signature holds names and single words only.
+
+## Design rationale
+
+**Events are anchored on their founder.** A founder floor below the recent-member
+bar still admits late developments, while a chain that only resembles its latest
+link starts a new event.
+
+**Most recent members, not all of them.** Day one and day ten of one story
+differ, so requiring every member would split one event.
+
+**A nightly pass needs a new event.** Clustering the events a full fit left out
+on their own would turn its noise into topics, and a second run on the same days
+would change the tree.
+
+**IDs are anchored on the first member.** Deriving them from the earliest current
+member would rename an event whenever a late report arrived.
+
+**Report days, not reports, set the rhythm.** Ten outlets reporting one day
+measure coverage, so gaps between single reports would hold a big story at the
+shortest fading time.
+
+**A dormant event competes only when no hot event passes.** A report joins a
+living story first, and a run downloads cold months only for reports that found
+no home.
+
+**The recent centroid reads as a mean cosine.** A centre scores above the average
+of its members: five reports 0.85 alike make a report that averages 0.83 with them
+read 0.885 against their centre, past the 0.88 floor. A plain mean of unit
+vectors gives the average itself at the same size.
+
+**A shared name gates recovery.** Reports of different places can read alike, so a
+dormant event sharing no name is left alone. The gate does not bound downloads;
+`tree.anchor_months` does.
+
+**Stale months are replaced, not mixed.** Vectors of another recipe cannot be
+compared, so retiring into such a month writes it again, and recovery then reads
+the founding story.
+
+## See also
+
+- [Topics, events and consolidated digests](track-topics.md)
+- [Judging the topic tree](topic-tree-judging.md)
+- [Persist-state API](../reference/persist-state-api.md)

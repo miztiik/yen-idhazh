@@ -22,6 +22,11 @@ export async function createStoryEncoder(input: {
   const cacheDir = join(input.root, settings.encoder.cache_dir);
   return {
     identity: binding.encoder,
+    /** Caches vectors made elsewhere, such as the snapshot's, so encode() returns them instead of running the model. */
+    async remember(texts: readonly string[], vectors: readonly (readonly number[])[]): Promise<void> {
+      await writeStoryVectorCache(cacheDir, settings.encoder.cache_entries, binding.encoder, [], new Map(
+        texts.map((text, index) => [deriveVectorCacheKey(binding.encoder, "full", text), vectors[index]!])));
+    },
     /** One vector per text, or null for a text the encoder skipped. */
     async encode(texts: readonly string[], operation: OperationMetadata, signal: AbortSignal) {
       const keys = texts.map(text => deriveVectorCacheKey(binding.encoder, "full", text));

@@ -9,7 +9,7 @@ const meta = {
   readCompatibility: "current_only; the API and its callers change together, and a saved map of another version is refitted; "
     + "a 2026-12-25 map is still read for its names and digests",
   changelog: [
-    { version: TRACK_TOPICS_VERSION, change: "Replace label-topic with suggest-topic-names and record whether each topic name passed its checks." },
+    { version: TRACK_TOPICS_VERSION, change: "Key topics, events and story clusters by the lasting IDs of the stored tree; replace label-topic with suggest-topic-names and record whether each topic name passed its checks." },
     { version: "2026-12-25", change: "Carry topics, names and digests from the saved map between full fits, and write a briefing." },
     { version: "2026-12-24", change: "Name topics from their topic sentences and measure topic quality against targets." },
     { version: "2026-12-23", change: "Declare topic maps, topic names, event digests and story assignment." },
@@ -242,6 +242,10 @@ export const BuildTopicMapRequestSchema = z.strictObject({
   /** "auto" refits when the saved map is missing, stale or drifting; "update" keeps it when it can. */
   mode: z.enum(["auto", "fit", "update"]),
   previous: PreviousTopicMapSchema.nullable(),
+  /** The snapshot the run loaded, part of every ID it mints; null for an empty start. */
+  base_snapshot_id: z.string().max(200).nullable(),
+  /** The link stage embedded the tree with a new recipe, so saved topic centres mean nothing now. */
+  recipe_changed: z.boolean(),
 }).meta(meta);
 export type BuildTopicMapRequest = z.infer<typeof BuildTopicMapRequestSchema>;
 
@@ -347,17 +351,20 @@ export const SCORE_TOPIC_MAP_PATH = `${route}/score-topic-map` as const;
 export const WRITE_BRIEFING_PATH = `${route}/write-briefing` as const;
 export const LINK_STORY_SETS_PATH = `${route}/link-story-sets` as const;
 
+const ref = (name: string) => ({ "application/json": { schema: { $ref: `#/components/schemas/${name}` } } });
+export const describePostRoute = (request: string, response: string) => ({ post: {
+  requestBody: { required: true, content: ref(request) },
+  responses: {
+    200: { description: "Result", content: ref(response) },
+    400: { description: "Invalid request", content: ref("Refusal") },
+    503: { description: "A model this method needs was not provided at startup", content: ref("Refusal") },
+  },
+} });
+export const describeSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { unrepresentable: "any" });
+
 export function describeTrackTopicsRoutes() {
-  const ref = (name: string) => ({ "application/json": { schema: { $ref: `#/components/schemas/${name}` } } });
-  const post = (request: string, response: string) => ({ post: {
-    requestBody: { required: true, content: ref(request) },
-    responses: {
-      200: { description: "Result", content: ref(response) },
-      400: { description: "Invalid request", content: ref("Refusal") },
-      503: { description: "A model this method needs was not provided at startup", content: ref("Refusal") },
-    },
-  } });
-  const json = (schema: z.ZodType) => z.toJSONSchema(schema, { unrepresentable: "any" });
+  const post = describePostRoute;
+  const json = describeSchema;
   return {
     openapi: "3.1.0",
     info: { title: "Track topics", version: TRACK_TOPICS_VERSION },

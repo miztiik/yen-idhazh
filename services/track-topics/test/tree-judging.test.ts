@@ -10,12 +10,17 @@ import { decideEventTrial } from "../src/decide-tree-trial";
 import { loadQualitySettings } from "../src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story, type TopicMap } from "../src/declare-topic-contracts";
+import type { TreeDecision } from "../src/declare-tree-stage-contracts";
 import { drawTreeCases } from "../src/draw-tree-cases";
+import {
+  mergeTreeDecisions, readCarriedDecisions, TREE_DECISIONS_FILE, writeTreeDecisions,
+} from "../src/hold-tree-decisions";
 import { listNameStrata } from "../src/list-name-cases";
 import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
 import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from "../src/score-reference-groups";
+import { viewRunTree } from "../src/view-run-tree";
 
 const root = join(import.meta.dir, "../../..");
 const settings = await loadTrackTopicsSettings(root);
@@ -114,18 +119,67 @@ function liveMap() {
     group_id: stories[members[0]!]!.story_id, story_ids: members.map(index => stories[index]!.story_id),
     central_story_id: stories[members[0]!]!.story_id, topic_id: -1, probability: 0,
   }));
+  // One event per cluster, but flood b joined the flood a event.
+  const events = [[0, 1], [2], [3]].map(members => ({
+    event_id: `event-${groups[members[0]!]!.group_id}`, topic_id: -1,
+    group_ids: members.map(index => groups[index]!.group_id), central_group_id: groups[members[0]!]!.group_id,
+    story_ids: members.flatMap(index => groups[index]!.story_ids), source_count: 1, first_published_at: null,
+    last_published_at: null, digest: null,
+  }));
   return TopicMapSchema.parse({
     version: TRACK_TOPICS_VERSION, window: { from: "2026-12-13", to: "2026-12-26" }, generated_at: "2026-12-26T23:40:00Z",
     recipe: { encoder_model: "m", encoder_revision: "r", preset_sha256: "a".repeat(64), topic_prefix: "",
       event_prefix: "", settings_version: "2026-12-25" },
     generation: null, fit_reason: null, fitted_on: "2026-12-20", refit_due: false, briefing: null, topics: [],
-    story_groups: groups, events: [], stories,
-    metrics: { stories: 5, story_groups: 4, topics: 0, events: 0, multi_report_events: 0, outlier_share: 1,
+    story_groups: groups, events, stories,
+    metrics: { stories: 5, story_groups: 4, topics: 0, events: 3, multi_report_events: 1, outlier_share: 1,
       largest_topic_share: 0, keyword_diversity: 0, silhouette: null, dbcv: null, coherence_cv: null,
       near_copy_pairs: 0, related_pairs: 0, skipped_stories: 0, new_story_groups: 0, new_unassigned_share: null },
     quality: [], sweep: [], stages: [],
   });
 }
+
+/** How this run linked flood b, the only new cluster it compared with an event. */
+function liveDecisions(): TreeDecision[] {
+  const [floodA, floodB] = windowStories(22);
+  return [{
+    cluster_id: floodB!.story_id, joined: true,
+    candidate: {
+      event_id: `event-${floodA!.story_id}`, founder_cluster_id: floodA!.story_id, clusters: 1, similarity: 0.87,
+      founder_similarity: 0.87, recent_passed: 1, recent_members: 1, shared_names: 0,
+      last_report_at: "2026-12-22T00:00:00Z", rank: 1, margin: 0.87,
+      members: [{ cluster_id: floodA!.story_id, story_id: floodA!.story_id, day: floodA!.date }],
+    },
+  }];
+}
+
+test("joins made by placement runs are asked beside the run's own, each cluster once, on the map's events", async () => {
+  const scratch = join(root, `backend/var/track-topics/test-carried-${randomUUID()}`);
+  const [floodA, floodB] = windowStories(22);
+  // The placement run linked flood b to an event a later run merged into the flood a event.
+  const [decision] = liveDecisions();
+  const carried = { ...decision!, candidate: { ...decision!.candidate!, event_id: "event-merged-since" } };
+  try {
+    await mkdir(scratch, { recursive: true });
+    await writeTreeDecisions(scratch, [carried]);
+    const own: TreeDecision[] = [
+      { cluster_id: floodB!.story_id, joined: false, candidate: null },
+      { cluster_id: "news-own", joined: false, candidate: null },
+    ];
+    const merged = mergeTreeDecisions(await readCarriedDecisions(
+      [join(scratch, TREE_DECISIONS_FILE), join(scratch, "absent.json")]), own);
+    expect(merged.map(held => [held.cluster_id, held.joined])).toEqual([[floodB!.story_id, true], ["news-own", false]]);
+
+    const tree = await viewRunTree({
+      map: liveMap(), decisions: merged, readDays: async () => [],
+      encode: async texts => texts.map(() => [1, 0]), eventPrefix: "",
+    });
+    expect(tree.decisions.map(held => held.group_id)).toEqual([floodB!.story_id]);
+    expect(tree.eventOfGroup.get(floodA!.story_id)).toBe(`event-${floodA!.story_id}`);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
 
 test("a topic's repeated odd-one-out draws are asked once, and another topic makes up the quota", () => {
   const question = (names: readonly string[]): CaseCandidate => ({
@@ -223,8 +277,8 @@ test("a trial is filed, judged and adopted, then carried as the setting in force
   const firstDay = (window: { from: string }) => Number(window.from.slice(8));
   const published = [...windowStories(firstDay(judged.tune)), ...windowStories(firstDay(judged.holdout))];
   const night = (date: string, history: TreeJudgingInput["history"]) => runTreeJudging({
-    map: liveMap(), settings, judged, registry, planted, history, date, runId: `${date}-1`,
-    encode: async texts => texts.map(vectorOf),
+    map: liveMap(), decisions: liveDecisions(), settings, judged, registry, planted, history, date, runId: `${date}-1`,
+    signal: new AbortController().signal, encode: async texts => texts.map(vectorOf),
     readStories: async ({ from, to }) => published.filter(held => held.date >= from && held.date <= to),
   });
   const first = await night("2026-12-26", { cases: [], verdicts: [], trials: [] });
@@ -232,6 +286,9 @@ test("a trial is filed, judged and adopted, then carried as the setting in force
     .toEqual([["tried", '{"events":{"anchored_similarity":0.85,"link_similarity":0.86}}']]);
   expect(first.cases.filter(row => row.planted_expected !== null)).toHaveLength(planted.length);
   expect(new Set(first.cases.map(row => row.window))).toEqual(new Set(["live", "tune", "holdout"]));
+  // The live join is asked from what the run's linker weighed, not from a replay.
+  expect(first.cases.find(row => row.window === "live" && row.task === "event_join")!.features)
+    .toEqual(expect.arrayContaining([{ name: "founder_similarity", value: 0.87 }]));
   for (const row of first.cases) expect(row.sampling_probability).toBeGreaterThan(0);
 
   const unanswered = (row: TopicTreeCasesRow) => row.planted_expected === null && row.task === "block_grouping";
