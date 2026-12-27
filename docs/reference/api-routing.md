@@ -179,7 +179,7 @@ Table E - Text-analysis operations
 | E2 | GET | `/api/2026-11-08/get-spacy-health` | Read configured capacity, resolved language defaults and applicable term limits without loading a model. |
 | E3 | GET | `/api/2026-11-08/get-spacy-schema` | Read the current native OpenAPI document without an interactive UI. |
 
-The current settings and changed native definitions use `2026-11-09`;
+The current settings and changed native definitions use `2026-12-27`;
 unchanged raw/event definitions and retained evidence keep their own metadata.
 The package release, spaCy version and model versions are separate identities.
 The former `2026-11-07` analysis, health and schema paths return 404 without

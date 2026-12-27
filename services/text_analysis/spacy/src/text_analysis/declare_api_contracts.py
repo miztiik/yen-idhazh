@@ -31,7 +31,7 @@ from text_analysis.declare_service_settings import (
     RawFeatureName,
 )
 
-API_SCHEMA_VERSION = "2026-11-09"
+API_SCHEMA_VERSION = "2026-12-27"
 INITIAL_API_SCHEMA_VERSION = "2026-11-07"
 API_PREFIX = "/api/2026-11-08"
 ANALYZE_TEXT_PATH = f"{API_PREFIX}/run-ner-spacy"
@@ -44,6 +44,10 @@ COMPACT_FEATURE_SCHEMA = {
     "changelog": [
         {
             "version": API_SCHEMA_VERSION,
+            "change": "Retire orphan linguistic-token extraction.",
+        },
+        {
+            "version": "2026-11-09",
             "change": "Add grouped English entities and ranked source-anchored terms.",
         },
         {
@@ -57,6 +61,10 @@ HEALTH_SCHEMA = {
     "changelog": [
         {
             "version": API_SCHEMA_VERSION,
+            "change": "Retire orphan linguistic-token capabilities.",
+        },
+        {
+            "version": "2026-11-09",
             "change": "Expose resolved language defaults and known English term limits.",
         },
         {
@@ -356,26 +364,6 @@ class RelationRecord(ApiContract):
         return self
 
 
-class TokenRecord(ApiContract):
-    """Expose one ordered token and nullable model annotations."""
-
-    text: str = Field(min_length=1)
-    start_char: int = Field(ge=0)
-    end_char: int = Field(gt=0)
-    sentence_index: int = Field(ge=0)
-    lemma: str | None
-    part_of_speech: str | None
-    dependency: str | None
-    head_index: int | None
-    morphology: str | None
-
-    @model_validator(mode="after")
-    def require_forward_token(self) -> Self:
-        if self.end_char <= self.start_char:
-            raise ValueError("Token offsets must be forward")
-        return self
-
-
 class EntitiesData(ApiContract):
     mentions: Annotated[
         tuple[EntityMention, ...],
@@ -426,13 +414,6 @@ class NounPhrasesData(ApiContract):
     ]
 
 
-class LinguisticTokensData(ApiContract):
-    tokens: Annotated[
-        tuple[TokenRecord, ...],
-        BeforeValidator(_normalize_json_tuple),
-    ]
-
-
 class DocumentMetricsData(ApiContract):
     codepoint_count: int = Field(ge=0)
     utf8_byte_count: int = Field(ge=0)
@@ -454,7 +435,6 @@ FeatureData = (
     | SentencesData
     | RelationsData
     | NounPhrasesData
-    | LinguisticTokensData
     | DocumentMetricsData
     | NamedEntitiesData
     | ImportantTermsData
@@ -465,7 +445,6 @@ FEATURE_DATA_TYPES: dict[FeatureName, type[ApiContract]] = {
     "sentences": SentencesData,
     "relations": RelationsData,
     "noun_phrases": NounPhrasesData,
-    "linguistic_tokens": LinguisticTokensData,
     "document_metrics": DocumentMetricsData,
     "named_entities": NamedEntitiesData,
     "important_terms": ImportantTermsData,
