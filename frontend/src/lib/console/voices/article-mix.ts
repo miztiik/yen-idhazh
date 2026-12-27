@@ -19,6 +19,27 @@ export function articleSlots(rows: readonly Row[], calendar: readonly string[], 
 		});
 }
 
+/** A list column arrives as JSON text; null marks a row written before the column existed. */
+const labelsOf = (value: Row[string]): string[] | null => typeof value === 'string' ? JSON.parse(value) as string[] : null;
+
+/** Count each slot's labels from a list column; an article with two labels counts under both. */
+export function labelTally(slots: readonly SlotRows<Row>[], column: string) {
+	const recorded = slots.map((slot) => slot.rows.flatMap((row) => {
+		const labels = labelsOf(row[column]);
+		return labels === null ? [] : [labels];
+	}));
+	const window = new Map<string, number>();
+	for (const label of recorded.flat(2)) window.set(label, (window.get(label) ?? 0) + 1);
+	return {
+		/** Most used first over the window. */
+		ranked: [...window].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).map(([label]) => label),
+		marks: (labels: readonly string[]) => recorded.map((articles) => articles.flat().filter((label) => labels.includes(label)).length),
+		unlabelled: recorded.map((articles) => articles.filter((labels) => labels.length === 0).length),
+		/** Articles whose labels were recorded. */
+		totals: recorded.map((articles) => articles.length)
+	};
+}
+
 /** Count each slot's articles by one column: the drawn parts, those counted beside them, then the rest. */
 export function tally(slots: readonly SlotRows<Row>[], column: string,
 	drawn: readonly (MixChoice & { readonly fill: string })[], aside: readonly MixChoice[], rest: string) {
