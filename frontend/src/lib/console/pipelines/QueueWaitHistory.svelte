@@ -54,7 +54,7 @@
 	<p data-comparison="Parked wait across recorded runs">
 		One column per run, in run sequence rather than elapsed time.
 		{#if longest?.stats}Dots mark recorded runs; gaps mean no wait was measured.{/if}
-		Waits are in seconds and exclude the article's own fetch, extraction and analysis.
+		Waits are in seconds and exclude the article's own analysis.
 	</p>
 	<div class="plot" use:observeWidth={(px) => (width = px)}>
 		<RunSeries {geometry} {picked} onPick={(index) => (picked = index)}

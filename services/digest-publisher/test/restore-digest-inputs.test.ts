@@ -93,7 +93,7 @@ function workerPayloads(): Map<string, Record<string, unknown>> {
       scorer_version: "scorer", scored_at: at,
     }],
     [`${itemId}.health.json`, {
-      ...identity, ...runIdentity, canonical_url: url, vertical: null, source_id: "feed",
+      ...identity, ...runIdentity, source_id: "feed",
       stage: "summarize", outcome: "ok", machine_shard: 0, machine_job: "work",
     }],
     [`${itemId}.visual.json`, {
@@ -321,8 +321,7 @@ describe("retained attempt admission", () => {
       [`${itemId}.eval.json`, { run_id: "2026-12-19-22" }, "Worker payload identifies another run"],
       [`${itemId}.health.json`, { machine_shard: 1 }, "Worker payload identifies another shard"],
       [`${itemId}.article.json`, { source_id: "another-feed" }, "Worker payload identifies another source or URL"],
-      [`${itemId}.health.json`, { canonical_url: "https://article.example/other" },
-        "Worker payload identifies another source or URL"],
+      [`${itemId}.health.json`, { source_id: "another-feed" }, "Worker payload identifies another source or URL"],
       [`${itemId}.eval.json`, { source_url: "https://article.example/other" },
         "Worker payload identifies another source or URL"],
     ];

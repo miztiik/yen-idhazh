@@ -88,7 +88,6 @@ test("records verified work and observed serving receipts without network access
       dispatch: request => new URL(request.url).pathname === RECORD_TASK_PERFORMANCE_PATH
         ? recorder.fetch(request) : handler(request),
     });
-    expect(machine.cpuModel).toBe("Recorded CPU");
     expect(await readDigestTaskReceipt(machine, "work", stateRoot)).toBeUndefined();
     const hostReceipt = host.files[0];
     const retainedHost = await retainDigestPerformanceFile({
@@ -123,7 +122,7 @@ test("records verified work and observed serving receipts without network access
       call: "summary", elapsedMs: 125, budgetTokens: 100,
       readings: {
         inputTokens: 90, outputTokens: 42, cachedTokens: 25, prefillMs: 20, decodeMs: 30,
-        finishReason: "stop", replyChars: 140, slotId: null, kvTokensAtStart: null, prefixShared: true,
+        finishReason: "stop", replyChars: 140,
       },
     });
     const saved = await work.close("success", finalizedDigestCount({ completed: 3, abandoned: 1 }));
@@ -294,24 +293,18 @@ test("records verified work and observed serving receipts without network access
   }
 }, 30000);
 
-test.each([true, false])("Work closes its item probe once; memory enabled: %s", async memory => {
+test.each([true, false])("Work closes its item probe once; machine memory enabled: %s", async memory => {
   const root = resolve(import.meta.dir, "../../..");
   const directory = join(process.cwd(), `.digest-item-performance-${randomUUID()}`);
   const procRoot = join(directory, "proc");
   const target = { pid: 342, start_ticks: "12" };
-  const server = { pid: 567, start_ticks: "13" };
   const date = "2026-12-19";
-  await Promise.all([target, server].map(async pin => {
-    const processRoot = join(procRoot, String(pin.pid));
-    await mkdir(processRoot, { recursive: true });
-    const fields = Array.from({ length: 20 }, () => "0");
-    fields[0] = "R"; fields[19] = pin.start_ticks;
-    await writeFile(join(processRoot, "stat"), `${pin.pid} (digest test) ${fields.join(" ")}\n`);
-    await writeFile(join(processRoot, "status"), "VmRSS: 256 kB\nRssAnon: 128 kB\nVmHWM: 512 kB\n");
-  }));
-  await writeFile(join(procRoot, "stat"), "cpu 10 0 0 20\n");
-  await writeFile(join(procRoot, "meminfo"), "MemTotal: 16000 kB\nMemAvailable: 7000 kB\n");
-  await writeFile(join(procRoot, "loadavg"), "0.5 0.5 0.5 1/5 567\n");
+  const processRoot = join(procRoot, String(target.pid));
+  await mkdir(processRoot, { recursive: true });
+  const fields = Array.from({ length: 20 }, () => "0");
+  fields[0] = "R"; fields[19] = target.start_ticks;
+  await writeFile(join(processRoot, "stat"), `${target.pid} (digest test) ${fields.join(" ")}\n`);
+  await writeFile(join(procRoot, "meminfo"), "SwapTotal: 1024 kB\nSwapFree: 512 kB\n");
   const probes = await loadConfig(join(root, "config", "host-probes.json"));
   probes.task_profile = { ...probes.task_profile, enabled: true,
     memory_enabled: memory, machine_memory_enabled: memory };
@@ -333,10 +326,10 @@ test.each([true, false])("Work closes its item probe once; memory enabled: %s", 
         const headers = { "Cache-Control": "no-store" };
         if (path === START_ITEM_WINDOW_PATH) {
           const opened = StartItemWindowSchema.parse(await request.json());
-          expect(opened).toMatchObject({ target, server, waiting_heartbeat_seconds: 0,
+          expect(opened).toMatchObject({ target, waiting_heartbeat_seconds: 0,
             identity: { run_id: `${date}-14`, pipeline_name: "digest", task_name: "work-item" } });
           collector = new ItemWindowCollector(CollectorInputSchema.parse({
-            operation, identity: opened.identity, target: opened.target, server: opened.server ?? null,
+            operation, identity: opened.identity, target: opened.target, server: null,
             config: probes.task_profile, worker_pid: target.pid,
             max_proc_bytes: probes.max_proc_bytes, context: { platform: "linux", procRoot },
             clock_ticks_per_second: { value: null, reason: "configured_off" }, expires_after_ms: null, item_poll_ms: 0,
@@ -355,19 +348,16 @@ test.each([true, false])("Work closes its item probe once; memory enabled: %s", 
     });
     const warn: string[] = [];
     const open = observeDigestItemWindows({
-      machine, target, server, waitingHeartbeatSeconds: 0, warn: value => warn.push(value),
+      machine, target, waitingHeartbeatSeconds: 0, warn: value => warn.push(value),
     });
     const controller = new AbortController();
     const window = await open(controller.signal);
     if (window === undefined) throw new Error(`The item window did not open: ${warn.join("; ")}`);
-    await writeFile(join(procRoot, "stat"), "cpu 30 0 0 100\n");
     if (!memory) controller.abort();
     const outcome = memory ? "success" : "cancelled";
     const cells = await window.close(outcome);
-    expect(cells).toMatchObject({
-      cpu_busy_pct: 20, load_1m: 0.5,
-      llama_rss_bytes: memory ? 256 * 1024 : null, python_rss_bytes: memory ? 256 * 1024 : null,
-      os_mem_available_bytes: memory ? 7000 * 1024 : null,
+    expect(cells).toEqual({
+      os_swap_free_bytes: memory ? 512 * 1024 : null, os_swap_total_bytes: memory ? 1024 * 1024 : null,
     });
     expect(await window.close("error")).toEqual(cells);
     expect(outcomes).toEqual([outcome]);

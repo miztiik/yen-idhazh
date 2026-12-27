@@ -1,6 +1,6 @@
 # What the quality and source panels draw
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 The panels that report what the model wrote and how the sources behaved: the
 retained cards and measurements on `/console/model/`, and
@@ -324,10 +324,10 @@ of them is edited, and nothing on either page says which to believe.
 **A window control governs the surfaces that declare they follow it, and every
 surface that does not says so in type.** The ranking discount was measured
 over `collect.reliability_window_days` at its publication, so a control that
-redrew it would print a number no run applied. The failure and fetch-time panels
-declare a day count, so the control governs them. Three paragraphs on Voices
+redrew it would print a number no run applied. The failure panel
+declares a day count, so the control governs it. Three paragraphs on Voices
 carry `data-window-exempt` and each says in the reader's words which span it is
-over. Unwinding those two panels' windowing was the alternative; it was refused
+over. Unwinding that panel's windowing was the alternative; it was refused
 because the window is what makes "what failed lately" answerable, and removing a
 question to protect a sentence is the wrong trade.
 

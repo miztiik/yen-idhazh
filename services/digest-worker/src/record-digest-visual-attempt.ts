@@ -9,6 +9,7 @@ import { VisualAttemptRowSchema, VISUAL_ATTEMPT_ROW_VERSION } from "@idhazh/comm
 import type { VisualAttemptRow } from "@idhazh/common-contracts/schemas/visual-attempt-row";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerSettings } from "@idhazh/ledger-file-writer";
+import type { DigestVisualExtractionHealth } from "@idhazh/visuals";
 import { digestVisualAttemptWriter } from "../../digest-publisher/src/derive-work-receipt-scopes";
 
 const familyOf: Record<NonNullable<VisualDecision["planned_type"]>, VisualAttemptRow["family"]> = {
@@ -24,6 +25,8 @@ export function projectDigestVisualAttempt(input: {
   writer: WriterIdentity;
   visual: VisualDecision;
   health: ItemHealthRow;
+  /** What the extraction step found in the article; null when it had no text to read. */
+  extraction: Pick<DigestVisualExtractionHealth, "element_class" | "elements_found"> | null;
 }): VisualAttemptRow {
   const writer = WriterIdentitySchema.parse(input.writer);
   const visual = VisualDecisionSchema.parse(input.visual);
@@ -33,7 +36,6 @@ export function projectDigestVisualAttempt(input: {
     writer.pipeline_name !== "digest" || writer.task_name !== "work" || writer.job !== "work"
     || health.date !== input.date || health.run_id !== writer.run_id || health.item_id !== visual.item_id
     || health.url_key !== visual.url_key || health.machine_shard !== writer.shard
-    || health.visual_id !== visualId
   ) throw new Error("Digest visual attempt does not match the sealed health and Work identity");
   return VisualAttemptRowSchema.parse({
     date: input.date,
@@ -43,9 +45,9 @@ export function projectDigestVisualAttempt(input: {
     none_reason: visual.none_reason,
     model_reason: visual.model_reason,
     rejection_reason: visual.rejection_reason,
-    potential_primary: health.element_class,
+    potential_primary: input.extraction?.element_class ?? null,
     family: visual.planned_type === null ? null : familyOf[visual.planned_type],
-    elements_found: health.elements_found,
+    elements_found: input.extraction?.elements_found ?? null,
     downgrade_depth: visual.deepest_downgrade_depth,
     marks: visual.marks,
     state: visual.visual_state,
@@ -56,11 +58,7 @@ export function projectDigestVisualAttempt(input: {
   });
 }
 
-export async function recordDigestVisualAttempt(input: {
-  date: string;
-  writer: WriterIdentity;
-  visual: VisualDecision;
-  health: ItemHealthRow;
+export async function recordDigestVisualAttempt(input: Parameters<typeof projectDigestVisualAttempt>[0] & {
   stateRoot: string;
   registration: LedgerRegistration;
   ledgerSettings: LedgerSettings;

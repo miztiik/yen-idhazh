@@ -12,6 +12,7 @@ import { z } from "zod";
 import { ArticleSetSchema, TEST_VERSION } from "./declare-test-contracts";
 import type { ArticleSet, ReferenceAnswer, TestArticle, TestSettings } from "./declare-test-contracts";
 import { loadTestSettings, readJson, readTypedArticle } from "./load-test-run";
+import { readWorkerMachine } from "./read-worker-machine";
 import { escapeText } from "./render-summary";
 
 type Selected = DigestSelectedArticlesArtifact["articles"][number];
@@ -71,6 +72,11 @@ async function readIfPresent(path: string): Promise<unknown> {
   return await Bun.file(path).exists() ? readJson(path) : null;
 }
 
+/** The summary call's writing rate, or null when the call recorded no writing time. */
+export function writingRate(call: { output_tokens: number; decode_ms: number } | null): number | null {
+  return call === null || call.decode_ms === 0 ? null : Math.round(call.output_tokens / call.decode_ms * 100_000) / 100;
+}
+
 /** One article's production answer from its worker's artifacts, or null when production did not answer it. */
 export async function readProductionAnswer(dir: string, article: Selected, lengthTemplate: string): Promise<ProductionAnswer | null> {
   if (article.worker_assignment === null) return null;
@@ -90,8 +96,8 @@ export async function readProductionAnswer(dir: string, article: Selected, lengt
     reference: {
       model_id: answer.model_id, title: answer.title, summary: answer.summary, stances: answer.stances,
       tags: "tags" in stored ? stored.tags : stored.lenses, prompt: withoutArticleText(prompt),
-      summary_ms: row.summary_ms, decode_tokens_per_s: row.summary_decode_tokens_per_s,
-      cpu_model: row.cpu_model, peak_memory_bytes: row.llama_rss_peak_bytes,
+      summary_ms: row.summary_ms, decode_tokens_per_s: writingRate(answer.call_2),
+      ...await readWorkerMachine(join(dir, `work-receipts-${article.worker_assignment}`)),
     },
   };
 }
@@ -113,7 +119,8 @@ async function fetchDigestRun(repository: string, requested: string, dir: string
   if (!planner) throw new Error(`Digest run ${run} has no selected-article artifact; it may have expired.`);
   // A single named artifact lands straight in its folder; patterns give each artifact its own.
   await gh(["run", "download", run, "-R", repository, "-n", planner, "-D", join(dir, "planner")]);
-  await gh(["run", "download", run, "-R", repository, "-p", "items-*", "-p", "captures-*", "-D", dir]);
+  await gh(["run", "download", run, "-R", repository,
+    "-p", "items-*", "-p", "captures-*", "-p", "work-receipts-*", "-D", dir]);
   return run;
 }
 

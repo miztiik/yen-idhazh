@@ -1,6 +1,6 @@
 # How the pipeline runs
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 What each production stage does, what it writes, and where it runs. Model
 inference runs in GitHub Actions; local inference is not supported.
@@ -140,8 +140,8 @@ committed and keeps the denominator next to the failure count. Query it from the
 
 1. Choose the item-health ledger and the day.
 2. Filter by `run_id`.
-3. Read `stage`, `outcome`, `code`, `http_status`, `source_words`,
- `summary_words`, `fetch_ms`, `extract_ms` and `summarize_ms`.
+3. Read `stage`, `outcome`, `code`, `source_words`,
+ `summary_words` and `summarize_ms`.
 4. Treat `detail` as a bug report for the classifier. It appears only when
  `code = unknown`, and it means the enum needs a better member.
 

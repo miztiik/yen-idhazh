@@ -417,8 +417,8 @@ defines. This changes neither native ledger shapes nor private publication.
 
 The host registry distinguishes recorded metadata from cells selected by a live
 console query. The daily shard rate uses `shard_item_count` to exclude
-incomplete workers. Item `cpu_busy_max`, `cpu_busy_min` and `load_1m` remain
-in `UNREAD_ITEM_HEALTH_COLUMNS`. A column list, normalization or unused counter field is not
+incomplete workers. Item columns no query reads are listed in
+`UNREAD_ITEM_HEALTH_COLUMNS`. A column list, normalization or unused counter field is not
 an answer that reads a cell. Schema versions,
 writers and historical normalizers do not change for an ownership-only edit.
 

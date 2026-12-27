@@ -1,16 +1,16 @@
 # Voices: classification and feed health through the query door
 
-**Last Updated**: 2026-12-26
-**Level**: 5 for Row 9 (a persisted contract) and Row 12 (a model prompt); 3 for every other row
+**Last Updated**: 2026-12-27
+**Level**: 5 for Row 12 (a model prompt); 3 for every other row
 
 ## 0. Operating contract
 
 | Field | Value |
 | --- | --- |
 | Why this plan exists | The Voices route draws classification and feed health from build-time reads that make its first render slow and put a second counting basis on the route. This plan moves those readings to the declared-query door with the live panel controls, replaces the text-heavy panels with time-series visuals, and tracks what has landed, been decided or is open. |
-| Hard scope - in | Voices route: Voices tab, Classification tab, Ranking tab. Reads through `frontend/src/lib/console/queries/voices.ts`. Pin, hover readout, per-panel refresh and query popover from the live panel utilities. Top voices per day. Visuals for feed health, fetch time, source health and yield. Section and tag columns on the item-health row (after sign-off). Kind colours in the appearance config. One stance question reworded. |
+| Hard scope - in | Voices route: Voices tab, Classification tab, Ranking tab. Reads through `frontend/src/lib/console/queries/voices.ts`. Pin, hover readout, per-panel refresh and query popover from the live panel utilities. Top voices per day. Visuals for feed health, fetch time, source health and yield. Section and tag columns on the item-health row. Kind colours in the appearance config. One stance question reworded. |
 | Hard scope - out | See the table below. |
-| ESCALATE triggers | Row 9 and Row 12 (Level 5): stop for sign-off and, for Row 12, the eval named in that row. A need for a new ledger, or for Work to read Assemble output or the reverse. A merge resolution that changes the behaviour of `Panel.svelte`, `PanelActions.svelte` or `DateSeries.svelte`. A Voices first render that is not faster than the build-time read it replaces. Row 6 meeting the choice between interim and absent Sections and Tags charts. |
+| ESCALATE triggers | Row 12 (Level 5): stop for sign-off and the eval named in that row. A need for a new ledger, or for Work to read Assemble output or the reverse. A merge resolution that changes the behaviour of `Panel.svelte`, `PanelActions.svelte` or `DateSeries.svelte`. A Voices first render that is not faster than the build-time read it replaces. Row 6 meeting the choice between interim and absent Sections and Tags charts. |
 | Chosen strategy | Every Voices number is read through a declared query with the live panel controls; item-health gains columns only for what the door cannot already reach; each slice ships as its own pull request cut from current main. Fowler (door and contracts), Susan (visuals). |
 | Execution | Autonomous orchestrator per docs/how-to/execute-a-plan.md. Parallel N = 2: most rows share the Voices route and its page, and the build machine is shared. |
 
@@ -19,9 +19,8 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | What is out | What it costs to leave out | What would bring it in |
 | --- | --- | --- |
 | Daily article volume on Voices | Nothing is lost: Pipelines' `Run health` panel already draws published against planned, by day and run, at the top of that route | A volume reading that `Run health` cannot show |
-| Finding why no tag is ever assigned | The Tags chart stays empty after Row 10: no sampled published day carries a tag | A labeler plan that measures, per lens, how many items clear the lens floor and the margin the decision script applies |
-| A new ledger for classification | None while item-health carries the columns | Row 9 finding that a list-valued tag cell cannot be carried by the row family |
-| Backfilling section and tag history | Charts fill from the first row written after Row 9; earlier days stay blank | A one-time Gardener task reading published day payloads and writing the columns; it reads Assemble output from a ledger task, so it needs its own plan |
+| A new ledger for classification | None while item-health carries the columns | A label the row cannot carry |
+| Backfilling section and tag history | Charts fill from the first row written with the columns; earlier days stay blank | A one-time Gardener task reading published day payloads and writing the columns; it reads Assemble output from a ledger task, so it needs its own plan |
 | The Work and Assemble decoupling | Rows here must not add a read between the two stages | Plans already in flight on main |
 
 ## 1. Status Reckoner
@@ -35,8 +34,8 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 5 | Add the Voices tab bar with a Ranking tab | 2 | B | DONE #2801 | friendly-spork | #2801 | - |
 | 6 | Read classification through the query door | 4, 5 | C | DONE #2803 | friendly-spork | #2803 | - |
 | 7 | Read the feed record through the query door and drop the build-time seed | - | C | DONE #2815, #2818 | friendly-spork | #2815, #2818 | - |
-| 8 | Draw fetch time, source health and yield as time series | 7 | C | PENDING (source health and yield shipped #2824; fetch time has no per-day clocks to draw) | friendly-spork | #2824 | - |
-| 9 | Carry section and tags on the item-health row | 6 | D | PENDING | - | - | - |
+| 8 | Draw fetch time, source health and yield as time series | 7 | C | DONE #2824 (source health and yield; the fetch-time part is superseded, because no ledger keeps fetch timings) | friendly-spork | #2824 | - |
+| 9 | Carry section and tags on the item-health row | 6 | D | COLLAPSED (superseded by Row 4 of [item-health and own Python](20261226-item-health-and-own-python-plan.md), which adds `section_ids` and `tags`) | - | - | - |
 | 10 | Draw Sections and Tags through the query door | 6, 9 | D | PENDING | - | - | - |
 | 11 | Move the article kind colours into the appearance config | 6 | E | DONE #2803 | friendly-spork | #2803 | - |
 | 12 | Reword the personal-sphere stance question | - | F | PENDING | - | - | - |
@@ -184,29 +183,14 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 ## 10. Row 9 - Carry section and tags on the item-health row
 
-- **Scope:** The Work stage, which already decides each item's section and tags before analysis and builds the item's health row, writes both onto that row; Assemble's rows for items no worker settled leave them null. Older rows read as null.
-- **Files touched:** `packages/common-contracts/src/schemas/item-health-row.schema.ts`, `services/digest-worker/src/build-digest-item-health-row.ts`, `services/digest-worker/test/build-digest-item-health-row.test.ts`, `backend/idhazh/contracts/item_health.py`, `backend/utilities/item_health_provenance.py`, `backend/tests/contracts/test_ledger_columns.py`, `backend/tests/contracts/test_schema_drift.py`, `frontend/src/lib/server/ledger-rows.ts`, `tests/fixtures/typescript-metadata/workflow-output-event.json`, `docs/architecture/sources/item-health.md`. Re-derive the list with a whole-tree search for a recently added classification column such as `stance_on_personal_sphere` before the row starts.
-- **Acceptance gates:** Local: the contract-drift and ledger-column tests, the worker row-builder test and the Console type check through the project test selector. CI: the selected application and backend checks. Sign-off is required before the row starts.
-- **Oracle:** The TypeScript and Python row contracts agree on the field set and the version stamp, a row written before the change still validates, and a worker row built for a labeled article carries that article's section and tags. It cannot settle whether labels are final when the row is built; read where the row builder receives its article before relying on it.
-
-| # | Decision | Authority |
-| --- | --- | --- |
-| 1 | The writer is Work: the section and tags are decided in the worker's label step, and the same stage builds the row. Assemble decides no label; it carries them into the day payload and completes the census with nulls. This adds no read between Work and Assemble. | Fowler |
-| 2 | The row family holds scalar cells, so tags are one cell of sorted, comma-joined slugs, null when the item was never labeled. | Fowler |
-| 3 | The contract version stamp and changelog change in the same commit, and the reader treats a missing column as null. | Fowler |
-
-| # | Option | Why rejected | What it would cost to take | Authority |
-| --- | --- | --- | --- | --- |
-| 1 | A new ledger of label decisions | A second writer and family for an item-grain fact the row already carries. | A contract, a writer, a registry entry and a reader; price after Row 9 if tags cannot be one cell. | Fowler |
-| 2 | Write the labels from Assemble | Assemble would have to read the labels Work decided, which is the coupling other plans are removing. | A read of Work output from Assemble; measure by listing the new import. | Fowler |
-| 3 | Keep reading the published day payload at build time | Build-time read, published basis and the slow render. | See Row 6. | Fowler |
+Superseded: the [item-health and own Python plan](20261226-item-health-and-own-python-plan.md) adds `section_ids` and `tags`, each a list of distinct slugs, in its Row 4. Row 10 reads those two columns.
 
 ## 11. Row 10 - Draw Sections and Tags through the query door
 
 - **Scope:** Sections and Tags draw from the new item-health columns on the same declared read as the other classification charts, with the top section and tag counts read from route config (tags: 6 by default).
 - **Files touched:** `frontend/src/lib/console/queries/voices.ts`, `packages/common-contracts/src/item-health-column-readers.ts`, `frontend/tests/panel-query-contracts.spec.ts`, `frontend/src/lib/console/voices/classification.ts`, `frontend/src/lib/console/voices/ClassificationPanel.svelte`, `config/console/voices.json`, `frontend/tests/console-voices-classification.spec.ts`, `docs/architecture/publishing/what-the-classification-tab-draws.md`.
 - **Acceptance gates:** Local: the classification spec, the panel-query contract spec and the Console type check through the project test selector; browser smoke with a window that precedes the first written column. CI: the selected application checks.
-- **Oracle:** A day before the first row that carries the columns draws as not recorded, not as unclassified, and a tag cell splits into the same tags that were written. It cannot settle how many tags a real day carries; count items with a non-empty tag cell per day in the ledger before sizing the Tags chart.
+- **Oracle:** A day before the first row that carries the columns draws as not recorded, not as unclassified, and a tag list reads back as the tags that were written. It cannot settle how many tags a real day carries; count items with a non-empty tag list per day in the ledger before sizing the Tags chart.
 
 | # | Decision | Authority |
 | --- | --- | --- |

@@ -8,13 +8,6 @@ export const runShardsQuery = {
 	span: 'widest'
 } as const satisfies DeclaredPanelQuery;
 
-export const slowerMachinesQuery = {
-	name: 'slowerMachinesQuery', ledger: 'item-health',
-	columns: ['date', 'run_id', 'attempt', 'machine_job', 'machine_pipeline_name', 'machine_task_name', 'machine_shard',
-		'cpu_model', 'prefill_ms', 'input_tokens', 'cached_tokens', 'decode_ms', 'output_tokens'],
-	span: 'window'
-} as const satisfies DeclaredPanelQuery;
-
 export const platformMixQuery = {
 	name: 'platformMixQuery', ledger: 'host-fingerprint',
 	columns: [
@@ -37,35 +30,9 @@ export const servingSpeedQuery = {
 	span: 'widest'
 } as const satisfies DeclaredPanelQuery;
 
-export const slowerOnSameWorkQuery = {
-	name: 'slowerOnSameWorkQuery', ledger: 'item-health',
-	columns: ['date', 'cpu_model', 'prefill_ms', 'input_tokens', 'cached_tokens', 'decode_ms', 'output_tokens'],
-	span: 'window'
-} as const satisfies DeclaredPanelQuery;
-
-export const closestToMemoryQuery = {
-	name: 'closestToMemoryQuery', ledger: 'item-health',
-	columns: ['date', 'item_id', 'source_id', 'os_mem_total_bytes', 'os_mem_available_min_bytes'],
-	span: 'window'
-} as const satisfies DeclaredPanelQuery;
-
-export const memoryHeldQuery = {
-	name: 'memoryHeldQuery', ledger: 'item-health',
-	columns: ['date', 'item_id', 'item_ended_at', 'run_id', 'attempt', 'machine_shard',
-		'os_mem_total_bytes', 'os_mem_available_bytes', 'llama_rss_bytes', 'python_rss_bytes',
-		'llama_rss_anon_bytes', 'python_rss_anon_bytes', 'os_swap_total_bytes', 'os_swap_free_bytes'],
-	span: 'window', previousFiledDay: true
-} as const satisfies DeclaredPanelQuery;
-
 export const contextHeadroomQuery = {
 	name: 'contextHeadroomQuery', ledger: 'item-health',
 	columns: ['date', 'item_started_at', 'summary_input_tokens', 'n_ctx_configured', 'n_parallel', 'truncation_cap_tokens'],
-	span: 'window'
-} as const satisfies DeclaredPanelQuery;
-
-export const articleCostQuery = {
-	name: 'articleCostQuery', ledger: 'item-health',
-	columns: ['date', 'run_id', 'attempt', 'machine_job', 'machine_pipeline_name', 'machine_task_name', 'machine_shard', 'item_index', 'item_total_ms', 'cpu_busy_pct', 'prefill_ms', 'decode_ms', 'llama_rss_bytes'],
 	span: 'window'
 } as const satisfies DeclaredPanelQuery;
 

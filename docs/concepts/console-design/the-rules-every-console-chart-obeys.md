@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -352,7 +352,7 @@ Distribution, PairedScatter, PartsOfOne, Flow and TileStrip components; shared
 Sparkline, RunYield/RunSquares, RunLengths, StageTimings, ThroughputTrend,
 TimeHistogram, RankedList and TargetBar;
 FleetDots, TailTrend, AtAGlance, the memory/article-cost and
-source-yield/fetch-time presentations; and the retained timeline and Judgement
+source-yield presentations; and the retained timeline and Judgement
 drawings. New callers use these mechanisms rather than inventing another hover
 protocol. Tables are printed answers, not chart marks.
 
