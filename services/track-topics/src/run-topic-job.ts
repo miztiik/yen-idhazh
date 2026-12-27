@@ -16,7 +16,6 @@ import { writeMetricRows } from "./hold-metric-rows";
 import { loadMetricRegistry } from "./load-metric-registry";
 import { measureRunQuality } from "./measure-run-quality";
 import { readReceipts } from "./measure-topic-stage";
-import { mountTopicLabels } from "./mount-topic-labels";
 import { readPreviousMap } from "./read-previous-map";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import { readMachineFacts } from "./report/read-machine-facts";
@@ -70,7 +69,7 @@ async function main(argv: readonly string[]) {
   await mkdir(join(root, out), { recursive: true });
   const supervised = (encoderBinding: string | null, request: Parameters<typeof superviseTopicTask>[0]["request"]) =>
     superviseTopicTask({
-      root, directory: `${out}/server`, modelDirectory: `${out}/model`, runId, attempt, encoderBinding,
+      root, directory: `${out}/server`, runId, attempt, encoderBinding,
       signal: controller.signal, request,
     });
 
@@ -103,10 +102,6 @@ async function main(argv: readonly string[]) {
         digest: request => call(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, settings, signal),
         brief: request => call(origin, WRITE_BRIEFING_PATH, request, WriteBriefingResponseSchema, settings, signal),
         save: updated => writeAtomic(mapFile, JSON.stringify(updated)),
-      });
-      await mountTopicLabels({
-        root, modelDirectory: join(root, out, "model"), topics: map.topics,
-        timeoutMs: settings.limits.worker_timeout_ms, signal,
       });
     });
   } else if (command === "score") {

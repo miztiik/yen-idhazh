@@ -2,19 +2,19 @@
 import { z } from "zod";
 import { ApiHostStartupSchema, ApiReadySchema, enabledModules, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 
-export const TRACK_TOPICS_STARTUP_VERSION = "2026-12-24" as const;
+export const TRACK_TOPICS_STARTUP_VERSION = "2026-12-27" as const;
 
 export const TrackTopicsStartupSchema = z.strictObject({
   ...ApiHostStartupSchema.shape,
   group: z.literal("track-topics"),
   nonce: z.uuid(),
   encoder_binding: PrivatePathSchema.nullable(),
-  model_directory: PrivatePathSchema,
 }).meta({
   version: TRACK_TOPICS_STARTUP_VERSION,
   readCompatibility: "current_only; private startup configures one track-topics listener",
   changelog: [
-    { version: TRACK_TOPICS_STARTUP_VERSION, change: "Name the folder the fitted model is saved in." },
+    { version: TRACK_TOPICS_STARTUP_VERSION, change: "Drop the model folder: the topic fit saves no model." },
+    { version: "2026-12-24", change: "Name the folder the fitted model is saved in." },
     { version: "2026-12-23", change: "Declare private startup controls for track-topics." },
   ],
 });
