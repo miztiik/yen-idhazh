@@ -1,13 +1,14 @@
 /** Which join scorer version does tonight's run fit and file, and does a failed audit roll the one in force back? */
 import {
-  TreeSettingTrialsRowContract, type TopicTreeCasesRow, type TopicTreeVerdictsRow, type TreeSettingTrialsRow,
+  TreeSettingTrialsRowContract, type TopicMetricsRow, type TopicTreeCasesRow, type TopicTreeVerdictsRow,
+  type TreeSettingTrialsRow,
 } from "@idhazh/common-contracts";
 import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { boundShare } from "./bound-share";
 import {
   isScorerSetting, listLatestTrials, parseScorer, parseTreeSetting, readScorerInForce,
 } from "./decide-tree-trial";
-import type { JoinScorer, JoinScorerSettings } from "./declare-join-scorer";
+import { SCORER_AUDIT_METRIC, type JoinScorer, type JoinScorerSettings } from "./declare-join-scorer";
 import {
   checkJoinScorer, fitJoinScorer, limitCutStep, listJoinExamples, splitJoinExamples,
 } from "./fit-join-scorer";
@@ -72,25 +73,27 @@ export function fitScorerVersion(input: {
 }
 
 /**
- * The rows that roll back the scorer in force and restore the one before it, when the second model family confirms
- * so few of its joins that its precision is surely below the floor.
- */
-/**
- * The rows that roll back the scorer in force and restore the one before it, when the second model family confirms
- * so few of its joins that its precision is surely below the floor. Nothing is restored when tonight already adopted
- * a scorer, which takes over instead.
+ * The rows that roll back the scorer in force and restore the one before it, when the second model family, over all
+ * the nights that version joined, confirms so few of its joins that its precision is surely below the floor. Fewer than
+ * `minSettled` settled joins decide nothing, and nothing is restored when tonight already adopted a scorer, which takes
+ * over instead.
  */
 export function rollBackScorer(input: Night & {
   trials: readonly TreeSettingTrialsRow[];
+  /** Tonight's audit. */
   audit: ScorerAudit | null;
+  /** The metrics rows of earlier days, the earlier audits among them. */
+  pastRows: readonly TopicMetricsRow[];
+  minSettled: number;
   floor: number;
   confidence: number;
   adopted: boolean;
 }): TreeSettingTrialsRow[] {
-  const { trials, audit, date, runId } = input;
+  const { trials, date, runId } = input;
   const inForce = readScorerInForce(trials);
-  if (inForce === null || audit === null) return [];
-  const { numerator, denominator } = audit;
+  if (inForce === null) return [];
+  const { numerator, denominator } = sumAudits(input.pastRows, input.audit, trials, inForce.trial_id);
+  if (denominator < input.minSettled) return [];
   const bounds = boundShare(
     Array.from({ length: denominator }, (_, index) => ({ weight: 1, hit: index < numerator })), input.confidence);
   if (bounds === null || bounds.high >= input.floor) return [];
@@ -103,4 +106,17 @@ export function rollBackScorer(input: Night & {
   const earlier = input.adopted
     ? null : readScorerInForce(listLatestTrials(trials).filter(row => row.trial_id !== inForce.trial_id));
   return earlier === null ? [rolled] : [rolled, refiled(earlier, "active", "restored after a failed audit")];
+}
+
+/** A version's audited joins: tonight's, and each earlier night's whose audit ran while it was in force. */
+function sumAudits(
+  pastRows: readonly TopicMetricsRow[], tonight: ScorerAudit | null, trials: readonly TreeSettingTrialsRow[],
+  trialId: string,
+): ScorerAudit {
+  // A night's audit runs before its own trials are filed, so it reads the scorer in force the day before.
+  const own = pastRows.filter(row => row.metric_id === SCORER_AUDIT_METRIC
+    && readScorerInForce(trials.filter(trial => trial.date < row.date))?.trial_id === trialId);
+  return [...own, ...tonight === null ? [] : [tonight]].reduce<ScorerAudit>(
+    (sum, one) => ({ numerator: sum.numerator + one.numerator, denominator: sum.denominator + one.denominator }),
+    { numerator: 0, denominator: 0 });
 }

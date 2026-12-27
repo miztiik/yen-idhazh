@@ -11,7 +11,7 @@ import {
   readTreeAnswer, renderTreeReadings, treeAnswerBytes, treeAnswerSchema,
 } from "../../content-similarity-judge/src/render-tree-question";
 import type { MetricValue } from "./build-metric-rows";
-import { readJoinFeatures, type JoinScorer } from "./declare-join-scorer";
+import { readJoinFeatures, SCORER_AUDIT_METRIC, type JoinScorer } from "./declare-join-scorer";
 import type { JudgedSettings } from "./declare-quality-settings";
 import type { Generate } from "./generate-text";
 import { listAnsweredCases, resolveVerdicts, utcDayBefore, type readTreeHistory } from "./read-judged-cases";
@@ -22,8 +22,6 @@ export const JUDGE_CONFIG_FILE = "config/judges/content-similarity-judge.json";
 const familyOf = (arch: string) => arch.replace(/[0-9.]+.*$/u, "");
 
 export type Audit = { values: MetricValue[]; fingerprint: string };
-
-export const SCORER_AUDIT_METRIC = "event_join_audit_precision";
 
 export async function auditJudgedCases(input: {
   root: string;

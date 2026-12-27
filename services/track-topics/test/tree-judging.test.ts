@@ -15,7 +15,9 @@ import type { TreeDecision } from "../src/declare-tree-stage-contracts";
 import { drawTreeCases } from "../src/draw-tree-cases";
 import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
+import { resolveVerdicts } from "../src/read-judged-cases";
 import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
+import { listScorerExamples } from "../src/run-scorer-versions";
 import { scoreEventJoin } from "../src/score-event-join";
 import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from "../src/score-reference-groups";
 
@@ -100,8 +102,8 @@ const windowStories = (first: number) => {
     story(day(0), "fire crews return", fire.story_id)];
 };
 
-function liveMap() {
-  const stories = windowStories(22);
+function liveMap(first = 22) {
+  const stories = windowStories(first);
   const groups = [[0], [1], [2], [3, 4]].map(members => ({
     group_id: stories[members[0]!]!.story_id, story_ids: members.map(index => stories[index]!.story_id),
     central_story_id: stories[members[0]!]!.story_id, topic_id: -1, probability: 0,
@@ -127,8 +129,8 @@ function liveMap() {
 }
 
 /** How this run linked flood b, the only new cluster it compared with an event. */
-function liveDecisions(): TreeDecision[] {
-  const [floodA, floodB] = windowStories(22);
+function liveDecisions(first = 22): TreeDecision[] {
+  const [floodA, floodB] = windowStories(first);
   return [{
     cluster_id: floodB!.story_id, joined: true,
     candidate: {
@@ -221,15 +223,64 @@ test("a second model family audits the judge's answers, and a judge of its own f
   }
 });
 
-test("a trial is filed, judged and adopted, then carried as the setting in force", async () => {
-  const firstDay = (window: { from: string }) => Number(window.from.slice(8));
-  const published = [...windowStories(firstDay(judged.tune)), ...windowStories(firstDay(judged.holdout))];
-  const night = (date: string, history: TreeJudgingInput["history"]) => runTreeJudging({
+const firstDay = (window: { from: string }) => Number(window.from.slice(8));
+const published = [...windowStories(firstDay(judged.tune)), ...windowStories(firstDay(judged.holdout))];
+
+function night(date: string, history: TreeJudgingInput["history"], changed: Partial<TreeJudgingInput> = {}) {
+  return runTreeJudging({
     map: liveMap(), decisions: liveDecisions(), relations: [], settings, judged, scorerSettings, audit: null,
-    registry, planted, history, date, runId: `${date}-1`,
+    pastRows: [], registry, planted, history, date, runId: `${date}-1`,
     signal: new AbortController().signal, encode: async texts => texts.map(vectorOf),
     readStories: async ({ from, to }) => published.filter(held => held.date >= from && held.date <= to),
+    ...changed,
   });
+}
+
+/** No frozen draw takes a join, so only the trial asks the pair its candidate tree joins differently. */
+const trialJoinsOnly = {
+  judged: { ...judged, frozen_nightly: { ...judged.frozen_nightly, tune_joins: 0, holdout_joins: 0 } },
+};
+const trialJoins = (rows: readonly TopicTreeCasesRow[]) =>
+  rows.filter(row => row.task === "event_join" && row.window !== "live" && row.planted_expected === null);
+const measuresOf = (row: TopicTreeCasesRow) => new Map(row.features.map(({ name, value }) => [name, value]));
+
+test("a trial's join questions carry the measures their answers are fitted and gated on", async () => {
+  const first = await night("2026-12-26", { cases: [], verdicts: [], trials: [] }, trialJoinsOnly);
+  const asked = trialJoins(first.cases);
+  expect(asked.map(row => row.window).sort()).toEqual(["holdout", "tune"]);
+  for (const row of asked) {
+    // The candidate joins what the rule in force refuses, 0.87 being under its 0.88.
+    expect([measuresOf(row).get("joined"), measuresOf(row).get("rule_passes")]).toEqual([0, 0]);
+    expect(measuresOf(row).get("founder_similarity")).toBeCloseTo(0.87, 6);
+  }
+  const verdicts = first.cases.map(row => ({
+    version: "2026-12-27", date: "2026-12-26", run_id: "2026-12-26-2", case_id: row.case_id, judge_model: "judge-a",
+    prompt_digest: key("prompt"), answer: row.planted_expected ?? "YES", answer_swapped: row.planted_expected ?? "YES",
+    readings_agree: true, decode_seconds: 1,
+  }));
+  const { holdout } = listScorerExamples(
+    { cases: first.cases, answers: resolveVerdicts(first.cases, verdicts), trials: first.trials },
+    scorerSettings, judged.holdout);
+  expect(holdout.map(one => one.judged.case_id))
+    .toEqual(asked.filter(row => row.window === "holdout").map(row => row.case_id));
+});
+
+test("a join asked without the linker's measures is asked again with them", async () => {
+  const first = await night("2026-12-26", { cases: [], verdicts: [], trials: [] }, trialJoinsOnly);
+  const pair = trialJoins(first.cases).find(row => row.window === "tune")!;
+  const bare = { ...pair, features: [{ name: "joined", value: 0 }] };
+  const later = await night("2026-12-27", { cases: [bare], verdicts: [], trials: [] }, trialJoinsOnly);
+  expect(measuresOf(later.cases.find(row => row.case_id === pair.case_id)!).has("rule_passes")).toBe(true);
+
+  // So is one the live draw asks that way in the same run, which files only the measured question.
+  const tune = firstDay(judged.tune);
+  const sameRun = await night("2026-12-26", { cases: [], verdicts: [], trials: [] },
+    { ...trialJoinsOnly, map: liveMap(tune), decisions: liveDecisions(tune) });
+  expect(sameRun.cases.filter(row => row.case_id === pair.case_id)
+    .map(row => [row.window, measuresOf(row).has("rule_passes")])).toEqual([["tune", true]]);
+});
+
+test("a trial is filed, judged and adopted, then carried as the setting in force", async () => {
   const first = await night("2026-12-26", { cases: [], verdicts: [], trials: [] });
   expect(first.trials.map(row => [row.status, row.setting]))
     .toEqual([["tried", '{"events":{"anchored_similarity":0.85,"founder_floor":0.75,"link_similarity":0.86}}']]);

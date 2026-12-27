@@ -23,7 +23,8 @@ import { drawTreeCases, listPlantedRows, treeCaseId } from "./draw-tree-cases";
 import { checkJoinScorer } from "./fit-join-scorer";
 import { freezeReplaySet, labelsOfTree } from "./freeze-replay-set";
 import {
-  joinCase, listBlockStrata, listJoinStrata, listPairStrata, listRelationStrata, listTopicStrata, type CaseCandidate,
+  holdsMeasures, listBlockStrata, listJoinStrata, listPairStrata, listRelationStrata, listTopicStrata, replayedJoinCase,
+  type CaseCandidate,
 } from "./list-tree-candidates";
 import { frozenQuotas, liveQuotas } from "./plan-tree-draw";
 import {
@@ -54,6 +55,8 @@ export type TreeJudgingInput = {
   scorerSettings: JoinScorerSettings;
   /** The second model family's answers on the scorer's joins tonight; null when it did not audit them. */
   audit: ScorerAudit | null;
+  /** The metrics rows of earlier days, which hold earlier nights' audits. */
+  pastRows: readonly TopicMetricsRow[];
   registry: TopicMetricsRegistry;
   planted: readonly PlantedTreeCase[];
   history: Awaited<ReturnType<typeof readTreeHistory>>;
@@ -80,6 +83,9 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     ...answers.keys(),
     ...history.cases.filter(row => row.date > utcDayBefore(date, judged.redraw_after_days)).map(row => row.case_id),
   ]);
+  // A join asked without the linker's measures teaches no scorer, so a draw holding them may ask it again.
+  const unmeasured = new Set(history.cases.filter(row => row.task === "event_join").map(row => row.case_id));
+  for (const row of history.cases) if (holdsMeasures(row.features)) unmeasured.delete(row.case_id);
   const result: TreeJudging = { metrics: [], cases: [], trials: [] };
 
   const scored = (
@@ -121,7 +127,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
       ...listRelationStrata(tree, input.relations.map(({ kind, weight, ends }) =>
         ({ kind, weight, source_id: ends[0]!.cluster_id, target_id: ends[1]!.cluster_id }))),
     ],
-    quotas: liveQuotas(registry, judged, contradictions.length), window: "live", date, runId, exclude,
+    quotas: liveQuotas(registry, judged, contradictions.length), window: "live", date, runId, exclude, unmeasured,
   }));
 
   const frozen: FrozenWindow[] = [];
@@ -135,7 +141,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     result.cases.push(...drawTreeCases({
       strata: [...listJoinStrata(replayed, floor, judged), ...listBlockStrata(replayed, related, judged)],
       quotas: frozenQuotas(registry, judged, judged.frozen_nightly[`${window}_joins`], judged.frozen_nightly[`${window}_blocks`]),
-      window, date, runId, exclude,
+      window, date, runId, exclude, unmeasured,
     }));
     const labels = labelsOfTree(replayed);
     // Topic questions on a frozen window belong to a topic trial, which scores each side on its own.
@@ -151,12 +157,16 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     result.trials.push(...topics.trials);
   }
   result.trials.push(...rollBackScorer({
-    trials: history.trials, audit: input.audit, floor: input.scorerSettings.precision_floor,
+    trials: history.trials, audit: input.audit, pastRows: input.pastRows,
+    minSettled: input.scorerSettings.min_audit_joins, floor: input.scorerSettings.precision_floor,
     confidence: judged.bootstrap.confidence, date, runId,
     adopted: result.trials.some(row => row.status === "active" && holdsScorer(row)),
   }));
   for (const [level, setting] of inForce) if (setting !== null) carrySetting(level, setting);
   if (scorerRow !== null) carryScorer(scorerRow);
+  // The ledger keeps the first row of a question in a run, so a measured draw drops the measureless one.
+  const measured = new Set(result.cases.filter(row => holdsMeasures(row.features)).map(row => row.case_id));
+  result.cases = result.cases.filter(row => holdsMeasures(row.features) || !measured.has(row.case_id));
   if (result.cases.length > 0) result.cases.push(...listPlantedRows(input.planted, date, runId));
   return result;
 
@@ -213,7 +223,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     const applied = applyTreeSetting(settings, candidate);
     const trees = [];
     for (const { set, tree: current } of frozen) {
-      trees.push({ set, current, candidate: await replayTreeSetting(set, applied) });
+      trees.push({ set, current, candidate: await replayTreeSetting(set, applied, settings) });
     }
     return trees;
   }
@@ -225,7 +235,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
         strata: [{ pool: "trial", name: "trial", size: 1,
           units: differingJoins(current, other).map(one => ({ key: treeCaseId(one), build: () => [one] })) }],
         quotas: [{ pool: "trial", name: "trial", quota: judged.trial_new_cases - asked }],
-        window: set.window, date, runId, exclude,
+        window: set.window, date, runId, exclude, unmeasured,
       });
       asked += drawn.length;
       result.cases.push(...drawn);
@@ -299,7 +309,7 @@ const holdsScorer = (row: TreeSettingTrialsRow) => isScorerSetting(parseTreeSett
 
 const isTopicQuestion = (task: AnsweredCase["judged"]["task"]) => task === "odd_event" || task === "duplicate_topic";
 
-/** The questions where the candidate tree puts a cluster into another event than the tree in force. */
+/** The questions where the candidate tree puts a cluster into another event than the tree in force, each measured. */
 function differingJoins(current: CaseTree, candidate: CaseTree): CaseCandidate[] {
   const earlier = (held: CaseTree) => {
     const members = new Map(held.events.map(event => [event.event_id, event.group_ids]));
@@ -312,7 +322,7 @@ function differingJoins(current: CaseTree, candidate: CaseTree): CaseCandidate[]
   return [...current.groups.keys()].flatMap(groupId => {
     const [was, now] = [before(groupId), after(groupId)];
     if (was[0] === now[0]) return [];
-    return [[current, was, 1] as const, [candidate, now, 0] as const].flatMap(([held, members, joined]) =>
-      members.length === 0 ? [] : [joinCase(held, groupId, members, [{ name: "joined", value: joined }])]);
+    return [[current, was, true] as const, [candidate, now, false] as const].flatMap(([held, members, joined]) =>
+      members.length === 0 ? [] : [replayedJoinCase(held, groupId, members, joined)]);
   });
 }

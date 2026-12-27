@@ -57,6 +57,8 @@ export type LinkContext = {
   baseSnapshotId: string | null;
   /** Asked only when no hot event passes, it brings a dormant event back into the tree. */
   recover?: RecoverEvent | undefined;
+  /** The fixed rule in force, for a replay joining by other floors: a measured pair records its verdict. */
+  ruleInForce?: JoinPolicy | undefined;
 };
 
 const contribution = (story: ArrivingStory): Contribution =>
@@ -123,9 +125,13 @@ type Choice = {
   weight: { value: number; version: string; kind?: "join_probability" } | null;
 };
 
-/** The scorer in force decides, else the fixed rule; either way the pair shown is measured for the judge. */
+/**
+ * The scorer in force decides, else the fixed rule; either way the pair shown is measured for the judge. `inForce`
+ * names the events the rule in force passes.
+ */
 async function chooseEvent(
   context: LinkContext, arriving: ArrivingSide, rule: { joined: CandidateScore | null; candidates: CandidateScore[] },
+  inForce: ReadonlySet<string>,
 ): Promise<Choice> {
   const { tree, run, scorer, evidence, ruleVersion } = context;
   const measure = async (score: CandidateScore): Promise<JoinFeatures> => {
@@ -140,7 +146,7 @@ async function chooseEvent(
   };
   const listFeatures = (score: CandidateScore, features: JoinFeatures, probability: number | null) =>
     Object.entries({
-      ...features, rule_passes: Number(score.passes),
+      ...features, rule_passes: Number(inForce.has(score.event_id)),
       ...probability === null ? {} : { join_probability: probability },
     }).map(([name, value]) => ({ name, value }));
 
@@ -185,10 +191,14 @@ async function linkNewCluster(
     cluster: { centroid, text: central.text, story_ids: stories.map(story => story.id) },
   });
   const names = mergeNames(stories.flatMap(story => story.names));
-  const rule = joinStoryCluster({ centroid, names }, await listCandidates(context, found), policy);
+  const events = await listCandidates(context, found);
+  const rule = joinStoryCluster({ centroid, names }, events, policy);
+  const measured = context.ruleInForce === undefined
+    ? rule : joinStoryCluster({ centroid, names }, events, context.ruleInForce);
+  const inForce = new Set(measured.candidates.filter(one => one.passes).map(one => one.event_id));
   const arriving = context.evidence.ofCluster(
     stories, centroid, Math.min(...stories.map(story => Date.parse(story.published_at))));
-  let choice = await chooseEvent(context, arriving, rule);
+  let choice = await chooseEvent(context, arriving, rule, inForce);
   let candidates = rule.candidates;
   // Only joins into hot events are judged, so nothing fits or gates the scorer for a dormant one.
   const recovered = choice.joined !== null || context.recover === undefined ? null : await context.recover({

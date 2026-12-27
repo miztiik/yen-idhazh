@@ -2,8 +2,9 @@
 import { join } from "node:path";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
-import { auditJudgedCases, SCORER_AUDIT_METRIC } from "./audit-judged-cases";
+import { auditJudgedCases } from "./audit-judged-cases";
 import { buildMetricRows } from "./build-metric-rows";
+import { SCORER_AUDIT_METRIC } from "./declare-join-scorer";
 import { loadQualitySettings } from "./declare-quality-settings";
 import type { TopicMap } from "./declare-topic-contracts";
 import { loadTrackTopicsSettings } from "./declare-topic-settings";

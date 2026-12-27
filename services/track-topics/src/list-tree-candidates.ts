@@ -78,6 +78,15 @@ function decisionFeatures(joined: boolean, candidate: JoinCandidate): TreeFeatur
   }).map(([name, value]) => ({ name, value }));
 }
 
+/** Only a case holding the linker's measures, the fixed rule's verdict among them, can teach or gate a scorer. */
+export const holdsMeasures = (features: readonly TreeFeature[]) => features.some(({ name }) => name === "rule_passes");
+
+/** A join a replay made, with what its linker measured then; `joined` says whether the tree in force makes it too. */
+export function replayedJoinCase(tree: CaseTree, groupId: string, memberIds: readonly string[], joined: boolean) {
+  const { candidate } = tree.decisions.find(one => one.group_id === groupId)!;
+  return joinCase(tree, groupId, memberIds, decisionFeatures(joined, candidate!));
+}
+
 const namesOf = (group: TreeGroup) => [...group.anchors.namedAnchors]
   .filter(name => !BROAD_BACKDROP_ANCHORS.has(name) && !group.anchors.broadAnchors.has(name));
 

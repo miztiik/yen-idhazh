@@ -33,7 +33,10 @@ and the answers score any setting by replaying it. No step waits for a person.
 Each join case keeps what the linker weighed: both floors, the recent members
 passed, shared names, the publication gap, the candidate's rank and margin, the
 [scorer's measures](topic-tree.md#how-a-new-story-cluster-finds-its-event), the
-fixed rule's verdict and, when a scorer joins, its probability.
+fixed rule's verdict and, when a scorer joins, its probability. A trial's join
+questions keep what its replay weighed, with the verdict of the rule in force,
+not the candidate's. A rare-name question is not weighed, so a later draw that
+has the measures may ask it again.
 
 A question never shows a score, the current grouping or a role. Both readings
 swap the sides or reshuffle the items. A case's id comes from its task and its
@@ -120,7 +123,7 @@ fixed rule. `config/topic-join-scorer.json` holds its settings.
 | Cut | The probability with the best F1 whose precision on those answers reaches `precision_floor` (0.90), at most `max_cut_step` (0.05) from the cut in force |
 | Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, the lower 95% bound of its precision reaches `precision_floor`, and its event B-Cubed F1 is surely above the fixed rule's |
 | Trial | A version that clears the gates is tried like a floor step, ahead of any step, and must clear them again when decided; one that fails them is filed `held` with why |
-| Rollback | A second model family judges up to `judged.audit_cases` (10) of the live joins the version in force made, a night; when even the upper bound of the share it confirms is below `precision_floor`, the version is filed `rolled_back` and the one before it, or the fixed rule, joins again |
+| Rollback | A second model family judges up to `judged.audit_cases` (10) of the live joins the version in force made, a night, and the counts add up over every night it was in force; once `min_audit_joins` (30) are settled, a version whose upper bound of the confirmed share is below `precision_floor` is filed `rolled_back` and the one before it, or the fixed rule, joins again |
 
 The fit, the cut and the gates weigh each case by the inverse of its sampling
 chance, measure joins under the founder floor as the linker decides them, and
@@ -163,6 +166,8 @@ others on these questions and kept
 
 **A second family rolls a scorer back.** The scorer learned from the judge's
 answers, so only a model that did not teach it can catch a mistake both repeat.
+A night settles ten joins at most, so testing each alone would soon roll back a
+version at 90% true precision; the counts add up instead.
 
 ## See also
 

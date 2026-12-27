@@ -1,12 +1,16 @@
 /** Does a fitted join scorer replace the fixed rule only on evidence, and roll back when a second model disagrees? */
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { TreeSettingTrialsRowContract, type TreeSettingTrialsRow } from "@idhazh/common-contracts";
+import {
+  TopicMetricsRowContract, TreeSettingTrialsRowContract, type TreeSettingTrialsRow,
+} from "@idhazh/common-contracts";
 import { boundShare } from "../src/bound-share";
 import {
   applyTreeSetting, encodeTreeSetting, listEventCandidates, parseScorer, readScorerInForce, readSettingInForce,
 } from "../src/decide-tree-trial";
-import { loadJoinScorerSettings, type JoinFeatures, type JoinScorer } from "../src/declare-join-scorer";
+import {
+  loadJoinScorerSettings, SCORER_AUDIT_METRIC, type JoinFeatures, type JoinScorer,
+} from "../src/declare-join-scorer";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { digestTreeSetting } from "../src/digest-tree-setting";
 import {
@@ -120,16 +124,31 @@ describe("a fitted scorer", () => {
     };
     const first = row("11111111-1111-4111-8111-111111111111", "2026-12-12", 0.6);
     const second = row("22222222-2222-4222-8222-222222222222", "2026-12-19", 0.7);
+    const audited = (date: string, numerator: number, denominator: number) => TopicMetricsRowContract.schema.parse({
+      date, run_id: `${date}-1`, metric_id: SCORER_AUDIT_METRIC, metric_version: "2026-12-27", level: "event",
+      population: "live", numerator, denominator, interval_low: null, interval_high: null,
+      setting_digest: "a".repeat(64), judge_fingerprint: "audited by auditor",
+    });
+    // Two nights of the second version, 12 of 20 joins confirmed.
+    const poor = [audited("2026-12-21", 6, 10), audited("2026-12-22", 6, 10)];
     const night = {
-      trials: [first, second], date: "2026-12-27", runId: "2026-12-27-1", floor: 0.9, confidence: 0.95, adopted: false,
+      trials: [first, second], pastRows: poor, minSettled: committed.min_audit_joins, date: "2026-12-27",
+      runId: "2026-12-27-1", floor: 0.9, confidence: 0.95, adopted: false,
     };
-    expect(rollBackScorer({ ...night, audit: { numerator: 9, denominator: 10 } })).toEqual([]);
+    // One join the auditor disputes, or too few settled over all nights, decides nothing.
+    expect(rollBackScorer({ ...night, pastRows: [], audit: { numerator: 0, denominator: 1 } })).toEqual([]);
     expect(rollBackScorer({ ...night, audit: null })).toEqual([]);
+    // Only the nights the version was in force count: its adoption night's audit still read the one before.
+    expect(rollBackScorer({
+      ...night, pastRows: [audited("2026-12-15", 0, 40), audited("2026-12-19", 0, 40), audited("2026-12-21", 27, 30)],
+      audit: { numerator: 9, denominator: 10 },
+    })).toEqual([]);
 
     const rows = rollBackScorer({ ...night, audit: { numerator: 6, denominator: 10 } });
     expect(rows.map(one => [one.trial_id, one.status])).toEqual([
       [second.trial_id, "rolled_back"], [first.trial_id, "active"],
     ]);
+    expect(rows[0]!.reason).toStartWith("the audit confirmed 18 of 30");
     // A scorer adopted tonight takes over, so nothing older is restored over it.
     expect(rollBackScorer({ ...night, audit: { numerator: 6, denominator: 10 }, adopted: true })
       .map(one => [one.trial_id, one.status])).toEqual([[second.trial_id, "rolled_back"]]);

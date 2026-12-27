@@ -36,6 +36,11 @@ export type ReplayEvent = {
 const evidenceStory = (story: Story) =>
   ({ id: story.story_id, text: documentText(story), names: listStoryNames(story) });
 
+const fixedRuleOf = ({ events, tree }: Pick<AppliedSettings, "events" | "tree">) => ({
+  founder_floor: tree.founder_floor, link_similarity: events.link_similarity,
+  anchored_similarity: events.anchored_similarity, anchored_shared: events.anchored_shared,
+});
+
 /** The words' weights over many stories at once, for callers that link them in small sets. */
 export const weighReplayTerms = (stories: readonly Story[], settings: Pick<AppliedSettings, "topics">) =>
   weighStoryTerms(stories.map(evidenceStory), settings.topics.vectorizer.token_pattern);
@@ -47,10 +52,12 @@ export async function replayEventLinking(input: {
   settings: Pick<AppliedSettings, "events" | "tree" | "topics" | "scorer">;
   /** How the words weigh; weighed over the replayed stories alone when not given. */
   weigh?: TermWeigher;
+  /** The settings whose fixed rule each measured pair records, when they are not the replayed ones. */
+  inForce?: Pick<AppliedSettings, "events" | "tree">;
 }): Promise<{ events: ReplayEvent[]; decisions: LinkDecision[] }> {
-  const { events: { link_similarity, anchored_similarity, anchored_shared }, tree: held, topics } = input.settings;
-  const { founder_floor, recent_members, retrieval_candidates } = held;
-  const rule = { founder_floor, link_similarity, anchored_similarity, anchored_shared, recent_members };
+  const { tree: held, topics } = input.settings;
+  const { recent_members, retrieval_candidates } = held;
+  const rule = { ...fixedRuleOf(input.settings), recent_members };
   const scorer = input.settings.scorer ?? null;
   const arrivals: ArrivingStory[] = input.clusters.flatMap(cluster => cluster.stories.map(story => {
     const text = documentText(story);
@@ -72,6 +79,7 @@ export async function replayEventLinking(input: {
     ruleVersion: scorer === null ? nameJoinRule(rule) : nameJoinScorer(scorer), fixedRuleVersion: nameJoinRule(rule),
     baseSnapshotId: null, scorer, evidence, tauDays: event => measureOwnTauDays(tree, event, held),
     run: holdRunVectors(NOTHING_STORED), changes: { record: () => {}, changes: () => [] },
+    ruleInForce: input.inForce === undefined ? undefined : fixedRuleOf(input.inForce),
   }, arrivals);
   const events = [...tree.events.values()].map(event => {
     const stories = storiesOfEvent(tree, event.id);

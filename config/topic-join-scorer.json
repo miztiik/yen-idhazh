@@ -11,6 +11,7 @@
   "min_holdout_joins": 400,
   "precision_floor": 0.9,
   "max_cut_step": 0.05,
+  "min_audit_joins": 30,
   "fit_steps": 3000,
   "learning_rate": 0.5
 }

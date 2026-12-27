@@ -57,6 +57,9 @@ export type JoinScorer = z.infer<typeof JoinScorerSchema>;
 export const nameJoinScorer = (scorer: JoinScorer) =>
   `scorer-${createHash("sha256").update(canonicalSimilarityJson(scorer, false)).digest("hex").slice(0, 12)}`;
 
+/** The metric each night's second-family audit of the scorer's joins is filed as. */
+export const SCORER_AUDIT_METRIC = "event_join_audit_precision";
+
 const positive = z.int().positive();
 
 export const JoinScorerSettingsSchema = z.strictObject({
@@ -71,6 +74,8 @@ export const JoinScorerSettingsSchema = z.strictObject({
   precision_floor: z.number().gt(0).lt(1),
   /** The furthest one week's fit may move the cut from the version in force. */
   max_cut_step: z.number().gt(0).lt(1),
+  /** Audited joins a version needs settled, over all its nights in force, before the audit may roll it back. */
+  min_audit_joins: positive,
   fit_steps: positive.max(100_000),
   /** Gradient step on the mean of the fit cases. */
   learning_rate: z.number().positive().max(10),
