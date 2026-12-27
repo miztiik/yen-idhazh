@@ -41,15 +41,12 @@ test("reads committed assembly controls and rejects invalid thresholds", async (
     expect(settings.deskBounds[taxonomy.sections[0].id]).toEqual({
       floor: taxonomy.sections[0].floor, ceiling: taxonomy.sections[0].ceiling,
     });
-    const defaults = JSON.parse(execFileSync("python", ["-c", [
-      "import json",
-      "from idhazh.contracts.knobs.placement import PlacementConfig",
-      "from idhazh.contracts.knobs.evaluation import EvaluationConfig",
-      "from idhazh.contracts.knobs.retention import RetentionConfig",
-      "from idhazh.contracts.taxonomy import VerticalDef",
-      "p=PlacementConfig(); e=EvaluationConfig(); r=RetentionConfig()",
-      "print(json.dumps({'placement': {k:getattr(p,k) for k in ('head_items','head_no_repeat','max_desk_in_head')}, 'evaluation': {k:getattr(e,k) for k in ('band_high_min','band_medium_min')}, 'image_months': r.image_months, 'floor': VerticalDef.model_fields['floor'].default, 'ceiling': VerticalDef.model_fields['ceiling'].default}))",
-    ].join(";")], { encoding: "utf8" }));
+    // What an older revision that names none of these knobs is read as.
+    const defaults = {
+      placement: { head_items: 20, head_no_repeat: 10, max_desk_in_head: 5 },
+      evaluation: { band_high_min: 0.8, band_medium_min: 0.5 },
+      image_months: -1, floor: 0, ceiling: 1,
+    };
     const defaultConfig = { ...config, placement: {}, evaluation: {}, retention: {} };
     const defaultTaxonomy = structuredClone(taxonomy);
     delete defaultTaxonomy.sections[0].floor;

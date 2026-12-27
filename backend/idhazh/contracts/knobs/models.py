@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Final, Literal
@@ -11,20 +10,16 @@ from pydantic import Field, model_validator
 
 from idhazh.contracts.base import (
     ChangelogEntry,
-    CommitSha,
     Contract,
     Model,
-    Sha256,
     Slug,
 )
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
-from idhazh.contracts.llama_model_evidence import (
-    COMPANION_PATH_PATTERN,
-    MODEL_REPOSITORY_PATTERN,
-    NATIVE_FLAG_PATTERN,
-    WEIGHTS_FILE_PATTERN,
-    ObservedModelCompanion,
-)
+
+COMPANION_PATH_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
+MODEL_REPOSITORY_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"
+WEIGHTS_FILE_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*\.gguf$"
+NATIVE_FLAG_PATTERN: Final = r"^--?[A-Za-z0-9][A-Za-z0-9-]*$"
 
 #: The key llama-server itself reads to switch reasoning, so it cannot vary per
 #: model: the server parses `chat_template_kwargs.enable_thinking` as a boolean,
@@ -32,165 +27,6 @@ from idhazh.contracts.llama_model_evidence import (
 #: `enable_thinking` to every chat template it renders. A template that names
 #: its switch otherwise sets that variable in `chat_template_kwargs`.
 THINKING_SWITCH_KEY: Final = "enable_thinking"
-
-
-class CompanionFile(Model):
-    """One more file these weights need, and the flag that hands it to the server.
-
-    A model is not always one file. Google ships a multi-token-prediction head
-    beside the gemma weights; another family ships a projector, an adapter or a
-    vocoder. Each is the same fact - bytes from a hub repository, verified, then
-    named on the command line - so each is an entry here rather than a typed
-    block of its own with its own five fields and its own argv branch.
-
-    `flag` is what makes this a declaration rather than a download list. The
-    builder emits `<flag> <landed path>` and knows nothing about what the file
-    is for, so a projector or an adapter is a config-only change. A companion
-    with no flag is a file that must simply be present.
-    """
-
-    repo: str = Field(min_length=1, description="Hugging Face repository the file is pulled from.")
-    revision: CommitSha = Field(
-        description=(
-            "The hub commit the file is fetched at. Never a branch: a branch gets "
-            "whatever was uploaded last, under a digest that still reads the old bytes."
-        )
-    )
-    file: str = Field(
-        min_length=1,
-        pattern=COMPANION_PATH_PATTERN,
-        description=(
-            "The relative POSIX path inside the repository. Each segment starts with "
-            "an ASCII letter or digit and contains only letters, digits, dots, underscores "
-            "or hyphens. The same path is preserved under the models directory."
-        ),
-    )
-    sha256: Sha256 = Field(
-        description=(
-            "Required, with no exception. A blank digest makes `sha256sum --check` "
-            "report 'no properly formatted checksum lines found', which names neither "
-            "the entry nor the field."
-        )
-    )
-    byte_count: int | None = Field(
-        default=None,
-        ge=1,
-        description="How many bytes the hub reports. Absent where nobody has fetched it yet.",
-    )
-    flag: str | None = Field(
-        default=None,
-        pattern=r"^--[a-z0-9-]+$",
-        description=(
-            "The llama-server flag that takes this file's landed path. Absent means "
-            "the file must be present and is named by nothing on the command line."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def _the_file_name_stays_inside_the_models_directory(self) -> CompanionFile:
-        """Only safe relative segments may reach a filesystem path or shell argument."""
-        name = self.file
-        if not re.fullmatch(COMPANION_PATH_PATTERN, name):
-            raise ValueError(f"companion file name is not a safe relative POSIX path: {name!r}")
-        return self
-
-
-class ModelRef(Model):
-    """Which weights, from where. Per-item payloads carry only the `id`.
-
-    **This is the shape a run recorded**, and `run_manifest.ModelUse` embeds it.
-    `ModelEntry` below is the shape a person declares in `config/`. What a
-    reasoning span is closed with belongs to the second and not to this one: no
-    `model_ref` a run has ever written carries it, and a field required here
-    would stop today's build reading yesterday's run (`CLAUDE.md` section 10).
-    """
-
-    id: Slug
-    repo: str = Field(min_length=1, description="Hugging Face repository the GGUF is pulled from.")
-    revision: CommitSha | None = Field(
-        default=None,
-        description=(
-            "The hub commit the weights are fetched at. A download that names a branch "
-            "gets whatever was uploaded last, so the bytes can change under a config "
-            "that still records the old sha256."
-        ),
-    )
-    file: str = Field(min_length=1)
-    quantisation: str = Field(min_length=1)
-    sha256: Sha256 | None = Field(
-        default=None,
-        description="Recorded once measured. A weight that changes silently changes every output.",
-    )
-    byte_count: int | None = Field(
-        default=None,
-        ge=1,
-        description=(
-            "How many bytes those weights are, as the hub reports them. Optional: an "
-            "entry nobody has fetched yet declares none, and the run then records the "
-            "size it opened on both sides rather than comparing a number to itself. It "
-            "sits beside sha256 because it is the same kind of fact and has the same "
-            "source, and because a pipeline test that had to be told it on the command "
-            "line would keep a fact about these weights somewhere other than the file "
-            "that names them."
-        ),
-    )
-    hf_base_repo: str | None = Field(
-        default=None,
-        min_length=1,
-        description=(
-            "The safetensors repository a fine-tune trains against, when this entry "
-            "names a GGUF conversion of somebody else's weights. It sits on the "
-            "entry because the two strings describe the same model: held "
-            "apart, a model swap moves one and leaves the other, and a LoRA adapter "
-            "loads onto a mismatched base without raising. Optional - only an entry we "
-            "intend to fine-tune needs it."
-        ),
-    )
-    inference: dict[str, Any] = Field(
-        default_factory=dict,
-        description=(
-            "What a run recorded under the one settings block, before llama-server's "
-            "own flags and the request values were split into the two blocks beside "
-            "this one. A plain mapping and nothing writes it: a record written under "
-            "the typed shape carries keys this build no longer names, and a typed "
-            "field would refuse every one of them."
-        ),
-    )
-    server: dict[str, Any] = Field(
-        default_factory=dict,
-        description=(
-            "llama-server's own flags, spelled exactly as the binary spells them - "
-            "`--ctx-size`, `-fa`, `--no-warmup`. A null value is a bare flag with no "
-            "argument. Emitted verbatim, so naming one more option is a key here and "
-            "no edit anywhere else, and a flag this build does not accept is refused "
-            "by llama-server at start-up with the flag named."
-        ),
-    )
-    request: dict[str, Any] = Field(
-        default_factory=dict,
-        description=(
-            "What goes in a request body rather than on the command line, under this "
-            "project's own names. A sampling value cannot reach the command line "
-            "because the builder reads only the block above."
-        ),
-    )
-    companion_files: tuple[CompanionFile | ObservedModelCompanion, ...] = Field(
-        default=(),
-        description=(
-            "Every extra file these weights need beside the GGUF the entry names. The "
-            "weights themselves stay in the fields above, because moving them here "
-            "would move `declared_for`, the health check and `--model` for no gain."
-        ),
-    )
-    draft: Mapping[str, Any] | None = Field(
-        default=None,
-        description=(
-            "What a run recorded when the draft head was a typed block of its own. A "
-            "plain mapping and nothing writes it: six committed run records carry it, "
-            "the reader forbids an extra key, and the head is now a companion file "
-            "with its decode settings in the server block."
-        ),
-    )
 
 
 class PresetCompanion(Model):
@@ -337,10 +173,6 @@ def _parent_paths(path: str) -> tuple[str, ...]:
 #: variable is llama-server's own `enable_thinking` for every model, so nothing
 #: replaces it; a template that names its switch differently sets it in
 #: `chat_template_kwargs`.
-#:
-#: **This map refuses a config file and never a run record.** `ModelRef` is the
-#: shape an earlier run wrote and it still reads `inference` and `request` as
-#: plain mappings.
 SUPERSEDED_ENTRY_NAMES: Final[Mapping[str, str]] = MappingProxyType(
     {
         "inference": "models.<role>.server and models.<role>.sampling",

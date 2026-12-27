@@ -1,6 +1,6 @@
 # What bounds one story-judge reading?
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-27
 
 Which settings control the story judge's request and optional note?
 `config/judges/content-similarity-judge.json` is checked by the
@@ -36,6 +36,14 @@ prompt digest, grammar digest or judge policy. With it on, the cap sizes
 the answer grammar and conservative output allowance. Live enforcement
 and decode cost must be measured before enabling; a larger allowance is
 not evidence of a larger actual cost.
+
+`tree_cases` bounds the [topic-tree questions](../../architecture/topic-tree-judging.md)
+the same judge answers after its pairs: `nightly_limit` (160 cases; 0 turns
+them off), `lookback_days` (7), `reasoning_budget_tokens` (128) and
+`block_reasoning_budget_tokens` (256), `repeat_penalty` (1.0, so copied keys
+and numbers are not penalised) and one prompt file per task under
+`config/prompts/judge-topic-tree/`, each holding the system text, a `[reask]`
+line and the question repeated after the data.
 
 ## See also
 

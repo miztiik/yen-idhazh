@@ -11,19 +11,37 @@ ephemeral live snapshot branch that serves uncompacted intraday Parquet files.
 `engine_extension_repository` is read by the site build alone: it is
 where the query engine that reads these files downloads its add-ons, and the one
 origin for that the page's `connect-src` admits.
-
-`native_ledger_timeout_seconds` bounds the TypeScript process retained Python
-hand tools use to read and settle door ledgers.
 """
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Final
 
 from pydantic import Field, ValidationInfo, field_validator
 
 from idhazh.contracts.base import Model
-from idhazh.contracts.file_envelope import Compression, Format
+
+
+class Format(StrEnum):
+    """Which container a ledger file is: columnar parquet, or JSON lines a person can read."""
+
+    PARQUET = "parquet"
+    JSON = "json"
+
+
+class Compression(StrEnum):
+    """How a file's rows were compressed when it was written.
+
+    `none` is what a JSON-lines file records, because it is written as plain
+    text; it is also a legal parquet setting, which writes the rows uncompressed.
+    The key says what was done to the file, never what the config asked for.
+    """
+
+    SNAPPY = "snappy"
+    ZSTD = "zstd"
+    NONE = "none"
+
 
 #: Characters Git refuses inside any branch ref name (`git-check-ref-format`).
 _FORBIDDEN_BRANCH_CHARS: Final = "~^:?*[\\"
@@ -91,15 +109,6 @@ class LedgerConfig(Model):
         description=(
             "Maximum number of uncompacted UTC days scanned per ledger after `compact_through` "
             "when building a live telemetry snapshot."
-        ),
-    )
-    native_ledger_timeout_seconds: float = Field(
-        default=120.0,
-        gt=0,
-        description=(
-            "How long a retained Python hand tool waits for one native TypeScript "
-            "operator-ledger read to finish. Lower values make a stalled reader fail "
-            "sooner; the caller does not silently return a partial answer."
         ),
     )
     engine_extension_repository: str = Field(

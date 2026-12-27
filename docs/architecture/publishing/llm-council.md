@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -361,7 +361,7 @@ verification/shard exits or unrelated programs invalidate the report.
 Each worker exports only its own
 `backend/var/council/outgoing/shard-<judge>-<date>-<shard>` as the existing
 `council-metrics-<judge>-<date>-<shard>` artifact. No upload exclusions or
-whole-scratch worker uploads remain. `ShardFiles` declares the cell identity,
+whole-scratch worker uploads remain. `CouncilShardFilesSchema` declares the cell identity,
 part index, width and opaque file evidence, not the unit outcome. Each declared
 file carries a relative path, measured byte size and SHA-256 digest.
 
@@ -398,8 +398,7 @@ still a legal night - the venue runs every step it always runs and judges
 nothing.
 
 The Council caller's roster reader validates the clocks, width, repair window
-and date floor. The shared Python config loader still validates the file for
-its own consumers.
+and date floor. The encoder study's config loader validates the file as well.
 `config/idhazh.json` refuses a `council` block and names the council file.
 
 ### Design rationale: the council owns its settings file
@@ -1048,6 +1047,7 @@ not.
 | Case | Decides | Status |
 | --- | --- | --- |
 | Same-story pairs | which pairs the judge reads, and where its two thresholds belong, read by score slice | ships today, [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) |
+| Topic-tree cases | whether reports belong together, so the topic tree can be scored and its join floors moved; the content-similarity judge answers them after its pairs | ships today, [judging the topic tree](../topic-tree-judging.md) |
 | Summary fluency | a 1-5 readability score, summary only, sampled | design of record, [autotune-summary-quality.md](autotune-summary-quality.md) |
 
 Every page named in the See also below describes a knob a person sets by hand

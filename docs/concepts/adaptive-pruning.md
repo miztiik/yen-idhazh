@@ -192,6 +192,9 @@ is the count of month files a console read can open, and no read opens a visual
 | `state/raw/task-performance/`, `state/compact/task-performance/` | Delete (lookup) | until the yearly expiry of `config/gardener/compact-task-performance.json`, 36 calendar months after a year ends | what each pipeline task's run cost and how it ended |
 | `state/raw/top-stories/`, `state/compact/top-stories/` | Delete (lookup) | until the yearly expiry of the two `config/gardener/compact-top-stories-*.json` declarations, 36 calendar months after a year ends | what each front page chose and how the selection went |
 | `state/raw/topic-metrics/`, `state/compact/topic-metrics/` | Keep | until the yearly expiry of `config/gardener/compact-topic-metrics.json`, 36 calendar months after a year ends | whether topic, event and story-cluster measures moved after a change |
+| `state/raw/topic-tree-cases/`, `state/compact/topic-tree-cases/` | Keep | until the yearly expiry of `config/gardener/compact-topic-tree-cases.json`, 36 calendar months after a year ends | the questions the topic tree was judged on, so any setting can be replayed against them |
+| `state/raw/topic-tree-verdicts/`, `state/compact/topic-tree-verdicts/` | Keep | until the yearly expiry of `config/gardener/compact-topic-tree-verdicts.json`, 36 calendar months after a year ends | the judge's answers to those questions |
+| `state/raw/tree-setting-trials/`, `state/compact/tree-setting-trials/` | Keep | until the yearly expiry of `config/gardener/compact-tree-setting-trials.json`, 36 calendar months after a year ends | which join floors were tried and adopted, and why |
 | `state/raw/topic-quality/`, `state/compact/topic-quality/` | Keep | until the yearly expiry of `config/gardener/compact-topic-quality.json`, 36 calendar months after a year ends | the topic measures of runs before `topic-metrics` took over |
 | `state/raw/content-similarity-judge/`, `state/compact/content-similarity-judge/` | Keep | until the yearly expiry of the three `config/gardener/compact-content-similarity-judge-*.json` declarations, 36 calendar months after a year ends | the judge's pair verdicts, the thresholds that follow from them and the marked pairs that check them |
 | `state/raw/model-guardrails/`, `state/compact/model-guardrails/` | Keep | until the yearly expiry of the two `config/gardener/compact-model-guardrails-*.json` declarations, 36 calendar months after a year ends | the canary runs against the live model and the judge's verdicts on them: evidence behind a safety claim |
@@ -341,8 +344,8 @@ previous guard of that shape here enumerated twelve paths, covered two
 collections out of nineteen, and was deleted the day it shipped
 ([../reference/agent-notes/gates-and-builds.md](../reference/agent-notes/gates-and-builds.md),
 2026-09-06). Deriving the table from code moves the list rather than removing it,
-and several ledgers build their paths outside the ledger package - `evals/writer.py`,
-`telemetry/traces.py` and the Digest Publisher's day-metrics writer each hold their own -
+and several collections build their paths outside the ledger writer - the Work
+job's trace files and the Digest Publisher's day-metrics writer each hold their own -
 so the generator is a subsystem rather than a row of one plan. What is left is a
 named rule with a printed command, which is checked at review.
 

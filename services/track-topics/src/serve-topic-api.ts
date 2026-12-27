@@ -14,6 +14,7 @@ import { loadMetricRegistry } from "./load-metric-registry";
 import { readMeasureTargets } from "./measure-topic-quality";
 import { readStoreAccess } from "./open-store-clients";
 import { readPublishedStories } from "./read-published-stories";
+import { readSettingsInForce } from "./read-settings-in-force";
 import { readTrackTopicsIdentity, TrackTopicsStartupSchema } from "./read-topic-startup";
 import { createFaithfulnessScorer } from "./score-faithfulness";
 
@@ -24,7 +25,7 @@ export function runTopicApiServer() {
       shutdownTimeoutMs: startup.server.supervision.shutdown_timeout_ms,
       start: async signal => {
         const root = process.cwd();
-        const settings = await loadTrackTopicsSettings(root);
+        const settings = await readSettingsInForce(root, await loadTrackTopicsSettings(root));
         const targets = readMeasureTargets(await loadMetricRegistry(root), settings.quality.targets);
         const [label, digest, briefing] = await Promise.all(
           [settings.labels.prompt_file, settings.digests.prompt_file, settings.briefing.prompt_file]

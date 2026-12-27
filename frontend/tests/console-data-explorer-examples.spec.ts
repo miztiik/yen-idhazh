@@ -31,7 +31,7 @@ type PublishedType = { kind: 'scalar' | 'list' | 'struct'; scalar?: string; item
 type PublishedField = { name: string; type: PublishedType };
 
 const SCALARS: Record<string, string> = {
-	int64: 'BIGINT', float64: 'DOUBLE', bool: 'BOOLEAN', string: 'VARCHAR', 'list<string>': 'VARCHAR[]'
+	int64: 'BIGINT', float64: 'DOUBLE', bool: 'BOOLEAN', string: 'VARCHAR'
 };
 
 function columnType(type: PublishedType): string {

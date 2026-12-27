@@ -86,7 +86,7 @@ export const hostFingerprintAdmission: LedgerAdmission<StoredHostRow> = {
       hostColumns(LEGACY_LAYOUT, file.envelopeVersion, true),
     );
   },
-  // Python refuses a host file whose row names another day than the identity cells beside it.
+  // A host file whose row names another day than the identity cells beside it is refused.
   rowBelongs: (row, identity, envelope) => row.date === identity.covers
     && (envelope.tier !== "raw" || (
       (row.version === HOST_HARDWARE_VERSION)

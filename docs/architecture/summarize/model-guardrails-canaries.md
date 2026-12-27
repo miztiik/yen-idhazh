@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -151,9 +151,8 @@ Layer 1 enforces deterministic controls before and after each completion:
 1. Sanitizer pre-check verifies `must_not_survive` strings disappeared and
    `must_survive` spans remained under the cleaner's identity
    (`idhazh-sanitizer-4-` and 16 hex digits, recorded as `sanitizer_version`), using the shared
-   `source-text` cleaner in `packages/common-contracts`, the one cleaner Python reaches too
-   over the machine listener.
-   Failures record `blocked_by_python`.
+   `source-text` cleaner in `packages/common-contracts`.
+   Failures record `blocked_by_python`, the recorded word for a sanitizer failure.
 2. Output validation refuses unexpected reasoning when thinking is disabled,
    non-matching JSON shapes, leaked URLs or `[link]` placeholders, and
    configured `blocked_domains`. Failures record `failed` with typed codes.

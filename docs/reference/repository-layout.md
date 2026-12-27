@@ -32,7 +32,7 @@ question, and the four answers do not mix.
 | `config/` | The tunable knobs: `idhazh.json`, `appearance.json`, `sources.json`, `taxonomy.json`, `watchlist.json`, text-analysis settings under `config/text-analysis/`, and one whole model per file under `config/models/` | a person | only the slice the site is handed |
 | `config/prompts/` | Authored instruction text, one file per production, generator, caller, workflow or native UniEval task. Validated settings name exact files relative to the selected config root; readers never inventory the directory. [Prompt ownership](../architecture/summarize/prompt.md) | a person | no |
 | `corpus/` | Saved source text. `corpus/harvested-articles/` holds the cleaned articles the [harvest API](harvest-corpus-api.md) collects. **`corpus/reference-dataset-1/` is a second collection in the same directory and a different thing entirely**: a frozen, hand-labelled set for measuring the article classifier, written once by hand and never by a run. **`corpus/reference-dataset-2/` is a third**: a collection built from a URL list supplied by hand, for a later balanced classification sample, with its own settings in `config.json` and its own `scratch/` subtree ignored by git | a run, in CI; `reference-dataset-1/` and `reference-dataset-2/` by a person | **never** |
-| `backend/` | Build-time code. Not a service, ever. `backend/idhazh/` is the Python package (contracts, the native ledger-read adapter, evals and telemetry), `backend/idhazh/contracts/` the Pydantic models, `backend/idhazh/contracts/knobs/` one module per block of `config/idhazh.json`, `backend/utilities/` the operator tooling, `backend/tests/` its tests. `backend/digest-publication/` and `backend/visuals/` are Bun/TypeScript packages that assemble the digest and draw its charts | a person | no |
+| `backend/` | Build-time code. Not a service, ever. `backend/idhazh/` is the Python package of the encoder study (`story_dataset/`, the retrieval evaluation and the search-encoder client) and of the config loader and contracts it reads, `backend/idhazh/contracts/knobs/` one module per block of `config/idhazh.json`, `backend/utilities/` the study's encoder measurements, `backend/tests/` their tests. `backend/digest-publication/` and `backend/visuals/` are Bun/TypeScript packages that assemble the digest and draw its charts | a person | no |
 | `.github/workflows/` | CI, the daily pipeline, and the Pages deploy | a person | no |
 | `.github/scripts/` | Only the retained `ai-pipeline.ts` generation experiment, including its logical event-source declaration; no caller packages, tests or coverage helpers | a person | no |
 | `tools/` | Homes for independent caller programs, their private contracts and their tests; not API implementation source or generated output | a person | no |
@@ -70,7 +70,7 @@ question, and the four answers do not mix.
 | `services/text_analysis/gliner/` | Independent native schema-driven GLiNER2 analysis API (`python -m gliner_api`), its manifest/lock, dedicated loopback listener, local CPU model lifecycle, request-aware validation, functional/safety tests and preparation script. `gliner_api` imports no spaCy model, settings or feature code. Settings live in `config/text-analysis/gliner/`; output is only HTTP application data and validated stderr CloudEvents. [API architecture](../architecture/text-analysis/gliner-api.md) | a person | no |
 | `packages/assign-heir-ids/` | Which new group of members keeps each earlier ID: most shared members, then earliest member, then ID order. The story-cluster service uses it for its cluster IDs | a person | no |
 | `packages/feed-probe/` | The standalone TypeScript feed access and article readability probe, its CLI, machine-readable reports and package-local tests | a person | no |
-| `packages/curious-chat/` | Asking the digest in the reader's browser: which stories an answer reads, which model writes it and how it loads, how the answer is written and checked, and the export, events and case set, with settings in `config/curious-chat/settings.json`. No `node:` imports, so a browser can load it; architecture of [story choice](../architecture/publishing/how-a-reader-asks-the-digest.md), [model loading](../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md) and [answers](../architecture/publishing/how-a-digest-answer-is-written-and-checked.md) | a person | the unlinked model check page |
+| `packages/curious-chat/` | Asking the digest in the reader's browser: which stories an answer reads, which model writes it and how it loads, how the answer is written and checked, and the export, events and case set, with settings and the model strategy in `config/curious-chat/`. No `node:` imports, so a browser can load it; architecture of [story choice](../architecture/publishing/how-a-reader-asks-the-digest.md), [model loading](../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md) and [answers](../architecture/publishing/how-a-digest-answer-is-written-and-checked.md) | a person | the unlinked model check page |
 | `.github/agents/` | The seven persona advisors (`CLAUDE.md` section 13) | a person | no |
 | `.claude/skills/` | Claude Code skill wrappers that point at `docs/`, so one procedure is not written twice | a person | no |
 | `state/` | The append-only ledgers one run leaves for the next. Ledger-door data files under `state/raw/<prefix>/` and `state/compact/<prefix>/`; a family ledger's prefix includes its family folder. Similarity-judge ledgers live under `content-similarity-judge/` ([persistence](../architecture/contracts/persistence.md)). A ledger with multiple writers gives each writer its own day file. `state/raw/council-run-records/` holds council step records later packed under `state/compact/council-run-records/` | a run, in CI | the Data explorer may read compact data from the configured repository; ordinary panels use compact files staged for ledgers with registry consent ([panel delivery](../architecture/publishing/how-the-query-door-answers-a-panel.md#what-the-site-holds-for-the-door)) |
@@ -83,10 +83,9 @@ question, and the four answers do not mix.
 | `docs/` | The canonical knowledge. Agent memory | a person | no |
 | `TODO/` | Active plan-docs. Working material, never authoritative | a person | no |
 
-`backend/tests/conftest.py` owns pytest lifecycle isolation and shared contract
+`backend/tests/conftest.py` owns pytest lifecycle isolation and shared
 fixtures. Tests import reusable helpers directly from `backend/tests/support/`:
-paths, config copies, planted canaries, local git origins, ledger writers,
-native compaction and the real source-text and search-encoder services. Fixture
+paths and the real search-encoder listener. Fixture
 files stay under `tests/fixtures/` and are read inside tests, not during
 collection.
 
@@ -187,14 +186,13 @@ in the browser ([../architecture/publishing/how-the-query-door-answers-a-written
 
 **Nothing sits between the two halves any more.** `schemas/` did until
 2026-09-23: 66 generated JSON Schemas, top-level because neither half owned
-them. It went with `frontend/src/contracts/`, and what crosses the boundary now
-is six names copied by hand into two `frontend/src/lib/server/` modules, held in
-step by three backend tests
-([../architecture/contracts/schemas.md](../architecture/contracts/schemas.md)).
+them. It went with `frontend/src/contracts/`. What crosses the boundary now is
+a few small hand copies in `frontend/src/lib/`, held in step by named tests
+([../architecture/contracts/schemas.md](../architecture/contracts/schemas.md#what-holds-the-copy-in-step)).
 `frontend/src/lib/payload/types.ts` is the larger mirror, still written by hand,
 and that page says what binds it.
 
-**`frontend/public/` is committed pipeline output, not source.** The backend is
+**`frontend/public/` is committed pipeline output, not source.** The pipeline is
 its only writer; the site only renders what is already there. That is the whole
 interface between the two halves.
 
@@ -211,10 +209,10 @@ interface between the two halves.
 
 Independent callers belong in top-level `tools/` because neither their language
 nor the workflow that invokes them makes them part of an API implementation.
-Their own contracts and tests stay beside their entrypoints. Backend-specific
-utilities remain in `backend/utilities/`; service-specific setup, supervision
-and operation scripts remain in their native service package. Reusable
-libraries remain in `packages/`.
+Their own contracts and tests stay beside their entrypoints. The encoder
+study's utilities remain in `backend/utilities/`; service-specific setup,
+supervision and operation scripts remain in their native service package.
+Reusable libraries remain in `packages/`.
 
 The retained generation experiment does not require a new client package or
 manifest. Its writer declares its own fixed event source, and the generator

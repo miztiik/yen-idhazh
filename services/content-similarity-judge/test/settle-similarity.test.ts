@@ -238,8 +238,8 @@ function upperFeedback(row: SimilarityThresholdRow) {
   return readDiagnostic(row.judge_feedback!, JudgeFeedback).upper;
 }
 test("frozen advice replays the original raw and packed attempts through retries and a quiet repair", async () => {
-  // The retry case in test_similarity_threshold_advice.py keeps the displaced pair in discovery
-  // and repacks it before the first confirmation. A narrower retry must not replace that proof.
+  // A retry keeps the displaced pair in discovery and repacks it before the first confirmation.
+  // A narrower retry must not replace that proof.
   const { judge } = await readSimilarityReviewSettings(CONFIG);
   const history = new PinnedHistory();
   const settle = await nightlySettlement(CONFIG, history);
@@ -274,8 +274,7 @@ test("frozen advice replays the original raw and packed attempts through retries
 });
 
 test("mature bounded history moves thresholds and measures the exact returned cohort", async () => withScratch(async scratch => {
-  // Paired with test_review_thresholds.py's pull-centre case and
-  // test_review_thresholds_stage.py's bounded drift and packed-fit cases.
+  // Covers the pull centre, bounded drift and packed fit.
   const configRoot = join(scratch, "config");
   const config = JSON.parse(await readFile(join(CONFIG, JUDGE_FILE), "utf8"));
   Object.assign(config.thresholds, {
@@ -374,13 +373,45 @@ test("mature bounded history moves thresholds and measures the exact returned co
   expect(baseline.sources).toEqual([packed, moved].map(row => ({
     date: row.date, run_id: row.run_id, histogram_sha256: shaText(row.score_pool_histogram!),
   })));
-  // As in test_review_thresholds_stage.py's packed-fit case, today's reused training pair is excluded.
+  // The packed fit excludes today's reused training pair.
   const cohort = readDiagnostic(current.judge_probability_evidence!, JudgeProbabilityEvidence);
   expect(cohort).toMatchObject({ source_date: packed.date, source_run_id: packed.run_id, pairs: 7, yes: 5 });
   const baselineChance = 12 / 16; // The prior fit used eight scores per night, six YES each.
   expect(current.judge_probability_baseline_brier_score)
     .toBeCloseTo((5 * (1 - baselineChance) ** 2 + 2 * baselineChance ** 2) / 7, 12);
 }));
+
+/** The same prepared night with one planted tree question, and shard 0's answer to it. */
+function withTreeCase(work: Work, broken: boolean): Work {
+  const { date, run_id, attempt, shards } = work.cell, slots = similaritySlots(work.cell, false);
+  const tree = Buffer.from(JSON.stringify({ version: "2026-12-27", date, run_id, attempt, shards, cases: [{
+    case_id: "planted-copy", task: "same_occurrence", shard: 0, planted_expected: "YES",
+    subjects: ["first", "second"].map(role => ({ story_key: shaText(role), day: date, role })),
+  }] }));
+  const preparedFiles = new Map([...work.preparedFiles, [slots.tree_cases, tree]]);
+  const receipt = Buffer.from(JSON.stringify({ ...JSON.parse(work.preparationReceiptBytes!.toString()),
+    files: [...preparedFiles].map(([path, bytes]) => ({ path, ...measureBytes(bytes) })) }));
+  const answered = broken ? Buffer.from("{") : Buffer.from(JSON.stringify({ version: "2026-12-27", date, run_id, attempt,
+    work_part_index: 0, judge_model: "judge-a", readings: [{ case_id: "planted-copy", answer: "YES",
+      answer_swapped: "YES", readings_agree: true, prompt_digest: "1".repeat(64), decode_seconds: 30 }] }));
+  return { ...work, preparedFiles, preparationReceiptBytes: receipt, preparationHash: measureBytes(receipt).sha256,
+    shards: work.shards.map(held => held.cell.shard !== 0 ? held : { ...held,
+      files: new Map([...held.files, [similaritySlots(held.cell, false).tree_verdict, answered]]) }) };
+}
+
+test("tree answers are filed beside the pair verdicts, and an unreadable tree file costs only the tree", async () => {
+  const { judge } = await readSimilarityReviewSettings(CONFIG);
+  for (const broken of [false, true]) {
+    const history = new PinnedHistory();
+    const settlement = await loadSimilaritySettlement({ root: ROOT, configRoot: CONFIG, readLedger: history.read });
+    const cell = asCell("2026-12-04", "2026-12-04-9");
+    const { writes, save } = capturedWrites();
+    const work = withTreeCase(prepare(cell, [[0.81, "NO"]], 0, judge, judge.thresholds.lower_start, 0.85), broken);
+    expect(await settlement.settle({ ...work, save })).toEqual({ outcome: "completed" });
+    expect(writes.map(write => write.ledger).sort()).toEqual(broken ? ["pair-verdicts", "threshold-history"]
+      : ["pair-verdicts", "threshold-history", "topic-metrics", "topic-tree-verdicts"]);
+  }
+});
 
 test("a mismatched learned lower threshold does not roll back pair filing", async () => {
   const { judge } = await readSimilarityReviewSettings(CONFIG);

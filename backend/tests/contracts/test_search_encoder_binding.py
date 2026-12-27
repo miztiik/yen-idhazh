@@ -37,8 +37,6 @@ from idhazh.contracts.search_encoder_binding import (
 )
 from idhazh.pack_vectors import DIMENSIONS
 
-pytestmark = pytest.mark.contract
-
 DECLARATIONS = REPO_ROOT / "services" / "text-encoder" / "src" / "declare-search-contracts.ts"
 
 # The keywords that say which values a field admits. The encoder's integers also carry the

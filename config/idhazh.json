@@ -237,8 +237,7 @@
     "format": "parquet",
     "live_base_url": "https://raw.githubusercontent.com/miztiik/yen-idhazh/live-telemetry",
     "live_branch": "live-telemetry",
-    "live_max_tail_days": 7,
-    "native_ledger_timeout_seconds": 120.0
+    "live_max_tail_days": 7
   },
   "lens_weights": {
     "counterfactual_multiplier": 1.25,
@@ -309,8 +308,11 @@
       "state/compact/task-performance/index/": 2200,
       "state/compact/topic-metrics/index/": 2200,
       "state/compact/topic-quality/index/": 2200,
+      "state/compact/topic-tree-cases/index/": 2200,
+      "state/compact/topic-tree-verdicts/index/": 2200,
       "state/compact/top-stories/selected-top-stories/index/": 2200,
       "state/compact/top-stories/selection-runs/index/": 2200,
+      "state/compact/tree-setting-trials/index/": 2200,
       "state/compact/visual-design-attempts/index/": 2200,
       "state/compact/visual-prunes/index/": 2200
     }
@@ -396,7 +398,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-26T21:30",
+  "version": "2026-12-27",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

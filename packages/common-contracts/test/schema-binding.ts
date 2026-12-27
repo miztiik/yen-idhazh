@@ -1,11 +1,7 @@
-/** Which actual input schemas do contract-binding and planner tests exercise? */
+/** Which actual input schemas do the planner rejection tests exercise? */
 import { z } from "zod";
-import { PublicationInventorySchema } from "../src/schemas/publication-inventory.schema";
 import {
-  DiscoveredArticleRowSchema,
-  ENVELOPE_VERSIONS, FILE_ENVELOPE_VERSION, FileEnvelopeSchema, FOOTER_METADATA_KEYS,
-  OPTIONAL_FOOTER_METADATA_KEYS, PLANNER_FOOTER_METADATA_KEYS,
-  PLANNER_OPTIONAL_FOOTER_METADATA_KEYS, FeedHealthRowSchema, FeedHealthStateRowSchema,
+  DiscoveredArticleRowSchema, FileEnvelopeSchema, FeedHealthRowSchema, FeedHealthStateRowSchema,
   FeedHealthReliabilitySchema, FeedHealthRejectionCountSchema, FeedIngestCandidateSchema,
   FetchedDocumentSchema, SourceArticleOutcomeSchema, RejectedArticleRowSchema, ExtractionQualitySchema,
   ParsedFeedBatchSchema, SelectedFeedBatchSchema, PartitionedFeedBatchSchema,
@@ -17,17 +13,14 @@ import {
   PlannerFeedEntrySchema, PlannerFeedOfferSchema,
   SelectedArticleContentSchema, PlanRunRowSchema, PlanApiTimingSchema, SelectionMetricsSchema,
   PlannerFileEnvelopeSchema, RecordedIdentitySchema,
-  RowIdentitySchema,
-  ROW_IDENTITY_COLUMN_VERSIONS, SourceSnapshotSchema, WriterIdentitySchema,
+  RowIdentitySchema, SourceSnapshotSchema, WriterIdentitySchema,
   SelectedArticleRowSchema, SelectedArticleRatingsSchema, SelectedArticleAdjustmentSchema,
   SelectedArticleMetadataSchema, SelectedArtifactArticleSchema, SelectedArticlesArtifactSchema,
   DigestSelectedArticlesArtifactSchema,
-  PublicationEntryInputSchema, PublicationInventoryInputSchema, PUBLICATION_INVENTORY_VERSION,
   RawArticleFreshnessSchema, AdmittedArticleFreshnessSchema, ScreenedCandidateSchema,
   NumericalSelectionInputSchema, NumericalSelectionOutputSchema,
-  FeedOutcomePayloadSchema, ReadTaskPerformanceRowSchema, TaskPerformanceRowSchema,
+  FeedOutcomePayloadSchema, TaskPerformanceRowSchema,
   AcceptedActiveSliceSchema, LifecycleChangeSchema, StoryClustersRowSchema, StoryGroupingRowSchema,
-  WorkerSummaryReadSchema, WorkerHealthReadSchema,
   CouncilRunRecordSchema,
 } from "../src/index";
 
@@ -74,36 +67,6 @@ export const runtimeSchemas = {
 export const schemas = Object.fromEntries(
   Object.entries(runtimeSchemas).map(([name, schema]) => [name, z.toJSONSchema(schema, { io: "input" })]),
 );
-export default schemas;
 export const plannerStageSchemas = {
   PlannerDiscoveredEvidence: z.toJSONSchema(PlannerDiscoveredEvidenceSchema, { io: "input" }),
 };
-export const footerKeys = FOOTER_METADATA_KEYS;
-export const optionalFooterKeys = OPTIONAL_FOOTER_METADATA_KEYS;
-export const publicationInputSchemas = {
-  PublicationEntry: z.toJSONSchema(PublicationEntryInputSchema, { io: "input" }),
-  PublicationInventory: z.toJSONSchema(PublicationInventoryInputSchema, { io: "input" }),
-};
-export const workerOutputInputSchemas = {
-  WorkerSummary: z.toJSONSchema(WorkerSummaryReadSchema, { io: "input" }),
-  WorkerHealth: z.toJSONSchema(WorkerHealthReadSchema, { io: "input" }),
-};
-export const publicationGateContractSchemas = {
-  PublicationInventory: z.toJSONSchema(PublicationInventorySchema, { io: "input" }),
-};
-const taskPerformanceCases = import.meta.main && process.argv.includes("--task-performance-cases")
-  ? z.array(z.unknown()).parse(await Bun.stdin.json()).map((value) => ReadTaskPerformanceRowSchema.safeParse(value).success)
-  : [];
-if (import.meta.main) process.stdout.write(`${JSON.stringify({
-  ...schemas, __footer_keys: footerKeys, __optional_footer_keys: optionalFooterKeys,
-  __planner_footer_keys: PLANNER_FOOTER_METADATA_KEYS,
-  __planner_optional_footer_keys: PLANNER_OPTIONAL_FOOTER_METADATA_KEYS,
-  __envelope_versions: ENVELOPE_VERSIONS, __file_envelope_version: FILE_ENVELOPE_VERSION,
-  __planner_stage_schemas: plannerStageSchemas,
-  __row_identity_column_versions: ROW_IDENTITY_COLUMN_VERSIONS,
-  __publication_inputs: publicationInputSchemas,
-  __publication_input_versions: { PublicationInventory: PUBLICATION_INVENTORY_VERSION },
-  __worker_output_inputs: workerOutputInputSchemas,
-  __publication_gate_contract_schemas: publicationGateContractSchemas,
-  __task_performance_cases: taskPerformanceCases,
-})}\n`);

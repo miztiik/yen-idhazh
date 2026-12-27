@@ -47,7 +47,6 @@ export const LedgerKnobsSchema = z.strictObject({
   live_base_url: OptionalHttpsPrefix,
   live_branch: z.string().refine(isLiveBranch, "a valid Git branch name other than main"),
   live_max_tail_days: z.int().min(1).max(31),
-  native_ledger_timeout_seconds: z.number().gt(0),
   engine_extension_repository: HttpsPrefix,
 });
 

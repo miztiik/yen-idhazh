@@ -1,4 +1,4 @@
-/** The compact index file: its exact bytes (the literals are Python's `CompactIndex.to_json()`), its reader and its refusals. */
+/** The compact index file: its exact bytes (the stored format), its reader and its refusals. */
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ const VERSION = "2026-11-25";
 const text = (bytes: Uint8Array) => Buffer.from(bytes).toString("ascii");
 const json = (value: unknown) => JSON.stringify(value);
 
-// Each case is a wire shape a Python pass could write, and the text Python writes for it.
+// Each case is a wire shape the stored format allows, and its exact text.
 const CASES: Record<string, { index: Record<string, unknown>; text: string }> = {
   "empty daily": {
     index: { version: VERSION, ledger: "item-health", period: "daily", entries: [], coverage: [] },
@@ -70,7 +70,7 @@ const CASES: Record<string, { index: Record<string, unknown>; text: string }> = 
 
 describe("compact index bytes", () => {
   for (const [name, { index, text: expected }] of Object.entries(CASES)) {
-    test(`writes ${name} as Python does, and reading it back changes nothing`, () => {
+    test(`writes ${name} byte for byte, and reading it back changes nothing`, () => {
       const bytes = serializeCompactIndex(index as never);
       expect(text(bytes)).toBe(expected);
       expect(/^[\x00-\x7f]*$/.test(text(bytes))).toBe(true);
