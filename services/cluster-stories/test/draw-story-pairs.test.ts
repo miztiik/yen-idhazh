@@ -22,6 +22,7 @@ const recipe = Recipe.parse({
 });
 const identity = RecipeIdentity.parse({
   recipe_sha256: "a".repeat(64),
+  score_sha256: "d".repeat(64),
   encoder: {
     model_id: "team/story-scorer", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
     runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 1024,
@@ -66,7 +67,7 @@ test("counts each eligible pair of addresses once, preferring today's copy and t
     { interval: { bucket: "fully_similar", low: 0.903, high: 1 }, reference: 0.95 },
   ] }, represented, recipe, identity, Infinity);
   expect(result.histogram).toEqual({
-    stamp: identity.recipe_sha256, edges: [-1, -0.5, 0, 0.5, 1], counts: [1, 0, 1, 1],
+    stamp: identity.score_sha256, edges: [-1, -0.5, 0, 0.5, 1], counts: [1, 0, 1, 1],
   });
   expect(result.pairs.map(({ left, right, score }) => [left, right, score])).toEqual([
     ["article-02", "article-04", 1],

@@ -71,7 +71,9 @@ const uniqueWindow = (window: { date: string; cutoff: string; articles: Placemen
 export const ArticleWindow = z.strictObject(windowShape).refine(uniqueWindow);
 export type ArticleWindow = z.infer<typeof ArticleWindow>;
 
-export const RecipeIdentity = z.strictObject({ recipe_sha256: Sha256Schema, encoder: EncoderIdentitySchema });
+export const RecipeIdentity = z.strictObject({
+  recipe_sha256: Sha256Schema, score_sha256: Sha256Schema, encoder: EncoderIdentitySchema,
+});
 export type RecipeIdentity = z.infer<typeof RecipeIdentity>;
 
 export const ClusterStoriesRequest = z.strictObject({ ...windowShape, uuid: ResolveClusterIdsRequest })
