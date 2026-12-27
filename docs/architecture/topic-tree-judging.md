@@ -110,7 +110,9 @@ two days back, which has finished.
 candidates would split the same nightly budget.
 
 **The committed judge stays the similarity judge.** A second tenant would
-duplicate its shard, settle and report code.
+duplicate its shard, settle and report code. Its model was compared with two
+others on these questions and kept
+([readings](../reference/benchmarks/what-candidate-judges-answer-on-tree-questions.md)).
 
 **Topic settings are not trialled yet.** A topic trial needs its own odd-one-out
 answers for every candidate clustering, and the topic fit is due to read one
