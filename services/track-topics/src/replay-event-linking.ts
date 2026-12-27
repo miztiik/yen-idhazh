@@ -35,24 +35,21 @@ export async function replayEventLinking(input: {
   settings: Pick<TrackTopicsSettings, "events" | "tree">;
 }): Promise<{ events: ReplayEvent[]; decisions: LinkDecision[] }> {
   const { events: { link_similarity, anchored_similarity, anchored_shared }, tree: held } = input.settings;
-  const { founder_floor, recent_members, retrieval_candidates, fingerprint_match_floor, name_labels } = held;
+  const { founder_floor, recent_members, retrieval_candidates } = held;
   const rule = { founder_floor, link_similarity, anchored_similarity, anchored_shared, recent_members };
   const arrivals: ArrivingStory[] = input.clusters.flatMap(cluster => cluster.stories.map(story => {
     const text = documentText(story);
     const at = new Date(story.published_at ?? `${story.date}T00:00:00Z`).toISOString();
-    const text_sha = markText(text);
     return {
       id: story.story_id, cluster_id: cluster.id, created_at: at, published_at: at, day: story.date,
-      url_key: deriveUrlKey(story.url), text_sha, names: listStoryNames(story, null, name_labels),
+      url_key: deriveUrlKey(story.url), text_sha: markText(text), names: listStoryNames(story),
       title: story.title, text, ...input.vectorsOf(story.story_id),
-      mark: { text_sha, fingerprint: null, fingerprint_complete: false },
     };
   }));
   const tree = emptyTree();
   const decisions = await linkClusterEvents({
-    tree, vectors: NOTHING_STORED, policy: { ...rule, retrieval_candidates, fingerprint_match_floor },
-    ruleVersion: nameJoinRule(rule), baseSnapshotId: null,
-    run: holdRunVectors(NOTHING_STORED, new Map(arrivals.map(story => [story.id, story.mark]))),
+    tree, vectors: NOTHING_STORED, policy: { ...rule, retrieval_candidates },
+    ruleVersion: nameJoinRule(rule), baseSnapshotId: null, run: holdRunVectors(NOTHING_STORED),
     changes: { record: () => {}, changes: () => [] },
   }, arrivals);
   const events = [...tree.events.values()].map(event => {

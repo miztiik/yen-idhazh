@@ -71,17 +71,15 @@ from idhazh.contracts.knobs.visuals import VisualsConfig
 #: names which one, so the old block is refused by name rather than lifted: a
 #: lift would read one model out of the shared file while `models_file` named
 #: another, and the run would stand a server up on whichever won. `prune` held
-#: the two GitHub collections' ages for a utility a person ran by hand; each
-#: collection is a gardener task now, and its age lives in its own declaration.
+#: two GitHub collections' ages for a utility a person ran by hand. The artifacts'
+#: age lives in their gardener task's declaration now, and GitHub expires old
+#: workflow runs itself.
 #: `council` lives in its workflow's own config file, beside its judge list.
 SUPERSEDED_APP_NAMES: Final[Mapping[str, str]] = MappingProxyType(
     {
         "council": "config/llm_council.json",
         "models": "models_file",
-        "prune": (
-            "window.value in config/gardener/workflow-artifacts.json and "
-            "config/gardener/workflow-runs.json"
-        ),
+        "prune": "window.value in config/gardener/workflow-artifacts.json",
     }
 )
 

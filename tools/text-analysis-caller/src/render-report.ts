@@ -5,6 +5,7 @@ import {
   renderSettingsLink,
   renderSpacyConfiguration,
 } from "./render-configuration";
+import { SPACY_FEATURES } from "./contracts/spacy-wire.schema";
 import { renderFeature, renderMissingFeature } from "./render-features";
 import {
   escapeText,
@@ -15,16 +16,7 @@ import {
   renderError,
 } from "./render-tables";
 
-const KNOWN_SPACY_FEATURES = new Set([
-  "named_entities",
-  "important_terms",
-  "entities",
-  "sentences",
-  "noun_phrases",
-  "relations",
-  "linguistic_tokens",
-  "document_metrics",
-]);
+const KNOWN_SPACY_FEATURES = new Set<string>(SPACY_FEATURES);
 
 function hasError(value: unknown): value is Record<string, unknown> {
   return (

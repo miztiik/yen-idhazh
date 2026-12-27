@@ -9,8 +9,6 @@ import type { VectorClient } from "./call-vector-api";
 import type { Story } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TopicTree, TreeStory } from "./declare-topic-tree";
-import { keepStoredFacts, type StoredStoryFacts } from "./declare-stored-facts";
-import { StoryRowSchema } from "./declare-tree-records";
 import type { TreeSettings } from "./declare-tree-settings";
 import { markText } from "./find-story-copy";
 import { holdRunVectors, type RunVectors } from "./hold-run-vectors";
@@ -27,10 +25,6 @@ export type GrowthInput = {
   tree: TopicTree;
   stories: readonly Story[];
   membership: ClusterMembership;
-  /** Story ID -> facts from artifacts this run folds in. */
-  facts: ReadonlyMap<string, StoredStoryFacts>;
-  /** Facts read back from the stored weeks before a recipe change replaced them. */
-  storedFacts: ReadonlyMap<string, StoredStoryFacts>;
   recipeChanged: boolean;
   graph: Pick<GraphClient, "resolveIds">;
   vectors: VectorClient;
@@ -78,24 +72,6 @@ async function storeStories(vectors: VectorClient, rows: readonly object[]) {
   if (refused.length > 0) throw new Error(`store-vectors refused ${refused.length} story rows: ${refused[0]!.code}`);
 }
 
-/** Facts that arrive after a story was placed rename its names, and join its row. */
-async function foldLateFacts(input: GrowthInput, published: ReadonlyMap<string, Story>): Promise<void> {
-  const { tree, facts, vectors } = input;
-  const late = [...facts.keys()].filter(id => tree.stories.has(id) && published.has(id)).sort();
-  if (late.length === 0) return;
-  for (const id of late) {
-    const story = tree.stories.get(id)!;
-    story.names = listStoryNames(published.get(id)!, facts.get(id)!, input.settings.tree.name_labels);
-    const event = tree.events.get(tree.clusters.get(story.cluster_id)!.event_id)!;
-    event.recent = event.recent.map(entry => entry.story_id === id ? { ...entry, names: story.names } : entry);
-  }
-  const rows = (await vectors.read("stories", late)).map(row => {
-    const { revision: _revision, ...held } = StoryRowSchema.parse(row);
-    return { ...held, facts: keepStoredFacts(facts.get(held.story_id)!) };
-  });
-  await storeStories(vectors, rows);
-}
-
 function renameMovedEvents(tree: TopicTree, changes: ChangeLog, events: Iterable<string>, overlap: number): void {
   for (const id of events) {
     const event = tree.events.get(id);
@@ -119,7 +95,6 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     founder_floor: settings.tree.founder_floor, link_similarity: settings.events.link_similarity,
     anchored_similarity: settings.events.anchored_similarity, anchored_shared: settings.events.anchored_shared,
     recent_members: settings.tree.recent_members, retrieval_candidates: settings.tree.retrieval_candidates,
-    fingerprint_match_floor: settings.tree.fingerprint_match_floor,
   };
   const ruleVersion = nameJoinRule({
     founder_floor: policy.founder_floor, link_similarity: policy.link_similarity,
@@ -127,7 +102,6 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     recent_members: policy.recent_members,
   });
   const changes = createChangeLog({ baseSnapshotId: input.baseSnapshotId, decidedAt: input.now, ruleVersion });
-  const published = new Map(input.stories.map(story => [story.story_id, story]));
   const fresh = input.stories.filter(story => !tree.stories.has(story.story_id));
   const destinations = await clusterDestinations(input, fresh);
 
@@ -139,35 +113,26 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
   fresh.forEach((story, index) => {
     const [meaning, topic] = [meanings[index], topicVectors[index]];
     if (!meaning || !topic) return;
-    const facts = input.facts.get(story.story_id) ?? input.storedFacts.get(story.story_id) ?? null;
     const key = deriveUrlKey(story.url);
     const text = texts[index]!;
     const created_at = input.membership.acceptedAt.get(key) ?? instantOf(story.published_at, story.date);
-    const text_sha = markText(text);
     arrivals.push({
       id: story.story_id, cluster_id: destinations.get(story.story_id)!, created_at,
-      published_at: instantOf(story.published_at, story.date), day: story.date, url_key: key, text_sha,
-      names: listStoryNames(story, facts, settings.tree.name_labels), title: story.title, text, meaning, topic,
-      mark: {
-        text_sha, fingerprint: facts?.text_fingerprint ?? null,
-        fingerprint_complete: facts?.fingerprint_complete ?? false,
-      },
+      published_at: instantOf(story.published_at, story.date), day: story.date, url_key: key, text_sha: markText(text),
+      names: listStoryNames(story), title: story.title, text, meaning, topic,
     });
-    rows.push({
-      story_id: story.story_id, text, meaning, facts: facts === null ? null : keepStoredFacts(facts),
-      observed_at: created_at,
-    });
+    // The store's facts column stays empty: nothing extracts story facts.
+    rows.push({ story_id: story.story_id, text, meaning, facts: null, observed_at: created_at });
   });
   // Stored before linking, so this run's own stories are searched too.
   await storeStories(vectors, rows);
 
-  const run = holdRunVectors(vectors, new Map(arrivals.map(story => [story.id, story.mark])));
+  const run = holdRunVectors(vectors);
   const readVectors = createTreeVectorReader({
     vectors, readDays: input.readDays, encode: input.encode, prefixes: input.prefixes, reuseStored: !recipeChanged,
   });
   const rebuild = (eventId: string, founder: number[] | null) => rebuildEventVectors({
     tree, run, eventId, founder, readVectors, recentMembers: settings.tree.recent_members,
-    fingerprintFloor: settings.tree.fingerprint_match_floor,
   });
 
   if (recipeChanged) {
@@ -175,15 +140,12 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     const embedded = await readVectors(held);
     await storeStories(vectors, held.flatMap((story: TreeStory) => {
       const found = embedded.get(story.id);
-      const facts = input.facts.get(story.id) ?? input.storedFacts.get(story.id);
       return found === undefined ? [] : [{
-        story_id: story.id, text: found.text, meaning: found.meaning,
-        facts: facts === undefined ? null : keepStoredFacts(facts), observed_at: story.created_at,
+        story_id: story.id, text: found.text, meaning: found.meaning, facts: null, observed_at: story.created_at,
       }];
     }));
     for (const id of [...tree.events.keys()].sort()) await rebuild(id, null);
   }
-  await foldLateFacts(input, published);
 
   const moving = new Map([...destinations]
     .filter(([story, cluster]) => tree.stories.has(story) && tree.stories.get(story)!.cluster_id !== cluster));

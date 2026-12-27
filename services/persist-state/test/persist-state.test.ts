@@ -9,7 +9,8 @@ import {
   GET_STATE_HEALTH_PATH, GET_STATE_SCHEMA_PATH, LOAD_STATE_SNAPSHOT_PATH, PUBLISH_STATE_SNAPSHOT_PATH,
 } from "../src/declare-api-paths";
 import {
-  LoadStateSnapshotResultSchema, PublishStateSnapshotResultSchema, SnapshotDraftSchema, STATE_CONTRACT_VERSION,
+  LoadStateSnapshotResultSchema, PublishStateSnapshotResultSchema, retireLegacyConsumedFacts,
+  SnapshotDraftSchema, STATE_CONTRACT_VERSION,
   type SnapshotDraft, type SnapshotManifest,
 } from "../src/declare-state-contracts";
 import { loadStateConfig, type StateConfig } from "../src/load-state-config";
@@ -198,6 +199,42 @@ test("a corrupt head loads the previous snapshot and the next publish succeeds",
   expect(third).toMatchObject({ base_snapshot_id: first.snapshot_id, input_coverage: "partial" });
   expect((await service.load())).toMatchObject({ head: third.snapshot_id, used_previous: false });
   expect(service.release.names()).toEqual(releaseNames(first, third));
+});
+
+test("valid historical consumed-fact fields migrate; invalid values are refused", async () => {
+  const service = serve();
+  const manifest = await publishChange(service, { "events.tar": "one" });
+  service.release.rewriteJson(
+    nameManifestAsset(manifest.snapshot_id),
+    value => ({ ...value, consumed_facts: [1, 2] }),
+  );
+
+  const loaded = await service.load();
+  expect(loaded.manifest).toEqual(manifest);
+  const validDraft = await Bun.file(draftFile(loaded.directory)).json() as Record<string, unknown>;
+  expect(validDraft).not.toHaveProperty("consumed_facts");
+  await Bun.write(
+    draftFile(loaded.directory),
+    JSON.stringify({ ...validDraft, consumed_facts: [1] }),
+  );
+  const extended = await service.load({ directory: loaded.directory });
+  expect(extended.directory).toBe(loaded.directory);
+  expect(
+    await Bun.file(draftFile(loaded.directory)).json() as Record<string, unknown>,
+  ).not.toHaveProperty("consumed_facts");
+
+  const invalidDraft = { ...validDraft, consumed_facts: ["invalid"] };
+  expect(
+    SnapshotDraftSchema.safeParse(retireLegacyConsumedFacts(invalidDraft)).success,
+  ).toBe(false);
+
+  service.release.rewriteJson(
+    nameManifestAsset(manifest.snapshot_id),
+    value => ({ ...value, consumed_facts: [-1] }),
+  );
+  expect(await service.post(LOAD_STATE_SNAPSHOT_PATH, { version })).toMatchObject({
+    status: 409, body: { code: "STATE_UNUSABLE" },
+  });
 });
 
 test("an asset with the wrong sha256 loads the previous snapshot, and the next publish uploads it again", async () => {

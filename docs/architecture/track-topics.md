@@ -24,8 +24,8 @@ one digest, which also says what each report adds and where reports disagree.
 ## One run
 
 1. **Read** the last `window_days` published days by name, the story clusters
-   their days recorded, the new [story facts](#story-facts-from-the-digest-job)
-   and the map the last run saved, and load the newest state snapshot.
+   their days recorded and the map the last run saved, and load the newest state
+   snapshot.
 2. **Embed** each new story with EmbeddingGemma-2 twice, under the similarity and
    the clustering prefix, through the [job-local text encoder](text-encoder.md).
 3. **Link** new story clusters into events, and apply the story-cluster
@@ -111,50 +111,6 @@ method.
 The workflow's run page shows a Markdown summary: health, briefing, biggest
 events, a chart of minutes per stage, the checks and event linking against the
 last run.
-
-## Story facts from the digest job
-
-Each digest work shard writes what its stories state, so a topic run can read
-names and who did what without running spaCy again. The
-[story facts contract](../../packages/common-contracts/src/schemas/story-facts.schema.ts)
-declares each line and [`config/story-facts.json`](../../config/story-facts.json)
-holds its settings. The topic run reads each artifact once, from the
-`tree.facts.lookback_days` before its window ends and only from runs on
-`tree.facts.branch`, and keeps the facts beside the story's vector without the
-evidence sentence.
-
-Once every article of the shard has its names and sentences, the worker asks
-the text-analysis service for each article's names and parse in a second request
-with its own limit (`parse_timeout_seconds`, 10 s). After one parse times out the
-shard asks for no more. That request never delays or changes the article's own
-names and sentences, which the rest of the job reads from the article as it is.
-
-The article text is Markdown, so facts are read from its prose. Link, image and
-heading markup is stripped and link labels stay. Image captions, link cards,
-blocks that are only links, and short lines without punctuation, such as
-"Advertisement", are left out. A sentence never runs across a paragraph.
-
-| What | How |
-| --- | --- |
-| Artifact | `story-facts-<run id>-<run attempt>-<shard>`, kept 7 days, from the `Content refresh` and `Digest Work` workflows. A reader lists every artifact whose name starts `story-facts-`. A failed upload costs only the facts |
-| File | `story-facts.jsonl`: UTF-8, one JSON object a line, one line a story whose names spaCy read. A story can be in more than one artifact |
-| Key | `story_key`, the published `item_id` |
-
-| Field | What it holds |
-| --- | --- |
-| `entities` | Every spaCy mention in the prose as `text` and `label`, once each. Without a parse, the article's mentions the prose keeps word for word |
-| `who`, `did`, `whom` | The main action's actors, its verb's base form and its objects. The headline verb picks it from the spaCy parse |
-| `where` | Place names in that sentence |
-| `when_from`, `when_to`, `when_precision` | The UTC days of a date in that sentence, resolved against publication time: `day`, `week`, `month` or `year`. A date the action's verbs govern comes first, then the report's, then another in the sentence |
-| `negated`, `planned` | Read from the parse: "not", "no" or "failed to"; "will", "plans to" or "expected to" |
-| `evidence_sentence` | The sentence the action came from |
-| `text_fingerprint` | A MinHash signature of the prose's 5-word shingles and its recipe; only equal recipes compare |
-| `fingerprint_complete` | False when extraction cut the article, so a match never removes such a story |
-
-An empty list or a null is unknown. A story has no line when the text-analysis
-service could not read its names or the line could not be written, and its
-action fields are empty when it has no parse. None of this changes what
-publishes.
 
 ## The topic method
 
@@ -343,29 +299,6 @@ weakest sentence decides, and a refused draft stays in the map and the report.
 `compromise`, already used by feed planning, splits the sentences. The briefing
 passes the same number and faithfulness checks against the digests it reads, or
 the report shows none.
-
-**Story facts leave a digest run as an artifact, not a ledger.** A line a story
-would grow `main` with article words that the topic state keeps anyway. Every
-word kept is cut from the article, except a verb's base form, kept only when it
-is one plain word. The fingerprint covers the whole text the job holds, so two
-copies match even when the model was given a shorter one. Its hash functions
-come from a configured seed, because the MinHash library's factory draws them at
-random and no two runs could then be compared. Dates come from `chrono-node`;
-a quarter, a span of time, a bare clock time or a date counted from another
-event stays unknown. Headline verb forms come from `compromise`, already used
-here.
-
-**The parse is its own request.** Actions are read from the tokens rather than
-the service's `relations`, whose cost grows with the square of an article's
-length: at about 7,000 words it runs past the 15 s request limit, and asked in
-one request it took the article's names and sentences with it.
-
-**Facts are read from prose.** In the first production run, 47 of 100 stories
-carried `[link]` in who, whom or the evidence sentence, and whole actions came
-from link lists and photo captions. The chart evidence keeps reading the article
-as it is. A date from the same sentence counts, but never one a clause describing
-a noun states ("founded in 1998"), one after "since" or "until", or, for a plan,
-the day it was announced.
 
 **Fetched text.** Titles and summaries reach the model only inside the untrusted
 fence, replies are bound by a JSON schema, and the report escapes all story

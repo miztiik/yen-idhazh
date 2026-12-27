@@ -3,7 +3,6 @@ import { Sha256Schema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-co
 import { EncoderRecipeSchema } from "@idhazh/persist-state/contracts";
 import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { z } from "zod";
-import { StoredStoryFactsSchema } from "./declare-stored-facts";
 import { describePostRoute, describeSchema, StorySchema, TRACK_TOPICS_VERSION } from "./declare-topic-contracts";
 
 const meta = {
@@ -38,7 +37,6 @@ export const LinkStoryEventsRequestSchema = z.strictObject({
   window: Window,
   stories: z.array(StorySchema).min(1),
   membership: MembershipSchema,
-  facts: z.array(StoredStoryFactsSchema),
 }).meta(meta);
 export type LinkStoryEventsRequest = z.infer<typeof LinkStoryEventsRequestSchema>;
 

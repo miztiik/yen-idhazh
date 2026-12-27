@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -611,7 +611,7 @@ bottom:
 
 - one heading: what the exit code means, the tasks a code defect stopped, the
   tasks that need manual action, the tasks deferred, then the exit code, such
-  as "No task failed; deferred: `workflow-runs` (exit 0)";
+  as "No task failed; deferred: `workflow-artifacts` (exit 0)";
 - where the record went, or why nothing landed: one sentence for each landing
   word and each word for a stop;
 - what the tasks downloaded against `max_downloaded_mb`, and, past it, that a
@@ -880,31 +880,30 @@ one.
 
 ## The collection tasks
 
-**Two tasks delete what GitHub keeps for this repository rather than what it
-commits**: `workflow-artifacts` and `workflow-runs`, one declaration each, both
-served through their kind by `run-collection-prune.ts`. A declaration names its
-collection in `collection`, and the loader refuses one whose file is not named
-for it, so two declarations cannot take from one collection. The task lists its
-collection with `gh api`, never an HTTP client of ours: `gh` finds the token in
-its own environment, so the task never reads, passes, logs or stores one, and
-`GITHUB_REPOSITORY` is checked as an identity before it enters an address. It
-deletes one member at a time, oldest first, up to `max_deletes_per_run`
+**One task deletes what GitHub keeps for this repository rather than what it
+commits**: `workflow-artifacts`, served through its kind by
+`run-collection-prune.ts`. A declaration names its collection in `collection`,
+and the loader refuses one whose file is not named for it, so two declarations
+cannot take from one collection. The task lists its collection with `gh api`,
+never an HTTP client of ours: `gh` finds the token in its own environment, so
+the task never reads, passes, logs or stores one, and `GITHUB_REPOSITORY` is
+checked as an identity before it enters an address. It deletes one member at a
+time, oldest first, up to `max_deletes_per_run`
 ([../../concepts/atomic-deletes.md](../../concepts/atomic-deletes.md)).
 
 **It owns no folder and writes nothing but its row.** `owns` is empty, so it
 adds nothing to its shard's checkout. The repository comes from
 `GITHUB_REPOSITORY` and the token from `GITHUB_TOKEN`, both set by Actions; a
 missing one fails that task by name, and its siblings still run. The
-`run-tasks` job holds `actions: write` for these two, so turning one live is a
-config change. Both ship `dry_run: true`: a wake lists what the window selects
-and deletes nothing. How to read the list and turn one live is
+`run-tasks` job holds `actions: write` for it, so turning it live is a config
+change. It ships `dry_run: true`: a wake lists what the window selects and
+deletes nothing. How to read the list and turn it live is
 [../../how-to/prune-a-collection.md](../../how-to/prune-a-collection.md).
-GitHub keeps a run's logs and artifacts for 90 days, this repository's setting
-and the most a public repository allows (read 2026-10-05). So a run past the
-90-day line of `workflow-runs` has already lost its logs, and deleting it removes
-only the run itself from the Actions history.
+No task deletes workflow runs: GitHub deletes them, with their logs and
+artifacts, after the repository's retention period, 90 days here and the most a
+public repository allows.
 
-**Each task reads only the members past its line that no earlier pass
+**The task reads only the members past its line that no earlier pass
 handled.** Its row in each record carries `handled_through`: the newest UTC day
 on or before which every member was handled - deleted, recorded as not
 deletable, or on a dry run reported or counted. The next pass reads that day
@@ -912,7 +911,7 @@ back from the gardener's own ledger, over the last `mark_lookback_days` UTC
 days, today included, and starts the day after. Only a row from a pass with the
 same `dry_run` counts, because a day a dry run reported is a day nothing
 deleted. A row with no mark is passed over, and of the rest the latest day wins.
-Both declarations name `state/raw/gardener` and `state/compact/gardener` under
+The declaration names `state/raw/gardener` and `state/compact/gardener` under
 `reads`, and the task names the days it reads before it fetches them, so the
 read is those days and no more - about 35 record files a week, 10 KB each.
 
@@ -942,29 +941,6 @@ connection that fails or times out ends the pass `deferred` with the fault
 `api-unavailable`: the mark never passes the member it stopped at, the job stays
 green, and the next wake asks again. Any other answer, including an ordinary
 403, is a defect and ends the pass `failed`.
-
-**The runs: one search a UTC day, from 00:00:00Z to 23:59:59Z, oldest day
-first.** Both ends carry `Z`, so GitHub never chooses which day is meant. One
-search returns at most 1,000 runs, so a day GitHub counts over that is searched
-again an hour at a time; an hour over it stops the pass, and its mark stays on
-the day before. GitHub's count for a search by date stops at 2,500: on
-2026-10-05 the runs created on or before 2026-09-20 counted 2,500, where their
-days add up to 4,404. The walk compares a count only with 0 and with 1,000, so
-that stop changes nothing it decides. Each search is read from its last page
-back. GitHub lists the newest run first, and a run deleted from a page moves
-every later run up one place, so a pass that read front to back while deleting
-would step over runs it never read. Every run is still held to the line before
-it is taken, so GitHub's own filter is never what keeps a delete safe.
-
-**With no mark in reach, GitHub's answers say where the first walk of the runs
-starts.** No run is older than the repository, so a line before the day it was
-created leaves nothing to walk: the mark is the line, and no page of runs is
-read. On 2026-10-04 the line was 2026-07-06, before the repository was created
-on 2026-08-20. Its oldest run is from 2026-08-22, so the first run reaches the
-line on 2026-11-20. Once one does, the oldest day with a run is found by halving
-the days from the repository's first day to the line, one count of the runs
-created on or before a day a step - about 9 counts for a year of days - and the
-walk starts on that day.
 
 **The artifacts: from the oldest end, a page at a time.** GitHub lists them by
 id, newest first, 100 to a page, and offers no search by day. So the first page
@@ -1008,7 +984,7 @@ retention - 90 days in this repository, read on 2026-10-05 - deletes an
 artifact missed that way at most 60 days after the 30-day line.
 
 **What holds the collection code.** `run-collection-prune.ts` joins the mark, the
-runs, the artifacts, where a first walk starts and the one-at-a-time core, and
+artifacts, where a first walk starts and the one-at-a-time core, and
 `services/gardener/test/run-collection-prune.test.ts` runs it over recorded pages.
 The mark is read from the record's Parquet files by the ledger writer package's
 stored-row reader, and the rows of a day settle by that package's declaration of
@@ -1137,31 +1113,21 @@ files the clone lacks. Every command on that index runs with the checkout's
 sparse patterns off, because git applies them to any index it reads, and that
 reads files the clone never downloaded (Carmack).
 
-**2026-10-04: `workflow-runs` keeps its mark on its own record row.** A mark
+**2026-10-04: a collection task keeps its mark on its own record row.** A mark
 file of its own under `state/raw/gardener/` would sit in a folder
 `compact-gardener` owns, and the loader refuses two maintainers of one folder; a new
 folder outside `state/raw/` was not wanted either. The record
 lands at every wake anyway, so the mark costs one cell, `handled_through`. A
 date filter with no mark was rejected: in a dry run, or with a backlog, it reads
-the same runs again at every wake.
-
-**2026-10-04: the first walk of the runs starts from days, never from a count.**
-`total_count` says how many runs there are and nothing of the day the oldest one
-was made, so it cannot say where a walk starts. The repository's own creation
-day and a halving of counts by day can. The latest day on any matching row is
-the mark rather than the newest row's, because a day stays true once a pass has
+the same members again at every wake. The latest day on any matching row is the
+mark rather than the newest row's, because a day stays true once a pass has
 written it (Fowler).
-
-**2026-10-04: a search of the runs is read from its last page back.** A live
-pass that read front to back while deleting would move each next page past runs
-it never read, and once the mark passed their day nobody would read them again.
-Read from the end, a delete moves only runs already read (Fowler).
 
 **2026-10-05: the artifacts are read from the oldest end, and their order is
 checked by UTC day.** Reading every page front to back took 17 requests on
 2026-10-05, and a live pass that deleted while it read would step over
-artifacts it never read. Reading from the last page back, with a mark on the
-record as `workflow-runs` keeps one, read 3 pages that day. The order was first to be checked by the instant each artifact was
+artifacts it never read. Reading from the last page back, with a mark on its
+record row, read 3 pages that day. The order was first to be checked by the instant each artifact was
 created. GitHub orders by id, and across the 1,613 artifacts it listed on
 2026-10-05 an id and its instant disagreed by up to 76 minutes: that check
 failed at 9 of the 16 page boundaries, so the walk would have read every page
@@ -1308,6 +1274,12 @@ says "deleted", as it does wherever something is gone for good, and "expired"
 says why; an empty year counts too, because the noun is the year, not its file.
 The part comes first because no later wake can undo it, and on a dry run
 "would" then sits beside "delete" (Reader, 2026-10-08).
+
+**2026-12-27: no task deletes workflow runs.** Since 1 October 2026 GitHub
+deletes run records after the repository's retention period, as it already did
+their logs and artifacts, so the `workflow-runs` task, whose window was that same
+90 days, repeated GitHub's own cleanup and was removed. The rows it wrote stay
+readable, because a row names its task as free text.
 
 ## See also
 

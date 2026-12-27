@@ -1,7 +1,6 @@
 /** What do the topic tree's graph node props and vector rows hold? */
 import { Sha256Schema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
-import { StoredStoryFactsSchema } from "./declare-stored-facts";
 import { LabelReasonSchema } from "./declare-topic-contracts";
 
 export const TREE_RECORD_VERSION = "2026-12-27" as const;
@@ -73,7 +72,8 @@ export const StoryRowSchema = z.strictObject({
   revision: Sha256Schema,
   text: z.string(),
   meaning: Vector,
-  facts: StoredStoryFactsSchema.nullable(),
+  /** The table's column for story facts, which nothing extracts. */
+  facts: z.null(),
   observed_at: TreeInstantSchema,
 }).meta(meta("Declare a row of the weekly stories tables."));
 export type StoryRow = z.infer<typeof StoryRowSchema>;
