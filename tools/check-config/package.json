@@ -1,0 +1,20 @@
+{
+  "name": "@idhazh/check-config",
+  "version": "2026.12.26",
+  "private": true,
+  "type": "module",
+  "description": "Hold every committed file under config/ to the contract that declares it, reusing each consumer's own schema. No published-site bytes.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000",
+    "check-config": "bun run src/check-config.ts"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

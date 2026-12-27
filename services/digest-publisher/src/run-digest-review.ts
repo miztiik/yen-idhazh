@@ -13,7 +13,7 @@ import { resolvePublisherWorkspace } from "./resolve-publisher-workspace";
 
 const positiveDecimal = z.string().regex(/^[1-9][0-9]*$/);
 const count = positiveDecimal.transform(Number).pipe(z.int().positive());
-const Settings = z.strictObject({
+export const DigestReviewSettingsSchema = z.strictObject({
   version: z.literal("2026-12-20"),
   budget_bytes: z.int().positive(),
   operation_timeout_ms: z.int().positive().max(2 ** 31 - 1),
@@ -29,7 +29,7 @@ async function runDigestReview(signal: AbortSignal) {
     date: { type: "string" }, workspace: { type: "string" }, "dispatch-count": { type: "string" },
   } });
   const date = AccountingDaySchema.parse(values.date);
-  const settings = Settings.parse(await Bun.file(join(root, "config", "digest-review.json")).json());
+  const settings = DigestReviewSettingsSchema.parse(await Bun.file(join(root, "config", "digest-review.json")).json());
   const limits = parseDigestIntakeSettings(await Bun.file(join(root, "config", "digest-publisher-intake.json")).json()).work;
   const base = { root, date, budgetBytes: settings.budget_bytes, limits };
   const taskSignal = () => AbortSignal.any([signal, AbortSignal.timeout(settings.operation_timeout_ms)]);

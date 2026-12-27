@@ -5,7 +5,7 @@ import { FEED_INGEST_CANDIDATE_VERSION } from "../version";
 
 export const PublisherIdSchema = SlugSchema;
 export const LifecycleStatusSchema = z.enum(["draft", "active", "retired"]);
-const LifecycleSchema = z.object({
+export const LifecycleSchema = z.object({
   status: LifecycleStatusSchema, retired_on: DateStampSchema.nullable(),
 }).refine(value => (value.status === "retired") === (value.retired_on !== null), {
   message: "retired_on must be present only for retired entries",
