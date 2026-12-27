@@ -2,7 +2,7 @@
 import { appendFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { TaxonomyConfigSchema } from "../../../tools/text-analysis-caller/src/contracts/taxonomy-tasks.schema";
+import { TaxonomyConfigSchema } from "../../../tools/text-analysis-caller/src/contracts/taxonomy.schema";
 import { isUnlabelled, ReferenceLabelsSchema, SPLITS } from "./declare-reference-rows";
 import type { ReferenceDatasetRow, ReferenceLabels, ReferenceSplit } from "./declare-reference-rows";
 import { quotedList, RefusedError, report } from "./format-report";

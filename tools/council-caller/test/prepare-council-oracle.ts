@@ -102,8 +102,9 @@ export async function oracleArchive(scratchRoot = join(ROOT, "backend", "var")) 
   const archive = join(scratch, "program.tar");
   const config = join(ROOT, "config");
   const guardrails = `judges/${GUARDRAILS_JUDGE_ID}.json`, content = `judges/${CONTENT}.json`;
-  const [app, guard] = await Promise.all([
+  const [app, guard, similarity] = await Promise.all([
     Bun.file(join(config, "idhazh.json")).json(), Bun.file(join(config, guardrails)).json(),
+    Bun.file(join(config, content)).json(),
   ]);
   const inputs = new Set([
     "idhazh.json", "llm_council.json", "llm_council_job_timeouts.json", "ledgers.json",
@@ -114,6 +115,7 @@ export async function oracleArchive(scratchRoot = join(ROOT, "backend", "var")) 
     "judges/content-similarity-canaries.json", guardrails, content,
     app.prompt_files.write_digest_summary, app.prompt_files.compare_articles,
     guard.self_checks_file, guard.prompt_file,
+    "topic-metrics.json", ...Object.values<string>(similarity.tree_cases.prompt_files),
   ]);
   git(ROOT, "archive", "--format=tar", "-o", archive, "HEAD",
     ...Array.from(inputs, name => `config/${name}`));

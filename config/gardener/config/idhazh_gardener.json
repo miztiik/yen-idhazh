@@ -37,6 +37,9 @@
     "compact-top-stories-selection-runs",
     "compact-topic-quality",
     "compact-topic-metrics",
+    "compact-topic-tree-cases",
+    "compact-topic-tree-verdicts",
+    "compact-tree-setting-trials",
     "compact-trial-host-fingerprint",
     "compact-trial-item-health",
     "compact-trial-summary-quality-evals",
@@ -45,12 +48,10 @@
     "compact-visual-design-attempts",
     "corpus-squash",
     "digest-fragments",
-    "leftover-workflow-runs",
     "traces",
     "trials",
     "visual-prune",
-    "workflow-artifacts",
-    "workflow-runs"
+    "workflow-artifacts"
   ],
   "version": "2026-12-22"
 }

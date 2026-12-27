@@ -12,7 +12,6 @@ import { parseDigestIntakeSettings } from "../../../../services/digest-publisher
 import { DigestPublisherSettingsSchema } from "../../../../services/digest-publisher/src/read-digest-publisher-settings";
 import { DigestReviewSettingsSchema } from "../../../../services/digest-publisher/src/run-digest-review";
 import { DigestTrialPolicySchema } from "../../../../services/digest-worker/src/read-digest-trial-policy";
-import { StoryFactsSettingsSchema } from "../../../../services/digest-worker/src/read-story-facts-settings";
 import { ServiceSettingsSchema } from "../../../../services/feed-ingest-plan/src/config/service-settings";
 import { CorpusSettingsSchema } from "../../../../services/harvest-corpus/src/load-corpus-settings";
 import { ServiceConfigSchema as FingerprintServiceSchema } from "../../../../services/host-fingerprints/src/config";
@@ -28,7 +27,6 @@ import { VectorConfigSchema } from "../../../../services/store-vectors/src/load-
 import { ModelRegistrySchema } from "../../../../services/synthesize-speech/src/declare-model-registry";
 import { SpeechSettingsSchema } from "../../../../services/synthesize-speech/src/declare-speech-settings";
 import { TopStoriesServiceConfigSchema } from "../../../../services/top-stories/src/load-top-stories-config";
-import { LabelSettingsSchema } from "../../../../services/label-items/src/declare-label-settings";
 import { NarrationSettingsSchema, NewsReadingCasesSchema } from "../../../narrate-digest/src/declare-narration-config";
 import { type ConfigCheck, hold } from "../declare-config-check";
 
@@ -53,9 +51,7 @@ const SERVICE_SCHEMAS = {
   "digest-publisher-console.json": DigestConsoleSettingsSchema,
   "digest-review.json": DigestReviewSettingsSchema,
   "pipeline-tests.json": DigestTrialPolicySchema,
-  "story-facts.json": StoryFactsSettingsSchema,
   "run-log.json": RunLogSettingsSchema,
-  "label-items.json": LabelSettingsSchema,
   "synthesize-speech/settings.json": SpeechSettingsSchema,
   "synthesize-speech/models.json": ModelRegistrySchema,
   "narrate-digest/settings.json": NarrationSettingsSchema,

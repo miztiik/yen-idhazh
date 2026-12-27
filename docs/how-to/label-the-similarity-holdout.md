@@ -1,6 +1,6 @@
 # Label the Similarity Holdout
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-27
 
 Read pairs of articles the merge line has to decide between, and record whether
 each pair is one news event or two. The marks are saved through the ledger door
@@ -286,7 +286,6 @@ weighted back to that day's own band populations.
 ## See also
 
 - [../architecture/publishing/autotune-content-similarity.md](../architecture/publishing/autotune-content-similarity.md) - what makes two items one story, what the fixed line decides, and what the current marks say about it.
-- [label-the-faithfulness-queue.md](label-the-faithfulness-queue.md) - the other labelling loop, over summaries rather than pairs.
 - [llm-council.md](../architecture/publishing/llm-council.md) - how the Council prepares and admits a draw.
 - [../reference/repository-layout.md](../reference/repository-layout.md) - where the marks sit under `state/`, and who writes them.
 - [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md) - `SimilarityHoldoutPair`, the shape of one row.

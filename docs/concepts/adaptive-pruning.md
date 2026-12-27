@@ -128,13 +128,12 @@ property 2 refuses.
 whole cannot grow, so there is no retention question for this page to answer -
 the artifact's own storage is bounded by the `retention-days` beside the line
 that uploads it, which is not a policy here. `backend/var/review/<date>/` is the
-worked example and
-`backend/var/evidence/<date>/` is the precedent: both are gitignored, both are
-rewritten by their next run, and both reach a person as an artifact with a
-retention written beside the `upload-artifact` step in `digest.yml`. Adding
-either to the register would teach the next reader that a directory under
-`backend/var/` is something this page governs, and none of it is. The register
-below reads committed trees, which is what its own verification command says.
+worked example: it is gitignored, rewritten by its next run, and reaches a person
+as an artifact with a retention written beside the `upload-artifact` step in
+`digest.yml`. Adding it to the register would teach the next reader that a
+directory under `backend/var/` is something this page governs, and none of it is.
+The register below reads committed trees, which is what its own verification
+command says.
 
 Reach for a clock last. Which cover is honest, and why a clock is usually the
 wrong one, is governed by
@@ -192,6 +191,9 @@ is the count of month files a console read can open, and no read opens a visual
 | `state/raw/task-performance/`, `state/compact/task-performance/` | Delete (lookup) | until the yearly expiry of `config/gardener/compact-task-performance.json`, 36 calendar months after a year ends | what each pipeline task's run cost and how it ended |
 | `state/raw/top-stories/`, `state/compact/top-stories/` | Delete (lookup) | until the yearly expiry of the two `config/gardener/compact-top-stories-*.json` declarations, 36 calendar months after a year ends | what each front page chose and how the selection went |
 | `state/raw/topic-metrics/`, `state/compact/topic-metrics/` | Keep | until the yearly expiry of `config/gardener/compact-topic-metrics.json`, 36 calendar months after a year ends | whether topic, event and story-cluster measures moved after a change |
+| `state/raw/topic-tree-cases/`, `state/compact/topic-tree-cases/` | Keep | until the yearly expiry of `config/gardener/compact-topic-tree-cases.json`, 36 calendar months after a year ends | the questions the topic tree was judged on, so any setting can be replayed against them |
+| `state/raw/topic-tree-verdicts/`, `state/compact/topic-tree-verdicts/` | Keep | until the yearly expiry of `config/gardener/compact-topic-tree-verdicts.json`, 36 calendar months after a year ends | the judge's answers to those questions |
+| `state/raw/tree-setting-trials/`, `state/compact/tree-setting-trials/` | Keep | until the yearly expiry of `config/gardener/compact-tree-setting-trials.json`, 36 calendar months after a year ends | which join floors were tried and adopted, and why |
 | `state/raw/topic-quality/`, `state/compact/topic-quality/` | Keep | until the yearly expiry of `config/gardener/compact-topic-quality.json`, 36 calendar months after a year ends | the topic measures of runs before `topic-metrics` took over |
 | `state/raw/content-similarity-judge/`, `state/compact/content-similarity-judge/` | Keep | until the yearly expiry of the three `config/gardener/compact-content-similarity-judge-*.json` declarations, 36 calendar months after a year ends | the judge's pair verdicts, the thresholds that follow from them and the marked pairs that check them |
 | `state/raw/model-guardrails/`, `state/compact/model-guardrails/` | Keep | until the yearly expiry of the two `config/gardener/compact-model-guardrails-*.json` declarations, 36 calendar months after a year ends | the canary runs against the live model and the judge's verdicts on them: evidence behind a safety claim |
@@ -203,7 +205,6 @@ is the count of month files a console read can open, and no read opens a visual
 | `state/digest-fragments/` | Delete (lookup) | 390 days, `config/gardener/digest-fragments.json`; a dry run today, so nothing is removed | each run's own block of a published day; the assembled day under `frontend/public/digest/` is kept for ever |
 | `state/raw/traces/pipeline-tests/` | Delete (lookup) | 90 days, `config/gardener/trials.json`; a dry run today, so nothing is removed | step timings of pipeline trial runs |
 | `state/raw/pipeline-tests/`, `state/compact/pipeline-tests/` | Delete (lookup) | until the yearly expiry of the `config/gardener/compact-trial-*.json` declarations, 36 calendar months after a year ends | item health, quality scores, visual attempts and machine records of trial runs, kept apart from production ledgers |
-| `state/labels.csv` | **Keep, always** | never | the only ground truth here, and the one file in `state/` a person wrote rather than a machine. No committed instance yet |
 
 ### `corpus/` - harvested articles and evaluation sets
 
@@ -352,10 +353,8 @@ with the rows it carries; a failed pass leaves the source period intact. Why a
 ledger partitions at all is
 [the shard rule](../architecture/contracts/schemas.md#a-ledger-partitions-only-when-its-read-carries-a-window).
 
-**`state/labels.csv` is never deleted at any age**, and neither is a day payload.
-A human faithfulness label is the only ground truth this project holds, and the
-day payload is the record that a day happened. Both are evidence rather than
-measurement, and evidence does not expire.
+**A day payload is never deleted at any age.** It is the record that a day
+happened. That is evidence rather than measurement, and evidence does not expire.
 
 ## Rejected alternatives
 

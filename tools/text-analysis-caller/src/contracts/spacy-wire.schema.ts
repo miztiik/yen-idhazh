@@ -3,9 +3,9 @@ import { CloudEventSchema } from "@idhazh/common-contracts/schemas/cloud-event";
 import { readTraceContext } from "@idhazh/common-contracts/propagate-trace-context";
 import { z } from "zod";
 import { isNonblankUtf8 } from "../codepoints";
-import { NonblankUtf8Schema } from "./caller-settings.schema";
+import { NonblankUtf8Schema } from "./validation.schema";
 
-export const SPACY_WIRE_CONTRACT_VERSION = "2026-12-25" as const;
+export const SPACY_WIRE_CONTRACT_VERSION = "2026-12-27" as const;
 export const SPACY_SETTINGS_PATH = "config/text-analysis/settings.json" as const;
 export const SPACY_ANALYZE_PATH = "/api/2026-11-08/run-ner-spacy" as const;
 export const SPACY_HEALTH_PATH = "/api/2026-11-08/get-spacy-health" as const;
@@ -16,7 +16,6 @@ export const SPACY_FEATURES = [
   "sentences",
   "relations",
   "noun_phrases",
-  "linguistic_tokens",
   "document_metrics",
   "named_entities",
   "important_terms",
@@ -27,7 +26,62 @@ export type SpacyFeatureName = (typeof SPACY_FEATURES)[number];
 const SpacyFeatureSchema = z.enum(SPACY_FEATURES);
 const SpacyProfileSchema = z.enum(["sm", "md", "lg"]);
 const SpacyLanguageSchema = z.enum(["en", "zh", "ta"]);
-const SpacySettingsVersionSchema = z.enum(["2026-11-07", "2026-11-08", "2026-11-09", "2026-12-25"]);
+const LEGACY_SPACY_SETTINGS_VERSIONS = new Set([
+  "2026-11-07",
+  "2026-11-08",
+  "2026-11-09",
+  "2026-12-25",
+]);
+const SpacySettingsVersionSchema = z.enum([
+  "2026-11-07",
+  "2026-11-08",
+  "2026-11-09",
+  "2026-12-25",
+  SPACY_WIRE_CONTRACT_VERSION,
+]);
+
+function retireLegacyLinguisticFeature(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return value;
+  }
+  const settings = value as Record<string, unknown>;
+  if (
+    typeof settings.version !== "string"
+    || !LEGACY_SPACY_SETTINGS_VERSIONS.has(settings.version)
+  ) {
+    return value;
+  }
+  const retire = (sequence: unknown): unknown =>
+    Array.isArray(sequence)
+      ? sequence.filter(item => item !== "linguistic_tokens")
+      : sequence;
+  const migrated: Record<string, unknown> = {
+    ...settings,
+    default_features: retire(settings.default_features),
+    allowed_features: retire(settings.allowed_features),
+  };
+  if (typeof settings.languages === "object"
+    && settings.languages !== null
+    && !Array.isArray(settings.languages)) {
+    migrated.languages = Object.fromEntries(
+      Object.entries(settings.languages).map(([language, raw]) => {
+        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+          return [language, raw];
+        }
+        const capability = raw as Record<string, unknown>;
+        return [
+          language,
+          {
+            ...capability,
+            default_features: retire(capability.default_features),
+            supported_features: retire(capability.supported_features),
+          },
+        ];
+      }),
+    );
+  }
+  return migrated;
+}
 
 export const SpacyListenerSettingsSchema = z.strictObject({
   host: z.literal("127.0.0.1"),
@@ -130,7 +184,7 @@ const ImportantTermsSettingsSchema = z.strictObject({
   stopwords: z.array(NonblankUtf8Schema).min(1).nullable().default(null),
 });
 
-export const SpacyServiceSettingsSchema = z.strictObject({
+const SpacyServiceSettingsShape = z.strictObject({
   version: SpacySettingsVersionSchema,
   changelog: z.array(z.strictObject({
     version: SpacySettingsVersionSchema,
@@ -172,12 +226,22 @@ export const SpacyServiceSettingsSchema = z.strictObject({
   if (!value.languages.en.enabled || !value.languages.zh.enabled || value.languages.ta.enabled) {
     ctx.addIssue({ code: "custom", message: "Expected en/zh enabled and ta disabled" });
   }
-}).meta({
+});
+
+export const SpacyServiceSettingsSchema = z.preprocess(
+  retireLegacyLinguisticFeature,
+  SpacyServiceSettingsShape,
+).meta({
   version: SPACY_WIRE_CONTRACT_VERSION,
-  readCompatibility: "Supports 2026-11-07, 2026-11-08, 2026-11-09, and 2026-12-25 spaCy settings files.",
+  readCompatibility:
+    "Supports 2026-11-07, 2026-11-08, 2026-11-09, 2026-12-25, and 2026-12-27 spaCy settings files.",
   changelog: [
     {
       version: SPACY_WIRE_CONTRACT_VERSION,
+      change: "Retire orphan linguistic-token extraction.",
+    },
+    {
+      version: "2026-12-25",
       change: "Accept a minimum spaCy version.",
     },
     {
@@ -346,20 +410,6 @@ export const SpacyAnalysisResultSchema = z.strictObject({
           times: z.array(EvidenceSpanSchema),
           places: z.array(EvidenceSpanSchema),
         })),
-      }).parse(item.data);
-    } else if (item.feature === "linguistic_tokens") {
-      z.strictObject({
-        tokens: z.array(z.strictObject({
-          text: z.string().min(1),
-          start_char: z.int().nonnegative(),
-          end_char: z.int().positive(),
-          sentence_index: z.int().nonnegative(),
-          lemma: z.string().nullable(),
-          part_of_speech: z.string().nullable(),
-          dependency: z.string().nullable(),
-          head_index: z.int().nullable(),
-          morphology: z.string().nullable(),
-        }).refine(token => token.end_char > token.start_char)),
       }).parse(item.data);
     } else if (item.feature === "document_metrics") {
       z.strictObject({

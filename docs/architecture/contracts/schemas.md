@@ -132,8 +132,8 @@ these disposable same-run artifacts. Neither scorer imports workflow contracts.
 The independent generator caller owns its analysis request/result, event,
 telemetry, environment and summary-workflow schemas in
 `tools/summary-generator-caller/contracts/`. Similarly, the manual text-analysis
-caller (`@idhazh/text-analysis-caller`) owns its caller configuration, dispatch
-input, taxonomy-task and provider wire Zod schemas in
+caller (`@idhazh/text-analysis-caller`) owns its dispatch input, taxonomy
+configuration and spaCy provider wire Zod schemas in
 `tools/text-analysis-caller/src/contracts/`. Consumers import the defining
 schema modules directly; there is no schema re-export file. Pure summary API
 fields still come from the native API's model rather than a second declaration.
@@ -656,7 +656,7 @@ the loader, so a change the study cannot read fails CI.
 | `gardener/config/idhazh_gardener.json`, each task it names, `gardener-service.json` | the Gardener's own loader |
 | `llm_council.json`, `llm_council_job_timeouts.json`, `council-worker-routing.json` | `tools/council-caller` |
 | `judges/`, `model-guardrails-canaries.json`, `canaries/model-guardrails/` (the manifest and each case's RSS and article files) | the judge and guardrail services |
-| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher*.json`, `digest-review.json`, `curious-chat/settings.json`, `curious-chat/model-strategy.json` and the `curious-chat/models/` files it names, `feed-ingest-plan*.json`, `corpus-harvester/`, `hono-server.json`, `host-*.json`, `label-items.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `persist-state.json`, `pipeline-tests.json`, `run-log.json`, `store-graph.json`, `store-vectors.json`, `top-stories.json` | each service's own settings schema |
+| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher*.json`, `digest-review.json`, `curious-chat/settings.json`, `curious-chat/model-strategy.json` and the `curious-chat/models/` files it names, `feed-ingest-plan*.json`, `corpus-harvester/`, `hono-server.json`, `host-*.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `persist-state.json`, `pipeline-tests.json`, `run-log.json`, `store-graph.json`, `store-vectors.json`, `top-stories.json` | each service's own settings schema |
 | `text-analysis/`, `text-encoder/`, `track-topics.json`, `topic-quality.json`, `topic-metrics.json` | the text-analysis caller, text encoder and track topics services; `topic-metrics.json` by `config-files/topic-metrics` |
 | `summary-generator/`, `summary-evals/`, `small-model-tests.json`, `article-illustrator/` | their callers' loaders |
 | `story-dataset.json`, `encoder-comparison.json`, `canary.json` | `config-files/` schemas |
@@ -687,7 +687,7 @@ A path with no folder is under `packages/common-contracts/src/schemas/`:
 | `AppConfig` | `config-files/app-config.schema.ts` | `config/idhazh.json` |
 | `AppearanceConfig` | `config-files/appearance-config.schema.ts` | `config/appearance.json` |
 | `SourcesCatalog` | `config-files/sources-catalog.schema.ts` | `config/sources.json` |
-| Taxonomy | `tools/text-analysis-caller/src/contracts/taxonomy-tasks.schema.ts` | `config/taxonomy.json` |
+| Taxonomy | `tools/text-analysis-caller/src/contracts/taxonomy.schema.ts` | `config/taxonomy.json` |
 | `Watchlist` | `config-files/watchlist.schema.ts` | `config/watchlist.json` |
 | `Article` | `article.schema.ts` | one file per item under the run directory |
 | `Summary` | `summary.schema.ts` | one file per item under the run directory |

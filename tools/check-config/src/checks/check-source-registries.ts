@@ -2,7 +2,7 @@
 import { SourcesCatalogSchema, type SourcesCatalog } from "@idhazh/common-contracts/config-files/sources-catalog";
 import { WatchlistSchema, type Watchlist } from "@idhazh/common-contracts/config-files/watchlist";
 import type { z } from "zod";
-import { TaxonomyConfigSchema } from "../../../text-analysis-caller/src/contracts/taxonomy-tasks.schema";
+import { TaxonomyConfigSchema } from "../../../text-analysis-caller/src/contracts/taxonomy.schema";
 import { type ConfigCheck, holdValue, refuse, requireThat } from "../declare-config-check";
 import { findUnnamedKnobs } from "../find-unnamed-knobs";
 import type { ConfigTree } from "../read-config-tree";

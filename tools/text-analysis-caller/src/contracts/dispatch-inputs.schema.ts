@@ -1,28 +1,29 @@
 /** Which workflow dispatch event and environment controls select one analysis run? */
 import { z } from "zod";
-import { NonblankUtf8Schema } from "./caller-settings.schema";
+import { NonblankUtf8Schema } from "./validation.schema";
 
-export const DISPATCH_INPUTS_VERSION = "2026-12-17" as const;
+export const DISPATCH_INPUTS_VERSION = "2026-12-27" as const;
 
 export const DispatchInputsPayloadSchema = z.strictObject({
   text: NonblankUtf8Schema,
   profile: z.string().optional(),
   feature_mode: z.string().optional(),
-  classification_tasks: z.string().optional(),
 });
 
 export const ResolvedDispatchInputsSchema = z.strictObject({
   text: NonblankUtf8Schema,
   profile: z.enum(["sm", "md", "lg"]),
   feature_mode: z.enum(["default", "all"]),
-  classification_tasks: z.string(),
 }).meta({
   version: DISPATCH_INPUTS_VERSION,
-  readCompatibility:
-    "Workflow dispatch payloads carry inputs.text and optional inputs.classification_tasks.",
+  readCompatibility: "Current workflow dispatch payloads carry text, profile and feature mode only.",
   changelog: [
     {
       version: DISPATCH_INPUTS_VERSION,
+      change: "Remove the retired GLiNER classification input.",
+    },
+    {
+      version: "2026-12-17",
       change: "Declare strict workflow dispatch inputs and environment controls.",
     },
   ],
@@ -57,7 +58,6 @@ export function readDispatchInputs(
     text: parsedPayload.data.text,
     profile: environment.TEXT_ANALYSIS_PROFILE ?? "",
     feature_mode: environment.TEXT_ANALYSIS_FEATURE_MODE ?? "",
-    classification_tasks: parsedPayload.data.classification_tasks ?? "",
   });
   if (!resolved.success) {
     throw new Error("The selected profile or feature mode is invalid.");

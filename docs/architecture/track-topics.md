@@ -40,6 +40,10 @@ one digest, which also says what each report adds and where reports disagree.
    against its target, then the [topic metrics](#the-topic-metrics).
 8. **Report** ([what it shows](#the-report)).
 
+The score step also draws the night's judge cases and files setting trials, and
+the event join floor a trial adopted applies to every later run
+([judging the topic tree](topic-tree-judging.md)).
+
 Steps 1-5 and 7 need the encoder; step 6 needs llama serving.
 
 ## Running every day
@@ -70,6 +74,7 @@ digest again.
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
 | One row per metric | The [`topic-metrics` ledger](contracts/state-ledgers.md#what-each-ledger-answers) on `main` | Comparing runs after the artifacts expire |
+| Judge cases and setting trials | The `topic-tree-cases` and `tree-setting-trials` ledgers on `main` | [Judging the topic tree](topic-tree-judging.md) |
 
 Each stage runs as a measured task: the first captures the runner's
 fingerprint, and each files its duration and outcome. A measurement that fails
@@ -105,47 +110,6 @@ The workflow's run page shows a Markdown summary: health, briefing, biggest
 events, a chart of minutes per stage, the checks and event linking against the
 last run.
 
-## Story facts from the digest job
-
-Each digest work shard writes what its stories state, so a topic run can read
-names and who did what without running spaCy again. The
-[story facts contract](../../packages/common-contracts/src/schemas/story-facts.schema.ts)
-declares each line and [`config/story-facts.json`](../../config/story-facts.json)
-holds its settings. The topic job does not read them yet.
-
-Once every article of the shard has its names and sentences, the worker asks
-the text-analysis service for each article's names and parse in a second request
-with its own limit (`parse_timeout_seconds`, 10 s). After one parse times out the
-shard asks for no more. That request never delays or changes the article's own
-names and sentences, which the rest of the job reads from the article as it is.
-
-The article text is Markdown, so facts are read from its prose. Link, image and
-heading markup is stripped and link labels stay. Image captions, link cards,
-blocks that are only links, and short lines without punctuation, such as
-"Advertisement", are left out. A sentence never runs across a paragraph.
-
-| What | How |
-| --- | --- |
-| Artifact | `story-facts-<run id>-<run attempt>-<shard>`, kept 7 days, from the `Content refresh` and `Digest Work` workflows. A reader lists every artifact whose name starts `story-facts-`. A failed upload costs only the facts |
-| File | `story-facts.jsonl`: UTF-8, one JSON object a line, one line a story whose names spaCy read. A story can be in more than one artifact |
-| Key | `story_key`, the published `item_id` |
-
-| Field | What it holds |
-| --- | --- |
-| `entities` | Every spaCy mention in the prose as `text` and `label`, once each. Without a parse, the article's mentions the prose keeps word for word |
-| `who`, `did`, `whom` | The main action's actors, its verb's base form and its objects. The headline verb picks it from the spaCy parse |
-| `where` | Place names in that sentence |
-| `when_from`, `when_to`, `when_precision` | The UTC days of a date in that sentence, resolved against publication time: `day`, `week`, `month` or `year`. A date the action's verbs govern comes first, then the report's, then another in the sentence |
-| `negated`, `planned` | Read from the parse: "not", "no" or "failed to"; "will", "plans to" or "expected to" |
-| `evidence_sentence` | The sentence the action came from |
-| `text_fingerprint` | A MinHash signature of the prose's 5-word shingles and its recipe; only equal recipes compare |
-| `fingerprint_complete` | False when extraction cut the article, so a match never removes such a story |
-
-An empty list or a null is unknown. A story has no line when the text-analysis
-service could not read its names or the line could not be written, and its
-action fields are empty when it has no parse. None of this changes what
-publishes.
-
 ## The topic method
 
 A fit clusters one report per story cluster, all in TypeScript, with the
@@ -167,7 +131,8 @@ new story cluster by cosine to the saved topic centres and never runs this.
 
 `config/track-topics.json` holds every tunable value of the map,
 `config/topic-metrics.json` the metric registry, and `config/topic-quality.json`
-the labelled pairs and the report's `trend_days`; a fresh clone runs on them.
+the labelled pairs, the report's `trend_days` and the judged cases and trials; a
+fresh clone runs on them.
 The [API reference](../reference/track-topics-api.md) lists the methods.
 
 ## The quality measures
@@ -218,6 +183,9 @@ All of these are computed by code:
 | Story cluster size (95th percentile, largest) and one-report clusters | The newest `story-clusters` observation on the window's latest day that has one |
 | Repeated reports, topics, unplaced stories, largest topic, DBCV, new clusters unplaced, replies parsed, digests passed, near-copy and related pairs | The map's own counts |
 | Wrong and missed joins (all pairs and pairs on different days), B-Cubed, CEAF-e, near copies | A replay on labelled pairs |
+
+The judged metrics, the frozen windows they replay and the trials that move the
+event join floors are in [judging the topic tree](topic-tree-judging.md).
 
 **The replay** runs the linker on the pairs of
 `corpus/encoder-comparison-1/judgments/`, each connected set of pairs on its own,
@@ -331,29 +299,6 @@ weakest sentence decides, and a refused draft stays in the map and the report.
 passes the same number and faithfulness checks against the digests it reads, or
 the report shows none.
 
-**Story facts leave a digest run as an artifact, not a ledger.** A line a story
-would grow `main` with article words that the topic state keeps anyway. Every
-word kept is cut from the article, except a verb's base form, kept only when it
-is one plain word. The fingerprint covers the whole text the job holds, so two
-copies match even when the model was given a shorter one. Its hash functions
-come from a configured seed, because the MinHash library's factory draws them at
-random and no two runs could then be compared. Dates come from `chrono-node`;
-a quarter, a span of time, a bare clock time or a date counted from another
-event stays unknown. Headline verb forms come from `compromise`, already used
-here.
-
-**The parse is its own request.** Actions are read from the tokens rather than
-the service's `relations`, whose cost grows with the square of an article's
-length: at about 7,000 words it runs past the 15 s request limit, and asked in
-one request it took the article's names and sentences with it.
-
-**Facts are read from prose.** In the first production run, 47 of 100 stories
-carried `[link]` in who, whom or the evidence sentence, and whole actions came
-from link lists and photo captions. The chart evidence keeps reading the article
-as it is. A date from the same sentence counts, but never one a clause describing
-a noun states ("founded in 1998"), one after "since" or "until", or, for a plan,
-the day it was announced.
-
 **Fetched text.** Titles and summaries reach the model only inside the untrusted
 fence, replies are bound by a JSON schema, and the report escapes all story
 text. A headline or summary with a figure no report states is refused, and any
@@ -366,5 +311,6 @@ reaches its cap is cut back to a whole sentence.
 
 ## See also
 
+- [Judging the topic tree](topic-tree-judging.md)
 - [How the local cluster API proposes event membership](cluster-stories.md)
 - [What still runs in Python](what-still-runs-in-python.md)

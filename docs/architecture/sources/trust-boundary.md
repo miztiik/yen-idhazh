@@ -18,7 +18,7 @@ Three things are controls, because none of them are the model's to reinterpret:
 | **The fence** | The authority. Source text sits in the user turn, labelled as data, inside markers it cannot close. |
 | **The output schema** | The reach. The response shape is pinned by constrained decoding, so content is all an attack can move. |
 
-There is one sanitizer and one fence, and no caller keeps a copy. They are the `source-text` module in `packages/common-contracts/src/source-text/`: the cleaning rules, the invisible-character classes, the fence, the check for a forged turn marker, the check for an address in model text and the identity string. The feed planner, the Work job, the model-guardrails runner and the content-similarity judge import it. The machine listener also serves it over loopback HTTP, for a caller outside TypeScript ([the source-text API](../../reference/source-text-api.md)).
+There is one sanitizer and one fence, and no caller keeps a copy. They are the `source-text` module in `packages/common-contracts/src/source-text/`: the cleaning rules, the invisible-character classes, the fence, the check for a forged turn marker, the check for an address in model text and the identity string. The feed planner, the Work job, the model-guardrails runner and the content-similarity judge import it.
 
 ## The sanitizer removes machinery, not English
 
@@ -234,7 +234,7 @@ check that source text cannot close its own fence or supply recognized role mark
 
 Article text leaves the process in exactly one more place: the work stage sends
 it to the text-analysis service, before the model reads it: `Article.text` once
-per item, and its prose once more for the story facts. The service is a process the digest job starts on the same runner and
+per item. The service is a process the digest job starts on the same runner and
 `text_analysis.base_url` is a committed config value that the schema holds to this
 machine, so moving it is a diff a person reads. An environment value is not an
 acceptable control for a destination, so there is none: the analysis request names
@@ -248,14 +248,9 @@ a promise from the service:
 
 | Control | What it removes |
 | --- | --- |
-| **Named fields read** | A mention is read as a label, a start and an end, and a token as offsets, base form, part of speech, dependency, head and morphology. Nothing else in the reply is kept or sent on. |
-| **Re-slice** | The words the reply carries are compared with what those offsets cut from the text sent and then thrown away. A mention that does not point at the words it names is dropped, and one such token drops the whole parse. |
+| **Named fields read** | A mention is read as a label, a start and an end; a sentence is read as text and two offsets. Nothing else in the reply is kept or sent on. |
+| **Re-slice** | The words the reply carries are compared with what those offsets cut from the text sent and then thrown away. A mention or sentence that does not point at the words it names is dropped. |
 | **A lookup key, not text** | The label selects an entry of `elements.label_kinds`. It reaches no prompt, path, URL or command. |
-
-The [story facts](../track-topics.md#story-facts-from-the-digest-job) keep words
-cut from the prose of `Article.text` by those offsets, and a verb's base form only
-when it is one plain word. They leave the run as a private workflow artifact and
-reach no prompt, path, URL or command.
 
 The [worker's analysis test](../../../services/digest-worker/test/analyze-digest-article.test.ts)
 returns words that their offsets do not cut, and asserts that mention is dropped
@@ -263,9 +258,9 @@ while its valid sibling stays. For the model's side of the run only a label and 
 offsets of each mention survive, so the service's words reach neither the model nor
 the published summary.
 
-A service that cannot answer costs the item only its date and time filter and its
-story facts: no retry, one warning that carries the item's id and no text, and the
-item publishes on the figures and dates the patterns found.
+A service that cannot answer costs the item only its spaCy-derived mention and
+sentence evidence: no retry, one warning that carries the item's id and no text,
+and the item publishes on the figures and dates the patterns found.
 
 ## Chart readings cross as data
 
@@ -296,7 +291,7 @@ check the same address rule.
 
 Splitting the sanitizer into its own module rather than burying it in the extractor lets extraction and prompt assembly apply the same control. Its identity is a fingerprint input. The extractor imports it; it does not own it. Authority: Fowler ([../../../.github/agents/fowler.agent.md](../../../.github/agents/fowler.agent.md)).
 
-**Cleaning time grows in proportion to the text.** A page of unclosed comment openers made the comment pattern retry every opener from the start, so time grew with the square of the length (100 KB took 0.86 s and 200 KB took 7.4 s on a developer machine). The cleaner now finds each comment in one pass, and a differential test holds it to the spans the former pattern found. A page a stranger writes must not decide how long a shared listener is busy ([the source-text API](../../reference/source-text-api.md) serves every caller from one). The other patterns, swept with hostile shapes up to 16 MiB, grew in proportion to length.
+**Cleaning time grows in proportion to the text.** A page of unclosed comment openers made the comment pattern retry every opener from the start, so time grew with the square of the length (100 KB took 0.86 s and 200 KB took 7.4 s on a developer machine). The cleaner now finds each comment in one pass, and a differential test holds it to the spans the former pattern found. A page a stranger writes must not turn bounded text into unbounded cleaning work. The other patterns, swept with hostile shapes up to 16 MiB, grew in proportion to length.
 
 One sanitizer, and no second copy. Two copies of the rules drift, and a drift cleans one article two ways while both claim the same identity; a parity test sees only the inputs it was given, not every article (a former Python copy differed from the TypeScript one on 6.1% of 30,000 random hostile strings and on none of 1,311 real articles). So the planner, the Work job, the guardrails runner and the similarity judge import the one module. The marker pattern and the invisible-character classes are derived from one declaration rather than typed again. Because the module is a shared dependency, an edit to its implementation files moves the planner's stamp and invalidates every frozen similarity evaluation set together. Authority: Fowler.
 

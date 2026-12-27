@@ -7,7 +7,7 @@ import { ReasonMeasurementSettingsSchema } from "../../../../services/content-si
 import { JudgeConfigSchema, SelfChecksSchema } from "../../../../services/model-guardrails/src/judge-canaries";
 import { loadCanaryManifest, plantedCanaryPaths } from "../../../../services/model-guardrails/src/load-canary-manifest";
 import { loadGuardrailsConfig } from "../../../../services/model-guardrails/src/load-canaries";
-import { type ConfigCheck, hold } from "../declare-config-check";
+import { type ConfigCheck, hold, requireThat } from "../declare-config-check";
 import type { ConfigTree } from "../read-config-tree";
 
 const JUDGE_FILES = {
@@ -27,14 +27,27 @@ async function canaryCaseFiles(tree: ConfigTree): Promise<string[]> {
     .map((path) => relative(tree.configRoot, path).split(sep).join("/")));
 }
 
+const similarityJudge = (tree: ConfigTree) => hold(tree, "judges/content-similarity-judge.json", SimilarityJudgeSchema);
+
+/** Each topic-tree question's prompt, as the judge config names it. */
+async function treePromptFiles(tree: ConfigTree): Promise<string[]> {
+  return Object.values((await similarityJudge(tree)).tree_cases.prompt_files);
+}
+
 export const judgeCheck: ConfigCheck = {
   name: "judges and canaries",
   files: async (tree) => [
-    ...Object.keys(JUDGE_FILES), "model-guardrails-canaries.json", MANIFEST, ...await canaryCaseFiles(tree),
+    ...Object.keys(JUDGE_FILES), "model-guardrails-canaries.json", MANIFEST,
+    ...await canaryCaseFiles(tree), ...await treePromptFiles(tree),
   ],
   async run(tree) {
     for (const [file, schema] of Object.entries(JUDGE_FILES)) await hold<unknown>(tree, file, schema);
     await loadGuardrailsConfig(tree.configRoot, {});
     for (const file of await canaryCaseFiles(tree)) await tree.text(file);
+    for (const file of await treePromptFiles(tree)) {
+      const parts = (await tree.text(file)).replace(/\r\n?/g, "\n").split("[reask]\n");
+      requireThat(parts.length === 2 && parts.every((part) => part.trim() !== ""), file,
+        "needs its system text, then one [reask] line");
+    }
   },
 };
