@@ -148,12 +148,13 @@ const MODULE_TESTS: Record<string, string[]> = {
 	]
 };
 
-// A utility that no stage, build or workflow imports or runs, so a change to it
-// can break only its own test module. One that something else reaches stays off
-// this list and falls to full coverage.
-const UTILITY_TESTS: Record<string, string> = {
-	'backend/utilities/doc_load.py': 'backend/tests/test_doc_load.py'
-};
+// A tool that no stage, build or workflow imports or runs, and its own tooling
+// test, can break only that test. One that something else reaches stays off this
+// list and falls to full coverage.
+const TOOLING_ONLY = new Set([
+	'frontend/scripts/check-doc-load.ts',
+	'frontend/scripts/tests/check-doc-load.test.mjs'
+]);
 export function selectPaths(paths: readonly string[]): Selection {
 	const groups = new Set<TestGroup>();
 	const backendFiles = new Set<string>();
@@ -170,6 +171,9 @@ export function selectPaths(paths: readonly string[]): Selection {
 			reason = 'documentation a test reads';
 		} else if (/^(docs\/|TODO\/|(?:README|AGENTS|CLAUDE)\.md$|\.claude\/|\.github\/(agents|instructions|prompts|skills)\/)/.test(path)) {
 			selected = [];
+		} else if (TOOLING_ONLY.has(path)) {
+			selected = [];
+			reason = 'tool nothing else runs; its own tooling test';
 		} else if (/^backend\/tests\/(?:[^/]+\/)?test_[^/]+\.py$/.test(path)) {
 			selected = ['backend'];
 			backendFiles.add(path);
@@ -241,10 +245,6 @@ export function selectPaths(paths: readonly string[]): Selection {
 			for (const name of MODULE_TESTS[module]) backendFiles.add(name);
 			selected = ['backend', 'logic', 'publishing'];
 			reason = 'module tests and declared consumers';
-		} else if (Object.hasOwn(UTILITY_TESTS, path)) {
-			selected = ['backend'];
-			backendFiles.add(UTILITY_TESTS[path]);
-			reason = 'utility nothing else runs; its own tests';
 		} else if (/^backend\/idhazh\/(?!contracts\/).+\.py$/.test(path)) {
 			selected = ['backend'];
 			fullBackend = true;
@@ -257,7 +257,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 		if (/^(config\/|backend\/idhazh\/contracts\/|pyproject\.toml$)/.test(path)) {
 			contracts = true;
 		}
-		if (/^(frontend\/(scripts\/|playwright(?:\.logic)?\.config\.ts$|package(?:-lock)?\.json$)|\.github\/workflows\/ci\.yml$|backend\/utilities\/gate_lock\.py$|pyproject\.toml$|unresolved-change-base$|full-ci-run$)/.test(path)) {
+		if (/^(frontend\/(scripts\/|playwright(?:\.logic)?\.config\.ts$|package(?:-lock)?\.json$)|\.github\/workflows\/ci\.yml$|pyproject\.toml$|unresolved-change-base$|full-ci-run$)/.test(path)) {
 			tooling = true;
 		}
 		for (const group of selected) groups.add(group);

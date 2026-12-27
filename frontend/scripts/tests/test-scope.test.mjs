@@ -489,13 +489,12 @@ test('specific backend modules select existing module and integration tests', ()
 	assert.deepEqual(selectPaths(['backend/tests/test_ledger.py']).backendFiles, ['backend/tests/test_ledger.py']);
 });
 
-test('a utility nothing else runs selects only its own test module', () => {
-	const path = 'backend/utilities/doc_load.py';
-	const selection = selectPaths([path]);
-	assert.deepEqual(selection.groups, ['backend']);
-	assert.deepEqual(selection.backendFiles, ['backend/tests/test_doc_load.py']);
+test('a tool nothing else runs selects only its own tooling test', () => {
+	const selection = selectPaths(['frontend/scripts/check-doc-load.ts']);
+	assert.deepEqual(selection.groups, []);
+	assert.equal(selection.tooling, true);
 	// A closed list, not a directory rule: the check runner runs this one.
-	assert.equal(selectPaths(['backend/utilities/gate_lock.py']).backendFiles, null);
+	assert.deepEqual(selectPaths(['frontend/scripts/lock-heavy-gates.ts']).groups, [...FRONTEND_GROUPS]);
 });
 
 test('a test module inside a package is selected like a flat one', () => {
