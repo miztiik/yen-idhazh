@@ -21,7 +21,6 @@ import { digestItemMeasurements } from "./record-digest-item-timing";
 import type { createDigestWorkEvents } from "./record-digest-work-events";
 import type { DigestEvaluationSettings, DigestFaithfulnessScorer } from "./score-digest-faithfulness";
 import { writeDigestItemMembers, writeDigestItemProgress } from "./write-digest-item-members";
-import { writeDigestPrivateEvidence } from "./write-digest-private-evidence";
 
 type Selection = ReturnType<typeof readDigestSelection>;
 type Scoring = {
@@ -59,7 +58,6 @@ export async function processDigestShardWork(input: {
   plan?: DigestSelectionEvidence;
   work: PreparedDigestWork[];
   itemsDirectory: string;
-  evidenceDirectory?: string;
   openItemWindow?: OpenDigestItemWindow;
   runtimeFacts?: DigestItemHealthMeasurements;
   events?: ReturnType<typeof createDigestWorkEvents>;
@@ -152,18 +150,6 @@ export async function processDigestShardWork(input: {
             faithfulnessMs = evalRow?.score_ms ?? Math.trunc(performance.now() - scoreStarted);
             input.events?.stageDone(address, "publish", faithfulnessMs);
             if (evalRow !== undefined) {
-              if (input.evidenceDirectory !== undefined) {
-                if (summary.summary === null) throw new Error("Scored digest summary has no text");
-                try {
-                  await writeDigestPrivateEvidence({
-                    directory: input.evidenceDirectory, row: evalRow,
-                    premise: work.article.text ?? "", summary: summary.summary,
-                  });
-                } catch {
-                  input.signal.throwIfAborted();
-                  writeEventLine({ event: "digest_private_evidence_unavailable" });
-                }
-              }
               await writeProgress?.({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual, evalRow });
             }
           }
