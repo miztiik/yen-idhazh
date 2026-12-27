@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { SchemaVersionSchema } from "../primitives";
 
-export const BROWSER_SPEECH_CONFIG_VERSION = "2026-12-27T19:00";
+export const BROWSER_SPEECH_CONFIG_VERSION = "2026-12-27T20:00";
 
 const HttpsDirectorySchema = z.url().refine(
   (value) => new URL(value).protocol === "https:" && value.endsWith("/"),
@@ -11,6 +11,8 @@ const HttpsDirectorySchema = z.url().refine(
 const LocalRootSchema = z.string()
   .regex(/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/, "must be a site-relative path with no traversal");
 const RateSchema = z.number().min(0.5).max(3);
+// A share of the screen above the player, from its top.
+const ShareSchema = z.number().min(0).max(1);
 export const VoiceIdSchema = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
 const VoiceSchema = z.strictObject({
   id: VoiceIdSchema,
@@ -45,7 +47,13 @@ export const BrowserSpeechConfigSchema = z.strictObject({
   auto_advance: z.boolean(),
   highlight_words: z.boolean(),
   pause_weight: z.number().min(0).max(20),
+  restart_after_seconds: z.number().min(0).max(10),
+  follow_band: z.strictObject({ top: ShareSchema, bottom: ShareSchema, aim: ShareSchema }),
 }).superRefine((config, context) => {
+  const { top, bottom, aim } = config.follow_band;
+  if (aim < top || aim > bottom) {
+    context.addIssue({ code: "custom", path: ["follow_band", "aim"], message: "must lie between top and bottom" });
+  }
   const ids = config.voices.map((voice) => voice.id);
   if (new Set(ids).size !== ids.length) {
     context.addIssue({ code: "custom", path: ["voices"], message: "must name each voice once" });
@@ -66,7 +74,8 @@ export const BrowserSpeechConfigSchema = z.strictObject({
   version: BROWSER_SPEECH_CONFIG_VERSION,
   readCompatibility: "A missing file disables the browser voice; all present fields use the current shape.",
   changelog: [
-    { version: BROWSER_SPEECH_CONFIG_VERSION, change: "Four selectable voices on a self-hosted runtime, voice mixing and the reading player's knobs." },
+    { version: BROWSER_SPEECH_CONFIG_VERSION, change: "Add the read-along scroll band and the say-again restart delay." },
+    { version: "2026-12-27T19:00", change: "Four selectable voices on a self-hosted runtime, voice mixing and the reading player's knobs." },
     { version: "2026-12-27", change: "Declare the local browser speech runtime and cache." },
   ],
 });

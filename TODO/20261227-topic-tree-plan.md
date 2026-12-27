@@ -44,7 +44,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 13 | Story facts from the digest job | - | A | DONE | topic-row-13 | - | row-13 worker |
 | 14 | Merge and split passes | 8 | E | PENDING | - | - | - |
 | 15 | Topic names from noun phrases | 7 | C | PENDING | - | - | - |
-| 16 | Place new stories after every digest run | 8, 9, 13 | E | PENDING | - | - | - |
+| 16 | Place new stories after every digest run | 8, 9, 13 | E | DONE | topic-row-16 | - | row-16 worker |
 | 17 | Hot-topic pill on the home page | 2, 15, 16 | F | PENDING | - | - | - |
 
 ## 2. Shapes (declared once; rows point here)
@@ -784,18 +784,30 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 
 ### Row #16 - Place new stories after every digest run
 
-- **Scope:** A short topic run after each digest run embeds the new stories, folds in their facts, places them in events and topics, updates states and publishes the next snapshot.
+- **Scope:** A short topic run after each digest run embeds the new stories, places them in events and topics, updates states and publishes the next snapshot.
 - **Files touched:**
   - .github/workflows/place-stories.yml (new)
+  - .github/workflows/track-topics.yml
+  - .github/actionlint.yaml (new)
+  - frontend/scripts/test-scope.ts
   - services/track-topics/src/place-new-stories.ts (new)
-  - services/track-topics/src/read-story-facts.ts
+  - services/track-topics/src/run-tree-placement.ts (new)
   - services/track-topics/src/run-topic-job.ts
+  - services/track-topics/src/run-tree-build.ts
   - services/track-topics/src/create-topic-app.ts
-  - services/track-topics/src/declare-topic-contracts.ts
+  - services/track-topics/src/create-topic-event.ts
+  - services/track-topics/src/declare-tree-stage-contracts.ts
   - services/track-topics/src/build-metric-rows.ts
-  - services/track-topics/test/topic-structure.test.ts
-  - config/track-topics.json
+  - services/track-topics/src/report/read-quality-facts.ts
+  - services/track-topics/src/hold-tree-decisions.ts
+  - services/track-topics/src/view-run-tree.ts
+  - services/track-topics/test/topic-tree-snapshot.test.ts
+  - services/track-topics/test/topic-quality.test.ts
+  - services/track-topics/test/tree-judging.test.ts
   - docs/architecture/track-topics.md
+  - docs/architecture/topic-tree.md
+  - docs/how-to/run-the-gates.md
+  - docs/reference/github-actions.md
   - docs/reference/track-topics-api.md
 - **Acceptance gates:** Local: type check and tests. CI: full suite, then one dispatch on the branch: a run takes at most 15 minutes (estimate) and changes no existing ID.
 - **Oracle:** In memory, a new story joins its event and the event keeps its ID; a run whose base moved retries once; no model is asked; neither the full fit nor the judge runs. It cannot settle runner time on a busy day.

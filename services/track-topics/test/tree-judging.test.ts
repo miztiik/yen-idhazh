@@ -12,10 +12,14 @@ import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story } from "../src/declare-topic-contracts";
 import type { TreeDecision } from "../src/declare-tree-stage-contracts";
 import { drawTreeCases } from "../src/draw-tree-cases";
+import {
+  mergeTreeDecisions, readCarriedDecisions, TREE_DECISIONS_FILE, writeTreeDecisions,
+} from "../src/hold-tree-decisions";
 import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
 import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from "../src/score-reference-groups";
+import { viewRunTree } from "../src/view-run-tree";
 
 const root = join(import.meta.dir, "../../..");
 const settings = await loadTrackTopicsSettings(root);
@@ -136,6 +140,34 @@ function liveDecisions(): TreeDecision[] {
     },
   }];
 }
+
+test("joins made by placement runs are asked beside the run's own, each cluster once, on the map's events", async () => {
+  const scratch = join(root, `backend/var/track-topics/test-carried-${randomUUID()}`);
+  const [floodA, floodB] = windowStories(22);
+  // The placement run linked flood b to an event a later run merged into the flood a event.
+  const [decision] = liveDecisions();
+  const carried = { ...decision!, candidate: { ...decision!.candidate!, event_id: "event-merged-since" } };
+  try {
+    await mkdir(scratch, { recursive: true });
+    await writeTreeDecisions(scratch, [carried]);
+    const own: TreeDecision[] = [
+      { cluster_id: floodB!.story_id, joined: false, candidate: null },
+      { cluster_id: "news-own", joined: false, candidate: null },
+    ];
+    const merged = mergeTreeDecisions(await readCarriedDecisions(
+      [join(scratch, TREE_DECISIONS_FILE), join(scratch, "absent.json")]), own);
+    expect(merged.map(held => [held.cluster_id, held.joined])).toEqual([[floodB!.story_id, true], ["news-own", false]]);
+
+    const tree = await viewRunTree({
+      map: liveMap(), decisions: merged, readDays: async () => [],
+      encode: async texts => texts.map(() => [1, 0]), eventPrefix: "",
+    });
+    expect(tree.decisions.map(held => held.group_id)).toEqual([floodB!.story_id]);
+    expect(tree.eventOfGroup.get(floodA!.story_id)).toBe(`event-${floodA!.story_id}`);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
 
 test("a topic's repeated odd-one-out draws are asked once, and another topic makes up the quota", () => {
   const question = (names: readonly string[]): CaseCandidate => ({

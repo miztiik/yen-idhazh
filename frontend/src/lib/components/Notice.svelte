@@ -48,7 +48,7 @@
 <style>
 	.notice {
 		position: fixed;
-		inset-block-end: max(var(--space-4), env(safe-area-inset-bottom));
+		inset-block-end: max(var(--space-4), env(safe-area-inset-bottom), calc(var(--listen-dock-top, 0px) + var(--space-2)));
 		inset-inline-end: var(--space-4);
 		z-index: 50;
 		display: grid;
