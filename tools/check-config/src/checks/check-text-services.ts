@@ -4,6 +4,7 @@ import { TopicMetricsRegistrySchema } from "@idhazh/common-contracts/config-file
 import { SpacyServiceSettingsSchema } from "../../../text-analysis-caller/src/contracts/spacy-wire.schema";
 import { EncoderPresetSchema, EncoderSettingsSchema } from "../../../../services/text-encoder/src/declare-encoder-contracts";
 import { SearchSettingsSchema } from "../../../../services/text-encoder/src/declare-search-contracts";
+import { JoinScorerSettingsSchema } from "../../../../services/track-topics/src/declare-join-scorer";
 import { loadQualitySettings } from "../../../../services/track-topics/src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../../../../services/track-topics/src/declare-topic-settings";
 import { type ConfigCheck, hold, requireThat } from "../declare-config-check";
@@ -23,6 +24,7 @@ const PRESET_REFERENCES = {
 const SCHEMAS = {
   "text-encoder/search-settings.json": SearchSettingsSchema,
   "text-encoder/settings.json": EncoderSettingsSchema,
+  "topic-join-scorer.json": JoinScorerSettingsSchema,
 };
 
 export const textServiceCheck: ConfigCheck = {

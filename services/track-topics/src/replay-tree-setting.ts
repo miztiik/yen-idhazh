@@ -5,7 +5,7 @@ import {
   makeTreeGroup, mapEventOfGroup, type CaseEvent, type CaseTree, type TreeGroup,
 } from "./declare-case-tree";
 import type { Story, TopicMap } from "./declare-topic-contracts";
-import type { TrackTopicsSettings } from "./declare-topic-settings";
+import type { AppliedSettings } from "./decide-tree-trial";
 import { weighDecision, toCaseDecision } from "./describe-link-decisions";
 import { groupStoryReports } from "./group-story-reports";
 import { replayEventLinking, type ReplayVectors } from "./replay-event-linking";
@@ -60,12 +60,14 @@ export async function listStoryGroups(
 }
 
 export async function replayTreeSetting(
-  frozen: FrozenGroups, settings: Pick<TrackTopicsSettings, "events" | "tree">,
+  frozen: FrozenGroups, settings: Pick<AppliedSettings, "events" | "tree" | "topics" | "scorer">,
+  /** The settings in force, when the replayed ones are a trial's: a measured pair records their fixed rule. */
+  inForce?: Pick<AppliedSettings, "events" | "tree">,
 ): Promise<ReplayedTree> {
   const groups = new Map(frozen.groups.map(group => [group.group_id, group]));
   const linked = await replayEventLinking({
     clusters: frozen.groups.map(group => ({ id: group.group_id, stories: group.stories })),
-    vectorsOf: frozen.vectorsOf, settings,
+    vectorsOf: frozen.vectorsOf, settings, ...inForce === undefined ? {} : { inForce },
   });
   const events: CaseEvent[] = linked.events.map(event => ({
     event_id: event.event_id,
