@@ -1,4 +1,5 @@
 /** How is one ladder step loaded in this JavaScript realm, and how does it answer a prompt? */
+import { cutRepetition } from "./cut-repetition";
 import type { LadderStep } from "./declare-chat-config";
 import type { ExportedTurn } from "./declare-chat-export";
 import { promptOpensReasoning, readAnswer } from "./read-answer";
@@ -87,12 +88,20 @@ export async function loadChatModel(
     let decoded = 0;
     let firstTokenAt: number | null = null;
     let firstWordAt: number | null = null;
+    const stopping = new InterruptableStoppingCriteria();
+    const readReply = () => {
+      const read = readAnswer(written, opened);
+      return { read, cut: cutRepetition(read) };
+    };
     const streamer = new TextStreamer(tokenizer, {
       skip_prompt: true,
       skip_special_tokens: true,
       callback_function: text => {
         written += text;
-        const next = readAnswer(written, opened);
+        const { read, cut } = readReply();
+        // A reply repeating itself would only go on doing it.
+        if (cut !== null) stopping.interrupt();
+        const next = cut ?? read;
         if (next === answer) return;
         answer = next;
         if (answer) firstWordAt ??= performance.now();
@@ -103,15 +112,16 @@ export async function loadChatModel(
         decoded += tokens.length;
       },
     });
-    const stopping = new InterruptableStoppingCriteria();
     const stop = () => stopping.interrupt();
     signal?.addEventListener("abort", stop, { once: true });
     const started = performance.now();
     try {
       // The criterion is read after each token, so a stop given already writes nothing.
       if (!signal?.aborted) {
+        const { repetition_penalty } = step;
         await model.generate({
           ...inputs, max_new_tokens: maxNewTokens, do_sample: false, streamer, stopping_criteria: stopping,
+          ...(repetition_penalty === undefined ? {} : { repetition_penalty }),
         });
       }
     } finally {
@@ -121,9 +131,10 @@ export async function loadChatModel(
     const firstTokenMs = firstTokenAt === null ? null : firstTokenAt - started;
     const prefill = inputs.input_ids.dims.at(-1) ?? 0;
     const decodeSeconds = firstTokenAt === null ? 0 : (ended - firstTokenAt) / 1000;
+    const { read, cut } = readReply();
     return {
       prompt,
-      answer: readAnswer(written, opened),
+      answer: cut ?? read,
       timings: {
         first_word_ms: firstWordAt === null ? null : Math.round(firstWordAt - started),
         prefill_tokens: prefill,
