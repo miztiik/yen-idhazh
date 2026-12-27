@@ -50,6 +50,7 @@ a merged ID never comes back.
 | --- | --- |
 | The service merges clusters | The emptied cluster becomes an alias of the one that took most of its stories; an event left empty becomes an alias of the event that took them |
 | The service splits a cluster | The part it names anew is linked like any new cluster, after its old event is rebuilt without it |
+| Reports leave a cluster while new ones join it | The new ones join first, so the cluster keeps its ID; its event is rebuilt without the ones that left |
 | The service renames a cluster | The new ID takes the old one's place in the same event |
 | A full fit regroups events | Each saved topic's ID goes to the new group sharing most of its events; a saved topic left without one, whose events moved into another, becomes that topic's alias; a group that takes no ID is a new topic, recorded as split from the topic most of its events had |
 

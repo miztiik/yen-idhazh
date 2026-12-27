@@ -45,12 +45,14 @@ export const story = (id: string, title: string, hour: number, summary = `${titl
   ran_earlier: [],
 });
 
-export function membership(stories: readonly Story[], placed: Record<string, string>): ClusterMembership {
+export function membership(
+  stories: readonly Story[], placed: Record<string, string>, merged: Record<string, string> = {},
+): ClusterMembership {
   const known = stories.filter(row => placed[row.story_id] !== undefined);
   return {
     clusterOf: new Map(known.map(row => [deriveUrlKey(row.url), placed[row.story_id]!])),
     acceptedAt: new Map(known.map(row => [deriveUrlKey(row.url), new Date(row.published_at!).toISOString()])),
-    mergedInto: new Map(),
+    mergedInto: new Map(Object.entries(merged)),
   };
 }
 
@@ -110,6 +112,8 @@ export type Clients = Parameters<Parameters<TreeHarness["withJob"]>[0]>[0];
 export type TreeJobInput<View> = {
   stories: Story[];
   placed: Record<string, string>;
+  /** Clusters the service merged, each to its survivor. */
+  merged?: Record<string, string>;
   recipe: EncoderRecipe;
   encode: Encode;
   settings: TrackTopicsSettings;
@@ -134,7 +138,7 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
           await input.beforeLink?.();
           const { growth, recipeChanged } = await growStoredTree({
             directory: loaded.directory, storedRecipe: loaded.stored_recipe, recipe, clients, stories,
-            membership: membership(stories, input.placed), encode,
+            membership: membership(stories, input.placed, input.merged), encode,
             readDays: async days => stories.filter(row => days.includes(row.date)),
             settings: {
               events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,

@@ -149,6 +149,10 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
 
   const moving = new Map([...destinations]
     .filter(([story, cluster]) => tree.stories.has(story) && tree.stories.get(story)!.cluster_id !== cluster));
+  // A cluster losing reports takes its new ones before the moves, so it is never merged away and then made again.
+  const losing = new Set([...moving.keys()].map(story => tree.stories.get(story)!.cluster_id));
+  const linking = { tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId };
+  await linkClusterEvents(linking, arrivals.filter(story => losing.has(story.cluster_id)));
   const moves = await applyClusterMoves({
     tree, run, changes, destinations: moving, readVectors, readDays: input.readDays, now: input.now,
   });
@@ -160,8 +164,7 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     await rebuild(id, founder);
   }
   const decisions = await linkClusterEvents(
-    { tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId },
-    [...arrivals, ...moves.arrivals]);
+    linking, [...arrivals.filter(story => !losing.has(story.cluster_id)), ...moves.arrivals]);
   renameMovedEvents(tree, changes, moves.touched, settings.labelReuseOverlap);
 
   return {
