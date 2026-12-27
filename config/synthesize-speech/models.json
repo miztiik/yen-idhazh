@@ -14,7 +14,7 @@
       "vocab_file": "tokenizer.json",
       "max_phonemes": 510,
       "min_phonemes": 20,
-      "default_voices": ["bf_emma", "bm_george"],
+      "default_voices": ["bf_emma", "bm_fable"],
       "voices": {
         "bf_emma": {"gender": "female", "accent": "british", "phonemes": "gb", "file": "onnx/model.onnx", "style_file": "voices/bf_emma.bin"},
         "bf_isabella": {"gender": "female", "accent": "british", "phonemes": "gb", "file": "onnx/model.onnx", "style_file": "voices/bf_isabella.bin"},
