@@ -19,6 +19,7 @@ for (const [name, edit] of [
   ["digest_base_url", set("digest_base_url", "/public/../digest")],
   ["rates", set("rates", [1, 1.5, 1.25])],
   ["default_rate", set("default_rate", 1.1)],
+  ["aim", set("follow_band.aim", 0.9)],
 ] as const) {
   test(`browser speech config refuses ${name}`, async () => {
     await expectRefused(browserSpeechConfigCheck, "synthesize-speech/browser.json", edit, name);

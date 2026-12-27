@@ -27,6 +27,7 @@
 	--color-accent-strong: var(--color-accent-strong);
 	--color-on-accent: var(--color-on-accent);
 	--color-mark: var(--color-mark);
+	--color-spoken: var(--color-spoken);
 	--color-code-ground: var(--code-ground);
 	--color-code-text: var(--code-text);
 	--color-code-keyword: var(--code-keyword);
@@ -163,6 +164,20 @@ html {
 body {
 	margin: 0;
 	min-height: 100dvh;
+}
+
+/* Reading aloud marks text in place: the sentence, the word, and a sentence under the pointer. */
+::highlight(listen-sentence) {
+	background-color: var(--color-spoken);
+}
+::highlight(listen-hover) {
+	background-color: color-mix(in srgb, var(--color-spoken) 55%, transparent);
+}
+::highlight(listen-word) {
+	text-decoration: underline;
+	text-decoration-color: var(--color-accent);
+	text-decoration-thickness: 2px;
+	text-underline-offset: 0.15em;
 }
 
 /* The inner frame carries the content width and gutters, not the footer band. */
