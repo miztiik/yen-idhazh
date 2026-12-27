@@ -43,6 +43,7 @@ export type TreeEvent = {
   recent: RecentContribution[];
   names: [string, number][];
   named_after: string[];
+  digest_named: boolean;
   cluster_ids: Set<string>;
 };
 

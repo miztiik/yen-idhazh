@@ -14,18 +14,31 @@ import {
   LabelTopicResponseSchema, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH, ScoreTopicMapRequestSchema, TopicMapSchema,
   TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema, WRITE_BRIEFING_PATH,
   WriteBriefingRequestSchema, WriteBriefingResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsRequestSchema,
-  type GenerationRecipe, type TrackTopicsRefusal,
+  type GenerationRecipe, type Story, type TrackTopicsRefusal,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
+import {
+  ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsRequestSchema, AssignEventTopicsResponseSchema, describeTreeStageRoutes,
+  LINK_STORY_EVENTS_PATH, LinkStoryEventsRequestSchema, LinkStoryEventsResponseSchema,
+} from "./declare-tree-stage-contracts";
 import { digestStoryEvent } from "./digest-story-event";
 import type { StoryEncoder } from "./encode-story-texts";
 import type { Generate } from "./generate-text";
+import { growStoredTree } from "./grow-stored-tree";
 import { labelStoryTopic } from "./label-story-topic";
 import { linkStorySets } from "./link-story-sets";
 import type { MeasureTargets } from "./measure-topic-quality";
+import { nameTopicRule } from "./name-topic-rule";
+import { nameVectorRecipe } from "./name-vector-recipe";
+import type { StoreAccess } from "./open-store-clients";
+import { placeStoredEvents } from "./place-stored-events";
+import { decodeMembership } from "./resolve-cluster-membership";
 import type { Score } from "./score-faithfulness";
 import { scoreTopicMap } from "./score-topic-map";
 import { writeBriefing } from "./write-briefing";
+
+/** What the tree stages need besides the encoder: the job's stores and the published days, read by name. */
+export type TreeStageInputs = StoreAccess & { readDays: (days: readonly string[]) => Promise<readonly Story[]> };
 
 export type TopicAppInputs = {
   settings: TrackTopicsSettings;
@@ -35,6 +48,7 @@ export type TopicAppInputs = {
   generate: Generate | null;
   generation: GenerationRecipe | null;
   score: Score | null;
+  tree?: TreeStageInputs | null;
   writeEvent?: (event: TrackTopicsEvent) => void;
 };
 
@@ -120,7 +134,63 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     },
     generation: input.generation,
   }), 200, headers));
-  app.get(SCHEMA_PATH, c => c.json(describeTrackTopicsRoutes(), 200, headers));
+  app.get(SCHEMA_PATH, c => {
+    const described = describeTrackTopicsRoutes();
+    const stages = describeTreeStageRoutes();
+    return c.json({
+      ...described,
+      paths: { ...described.paths, ...stages.paths },
+      components: { schemas: { ...described.components.schemas, ...stages.schemas } },
+    }, 200, headers);
+  });
+
+  route(LINK_STORY_EVENTS_PATH, "link-story-events", LinkStoryEventsRequestSchema, async (request, context, signal) => {
+    const encoder = need(input.encoder);
+    const tree = need(input.tree ?? null);
+    const recipe = nameVectorRecipe(settings.encoder, encoder.identity, tree.precision);
+    const { recipeChanged, growth } = await growStoredTree({
+      directory: request.directory,
+      storedRecipe: request.stored_recipe,
+      recipe,
+      clients: tree.clients(signal),
+      stories: request.stories,
+      membership: decodeMembership(request.membership),
+      facts: new Map(request.facts.map(row => [row.story_key, row])),
+      encode: texts => encoder.encode(texts, context, signal),
+      readDays: tree.readDays,
+      settings: { events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap },
+      baseSnapshotId: request.base_snapshot_id,
+      now: new Date().toISOString(),
+    });
+    const joined = growth.decisions.filter(decision => decision.joined).length;
+    return {
+      body: LinkStoryEventsResponseSchema.parse({
+        version: TRACK_TOPICS_VERSION,
+        recipe,
+        recipe_changed: recipeChanged,
+        unresolved_count: growth.unresolved,
+        joined_clusters: joined,
+        new_events: growth.decisions.length - joined,
+        changes: growth.changes.changes().length,
+      }),
+      items: request.stories.length,
+    };
+  });
+
+  route(ASSIGN_EVENT_TOPICS_PATH, "assign-event-topics", AssignEventTopicsRequestSchema, async (request, _context, signal) => {
+    const result = await placeStoredEvents({
+      clients: need(input.tree ?? null).clients(signal),
+      window: request.window,
+      recipeChanged: request.recipe_changed,
+      ruleVersion: nameTopicRule(settings.topics),
+      baseSnapshotId: request.base_snapshot_id,
+      now: new Date().toISOString(),
+    });
+    return {
+      body: AssignEventTopicsResponseSchema.parse({ version: TRACK_TOPICS_VERSION, ...result }),
+      items: result.placed + result.unplaced,
+    };
+  });
 
   route(BUILD_TOPIC_MAP_PATH, "build-topic-map", BuildTopicMapRequestSchema, async (request, context, signal) => {
     const map = await buildTopicMap({

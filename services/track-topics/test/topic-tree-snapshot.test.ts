@@ -1,44 +1,28 @@
+/** Does a topic job run keep one strict tree with lasting IDs across snapshots, moves and failed publishes? */
 import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
-import { randomUUID } from "node:crypto";
-import { mkdir, rm } from "node:fs/promises";
-import { join, resolve } from "node:path";
-import { deriveUrlKey, type StoryFacts } from "@idhazh/common-contracts";
-import { STATE_CONTRACT_VERSION } from "@idhazh/persist-state/contracts";
-import { loadStateConfig, type StateConfig } from "@idhazh/persist-state/config";
+import { join } from "node:path";
+import type { StoryFacts } from "@idhazh/common-contracts";
 import { readSnapshotDraft, writeSnapshotDraft } from "@idhazh/persist-state/directory";
 import { GRAPH_CONTRACT_VERSION } from "@idhazh/store-graph/contracts";
-import { loadGraphConfig, type GraphConfig } from "@idhazh/store-graph/config";
-import { VECTOR_CONTRACT_VERSION, type EncoderRecipe } from "@idhazh/store-vectors/contracts";
-import { loadVectorConfig, type VectorConfig } from "@idhazh/store-vectors/config";
-import { createReleaseStore } from "../../persist-state/src/call-release-assets";
-import { createStateApp } from "../../persist-state/src/create-state-app";
-import { createMemoryRelease } from "../../persist-state/test/serve-memory-release";
-import { createGraphApp } from "../../store-graph/src/create-graph-app";
-import { createVectorApp } from "../../store-vectors/src/create-vector-app";
-import { createGraphClient } from "../src/call-graph-api";
-import { createStateClient } from "../src/call-state-api";
-import { createVectorClient } from "../src/call-vector-api";
-import type { Story } from "../src/declare-topic-contracts";
+import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
+import { createTopicApp } from "../src/create-topic-app";
+import { keepStoredFacts } from "../src/declare-stored-facts";
+import { TRACK_TOPICS_VERSION, type Story } from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "../src/declare-topic-settings";
-import type { TreeSettings } from "../src/declare-tree-settings";
-import { readTopicTree } from "../src/map-tree-records";
+import {
+  ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsResponseSchema, LINK_STORY_EVENTS_PATH, LinkStoryEventsResponseSchema,
+} from "../src/declare-tree-stage-contracts";
+import type { StoryEncoder } from "../src/encode-story-texts";
 import { listStoreListeners, ownStoreListener } from "../src/own-store-listener";
-import { createStoreCall } from "../src/post-store-operation";
-import type { ClusterMembership } from "../src/resolve-cluster-membership";
-import { updateTreeSnapshot, type TreeRunInput } from "../src/update-tree-snapshot";
+import { encodeMembership } from "../src/resolve-cluster-membership";
+import {
+  eventOf, membership, NOW, openTreeHarness, readPublished, repository, runTreeJob, story, TREE, WINDOW,
+  type Clients, type TreeHarness,
+} from "./run-tree-job";
 
-const repository = resolve(import.meta.dir, "../../..");
-// Scratch stays in the checkout's ignored run folder.
-const scratch = join(repository, "backend/var/topic-tree-test");
-const NOW = new Date("2026-12-24T12:00:00Z");
 const RECIPE: EncoderRecipe = {
   preset: "config/text-encoder/presets/example.json", event_prefix: "event: ", topic_prefix: "topic: ",
   dimensions: 4, precision: "float32",
-};
-const TREE: TreeSettings = {
-  founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, fingerprint_match_floor: 0.9,
-  name_labels: ["PERSON", "ORG", "GPE"], change_retention_days: 7, change_months: 24, vector_batch_rows: 200,
-  graph_batch_records: 1000, facts: { lookback_days: 8, branch: "main" },
 };
 const TOPIC = "11111111-1111-4111-8111-111111111111";
 
@@ -49,12 +33,9 @@ const VECTORS: [string, number[]][] = [
   ["Rebuilding plan set", degrees(28)], ["Insurers count losses", degrees(42)], ["Cup final tonight", [0, 0, 1, 0]],
   ["Rate decision due", [0, 0, 0, 1]], ["Chip plant opens", [0, -1, 0, 0]],
 ];
+const encode = async (texts: readonly string[]) =>
+  texts.map(text => VECTORS.find(([title]) => text.includes(title))?.[1] ?? null);
 
-const story = (id: string, title: string, hour: number, summary = `${title}.`): Story => ({
-  story_id: id, date: "2026-12-20", published_at: `2026-12-20T${String(hour).padStart(2, "0")}:00:00Z`,
-  source_id: id, source_name: "Wire", title, summary, url: `https://example.test/${id}`, same_story_as: null,
-  ran_earlier: [],
-});
 const quake = story("news-01", "Quake hits port city", 1);
 const STORIES = [
   quake, { ...story("news-02", "Quake hits port city", 2), summary: quake.summary },
@@ -69,124 +50,43 @@ const PLACED: Record<string, string> = {
   "news-01": C1, "news-02": C1, "news-03": C1, "news-04": C2, "news-05": C3, "news-06": C4,
 };
 
-function membership(stories: readonly Story[], placed: Record<string, string>): ClusterMembership {
-  const known = stories.filter(row => placed[row.story_id] !== undefined);
-  return {
-    clusterOf: new Map(known.map(row => [deriveUrlKey(row.url), placed[row.story_id]!])),
-    acceptedAt: new Map(known.map(row => [deriveUrlKey(row.url), new Date(row.published_at!).toISOString()])),
-    mergedInto: new Map(),
-  };
-}
-
 const facts = (story_key: string): StoryFacts => ({
   version: "2026-12-27", story_key, entities: [{ text: "Acme", label: "ORG" }], who: ["Acme"], did: "say",
   whom: [], where: [], when_from: null, when_to: null, when_precision: null, negated: false, planned: false,
   evidence_sentence: "Acme said the quake closed its port.", text_fingerprint: null, fingerprint_complete: false,
 });
 
-let stateConfig: StateConfig, vectorConfig: VectorConfig, graphConfig: GraphConfig, settings: TrackTopicsSettings;
-let root: string;
-let release: ReturnType<typeof createMemoryRelease>;
+let settings: TrackTopicsSettings;
+let harness: TreeHarness;
 let logs: string[];
 
 beforeAll(async () => {
-  [stateConfig, vectorConfig, graphConfig, settings] = await Promise.all([
-    loadStateConfig(repository), loadVectorConfig(repository), loadGraphConfig(repository),
-    loadTrackTopicsSettings(repository),
-  ]);
+  settings = { ...await loadTrackTopicsSettings(repository), tree: TREE };
 });
 beforeEach(async () => {
-  root = join(scratch, randomUUID());
-  await mkdir(root, { recursive: true });
-  release = createMemoryRelease("owner/repo");
+  harness = await openTreeHarness();
   logs = [];
 });
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await harness.close();
 });
 
-/** One job's three services, in this process, sharing the release as a job shares GitHub. */
-function startJob() {
-  const state = createStateApp({
-    config: stateConfig, root, writeEvent: () => {},
-    store: createReleaseStore({
-      token: "test-token", repository: "owner/repo", tag: stateConfig.release_tag,
-      committer: { name: "tester", email: "tester@example.invalid" }, fetch: release.fetch,
-    }),
-  });
-  const vectors = createVectorApp({ config: vectorConfig, root, now: () => NOW, writeEvent: () => {} });
-  const graph = createGraphApp({ config: graphConfig, root, now: () => NOW, writeEvent: () => {} });
-  const call = (service: string, version: string, app: { fetch: (request: Request) => Response | Promise<Response> }) =>
-    createStoreCall({
-      service, origin: "http://127.0.0.1", version, maxResponseBytes: 64_000_000,
-      signal: new AbortController().signal, send: async request => app.fetch(request),
-    });
-  return {
-    clients: {
-      state: createStateClient(call("persist-state", STATE_CONTRACT_VERSION, state)),
-      vectors: createVectorClient(call("store-vectors", VECTOR_CONTRACT_VERSION, vectors), TREE.vector_batch_rows),
-      graph: createGraphClient(call("store-graph", GRAPH_CONTRACT_VERSION, graph),
-        { batchRecords: TREE.graph_batch_records, readRecords: 1000 }),
-    },
-    close: async () => {
-      await vectors.close();
-      await graph.close();
-      await state.close();
-    },
-  };
-}
-type Clients = ReturnType<typeof startJob>["clients"];
-
-async function withJob<Result>(work: (clients: Clients) => Promise<Result>): Promise<Result> {
-  const job = startJob();
-  try {
-    return await work(job.clients);
-  } finally {
-    await job.close();
-  }
-}
-
-function run(input: {
+const run = (input: {
   stories?: Story[]; placed?: Record<string, string>; recipe?: EncoderRecipe; facts?: StoryFacts[];
   duringFacts?: () => Promise<void>; wrap?: (clients: Clients) => Clients;
-} = {}) {
-  const stories = input.stories ?? STORIES;
-  return withJob(clients => updateTreeSnapshot({
-    root, window: { from: "2026-12-20", to: "2026-12-24" }, stories,
-    membership: membership(stories, input.placed ?? PLACED),
-    readFacts: async consumed => {
-      await input.duringFacts?.();
-      return { facts: new Map((input.facts ?? []).map(row => [row.story_key, row])), consumed: [...consumed] };
-    },
-    recipe: input.recipe ?? RECIPE,
-    encode: async texts => texts.map(text => VECTORS.find(([title]) => text.includes(title))?.[1] ?? null),
-    readDays: async days => stories.filter(row => days.includes(row.date)),
-    settings: { events: settings.events, tree: TREE, labelReuseOverlap: settings.cadence.label_reuse_overlap },
-    allowEmptyStart: true, clients: (input.wrap ?? (held => held))(clients), now: () => NOW,
-    log: message => logs.push(message),
-  } satisfies TreeRunInput));
-}
-
-const published = (recipe = RECIPE) => withJob(async clients => {
-  const load = await clients.state.load({ allow_empty_start: false });
-  await clients.graph.open(load.directory);
-  const tree = await readTopicTree(clients.graph);
-  const opened = await clients.vectors.open(load.directory, recipe);
-  const eventRows = await clients.vectors.read("events", [...tree.events.keys()]);
-  const storyRows = await clients.vectors.read("stories", [...tree.stories.keys()]);
-  return { load, tree, opened, eventRows, storyRows };
+} = {}) => runTreeJob(harness, {
+  stories: STORIES, placed: PLACED, recipe: RECIPE, encode, settings, log: message => logs.push(message), ...input,
 });
 
-const eventOf = (tree: Awaited<ReturnType<typeof published>>["tree"], storyId: string) =>
-  tree.clusters.get(tree.stories.get(storyId)!.cluster_id)!.event_id;
+const published = (recipe = RECIPE) => readPublished(harness, recipe);
 
 const ids = (tree: Awaited<ReturnType<typeof published>>["tree"]) =>
   [tree.stories, tree.clusters, tree.events, tree.topics].flatMap(nodes => [...nodes.keys()]).sort();
 
 /** A saved topic, as a full fit would leave one. */
-const seedTopic = () => withJob(async clients => {
+const seedTopic = () => harness.withJob(async clients => {
   const load = await clients.state.load({ allow_empty_start: true });
-  const directory = { relative: load.directory, path: join(root, load.directory) };
+  const directory = { relative: load.directory, path: join(harness.root, load.directory) };
   await clients.graph.open(load.directory);
   await clients.graph.upsertNodes([{
     id: TOPIC, kind: "topic", name: "Quake recovery", state: null, created_at: NOW.toISOString(), last_report_at: null,
@@ -242,7 +142,7 @@ test("the service's later placement, split and rename move members and keep IDs 
     .toEqual([C4, C9, C10, C10]);
   expect([C9, C10].map(id => after.clusters.get(id)!.event_id)).toEqual([quakeEvent!, quakeEvent!]);
   expect(after.events.has(finalEvent!)).toBe(false);
-  const resolved = await withJob(async clients => {
+  const resolved = await harness.withJob(async clients => {
     const load = await clients.state.load({ allow_empty_start: false });
     await clients.graph.open(load.directory);
     return clients.graph.resolveIds([unplaced, finalEvent!, C3]);
@@ -291,11 +191,11 @@ test("a failed publish keeps the last snapshot, the retry mints the same IDs and
       },
     },
   });
-  release.interruptUploads(name => name.startsWith("manifest-"));
+  harness.release.interruptUploads(name => name.startsWith("manifest-"));
   await expect(run({ stories, wrap: watch })).rejects.toThrow();
   expect((await published()).load.manifest!.snapshot_id).toBe(base);
 
-  release.interruptUploads(() => false);
+  harness.release.interruptUploads(() => false);
   await run({ stories, wrap: watch });
   expect(minted).toHaveLength(2);
   expect(minted[1]).toBe(minted[0]);
@@ -307,9 +207,9 @@ test("a failed publish keeps the last snapshot, the retry mints the same IDs and
     stories: more,
     duringFacts: async () => {
       if (rival !== null) return;
-      rival = await withJob(async clients => {
+      rival = await harness.withJob(async clients => {
         const load = await clients.state.load({ allow_empty_start: false });
-        const directory = { relative: load.directory, path: join(root, load.directory) };
+        const directory = { relative: load.directory, path: join(harness.root, load.directory) };
         const draft = await readSnapshotDraft(directory);
         await writeSnapshotDraft(directory, { ...draft, integrity: "valid" });
         return (await clients.state.publish(load.directory, load.head)).snapshot_id;
@@ -331,6 +231,38 @@ test("a recipe change embeds the tree again and keeps every ID", async () => {
   expect(after.opened.stale).toEqual([]);
   expect(after.eventRows).toHaveLength(after.tree.events.size);
   expect(after.storyRows).toHaveLength(after.tree.stories.size);
+}, 120_000);
+
+test("the API stages grow the loaded tree and place its events", async () => {
+  const identity = {
+    model_id: "example/encoder", revision: "0".repeat(40), dimensions: 4, max_tokens: 512, preset_sha256: "a".repeat(64),
+  };
+  await harness.withJob(async clients => {
+    const app = createTopicApp({
+      settings, targets: {}, prompts: { label: "", digest: "", briefing: "" }, generate: null, generation: null,
+      score: null, writeEvent: () => {}, encoder: { identity, encode } as unknown as StoryEncoder,
+      tree: { precision: "float32", clients: () => clients, readDays: async () => STORIES },
+    });
+    const post = async (path: string, body: object) => {
+      const response = await app.fetch(new Request(`http://127.0.0.1${path}`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version: TRACK_TOPICS_VERSION, ...body }),
+      }));
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const load = await clients.state.load({ allow_empty_start: true });
+    const linked = LinkStoryEventsResponseSchema.parse(await post(LINK_STORY_EVENTS_PATH, {
+      directory: load.directory, base_snapshot_id: null, stored_recipe: null, window: WINDOW, stories: STORIES,
+      membership: encodeMembership(membership(STORIES, PLACED)), facts: [keepStoredFacts(facts("news-01"))],
+    }));
+    expect(linked).toMatchObject({ recipe_changed: false, unresolved_count: 0, new_events: 3, joined_clusters: 2 });
+    expect(linked.recipe.preset).toBe(`${settings.encoder.preset_file}@${identity.preset_sha256}`);
+    expect(AssignEventTopicsResponseSchema.parse(await post(ASSIGN_EVENT_TOPICS_PATH, {
+      base_snapshot_id: null, window: WINDOW, recipe_changed: false,
+    }))).toMatchObject({ placed: 0, unplaced: 3 });
+    await app.close();
+  });
 }, 120_000);
 
 test("a job owns a store listener for a step and stops it after", async () => {

@@ -2,6 +2,7 @@
 import { Sha256Schema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { StoredStoryFactsSchema } from "./declare-stored-facts";
+import { LabelReasonSchema } from "./declare-topic-contracts";
 
 export const TREE_RECORD_VERSION = "2026-12-27" as const;
 
@@ -47,6 +48,8 @@ export const EventPropsSchema = z.strictObject({
   names: z.array(z.tuple([Name, z.int().positive()])).max(100),
   /** The stories its name was given for; it keeps the name while enough of them stay. */
   named_after: z.array(TreeIdSchema).max(10_000),
+  /** True once a digest headline named it; until then its name is a story cluster's headline. */
+  digest_named: z.boolean(),
 }).meta(meta("Declare the props of an event node."));
 
 export const TopicPropsSchema = z.strictObject({
@@ -55,7 +58,7 @@ export const TopicPropsSchema = z.strictObject({
   first_seen: z.iso.date(),
   keywords: z.array(z.strictObject({ term: z.string().max(200), score: z.number().finite() })).max(100),
   summary: z.string().max(2000).nullable(),
-  label_reason: z.string().max(64).nullable(),
+  label_reason: LabelReasonSchema.nullable(),
   /** The events its name was given for. */
   named_after: z.array(TreeIdSchema).max(10_000),
   runs_seen: z.int().nonnegative(),

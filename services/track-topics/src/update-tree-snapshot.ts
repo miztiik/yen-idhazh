@@ -7,63 +7,51 @@ import { readSnapshotFile } from "../../persist-state/src/name-state-assets";
 import type { GraphClient } from "./call-graph-api";
 import type { StateClient } from "./call-state-api";
 import type { VectorClient } from "./call-vector-api";
-import type { Story } from "./declare-topic-contracts";
-import type { TrackTopicsSettings } from "./declare-topic-settings";
-import type { TopicTree } from "./declare-topic-tree";
 import { keepStoredFacts, type StoredStoryFacts } from "./declare-stored-facts";
-import { StoryRowSchema } from "./declare-tree-records";
-import type { TreeSettings } from "./declare-tree-settings";
-import { growTopicTree, type Growth } from "./grow-topic-tree";
-import { readTopicTree } from "./map-tree-records";
+import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { StoreRefusal } from "./post-store-operation";
-import type { Encode } from "./read-tree-vectors";
 import type { FoldedFacts } from "./read-story-facts";
-import type { ClusterMembership } from "./resolve-cluster-membership";
-import { captureStoredTree, writeTopicTree } from "./write-topic-tree";
 
 // The store writes these files whole, so the draft lists exactly what its checkpoint lists.
 const VECTOR_KINDS = new Set(["stories", "events", "clusters", "signatures"]);
 const MAX_DAYS = 10_000;
 
-export type TreeRunInput = {
+export type LoadedTree = {
+  /** The loaded snapshot's directory, relative to the repository. */
+  directory: string;
+  base_snapshot_id: string | null;
+  /** The recipe of its stored vectors; null for an empty start. */
+  stored_recipe: EncoderRecipe | null;
+};
+
+/** Each stage reads and writes the job's stores; `view` reads the grown tree for the run's caller. */
+export type TreeStages<View> = {
+  link: (tree: LoadedTree & { facts: StoredStoryFacts[] }) =>
+    Promise<{ recipe: EncoderRecipe; recipe_changed: boolean; unresolved_count: number }>;
+  place: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<unknown>;
+  view: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<View>;
+};
+
+export type TreeRunInput<View> = {
   root: string;
   window: { from: string; to: string };
-  stories: readonly Story[];
-  membership: ClusterMembership;
+  /** The window's published days that hold stories. */
+  storyDays: readonly string[];
   readFacts: (consumed: readonly number[]) => Promise<FoldedFacts>;
-  recipe: EncoderRecipe;
-  encode: Encode;
-  /** Named published days only. */
-  readDays: (days: readonly string[]) => Promise<readonly Story[]>;
-  settings: { events: TrackTopicsSettings["events"]; tree: TreeSettings; labelReuseOverlap: number };
+  settings: Pick<TrackTopicsSettings, "events" | "tree">;
   /** Set only by a named workflow input: without it a run with no usable snapshot fails. */
   allowEmptyStart: boolean;
-  clients: { state: StateClient; vectors: VectorClient; graph: GraphClient };
-  now: () => Date;
+  clients: { state: StateClient; vectors: Pick<VectorClient, "checkpoint">; graph: Pick<GraphClient, "checkpoint"> };
+  stages: TreeStages<View>;
   log: (message: string) => void;
 };
 
-export type TreeRun = { manifest: SnapshotManifest; tree: TopicTree; growth: Growth };
+export type TreeRun<View> = { manifest: SnapshotManifest; view: View };
 
-const sameRecipe = (a: EncoderRecipe, b: EncoderRecipe) =>
-  JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-
-/** A recipe change drops stored vectors, so the facts kept beside them are read first. */
-async function readStoredFacts(
-  vectors: VectorClient, directory: string, recipe: EncoderRecipe, tree: TopicTree,
-): Promise<Map<string, StoredStoryFacts>> {
-  await vectors.open(directory, recipe);
-  const facts = new Map<string, StoredStoryFacts>();
-  for (const row of await vectors.read("stories", [...tree.stories.keys()].sort())) {
-    const { story_id, facts: held } = StoryRowSchema.parse(row);
-    if (held !== null) facts.set(story_id, keepStoredFacts(held));
-  }
-  return facts;
-}
-
-function settleDraft(input: {
+function settleDraft<View>(input: {
   draft: SnapshotDraft;
-  run: TreeRunInput;
+  run: TreeRunInput<View>;
+  recipe: EncoderRecipe;
   consumed: number[];
   unresolved: number;
   files: readonly string[];
@@ -75,9 +63,8 @@ function settleDraft(input: {
     return kind !== "graph" && kind !== "changes" && !VECTOR_KINDS.has(kind) && !removed.includes(file);
   });
   const files = [...new Set([...kept, ...input.files])].sort();
-  const covered = [...new Set([...draft.story_days.covered, ...run.stories.map(story => story.date)])]
-    .sort().slice(-MAX_DAYS);
-  const windowDays = new Set(run.stories.map(story => story.date));
+  const covered = [...new Set([...draft.story_days.covered, ...run.storyDays])].sort().slice(-MAX_DAYS);
+  const windowDays = new Set(run.storyDays);
   const missing: string[] = [];
   for (let day = Date.parse(`${run.window.from}T00:00:00Z`); day <= Date.parse(`${run.window.to}T00:00:00Z`); day += 86_400_000) {
     const date = new Date(day).toISOString().slice(0, 10);
@@ -87,7 +74,7 @@ function settleDraft(input: {
   const { link_similarity, anchored_similarity, anchored_shared } = run.settings.events;
   return {
     ...draft,
-    encoder: run.recipe,
+    encoder: input.recipe,
     lifecycle_settings: {
       founder_floor, recent_members, retrieval_candidates, fingerprint_match_floor, link_similarity,
       anchored_similarity, anchored_shared,
@@ -101,32 +88,22 @@ function settleDraft(input: {
   };
 }
 
-async function runOnce(input: TreeRunInput): Promise<TreeRun> {
+async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> {
   const { state, vectors, graph } = input.clients;
   const load = await state.load({ allow_empty_start: input.allowEmptyStart });
   const directory = { relative: load.directory, path: join(input.root, load.directory) };
   const draft = await readSnapshotDraft(directory);
   const folded = await input.readFacts(draft.consumed_facts);
-  const now = input.now().toISOString();
+  const loaded: LoadedTree = {
+    directory: load.directory,
+    base_snapshot_id: load.manifest?.snapshot_id ?? null,
+    stored_recipe: load.manifest?.encoder ?? null,
+  };
 
-  await graph.open(load.directory);
-  const tree = await readTopicTree(graph);
-  const stored = captureStoredTree(tree);
-  const before = load.manifest?.encoder ?? null;
-  const changed = before !== null && !sameRecipe(before, input.recipe);
-  const storedFacts = changed ? await readStoredFacts(vectors, load.directory, before, tree) : new Map();
-  const opened = await vectors.open(load.directory, input.recipe);
-
-  const growth = await growTopicTree({
-    tree, stories: input.stories, membership: input.membership, facts: folded.facts, storedFacts,
-    recipeChanged: changed || opened.stale.length > 0, graph, vectors, encode: input.encode, readDays: input.readDays,
-    prefixes: { event: input.recipe.event_prefix, topic: input.recipe.topic_prefix }, settings: input.settings,
-    baseSnapshotId: load.manifest?.snapshot_id ?? null, now,
-  });
-  await growth.run.write(tree);
-  await writeTopicTree({
-    graph, stored, tree, aliases: growth.aliases, changes: growth.changes.changes(), now,
-  });
+  const linked = await input.stages.link({ ...loaded, facts: [...folded.facts.values()].map(keepStoredFacts) });
+  const grown = { ...loaded, recipe_changed: linked.recipe_changed };
+  await input.stages.place(grown);
+  const view = await input.stages.view(grown);
 
   const vectorFiles = await vectors.checkpoint();
   const graphFiles = await graph.checkpoint(input.settings.tree.change_retention_days, input.settings.tree.change_months);
@@ -135,16 +112,16 @@ async function runOnce(input: TreeRunInput): Promise<TreeRun> {
     throw new Error(`The tree breaks ${graphFiles.violation_count} rules (${rules}), so nothing is published`);
   }
   await writeSnapshotDraft(directory, settleDraft({
-    draft, run: input, consumed: folded.consumed, unresolved: growth.unresolved,
+    draft, run: input, recipe: linked.recipe, consumed: folded.consumed, unresolved: linked.unresolved_count,
     files: [graphFiles.file, ...graphFiles.change_files, ...vectorFiles.files.map(file => file.file)],
     removed: [...vectorFiles.removed, ...graphFiles.removed_files],
   }));
   const manifest = await state.publish(load.directory, load.head);
-  return { manifest, tree, growth };
+  return { manifest, view };
 }
 
 /** A publish refused because another run published first is redone once from the new head. */
-export async function updateTreeSnapshot(input: TreeRunInput): Promise<TreeRun> {
+export async function updateTreeSnapshot<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> {
   try {
     return await runOnce(input);
   } catch (error) {

@@ -14,7 +14,7 @@ export type ArrivingText = { centroid: readonly number[]; text: string; story_id
  * changed are searched in memory, since their stored rows are not yet written.
  */
 export async function findCandidateEvents(input: {
-  vectors: VectorClient;
+  vectors: Pick<VectorClient, "search">;
   tree: TopicTree;
   changed: ReadonlyMap<string, EventVectors>;
   cluster: ArrivingText;

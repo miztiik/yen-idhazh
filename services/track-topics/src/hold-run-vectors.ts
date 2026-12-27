@@ -9,7 +9,9 @@ export type ClusterMean = { meaning: number[]; first_seen_at: string };
 
 export type RunVectors = ReturnType<typeof holdRunVectors>;
 
-export function holdRunVectors(vectors: VectorClient, fresh: ReadonlyMap<string, StoryMark>) {
+export function holdRunVectors(
+  vectors: Pick<VectorClient, "read" | "upsert" | "remove">, fresh: ReadonlyMap<string, StoryMark>,
+) {
   const events = new Map<string, EventVectors>();
   const changed = new Map<string, EventVectors>();
   const removedEvents = new Set<string>();

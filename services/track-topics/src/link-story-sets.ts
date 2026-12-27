@@ -1,11 +1,11 @@
 /** Which events does the event linker form inside each given story set, and how alike is each named pair? */
 import type { OperationMetadata } from "@idhazh/common-contracts";
-import { documentText, requireVectors, toLinkableGroup } from "./build-topic-map";
+import { documentText, requireVectors } from "./build-topic-map";
 import { cosine } from "./compare-vectors";
 import { LinkStorySetsResponseSchema, TRACK_TOPICS_VERSION, type LinkStorySetsRequest } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { StoryEncoder } from "./encode-story-texts";
-import { linkStoryEvents } from "./link-story-events";
+import { replayEventLinking } from "./replay-event-linking";
 
 export async function linkStorySets(input: {
   request: LinkStorySetsRequest;
@@ -26,9 +26,10 @@ export async function linkStorySets(input: {
   const embed = (prefix: string) => requireVectors(encoder, stories.map(story => prefix + documentText(story)), operation, signal);
   const eventVectors = await embed(settings.encoder.event_prefix);
   const topicVectors = await embed(settings.encoder.topic_prefix);
-  const events = request.sets.flatMap(set => linkStoryEvents(
-    set.map(story => toLinkableGroup(story.story_id, [story], story, eventVectors[indexOf(story.story_id)]!)), settings.events,
-  ).map(event => event.group_ids));
+  const events = await replayEventLinking({
+    sets: request.sets, settings,
+    vectorsOf: id => ({ meaning: eventVectors[indexOf(id)]!, topic: topicVectors[indexOf(id)]! }),
+  });
   const similarity = request.compare.map(([left, right]) =>
     Math.max(-1, Math.min(1, cosine(topicVectors[indexOf(left)]!, topicVectors[indexOf(right)]!))));
   return LinkStorySetsResponseSchema.parse({ version: TRACK_TOPICS_VERSION, events, similarity });

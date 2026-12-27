@@ -1,9 +1,8 @@
 /** What does one run's window of stories add to, move in or change of the loaded topic tree? */
-import { deriveUrlKey, type StoryFacts } from "@idhazh/common-contracts";
+import { deriveUrlKey } from "@idhazh/common-contracts";
 import type { GraphAlias } from "@idhazh/store-graph/contracts";
 import { idOfUnplacedCluster } from "./allocate-tree-ids";
 import { applyClusterMoves, mergeEmptiedEvents } from "./apply-cluster-moves";
-import { assignEventTopics, type TopicPlacement } from "./assign-event-topics";
 import { documentText } from "./build-topic-map";
 import type { GraphClient } from "./call-graph-api";
 import type { VectorClient } from "./call-vector-api";
@@ -29,7 +28,7 @@ export type GrowthInput = {
   stories: readonly Story[];
   membership: ClusterMembership;
   /** Story ID -> facts from artifacts this run folds in. */
-  facts: ReadonlyMap<string, StoryFacts>;
+  facts: ReadonlyMap<string, StoredStoryFacts>;
   /** Facts read back from the stored weeks before a recipe change replaced them. */
   storedFacts: ReadonlyMap<string, StoredStoryFacts>;
   recipeChanged: boolean;
@@ -49,7 +48,6 @@ export type Growth = {
   /** Story cluster aliases before event aliases, so no alias finds members left. */
   aliases: GraphAlias[];
   decisions: LinkDecision[];
-  placements: TopicPlacement[];
   /** Window stories the encoder skipped, which stay outside the tree. */
   unresolved: number;
 };
@@ -108,6 +106,7 @@ function renameMovedEvents(tree: TopicTree, changes: ChangeLog, events: Iterable
       .sort((a, b) => b.story_ids.size - a.story_ids.size || a.id.localeCompare(b.id))[0]!;
     event.name = largest.name;
     event.named_after = [...largest.story_ids].sort();
+    event.digest_named = false;
     changes.record({
       op: "rename", level: "event", subject_id: id, to_ids: [largest.id], reason: "it kept too few of its named stories",
     });
@@ -203,23 +202,7 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     [...arrivals, ...moves.arrivals]);
   renameMovedEvents(tree, changes, moves.touched, settings.labelReuseOverlap);
 
-  // Saved topic centres come from the old recipe until the next fit.
-  const placements = recipeChanged ? [] : assignEventTopics(
-    [...run.changed].filter(([id]) => tree.events.get(id)!.topic_id === null)
-      .map(([event_id, held]) => ({ event_id, topic: held.topic })),
-    [...tree.topics.values()]);
-  for (const { event_id, topic_id, similarity } of placements) {
-    const event = tree.events.get(event_id)!;
-    event.topic_id = topic_id;
-    event.topic_weight = { value: similarity, version: ruleVersion };
-    changes.record({
-      op: "join", level: "event", subject_id: event_id, to_ids: [topic_id], weight: similarity,
-      reason: "above the topic's cut-off",
-    });
-  }
-
   return {
-    run, changes, aliases: [...moves.aliases, ...eventAliases], decisions, placements,
-    unresolved: fresh.length - rows.length,
+    run, changes, aliases: [...moves.aliases, ...eventAliases], decisions, unresolved: fresh.length - rows.length,
   };
 }

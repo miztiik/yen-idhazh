@@ -5,20 +5,23 @@
 The job-local API of the [topic service](../architecture/track-topics.md). It
 listens on the `track-topics` listener in `config/hono-server.json` (loopback,
 port 8804). Every request and response has a schema in
-`services/track-topics/src/declare-topic-contracts.ts`, version `2026-12-25`.
+`services/track-topics/src/declare-topic-contracts.ts`, and those of the tree
+stages in `declare-tree-stage-contracts.ts`, version `2026-12-27`.
 
 ## Methods
 
 | Method | Path | Needs | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/2026-12-25/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available, and which model and prompts write text |
-| GET | `/api/2026-12-25/get-track-topics-schema` | - | OpenAPI document |
-| POST | `/api/2026-12-25/build-topic-map` | encoder | Stories, a mode and the saved map to topics, story groups, events and measures |
-| POST | `/api/2026-12-25/label-topic` | llama | Keywords and topic sentences to a short name and one sentence, or why not |
-| POST | `/api/2026-12-25/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
-| POST | `/api/2026-12-25/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
-| POST | `/api/2026-12-25/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
-| POST | `/api/2026-12-25/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
+| GET | `/api/2026-12-27/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available, and which model and prompts write text |
+| GET | `/api/2026-12-27/get-track-topics-schema` | - | OpenAPI document |
+| POST | `/api/2026-12-27/build-topic-map` | encoder | Stories, a mode and the saved map to topics, story groups, events and measures |
+| POST | `/api/2026-12-27/label-topic` | llama | Keywords and topic sentences to a short name and one sentence, or why not |
+| POST | `/api/2026-12-27/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
+| POST | `/api/2026-12-27/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
+| POST | `/api/2026-12-27/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
+| POST | `/api/2026-12-27/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
+| POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories, their story clusters and facts: each new story cluster joins an event or starts one |
+| POST | `/api/2026-12-27/assign-event-topics` | stores | Window events without a topic join the saved topic whose centre is closest, above its cut-off |
 
 `score-topic-map` refuses another encoder's vectors (`preset_sha256`), because a
 centre only means something in its own space. `build-topic-map` fits again
@@ -27,6 +30,12 @@ instead.
 `link-story-sets` serves the [topic metrics](../architecture/track-topics.md#the-topic-metrics),
 both the labelled replay and each event's weakest link; it reads no saved map and
 writes nothing.
+
+The two tree stages write into the job's open [vector](store-vectors-api.md) and
+[graph](store-graph-api.md) stores and publish nothing; only
+[persist-state](persist-state-api.md) publishes a snapshot, after the stores are
+checkpointed. `link-story-events` opens the stores on the loaded directory, and
+`assign-event-topics` uses them as it left them.
 
 ## Errors
 

@@ -1,5 +1,6 @@
 /** Which story cluster holds each story, given what each day's latest observation recorded? */
 import type { ActiveCluster, LifecycleChange } from "@idhazh/common-contracts";
+import type { MembershipPayload } from "./declare-tree-stage-contracts";
 
 export type ClusterObservation = {
   day: string;
@@ -46,3 +47,14 @@ export function resolveClusterMembership(observations: readonly ClusterObservati
   }
   return { clusterOf, acceptedAt, mergedInto: new Map([...survivor.keys()].map(id => [id, final(id)])) };
 }
+
+export const encodeMembership = ({ clusterOf, acceptedAt, mergedInto }: ClusterMembership): MembershipPayload => ({
+  keys: [...clusterOf].map(([url_key, cluster_id]) => ({ url_key, cluster_id, accepted_at: acceptedAt.get(url_key)! })),
+  merged: [...mergedInto].map(([cluster_id, survivor_id]) => ({ cluster_id, survivor_id })),
+});
+
+export const decodeMembership = ({ keys, merged }: MembershipPayload): ClusterMembership => ({
+  clusterOf: new Map(keys.map(key => [key.url_key, key.cluster_id])),
+  acceptedAt: new Map(keys.map(key => [key.url_key, key.accepted_at])),
+  mergedInto: new Map(merged.map(row => [row.cluster_id, row.survivor_id])),
+});
