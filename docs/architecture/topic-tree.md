@@ -64,7 +64,7 @@ in the snapshot it describes.
 | When | What happens |
 | --- | --- |
 | Every run | A new event joins the saved topic whose centre is closest, above that topic's own cut-off |
-| Every run without a fit | The events in no topic are clustered again; a cluster becomes a topic only when it holds an event no fit has weighed |
+| Every map run without a fit | The events in no topic are clustered again; a cluster becomes a topic only when it holds an event no fit has weighed |
 | Weekly, a new recipe or setting, drift, or a first run | [The topic method](track-topics.md#the-topic-method) clusters one vector per event: the mean of its contributions' topic vectors |
 
 ## The state
@@ -73,6 +73,9 @@ Each run loads the newest snapshot of the `topic-state` release through
 [persist-state](../reference/persist-state-api.md), grows it in the job's own
 [graph](../reference/store-graph-api.md) and
 [vector](../reference/store-vectors-api.md) stores, and publishes the next one.
+The daily map run and the
+[placement after each digest run](track-topics.md#after-each-digest-run) both do
+so.
 
 | Kept | Holds |
 | --- | --- |
@@ -86,7 +89,7 @@ The publish is the only commit point. A run whose tree breaks a rule publishes
 nothing, and a publish refused because another run published first grows the
 tree again from that snapshot. An empty release fails the run unless the
 workflow's `empty_start` input is set. A changed encoder recipe embeds the tree
-again and keeps every ID.
+again and keeps every ID; only the map run does it.
 
 Release assets are public, so a snapshot holds no sentence copied from an
 article.
