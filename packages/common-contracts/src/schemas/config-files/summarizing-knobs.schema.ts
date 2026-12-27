@@ -1,6 +1,6 @@
 /** Which config/idhazh.json knobs govern how a run summarizes an article and scores the summary? */
 import { z } from "zod";
-import { RelPathSchema, SlugSchema, reject } from "../primitives";
+import { RelPathSchema, reject } from "../primitives";
 
 const Count = z.int().min(1);
 const Share = z.number().min(0).max(1);
@@ -42,9 +42,6 @@ export const EvaluationKnobsSchema = z.strictObject({
   band_high_min: Share,
   band_medium_min: Share,
   spot_checks_per_week: z.int().min(0),
-  labellers: z.array(SlugSchema),
-  label_draw_per_decile: Count,
-  label_min_run_days: Count,
 }).superRefine((evaluation, ctx) => {
   if (evaluation.band_medium_min >= evaluation.band_high_min) {
     reject(ctx, "band_medium_min must sit below band_high_min", ["band_medium_min"]);
