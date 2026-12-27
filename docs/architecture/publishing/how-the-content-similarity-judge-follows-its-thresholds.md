@@ -466,7 +466,9 @@ evidence.
 
 **The judge selects its own served model.** Its `models_file` is required and
 never falls back to Digest. The committed selection is
-`models/qwen3.8-9b-q5km-distill.json`. The judge uses that preset's served entry
+`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, the preset the guardrails judge also
+runs; [its readings across hosted runners](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)
+record what it answers and how long a pair takes. The judge uses that preset's served entry
 for template, reasoning and sampling settings, while its own `judge_temperature`
 still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model
@@ -608,9 +610,9 @@ An explicit `published` origin requires both sides to name their sources. An exp
 How a run uses them:
 
 - **Each pair is judged once a run, on one runner.** The pair at position `i` of the file
-  goes to runner `(i + the date's ordinal) mod the runners`. With eight pairs and eight
-  runners, each gets one. The pairs move one runner a night, so each reaches every runner
-  in eight nights. A night with no draw runs no runner and judges none.
+  goes to runner `(i + the date's ordinal) mod the runners`. With 12 pairs and eight
+  runners, four runners get two. The pairs move one runner a night, so each reaches every
+  runner in eight nights. A night with no draw runs no runner and judges none.
 - **The request is a drawn pair's.** The same prompt, fence, grammar and sampler, with nothing
   marking the pair, so the judge cannot tell it from the night's own. Only the two summary
   texts go to the judge, in file order and then swapped. The text is never presented as an
@@ -632,7 +634,7 @@ How a run uses them:
 
 The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
-and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard
+and 12 known-answer pairs on eight runners, that is 19 + 2 = 21 pairs. The guard
 checks that worst-shard count against `SECONDS_A_JUDGED_PAIR` in
 [`prepare-similarity.ts`](../../../services/content-similarity-judge/src/prepare-similarity.ts) and the
 [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way);

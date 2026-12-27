@@ -117,7 +117,7 @@ const map: TopicMap = TopicMapSchema.parse({
   quality: [], sweep: [], stages: [],
 });
 
-const unmeasured = { current: null, history: [] };
+const unmeasured = { registry: null, current: null, history: [] };
 const page = (shown: TopicMap) => renderReportPage(shown, { machine: null, digestFloor: 0.5, quality: unmeasured });
 
 test("story text never becomes markup, a script link or a run-summary link", () => {

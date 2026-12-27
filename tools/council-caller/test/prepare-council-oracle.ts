@@ -184,6 +184,15 @@ export async function prepareOracle(input: {
     await putFile(root, roster, JSON.stringify({
       ...held, shard_timeout_minutes: held.shard_preamble_minutes + held.shard_wrap_up_minutes + 1,
     }));
+  } else if (input.failure === "observation") {
+    // Observations are shared by model file, so the refused judge needs a model the guardrails judge does not serve.
+    const path = `config/judges/${CONTENT}.json`, own = "models/similarity-only.json";
+    const held = await Bun.file(join(root, path)).json();
+    const preset = await Bun.file(join(root, "config", held.models_file)).json();
+    await putFile(root, `config/${own}`, JSON.stringify({
+      ...preset, summarizer: { ...preset.summarizer, file: "similarity-only.gguf" },
+    }));
+    await putFile(root, path, JSON.stringify({ ...held, models_file: own }));
   }
   const config = await loadGuardrailsConfig(join(root, "config"), {
     LLAMA_CPP_BUILD: (await recordedGuardrails()).build,

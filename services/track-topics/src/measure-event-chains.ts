@@ -14,15 +14,19 @@ export function headlineShape(title: string): string {
     .replace(/\d+(?:st|nd|rd|th)?/gu, " ").replace(DATE_WORDS, " ").replace(/[^\p{L}]+/gu, " ").trim();
 }
 
+const dayOf = (time: number) => Math.floor(time / DAY_MS);
+
+/** UTC days from the first of these instants to the last, both counted. */
+export const eventDays = (times: readonly number[]) => dayOf(Math.max(...times)) - dayOf(Math.min(...times)) + 1;
+
 export function measureEventChains(map: Pick<TopicMap, "events" | "story_groups" | "stories">, joinWindowHours: number) {
   const stories = new Map(map.stories.map(story => [story.story_id, story]));
   const groups = new Map(map.story_groups.map(group => [group.group_id, group]));
-  const dayOf = (time: number) => Math.floor(time / DAY_MS);
   let multi_day_events = 0, events_longer_than_join_window = 0, longest_event_days = 0, repeated_headline_events = 0;
   for (const event of map.events) {
     const times = event.story_ids.map(id => storyTime(stories.get(id)!));
     const first = Math.min(...times), last = Math.max(...times);
-    const days = dayOf(last) - dayOf(first) + 1;
+    const days = eventDays(times);
     if (days >= 2) multi_day_events++;
     if (last - first > joinWindowHours * HOUR_MS) events_longer_than_join_window++;
     longest_event_days = Math.max(longest_event_days, days);

@@ -12,7 +12,8 @@ import {
 import { loadQualitySettings } from "./declare-quality-settings";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "./declare-topic-settings";
 import { describeTopicMap } from "./describe-topic-map";
-import { writeQualityRow } from "./hold-quality-row";
+import { writeMetricRows } from "./hold-metric-rows";
+import { loadMetricRegistry } from "./load-metric-registry";
 import { measureRunQuality } from "./measure-run-quality";
 import { readReceipts } from "./measure-topic-stage";
 import { mountTopicLabels } from "./mount-topic-labels";
@@ -112,18 +113,23 @@ async function main(argv: readonly string[]) {
     if (values["encoder-binding"] === undefined) throw new Error("Run score under the text encoder task");
     const map = await readMap(mapFile);
     const quality = await loadQualitySettings(root);
+    const registry = await loadMetricRegistry(root);
+    const previous = values.previous === undefined ? null
+      : await readPreviousMap(resolve(root, values.previous), () => {});
+    if (previous === null) process.stdout.write("No saved map of this format, so no ID retention is measured\n");
     const telemetry = join(root, out, "telemetry");
     const date = (await readReceipts(join(telemetry, "receipts.json")))?.date ?? new Date().toISOString().slice(0, 10);
     await supervised(values["encoder-binding"], async (origin, signal) => {
       const scored = await call(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, settings, signal);
       await writeAtomic(mapFile, JSON.stringify(scored));
       process.stdout.write(`${JSON.stringify(scored.quality)}\n`);
-      const row = await measureRunQuality({
-        root, map: scored, settings, quality, date, runId: process.env.GITHUB_RUN_ID ?? "0", signal,
+      const rows = await measureRunQuality({
+        root, map: scored, previous, settings, quality, registry, date, runId: process.env.GITHUB_RUN_ID ?? "0", signal,
         linkSets: request => call(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, settings, signal),
       });
-      await writeQualityRow(telemetry, row);
-      process.stdout.write(`${JSON.stringify(row)}\n`);
+      await writeMetricRows(telemetry, rows);
+      process.stdout.write(`${JSON.stringify(Object.fromEntries(
+        rows.map(row => [row.metric_id, row.numerator / row.denominator])))}\n`);
     });
   } else if (command === "report") {
     const map = await readMap(mapFile);
