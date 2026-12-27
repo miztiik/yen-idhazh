@@ -236,9 +236,17 @@ test("a dormant event leaves a stub that linked story clusters resolve to, until
     .toMatchObject({ name: "name of e1", state: "dormant", cold_month: "2026-12", retired_at: NOW });
   expect((await service.checkpoint()).integrity).toBe("valid");
 
+  // An event too small for a signature leaves entirely, but a cluster c3 relates to still stays for that link.
+  await service.nodes([node("e3", "event"), node("c4", "story_cluster"), node("s4", "story")]);
+  await service.edges([member("s4", "c4"), member("c4", "e3"), link("related", "c3", "c4")]);
+  expect((await retire({ history_only_ids: ["e3"], ids: [] })).counts).toMatchObject({ retired: 1, removed_nodes: 2 });
+  const resolved = await service.call(paths.RESOLVE_GRAPH_IDS_PATH, ResolveGraphIdsResultSchema, { ids: ["e3", "c4"] });
+  expect(resolved.ids.map(each => each.current_id)).toEqual([null, "c4"]);
+  expect((await service.checkpoint()).integrity).toBe("valid");
+
   expect((await retire({ ids: [], expire_cold_months_before: "2026-12" })).counts.expired_stubs).toBe(0);
-  expect((await retire({ ids: [], expire_cold_months_before: "2027-01" })).counts.expired_stubs).toBe(2);
-  expect(ids((await service.around("c3", ["follows", "member_of"])).nodes)).toEqual(["c3", "e2", "t1"]);
+  expect((await retire({ ids: [], expire_cold_months_before: "2027-01" })).counts.expired_stubs).toBe(3);
+  expect(ids((await service.around("c3", ["follows", "related", "member_of"])).nodes)).toEqual(["c3", "e2", "t1"]);
   expect((await service.checkpoint()).integrity).toBe("valid");
 });
 

@@ -253,11 +253,17 @@ export const WriteGraphProposalsResultSchema = z.strictObject({
 
 export const RetireGraphRecordsRequestSchema = z.strictObject({
   version: Version,
+  // Retired into `month` as stubs.
   ids: z.array(GraphIdSchema),
+  // Dormant events too small for a signature: nothing can find them again, so they keep only their history.
+  history_only_ids: z.array(GraphIdSchema).default([]),
   month: CalendarMonthSchema,
   // Stubs filed in an earlier cold month are removed; their signatures are gone by then.
   expire_cold_months_before: CalendarMonthSchema.nullable().default(null),
-}).meta(meta("Declare cold retirement."));
+}).refine(request => {
+  const stubbed = new Set(request.ids);
+  return request.history_only_ids.every(id => !stubbed.has(id));
+}, { message: "an id is retired one way", path: ["history_only_ids"] }).meta(meta("Declare cold retirement."));
 export type RetireGraphRecordsRequest = z.infer<typeof RetireGraphRecordsRequestSchema>;
 export const RetireCountsSchema = z.strictObject({
   retired: CountSchema, removed_nodes: CountSchema, removed_edges: CountSchema, removed_aliases: CountSchema,

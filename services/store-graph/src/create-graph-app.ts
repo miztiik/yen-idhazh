@@ -280,9 +280,10 @@ export function createGraphApp(input: GraphAppInputs): ApiApplication {
     async (request, operation) => {
       const started = performance.now();
       const { db } = openStore();
-      bound(request.ids.length, config.max_batch_records, "ids");
+      const asked = request.ids.length + request.history_only_ids.length;
+      bound(asked, config.max_batch_records, "ids");
       const outcome = retireGraphRecords(db, request, now().toISOString());
-      reportWritten(operation, started, "retire_records", outcome.counts.retired, outcome.refused.length);
+      reportWritten(operation, started, "retire_records", asked - outcome.refused.length, outcome.refused.length);
       return { version, ...outcome };
     });
 

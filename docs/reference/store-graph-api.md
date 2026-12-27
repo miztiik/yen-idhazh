@@ -22,7 +22,7 @@ Table A - Graph store operations, all under `/api/2026-12-27/`
 | A8 | POST | `record-graph-changes` | `changes` | `recorded`, `refused` |
 | A9 | POST | `read-graph-changes` | `since`, `until`, `after`, `limit` | `changes`, `next` |
 | A10 | POST | `write-graph-proposals` | `run_id`; `proposals`: `kind`, `node_ids`; `checked_ids` | `proposals`, `dropped`, `refused` |
-| A11 | POST | `retire-graph-records` | `ids`, `month`, `expire_cold_months_before` | `counts`, `refused` |
+| A11 | POST | `retire-graph-records` | `ids`, `history_only_ids`, `month`, `expire_cold_months_before` | `counts`, `refused` |
 | A12 | POST | `checkpoint-graph-store` | `change_retention_days`, `change_months` | `integrity`, `violations`, `violation_count`, `file`, `change_files`, `removed_files`, `counts` |
 | A13 | GET | `get-store-graph-health` | none | `store_open` |
 | A14 | GET | `get-store-graph-schema` | none | the JSON Schemas of every operation and record |
@@ -83,7 +83,7 @@ Move the members to the heir with one edge batch, then alias the old id to the h
 
 ## Retire and expire
 
-`retire-graph-records` turns a dormant event into a stub: it keeps its name, `last_report_at`, `cold_month` and parent, and its state becomes `dormant`. Its members leave, except story clusters that another story cluster still links with `follows` or `related`, which stay as stubs so the link keeps both ends. A node already retired is left as it is. `expire_cold_months_before` removes stubs filed before that month, with their edges and aliases: pass the oldest month whose signatures are still kept.
+`retire-graph-records` turns each node in `ids` into a stub: it keeps its name, `last_report_at`, `cold_month` and parent, and its state becomes `dormant`. Its members leave, except story clusters that another story cluster still links with `follows` or `related`, which stay as stubs so the link keeps both ends. `history_only_ids` names dormant events too small for a signature: nothing could find them again, so they leave the same way but keep no stub of their own. A node already retired is left as it is; a refusal's `index` counts through `ids`, then `history_only_ids`. `expire_cold_months_before` removes stubs filed before that month, with their edges and aliases: pass the oldest month whose signatures are still kept.
 
 ## Changes and proposals
 

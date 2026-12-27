@@ -9,10 +9,11 @@ type Retired = Pick<RetireCounts, "retired" | "removed_nodes" | "removed_edges" 
 const NOTHING: Retired = { retired: 0, removed_nodes: 0, removed_edges: 0, removed_aliases: 0 };
 
 /**
- * The node stays as a stub with its name, last report, cold month and parent. Its members leave, except a story
- * cluster another one still links to, which stays as a stub so that link keeps both ends.
+ * Retires a node and what sits under it through member_of edges. The members leave, except story clusters another
+ * one still links to, which stay as stubs so the link keeps both ends. With `keepNode` the node stays as a stub too,
+ * with its name, last report, cold month and parent.
  */
-function retireNode(db: Database, id: string, month: string, retiredAt: string): Retired {
+function retireNode(db: Database, id: string, month: string, retiredAt: string, keepNode: boolean): Retired {
   const node = db.query<{ retired_at: string | null }, [string]>("SELECT retired_at FROM node WHERE id = ?").get(id);
   if (node === null) throw new RecordRefusal("UNKNOWN_ID");
   if (node.retired_at !== null) return NOTHING;
@@ -36,8 +37,10 @@ function retireNode(db: Database, id: string, month: string, retiredAt: string):
     SELECT target_id FROM edge WHERE target_id IN (SELECT value FROM json_each(?1))
       AND source_id NOT IN (SELECT value FROM json_each(?1)) AND kind <> 'member_of' AND retired_at IS NULL`)
     .all(leaving).map(row => row.id));
-  const stubs = [id, ...live.filter(member => linked.has(member.id)).map(member => member.id)];
-  const removed = live.filter(member => !linked.has(member.id)).map(member => member.id);
+  const candidates = [id, ...live.map(member => member.id)];
+  const stubs = candidates.filter(each => (keepNode && each === id) || linked.has(each));
+  const staying = new Set(stubs);
+  const removed = candidates.filter(each => !staying.has(each));
   const gone = removeGraphNodes(db, removed);
   const kept = JSON.stringify(stubs);
   // History lives in the change records, so the stubs shed their retired edges.
@@ -54,10 +57,15 @@ function retireNode(db: Database, id: string, month: string, retiredAt: string):
 export function retireGraphRecords(
   db: Database, request: RetireGraphRecordsRequest, retiredAt: string,
 ): { counts: RetireCounts; refused: RefusedRecord[] } {
+  // A refusal's index counts through ids, then history_only_ids.
+  const retirements = [
+    ...request.ids.map(id => ({ id, keepNode: true })),
+    ...request.history_only_ids.map(id => ({ id, keepNode: false })),
+  ];
   return db.transaction(() => {
     const counts: RetireCounts = { ...NOTHING, expired_stubs: 0 };
-    const { refused } = writeEachRecord(db, numberRecords(request.ids), id => id, id => {
-      const retired = retireNode(db, id, request.month, retiredAt);
+    const { refused } = writeEachRecord(db, numberRecords(retirements), each => each.id, ({ id, keepNode }) => {
+      const retired = retireNode(db, id, request.month, retiredAt, keepNode);
       for (const key of Object.keys(retired) as (keyof Retired)[]) counts[key] += retired[key];
     });
     if (request.expire_cold_months_before !== null) {
