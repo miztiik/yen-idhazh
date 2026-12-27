@@ -7,13 +7,15 @@ import type { SentenceRequest, VoiceStatus } from '../src/lib/speech/declare-voi
 import { createStoryReader, type ReadingState, type ReadingStory } from '../src/lib/speech/read-stories-aloud';
 import { createVoiceMix } from '../src/lib/speech/rotate-voices';
 import { readingKey } from '../src/lib/speech/name-reading-key';
+import { sentenceAtOffset } from '../src/lib/speech/find-pointed-sentence';
+import { scrollFor } from '../src/lib/speech/follow-reading';
 import { splitSentences } from '../src/lib/speech/split-sentences';
 
 const VOICES = ['maeve', 'edwin', 'bryony', 'hugh'];
 
 const CONFIG: BrowserSpeechConfig = {
-	version: '2026-12-27T19:00',
-	changelog: [{ version: '2026-12-27T19:00', change: 'test' }],
+	version: '2026-12-27T20:00',
+	changelog: [{ version: '2026-12-27T20:00', change: 'test' }],
 	enabled: true,
 	license: 'Apache-2.0',
 	voice_base_url: 'https://voice.test/',
@@ -30,7 +32,9 @@ const CONFIG: BrowserSpeechConfig = {
 	story_gap_ms: 0,
 	auto_advance: true,
 	highlight_words: false,
-	pause_weight: 3
+	pause_weight: 3,
+	restart_after_seconds: 1.5,
+	follow_band: { top: 0.15, bottom: 0.65, aim: 0.3 }
 };
 
 /** The audio element's part the player uses; `finish` stands in for a clip playing to its end. */
@@ -222,6 +226,17 @@ test('keys never take over typing, a menu choice or a focused button', () => {
 	expect(press('n', 'input')).toBeNull();
 	expect(press('ArrowRight', '[popover]')).toBeNull();
 	expect(press('p', null, { ctrlKey: true })).toBeNull();
+});
+
+test('pointing picks the sentence under the pointer, and following scrolls only outside the band', () => {
+	const sentences = [
+		{ part: 0, start: 0, end: 4, text: 'One.' },
+		{ part: 1, start: 0, end: 4, text: 'Two.' },
+		{ part: 1, start: 5, end: 11, text: 'Three.' }
+	];
+	expect([sentenceAtOffset(sentences, 1, 6), sentenceAtOffset(sentences, 1, 4)]).toEqual([2, -1]);
+	const band = { top: 0.15, bottom: 0.65, aim: 0.3 };
+	expect([scrollFor(300, 800, band), scrollFor(700, 800, band), scrollFor(40, 800, band)]).toEqual([null, 460, -200]);
 });
 
 test('Mix gives every other voice a turn before repeating one', () => {

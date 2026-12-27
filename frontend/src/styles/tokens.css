@@ -37,6 +37,8 @@
 	   ground is dark and the light theme's is white, so the same share reads as a
 	   whisper on one and a block on the other. --color-text stays the ink on top. */
 	--color-mark: #2e3250;
+	/* The sentence being read aloud; not the search match, which means something else. */
+	--color-spoken: #123238;
 	--code-ground: #0f131b;
 	--code-text: #e6edf5;
 	--code-keyword: #a5a5ff;
@@ -227,6 +229,7 @@
 	/* A smaller share than the dark theme's, because this ground is white: the
 	   same fifth that reads as a whisper on #141922 reads as a block here. */
 	--color-mark: #dfdefa;
+	--color-spoken: #cdedf0;
 	--code-ground: #ffffff;
 	--code-text: #101828;
 	--code-keyword: #3f37c9;

@@ -5,6 +5,7 @@ import { mount } from 'svelte';
 import ListenDock from '$lib/components/ListenDock.svelte';
 import { bindMediaControls } from '$lib/speech/bind-media-controls';
 import { connectVoiceWorker } from '$lib/speech/connect-voice-worker';
+import { readAlong, type PageText, type ReadAlong } from '$lib/speech/read-along';
 import { createStoryReader, type ReadingState, type StoryReader } from '$lib/speech/read-stories-aloud';
 import {
 	digestUrl,
@@ -37,9 +38,22 @@ const clearButton = element<HTMLButtonElement>('clear-voice');
 const CHOICE_KEY = 'idhazh-voice';
 
 let reader: StoryReader | null = null;
+let follower: ReadAlong | null = null;
 let stories: SpeechDigestItem[] = [];
 let buttons: HTMLButtonElement[] = [];
 let reading: ReadingState | null = null;
+
+// The story texts in the order the reader is given them.
+const TEXTS = ['[data-story-title]', '[data-story-summary]'] as const;
+const pageText: PageText = {
+	textFor: (story, part) =>
+		buttons[story]?.closest('[data-story-row]')?.querySelector<HTMLElement>(TEXTS[part]!) ?? null,
+	whereIs(element) {
+		const text = element.closest<HTMLElement>(TEXTS.join());
+		const row = text?.closest<HTMLElement>('[data-story-row]');
+		return text && row ? { story: Number(row.dataset.storyIndex), part: text.matches(TEXTS[0]) ? 0 : 1 } : null;
+	}
+};
 
 const LABELS = { idle: 'Listen', playing: 'Pause', paused: 'Resume' } as const;
 
@@ -93,6 +107,7 @@ function renderDigest(digest: SpeechDigest, label: string): void {
 			throw new Error('The story template is incomplete.');
 		}
 		node.dataset.storyRow = item.item_id;
+		node.dataset.storyIndex = String(index);
 		node.dataset.search = `${item.title} ${item.summary} ${item.source_name ?? ''}`.toLocaleLowerCase();
 		title.textContent = item.title;
 		summary.textContent = item.summary;
@@ -103,6 +118,7 @@ function renderDigest(digest: SpeechDigest, label: string): void {
 			sourceLink.href = item.source_url;
 		}
 		button.addEventListener('click', () => {
+			follower?.back();
 			if (reading?.story === index) reader?.toggle();
 			else reader?.play(index);
 		});
@@ -198,6 +214,7 @@ search.addEventListener('input', applySearch);
 
 listenAll.addEventListener('click', () => {
 	if (reader === null) return;
+	follower?.back();
 	if (reading?.story != null) reader.toggle();
 	else {
 		const first = reader.stories().findIndex((story) => story.available?.() !== false);
@@ -246,6 +263,10 @@ if (config === null || !config.enabled) {
 	bindMediaControls(reader, document.title);
 	void refreshCacheStatus();
 	reader.subscribe(showReading);
-	mount(ListenDock, { target: document.body, props: { reader, config } });
-	window.addEventListener('pagehide', () => reader?.destroy());
+	follower = readAlong(reader, pageText, config.follow_band);
+	mount(ListenDock, { target: document.body, props: { reader, config, readAlong: follower } });
+	window.addEventListener('pagehide', () => {
+		follower?.destroy();
+		reader?.destroy();
+	});
 }

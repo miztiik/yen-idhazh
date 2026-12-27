@@ -133,6 +133,11 @@ too: Space or K, the left and right arrows for sentences, P and N for stories,
 minus and equals for speed, and Escape to close. Keys never act while the reader
 is typing, choosing in a menu or pressing a focused button.
 
+The sentence being read is highlighted and its current word underlined. The
+page scrolls to keep the sentence in view until the reader scrolls by hand;
+**Back to reading** in the player returns. Clicking or tapping a sentence while
+the player is open reads from there.
+
 The voices, Mix run, speeds, prefetch, cache name and download address live in
 [browser.json](../../config/synthesize-speech/browser.json). The shared schema
 refuses insecure addresses and unsafe paths before the page can start.
