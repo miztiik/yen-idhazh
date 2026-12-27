@@ -39,16 +39,14 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   Windows machine, this happened in two worktrees. The tell is the failure
   under that step, before any `Collecting` line. Run the same install again
   first: once a retry worked, and only a finished install covers every gate,
-  ruff, mypy and pytest included. If it still fails,
-  `backend/utilities/doc_load.py` needs no install: it imports only the standard
-  library, so any supported Python runs it. A `.venv` copied from another
-  worktree still points `idhazh` at the other worktree's code; reinstall, or put
-  `PYTHONPATH` first so `idhazh` resolves to this worktree:
+  ruff, mypy and pytest included. If it still fails, the doc checker needs no
+  Python: `node frontend/scripts/check-doc-load.ts docs/concepts/config.md`
+  imports only Node built-ins. A `.venv` copied from another worktree still
+  points `idhazh` at the other worktree's code; reinstall, or put `PYTHONPATH`
+  first so `idhazh` resolves to this worktree:
   ```powershell
   .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
   $env:PYTHONPATH = 'backend'
-  python backend/utilities/doc_load.py docs/concepts/config.md
-  Remove-Item Env:PYTHONPATH
   ```
 - **`pip install -e ".[dev]"` ends with exit code 3221225477 in build isolation; the project is fine, the isolated build environment crashed.**
   That code is the Windows access violation `0xC0000005`. Seen 2026-11-18 on Python
@@ -265,13 +263,6 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
 
 ## Two heavy gates on one box
 
-- **The unlocked gate control reports a missing interval, not a failed child.**
-  On Windows with Python 3.14.2 on 2026-10-07,
-  `test_ci_runs_the_gate_unlocked_and_the_same_workers_then_overlap` failed in
-  the full suite and in an isolated retry. All children exited successfully,
-  but their shared append file lacked an interval. A recorder race is a
-  suspect, not a proven production lock failure. Do not weaken the assertion;
-  compare separate per-worker records before changing the lock implementation.
 - Let `test:changed` acquire its own lock. Do not wrap it in the same lock, bypass coordination, launch duplicate checks, or stop another worker's run.
 - Reproduce a timing failure in isolation before changing code. Do not raise a timeout or weaken an assertion merely to obtain a pass.
 - **A Playwright run sits still after its last result, or between `--repeat-each` repeats, then ends exit 1 with every test passed; it is Playwright waiting for a worker to exit, then killing it.**

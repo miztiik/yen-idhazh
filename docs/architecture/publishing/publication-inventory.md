@@ -9,8 +9,7 @@ How does a static build find source days and files without walking the archive?
 The backend writes `frontend/public/publication.json`, beside `digest/`.
 `PublicationInventorySchema` in
 `packages/common-contracts/src/schemas/publication-inventory.schema.ts`
-declares its shape; the hand initializer below uses the Python copy in
-`backend/idhazh/contracts/publication_inventory.py`. `version` and `changelog`
+declares its shape. `version` and `changelog`
 follow the shared contract.
 `dates` holds unique UTC dates as `YYYY-MM-DD`, newest first.
 Each date must have its `digest/<YYYY>/<MM>/<DD>/digest.json` entry.
@@ -39,8 +38,8 @@ state entries, dates and public item counts remain unchanged.
 Every writer that changes a published file must refresh its inventory entry
 and commit `publication.json` with that file. Vector backfill records each
 repaired day and touched month through the same writer.
-`backend/idhazh/publication.py` only initializes or upgrades the inventory, by
-hand.
+[upgrade-publication-inventory.ts](../../../backend/digest-publication/src/upgrade-publication-inventory.ts)
+only initializes or upgrades the inventory, by hand.
 
 Each update checks only the caller's named files. An absent named file removes
 its entry. So does a day's picture older than the
@@ -62,20 +61,21 @@ contains only whitespace, or declares zero entries. It warns once per process
 and never discovers replacement files. Malformed non-empty inventories and
 unsafe paths still fail.
 Prepare a named JSON seed using the same contract and all existing days and
-files that must remain browseable. Then run:
+files that must remain browseable. Install
+`backend/digest-publication`, then run from the repository root:
 
 ```text
-python -m utilities.publication_inventory --public-root frontend/public --seed named-inventory.json
+bun run --no-install backend/digest-publication/src/upgrade-publication-inventory.ts --public-root frontend/public --seed named-inventory.json
 ```
 
 The command reads the seed and checks its named files. It refuses missing
 files and refuses to replace an existing inventory. It does not walk or
-backfill an archive. Set `PYTHONPATH=backend` when running from a source checkout.
+backfill an archive.
 `--empty` is only for an explicitly new fixture tree.
 An inventory written before entry counts existed is upgraded explicitly:
 
 ```text
-python -m utilities.publication_inventory --public-root frontend/public --upgrade
+bun run --no-install backend/digest-publication/src/upgrade-publication-inventory.ts --public-root frontend/public --upgrade
 ```
 
 This migration reads only the old manifest's named files. It measures each
@@ -84,7 +84,7 @@ the migration without replacing the old inventory.
 For an archive with no inventory, supply a named UTF-8 path list instead:
 
 ```text
-python -m utilities.publication_inventory --public-root frontend/public --paths public-files.txt
+bun run --no-install backend/digest-publication/src/upgrade-publication-inventory.ts --public-root frontend/public --paths public-files.txt
 ```
 
 The list has one public-root-relative POSIX file path per line. A one-time
@@ -117,7 +117,7 @@ separate.
 Initial migration can supply a second explicit list:
 
 ```text
-python -m utilities.publication_inventory --public-root frontend/public --paths public-files.txt --state-root state --state-paths state-files.txt
+bun run --no-install backend/digest-publication/src/upgrade-publication-inventory.ts --public-root frontend/public --paths public-files.txt --state-root state --state-paths state-files.txt
 ```
 
 State input names and entry paths are relative to the state root.
