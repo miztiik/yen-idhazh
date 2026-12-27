@@ -1,0 +1,40 @@
+/** Do the judge declarations and the planted canary cases keep their contracts, with every case's files? */
+import { ContentSimilarityEvaluationConfigSchema } from "@idhazh/common-contracts/schemas/similarity-judge-evaluation";
+import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
+import { SimilarityJudgeSchema } from "@idhazh/common-contracts/similarity-judge/settings";
+import { relative, sep } from "node:path";
+import { ReasonMeasurementSettingsSchema } from "../../../../services/content-similarity-judge/src/declare-judge-reason-measurement";
+import { JudgeConfigSchema, SelfChecksSchema } from "../../../../services/model-guardrails/src/judge-canaries";
+import { loadCanaryManifest, plantedCanaryPaths } from "../../../../services/model-guardrails/src/load-canary-manifest";
+import { loadGuardrailsConfig } from "../../../../services/model-guardrails/src/load-canaries";
+import { type ConfigCheck, hold } from "../declare-config-check";
+import type { ConfigTree } from "../read-config-tree";
+
+const JUDGE_FILES = {
+  "judges/content-similarity-judge.json": SimilarityJudgeSchema,
+  "judges/content-similarity-canaries.json": SimilarityCanariesSchema,
+  "judges/content-similarity-evaluation.json": ContentSimilarityEvaluationConfigSchema,
+  "judges/content-similarity-reason-measurement.json": ReasonMeasurementSettingsSchema,
+  "judges/model-guardrails-judge.json": JudgeConfigSchema,
+  "judges/model-guardrails-self-checks.json": SelfChecksSchema,
+};
+const MANIFEST = "canaries/model-guardrails/manifest.json";
+
+/** The RSS file and article page each manifest case is planted from. */
+async function canaryCaseFiles(tree: ConfigTree): Promise<string[]> {
+  const { cases } = await loadCanaryManifest(tree.configRoot);
+  return cases.flatMap((planted) => Object.values(plantedCanaryPaths(tree.configRoot, planted.canary_id))
+    .map((path) => relative(tree.configRoot, path).split(sep).join("/")));
+}
+
+export const judgeCheck: ConfigCheck = {
+  name: "judges and canaries",
+  files: async (tree) => [
+    ...Object.keys(JUDGE_FILES), "model-guardrails-canaries.json", MANIFEST, ...await canaryCaseFiles(tree),
+  ],
+  async run(tree) {
+    for (const [file, schema] of Object.entries(JUDGE_FILES)) await hold<unknown>(tree, file, schema);
+    await loadGuardrailsConfig(tree.configRoot, {});
+    for (const file of await canaryCaseFiles(tree)) await tree.text(file);
+  },
+};

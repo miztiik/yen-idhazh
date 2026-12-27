@@ -18,7 +18,7 @@ const App = z.object({
     source_yield_alarm_min_decisions: z.int().positive().default(30),
   }),
 });
-const Console = z.strictObject({
+export const DigestConsoleSettingsSchema = z.strictObject({
   version: z.literal("2026-12-19"),
   feed_history_required_days: z.int().positive(),
   decline_rate_floor: z.number().min(0).max(1),
@@ -38,7 +38,7 @@ export async function readDigestConsoleSettings(input: {
   const [appearance, app, console] = await Promise.all([
     read("appearance.json").then(value => Appearance.parse(value)),
     read("idhazh.json").then(value => App.parse(value)),
-    read("digest-publisher-console.json").then(value => Console.parse(value)),
+    read("digest-publisher-console.json").then(value => DigestConsoleSettingsSchema.parse(value)),
   ]);
   return {
     settings: {
