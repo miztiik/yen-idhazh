@@ -13,7 +13,7 @@ import { applyTreeSetting, encodeTreeSetting, listLatestTrials, parseTreeSetting
 import { decideTopicTrial, listTopicCandidates } from "./decide-topic-trial";
 import type { JudgedSettings } from "./declare-quality-settings";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
-import { toCaseRow, treeCaseId } from "./draw-tree-cases";
+import { drawTreeCases, treeCaseId } from "./draw-tree-cases";
 import type { ReplaySet } from "./freeze-replay-set";
 import { listTopicStrata, type CaseCandidate, type TopicLayout } from "./list-tree-candidates";
 import { utcDayBefore, type AnsweredCase } from "./read-judged-cases";
@@ -99,13 +99,14 @@ function layoutSide(
   };
 }
 
-/** The odd-one-out and duplicate questions a side asks, the same ones every night for one trial. */
+/** The odd-one-out and duplicate questions a side asks, the same ones every night for one trial, each once. */
 function sideQuestions(side: Side, tree: ReplayedTree, trialId: string, judged: JudgedSettings): CaseCandidate[] {
   const strata = listTopicStrata(side.layout, tree, trialId);
-  const sample = (name: string, size: number) => strata.filter(stratum => stratum.name === name)
+  const sample = (name: string, size: number) => [...new Map(strata.filter(stratum => stratum.name === name)
     .flatMap(stratum => stratum.units.flatMap(unit => unit.build()))
-    .sort((a, b) => rank(trialId, treeCaseId(a)).localeCompare(rank(trialId, treeCaseId(b))))
-    .slice(0, size);
+    .map(one => [treeCaseId(one), one] as const))]
+    .sort(([a], [b]) => rank(trialId, a).localeCompare(rank(trialId, b)))
+    .slice(0, size).map(([, one]) => one);
   return [...sample("odd_event", judged.min_trial_cases), ...sample("duplicate", judged.topic_trial_duplicate_cases)];
 }
 
@@ -148,21 +149,26 @@ function answeredQuestion({ case_id, candidate }: Question, answers: TopicTrialI
   } }];
 }
 
-/** At most `budget` new questions, taking each window's two sides in turn. */
+/** At most `budget` new questions, shared between the two windows and each window's two sides. */
 function drawQuestions(input: TopicTrialInput, questions: readonly Question[]): TopicTreeCasesRow[] {
-  const queues = [...new Set(questions.map(one => `${one.window}|${one.side}`))].sort()
-    .map(key => questions.filter(one => `${one.window}|${one.side}` === key));
-  const drawn: TopicTreeCasesRow[] = [];
-  for (let at = 0; drawn.length < input.budget && queues.some(queue => at < queue.length); at++) {
-    for (const queue of queues) {
-      const one = queue[at];
-      if (one === undefined || input.exclude.has(one.case_id) || drawn.length >= input.budget) continue;
-      input.exclude.add(one.case_id);
-      drawn.push(toCaseRow(one.candidate, one.case_id,
-        { date: input.date, runId: input.runId, window: one.window, sampling_probability: 1 }));
-    }
-  }
-  return drawn;
+  const windows = [...new Set(questions.map(one => one.window))].sort();
+  let left = input.budget;
+  return windows.flatMap((window, at) => {
+    const share = Math.ceil(left / (windows.length - at));
+    const drawn = drawTreeCases({
+      strata: SIDES.map(side => ({
+        pool: "topic_trial", name: side, size: 1, units: questions.filter(one => one.window === window && one.side === side)
+          .map(one => ({ key: one.case_id, build: () => [one.candidate] })),
+      })),
+      quotas: [
+        { pool: "topic_trial", name: "current", quota: Math.ceil(share / 2) },
+        { pool: "topic_trial", name: "candidate", quota: Math.floor(share / 2) },
+      ],
+      window, date: input.date, runId: input.runId, exclude: input.exclude,
+    });
+    left -= drawn.length;
+    return drawn;
+  });
 }
 
 export async function runTopicTrials(

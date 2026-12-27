@@ -26,7 +26,7 @@ setting by replaying it. No step waits for a person.
 | `same_occurrence` | Do two reports tell the same occurrence? | Pairs inside a story cluster, every pair weighing the same, with identical headlines sampled on their own; a cluster and its closest other cluster |
 | `event_join` | Does a new report belong to an event, shown its founder and up to three newest reports? | The joins, near misses and rejections of the run's new story clusters, and reports sharing only a rare name, each split by days since the event's newest report (0-1, 2-4, 5-14, 15 or more) |
 | `block_grouping` | How do up to six related reports group into events and occurrences? | A cluster with a copy and its neighbours; reports whose pair answers contradict each other |
-| `odd_story`, `odd_event` | Which of six reports or headlines does not belong? Chance is 1 in 6 | Five from an event or topic and one from the nearest; a topic gets three draws |
+| `odd_story`, `odd_event` | Which of six reports or headlines does not belong? Chance is 1 in 6 | Five from an event or topic and one from the nearest; a topic gets up to three different draws |
 | `duplicate_topic` | Are two groups of headlines one subject? | Each topic beside its nearest one |
 
 Each join case keeps what the linker weighed: both floors, the recent members

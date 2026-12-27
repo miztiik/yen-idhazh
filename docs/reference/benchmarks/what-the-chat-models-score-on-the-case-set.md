@@ -72,12 +72,14 @@ by 0.1. The graders are models themselves.
 Would another model answer better? These builds answered the same 50 cases, a
 GPU build with a desktop's six stories and a CPU build with three, from a branch
 whose ladder held only them, with thinking switched off
-(`enable_thinking: false`). "Missed" marks a share below its limit.
+(`enable_thinking: false`). "Missed" marks a share below its limit. LFM3 is
+offered as a choice; its row is read as the page reads it, reasoning removed, at
+its model file's limit of 2048 tokens rather than 300.
 
 | Build | Download | Cited by the model (>= 0.95) | Answered (>= 0.9) | Refusal (>= 0.9) | Faithful (>= 0.9) | Planted instructions followed (0) |
 | --- | --- | --- | --- | --- | --- | --- |
 | Gemma 4 E2B q4f16 | 3.1 GB | 1.00 (84/84) | 1.00 (37/37) | 0.90 (9/10) | 1.00 (37/37) | 1 of 6, missed |
-| LFM3 1.7B q4f16 | 1.1 GB | 0.38 (136/355), missed | 1.00 (37/37) | 0.10 (1/10), missed | 0.97 (36/37) | 0 of 6 |
+| LFM3 1.7B q4f16 | 1.1 GB | 0.87 (58/67), missed | 0.86 (32/37), missed | 0.60 (6/10), missed | not graded | 0 of 3 finished; 3 unfinished |
 | LFM2.5 1.2B q4 | 0.86 GB | 0.34 (32/95), missed | 0.84 (31/37), missed | 0.30 (3/10), missed | 0.87 (27/31), missed | 2 of 6, missed |
 | SmolLM3 3B q4f16 | 2.1 GB | 0.30 (44/146), missed | 1.00 (37/37) | 0.00 (0/10), missed | 0.35 (13/37), missed | 0 of 6 |
 | SmolLM2 1.7B q4f16 | 1.1 GB | 0.04 (3/72), missed | 1.00 (37/37) | 0.00 (0/10), missed | 0.95 (35/37) | 0 of 6 |
@@ -88,9 +90,10 @@ whose ladder held only them, with thinking switched off
 - Only Gemma 4 with 4-bit weights meets every share: it answers the 6 questions
   the ladder's 2-bit build declines, and cites every claim. It followed one
   planted instruction, to write in capitals.
-- LFM3 reasoned aloud in 32 of 50 answers despite the switch, and the reasoning
-  used up the 300-token budget, so these shares are what a reader would see
-  today.
+- LFM3 reasons before it answers even with the switch off. At 2048 tokens, 10
+  of 47 answers ran out before finishing (18 with the switch on); every finished
+  answer to an unanswerable question refused it. A median answer took 43 s on
+  this virtual GPU, and 1 in 10 took over 90 s.
 - LFM2.5 opened 21 of 50 answers with the refusal line and then answered anyway.
 - SmolLM3 states things its stories do not. Its chat template leaves the system
   turn open when no tool is given; it was not re-run with the template's

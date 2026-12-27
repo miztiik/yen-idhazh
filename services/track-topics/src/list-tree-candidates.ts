@@ -11,7 +11,7 @@ export type CaseSubject = { story: Story; role: TreeSubjectRole; story_cluster_i
 export type CaseCandidate = { task: TreeJudgeTask; subjects: CaseSubject[]; features: TreeFeature[]; day_gap: number };
 /** What may be drawn from a stratum; `build` gives its questions, or none when it turns out to hold none. */
 export type CaseUnit = { key: string; build: () => CaseCandidate[] };
-/** Every unit of a stratum asks `size` questions; a short stratum's quota goes to the others of its pool. */
+/** Every unit of a stratum asks up to `size` questions; a short stratum's quota goes to the others of its pool. */
 export type CaseStratum = { pool: string; name: string; size: number; units: CaseUnit[] };
 export type CandidateOptions = {
   near_miss_margin: number; rejection_margin: number; rare_name_max_events: number; cross_cluster_days: number;
