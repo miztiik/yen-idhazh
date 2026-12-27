@@ -9,7 +9,7 @@ import {
 	rememberTurn,
 	type RememberedTurn
 } from '../../../../packages/curious-chat/src/record-chat-turn';
-import { recallFromMemory, runChatTurn } from '../../../../packages/curious-chat/src/run-chat-turn';
+import { outputLimit, recallFromMemory, runChatTurn } from '../../../../packages/curious-chat/src/run-chat-turn';
 import { reasonOf, type ChatRecorder, type HeldModel } from './hold-chat-model.svelte';
 
 export interface SourceStory {
@@ -105,7 +105,7 @@ export class Conversation {
 				{ question, kind: selected.kind, count: gathered.count, stories: gathered.stories, earlier: this.history },
 				{
 					model: held.worker, embed: (text) => embedQuery(text), settings: this.settings, signal,
-					onText: (text) => (turn.streamed += text)
+					onText: (text) => (turn.streamed = text)
 				}
 			);
 			turn.record = recordTurn(question, gathered, result);
@@ -113,7 +113,8 @@ export class Conversation {
 			turn.byCode = result.prompt === null;
 			turn.record.model = turn.byCode ? null : held.model;
 			turn.stopped = signal.aborted;
-			turn.cutOff = !signal.aborted && (result.timings?.decode_tokens ?? 0) >= this.settings.output_tokens.answer;
+			const maxTokens = outputLimit(held.worker.maxOutputTokens, this.settings, 'answer');
+			turn.cutOff = !signal.aborted && (result.timings?.decode_tokens ?? 0) >= maxTokens;
 			turn.sentences = result.checked.sentences;
 			this.history.push(rememberTurn(question, result));
 			turn.phase = 'done';
@@ -133,15 +134,15 @@ export class Conversation {
 		this.busy = true;
 		this.writing = new AbortController();
 		const { signal } = this.writing;
-		let written = '';
-		turn.memory = { text: written, done: false, timings: null, cutOff: false };
+		turn.memory = { text: '', done: false, timings: null, cutOff: false };
 		try {
 			const reply = await recallFromMemory(turn.record.question, {
 				model: held.worker, settings: this.settings, signal,
-				onText: (text) => (turn.memory = { text: (written += text), done: false, timings: null, cutOff: false })
+				onText: (text) => (turn.memory = { text, done: false, timings: null, cutOff: false })
 			});
 			turn.record.memory_answer = reply.answer;
-			const cutOff = !signal.aborted && (reply.timings.decode_tokens ?? 0) >= this.settings.output_tokens.memory;
+			const maxTokens = outputLimit(held.worker.maxOutputTokens, this.settings, 'memory');
+			const cutOff = !signal.aborted && (reply.timings.decode_tokens ?? 0) >= maxTokens;
 			turn.memory = { text: reply.answer, done: true, timings: reply.timings, cutOff };
 		} catch (error) {
 			turn.memory = { text: `The model could not answer: ${reasonOf(error)}`, done: true, timings: null, cutOff: false };

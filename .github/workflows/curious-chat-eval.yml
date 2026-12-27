@@ -1,9 +1,9 @@
 name: curious-chat-eval
 
 # Scores Curious chat's models on the committed case set, by hand. The plan job reads the
-# runs from the ladder in config/curious-chat/settings.json, and each step answers on the kind
-# of processor a reader's browser gives it: the WebGPU steps on a Mac GPU, the CPU steps on a
-# CPU. The faithfulness scorer and a judge model then grade the answers on Linux, and the
+# runs from the models config/curious-chat/model-strategy.json names, and each build answers on
+# the kind of processor a reader's browser gives it: a WebGPU build on a Mac GPU, a CPU build on
+# a CPU. The faithfulness scorer and a judge model then grade the answers on Linux, and the
 # report job sets each share beside its limit in config/curious-chat/settings.json. A missed
 # limit fails nothing: the report informs.
 

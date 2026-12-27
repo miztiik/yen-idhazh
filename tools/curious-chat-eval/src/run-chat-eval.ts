@@ -5,17 +5,18 @@ import { parseArgs } from "node:util";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { writeStoryText } from "@idhazh/curious-chat/build-answer-prompt";
 import { ChatCasesSchema, type ChatCase } from "@idhazh/curious-chat/chat-cases";
-import { ChatConfigSchema, type BrowserChatSettings } from "@idhazh/curious-chat/chat-config";
+import { type BrowserChatSettings } from "@idhazh/curious-chat/chat-config";
 import { splitAnswer, type Embed } from "@idhazh/curious-chat/check-answer";
 import { loadChatModel, type LoadedChatModel, type ModelRuntimeEnv } from "@idhazh/curious-chat/load-chat-model";
 import { loadSentenceEncoder } from "@idhazh/curious-chat/load-sentence-encoder";
-import { recallFromMemory, runChatTurn, type TurnStory } from "@idhazh/curious-chat/run-chat-turn";
+import { outputLimit, recallFromMemory, runChatTurn, type TurnStory } from "@idhazh/curious-chat/run-chat-turn";
 import { planStories, selectStories } from "@idhazh/curious-chat/select-stories";
 import { z } from "zod";
 import {
   AnswerRunSchema, DeviceClassSchema, EVAL_RECORDS_VERSION, RuntimeSchema, type AnswerRecord,
 } from "./declare-eval-records";
 import { ANSWERS_FILE, insideWorkspace, writeRecords } from "./keep-run-files";
+import { readChatSettings } from "./read-chat-settings";
 
 export const CASES_PATH = "tools/curious-chat-eval/curious-chat-cases.json";
 const EncoderSettings = z.looseObject({
@@ -89,7 +90,7 @@ async function main(root: string, args: string[]) {
       cases: { type: "string", default: CASES_PATH }, only: { type: "string" },
     },
   });
-  const { browser: settings } = ChatConfigSchema.parse(await Bun.file(join(root, "config", "curious-chat", "settings.json")).json());
+  const settings = readChatSettings(root);
   const step = settings.ladder.find(one => one.id === values.step);
   if (!step) throw new Error(`--step must name a ladder step: ${settings.ladder.map(one => one.id).join(", ")}`);
   const device = DeviceClassSchema.parse(values.device);
@@ -125,7 +126,8 @@ async function main(root: string, args: string[]) {
     stories_limit: limit,
     settings: {
       support_floor: settings.support_floor, citation_move_margin: settings.citation_move_margin,
-      context_tokens: settings.context_tokens, answer_tokens: settings.output_tokens.answer,
+      context_tokens: settings.context_tokens,
+      answer_tokens: outputLimit(step.max_output_tokens, settings, "answer"),
     },
     machine: {
       cpu: cpus()[0]?.model.trim() ?? "unknown", cores: cpus().length, memory_gib: Math.round(totalmem() / 2 ** 30),

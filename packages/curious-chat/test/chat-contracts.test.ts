@@ -5,13 +5,11 @@ import { ChatExportSchema, CHAT_EXPORT_VERSION, type ChatExport } from "../src/d
 
 const committed = await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json();
 
-test("the committed config is accepted, and a ladder that cannot work is refused", () => {
+test("the committed settings are accepted, and an answer with no room for its prompt is refused", () => {
   const { browser } = ChatConfigSchema.parse(committed);
-  const accepted = (change: Record<string, unknown>) =>
-    ChatConfigSchema.safeParse({ ...committed, browser: { ...browser, ...change } }).success;
-  expect(accepted({ ladder: browser.ladder.map(step => ({ ...step, on_phones: false })) })).toBe(false);
-  expect(accepted({ ladder: [browser.ladder[1], browser.ladder[1]] })).toBe(false);
-  expect(accepted({ ladder: [{ ...browser.ladder[2], needs_shader_f16: true }] })).toBe(false);
+  const tokens = { answer: browser.context_tokens, memory: browser.output_tokens.memory };
+  expect(ChatConfigSchema.safeParse({ ...committed, browser: { ...browser, output_tokens: tokens } }).success)
+    .toBe(false);
 });
 
 const exported: ChatExport = {
