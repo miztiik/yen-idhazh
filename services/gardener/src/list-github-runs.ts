@@ -13,27 +13,20 @@ import { removeCollectionMember } from "./remove-collection-member";
 
 const { route } = COLLECTION_ROUTES["workflow-runs"];
 
-// Every run one listing holds, its last page first and its first page last. A run deleted from a page moves every
+// Every run one search holds, its last page first and its first page last. A run deleted from a page moves every
 // later run up one place, so a walk front to back that deletes as it goes would start each next page past runs
 // nobody read, and a walk from a mark would then pass them for good. Read from the last page back, a delete moves
 // only runs already read. The first page, read first for its count, is handed on last: it holds the newest runs of
-// the listing, and deleting older ones moves none of them.
-export async function* fromTheLastPage<Run>(
-  first: unknown, page: (number: number) => Promise<unknown>, read: (answer: unknown) => readonly Run[],
-): AsyncGenerator<Run> {
-  for (let number = lastPageOf(readPageCount(first, "runs")); number > 1; number -= 1) {
-    yield* read(await page(number));
+// the span, and deleting older ones moves none of them. Nothing new is created in a span that has passed, so the
+// count does not grow underneath.
+async function* fromTheLastPage(api: CollectionApi, span: string, first: unknown): AsyncGenerator<RunRecord> {
+  for (let page = lastPageOf(readPageCount(first, "runs")); page > 1; page -= 1) {
+    yield* readRunPage(await api.read(pageAddress(route, page, span)));
   }
-  yield* read(first);
+  yield* readRunPage(first);
 }
 
 const twoDigits = (hour: number): string => String(hour).padStart(2, "0");
-
-// The runs of one span of creation instants. Nothing new is created in a span that has passed, so the count does
-// not grow underneath the walk.
-const inSpan = (api: CollectionApi, span: string, first: unknown): AsyncGenerator<RunRecord> => (
-  fromTheLastPage(first, page => api.read(pageAddress(route, page, span)), readRunPage)
-);
 
 // Every run created on one UTC day: one search, or one an hour when the day holds more than one search returns.
 // Both ends of every span carry `Z`, so which day is meant is never left to GitHub. A day over the limit is
@@ -44,7 +37,7 @@ async function* runsOn(api: CollectionApi, day: string): AsyncGenerator<RunRecor
   const whole = `${day}T00:00:00Z..${day}T23:59:59Z`;
   const first = await api.read(pageAddress(route, 1, whole));
   if (readPageCount(first, "runs") <= SEARCH_LIMIT) {
-    yield* inSpan(api, whole, first);
+    yield* fromTheLastPage(api, whole, first);
     return;
   }
   for (let hour = 0; hour < HOURS_A_DAY; hour += 1) {
@@ -57,7 +50,7 @@ async function* runsOn(api: CollectionApi, day: string): AsyncGenerator<RunRecor
         + "The mark stays on the day before until the runs are searched in spans shorter than an hour",
       );
     }
-    yield* inSpan(api, span, answer);
+    yield* fromTheLastPage(api, span, answer);
   }
 }
 

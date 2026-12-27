@@ -39,10 +39,10 @@ describe("the declarations a wake may run", () => {
     expect(unservedBy(SERVED)).toEqual([]);
   });
 
-  test("include the three GitHub collections, which the shard serves with one task built for the run", () => {
+  test("include the two GitHub collections, which the shard serves with one task built for the run", () => {
     const collections = matrix.filter(([, policy]) => policy.kind === "collection").map(([name]) => name).sort();
 
-    expect(collections).toEqual(["leftover-workflow-runs", "workflow-artifacts", "workflow-runs"]);
+    expect(collections).toEqual(["workflow-artifacts", "workflow-runs"]);
     expect(new Set(collections.map(name => bindGardenerTask(name, "collection", SERVED))).size).toBe(1);
   });
 });
