@@ -3,7 +3,7 @@ import { CloudEventSchema } from "@idhazh/common-contracts/schemas/cloud-event";
 import { readTraceContext } from "@idhazh/common-contracts/propagate-trace-context";
 import { z } from "zod";
 import { isNonblankUtf8 } from "../codepoints";
-import { NonblankUtf8Schema } from "./caller-settings.schema";
+import { NonblankUtf8Schema } from "./validation.schema";
 
 export const SPACY_WIRE_CONTRACT_VERSION = "2026-12-25" as const;
 export const SPACY_SETTINGS_PATH = "config/text-analysis/settings.json" as const;

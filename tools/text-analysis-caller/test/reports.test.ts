@@ -1,32 +1,18 @@
-/** Do pure Markdown report projections preserve native evidence, escaping, and replay? */
+/** Do spaCy report projections preserve native evidence, escaping, and replay? */
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectGlinerOperations } from "../src/collect-operations";
-import { buildDefaultClassificationTasks } from "../src/contracts/taxonomy-tasks.schema";
-import {
-  EVENT_FIELDS,
-  projectClassificationRequest,
-  projectEntityResult,
-} from "../src/project-gliner-analysis";
-import {
-  readClassificationSelections,
-  readClassificationTasks,
-  renderClassifications,
-} from "../src/render-classifications";
 import { renderSettingsLink } from "../src/render-configuration";
-import { projectGlinerGroups, projectSpacyGroups } from "../src/render-entities";
+import { projectSpacyGroups } from "../src/render-entities";
 import {
   composeReport,
-  renderGlinerResults,
   renderReport,
   renderSource,
   renderSpacyResults,
 } from "../src/render-report";
-import { readList, readObject } from "../src/render-tables";
 import {
   SUMMARY_MAX_BYTES,
   type NativeFiles,
@@ -98,36 +84,6 @@ function spacySettings(): Record<string, unknown> {
   };
 }
 
-function historicalClassificationRequest(source: string): Record<string, unknown> {
-  return {
-    text: source,
-    tasks: {
-      desk: {
-        labels: { second: "Second <desk>.", first: "First desk." },
-        multi_label: false,
-      },
-      lenses: {
-        labels: { "lens-a": "First lens.", "lens-b": "Second lens." },
-        multi_label: true,
-      },
-      events: { labels: { event: "An event." }, multi_label: true },
-    },
-  };
-}
-
-function classificationResult(): Record<string, unknown> {
-  return {
-    classifications: {
-      desk: [{ id: "second", score: 0.8 }],
-      lenses: [
-        { id: "lens-b", score: 0.25 },
-        { id: "lens-a", score: 0.95 },
-      ],
-      events: [],
-    },
-  };
-}
-
 describe("Markdown report projections", () => {
   test("source preserves literal prose in a collapsed native disclosure", () => {
     const source =
@@ -149,7 +105,7 @@ describe("Markdown report projections", () => {
     expect(unescapeHtml(strippedBreaks)).toBe(source);
   });
 
-  test("spaCy groups sort counts, positions, and keep native case evidence", () => {
+  test("spaCy groups sort counts and positions while retaining native case evidence", () => {
     const source = "B A A C D A a B";
     const entities = [
       { text: "D", type: "organization", occurrences: [span("D", 8)] },
@@ -178,51 +134,7 @@ describe("Markdown report projections", () => {
     expect(JSON.stringify(entities)).toBe(before);
   });
 
-  test("GLiNER exact text and label groups keep each score and span with escaping", () => {
-    const source = "Q q Q Q";
-    const mentions = [
-      { text: "Q", label: "organization", score: 0, start_char: 6, end_char: 7 },
-      { text: "q", label: "organization", score: 0.3, start_char: 2, end_char: 3 },
-      { text: "Q", label: "person", score: 0.4, start_char: 0, end_char: 1 },
-      { text: "Q", label: "organization", score: 0.5, start_char: 4, end_char: 5 },
-      { text: "Q", label: "organization", score: 0.6, start_char: 0, end_char: 1 },
-    ];
-    const labels = ["organization", "person", "location", "extra | <type>"];
-    const groups = projectGlinerGroups(mentions, source, labels);
-    expect(groups.length).toBe(3);
-    expect(groups[0]?.occurrences.map(item => item.score)).toEqual([0.6, 0.5, 0]);
-    const escapedReport = renderGlinerResults(
-      source,
-      {
-        result: {
-          entities: Object.fromEntries(
-            labels.map(label => [
-              label,
-              mentions
-                .filter(item => item.label === label)
-                .map(item => ({
-                  text: item.text,
-                  confidence: item.score,
-                  start: item.start_char,
-                  end: item.end_char,
-                })),
-            ]),
-          ),
-        },
-      },
-      { glinerRequest: { text: source, schema: { entities: labels } } },
-    );
-    expect(escapedReport).not.toContain("<type>");
-    const report = unescapeHtml(escapedReport);
-    expect(report).toContain("| KA1 | Q | 3 | [0, 1); score 0.6<br>[4, 5); score 0.5");
-    expect(report).toContain("| KA2 | q | 1 | [2, 3); score 0.3");
-    expect(report).toContain("| KB3 | Q | 1 | [0, 1); score 0.4");
-    expect(report).toContain("<summary>extra | <type></summary>");
-    expect(report).toContain("<summary>Locations</summary>");
-    expect(report).not.toContain("sentence 0");
-  });
-
-  test("Unicode positions are codepoints and spaCy sentence indexes remain native", () => {
+  test("spaCy positions use Unicode codepoints and retain native sentence indexes", () => {
     const source = "\u0ba4\u0bae \u{1F600} X \u{1F600}";
     const occurrences = [span("\u{1F600}", 7, 3), span("\u{1F600}", 3, 2)];
     const response = spacyResult([
@@ -233,24 +145,16 @@ describe("Markdown report projections", () => {
     const report = unescapeHtml(renderSpacyResults(source, response));
     expect(report).toContain("[3, 4), sentence 2");
     expect(report).toContain("[7, 8), sentence 3");
-
-    const gliner = renderGlinerResults(
-      source,
-      {
-        entities: [
-          { text: "\u{1F600}", label: "person", score: 0.5, start_char: 3, end_char: 4 },
-        ],
-      },
-      { glinerLabels: ["person"] },
-    );
-    expect(gliner).toContain("[3, 4); score 0.5");
-    expect(gliner).not.toContain("sentence 2");
   });
 
-  test("configuration tables format Python-spaced JSON and validate repository links", () => {
+  test("configuration tables format JSON and validate repository links", () => {
     const source = "X";
     const repository = "fixture/repository";
-    const request: Record<string, unknown> = { text: source, language: "en", model_profile: "md" };
+    const request: Record<string, unknown> = {
+      text: source,
+      language: "en",
+      model_profile: "md",
+    };
     const response = spacyResult([
       feature("important_terms", { terms: [] }),
       feature("named_entities", { entities: [] }),
@@ -265,131 +169,33 @@ describe("Markdown report projections", () => {
     expect(report).toContain(
       '| A4 | Features (ordered) | ["important_terms", "named_entities"] (response.json) |',
     );
-    const glinerReport = unescapeHtml(
-      renderGlinerResults(
-        source,
-        { result: { entities: { person: [] } } },
-        {
-          glinerRequest: { text: source, schema: { entities: ["person"] } },
-          glinerSettings: {
-            model: { repo: "configured/model", base_url: "https://example.test" },
-          },
-          repository,
-        },
-      ),
+    expect(report).toContain(
+      "/fixture/repository/blob/main/config/text-analysis/settings.json",
     );
-    expect(glinerReport).toContain('| J2 | Entity labels (ordered) | ["person"] (request.json) |');
-    expect(glinerReport).toContain(
-      '| J3 | Configured model identity | {"repo": "configured/model", "base_url": "https://example.test"} |',
-    );
-    expect(glinerReport).toContain("| J6 | Classification | Not requested |");
     for (const invalid of ["../repository", "fixture/../repository", "fixture/repository?query"]) {
       expect(() => renderSettingsLink(invalid)).toThrow();
     }
   });
 
-  test("event candidates and classifications compose with unique table IDs and safe fallbacks", () => {
-    const source = "A bought B. C sold D.";
-    const eventRequest: Record<string, unknown> = {
-      text: source,
-      include_confidence: true,
-      include_spans: true,
-      schema: {
-        entities: { person: { description: "Specific named people." } },
-        structures: {
-          events: {
-            mode: "natural",
-            anchor: "action",
-            fields: EVENT_FIELDS.map((name, index) => ({
-              name,
-              dtype: index === 0 ? "str" : "list",
-              cardinality: index === 0 ? "required_one" : "zero_or_more",
-              exclusive: false,
-            })),
-          },
-        },
-      },
-    };
-    const makeLeaf = (word: string) => {
-      const start = source.indexOf(word);
-      return { text: word, confidence: 0.6, start, end: start + word.length };
-    };
-    const eventResponse: Record<string, unknown> = {
-      result: {
-        entities: { person: [makeLeaf("A"), makeLeaf("C")] },
-        events: [
-          {
-            action: makeLeaf("bought"),
-            actors: [makeLeaf("A")],
-            objects: [makeLeaf("B")],
-            times: [],
-            places: [],
-            confidence: 0.7,
-          },
-          {
-            action: makeLeaf("sold"),
-            actors: [makeLeaf("C")],
-            objects: [makeLeaf("D")],
-            times: [],
-            places: [],
-            confidence: 0.8,
-          },
-        ],
-      },
-    };
-    expect(readList(projectEntityResult(eventResponse, eventRequest).events).length).toBe(2);
-
-    const tasks = readClassificationTasks(historicalClassificationRequest(source).tasks);
-    const clsRequest: Record<string, unknown> = {
-      text: source,
-      schema: {
-        classifications: Object.entries(tasks).map(([name, task]) => ({ task: name, ...task })),
-      },
-    };
-    const clsResponse: Record<string, unknown> = {
-      result: {
-        desk: { label: "second", confidence: 0.8 },
-        lenses: [
-          { label: "lens-b", confidence: 0.25 },
-          { label: "lens-a", confidence: 0.95 },
-        ],
-        events: [],
-      },
-    };
+  test("saved reports compose once and degrade invalid provider evidence safely", () => {
+    const source = "A bought B.";
     const spacy: NativeFiles = {
       request: { text: source, language: "en" },
       response: spacyResult([feature("named_entities", { entities: [] })]),
       settings: spacySettings(),
     };
-    const gliner: NativeFiles = { request: eventRequest, response: eventResponse };
-    const clsFiles: NativeFiles = { request: clsRequest, response: clsResponse };
-    const reports = renderSavedReports(source, spacy, gliner, {
-      classification: clsFiles,
+    const reports = renderSavedReports(source, spacy, {
       repository: "fixture/repository",
     });
-    const section = renderClassifications(source, clsResponse, { request: clsRequest });
     expect(reports.failed).toBe(false);
-    expect(reports.gliner).toContain(section.content);
-    expect(reports.combined).toContain(section.content);
-    expect(reports.spacy).not.toContain(section.content);
-    expect(reports.gliner).toContain("analyze&#45;text&#45;gliner");
-    expect(reports.gliner).toContain("single&#45;label");
-    const projectedCls = projectClassificationRequest(clsRequest);
-    expect(Object.keys(readClassificationTasks(projectedCls.tasks))).toEqual([
-      "desk",
-      "lenses",
-      "events",
-    ]);
-    expect(reports.combined).toBe(
-      renderReport(source, spacy.response ?? null, gliner.response ?? null, {
+    expect(reports.report).toBe(
+      renderReport(source, spacy.response ?? null, {
         spacyRequest: spacy.request ?? null,
         spacySettings: spacy.settings ?? null,
-        glinerRequest: gliner.request ?? null,
-        classification: section,
         repository: "fixture/repository",
       }),
     );
-    expect(reports.spacy).toBe(
+    expect(reports.report).toBe(
       composeReport(
         source,
         renderSpacyResults(source, spacy.response ?? null, {
@@ -399,48 +205,27 @@ describe("Markdown report projections", () => {
         }),
       ),
     );
-    const ids = [...reports.combined.matchAll(/^\| ([A-Z]+\d+) \|/gm)].map(match => match[1]);
-    expect(ids.length).toBe(new Set(ids).size);
-    expect(ids).toContain("M1");
-    expect(ids).toContain("L1");
-
-    // Default taxonomy helper & selection validation checks.
-    const defaultTasks = readClassificationTasks(
-      buildDefaultClassificationTasks({
-        verticals: [
-          { id: "second", display_name: "Saved <desk>", definition: "Second desk." },
-          { id: "first", display_name: "First", definition: "First desk." },
-          { id: "draft", status: "draft", definition: "" },
-        ],
-        lenses: [
-          { id: "lens-a", display_name: "Lens A", definition: "First lens." },
-          { id: "lens-b", display_name: "Lens B", definition: "Second lens." },
-          { id: "retired", status: "retired", definition: "" },
-        ],
-      }),
-    );
-    expect(Object.keys(defaultTasks)).toEqual(["vertical", "desk", "lenses"]);
-    expect(Object.keys(readObject(defaultTasks.lenses?.labels))).toEqual(["lens-a", "lens-b"]);
-    expect(() =>
-      readClassificationSelections({ classifications: { desk: [] } }, tasks),
-    ).toThrow();
+    const degraded = renderSavedReports(source, {
+      ...spacy,
+      response: { unexpected: true },
+    }, { repository: "fixture/repository" });
+    expect(degraded.failed).toBe(true);
+    expect(degraded.report).toContain("saved spaCy evidence is invalid");
   });
 
-  test("oversize summary uses UTF-8 byte boundary and offline CLI regenerates reports", () => {
-    const names = ["spacy-results-date-run-attempt", "gliner-results-date-run-attempt"] as const;
+  test("oversize summary uses the UTF-8 byte boundary and the CLI regenerates one report", () => {
+    const artifactName = "spacy-results-date-run-attempt";
     const boundary = "a".repeat(SUMMARY_MAX_BYTES);
-    expect(selectSummary(boundary, names)).toEqual([boundary, false]);
+    expect(selectSummary(boundary, artifactName)).toEqual([boundary, false]);
     const oversized = "a".repeat(SUMMARY_MAX_BYTES - 1) + "\u00e9";
-    const [summary, failed] = selectSummary(oversized, names);
+    const [summary, failed] = selectSummary(oversized, artifactName);
     expect(failed).toBe(true);
-    expect(unescapeHtml(summary)).toContain(names[0]);
-    expect(unescapeHtml(summary)).toContain(names[1]);
-    expect(summary).toContain("neither report is truncated");
+    expect(unescapeHtml(summary)).toContain(artifactName);
+    expect(summary).toContain("not truncated");
 
     const dir = mkdtempSync(join(tmpdir(), "idhazh-regen-"));
     try {
       mkdirSync(join(dir, "spacy"), { recursive: true });
-      mkdirSync(join(dir, "gliner"), { recursive: true });
       writeFileSync(
         join(dir, "spacy", "request.json"),
         JSON.stringify({ text: "Regen text", language: "en" }),
@@ -449,67 +234,17 @@ describe("Markdown report projections", () => {
         join(dir, "spacy", "response.json"),
         JSON.stringify(spacyResult([feature("sentences", { sentences: [span("Regen text", 0)] })])),
       );
-      writeFileSync(
-        join(dir, "gliner", "request.json"),
-        JSON.stringify({ text: "Regen text", schema: { entities: ["person"] } }),
-      );
-      writeFileSync(
-        join(dir, "gliner", "response.json"),
-        JSON.stringify({ result: { entities: { person: [] } } }),
-      );
 
       const completed = spawnSync(process.execPath, ["run", WRITE_REPORTS_CLI, dir], {
         env: { ...process.env, GITHUB_REPOSITORY: "fixture/repository" },
         encoding: "utf8",
       });
       expect(completed.status).toBe(0);
-      expect(readFileSync(join(dir, "spacy", "report.md"), "utf8")).toContain("Status: complete.");
-      expect(readFileSync(join(dir, "gliner", "report.md"), "utf8")).toContain("Status: complete.");
+      expect(readFileSync(join(dir, "spacy", "report.md"), "utf8")).toContain(
+        "Status: complete.",
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-
-  test("concurrent GLiNER operation collector starts both before awaiting and finishes both on error", async () => {
-    let nerStarted = false;
-    let clsStarted = false;
-    let releaseBoth!: () => void;
-    const gate = new Promise<void>(resolveGate => {
-      releaseBoth = resolveGate;
-    });
-    const maybeRelease = () => {
-      if (nerStarted && clsStarted) releaseBoth();
-    };
-    const [ner, cls] = await collectGlinerOperations(
-      (async () => {
-        nerStarted = true;
-        maybeRelease();
-        await gate;
-        return { error: "NER failed." };
-      })(),
-      (async () => {
-        clsStarted = true;
-        maybeRelease();
-        await gate;
-        return { result: classificationResult() };
-      })(),
-    );
-    expect(ner).toEqual({ error: "NER failed." });
-    expect(cls).toEqual({ result: classificationResult() });
-
-    let siblingFinished = false;
-    await expect(
-      collectGlinerOperations(
-        (async () => {
-          throw new Error("Unexpected failure");
-        })(),
-        (async () => {
-          await new Promise(resolveTick => setTimeout(resolveTick, 10));
-          siblingFinished = true;
-          return { result: classificationResult() };
-        })(),
-      ),
-    ).rejects.toThrow("Unexpected failure");
-    expect(siblingFinished).toBe(true);
   });
 });
