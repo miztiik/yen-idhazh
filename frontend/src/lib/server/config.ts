@@ -534,9 +534,9 @@ const OBSERVABILITY_DEFAULTS: ObservabilityConfig = {
 	memory_profiling_enabled: true,
 	sample_rate: 1
 };
-const COLLECT_DEFAULTS: CollectConfig = { availability_strikes_before_rest: 5 };
+export const COLLECT_DEFAULTS: CollectConfig = { availability_strikes_before_rest: 5 };
 const EVALUATION_DEFAULTS: EvaluationConfig = { band_high_min: 0.8, band_medium_min: 0.5 };
-const CONSOLE_DEFAULTS: ConsoleConfig = {
+export const CONSOLE_DEFAULTS: ConsoleConfig = {
 	default_window_days: 14,
 	window_presets: [1, 7, 14, 30, 90],
 	today_anchor: 'right',

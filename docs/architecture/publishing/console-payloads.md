@@ -362,7 +362,7 @@ own indexes; retired public mirrors do not contribute months. The read names
 the configured months and opens no telemetry row file.
 
 **The browser fixture writes its band late.**
-`frontend/scripts/build-canary.mjs` calls `build_canary_day.py --console-payloads-only`
+`frontend/scripts/build-canary.mjs` calls `build-canary-day.ts --console-payloads-only`
 after it files the fixture ledgers. The native Digest
 publication code then reads the named evidence, validates the band, and writes
 `console/band.json`. The fixture still files its own ledger rows and never

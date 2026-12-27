@@ -17,8 +17,8 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { underTheListener } from './backend-listener.ts';
 import { canaryFiles } from './canary-inventory.mjs';
+import { underTheSearchEncoder } from './launch-under-search-encoder.ts';
 
 const { values: options } = parseArgs({ options: {
 	'fixtures-only': { type: 'boolean', default: false },
@@ -29,29 +29,28 @@ const CANARY = options['fixture-root']
 	: resolve(process.cwd(), '..', 'backend', 'var', 'canary');
 const ROOT = resolve(CANARY, 'digest');
 const STATE = resolve(CANARY, 'state');
-/** Where item rows are staged per run and host rows per job and shard as CSV,
- * before `build_canary_day.py --file-fixture-rows` files them through the
+/** Where the item-health and host rows are staged as JSON, one file a ledger,
+ * before `build-canary-day.ts --file-fixture-rows` files them through the
  * ledger door and deletes them. Beside the state tree, never inside it: the
  * door is the only writer of those two ledgers under `state/`. */
 const FIXTURE_ROWS = resolve(CANARY, 'fixture-rows');
 const CONFIG = resolve(process.cwd(), '..', 'config');
 
-/** Run a Python step from the repository root with the backend on the path.
+/** Run a step of the canary day builder from the repository root.
  *
  * Returns what it printed when `capture` is set; otherwise its output goes
  * straight to this process's own. */
-function python(args, { capture = false, searchEncoder = false } = {}) {
+function canaryDay(args, { capture = false, searchEncoder = false } = {}) {
 	const repo = resolve(process.cwd(), '..');
-	const command = [process.env.IDHAZH_PYTHON || 'python', ...args];
+	const command = ['bun', 'run', '--no-install', join('frontend', 'scripts', 'build-canary-day.ts'), ...args];
 	const launch = searchEncoder
-		? underTheListener(repo, command, { searchEncoder: true })
-		: { file: command[0], args };
+		? underTheSearchEncoder(repo, command)
+		: { file: command[0], args: command.slice(1) };
 	return execFileSync(launch.file, launch.args, {
 		stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit',
 		encoding: 'utf8',
 		shell: false,
-		cwd: repo,
-		env: { ...process.env, PYTHONPATH: join(repo, 'backend') }
+		cwd: repo
 	});
 }
 
@@ -75,9 +74,7 @@ if (!existsSync(ROOT)) {
 		console.error('canary day is missing; --fixtures-only requires a prepared day.');
 		process.exit(1);
 	}
-	python(['backend/utilities/build_canary_day.py', '--out', ROOT, '--state', STATE], {
-		searchEncoder: true
-	});
+	canaryDay(['--out', ROOT, '--state', STATE], { searchEncoder: true });
 }
 
 function newestDirectory(at) {
@@ -91,21 +88,18 @@ function newestDirectory(at) {
 /** The article key the score ledger gave each published canary item.
  *
  * The two canary ledgers are written by two programs - the day and its scores
- * by `build_canary_day.py`, the item-health rows here - and `url_key` is the
+ * by `build-canary-day.ts`, the item-health rows here - and `url_key` is the
  * key that joins them. It is a digest of the canonical address, so it is READ
- * back through the ledger door the Python step filed the scores through rather
- * than derived a second time in JavaScript: two derivations of one key is how
- * the fixture would come to disagree with the contract it stands in for.
+ * back through the ledger door the builder filed the scores through rather than
+ * derived a second time here: two derivations of one key is how the fixture
+ * would come to disagree with the contract it stands in for.
  *
  * An item the scores do not name takes a stand-in key instead - see
  * `standInKey`. Those rows are the cut fixtures and the timed tails, which
  * nothing scored.
  */
 function scoredKeys() {
-	const printed = python(
-		['backend/utilities/build_canary_day.py', '--scored-keys', '--state', STATE],
-		{ capture: true }
-	);
+	const printed = canaryDay(['--scored-keys', '--state', STATE], { capture: true });
 	return new Map(Object.entries(JSON.parse(printed)));
 }
 
@@ -122,21 +116,22 @@ function standInKey(id) {
 	return createHash('sha256').update(id).digest('hex');
 }
 
-/** Write one writer's rows into a day folder of the staged rows.
- *
- * One file a run, named `<run_id>-<attempt>-<job>-<shard>.csv`, so two runs of
- * one day never share a file. `build_canary_day.py --file-fixture-rows` reads
- * each row through its contract and files it through the ledger door. Items
+/** One row's cells in the ledger's column order, with no key where the row has no value. */
+function stagedRow(columns, cells) {
+	return Object.fromEntries(columns.flatMap((name) => {
+		const value = cells[name];
+		return value === undefined || value === null || value === '' ? [] : [[name, value]];
+	}));
+}
+
+/** Stage one ledger's rows for `build-canary-day.ts --file-fixture-rows`, which
+ * checks each against its contract and files it through the ledger door. Items
  * keep the whole-day `assemble` writer; hosts use their own production job and
  * shard, with the same writer for a job's probe and whole completion.
  */
-function writeDayShard(root, day, runId, columns, rows, job = 'assemble', shard = 0) {
-	const at = join(root, day.slice(0, 4), day.slice(5, 7), day.slice(8, 10));
-	mkdirSync(at, { recursive: true });
-	writeFileSync(
-		join(at, `${runId}-1-${job}-${String(shard).padStart(2, '0')}.csv`),
-		[columns.join(','), ...rows].join('\n') + '\n'
-	);
+function stageRows(ledger, rows) {
+	mkdirSync(FIXTURE_ROWS, { recursive: true });
+	writeFileSync(join(FIXTURE_ROWS, `${ledger}.json`), `${JSON.stringify(rows)}\n`);
 }
 
 function writeItemHealthCanary() {
@@ -163,8 +158,6 @@ function writeItemHealthCanary() {
 	 * state no test could reach.
 	 */
 	const longAgo = back(40);
-	const dir = join(FIXTURE_ROWS, 'item-health');
-	mkdirSync(dir, { recursive: true });
 
 	// Every token and millisecond on a published row below is one real request
 	// from run 32742672105 job work (0) - the cold first request and six that
@@ -337,10 +330,7 @@ function writeItemHealthCanary() {
 	// The memory reading is spread in first rather than written on each row, so
 	// every builder on this day - published, dropped, refused, article - carries
 	// it, and an explicit cell still wins.
-	const line = (cells) => {
-		const row = { ...memoryReading(cells.date, cells.item_id), ...cells };
-		return COLUMNS.map((name) => row[name] ?? '').join(',');
-	};
+	const line = (cells) => stagedRow(COLUMNS, { ...memoryReading(cells.date, cells.item_id), ...cells });
 	const keyOf = scoredKeys();
 	const item = (rowDate, run, id) => ({
 		version: '2026-08-24T18:30',
@@ -383,7 +373,7 @@ function writeItemHealthCanary() {
 			source_words_before_cap: cut?.[2],
 			// The cut article also exercises the ranker's watchlist and inferred clock.
 			...(id === 'ai-04' ? {
-				watchlist_hit: 'True', on_front_page: 'True',
+				watchlist_hit: true, on_front_page: true,
 				published_at: `${rowDate}T05:00:00Z`, time_source: 'first_seen'
 			} : {}),
 			...extraction(id),
@@ -475,10 +465,10 @@ function writeItemHealthCanary() {
 	const MEMORY_DAYS = new Map([
 		[
 			date,
-			{ waits: 4100, starting: 148000, copies: 10_400_000_000, step: 1_900_000_000, pinned: 'False' }
+			{ waits: 4100, starting: 148000, copies: 10_400_000_000, step: 1_900_000_000, pinned: false }
 		],
-		[earlier, { waits: 1700, starting: 148000, copies: 10_200_000_000, step: 0, pinned: 'False' }],
-		[longAgo, { waits: 0, starting: 148000, copies: 11_000_000_000, step: 0, pinned: 'True' }]
+		[earlier, { waits: 1700, starting: 148000, copies: 10_200_000_000, step: 0, pinned: false }],
+		[longAgo, { waits: 0, starting: 148000, copies: 11_000_000_000, step: 0, pinned: true }]
 	]);
 
 	const memory = (rowDate, seat) => {
@@ -593,7 +583,7 @@ function writeItemHealthCanary() {
 			label_ms: labelMs,
 			summary_ms: summaryMs,
 			visual_plan_ms: planMs,
-			visual_plan_ms_is_estimate: summary ? 'True' : '',
+			visual_plan_ms_is_estimate: summary ? true : '',
 			visual_plan_tokens_written: summary ? Math.round(summary[4] * 0.2) : '',
 			label_cache_pct: label ? share(label[5], label[3]) : '',
 			summary_cache_pct: summary ? share(summary[5], summary[3]) : '',
@@ -681,10 +671,10 @@ function writeItemHealthCanary() {
 	 */
 	const extraction = (id) => {
 		const bucket = [...id].reduce((total, letter) => total + letter.charCodeAt(0), 0) % 4;
-		if (bucket === 0) return { span_integrity: 'True', elements_found: 0, element_class: 'narrative' };
+		if (bucket === 0) return { span_integrity: true, elements_found: 0, element_class: 'narrative' };
 		if (bucket === 1)
-			return { span_integrity: 'True', elements_found: 2, element_class: 'unclassified' };
-		return { span_integrity: 'True', elements_found: 5, element_class: 'chartable' };
+			return { span_integrity: true, elements_found: 2, element_class: 'unclassified' };
+		return { span_integrity: true, elements_found: 5, element_class: 'chartable' };
 	};
 
 	/** An item the extractor threw away. Not a failure: dropping a page that is
@@ -706,7 +696,7 @@ function writeItemHealthCanary() {
 			source_words: words,
 			fetch_ms: fetchMs,
 			extract_ms: extractMs,
-			...(code === 'boilerplate' ? { span_integrity: 'False' } : {}),
+			...(code === 'boilerplate' ? { span_integrity: false } : {}),
 			...place(rowDate, run, id, fetchMs + extractMs + 40, 0),
 			queue_wait_ms: 0,
 			item_total_ms: fetchMs + extractMs + 40,
@@ -988,30 +978,13 @@ function writeItemHealthCanary() {
 		...tailRows(longAgo, 1, [520, 640, 700, 810, 1100, 4300]),
 		...tailRows(longAgo, 2, [560, 690, 760, 880, 1250, 4900])
 	];
-	// The staged rows sit one file a writer inside a day folder, so each row goes
-	// where its own date cell and its own run id send it. Both indexes are read
-	// off `COLUMNS` rather than written down, and only `version` precedes them -
-	// a schema date, which carries no comma.
-	const dateAt = COLUMNS.indexOf('date');
-	const runAt = COLUMNS.indexOf('run_id');
-	const byWriter = new Map();
-	for (const row of [...currentRows, ...longAgoRows]) {
-		const cells = row.split(',');
-		const at = `${cells[dateAt]}/${cells[runAt]}`;
-		const held = byWriter.get(at);
-		if (held === undefined) {
-			byWriter.set(at, { day: cells[dateAt], runId: cells[runAt], rows: [row] });
-		} else held.rows.push(row);
-	}
-	for (const writer of byWriter.values()) {
-		writeDayShard(dir, writer.day, writer.runId, COLUMNS, writer.rows);
-	}
+	stageRows('item-health', [...currentRows, ...longAgoRows]);
 	return [date, longAgo];
 }
 
 /** The machines the canary's jobs drew, so the machine panels have machines to tell apart.
  *
- * `build_canary_day.py` fabricates a day rather than running the pipeline, so
+ * `build-canary-day.ts` fabricates a day rather than running the pipeline, so
  * nothing probes a processor and the panels would only ever show their empty
  * state - which is the state that needs the least proving.
  *
@@ -1021,7 +994,7 @@ function writeItemHealthCanary() {
  * machine kind to rank.
  *
  * The historic prompt pairs coexist with the separately packed serving rows
- * filed by build_canary_day.py. A host whose probe did not land can still hold
+ * filed by build-canary-day.ts. A host whose probe did not land can still hold
  * a legacy pair. Older hardware without a pair shows "Speed not recorded".
  * The day two days back is quiet, not an incident.
  */
@@ -1084,7 +1057,7 @@ function writeHostFingerprintCanary() {
 		l3_cache_bytes: machine.l3_cache_bytes ?? null
 	})).digest('hex').slice(0, 16);
 
-	const line = (cells) => COLUMNS.map((name) => cells[name] ?? '').join(',');
+	const line = (cells) => stagedRow(COLUMNS, cells);
 	const probe = (rowDate, run, job, index, machine, readings) =>
 		line({
 			version: '2026-10-10',
@@ -1151,43 +1124,7 @@ function writeHostFingerprintCanary() {
 		probe(longAgo, 2, 'work', 1, XEON)
 	];
 
-	// A day tree, one file a writer, the shape a bounded window reads.
-	const dateAt = COLUMNS.indexOf('date');
-	const runAt = COLUMNS.indexOf('run_id');
-	const jobAt = COLUMNS.indexOf('job');
-	const shardAt = COLUMNS.indexOf('shard');
-	const byWriter = new Map();
-	for (const row of rows) {
-		const cells = row.split(',');
-		const at = `${cells[dateAt]}/${cells[runAt]}/${cells[jobAt]}/${cells[shardAt]}`;
-		const held = byWriter.get(at);
-		if (held === undefined) {
-			byWriter.set(at, {
-				day: cells[dateAt], runId: cells[runAt],
-				job: cells[jobAt], shard: Number(cells[shardAt]), rows: [row]
-			});
-		} else held.rows.push(row);
-	}
-	// A day the record opened a file for and kept no row of, on a day that
-	// published nothing. It is the control for the loss state: the page may say
-	// a day lost its machine record only where that day published articles, and
-	// a quiet day with an empty file must not read as an incident.
-	//
-	// It holds no row, so it carries no run id to be named for. The day's first
-	// run is the identity, because that is the one a reader can check against the
-	// directory the file sits in.
-	const quiet = back(2);
-	if (![...byWriter.values()].some((writer) => writer.day === quiet)) {
-		byWriter.set(`${quiet}/${quiet}-1/assemble/0`, {
-			day: quiet, runId: `${quiet}-1`, job: 'assemble', shard: 0, rows: []
-		});
-	}
-	for (const writer of byWriter.values()) {
-		writeDayShard(
-			join(FIXTURE_ROWS, 'host-fingerprint'), writer.day, writer.runId,
-			COLUMNS, writer.rows, writer.job, writer.shard
-		);
-	}
+	stageRows('host-fingerprint', rows);
 }
 
 const canaryDays = writeItemHealthCanary();
@@ -1195,8 +1132,7 @@ writeHostFingerprintCanary();
 // The two ledgers above go through the ledger door, and then every fixture day of
 // the console's ledgers is packed: the console reads them from packed
 // files only, so a day left raw is a day no browser test can see.
-python([
-	'backend/utilities/build_canary_day.py',
+canaryDay([
 	'--file-fixture-rows',
 	FIXTURE_ROWS,
 	'--with-serving-fixture',
@@ -1207,14 +1143,7 @@ python([
 ]);
 
 // The band is written only after the fixture's independent ledger writers finish.
-python([
-	'backend/utilities/build_canary_day.py',
-	'--console-payloads-only',
-	'--out',
-	ROOT,
-	'--state',
-	STATE
-]);
+canaryDay(['--console-payloads-only', '--out', ROOT, '--state', STATE]);
 
 // This inventory describes one generated fixture run, not the archive. The
 // original eight-item producer remains the only writer of its stories.

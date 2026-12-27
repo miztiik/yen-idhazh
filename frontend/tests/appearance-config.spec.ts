@@ -12,8 +12,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
-	assistConfig, chartConfig, consoleConfig, consoleStyleConfig, explorerConfig, frameConfig, mergeLayers,
-	motionConfig, readerPaletteConfig, routeConsoles, routeConsolesFrom, storyComparisonColorsConfig, themeConfig
+	assistConfig, chartConfig, COLLECT_DEFAULTS, CONSOLE_DEFAULTS, consoleConfig, consoleStyleConfig, explorerConfig,
+	frameConfig, mergeLayers, motionConfig, readerPaletteConfig, routeConsoles, routeConsolesFrom,
+	storyComparisonColorsConfig, themeConfig
 } from '../src/lib/server/config';
 import ts from 'typescript';
 import { runInNewContext } from 'node:vm';
@@ -284,6 +285,20 @@ test.describe('the appearance config migration', () => {
 });
 
 test.describe('the committed appearance file', () => {
+	test('agrees with the fallbacks a checkout with no config/ draws the console with', () => {
+		const committed = (file: string) => JSON.parse(readFileSync(join(REPO, 'config', file), 'utf8'));
+		const drawn = committed('appearance.json').console;
+		// The console is prerendered at these numbers, so a fallback that differs draws another picture.
+		for (const knob of [
+			'chart_width', 'chart_height', 'window_presets', 'completeness_grace_days', 'machine_colour_stops',
+			'machine_colour_floor_share', 'absent_hatch_degrees', 'fleet_dot_max_px', 'processor_lost_pct_marked',
+			'processor_lost_pct_named', 'model_disk_reads_marked', 'model_disk_reads_named'
+		] as const) {
+			expect(drawn[knob], `console.${knob}`).toEqual(CONSOLE_DEFAULTS[knob]);
+		}
+		expect(committed('idhazh.json').collect.availability_strikes_before_rest)
+			.toBe(COLLECT_DEFAULTS.availability_strikes_before_rest);
+	});
 	test('refuses invalid supplied and resolved CSS inputs before rendering', async () => {
 		expect(() => frameCssInputSchema.parse({ frame: null })).toThrow();
 		expect(() => frameCssInputSchema.parse({ console_style: { layout: { rail_width_rem: null } } })).toThrow();

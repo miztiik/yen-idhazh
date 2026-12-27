@@ -160,18 +160,25 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/routes/[date]': ['+page.svelte', '+page.ts'],
 	'src/routes/[date]/[vertical]': ['+page.svelte', '+page.ts'],
 	scripts: [
-		'build-canary.mjs', 'build-frame-css.mjs', 'build-icons.mjs', 'build-state.ts',
+		'build-canary-day.ts', 'build-canary.mjs', 'build-frame-css.mjs', 'build-icons.mjs', 'build-state.ts',
 		'build-worker-switch.mjs', 'bundle-gate.mjs', 'canary-inventory.mjs', 'console-palette.ts', 'stage-publication.mjs',
 		'doc-test-inputs.ts', 'duckdb-addon.ts', 'payload-ceilings.mjs', 'published-ledgers.mjs',
 		'query-engine-assets.ts', 'run-checks.ts', 'setup-duckdb.ts',
 		'staged-publication.mjs', 'test-groups.ts', 'test-results.ts', 'test-scope.ts', 'verified-preview.ts'
 	],
+	'scripts/canary-day': [
+		'build-canary-tree.ts', 'compose-canary-items.ts', 'declare-canary-day.ts', 'declare-canary-items.ts',
+		'declare-canary-runs.ts', 'file-canary-state.ts', 'file-feed-health.ts', 'file-published-rows.ts',
+		'file-scores.ts', 'file-serving-rows.ts', 'file-staged-rows.ts', 'file-story-clusters.ts',
+		'read-canary-settings.ts', 'run-canary-programs.ts', 'write-attack-day.ts', 'write-console-payloads.ts'
+	],
 	'scripts/tests': [
 		'build-state.test.mjs', 'canary-inventory.test.mjs', 'duckdb-addon.test.mjs',
-		'query-engine-assets.test.mjs', 'run-checks.test.mjs', 'test-results.test.mjs', 'test-scope.test.mjs'
+		'query-engine-assets.test.mjs', 'pytest-results.test.mjs', 'run-checks.test.mjs', 'test-results.test.mjs',
+		'test-scope.test.mjs'
 	],
 	'tests/support': [
-		'backend-python.ts', 'browser.ts', 'door-page.ts', 'check-addons.ts', 'charts-ready.ts',
+		'browser.ts', 'door-page.ts', 'check-addons.ts', 'charts-ready.ts',
 		'consecutive-days.ts', 'console-sources.ts', 'console-widths.ts',
 		'day-loader.ts', 'day-ready.ts', 'explorer-answer.ts', 'in-zone.ts',
 		'ledger-lifecycle.ts', 'machine-record-state.ts', 'machine-rows.ts',

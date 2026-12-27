@@ -132,6 +132,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          # The config check reads which files the change adds under config/.
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -169,17 +171,14 @@ jobs:
       - name: Install feed planner for the native handoff test
         run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
-      # Some backend tests, the canary packing tests among them, compact with the real Gardener, so this installs it and
-      # the packages it imports. The package's own check and tests run in the `gardener` job, so this adds no package
-      # to the list below. The canary files its Pages and Live telemetry records through their services.
-      - name: Install the Gardener and record services for Python tests that use them
+      # The harvest-corpus tests below read a Gardener module, so this installs it and the packages it imports. The
+      # Gardener's own check and tests run in the `gardener` job, so this adds no package to the list below.
+      - name: Install the Gardener for the harvest-corpus tests
         run: |
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/gardener
-          bun install --frozen-lockfile --cwd services/pages-publication
-          bun install --frozen-lockfile --cwd services/live-telemetry
 
       - name: Install native digest packages for Python tests
         env:
@@ -195,12 +194,41 @@ jobs:
           npm ci --ignore-scripts --prefix frontend
           npm ci --ignore-scripts --prefix tools/check-publication
 
+      # Every file under config/ keeps the TypeScript contract that reads it. The step installs each package the
+      # check imports, so it does not lean on the steps around it.
+      - name: Check every config file
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          imported=(
+            packages/{common-contracts,curious-chat,data-delivery,ledger-file-writer}
+            services/{cluster-stories,content-similarity-judge,data-delivery,digest-publisher,digest-worker}
+            services/{feed-ingest-plan,gardener,harvest-corpus,host-fingerprints,host-probes,live-telemetry}
+            services/{llama-serving,model-guardrails,pages-publication,serve-litert,serve-pipeline-apis}
+            services/{summary-generator,synthesize-speech,task-performance,text-encoder,top-stories,track-topics}
+            tools/{article-illustrator,council-caller,small-model-tests,summary-eval}
+            tools/{summary-generator-caller,text-analysis-caller,check-config}
+          )
+          for package in "${imported[@]}"; do
+            bun install --frozen-lockfile --cwd "$package"
+          done
+          bun run --cwd tools/check-config check
+          bun run --cwd tools/check-config test
+          bun run --no-install tools/check-config/src/check-config.ts
+
       - name: Python checks and tests
         run: |
           pip install -e ".[dev]"
           ruff check .
           mypy
           pytest
+
+      # This one tooling test runs real pytest, which only this job installs.
+      - name: Check that a pytest report counts only executed tests
+        if: needs.scope.outputs.tooling == 'true'
+        run: npm run test:tooling:pytest --prefix frontend
 
       - name: TypeScript checks and tests
         if: needs.scope.outputs.bun == 'true'
@@ -218,6 +246,7 @@ jobs:
             services/pages-publication
             services/serve-litert
             services/summary-generator
+            services/synthesize-speech
             services/top-stories
             services/harvest-corpus
             tools/article-illustrator
@@ -464,22 +493,15 @@ jobs:
 
       - uses: ./.github/actions/publication-runtime
 
-      # The canary builds render charts, and charts clean text through the machine listener.
+      # The search encoder, Gardener and publisher the canary build runs link the machine runtime packages.
       - uses: ./.github/actions/machine-apis
         with:
           publication_runtime_ready: 'true'
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
 
       - name: Install
         run: |
           npm ci
           npm ci --prefix ../tools/check-publication
-          pip install -e "..[dev]"
           bun install --frozen-lockfile --cwd ../services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd ../services/cluster-stories
 

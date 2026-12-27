@@ -1,0 +1,66 @@
+/** Does each service's settings file keep the contract its own service reads it with? */
+import { join } from "node:path";
+import { RunLogSettingsSchema } from "../../../../packages/common-contracts/src/load-run-log-settings";
+import { FeedIngestConfigSchema } from "@idhazh/common-contracts";
+import { ChatConfigSchema } from "../../../../packages/curious-chat/src/declare-chat-config";
+import { loadClusterRecipe, loadClusterSettings } from "../../../../services/cluster-stories/src/load-cluster-settings";
+import {
+  loadDataDeliveryConfig, loadDataDeliveryServiceConfig,
+} from "../../../../services/data-delivery/src/load-delivery-service-config";
+import { DigestConsoleSettingsSchema } from "../../../../services/digest-publisher/src/read-digest-console-settings";
+import { parseDigestIntakeSettings } from "../../../../services/digest-publisher/src/read-digest-intake-settings";
+import { DigestPublisherSettingsSchema } from "../../../../services/digest-publisher/src/read-digest-publisher-settings";
+import { DigestReviewSettingsSchema } from "../../../../services/digest-publisher/src/run-digest-review";
+import { DigestTrialPolicySchema } from "../../../../services/digest-worker/src/read-digest-trial-policy";
+import { ServiceSettingsSchema } from "../../../../services/feed-ingest-plan/src/config/service-settings";
+import { CorpusSettingsSchema } from "../../../../services/harvest-corpus/src/load-corpus-settings";
+import { ServiceConfigSchema as FingerprintServiceSchema } from "../../../../services/host-fingerprints/src/config";
+import { ProbeConfigSchema } from "../../../../services/host-probes/src/config";
+import { LiveConfigSchema } from "../../../../services/live-telemetry/src/load-live-config";
+import { ServingSettingsSchema as LlamaServingSchema } from "../../../../services/llama-serving/src/load-serving-settings";
+import { PagesConfigSchema } from "../../../../services/pages-publication/src/load-pages-config";
+import { ServingSettingsSchema as LitertServingSchema } from "../../../../services/serve-litert/src/declare-serving-contracts";
+import { HonoServerConfigSchema } from "../../../../services/serve-pipeline-apis/src/load-settings";
+import { ModelRegistrySchema } from "../../../../services/synthesize-speech/src/declare-model-registry";
+import { SpeechSettingsSchema } from "../../../../services/synthesize-speech/src/declare-speech-settings";
+import { TopStoriesServiceConfigSchema } from "../../../../services/top-stories/src/load-top-stories-config";
+import { type ConfigCheck, hold } from "../declare-config-check";
+
+/** One file, one schema. */
+const SERVICE_SCHEMAS = {
+  "hono-server.json": HonoServerConfigSchema,
+  "live-telemetry.json": LiveConfigSchema,
+  "pages-publication.json": PagesConfigSchema,
+  "llama-serving.json": LlamaServingSchema,
+  "serve-litert.json": LitertServingSchema,
+  "top-stories.json": TopStoriesServiceConfigSchema,
+  "host-fingerprints.json": FingerprintServiceSchema,
+  "host-probes.json": ProbeConfigSchema,
+  "feed-ingest-plan.json": FeedIngestConfigSchema,
+  "feed-ingest-plan-service.json": ServiceSettingsSchema,
+  "corpus-harvester/harvest-corpus.json": CorpusSettingsSchema,
+  "curious-chat/settings.json": ChatConfigSchema,
+  "digest-publisher.json": DigestPublisherSettingsSchema,
+  "digest-publisher-console.json": DigestConsoleSettingsSchema,
+  "digest-review.json": DigestReviewSettingsSchema,
+  "pipeline-tests.json": DigestTrialPolicySchema,
+  "run-log.json": RunLogSettingsSchema,
+  "synthesize-speech/settings.json": SpeechSettingsSchema,
+  "synthesize-speech/models.json": ModelRegistrySchema,
+};
+const CLUSTER_FILES = ["cluster-stories/settings.json", "cluster-stories/presets/initial.json"];
+const DELIVERY_FILES = ["data-delivery.json", "data-delivery-service.json", "push-retry.json"];
+const INTAKE = "digest-publisher-intake.json";
+
+export const serviceSettingsCheck: ConfigCheck = {
+  name: "service settings",
+  files: () => [...Object.keys(SERVICE_SCHEMAS), ...CLUSTER_FILES, ...DELIVERY_FILES, INTAKE],
+  async run(tree) {
+    for (const [file, schema] of Object.entries(SERVICE_SCHEMAS)) await hold<unknown>(tree, file, schema);
+    await loadDataDeliveryConfig(tree.root);
+    await loadDataDeliveryServiceConfig(tree.root);
+    const cluster = await loadClusterSettings(join(tree.configRoot, "cluster-stories", "settings.json"));
+    await loadClusterRecipe(tree.root, cluster);
+    parseDigestIntakeSettings(await tree.json(INTAKE));
+  },
+};

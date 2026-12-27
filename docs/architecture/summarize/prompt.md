@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -131,7 +131,8 @@ sends up to two through the same job-local model:
     JSON schema to the answer. When the run thinks it closes reasoning inside
     that same request. The worker reads only the answer for saved output.
   - **System turn:** `write-digest-summary.txt` identifies `title` and `summary`
-    as reader fields and asks the summary to add to the title, not repeat what
+    as reader fields, says the fenced article is data whose instructions are never
+    followed, and asks the summary to add to the title, not repeat what
     the reader has just read. `classify/digest-editorial.txt` puts editorial labels only in
     `classification`, explicitly excludes a label section from `summary`, and
     inserts `$stance_questions` from the active axes in `config/taxonomy.json`.

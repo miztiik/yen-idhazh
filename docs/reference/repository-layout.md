@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -44,6 +44,7 @@ question, and the four answers do not mix.
 | `tools/text-analysis-caller/` | Manual Bun/TypeScript text-analysis caller (`@idhazh/text-analysis-caller`): strict Zod v4 contracts (`src/contracts/`), independent process supervision for spaCy (`127.0.0.1:3020`) and GLiNER (`127.0.0.1:3021`), concurrent HTTP collection, bounded JSONL stderr capture, pure Markdown projections reading historical and current saved evidence, and `test/`; [operator guide](../how-to/run-spacy-tests.md) | a person | no |
 | `tools/ai-pipeline-experiment/` | The retained generation experiment's saved-event reader and `test/workflow-handoff.test.ts`; its type-only dependency points to the retained writer; [saved-event contract](workflow-pipeline-events.md) | a person | no |
 | `tools/select-runtime-release/` | The Bun program every model workflow runs to pick the published llama.cpp Ubuntu x64 CPU archive, with its tests. No runtime dependency, so a job can run it before it installs anything; [runner runtime](ci-model-runtime.md) | a person | no |
+| `tools/check-config/` | The CI check that holds every file under `config/` to its TypeScript contract, with its tests; [what it checks](../architecture/contracts/schemas.md#what-checks-each-config-file) | a person | no |
 | `services/summary-generator/` | Independent prepared-text summary API, native request/content helpers and bounded transport; no extraction, classification, machine sampling or report writing; [API contract](summary-generator-api.md) | a person | no |
 | `services/serve-litert/` | Job-local API serving one LiteRT model from a `config/models/` preset, calling the LiteRT-LM library from TypeScript; bounds in `config/serve-litert.json`; [architecture](../architecture/serve-litert.md) | a person | no |
 | `services/feed-ingest-plan/`, `services/host-probes/`, `services/task-performance/` | Native API implementations: feed owns planning/delivery, probes sample host resources and also serve source-text cleaning on the machine listener, and task performance records completed measurements | a person | no |
@@ -54,6 +55,7 @@ question, and the four answers do not mix.
 | `services/pages-publication/` | Job-local TypeScript API that decides whether the `pages.yml` run publishes, from CI and deployment evidence and named Git tree levels, and records how each run ended; bounds in `config/pages-publication.json`; [route contract](api-routing.md#current-pages-publication-family) | a person | no |
 | `services/live-telemetry/` | Job-local TypeScript API that builds the intraday snapshot of uncompacted ledger days, pushes it to the orphan live branch and records each run; bounds in `config/live-telemetry.json`; [route contract](api-routing.md#current-live-telemetry-family) | a person | no |
 | `services/cluster-stories/` | Native TypeScript event-clustering producer and consumer for Digest assembly, conflict rebuilds, Recovery, Canary projection and nightly Judge draws, with run-local vector caching and UUID state resolution; [cluster architecture](../architecture/cluster-stories.md) | a person | no |
+| `services/synthesize-speech/` | Job-local API turning text into speech with the ONNX voice models in `config/synthesize-speech/models.json`, reporting speed and signal measurements; [architecture](../architecture/synthesize-speech.md) | a person | no |
 | `services/track-topics/` | Job-local API that groups published stories into topics and events across days and writes consolidated digests; a Python worker fits the topics; [topic architecture](../architecture/track-topics.md) | a person | no |
 | `services/content-similarity-judge/` | Native TypeScript Council similarity judge, threshold-advice fitter, offline freeze/capture/score evaluator, saved-attempt threshold replay and holdout-sheet CLI; [judge architecture](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md) | a person | no |
 | `services/gardener/` | Native TypeScript Gardener (`@idhazh/gardener`): the shard planner, the task declarations and tasks, the shard runner and its landing, the history check and rewrite, the control-evidence append, the job-local HTTP service and the hand command `run-gardener-task.ts`. All four jobs of `.github/workflows/idhazh-gardener.yml` run it; [gardener architecture](../architecture/publishing/idhazh-gardener.md) | a person | no |

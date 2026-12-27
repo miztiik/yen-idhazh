@@ -494,8 +494,8 @@ test('a utility nothing else runs selects only its own test module', () => {
 	const selection = selectPaths([path]);
 	assert.deepEqual(selection.groups, ['backend']);
 	assert.deepEqual(selection.backendFiles, ['backend/tests/test_doc_load.py']);
-	// A closed list, not a directory rule: the canary build runs this one.
-	assert.equal(selectPaths(['backend/utilities/build_canary_day.py']).backendFiles, null);
+	// A closed list, not a directory rule: the check runner runs this one.
+	assert.equal(selectPaths(['backend/utilities/gate_lock.py']).backendFiles, null);
 });
 
 test('a test module inside a package is selected like a flat one', () => {

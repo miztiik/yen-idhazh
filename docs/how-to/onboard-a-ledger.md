@@ -433,7 +433,7 @@ These commands run the checks named above:
 ```powershell
 ruff check .
 mypy
-pytest backend/tests/contracts backend/tests/test_canary_packing.py
+pytest backend/tests/contracts
 bun run --cwd packages/common-contracts check
 bun run --cwd packages/common-contracts test
 bun run --cwd packages/ledger-file-writer check
@@ -443,8 +443,9 @@ bun run --cwd services/gardener test test/bind-committed-declarations.test.ts te
 ```
 
 Run `check` and `test` for your service too. The parity and panel tests need
-`bun` and the installed packages. The check of the built site and
-`ledger-catalog.spec.ts` run in CI.
+`bun` and the installed packages. The check of the built site,
+`ledger-catalog.spec.ts` and the specs that build the canary day, which packs
+every published ledger, run in CI.
 
 ## See also
 
