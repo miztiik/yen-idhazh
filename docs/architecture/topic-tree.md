@@ -169,8 +169,9 @@ of its members: five reports 0.85 alike make a report that averages 0.83 with th
 read 0.885 against their centre, past the 0.88 floor. A plain mean of unit
 vectors gives the average itself at the same size.
 
-**A shared name gates recovery.** Reports of different places can read alike,
-and `tree.anchor_months` already caps what a run downloads.
+**A shared name gates recovery.** Reports of different places can read alike, so a
+dormant event sharing no name is left alone. The gate does not bound downloads;
+`tree.anchor_months` does.
 
 **Stale months are replaced, not mixed.** Vectors of another recipe cannot be
 compared, so retiring into such a month writes it again, and recovery then reads
