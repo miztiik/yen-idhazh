@@ -12,6 +12,10 @@ export function listModelFiles(model: SpeechModel): string[] {
   return [model.vocab_file, model.styles_file, ...Object.values(model.graphs).flatMap(graph => [graph.file, graph.data])];
 }
 
+export function declareSessionOptions(threads: number): InferenceSession.SessionOptions {
+  return { executionProviders: ["cpu"], ...(threads ? { intraOpNumThreads: threads } : {}) };
+}
+
 export function loadSpeechEngine(
   model: SpeechModel,
   resolve: (file: string) => string,
