@@ -1,0 +1,39 @@
+/** Which models can Curious chat load, and which of them does Automatic try? */
+import { z } from "zod";
+
+export const CHAT_MODELS_VERSION = "2026-12-27";
+export const CHAT_MODELS_CHANGELOG = [{
+  version: "2026-12-27",
+  change: "Declare one file per model build under config/curious-chat/models/, and a strategy naming the files "
+    + "Automatic tries and the files a reader can also choose.",
+  why: "A model is added, removed or reordered by editing JSON, not code.",
+}] as const;
+
+export const ModelIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+
+export const ChatModelSchema = z.strictObject({
+  version: z.literal(CHAT_MODELS_VERSION),
+  name: z.string().min(1).max(24).describe("The model's name as readers see it; builds of one model share it."),
+  repo: z.string().regex(/^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/).describe("The model repository on the model host."),
+  device: z.enum(["webgpu", "wasm"]),
+  dtype: z.enum(["fp32", "fp16", "q8", "int8", "uint8", "q4", "bnb4", "q4f16", "q2", "q2f16", "q1", "q1f16"])
+    .describe("The weight format, which names the files read; on a GPU, a format ending in f16 needs shader-f16."),
+  external_data: z.boolean().describe("Whether the weights sit in .onnx_data files beside each graph."),
+  on_phones: z.boolean().describe("Whether a phone or tablet is offered this build."),
+  gpu_block_bytes: z.int().nonnegative().default(0)
+    .describe("The largest buffer the build binds at once; a GPU that binds less skips it. 0 skips no GPU."),
+  download_mb: z.int().positive().describe("Model files a first load downloads, in decimal megabytes."),
+  licence_url: z.url({ protocol: /^https$/ }),
+}).refine(model => model.device === "webgpu" || model.gpu_block_bytes === 0, "a CPU build cannot ask anything of a GPU");
+export type ChatModel = z.infer<typeof ChatModelSchema>;
+
+export const ModelStrategySchema = z.strictObject({
+  version: z.literal(CHAT_MODELS_VERSION),
+  automatic: z.array(ModelIdSchema).min(1).describe("Model files Automatic tries, in order, until one loads."),
+  also_offered: z.array(ModelIdSchema).describe("Further model files a reader can choose; Automatic never loads them."),
+}).refine(strategy => new Set([...strategy.automatic, ...strategy.also_offered]).size
+  === strategy.automatic.length + strategy.also_offered.length, "a model is named once");
+export type ModelStrategy = z.infer<typeof ModelStrategySchema>;
+
+/** One model file as the ladder holds it; its id is the file's name. */
+export type LadderStep = Omit<ChatModel, "version"> & { id: string; automatic: boolean; needs_shader_f16: boolean };
