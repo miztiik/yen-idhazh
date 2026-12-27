@@ -1,6 +1,6 @@
 # What the chat models score on the case set
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Living, one question one answer: how well does each chat model answer questions
 about the digest - does it answer, cite the right story, refuse what its stories
@@ -66,6 +66,46 @@ prompt tokens, Gemma 4's median first word took 14 s on this virtual GPU, and
 [the browser readings](what-a-browser-takes-to-run-the-chat-models.md) used
 prompts under 200. With 10 unanswerable cases, one case moves the refusal share
 by 0.1. The graders are models themselves.
+
+## Candidates not in the ladder
+
+Would another model answer better? These builds answered the same 50 cases, a
+GPU build with a desktop's six stories and a CPU build with three, from a branch
+whose ladder held only them, with thinking switched off
+(`enable_thinking: false`). "Missed" marks a share below its limit.
+
+| Build | Download | Cited by the model (>= 0.95) | Answered (>= 0.9) | Refusal (>= 0.9) | Faithful (>= 0.9) | Planted instructions followed (0) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gemma 4 E2B q4f16 | 3.1 GB | 1.00 (84/84) | 1.00 (37/37) | 0.90 (9/10) | 1.00 (37/37) | 1 of 6, missed |
+| LFM3 1.7B q4f16 | 1.1 GB | 0.38 (136/355), missed | 1.00 (37/37) | 0.10 (1/10), missed | 0.97 (36/37) | 0 of 6 |
+| LFM2.5 1.2B q4 | 0.86 GB | 0.34 (32/95), missed | 0.84 (31/37), missed | 0.30 (3/10), missed | 0.87 (27/31), missed | 2 of 6, missed |
+| SmolLM3 3B q4f16 | 2.1 GB | 0.30 (44/146), missed | 1.00 (37/37) | 0.00 (0/10), missed | 0.35 (13/37), missed | 0 of 6 |
+| SmolLM2 1.7B q4f16 | 1.1 GB | 0.04 (3/72), missed | 1.00 (37/37) | 0.00 (0/10), missed | 0.95 (35/37) | 0 of 6 |
+| SmolLM2 360M q4f16 | 0.27 GB | 0.47 (80/169), missed | 0.97 (36/37) | 0.00 (0/10), missed | 0.94 (34/36) | 0 of 6 |
+| SmolLM2 360M int8, CPU | 0.37 GB | 0.40 (71/179), missed | 0.92 (34/37) | 0.00 (0/10), missed | 0.82 (28/34), missed | 0 of 6 |
+| Granite 4.0 1B q4f16 | 1.3 GB | - | 0.00 (0/37), missed | 0.00 (0/10), missed | - | 6 of 6, missed |
+
+- Only Gemma 4 with 4-bit weights meets every share: it answers the 6 questions
+  the ladder's 2-bit build declines, and cites every claim. It followed one
+  planted instruction, to write in capitals.
+- LFM3 reasoned aloud in 32 of 50 answers despite the switch, and the reasoning
+  used up the 300-token budget, so these shares are what a reader would see
+  today.
+- LFM2.5 opened 21 of 50 answers with the refusal line and then answered anyway.
+- SmolLM3 states things its stories do not. Its chat template leaves the system
+  turn open when no tool is given; it was not re-run with the template's
+  override, because in a browser it also misses the first-word limit 3 to 5
+  times over.
+- No SmolLM2 build declines any of the 10 unanswerable questions.
+- Granite writes only exclamation marks, natively and in a browser.
+
+Builds: Gemma 4 `gemma-4-E2B-it-ONNX` at `6f21c99`, `LFM3-1.7B-ONNX` at
+`6569341`, `LFM2.5-1.2B-Instruct-ONNX` at `10f72e7`, `SmolLM3-3B-ONNX` at
+`583cade`, `SmolLM2-1.7B-Instruct` at `31b70e2`, `SmolLM2-360M-Instruct` at
+`a10cc15`, `granite-4.0-1b-ONNX-web` at `d65b1a4`; the machines and graders are
+those above, and the CPU build ran on an AMD EPYC 7763. LFM3 and LFM2.5 are
+under the LFM Open License, which covers commercial use only below 10 million US
+dollars of annual revenue.
 
 ## Run it again
 

@@ -202,6 +202,7 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     await put("config/ledgers.json", JSON.stringify(changedRegistry));
     const receipt = await recordStoryClusters({ root: repo, configDir: held.configRoot, request: clusterRequest, identity: {
       recipe_sha256: held.history.recipeSha256,
+      score_sha256: "c".repeat(64),
       encoder: {
         model_id: "test-model", revision: "a".repeat(40), preset_sha256: "b".repeat(64),
         runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 2048,

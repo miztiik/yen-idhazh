@@ -1,5 +1,6 @@
 import { deriveUrlKey } from "@idhazh/common-contracts";
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import type { z } from "zod";
 import { ClusterInputError } from "../src/cluster-errors";
 import { hoursToMicros, instantMicros, UtcCutoff, UtcInstant } from "../src/cluster-utc";
@@ -9,6 +10,22 @@ import { CLUSTER_VERSION, HEALTH_PATH, SCHEMA_PATH } from "../src/declare-cluste
 import { describeClusterRoutes } from "../src/describe-cluster-routes";
 import { proposeClusterState } from "../src/propose-cluster-state";
 import { resolveClusterIds } from "../src/resolve-cluster-ids";
+import { identifyClusterScore, loadClusterRecipe, loadClusterSettings, SETTINGS_FILE } from "../src/load-cluster-settings";
+
+const ROOT = join(import.meta.dir, "../../..");
+
+test("the score identity moves only with what changes a score", async () => {
+  const recipe = await loadClusterRecipe(ROOT, await loadClusterSettings(join(ROOT, SETTINGS_FILE)));
+  const preset = await Bun.file(join(ROOT, recipe.encoder_preset_file)).json();
+  const score = identifyClusterScore(recipe, preset);
+  expect(identifyClusterScore(
+    { ...recipe, changelog: [], draw: { ...recipe.draw, pair_budget: 1 }, policy: { ...recipe.policy, floor_min: 0.99 } },
+    { ...preset, version: "2099-01-01", threads: 1, runtime_versions: {} },
+  )).toBe(score);
+  expect(identifyClusterScore({ ...recipe, policy: { ...recipe.policy, cosine_weight: 0.5 } }, preset)).not.toBe(score);
+  expect(identifyClusterScore({ ...recipe, window_hours: 12 }, preset)).not.toBe(score);
+  expect(identifyClusterScore(recipe, { ...preset, prefix: "other: " })).not.toBe(score);
+});
 
 const CUTOFF = "2026-12-06T23:00:00.123456Z";
 const EXPIRY = "2026-12-08T11:00:00.123456Z";
@@ -137,7 +154,7 @@ test("settles one heir per UUID, keeps inherited clocks, and expires at equality
     last_report_at: early, expires_at: earlyExpiry,
   });
   expect(result.active.clusters[0]).toEqual(activeCluster(
-    A, [["a", early], ["b", early], ["c", early], ["hidden", early]], CUTOFF, EXPIRY,
+    A, [["a", early], ["b", early], ["c", early]], CUTOFF, EXPIRY,
   ));
   expect(result.lifecycle.find(change => change.cluster_id === B)).toEqual({
     cluster_id: B, state: "merged", survivor_id: A,
@@ -150,6 +167,56 @@ test("settles one heir per UUID, keeps inherited clocks, and expires at equality
     cluster_id: D, state: "expired", survivor_id: null,
     changed_at: cutoff, last_report_at: expiredAt, expires_at: cutoff,
   }]);
+});
+
+function keysOf(candidate: CandidateClusterIds, id: string) {
+  return candidate.active.clusters.find(cluster => cluster.cluster_id === id)?.keys.map(key => key.canonical_key);
+}
+
+test("an absorbed cluster's out-of-window members leave instead of chaining onto the survivor", () => {
+  const accepted = "2026-12-06T12:00:00Z";
+  const expiry = "2026-12-08T00:00:00Z";
+  const chain = Array.from({ length: 36 }, (_, index) => `chain-${String(index).padStart(2, "0")}`);
+  const request = evidence({
+    admitted_fresh_keys: ["new"],
+    accepted: {
+      cutoff: CUTOFF,
+      clusters: [
+        activeCluster(A, chain.map(key => [key, accepted]), accepted, expiry),
+        activeCluster(B, [["b", accepted], ["c", accepted]], accepted, expiry),
+      ],
+    },
+  });
+  const groups = [["b", "c", "chain-00"], ["new"]].map(canonical_keys => ({ canonical_keys }));
+  const result = resolveClusterIds(request, groups, INACTIVITY_HOURS);
+  expect(keysOf(result, B)).toEqual(["b", "c", "chain-00"]);
+  expect(keysOf(result, A)).toBeUndefined();
+  expect(result.lifecycle.find(change => change.cluster_id === A))
+    .toMatchObject({ state: "merged", survivor_id: B });
+});
+
+test("a cluster carries an out-of-window member only while it was accepted within inactivity", () => {
+  const recent = "2026-12-06T12:00:00Z";
+  const expiry = "2026-12-08T00:00:00Z";
+  const threeDaysOld = "2026-12-03T23:00:00.123456Z";
+  const atLimit = "2026-12-05T11:00:00.123456Z";
+  const inside = "2026-12-05T11:00:00.123457Z";
+  const request = evidence({
+    admitted_fresh_keys: ["new"],
+    accepted: {
+      cutoff: CUTOFF,
+      clusters: [
+        activeCluster(A, [["heir", recent], ["old", threeDaysOld], ["edge", atLimit], ["kept", inside]], recent, expiry),
+        activeCluster(B, [["quiet", recent], ["quiet-old", threeDaysOld]], recent, expiry),
+        // A merged clock can keep a cluster live after its last member aged out.
+        activeCluster(C, [["aged", threeDaysOld]], recent, expiry),
+      ],
+    },
+  });
+  const result = resolveClusterIds(request, [{ canonical_keys: ["heir", "new"] }], INACTIVITY_HOURS);
+  expect(keysOf(result, A)).toEqual(["heir", "kept", "new"]);
+  expect(keysOf(result, B)).toEqual(["quiet"]);
+  expect(keysOf(result, C)).toEqual(["aged"]);
 });
 
 test("does not merge an accepted UUID that still has an heir in another group", () => {
@@ -241,6 +308,7 @@ test("assigns a repeated canonical URL to the earliest full placement without ad
     version: CLUSTER_VERSION,
     recipe: {
       recipe_sha256: "a".repeat(64),
+      score_sha256: "d".repeat(64),
       encoder: {
         model_id: "owner/model", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
         runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 2048,

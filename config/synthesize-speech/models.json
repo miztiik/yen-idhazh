@@ -1,9 +1,27 @@
 {
-  "version": "2026-12-27",
+  "version": "2026-12-27T02:00",
   "changelog": [
+    {"version": "2026-12-27T02:00", "change": "Add Kokoro-82M, voice style files and a minimum sentence length."},
     {"version": "2026-12-27", "change": "First registry of swappable speech models."}
   ],
   "models": {
+    "kokoro-82m-v1.0": {
+      "repo": "onnx-community/Kokoro-82M-v1.0-ONNX",
+      "revision": "main",
+      "license": "Apache-2.0",
+      "engine": "single-graph",
+      "sample_rate": 24000,
+      "vocab_file": "tokenizer.json",
+      "max_phonemes": 510,
+      "min_phonemes": 20,
+      "default_voices": ["bf_emma", "bm_fable"],
+      "voices": {
+        "bf_emma": {"gender": "female", "accent": "british", "phonemes": "gb", "file": "onnx/model.onnx", "style_file": "voices/bf_emma.bin"},
+        "bf_isabella": {"gender": "female", "accent": "british", "phonemes": "gb", "file": "onnx/model.onnx", "style_file": "voices/bf_isabella.bin"},
+        "bm_george": {"gender": "male", "accent": "british", "phonemes": "gb", "file": "onnx/model.onnx", "style_file": "voices/bm_george.bin"},
+        "bm_fable": {"gender": "male", "accent": "british", "phonemes": "gb", "file": "onnx/model.onnx", "style_file": "voices/bm_fable.bin"}
+      }
+    },
     "mesm-tts": {
       "repo": "mesmertech/mesm-tts",
       "revision": "main",

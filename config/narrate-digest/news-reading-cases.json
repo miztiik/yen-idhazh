@@ -1,0 +1,36 @@
+{
+  "version": "2026-12-27",
+  "changelog": [
+    {"version": "2026-12-27", "change": "First news-reading cases: numbers, currencies, dates, initialisms, units, addresses and names."}
+  ],
+  "cases": [
+    {"id": "cur-01", "category": "currency", "text": "The fund raised EUR 12.5bn in its third close.", "spoken_forms": ["twelve point five billion euros", "twelve and a half billion euros", "euro twelve point five billion"]},
+    {"id": "cur-02", "category": "currency", "text": "Micron will pay NT$1 million per engineer, about S$40,000.", "spoken_forms": ["one million Taiwan dollars", "N T one million dollars"]},
+    {"id": "cur-03", "category": "currency", "text": "Revenue fell to $1.2tn from $1.4tn a year earlier.", "spoken_forms": ["one point two trillion dollars"]},
+    {"id": "cur-04", "category": "currency", "text": "The settlement was GBP 8.75m, down from EUR 20m.", "spoken_forms": ["eight point seven five million pounds", "eight point seventy five million pounds"]},
+    {"id": "cur-05", "category": "currency", "text": "The hotel charged \u20b95,000 a night.", "spoken_forms": ["five thousand rupees"]},
+    {"id": "pct-01", "category": "percent-ratio", "text": "Inflation rose 3.7% against a 2% target.", "spoken_forms": ["three point seven percent"]},
+    {"id": "pct-02", "category": "percent-ratio", "text": "The model runs at 1.2x real time on a single core.", "spoken_forms": ["one point two times real time", "one point two ex real time"]},
+    {"id": "pct-03", "category": "percent-ratio", "text": "Margins compressed by 120 basis points to 4.25%.", "spoken_forms": ["four point two five percent", "four point twenty five percent"]},
+    {"id": "pct-04", "category": "percent-ratio", "text": "Coverage improved from 0.8x to 2.5x within the quarter.", "spoken_forms": ["zero point eight times", "point eight times", "nought point eight times"]},
+    {"id": "dat-01", "category": "date-quarter", "text": "The filing is dated 2026-09-12 and covers Q3 FY26.", "spoken_forms": ["the twelfth of September twenty twenty six", "September twelfth twenty twenty six", "September twelve two thousand twenty six"]},
+    {"id": "dat-02", "category": "date-quarter", "text": "Guidance for Q3 FY26 was withdrawn.", "spoken_forms": ["third quarter fiscal twenty twenty six", "Q three F Y twenty six", "queue three fiscal year twenty six"]},
+    {"id": "dat-03", "category": "date-quarter", "text": "Between 1997 and 2008 the index doubled.", "spoken_forms": ["nineteen ninety seven", "one thousand nine hundred ninety seven"]},
+    {"id": "dat-04", "category": "date-quarter", "text": "The window runs 08:30 to 17:00 CET.", "spoken_forms": ["eight thirty", "oh eight thirty", "zero eight thirty"]},
+    {"id": "acr-01", "category": "acronym-initialism", "text": "ABN AMRO was cut by NASDAQ analysts.", "spoken_forms": ["A B N AMRO", "A B N Amro"]},
+    {"id": "acr-02", "category": "acronym-initialism", "text": "NASDAQ and NYSE both closed lower.", "spoken_forms": ["NASDAQ", "nasdaq"]},
+    {"id": "acr-03", "category": "acronym-initialism", "text": "The AI/ML team reports to the CTO.", "spoken_forms": ["A I slash M L", "A I M L", "A I and M L"]},
+    {"id": "acr-04", "category": "acronym-initialism", "text": "NATO, UNESCO and the WHO issued a joint statement.", "spoken_forms": ["NATO", "nato"]},
+    {"id": "uni-01", "category": "unit-measure", "text": "The tunnel runs 2km at a depth of 30m.", "spoken_forms": ["two kilometres", "two kilometers", "two K M"]},
+    {"id": "uni-02", "category": "unit-measure", "text": "Output reached 2GW, up from 450MW.", "spoken_forms": ["two gigawatts", "two G W"]},
+    {"id": "uni-03", "category": "unit-measure", "text": "Chapter II of the report covers Article IV.", "spoken_forms": ["chapter two", "chapter the second"]},
+    {"id": "url-01", "category": "url-identifier", "text": "Details are at reuters.com/markets and on the SEC site.", "spoken_forms": ["reuters dot com slash markets", "reuters dot com markets"]},
+    {"id": "url-02", "category": "url-identifier", "text": "The release upgrades Qwen3.5-9B to v2.1.0.", "spoken_forms": ["version two point one point zero", "V two point one point zero", "two point one point oh"]},
+    {"id": "url-03", "category": "url-identifier", "text": "They shipped Kokoro-82M and Voxtral-4B the same week.", "spoken_forms": ["Kokoro eighty two M", "Kokoro eighty two million", "Kokoro dash eighty two M"]},
+    {"id": "pro-01", "category": "proper-noun", "text": "Pethokoukis and Nakagawa disagreed on the forecast.", "spoken_forms": ["Pethokoukis"]},
+    {"id": "pro-02", "category": "proper-noun", "text": "Siemens Energy and Koninklijke Philips both reported.", "spoken_forms": ["Koninklijke Philips"]},
+    {"id": "pro-03", "category": "proper-noun", "text": "Xiaomi, Huawei and Alphabet led the sector.", "spoken_forms": ["Xiaomi", "shao mee", "show mee"]},
+    {"id": "cod-01", "category": "code-switching", "text": "The Reserve Bank of India cited achhe din in its statement.", "spoken_forms": ["achhe din"]},
+    {"id": "cod-02", "category": "code-switching", "text": "Deutsche Bahn confirmed the Energiewende timetable.", "spoken_forms": ["Energiewende"]}
+  ]
+}

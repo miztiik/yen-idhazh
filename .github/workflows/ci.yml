@@ -207,8 +207,8 @@ jobs:
             services/{cluster-stories,content-similarity-judge,data-delivery,digest-publisher,digest-worker}
             services/{feed-ingest-plan,gardener,harvest-corpus,host-fingerprints,host-probes,live-telemetry}
             services/{llama-serving,model-guardrails,pages-publication,serve-litert,serve-pipeline-apis}
-            services/{summary-generator,task-performance,text-encoder,top-stories,track-topics}
-            tools/{article-illustrator,council-caller,small-model-tests,summary-eval}
+            services/{summary-generator,synthesize-speech,task-performance,text-encoder,top-stories,track-topics,label-items}
+            tools/{article-illustrator,council-caller,narrate-digest,small-model-tests,summary-eval}
             tools/{summary-generator-caller,text-analysis-caller,check-config}
           )
           for package in "${imported[@]}"; do
@@ -249,8 +249,10 @@ jobs:
             services/synthesize-speech
             services/top-stories
             services/harvest-corpus
+            services/label-items
             tools/article-illustrator
             tools/council-caller
+            tools/narrate-digest
             tools/select-runtime-release
             tools/small-model-tests
             tools/summary-eval

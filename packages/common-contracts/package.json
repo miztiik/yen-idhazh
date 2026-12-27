@@ -33,6 +33,7 @@
     "./schemas/digest-content-labels": "./src/schemas/digest-content-labels.schema.ts",
     "./schemas/operation-metadata": "./src/schemas/operation-metadata.schema.ts",
     "./schemas/digest-stage-evidence": "./src/schemas/digest-stage-evidence.schema.ts",
+    "./schemas/evidence-item": "./src/schemas/evidence-item.schema.ts",
     "./schemas/llama-serving": "./src/schemas/llama-serving.schema.ts",
     "./schemas/work-receipts-manifest": "./src/schemas/work-receipts-manifest.schema.ts",
     "./read-sealed-digest-selection": "./src/read-sealed-digest-selection.ts",

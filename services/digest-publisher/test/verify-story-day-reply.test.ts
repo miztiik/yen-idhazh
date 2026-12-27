@@ -10,6 +10,7 @@ test("accepts a complete projection and rejects replies that lose or misattribut
   const day = "2026-12-18";
   const identity = {
     recipe_sha256: "c".repeat(64),
+    score_sha256: "f".repeat(64),
     encoder: {
       model_id: "owner/encoder", revision: "d".repeat(40),
       runtime: "transformers-js-onnx-fp32" as const, dimensions: 768 as const,

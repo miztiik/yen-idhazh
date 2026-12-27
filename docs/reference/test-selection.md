@@ -91,6 +91,10 @@ the reader, offline, archive and model-search groups for a data-only change.
 A new consumer outside those groups needs a mapping update and a regression
 test. Mixed edits still select the union of their groups.
 
+**The labelling tools select only their own checks.** A change under
+`services/label-items/` selects the Python label binding locally, and CI runs
+that package's TypeScript check and tests.
+
 **An unclassified path falls to broad local coverage on purpose.** A selector that
 guesses narrow on a path nobody listed fails silently, and it fails in the
 direction that loses coverage.
@@ -99,12 +103,13 @@ direction that loses coverage.
 locally.** Contracts select both backend and frontend groups since both
 read those shapes.
 
-**A utility that nothing else runs selects only its own test module.** No
-stage, build or workflow imports or runs `backend/utilities/doc_load.py`, so a
-change to it selects `backend/tests/test_doc_load.py` and no browser. The list
-is closed and lives in `UTILITY_TESTS` in `frontend/scripts/test-scope.ts`. A
-utility that something else reaches, such as the check runner's
-`gate_lock.py`, stays off it and falls to full coverage.
+**A tool that nothing else runs selects only its own tooling test.** No stage,
+build or workflow imports or runs `frontend/scripts/check-doc-load.ts`, so a
+change to it or to its test selects no suite and no browser, only the tooling
+checks. The list is closed and lives in `TOOLING_ONLY` in
+`frontend/scripts/test-scope.ts`. A tool that something else reaches, such as
+the check runner's `lock-heavy-gates.ts`, stays off it and falls to full
+frontend coverage.
 
 **A workflow or action file also selects the workflow-file lint.** `ciAnswer`
 answers `workflow_files` from the changed path alone: true for a path under
