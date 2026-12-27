@@ -1,4 +1,4 @@
-/** Does a topic job run keep one strict tree with lasting IDs across snapshots, moves and failed publishes? */
+/** Does a topic job run keep one strict tree with lasting IDs across snapshots, moves, placements and failed publishes? */
 import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { readSnapshotDraft, writeSnapshotDraft } from "@idhazh/persist-state/directory";
@@ -11,10 +11,13 @@ import {
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "../src/declare-topic-settings";
 import {
   ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsResponseSchema, LINK_STORY_EVENTS_PATH, LinkStoryEventsResponseSchema,
+  PLACE_NEW_STORIES_PATH,
 } from "../src/declare-tree-stage-contracts";
 import type { StoryEncoder } from "../src/encode-story-texts";
+import { nameVectorRecipe } from "../src/name-vector-recipe";
 import { listStoreListeners, ownStoreListener } from "../src/own-store-listener";
 import { encodeMembership } from "../src/resolve-cluster-membership";
+import { publishPlacement } from "../src/run-tree-placement";
 import {
   eventOf, membership, NOW, openTreeHarness, readPublished, repository, runTreeJob, story, TREE, WINDOW,
   type Clients, type TreeHarness,
@@ -31,7 +34,7 @@ const degrees = (angle: number) => [Math.cos(angle * Math.PI / 180), Math.sin(an
 const VECTORS: [string, number[]][] = [
   ["Quake hits port city", degrees(0)], ["Rescuers search rubble", degrees(7)], ["Aid reaches quake city", degrees(14)],
   ["Rebuilding plan set", degrees(28)], ["Insurers count losses", degrees(42)], ["Cup final tonight", [0, 0, 1, 0]],
-  ["Rate decision due", [0, 0, 0, 1]], ["Chip plant opens", [0, -1, 0, 0]],
+  ["Rate decision due", [0, 0, 0, 1]], ["Chip plant opens", [0, -1, 0, 0]], ["Harbour reopens", degrees(-22)],
 ];
 const encode = async (texts: readonly string[]) =>
   texts.map(text => VECTORS.find(([title]) => text.includes(title))?.[1] ?? null);
@@ -43,6 +46,10 @@ const STORIES = [
   story("news-05", "Rebuilding plan set", 5), story("news-06", "Insurers count losses", 6),
   story("news-07", "Cup final tonight", 7),
 ];
+const IDENTITY = {
+  model_id: "example/encoder", revision: "0".repeat(40), dimensions: 4, max_tokens: 512, preset_sha256: "a".repeat(64),
+};
+const STUB_ENCODER = { identity: IDENTITY, encode } as unknown as StoryEncoder;
 const cluster = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
 const [C1, C2, C3, C4, C9, C10] = [cluster(1), cluster(2), cluster(3), cluster(4), cluster(9), cluster(10)];
 // The service placed every story but the last.
@@ -78,7 +85,7 @@ const ids = (tree: Awaited<ReturnType<typeof published>>["tree"]) =>
   [tree.stories, tree.clusters, tree.events, tree.topics].flatMap(nodes => [...nodes.keys()]).sort();
 
 /** A saved topic, as a full fit would leave one. */
-const seedTopic = () => harness.withJob(async clients => {
+const seedTopic = (recipe = RECIPE) => harness.withJob(async clients => {
   const load = await clients.state.load({ allow_empty_start: true });
   const directory = { relative: load.directory, path: join(harness.root, load.directory) };
   await clients.graph.open(load.directory);
@@ -92,9 +99,49 @@ const seedTopic = () => harness.withJob(async clients => {
   }]);
   const checkpoint = await clients.graph.checkpoint(7, 24);
   const draft = await readSnapshotDraft(directory);
-  await writeSnapshotDraft(directory, { ...draft, encoder: RECIPE, integrity: "valid", files: [checkpoint.file!] });
+  await writeSnapshotDraft(directory, { ...draft, encoder: recipe, integrity: "valid", files: [checkpoint.file!] });
   await clients.state.publish(load.directory, load.head);
 });
+
+/** Another run publishing the loaded tree again first; returns its snapshot ID. */
+const publishRival = () => harness.withJob(async clients => {
+  const load = await clients.state.load({ allow_empty_start: false });
+  const directory = { relative: load.directory, path: join(harness.root, load.directory) };
+  const draft = await readSnapshotDraft(directory);
+  await writeSnapshotDraft(directory, { ...draft, integrity: "valid" });
+  return (await clients.state.publish(load.directory, load.head)).snapshot_id;
+});
+
+/** The recipe the topic service computes, which a placement run must find in the snapshot. */
+const serviceRecipe = () => nameVectorRecipe(settings.encoder, IDENTITY, "float32");
+
+/** A placement run as its workflow makes it, with the topic service and the stores in this process. */
+const place = (stories: Story[], placed: Record<string, string>, beforePost?: () => Promise<void>) =>
+  harness.withJob(async clients => {
+    const paths: string[] = [];
+    const codes: (string | null)[] = [];
+    const app = createTopicApp({
+      settings, targets: {}, prompts: { label: "", digest: "", briefing: "" }, generate: null, generation: null,
+      score: null, writeEvent: event => codes.push(event.data.code), encoder: STUB_ENCODER,
+      tree: { precision: "float32", clients: () => clients, readDays: async () => stories },
+    });
+    const published = publishPlacement({
+      root: harness.root, window: WINDOW, stories, membership: encodeMembership(membership(stories, placed)),
+      settings, allowEmptyStart: false, now: NOW, clients, log: message => logs.push(message),
+      post: async (path, body, schema) => {
+        paths.push(path);
+        await beforePost?.();
+        const response = await app.fetch(new Request(`http://127.0.0.1${path}`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+        }));
+        if (response.status !== 200) throw new Error(`${path} refused with status ${response.status}`);
+        return schema.parse(await response.json());
+      },
+    });
+    const outcome = await published.then(result => ({ result, error: null }), (error: unknown) => ({ result: null, error }));
+    await app.close();
+    return { ...outcome, paths, codes };
+  });
 
 test("a run builds one strict tree, and a second run on the same days changes no ID", async () => {
   await seedTopic();
@@ -235,18 +282,61 @@ test("a failed publish keeps the last snapshot, the retry mints the same IDs and
   const result = await run({
     stories: more,
     beforeLink: async () => {
-      if (rival !== null) return;
-      rival = await harness.withJob(async clients => {
-        const load = await clients.state.load({ allow_empty_start: false });
-        const directory = { relative: load.directory, path: join(harness.root, load.directory) };
-        const draft = await readSnapshotDraft(directory);
-        await writeSnapshotDraft(directory, { ...draft, integrity: "valid" });
-        return (await clients.state.publish(load.directory, load.head)).snapshot_id;
-      });
+      rival ??= await publishRival();
     },
   });
   expect(result.manifest.base_snapshot_id).toBe(rival!);
   expect(logs).toHaveLength(1);
+}, 120_000);
+
+test("a placement run links new stories into events, keeps every ID and places them in saved topics", async () => {
+  const recipe = serviceRecipe();
+  await seedTopic(recipe);
+  await run({ recipe });
+  const before = await published(recipe);
+  const quakeEvent = eventOf(before.tree, "news-01");
+
+  const stories = [
+    ...STORIES, story("news-10", "Rescuers search rubble again", 10), story("news-11", "Harbour reopens", 11),
+    story("news-12", "Rate decision due", 12),
+  ];
+  const { result, paths } = await place(stories, PLACED);
+  const { tree, load } = await published(recipe);
+
+  expect(load.manifest!.base_snapshot_id).toBe(before.load.manifest!.snapshot_id);
+  expect(eventOf(tree, "news-10")).toBe(quakeEvent);
+  expect(ids(tree)).toEqual(expect.arrayContaining(ids(before.tree)));
+  for (const { story_id } of STORIES) expect(eventOf(tree, story_id)).toBe(eventOf(before.tree, story_id));
+  expect(tree.events.get(eventOf(tree, "news-11"))!.topic_id).toBe(TOPIC);
+  expect(tree.events.get(eventOf(tree, "news-12"))!.topic_id).toBeNull();
+  expect(result!.placement).toMatchObject({
+    joined_clusters: 1, new_events: 2, placed: 1, topic_coverage: { new_clusters: 3, uncovered: 1 },
+  });
+  // One request to a service holding no model but the encoder, and the saved topic keeps its fit.
+  expect(paths).toEqual([PLACE_NEW_STORIES_PATH]);
+  expect(tree.topics.get(TOPIC)).toMatchObject({ fitted_on: "2026-12-19", runs_seen: 1, centroid: degrees(0) });
+}, 120_000);
+
+test("a placement whose base moved grows again once from the new snapshot", async () => {
+  const recipe = serviceRecipe();
+  await run({ recipe });
+  let rival: string | null = null;
+  const stories = [...STORIES, story("news-08", "Rate decision due", 8)];
+  const { result, paths } = await place(stories, PLACED, async () => {
+    rival ??= await publishRival();
+  });
+  expect(paths).toEqual([PLACE_NEW_STORIES_PATH, PLACE_NEW_STORIES_PATH]);
+  expect(result!.manifest.base_snapshot_id).toBe(rival!);
+  expect(logs.filter(message => message.includes("published first"))).toHaveLength(1);
+}, 120_000);
+
+test("a placement leaves a new encoder recipe to the map run and publishes nothing", async () => {
+  await run();
+  const head = (await published()).load.head;
+  const { error, codes } = await place([...STORIES, story("news-08", "Rate decision due", 8)], PLACED);
+  expect(String(error)).toContain("refused with status 500");
+  expect(codes).toContain("RECIPE_CHANGED");
+  expect((await published()).load.head).toBe(head);
 }, 120_000);
 
 test("a recipe change embeds the tree again and keeps every ID", async () => {
@@ -263,13 +353,10 @@ test("a recipe change embeds the tree again and keeps every ID", async () => {
 }, 120_000);
 
 test("the API stages grow the loaded tree and place its events", async () => {
-  const identity = {
-    model_id: "example/encoder", revision: "0".repeat(40), dimensions: 4, max_tokens: 512, preset_sha256: "a".repeat(64),
-  };
   await harness.withJob(async clients => {
     const app = createTopicApp({
       settings, targets: {}, prompts: { label: "", digest: "", briefing: "" }, generate: null, generation: null,
-      score: null, writeEvent: () => {}, encoder: { identity, encode } as unknown as StoryEncoder,
+      score: null, writeEvent: () => {}, encoder: STUB_ENCODER,
       tree: { precision: "float32", clients: () => clients, readDays: async () => STORIES },
     });
     const post = async (path: string, body: object) => {
@@ -286,7 +373,7 @@ test("the API stages grow the loaded tree and place its events", async () => {
       membership: encodeMembership(membership(STORIES, PLACED)),
     }));
     expect(linked).toMatchObject({ recipe_changed: false, unresolved_count: 0, new_events: 3, joined_clusters: 2 });
-    expect(linked.recipe.preset).toBe(`${settings.encoder.preset_file}@${identity.preset_sha256}`);
+    expect(linked.recipe.preset).toBe(`${settings.encoder.preset_file}@${IDENTITY.preset_sha256}`);
     // Each join names the event's founding cluster first, for the judge's question.
     expect(linked.decisions.filter(one => one.joined).map(one => one.candidate!.members.map(member => member.cluster_id)))
       .toEqual([[C1], [C1, C2]]);

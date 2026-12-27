@@ -1005,6 +1005,11 @@ reports a finding:
 actionlint -no-color -shellcheck= -pyflakes=
 ```
 
+**One finding is ignored.** [`.github/actionlint.yaml`](../../.github/actionlint.yaml)
+drops the report on the concurrency `queue` key, which GitHub accepts and
+actionlint does not know yet (rhysd/actionlint#654); remove the entry once a
+release knows it. A change to that file runs the lint too.
+
 ## Direct backend checks
 
 **CI is authoritative.** The `python` job runs ruff, mypy and the whole suite on
