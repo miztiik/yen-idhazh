@@ -1,13 +1,16 @@
 /** Schedule and prepare similarity work without writing files or running a model. */
 import { join, resolve } from "node:path";
-import { CouncilCellSchema, type CouncilCell } from "@idhazh/common-contracts";
+import { CouncilCellSchema, listPlantedTreeCases, type CouncilCell } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import { canonicalSimilarityJson } from "./canonical-similarity-json";
 import type { ClusterDraw } from "./declare-cluster-draw";
 import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
-import { DrawAttemptSchema, UtcDay } from "./declare-similarity-preparation";
+import { DrawAttemptSchema, UtcDay, type DrawAttempt } from "./declare-similarity-preparation";
+import { PreparedTreeCasesSchema, TREE_FILE_VERSION } from "./declare-tree-judge-files";
 import { filedSimilarityDates, followSimilarityHistory, similarityFeedback } from "./follow-similarity-history";
 import type { CouncilLedgerRead } from "./declare-similarity-history";
+import { prepareTreeCases } from "./prepare-tree-cases";
 import { recipeScorer } from "./identify-similarity-score";
 import { similaritySlots } from "./read-prepared-pairs";
 import { readClusterDrawDay, readClusterDrawWindow } from "./read-cluster-draw-corpus";
@@ -36,19 +39,23 @@ export async function loadSimilarityPreparation(
   const corpusRoot = resolve(root, join("frontend", "public", "digest"));
   const { judge, canaries, readJudgeStamp } = await readSimilarityPreparationSettings(resolve(root, configRoot));
   const versions = canonicalSimilarityJson({ [JUDGE_FILE]: judge.version, [CANARY_FILE]: canaries.version }, false);
-  const { draw, thresholds } = judge;
+  const { draw, thresholds, tree_cases } = judge;
+  const planted = listPlantedTreeCases(canaries.tree_cases);
 
   function checkFit(shards: number, shardSeconds: number) {
     z.int().positive().parse(shards);
     z.number().nonnegative().parse(shardSeconds);
     const drawn = Math.ceil(pairBudget / shards);
     const checks = Math.ceil(canaries.pairs.length / shards);
-    const seconds = (drawn + checks) * SECONDS_A_JUDGED_PAIR;
+    const tree = tree_cases.nightly_limit === 0 ? 0 : Math.ceil((tree_cases.nightly_limit + planted.length) / shards);
+    // A tree question reads up to six reports, so it is costed as two pairs.
+    const seconds = (drawn + checks + 2 * tree) * SECONDS_A_JUDGED_PAIR;
     if (seconds > shardSeconds) throw new Error(
       `Similarity needs ${seconds.toFixed(0)} s against ${shardSeconds.toFixed(0)} s of shard time: `
       + `${pairBudget} draw pairs over ${shards} shards is ${drawn} per shard, plus ${checks} `
-      + `of ${canaries.pairs.length} known-answer pairs at ${SECONDS_A_JUDGED_PAIR} s per pair. `
-      + "Lower the cluster recipe's pair budget, raise Council shards, reduce the canary count, or raise the available shard time within the 6 h job ceiling.",
+      + `of ${canaries.pairs.length} known-answer pairs and ${tree} tree cases at ${SECONDS_A_JUDGED_PAIR} s per pair. `
+      + "Lower the cluster recipe's pair budget or the tree case limit, raise Council shards, reduce the canary count, "
+      + "or raise the available shard time within the 6 h job ceiling.",
     );
   }
 
@@ -60,7 +67,11 @@ export async function loadSimilarityPreparation(
     return [anchor_date, ...repair.slice(0, Math.min(max_dates - 1, max_older_dates))];
   }
 
-  async function prepare(input: { cell: CouncilCell; trial: boolean; signal: AbortSignal; connect: () => Promise<ClusterDraw> }) {
+  async function prepare(input: {
+    cell: CouncilCell; trial: boolean; signal: AbortSignal; connect: () => Promise<ClusterDraw>;
+    /** The night's own date: only its cell judges tree cases, so a repaired date never judges one twice. */
+    anchor_date?: string;
+  }) {
     const { trial, signal } = input;
     const cell = CouncilCellSchema.parse(input.cell);
     if (cell.judge_id !== SIMILARITY_JUDGE_ID || cell.shard >= cell.shards) throw new Error("Similarity preparation needs a similarity cell");
@@ -83,7 +94,24 @@ export async function loadSimilarityPreparation(
     const request = { ...key, ...window, lower_threshold: lower,
       gaps: (feedback?.gaps ?? []).map(([interval, reference]) => ({ interval, reference })) };
     const result = await cluster.draw(request, signal);
-    return renderClusterDraw({ request, key, result, cell, trial, cosineWeight: cosine_weight, versions, feedback: feedback?.source });
+    const unit = renderClusterDraw({ request, key, result, cell, trial, cosineWeight: cosine_weight, versions, feedback: feedback?.source });
+    if (!unit.ready || (input.anchor_date !== undefined && input.anchor_date !== key.date)) return unit;
+    const tree = await treeCaseFile(key, cell.shards, signal);
+    return tree === undefined ? unit : { ready: true, files: [...unit.files, { path: slots.tree_cases, bytes: tree }] };
+  }
+
+  /** The night's tree cases, or none: a ledger or config the tree cannot read never costs the night its pairs. */
+  async function treeCaseFile(key: DrawAttempt, shards: number, signal: AbortSignal) {
+    try {
+      const cases = await prepareTreeCases({ date: key.date, shards, knobs: tree_cases, planted, readLedger });
+      if (cases.length === 0) return undefined;
+      return Buffer.from(JSON.stringify(PreparedTreeCasesSchema.parse({ version: TREE_FILE_VERSION, ...key, shards, cases })));
+    } catch (error) {
+      signal.throwIfAborted();
+      writeEventLine({ event: "tree_cases_not_prepared", date: key.date,
+        error: error instanceof Error ? error.name : "unknown" });
+      return undefined;
+    }
   }
   return { checkFit, schedule, prepare };
 }

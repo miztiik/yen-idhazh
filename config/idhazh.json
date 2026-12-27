@@ -299,8 +299,11 @@
       "state/compact/task-performance/index/": 2200,
       "state/compact/topic-metrics/index/": 2200,
       "state/compact/topic-quality/index/": 2200,
+      "state/compact/topic-tree-cases/index/": 2200,
+      "state/compact/topic-tree-verdicts/index/": 2200,
       "state/compact/top-stories/selected-top-stories/index/": 2200,
       "state/compact/top-stories/selection-runs/index/": 2200,
+      "state/compact/tree-setting-trials/index/": 2200,
       "state/compact/visual-design-attempts/index/": 2200,
       "state/compact/visual-prunes/index/": 2200
     }
