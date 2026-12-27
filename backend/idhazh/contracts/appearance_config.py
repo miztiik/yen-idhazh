@@ -620,7 +620,7 @@ class AppearanceConfig(Contract):
                 "absent archive controls and console_style blocks/leaves use "
                 "declared defaults, including measurement, published count, chart-type proposal, "
                 "Extract, failure stages, Run health, Operations, Hardware L3, "
-                "judge draw, outcome, calibration and PSI, and the thermal ramp; "
+                "judge draw, outcome, entropy, calibration and PSI, and the thermal ramp; "
                 "retired Hardware-specific pressure palettes and room stops are discarded; "
                 "Hardware token flow, timing colors, and Summaries chart type and paint roles; "
                 "absent group_title and subpanel_title typography roles, rail_collapsed_width_rem, "
@@ -634,6 +634,11 @@ class AppearanceConfig(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-27",
+            change="Add console_style.colors judge_entropy_low, _middle and _high.",
+            why="Older appearance files inherit an entropy ramp that uses no answer colour.",
+        ),
         ChangelogEntry(
             version="2026-12-26",
             change="Add console_style.colors chart_segment_fills, five stacked-segment fills.",
