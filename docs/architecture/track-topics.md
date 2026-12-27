@@ -40,6 +40,10 @@ one digest, which also says what each report adds and where reports disagree.
    against its target, then the [topic metrics](#the-topic-metrics).
 8. **Report** ([what it shows](#the-report)).
 
+The score step also draws the night's judge cases and files setting trials, and
+the event join floor a trial adopted applies to every later run
+([judging the topic tree](topic-tree-judging.md)).
+
 Steps 1-5 and 7 need the encoder; step 6 needs llama serving.
 
 ## Running every day
@@ -70,6 +74,7 @@ digest again.
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
 | One row per metric | The [`topic-metrics` ledger](contracts/state-ledgers.md#what-each-ledger-answers) on `main` | Comparing runs after the artifacts expire |
+| Judge cases and setting trials | The `topic-tree-cases` and `tree-setting-trials` ledgers on `main` | [Judging the topic tree](topic-tree-judging.md) |
 
 Each stage runs as a measured task: the first captures the runner's
 fingerprint, and each files its duration and outcome. A measurement that fails

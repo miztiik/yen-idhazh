@@ -110,9 +110,10 @@ candidates would split the same nightly budget.
 **The committed judge stays the similarity judge.** A second tenant would
 duplicate its shard, settle and report code.
 
-**Topic settings are measured, not tried.** A topic trial needs its own odd-one-out
-answers for every candidate clustering, so only event join floors are trialled
-here.
+**Topic settings are not trialled yet.** A topic trial needs its own odd-one-out
+answers for every candidate clustering, and the topic fit is due to read one
+vector per event instead of per story, which changes what a candidate means.
+Only event join floors are trialled.
 
 ## See also
 
