@@ -47,8 +47,8 @@ afterEach(async () => {
   await harness.close();
 });
 
-const run = (scorer?: JoinScorer) => runTreeJob(harness, {
-  stories: STORIES, placed: PLACED, recipe: RECIPE, encode, settings, facts: FACTS,
+const run = (scorer?: JoinScorer, tree = TREE) => runTreeJob(harness, {
+  stories: STORIES, placed: PLACED, recipe: RECIPE, encode, settings: { ...settings, tree }, facts: FACTS,
   ...scorer === undefined ? {} : { scorer },
 });
 
@@ -70,22 +70,29 @@ test("a later report of an earlier event follows it by their action days, and st
   expect(await readRelations()).toEqual(relations);
 });
 
+// Joins when the cosine to the event centre reaches 0.75.
+const SCORER: JoinScorer = { features: ["similarity"], means: [0], scales: [1], weights: [40], intercept: -30, cut: 0.5 };
+
 test("the scorer in force joins the pair the fixed rule refuses, weighing the join by its probability", async () => {
-  // Joins when the cosine to the event centre reaches 0.75.
-  const scorer: JoinScorer = {
-    features: ["similarity"], means: [0], scales: [1], weights: [40], intercept: -30, cut: 0.5,
-  };
   const without = await run();
   expect(without.growth.decisions.map(decision => decision.joined)).toEqual([false, false, false]);
   await harness.close();
   harness = await openTreeHarness();
 
-  const joined = await run(scorer);
+  const joined = await run(SCORER);
   const { tree } = await readPublished(harness, RECIPE);
   expect(eventOf(tree, "news-02")).toBe(eventOf(tree, "news-01"));
-  expect(tree.clusters.get(cluster(2))!.weight).toMatchObject({ version: nameJoinScorer(scorer), kind: "join_probability" });
+  expect(tree.clusters.get(cluster(2))!.weight).toMatchObject({ version: nameJoinScorer(SCORER), kind: "join_probability" });
   expect(tree.clusters.get(cluster(2))!.weight!.value).toBeGreaterThan(0.5);
   const shown = joined.growth.decisions.find(decision => decision.cluster_id === cluster(2))!.shown!;
   expect(Object.fromEntries(shown.features.map(({ name, value }) => [name, value])))
     .toMatchObject({ rule_passes: 0, time_overlap: -1, place_match: 1 });
+});
+
+test("the founder floor holds the scorer back, so a chain cannot drift from its start", async () => {
+  // The same pair still scores above the cut, but its cosine of 0.766 to the founder is now below the floor.
+  const held = await run(SCORER, { ...TREE, founder_floor: 0.8 });
+  expect(held.growth.decisions.map(decision => decision.joined)).toEqual([false, false, false]);
+  const shown = held.growth.decisions.find(decision => decision.cluster_id === cluster(2))!.shown!;
+  expect(shown.features.find(({ name }) => name === "join_probability")!.value).toBeGreaterThan(0.5);
 });

@@ -50,6 +50,8 @@ export function fitScorerVersion(input: {
   history: ScorerHistory;
   settings: JoinScorerSettings;
   holdout: { from: string; to: string };
+  /** The founder floor every join, the scorer's too, must clear. */
+  founderFloor: number;
   /** A full topic fit ran tonight. */
   fitRun: boolean;
   fitEveryDays: number;
@@ -59,14 +61,14 @@ export function fitScorerVersion(input: {
   const { history, settings, date } = input;
   if (!input.fitRun || !isFitDue(history.trials, date, input.fitEveryDays)) return null;
   const examples = listScorerExamples(history, settings, input.holdout);
-  const fitted = fitJoinScorer(examples.fit, settings);
+  const fitted = fitJoinScorer(examples.fit, settings, input.founderFloor);
   if (fitted.scorer === null) {
     writeEventLine({ event: "join_scorer_not_fitted", reason: fitted.reason });
     return null;
   }
   const inForce = readScorerInForce(history.trials);
   const scorer = limitCutStep(fitted.scorer, inForce === null ? null : parseScorer(inForce), settings.max_cut_step);
-  return { scorer, ...checkJoinScorer(scorer, examples.holdout, settings, input.bootstrap) };
+  return { scorer, ...checkJoinScorer(scorer, examples.holdout, settings, input.bootstrap, input.founderFloor) };
 }
 
 /**

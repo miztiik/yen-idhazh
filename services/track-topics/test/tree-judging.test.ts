@@ -219,7 +219,7 @@ test("a trial is filed, judged and adopted, then carried as the setting in force
   });
   const first = await night("2026-12-26", { cases: [], verdicts: [], trials: [] });
   expect(first.trials.map(row => [row.status, row.setting]))
-    .toEqual([["tried", '{"events":{"anchored_similarity":0.85,"link_similarity":0.86}}']]);
+    .toEqual([["tried", '{"events":{"anchored_similarity":0.85,"founder_floor":0.75,"link_similarity":0.86}}']]);
   expect(first.cases.filter(row => row.planted_expected !== null)).toHaveLength(planted.length);
   expect(new Set(first.cases.map(row => row.window))).toEqual(new Set(["live", "tune", "holdout"]));
   // The live join is asked from what the run's linker weighed, not from a replay.

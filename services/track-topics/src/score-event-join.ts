@@ -7,14 +7,19 @@ export function scoreEventJoin(scorer: JoinScorer, features: JoinFeatures): numb
   return 1 / (1 + Math.exp(-score));
 }
 
-export type ScoredCandidate = { event_id: string; probability: number };
+export type ScoredCandidate = { event_id: string; probability: number; founder_similarity: number };
 
-/** The likeliest first; the joined event is the first, when its probability reaches the cut. */
+/** What a candidate must reach for the scorer to join it: the drift guard of the founder floor, then the cut. */
+export type JoinBar = { founder_floor: number; cut: number };
+
+export const clearsJoinBar = (candidate: Pick<ScoredCandidate, "probability" | "founder_similarity">, bar: JoinBar) =>
+  candidate.founder_similarity >= bar.founder_floor && candidate.probability >= bar.cut;
+
+/** The likeliest first; the joined event is the likeliest that clears the bar. */
 export function rankScoredCandidates<Candidate extends ScoredCandidate>(
-  candidates: readonly Candidate[], cut: number,
+  candidates: readonly Candidate[], bar: JoinBar,
 ): { ranked: Candidate[]; joined: Candidate | null } {
   const ranked = [...candidates]
     .sort((a, b) => b.probability - a.probability || a.event_id.localeCompare(b.event_id));
-  const best = ranked[0];
-  return { ranked, joined: best !== undefined && best.probability >= cut ? best : null };
+  return { ranked, joined: ranked.find(candidate => clearsJoinBar(candidate, bar)) ?? null };
 }

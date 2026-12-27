@@ -169,8 +169,8 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     const waiting = latest.find(row => row.status === "tried");
     const version = fitScorerVersion({
       history: { cases: history.cases, answers, trials: history.trials }, settings: input.scorerSettings,
-      holdout: judged.holdout, fitRun: map.fit_reason !== null, fitEveryDays: settings.cadence.fit_every_days,
-      date, bootstrap,
+      holdout: judged.holdout, founderFloor: settings.tree.founder_floor, fitRun: map.fit_reason !== null,
+      fitEveryDays: settings.cadence.fit_every_days, date, bootstrap,
     });
     if (version !== null) {
       const candidate = { join_scorer: version.scorer };
@@ -187,10 +187,8 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
       await decideTrial(waiting, waiting.date <= expired);
       return 0;
     }
-    // With a scorer joining, the join floors decide no join, so a step would change nothing.
-    if (settings.scorer !== undefined) return 0;
     const recent = new Set(latest.filter(row => row.date > expired).map(row => row.setting_digest));
-    const next = listEventCandidates(settings.events, judged.join_trial_step)
+    const next = listEventCandidates(settings, judged.join_trial_step)
       .find(candidate => !recent.has(digestOf(applyTreeSetting(settings, candidate))));
     return next === undefined ? 0 : fileTrial(next);
   }
@@ -268,7 +266,8 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     if (decision.status === "active" && isScorerSetting(setting)) {
       const held = listScorerExamples(
         { cases: history.cases, answers, trials: history.trials }, input.scorerSettings, judged.holdout).holdout;
-      const gate = checkJoinScorer(setting.join_scorer, held, input.scorerSettings, bootstrap);
+      const gate = checkJoinScorer(
+        setting.join_scorer, held, input.scorerSettings, bootstrap, settings.tree.founder_floor);
       decision = { ...decision, status: gate.passes ? "active" : "held", reason: gate.reason };
     }
     result.trials.push(TreeSettingTrialsRowContract.schema.parse({

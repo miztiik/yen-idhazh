@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { TreeSettingTrialsRowContract, type TreeSettingTrialsRow } from "@idhazh/common-contracts";
 import { boundShare } from "../src/bound-share";
 import {
-  applyTreeSetting, encodeTreeSetting, parseScorer, readScorerInForce, readSettingInForce,
+  applyTreeSetting, encodeTreeSetting, listEventCandidates, parseScorer, readScorerInForce, readSettingInForce,
 } from "../src/decide-tree-trial";
 import { loadJoinScorerSettings, type JoinFeatures, type JoinScorer } from "../src/declare-join-scorer";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
@@ -27,6 +27,7 @@ const NO_FEATURES: JoinFeatures = {
   founder_similarity: 0, similarity: 0, member_similarity: 0, term_similarity: 0, shared_entity_weight: 0,
   place_match: 0, time_overlap: 0, publication_gap_hours: 0, silence_ratio: 0, margin: 0,
 };
+const FLOOR = 0.75;
 
 /** Words decide each judged join; the centroid similarity, which the fixed rule reads, says nothing. */
 function examples(count: number, window: JoinExample["window"]): JoinExample[] {
@@ -40,14 +41,16 @@ function examples(count: number, window: JoinExample["window"]): JoinExample[] {
         subjects: [{ story_key: `new-${index}`, role: "new_report" }, { story_key: `founder-${index}`, role: "founder" }],
       },
       window, days: ["2026-12-20"], rule_joins: similarity >= 0.88,
-      features: { ...NO_FEATURES, similarity, term_similarity: (same ? 0.6 : 0.2) + (index % 10) / 50 },
+      features: {
+        ...NO_FEATURES, founder_similarity: 0.9, similarity, term_similarity: (same ? 0.6 : 0.2) + (index % 10) / 50,
+      },
     };
   });
 }
 
 const fit = examples(100, "tune");
 const holdout = examples(100, "holdout");
-const fitted = fitJoinScorer(fit, settings) as { scorer: JoinScorer };
+const fitted = fitJoinScorer(fit, settings, FLOOR) as { scorer: JoinScorer };
 
 describe("a fitted scorer", () => {
   test("is turned on only by enough held-out joins, a sure precision floor and a sure gain over the fixed rule", () => {
@@ -56,22 +59,24 @@ describe("a fitted scorer", () => {
     for (const one of holdout) {
       expect(scoreEventJoin(scorer, one.features) >= scorer.cut).toBe(one.judged.answer === "YES");
     }
-    expect(checkJoinScorer(scorer, holdout, settings, bootstrap).passes).toBe(true);
+    const check = (held: JoinExample[]) => checkJoinScorer(scorer, held, settings, bootstrap, FLOOR);
+    expect(check(holdout).passes).toBe(true);
 
-    expect(checkJoinScorer(scorer, holdout.slice(0, 79), settings, bootstrap))
-      .toEqual({ passes: false, reason: "79 of 80 held-out judged joins" });
+    expect(check(holdout.slice(0, 79))).toEqual({ passes: false, reason: "79 of 80 held-out judged joins" });
     // Every join right, but too few joins to be sure of 90%.
     const fewJoins = holdout.map((one, index) => index < 20 || one.judged.answer === "NO" ? one
       : { ...one, features: { ...one.features, term_similarity: 0.1 } });
-    expect(checkJoinScorer(scorer, fewJoins, settings, bootstrap).reason).toStartWith("held-out precision lower bound");
+    expect(check(fewJoins).reason).toStartWith("held-out precision lower bound");
     const ruleRight = holdout.map(one => ({ ...one, rule_joins: one.judged.answer === "YES" }));
-    expect(checkJoinScorer(scorer, ruleRight, settings, bootstrap).reason)
-      .toStartWith("not surely better than the fixed rule");
+    expect(check(ruleRight).reason).toStartWith("not surely better than the fixed rule");
+    // Below the founder floor the scorer joins nothing, so the gate measures no precision at all.
+    const drifted = holdout.map(one => ({ ...one, features: { ...one.features, founder_similarity: 0.5 } }));
+    expect(check(drifted).reason).toStartWith("held-out precision lower bound none");
   });
 
   test("is not fitted on too few joins, or on one answer only, and moves its cut one step a week", () => {
-    expect(fitJoinScorer(fit.slice(0, 49), settings).scorer).toBeNull();
-    expect(fitJoinScorer(fit.filter(one => one.judged.answer === "YES"), settings).scorer).toBeNull();
+    expect(fitJoinScorer(fit.slice(0, 49), settings, FLOOR).scorer).toBeNull();
+    expect(fitJoinScorer(fit.filter(one => one.judged.answer === "YES"), settings, FLOOR).scorer).toBeNull();
     const at = (cut: number) => ({ ...fitted.scorer, cut });
     expect(limitCutStep(at(0.9), at(0.5), 0.05).cut).toBeCloseTo(0.55, 12);
     expect(limitCutStep(at(0.2), at(0.5), 0.05).cut).toBeCloseTo(0.45, 12);
@@ -135,6 +140,20 @@ describe("a fitted scorer", () => {
     expect(digestTreeSetting(recipe, applyTreeSetting(track, { join_scorer: scorer(0.6) })))
       .not.toBe(digestTreeSetting(recipe, track));
   });
+});
+
+test("the judged trials step the founder floor too, and only it while a scorer joins", async () => {
+  const committedTrack = await loadTrackTopicsSettings(root);
+  const track = {
+    ...committedTrack, events: { ...committedTrack.events, link_similarity: 0.88, anchored_similarity: 0.85 },
+    tree: { ...committedTrack.tree, founder_floor: FLOOR },
+  };
+  const steps = listEventCandidates({ ...track, scorer: fitted.scorer }, 0.02);
+  const floors = (founder_floor: number) =>
+    ({ events: { link_similarity: 0.88, anchored_similarity: 0.85, founder_floor } });
+  expect(steps).toEqual([floors(0.73), floors(0.77)]);
+  expect(listEventCandidates(track, 0.02)).toHaveLength(6);
+  expect(applyTreeSetting(track, steps[1]!).tree.founder_floor).toBe(0.77);
 });
 
 test("a share of few weighted cases is bounded by their effective number", () => {

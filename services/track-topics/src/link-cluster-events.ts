@@ -16,7 +16,7 @@ import { addContributions, extendMean, startEventMemory, type Contribution } fro
 import { measureJoinFeatures, type ArrivingSide } from "./measure-join-features";
 import type { ChangeLog } from "./record-graph-changes";
 import { findCandidateEvents } from "./retrieve-candidate-events";
-import { rankScoredCandidates, scoreEventJoin } from "./score-event-join";
+import { rankScoredCandidates, scoreEventJoin, type ScoredCandidate } from "./score-event-join";
 
 export type ArrivingStory = Omit<TreeStory, "contributes"> & {
   title: string;
@@ -154,12 +154,18 @@ async function chooseEvent(
       weight: rule.joined === null ? null : { value: rule.joined.similarity, version: ruleVersion },
     };
   }
-  const scored: { event_id: string; probability: number; score: CandidateScore; features: JoinFeatures }[] = [];
+  const scored: (ScoredCandidate & { score: CandidateScore; features: JoinFeatures })[] = [];
   for (const score of rule.candidates) {
     const features = await measure(score);
-    scored.push({ event_id: score.event_id, probability: scoreEventJoin(scorer, features), score, features });
+    scored.push({
+      event_id: score.event_id, probability: scoreEventJoin(scorer, features),
+      founder_similarity: score.founder_similarity, score, features,
+    });
   }
-  const { ranked, joined } = rankScoredCandidates(scored, scorer.cut);
+  // The founder floor still guards against drift: the scorer replaces only the recent-member rule.
+  const { ranked, joined } = rankScoredCandidates(scored, {
+    founder_floor: context.policy.founder_floor, cut: scorer.cut,
+  });
   const best = joined ?? ranked[0];
   return {
     joined: joined?.score ?? null,
@@ -223,7 +229,8 @@ async function linkNewCluster(
         similarity: choice.joined.similarity,
       },
       reason: scorer === null
-        ? "passed the founder floor and most recent members" : "the join scorer's probability reached its cut",
+        ? "passed the founder floor and most recent members"
+        : "passed the founder floor, and the join scorer's probability reached its cut",
     });
   } else {
     const eventId = idOfNewEvent(clusterId, context.baseSnapshotId);

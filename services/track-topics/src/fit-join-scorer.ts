@@ -6,7 +6,7 @@ import {
   JOIN_FEATURES, type JoinFeatures, type JoinScorer, type JoinScorerSettings,
 } from "./declare-join-scorer";
 import type { AnsweredCase } from "./read-judged-cases";
-import { scoreEventJoin } from "./score-event-join";
+import { scoreEventJoin, clearsJoinBar } from "./score-event-join";
 import { compareTallies, tallyCase, type BootstrapOptions, type JudgedCase } from "./score-reference-groups";
 
 export type JoinExample = {
@@ -19,13 +19,16 @@ export type JoinExample = {
   rule_joins: boolean;
 };
 
-/** Agreed YES or NO answers to a join the linker measured in full; a question drawn another way teaches nothing. */
+/**
+ * Agreed YES or NO answers to a join the linker measured in full; a question drawn another way teaches nothing.
+ * The founder similarity is needed too, whatever the scorer weighs, since the founder floor gates every join.
+ */
 export function listJoinExamples(answered: readonly AnsweredCase[], features: JoinScorer["features"]): JoinExample[] {
   return answered.flatMap(({ row, judged }) => {
     if (judged.task !== "event_join" || !judged.agreed || (judged.answer !== "YES" && judged.answer !== "NO")) return [];
     const held = new Map(row.features.map(feature => [feature.name, feature.value]));
     const rule = held.get("rule_passes");
-    if (rule === undefined || features.some(name => !held.has(name))) return [];
+    if (rule === undefined || ["founder_similarity" as const, ...features].some(name => !held.has(name))) return [];
     return [{
       judged, window: row.window, days: row.subject_ids.map(subject => subject.day), rule_joins: rule === 1,
       features: Object.fromEntries(JOIN_FEATURES.map(name => [name, held.get(name) ?? 0])) as JoinFeatures,
@@ -45,7 +48,9 @@ export function splitJoinExamples(examples: readonly JoinExample[], holdout: { f
   };
 }
 
-const joinedAt = (scorer: JoinScorer, cut: number) => (one: JoinExample) => scoreEventJoin(scorer, one.features) >= cut;
+const joinedAt = (scorer: JoinScorer, founderFloor: number) => (one: JoinExample) => clearsJoinBar(
+  { founder_similarity: one.features.founder_similarity, probability: scoreEventJoin(scorer, one.features) },
+  { founder_floor: founderFloor, cut: scorer.cut });
 
 /** Weighted precision and F1 of the joins a cut makes. */
 function measureCut(examples: readonly JoinExample[], joins: (one: JoinExample) => boolean) {
@@ -61,13 +66,15 @@ function measureCut(examples: readonly JoinExample[], joins: (one: JoinExample) 
   return { precision, f1: precision + recall === 0 ? 0 : 2 * precision * recall / (precision + recall) };
 }
 
-/** The cut with the best F1 whose precision on the fit joins reaches the floor. */
-function chooseCut(scorer: JoinScorer, examples: readonly JoinExample[], floor: number): number | null {
+/** The cut with the best F1 whose precision on the fit joins reaches the floor, under the founder floor. */
+function chooseCut(
+  scorer: JoinScorer, examples: readonly JoinExample[], founderFloor: number, precisionFloor: number,
+): number | null {
   const cuts = [...new Set(examples.map(one => scoreEventJoin(scorer, one.features)))].sort((a, b) => b - a);
   let best: { cut: number; f1: number } | null = null;
   for (const cut of cuts) {
-    const { precision, f1 } = measureCut(examples, joinedAt(scorer, cut));
-    if (precision >= floor && (best === null || f1 > best.f1)) best = { cut, f1 };
+    const { precision, f1 } = measureCut(examples, joinedAt({ ...scorer, cut }, founderFloor));
+    if (precision >= precisionFloor && (best === null || f1 > best.f1)) best = { cut, f1 };
   }
   return best === null ? null : Math.min(1 - 1e-9, Math.max(1e-9, best.cut));
 }
@@ -81,7 +88,7 @@ function standardize(examples: readonly JoinExample[], features: JoinScorer["fea
 
 /** Null with why, when the fit joins cannot give a scorer. */
 export function fitJoinScorer(
-  examples: readonly JoinExample[], settings: JoinScorerSettings,
+  examples: readonly JoinExample[], settings: JoinScorerSettings, founderFloor: number,
 ): { scorer: JoinScorer } | { scorer: null; reason: string } {
   const answers = new Set(examples.map(one => one.judged.answer));
   if (examples.length < settings.min_cases || answers.size < 2) {
@@ -98,7 +105,7 @@ export function fitJoinScorer(
   model.train(inputs, Matrix.columnVector(examples.map(one => Number(one.judged.answer === "YES"))));
   const [intercept, ...weights] = model.classifiers[0]!.weights.to1DArray() as [number, ...number[]];
   const scorer: JoinScorer = { features, means, scales, weights, intercept, cut: 0.5 };
-  const cut = chooseCut(scorer, examples, settings.precision_floor);
+  const cut = chooseCut(scorer, examples, founderFloor, settings.precision_floor);
   if (cut === null) {
     return { scorer: null, reason: `no cut reaches precision ${settings.precision_floor} on ${examples.length} fit joins` };
   }
@@ -115,16 +122,17 @@ const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 
 /**
  * A version may join only when the lower bound of its held-out precision reaches the floor and its event B-Cubed F1
- * on the held-out joins is surely above the fixed rule's.
+ * on the held-out joins is surely above the fixed rule's. Its joins are measured under the founder floor, as it runs.
  */
 export function checkJoinScorer(
   scorer: JoinScorer, holdout: readonly JoinExample[], settings: JoinScorerSettings, bootstrap: BootstrapOptions,
+  founderFloor: number,
 ): { passes: boolean; reason: string } {
   const refused = (reason: string) => ({ passes: false, reason });
   if (holdout.length < settings.min_holdout_joins) {
     return refused(`${holdout.length} of ${settings.min_holdout_joins} held-out judged joins`);
   }
-  const joins = joinedAt(scorer, scorer.cut);
+  const joins = joinedAt(scorer, founderFloor);
   const precision = boundShare(holdout.filter(joins).map(one =>
     ({ weight: one.judged.weight, hit: one.judged.answer === "YES" })), bootstrap.confidence);
   const floor = percent(settings.precision_floor);
