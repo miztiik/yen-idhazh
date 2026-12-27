@@ -7,8 +7,8 @@ import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { groupStoryReports } from "./group-story-reports";
 import { linkStoryEvents, type JoinDecision, type LinkableGroup } from "./link-story-events";
 
-/** Vectors for texts that already carry their encoder prefix. */
-export type Encode = (texts: readonly string[]) => Promise<number[][]>;
+/** Vectors for texts that already carry their encoder prefix; null for a text the encoder skipped. */
+export type Encode = (texts: readonly string[]) => Promise<(number[] | null)[]>;
 export type TreeGroup = LinkableGroup & { central: Story; stories: Story[] };
 export type ReplayedEvent = { event_id: string; group_ids: string[]; central_group_id: string };
 export type ReplayedTree = {
@@ -25,10 +25,13 @@ async function linkableGroups(
   members: readonly { group_id: string; central: Story; stories: Story[] }[], encode: Encode, eventPrefix: string,
 ): Promise<TreeGroup[]> {
   const vectors = await encode(members.map(group => eventPrefix + documentText(group.central)));
-  return members.map((group, index) => ({
-    ...toLinkableGroup(group.group_id, group.stories, group.central, vectors[index]!),
-    central: group.central, stories: group.stories,
-  }));
+  return members.flatMap((group, index) => {
+    const vector = vectors[index];
+    return vector ? [{
+      ...toLinkableGroup(group.group_id, group.stories, group.central, vector),
+      central: group.central, stories: group.stories,
+    }] : [];
+  });
 }
 
 /** A saved map's story clusters as the linker reads them. */
@@ -48,12 +51,15 @@ export async function listStoryGroups(
   const groups = groupStoryReports(stories);
   const many = groups.filter(group => group.length > 1).flat();
   const vectors = await encode(many.map(story => prefixes.topic + documentText(story)));
-  const vectorOf = new Map(many.map((story, index) => [story.story_id, vectors[index]!]));
-  return linkableGroups(groups.map(group => {
-    const ordered = orderByCentrality(group, story => vectorOf.get(story.story_id) ?? null);
-    const first = Math.min(...group.map(storyTime));
-    return { group_id: `${new Date(first).toISOString().slice(0, 10)}-${storyKey(ordered[0]!)}`,
-      central: ordered[0]!, stories: ordered };
+  const vectorOf = new Map(many.map((story, index) => [story.story_id, vectors[index] ?? null]));
+  return linkableGroups(groups.flatMap(group => {
+    // A report the encoder skipped is left out, as a topic run leaves it out.
+    const kept = group.length === 1 ? group : group.filter(story => vectorOf.get(story.story_id));
+    if (kept.length === 0) return [];
+    const ordered = orderByCentrality(kept, story => vectorOf.get(story.story_id) ?? null);
+    const first = Math.min(...kept.map(storyTime));
+    return [{ group_id: `${new Date(first).toISOString().slice(0, 10)}-${storyKey(ordered[0]!)}`,
+      central: ordered[0]!, stories: ordered }];
   }), encode, prefixes.event);
 }
 
@@ -77,8 +83,8 @@ export async function listWeakestLinks(tree: ReplayedTree, encode: Encode, topic
     .map(group => group.central));
   const vectors = await encode(threads.flat().map(story => topicPrefix + documentText(story)));
   let at = 0;
-  return threads.map(thread => {
-    const own = vectors.slice(at, at += thread.length);
-    return Math.min(...own.slice(1).map((vector, index) => cosine(own[index]!, vector)));
+  return threads.flatMap(thread => {
+    const own = vectors.slice(at, at += thread.length).filter(vector => vector !== null);
+    return own.length < 2 ? [] : [Math.min(...own.slice(1).map((vector, index) => cosine(own[index]!, vector)))];
   });
 }

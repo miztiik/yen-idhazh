@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { createRootContext, listPlantedTreeCases } from "@idhazh/common-contracts";
 import type { TopicMetricsRegistry } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
-import { requireVectors, documentText } from "./build-topic-map";
 import type { QualitySettings } from "./declare-quality-settings";
 import type { TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
@@ -39,14 +38,8 @@ export async function scoreJudgedTree(input: {
   return runTreeJudging({
     map: input.map, settings, judged, registry: input.registry, planted: listPlantedTreeCases(canaries.tree_cases),
     history, date: input.date, runId: input.runId,
-    encode: texts => requireVectors(encoder, [...texts], operation, signal),
-    readStories: async ({ from, to }) => {
-      const stories = await readPublishedStories(root, settings.published_root,
-        windowDates(to, (Date.parse(to) - Date.parse(from)) / DAY_MS + 1));
-      // As a topic run does, a story the encoder skips is left out rather than failing the window.
-      const vectors = await encoder.encode(
-        stories.map(story => settings.encoder.topic_prefix + documentText(story)), operation, signal);
-      return stories.filter((_, index) => vectors[index] !== null);
-    },
+    encode: texts => encoder.encode([...texts], operation, signal),
+    readStories: ({ from, to }) => readPublishedStories(root, settings.published_root,
+      windowDates(to, (Date.parse(to) - Date.parse(from)) / DAY_MS + 1)),
   });
 }
