@@ -1,14 +1,14 @@
 /** Keep one private-pipe HTTP child alive and close and reap only that owned process. */
 import type { HttpChildFailure, HttpChildFailurePolicy, HttpChildKind } from "./http-child-failure";
 import type { SupervisionSettings } from "./load-settings";
-import type { ApiReady, ApiReadiness } from "./api-startup";
+import type { ApiReady } from "./api-startup";
 import { tailChildDiagnostics } from "./tail-child-diagnostics";
 import { RUN_LOG_ENV, writeEventLine } from "@idhazh/common-contracts/write-event-line";
-export type HttpChildObservation = {
+export type HttpChildObservation<Identity = ApiReady> = {
   phase: "started" | "ready" | "startup_failed" | "stopping" | "stopped" | "forced" | "cleanup_failed";
   pid: number;
   exit_code?: number;
-  identity?: ApiReady;
+  identity?: Identity;
 };
 
 async function beforeDeadline<T>(operation: Promise<T>, milliseconds: number, error: () => Error): Promise<T> {
@@ -45,16 +45,17 @@ async function readReady(
   } finally { signal.removeEventListener("abort", abort); reader.releaseLock(); }
 }
 
-export async function superviseHttpChild<T, Failure extends HttpChildFailure>(input: {
+export async function superviseHttpChild<T, Failure extends HttpChildFailure, Identity = ApiReady>(input: {
   root: string; serverEntry: string; startup: object; kind: HttpChildKind;
   supervision: SupervisionSettings; maxControlBytes: number;
   failure: HttpChildFailurePolicy<Failure>;
   signal?: AbortSignal;
   diagnostics?: (line: string) => void;
-  observe?: (event: HttpChildObservation) => void;
-  ready: (message: unknown, pid: number, signal: AbortSignal) => Promise<ApiReadiness>;
+  observe?: (event: HttpChildObservation<Identity>) => void;
+  // What the child said it is once ready: a listener identity, or its own ready line.
+  ready: (message: unknown, pid: number, signal: AbortSignal) => Promise<{ origin: string; identity: Identity }>;
   awaitRequestSettlement?: boolean;
-  request: (base: string, signal: AbortSignal, identity: ApiReady) => Promise<T>;
+  request: (base: string, signal: AbortSignal, identity: Identity) => Promise<T>;
 }) {
   const controls = input.supervision;
   const cancellation = new AbortController();
