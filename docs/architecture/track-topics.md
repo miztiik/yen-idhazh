@@ -28,8 +28,9 @@ one digest, which also says what each report adds and where reports disagree.
    snapshot.
 2. **Embed** each new story with EmbeddingGemma-2 twice, under the similarity and
    the clustering prefix, through the [job-local text encoder](text-encoder.md).
-3. **Link** new story clusters into events, and apply the story-cluster
-   service's merges, splits and renames ([the tree](topic-tree.md)).
+3. **Link** new story clusters into events, apply the story-cluster service's
+   merges, splits and renames, bring back a dormant event a new cluster matches,
+   and let faded events go ([the tree](topic-tree.md)).
 4. **Place** new events into saved topics.
 5. **Fit or update topics** over events ([which run does which](#running-every-day))
    and build the window's map.
@@ -147,7 +148,7 @@ with the settings under `topics` in `config/track-topics.json`:
 | --- | --- |
 | Reduce | `umap-js` takes each vector to 5 dimensions from its exact cosine neighbours, with a fixed seed and the epoch counts of the Python `umap-learn` |
 | Cluster | HDBSCAN with excess-of-mass selection. `min_samples` counts neighbours without the point itself, as the Python `hdbscan` package does. The sweep settings cluster the same points for the report. Topics are numbered largest first |
-| Weigh words | Each topic's stories joined, cut into words and phrases of 1 to 3 words after English stop words leave, and weighed by class-based TF-IDF (BM25 inverse frequency, square-rooted share); a term needs `min_df` stories |
+| Weigh words | Each topic's stories joined, cut into words and phrases of 1 to 3 words after English stop words leave, and weighed by class-based TF-IDF (BM25 inverse frequency, square-rooted share); a term needs `min_df` stories. In the tree, each event's share counts by its [activity](topic-tree.md#how-events-fade-and-come-back), while rarity counts every event once |
 | Representative stories | 500 seeded draws from each topic, the drawn stories ranked by how close their term weights are to the topic's |
 | Keywords | The 40 heaviest terms are embedded with the clustering prefix; the 10 closest to the mean vector of the 5 most representative stories are kept, then maximal marginal relevance |
 | Scores | Silhouette and DBCV on the 5D points, C_v coherence of the keywords |

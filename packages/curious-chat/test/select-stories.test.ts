@@ -2,9 +2,11 @@ import { expect, test } from "bun:test";
 import { ChatConfigSchema } from "../src/declare-chat-config";
 import { planStories, selectStories, type ChatTurn, type StorySources } from "../src/select-stories";
 
-const { browser: settings } = ChatConfigSchema.parse(
+const { browser } = ChatConfigSchema.parse(
   await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
 );
+// The window knobs are fixed here, so changing them in config never changes what these tests ask.
+const settings = { ...browser, window_days: 7, max_window_days: 92 };
 const TODAY = "2026-12-26"; // a Saturday
 const plan = (question: string, earlier: ChatTurn | null = null) => planStories(question, { earlier, today: TODAY, settings });
 const select = (question: string, sources: Partial<StorySources>, earlier: ChatTurn | null = null, chosen = settings) =>

@@ -20,7 +20,7 @@ stages in `declare-tree-stage-contracts.ts`, version `2026-12-27`.
 | POST | `/api/2026-12-27/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
 | POST | `/api/2026-12-27/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
 | POST | `/api/2026-12-27/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
-| POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories and their story clusters: each new story cluster joins an event or starts one |
+| POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories and their story clusters: each new story cluster joins an event, brings a dormant one back or starts one, and faded events leave the hot state |
 | POST | `/api/2026-12-27/assign-event-topics` | stores | Window events without a topic join the saved topic whose centre is closest, above its cut-off |
 | POST | `/api/2026-12-27/place-new-stories` | encoder; stores | A `link-story-events` request, linked and then placed in one call, with the new story clusters no saved topic covers |
 
@@ -37,9 +37,10 @@ The tree stages (`link-story-events`, `assign-event-topics`,
 [vector](store-vectors-api.md) and [graph](store-graph-api.md) stores and publish
 nothing; only [persist-state](persist-state-api.md) publishes a snapshot, after
 the stores are checkpointed. `link-story-events` and `place-new-stories` open the
-stores on the loaded directory, and the others use them as it left them. Their
-answer lists what they weighed for each new story cluster, which the score stage
-asks the judge about.
+stores on the loaded directory and download the cold months they need through
+persist-state, and the others use the stores as they left them. Their answer lists
+what they weighed for each new story cluster, which the score stage asks the
+judge about, and counts the events they brought back and retired.
 
 `place-new-stories` refuses a snapshot made with another encoder recipe (event
 code `RECIPE_CHANGED`): only a map run embeds the whole tree again.

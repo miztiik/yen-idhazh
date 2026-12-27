@@ -13,6 +13,7 @@ const meta = {
       version: TRACK_TOPICS_VERSION,
       change: "Declare place-new-stories, which links a run's new stories and places them into saved topics in one call.",
     },
+    { version: TRACK_TOPICS_VERSION, change: "Count the events a link run brings back from dormancy or retires." },
     {
       version: TRACK_TOPICS_VERSION,
       change: "Declare the stages that link stories into the stored tree and place events into saved topics.",
@@ -79,6 +80,9 @@ export const LinkStoryEventsResponseSchema = z.strictObject({
   unresolved_count: Count,
   joined_clusters: Count,
   new_events: Count,
+  /** Dormant events a new story cluster brought back, and hot events that went dormant. */
+  recovered_events: Count,
+  retired_events: Count,
   changes: Count,
   /** One per new story cluster, in the order they were linked. */
   decisions: z.array(TreeDecisionSchema),

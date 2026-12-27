@@ -182,7 +182,8 @@ test("a pass between full fits adds a topic only where a new event gathers", asy
 
 test("a refit that joins two saved topics keeps one ID and moves all of the other's events", async () => {
   const tree = emptyTree();
-  tree.topics.set("A", node("A", ["flood-0", "flood-1", "old-0", "old-1", "old-2"]));
+  // A was named for three events that have since gone dormant, which the tree no longer holds.
+  tree.topics.set("A", node("A", ["flood-0", "flood-1", "old-0", "old-1", "old-2", "gone-0", "gone-1", "gone-2"]));
   tree.topics.set("B", node("B", ["flood-5", "flood-6", "flood-7", "older"]));
   // Events outside the window: most of those A was named for, and one of B's.
   for (const id of ["old-0", "old-1", "old-2"]) tree.events.set(id, event(id, "A", "2026-12-01T00:00:00.000Z"));

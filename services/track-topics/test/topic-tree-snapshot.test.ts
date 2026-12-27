@@ -127,7 +127,7 @@ const place = (stories: Story[], placed: Record<string, string>, beforePost?: ()
     });
     const published = publishPlacement({
       root: harness.root, window: WINDOW, stories, membership: encodeMembership(membership(stories, placed)),
-      settings, allowEmptyStart: false, clients, log: message => logs.push(message),
+      settings, allowEmptyStart: false, now: NOW, clients, log: message => logs.push(message),
       post: async (path, body, schema) => {
         paths.push(path);
         await beforePost?.();

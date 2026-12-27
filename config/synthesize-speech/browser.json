@@ -1,21 +1,29 @@
 {
-  "version": "2026-12-27",
+  "version": "2026-12-27T19:00",
   "changelog": [
+    {"version": "2026-12-27T19:00", "change": "Four selectable voices on a self-hosted runtime, voice mixing and the reading player's knobs."},
     {"version": "2026-12-27", "change": "Declare the Heart v4 local browser speech page, download and cache."}
   ],
   "enabled": true,
-  "model_id": "heart-v4",
-  "model_label": "Heart v4",
   "license": "Apache-2.0",
-  "runtime_base_url": "https://mesmer.tools/paradee/v3/",
-  "runtime_module_url": "https://mesmer.tools/paradee/v3/paradee.mjs",
-  "model_url": "https://huggingface.co/mesmertech/mesm-tts/resolve/main/web/v3/models/v4.pdn",
-  "cache_name": "idhazh-browser-speech-heart-v4",
+  "voice_base_url": "https://huggingface.co/mesmertech/mesm-tts/resolve/main/",
+  "voices": [
+    {"id": "maeve", "label": "Maeve", "hint": "British, bright"},
+    {"id": "edwin", "label": "Edwin", "hint": "British, crisp"},
+    {"id": "bryony", "label": "Bryony", "hint": "British, warm"},
+    {"id": "hugh", "label": "Hugh", "hint": "British, gentle"}
+  ],
+  "default_voice": "maeve",
+  "mix": {"on_by_default": true, "min_stories": 2, "max_stories": 4},
+  "cache_name": "idhazh-browser-voices",
   "digest_base_url": "/speech-lab-digest",
   "sample_rate": 24000,
-  "max_text_chars": 5000,
-  "speed": 1,
-  "first_chunk_ms": 16,
-  "chunk_ms": 40,
-  "playback_lead_ms": 80
+  "max_phonemes": 500,
+  "rates": [0.8, 1, 1.15, 1.25, 1.5, 1.75, 2],
+  "default_rate": 1,
+  "sentences_ahead": 2,
+  "story_gap_ms": 700,
+  "auto_advance": true,
+  "highlight_words": true,
+  "pause_weight": 3
 }

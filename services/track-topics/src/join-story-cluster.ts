@@ -1,7 +1,7 @@
 /** Which event, if any, does a new story cluster join, by the founder floor and the recent-member rule? */
 import { canonicalSimilarityJson } from "@idhazh/common-contracts/similarity-judge/canonical-json";
 import { createHash } from "node:crypto";
-import { cosine } from "./compare-vectors";
+import { cosine, meanCosine } from "./compare-vectors";
 import { countSharedNames, type Name } from "./count-shared-names";
 
 export type JoinPolicy = {
@@ -17,7 +17,8 @@ export type CandidateEvent = {
   event_id: string;
   founder: readonly number[];
   sum: readonly number[];
-  recent: readonly { vector: readonly number[]; names: readonly Name[] }[];
+  /** `mean`: the vector is the mean direction of several members, so its dot product is their mean cosine. */
+  recent: readonly { vector: readonly number[]; names: readonly Name[]; mean?: true }[];
 };
 
 export type CandidateScore = {
@@ -41,7 +42,7 @@ export const nameJoinRule = (policy: JoinPolicy & { recent_members: number }) =>
 export function scoreCandidate(cluster: ArrivingCluster, event: CandidateEvent, policy: JoinPolicy): CandidateScore {
   const founder = cosine(cluster.centroid, event.founder);
   const members = event.recent.map(member => {
-    const similarity = cosine(cluster.centroid, member.vector);
+    const similarity = member.mean ? meanCosine(cluster.centroid, member.vector) : cosine(cluster.centroid, member.vector);
     const shared = countSharedNames(cluster.names, member.names);
     const passes = similarity >= policy.link_similarity
       || (similarity >= policy.anchored_similarity && shared >= policy.anchored_shared);

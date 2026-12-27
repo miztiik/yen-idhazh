@@ -83,7 +83,8 @@ export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; d
           }), LinkStoryEventsResponseSchema);
           decisions = linked.decisions;
           build.log(JSON.stringify({ joined: linked.joined_clusters, new_events: linked.new_events,
-            changes: linked.changes, unresolved: linked.unresolved_count, recipe_changed: linked.recipe_changed }));
+            changes: linked.changes, unresolved: linked.unresolved_count, recipe_changed: linked.recipe_changed,
+            recovered: linked.recovered_events, retired: linked.retired_events }));
           return linked;
         },
         place: async loaded => post(ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsRequestSchema.parse({
@@ -118,13 +119,13 @@ export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; d
       };
       const run = await updateTreeSnapshot({
         root, window, storyDays: [...new Set(stories.map(story => story.date))],
-        settings, allowEmptyStart: build.allowEmptyStart,
+        settings, allowEmptyStart: build.allowEmptyStart, now: new Date(),
         clients: {
+          ...access.clients(signal),
           state: createStateClient(createStoreCall({
             service: "persist-state", origin: origins["persist-state"], version: STATE_CONTRACT_VERSION,
             maxResponseBytes: settings.limits.max_response_bytes, signal,
           })),
-          ...access.clients(signal),
         },
         stages, log: build.log,
       });

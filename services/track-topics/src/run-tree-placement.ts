@@ -27,6 +27,7 @@ export type PlacementInput = {
   settings: Pick<TrackTopicsSettings, "events" | "tree">;
   /** Set only by a named workflow input: without it a run with no usable snapshot fails. */
   allowEmptyStart: boolean;
+  now: Date;
   clients: TreeRunInput<unknown>["clients"];
   post: <T>(path: string, body: unknown, schema: z.ZodType<T>) => Promise<T>;
   log: (message: string) => void;
@@ -40,7 +41,8 @@ export async function publishPlacement(input: PlacementInput): Promise<Published
   let placement: PlaceNewStoriesResponse | undefined;
   const run = await updateTreeSnapshot({
     root: input.root, window, storyDays: [...new Set(stories.map(story => story.date))],
-    settings: input.settings, allowEmptyStart: input.allowEmptyStart, clients: input.clients, log: input.log,
+    settings: input.settings, allowEmptyStart: input.allowEmptyStart, now: input.now, clients: input.clients,
+    log: input.log,
     stages: {
       link: async loaded => {
         placement = await input.post(PLACE_NEW_STORIES_PATH, LinkStoryEventsRequestSchema.parse({
@@ -49,7 +51,7 @@ export async function publishPlacement(input: PlacementInput): Promise<Published
         }), PlaceNewStoriesResponseSchema);
         const { joined_clusters, new_events, placed, unplaced, topic_coverage, changes, unresolved_count } = placement;
         input.log(JSON.stringify({ joined: joined_clusters, new_events, placed, unplaced, topic_coverage, changes,
-          unresolved: unresolved_count }));
+          unresolved: unresolved_count, recovered: placement.recovered_events, retired: placement.retired_events }));
         return placement;
       },
       // The same request placed the events.
@@ -87,7 +89,7 @@ export async function runTreePlacement(run: PlacementRun): Promise<PublishedPlac
     root, directory: `${run.out}/server`, runId: run.runId, attempt: run.attempt,
     encoderBinding: run.encoderBinding, signal: storeSignal,
     request: (topics, signal) => publishPlacement({
-      root, window, stories, membership, settings, allowEmptyStart: run.allowEmptyStart, log: run.log,
+      root, window, stories, membership, settings, allowEmptyStart: run.allowEmptyStart, now: new Date(), log: run.log,
       post: (path, body, schema) =>
         callTopicApi(topics, path, body, schema, settings.limits.max_response_bytes, signal),
       clients: {
