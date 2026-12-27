@@ -8,6 +8,7 @@ import { growTopicTree, type Growth, type GrowthInput } from "./grow-topic-tree"
 import { readTopicTree } from "./map-tree-records";
 import { sameRecipe } from "./name-vector-recipe";
 import type { StoreClients } from "./open-store-clients";
+import { relateTouchedClusters, type RunRelations } from "./relate-touched-clusters";
 import { captureStoredTree, writeTopicTree } from "./write-topic-tree";
 
 export type StoredGrowthInput =
@@ -35,7 +36,7 @@ async function readStoredFacts(
 /** The stores hold the grown tree afterwards, open and unsaved, for the run's later stages. */
 export async function growStoredTree(
   input: StoredGrowthInput,
-): Promise<{ recipeChanged: boolean; growth: Growth; tree: TopicTree }> {
+): Promise<{ recipeChanged: boolean; growth: Growth; tree: TopicTree; relations: RunRelations }> {
   const { directory, storedRecipe, recipe, clients: { graph, vectors }, ...rest } = input;
   await graph.open(directory);
   const tree = await readTopicTree(graph);
@@ -49,8 +50,19 @@ export async function growStoredTree(
     prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },
   });
   await growth.run.write(tree);
-  await writeTopicTree({
-    graph, stored, tree, aliases: growth.aliases, changes: growth.changes.changes(), now: rest.now,
+  const { relation_floor, edge_fanout, retrieval_candidates } = rest.settings.tree;
+  const relations = await relateTouchedClusters({
+    tree, graph, vectors, run: growth.run, stored: stored.memberships,
+    compared: new Map(growth.decisions.map(decision =>
+      [decision.cluster_id, decision.candidates.map(candidate => candidate.event_id)])),
+    lateFacts: rest.facts.keys(), notes: growth.notes,
+    published: new Map(rest.stories.map(story => [story.story_id, story])),
+    rule: { relation_floor, edge_fanout }, retrievalCandidates: retrieval_candidates,
+    baseSnapshotId: rest.baseSnapshotId, now: rest.now,
   });
-  return { recipeChanged, growth, tree };
+  await writeTopicTree({
+    graph, stored, tree, aliases: growth.aliases, relations: relations.edges,
+    changes: [...growth.changes.changes(), ...relations.changes], now: rest.now,
+  });
+  return { recipeChanged, growth, tree, relations };
 }

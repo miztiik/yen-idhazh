@@ -39,6 +39,15 @@ export const RecentContributionSchema = z.strictObject({
 });
 export type RecentContribution = z.infer<typeof RecentContributionSchema>;
 
+export const RelationEvidenceSchema = z.strictObject({
+  similarity: z.number().finite(),
+  event_similarity: z.number().finite(),
+  shared_names: z.array(Name).max(40),
+  gap_hours: z.number().finite().nonnegative(),
+  basis: z.enum(["event_time", "reference", "both", "none"]),
+  linked_by: TreeIdSchema,
+}).meta(meta("Declare the evidence of a follows or related edge."));
+
 export const EventPropsSchema = z.strictObject({
   founder_story_id: TreeIdSchema,
   founder_cluster_id: TreeIdSchema,

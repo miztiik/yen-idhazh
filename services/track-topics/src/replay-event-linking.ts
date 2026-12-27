@@ -1,15 +1,20 @@
 /** Which events does the story-to-event linker form from story clusters held wholly in memory? */
 import { deriveUrlKey } from "@idhazh/common-contracts";
 import type { VectorClient } from "./call-vector-api";
+import type { AppliedSettings } from "./decide-tree-trial";
+import { nameJoinScorer } from "./declare-join-scorer";
 import type { Story } from "./declare-topic-contracts";
-import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { emptyTree, storiesOfEvent } from "./declare-topic-tree";
 import { markText } from "./find-story-copy";
+import { createJoinEvidence } from "./gather-join-evidence";
 import { holdRunVectors } from "./hold-run-vectors";
 import { nameJoinRule } from "./join-story-cluster";
 import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
+import { measureJoinTauDays } from "./measure-join-tau";
 import { documentText } from "./read-story-document";
+import { createStoryNotesReader } from "./read-story-notes";
+import { weighClusterNameRarity } from "./weigh-shared-entities";
 
 // A replay makes every event itself, so the linker finds them all in memory and there is nothing stored to search.
 const NOTHING_STORED: Pick<VectorClient, "search" | "read" | "upsert" | "remove"> = {
@@ -28,15 +33,18 @@ export type ReplayEvent = {
   contributing: string[];
 };
 
-/** One night's linking over the clusters, from an empty tree. */
+/** One night's linking over the clusters, from an empty tree, by the fixed rule or the scorer the settings name. */
 export async function replayEventLinking(input: {
   clusters: readonly ReplayCluster[];
   vectorsOf: (storyId: string) => ReplayVectors;
-  settings: Pick<TrackTopicsSettings, "events" | "tree">;
+  settings: Pick<AppliedSettings, "events" | "tree" | "topics" | "scorer">;
+  /** Further stories whose words and the replayed ones' weigh the join evidence; the replayed ones alone otherwise. */
+  corpus?: readonly Story[];
 }): Promise<{ events: ReplayEvent[]; decisions: LinkDecision[] }> {
-  const { events: { link_similarity, anchored_similarity, anchored_shared }, tree: held } = input.settings;
+  const { events: { link_similarity, anchored_similarity, anchored_shared }, tree: held, topics } = input.settings;
   const { founder_floor, recent_members, retrieval_candidates, fingerprint_match_floor, name_labels } = held;
   const rule = { founder_floor, link_similarity, anchored_similarity, anchored_shared, recent_members };
+  const scorer = input.settings.scorer ?? null;
   const arrivals: ArrivingStory[] = input.clusters.flatMap(cluster => cluster.stories.map(story => {
     const text = documentText(story);
     const at = new Date(story.published_at ?? `${story.date}T00:00:00Z`).toISOString();
@@ -49,9 +57,18 @@ export async function replayEventLinking(input: {
     };
   }));
   const tree = emptyTree();
+  const evidence = createJoinEvidence({
+    corpus: input.corpus === undefined ? arrivals : input.corpus.map(story =>
+      ({ id: story.story_id, text: documentText(story), names: listStoryNames(story, null, name_labels) })),
+    rarity: weighClusterNameRarity(arrivals),
+    tokenPattern: topics.vectorizer.token_pattern,
+    notes: createStoryNotesReader(NOTHING_STORED,
+      new Map(arrivals.map(story => [story.id, { text: story.text, facts: null }]))),
+  });
   const decisions = await linkClusterEvents({
     tree, vectors: NOTHING_STORED, policy: { ...rule, retrieval_candidates, fingerprint_match_floor },
-    ruleVersion: nameJoinRule(rule), baseSnapshotId: null,
+    ruleVersion: scorer === null ? nameJoinRule(rule) : nameJoinScorer(scorer), baseSnapshotId: null,
+    scorer, evidence, tauDays: id => measureJoinTauDays(tree, id),
     run: holdRunVectors(NOTHING_STORED, new Map(arrivals.map(story => [story.id, story.mark]))),
     changes: { record: () => {}, changes: () => [] },
   }, arrivals);

@@ -17,6 +17,7 @@ import { createVectorApp } from "../../store-vectors/src/create-vector-app";
 import { createGraphClient } from "../src/call-graph-api";
 import { createStateClient } from "../src/call-state-api";
 import { createVectorClient } from "../src/call-vector-api";
+import type { JoinScorer } from "../src/declare-join-scorer";
 import type { Story } from "../src/declare-topic-contracts";
 import type { TrackTopicsSettings } from "../src/declare-topic-settings";
 import type { TreeSettings } from "../src/declare-tree-settings";
@@ -36,6 +37,7 @@ export const NOW = new Date("2026-12-24T12:00:00Z");
 export const WINDOW = { from: "2026-12-20", to: "2026-12-24" };
 export const TREE: TreeSettings = {
   founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, fingerprint_match_floor: 0.9,
+  relation_floor: 0.7, edge_fanout: 3, scorer_enforced: true,
   name_labels: ["PERSON", "ORG", "GPE"], change_retention_days: 7, change_months: 24, vector_batch_rows: 200,
   graph_batch_records: 1000, facts: { lookback_days: 8, branch: "main" },
 };
@@ -114,6 +116,7 @@ export type TreeJobInput<View> = {
   recipe: EncoderRecipe;
   encode: Encode;
   settings: TrackTopicsSettings;
+  scorer?: JoinScorer;
   facts?: StoryFacts[];
   duringFacts?: () => Promise<void>;
   wrap?: (clients: Clients) => Clients;
@@ -143,6 +146,7 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
             readDays: async days => stories.filter(row => days.includes(row.date)),
             settings: {
               events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
+              tokenPattern: settings.topics.vectorizer.token_pattern, scorer: input.scorer ?? null,
             },
             baseSnapshotId: loaded.base_snapshot_id, now: NOW.toISOString(),
           });

@@ -1,17 +1,22 @@
 /** Which event does each arriving story cluster end up in: the one it already has, a joined one or a new one? */
+import type { TreeFeature } from "@idhazh/common-contracts";
 import { idOfNewEvent } from "./allocate-tree-ids";
 import type { VectorClient } from "./call-vector-api";
 import { cosine, meanVector } from "./compare-vectors";
 import { mergeNames } from "./count-shared-names";
+import type { JoinFeatures, JoinScorer } from "./declare-join-scorer";
 import { addCluster, byObservation, placeStory, storiesOfEvent, type TopicTree, type TreeStory } from "./declare-topic-tree";
 import { isStoryCopy, type StoryMark } from "./find-story-copy";
+import type { JoinEvidence } from "./gather-join-evidence";
 import type { RunVectors } from "./hold-run-vectors";
 import {
   joinStoryCluster, type CandidateEvent, type CandidateScore, type JoinPolicy,
 } from "./join-story-cluster";
 import { addContributions, extendMean, startEventMemory, type Contribution } from "./keep-event-vectors";
+import { measureJoinFeatures, type ArrivingSide } from "./measure-join-features";
 import type { ChangeLog } from "./record-graph-changes";
 import { findCandidateEvents } from "./retrieve-candidate-events";
+import { rankScoredCandidates, scoreEventJoin } from "./score-event-join";
 
 export type ArrivingStory = Omit<TreeStory, "contributes"> & {
   title: string;
@@ -25,7 +30,11 @@ export type ArrivingStory = Omit<TreeStory, "contributes"> & {
 export type LinkDecision = {
   cluster_id: string;
   joined: boolean;
-  shown: { score: CandidateScore; founder_cluster_id: string; cluster_ids: string[]; last_report_at: string } | null;
+  shown: {
+    score: CandidateScore; founder_cluster_id: string; cluster_ids: string[]; last_report_at: string;
+    /** The scorer's measures, the fixed rule's verdict and, when a scorer joins, its probability. */
+    features: TreeFeature[];
+  } | null;
   candidates: CandidateScore[];
 };
 
@@ -35,6 +44,11 @@ export type LinkContext = {
   run: RunVectors;
   changes: ChangeLog;
   policy: JoinPolicy & { recent_members: number; retrieval_candidates: number; fingerprint_match_floor: number };
+  /** The scorer in force; null joins by the fixed rule. */
+  scorer: JoinScorer | null;
+  evidence: JoinEvidence;
+  /** How long an event's own rhythm of reports takes to fade, in days. */
+  tauDays: (eventId: string) => number;
   ruleVersion: string;
   baseSnapshotId: string | null;
 };
@@ -106,10 +120,59 @@ async function listCandidates(context: LinkContext, ids: readonly string[]): Pro
   return candidates;
 }
 
+type Choice = {
+  joined: CandidateScore | null;
+  /** The joined candidate, else the likeliest or closest one refused. */
+  shown: CandidateScore | null;
+  features: TreeFeature[];
+  weight: { value: number; version: string; kind?: "join_probability" } | null;
+};
+
+/** The scorer in force decides, else the fixed rule; either way the pair shown is measured for the judge. */
+async function chooseEvent(
+  context: LinkContext, arriving: ArrivingSide, rule: { joined: CandidateScore | null; candidates: CandidateScore[] },
+): Promise<Choice> {
+  const { tree, run, scorer, evidence, ruleVersion } = context;
+  const measure = async (score: CandidateScore): Promise<JoinFeatures> => {
+    const { vectors } = await run.memoryOf(tree, score.event_id);
+    return measureJoinFeatures({
+      score, cluster: arriving, rarity: evidence.rarity,
+      runnerUp: Math.max(0, ...rule.candidates.filter(other => other !== score).map(other => other.similarity)),
+      event: await evidence.ofEvent(tree.events.get(score.event_id)!, vectors, context.tauDays(score.event_id)),
+    });
+  };
+  const listFeatures = (score: CandidateScore, features: JoinFeatures, probability: number | null) =>
+    Object.entries({
+      ...features, rule_passes: Number(score.passes),
+      ...probability === null ? {} : { join_probability: probability },
+    }).map(([name, value]) => ({ name, value }));
+
+  if (scorer === null) {
+    const shown = rule.joined ?? rule.candidates[0] ?? null;
+    return {
+      joined: rule.joined, shown, features: shown === null ? [] : listFeatures(shown, await measure(shown), null),
+      weight: rule.joined === null ? null : { value: rule.joined.similarity, version: ruleVersion },
+    };
+  }
+  const scored: { event_id: string; probability: number; score: CandidateScore; features: JoinFeatures }[] = [];
+  for (const score of rule.candidates) {
+    const features = await measure(score);
+    scored.push({ event_id: score.event_id, probability: scoreEventJoin(scorer, features), score, features });
+  }
+  const { ranked, joined } = rankScoredCandidates(scored, scorer.cut);
+  const best = joined ?? ranked[0];
+  return {
+    joined: joined?.score ?? null,
+    shown: best?.score ?? null,
+    features: best === undefined ? [] : listFeatures(best.score, best.features, best.probability),
+    weight: joined === null ? null : { value: joined.probability, version: ruleVersion, kind: "join_probability" },
+  };
+}
+
 async function linkNewCluster(
   context: LinkContext, clusterId: string, stories: readonly ArrivingStory[],
 ): Promise<LinkDecision> {
-  const { tree, run, changes, policy } = context;
+  const { tree, run, changes, policy, scorer } = context;
   const own = distinct(stories, [], policy.fingerprint_match_floor);
   const centroid = meanVector(own.map(story => story.meaning));
   const central = [...own].sort((a, b) =>
@@ -118,13 +181,16 @@ async function linkNewCluster(
     vectors: context.vectors, tree, changed: run.changed, limit: policy.retrieval_candidates,
     cluster: { centroid, text: central.text, story_ids: stories.map(story => story.id) },
   });
-  const decision = joinStoryCluster(
+  const rule = joinStoryCluster(
     { centroid, names: mergeNames(stories.flatMap(story => story.names)) }, await listCandidates(context, found), policy);
-  const shownScore = decision.joined ?? decision.candidates[0] ?? null;
-  const shownEvent = shownScore === null ? null : tree.events.get(shownScore.event_id)!;
-  const shown = shownScore === null ? null : {
-    score: shownScore, founder_cluster_id: shownEvent!.founder_cluster_id,
+  const arriving = await context.evidence.ofCluster(
+    stories, centroid, Math.min(...stories.map(story => Date.parse(story.published_at))));
+  const choice = await chooseEvent(context, arriving, rule);
+  const shownEvent = choice.shown === null ? null : tree.events.get(choice.shown.event_id)!;
+  const shown = choice.shown === null ? null : {
+    score: choice.shown, founder_cluster_id: shownEvent!.founder_cluster_id,
     cluster_ids: [...shownEvent!.cluster_ids].sort(), last_report_at: shownEvent!.last_report_at,
+    features: choice.features,
   };
   const founder = own[0]!;
   const cluster = {
@@ -132,8 +198,8 @@ async function linkNewCluster(
     last_report_at: stories.map(story => story.published_at).sort().at(-1)!, contributions: own.length,
   };
 
-  if (decision.joined !== null) {
-    const eventId = decision.joined.event_id;
+  if (choice.joined !== null) {
+    const eventId = choice.joined.event_id;
     const event = tree.events.get(eventId)!;
     if (event.cluster_ids.size === 1) {
       // Until now the founder stood for the only cluster, whose mean is the event's.
@@ -144,18 +210,20 @@ async function linkNewCluster(
         first_seen_at: tree.clusters.get(first!)!.created_at,
       });
     }
-    addCluster(tree, { ...cluster, event_id: eventId, weight: { value: decision.joined.similarity, version: context.ruleVersion } });
+    addCluster(tree, { ...cluster, event_id: eventId, weight: choice.weight });
     await addToEvent(context, eventId, stories);
     run.setCluster(clusterId, {
       meaning: extendMean(centroid.map(() => 0), 0, own.map(story => story.meaning)), first_seen_at: cluster.created_at,
     });
     changes.record({
-      op: "join", level: "story_cluster", subject_id: clusterId, to_ids: [eventId], weight: decision.joined.similarity,
+      op: "join", level: "story_cluster", subject_id: clusterId, to_ids: [eventId], weight: choice.weight!.value,
       evidence: {
-        founder_similarity: decision.joined.founder_similarity, recent_passed: decision.joined.recent_passed,
-        recent_members: decision.joined.recent_members, shared_names: decision.joined.shared_names,
+        founder_similarity: choice.joined.founder_similarity, recent_passed: choice.joined.recent_passed,
+        recent_members: choice.joined.recent_members, shared_names: choice.joined.shared_names,
+        similarity: choice.joined.similarity,
       },
-      reason: "passed the founder floor and most recent members",
+      reason: scorer === null
+        ? "passed the founder floor and most recent members" : "the join scorer's probability reached its cut",
     });
   } else {
     const eventId = idOfNewEvent(clusterId, context.baseSnapshotId);
@@ -172,11 +240,11 @@ async function linkNewCluster(
       addContributions(startEventMemory(founder.meaning), own.map(contribution), policy.recent_members));
     changes.record({
       op: "create", level: "event", subject_id: eventId, to_ids: [clusterId],
-      evidence: { founder_story_id: founder.id, candidates: decision.candidates.length },
-      reason: "no event passed the join rule",
+      evidence: { founder_story_id: founder.id, candidates: rule.candidates.length },
+      reason: scorer === null ? "no event passed the join rule" : "no event reached the join scorer's cut",
     });
   }
-  return { cluster_id: clusterId, joined: decision.joined !== null, shown, candidates: decision.candidates };
+  return { cluster_id: clusterId, joined: choice.joined !== null, shown, candidates: rule.candidates };
 }
 
 /** Story clusters arrive in the order their first new story was observed. */

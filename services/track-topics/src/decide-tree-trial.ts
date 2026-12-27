@@ -1,8 +1,9 @@
-/** Which grouping setting is in force, which event-join step is tried next, and does a tried one beat it? */
+/** Which grouping setting or join scorer is in force, which event-join step is tried next, and does a tried one win? */
 import type { TreeSettingTrialsRow } from "@idhazh/common-contracts";
 import type { MetricLevel } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { canonicalSimilarityJson } from "@idhazh/common-contracts/similarity-judge/canonical-json";
 import { z } from "zod";
+import { JoinScorerSchema, type JoinScorer } from "./declare-join-scorer";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { Comparison } from "./score-reference-groups";
 
@@ -15,15 +16,22 @@ const TreeSettingSchema = z.union([
       hdbscan: z.strictObject({ min_cluster_size: z.int().min(2), min_samples: z.int().positive() }),
     }),
   }),
+  z.strictObject({ join_scorer: JoinScorerSchema }),
 ]);
 export type TreeSetting = z.infer<typeof TreeSettingSchema>;
+
+/** The committed settings with the adopted trial settings applied; a scorer, when set, decides every join. */
+export type AppliedSettings = TrackTopicsSettings & { scorer?: JoinScorer };
 
 export const parseTreeSetting = (text: string) => TreeSettingSchema.parse(JSON.parse(text));
 
 export const encodeTreeSetting = (setting: TreeSetting) => canonicalSimilarityJson(TreeSettingSchema.parse(setting), false);
 
-export function applyTreeSetting(settings: TrackTopicsSettings, setting: TreeSetting | null): TrackTopicsSettings {
+export const isScorerSetting = (setting: TreeSetting): setting is { join_scorer: JoinScorer } => "join_scorer" in setting;
+
+export function applyTreeSetting(settings: AppliedSettings, setting: TreeSetting | null): AppliedSettings {
   if (setting === null) return settings;
+  if (isScorerSetting(setting)) return { ...settings, scorer: setting.join_scorer };
   if ("events" in setting) return { ...settings, events: { ...settings.events, ...setting.events } };
   return {
     ...settings, topics: { ...settings.topics, hdbscan: { ...settings.topics.hdbscan, ...setting.topics.hdbscan } },
@@ -33,11 +41,29 @@ export function applyTreeSetting(settings: TrackTopicsSettings, setting: TreeSet
 const newest = (rows: readonly TreeSettingTrialsRow[]) =>
   [...rows].sort((a, b) => b.date.localeCompare(a.date) || b.run_id.localeCompare(a.run_id))[0];
 
-/** The newest setting a level adopted, or null when the committed config still holds. */
+/** The newest setting step a level adopted, or null when the committed config still holds. */
 export function readSettingInForce(trials: readonly TreeSettingTrialsRow[], level: MetricLevel): TreeSetting | null {
-  const active = newest(trials.filter(row => row.level === level && row.status === "active"));
-  return active === undefined ? null : parseTreeSetting(active.setting);
+  const active = trials.filter(row => row.level === level && row.status === "active")
+    .map(row => ({ row, setting: parseTreeSetting(row.setting) })).filter(one => !isScorerSetting(one.setting));
+  return active.sort((a, b) => b.row.date.localeCompare(a.row.date) || b.row.run_id.localeCompare(a.row.run_id))[0]
+    ?.setting ?? null;
 }
+
+/**
+ * The newest adopted scorer whose own newest state is still active, so rolling one back restores the one before it;
+ * null when the fixed rule joins.
+ */
+export function readScorerInForce(trials: readonly TreeSettingTrialsRow[]): TreeSettingTrialsRow | null {
+  const adopted = listLatestTrials(trials)
+    .filter(row => row.status === "active" && isScorerSetting(parseTreeSetting(row.setting)));
+  return newest(adopted) ?? null;
+}
+
+export const parseScorer = (row: TreeSettingTrialsRow): JoinScorer => {
+  const setting = parseTreeSetting(row.setting);
+  if (!isScorerSetting(setting)) throw new Error(`Trial ${row.trial_id} holds no join scorer`);
+  return setting.join_scorer;
+};
 
 /** Each trial's newest row, the trials still waiting for their cases first. */
 export function listLatestTrials(trials: readonly TreeSettingTrialsRow[]): TreeSettingTrialsRow[] {

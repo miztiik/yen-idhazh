@@ -7,6 +7,7 @@ import { loadCallerSettings } from "../../../text-analysis-caller/src/contracts/
 import { glinerLabels } from "../../../text-analysis-caller/src/collect-results";
 import { EncoderPresetSchema, EncoderSettingsSchema } from "../../../../services/text-encoder/src/declare-encoder-contracts";
 import { SearchSettingsSchema } from "../../../../services/text-encoder/src/declare-search-contracts";
+import { JoinScorerSettingsSchema } from "../../../../services/track-topics/src/declare-join-scorer";
 import { loadQualitySettings } from "../../../../services/track-topics/src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../../../../services/track-topics/src/declare-topic-settings";
 import { type ConfigCheck, hold, requireThat } from "../declare-config-check";
@@ -27,6 +28,7 @@ const SCHEMAS = {
   "text-analysis/gliner/settings.json": GlinerServiceSettingsSchema,
   "text-encoder/search-settings.json": SearchSettingsSchema,
   "text-encoder/settings.json": EncoderSettingsSchema,
+  "topic-join-scorer.json": JoinScorerSettingsSchema,
 };
 
 export const textServiceCheck: ConfigCheck = {

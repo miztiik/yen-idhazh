@@ -7,6 +7,7 @@ import { listPlantedTreeCases, type TopicTreeCasesRow } from "@idhazh/common-con
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { auditJudgedCases } from "../src/audit-judged-cases";
 import { decideEventTrial } from "../src/decide-tree-trial";
+import { loadJoinScorerSettings } from "../src/declare-join-scorer";
 import { loadQualitySettings } from "../src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story } from "../src/declare-topic-contracts";
@@ -19,6 +20,7 @@ import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from
 
 const root = join(import.meta.dir, "../../..");
 const settings = await loadTrackTopicsSettings(root);
+const scorerSettings = await loadJoinScorerSettings(root);
 const registry = await loadMetricRegistry(root);
 const committed = (await loadQualitySettings(root)).judged!;
 const judged = { ...committed, min_trial_cases: 1, bootstrap: { resamples: 200, confidence: 0.95 } };
@@ -131,7 +133,7 @@ function liveDecisions(): TreeDecision[] {
     candidate: {
       event_id: `event-${floodA!.story_id}`, founder_cluster_id: floodA!.story_id, clusters: 1, similarity: 0.87,
       founder_similarity: 0.87, recent_passed: 1, recent_members: 1, shared_names: 0,
-      last_report_at: "2026-12-22T00:00:00Z", rank: 1, margin: 0.87,
+      last_report_at: "2026-12-22T00:00:00Z", rank: 1, margin: 0.87, features: [],
       members: [{ cluster_id: floodA!.story_id, story_id: floodA!.story_id, day: floodA!.date }],
     },
   }];
@@ -210,7 +212,8 @@ test("a trial is filed, judged and adopted, then carried as the setting in force
   const firstDay = (window: { from: string }) => Number(window.from.slice(8));
   const published = [...windowStories(firstDay(judged.tune)), ...windowStories(firstDay(judged.holdout))];
   const night = (date: string, history: TreeJudgingInput["history"]) => runTreeJudging({
-    map: liveMap(), decisions: liveDecisions(), settings, judged, registry, planted, history, date, runId: `${date}-1`,
+    map: liveMap(), decisions: liveDecisions(), relations: [], settings, judged, scorerSettings, audit: null,
+    registry, planted, history, date, runId: `${date}-1`,
     signal: new AbortController().signal, encode: async texts => texts.map(vectorOf),
     readStories: async ({ from, to }) => published.filter(held => held.date >= from && held.date <= to),
   });

@@ -1,5 +1,5 @@
 /** Which payloads cross the track-topics API for the stages that grow the stored topic tree? */
-import { Sha256Schema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-contracts";
+import { Sha256Schema, TreeFeatureSchema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-contracts";
 import { EncoderRecipeSchema } from "@idhazh/persist-state/contracts";
 import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { z } from "zod";
@@ -10,6 +10,9 @@ const meta = {
   version: TRACK_TOPICS_VERSION,
   readCompatibility: "current_only; the API and its callers change together",
   changelog: [{
+    version: TRACK_TOPICS_VERSION,
+    change: "Return each decision's join measures and the story cluster links a run made.",
+  }, {
     version: TRACK_TOPICS_VERSION,
     change: "Declare the stages that link stories into the stored tree and place events into saved topics.",
   }],
@@ -42,6 +45,9 @@ export const LinkStoryEventsRequestSchema = z.strictObject({
 }).meta(meta);
 export type LinkStoryEventsRequest = z.infer<typeof LinkStoryEventsRequestSchema>;
 
+/** A story cluster with one published story to show the judge. */
+const ShownMemberSchema = z.strictObject({ cluster_id: TreeIdSchema, story_id: z.string().min(1), day: z.iso.date() });
+
 /** What the linker weighed for one new story cluster, so the judge can be asked about the join it made or refused. */
 export const TreeDecisionSchema = z.strictObject({
   cluster_id: TreeIdSchema,
@@ -60,12 +66,22 @@ export const TreeDecisionSchema = z.strictObject({
     last_report_at: TreeInstantSchema,
     rank: z.int().positive(),
     margin: z.number(),
+    /** The join scorer's measures of the pair, and what the fixed rule decided for it. */
+    features: z.array(TreeFeatureSchema),
     /** The founding cluster, then its newest, each with one published story to show. */
-    members: z.array(z.strictObject({ cluster_id: TreeIdSchema, story_id: z.string().min(1), day: z.iso.date() }))
-      .min(1).max(4),
+    members: z.array(ShownMemberSchema).min(1).max(4),
   }).nullable(),
 });
 export type TreeDecision = z.infer<typeof TreeDecisionSchema>;
+
+/** A follows or related edge the run linked for the first time. */
+export const TreeRelationSchema = z.strictObject({
+  kind: z.enum(["follows", "related"]),
+  weight: z.number().min(0).max(1),
+  /** The source's cluster, then the target's. */
+  ends: z.array(ShownMemberSchema).length(2),
+});
+export type TreeRelation = z.infer<typeof TreeRelationSchema>;
 
 export const LinkStoryEventsResponseSchema = z.strictObject({
   version,
@@ -78,6 +94,7 @@ export const LinkStoryEventsResponseSchema = z.strictObject({
   changes: Count,
   /** One per new story cluster, in the order they were linked. */
   decisions: z.array(TreeDecisionSchema),
+  relations: z.array(TreeRelationSchema),
 }).meta(meta);
 export type LinkStoryEventsResponse = z.infer<typeof LinkStoryEventsResponseSchema>;
 

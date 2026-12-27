@@ -15,9 +15,10 @@ import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { loadQualitySettings } from "./declare-quality-settings";
 import {
   ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsRequestSchema, AssignEventTopicsResponseSchema, LINK_STORY_EVENTS_PATH,
-  LinkStoryEventsRequestSchema, LinkStoryEventsResponseSchema, type TreeDecision,
+  LinkStoryEventsRequestSchema, LinkStoryEventsResponseSchema,
 } from "./declare-tree-stage-contracts";
 import { createStoryEncoder } from "./encode-story-texts";
+import type { TreeDecisions } from "./hold-tree-decisions";
 import { keepReplayVectors, REPLAY_FILE } from "./keep-replay-vectors";
 import { nameVectorRecipe } from "./name-vector-recipe";
 import { readStoreAccess } from "./open-store-clients";
@@ -81,13 +82,13 @@ async function withStores<Result>(
         work({ "persist-state": state, "store-vectors": vectors, "store-graph": graph }, graphSignal))));
 }
 
-export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; decisions: TreeDecision[] }> {
+export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; decisions: TreeDecisions }> {
   const { root, settings, stories, to, days } = build;
   const dates = windowDates(to, days);
   const window = { from: dates[0]!, to };
   const membership = encodeMembership(resolveClusterMembership(await readClusterObservations(root, window)));
   const [quality, access] = await Promise.all([loadQualitySettings(root), readStoreAccess(root, settings)]);
-  let decisions: TreeDecision[] = [];
+  let decisions: TreeDecisions = { joins: [], links: [] };
 
   return withStores(build, (origins, storeSignal) => superviseTopicTask({
     root, directory: `${build.out}/server`, runId: build.runId, attempt: build.attempt,
@@ -102,7 +103,7 @@ export async function runTreeBuild(build: TreeBuild): Promise<{ map: TopicMap; d
             stored_recipe: loaded.stored_recipe, window, stories, membership,
             facts: loaded.facts.map(keepStoredFacts),
           }), LinkStoryEventsResponseSchema);
-          decisions = linked.decisions;
+          decisions = { joins: linked.decisions, links: linked.relations };
           build.log(JSON.stringify({ joined: linked.joined_clusters, new_events: linked.new_events,
             changes: linked.changes, unresolved: linked.unresolved_count, recipe_changed: linked.recipe_changed }));
           return linked;

@@ -2,7 +2,7 @@
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { cosine } from "./compare-vectors";
 import { LinkStorySetsResponseSchema, TRACK_TOPICS_VERSION, type LinkStorySetsRequest } from "./declare-topic-contracts";
-import type { TrackTopicsSettings } from "./declare-topic-settings";
+import type { AppliedSettings } from "./decide-tree-trial";
 import type { StoryEncoder } from "./encode-story-texts";
 import { documentText } from "./read-story-document";
 import { replayEventLinking } from "./replay-event-linking";
@@ -10,7 +10,7 @@ import { requireVectors } from "./require-vectors";
 
 export async function linkStorySets(input: {
   request: LinkStorySetsRequest;
-  settings: TrackTopicsSettings;
+  settings: AppliedSettings;
   encoder: StoryEncoder;
   operation: OperationMetadata;
   signal: AbortSignal;
@@ -28,10 +28,10 @@ export async function linkStorySets(input: {
   const eventVectors = await embed(settings.encoder.event_prefix);
   const topicVectors = await embed(settings.encoder.topic_prefix);
   const events: string[][] = [];
-  // Each set is linked on its own, every story standing as its own story cluster.
+  // Each set is linked on its own, every story standing as its own story cluster, with every set's words weighed.
   for (const set of request.sets) {
     const linked = await replayEventLinking({
-      clusters: set.map(story => ({ id: story.story_id, stories: [story] })), settings,
+      clusters: set.map(story => ({ id: story.story_id, stories: [story] })), settings, corpus: stories,
       vectorsOf: id => ({ meaning: eventVectors[indexOf(id)]!, topic: topicVectors[indexOf(id)]! }),
     });
     events.push(...linked.events.map(event => event.story_ids));

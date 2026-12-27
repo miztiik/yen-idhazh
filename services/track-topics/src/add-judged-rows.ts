@@ -2,16 +2,16 @@
 import { join } from "node:path";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
-import { auditJudgedCases } from "./audit-judged-cases";
+import { auditJudgedCases, SCORER_AUDIT_METRIC } from "./audit-judged-cases";
 import { buildMetricRows } from "./build-metric-rows";
 import { loadQualitySettings } from "./declare-quality-settings";
 import type { TopicMap } from "./declare-topic-contracts";
 import { loadTrackTopicsSettings } from "./declare-topic-settings";
-import type { TreeDecision } from "./declare-tree-stage-contracts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { createStoryEncoder } from "./encode-story-texts";
 import { createGenerator } from "./generate-text";
-import { appendMetricRows } from "./hold-metric-rows";
+import { appendMetricRows, readMetricRows } from "./hold-metric-rows";
+import type { TreeDecisions } from "./hold-tree-decisions";
 import { writeTreeRows } from "./hold-tree-rows";
 import { loadMetricRegistry } from "./load-metric-registry";
 import { readTreeHistory } from "./read-judged-cases";
@@ -51,15 +51,18 @@ export const addAuditRows = (input: RunInput) => orWarn("The second-family audit
 });
 
 /** The score stage's rows: judged scores, the cases drawn for tonight and the setting trials. */
-export const addJudgedRows = (input: RunInput & { encoderBinding: string; decisions: readonly TreeDecision[] }) =>
+export const addJudgedRows = (input: RunInput & { encoderBinding: string; decisions: TreeDecisions }) =>
   orWarn("Scoring the judged tree", input.signal, async () => {
     const { root, signal } = input;
     const quality = await loadQualitySettings(root);
     if (quality.judged === null) return;
     const settings = await loadTrackTopicsSettings(root);
+    const audited = (await readMetricRows(input.telemetry))
+      ?.find(row => row.metric_id === SCORER_AUDIT_METRIC && row.run_id === input.runId);
     const judging = await scoreJudgedTree({
-      root, map: input.map, decisions: input.decisions, settings, quality, registry: await loadMetricRegistry(root),
-      date: input.date, runId: input.runId, signal,
+      root, map: input.map, decisions: input.decisions.joins, relations: input.decisions.links, settings, quality,
+      registry: await loadMetricRegistry(root), date: input.date, runId: input.runId, signal,
+      audit: audited === undefined ? null : { numerator: audited.numerator, denominator: audited.denominator },
       encoder: await createStoryEncoder({ root, settings, bindingFile: join(root, input.encoderBinding), signal }),
     });
     if (judging === null) return;

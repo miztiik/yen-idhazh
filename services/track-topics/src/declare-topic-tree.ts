@@ -2,8 +2,8 @@
 import type { z } from "zod";
 import type { RecentContribution, TopicPropsSchema } from "./declare-tree-records";
 
-/** A join score and the rule that produced it. */
-export type Weight = { value: number; version: string };
+/** A join score, its kind (a cosine unless the scorer gave a probability) and the rule that produced it. */
+export type Weight = { value: number; version: string; kind?: "join_probability" };
 
 export type TreeStory = {
   id: string;

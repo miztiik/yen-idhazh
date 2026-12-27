@@ -9,19 +9,24 @@ import type { VectorClient } from "./call-vector-api";
 import type { Story } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TopicTree, TreeStory } from "./declare-topic-tree";
+import { nameJoinScorer, type JoinScorer } from "./declare-join-scorer";
 import { keepStoredFacts, type StoredStoryFacts } from "./declare-stored-facts";
 import { StoryRowSchema } from "./declare-tree-records";
 import type { TreeSettings } from "./declare-tree-settings";
 import { markText } from "./find-story-copy";
+import { createJoinEvidence } from "./gather-join-evidence";
 import { holdRunVectors, type RunVectors } from "./hold-run-vectors";
 import { nameJoinRule } from "./join-story-cluster";
 import { keepsName } from "./keep-node-name";
 import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
+import { measureJoinTauDays } from "./measure-join-tau";
 import { createTreeVectorReader, type Encode } from "./read-tree-vectors";
+import { createStoryNotesReader, type ReadStoryNotes } from "./read-story-notes";
 import { rebuildEventVectors } from "./rebuild-event-vectors";
 import { createChangeLog, type ChangeLog } from "./record-graph-changes";
 import type { ClusterMembership } from "./resolve-cluster-membership";
+import { weighClusterNameRarity } from "./weigh-shared-entities";
 
 export type GrowthInput = {
   tree: TopicTree;
@@ -37,7 +42,13 @@ export type GrowthInput = {
   encode: Encode;
   readDays: (days: readonly string[]) => Promise<readonly Story[]>;
   prefixes: { event: string; topic: string };
-  settings: { events: TrackTopicsSettings["events"]; tree: TreeSettings; labelReuseOverlap: number };
+  settings: {
+    events: TrackTopicsSettings["events"]; tree: TreeSettings; labelReuseOverlap: number;
+    /** The topic vectorizer's word pattern, which the join evidence splits text by. */
+    tokenPattern: string;
+    /** The join scorer in force; null joins by the fixed rule. */
+    scorer: JoinScorer | null;
+  };
   baseSnapshotId: string | null;
   now: string;
 };
@@ -45,6 +56,8 @@ export type GrowthInput = {
 export type Growth = {
   run: RunVectors;
   changes: ChangeLog;
+  /** Each story's text and facts, as the run or the kept weeks hold them. */
+  notes: ReadStoryNotes;
   /** Story cluster aliases before event aliases, so no alias finds members left. */
   aliases: GraphAlias[];
   decisions: LinkDecision[];
@@ -121,7 +134,7 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     recent_members: settings.tree.recent_members, retrieval_candidates: settings.tree.retrieval_candidates,
     fingerprint_match_floor: settings.tree.fingerprint_match_floor,
   };
-  const ruleVersion = nameJoinRule({
+  const ruleVersion = settings.scorer !== null ? nameJoinScorer(settings.scorer) : nameJoinRule({
     founder_floor: policy.founder_floor, link_similarity: policy.link_similarity,
     anchored_similarity: policy.anchored_similarity, anchored_shared: policy.anchored_shared,
     recent_members: policy.recent_members,
@@ -197,12 +210,27 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     const { vectors: { founder } } = await run.memoryOf(tree, id);
     await rebuild(id, founder);
   }
-  const decisions = await linkClusterEvents(
-    { tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId },
-    [...arrivals, ...moves.arrivals]);
+  const arriving = [...arrivals, ...moves.arrivals];
+  const factsOf = (id: string) => input.facts.get(id) ?? input.storedFacts.get(id);
+  const notes = createStoryNotesReader(vectors, new Map(arrivals.map(story => {
+    const facts = factsOf(story.id);
+    return [story.id, { text: story.text, facts: facts === undefined ? null : keepStoredFacts(facts) }];
+  })));
+  const evidence = createJoinEvidence({
+    corpus: [...[...tree.stories.values()].flatMap(story => {
+      const found = published.get(story.id);
+      return found === undefined ? [] : [{ id: story.id, text: documentText(found), names: story.names }];
+    }), ...arriving],
+    rarity: weighClusterNameRarity([...tree.stories.values(), ...arriving]),
+    tokenPattern: settings.tokenPattern, notes,
+  });
+  const decisions = await linkClusterEvents({
+    tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId, scorer: settings.scorer,
+    evidence, tauDays: id => measureJoinTauDays(tree, id),
+  }, arriving);
   renameMovedEvents(tree, changes, moves.touched, settings.labelReuseOverlap);
 
   return {
-    run, changes, aliases: [...moves.aliases, ...eventAliases], decisions, unresolved: fresh.length - rows.length,
+    run, changes, notes, aliases: [...moves.aliases, ...eventAliases], decisions, unresolved: fresh.length - rows.length,
   };
 }

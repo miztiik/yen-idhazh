@@ -57,7 +57,10 @@ export async function readTopicTree(graph: GraphClient): Promise<TopicTree> {
   const parents = new Map<string, GraphEdge>(
     [...events.edges, ...clusters.edges, ...stories.edges].map(edge => [edge.source_id, edge]));
   const weightOf = (edge: GraphEdge | undefined): Weight | null =>
-    edge === undefined || edge.weight === null ? null : { value: edge.weight, version: edge.weight_version! };
+    edge === undefined || edge.weight === null ? null : {
+      value: edge.weight, version: edge.weight_version!,
+      ...edge.weight_kind === "join_probability" ? { kind: "join_probability" as const } : {},
+    };
   const parentOf = (id: string) => {
     const edge = parents.get(id);
     if (edge === undefined) throw new Error(`The stored tree holds ${id} without a parent`);

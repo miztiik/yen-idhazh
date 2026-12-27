@@ -1,13 +1,15 @@
 /** Which case tree do a run's map and join decisions make, for tonight's questions about the live tree? */
 import { makeCaseGroup, mapEventOfGroup, type CaseEvent, type CaseGroup, type CaseTree } from "./declare-case-tree";
 import type { Story, TopicMap } from "./declare-topic-contracts";
-import type { TreeDecision } from "./declare-tree-stage-contracts";
+import type { TreeDecision, TreeRelation } from "./declare-tree-stage-contracts";
 import { toCaseDecision } from "./describe-link-decisions";
 import { listMapGroups, type Encode } from "./replay-tree-setting";
 
 export async function viewRunTree(input: {
   map: Pick<TopicMap, "stories" | "story_groups" | "events">;
   decisions: readonly TreeDecision[];
+  /** Story cluster pairs the run linked, whose ends outside the window are shown by the named story. */
+  relations: readonly TreeRelation[];
   readDays: (days: readonly string[]) => Promise<readonly Story[]>;
   encode: Encode;
   eventPrefix: string;
@@ -15,8 +17,10 @@ export async function viewRunTree(input: {
   const groups = new Map((await listMapGroups(input.map, input.encode, input.eventPrefix))
     .map(group => [group.group_id, group]));
   const decided = input.decisions.filter(decision => groups.has(decision.cluster_id));
-  const outside = decided.flatMap(decision => decision.candidate?.members ?? [])
-    .filter(member => !groups.has(member.cluster_id));
+  const outside = [
+    ...decided.flatMap(decision => decision.candidate?.members ?? []),
+    ...input.relations.flatMap(relation => relation.ends),
+  ].filter(member => !groups.has(member.cluster_id));
   const published = new Map((await input.readDays([...new Set(outside.map(member => member.day))].sort()))
     .map(story => [story.story_id, story]));
   const members = new Map<string, CaseGroup>(outside.flatMap(member => {
