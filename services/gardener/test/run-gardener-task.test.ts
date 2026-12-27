@@ -82,13 +82,13 @@ describe("an operator's run", () => {
 
   test("whose task fails still files its record, and exits 1", async () => {
     // With no repository named in the environment a collection fails before it asks GitHub anything.
-    const root = await plant({ "workflow-runs": buildDeclaration("collection", "active", { collection: "workflow-runs" }) });
+    const root = await plant({ "workflow-artifacts": buildDeclaration("collection", "active", { collection: "workflow-artifacts" }) });
 
-    const failed = await run(root, "workflow-runs");
+    const failed = await run(root, "workflow-artifacts");
 
     expect(failed.exitCode).toBe(1);
     const rows = await readShardRecord(root, recordOf(failed.stdout));
-    expect(rows.map(held => [held.row.task, held.row.stopped_because])).toEqual([["workflow-runs", "failed"]]);
+    expect(rows.map(held => [held.row.task, held.row.stopped_because])).toEqual([["workflow-artifacts", "failed"]]);
   }, 180_000);
 
   test.each([

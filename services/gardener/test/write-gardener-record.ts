@@ -23,10 +23,10 @@ export const NO_MARK = {
 
 export type RecordCells = Readonly<Record<string, unknown>>;
 
-/** One task's row of a wake, the way a dry walk of the runs ends at its ceiling, with these cells changed. */
+/** One task's row of a wake, the way a dry walk of a collection ends at its ceiling, with these cells changed. */
 export function buildRecordRow(on: string, cells: RecordCells = {}, run = 1): CollectionPruneRow {
   return CollectionPruneRowSchema.parse({
-    version: "2026-10-09", date: on, task: "workflow-runs", run_id: `${on}-${run}`, attempt: 1, job: "run-tasks", shard: 0,
+    version: "2026-10-09", date: on, task: "workflow-artifacts", run_id: `${on}-${run}`, attempt: 1, job: "run-tasks", shard: 0,
     since: null, until: addUtcDays(on, -90), max_deletes_per_run: 50, dry_run: true, candidates_seen: 121, selected: 121, deleted: 50,
     bytes_freed: 0, stopped_because: "ceiling", fault: null, recovered: [], resume_from: "32869125768", handled_through: addUtcDays(on, -100),
     duration_ms: 6120, work_ended_at: `${on}T00:46:31Z`, cone_bytes: 0, downloaded_bytes: 352914,

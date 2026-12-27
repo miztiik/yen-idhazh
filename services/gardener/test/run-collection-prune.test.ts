@@ -14,8 +14,7 @@ import type { Pass } from "../src/declare-task-pass";
 import { GithubPageRefused } from "../src/read-github-page";
 import { readGardenerDeclarations } from "../src/read-gardener-declarations";
 import {
-  ENVIRONMENT, REPOSITORY, artifactAddress, artifactPages, countThrough, crowdedDayAnswers, dayPages, daySpan, hourSpan, oldestFirstArtifacts,
-  repositoryCreated, runsOfDay, searchAddress, serveGithub,
+  ENVIRONMENT, REPOSITORY, artifactAddress, artifactPages, oldestFirstArtifacts, repositoryCreated, serveGithub,
 } from "./build-github-replies";
 import type { ServeOptions } from "./build-github-replies";
 import { buildTaskContext } from "./build-task-context";
@@ -30,24 +29,14 @@ const FOLDERS = ["state/compact/gardener", "state/raw/gardener"];
 
 // A wake the recorded pages were read against: the newest member is two days old.
 const WAKE = "2026-09-18";
-// Ninety days back is 2026-07-06, which fell before the repository was created on 2026-08-20, so no run is that old yet.
-const ORACLE_WAKE = "2026-10-04";
-// The wake whose ninety-day line is 2026-08-22, the oldest day with a run.
-const OLDEST_RUN_WAKE = "2026-11-20";
 // The day the artifacts were recorded. Thirty days back is 2026-09-05, inside the last page: ten artifacts from 2026-08-22 to 2026-08-24.
 const ARTIFACT_WAKE = "2026-10-05";
 const ARTIFACT_LINE = "2026-09-05";
 
-const RUNS = "workflow-runs";
 const ARTIFACTS = "workflow-artifacts";
-type CollectionName = typeof RUNS | typeof ARTIFACTS;
+type CollectionName = typeof ARTIFACTS;
 
 const REPOSITORY_CREATED = { "": repositoryCreated("2026-08-20T10:00:00Z") };
-// None on or before 2026-08-21, 43 on or before 2026-08-22: the oldest day with a run is the 22nd.
-const HALVING = { [countThrough("2026-08-21")]: { total_count: 0, workflow_runs: [] }, [countThrough("2026-08-22")]: { total_count: 43, workflow_runs: [] } };
-const JULY = ["01", "02", "03", "04", "05", "06", "07"].map(date => `2026-07-${date}`);
-const JULY_REPLIES = Object.assign({}, ...JULY.map((day, index) => dayPages(day, runsOfDay(day, 3, (index + 1) * 100))));
-const EIGHTY_TWENTY_TWO = runsOfDay("2026-08-22", 43, 500);
 const idsOf = (world: readonly { id: number }[]): string[] => world.map(item => String(item.id));
 const world = oldestFirstArtifacts();
 const the = (count: number): string[] => idsOf(world.slice(0, count));
@@ -82,7 +71,6 @@ function rowOf(pass: Pass, context: TaskContext): CollectionPruneRow {
   });
 }
 
-const WHOLE_RUNS_DAY: ServeOptions = { answers: { ...REPOSITORY_CREATED, ...HALVING, ...dayPages("2026-08-22", EIGHTY_TWENTY_TWO) } };
 const artifactReplies = (worldOfArtifacts = world): ServeOptions => ({ answers: { ...REPOSITORY_CREATED, ...artifactPages(worldOfArtifacts) } });
 const stoppedBy = async (running: Promise<Pass>): Promise<PruneInterruptedError> => {
   const stopped = await running.catch((error: unknown) => error);
@@ -91,13 +79,11 @@ const stoppedBy = async (running: Promise<Pass>): Promise<PruneInterruptedError>
 };
 
 describe("the declarations the one task serves", () => {
-  test("both collections ship as declarations named for them, dry by default and owning nothing in the repository", () => {
-    for (const name of [ARTIFACTS, RUNS] as const) {
-      const policy = committed.get(name);
-      expect(policy?.kind).toBe("collection");
-      expect((policy as CollectionTaskPolicy).collection).toBe(name);
-      expect([policy?.dry_run, policy?.owns]).toEqual([true, []]);
-    }
+  test("the collection ships as a declaration named for it, dry by default and owning nothing in the repository", () => {
+    const policy = committed.get(ARTIFACTS) as CollectionTaskPolicy;
+
+    expect([policy.kind, policy.collection]).toEqual(["collection", ARTIFACTS]);
+    expect([policy.dry_run, policy.owns]).toEqual([true, []]);
   });
 
   test.each([...PrunableCollectionSchema.options])("the collection %s in the vocabulary is served: a word served with nothing would report success and do nothing", async name => {
@@ -202,152 +188,26 @@ describe("the artifacts, walked from the oldest end", () => {
     expect(github.removed).toEqual([]);
     expect(stopped.message).not.toContain("ghp_secretvalue");
   });
-});
 
-describe("the runs, walked a UTC day at a time from the task's own mark", () => {
-  test("a pass from a mark searches the day after it first, and every day after it once, up to the line's own day", async () => {
+  test("each wake starts from the mark the last pass wrote on its row: the mark goes round the record", async () => {
     const root = await makeFolder();
-    await fileRecord(root, "2026-10-03", { handled_through: "2026-06-30" });
-    const { github, run } = await setup(root, RUNS, ORACLE_WAKE, { answers: JULY_REPLIES });
-
-    const pass = await run();
-
-    expect(github.read[0]).toBe("actions/runs?created=2026-07-01T00:00:00Z..2026-07-01T23:59:59Z&per_page=100&page=1");
-    expect(github.read).toEqual(JULY.slice(0, 6).map(day => searchAddress(daySpan(day))));
-    expect([pass.stopped_because, pass.handled_through]).toEqual(["exhausted", "2026-07-06"]);
-  });
-
-  test("with GitHub answering 503 the pass is deferred and its mark does not move: nothing inside the wake asks again", async () => {
-    const root = await makeFolder();
-    await fileRecord(root, "2026-10-03", { handled_through: "2026-06-30" });
-    const { github, run, context } = await setup(root, RUNS, ORACLE_WAKE, { answers: JULY_REPLIES, refusing: { [searchAddress(daySpan("2026-07-01"))]: 503 } });
-
-    const stopped = await stoppedBy(run());
-    const row = rowOf(stopped.so_far, context);
-
-    expect(github.read).toEqual([searchAddress(daySpan("2026-07-01"))]);
-    expect([row.stopped_because, row.fault]).toEqual(["deferred", "api-unavailable"]);
-    expect([row.handled_through, row.resume_from, row.deleted]).toEqual(["2026-06-30", null, 0]);
-  });
-
-  describe("on the oldest day with a run, which holds more than one search returns", () => {
-    const CROWDED = crowdedDayAnswers("2026-08-22", { 3: 2, 5: 3, 8: 38 });
-    const WHOLE_DAY = [searchAddress(daySpan("2026-08-22")), ...Array.from({ length: 24 }, (_unused, hour) => searchAddress(hourSpan("2026-08-22", hour)))];
-
-    test("a day counted over a thousand is searched by the hour and passed after the last", async () => {
-      const root = await makeFolder();
-      await fileRecord(root, "2026-11-19", { handled_through: "2026-08-21" });
-      const { github, run } = await setup(root, RUNS, OLDEST_RUN_WAKE, { answers: CROWDED });
-
-      const pass = await run();
-
-      expect(github.read).toEqual(WHOLE_DAY);
-      expect([pass.taken.length, pass.handled_through]).toEqual([43, "2026-08-22"]);
-    });
-
-    test("a live pass stopped inside a day searched by the hour keeps the day before, and read past where it stopped", async () => {
-      const root = await makeFolder();
-      await fileRecord(root, "2026-11-19", { handled_through: "2026-08-21", dry_run: false });
-      const { github, run } = await setup(root, RUNS, OLDEST_RUN_WAKE, { answers: CROWDED }, { dry_run: false, max_deletes_per_run: 5 });
-
-      const pass = await run();
-
-      expect(github.removed).toHaveLength(5);
-      expect([pass.stopped_because, pass.handled_through]).toEqual(["ceiling", "2026-08-21"]);
-      expect(github.read.at(-1)).toBe(searchAddress(hourSpan("2026-08-22", 8)));
-    });
-  });
-
-  test("a live pass whose ceiling stops it inside a day leaves the mark on the day before: the next pass reads the day again for the rest", async () => {
-    const root = await makeFolder();
-    await fileRecord(root, "2026-11-19", { handled_through: "2026-08-21", dry_run: false });
-    const { github, run } = await setup(root, RUNS, OLDEST_RUN_WAKE, { answers: dayPages("2026-08-22", EIGHTY_TWENTY_TWO) }, { dry_run: false, max_deletes_per_run: 2 });
-
-    const pass = await run();
-
-    expect(github.removed).toEqual(EIGHTY_TWENTY_TWO.slice(0, 2).map(run => `actions/runs/${run.id}`));
-    expect([pass.stopped_because, pass.handled_through]).toEqual(["ceiling", "2026-08-21"]);
-  });
-
-  test("a dry pass counts the rest of its day so the next wake moves on: it names two, counts the other 41, and its mark moves to the day", async () => {
-    const root = await makeFolder();
-    await fileRecord(root, "2026-11-19", { handled_through: "2026-08-21" });
-    const { github, run } = await setup(root, RUNS, OLDEST_RUN_WAKE, { answers: dayPages("2026-08-22", EIGHTY_TWENTY_TWO) }, { max_deletes_per_run: 2 });
-
-    const pass = await run();
-
-    expect(github.removed).toEqual([]);
-    expect([pass.taken.length, pass.selected]).toEqual([2, 43]);
-    expect([pass.stopped_because, pass.handled_through]).toEqual(["ceiling", "2026-08-22"]);
-  });
-
-  test("a live pass ignores a mark a dry run wrote: a day a dry run reported is a day nothing deleted", async () => {
-    // Started from 2026-06-30 it would search 2026-07-01 first. With no live mark it asks the repository, which was created after the line.
-    const root = await makeFolder();
-    await fileRecord(root, "2026-10-03", { handled_through: "2026-06-30" });
-    const { github, run } = await setup(root, RUNS, ORACLE_WAKE, { answers: { ...JULY_REPLIES, ...REPOSITORY_CREATED } }, { dry_run: false });
-
-    const pass = await run();
-
-    expect(github.read).toEqual([""]);
-    expect(pass.handled_through).toBe("2026-07-06");
-  });
-
-  test("with no mark and a repository newer than the line, no page of runs is read", async () => {
-    const { github, run } = await setup(await makeFolder(), RUNS, ORACLE_WAKE, { answers: REPOSITORY_CREATED });
-
-    const pass = await run();
-
-    expect(github.read).toEqual([""]);
-    expect([pass.stopped_because, pass.seen, pass.handled_through]).toEqual(["exhausted", 0, "2026-07-06"]);
-  });
-
-  test("with no mark the first walk starts on the oldest day the halving finds, from recorded counts", async () => {
-    const answers = { ...REPOSITORY_CREATED, ...HALVING, ...dayPages("2026-08-22", EIGHTY_TWENTY_TWO) };
-    const { github, run } = await setup(await makeFolder(), RUNS, OLDEST_RUN_WAKE, { answers });
-
-    const pass = await run();
-
-    expect(github.read).toEqual(["", countThrough("2026-08-21"), countThrough("2026-08-22"), searchAddress(daySpan("2026-08-22"))]);
-    expect([pass.taken.length, pass.handled_through]).toEqual([43, "2026-08-22"]);
-    expect(pass.bytes_freed).toBe(0);
-  });
-
-  test("a run newer than the line in a recorded page is still refused: GitHub's own filter is never what keeps a delete safe", async () => {
-    // GitHub answering the search for 2026-08-21 with the runs it made on 2026-08-22.
-    const root = await makeFolder();
-    await fileRecord(root, "2026-11-18", { handled_through: "2026-08-20" });
-    const answers = { [searchAddress(daySpan("2026-08-21"))]: { total_count: 43, workflow_runs: EIGHTY_TWENTY_TWO } };
-    const { run } = await setup(root, RUNS, "2026-11-19", { answers }, { dry_run: true });
-
-    const pass = await run();
-
-    expect([pass.seen, pass.selected, pass.taken]).toEqual([43, 0, []]);
-    expect(pass.handled_through).toBe("2026-08-21");
-  });
-
-  test("each wake starts the day after the one its last pass handled: the mark goes round the record", async () => {
-    const root = await makeFolder();
-    const first = await setup(root, RUNS, ORACLE_WAKE, { answers: REPOSITORY_CREATED });
+    const first = await setup(root, ARTIFACTS, ARTIFACT_WAKE, artifactReplies());
     const row = rowOf(await first.run(), first.context);
     await fileRecord(root, row.date, row);
 
-    const second = await setup(root, RUNS, "2026-10-05", { answers: JULY_REPLIES });
+    const second = await setup(root, ARTIFACTS, "2026-10-06", artifactReplies());
     const pass = await second.run();
 
-    expect(row.handled_through).toBe("2026-07-06");
-    expect(second.github.read).toEqual([searchAddress(daySpan("2026-07-07"))]);
-    expect(pass.handled_through).toBe("2026-07-07");
+    expect(row.handled_through).toBe(ARTIFACT_LINE);
+    expect(second.github.read).toEqual([1, 4, 3].map(artifactAddress));
+    expect([pass.taken, pass.handled_through]).toEqual([[], "2026-09-06"]);
   });
 });
 
 describe("what a collection pass is and is not", () => {
-  test.each<[CollectionName, string, ServeOptions]>([
-    [ARTIFACTS, ARTIFACT_WAKE, artifactReplies()],
-    [RUNS, OLDEST_RUN_WAKE, WHOLE_RUNS_DAY],
-  ])("%s: a dry run names the members a live pass takes, in the order it takes them, and deletes none", async (name, today, replies) => {
-    const dry = await setup(await makeFolder(), name, today, replies, { max_deletes_per_run: 5 });
-    const live = await setup(await makeFolder(), name, today, replies, { max_deletes_per_run: 5, dry_run: false });
+  test("a dry run names the members a live pass takes, in the order it takes them, and deletes none", async () => {
+    const dry = await setup(await makeFolder(), ARTIFACTS, ARTIFACT_WAKE, artifactReplies(), { max_deletes_per_run: 5 });
+    const live = await setup(await makeFolder(), ARTIFACTS, ARTIFACT_WAKE, artifactReplies(), { max_deletes_per_run: 5, dry_run: false });
 
     const [named, taken] = [await dry.run(), await live.run()];
 
@@ -355,17 +215,11 @@ describe("what a collection pass is and is not", () => {
     expect(named.taken).toEqual(taken.taken);
     expect([named.stopped_because, named.resume_from]).toEqual([taken.stopped_because, taken.resume_from]);
     expect(dry.github.removed).toEqual([]);
-    expect(live.github.removed).toEqual(taken.taken.map(id => `actions/${name === ARTIFACTS ? "artifacts" : "runs"}/${id}`));
+    expect(live.github.removed).toEqual(taken.taken.map(id => `actions/artifacts/${id}`));
   });
 
-  test.each<[CollectionName, Record<string, unknown>, ServeOptions]>([
-    [ARTIFACTS, {}, artifactReplies()],
-    [ARTIFACTS, { dry_run: false }, artifactReplies()],
-    [RUNS, {}, WHOLE_RUNS_DAY],
-    [RUNS, { dry_run: false }, WHOLE_RUNS_DAY],
-  ])("%s with %j takes GitHub ids and never reports a path of the repository as taken or written", async (name, changes, replies) => {
-    const today = name === ARTIFACTS ? ARTIFACT_WAKE : OLDEST_RUN_WAKE;
-    const { run, context } = await setup(await makeFolder(), name, today, replies, changes);
+  test.each([{}, { dry_run: false }])("with %j, takes GitHub ids and never reports a path of the repository as taken or written", async changes => {
+    const { run, context } = await setup(await makeFolder(), ARTIFACTS, ARTIFACT_WAKE, artifactReplies(), changes);
 
     const pass = await run();
 

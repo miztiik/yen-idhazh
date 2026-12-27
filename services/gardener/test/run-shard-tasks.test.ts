@@ -373,22 +373,22 @@ describe("a collection task", () => {
   const STAND_IN: ServedTask = {
     kind: "collection", ownedLedgers: [],
     run: async context => createPass({
-      collection: "workflow-runs", since: null, until: "2026-09-01", ceiling: 2, dry_run: context.policy.dry_run, seen: 5, selected: 3, taken: ["111", "112"],
+      collection: "workflow-artifacts", since: null, until: "2026-09-01", ceiling: 2, dry_run: context.policy.dry_run, seen: 5, selected: 3, taken: ["111", "112"],
       bytes_freed: 4096, stopped_because: "ceiling", resume_from: "113", pages_read: 4,
     }),
   };
 
   test("takes ids and not files: the shard holds none of them to a folder, lands none, and the event says which collection they are of", async () => {
     const root = await plantGarden();
-    const declarations = declare({ "workflow-runs": buildDeclaration("collection", "active", { collection: "workflow-runs", dry_run: false }) });
+    const declarations = declare({ "workflow-artifacts": buildDeclaration("collection", "active", { collection: "workflow-artifacts", dry_run: false }) });
 
-    const { run } = await runGarden(root, declarations, ["workflow-runs"], { tables: { named: {}, shared: { collection: STAND_IN } } });
+    const { run } = await runGarden(root, declarations, ["workflow-artifacts"], { tables: { named: {}, shared: { collection: STAND_IN } } });
 
     if (run.check !== null) throw new Error("refused");
     expect([run.deleted, run.written, run.appended]).toEqual([[], [], []]);
-    const row = (await rowsByTask(root, run.record))["workflow-runs"];
+    const row = (await rowsByTask(root, run.record))["workflow-artifacts"];
     expect([row?.deleted, row?.stopped_because, row?.resume_from, row?.bytes_freed]).toEqual([2, "ceiling", "113", 4096]);
-    expect(run.finished[0]).toMatchObject({ task: "workflow-runs", collection: "workflow-runs", taken: ["111", "112"], pages_read: 4, outcome: "ceiling" });
+    expect(run.finished[0]).toMatchObject({ task: "workflow-artifacts", collection: "workflow-artifacts", taken: ["111", "112"], pages_read: 4, outcome: "ceiling" });
   });
 });
 
