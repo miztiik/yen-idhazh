@@ -34,8 +34,8 @@
 		waiting: 'Getting the model',
 		finding: 'Searching the digest'
 	};
-	// Where each dot falls in the fill, as the grid lists them: two columns, filled from the bottom.
-	const DOT_ORDER = [6, 7, 4, 5, 2, 3, 0, 1];
+	// Each dot's turn, as the grid lists them: the bottom row first, the right column leading.
+	const DOT_ORDER = [7, 6, 5, 4, 3, 2, 1, 0];
 
 	const FLAG_WORDS: Record<SentenceFlag, string> = {
 		uncited_sentence: 'No story is cited for this.',
@@ -247,31 +247,42 @@
 	.dots {
 		display: grid;
 		flex: none;
-		grid-template-columns: repeat(2, 0.1875rem);
-		grid-auto-rows: 0.1875rem;
-		gap: 0.125rem;
+		grid-template-columns: repeat(2, 0.25rem);
+		grid-auto-rows: 0.25rem;
+		gap: 0.125rem 0.25rem;
+		/* A dot drops in at the top edge and leaves at the bottom one. */
+		overflow: hidden;
 		/* Centred on the capitals rather than on the line box. */
 		position: relative;
 		inset-block-start: 0.0625rem;
 	}
-	/* Each dot fills one sixteenth after the one before it, stays for half the cycle, then drains. */
+	/* Each dot drops into place, waits, then drops out, a twentieth after the one before: the grid
+	   fills, holds all eight, empties and fills again. */
 	.dots span {
 		border-radius: var(--radius-full);
 		background: var(--color-accent);
-		/* What shows when motion is reduced: every dot, evenly lit. */
+		/* What shows when motion is reduced: every dot in place, evenly lit. */
 		opacity: 0.5;
-		animation: dot-fill var(--dur-shimmer) var(--ease-standard) infinite;
-		animation-delay: calc((var(--step) - 16) * var(--dur-shimmer) / 16);
+		animation: dot-fill var(--dur-shimmer) ease-in-out infinite;
+		animation-delay: calc((var(--step) - 20) * var(--dur-shimmer) / 20);
 	}
 	@keyframes dot-fill {
-		0%,
-		56.25%,
-		100% {
-			opacity: 0.2;
+		0% {
+			opacity: 0.4;
+			transform: translateY(-0.75rem);
 		}
-		6.25%,
-		50% {
+		10%,
+		55% {
 			opacity: 1;
+			transform: translateY(0);
+		}
+		65% {
+			opacity: 0;
+			transform: translateY(0.75rem);
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-0.75rem);
 		}
 	}
 	.caret {

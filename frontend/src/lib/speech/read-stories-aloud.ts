@@ -15,6 +15,8 @@ export type ReadingStory = {
 	id: string;
 	title: string;
 	byline?: string;
+	/** Picks the publisher mark's colour. */
+	sourceId?: string;
 	texts: readonly string[];
 	/** False skips the story, for example while the page filters it out. */
 	available?: () => boolean;
