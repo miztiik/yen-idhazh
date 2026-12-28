@@ -12,5 +12,5 @@
 		"strict": true,
 		"moduleResolution": "bundler"
 	},
-	"files": ["scripts/build-canary-day.ts"]
+	"files": ["scripts/build-canary-day.ts", "scripts/build-share-pages.ts"]
 }

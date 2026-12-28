@@ -2,6 +2,7 @@
 	/** What happened to one story, who reported it when, and where can it be read? */
 	import { loadDay } from '$lib/assist/day';
 	import AskAboutStory from '$lib/components/AskAboutStory.svelte';
+	import ShareStory from '$lib/components/ShareStory.svelte';
 	import { byTime, type Report, type Story } from '$lib/stories/read-stories';
 	import { readEarlierReports } from '$lib/stories/read-earlier-reports';
 	import { tick } from 'svelte';
@@ -76,6 +77,7 @@
 	<div class="actions">
 		<a class="read" href="#{story.item_id}">Read the full story &rarr;</a>
 		<AskAboutStory date={story.date} itemId={story.item_id} ringed />
+		<ShareStory date={story.date} itemId={story.item_id} title={story.title} />
 	</div>
 </div>
 
