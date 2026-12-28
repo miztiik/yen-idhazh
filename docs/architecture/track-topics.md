@@ -459,7 +459,9 @@ become a topic of its own.
 - No fixed duplicate band: the story-cluster service already groups repeats, and
   event links need shared names below 0.9 similarity. Words that belong to one
   written name, such as a given name and surname, a place and its short form, or
-  a name and its initials, count as one shared name.
+  a name and its initials, count as one shared name. A compass or qualifier word
+  makes another place: "North Korea", "South Korea" and "Korea" are three names,
+  as are "Sudan" and "South Sudan". New Delhi is Delhi.
 - A keyword whose words all appear in a higher-ranked keyword is dropped.
 
 **No two-dimensional projection.** The report lists topics, events and stories;

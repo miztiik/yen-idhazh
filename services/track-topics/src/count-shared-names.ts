@@ -1,11 +1,11 @@
 /** How many specific names do two stories or story clusters share? */
-import { within } from "./compare-written-names";
+import { holdsName } from "./compare-written-names";
 
 /** One name as each way it can be written: the full phrase first, then its parts or initials. */
 export type Name = readonly string[];
 
 export function sameName(left: Name, right: Name): boolean {
-  return left.some(a => right.some(b => within(a, b) || within(b, a)));
+  return left.some(a => right.some(b => holdsName(a, b) || holdsName(b, a)));
 }
 
 /** Names that are one name ("trump" and "donald trump") joined into one, keeping their first-seen order. */
