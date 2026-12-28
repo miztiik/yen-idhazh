@@ -1,0 +1,51 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Vote share for Le Pen (%)",
+    "y": "Vote share for opponent (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-xsyrrv24pt1x5h6m",
+  "marks": [
+    {"derived": null,"element_id": "quantity-3631-3634","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "32"},
+    {"derived": null,"element_id": "quantity-3715-3718","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "51"},
+    {"derived": null,"element_id": "quantity-3624-3627","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "68"},
+    {"derived": null,"element_id": "quantity-3708-3711","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "49"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "2027 runoff poll","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "2027 runoff poll","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Le Pen vs M\u00e9lenchon","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Le Pen vs Lisnard","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Polling margins in France's hypothetical runoff",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
