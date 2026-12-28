@@ -226,6 +226,11 @@ rewritten or given a reconstructed publisher or outcome summary. Raw, compact
 and live snapshots preserve the same native nested columns; there is no
 per-request committed history or saved percentage.
 
+The browser and native row share the Zod-only outcome contract in
+`packages/common-contracts/src/schemas/article-request-outcomes.schema.ts`.
+Its fetch failure vocabulary is also a browser-safe leaf; existing native
+health and diagnostic exports remain compatible.
+
 The writer treats a read as productive only when `outcome == "ok"` and
 `items > 0`. `items` counts distinct offered canonical URLs, not raw entries,
 extracted articles or selected articles.

@@ -4,24 +4,12 @@ import { FEED_HEALTH_STATE_VERSION } from "../version";
 import { CountSchema, DateStampSchema, FiniteSchema, NonEmptySchema, PositiveCountSchema, RunIdSchema, Sha256Schema, SlugSchema, reject } from "./primitives";
 import { RecordedInstantSchema } from "./recorded-instant.schema";
 import { OperationLinkSchema } from "./operation-metadata.schema";
-import { FetchFailureSchema } from "./harvest-diagnostics.schema";
+import { ArticleRequestOutcomesSchema } from "./article-request-outcomes.schema";
+
+export { ArticleRequestOutcomeSchema, ArticleRequestOutcomesSchema } from "./article-request-outcomes.schema";
+export type { ArticleRequestOutcome, ArticleRequestOutcomes } from "./article-request-outcomes.schema";
 
 const Ratio = FiniteSchema.min(0).max(1);
-export const ArticleRequestOutcomeSchema = z.strictObject({
-  http_status: z.int().min(100).max(599).nullable(),
-  failure_code: FetchFailureSchema.nullable(),
-  count: PositiveCountSchema,
-});
-export const ArticleRequestOutcomesSchema = z.array(ArticleRequestOutcomeSchema).superRefine((groups, ctx) => {
-  const keys = new Set<string>();
-  for (const group of groups) {
-    const key = JSON.stringify([group.http_status, group.failure_code]);
-    if (keys.has(key)) reject(ctx, "article request outcomes must have distinct status and failure groups");
-    keys.add(key);
-  }
-});
-export type ArticleRequestOutcome = z.infer<typeof ArticleRequestOutcomeSchema>;
-export type ArticleRequestOutcomes = z.infer<typeof ArticleRequestOutcomesSchema>;
 export const FeedCheckResultSchema = z.enum([
   "valid-feed", "confirmed-http-failure", "other-http-failure", "timeout",
   "transport-unknown", "local-failure", "interrupted",

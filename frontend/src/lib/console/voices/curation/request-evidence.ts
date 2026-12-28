@@ -1,5 +1,5 @@
 /** Count dispatched requests separately from articles, retaining unknown outcomes and recorded publishers. */
-import { FeedHealthStateRowSchema } from '../../../../../../packages/common-contracts/src/schemas/feed-health-state.schema';
+import { ArticleRequestOutcomesSchema } from '../../../../../../packages/common-contracts/src/schemas/article-request-outcomes.schema';
 import type { Row } from '../../../data/ledger';
 import { numberOf } from '../record';
 import { httpReason } from './feed-evidence';
@@ -13,7 +13,7 @@ export function summarizeArticleRequests(rows: readonly Row[]) {
 		if (requests === null) complete = false;
 		else { total += requests; known = true; }
 		const cell = row.article_request_outcomes;
-		const outcomes = cell == null ? null : FeedHealthStateRowSchema.shape.article_request_outcomes.parse(
+		const outcomes = cell == null ? null : ArticleRequestOutcomesSchema.parse(
 			typeof cell === 'string' ? JSON.parse(cell) : cell
 		);
 		if (outcomes === null) { complete = false; continue; }
