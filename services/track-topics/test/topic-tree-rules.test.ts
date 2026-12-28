@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
 import { idOfNewTopic } from "../src/allocate-tree-ids";
 import { assignTopicHeirs } from "../src/assign-topic-heirs";
+import { areSeriesEditions, readHeadline, type SeriesRule } from "../src/compare-series-headlines";
 import { countSharedNames } from "../src/count-shared-names";
+import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { joinStoryCluster, type CandidateEvent, type JoinPolicy } from "../src/join-story-cluster";
 import { listStoryNames } from "../src/list-story-names";
+import { replayEventLinking } from "../src/replay-event-linking";
 import { resolveClusterMembership } from "../src/resolve-cluster-membership";
 import { storyFacts } from "./state-story-facts";
+
+const repository = resolve(import.meta.dir, "../../..");
 
 const policy: JoinPolicy = {
   founder_floor: 0.75, link_similarity: 0.88, anchored_similarity: 0.85, anchored_shared: 2,
@@ -68,6 +74,54 @@ describe("names", () => {
     expect(listStoryNames(story("Budget passes"), facts, { ...rule, name_fields: ["who", "whom", "where"] }))
       .toEqual([["pramila rao"], ["nagpur"]]);
     expect(listStoryNames(story("Budget passes"), facts, null)).toEqual([]);
+  });
+});
+
+describe("editions of a recurring series", () => {
+  const series: SeriesRule = { lead_words: 3, headline_overlap: 0.4, casualty_words: ["death", "toll"] };
+  const headline = (title: string, date: string, source_name = "Wire") => readHeadline({ title, date, source_name });
+  const editions = (first: string, second: string, later = "2026-12-27", publisher = "Wire") =>
+    areSeriesEditions(headline(first, "2026-12-26"), headline(second, later, publisher), series);
+
+  test("new figures or dates in the same words, the same opening or the same count slots make a new edition", () => {
+    for (const [first, second] of [
+      ["Morning Briefing: Nov. 13", "Morning Briefing: Nov. 14, 2026"],
+      ["Gold prices steady across Indian cities on December 26", "Gold prices steady across Indian metro cities on December 27"],
+      ["Mettur Dam water level recorded at 92.01 feet on Wednesday", "Mettur Dam water level stands at 92.14 feet"],
+      ["Wire shares 15 ChatGPT prompts for 1990s photo edits", "Wire lists ten ChatGPT prompts for 1980s photo edits"],
+    ]) {
+      expect([first, editions(first!, second!)]).toEqual([first, true]);
+    }
+  });
+
+  test("a developing story, a revised sum, a repost, one day or another publisher is no new edition", () => {
+    for (const [first, second] of [
+      ["Death toll rises to 12 after ferry sinks", "Death toll rises to 13 after ferry sinks"],
+      ["Nvidia agrees to buy Hugging Face for US$13 billion", "Nvidia agrees to acquire Hugging Face for US$12.93 billion"],
+      ["Gold price today", "Gold price today"],
+    ]) {
+      expect([first, editions(first!, second!)]).toEqual([first, false]);
+    }
+    const level = ["Mettur Dam water level at 92.01 feet", "Mettur Dam water level at 92.14 feet"] as const;
+    expect(editions(...level)).toBe(true);
+    expect(editions(...level, "2026-12-26")).toBe(false);
+    expect(editions(...level, "2026-12-27", "Daily")).toBe(false);
+  });
+
+  test("the linker keeps editions apart however alike they read, and joins them without a series rule", async () => {
+    const settings = await loadTrackTopicsSettings(repository);
+    const report = (id: string, date: string, feet: string) => ({ id, stories: [{
+      story_id: id, date, published_at: null, source_id: "wire", source_name: "Wire", summary: "The dam level.",
+      title: `Mettur Dam water level at ${feet} feet`, url: `https://example.test/${id}`, same_story_as: null,
+      ran_earlier: [],
+    }] });
+    const events = async (rule: SeriesRule | null) => (await replayEventLinking({
+      clusters: [report("a", "2026-12-26", "92.01"), report("b", "2026-12-27", "92.14")],
+      vectorsOf: () => ({ meaning: [1, 0], topic: [1, 0] }),
+      settings: { ...settings, events: { ...settings.events, series: rule } },
+    })).events.map(event => event.story_ids);
+    expect(await events(series)).toEqual([["a"], ["b"]]);
+    expect(await events(null)).toEqual([["a", "b"]]);
   });
 });
 

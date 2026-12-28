@@ -1,11 +1,11 @@
 {
-  "version": "2026-12-27",
+  "version": "2026-12-28",
   "changelog": [
+    {"version": "2026-12-28", "change": "Keep editions of one recurring series, such as daily price columns, out of one event."},
     {"version": "2026-12-27", "change": "Ask why and how each multi-report event happened."},
     {"version": "2026-12-27", "change": "Declare the hot-topic pill: when a topic or event is hot, which stories wear the pill, and its gate."},
     {"version": "2026-12-27", "change": "Name topics from noun phrases: declare the name checks, the held-out share and the namer's evidence."},
-    {"version": "2026-12-27", "change": "Declare how much of the tree the console's topic view lists."},
-    {"version": "2026-12-27", "change": "Merge and split events and topics once two runs agree."}
+    {"version": "2026-12-27", "change": "Declare how much of the tree the console's topic view lists."}
   ],
   "window_days": 14,
   "published_root": "frontend/public/digest",
@@ -37,7 +37,12 @@
     "join_window_hours": 72,
     "link_similarity": 0.9,
     "anchored_similarity": 0.85,
-    "anchored_shared": 2
+    "anchored_shared": 2,
+    "series": {
+      "lead_words": 3,
+      "headline_overlap": 0.4,
+      "casualty_words": ["dead", "death", "deaths", "die", "dies", "died", "toll", "killed", "kills", "missing", "injured", "trapped"]
+    }
   },
   "tree": {
     "founder_floor": 0.75,

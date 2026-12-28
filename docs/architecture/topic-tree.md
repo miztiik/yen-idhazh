@@ -36,6 +36,8 @@ both:
 
 Otherwise it starts its own event. Names come from each story's headline and
 summary, and from its [story facts](track-topics.md#how-a-topic-run-reads-them).
+An event that already holds [another edition](#editions-of-a-recurring-series)
+of one of the cluster's reports is not a candidate, however alike they read.
 
 **A fitted scorer replaces the second rule** for hot events once one clears
 [its gates](topic-tree-judging.md#the-join-scorer). The founder floor still
@@ -60,6 +62,27 @@ that weighed it.
 
 A story whose text its event already holds is kept but adds no vote: it moves no
 centre and no recent member.
+
+## Editions of a recurring series
+
+A daily price column, a dated bulletin or a numbered listicle repeats its
+headline with new figures, and each edition is a different event. Two reports
+are two editions when one publisher filed them on different days, their
+headlines state different figures or dates, neither names a casualty
+(`events.series.casualty_words`), and one of these holds:
+
+| Sign | Example |
+| --- | --- |
+| The same words once figures and dates are set aside | "Morning Briefing: Nov. 13" and "Morning Briefing: Nov. 14, 2026" |
+| Both name their day and open with the same `events.series.lead_words` (3) words | "Gold prices steady across Indian cities on December 26" and "... Indian metro cities on December 27" |
+| Each states the same number of new counts or readings, and at least `events.series.headline_overlap` (0.4) of the other words are shared | "Mettur Dam water level recorded at 92.01 feet on Wednesday" and "... stands at 92.14 feet" |
+
+A sum of money is not a count: a deal's price or a box-office total moves as one
+story develops. Linking, [recovery](#how-events-fade-and-come-back) and
+[merging](#merging-and-splitting) keep editions apart. Each compares the
+founding story and newest members of an event, or a dormant event's founding
+story, and reads an older story's headline from its published day.
+`events.series: null` turns the rule off.
 
 ## Links between story clusters
 
@@ -186,7 +209,7 @@ own. Otherwise they score their meaning cosine.
 | Change | Proposed when | What happens |
 | --- | --- | --- |
 | Split | Average link keeps a part of the event apart from its founding cluster, at the scorer's cut, or else at `tree.founder_floor` (0.75), and the part's centre is below that floor against the founder | The part becomes a new event, founded by its earliest report; the old event keeps its ID. While a leaving part holds more reports than the founder's part, the whole split waits, since the ID would have to follow it |
-| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, and whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.9, with the join rule's lift for shared names) | The event with more reports keeps its ID and founder; the other becomes its alias |
+| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.9, with the join rule's lift for shared names), and that hold no [editions of one series](#editions-of-a-recurring-series) | The event with more reports keeps its ID and founder; the other becomes its alias |
 
 A pair is compared for a merge when the two share at least
 `tree.merge_shared_names` (1) name that at most `tree.merge_name_max_events` (5)
@@ -250,6 +273,17 @@ link starts a new event.
 
 **Most recent members, not all of them.** Day one and day ten of one story
 differ, so requiring every member would split one event.
+
+**Editions are told apart by headlines.** Two editions of a price column read as
+alike as two reports of one event, so no similarity floor separates them. Their
+headlines do: a publisher's own template, filled with new figures, which is why
+only one publisher's headlines are compared. A developing disaster revises its
+death toll, and a deal or a box office its sum, under much the same headline, so
+casualty words and money are not signs of a new edition. On the
+[labelled pairs](../../corpus/encoder-comparison-1/README.md#event-labels), the
+identical template alone removed no wrong join, because series vary their verbs;
+the three signs together removed the listicle, rate column and water-level joins
+for one more missed join.
 
 **The founder floor stays under the scorer.** Drift builds join by join, and a
 scorer adds up evidence, so names or words a page can stuff could outvote a weak

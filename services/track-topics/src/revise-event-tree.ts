@@ -11,6 +11,7 @@ import {
   type ClusterPoint, type EventMerge, type EventPoints, type EventSplit, type JoinScore, type RevisionRule,
 } from "./find-event-revisions";
 import { renameMovedEvents } from "./grow-topic-tree";
+import { listSpeakingStories, type HoldsEdition } from "./keep-editions-apart";
 import { listMergeCandidates } from "./list-merge-candidates";
 import { connectedSets } from "./read-labelled-pairs";
 
@@ -25,6 +26,8 @@ export type EventRevisionInput = EventMoves & {
   window: { from: string; to: string };
   runId: string;
   settings: Pick<TrackTopicsSettings, "events" | "tree"> & { labelReuseOverlap: number };
+  /** Events holding editions of one series never merge. */
+  holdsEdition: HoldsEdition;
 };
 
 export type EventRevisionOutcome = {
@@ -179,7 +182,7 @@ async function applySplits(input: EventRevisionInput, splits: readonly EventSpli
  */
 async function applyMerges(
   input: EventRevisionInput, merges: readonly EventMerge[], agreeing: number,
-  mergesWith: (heirId: string, otherId: string) => Promise<boolean>,
+  mergesWith: (heldIds: readonly string[], otherId: string) => Promise<boolean>,
 ) {
   const { tree } = input;
   const aliases: GraphAlias[] = [];
@@ -188,7 +191,7 @@ async function applyMerges(
   for (const set of sets.map(held => held.sort()).sort((a, b) => a[0]!.localeCompare(b[0]!))) {
     const [heirId, ...others] = orderByHeir(tree, set);
     const ids = [heirId!];
-    for (const other of others) if (await mergesWith(heirId!, other)) ids.push(other);
+    for (const other of others) if (await mergesWith(ids, other)) ids.push(other);
     if (ids.length < 2) continue;
     const before = new Map(ids.map(id => {
       const event = tree.events.get(id)!;
@@ -214,15 +217,19 @@ export async function reviseEventTree(input: EventRevisionInput): Promise<EventR
   const rule: RevisionRule = {
     ...settings.events, founder_floor: settings.tree.founder_floor, merge_gap_days: settings.tree.merge_gap_days,
   };
+  const inOneSeries = (a: string, b: string) =>
+    input.holdsEdition(listSpeakingStories(tree.events.get(a)!), tree.events.get(b)!);
   const shown = listShownEvents(tree, input.window);
   const pairs = await listPairs(input, shown, rule);
   const points = await listEventPoints(input, [...new Set([...shown, ...pairs.flat()])].sort());
   // Only events compared here may drop a held proposal.
   const checked = [...shown].filter(id => points.has(id)).sort();
-  const comparable = pairs.flatMap(([a, b]): [EventPoints, EventPoints][] => {
+  const comparable: [EventPoints, EventPoints][] = [];
+  for (const [a, b] of pairs) {
     const [left, right] = [points.get(a), points.get(b)];
-    return left === undefined || right === undefined || !mayMerge(left, right, rule) ? [] : [[left, right]];
-  });
+    if (left === undefined || right === undefined || !mayMerge(left, right, rule) || await inOneSeries(a, b)) continue;
+    comparable.push([left, right]);
+  }
   const grouped = new Set([
     ...checked.filter(id => points.get(id)!.clusters.length > 1), ...comparable.flat().map(event => event.id),
   ]);
@@ -256,7 +263,11 @@ export async function reviseEventTree(input: EventRevisionInput): Promise<EventR
     return { ...points.get(id)!, clusters: points.get(id)!.clusters.filter(c => held.has(c.id)), ...spanOf(tree, id) };
   };
   const merged = await applyMerges(input, merges.filter(one => agreed.has(keyOf("merge", one.event_ids))), needed,
-    async (heir, other) => await findEventMerge(afterSplits(heir), afterSplits(other), rule, mergeJoins) !== null);
+    async (held, other) => {
+      if (await findEventMerge(afterSplits(held[0]!), afterSplits(other), rule, mergeJoins) === null) return false;
+      for (const id of held) if (await inOneSeries(id, other)) return false;
+      return true;
+    });
   return {
     aliases: merged.aliases,
     revisions: [...split, ...merged.revisions],

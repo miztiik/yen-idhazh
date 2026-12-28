@@ -208,6 +208,17 @@ describe("events", () => {
     }]);
   }, 120_000);
 
+  test("two editions of one recurring series never merge, however near their later reports", async () => {
+    const editions = [
+      report("news-01", "Zorvex Labs sales report 100", 0, 1),
+      { ...report("news-02", "Zorvex Labs sales report 200", 35, 2), date: "2026-12-21", published_at: "2026-12-21T02:00:00Z" },
+    ];
+    const grown = [...editions,
+      report("news-03", "Zorvex Labs widens recall", 5, 3), report("news-04", "Zorvex Labs expands recall", 8, 4)];
+    await run("run-1", editions, { "news-01": C1, "news-02": C2 });
+    expect((await run("run-2", grown, widenedInto)).revised).toMatchObject({ proposed: { merges: 0, splits: 0 } });
+  }, 120_000);
+
   test("a chain of merges stops at an event that would not merge with the heir itself", async () => {
     const first = [
       report("news-01", "Regulators probe Zorvex Labs recall", 0, 1), report("news-02", "Zorvex Labs halts sales", 35, 2),

@@ -6,7 +6,7 @@ import { HotSettingsSchema } from "./declare-hot-settings";
 import { MeasureIdSchema } from "./declare-topic-contracts";
 import { TreeSettingsSchema } from "./declare-tree-settings";
 
-const SETTINGS_VERSION = "2026-12-27" as const;
+const SETTINGS_VERSION = "2026-12-28" as const;
 export const SETTINGS_FILE = "config/track-topics.json";
 
 const positive = z.int().positive();
@@ -65,6 +65,15 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     link_similarity: ratio,
     anchored_similarity: ratio,
     anchored_shared: positive,
+    /** Which reports are editions of one recurring series, never one event; null joins them as any others. */
+    series: z.strictObject({
+      /** Words that two dated headlines of a series open with alike. */
+      lead_words: positive,
+      /** The share of words two headlines must have in common when each states new counts or readings. */
+      headline_overlap: ratio,
+      /** Words of a developing disaster, whose new figures tell the same event. */
+      casualty_words: z.array(z.string().regex(/^\p{Ll}+$/u)),
+    }).nullable(),
   }),
   tree: TreeSettingsSchema,
   hot: HotSettingsSchema,
