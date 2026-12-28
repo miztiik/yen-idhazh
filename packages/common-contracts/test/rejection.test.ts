@@ -20,7 +20,7 @@ import {
   FetchRequestSchema,
   SelectedArticleRowSchema, SelectedArticlesArtifactSchema, SelectedArtifactArticleSchema,
   selectedArticleMetadata, readSelectedArticlesArtifact, FeedHealthStateRowSchema, PlanRunRowSchema,
-  RetainedRejectionReasonSchema, RejectedArticleRowSchema, ArticleFetchEvidenceSchema,
+  FeedHealthRejectionCountSchema, RejectedArticleRowSchema, ArticleFetchEvidenceSchema,
   CANDIDATE_REJECTION_VERSION, REJECTED_ARTICLE_VERSION,
   FEED_INGEST_EVENT_VERSION,
   ItemHealthFailureCodeSchema, PlannerItemFailureCodeSchema, FetchFailureSchema, createCloudEvent, createRootContext, createChildContext,
@@ -134,7 +134,7 @@ describe("rejection evidence", () => {
     expect(transient.details).toMatchObject(evidence);
     const row = {
       run_id: run, attempt: 1, date: day, candidate_id, url_key: deriveUrlKey(url),
-      feed_id: source.feed_id, stage: "harvest-feeds" as const, reason_code: "EXTRACT_EMPTY",
+      feed_id: source.feed_id, stage: "harvest-feeds" as const, reason_code: "EXTRACT_EMPTY" as const,
       freshness_cutoff_at: null, ...evidence,
     };
     expect(RejectedArticleRowSchema.parse(row)).toEqual(row);
@@ -276,34 +276,23 @@ describe("rejection evidence", () => {
     ]) expect(ArticleConcealedTextEvidenceSchema.safeParse(invalid).success).toBe(false);
     const row = {
       run_id: run, attempt: 1, date: day, candidate_id: createCandidateId(), url_key: deriveUrlKey(url), feed_id: source.feed_id,
-      stage: "screen-article-candidates" as const, reason_code: "CONCEALED_TEXT", freshness_cutoff_at: null,
+      stage: "screen-article-candidates" as const, reason_code: "CONCEALED_TEXT" as const, freshness_cutoff_at: null,
     };
     expect(RejectedArticleRowSchema.parse(row)).toEqual({ ...row, ...ArticleFetchEvidenceSchema.parse({}) });
     expect(RejectedArticleRowSchema.safeParse({ ...row, stage: "harvest-feeds" }).success).toBe(false);
     expect(RejectedArticleRowSchema.safeParse({ ...row, concealed_text_evidence }).success).toBe(false);
   });
 
-  test("separates strict current reasons from bounded retained ledger reasons", async () => {
-    const fixture = await Bun.file(new URL(
-      "../../../tests/fixtures/contracts/rejected-article/retained-reasons.json", import.meta.url,
-    )).json();
+  test("a saved reason code must be on the list", () => {
     const row = {
       run_id: run, attempt: 1, date: day, candidate_id: createCandidateId(), url_key: digest,
       feed_id: "example", stage: "curate-article-portfolio", freshness_cutoff_at: null,
     };
-
-    expect(RejectedArticleRowSchema.parse({
-      ...row, reason_code: fixture.known_active_reason,
-    }).reason_code).toBe(fixture.known_active_reason);
-    expect(RejectedArticleRowSchema.parse({
-      ...row, reason_code: fixture.unknown_retained_reason,
-    }).reason_code).toBe(fixture.unknown_retained_reason);
-    expect(CandidateRejectionRecordSchema.safeParse({
-      ...rejection(), drop_reason: "UNKNOWN_CANDIDATE_REASON",
+    expect(RejectedArticleRowSchema.safeParse({ ...row, reason_code: "REJECTED_GLOBAL_CAPACITY_REACHED" }).success).toBe(true);
+    expect(RejectedArticleRowSchema.safeParse({ ...row, reason_code: "LEGACY_REASON_NOT_ACTIVE" }).success).toBe(false);
+    expect(FeedHealthRejectionCountSchema.safeParse({
+      reason_code: "LEGACY_REASON_NOT_ACTIVE", count: 1, subject: "article", stage: "curate-article-portfolio", attribution: null,
     }).success).toBe(false);
-    expect(RetainedRejectionReasonSchema.safeParse("lowercase_reason").success).toBe(false);
-    expect(RetainedRejectionReasonSchema.safeParse("UNKNOWN REASON").success).toBe(false);
-    expect(RetainedRejectionReasonSchema.safeParse("X".repeat(129)).success).toBe(false);
   });
 
   test("refuses unknown fields, coercion, nonfinite values and non-UTC timestamps", () => {

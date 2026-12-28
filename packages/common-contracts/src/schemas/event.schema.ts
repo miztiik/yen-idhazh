@@ -1,6 +1,7 @@
 /** Which sparse body-free progress event may leave the planner runtime? */
 import { z } from "zod";
-import { CountSchema, NonEmptySchema, RunIdSchema } from "./primitives";
+import { CountSchema, RunIdSchema } from "./primitives";
+import { DropReasonSchema } from "./rejection.schema";
 import { SourceSnapshotSchema } from "./source.schema";
 import { HarvestDiagnosticsSchema } from "./harvest-diagnostics.schema";
 import { ParsedFeedBatchSchema, SelectedFeedBatchSchema, PartitionedFeedBatchSchema } from "./planner-stage.schema";
@@ -49,11 +50,12 @@ export const FeedOutcomePayloadSchema = z.strictObject({
   parse_status: z.enum(["success", "empty", "failure", "not_attempted"]),
   parsed_count: CountSchema.nullable(), harvested_count: CountSchema.nullable(),
   fetch_duration_ms: CountSchema.nullable(), parse_duration_ms: CountSchema.nullable(),
-  rejection_reason: NonEmptySchema.nullable(), diagnostics: HarvestDiagnosticsSchema.nullable().default(null),
+  rejection_reason: DropReasonSchema.nullable(), diagnostics: HarvestDiagnosticsSchema.nullable().default(null),
   history: z.null().default(null),
 }).meta({
   version: FEED_OUTCOME_PAYLOAD_VERSION,
   changelog: [
+    { version: FEED_OUTCOME_PAYLOAD_VERSION, change: "Accept only listed rejection reason codes." },
     { version: FEED_OUTCOME_PAYLOAD_VERSION, change: "Carry target-only fetch diagnostics in feed outcomes." },
     { version: FEED_OUTCOME_PAYLOAD_VERSION, change: "Retain source weights without planner tier fields." },
     { version: "2026-10-31", change: "Retain decoded response byte-limit evidence." },
