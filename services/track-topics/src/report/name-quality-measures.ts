@@ -71,7 +71,8 @@ function written(metric: Metric, value: number): string {
 
 /** A share of counted things also says how many of how many. */
 export function metricValue(metric: Metric, row: TopicMetricsRow | undefined): string {
-  if (row === undefined) return "not measured";
+  // A value measured under an older definition answered another question, so it is not compared.
+  if (row === undefined || row.metric_version !== metric.version) return "not measured";
   const value = written(metric, row.numerator / row.denominator);
   return metric.unit === "share" && row.denominator > 1 && Number.isInteger(row.numerator)
     ? `${value} (${count(row.numerator)} of ${count(row.denominator)})` : value;

@@ -204,7 +204,8 @@ method.
 
 The workflow's run page shows a Markdown summary: health, briefing, biggest
 events, a chart of minutes per stage, the checks and event linking against the
-last run.
+last run. Like the console, both read a value measured under an older version of
+its metric as not measured.
 
 ## Story facts from the digest job
 
@@ -351,10 +352,13 @@ event join floors and adopt a fitted join scorer are in
 
 **The replay** runs the linker on the pairs of
 `corpus/encoder-comparison-1/judgments/`, each connected set of pairs on its own,
-so a pair nobody labelled is never counted as an error. A model wrote the labels
-and no person has confirmed them, so read the values as a trend, not a truth. The
-pairs are all same-day or next-day, so the replay measures the joins that form a
-long chain, not the chain itself; the map measures show the chain.
+so a pair nobody labelled is never counted as an error. Each pair carries two
+model-written labels, and no person has confirmed either, so read the values as a
+trend, not a truth. The [event labels](../../corpus/encoder-comparison-1/README.md#event-labels)
+(one happening, its later developments included) score the joins, B-Cubed and
+CEAF-e; the occurrence labels (one specific occurrence) score only near copies.
+The pairs are all same-day or next-day, so the replay measures the joins that
+form a long chain, not the chain itself; the map measures show the chain.
 
 A measure with nothing to average over writes no row, and reads as not measured.
 
@@ -425,7 +429,7 @@ become a topic of its own.
 - An event joins a saved topic by cosine to its centre. The cut-off is the
   topic's own 5th percentile, never under 0.5.
 - No fixed duplicate band: the story-cluster service already groups repeats, and
-  event links need shared names below 0.88 similarity. Words that belong to one
+  event links need shared names below 0.9 similarity. Words that belong to one
   written name, such as a given name and surname, a place and its short form, or
   a name and its initials, count as one shared name.
 - A keyword whose words all appear in a higher-ranked keyword is dropped.
@@ -444,15 +448,22 @@ refit. For the same reason their settings are in their own files: a new
 target is declared once, in the registry; `config/track-topics.json` keeps
 targets only for measures the registry does not hold.
 
+**Joins are scored on event labels.** An occurrence label calls a ferry sinking
+and its later death toll two things, but they are one event, so joins scored on
+those labels counted correct joins as wrong: 214 of the 547 pairs they call
+different are one event.
+
 **The replay links each set of pairs on its own.** B-Cubed and CEAF-e need a
 complete grouping, and no full event labelling of a window exists. Linking all
 labelled reports together would score every join between two unlabelled pairs as
 wrong. Each connected set of pairs is linked alone instead, at the cost of not
 seeing chains, which the map measures report.
 
-**The join floors move by trial.** 0.88, and 0.85 with shared names, were set on
-37 hand-labelled report pairs; [judged trials](topic-tree-judging.md) move them.
-Templated daily reports, such as city gold prices, still join into one series.
+**The join floors move by trial.** 0.9, and 0.85 with shared names: a replay over
+labelled report pairs found this the floor with the fewest wrong joins while
+missed joins stay within five points of those at 0.88.
+[Judged trials](topic-tree-judging.md) move them from there. Templated daily
+reports, such as city gold prices, still join into one series.
 
 **Clusters hold at least 15 events.** On 20 labelled story pairs from one window,
 `min_cluster_size` 30 with `min_samples` 4 put 6 of 9 unrelated pairs in one
