@@ -4,10 +4,12 @@ import { dirname, join } from 'node:path';
 
 const REPO = 'mesmertech/mesm-tts';
 const OUT = join('src', 'lib', 'speech', 'vendor', 'mesm-tts');
-// The four voices' engine and sentence joiner, and the front end that writes their phonemes.
+// The four voices' engine and sentence joiner, the front end that writes their phonemes, and
+// the compact guesser that stands in if eSpeak NG cannot load.
 const FILES: Record<string, string> = {
 	'web/pv/engine/pdn.mjs': 'engine/pdn.mjs',
 	'web/pv/flow.mjs': 'flow.mjs',
+	'web/v3/frontend/plx2.mjs': 'frontend/plx2.mjs',
 	'web/v3/frontend/misaki_lite.mjs': 'frontend/misaki_lite.mjs',
 	'web/v3/frontend/tokenizer.mjs': 'frontend/tokenizer.mjs',
 	'web/v3/frontend/espeak_chain.mjs': 'frontend/espeak_chain.mjs',
