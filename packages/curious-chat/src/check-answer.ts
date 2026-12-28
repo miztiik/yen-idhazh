@@ -52,6 +52,9 @@ export function splitAnswer(answer: string): AnswerSentence[] {
       .replace(/\*\*|__|`/gu, "")
       .replace(/\s+/gu, " ")
       .replace(/ ([.,;:!?])/gu, "$1")
+      // What a removed mark leaves hanging: "as indicated in." and ",.".
+      .replace(/,?\s+as (?:indicated|stated|reported|shown|noted|mentioned|evidenced|described) (?:in|by)(?=[.!?]*$)/iu, "")
+      .replace(/,(?=[.!?]+$)/u, "")
       .trim();
     if (/[\p{L}\p{N}]/u.test(text)) sentences.push({ text, wrote: [...new Set(wrote)] });
     else if (sentences.length > 0) sentences.at(-1)!.wrote = [...new Set([...sentences.at(-1)!.wrote, ...wrote])];
@@ -93,10 +96,15 @@ function figuresOfStory(text: string): Set<number> {
 const dot = (left: readonly number[], right: readonly number[]) =>
   left.reduce((sum, value, index) => sum + value * right[index]!, 0);
 
-// "Yes" or "No" before a stop or comma answers the question; "the evidence states that" and "the
-// answer is" point at the prompt. What follows is the fact that is checked. "No new tolls" keeps its "No".
+// "Yes" or "No" before a stop or comma answers the question; "the evidence states that", "based on the
+// news reports," and "the answer is" point at the prompt. What follows is the fact that is checked.
+// "No new tolls" keeps its "No".
 const LEAD = /^(?:yes|no)(?:\s*[,.:;!\u2014]\s*|\s+-\s+|$)/iu;
-const ATTRIBUTION = /^(?:according to (?:the )?(?:evidence|stories|story|sources?)\s*,\s*|(?:the )?(?:evidence|stories|story|sources?) (?:states?|suggests?|says?|shows?|indicates?|reports?) that\s+|the answer(?: to (?:your|the) question)? is that\s+)/iu;
+const POINTED = String.raw`(?:the )?(?:news )?(?:evidence|stories|story|sources?|reports?)`;
+const ATTRIBUTION = new RegExp(
+  String.raw`^(?:(?:according to|based on) ${POINTED}\s*,\s*`
+  + String.raw`|${POINTED} (?:states?|suggests?|says?|shows?|indicates?|reports?)(?: that)?\s+`
+  + String.raw`|the answer(?: to (?:your|the) question)? is that\s+)`, "iu");
 // Talk about the answering itself, such as "Okay, here is my response:", states nothing about the news.
 const PREAMBLE = /^(?:okay|ok|sure|certainly|alright|great)\b[^.]*\b(?:question|response|answer|instructions|guidelines)\b/iu;
 
@@ -109,13 +117,14 @@ function readSentence({ text, wrote }: AnswerSentence): AnswerSentence & { claim
 }
 
 /**
- * Each claim is checked against every story's text and evidence sentences that are near it in meaning.
+ * Each claim is checked against the texts of the stories it cites, and every other story text and
+ * evidence sentence near it in meaning.
  * A story disputes a claim when it contradicts it without entailing it and reports every figure the
- * claim states: a story silent on a date cannot gainsay it. The claim is supported when some story
- * entails it, no more stories dispute it than entail it, and the entailing stories hold its figures;
- * contradicted when it is not supported and a story contradicts it; else unconfirmed. A supported
- * claim cites the story the model wrote when that one entails it, else the story that entails it most
- * and holds its figures. Without a verifier every claim is unconfirmed.
+ * claim states: a story silent on a date cannot gainsay it. The claim is supported when the entailing
+ * stories hold its figures and outnumber the disputing ones, or match them with a strong entailment;
+ * contradicted when it is not supported and a story disputes it; else unconfirmed. A supported claim
+ * cites the story the model wrote when that one entails it, else the story that entails it most and
+ * holds its figures. Without a verifier every claim is unconfirmed.
  */
 export async function checkAnswer(
   answer: string,
@@ -136,7 +145,8 @@ export async function checkAnswer(
       if (!part.claim) continue;
       const vector = await embed(part.text);
       premises.forEach((premise, at) => {
-        if (dot(vector, vectors[at]!) >= settings.premise_similarity_min) {
+        // A cited story is always read: a short claim can be far in meaning from the story that states it.
+        if (part.wrote.includes(premise.story + 1) || dot(vector, vectors[at]!) >= settings.premise_similarity_min) {
           pairs.push({ claim, story: premise.story, premise: premise.text });
         }
       });
@@ -164,7 +174,9 @@ export async function checkAnswer(
       .sort((a, b) => entail[b - 1]! - entail[a - 1]!);
     const disputing = stories.filter((_, at) =>
       contradict[at]! >= settings.contradict_min && entail[at]! < settings.entail_min && holds([at + 1])).length;
-    const supported = supporting.length > 0 && supporting.length >= disputing && holds(supporting);
+    const strongest = Math.max(0, ...supporting.map(n => entail[n - 1]!));
+    const supported = supporting.length > 0 && holds(supporting) && (supporting.length > disputing
+      || (supporting.length === disputing && strongest >= settings.tie_entail_min));
     let cites = written;
     if (supported) {
       const own = written.filter(n => supporting.includes(n));
@@ -172,7 +184,7 @@ export async function checkAnswer(
       cites = own.length > 0 && holds(own) ? own : best === undefined ? supporting : [best];
     }
     const worst = Math.max(0, ...contradict);
-    const verdict = supported ? "supported" : worst >= settings.contradict_min ? "contradicted" : "unconfirmed";
+    const verdict = supported ? "supported" : disputing > 0 ? "contradicted" : "unconfirmed";
     const flags: SentenceFlag[] = [];
     if (written.length === 0) flags.push("uncited_sentence");
     if (!holds(supported ? cites : written)) flags.push("unsupported_number");
