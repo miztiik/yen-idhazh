@@ -25,6 +25,7 @@ export interface PreparedStoryFields {
   same_story_as: string | null;
   also_covered_by: number | null;
   also_ran_earlier: readonly { date: string; item_id: string; source_name: string }[];
+  newsrooms_previous_day: number | null;
 }
 
 export interface DigestChartWrite {

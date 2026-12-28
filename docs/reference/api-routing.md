@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -345,7 +345,7 @@ threshold review and publication.
 ## Current cluster-stories family
 
 The independent job-local cluster service uses the fixed HTTP date `2026-12-06`
-for its base membership, draw, health and schema operations and `2026-12-10`
+for its base membership, draw, health and schema operations and `2026-12-28`
 for story-day preparation. Bun owns the routes and schemas under
 `services/cluster-stories/src/`. Digest and Recovery call `assemble-story-day`
 under the Publisher's `ownStoryServices` scope, which owns `text-encoder`, `top-stories` and
@@ -359,8 +359,8 @@ Table M - Cluster-stories operations
 | M2 | POST | `/api/2026-12-06/draw-story-pairs` | The existing bounded canonical draw, histogram and sampling provenance; no complete pair pool. |
 | M3 | GET | `/api/2026-12-06/get-cluster-stories-health` | Native PID, readiness and the pinned recipe/encoder identity. |
 | M4 | GET | `/api/2026-12-06/get-cluster-stories-schema` | Native dated OpenAPI, without an interactive documentation UI. |
-| M5 | POST | `/api/2026-12-10/assemble-story-day` | Read committed Git-base state, compute guarded membership, project reader fields, request Top stories leads and settle candidate UUID state. |
-| M6 | POST | `/api/2026-12-10/record-story-clusters` | Persist or reuse the verified `story-clusters` Parquet file bound to the exact digest and return its receipt. |
+| M5 | POST | `/api/2026-12-28/assemble-story-day` | Read committed Git-base state, compute guarded membership, project reader fields, request Top stories leads and settle candidate UUID state. |
+| M6 | POST | `/api/2026-12-28/record-story-clusters` | Persist or reuse the verified `story-clusters` Parquet file bound to the exact digest and return its receipt. |
 
 All six require a private job lease and return uncached responses. The
 [cluster reference](../architecture/cluster-stories.md) owns execution and
