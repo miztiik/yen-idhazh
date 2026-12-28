@@ -165,7 +165,14 @@ A choice is always stored as `light` or `dark`; the default is never encoded as
 the absence of a key, or the day the default moves every reader who chose it
 moves with it without being asked.
 
-A seven-line inline script applies a stored `light` before first paint. It is the one inline script this site carries, and it now exists only for that reader: everyone else is already dark from the stylesheet, so the script has nothing to correct. Its failure branch sets `dark`.
+The one inline script first tells browser validation to stay in its interpreted
+mode before route chunks load, then applies a stored `light` before first paint.
+The page allows WebAssembly compilation, not generated JavaScript. A caught
+compiler probe would still report a content-policy violation, so this setting
+does not wait for the first schema read. The voice worker configures the same
+mode in its own global scope. Everyone already has dark from the stylesheet, so
+the theme branch has nothing to correct for any reader without a stored
+`light`; its failure branch sets `dark`.
 
 **A theme is exactly one `[data-theme="x"]` block supplying the token names in `frontend/src/styles/tokens.css` and nothing else.** The mechanism ships; two themes ship. A third means re-picking three band colours, eight source swatches and a focus colour and carrying them forever for a reader nobody has met.
 

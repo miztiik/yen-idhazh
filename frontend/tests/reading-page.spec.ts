@@ -37,6 +37,9 @@ test(journey, async ({ page }) => {
 		window.addEventListener('error', (event) => {
 			console.error(`[reader] ${event.message}`);
 		});
+		window.addEventListener('securitypolicyviolation', (event) => {
+			console.error(`[reader] Content policy blocked ${event.effectiveDirective} at ${event.sourceFile}.`);
+		});
 	});
 	await page.setViewportSize({ width: 1920, height: 1080 });
 	await page.goto('/');

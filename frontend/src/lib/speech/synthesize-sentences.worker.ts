@@ -1,4 +1,5 @@
 /** What samples and word weights does one sentence make, in the voice asked for? */
+import '$lib/configure-browser-validation';
 import { readVoiceTunings, tuneSentence, type VoiceTuning } from './apply-voice-tuning';
 import { VoiceRequestSchema, type VoiceReply, type VoiceRequest, type WorkerConfig } from './declare-voice-messages';
 import { chooseWordSounds } from './choose-word-sounds';
