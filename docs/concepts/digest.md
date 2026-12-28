@@ -155,17 +155,20 @@ How a lead is chosen, what a cap costs and where the weight came from is
 
 Beside the top stories on a wide screen, and folded to one bar above the stream on
 a phone, a column lists stories that are not top stories and are still moving: one
-that ran on an earlier day and still has several newsrooms, or one several
-newsrooms have picked up in the last few hours. The fastest movers come first,
-then the widest, up to a limit.
+that ran on an earlier day and had several newsrooms then or has them now, or one
+several newsrooms have picked up in the last few hours. The fastest movers come
+first, then the widest, up to a limit.
 
 Each card says which way its story is going against the last earlier day it ran:
 
 | Word | When it is true |
 | --- | --- |
 | Growing | Several newsrooms joined recently, or it has at least two more newsrooms than before |
-| Holding | Neither growing nor cooling: one more newsroom, or the same number |
-| Cooling | Fewer newsrooms than before |
+| Holding | Neither growing nor cooling: one more newsroom or the same number, or fewer so far today |
+| Cooling | Fewer newsrooms than before, and on the current day none has joined for a few hours |
+
+The current day is still filling, so a story that was wide the day before stays
+listed, and is not called cooling while newsrooms may still pick it up.
 
 The thresholds are `digest.story_board`
 ([config/appearance.md](config/appearance.md)). A card opens in place with the
