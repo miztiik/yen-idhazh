@@ -3,7 +3,6 @@ import { untrustedBlock } from "@idhazh/common-contracts/source-text/fence-untru
 import type { Embed } from "./check-answer";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import type { CheckedSentence, Metrics } from "./declare-turn-trace";
-import type { ChatMessage } from "./load-chat-model";
 import type { AnswerModel } from "./run-chat-turn";
 import { answerRelevancy, contextPrecision, faithfulness, harmonicMean } from "./score-rag-turn";
 
@@ -36,20 +35,16 @@ export async function measureTurn(
   let generated: string | null = null;
   let question_reply: string | null = null;
   if (claims.length > 0 && settings.metrics.answer_relevancy && !signal?.aborted) {
-    const asked = (text: string) => ({ role: "user" as const, content: untrustedBlock(text) });
     const reply = await model.reply([
       { role: "system", content: settings.metrics.question_system },
-      ...settings.metrics.question_examples.flatMap((example): ChatMessage[] => [
-        asked(example.text), { role: "assistant", content: example.question },
-      ]),
-      asked(claims.map(sentence => sentence.text).join(" ")),
+      { role: "user", content: untrustedBlock(claims.map(sentence => sentence.text).join(" ")) },
     ], { maxNewTokens: settings.metrics.question_tokens, ...(signal ? { signal } : {}) });
     question_reply = reply.answer;
     // A small model can echo its prompt instead; only a question is measured.
     generated = reply.answer.split("\n").map(line => line.trim()).find(line => line.includes("?")) ?? null;
     if (generated && !signal?.aborted) {
-      const [theirs, written] = [await embed(question), await embed(generated)];
-      relevancy = answerRelevancy([theirs.reduce((sum, value, at) => sum + value * written[at]!, 0)], false);
+      const [asked, written] = [await embed(question), await embed(generated)];
+      relevancy = answerRelevancy([asked.reduce((sum, value, at) => sum + value * written[at]!, 0)], false);
     }
   }
   return {
