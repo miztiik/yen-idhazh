@@ -4,8 +4,10 @@ import { reliabilityPublished, sourceHealthView, type SourceHealthView } from '.
 import { yieldChart, yieldSlots } from '../src/lib/console/voices/source-yield';
 import type { Row } from '../src/lib/data/ledger';
 import { feedRecovery, orderedFeedRows } from '../src/lib/console/voices/curation/feed-evidence';
-import { articleFailure, sourceOffers } from '../src/lib/console/voices/curation/article-evidence';
-import { failureTrend } from '../src/lib/console/voices/curation/trend';
+import { articleFailure, articleFailureReasons, sourceLoss, sourceOffers } from '../src/lib/console/voices/curation/article-evidence';
+import { failureTrend, reasonTotals } from '../src/lib/console/voices/curation/trend';
+import { activeFeeds, type FeedChoice } from '../src/lib/console/voices/curation/active-feeds';
+import { indexArticleLosses, rankArticleLosses } from '../src/lib/console/voices/curation/rank-article-losses';
 import { averageSelection, selectionEvidence, topSelections } from '../src/lib/console/voices/why-chosen';
 /** A view the way the producer writes it today, built rather than read.
  *
@@ -127,12 +129,58 @@ test('curation loss reasons retain HTTP status without charging rate limits or d
 	const date = '2026-12-26';
 	const blocked = (key: string, status: number) => ({ date, feed_id: 'active', url_key: key,
 		reason_code: 'FETCH_FAILED_HTTP', fetch_failure: 'http', http_status: status });
+	const rejections = [blocked('once', 403), blocked('twice', 403), blocked('twice', 403), blocked('limit', 429),
+		{ ...blocked('other', 404), feed_id: 'retired' }];
 	const offers = sourceOffers([{ date, source_id: 'active', url_key: 'once', outcome: 'ok' }],
-		[blocked('once', 403), blocked('twice', 403), blocked('twice', 403), blocked('limit', 429),
-			{ ...blocked('removed', 403), feed_id: 'retired' }], new Set([date]), new Set(['active']));
-	expect(offers.map(({ published, loss }) => published ? 'Published' : loss)).toEqual(['Published', 'Planner: HTTP 403: forbidden']);
-	expect(articleFailure(blocked('limit', 429))).toBe('HTTP 429: rate limited');
+		rejections, new Set([date]), new Set(['active']));
+	expect(offers.map((offer) => offer.published ? 'Published' : sourceLoss(offer))).toEqual(['Published', 'Planner: HTTP 403: forbidden']);
+	const bySlot = [articleFailureReasons(rejections, 'active'), articleFailureReasons(rejections.slice(-1), 'active'), articleFailureReasons([], 'active')];
+	expect(failureTrend(bySlot, 1, 'Recorded failures').map(({ label, values }) => [label, values])).toEqual([
+		['HTTP 403: forbidden', [3, 0, null]], ['Other reasons', [1, 0, null]]
+	]);
+	expect(reasonTotals(bySlot)).toEqual([['HTTP 403: forbidden', 3], ['HTTP 429: rate limited', 1]]);
 	expect(articleFailure({ reason_code: 'REJECTED_GLOBAL_CAPACITY_REACHED' })).toBeNull();
+});
+
+test('active feed choices exclude current retirements without inheriting retirement from a replaced endpoint', () => {
+	const catalog = ['current', 'retired', 'resting-feed'].map((id) => ({
+		id, title: 'Same title', endpoint_key: 'new', publisher_id: null, weight: 1
+	}));
+	const saved = (feed_id: string, endpoint_key: string, availability: string): Row =>
+		({ date: '2026-12-26', feed_id, endpoint_key, availability });
+	expect(activeFeeds(catalog, [
+		saved('current', 'old', 'retired'), saved('retired', 'new', 'retired'), saved('resting-feed', 'new', 'resting'),
+		saved('unconfigured', 'new', 'eligible')
+	]).map(({ id, label }) => [id, label])).toEqual([
+		['current', 'Same title (current)'], ['resting-feed', 'Same title (resting-feed) (resting)']
+	]);
+});
+
+test('the loss reason changes the leading publisher and preserves feed, day and unmapped counts', () => {
+	const date = '2026-12-26', next = '2026-12-27';
+	const catalog = new Map<string, FeedChoice>([
+		['one', { id: 'one', title: 'One', endpoint_key: 'one', publisher_id: 'p', weight: 1 }],
+		['two', { id: 'two', title: 'Two', endpoint_key: 'two', publisher_id: 'q', weight: 1 }],
+		['unknown', { id: 'unknown', title: 'Unknown', endpoint_key: 'unknown', publisher_id: null, weight: 1 }]
+	]);
+	const failed = (feed_id: string, url_key: string, day: string, reason: 'short' | '403'): Row => ({
+		date: day, feed_id, url_key, reason_code: reason === 'short' ? 'REJECTED_SCREENING_MIN_WORDS' : 'FETCH_FAILED_HTTP',
+		fetch_failure: reason === 'short' ? null : 'http', http_status: reason === 'short' ? null : 403
+	});
+	const repeated = failed('one', 'same', date, '403');
+	const offers = sourceOffers([{ date, source_id: 'one', url_key: 'published', outcome: 'ok' }], [
+		repeated, repeated, failed('one', 'same', date, 'short'), failed('one', 'published', date, '403'),
+		failed('two', 'one', date, 'short'), failed('two', 'one', next, 'short'), failed('unknown', 'one', next, '403')
+	], new Set([date, next]), new Set(catalog.keys()));
+	const { byReason, losses } = indexArticleLosses(offers);
+	expect(losses).toHaveLength(4);
+	const forbidden = rankArticleLosses(byReason.get('Planner: HTTP 403: forbidden')!, catalog, 1);
+	expect(forbidden.leaders).toEqual([{ id: 'p', total: 1, days: new Map([[date, 1]]), feeds: [['one', 1]] }]);
+	expect(forbidden.unmapped).toEqual([['unknown', 1]]);
+	expect(forbidden.byDay).toEqual(new Map([[date, 1], [next, 1]]));
+	expect(rankArticleLosses(byReason.get('Planner: Too little text')!, catalog, 1).leaders[0])
+		.toMatchObject({ id: 'q', total: 2, feeds: [['two', 2]] });
+	expect(sourceLoss(losses[0]!)).toBe('Multiple recorded reasons');
 });
 test('a view written before the ranking factor existed draws an absence, not a crash', () => {
     // The reliability fields landed on 2026-09-14, and a page that read

@@ -8,5 +8,5 @@
   "on_phones": true,
   "download_mb": 367,
   "licence_url": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct",
-  "note": "Quick on a processor; often ignores stories"
+  "note": "Quick on a processor; often copies its stories"
 }

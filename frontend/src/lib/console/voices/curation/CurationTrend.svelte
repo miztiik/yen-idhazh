@@ -19,10 +19,11 @@
 	import CurationGrainControl from './CurationGrainControl.svelte';
 	import { trendKey, trendSeries, type TrendPart } from './trend';
 
-	let { id, title, help, answer, notes, slots, parts, chart, grain, actions = null, footer = null,
+	let { id, title, help, answer, notes, slots, parts, chart, grain, anchor, empty, note, actions = null, footer = null,
 		stacked = true, log = false, valueFormat, headlines = [], facts = [], detail = [] }: {
 		id: string; title: string; help: readonly string[]; answer: Answer; notes: readonly string[];
 		slots: readonly HardwareSlot[]; parts: readonly TrendPart[]; chart: ChartConfig;
+		anchor?: string; empty?: string; note?: string;
 		grain?: CurationGrain; actions?: Snippet | null; footer?: Snippet<[number | null]> | null;
 		stacked?: boolean; log?: boolean; valueFormat?: (value: number) => string;
 		headlines?: readonly { label: string; values: readonly (number | null)[]; polarity: MovementPolarity }[];
@@ -45,7 +46,7 @@
 {#snippet timelineControl()}
 	{#if grain}<CurationGrainControl {id} {title} {grain} />{/if}
 {/snippet}
-<Panel {id} {title} heading="h3" question="what happened" wide {help} state={stateOf(answer)} partialNotes={notes}
+<Panel {id} {anchor} {title} {note} heading="h3" question="what happened" wide {help} state={stateOf(answer)} partialNotes={notes}
 	actions={grain ? timelineControl : actions} actionsOnTitle {reserved}>
 	{#if headlines.length > 0 && active >= 0}
 		<div class="headlines" style:--headline-count={headlines.length}>
@@ -60,7 +61,7 @@
 			{/each}
 		</div>
 	{/if}
-	<HardwarePlot name={id} label={title} {chart} {slots} {series} {selection} {stacked} {log} {valueFormat}
+	<HardwarePlot name={id} label={title} {chart} {slots} {series} {selection} {stacked} {log} {valueFormat} {empty}
 		integerTicks={valueFormat === undefined} markBarZeros={false} stackOrder="series" {events} />
 	{#if active >= 0}
 		<div use:lockReadoutHeight>

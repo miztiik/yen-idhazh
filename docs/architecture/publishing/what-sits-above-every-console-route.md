@@ -197,6 +197,8 @@ compares its `generated_at` in `console/band.json` against UTC days using
 `console.completeness_grace_days`, rechecks at UTC midnight and on visibility,
 and leaves a late or unread report warning outside the disclosure.
 `covers_through` and zero compaction lag cannot establish freshness.
+Returning to a visible tab on the same UTC day checks freshness without
+restarting panel reads. A new UTC day moves the query window.
 
 ## Useful panels lead, not repeated summaries
 

@@ -216,6 +216,10 @@ reserved whether empty or populated) paired with `lockReadoutHeight` on the
 readout strip beneath it so container-width-locked high-water height prevents
 subsequent bands from shifting.
 
+Console selects follow the active site theme, not the operating system theme.
+Where the browser supports a styled native picker, the selected and hovered
+options keep readable text on the Console selection tint.
+
 ### The reading page spends its width in four named zones
 
 Use the source mark, prose and item footer. Zone widths are configured relative units, not pixel substitutes. The source mark sits inline at the leading edge of the card eyebrow so the monogram, headline, summary prose and item footer share one left edge across the full card width. Every digest route places leading stories above the stream. All reading routes, including archive results, place the item footer beneath the prose, leaving the full card width for stories.

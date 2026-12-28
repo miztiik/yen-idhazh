@@ -26,9 +26,26 @@ function freshNewsrooms(story: Story, generatedAt: string | null | undefined, ho
 		.length;
 }
 
-function describe(story: Story, fresh: number, live: boolean, knobs: DevelopingKnobs): Developing {
+/** Whole hours since a newsroom last joined, or null when no time says. */
+function quietHours(story: Story, generatedAt: string | null | undefined): number | null {
+	const joined = story.reports.flatMap((report) => (report.time === null ? [] : [Date.parse(report.time)]));
+	const hours = Math.floor((Date.parse(generatedAt ?? '') - Math.max(...joined)) / HOUR_MS);
+	return Number.isFinite(hours) ? hours : null;
+}
+
+/** A story that ran before is as wide as its wider day: the current one may still be filling. */
+const width = (story: Story): number => Math.max(story.newsrooms, story.newsroomsPreviousDay ?? 0);
+
+function describe(
+	story: Story,
+	fresh: number,
+	quiet: number | null,
+	live: boolean,
+	knobs: DevelopingKnobs
+): Developing {
 	const day = live ? 'today' : 'that day';
-	const change = story.newsroomsPreviousDay === null ? null : story.newsrooms - story.newsroomsPreviousDay;
+	const before = story.newsroomsPreviousDay;
+	const change = before === null ? null : story.newsrooms - before;
 	const state = (pace: Pace, note: string): Developing => ({
 		story,
 		pace,
@@ -37,13 +54,18 @@ function describe(story: Story, fresh: number, live: boolean, knobs: DevelopingK
 	});
 	if (fresh >= knobs.fresh_newsrooms) return state('growing', `${fresh} new in ${knobs.fresh_hours} h`);
 	if (change !== null && change >= knobs.growing_newsrooms) return state('growing', `${change} more ${day}`);
-	if (change !== null && change < 0) return state('cooling', `${-change} fewer ${day}`);
+	if (change !== null && change < 0) {
+		// Fewer so far is no sign of cooling until nobody new has joined for a while.
+		if (!live) return state('cooling', `${-change} fewer ${day}`);
+		if (quiet !== null && quiet >= knobs.fresh_hours) return state('cooling', `no new newsroom in ${quiet} h`);
+		return state('holding', `${before} newsrooms earlier`);
+	}
 	return state('holding', change === 1 ? `1 more ${day}` : 'still running');
 }
 
 /**
- * A story that is not a top story and either ran before and still has enough newsrooms, or is
- * gaining enough of them now. The fastest movers come first, then the widest.
+ * A story that is not a top story and either ran before with enough newsrooms on one of the two
+ * days, or is gaining enough of them now. The fastest movers come first, then the widest.
  */
 export function developingStories(
 	stories: readonly Story[],
@@ -54,13 +76,13 @@ export function developingStories(
 	return stories
 		.map((story) => ({ story, fresh: freshNewsrooms(story, generatedAt, knobs.fresh_hours) }))
 		.filter(({ story, fresh }) =>
-			(story.ranEarlier.length > 0 && story.newsrooms >= knobs.developing_newsrooms) ||
+			(story.ranEarlier.length > 0 && width(story) >= knobs.developing_newsrooms) ||
 			fresh >= knobs.fresh_newsrooms
 		)
 		.sort((a, b) =>
 			Number(b.fresh >= knobs.fresh_newsrooms) * b.fresh - Number(a.fresh >= knobs.fresh_newsrooms) * a.fresh ||
-			b.story.newsrooms - a.story.newsrooms
+			width(b.story) - width(a.story)
 		)
 		.slice(0, knobs.developing_max)
-		.map(({ story, fresh }) => describe(story, fresh, live, knobs));
+		.map(({ story, fresh }) => describe(story, fresh, quietHours(story, generatedAt), live, knobs));
 }
