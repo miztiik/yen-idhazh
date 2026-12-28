@@ -62,6 +62,7 @@
 	</header>
 	<p class="about">
 		{event.state}; {plural(event.reports, 'report', 'reports')}.
+		{#if event.also_in}Also in the topic "{event.also_in.name}".{/if}
 		{#if event.half_life_days !== null}
 			Half-life {countDays(Math.max(1, Math.round(event.half_life_days)))}: a report counts half as much after that long.
 		{/if}

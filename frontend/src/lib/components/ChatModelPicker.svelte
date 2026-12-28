@@ -33,8 +33,11 @@
 	function closeOnTap(event: MouseEvent) {
 		if (event.detail > 0) queueMicrotask(() => sheet?.hidePopover());
 	}
+	// Kept off the form around the picker, which Enter on a choice would otherwise send.
 	function closeOnEnter(event: KeyboardEvent) {
-		if (event.key === 'Enter') sheet?.hidePopover();
+		if (event.key !== 'Enter') return;
+		event.preventDefault();
+		sheet?.hidePopover();
 	}
 </script>
 
@@ -326,9 +329,9 @@
 		text-decoration: underline;
 	}
 	@media (min-width: 640px) {
-		/* Above the chip, which sits at the left edge of the centred column. */
+		/* Just above its chip, which sits in the box at the left edge of the centred column. */
 		.sheet {
-			inset: auto auto calc(7rem + env(safe-area-inset-bottom))
+			inset: auto auto calc(3.75rem + env(safe-area-inset-bottom))
 				max(var(--gutter), (100vw - var(--frame-reading)) / 2 + var(--gutter));
 			inline-size: 22rem;
 			border-radius: var(--radius-xl);

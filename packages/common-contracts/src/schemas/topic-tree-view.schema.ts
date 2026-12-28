@@ -4,7 +4,7 @@ import { z } from "zod";
 import { DateStampSchema } from "./date-stamp.schema";
 import { TreeIdSchema, TreeInstantSchema } from "./tree-change.schema";
 
-export const TOPIC_TREE_VIEW_VERSION = "2026-12-27" as const;
+export const TOPIC_TREE_VIEW_VERSION = "2026-12-28" as const;
 /** The one committed file: each nightly run replaces it, and git keeps the history. */
 export const TOPIC_TREE_VIEW_PATH = "state/topic-tree-view/view.json";
 
@@ -18,6 +18,7 @@ export const EVENT_ASKS = ["who", "what", "whom", "where", "when", "why", "how",
 const Name = z.string().min(1).max(200);
 const Count = z.int().nonnegative();
 const Activity = z.number().finite().nonnegative();
+const Named = z.strictObject({ id: TreeIdSchema, name: Name });
 
 const EventAnswerSchema = z.strictObject({ ask: z.enum(EVENT_ASKS), text: z.string().min(1).max(600) });
 
@@ -47,6 +48,8 @@ export type ThreadLink = z.infer<typeof ThreadLinkSchema>;
 const ViewEventSchema = z.strictObject({
   event_id: TreeIdSchema,
   topic_id: TreeIdSchema.nullable(),
+  /** A second topic the event also clearly belongs to, listed or not; views of 2026-12-27 hold none. */
+  also_in: Named.nullable().default(null),
   name: Name,
   state: z.enum(EVENT_VIEW_STATES),
   half_life_days: z.number().finite().nonnegative().nullable(),
@@ -75,7 +78,6 @@ const ViewTopicSchema = z.strictObject({
 });
 export type ViewTopic = z.infer<typeof ViewTopicSchema>;
 
-const Named = z.strictObject({ id: TreeIdSchema, name: Name });
 const ViewChangeSchema = z.strictObject({
   change_id: TreeIdSchema,
   op: z.enum(["merge", "split"]),
@@ -117,7 +119,7 @@ const ClusterDaySchema = z.strictObject({
 export type ViewClusterDay = z.infer<typeof ClusterDaySchema>;
 
 export const TopicTreeViewSchema = z.strictObject({
-  version: z.literal(TOPIC_TREE_VIEW_VERSION),
+  version: z.enum(["2026-12-27", TOPIC_TREE_VIEW_VERSION]),
   generated_at: TreeInstantSchema,
   run_id: z.string().min(1).max(64),
   /** The lineage's days, oldest first. */
@@ -138,11 +140,18 @@ export const TopicTreeViewSchema = z.strictObject({
   }
 }).meta({
   version: TOPIC_TREE_VIEW_VERSION,
-  readCompatibility: "current_only; a later shape change ships a reader for this one in the same commit",
-  changelog: [{
-    version: TOPIC_TREE_VIEW_VERSION,
-    change: "Declare the topic-tree view: lineage, event threads and judged story clusters by day.",
-    why: "The console draws the tree from one committed file that each nightly run replaces.",
-  }],
+  readCompatibility: "A 2026-12-27 view reads as one whose events have no second topic; the next night replaces it.",
+  changelog: [
+    {
+      version: TOPIC_TREE_VIEW_VERSION,
+      change: "Name an event's second topic.",
+      why: "An event can clearly belong to two topics, and the lineage lists it under its primary one only.",
+    },
+    {
+      version: "2026-12-27",
+      change: "Declare the topic-tree view: lineage, event threads and judged story clusters by day.",
+      why: "The console draws the tree from one committed file that each nightly run replaces.",
+    },
+  ],
 });
 export type TopicTreeView = z.infer<typeof TopicTreeViewSchema>;

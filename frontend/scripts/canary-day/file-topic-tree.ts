@@ -143,7 +143,8 @@ const EVENTS = [
 		]
 	},
 	{
-		event_id: 'ev-recycle', topic_id: 'tp-grid', name: 'Battery recycling law', state: 'active' as const,
+		event_id: 'ev-recycle', topic_id: 'tp-grid', also_in: { id: 'tp-circular', name: 'Circular economy rules' },
+		name: 'Battery recycling law', state: 'active' as const,
 		half_life_days: 4, reports: 4, activity: activity({ 6: 1, 4: 2, 1: 1 }, 4), states: states([[6, 'active']]),
 		five_w1h: [], clusters: [
 			cluster('sc-recycle-1', 'Recycling rule for grid cells drafted', 4, 3, 'ev-recycle', 'Battery recycling law'),

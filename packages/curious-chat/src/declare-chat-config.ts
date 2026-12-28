@@ -42,6 +42,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Rename verify.tie_entail_min to verify.strong_entail_min.",
   why: "Counting entailing against disputing stories hid true claims and passed false ones; one strong "
     + "entailment now decides a dispute.",
+}, {
+  version: "2026-12-28",
+  change: "story_chars_max caps a story's summary in whole sentences; the title no longer counts.",
+  why: "A summary of exactly the cap lost its last sentence, and the checker read less than the model did.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -60,10 +64,11 @@ export const BrowserChatSettingsSchema = z.strictObject({
     text: z.string().min(1),
     icon: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/).describe("The id of an icon the site ships."),
   })).max(4).describe("Questions the chat page offers before the first one."),
+  placeholder: z.string().min(1).max(60).describe("The words the empty question box invites with."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   stories_per_answer: PerDevice.describe("Stories one answer reads on a desktop GPU, a phone GPU and a CPU."),
-  story_chars_max: Positive.describe("Characters of one story a model reads."),
+  story_chars_max: Positive.describe("Characters of a story's summary, in whole sentences, the model and checker read."),
   model_host: Origin.describe("Where model files are downloaded from."),
   model_cdn_origins: z.array(Origin).describe("Origins the model host redirects large files to, for connect-src."),
   fusion_k: Positive.describe("Added to a rank before two rankings are fused; larger values flatten the ranks."),

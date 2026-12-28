@@ -5,7 +5,7 @@ export const curationFeedQuery = {
 	name: 'curationFeedQuery', ledger: 'feed-health-state', span: 'window', previousFiledDay: true,
 	columns: ['date', 'run_id', 'attempt', 'feed_id', 'endpoint_key', 'checked_at', 'check_result', 'status',
 		'items', 'links', 'availability', 'availability_updated_at', 'rest_until', 'retired_at', 'retirement_reason',
-		'last_failure_code', 'counts_complete', 'article_requests']
+		'last_failure_code', 'counts_complete', 'article_requests', 'article_request_outcomes', 'publisher_id']
 } as const satisfies DeclaredPanelQuery;
 
 export const curationSelectionQuery = {

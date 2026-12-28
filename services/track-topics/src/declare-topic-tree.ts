@@ -34,6 +34,8 @@ export type TreeEvent = {
   id: string;
   topic_id: string | null;
   topic_weight: Weight | null;
+  /** A second topic the event also clearly belongs to; navigation and tree rules read only `topic_id`. */
+  also_in?: string | undefined;
   name: string | null;
   created_at: string;
   last_report_at: string;

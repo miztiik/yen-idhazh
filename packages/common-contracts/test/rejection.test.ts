@@ -87,7 +87,8 @@ function selection() {
 }
 function sourceRun() {
   return FeedHealthStateRowSchema.parse({
-    feed_id: "example", endpoint_key: deriveUrlKey(source.feed_url), checked_at: at,
+    feed_id: "example", publisher_id: null, article_request_outcomes: null,
+    endpoint_key: deriveUrlKey(source.feed_url), checked_at: at,
     availability: "eligible", strikes: 0,
     links: [], check_result: null, rest_until: null,
     first_confirmed_failure_at: null, failed_recovery_checks: 0,
@@ -482,6 +483,28 @@ describe("current planner contracts", () => {
     }
     for (const value of [0, 0.5, 1]) expect(FeedHealthStateRowSchema.safeParse({ ...row, reliability: { ...row.reliability, success_fraction: value } }).success).toBe(true);
     for (const value of [-0.1, 1.1, Infinity, NaN]) expect(FeedHealthStateRowSchema.safeParse({ ...row, reliability: { ...row.reliability, success_fraction: value } }).success).toBe(false);
+  });
+
+  test("requires complete bounded request outcome groups without inventing legacy measurements", () => {
+    const row = { ...sourceRun(), publisher_id: "recorded-publisher", article_requests: 3,
+      article_request_outcomes: [
+        { http_status: 403, failure_code: "http" as const, count: 2 },
+        { http_status: 200, failure_code: "body-too-large" as const, count: 1 },
+      ] };
+    expect(FeedHealthStateRowSchema.parse(row)).toEqual(row);
+    expect(FeedHealthStateRowSchema.parse({ ...row, article_request_outcomes: null }).article_requests).toBe(3);
+    expect(FeedHealthStateRowSchema.parse({
+      ...row, article_requests: 0, article_request_outcomes: [],
+    }).article_request_outcomes).toEqual([]);
+    for (const patch of [
+      { article_request_outcomes: [] }, { article_requests: null, counts_complete: false },
+      { publisher_id: undefined }, { article_request_outcomes: undefined },
+      { article_request_outcomes: [{ http_status: 403, failure_code: "http", count: 0 }] },
+      { article_request_outcomes: [{ http_status: 600, failure_code: "http", count: 3 }] },
+      { article_request_outcomes: [{ http_status: 200, failure_code: "empty-content", count: 3 }] },
+      { article_request_outcomes: [{ http_status: 403, failure_code: "http", count: 1 },
+        { http_status: 403, failure_code: "http", count: 2 }] },
+    ]) expect(FeedHealthStateRowSchema.safeParse({ ...row, ...patch }).success).toBe(false);
   });
 
   test("requires all finite signed score terms in order and reconstructs their exact components", () => {
