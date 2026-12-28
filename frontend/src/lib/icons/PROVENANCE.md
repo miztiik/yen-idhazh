@@ -31,7 +31,7 @@ The explorer's three further chart choices use unmodified Lucide 0.544.0 sources
 `shape-days` from Lucide `calendar-check`, SHA-256 is `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`;
 `shape-flow` from Lucide `split`, SHA-256 is `ff1bca7cff2e92d35251d641fe1e36eb5c0393f5a96e0878bfd8d633ba4cdd84`.
 
-Only icons in use are committed under `svg/`. Data explorer added `query-run` from Lucide `play`, `sort-ascending` from `arrow-up`, `sort-descending` from `arrow-down`, `copy` from `copy`, `saved` from `bookmark`, `forget` from `x`, `history` from `history`, `share-link` from `link`, `shape-series` from `chart-line`, `shape-ranked` from `chart-bar`, `shape-distribution` from `chart-column`, `shape-scatter` from `chart-scatter` and `docs` from `book-open`. The upstream
+Only icons in use are committed under `svg/`. Data explorer added `query-run` from Lucide `play`, `copy` from `copy`, `saved` from `bookmark`, `forget` from `x`, `history` from `history`, `share-link` from `link`, `shape-series` from `chart-line`, `shape-ranked` from `chart-bar`, `shape-distribution` from `chart-column`, `shape-scatter` from `chart-scatter` and `docs` from `book-open`. The upstream
 package is NOT a dependency: it was installed once to extract these files and
 removed. Data explorer density added `ledgers` from Lucide `database`,
 `query-editor` from `square-terminal` and `column-list` from `columns-3`.
@@ -54,8 +54,8 @@ The reading page's return control uses `go-top` from Lucide
 The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 `calendar-check` (SHA-256 `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`)
 and `source-code` from `code-xml` in the same version.
-The story share button uses `share` from Lucide `share-2`, unmodified from the same version; the file's
-SHA-256 is `c64c125648c8a23a6c7e3f6787fcf6fbbb8b0feacfd24fb1dd11a1da34feca30`.
+The story share button uses `share` from Lucide `share`, unmodified from the same version; the file's
+SHA-256 is `fd90ad02e644444f91764f5c80452488a09dc29b43cbe7b8c207a3706a425c5b`.
 An answer's verdict buttons use `thumbs-up` and `thumbs-down`, unmodified from the same version.
 The chat page uses `send` from `arrow-up`, `stop` from `square`, `sparkle` from `sparkles` (the model's
 own words) and `download` from `download`, unmodified from the same version.

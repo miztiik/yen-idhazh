@@ -65,8 +65,6 @@
     "shuffle",
     "skip-back",
     "skip-forward",
-    "sort-ascending",
-    "sort-descending",
     "source-code",
     "sparkle",
     "stop",

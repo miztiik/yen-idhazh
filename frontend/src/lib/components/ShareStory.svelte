@@ -52,7 +52,7 @@
 		justify-content: center;
 		inline-size: 2.25rem;
 		block-size: 2.25rem;
-		border: 1px solid var(--color-rule);
+		border: 1px solid var(--color-rule-strong);
 		border-radius: var(--radius-full);
 		background: transparent;
 		color: var(--color-text-secondary);
@@ -66,7 +66,7 @@
 	}
 
 	.share-story:hover {
-		border-color: var(--color-rule-strong);
+		border-color: var(--color-accent);
 		color: var(--color-accent);
 	}
 </style>

@@ -68,7 +68,8 @@ address cannot be turned into a redirect off the site.
 
 `ShareStory.svelte` takes `date`, `itemId` and `title`. It opens the device's
 share sheet with the absolute share page address, or copies the address and says
-"Link copied". No page places it yet.
+"Link copied". An opened top or developing story carries it beside "Read the full
+story".
 
 ## Where it is built
 
