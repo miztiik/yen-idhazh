@@ -459,7 +459,7 @@ become a topic of its own.
   written name, such as a given name and surname, a place and its short form, or
   a name and its initials, count as one shared name. A compass or qualifier word
   makes another place: "North Korea", "South Korea" and "Korea" are three names,
-  as are "Sudan" and "South Sudan".
+  as are "Sudan" and "South Sudan". New Delhi is Delhi.
 - A keyword whose words all appear in a higher-ranked keyword is dropped.
 
 **No two-dimensional projection.** The report lists topics, events and stories;

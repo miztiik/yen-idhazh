@@ -66,6 +66,7 @@ describe("names", () => {
     expect(listStoryNames(story("South Korea and North Korea resume talks")))
       .toEqual([["north korea"], ["south korea"]]);
     expect(shared("North Korea fires a missile", "Analysts watch North Korea")).toBe(1);
+    expect(shared("BRICS summit opens in New Delhi", "Modi hosts summit in Delhi")).toBe(1);
     const rarity = weighNameRarity([["north korea"], ["south korea"], ["korea"]]);
     expect(rarity(["korea"])).toBeCloseTo(Math.log(1 + 3));
   });

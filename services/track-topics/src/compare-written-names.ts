@@ -18,13 +18,16 @@ export const within = (part: string, whole: string) => ` ${whole} `.includes(` $
 // share a last word ("Uttar Pradesh", "Madhya Pradesh"): part of how names are written, not a preference.
 const QUALIFIERS = new Set(("north south east west northern southern eastern western central new upper lower inner outer "
   + "greater uttar madhya himachal andhra arunachal").split(" "));
+// Qualified names of the very place their last word names.
+const SAME_PLACE = new Set(["new delhi"]);
 
 /** Whether `whole` holds `part` as a name of its own: "north korea" holds no "korea", which is another place. */
 export function holdsName(part: string, whole: string): boolean {
   const padded = ` ${whole} `;
   for (let at = padded.indexOf(` ${part} `); at >= 0; at = padded.indexOf(` ${part} `, at + 1)) {
     const before = padded.slice(0, at);
-    if (!QUALIFIERS.has(before.slice(before.lastIndexOf(" ") + 1))) return true;
+    const word = before.slice(before.lastIndexOf(" ") + 1);
+    if (!QUALIFIERS.has(word) || SAME_PLACE.has(`${word} ${part}`)) return true;
   }
   return false;
 }
