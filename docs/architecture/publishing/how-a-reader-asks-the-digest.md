@@ -30,10 +30,9 @@ screen's edge on a phone. The bar, the conversation and the box share one column
 as wide as `frame.reading_max_px`. The box grows with the question and holds the
 model and the send button; Enter sends and Shift+Enter starts a line. It invites
 with `browser.placeholder`, and while the reader is in it its outline takes the
-wordmark's gradient with a glint running round it. The reader's words sit in a
-tinted bubble and the answer is read straight off the page. On a wide screen
-each answer's stories sit in a quiet list beside its text. Before the first
-question it offers `browser.suggestions`.
+wordmark's colours, turning very slowly. The reader's words sit in a tinted
+bubble and the answer is read straight off the page. Before the first question it
+offers `browser.suggestions`.
 
 A story's Ask link on a reading page arrives as `?story=<date>/<item id>`. The
 page reads that published day and puts "What happened: " and the story's headline
@@ -49,17 +48,19 @@ crafted link cannot put its own text in front of the model.
   The chip turns into the download's progress, and Stop cancels it.
 - While it works, the page names each stage under the question, ticking each one
   off: the model's download with a bar, getting the checking tools, the search
-  query it used, the stories found and kept, the draft's word count, and the
-  check, with the seconds since the question was asked. The stories being read
-  are listed meanwhile. The draft itself is never shown.
+  query it used, the stories found and kept, the draft, and the check, with the
+  seconds since the question was asked. The stories being read fold behind a
+  "Reading N stories" pill, and the draft appears greyed as it is written:
+  complete words only, without its citation marks, and never a sentence naming a
+  web address.
 - The answer shows only [claims a story supports](how-a-digest-answer-is-written-and-checked.md#respond),
   each with the numbers of the stories it cites, numbered in the order the answer
-  first cites them, with the stories listed below. An overview lists one claim a
-  line, and a count leads with its number. A note says when claims were left out.
-  When none is supported, the page says it could not confirm an answer and quotes
-  the closest sentences; when nothing is near the question, it says so. Both name
-  the days searched. A source opens in a new tab, since leaving the page would
-  end the chat.
+  first cites them; what the check removed fades away. The stories fold behind a
+  "N sources" pill under the answer. An overview lists one claim a line, and a
+  count leads with its number. When none is supported, the page says it could not
+  confirm an answer and quotes the closest sentences; when nothing is near the
+  question, it says so. Both name the days searched. A source opens in a new tab,
+  since leaving the page would end the chat.
 - Under each answer, a row holds Copy (the shown words, their numbers and each
   story's address), the thumbs, with a reason on a thumb down, and how the answer
   was made: the model by its `name` ("on processor" for a CPU build), the total

@@ -126,12 +126,15 @@ The page, not the model, says how a turn ended:
 
 | Outcome | When | What the reader sees |
 | --- | --- | --- |
-| `answered` | At least one claim is supported | The supported claims with their citations, and a note when claims were left out |
+| `answered` | At least one claim is supported | The supported claims with their citations |
 | `related` | A draft was written and no claim is supported | That the answer could not be confirmed, the `quotes_max` closest sentences, and the stories |
 | `nothing_found` | No candidate is near the question | Which days were searched |
 | `count` | A count | The count sentence code wrote |
 
-The draft itself is never shown. Without the verifier nothing unchecked is shown.
+While the model writes, the page shows its draft greyed, as not yet checked:
+complete words only, without citation marks, and never a sentence naming a web
+address. The checked answer replaces it. Without the verifier no draft is shown,
+and nothing unchecked stays.
 
 ## Measures of each turn
 
@@ -184,6 +187,14 @@ A small model writes "the stories do not cover this" and then answers anyway, or
 says someone is "still alive" above stories reporting his death. So the outcome
 is code: only claims a story entails are shown, and the page states what
 happened. Only a model that refuses well is told it may refuse.
+
+### A grey draft, then only what held up
+
+The check needs the whole draft, so the answer can come only after the model has
+stopped writing, and a long silent wait reads as a stall. So the draft shows as
+it is written, greyed to read as unchecked, and what the stories do not support
+fades away instead of staying. A sentence naming a web address never shows, even
+in grey.
 
 ### Entailment, not similarity
 
