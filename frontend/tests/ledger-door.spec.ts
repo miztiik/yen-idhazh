@@ -21,7 +21,7 @@ import { diskBytes, reachFromDisk, sliceFromDisk } from '../src/lib/server/ledge
 import { buildFeedLedgers, FEED_LEDGERS, stageFeedLedgers } from './support/feed-ledgers';
 import { readColumns } from '../src/lib/data/ledger-columns';
 import { configuredCatalog } from '../src/lib/data/configured-catalog';
-import { buildLedger, compactIndex } from './support/ledger-lifecycle';
+import { buildLedger, buildRows, compactIndex } from './support/ledger-lifecycle';
 import { questionReader } from '../src/lib/data/question-reader';
 import { compactWriteReader } from '../src/lib/data/compact-file-writes';
 import { preservesPanelReading } from '../src/lib/console/refresh-panel-queries';
@@ -70,6 +70,27 @@ const MONTHLY_INDEX = indexPath(LEDGER, 'monthly');
 const YEARLY_INDEX = indexPath(LEDGER, 'yearly');
 const resolver = createRequire(import.meta.url);
 const locate = (specifier: string): string => resolver.resolve(specifier);
+
+test('request outcome structs cross the query door as JSON while older columns remain unknown', async ({}, info) => {
+	const root = info.outputPath('request-health');
+	const earlier = '2026-12-27', current = '2026-12-28';
+	const outcomes = [{ http_status: 403, failure_code: 'http', count: 2 }];
+	await buildRows(root, 'feed-health-state', [
+		{ covers: earlier, rows: [{ date: earlier, feed_id: 'one', article_requests: 2 }] },
+		{ covers: current, rows: [{ date: current, feed_id: 'one', publisher_id: 'recorded-publisher',
+			article_requests: 2, article_request_outcomes: outcomes }] }
+	]);
+	const answer = await sliceFromDisk(root, 'feed-health-state', {
+		from: earlier, to: current, columns: ['date', 'article_requests', 'publisher_id', 'article_request_outcomes']
+	});
+	expect(answer.state).toBe('ok');
+	expect(answer.rows.find((row) => row.date === earlier)).toMatchObject({
+		article_requests: 2, publisher_id: null, article_request_outcomes: null
+	});
+	const latest = answer.rows.find((row) => row.date === current);
+	expect(latest?.publisher_id).toBe('recorded-publisher');
+	expect(JSON.parse(String(latest?.article_request_outcomes))).toEqual(outcomes);
+});
 
 test('compact evidence ranks the real coarse footer clock, checks the file budget, and never opens a daily or empty period', async () => {
 	const catalog = parseLedgerCatalog({ families: [{

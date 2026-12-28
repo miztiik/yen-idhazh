@@ -29,9 +29,10 @@
 	{answer} notes={evidenceOf(answer, range)} {slots} parts={failureTrend(failures, reasons, 'Recorded failures')}
 	{chart} {grain} note={feed === undefined ? 'Planner failure records across all feeds.' : `Selected feed: ${feed.label}`}
 	empty="No planner rejection records are available for this window."
-	facts={failures.map((rows) => rows === null ? [] : [{ label: 'All recorded failures', value: count(rows.length) }])}
+	facts={failures.map((rows) => rows === null ? [] : [{ label: 'Final article failures', value: count(rows.length) }])}
 	help={[`The chart names the top ${reasons} reasons; the full list below includes every recorded reason in the window. The feed picker in Publication by feed also scopes this chart.`,
-		'Counts are failure records, so the same address can appear in more than one run. Recovered request attempts, age, capacity and duplicate URL exclusions are not counted.',
+		'An article has one final outcome per processing attempt, after retries and alternate profiles finish. The same address can appear in more than one run. Individual failed requests belong in Article request attempts, not this chart.',
+		'Age, capacity and duplicate URL exclusions are not counted.',
 		'HTTP 429 means rate limited. It is separate from HTTP 403, 404, 410, and paywall or blocked records without a more specific HTTP status.']}>
 	{#snippet footer()}
 		{#if totals.length > 0}
