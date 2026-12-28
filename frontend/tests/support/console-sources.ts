@@ -47,7 +47,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'DayStamp.svelte', 'DeviationIcon.svelte',
 		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
 		'FilterBar.svelte', 'FoundStories.svelte', 'HeadlineMetric.svelte', 'HorizonBeam.svelte', 'ItemMeta.svelte',
-		'ItemVisual.svelte', 'KpiCard.svelte', 'LeadingStories.svelte', 'LensChips.svelte', 'ListenAll.svelte', 'ListenDock.svelte',
+		'ItemVisual.svelte', 'KpiCard.svelte', 'LensChips.svelte', 'ListenAll.svelte', 'ListenDock.svelte',
 		'NotHere.svelte', 'Notice.svelte', 'Panel.svelte', 'PanelActions.svelte', 'PanelGroup.svelte', 'PanelQueryPopover.svelte',
 		'PayloadState.svelte', 'PillBar.svelte', 'PinChip.svelte',
 		'RankedList.svelte', 'ReadAloud.svelte', 'Reserved.svelte', 'RouteStatus.svelte', 'RouteTabs.svelte',
@@ -58,6 +58,14 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
 		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte', 'VoiceMenu.svelte',
 		'ConsoleSources.svelte', 'WindowControl.svelte', 'WindowControlSource.svelte', 'WindowCoverage.svelte'
+	],
+	'src/lib/components/stories': [
+		'DayLine.svelte', 'NewsroomLine.svelte', 'StoryCard.svelte', 'StoryDetail.svelte', 'StoryTimeline.svelte',
+		'TopStories.svelte'
+	],
+	'src/lib/stories': [
+		'describe-signals.ts', 'lay-out-day-line.ts', 'newsrooms.ts', 'outline-open-card.ts', 'read-earlier-reports.ts',
+		'read-stories.ts', 'stack-squares.ts'
 	],
 	'src/lib/console': [
 		'band.ts', 'chrome.ts', 'completeness.ts', 'compute-day-delta.ts', 'console-destinations.ts', 'console-style.ts', 'council-runs.ts', 'daily-figures.ts',

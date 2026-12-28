@@ -92,21 +92,28 @@ Surfacing this without turning every item into a disclaimer is a typography and 
 ## The day's leading stories
 
 The day opens on at most five stories, chosen across the whole day, each
-carrying **one sentence saying why it is there**. Below three it does not
-render at all and the day goes straight to the stream: four real leads beat
-five with one filler.
+carrying **why it is there**. Below three it does not render at all and the day
+goes straight to the stream: four real leads beat five with one filler.
 
 Stories dated to today come first. A story the feed dated to yesterday takes at
 most one seat ahead of them and otherwise only fills a seat no story dated today
 could, so the first hours of a UTC day, when nearly everything is still dated
 yesterday, open on a block rather than none.
 
-The `Top stories` index is a **way into the day and never a version of it**. Every lead is
-still in the stream below, in the published order, and every story a rule kept
-out still publishes there too, marked exactly as it was. The block holds ids and
-sentences; the day holds the stories. It keeps every title and reason visible,
-using the compact index treatment in [design-system.md](design-system.md#typography-is-the-interface).
+The `Top stories` block is a **way into the day and never a version of it**. Every
+lead is still in the stream below, in the published order, and every story a rule
+kept out still publishes there too, marked exactly as it was. The block holds
+ids and sentences; the day holds the stories.
 
+Each card shows the headline (the first with its summary), one small square per
+newsroom stacked on the day's time line, and how many newsrooms reported it.
+Where the reason is a watched subject, a subject in focus or a desk, a short tag
+says so and keeps the full sentence on hover; a reason that is only coverage is
+the count and squares themselves. On the current edition a story that joined
+after the day's first set says "Just in", and one a newsroom joined recently says
+"Still unfolding". Opening a card shows the reports on a time line across the days
+and each newsroom's headline; "Listen" reads the five; and the stories that led
+earlier in the day are one press back.
 It replaced the topic sections on 2026-09-01. Those drew three stories under
 each desk heading and put the rest behind five links, which on the 431-story day
 of 2026-08-30 meant 15 stories shown and 416 one click away. The stream now

@@ -100,7 +100,9 @@ from `briefcase`, `topic-climate` from `leaf`, `topic-energy` from `lightning`,
 `topic-world` from `globe-hemisphere-west`, `console` from `gauge`,
 `theme-light` from `sun`, `theme-dark` from `moon`, `previous-edition` from
 `clock-counter-clockwise`, `archive` from `archive`, `source-code` from `code`
-and `search` from `magnifying-glass`. Where an earlier paragraph names another
+and `search` from `magnifying-glass`. A top story's reason tag uses `watch` from
+`eye`, `focus` from `target` and `desk-lead` from `star`, extracted the same way.
+Where an earlier paragraph names another
 source for one of these ids, this section replaces it. The console footer's
 `go-back` keeps the Lucide `chevron-left` that `previous-edition` used to draw.
 

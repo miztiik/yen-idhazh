@@ -1184,6 +1184,22 @@ export function readerPaletteConfig(): ReaderPaletteInput | undefined {
 	return appearance().reader_palette;
 }
 
+/** The feeds whose publisher runs more than one, so two of them count as one newsroom. */
+export function feedNewsrooms(): Record<string, string> {
+	type Feed = { id: string; publisher_id?: string | null };
+	const catalog = readJson<{ feeds?: Feed[]; retired?: Feed[] }>('config', 'sources.json');
+	const feeds = [...(catalog?.feeds ?? []), ...(catalog?.retired ?? [])];
+	const count = new Map<string, number>();
+	for (const feed of feeds) {
+		if (feed.publisher_id) count.set(feed.publisher_id, (count.get(feed.publisher_id) ?? 0) + 1);
+	}
+	return Object.fromEntries(
+		feeds.flatMap((feed) =>
+			feed.publisher_id && count.get(feed.publisher_id)! > 1 ? [[feed.id, feed.publisher_id]] : []
+		)
+	);
+}
+
 export interface ReaderPaletteCounts {
 	stancePairs: number;
 	labelTones: number;

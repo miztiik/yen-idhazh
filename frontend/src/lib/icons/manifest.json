@@ -15,9 +15,11 @@
     "copy",
     "council",
     "curious-chat",
+    "desk-lead",
     "docs",
     "download",
     "external",
+    "focus",
     "forget",
     "gardener-compact",
     "go-back",
@@ -83,6 +85,7 @@
     "topic-world",
     "user-round",
     "voices",
+    "watch",
     "zap"
   ]
 }
