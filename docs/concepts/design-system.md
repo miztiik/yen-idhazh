@@ -61,7 +61,7 @@ own blue rather than using the ordinary measurement role.
 The [Hardware RAM chart](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory)
 draws RAM left in measurement blue, shaded from the tightest shard to the
 roomiest. The
-[summary prompt meter](../architecture/publishing/console-machine.md#model-performance)
+[largest-call bar](../architecture/publishing/console-machine.md#model-performance)
 uses a configured blue-to-red gradient for its measured share, not a verdict.
 Parked wait uses copper in both timing
 panels, not the ordinary measurement role. Confidence and movement
@@ -165,9 +165,9 @@ The reading header and the topic row each take one band and stick. The header
 steps away while the reader scrolls down and returns on the way up, and the topic
 row takes its place; the search field is a second band only while the reader asks
 for it. Other sticky controls occupy one band at the width where they stick. The
-listening player is one floating card at the foot of the page, two rows deep on a
-phone, shown only while a story is read, and the page keeps that much room below
-its last line. Console
+listening player is one floating card at the foot of the page, three rows deep on
+a phone (the sentence's sound wave, what is being read, the controls), shown only
+while a story is read, and the page keeps that much room below its last line. Console
 navigation uses a persistent collapsible left rail on desktop (`>=1024px`),
 and a thumb-zone route bottom sheet (`<1024px`, with a `<noscript>` native
 `<details>` fallback) opened from the sticky bar. Its menu button, wordmark,

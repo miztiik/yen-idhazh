@@ -93,20 +93,25 @@ text at the scalar browser boundary; older files without them still return null.
 
 ### Model performance
 
-The native `item-health` rows supply summary prompt samples and the context
-size divided by recorded parallel slots. The two prompt panels share a run/day
-selection. Each size retains its own actual samples, P90 use and room,
-min-to-max whiskers, P90-to-P99 body, P95 line and ceiling. The use panel draws
-P90, the longest prompt and the peak prompt plus reply against the slot
-ceilings on a logarithmic token axis, and its bar shows the largest prompt's
-share of its slot. The peak prompt plus reply is the largest
-`llamacpp:n_tokens_max` among a run's or day's Digest `serve-summarizer` rows
-in `task-performance`. The model server counts it over every call, visual
-planning included, and a run or day without a reading leaves a gap. The
-longest prompt and its remaining room are separate headlines from the same
-tightest slot; movement stays neutral when the capacity set or the tightest
-capacity changes. The plot does not fill the gap above the maximum. No run
-reuses a daily percentile.
+The native `item-health` rows supply summary input sizes and the context
+limit, the context size divided by recorded parallel slots. The two input
+panels share a run/day selection. Input is what the model is sent (system
+prompt and article, plus visual instructions for a planning call) and response
+is what it writes. **Largest model call vs context limit** draws the largest
+call (input plus response), the largest summary input and the P90 summary
+input against the dashed limit on a logarithmic token axis. The largest call is
+the highest `llamacpp:n_tokens_max` among a run's or day's Digest
+`serve-summarizer` rows in `task-performance`: the model server counts it over
+every call, visual planning included, and a run or day without a reading is not
+measured. The headline and bar use that value, and the bar stays empty for a
+run or day under two limits.
+
+**Summary input range vs context limit** keeps each limit's own summary inputs:
+P90 use and room, min-to-max whiskers, P90-to-P99 body, P95 line and the limit.
+Its headlines are the largest summary input and what it leaves for the
+response, from the same tightest group; movement stays neutral when the limit
+set or the tightest limit changes. The plot does not fill the gap above the
+maximum. No run reuses a daily percentile.
 
 Cache boxes show each call's cached share: lowest, middle half, median and
 highest prompt, on an axis fitted to those shares. Both candle charts outline

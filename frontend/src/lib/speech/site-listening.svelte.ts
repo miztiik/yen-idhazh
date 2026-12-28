@@ -12,6 +12,8 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 	let story = $state<string | null>(null);
 	let list = $state<string | null>(null);
 	let playing = $state(false);
+	let loading = $state(false);
+	let browserVoice = $state(false);
 	let firstUse = $state(false);
 	let session: ListeningSession | null = null;
 	let opening: Promise<ListeningSession> | null = null;
@@ -33,6 +35,8 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		story = state.story === null ? null : (session!.reader.stories()[state.story]?.id ?? null);
 		if (story === null) list = null;
 		playing = story !== null && state.wantsPlay;
+		loading = playing && state.status === 'loading';
+		browserVoice = state.fallback !== null;
 		if (state.status === 'playing' && state.fallback === null) firstUse = false;
 	}
 
@@ -55,6 +59,7 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		story = null;
 		list = null;
 		playing = false;
+		loading = false;
 		if (!session) window.speechSynthesis?.cancel();
 	}
 
@@ -67,6 +72,8 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 			if (waiting === item) cancel();
 		};
 		window.speechSynthesis.speak(utterance);
+		loading = false;
+		browserVoice = true;
 	}
 
 	function play(stories: readonly ReadingStory[], index: number): void {
@@ -82,6 +89,8 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		waiting = first;
 		story = first.id;
 		playing = true;
+		loading = true;
+		browserVoice = false;
 		open().then(
 			(opened) => {
 				if (waiting !== first) return;
@@ -116,6 +125,13 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		get playing() {
 			return playing;
 		},
+		get loading() {
+			return loading;
+		},
+		get browserVoice() {
+			return browserVoice;
+		},
+		heard: () => session?.reader.heard() ?? null,
 		press(item) {
 			if (story === item.id) return toggle();
 			list = null;

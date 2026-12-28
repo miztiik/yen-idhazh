@@ -11,6 +11,7 @@
 	import { outlineOpenCard } from '$lib/stories/outline-open-card';
 	import type { Story } from '$lib/stories/read-stories';
 	import { getContext, tick } from 'svelte';
+	import SoundMeter from '../SoundMeter.svelte';
 	import NewsroomLine from './NewsroomLine.svelte';
 	import StoryCard from './StoryCard.svelte';
 	import StoryDetail from './StoryDetail.svelte';
@@ -156,7 +157,12 @@
 				title="Listen to the top stories"
 				onclick={listen}
 			>
-				<Icon id={listFor ? 'stop' : 'read-aloud'} size={16} />
+				{#if listFor}
+					<SoundMeter />
+					<span class="on-hover"><Icon id="stop" size={16} /></span>
+				{:else}
+					<Icon id="read-aloud" size={16} />
+				{/if}
 			</button>
 		{/if}
 		{#if earlier.length > 0 && knobs.earlier_max > 0}
@@ -302,6 +308,29 @@
 		border-color: var(--color-accent);
 		background: var(--color-accent);
 		color: var(--color-on-accent);
+	}
+	.on-hover {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		opacity: 0;
+		transition: opacity var(--dur-fast) var(--ease-standard);
+	}
+	/* While playing, a pointer or the keyboard shows that a press stops it. */
+	@media (hover: hover) {
+		.listen:hover .on-hover {
+			opacity: 1;
+		}
+		.listen:hover :global(.meter) {
+			opacity: 0;
+		}
+	}
+	.listen:focus-visible .on-hover {
+		opacity: 1;
+	}
+	.listen:focus-visible :global(.meter) {
+		opacity: 0;
 	}
 	.forward :global(.icon) {
 		transform: scaleX(-1);

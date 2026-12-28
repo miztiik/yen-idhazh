@@ -1,5 +1,5 @@
 /** What does the site's listening session offer to the pages and buttons inside it? */
-import type { ReadingStory } from './read-stories-aloud';
+import type { ReadingStory, Heard } from './read-stories-aloud';
 
 export const LISTENING = Symbol('listening');
 
@@ -20,6 +20,11 @@ export type Listening = {
 	/** The named list being read, such as the top stories; null while the page's own list reads. */
 	readonly list: string | null;
 	readonly playing: boolean;
+	/** Asked to play, but no sound yet. */
+	readonly loading: boolean;
+	/** The browser's own voice is reading, so nothing can be measured. */
+	readonly browserVoice: boolean;
+	heard(): Heard | null;
 	press(story: ReadingStory): void;
 	/** Reads a named list from its start, or pauses and resumes it. */
 	pressList(name: string, stories: readonly ReadingStory[]): void;
