@@ -64,7 +64,9 @@ version. Below 640 px the thread is a dated list.
 An event is listed once, under its main topic. Its second topic is named after
 its name, in the reading strip and at the top of its thread; a long event name
 keeps at least three fifths of its row. The second topic need not be one the
-lineage lists.
+lineage lists. Every night it takes that topic's current name, also on an event
+the hot tree no longer holds, and it goes once the topic merges away or has only
+a keyword title.
 
 ## One day's clusters
 

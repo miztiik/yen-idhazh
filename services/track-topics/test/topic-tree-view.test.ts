@@ -147,7 +147,8 @@ describe("the view of a grown tree", () => {
 
 /** Facts for one hot event with two reports on the given days. */
 const factsOf = (days: readonly string[], changes: ViewFacts["changes"] = []): ViewFacts => ({
-  version: "2026-12-28", window: WINDOW, read_at: NOW.toISOString(), topics: [{ topic_id: "topic-a", name: "Quakes" }],
+  version: "2026-12-28", window: WINDOW, read_at: NOW.toISOString(),
+  topics: [{ topic_id: "topic-a", name: "Quakes", named: true }],
   events: [{
     event_id: "event-a", topic_id: "topic-a", also_topic_id: null, name: "Port quake", state: "active", tau_days: 3,
   }],
@@ -296,7 +297,7 @@ test("the lineage keeps an event's second topic until that topic merges away or 
     decided_at: "2026-12-24T11:00:00.000Z",
   });
   const facts = factsOf(["2026-12-22", "2026-12-23"], [merge("topic-b", "topic-a"), merge("topic-d", "topic-c")]);
-  facts.topics.push({ topic_id: "topic-c", name: "Trade" });
+  facts.topics.push({ topic_id: "topic-c", name: "Trade", named: true });
   facts.events[0]!.also_topic_id = "topic-c";
   const names = nameViewRecords(facts, mapOf([]), previous);
   const { events } = draftViewLineage({
@@ -305,6 +306,36 @@ test("the lineage keeps an event's second topic until that topic merges away or 
   });
   expect(Object.fromEntries(events.map(event => [event.event_id, event.also_in?.id ?? null]))).toEqual({
     "event-a": "topic-c", "event-merged": null, "event-swallowed": null, "event-moved": "topic-c",
+  });
+});
+
+test("a second topic takes tonight's name, and goes once it has only a keyword title or is gone", () => {
+  const days = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"];
+  const held = (second: string): TopicTreeView["events"][number] => ({
+    event_id: `event-${second}`, topic_id: "topic-a", also_in: { id: `topic-${second}`, name: "Old name" },
+    name: second, state: "active", half_life_days: 2, reports: 2, activity: [1, 0.8, 0.6], states: [], five_w1h: [],
+    clusters: [], clusters_left_out: 0, links: [],
+  });
+  const previous = {
+    generated_at: "2026-12-23T12:00:00.000Z", days: days.slice(0, 3),
+    topics: [{ topic_id: "topic-gone", name: "Old name", activity: [1, 1, 1], events: 1 }],
+    events: ["renamed", "keyword", "reset", "gone"].map(held),
+  } as unknown as TopicTreeView;
+  const facts = factsOf(["2026-12-22", "2026-12-23"]);
+  facts.topics.push({ topic_id: "topic-renamed", name: "New name", named: true },
+    { topic_id: "topic-keyword", name: "port, quake", named: false },
+    { topic_id: "topic-reset", name: "Old name", named: true });
+  facts.events[0]!.also_topic_id = "topic-keyword";
+  // Naming the map again can leave a topic its keyword title after the tree was read.
+  const map = mapOf([], { topics: [{
+    topic_key: "topic-reset", label: "port, quake", label_reason: "not_labelled", keywords: [],
+  } as unknown as ViewMap["topics"][number]] });
+  const names = nameViewRecords(facts, map, previous);
+  const { events } = draftViewLineage({
+    facts, map, previous, names, changes: draftViewChanges(facts, names, days), days, settings: TREE, window_days: 14,
+  });
+  expect(Object.fromEntries(events.map(event => [event.event_id, event.also_in?.name ?? null]))).toEqual({
+    "event-a": null, "event-renamed": "New name", "event-keyword": null, "event-reset": null, "event-gone": null,
   });
 });
 

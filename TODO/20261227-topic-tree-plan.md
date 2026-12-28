@@ -887,6 +887,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
   - services/track-topics/src/declare-view-facts.ts
   - services/track-topics/src/read-view-facts.ts
   - services/track-topics/src/draft-view-lineage.ts
+  - services/track-topics/src/name-view-records.ts
   - services/track-topics/src/measure-run-quality.ts
   - services/track-topics/src/run-topic-job.ts
   - services/track-topics/test/hot-topics.test.ts
@@ -907,7 +908,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
   - docs/architecture/publishing/what-the-topics-tab-draws.md
   - docs/reference/track-topics-api.md
 - **Acceptance gates:** Local: type checks and the topic tests. CI: full suite. Browser smoke and design review per [CLAUDE.md](../CLAUDE.md) sections 8 and 11.
-- **Oracle:** In memory, an event whose headline says every word of another topic's name, at or above that topic's cut-off, gets it as second; words split across headlines, a keyword-named topic, the primary's name or a topic with no events never count; a placement run publishes it; an older view still reads; a second topic earns no pill. It cannot settle how often headlines name a topic; the share watches it.
+- **Oracle:** In memory, an event whose headline says every word of another topic's name, at or above that topic's cut-off, gets it as second; words split across headlines, a keyword-named topic, the primary's name or a topic with no events never count; a placement run publishes it; an older view still reads; a second topic earns no pill; a carried second topic takes tonight's name and goes once its topic has only a keyword title. It cannot settle how often headlines name a topic; the share watches it.
 
 | # | Decision | Authority |
 | --- | --- | --- |
