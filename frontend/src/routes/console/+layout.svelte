@@ -55,6 +55,7 @@
 
 	let chosen = $state(configured.default_window_days);
 	let now = $state<number | null>(null);
+	const utcDay = $derived(now === null ? null : dayKey(new Date(now)));
 	let railCollapsed = $state(false);
 	let scrolled = $state(false);
 	let isBelowDesktop = $state(false);
@@ -70,7 +71,7 @@
 	provideWindowSlot((source) => { handed = source; }, {
 		get days() { return chosen; },
 		select: preference.select
-	}, () => now === null ? null : dayKey(new Date(now)),
+	}, () => utcDay,
 	(includesLive) => generation + (includesLive ? liveGeneration : 0), (notes) => { panelNotes = notes; });
 	const windowSource = $derived<WindowSource>(handed !== null && handed.route === active ? handed : {
 		route: active, days: chosen, presets: configured.window_presets, busy: false, ready: false,
