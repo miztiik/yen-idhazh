@@ -143,3 +143,9 @@ export function resolveTimeWindow(
 export function inWindow(date: string, window: TimeWindow | null): boolean {
   return window !== null && date >= window.from && date <= window.to;
 }
+
+/** True when the question names no dates and its window stops short of the furthest reachable day. */
+export function canLookFurther(question: string, window: TimeWindow | null, settings: BrowserChatSettings): boolean {
+  if (window === null || readDateWords(question).periods.length > 0) return false;
+  return (Date.parse(window.to) - Date.parse(window.from)) / DAY_MS + 1 < settings.max_window_days;
+}

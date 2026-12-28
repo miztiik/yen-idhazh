@@ -46,19 +46,22 @@ fenced as untrusted text, so "when does it reopen" can name what "it" is.
 
 The query is used only when it is one line within `max_words` and `max_chars`,
 keeps every number and acronym of the question and `keep_topic_share` of its
-topic words, and adds at most `max_new_words` new words and no new number. The
-question's own words are always searched as well, so a rejected query loses
-nothing. The export keeps the model's whole reply and why a query was rejected.
+topic words, adds at most `max_new_words` new words, none a number or a name,
+and does not end in a full stop: a statement or a new name is the model
+answering from memory. The question's own words are always searched as well, so
+a rejected query loses nothing. The export keeps the model's whole reply and why
+a query was rejected.
 The reranker reads the query when it was kept, and otherwise the question, which
 for a follow-up is the previous question and the new one.
 
 ## Rerank
 
 The reranker scores each candidate's title and summary against the question, and
-the best `stories_per_answer` are kept, one telling of each story. When every
-kept story scores below `rerank.nothing_found_logit`, the turn ends as nothing
-found and no draft is written. When the helper models cannot load, the retrieval
-order stands.
+the best `stories_per_answer` are kept, one telling of each story. A follow-up
+keeps the last answer's cited stories in at most half the places, however they
+score. When every kept story scores below `rerank.nothing_found_logit`, and none
+was cited before, the turn ends as nothing found and no draft is written. When
+the helper models cannot load, the retrieval order stands.
 
 ## Reason
 
@@ -148,7 +151,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `rerank.enabled`, `rerank.nothing_found_logit` | true, -8 | Reranking, and the score below which nothing was found |
 | `reason.evidence_sentences`, `reason.sentence_logit_floor` | desktop 8, phone 6, cpu 6; -8 | Sentences the model reads |
 | `verify` | entail 0.5, contradict 0.7, similarity 0.3 | The verifier's thresholds |
-| `quotes_max` | 3 | Sentences quoted when no claim is supported |
+| `quotes_max` | 2 | Sentences quoted when no claim is supported |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
 | `prompts` | - | The answer rules, the refusal and overview instructions, and the memory call's rules |
 | `not_covered_reply` | The digest stories do not cover this. | What a model that may refuse writes |

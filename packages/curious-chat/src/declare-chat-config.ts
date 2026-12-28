@@ -76,10 +76,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
     keep_topic_share: Share.describe("The share of the question's topic words the query must keep."),
     max_new_words: z.int().nonnegative().describe("Words the query may add that the question and its context lack."),
     system: Prompt,
-    cue: Prompt.describe("Ends each question, so the model writes its search query after it."),
     examples: z.array(z.strictObject({ question: Prompt, query: Prompt })),
     follow_up_system: Prompt,
-    follow_up_cue: Prompt.describe("Ends each follow-up, so the model writes the rewritten question after it."),
     follow_up_examples: z.array(z.strictObject({ earlier: Prompt, title: Prompt, question: Prompt, query: Prompt })),
   }),
   retrieve: z.strictObject({
@@ -104,8 +102,6 @@ export const BrowserChatSettingsSchema = z.strictObject({
     answer_relevancy: z.boolean().describe("Whether the model writes a question from each answer to score it."),
     question_tokens: Positive,
     question_system: Prompt,
-    question_examples: z.array(z.strictObject({ text: Prompt, question: Prompt }))
-      .describe("Texts and the questions they answer, shown before the answer's own."),
   }),
   prompts: z.strictObject({
     answer_system: Prompt.describe("The instructions of a cited answer; {today} is replaced by today's date."),
