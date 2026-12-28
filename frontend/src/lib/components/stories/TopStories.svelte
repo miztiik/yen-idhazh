@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Which stories lead today, why, and who reported each? */
+	import { findHotPill, type HotPills } from '$lib/data/load-hot-stories';
 	import { clockUtc } from '$lib/format';
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { DigestLead } from '$lib/payload/types';
@@ -22,6 +23,7 @@
 		live,
 		sectionNames,
 		knobs,
+		hot,
 		restingHeight = $bindable(0)
 	}: {
 		/** The day's leading stories, in their published order. */
@@ -35,6 +37,7 @@
 		live: boolean;
 		sectionNames: Readonly<Record<string, string>>;
 		knobs: StoryBoardConfig;
+		hot?: HotPills;
 		/** How tall the cards are with none open, for a column that ends level with them. */
 		restingHeight?: number;
 	} = $props();
@@ -191,6 +194,7 @@
 						: null}
 				<StoryCard
 					{story}
+					hot={findHotPill(hot, story.date, story.item_id)}
 					lead={index === 0}
 					open={story.item_id === openId}
 					listed={listed === true}

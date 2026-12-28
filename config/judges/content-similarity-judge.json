@@ -50,7 +50,7 @@
   },
   "request_timeout_minutes": 30,
   "tree_cases": {
-    "nightly_limit": 195,
+    "nightly_limit": 205,
     "lookback_days": 7,
     "reasoning_budget_tokens": 128,
     "block_reasoning_budget_tokens": 256,
@@ -63,7 +63,8 @@
       "duplicate_topic": "prompts/judge-topic-tree/duplicate-topic.txt",
       "block_grouping": "prompts/judge-topic-tree/block-grouping.txt",
       "relation": "prompts/judge-topic-tree/relation.txt",
-      "name_coverage": "prompts/judge-topic-tree/name-coverage.txt"
+      "name_coverage": "prompts/judge-topic-tree/name-coverage.txt",
+      "pill_check": "prompts/judge-topic-tree/pill-check.txt"
     }
   },
   "version": "2026-12-27"

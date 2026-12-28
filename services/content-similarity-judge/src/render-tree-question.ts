@@ -50,6 +50,16 @@ function userTurn(
     const parts = [`Topic name:\n${untrustedBlock(topicName!)}`, `Headline:\n${block(subjects[0]!, task)}`];
     return (swapped ? parts.reverse() : parts).join("\n\n");
   }
+  if (task === "pill_check") {
+    // The name is model output or a stranger's headline, so it is fenced too.
+    const others = (swapped ? [...role("member")].reverse() : role("member"))
+      .map(subject => untrustedBlock(subject.headline)).join("\n");
+    const parts = [
+      `Subject name:\n${untrustedBlock(topicName!)}\n\nOther headlines of the subject:\n${others}`,
+      `Report:\n${block(role("new_report")[0]!, task)}`,
+    ];
+    return (swapped ? parts.reverse() : parts).join("\n\n");
+  }
   if (task === "same_occurrence" || task === "relation") {
     const [first, second] = [role("first")[0]!, role("second")[0]!];
     const [left, right] = swapped ? [second, first] : [first, second];

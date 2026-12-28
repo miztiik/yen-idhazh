@@ -36,8 +36,8 @@ const treeCaseCells = z.strictObject({
   sampling_probability: z.number().gt(0).max(1).describe("The chance this case had of being drawn from its stratum."),
   planted_expected: NonEmptySchema.nullable().describe("The known answer of a planted case; null for a real one."),
   window: MetricPopulationSchema.describe("The live tree, or a frozen tune or holdout window."),
-  topic_name: NonEmptySchema.nullable().default(null)
-    .describe("The topic name a drawn name_coverage case asks about; null for every other case."),
+  topic_name: NonEmptySchema.nullable().default(null).describe(
+    "The topic name a drawn name_coverage case asks about, or the hot name a drawn pill_check does; null for others."),
 });
 type TreeCaseCells = z.infer<typeof treeCaseCells>;
 /** A row as stored: one written before topic_name lacks it. */
@@ -47,14 +47,20 @@ function checkTreeCase(row: StoredTopicTreeCasesRow, ctx: z.RefinementCtx): void
   const planted = row.planted_expected !== null;
   if (planted !== row.case_id.startsWith("planted-")) reject(ctx, "only a planted case carries a known answer", ["planted_expected"]);
   if (planted !== (row.subject_ids.length === 0)) reject(ctx, "a planted case names no published story; a real one does", ["subject_ids"]);
-  if (((row.topic_name ?? null) !== null) !== (row.task === "name_coverage" && !planted)) {
-    reject(ctx, "only a drawn name_coverage case names a topic", ["topic_name"]);
+  const named = (row.task === "name_coverage" || row.task === "pill_check") && !planted;
+  if (((row.topic_name ?? null) !== null) !== named) {
+    reject(ctx, "only a drawn name_coverage or pill_check case names a subject", ["topic_name"]);
   }
 }
 
 export const TopicTreeCasesRowSchema = treeCaseCells.superRefine(checkTreeCase).meta({
   version: TOPIC_TREE_CASES_ROW_VERSION,
   changelog: [
+    {
+      version: TOPIC_TREE_CASES_ROW_VERSION,
+      change: "A pill_check case names its hot topic or event in topic_name.",
+      why: "The judge checks that a pilled story belongs under the name a reader is shown.",
+    },
     {
       version: TOPIC_TREE_CASES_ROW_VERSION,
       change: "Add topic_name, the topic name a drawn name_coverage case asks about.",

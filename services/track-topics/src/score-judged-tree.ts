@@ -15,6 +15,7 @@ import { readTreeHistory } from "./read-judged-cases";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import type { ScorerAudit } from "./run-scorer-versions";
 import { runTreeJudging, type TreeJudging } from "./run-tree-judging";
+import { publishedHotStoriesPath, readHotStories } from "./write-hot-stories";
 
 export const PLANTED_CASES_FILE = "config/judges/content-similarity-canaries.json";
 const DAY_MS = 86_400_000;
@@ -42,16 +43,17 @@ export async function scoreJudgedTree(input: {
   const { root, settings, quality, encoder, signal } = input;
   const judged = quality.judged;
   if (judged === null) return null;
-  const [canaries, history, pastRows, scorerSettings] = await Promise.all([
+  const [canaries, history, pastRows, scorerSettings, hotList] = await Promise.all([
     readFile(join(root, PLANTED_CASES_FILE), "utf8").then(text => SimilarityCanariesSchema.parse(JSON.parse(text))),
     readTreeHistory(root, input.date, judged.lookback_days),
     readMetricHistory(root, input.date, judged.lookback_days),
     loadJoinScorerSettings(root),
+    readHotStories(root, publishedHotStoriesPath(settings)),
   ]);
   const operation = createRootContext();
   return runTreeJudging({
     map: input.map, decisions: input.decisions, relations: input.relations, revisions: input.revisions ?? [],
-    audit: input.audit, pastRows, settings, judged, scorerSettings, registry: input.registry,
+    audit: input.audit, pastRows, settings, judged, scorerSettings, registry: input.registry, hotList,
     planted: listPlantedTreeCases(canaries.tree_cases), history, date: input.date, runId: input.runId, signal,
     encode: texts => encoder.encode([...texts], operation, signal),
     readStories: ({ from, to }) => readPublishedStories(root, settings.published_root,

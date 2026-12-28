@@ -94,6 +94,13 @@
 	--movement-good: #7fc9ae;
 	--movement-bad: #e3a396;
 
+	/* --- Hot topic -------------------------------------------------------
+	   The home page's "Hot topic" pill is solid, so it reads as news and not
+	   as one more tag. Flame orange, kept off the confidence hues: it says
+	   what is busy, not how far to trust it. */
+	--pill-hot-bg: #ff9142;
+	--pill-hot-text: #1b0c02;
+
 	/* --- Chart ramp ------------------------------------------------------
 	   Categorical, eight stops, and it holds no green, no amber and no red -
 	   a chart that borrowed the confidence ramp once told a reader the
@@ -284,6 +291,9 @@
 	   and 70.6, and 5.905:1 and 6.544:1 on --color-surface. */
 	--movement-good: #2f6f5e;
 	--movement-bad: #96453a;
+
+	--pill-hot-bg: #c2410c;
+	--pill-hot-text: #ffffff;
 
 	/* --- Chart ramp ------------------------------------------------------
 	   Categorical, eight stops, and it holds no green, no amber and no red -

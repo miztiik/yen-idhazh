@@ -10,6 +10,7 @@ const meta = {
   version: TRACK_TOPICS_EVENT_VERSION,
   readCompatibility: "current_only; diagnostic readers and writers change together",
   changelog: [
+    { version: TRACK_TOPICS_EVENT_VERSION, change: "Add the rank-hot-topics operation." },
     { version: TRACK_TOPICS_EVENT_VERSION, change: "Add the revise-event-tree and revise-topic-tree operations." },
     { version: TRACK_TOPICS_EVENT_VERSION, change: "Add the place-new-stories operation." },
     { version: TRACK_TOPICS_EVENT_VERSION, change: "Add the link-story-events and assign-event-topics operations." },
@@ -25,6 +26,7 @@ export const TrackTopicsEventDataSchema = z.strictObject({
   operation: z.enum([
     "build-topic-map", "suggest-topic-names", "digest-event", "score-topic-map", "write-briefing", "link-story-sets",
     "link-story-events", "assign-event-topics", "place-new-stories", "revise-event-tree", "revise-topic-tree",
+    "rank-hot-topics",
   ]),
   stage: z.string().max(32).nullable(),
   duration_ms: NonNegativeSchema,
