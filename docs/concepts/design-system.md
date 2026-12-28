@@ -61,7 +61,7 @@ own blue rather than using the ordinary measurement role.
 The [Hardware RAM chart](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory)
 draws RAM left in measurement blue, shaded from the tightest shard to the
 roomiest. The
-[summary prompt meter](../architecture/publishing/console-machine.md#model-performance)
+[largest-call bar](../architecture/publishing/console-machine.md#model-performance)
 uses a configured blue-to-red gradient for its measured share, not a verdict.
 Parked wait uses copper in both timing
 panels, not the ordinary measurement role. Confidence and movement
