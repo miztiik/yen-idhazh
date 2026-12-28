@@ -19,8 +19,10 @@ import {
   ServingFailureSchema,
   servingPath,
   ServingReadinessSchema,
+  ServingStreamFailureSchema,
+  STREAM_END,
 } from "./declare-serving-api";
-import type { ServingOperation, ServingReadiness } from "./declare-serving-api";
+import type { ModelCompletionChunk, ServingOperation, ServingReadiness } from "./declare-serving-api";
 import { interruptServingBody } from "./native-transport";
 import type { NativeServingTransport, ServingLimits } from "./native-transport";
 import { reportCompletionProgress } from "./report-completion-progress";
@@ -36,11 +38,11 @@ const RequestOutcome = z.discriminatedUnion("outcome", [
   z.strictObject({ ...RequestOccurrence, outcome: z.literal("refused"), code: ServingFailureCodeSchema }),
   z.strictObject({ ...RequestOccurrence, outcome: z.literal("failed"), code: ServingFailureCodeSchema }),
 ]);
+type RequestResult = { outcome: "completed" | "cancelled" }
+  | { outcome: "refused" | "failed"; code: ServingApiError["code"] };
 
 function writeRequestEvent(
-  context: OperationMetadata, operation: ServingOperation, started: number,
-  result: { outcome: "completed" | "cancelled" } |
-    { outcome: "refused" | "failed"; code: ServingApiError["code"] },
+  context: OperationMetadata, operation: ServingOperation, started: number, result: RequestResult,
 ) {
   const event = createCloudEvent({
     source: SERVING_EVENT_SOURCE,
@@ -52,6 +54,49 @@ function writeRequestEvent(
   try { writeEventLine(event); }
   catch { /* A closed log does not undo a completed operation. */ }
 }
+
+/** A reply already being sent as events; `settled` names how it ended once it has. */
+class ServingEventReply {
+  constructor(readonly body: ReadableStream<Uint8Array>, readonly settled: Promise<RequestResult>) {}
+}
+
+async function relayServingEvents(
+  open: (onChunk: (chunk: ModelCompletionChunk) => void, signal: AbortSignal) => Promise<void>, signal: AbortSignal,
+): Promise<ServingEventReply> {
+  const reader = new AbortController();
+  let events!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { events = controller; },
+    cancel() { reader.abort(); },
+  });
+  const active = AbortSignal.any([signal, reader.signal]);
+  const encoder = new TextEncoder();
+  const send = (data: string) => {
+    if (!reader.signal.aborted) events.enqueue(encoder.encode(`data: ${data}\n\n`));
+  };
+  const first = Promise.withResolvers<void>();
+  const running = open(chunk => {
+    send(JSON.stringify(chunk));
+    first.resolve();
+  }, active);
+  // A failure before the first event is still a refusal with its own status.
+  await Promise.race([first.promise, running]);
+  const settled = running.then((): RequestResult => {
+    active.throwIfAborted();
+    send(STREAM_END);
+    return { outcome: "completed" };
+  }).catch((error: unknown): RequestResult => {
+    const failure = active.aborted ? new ServingApiError("NOT_READY")
+      : error instanceof ServingApiError ? error : new ServingApiError("BAD_REPLY");
+    send(JSON.stringify(ServingStreamFailureSchema.parse({ failure: describeFailure(failure) })));
+    return active.aborted ? { outcome: "cancelled" } : { outcome: "failed", code: failure.code };
+  }).finally(() => { if (!reader.signal.aborted) events.close(); });
+  return new ServingEventReply(body, settled);
+}
+
+const describeFailure = (failure: ServingApiError) => ServingFailureSchema.parse({
+  code: failure.code, prompt_tokens: failure.prompt_tokens, context_tokens: failure.context_tokens,
+});
 
 export function createServingApp(input: {
   host: string | (() => string);
@@ -68,9 +113,14 @@ export function createServingApp(input: {
   const lease = Buffer.from(input.lease, "utf8");
   if (lease.length === 0) throw new ServingApiError("NOT_OWNED");
   const cancellation = new AbortController();
-  const pending = new Set<Promise<Response>>();
+  const pending = new Set<Promise<unknown>>();
   const lifetime = AbortSignal.any([input.signal, cancellation.signal]);
   const app = new Hono<{ Bindings: ApiBindings }>({ strict: true });
+
+  function track(work: Promise<unknown>) {
+    pending.add(work);
+    void work.finally(() => pending.delete(work)).catch(() => undefined);
+  }
 
   function admit(request: Request) {
     if (request.headers.get("host") !== (typeof host === "string" ? host : host())
@@ -120,6 +170,12 @@ export function createServingApp(input: {
         c.env?.disableIdleTimeout?.();
         const value = await execute(request, signal, context);
         signal.throwIfAborted();
+        if (value instanceof ServingEventReply) {
+          track(value.settled);
+          const respondingContext = context;
+          void value.settled.then(result => writeRequestEvent(respondingContext, route.name, started, result));
+          return new Response(value.body, { status: 200, headers: { "Content-Type": "text/event-stream", ...headers() } });
+        }
         const body = JSON.stringify(value);
         if (Buffer.byteLength(body) > limits.max_response_bytes) throw new ServingApiError("BAD_REPLY");
         const reply = new Response(body, {
@@ -142,9 +198,7 @@ export function createServingApp(input: {
             outcome: failure.status < 500 ? "refused" : "failed", code: failure.code,
           });
         }
-        return Response.json(ServingFailureSchema.parse({
-          code: failure.code, prompt_tokens: failure.prompt_tokens, context_tokens: failure.context_tokens,
-        }), { status: failure.status, headers: headers() });
+        return Response.json(describeFailure(failure), { status: failure.status, headers: headers() });
       }
     });
   }
@@ -165,6 +219,11 @@ export function createServingApp(input: {
       readSlots: progressSignal => transport.slots(progressSignal),
     });
   });
+  mount("stream", async (request, signal) => {
+    const body = await readCommand(request, signal, SERVING_ROUTES.stream.request);
+    if (body.model !== readiness.model_id) throw new ServingApiError("INVALID_REQUEST");
+    return relayServingEvents((onChunk, active) => transport.stream(body, onChunk, active), signal);
+  });
   mount("slots", (_request, signal) => transport.slots(signal));
   app.notFound(() => Response.json({
     code: "INVALID_REQUEST", prompt_tokens: null, context_tokens: null,
@@ -176,8 +235,7 @@ export function createServingApp(input: {
     idleTimeoutMode: "per_request_opt_out",
     fetch(request, bindings) {
       const response = Promise.resolve(app.fetch(request, bindings));
-      pending.add(response);
-      void response.finally(() => pending.delete(response)).catch(() => undefined);
+      track(response);
       return response;
     },
     async close() {

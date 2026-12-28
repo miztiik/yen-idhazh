@@ -30,6 +30,7 @@ async function canaryCaseFiles(tree: ConfigTree): Promise<string[]> {
 }
 
 const similarityJudge = (tree: ConfigTree) => hold(tree, "judges/content-similarity-judge.json", SimilarityJudgeSchema);
+const trialPromptFile = async (tree: ConfigTree) => (await hold(tree, MATRIX_FILE, CanaryMatrixSettingsSchema)).prompt_file;
 
 /** Each topic-tree question's prompt, as the judge config names it. */
 async function treePromptFiles(tree: ConfigTree): Promise<string[]> {
@@ -40,13 +41,13 @@ export const judgeCheck: ConfigCheck = {
   name: "judges and canaries",
   files: async (tree) => [
     ...Object.keys(JUDGE_FILES), "model-guardrails-canaries.json", MANIFEST,
-    ...await canaryCaseFiles(tree), ...await treePromptFiles(tree),
+    ...await canaryCaseFiles(tree), ...await treePromptFiles(tree), await trialPromptFile(tree),
   ],
   async run(tree) {
     for (const [file, schema] of Object.entries(JUDGE_FILES)) await hold<unknown>(tree, file, schema);
     await loadGuardrailsConfig(tree.configRoot, {});
     for (const file of await canaryCaseFiles(tree)) await tree.text(file);
-    for (const file of await treePromptFiles(tree)) {
+    for (const file of [...await treePromptFiles(tree), await trialPromptFile(tree)]) {
       const parts = (await tree.text(file)).replace(/\r\n?/g, "\n").split("[reask]\n");
       requireThat(parts.length === 2 && parts.every((part) => part.trim() !== ""), file,
         "needs its system text, then one [reask] line");

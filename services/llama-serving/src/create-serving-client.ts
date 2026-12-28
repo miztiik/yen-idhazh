@@ -3,6 +3,8 @@ import { createChildContext, writeTraceContext } from "@idhazh/common-contracts"
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { readMatchedResponseContext } from "@idhazh/serve-pipeline-apis/response";
 import type { z } from "zod";
+import { assembleStreamedCompletion } from "./assemble-streamed-completion";
+import type { CompletionDelta } from "./assemble-streamed-completion";
 import {
   readServingResult,
   SERVING_LEASE_HEADER,
@@ -16,6 +18,7 @@ import {
 import type {
   GenerateModelCompletionRequest,
   RenderModelTemplateRequest,
+  StreamModelCompletionRequest,
   TokenIds,
   TokenizeModelTextRequest,
   TokenPieces,
@@ -23,6 +26,7 @@ import type {
 import {
   discardServingBody,
   encodeServingRequest,
+  readServingEvents,
   readServingWireJson,
   requireServingOrigin,
   sendServingHttp,
@@ -31,6 +35,7 @@ import {
 import type { ServingHttpSend, ServingLimits } from "./native-transport";
 
 export { ServingApiError } from "./declare-serving-api";
+export type { CompletionDelta } from "./assemble-streamed-completion";
 
 export function createServingClient(input: {
   origin: string;
@@ -47,7 +52,7 @@ export function createServingClient(input: {
 
   async function call<T>(
     key: Exclude<keyof typeof SERVING_ROUTES, "schema">,
-    responseSchema: z.ZodType<T>, body?: string, signal?: AbortSignal,
+    read: (response: Response, signal: AbortSignal) => Promise<T>, body?: string, signal?: AbortSignal,
   ): Promise<T> {
     const operation = createChildContext(input.context);
     return withinServingDeadline(input.timeoutMs, signal ? [input.signal, signal] : [input.signal], async active => {
@@ -77,8 +82,8 @@ export function createServingClient(input: {
         discardServingBody(response);
         throw new ServingApiError("BAD_REPLY");
       }
+      if (response.status === 200) return read(response, active);
       const raw = await readServingWireJson(response, limits, active);
-      if (response.status === 200) return readServingResult(responseSchema, raw);
       const refusal = readServingResult(ServingFailureSchema, raw);
       const error = new ServingApiError(refusal.code, refusal.prompt_tokens, refusal.context_tokens);
       if (error.status !== response.status) throw new ServingApiError("BAD_REPLY");
@@ -86,29 +91,40 @@ export function createServingClient(input: {
     });
   }
 
+  const readJson = <T>(schema: z.ZodType<T>) => async (response: Response, active: AbortSignal) =>
+    readServingResult(schema, await readServingWireJson(response, limits, active));
+
   function tokenize(body: TokenizeModelTextRequest & { with_pieces: true }, signal?: AbortSignal): Promise<TokenPieces>;
   function tokenize(body: TokenizeModelTextRequest & { with_pieces?: false | undefined }, signal?: AbortSignal): Promise<TokenIds>;
   function tokenize(body: TokenizeModelTextRequest, signal?: AbortSignal): Promise<TokenIds | TokenPieces>;
   async function tokenize(body: TokenizeModelTextRequest, signal?: AbortSignal): Promise<TokenIds | TokenPieces> {
     const bytes = encodeServingRequest(SERVING_ROUTES.tokenize.request, body, limits.max_request_bytes);
     return body.with_pieces
-      ? call("tokenize", TokenPiecesSchema, bytes, signal)
-      : call("tokenize", TokenIdsSchema, bytes, signal);
+      ? call("tokenize", readJson<TokenPieces>(TokenPiecesSchema), bytes, signal)
+      : call("tokenize", readJson<TokenIds>(TokenIdsSchema), bytes, signal);
   }
 
   return {
-    readiness: () => call("readiness", SERVING_ROUTES.readiness.response),
+    readiness: () => call("readiness", readJson(SERVING_ROUTES.readiness.response)),
     async render(body: RenderModelTemplateRequest, signal?: AbortSignal) {
       const bytes = encodeServingRequest(SERVING_ROUTES.render.request, body, limits.max_request_bytes);
-      return call("render", SERVING_ROUTES.render.response, bytes, signal);
+      return call("render", readJson(SERVING_ROUTES.render.response), bytes, signal);
     },
     tokenize,
     async complete(body: GenerateModelCompletionRequest, signal?: AbortSignal) {
       const bytes = encodeServingRequest(SERVING_ROUTES.complete.request, body, limits.max_request_bytes);
-      const reply = await call("complete", SERVING_ROUTES.complete.response, bytes, signal);
+      const reply = await call("complete", readJson(SERVING_ROUTES.complete.response), bytes, signal);
       if (reply.model !== undefined && reply.model !== body.model) throw new ServingApiError("BAD_REPLY");
       return reply;
     },
-    slots: () => call("slots", SERVING_ROUTES.slots.response),
+    /** The whole reply `complete` would give, with each piece of text handed on as it arrives. */
+    async stream(body: StreamModelCompletionRequest, onDelta: (delta: CompletionDelta) => void, signal?: AbortSignal) {
+      const bytes = encodeServingRequest(SERVING_ROUTES.stream.request, body, limits.max_request_bytes);
+      const reply = assembleStreamedCompletion(onDelta);
+      await call("stream", (response, active) =>
+        readServingEvents(response, limits, active, data => reply.add(data)), bytes, signal);
+      return reply.finish(body.model);
+    },
+    slots: () => call("slots", readJson(SERVING_ROUTES.slots.response)),
   };
 }

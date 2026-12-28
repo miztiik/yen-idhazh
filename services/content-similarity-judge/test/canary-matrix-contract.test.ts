@@ -1,97 +1,189 @@
-/** Does the study keep invalid, reversed and unproven answers separate? */
+/** Does the judge comparison ask what it declares, keep failed text, and keep fetched text out of job commands? */
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { HOST_HARDWARE_VERSION } from "@idhazh/common-contracts";
 import { LLAMA_SERVING_CONTRACT_VERSION } from "@idhazh/common-contracts/schemas/llama-serving";
-import type { MatrixArm, MatrixInput, MatrixResult } from "../src/declare-canary-matrix";
+import { ServingApiError } from "@idhazh/llama-serving/contracts";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
+import { askMatrixPair, buildMatrixRequest, type MatrixClient } from "../src/ask-matrix-pair";
+import { MATRIX_VERSION, type MatrixInput, type MatrixResult, type ReplayDay } from "../src/declare-canary-matrix";
 import { DEFAULT_CONFIG_DIR } from "../src/freeze-similarity-evaluation";
-import { matrixReading } from "../src/measure-canary-matrix-cli";
-import { admitMatrixResult, matrixInputDigest, matrixSchedule, readMatrixInput } from "../src/read-canary-matrix";
-import { compareMatrixPrompts, rankMatrixModels, readMatrixEvidence, scoreMatrixArm } from "../src/score-canary-matrix";
-import { withMatrixPromptEdit } from "../src/stage-canary-matrix-cli";
+import { streamedReplyLog } from "../src/log-streamed-reply";
+import {
+  admitMatrixResult, matrixInputDigest, matrixSchedule, readMatrixEvidence, readMatrixInput, readMatrixSettings,
+} from "../src/read-canary-matrix";
+import type { PublishedDay } from "../src/read-published-sides";
+import { selectNearLinePairs } from "../src/select-canary-matrix-cli";
 
-const digest = "a".repeat(64);
-const wait = { request_sha256: digest, wall_ms: 20 };
-const readInput = () => readMatrixInput(DEFAULT_CONFIG_DIR, "a".repeat(40));
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+const key = (name: string) => sha(`https://example.test/${name}`);
+const pair = (name: string, score: number | null): ReplayDay["pairs"][number] => ({
+  pair_key: sha(name), left_url_key: key(`${name}-a`), right_url_key: key(`${name}-b`), cosine: 0.9,
+  rescaled_score: score, headline: `Headline ${name}`,
+  judged: { sampling_chance: 0.5, verdict: "NO", verdict_swapped: "NO" }, together: { rules: [true], one_line: [false] },
+});
+const day = (date: string, pairs: ReplayDay["pairs"], trusted = true): ReplayDay => ({
+  version: date, date, trusted, line_values: [0.85], pairs, folded_items: { rules: [1], one_line: [0] },
+});
+const published = (date: string, names: readonly string[], text = date): PublishedDay => ({
+  date, items: names.map(name => ({
+    source_url: `https://example.test/${name}`, title: `Title ${name}`, summary: `${name} as of ${text}.`,
+    published_at: `${date}T08:00:00Z`,
+  })),
+});
 
-function document(input: MatrixInput, model: MatrixInput["settings"]["models"][number],
-  arm: MatrixArm = "p0", phase: "baseline" | "prompt" = "baseline", shard = 0): MatrixResult {
-  const { reasoning, explanation } = input.settings;
+test("the pick skips untrusted days, keeps 0.80 to 0.92, counts a pair once and never copies article text", async () => {
+  const { near_line } = await readMatrixSettings(DEFAULT_CONFIG_DIR);
+  const inRange = Array.from({ length: 5 }, (_, i) => pair(`kept-${i}`, 0.85));
+  const days = [
+    day("2026-12-21", [pair("low", 0.799), pair("high", 0.921), pair("edge", 0.92), pair("none", null), inRange[0]!]),
+    day("2026-12-20", [...inRange, pair("edge-low", 0.8)]),
+    day("2026-12-22", [pair("untrusted", 0.85)], false),
+  ];
+  const cases = selectNearLinePairs(days, { ...near_line, pairs: 3 });
+  expect(cases.eligible).toBe(7);
+  const ranked = ["kept-0", "kept-1", "kept-2", "kept-3", "kept-4", "edge", "edge-low"]
+    .map(name => sha(name)).sort((a, b) => sha(a) < sha(b) ? -1 : 1);
+  expect(cases.pairs.map(one => one.pair_key)).toEqual(ranked.slice(0, 3));
+  expect(cases.days).toContainEqual({ date: "2026-12-22", trusted: false, eligible: 0 });
+  expect(selectNearLinePairs([...days].reverse(), near_line).pairs.find(one => one.pair_key === sha("kept-0"))?.date)
+    .toBe("2026-12-20");
+  expect(JSON.stringify(cases)).not.toContain("Headline");
+});
+
+async function freezeFull(): Promise<MatrixInput> {
+  const { near_line } = await readMatrixSettings(DEFAULT_CONFIG_DIR);
+  const casesText = JSON.stringify(selectNearLinePairs([day("2026-12-20", [pair("fire", 0.86), pair("vote", 0.83)])], near_line));
+  const days = new Map([
+    ["2026-12-18", published("2026-12-18", ["fire-a", "vote-a"])],
+    ["2026-12-19", published("2026-12-19", ["fire-b", "vote-b"])],
+    ["2026-12-20", published("2026-12-20", ["fire-a"], "the judged day")],
+  ]);
+  return readMatrixInput({ configRoot: DEFAULT_CONFIG_DIR, gitSha: "a".repeat(40), casesText,
+    readDay: async date => days.get(date) ?? null });
+}
+
+test("a full run asks the ten YES or NO canaries and each near-line pair once, split over four slices", async () => {
+  const input = await freezeFull();
+  const known = input.cases.filter(one => one.cohort === "known");
+  expect(known).toHaveLength(10);
+  expect(new Set(known.map(one => one.expected))).toEqual(new Set(["YES", "NO"]));
+  const fire = input.cases.find(one => one.id === sha("fire"))!;
+  expect(fire.left).toMatchObject({ summary: "fire-a as of the judged day.", title: "Title fire-a" });
+  expect(fire.right.published_at).toBe("2026-12-19T08:00:00Z");
+  expect(input.cases.map(one => one.reading_order)).toContain("swapped");
+  expect(input.cases.map(one => one.reading_order)).toContain("as_filed");
+  const sliced = Array.from({ length: input.slices }, (_, slice) => matrixSchedule(input, slice)).flat();
+  expect(input.slices).toBe(4);
+  expect(sliced.map(one => one.id).sort()).toEqual(input.cases.map(one => one.id).sort());
+});
+
+async function proofInput() {
+  const input = await readMatrixInput({ configRoot: DEFAULT_CONFIG_DIR, gitSha: "a".repeat(40), casesText: null,
+    readDay: async () => null });
+  const { entry } = await readServingPreset({ configRoot: DEFAULT_CONFIG_DIR, modelsFile: input.settings.models[0]!.models_file });
+  return { input, entry };
+}
+
+test("each reading streams the fenced summaries in the pair's order and asks for a verdict first", async () => {
+  const { input, entry } = await proofInput();
+  expect(input.cases.map(one => one.id)).toEqual(input.settings.proof_cases);
+  expect(input.slices).toBe(1);
+  const one = input.cases[0]!;
+  for (const reading_order of ["as_filed", "swapped"] as const) {
+    const request = buildMatrixRequest(input, entry, { ...one, reading_order });
+    expect(request).toMatchObject({ stream: true, stream_options: { include_usage: true }, reasoning_budget_tokens: 128 });
+    const [system, user] = request.messages;
+    expect(system!.content).toContain("at most 140 characters");
+    expect(user!.content).not.toContain("UNCLEAR");
+    const [first, second] = reading_order === "as_filed" ? [one.left, one.right] : [one.right, one.left];
+    expect(user!.content.indexOf(first.summary.slice(0, 80))).toBeGreaterThan(0);
+    expect(user!.content.indexOf(second.summary.slice(0, 80))).toBeGreaterThan(user!.content.indexOf(first.summary.slice(0, 80)));
+    expect(request.response_format).toMatchObject({ json_schema: { schema: {
+      required: ["verdict", "reason"], properties: { verdict: { enum: ["YES", "NO"] } },
+    } } });
+    const format = request.response_format;
+    if (format?.type !== "json_schema") throw new Error("No schema asked");
+    expect(Object.keys(format.json_schema.schema.properties as object)).toEqual(["verdict", "reason"]);
+  }
+});
+
+const reply = (content: string, finish_reason = "stop") => ({
+  choices: [{ index: 0, finish_reason, message: { role: "assistant" as const, content, reasoning_content: "Thought." } }],
+  usage: { prompt_tokens: 9, completion_tokens: 4 },
+});
+
+test("an answer needs a verdict and a printable reason, and a failed stream keeps what arrived", async () => {
+  const { input, entry } = await proofInput();
+  const request = buildMatrixRequest(input, entry, input.cases[0]!);
+  const ask = (stream: MatrixClient["stream"], signal = new AbortController().signal) => askMatrixPair({ stream }, request,
+    { maxChars: 140, timeoutMs: 1000, signal, log: streamedReplyLog("test", () => {}) });
+  expect(await ask(async () => reply('{"verdict":"YES","reason":"Same fire."}')))
+    .toMatchObject({ state: "accepted", verdict: "YES", reason: "Same fire.", finish: "stop", completion_tokens: 4 });
+  for (const [content, finish, refusal] of [
+    ['{"verdict":"NO"}', "stop", "answer_shape"], ['{"verdict":"UNCLEAR","reason":"No date."}', "stop", "answer_shape"],
+    [JSON.stringify({ verdict: "NO", reason: "Caf\u00e9 fire." }), "stop", "reason_characters"],
+    ['{"verdict":"NO","reason":"Cut', "length", "finish"],
+  ] as const) {
+    expect(await ask(async () => reply(content, finish))).toMatchObject({ state: "invalid", refusal, answer: "" });
+  }
+  const broken: MatrixClient["stream"] = async (_request, onDelta) => {
+    onDelta({ reasoning_content: "Half a thought" });
+    onDelta({ content: '{"verdict":' });
+    throw new ServingApiError("MODEL_UNREACHABLE");
+  };
+  expect(await ask(broken)).toMatchObject({
+    state: "transport_error", failure: "MODEL_UNREACHABLE", thinking: "Half a thought", answer: '{"verdict":',
+  });
+  const stop = new AbortController();
+  expect(await ask(async (_request, onDelta) => {
+    onDelta({ reasoning_content: "Still thinking" });
+    stop.abort();
+    throw new Error("Aborted");
+  }, stop.signal)).toMatchObject({ state: "timeout", thinking: "Still thinking" });
+});
+
+test("streamed model text cannot start a workflow command or leave its labelled line", () => {
+  const lines: string[] = [];
+  const log = streamedReplyLog("gemma 1a2b3c4d5e6f", line => lines.push(line));
+  log.delta({ reasoning_content: "start\n::error::injected\r::add-mask::x 100%\n" });
+  log.delta({ content: `::stop-commands::${"a".repeat(400)}` });
+  log.end();
+  expect(lines.length).toBeGreaterThan(3);
+  for (const line of lines) {
+    expect(line).toMatch(/^\[gemma 1a2b3c4d5e6f (think|answer)\] /u);
+    expect(line).not.toMatch(/[\r\n]/u);
+  }
+  expect(lines.join("\n")).toContain("::error::injected%0D::add-mask::x 100%25");
+});
+
+function result(input: MatrixInput, proof: MatrixResult["proof"]): MatrixResult {
+  const model = input.settings.models[0]!;
+  const host = { version: HOST_HARDWARE_VERSION, date: "2026-12-29", run_id: "2026-12-29-1", job: "measure",
+    pipeline_name: "test", task_name: "case-matrix", shard: 0, cpu_model: "Test CPU" };
   return admitMatrixResult(input, {
-    version: input.version, phase, model: model.key, arm, shard, run_id: "1", attempt: 1, git_sha: input.git_sha,
-    input_sha256: matrixInputDigest(input), model_observation: {
-      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: model.models_file, model_id: model.key,
-      preset_sha256: digest, files: [{
-        repo: "example/model", file: "weights.gguf", revision: "a".repeat(40),
-        byte_count: 1, content_id: { kind: "sha256", digest },
-      }],
+    version: MATRIX_VERSION, input_sha256: matrixInputDigest(input), git_sha: input.git_sha, run_id: "1", attempt: 1,
+    model: model.key, slice: 0, slices: input.slices, model_observation: {
+      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: model.models_file, model_id: model.key, preset_sha256: "b".repeat(64),
+      files: [{ repo: "example/model", file: "weights.gguf", revision: "a".repeat(40), byte_count: 1,
+        content_id: { kind: "sha256", digest: "c".repeat(64) } }],
     },
-    runtime: { build: "b1", asset: "llama-b1-bin-ubuntu-x64.tar.gz", sha256: digest },
-    host: { version: HOST_HARDWARE_VERSION, date: "2026-12-28", run_id: "2026-12-28-1",
-      job: "baseline", pipeline_name: "test", task_name: "case-matrix", shard },
-    runner_image: null, server: { "--ctx-size": 4096 }, context_tokens: 4096,
-    reasoning, explanation, max_tokens: 1000, prompt_sha256: arm === "p0" ? digest : "b".repeat(64),
-    grammar_sha256: digest, config_sha256: digest, proof: "proved",
-    slots: matrixSchedule(input, phase, shard).map(({ one, order }) => ({
-      case_id: one.id, order, reading: { state: "accepted", ...wait, finish: "stop",
-        verdict: one.expected, reason: one.expected === "YES" ? null : "A review note.",
-        prompt_tokens: null, completion_tokens: null, thought_tokens: null, thought_present: true },
-    })),
+    runtime: { build: "b1", asset: "llama-b1-bin-ubuntu-x64.tar.gz", sha256: "d".repeat(64) }, host,
+    runner_image: null, server: { "--ctx-size": 16384 }, context_tokens: 16384, reasoning: input.settings.reasoning,
+    reason_max_chars: 140, max_tokens: 1022, proof,
+    slots: matrixSchedule(input, 0).map(one => ({ model: model.key, case_id: one.id, cohort: one.cohort,
+      reading_order: one.reading_order, host: "Test CPU", reading: { state: "not_started" } })),
   });
 }
 
-test("a missing or unproven order can be shown, but cannot rank a study", async () => {
-  const input = await readInput();
-  const rows = input.settings.models.map(model => document(input, model));
-  const [first] = rows;
-  expect(rankMatrixModels(input, rows).selected).not.toBeNull();
-  expect(() => admitMatrixResult(input, { ...first, slots: first!.slots.slice(1) })).toThrow("order slots");
-  expect(() => admitMatrixResult(input, { ...first, proof: "forced_close" })).toThrow("reasoning proof before reading");
-  expect(() => readMatrixEvidence(input, [first, first])).toThrow("Duplicate comparison result");
-  first!.slots[0]!.reading = { state: "not_started" };
-  expect(rankMatrixModels(input, rows).selected).toBeNull();
-  first!.slots[0]!.reading = { state: "timeout", ...wait };
-  expect(rankMatrixModels(input, rows).scores[0]?.canaries.invalidKeys.size).toBe(1);
-});
-
-test("the production reader rejects a non-ASCII reason and keeps hidden text out of evidence", () => {
-  const read = (content: string, finish_reason: string) => matrixReading({ choices: [{
-    index: 0, message: { role: "assistant", content, reasoning_content: "private diagnostic text" }, finish_reason,
-  }] }, { enabled: true, max_chars: 140 }, wait);
-  expect(read('{"verdict":"NO","reason":"Different dates."}', "stop"))
-    .toMatchObject({ state: "accepted", reason: "Different dates.", thought_present: true, thought_tokens: null });
-  expect(read(JSON.stringify({ verdict: "NO", reason: "Different \u00e9vents." }), "stop"))
-    .toMatchObject({ state: "invalid", refusal: "reason_characters" });
-  const cut = read('{"verdict":"NO"', "length");
-  expect(cut).toMatchObject({ state: "invalid", refusal: "finish" });
-  expect(JSON.stringify(cut)).not.toContain("private diagnostic text");
-});
-
-test("a wording edit must repair its target without a new wrong merge", async () => {
-  const input = await readInput();
-  const model = input.settings.models[0];
-  const rows = Array.from({ length: input.settings.prompt_shards }, (_, shard) =>
-    [document(input, model, "p0", "prompt", shard), document(input, model, "p1", "prompt", shard)]).flat();
-  const updateId = input.settings.update_check;
-  for (const result of rows.filter(row => row.arm === "p0")) {
-    for (const slot of result.slots.filter(slot => slot.case_id === updateId)) {
-      if (slot.reading.state === "accepted") slot.reading = { ...slot.reading, verdict: "NO", reason: "Different numbers." };
-    }
-  }
-  const compare = () => compareMatrixPrompts(input,
-    scoreMatrixArm(input, rows, model.key, "prompt", "p0"), scoreMatrixArm(input, rows, model.key, "prompt", "p1"));
-  expect(compare()).toMatchObject({ wins: true, fixed: [updateId] });
-  const newMerge = rows.find(row => row.arm === "p1" && row.slots.some(slot => slot.case_id === input.settings.instruction_check))!
-    .slots.find(slot => slot.case_id === input.settings.instruction_check)!;
-  if (newMerge.reading.state !== "accepted") throw new Error("Missing test answer");
-  newMerge.reading = { ...newMerge.reading, verdict: "YES", reason: null };
-  expect(compare().wins).toBe(false);
-  expect(compare().regressions).toContain("Instruction check did not pass");
-});
-
-test("each prompt edit adds only its own rule before the answer policy", async () => {
-  const input = await readInput();
-  const prompt = "Shared rules.\n\n[verdict-only]\nVerdict.\n[explanation]\nVisible reason.";
-  expect(withMatrixPromptEdit(prompt, input, "p0")).toBe(prompt);
-  expect(withMatrixPromptEdit(prompt, input, "p1")).toBe(prompt.replace("[verdict-only]", `${input.settings.prompt_edits.p1}\n\n[verdict-only]`));
-  expect(withMatrixPromptEdit(prompt, input, "p2")).toBe(prompt.replace("[verdict-only]", `${input.settings.prompt_edits.p2}\n\n[verdict-only]`));
+test("a saved result must hold its slice's cases in their order, with nothing read before the proof", async () => {
+  const { input } = await proofInput();
+  const saved = result(input, "not_run");
+  expect(() => admitMatrixResult(input, { ...saved, slots: saved.slots.slice(1) })).toThrow("frozen input");
+  const read = { ...saved.slots[0]!, reading: { state: "timeout" as const, request_sha256: "e".repeat(64), wall_ms: 1,
+    finish: null, prompt_tokens: null, completion_tokens: null, thought_tokens: null, thinking: "partial", answer: "" } };
+  expect(() => admitMatrixResult(input, { ...saved, slots: [read, ...saved.slots.slice(1)] })).toThrow("reasoning proof");
+  expect(admitMatrixResult(input, { ...saved, proof: "proved", slots: [read, ...saved.slots.slice(1)] }).slots[0])
+    .toEqual(read);
+  expect(() => readMatrixEvidence(input, [saved, saved])).toThrow("Duplicate comparison result");
 });

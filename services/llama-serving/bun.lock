@@ -8,6 +8,7 @@
         "@idhazh/common-contracts": "link:../../packages/common-contracts",
         "@idhazh/host-probes": "link:../host-probes",
         "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+        "eventsource-parser": "^3.1.1",
         "hono": "^4.10.0",
         "zod": "^4.1.12",
       },
@@ -29,6 +30,8 @@
     "@types/node": ["@types/node@26.6.12", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
 
     "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
+
+    "eventsource-parser": ["eventsource-parser@3.1.1", "", {}, "sha1-uWy7fazk83dPWKnjsa6aSlJIcuI="],
 
     "hono": ["hono@4.13.13", "", {}, "sha512-CQ46U0ZkAGmbT/4UxdzzGJpacP2IeKgY4a5/tOI9AABbpOMfK739wfDXmv1usCk+3RkKj1hQy4/fjhiwa2xlrA=="],
 

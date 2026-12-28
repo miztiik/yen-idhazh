@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-29
 
 The persisted-shape subsystem: where the schemas live, how a JSON Schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -173,15 +173,14 @@ transport. This also keeps every newly filed row's stamp equal to its footer.
 
 ## Private judge evaluation documents
 
-The canary model comparison's current-only input, shard result and analyst
-review are declared in
+The judge comparison's current-only settings, replayed-day input, selected
+cases, frozen input and result files are declared in
 [`declare-canary-matrix.ts`](../../../services/content-similarity-judge/src/declare-canary-matrix.ts).
-The hosted capture and local report verify the frozen input identity and the
-exact ordered slots, including unstarted ones. The renderer recomputes
-counts from those slots and only reads an analyst review bound to every
-displayed result. Only visible reasons are kept, never the thinking text.
-These are private artifacts; no Council ledger or published reader consumes
-them.
+The frozen input carries published article text; the cases file holds only keys,
+dates and scores. Every result slot is checked against the frozen input's
+identity and its slice's exact cases, including unstarted ones, and keeps the
+visible reason with the streamed thinking and answer text. These are private CI
+artifacts; no Council ledger or published reader consumes them.
 
 `packages/common-contracts/src/schemas/similarity-judge-evaluation.schema.ts` declares
 `EvaluationSetSchema`, `EvaluationLabelsSchema`, `EvaluationRunSchema` and `EvaluationReportSchema`,

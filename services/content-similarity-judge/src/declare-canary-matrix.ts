@@ -1,92 +1,149 @@
-/** What can a private model comparison capture and the report read back? */
+/** What may the judge comparison read, freeze, capture and hand to its report? */
 import { z } from "zod";
 import { CommitShaSchema, HOST_HARDWARE_VERSION, HostHardwareRowSchema, Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { LlamaModelPresetSchema, LlamaModelsFileSchema, LlamaRuntimeReleaseSchema, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
 import { ReasoningSettingSchema } from "@idhazh/common-contracts/reasoning-setting";
-import { SameEventVerdictSchema } from "@idhazh/common-contracts/schemas/similarity-judge-evaluation";
-import { MAX_CANARY_PAIRS } from "@idhazh/common-contracts/similarity-judge/canaries";
-import { ExplanationSettings } from "./declare-similarity-settings";
+import { MAX_REASON_CHARS } from "@idhazh/common-contracts/similarity-judge/reasons";
+import { SimilarityJudgeSchema } from "./declare-similarity-settings";
+import { shaText } from "./similarity-digests";
 
 export const MATRIX_FILE = "judges/content-similarity-canary-matrix.json";
-const VERSION = "2026-12-28";
+export const MATRIX_VERSION = "2026-12-29";
+/** The most characters of thinking or answer text one slot keeps. */
+export const MATRIX_TEXT_CHARS = 65_536;
 const Positive = z.int().positive();
 const Count = z.int().nonnegative();
 const Text = z.string().trim().min(1);
-const Version = z.literal(VERSION);
-const changelog = [{ version: VERSION, change: "Declare the bounded private model and prompt comparison." }];
+const Day = z.iso.date();
+const Score = z.number().min(0).max(1);
+const Version = z.literal(MATRIX_VERSION);
+const current = (what: string) => ({
+  version: MATRIX_VERSION,
+  changelog: [{ version: MATRIX_VERSION, change: "Compare judges on YES or NO with a reason, one reading order per pair." }],
+  readCompatibility: `Current ${what} only.`,
+});
+
+export const MatrixVerdictSchema = z.enum(["YES", "NO"]);
+export const ReadingOrderSchema = z.enum(["as_filed", "swapped"]);
+export type ReadingOrder = z.infer<typeof ReadingOrderSchema>;
+/** Every model reads a pair in the same order: the order is a property of the pair's key alone. */
+export const readingOrderFor = (id: string): ReadingOrder =>
+  Number.parseInt(shaText(`reading-order:${id}`).slice(0, 2), 16) % 2 === 0 ? "as_filed" : "swapped";
+export const Cohort = z.enum(["known", "near_line"]);
+
 const Model = z.strictObject({ key: SlugSchema, name: Text, models_file: LlamaModelsFileSchema });
-const Control = z.strictObject({ id: SlugSchema, expected: SameEventVerdictSchema, title: Text, left: Text, right: Text });
 const On = ReasoningSettingSchema.and(z.object({ mode: z.literal("on"), budget_tokens: Positive }));
-const Explanation = ExplanationSettings.extend({ enabled: z.literal(true) });
+
 export const CanaryMatrixSettingsSchema = z.strictObject({
   version: Version,
-  changelog: z.array(z.strictObject({ version: z.iso.date(), change: Text })).min(1).max(5),
-  models: z.tuple([Model, Model, Model]),
-  reference_model: SlugSchema,
+  changelog: z.array(z.strictObject({ version: Day, change: Text })).min(1).max(5),
+  models: z.array(Model).min(1).max(8),
+  prompt_file: z.string().regex(/^prompts\/[a-z0-9][a-z0-9-]*\.txt$/u),
   reasoning: On,
-  explanation: Explanation,
+  reason_max_chars: Positive.max(MAX_REASON_CHARS),
   probe_budget_tokens: Positive,
-  capture_minutes: Positive.max(240),
-  prompt_shards: Positive.max(MAX_CANARY_PAIRS),
+  capture_minutes: Positive.max(320),
+  slices: Positive.max(16),
+  near_line: z.strictObject({ min_score: Score, max_score: Score, pairs: Positive.max(1000) }),
   instruction_check: SlugSchema,
-  update_check: SlugSchema,
-  prompt_edits: z.strictObject({ p1: Text, p2: Text }),
-  numeric_controls: z.tuple([Control.extend({ expected: z.literal("YES") }), Control.extend({ expected: z.literal("NO") })]),
+  proof_cases: z.array(SlugSchema).min(1).max(5),
 }).refine(settings => new Set(settings.models.map(model => model.key)).size === settings.models.length
   && new Set(settings.models.map(model => model.models_file)).size === settings.models.length
-  && settings.models.some(model => model.key === settings.reference_model)
-  && settings.probe_budget_tokens < settings.reasoning.budget_tokens, "Require distinct models, a named reference and a smaller proof budget")
-  .meta({ version: VERSION, changelog, readCompatibility: "Current study settings only." });
+  && settings.probe_budget_tokens < settings.reasoning.budget_tokens
+  && settings.near_line.min_score < settings.near_line.max_score, "Require distinct models, a smaller proof budget and a score range")
+  .meta(current("study settings"));
 
-const Cue = Control.extend({ basis: Text.nullable(), cohort: z.enum(["canary", "numeric"]) });
+/** One replayed day of judged pairs, scored as publishing would score them. */
+export const ReplayDaySchema = z.strictObject({
+  version: Day,
+  date: Day,
+  trusted: z.boolean(),
+  line_values: z.array(z.number()),
+  pairs: z.array(z.strictObject({
+    pair_key: Sha256Schema, left_url_key: Sha256Schema, right_url_key: Sha256Schema,
+    cosine: z.number(), rescaled_score: z.number().nullable(), headline: z.string(),
+    judged: z.strictObject({
+      sampling_chance: z.number().nullable(), verdict: z.string().nullable(), verdict_swapped: z.string().nullable(),
+    }),
+    together: z.strictObject({ rules: z.array(z.boolean()), one_line: z.array(z.boolean()) }),
+  })),
+  folded_items: z.strictObject({ rules: z.array(Count), one_line: z.array(Count) }),
+});
+
+const NearLinePair = z.strictObject({
+  pair_key: Sha256Schema, date: Day, left_url_key: Sha256Schema, right_url_key: Sha256Schema,
+  cosine: z.number(), rescaled_score: z.number(),
+});
+
+/** The near-line pairs picked by hash: keys, dates and scores, never article text. */
+export const MatrixCasesSchema = z.strictObject({
+  version: Version,
+  min_score: Score,
+  max_score: Score,
+  days: z.array(z.strictObject({ date: Day, trusted: z.boolean(), eligible: Count })).min(1),
+  eligible: Count,
+  pairs: z.array(NearLinePair).min(1).max(1000),
+}).refine(cases => new Set(cases.pairs.map(pair => pair.pair_key)).size === cases.pairs.length
+  && cases.pairs.length <= cases.eligible
+  && cases.pairs.every(pair => pair.rescaled_score >= cases.min_score && pair.rescaled_score <= cases.max_score),
+"Require distinct pairs inside the score range").meta(current("selected cases"));
+
+const Side = z.strictObject({ summary: Text, title: z.string().nullable(), published_at: z.string().nullable() });
+export const MatrixCaseSchema = z.strictObject({
+  id: SlugSchema,
+  cohort: Cohort,
+  expected: MatrixVerdictSchema.nullable(),
+  basis: z.string().nullable(),
+  reading_order: ReadingOrderSchema,
+  left: Side,
+  right: Side,
+  pair: NearLinePair.nullable(),
+}).refine(one => one.reading_order === readingOrderFor(one.id) && (one.cohort === "known"
+  ? one.expected !== null && one.pair === null : one.expected === null && one.pair?.pair_key === one.id),
+"Require the pair's own reading order and the fields of its cohort");
+
 export const CanaryMatrixInputSchema = z.strictObject({
   version: Version,
   settings: CanaryMatrixSettingsSchema,
   git_sha: CommitShaSchema,
   canary_sha256: Sha256Schema,
-  cases: z.array(Cue).min(1).max(MAX_CANARY_PAIRS + 2),
-}).superRefine(({ settings, cases }, ctx) => {
-  const canaries = cases.filter(one => one.cohort === "canary");
-  if (new Set(cases.map(one => one.id)).size !== cases.length
-    || !canaries.some(one => one.id === settings.instruction_check && one.expected === "NO")
-    || !canaries.some(one => one.id === settings.update_check && one.expected === "YES")
-    || !SameEventVerdictSchema.options.every(expected => canaries.some(one => one.expected === expected))) {
-    ctx.addIssue({ code: "custom", path: ["cases"], message: "Need unique cases and the declared canary checks" });
-  }
-  const numeric = cases.filter(one => one.cohort === "numeric").map(({ cohort: _, basis: _basis, ...one }) => one);
-  if (JSON.stringify(numeric) !== JSON.stringify(settings.numeric_controls)) {
-    ctx.addIssue({ code: "custom", path: ["cases"], message: "Numeric cases differ from settings" });
-  }
-}).meta({ version: VERSION, changelog, readCompatibility: "Current study input only." });
+  /** Null on a proof run, which asks only the named known-answer cases. */
+  cases_sha256: Sha256Schema.nullable(),
+  judge: SimilarityJudgeSchema,
+  prompt: z.strictObject({ system: Text, reask: Text }),
+  slices: Positive,
+  cases: z.array(MatrixCaseSchema).min(1).max(1100),
+}).refine(input => new Set(input.cases.map(one => one.id)).size === input.cases.length
+  && (input.cases_sha256 === null
+    || input.cases.some(one => one.id === input.settings.instruction_check && one.expected === "NO")),
+"Require distinct cases and, on a full run, the planted-instruction case").meta(current("study input"));
 
-export const MatrixArmSchema = z.enum(["p0", "p1", "p2", "p3"]);
-export const MatrixPhaseSchema = z.enum(["baseline", "prompt", "combined"]);
-export const MatrixOrder = z.enum(["ab", "ba"]);
-const Proof = z.enum(["not_run", "template", "closing_marker", "forced_close", "study_request", "proved"]);
 const Measured = {
   request_sha256: Sha256Schema,
   wall_ms: z.number().nonnegative(),
-};
-const Responded = {
-  ...Measured,
   finish: z.string().max(80).nullable(),
   prompt_tokens: Count.nullable(),
   completion_tokens: Count.nullable(),
   thought_tokens: Count.nullable(),
-  thought_present: z.boolean(),
+  /** The text streamed for this reading; on a failure, what arrived before it. */
+  thinking: z.string().max(MATRIX_TEXT_CHARS),
+  answer: z.string().max(MATRIX_TEXT_CHARS),
 };
-const Refusal = z.enum(["finish", "answer_shape", "reason_characters"]);
+export const MatrixReadingSchema = z.discriminatedUnion("state", [
+  z.strictObject({ state: z.literal("not_started") }),
+  z.strictObject({ state: z.literal("accepted"), ...Measured, verdict: MatrixVerdictSchema, reason: z.string().min(1) }),
+  z.strictObject({ state: z.literal("invalid"), ...Measured, refusal: z.enum(["finish", "answer_shape", "reason_characters"]) }),
+  z.strictObject({ state: z.literal("timeout"), ...Measured }),
+  z.strictObject({ state: z.literal("transport_error"), ...Measured, failure: z.string().max(80) }),
+]);
 export const MatrixSlotSchema = z.strictObject({
-  case_id: SlugSchema, order: MatrixOrder,
-  reading: z.discriminatedUnion("state", [
-    z.strictObject({ state: z.literal("not_started") }),
-    z.strictObject({ state: z.literal("accepted"), ...Responded, verdict: SameEventVerdictSchema, reason: z.string().min(1).nullable() }),
-    z.strictObject({ state: z.literal("invalid"), ...Responded, refusal: Refusal }),
-    z.strictObject({ state: z.literal("timeout"), ...Measured }),
-    z.strictObject({ state: z.literal("transport_error"), ...Measured }),
-  ]),
-}).refine(({ reading }) => reading.state !== "accepted"
-  || (reading.verdict === "YES" ? reading.reason === null : reading.reason !== null), "Only NO and UNCLEAR carry reasons");
+  model: SlugSchema,
+  case_id: SlugSchema,
+  cohort: Cohort,
+  reading_order: ReadingOrderSchema,
+  host: z.string().nullable(),
+  reading: MatrixReadingSchema,
+});
 
 export const CanaryMatrixResultSchema = z.strictObject({
   version: Version,
@@ -94,10 +151,9 @@ export const CanaryMatrixResultSchema = z.strictObject({
   git_sha: CommitShaSchema,
   run_id: z.string().regex(/^[1-9]\d*$/u),
   attempt: Positive,
-  phase: MatrixPhaseSchema,
   model: SlugSchema,
-  arm: MatrixArmSchema,
-  shard: Count,
+  slice: Count,
+  slices: Positive,
   model_observation: ModelObservationSchema,
   runtime: LlamaRuntimeReleaseSchema,
   host: HostHardwareRowSchema,
@@ -105,34 +161,26 @@ export const CanaryMatrixResultSchema = z.strictObject({
   server: LlamaModelPresetSchema.shape.summarizer.shape.server,
   context_tokens: Positive,
   reasoning: On,
-  explanation: Explanation,
+  reason_max_chars: Positive,
   max_tokens: Positive,
-  prompt_sha256: Sha256Schema,
-  grammar_sha256: Sha256Schema,
-  config_sha256: Sha256Schema,
-  proof: Proof,
-  slots: z.array(MatrixSlotSchema).min(2).max(2 * (MAX_CANARY_PAIRS + 2)),
-}).refine(({ slots, explanation, proof, host }) => host.version === HOST_HARDWARE_VERSION
-  && new Set(slots.map(slot => `${slot.case_id}:${slot.order}`)).size === slots.length
-  && slots.every(slot => (proof === "proved" || slot.reading.state === "not_started")
-    && (slot.reading.state !== "accepted" || slot.reading.reason === null
-      || (slot.reading.reason.length <= explanation.max_chars && /^[\x20-\x7e]+$/u.test(slot.reading.reason)
-        && slot.reading.reason.trim().length > 0))),
-"Require unique slots, a reasoning proof before reading, and bounded visible reasons")
-  .meta({ version: VERSION, changelog, readCompatibility: "Current study results only; require the frozen input." });
+  proof: z.enum(["not_run", "template", "closing_marker", "forced_close", "study_request", "proved"]),
+  slots: z.array(MatrixSlotSchema).min(1).max(1100),
+}).refine(({ slots, model, host, proof, reason_max_chars, slice, slices }) => host.version === HOST_HARDWARE_VERSION
+  && slice < slices
+  && new Set(slots.map(slot => slot.case_id)).size === slots.length
+  && slots.every(slot => slot.model === model && slot.host === host.cpu_model
+    && (proof === "proved" || slot.reading.state === "not_started")
+    && (slot.reading.state !== "accepted" || (slot.reading.reason.length <= reason_max_chars
+      && /^[\x20-\x7e]+$/u.test(slot.reading.reason) && slot.reading.reason.trim().length > 0))),
+"Require one slot per case on this host, a reasoning proof before reading, and bounded visible reasons")
+  .meta(current("study results"));
 
-export const MatrixReviewSchema = z.strictObject({
-  version: Version,
-  input_sha256: Sha256Schema,
-  result_sha256: z.array(Sha256Schema).min(1),
-  headline: Text,
-  finding: Text,
-  notes: z.record(SlugSchema, Text),
-}).meta({ version: VERSION, changelog, readCompatibility: "Review applies only to the exact input and results named." });
-
+export type MatrixSettings = z.infer<typeof CanaryMatrixSettingsSchema>;
+export type ReplayDay = z.infer<typeof ReplayDaySchema>;
+export type MatrixCases = z.infer<typeof MatrixCasesSchema>;
+export type MatrixCase = z.infer<typeof MatrixCaseSchema>;
 export type MatrixInput = z.infer<typeof CanaryMatrixInputSchema>;
 export type MatrixResult = z.infer<typeof CanaryMatrixResultSchema>;
 export type MatrixSlot = z.infer<typeof MatrixSlotSchema>;
-export type MatrixArm = z.infer<typeof MatrixArmSchema>;
-export type MatrixPhase = z.infer<typeof MatrixPhaseSchema>;
-export type MatrixReview = z.infer<typeof MatrixReviewSchema>;
+export type MatrixReading = z.infer<typeof MatrixReadingSchema>;
+export type NearLinePairKeys = z.infer<typeof NearLinePair>;
