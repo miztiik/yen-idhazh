@@ -9,6 +9,7 @@ on:
   workflow_run:
     workflows:
       - Content refresh
+      - Place new stories
       - CI
       - Small model tests
     branches: [main]
@@ -50,6 +51,7 @@ jobs:
             github.event.workflow_run.conclusion == 'success' &&
             (
               github.event.workflow_run.name == 'Content refresh' ||
+              github.event.workflow_run.name == 'Place new stories' ||
               (
                 github.event.workflow_run.name == 'CI' &&
                 (

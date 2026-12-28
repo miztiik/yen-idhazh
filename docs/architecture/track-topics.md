@@ -3,8 +3,9 @@
 **Last Updated**: 2026-12-28
 
 How does a window of published stories become topics, events across days and one
-consolidated summary per event? The `track-topics` service builds that map; it
-publishes nothing on the site.
+consolidated summary per event? The `track-topics` service builds that map. On
+the site it feeds the console's [Topics tab](publishing/what-the-topics-tab-draws.md)
+and the home page's [hot-topic pill](#hot-topics).
 
 ## The hierarchy
 
@@ -52,7 +53,7 @@ run ([judging the topic tree](topic-tree-judging.md)).
 
 Steps 1-6 and 8 need the encoder; step 7 needs llama serving. A
 [placement run](#after-each-digest-run) takes steps 1 to 4 and 6 only, without
-merging or splitting.
+merging or splitting, and ranks [what is hot](#hot-topics).
 
 ## Running every day
 
@@ -97,6 +98,30 @@ Each placement files `new_unassigned_share`, the share of its new story clusters
 no saved topic covers, and uploads the joins it weighed and the story cluster
 links it made; the next topic map asks the judge about them beside its own.
 
+## Hot topics
+
+Each placement run ranks what is hot in the grown tree and lands
+`frontend/public/topics/hot-stories.json`
+([contract](../../packages/common-contracts/src/schemas/hot-stories.schema.ts)),
+which the home page reads for its
+[hot-topic pill](../concepts/design-system.md#the-hot-topic-pill). The `hot`
+block of `config/track-topics.json` holds every number below.
+
+| What | Rule |
+| --- | --- |
+| Hot topic | Its [activity](topic-tree.md#how-events-fade-and-come-back), summed over its events, is `activity_ratio` times the median of its last `baseline_days` days, and `min_outlets` publishers reported it within `outlet_hours`. It stays hot down to `exit_ratio` while a report is within `outlet_hours`; at most `max_topics` |
+| Hot event | `event_outlets` publishers report it within `event_hours` |
+| Copies | Reports with the same text or headline count once; a publisher is the source name before " - " |
+| Shown name | A topic name that [passes the name checks](#how-a-topic-is-named) today and whose held-out headlines the judge did not miss at least as often as they fit; an event's headline |
+| Pilled stories | Stories of the last `pill_days` published days in a hot event, or in a hot topic whose cut-off their event reaches, hot events' first and then the most active, at most `max_home_share` of each day's shown stories |
+| Gate | Open once `clean_days` measured days broke no tree rule and at least `min_precision_cases` [judged pilled stories](topic-tree-judging.md) were confirmed at `min_placement_precision` or more. Until then the list is written and judged, and no pill shows |
+| Freshness | The page shows nothing from a list older than `stale_after_hours` |
+
+Each placement files `home_pilled_share`, the share of the newest day's shown
+stories the list pills; a topic run files `pill_precision`. A ranking that fails
+keeps the last list and publishes the snapshot anyway, and a re-run never
+replaces a list counted later than its own.
+
 ## What a run keeps
 
 | What | Where | For |
@@ -104,6 +129,7 @@ links it made; the next topic map asks the judge about them beside its own.
 | The tree, its vectors and changes | The `topic-state` release ([what it holds](topic-tree.md#the-state)) | The next run |
 | The map | `topic-state` artifact, 90 days | Reading, and carrying names and digests into the tree |
 | The joins placement runs weighed and the links they made | `placement-decisions` artifact, 7 days | The next map's judge cases |
+| The hot list | `frontend/public/topics/hot-stories.json` on `main`, replaced by each placement | The home page's pill and the judge's `pill_check` cases |
 | Report and run summary | `topic-report` artifact, 90 days | Reading |
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
@@ -406,6 +432,11 @@ digest workflow would make publishing wait on topic code.
 run alone would ask the judge only about stories published after the last one.
 They travel as artifacts rather than in the snapshot, whose contract they would
 change for data only the next judge draw reads; a lost file only thins that draw.
+
+**The hot list is its own file.** Topic fields on the published day would rewrite
+days after they shipped. One small list, replaced by each placement, leaves every
+day as published, carries its own gate so no one switches the pill on by hand,
+and goes quiet on its own when placements stop.
 
 **EmbeddingGemma-2 instead of MiniLM.** It separates themes and events better,
 reads 8,192 tokens against 256, and Assembly already embeds stories with it.

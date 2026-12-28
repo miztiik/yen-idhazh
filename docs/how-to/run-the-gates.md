@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -1419,12 +1419,13 @@ moves when somebody widens the window and never when we publish.
 
 ## The browser suite
 
-CI runs only the reader smoke on the already-built real site. From `frontend/`
-after a real `npm run build`, reproduce it with:
+CI runs only the reader smoke and the home page's hot-topic pill on the
+already-built real site. From `frontend/` after a real `npm run build`,
+reproduce it with:
 
 ```powershell
 $env:IDHAZH_TEST_BUILD = 'real'
-npm run test:browser -- --project=reader --no-deps tests/reading-page.spec.ts
+npm run test:browser -- --project=reader --no-deps tests/reading-page.spec.ts tests/hot-topic-pill.spec.ts
 Remove-Item Env:IDHAZH_TEST_BUILD
 ```
 

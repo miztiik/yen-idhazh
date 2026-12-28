@@ -42,6 +42,8 @@
 	--color-fill-low: var(--fill-low);
 	--color-movement-good: var(--movement-good);
 	--color-movement-bad: var(--movement-bad);
+	--color-pill-hot-bg: var(--pill-hot-bg);
+	--color-pill-hot-text: var(--pill-hot-text);
 
 	--color-chart-1: var(--chart-1);
 	--color-chart-2: var(--chart-2);

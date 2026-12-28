@@ -2,10 +2,10 @@
   "version": "2026-12-28",
   "changelog": [
     {"version": "2026-12-28", "change": "Declare how often the reports support an event's facts and its why and how."},
+    {"version": "2026-12-28", "change": "Declare the hot-topic pill's share of home stories and its judged precision."},
     {"version": "2026-12-28", "change": "Score the labelled replay on event labels; event joins climb on wrong joins, with missed joins a veto."},
     {"version": "2026-12-27", "change": "Declare the event lifecycle counts and the chance score of the odd-one-out measures."},
-    {"version": "2026-12-27", "change": "Declare the merge and split counts, their reversals and judged precision."},
-    {"version": "2026-12-27", "change": "Declare judged link precision and the audit of the join scorer's joins."}
+    {"version": "2026-12-27", "change": "Declare the merge and split counts, their reversals and judged precision."}
   ],
   "metrics": [
     {"id": "events_across_topics", "level": "tree", "name": "Events split across topics",
@@ -334,7 +334,16 @@
     {"id": "judge_minutes", "level": "judge", "name": "Judge minutes",
      "meaning": "Model time the night's tree questions took.",
      "unit": "minutes", "direction": "lower", "target": null, "role": "watch",
-     "informs": "The nightly case limit", "cost": "judged", "nightly_sample": 160, "version": "2026-12-27"}
+     "informs": "The nightly case limit", "cost": "judged", "nightly_sample": 160, "version": "2026-12-27"},
+
+    {"id": "home_pilled_share", "level": "hot_pill", "name": "Home stories pilled",
+     "meaning": "Share of the newest published day's shown stories that wear the hot-topic pill.",
+     "unit": "share", "direction": "band", "target": null, "role": "watch",
+     "informs": "The pill's share limit and the hot thresholds", "cost": "code", "version": "2026-12-28"},
+    {"id": "pill_precision", "level": "hot_pill", "name": "Pilled stories the judge confirms",
+     "meaning": "Share of judged pilled stories that belong to their hot topic or event.",
+     "unit": "share", "direction": "higher", "target": null, "role": "veto",
+     "informs": "Whether the hot-topic pill shows", "cost": "judged", "nightly_sample": 10, "version": "2026-12-28"}
   ],
   "not_collected": [
     {"id": "coherence_cv", "reason": "C_v: no decision reads it."},

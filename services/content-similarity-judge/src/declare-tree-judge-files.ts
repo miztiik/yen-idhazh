@@ -14,16 +14,16 @@ export const PreparedTreeCaseSchema = z.strictObject({
   shard: z.int().nonnegative(),
   /** Read by settlement only; the shard never shows or compares it. */
   planted_expected: z.string().min(1).nullable(),
-  /** The topic name a name_coverage case asks about. */
+  /** The topic name a name_coverage or pill_check case asks about. */
   topic_name: z.string().min(1).nullable().default(null),
   /** The event answer a fact_check case asks about. */
   claim: z.string().min(1).nullable().default(null),
   subjects: z.array(PreparedSubjectSchema).min(1).max(12),
-}).refine(held => (held.task === "name_coverage") === (held.topic_name !== null)
+}).refine(held => (held.task === "name_coverage" || held.task === "pill_check") === (held.topic_name !== null)
   && (held.task === "fact_check") === (held.claim !== null)
   && (held.task === "name_coverage" ? held.subjects.length === 1 : held.task === "fact_check" || held.subjects.length >= 2),
-"A name_coverage case names a topic and one story, a fact_check claims an answer its stories support or not; "
-  + "every other case compares several stories");
+"A name_coverage case names a topic and one story, a pill_check a subject and several, a fact_check claims an answer "
+  + "its stories support or not; every other case compares several stories");
 export type PreparedTreeCase = z.infer<typeof PreparedTreeCaseSchema>;
 
 export const PreparedTreeCasesSchema = z.strictObject({

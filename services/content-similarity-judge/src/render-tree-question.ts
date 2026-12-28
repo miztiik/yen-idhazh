@@ -51,6 +51,16 @@ function userTurn(
     const parts = [`Topic name:\n${untrustedBlock(topicName!)}`, `Headline:\n${block(subjects[0]!, task)}`];
     return (swapped ? parts.reverse() : parts).join("\n\n");
   }
+  if (task === "pill_check") {
+    // The name is model output or a stranger's headline, so it is fenced too.
+    const others = (swapped ? [...role("member")].reverse() : role("member"))
+      .map(subject => untrustedBlock(subject.headline)).join("\n");
+    const parts = [
+      `Subject name:\n${untrustedBlock(topicName!)}\n\nOther headlines of the subject:\n${others}`,
+      `Report:\n${block(role("new_report")[0]!, task)}`,
+    ];
+    return (swapped ? parts.reverse() : parts).join("\n\n");
+  }
   if (task === "fact_check") {
     // The answer is read from strangers' pages or written by a model, so it is fenced too.
     const reports = (swapped ? [...subjects].reverse() : subjects).map(subject => block(subject, task)).join("\n\n");

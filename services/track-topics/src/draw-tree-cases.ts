@@ -12,10 +12,12 @@ const TREE_CASE_NAMESPACE = "5b7a3c2e-9d41-4f6a-8c1b-2e7d9a4f6c13";
 
 /**
  * The question itself: its task, who plays which part and any topic name or answer it asks about, so the same question
- * keeps one id in every window.
+ * keeps one id in every window. A pill check asks only about its story, whichever other reports showed the subject.
  */
 export function treeCaseId(candidate: Pick<CaseCandidate, "task" | "subjects" | "topic_name" | "claim">): string {
-  const parts = candidate.subjects.map(subject => `${subject.role}:${storyKey(subject.story)}`).sort();
+  const shown = candidate.task === "pill_check"
+    ? candidate.subjects.filter(subject => subject.role === "new_report") : candidate.subjects;
+  const parts = shown.map(subject => `${subject.role}:${storyKey(subject.story)}`).sort();
   const asked = candidate.topic_name ?? candidate.claim;
   const question = asked === undefined ? [candidate.task, parts] : [candidate.task, parts, asked];
   return createUuidV5(TREE_CASE_NAMESPACE, JSON.stringify(question));

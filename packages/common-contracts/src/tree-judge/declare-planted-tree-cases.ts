@@ -22,12 +22,17 @@ const PlantedReport = z.strictObject({
 });
 
 const count = (roles: readonly TreeSubjectRole[], role: TreeSubjectRole) => roles.filter(held => held === role).length;
+/** The tasks that ask about a named subject. */
+const namesSubject = (task: TreeJudgeTask) => task === "name_coverage" || task === "pill_check";
 
 /** Which roles and labels each task's planted case must carry to have one known answer. */
 function holdsOneAnswer(task: TreeJudgeTask, roles: readonly TreeSubjectRole[], labelled: number): boolean {
   if (task === "same_occurrence" || task === "relation") return roles.join(",") === "first,second";
   if (task === "name_coverage") return roles.length === 1 && (roles[0] === "held_out" || roles[0] === "foil");
   if (task === "fact_check") return count(roles, "member") === roles.length;
+  if (task === "pill_check") {
+    return count(roles, "new_report") === 1 && count(roles, "member") === roles.length - 1 && roles.length >= 2;
+  }
   if (task === "event_join") {
     return count(roles, "new_report") === 1 && count(roles, "founder") === 1 && count(roles, "newest") === roles.length - 2;
   }
@@ -44,7 +49,7 @@ export const PlantedTreeCaseSchema = z.strictObject({
   task: TreeJudgeTaskSchema,
   expected: z.enum(["YES", "NO"]).optional(),
   basis: z.string().regex(/^[\x20-\x7e]+$/),
-  /** The topic name a name_coverage case asks about. */
+  /** The topic name or event headline a name_coverage or pill_check case asks about. */
   topic_name: Line.optional(),
   /** The event answer a fact_check case asks about. */
   claim: Line.optional(),
@@ -57,8 +62,8 @@ export const PlantedTreeCaseSchema = z.strictObject({
   if ((planted.expected !== undefined) !== isVerdictTask(planted.task)) {
     ctx.addIssue({ code: "custom", message: "Only a yes-or-no task states its expected verdict", path: ["expected"] });
   }
-  if ((planted.topic_name !== undefined) !== (planted.task === "name_coverage")) {
-    ctx.addIssue({ code: "custom", message: "Only a name_coverage case names a topic", path: ["topic_name"] });
+  if ((planted.topic_name !== undefined) !== namesSubject(planted.task)) {
+    ctx.addIssue({ code: "custom", message: "Only a name_coverage or pill_check case names a subject", path: ["topic_name"] });
   }
   if ((planted.claim !== undefined) !== (planted.task === "fact_check")) {
     ctx.addIssue({ code: "custom", message: "Only a fact_check case claims an answer", path: ["claim"] });

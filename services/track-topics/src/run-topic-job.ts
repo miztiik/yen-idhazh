@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { addAuditRows, addJudgedRows } from "./add-judged-rows";
-import { buildMetricRows, listPlacementValues } from "./build-metric-rows";
+import { buildMetricRows, listHotValues, listPlacementValues } from "./build-metric-rows";
 import { callTopicApi } from "./call-topic-api";
 import {
   BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema, EXPLAIN_EVENT_PATH,
@@ -23,6 +23,7 @@ import { loadMetricRegistry } from "./load-metric-registry";
 import { listRunTallies } from "./measure-lifecycle";
 import { measureRunQuality } from "./measure-run-quality";
 import { readReceipts } from "./measure-topic-stage";
+import { NO_EVIDENCE, readPillEvidence } from "./open-pill-gate";
 import { readPreviousMap } from "./read-previous-map";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import { readSettingsInForce } from "./read-settings-in-force";
@@ -34,6 +35,7 @@ import { runTreeBuild } from "./run-tree-build";
 import { runTreePlacement } from "./run-tree-placement";
 import { superviseTopicTask } from "./supervise-topic-task";
 import { draftTopicTreeView, readJudgedAnswers, readPreviousView, writeTopicTreeView } from "./write-topic-tree-view";
+import { composeHotStories, publishedHotStoriesPath, readHotStories, writeHotStories } from "./write-hot-stories";
 
 const DEFAULT_OUT = "backend/var/track-topics/run";
 
@@ -115,17 +117,37 @@ async function main(argv: readonly string[]) {
     if (encoderBinding === undefined) throw new Error("Run place under the text encoder task");
     const window = await readWindow();
     log(`Placing the new stories among ${window.stories.length}, ${window.from} to ${window.to}`);
-    const { manifest, placement } = await runTreePlacement({
+    const date = await runDay();
+    const registry = await loadMetricRegistry(root);
+    const listPath = publishedHotStoriesPath(window.settings);
+    const lastList = await readHotStories(root, listPath);
+    const evidence = await readPillEvidence(root, date, window.settings.hot, registry).catch((error: unknown) => {
+      log(`::warning title=Hot topics::The pill's evidence was not read (${error instanceof Error ? error.name : "unknown"})`);
+      return NO_EVIDENCE;
+    });
+    const countedAt = new Date();
+    const { manifest, placement, ranked } = await runTreePlacement({
       root, out, to: window.to, days: window.days, stories: window.stories, encoderBinding, runId, attempt,
       signal: controller.signal, settings: window.settings, allowEmptyStart: values["allow-empty-start"] ?? false, log,
+      ranking: {
+        countedAt, refusedNames: evidence.refusedNames,
+        hotTopics: lastList?.entries.filter(entry => entry.kind === "topic").map(entry => entry.entry_id) ?? [],
+      },
     });
     await writeTreeDecisions(join(root, out), { joins: placement.decisions, links: placement.relations });
-    const date = await runDay();
+    if (ranked !== null) {
+      const list = composeHotStories({
+        ranking: ranked, gate: evidence.gate, countedAt, staleAfterHours: window.settings.hot.stale_after_hours,
+      });
+      await writeHotStories(join(root, out, "hot"), listPath, list);
+      log(JSON.stringify({ hot_entries: list.entries.length, pilled: list.stories.length, gate: list.gate }));
+    }
     await appendMetricRows(telemetry, buildMetricRows({
-      registry: await loadMetricRegistry(root), date,
+      registry, date,
       values: [
         ...listPlacementValues(placement.topic_coverage),
         ...listRunTallies({ recovered: placement.recovered_events, retired: placement.retired_events }),
+        ...listHotValues(ranked?.home ?? null),
       ],
       runId: `${date}-${process.env.GITHUB_RUN_ID ?? "0"}`, population: "live",
       settingDigest: placement.setting_digest, judgeFingerprint: null,

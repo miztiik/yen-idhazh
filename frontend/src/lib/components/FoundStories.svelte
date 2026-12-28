@@ -6,6 +6,7 @@
 	import { base } from '$app/paths';
 	import DigestItemView from '$lib/components/DigestItem.svelte';
 	import { itemOf, loadDay } from '$lib/assist/day';
+	import { findHotPill, type HotPills } from '$lib/data/load-hot-stories';
 	import { shortDate } from '$lib/format';
 	import { storyHref } from '$lib/links';
 	import { sectionLabel } from '$lib/payload/desks';
@@ -23,7 +24,8 @@
 		numberFormat,
 		storyChartGeometry,
 		chartTickDensity,
-		onClear
+		onClear,
+		hot
 	}: {
 		hits: SearchHit[];
 		day: DayForPage;
@@ -32,6 +34,8 @@
 		storyChartGeometry: StoryChartGeometryConfig;
 		chartTickDensity: number;
 		onClear: () => void;
+		/** Which stories are marked hot. Only the home page passes them. */
+		hot?: HotPills;
 	} = $props();
 
 	let days = $state.raw<Record<string, DayForPage | null>>({});
@@ -80,6 +84,7 @@
 						showMark={false}
 						editionAnchor={false}
 						day={{ date: hit.entry.date, href }}
+						hot={findHotPill(hot, hit.entry.date, hit.entry.item_id)}
 					/>
 				{:else}
 					<p class="border-b border-rule py-3">
