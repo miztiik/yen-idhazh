@@ -31,7 +31,7 @@ const Schedule = z.object({
 type ScheduleRequest = Omit<z.input<typeof Schedule>, "window"> & { window: readonly string[] };
 
 // Worst measured time for judging one pair in both orders, not cost per model request.
-const SECONDS_A_JUDGED_PAIR = 427;
+const SECONDS_A_JUDGED_PAIR = 711;
 
 export async function loadSimilarityPreparation(
   root: string, configRoot: string, readLedger: CouncilLedgerRead, pairBudget: number,

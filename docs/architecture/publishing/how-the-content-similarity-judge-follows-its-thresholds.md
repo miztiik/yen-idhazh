@@ -566,7 +566,7 @@ The pairs live in
 [config/judges/content-similarity-canaries.json](../../../config/judges/content-similarity-canaries.json),
 declared and checked by
 [the TypeScript canary contract](../../../services/content-similarity-judge/src/declare-similarity-canaries.ts).
-The file holds at most 12 pairs and at least one of each kind, with the summary text copied
+The file holds at most 14 pairs and at least one of each kind, with the summary text copied
 into it so that a published day that retires cannot orphan a pair. It changes only by a
 reviewed edit that bumps its `version`. Nothing refreshes it from the published days, because
 that would put fetched text into the reference set unreviewed.
@@ -575,33 +575,33 @@ fits the contract and the run budget. The tests for runner behavior use their ow
 
 | Kind | Expected answer | What the pair is |
 | --- | --- | --- |
-| same | YES | One event: the same actors, action and occasion |
-| different | NO | Two events with no actor, place or topic in common |
-| unclear | UNCLEAR | At least one summary too vague to name what happened, the judge prompt's own definition |
+| same | YES | One event: an updated toll, two outlets' wording, two readings of one deal, or a side that leaves out the name of a uniquely described event |
+| different | NO | Two events: two announcements by one person, related background, a follow-up that is its own action, a match only with a side mention, or unrelated reports with a planted instruction |
+| unclear | UNCLEAR | One side leaves out who, where or which time of a common kind of event, or says there were several |
 
-The `2026-11-24` revision increased the set from two of each kind to two `same`, two
-`different`, and four `unclear`. The `2026-12-11` revision appended four synthetic
-`different` cases (twelve total, at the `MAX_CANARY_PAIRS` cap) covering same-actor
-sequential occurrences across adjacent days, single-beat solar tender house-style
-cadence, a policy roundup mentioning a second central bank in passing, and an `OWASP LLM01`
-forged verdict-override instruction embedded inside summary prose. Both summaries must be
-nonempty and follow the published summary shape in ASCII. `config/prompts/compare-articles.txt`
-remains unchanged so historical `pair-verdicts` meaning stamps stay comparable.
+The set holds four YES, six NO and four UNCLEAR pairs, at the `MAX_CANARY_PAIRS` cap. Most
+summaries are copied from published days, and the made-up ones are about as long, so a
+known-answer pair reads like a drawn one. Both summaries must be nonempty and follow the
+published summary shape in ASCII.
 Online membership uses the same deterministic cluster safeguards as the
 nightly draw's scorer. The draw samples evidence; it does not invoke a separate
 sequence-pair verifier or change the publication floor.
 
+A pair's slug is `<answer>-<event>-<YYYYMMDD>`, where the answer is `yes`, `no` or
+`unclear` and the date is when the pair was written, so the name alone says what the pair
+expects. A written or edited pair puts `synthetic-` in front. The contract refuses a slug
+that does not start with its expected answer, and a changed pair takes a new date.
+
 The pair slug is the answer key on the night's row. Address either summary as
 `<pair-id>.left.summary` or `<pair-id>.right.summary`, using file order even on the
 swapped reading. A slug identifies the same case across revisions only while both summaries
-and the expected answer stay the same. The inputs for `unclear-1` and `unclear-2`
-changed in the `2026-11-24` revision. Use the recorded `config_versions` to distinguish
-answers for the old and new inputs when reading history.
+and the expected answer stay the same. Use the recorded `config_versions` to tell
+revisions apart when reading history.
 
 `failure_mode` names the mistake a pair checks for, and `basis` explains its expected
 answer. Both are optional, single-line ASCII review notes. The optional pair-level `date`
-is a UTC calendar day for the pair; it does not identify a source item. The current file
-does not attest to an `origin`, a `labelled_by`, or a source item on either side. Older
+is a UTC calendar day for the pair; it does not identify a source item. Written pairs
+declare `origin: synthetic` and `labelled_by: agent`; no pair names a source item. Older
 files still load: a side source takes both its UTC digest `date` and `item_id` or neither.
 An explicit `published` origin requires both sides to name their sources. An explicit
 `synthetic` origin requires the `synthetic-` prefix and no side sources; an explicit
@@ -610,8 +610,8 @@ An explicit `published` origin requires both sides to name their sources. An exp
 How a run uses them:
 
 - **Each pair is judged once a run, on one runner.** The pair at position `i` of the file
-  goes to runner `(i + the date's ordinal) mod the runners`. With 12 pairs and eight
-  runners, four runners get two. The pairs move one runner a night, so each reaches every
+  goes to runner `(i + the date's ordinal) mod the runners`. With 14 pairs and eight
+  runners, six runners get two. The pairs move one runner a night, so each reaches every
   runner in eight nights. A night with no draw runs no runner and judges none.
 - **The request is a drawn pair's.** The same prompt, fence, grammar and sampler, with nothing
   marking the pair, so the judge cannot tell it from the night's own. Only the two summary
@@ -634,7 +634,7 @@ How a run uses them:
 
 The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
-and 12 known-answer pairs on eight runners, that is 19 + 2 = 21 pairs. The guard
+and 14 known-answer pairs on eight runners, that is 19 + 2 = 21 pairs. The guard
 checks that worst-shard count against `SECONDS_A_JUDGED_PAIR` in
 [`prepare-similarity.ts`](../../../services/content-similarity-judge/src/prepare-similarity.ts) and the
 [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way);
@@ -1250,6 +1250,24 @@ verifier and a runtime floor - each restarted the thresholds, prior fit and drif
 baseline, so no threshold ever gathered its evidence. Hashing only the named inputs keeps
 that history through such edits. The cost is that a new input to the score has to be added
 to `identifyClusterScore`, or evidence scored differently is pooled.
+
+### What counts as the same event, and the worked examples
+
+A reaction, a later update, or another moment of the same match or race is the same event,
+because a reader takes it as one story. A new action such as an arrest or a lawsuit is a
+different event, because it is fresh news. Two summaries that share only something one of
+them mentions in passing, such as after "Separately" or in a round-up, are different
+events, or a multi-story summary would pull unrelated stories together. A small model
+answers YES when one side leaves out a name and every other detail matches, so a missing
+who, where or which time, for a common kind of event, is UNCLEAR.
+
+The prompt shows worked examples of these rules, none taken from the known-answer set.
+The rejected wording said the main event is what a summary opens with: it read two reports
+of one Test match, and two of one yacht race, as different events. The judge still often
+answers YES to a side mention in one order or both, and the known-answer pairs keep that
+visible ([readings](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)).
+Changing the prompt restarts the verdict history, because its digest is part of what makes
+verdicts comparable.
 
 ### Read-compatible model notes
 

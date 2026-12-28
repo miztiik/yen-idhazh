@@ -1154,7 +1154,7 @@ Read-time contracts cannot depend on today's decoding configuration: a later
 run must still read a note produced under an earlier operational cap. The fixed
 format ceiling is 1,024 characters per reason, restricted to ASCII U+0020
 through U+007E (space through tilde). Empty text, controls and non-ASCII fail.
-The JSON cell is bounded to 65,536 characters before parsing, at most twelve
+The JSON cell is bounded to 65,536 characters before parsing, at most fourteen
 IDs of at most 128 characters, and exactly two notes per ID. This accommodates
 the full bounded set even when every quote or backslash needs JSON escaping.
 These ceilings bound persisted input; they are not tunable decode budgets.
