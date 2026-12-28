@@ -74,7 +74,7 @@
     "recovery_rule_names": 10,
     "anchor_months": 12,
     "signature_months": 24,
-    "merge_split_agreeing_runs": 2,
+    "merge_split_agreeing_runs": 10,
     "merge_gap_days": 10,
     "merge_name_max_events": 5,
     "merge_shared_names": 1,

@@ -33,7 +33,7 @@ one digest, which also says what each report adds and where reports disagree.
    merges, splits and renames, bring back a dormant event a new cluster matches,
    [link related story clusters](topic-tree.md#links-between-story-clusters) and
    let faded events go ([the tree](topic-tree.md)). Then merge or split the
-   events that [two runs agree on](topic-tree.md#merging-and-splitting).
+   events that [enough runs agree on](topic-tree.md#merging-and-splitting).
 4. **Place** new events into saved topics, then merge or split saved topics.
 5. **Fit or update topics** over events ([which run does which](#running-every-day))
    and build the window's map. Then choose each event's
@@ -64,7 +64,7 @@ hands it the topic names and event digests written since.
 
 | Run | When | What happens to topics |
 | --- | --- | --- |
-| Update | Every day without a fit | Saved topics stay; a new event joins the topic whose centre is closest, above that topic's own cut-off, and unplaced events are clustered again |
+| Update | Every day without a fit | Saved topics stay; a new event joins the topic whose centre is closest, above that topic's own cut-off, and unplaced events are clustered again, forming a new topic only where most of them are new |
 | Fit | A new tree, another encoder or settings version, 7 days since the last fit, or drift | Clusters every window event again |
 
 Drift means at least 50 new story clusters of which more than 40% fit no topic;
