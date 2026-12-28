@@ -202,6 +202,14 @@ that script's response headers, and GitHub Pages sends none, so the page's
 therefore started from a `blob:` URL that imports the script, and a `blob:`
 worker keeps the page's policy.
 
+### The policy sees no eval attempt
+
+Zod compiles its checks with `eval` where it may, and finds out by trying. The
+policy refuses, and a browser reports even the caught attempt as a security
+error. The page and the voice worker turn zod's compiling off before any schema
+is built; under this policy the checks ran uncompiled already, so nothing got
+slower.
+
 ### Download hosts are listed by name
 
 The model host publishes the names of its CDN edges. The ones on the storage
