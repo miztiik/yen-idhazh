@@ -163,7 +163,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `quotes_max` | 2 | Sentences quoted when no claim is supported |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
 | `prompts` | - | The answer rules, the refusal and overview instructions, and the memory call's rules |
-| `not_covered_reply` | The digest stories do not cover this. | What a model that may refuse writes |
+| `not_covered_reply` | The stories do not cover this. | What a model that may refuse writes |
 
 ## Limits
 

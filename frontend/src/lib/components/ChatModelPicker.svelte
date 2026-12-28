@@ -110,13 +110,13 @@
 		<button type="button" class="done" popovertarget="chat-model-picker" popovertargetaction="hide">Done</button>
 	</div>
 	{#if single}
-		<p class="sub">The only model this device can run. It downloads once and stays in this browser.</p>
+		<p class="sub">The only model this device can run. It downloads once.</p>
 		{#if choices[0].crashed}
 			<button type="button" class="pill" onclick={() => held.retryCrashed()}>Try again</button>
 		{/if}
 		<a class="licence" href={choices[0].step.licence_url} target="_blank" rel="noopener noreferrer">Model licence</a>
 	{:else}
-		<p class="sub">Nothing downloads until you send a question. Each model downloads once and runs on this device.</p>
+		<p class="sub">Nothing downloads until you send a question. Each model downloads once.</p>
 		<div class="rows" role="radiogroup" aria-labelledby="chat-model-title">
 			<div class={['row', { checked: held.choice === null }]}>
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -326,8 +326,10 @@
 		text-decoration: underline;
 	}
 	@media (min-width: 640px) {
+		/* Above the chip, which sits at the left edge of the centred column. */
 		.sheet {
-			inset: auto auto calc(7rem + env(safe-area-inset-bottom)) var(--gutter);
+			inset: auto auto calc(7rem + env(safe-area-inset-bottom))
+				max(var(--gutter), (100vw - var(--frame-reading)) / 2 + var(--gutter));
 			inline-size: 22rem;
 			border-radius: var(--radius-xl);
 		}
