@@ -69,7 +69,7 @@ const promptFile = (name: string) => z.string().regex(/^prompts(?:\/[a-z0-9][a-z
 /** How the judge answers the topic tree's questions after its pairs. */
 export const TreeCaseSettings = z.strictObject({
   /** The most drawn cases one night judges, planted ones not counted; 0 switches tree judging off. */
-  nightly_limit: z.int().nonnegative().default(170),
+  nightly_limit: z.int().nonnegative().default(195),
   /** UTC days of drawn cases a night may still judge, its own day included. */
   lookback_days: z.int().min(1).max(31).default(7),
   reasoning_budget_tokens: z.int().nonnegative().default(128),
@@ -84,6 +84,7 @@ export const TreeCaseSettings = z.strictObject({
     odd_event: promptFile("odd-event"),
     duplicate_topic: promptFile("duplicate-topic"),
     block_grouping: promptFile("block-grouping"),
+    name_coverage: promptFile("name-coverage"),
     relation: promptFile("relation"),
   }).prefault({}),
 });

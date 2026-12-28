@@ -19,13 +19,20 @@ export type LoadedTree = {
   /** The loaded snapshot's directory, relative to the repository. */
   directory: string;
   base_snapshot_id: string | null;
+  /** When that snapshot was published; null for an empty start. */
+  published_at: string | null;
+  /** The story-facts artifacts it had already taken. */
+  consumed_facts: readonly number[];
   /** The recipe of its stored vectors; null for an empty start. */
   stored_recipe: EncoderRecipe | null;
 };
 
 /** Each stage reads and writes the job's stores; `view` reads the grown tree for the run's caller. */
 export type TreeStages<View> = {
-  link: (tree: LoadedTree) => Promise<{ recipe: EncoderRecipe; recipe_changed: boolean; unresolved_count: number }>;
+  /** `consumed_facts`, when set, replaces the list the loaded snapshot had. */
+  link: (tree: LoadedTree) => Promise<{
+    recipe: EncoderRecipe; recipe_changed: boolean; unresolved_count: number; consumed_facts?: number[];
+  }>;
   /** Merges and splits events and topics once runs agree; a run that only places new stories has neither. */
   reviseEvents?: (tree: LoadedTree) => Promise<unknown>;
   place: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<unknown>;
@@ -56,6 +63,7 @@ function settleDraft<View>(input: {
   run: TreeRunInput<View>;
   recipe: EncoderRecipe;
   unresolved: number;
+  consumedFacts: number[] | undefined;
   files: readonly string[];
   removed: readonly string[];
 }): SnapshotDraft {
@@ -98,6 +106,7 @@ function settleDraft<View>(input: {
     story_days: { covered, missing },
     integrity: "valid",
     unresolved_count: input.unresolved,
+    consumed_facts: input.consumedFacts ?? draft.consumed_facts,
     files: files.filter(file => !dropped.includes(file)),
     carried_files: draft.carried_files.filter(file => !dropped.includes(file) && !files.includes(file)),
   };
@@ -110,6 +119,8 @@ async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> 
   const loaded: LoadedTree = {
     directory: load.directory,
     base_snapshot_id: load.manifest?.snapshot_id ?? null,
+    published_at: load.manifest?.created_at ?? null,
+    consumed_facts: load.manifest?.consumed_facts ?? [],
     stored_recipe: load.manifest?.encoder ?? null,
   };
 
@@ -130,6 +141,7 @@ async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> 
   await writeSnapshotDraft(directory, settleDraft({
     // The stages may have downloaded cold months, so the draft is read again.
     draft: await readSnapshotDraft(directory), run: input, recipe: linked.recipe, unresolved: linked.unresolved_count,
+    consumedFacts: linked.consumed_facts,
     files: [graphFiles.file, ...graphFiles.change_files, ...vectorFiles.files.map(file => file.file), ...kept.files],
     removed: [...vectorFiles.removed, ...graphFiles.removed_files, ...kept.removed],
   }));

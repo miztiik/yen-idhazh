@@ -130,15 +130,37 @@ and the story vectors. Judge history it cannot read leaves every report
 unmarked. A topic run restricted to fewer days writes no view. The caps
 are the `view_*` keys of `config/track-topics.json`.
 
-## How a topic is named (LimTopic)
+## How a topic is named
 
-Following LimTopic ([arXiv 2503.10658](https://arxiv.org/abs/2503.10658)), the
-model sees each topic's keywords and its **topic sentences**: the first
-sentence of each of the topic's three most representative stories. With one
-example in the prompt, it returns a 2 to 4 word name and a one-sentence summary.
-Sentences from several stories keep the name about the topic rather than one
-article. A reply that does not parse, or a title that is a sentence, names the
-topic from its keywords and records why.
+Each new topic gets a name of at most 4 words and a one-sentence summary from
+`suggest-topic-names`, one topic at a time, largest first:
+
+1. **Hold headlines back.** One story cluster in four, chosen by a hash of its
+   founding story (`labels.audit_share`), is never shown to the namer, so the
+   name can be tested on headlines it never saw.
+2. **List phrases.** `compromise` reads noun phrases from the other clusters'
+   headlines. A phrase needs 2 clusters (`word_support`) and must be rarer in the
+   nearest topics. A longer phrase goes first when it is at least half as common
+   as the commonest single word.
+3. **Ask the model** with those phrases, the keywords, some headlines, the
+   **topic sentences** of LimTopic ([arXiv 2503.10658](https://arxiv.org/abs/2503.10658)),
+   which open the most representative stories, and the names and headlines of the
+   2 nearest topics. With one example in the prompt, it picks a phrase or edits
+   one, for a name that fits most headlines.
+4. **Check the name.** It holds at most 4 words (`name_words`) of plain text.
+   Every word but words such as "of" or "and" is used by at least 2 of the topic's
+   story clusters; plurals and verb endings match, and an acronym needs a capital,
+   so "US" is not "us". No other topic holds the same content words.
+5. **Fall back.** A refused name or an unreadable reply leaves the first phrase
+   that passes. With none, the keywords stand in.
+
+`label_reason` says why a name is not the model's. `label_check` records whether
+the stored name passed, checked again by every describe step against the topic's
+current stories and every other name. Only a `passed` name may reach a reader.
+A fit keeps a model's name while the topic keeps enough of the events it was
+named for, and asks again for a fallback name.
+[The judge](topic-tree-judging.md) asks of each passed name whether it covers a
+held-out headline, and whether it also covers one of the nearest topic's.
 
 ## The report
 
@@ -157,7 +179,68 @@ method.
 
 The workflow's run page shows a Markdown summary: health, briefing, biggest
 events, a chart of minutes per stage, the checks and event linking against the
-last run.
+last run. Like the console, both read a value measured under an older version of
+its metric as not measured.
+
+## Story facts from the digest job
+
+Each digest work shard writes what its stories state, so a topic run reads
+names and who did what without running spaCy again. The
+[story facts contract](../../packages/common-contracts/src/schemas/story-facts.schema.ts)
+declares each line and [`config/story-facts.json`](../../config/story-facts.json)
+holds the digest side's settings.
+
+Once every article of the shard has its names and sentences, the worker asks
+the text-analysis service for each article's names and parse in a second request
+with its own limit (`parse_timeout_seconds`, 10 s). After one parse times out the
+shard asks for no more. That request never delays or changes the article's own
+names and sentences, which the rest of the job reads from the article as it is.
+
+The article text is Markdown, so facts are read from its prose. Link, image and
+heading markup is stripped and link labels stay. Image captions, link cards,
+blocks that are only links, and short lines without punctuation, such as
+"Advertisement", are left out. A sentence never runs across a paragraph.
+
+| What | How |
+| --- | --- |
+| Artifact | `story-facts-<run id>-<run attempt>-<shard>`, kept 7 days, from the `Content refresh` and `Digest Work` workflows. A reader lists every artifact whose name starts `story-facts-`. A failed upload costs only the facts |
+| File | `story-facts.jsonl`: UTF-8, one JSON object a line, one line a story whose names spaCy read. A story can be in more than one artifact |
+| Key | `story_key`, the published `item_id` |
+
+| Field | What it holds |
+| --- | --- |
+| `entities` | Every spaCy mention in the prose as `text` and `label`, once each. Without a parse, the article's mentions the prose keeps word for word |
+| `who`, `did`, `whom` | The main action's actors, its verb's base form and its objects. The headline verb picks it from the spaCy parse |
+| `where` | Place names in that sentence |
+| `when_from`, `when_to`, `when_precision` | The UTC days of a date in that sentence, resolved against publication time: `day`, `week`, `month` or `year`. A date the action's verbs govern comes first, then the report's, then another in the sentence |
+| `negated`, `planned` | Read from the parse: "not", "no" or "failed to"; "will", "plans to" or "expected to" |
+| `evidence_sentence` | The sentence the action came from |
+| `text_fingerprint` | A MinHash signature of the prose's 5-word shingles and its recipe; only equal recipes compare |
+| `fingerprint_complete` | False when extraction cut the article, so a match never removes such a story |
+
+An empty list or a null is unknown. A story has no line when the text-analysis
+service could not read its names or the line could not be written, and its
+action fields are empty when it has no parse. None of this changes what
+publishes.
+
+### How a topic run reads them
+
+Both `Place new stories` and `Track topics` read facts when they link stories,
+set by [`config/topic-story-facts.json`](../../config/topic-story-facts.json):
+
+| Step | What happens |
+| --- | --- |
+| Find | The `story-facts-` artifacts of this repository's `digest.yml` and `digest-work.yml` runs on `main`, from `overlap_hours` (24) before the loaded snapshot, at most `retention_days` (7) back. Those in the snapshot's `consumed_facts` are skipped; of the rest, the newest `max_artifacts` (200) are read |
+| Read | `gh run download` and each line against the contract. A line that breaks it is skipped, and a later artifact's line for a story replaces an earlier one |
+| Names | A story's names are its headline and summary names, then each entity of a `name_labels` type, at most `name_words` (8) words, that is part of its main action's `who` or `whom`, never a broad country or its publisher. The [join rule, scorer, links and merges](topic-tree.md) read them |
+| Keep | The story's row keeps, in its `facts` column, only those entities, the ones among `who`, `whom` and `where`, the verb's base form, the dates, the flags and the fingerprint. Phrases and the evidence sentence are copied article text, and [snapshots are public](topic-tree.md#the-state) |
+| Late | A story already in the tree takes its facts, names and row, on the run that first reads them |
+| Re-embed | A new encoder recipe writes every story row again; each takes over the facts its old row held, read under the old recipe first |
+| Consume | An artifact joins `consumed_facts` once the tree holds one of its stories, so an unpublished story's facts wait; consumed IDs no longer listed are dropped |
+
+A run that cannot read some facts warns, keeps headline and summary names, and
+reads them again next time. Places and dates for the join scorer still come from
+headlines and summaries.
 
 ## The topic method
 
@@ -181,6 +264,7 @@ left unplaced.
 ## Settings
 
 `config/track-topics.json` holds every tunable value of the map,
+`config/topic-story-facts.json` [how facts are read](#how-a-topic-run-reads-them),
 `config/topic-metrics.json` the metric registry, `config/topic-quality.json`
 the labelled pairs, the report's `trend_days` and the judged cases and trials,
 and `config/topic-join-scorer.json` the [join scorer](topic-tree-judging.md#the-join-scorer);
@@ -243,10 +327,13 @@ event join floors and adopt a fitted join scorer are in
 
 **The replay** runs the linker on the pairs of
 `corpus/encoder-comparison-1/judgments/`, each connected set of pairs on its own,
-so a pair nobody labelled is never counted as an error. A model wrote the labels
-and no person has confirmed them, so read the values as a trend, not a truth. The
-pairs are all same-day or next-day, so the replay measures the joins that form a
-long chain, not the chain itself; the map measures show the chain.
+so a pair nobody labelled is never counted as an error. Each pair carries two
+model-written labels, and no person has confirmed either, so read the values as a
+trend, not a truth. The [event labels](../../corpus/encoder-comparison-1/README.md#event-labels)
+(one happening, its later developments included) score the joins, B-Cubed and
+CEAF-e; the occurrence labels (one specific occurrence) score only near copies.
+The pairs are all same-day or next-day, so the replay measures the joins that
+form a long chain, not the chain itself; the map measures show the chain.
 
 A measure with nothing to average over writes no row, and reads as not measured.
 
@@ -331,6 +418,11 @@ refit. For the same reason their settings are in their own files: a new
 target is declared once, in the registry; `config/track-topics.json` keeps
 targets only for measures the registry does not hold.
 
+**Joins are scored on event labels.** An occurrence label calls a ferry sinking
+and its later death toll two things, but they are one event, so joins scored on
+those labels counted correct joins as wrong: 214 of the 547 pairs they call
+different are one event.
+
 **The replay links each set of pairs on its own.** B-Cubed and CEAF-e need a
 complete grouping, and no full event labelling of a window exists. Linking all
 labelled reports together would score every join between two unlabelled pairs as
@@ -347,6 +439,25 @@ topic (renewables with US politics); 15 with 5 put none, splitting only solar
 from grid and hydrogen. The report's clustering variants table still shows 30/4,
 and a topic trial may adopt it only on judged evidence.
 
+**A name says only what its stories say.** Every proper noun must appear in
+member text, and code cannot tell a proper noun reliably: `compromise` reads most
+title-cased words as proper nouns and many names, such as "musk", as plain ones.
+So every word of a name must appear, not only the names. A name that needs a word
+no story uses falls back to a headline phrase, which is made of the same words.
+
+**Two story clusters, not one.** Names are model output from strangers' pages, so
+one page's words alone can never name a topic.
+
+**The namer never reads a quarter of the clusters.** Testing a name on headlines
+the namer read would measure how well it read its prompt. The split is by story
+cluster, so a copy cannot carry a held-out headline to the namer, and keywords
+the other stories do not use are left out. The hash never changes, so a name
+carried across runs was made without them too.
+
+**Headlines are read with a leading "The".** `compromise` reads a headline's
+first word as a command ("Dam failure floods villages"), and headlines drop
+their articles.
+
 **A false event link is the main risk.** A digest of two different events can
 read well and still pass a faithfulness check, because each sentence has some
 supporting report. The controls are the founder floor, the recent-member rule or
@@ -359,6 +470,41 @@ weakest sentence decides, and a refused draft stays in the map and the report.
 `compromise`, already used by feed planning, splits the sentences. The briefing
 passes the same number and faithfulness checks against the digests it reads, or
 the report shows none.
+
+**Story facts leave a digest run as an artifact, not a ledger.** A line a story
+would grow `main` with article words that the topic state keeps anyway. Every
+word kept is cut from the article, except a verb's base form, kept only when it
+is one plain word. The fingerprint covers the whole text the job holds, so two
+copies match even when the model was given a shorter one. Its hash functions
+come from a configured seed, because the MinHash library's factory draws them at
+random and no two runs could then be compared. Dates come from `chrono-node`;
+a quarter, a span of time, a bare clock time or a date counted from another
+event stays unknown. Headline verb forms come from `compromise`, already used
+here.
+
+**The parse is its own request.** Actions are read from the tokens rather than
+the service's `relations`, whose cost grows with the square of an article's
+length: at about 7,000 words it runs past the 15 s request limit, and asked in
+one request it took the article's names and sentences with it.
+
+**Facts are read from prose.** In the first production run, 47 of 100 stories
+carried `[link]` in who, whom or the evidence sentence, and whole actions came
+from link lists and photo captions. The chart evidence keeps reading the article
+as it is. A date from the same sentence counts, but never one a clause describing
+a noun states ("founded in 1998"), one after "since" or "until", or, for a plan,
+the day it was announced.
+
+**A facts name joins only when it takes part in the main action.** Measured on
+100 stories of one production run: with every named entity as a name, story pairs
+sharing two names rose from 40 to 216, mostly unrelated; with entities in `who`
+or `whom` only, to 43, three of the five new pairs one event. Facts names alone
+share 7 pairs, so headline and summary names stay.
+
+**A run lists digest runs, not all artifacts.** A digest run uploads about 140
+artifacts, so listing the repository's would cost more every week; listing the
+digest runs since the loaded snapshot reads a window. The facts settings have
+their own file, because a new `config/track-topics.json` version makes the next
+run cluster again.
 
 **Fetched text.** Titles and summaries reach the model only inside the untrusted
 fence, replies are bound by a JSON schema, and the report escapes all story

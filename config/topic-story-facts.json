@@ -1,0 +1,15 @@
+{
+  "version": "2026-12-28",
+  "changelog": [
+    {"version": "2026-12-28", "change": "Declare which story-facts artifacts a topic run takes and which of their names it joins on."}
+  ],
+  "workflows": ["digest.yml", "digest-work.yml"],
+  "retention_days": 7,
+  "overlap_hours": 24,
+  "max_artifacts": 200,
+  "max_file_bytes": 4194304,
+  "gh_timeout_seconds": 60,
+  "name_labels": ["PERSON", "ORG", "NORP", "GPE", "LOC", "FAC", "PRODUCT", "EVENT", "WORK_OF_ART", "LAW"],
+  "name_words": 8,
+  "name_fields": ["who", "whom"]
+}

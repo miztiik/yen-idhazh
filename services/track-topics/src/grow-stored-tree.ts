@@ -1,6 +1,7 @@
 /** How do a loaded snapshot's graph and vector stores take in one window's stories, and let old events go? */
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
 import type { TopicTree } from "./declare-topic-tree";
+import { StoryRowSchema } from "./declare-tree-records";
 import { growTopicTree, type Growth, type GrowthInput } from "./grow-topic-tree";
 import { readTopicTree, type Membership } from "./map-tree-records";
 import { measureEventActivity } from "./measure-event-activity";
@@ -14,7 +15,7 @@ import { createWordSplitter } from "./write-event-signatures";
 import { captureStoredTree, writeTopicTree } from "./write-topic-tree";
 
 export type StoredGrowthInput =
-  Omit<GrowthInput, "tree" | "recipeChanged" | "graph" | "vectors" | "prefixes" | "recovery"> & {
+  Omit<GrowthInput, "tree" | "recipeChanged" | "graph" | "vectors" | "prefixes" | "recovery" | "storedFacts"> & {
     directory: string;
     /** The recipe of the snapshot's stored vectors; null for an empty start. */
     storedRecipe: EncoderRecipe | null;
@@ -26,6 +27,12 @@ export type StoredGrowthInput =
 
 export type Lifecycle = Retirement & { recovered: number };
 
+/** The facts the tree's story rows hold, as far as the open store reads them. */
+async function readRowFacts(vectors: StoreClients["vectors"], tree: TopicTree) {
+  const rows = (await vectors.read("stories", [...tree.stories.keys()])).map(row => StoryRowSchema.parse(row));
+  return new Map(rows.flatMap(row => row.facts === null ? [] : [[row.story_id, row.facts] as const]));
+}
+
 /** The stores hold the grown tree afterwards, open and unsaved, for the run's later stages. */
 export async function growStoredTree(
   input: StoredGrowthInput,
@@ -35,12 +42,20 @@ export async function growStoredTree(
   const tree = await readTopicTree(graph);
   const stored = captureStoredTree(tree);
   const changed = storedRecipe !== null && !sameRecipe(storedRecipe, recipe);
+  // A new recipe reads no stored row and writes every one again, so their facts are read first, under the old recipe.
+  let storedFacts: Awaited<ReturnType<typeof readRowFacts>> | null = null;
+  if (changed) {
+    await vectors.open(directory, storedRecipe);
+    storedFacts = await readRowFacts(vectors, tree);
+  }
   const opened = await vectors.open(directory, recipe);
   const recipeChanged = changed || opened.stale.length > 0;
+  // With only some weeks stale, the others still read under this recipe.
+  storedFacts ??= recipeChanged ? await readRowFacts(vectors, tree) : new Map();
   const split = createWordSplitter(rest.settings.vectorizer.token_pattern);
   const recoveredMemberships = new Map<string, Membership>();
   const growth = await growTopicTree({
-    ...rest, tree, recipeChanged, graph, vectors,
+    ...rest, tree, recipeChanged, graph, vectors, storedFacts,
     prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },
     recovery: ({ run, changes, policy }) => createEventRecovery({
       tree, run, changes, policy, vectors, graph, state, directory, encode: rest.encode, eventPrefix: recipe.event_prefix,
