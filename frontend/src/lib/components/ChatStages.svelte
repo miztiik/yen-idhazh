@@ -53,7 +53,7 @@
 			query: 'Understanding your question',
 			searching: 'Searching stories',
 			ranking: 'Choosing the closest stories',
-			writing: turn.words > 0 ? `Writing a draft - ${plural(turn.words, 'word', 'words')}` : 'Reading the stories',
+			writing: turn.words > 0 ? 'Writing a draft' : 'Reading the stories',
 			checking: 'Checking it against the stories',
 			done: '',
 			failed: ''

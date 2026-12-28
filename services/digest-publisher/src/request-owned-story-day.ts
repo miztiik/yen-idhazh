@@ -87,6 +87,7 @@ export async function projectVerifiedStoryDayRequest(input: {
       same_story_as: item.same_story_as, also_covered_by: item.also_covered_by,
       also_ran_earlier: item.also_ran_earlier,
       newsrooms_previous_day: item.newsrooms_previous_day,
+      story_newsrooms: item.story_newsrooms,
     })),
     fresh_item_ids: fresh,
     top_stories: top.enabled ? {

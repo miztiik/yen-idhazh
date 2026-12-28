@@ -126,10 +126,11 @@ export function rejoinDuplicates(found: readonly Found[], settings: TrackTopicsS
 export async function fitTreeTopics(input: TreeFitInput): Promise<TreeTopicFit> {
   const { tree, events, continueTopics, settings, changes, ruleVersion } = input;
   const fit = await fitEvents(input);
-  // A pass between full fits adds a topic only where a new event gathers, never regrouping what a fit left out alone.
+  // A pass between full fits adds a topic only where most events are new, so what a fit left out is never regrouped.
   const grouped = [...new Set(fit.topics.filter(label => label >= 0))].sort((a, b) => a - b)
     .map(label => ({ label, members: events.filter((_, row) => fit.topics[row] === label) }))
-    .filter(({ members }) => continueTopics || members.some(row => isUnweighed(row.event)));
+    .filter(({ members }) => continueTopics
+      || members.filter(row => isUnweighed(row.event)).length * 2 > members.length);
   const found = continueTopics ? rejoinDuplicates(grouped, settings) : grouped;
   const labels = found.map(held => held.label);
   const groups = found.map(held => held.members);

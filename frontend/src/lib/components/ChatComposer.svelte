@@ -24,7 +24,7 @@
 		placeholder: string;
 		onsend: () => void;
 		onstop: () => void;
-		/** What sits in the box beside the send button: the model that will answer. */
+		/** What sits under the words: the model that will answer. */
 		children?: Snippet;
 	} = $props();
 
@@ -55,12 +55,6 @@
 
 <div class="dock">
 	<form onsubmit={submit}>
-		<!-- A shooting star round the outline while the reader is in the box. -->
-		<svg class="beam" aria-hidden="true" focusable="false">
-			{#each ['tail', 'glow', 'star'] as part (part)}
-				<rect class={part} width="100%" height="100%" rx="21" pathLength="100" />
-			{/each}
-		</svg>
 		<label class="sr-only" for="chat-question">Your question</label>
 		<textarea
 			id="chat-question"
@@ -73,18 +67,16 @@
 			disabled={unavailable}
 			onkeydown={pressed}
 		></textarea>
-		<div class="tools">
-			{@render children?.()}
-			{#if working}
-				<button type="button" class="send stop" aria-label="Stop" onclick={onstop}>
-					<Icon id="stop" size={14} />
-				</button>
-			{:else}
-				<button type="submit" class="send" aria-label="Send" disabled={blocked || !value.trim()}>
-					<ChatGlyph size={26} />
-				</button>
-			{/if}
-		</div>
+		<div class="tools">{@render children?.()}</div>
+		{#if working}
+			<button type="button" class="send stop" aria-label="Stop" onclick={onstop}>
+				<Icon id="stop" size={14} />
+			</button>
+		{:else}
+			<button type="submit" class="send" aria-label="Send" disabled={blocked || !value.trim()}>
+				<ChatGlyph size={26} />
+			</button>
+		{/if}
 	</form>
 </div>
 
@@ -95,25 +87,38 @@
 		padding-block: var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
 		background: linear-gradient(transparent, var(--color-bg) var(--space-4));
 	}
+	/* The words and the model stacked, with send in the middle of the box beside both. */
 	form {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		column-gap: var(--space-2);
 		border: 1.5px solid var(--color-rule-strong);
 		border-radius: 1.375rem;
 		background: var(--color-surface-raised);
 		padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
 		box-shadow: var(--shadow-md);
 	}
-	/* While the reader is in the box its outline takes the logo's gradient. */
+	/* While the reader is in the box its outline takes the logo's colours, turning very slowly. */
 	form:focus-within {
 		border-color: transparent;
 		background:
 			linear-gradient(var(--color-surface-raised), var(--color-surface-raised)) padding-box,
-			var(--gradient-wordmark) border-box;
+			conic-gradient(from var(--turn), var(--chat-glyph-from), var(--chat-glyph-to), var(--chat-glyph-from))
+				border-box;
+		animation: orbit var(--dur-orbit) linear infinite;
+	}
+	@property --turn {
+		syntax: '<angle>';
+		inherits: false;
+		initial-value: 0deg;
+	}
+	@keyframes orbit {
+		to {
+			--turn: 360deg;
+		}
 	}
 	textarea {
+		grid-column: 1;
 		box-sizing: border-box;
 		inline-size: 100%;
 		max-block-size: 10rem;
@@ -128,19 +133,21 @@
 		padding: var(--space-1);
 	}
 	.tools {
+		grid-column: 1;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
 	}
 	.send {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		align-self: center;
 		display: inline-flex;
-		flex: none;
 		align-items: center;
 		justify-content: center;
 		inline-size: 2.25rem;
 		block-size: 2.25rem;
-		margin-inline-start: auto;
 		border: 0;
 		border-radius: var(--radius-full);
 		background: transparent;
@@ -158,54 +165,6 @@
 	.stop:hover:not(:disabled) {
 		background: var(--gradient-wordmark);
 		color: var(--color-bg);
-	}
-	/* The beam's box lies on the outline's centre line, so its stroke runs along the outline. */
-	.beam {
-		position: absolute;
-		inset: -0.75px;
-		inline-size: calc(100% + 1.5px);
-		block-size: calc(100% + 1.5px);
-		overflow: visible;
-		opacity: 0;
-		pointer-events: none;
-	}
-	form:focus-within .beam {
-		opacity: 1;
-	}
-	.beam rect {
-		--orbit: 4s;
-		fill: none;
-		stroke: var(--chat-star);
-		animation: orbit var(--orbit) linear infinite;
-	}
-	/* A faint long tail, a brighter short one and the head, each starting further round the path. */
-	.beam .tail {
-		stroke-width: 1.5;
-		stroke-dasharray: 18 82;
-		opacity: 0.25;
-	}
-	.beam .glow {
-		stroke-width: 1.5;
-		stroke-dasharray: 7 93;
-		opacity: 0.65;
-		animation-delay: calc(-0.11 * var(--orbit));
-	}
-	.beam .star {
-		stroke-width: 2.5;
-		stroke-linecap: round;
-		stroke-dasharray: 0.8 99.2;
-		filter: drop-shadow(0 0 4px var(--chat-glyph-to)) drop-shadow(0 0 2px var(--chat-glyph-from));
-		animation-delay: calc(-0.18 * var(--orbit));
-	}
-	@keyframes orbit {
-		to {
-			stroke-dashoffset: -100;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.beam {
-			display: none;
-		}
 	}
 	/* A phone docks the box to the bottom edge, so it reads as a bar rather than a floating pill. */
 	@media (max-width: 639px) {

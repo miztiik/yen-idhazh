@@ -4,7 +4,8 @@ import { z } from "zod";
 import { ClusterInputError } from "./cluster-errors";
 import { clusterWindow } from "./cluster-window";
 import { UtcCutoff } from "./cluster-utc";
-import { countPreviousDayNewsrooms } from "./count-previous-day-newsrooms";
+import { countStoryNewsrooms } from "./count-story-newsrooms";
+import type { StoryNewsrooms } from "./count-story-newsrooms";
 import {
   Article, ArticleWindow, AssembleStoryItem, EARLIER_OUTLETS_MAX, ProjectedStoryItem, Recipe,
 } from "./declare-cluster-contracts";
@@ -19,12 +20,14 @@ export { EARLIER_OUTLETS_MAX };
 
 export type ProjectableStoryItem = {
   item_id: string;
+  source_id: string;
   source_name: string;
   summary: string;
   same_story_as?: string | null;
   also_covered_by?: number | null;
   also_ran_earlier?: readonly EarlierStoryProjection[];
   newsrooms_previous_day?: number | null;
+  story_newsrooms?: number | null;
 };
 
 export type EarlierProjectionDay = {
@@ -55,7 +58,7 @@ export function projectStoryGroups(
   const keeper = new Map<string, string | null>();
   const covered = new Map<string, number>();
   const ranEarlier = new Map<string, EarlierStoryProjection[]>();
-  const previousDayNewsrooms = new Map<string, number | null>();
+  const newsroomCounts = new Map<string, StoryNewsrooms>();
   const seenMembers = new Set<string>();
 
   for (const group of groups) {
@@ -75,7 +78,7 @@ export function projectStoryGroups(
       throw new ClusterInputError("Story cluster membership does not fit the supplied window");
     }
     for (const id of full) seenMembers.add(id);
-    previousDayNewsrooms.set(group.anchor_item_id, countPreviousDayNewsrooms(new Set(before), earlier, newsroomOf));
+    newsroomCounts.set(group.anchor_item_id, countStoryNewsrooms(group, today, earlier, newsroomOf));
     const outlets = new Set(mine.map(id => today.get(id)!.source_name));
     for (const [position, member] of mine.entries()) {
       const mineOutlet = today.get(member)!.source_name;
@@ -109,6 +112,7 @@ export function projectStoryGroups(
           also_covered_by: item.also_covered_by ?? null,
           also_ran_earlier: item.also_ran_earlier ? [...item.also_ran_earlier] : [],
           newsrooms_previous_day: item.newsrooms_previous_day ?? null,
+          story_newsrooms: item.story_newsrooms ?? null,
         });
       }
       return ProjectedStoryItem.parse({
@@ -117,14 +121,18 @@ export function projectStoryGroups(
         also_covered_by: null,
         also_ran_earlier: [],
         newsrooms_previous_day: null,
+        story_newsrooms: null,
       });
     }
+    // Only the kept story has counts: they are filed under its own id, the group's anchor.
+    const counts = newsroomCounts.get(item.item_id);
     return ProjectedStoryItem.parse({
       item_id: item.item_id,
       same_story_as: keeper.get(item.item_id) ?? null,
       also_covered_by: covered.get(item.item_id)!,
       also_ran_earlier: ranEarlier.get(item.item_id) ?? [],
-      newsrooms_previous_day: previousDayNewsrooms.get(item.item_id) ?? null,
+      newsrooms_previous_day: counts?.newsrooms_previous_day ?? null,
+      story_newsrooms: counts?.story_newsrooms ?? null,
     });
   });
 }

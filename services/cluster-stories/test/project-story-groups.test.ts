@@ -171,6 +171,7 @@ describe("projectStoryGroups and clusterPreencodedWindow", () => {
       ],
       // Feed ids, not publisher names, name the newsrooms: the two "Earlier One" feeds count twice here.
       newsrooms_previous_day: 6,
+      story_newsrooms: 10,
     });
     expect(byId.get("world-03")?.same_story_as).toBe("world-02");
     expect(byId.get("world-03")?.also_covered_by).toBe(2);
@@ -192,6 +193,7 @@ describe("projectStoryGroups and clusterPreencodedWindow", () => {
       also_covered_by: 2,
       also_ran_earlier: [{ date: "2026-12-05", item_id: "world-90", source_name: "Old Desk" }],
       newsrooms_previous_day: 3,
+      story_newsrooms: 5,
     });
     const unvectorizedReadable = makeItem({
       item_id: "world-11",
@@ -201,6 +203,7 @@ describe("projectStoryGroups and clusterPreencodedWindow", () => {
       also_covered_by: 1,
       also_ran_earlier: [{ date: "2026-12-05", item_id: "world-91", source_name: "Archive Desk" }],
       newsrooms_previous_day: 2,
+      story_newsrooms: 4,
     });
 
     const projected = projectStoryGroups([placeholder, unvectorizedReadable], [], []);
@@ -211,6 +214,7 @@ describe("projectStoryGroups and clusterPreencodedWindow", () => {
         also_covered_by: null,
         also_ran_earlier: [],
         newsrooms_previous_day: null,
+        story_newsrooms: null,
       },
       {
         item_id: "world-11",
@@ -218,11 +222,12 @@ describe("projectStoryGroups and clusterPreencodedWindow", () => {
         also_covered_by: 1,
         also_ran_earlier: [{ date: "2026-12-05", item_id: "world-91", source_name: "Archive Desk" }],
         newsrooms_previous_day: 2,
+        story_newsrooms: 4,
       },
     ]);
   });
 
-  test("counts each newsroom once across the latest linked day's whole story, on the kept story only", () => {
+  test("counts each newsroom once across today and the latest linked day's whole story, on the kept story only", () => {
     const report = (item_id: string, source_id: string, same_story_as: string | null = null) =>
       ({ item_id, source_id, source_name: source_id, same_story_as });
     const earlier = [
@@ -237,7 +242,10 @@ describe("projectStoryGroups and clusterPreencodedWindow", () => {
     ]);
 
     const [head, folded] = projectStoryGroups(
-      [makeItem({ item_id: "world-01", source_name: "Today Desk" }), makeItem({ item_id: "world-02", source_name: "Second Desk" })],
+      [
+        makeItem({ item_id: "world-01", source_id: "wire-world", source_name: "Today Desk" }),
+        makeItem({ item_id: "world-02", source_id: "second", source_name: "Second Desk" }),
+      ],
       earlier,
       [{
         anchor_item_id: "world-01",
@@ -249,7 +257,10 @@ describe("projectStoryGroups and clusterPreencodedWindow", () => {
 
     // Only world-91 links into 2026-12-05, yet its head and the head's other member count too.
     expect(head!.newsrooms_previous_day).toBe(2);
+    // The wire ran it on both days, so it counts once beside the second desk and the daily.
+    expect(head!.story_newsrooms).toBe(3);
     expect(folded!.newsrooms_previous_day).toBeNull();
+    expect(folded!.story_newsrooms).toBeNull();
   });
 
   test("records no previous-day count for a story no earlier report links into", () => {
@@ -259,6 +270,7 @@ describe("projectStoryGroups and clusterPreencodedWindow", () => {
       [{ anchor_item_id: "world-01", member_item_ids: ["world-01"], full_member_item_ids: ["world-01"] }],
     );
     expect(only!.newsrooms_previous_day).toBeNull();
+    expect(only!.story_newsrooms).toBe(1);
   });
 
   test("preserves both legacy vertical and article-<base32> addresses while rejecting unaddressed IDs", () => {

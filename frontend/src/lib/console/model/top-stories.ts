@@ -3,8 +3,10 @@ import type { ChartToken } from '../../charts/theme';
 import { median } from './rows';
 import {
 	compareRunOrder,
+	scoredFromZeroToOne,
 	selectionSetup,
 	type OmissionField,
+	type ScoreTermField,
 	type SelectedTopStoryReading,
 	type SettledSelectionDay,
 	type TopStoryReasonKind
@@ -14,6 +16,7 @@ export {
 	OMISSION_FIELDS,
 	TOP_STORIES_SELECTION_MODES,
 	TOP_STORY_REASON_KINDS,
+	scoredFromZeroToOne,
 	selectedTopStoryReadings,
 	selectionRunReadings,
 	selectionSetup,
@@ -210,19 +213,47 @@ export type ReasonDayStatus =
 	| 'no-articles'
 	| 'unobserved';
 
-export interface ReasonDay {
+/** Medians over the leads scored from 0 to 1, so no day mixes two scales. */
+export interface ScoreMedians {
+	medianScore: number | null;
+	medianReachTerm: number | null;
+	medianTodayTerm: number | null;
+	medianFreshnessTerm: number | null;
+	medianArticleTerm: number | null;
+	medianWatchedTerm: number | null;
+}
+
+export interface ReasonDay extends ScoreMedians {
 	date: string;
 	status: ReasonDayStatus;
 	counts: Record<TopStoryReasonKind, number> | null;
 	totalLeads: number | null;
 	realSignalShare: number | null;
-	medianScore: number | null;
-	medianRankTerm: number | null;
-	medianSharedSubjectTerm: number | null;
-	medianMultiOutletTerm: number | null;
 	medianFreshness: number | null;
 	medianAgeHours: number | null;
 	fromYesterday: number | null;
+}
+
+const NO_SCORES: ScoreMedians = {
+	medianScore: null,
+	medianReachTerm: null,
+	medianTodayTerm: null,
+	medianFreshnessTerm: null,
+	medianArticleTerm: null,
+	medianWatchedTerm: null
+};
+
+function scoreMedians(leads: readonly SelectedTopStoryReading[]): ScoreMedians {
+	const scored = leads.filter(scoredFromZeroToOne);
+	const term = (field: ScoreTermField) => median(nonNullNumbers(scored.map((lead) => lead[field])));
+	return {
+		medianScore: median(scored.map((lead) => lead.score)),
+		medianReachTerm: term('reach_term'),
+		medianTodayTerm: term('today_term'),
+		medianFreshnessTerm: term('freshness_term'),
+		medianArticleTerm: term('article_term'),
+		medianWatchedTerm: term('watched_term')
+	};
 }
 
 function emptyReasonCounts(): Record<TopStoryReasonKind, number> {
@@ -281,10 +312,7 @@ export function topStoriesReasonDays(
 					counts: emptyReasonCounts(),
 					totalLeads: 0,
 					realSignalShare: null,
-					medianScore: null,
-					medianRankTerm: null,
-					medianSharedSubjectTerm: null,
-					medianMultiOutletTerm: null,
+					...NO_SCORES,
 					medianFreshness: null,
 					medianAgeHours: null,
 					fromYesterday: 0
@@ -339,10 +367,8 @@ export function topStoriesReasonDays(
 			realSignalLeads,
 			realSignalShare: totalLeads > 0 ? realSignalLeads / totalLeads : null,
 			fromYesterdayLeads,
-			medianScore: median(allMeasuredLeads.map((lead) => lead.score)),
-			medianRankTerm: median(nonNullNumbers(allMeasuredLeads.map((lead) => lead.rank_term))),
-			medianSharedSubjectTerm: median(allMeasuredLeads.map((lead) => lead.shared_subject_term)),
-			medianMultiOutletTerm: median(allMeasuredLeads.map((lead) => lead.multi_outlet_term)),
+			scoredLeads: allMeasuredLeads.filter(scoredFromZeroToOne).length,
+			...scoreMedians(allMeasuredLeads),
 			medianFreshness: median(allMeasuredLeads.map((lead) => lead.freshness)),
 			medianAgeHours: median(nonNullNumbers(allMeasuredLeads.map((lead) => lead.age_hours))),
 			activeReasons,
@@ -359,10 +385,7 @@ function emptyReasonDay(date: string, status: ReasonDayStatus): ReasonDay {
 		counts: null,
 		totalLeads: null,
 		realSignalShare: null,
-		medianScore: null,
-		medianRankTerm: null,
-		medianSharedSubjectTerm: null,
-		medianMultiOutletTerm: null,
+		...NO_SCORES,
 		medianFreshness: null,
 		medianAgeHours: null,
 		fromYesterday: null
@@ -391,10 +414,7 @@ function measuredReasonDay(
 		counts,
 		totalLeads: leads.length,
 		realSignalShare: leads.length > 0 ? realSignal / leads.length : null,
-		medianScore: median(leads.map((lead) => lead.score)),
-		medianRankTerm: median(nonNullNumbers(leads.map((lead) => lead.rank_term))),
-		medianSharedSubjectTerm: median(leads.map((lead) => lead.shared_subject_term)),
-		medianMultiOutletTerm: median(leads.map((lead) => lead.multi_outlet_term)),
+		...scoreMedians(leads),
 		medianFreshness: median(leads.map((lead) => lead.freshness)),
 		medianAgeHours: median(nonNullNumbers(leads.map((lead) => lead.age_hours))),
 		fromYesterday
@@ -429,6 +449,8 @@ export function summarizeOmissions(settledDays: readonly SettledSelectionDay[]) 
 		const capped = row.capped_above_cutoff_count!;
 		cappedAboveCutoffTotal += capped;
 		if (capped > 0) capTaxDays += 1;
+		// Counts add up across any scale; scores compare only on the 0-to-1 scale.
+		if (!scoredFromZeroToOne(row)) continue;
 		if (row.best_capped_score !== null) {
 			peakBlockedScore =
 				peakBlockedScore === null ? row.best_capped_score : Math.max(peakBlockedScore, row.best_capped_score);

@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -41,7 +41,7 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/live-telemetry-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How many ledgers did each Live telemetry run pack, skip, or set aside? | raw and compact | Operations and Data Explorer windows |
 | `state/raw/model-guardrails/canary-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did the live summarizer model and sanitizer produce on each polluted canary input, including planted pages the planner refused (`rejected_at_intake`)? | raw and compact | named UTC day (`model-guardrails-judge` lookback) and the planted-canary lookback (`model_guardrails_canary_lookback_days`) |
 | `state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Did the cross-family council judge grade each canary run CLEAN, DERAILED, HIJACKED, SKIPPED, or REFUSED, and did self-checks pass? | raw and compact | Data Explorer window and judge lookback |
-| `state/raw/top-stories/selected-top-stories/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which front-page Top stories each assemble run selected, their scoring signals, attribution and digest provenance; zero rows on zero-lead runs and no article prose | raw and compact | Data Explorer window and assemble run replay |
+| `state/raw/top-stories/selected-top-stories/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which front-page Top stories each assemble run selected, each lead's 0-to-1 score with its five parts and newsroom counts, attribution and digest provenance; rows scored before the 0-to-1 score hold the earlier parts instead; zero rows on zero-lead runs and no article prose | raw and compact | Data Explorer window and assemble run replay |
 | `state/raw/top-stories/selection-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | One per-run Top stories funnel, multi-outlet recall, closed refusal, overflow and cap-tax boundary summary per assemble run, including zero-lead and legacy-fallback runs; no article prose | raw and compact | Data Explorer window and assemble run replay |
 | `state/raw/topic-metrics/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one Track topics run measure about its topics, events and story clusters, or a council night measure about its tree judging? One row per metric of [`config/topic-metrics.json`](../track-topics.md#the-topic-metrics) | raw and compact | the report's `trend_days`, the console's Topics tab window and the Data Explorer window |
 | `state/raw/topic-tree-cases/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which [topic-tree questions](../topic-tree-judging.md) did a run draw, with what chance, and for which window? One row per case, planted cases included | raw and compact | the judge's `tree_cases.lookback_days` and the topic run's `judged.lookback_days` |

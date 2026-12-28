@@ -608,6 +608,14 @@ class DigestItem(Model):
             "kept story carries it. Null is unknown, or it did not run before."
         ),
     )
+    story_newsrooms: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Newsrooms over today's group and the whole group on the last earlier day "
+            "the story ran. Only the kept story carries it. Null until the day is grouped."
+        ),
+    )
     introduced_by_run: int = Field(
         ge=1, description="A global fact, true for every reader, asserted without any storage."
     )
@@ -688,6 +696,8 @@ class DigestItem(Model):
             raise ValueError("an item the view collapses knows how many sources covered it")
         if self.same_story_as is not None and self.newsrooms_previous_day is not None:
             raise ValueError("only the kept story counts the previous day's newsrooms")
+        if self.same_story_as is not None and self.story_newsrooms is not None:
+            raise ValueError("only the kept story counts the story's newsrooms")
         seen = {entry.item_id for entry in self.also_ran_earlier}
         if self.item_id in seen:
             raise ValueError("an item cannot have run earlier as itself")
@@ -730,7 +740,7 @@ class DigestDay(Contract):
                 "additive; absent article_kind, sentiment, and stances default to null; "
                 "absent reason_kind, reason_subject and first_led_at default to null "
                 "and absent earlier_leads to none; "
-                "absent newsrooms_previous_day defaults to null; "
+                "absent newsrooms_previous_day and story_newsrooms default to null; "
                 "historical visual metadata remains readable; absent/null kinds are charts; "
                 "retired actor pointers project to no visual without rewriting stored days; "
                 "historical confidence decisions remain readable without regrading items; "
@@ -748,7 +758,7 @@ class DigestDay(Contract):
             change=(
                 "Record which claim and watched subject each lead's reason names, when it "
                 "first led, which leads dropped out and how many newsrooms ran a story the "
-                "previous day."
+                "previous day and across both days."
             ),
             why=(
                 "The page can tag why a story leads without parsing the sentence, mark a "

@@ -61,7 +61,10 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
       assembly: {
         ...settings, retainedFragment: fragment, leads: [],
         projectedStoryFields: {
-          [article.item_id]: { same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null },
+          [article.item_id]: {
+            same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null,
+            story_newsrooms: null,
+          },
         },
       },
       search,
@@ -207,8 +210,13 @@ test("keeps chart bytes for folded items still named by the day", async () => {
     assembly: {
       ...settings, retainedFragment: fragment, leads: [],
       projectedStoryFields: {
-        [anchor.item_id]: { same_story_as: null, also_covered_by: 1, also_ran_earlier: [], newsrooms_previous_day: 2 },
-        [folded.item_id]: { same_story_as: anchor.item_id, also_covered_by: 1, also_ran_earlier: [], newsrooms_previous_day: null },
+        [anchor.item_id]: {
+          same_story_as: null, also_covered_by: 1, also_ran_earlier: [], newsrooms_previous_day: 2, story_newsrooms: 3,
+        },
+        [folded.item_id]: {
+          same_story_as: anchor.item_id, also_covered_by: 1, also_ran_earlier: [], newsrooms_previous_day: null,
+          story_newsrooms: null,
+        },
       },
     },
     search: {
@@ -220,6 +228,7 @@ test("keeps chart bytes for folded items still named by the day", async () => {
   });
   expect(result.assembly.day?.items.find(item => item.item_id === folded.item_id)?.same_story_as).toBe(anchor.item_id);
   expect(result.assembly.day?.items.find(item => item.item_id === anchor.item_id)?.newsrooms_previous_day).toBe(2);
+  expect(result.assembly.day?.items.find(item => item.item_id === anchor.item_id)?.story_newsrooms).toBe(3);
   for (const article of articles) {
     const visual = admission.workers.items.find(item => item.selected.item_id === article.item_id)?.visual;
     const chart = result.assembly.chartWrites.find(write => write.path === visual?.data_path);

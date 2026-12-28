@@ -13,8 +13,8 @@ import { serializeDigestDay } from "./serialize-digest-artifacts";
 
 type Policy = ReturnType<typeof TopStoriesPolicySchema.parse>;
 const FLOAT_POLICY_KEYS: ReadonlySet<keyof Policy> = new Set([
-  "lead_shared_subject_weight", "lead_rank_weight", "lead_multi_outlet_weight",
-  "lead_multi_outlet_cap", "freshness_offset_hours", "freshness_scale_hours",
+  "lead_reach_weight", "lead_today_weight", "lead_freshness_weight", "lead_article_weight",
+  "lead_watched_weight", "freshness_offset_hours", "freshness_scale_hours",
   "freshness_decay_at_scale",
 ]);
 
