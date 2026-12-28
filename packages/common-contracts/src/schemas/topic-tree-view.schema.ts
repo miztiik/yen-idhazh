@@ -68,8 +68,9 @@ const ViewTopicSchema = z.strictObject({
   /** Null for the events no topic holds. */
   topic_id: TreeIdSchema.nullable(),
   name: Name,
-  /** The sum of all its events' activity at the end of each day. */
-  activity: z.array(Activity),
+  /** The sum of all its events' activity at the end of each day; null after the day a topic merged away. */
+  activity: z.array(Activity.nullable()),
+  /** Its listed and unlisted events; 0 for a topic that merged away. */
   events: Count,
 });
 export type ViewTopic = z.infer<typeof ViewTopicSchema>;

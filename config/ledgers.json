@@ -256,7 +256,7 @@
     {
       "name": "content-similarity-judge",
       "lifecycle_status": "active",
-      "description": "Model verdicts on whether two items tell the same story, the two thresholds that follow from them, and the hand marks beside them.",
+      "description": "Model verdicts on whether two items report the same event, the two thresholds that follow from them, and the hand marks beside them.",
       "onboarded": "2026-09-21",
       "ledgers": [
         {

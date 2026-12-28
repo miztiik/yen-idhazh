@@ -19,8 +19,9 @@ import { createGraphClient } from "../src/call-graph-api";
 import { createStateClient } from "../src/call-state-api";
 import { createVectorClient } from "../src/call-vector-api";
 import type { JoinScorer } from "../src/declare-join-scorer";
-import type { Story } from "../src/declare-topic-contracts";
+import type { PreviousTopicMap, Recipe as MapRecipe, Story } from "../src/declare-topic-contracts";
 import type { TrackTopicsSettings } from "../src/declare-topic-settings";
+import type { IntruderResult } from "../src/declare-tree-stage-contracts";
 import type { TreeSettings } from "../src/declare-tree-settings";
 import { growStoredTree, type Lifecycle } from "../src/grow-stored-tree";
 import type { Growth } from "../src/grow-topic-tree";
@@ -29,6 +30,10 @@ import { placeStoredEvents } from "../src/place-stored-events";
 import { createStoreCall } from "../src/post-store-operation";
 import type { Encode } from "../src/read-tree-vectors";
 import type { ClusterMembership } from "../src/resolve-cluster-membership";
+import type { EventRevisionOutcome } from "../src/revise-event-tree";
+import { reviseStoredEvents } from "../src/revise-stored-events";
+import { reviseStoredTopics } from "../src/revise-stored-topics";
+import type { TopicRevisionOutcome } from "../src/revise-topic-tree";
 import { updateTreeSnapshot, type LoadedTree } from "../src/update-tree-snapshot";
 
 export const repository = resolve(import.meta.dir, "../../..");
@@ -38,8 +43,10 @@ export const NOW = new Date("2026-12-24T12:00:00Z");
 export const WINDOW = { from: "2026-12-20", to: "2026-12-24" };
 export const TREE: TreeSettings = {
   founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, relation_floor: 0.7, edge_fanout: 3,
-  scorer_enforced: true, change_retention_days: 7, change_months: 24, vector_batch_rows: 200,
-  graph_batch_records: 1000,
+  scorer_enforced: true, merge_split_agreeing_runs: 2, merge_gap_days: 10, merge_name_max_events: 5,
+  merge_shared_names: 1, topic_term_count: 10, topic_shared_terms: 5, intruder_min_readings: 4,
+  intruder_accuracy_floor: 0.5, reversal_days: 30, change_retention_days: 7, change_months: 24,
+  vector_batch_rows: 200, graph_batch_records: 1000,
   tau_median_multiple: 3, tau_prior_gaps: 3, tau_min_days: 1, tau_max_days: 30, active_enter: 1.5, active_exit: 0.5,
   dormant_below: 0.05, dormant_after_days: 15, dormant_after_taus: 3, signature_min_contributions: 2,
   signature_names: 30, signature_terms: 20, recovery_rule_names: 10, anchor_months: 12, signature_months: 24,
@@ -138,6 +145,10 @@ export type TreeJobInput<View> = {
   wrap?: (clients: Clients) => Clients;
   log?: (message: string) => void;
   view?: (clients: Clients, loaded: LoadedTree & { recipe_changed: boolean }) => Promise<View>;
+  /** Runs the merge and split passes as one workflow run of this id, as the nightly job does. */
+  revise?: string;
+  /** With `revise`, the topic pass runs too, keeping the saved topics. */
+  topics?: { intruder: IntruderResult[] };
   /** Published days a run may read again beside its own window's. */
   published?: readonly Story[];
 };
@@ -149,16 +160,45 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
     const clients = (input.wrap ?? (value => value))(held);
     const grown: Growth[] = [];
     const retired: Lifecycle[] = [];
+    let revised: EventRevisionOutcome | null = null;
+    let revisedTopics: TopicRevisionOutcome | null = null;
+    const readDays = async (days: readonly string[]) =>
+      [...input.published ?? [], ...stories].filter(row => days.includes(row.date));
+    const reviseStages = input.revise === undefined ? {} : {
+      reviseEvents: async (loaded: LoadedTree) => {
+        revised = await reviseStoredEvents({
+          clients, window, runId: input.revise!,
+          settings: {
+            events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
+            vectorizer: settings.topics.vectorizer,
+          },
+          scorer: input.scorer ?? null,
+          readDays, encode, prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },
+          baseSnapshotId: loaded.base_snapshot_id, now: now.toISOString(),
+        });
+      },
+      ...input.topics === undefined ? {} : {
+        reviseTopics: async (loaded: LoadedTree & { recipe_changed: boolean }) => {
+          const saved = { recipe: recipe, topics: [{}], refit_due: false } as unknown as PreviousTopicMap;
+          revisedTopics = await reviseStoredTopics({
+            clients, window, runId: input.revise!, settings, intruder: input.topics!.intruder, mode: "update",
+            previous: saved, recipeChanged: loaded.recipe_changed, recipe: recipe as unknown as MapRecipe,
+            baseSnapshotId: loaded.base_snapshot_id, now: now.toISOString(), signal: new AbortController().signal,
+          });
+        },
+      },
+    };
     const result = await updateTreeSnapshot({
       root: harness.root, window, storyDays: [...new Set(stories.map(row => row.date))], now,
       settings, allowEmptyStart: true, clients,
       stages: {
+        ...reviseStages,
         link: async loaded => {
           await input.beforeLink?.();
           const { growth, recipeChanged, lifecycle } = await growStoredTree({
             directory: loaded.directory, storedRecipe: loaded.stored_recipe, recipe, clients, stories,
             membership: membership(stories, input.placed, input.merged), encode,
-            readDays: async days => [...input.published ?? [], ...stories].filter(row => days.includes(row.date)),
+            readDays,
             windowFrom: window.from,
             settings: {
               events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
@@ -178,7 +218,10 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
       },
       log: input.log ?? (() => {}),
     });
-    return { ...result, growth: grown.at(-1)!, lifecycle: retired.at(-1)! };
+    return {
+      ...result, growth: grown.at(-1)!, lifecycle: retired.at(-1)!,
+      revised: revised as EventRevisionOutcome | null, revisedTopics: revisedTopics as TopicRevisionOutcome | null,
+    };
   }, now);
 }
 

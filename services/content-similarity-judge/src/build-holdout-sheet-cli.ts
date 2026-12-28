@@ -299,7 +299,7 @@ export function renderHoldoutSheetJson(
   return JSON.stringify({
     line: options.line,
     corridor: options.corridor,
-    instructions: "Set same_story to true where both articles report the SAME news event, and false where they are different events. A shared topic is not a shared story.",
+    instructions: "Set same_story to true where both articles report the SAME news event, and false where they are different events. A shared topic is not a shared event.",
     pairs: pairs.map(pair => ({
       pair_key: pair.pair_key,
       date: pair.date,

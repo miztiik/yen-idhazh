@@ -11,6 +11,7 @@ import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
 import type { Story } from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "../src/declare-topic-settings";
 import type { ViewFacts } from "../src/declare-view-facts";
+import { draftViewChanges } from "../src/draft-view-changes";
 import { draftViewLineage } from "../src/draft-view-lineage";
 import { landTopicView } from "../src/land-topic-view";
 import { markDayClusters } from "../src/mark-day-clusters";
@@ -40,6 +41,12 @@ const PLACED = { "news-01": QUAKE, "news-02": QUAKE, "news-07": CUP, "news-08": 
 
 const mapOf = (stories: readonly Story[], extra: Partial<ViewMap> = {}): ViewMap =>
   ({ topics: [], events: [], story_groups: [], stories: [...stories], ...extra });
+
+/** Headlines that end with their vector's angle, so a merge can be set up report by report. */
+const angled = async (texts: readonly string[]) => texts.map(text => {
+  const angle = Number(/ at (\d+)/.exec(text)![1]) * Math.PI / 180;
+  return [Math.cos(angle), Math.sin(angle), 0, 0];
+});
 
 let settings: TrackTopicsSettings;
 beforeAll(async () => {
@@ -103,6 +110,35 @@ describe("the view of a grown tree", () => {
     expect(later.links).toMatchObject([{ kind: "follows", source_id: cluster(2), target_id: cluster(1) }]);
     expect(view.relation_version).toBe(later.links[0]!.weight_version);
   });
+
+  test("an agreed merge draws the absorbed event into the one that took it, by name", async () => {
+    const report = (id: string, title: string, angle: number, hour: number) => story(id, `${title} at ${angle}`, hour);
+    const founders = [
+      report("news-01", "Regulators probe Zorvex Labs recall", 0, 1), report("news-02", "Zorvex Labs halts sales", 35, 2),
+      report("news-05", "Regulators widen Zorvex Labs probe", 1, 5),
+    ];
+    const widened = [
+      ...founders, report("news-03", "Zorvex Labs widens recall", 5, 3), report("news-04", "Zorvex Labs expands recall", 8, 4),
+    ];
+    const placed = { "news-01": cluster(1), "news-05": cluster(1), "news-02": cluster(2) };
+    const widenedInto = { ...placed, "news-03": cluster(2), "news-04": cluster(2) };
+    const run = (runId: string, stories: Story[], into: Record<string, string>) =>
+      runTreeJob(harness, { stories, placed: into, recipe: RECIPE, encode: angled, settings, revise: runId });
+    await run("run-1", founders, placed);
+    await run("run-2", widened, widenedInto);
+    const before = draft(await readFacts(), null, mapOf(widened));
+    const eventOfCluster = (view: TopicTreeView, id: string) => view.events.find(event =>
+      event.clusters.some(one => one.cluster_id === id && one.event_id === event.event_id))!;
+    const [absorbed, heir] = [eventOfCluster(before, cluster(1)), eventOfCluster(before, cluster(2))];
+
+    await run("run-3", widened, widenedInto);
+    const after = draft(await readFacts(), before, mapOf(widened));
+    expect(after.changes).toMatchObject([{
+      op: "merge", level: "event", from: [{ id: absorbed.event_id, name: absorbed.name }], into: [{ id: heir.event_id }],
+    }]);
+    expect(after.events.find(event => event.event_id === absorbed.event_id)!.activity).toEqual(absorbed.activity);
+    expect(after.events.find(event => event.event_id === heir.event_id)!.reports).toBe(5);
+  }, 240_000);
 });
 
 /** Facts for one hot event with two reports on the given days. */
@@ -146,8 +182,36 @@ test("a retired event keeps its recorded days and thins to a hairline on the day
   expect(topics[0]!.activity[0]).toBe(0.8);
 });
 
-test("each report of a day's cluster carries the judge's answer, and missed groups are listed", () => {
-  const report = (id: string, clusterId: string, day = "2026-12-24") => ({
+test("a merged topic keeps its line after its heir, and merged events are named by what moved or left out", () => {
+  const days = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"];
+  const previous = {
+    days: days.slice(0, 3), events: [], topics: [
+      { topic_id: "topic-a", name: "Quakes", activity: [1, 1, 1], events: 1 },
+      { topic_id: "topic-b", name: "Tremors", activity: [0.5, 0.4, 0.3], events: 1 },
+    ],
+  } as unknown as TopicTreeView;
+  const merge = (id: string, level: "event" | "topic", from: string, into: string, evidence = {}) => ({
+    change_id: id, op: "merge" as const, level, subject_id: into, from_ids: [from], to_ids: [into], weight: null,
+    evidence, reason: "they tell one thing", rule_version: "merge-test", decided_at: "2026-12-24T11:00:00.000Z",
+  });
+  const facts = factsOf(["2026-12-22", "2026-12-23"], [
+    merge("change-topic", "topic", "topic-b", "topic-a"),
+    merge("change-moved", "event", "event-small", "event-a", { story_cluster_ids: ["cluster-a"] }),
+    merge("change-unseen", "event", "event-gone", "event-a"),
+  ]);
+  const names = nameViewRecords(facts, mapOf([]), previous);
+  const changes = draftViewChanges(facts, names, days);
+  expect(changes.map(one => [one.change_id, one.from[0]!.name])).toEqual([
+    ["change-moved", "Quake hits port city"], ["change-topic", "Tremors"],
+  ]);
+  const { topics } = draftViewLineage({
+    facts, map: mapOf([]), previous, names, changes, days, settings: TREE, window_days: 14,
+  });
+  expect(topics.map(topic => topic.topic_id)).toEqual(["topic-a", "topic-b"]);
+  expect(topics[1]).toMatchObject({ name: "Tremors", events: 0, activity: [0.5, 0.4, 0.3, 0] });
+});
+
+test("each report of a day's cluster carries the judge's answer, and missed groups are listed", () => {  const report = (id: string, clusterId: string, day = "2026-12-24") => ({
     story_id: id, cluster_id: clusterId, url_key: deriveUrlKey(`https://example.test/${id}`), day,
     created_at: `${day}T0${id.at(-1)}:00:00.000Z`, published_at: `${day}T0${id.at(-1)}:00:00.000Z`, contributes: true,
   });

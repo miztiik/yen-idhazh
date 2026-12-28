@@ -9,11 +9,13 @@ import {
   type LinkStorySetsRequest, type LinkStorySetsResponse, type PreviousTopicMap, type Story, type TopicMap,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
+import type { TreeRevision } from "./declare-tree-stage-contracts";
 import type { ViewFacts } from "./declare-view-facts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { measureIdRetention } from "./measure-id-retention";
 import { listLifecycleValues } from "./measure-lifecycle";
 import { listTopicValues } from "./measure-topic-quality";
+import { listRevisionValues } from "./measure-tree-revisions";
 import {
   listEventThreads, listThreadLinks, measureClusterSizes, measureTreeShape, measureWeakestLinks,
 } from "./measure-tree-shape";
@@ -27,6 +29,8 @@ export async function measureRunQuality(input: {
   root: string;
   map: TopicMap;
   previous: PreviousTopicMap | null;
+  /** The merges and splits the build applied; null when no build of this run folder ran them. */
+  revisions: readonly TreeRevision[] | null;
   settings: TrackTopicsSettings;
   quality: QualitySettings;
   registry: TopicMetricsRegistry;
@@ -54,6 +58,7 @@ export async function measureRunQuality(input: {
     ...measureTreeShape(map, settings.events.join_window_hours),
     ...(previous === null ? [] : measureIdRetention(previous, map, settings.cadence.match_min_shared)),
     ...(input.lifecycle === null ? [] : listLifecycleValues(input.lifecycle)),
+    ...(input.revisions === null ? [] : listRevisionValues(input.revisions)),
     ...await measureOrSkip("the weakest link", () => measureThreads(listEventThreads(map), input.linkSets)),
     ...await measureOrSkip("story cluster size", async () => {
       const clusters = await readLiveStoryClusters(root, map.window);

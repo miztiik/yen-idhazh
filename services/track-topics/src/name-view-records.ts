@@ -23,18 +23,32 @@ export type ViewNames = {
   cluster: (id: string) => string;
 };
 
+/** What an event is called when no view listed it and nothing names what it held. */
+export const UNNAMED_EVENT = "An earlier event";
+
+/** A merged event's earliest story cluster, which its heir now holds, names one no view listed. */
+function namesOfMergedEvents(facts: ViewFacts, clusters: ReadonlyMap<string, string>): [string, string][] {
+  const began = new Map<string, string>();
+  for (const story of facts.stories) {
+    const held = began.get(story.cluster_id);
+    if (held === undefined || story.published_at < held) began.set(story.cluster_id, story.published_at);
+  }
+  return facts.changes.flatMap(change => {
+    if (change.op !== "merge" || change.level !== "event") return [];
+    const moved = change.evidence.story_cluster_ids;
+    const first = (Array.isArray(moved) ? moved : [])
+      .filter((id): id is string => typeof id === "string" && clusters.has(id) && began.has(id))
+      .sort((a, b) => began.get(a)!.localeCompare(began.get(b)!))[0];
+    return first === undefined ? [] : change.from_ids.map(id => [id, clusters.get(first)!] as [string, string]);
+  });
+}
+
 /** A digest's headline names an event before the tree takes it up, and a retired node keeps the name the view gave it. */
 export function nameViewRecords(facts: ViewFacts, map: ViewMap, previous: TopicTreeView | null): ViewNames {
   const topics = new Map([
     ...(previous?.topics.flatMap(row => row.topic_id === null ? [] : [[row.topic_id, row.name] as const]) ?? []),
     ...facts.topics.flatMap(row => row.name ? [[row.topic_id, row.name] as const] : []),
     ...map.topics.map(row => [row.topic_key, row.label] as const),
-  ]);
-  const events = new Map([
-    ...(previous?.events.map(row => [row.event_id, row.name] as const) ?? []),
-    ...facts.events.flatMap(row => row.name ? [[row.event_id, row.name] as const] : []),
-    ...map.events.flatMap(row => row.digest && !row.digest.fallback && row.digest.headline.trim()
-      ? [[row.event_id, row.digest.headline] as const] : []),
   ]);
   const titles = new Map(map.stories.map(story => [story.story_id, story.title]));
   const clusters = new Map([
@@ -45,11 +59,18 @@ export function nameViewRecords(facts: ViewFacts, map: ViewMap, previous: TopicT
     }),
     ...facts.clusters.flatMap(row => row.name ? [[row.cluster_id, row.name] as const] : []),
   ]);
+  const events = new Map([
+    ...namesOfMergedEvents(facts, clusters),
+    ...(previous?.events.map(row => [row.event_id, row.name] as const) ?? []),
+    ...facts.events.flatMap(row => row.name ? [[row.event_id, row.name] as const] : []),
+    ...map.events.flatMap(row => row.digest && !row.digest.fallback && row.digest.headline.trim()
+      ? [[row.event_id, row.digest.headline] as const] : []),
+  ]);
   const named = (from: ReadonlyMap<string, string>, fallback: string) => (id: string) =>
     clipText(from.get(id) ?? "", NAME_CHARS) || fallback;
   return {
     topic: named(topics, "An unnamed topic"),
-    event: named(events, "An earlier event"),
+    event: named(events, UNNAMED_EVENT),
     cluster: named(clusters, "A story cluster"),
   };
 }

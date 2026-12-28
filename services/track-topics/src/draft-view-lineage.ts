@@ -16,6 +16,16 @@ type Candidate = { event_id: string; topic_id: string | null; total: number; rep
 
 const total = (activity: readonly (number | null)[]) => activity.reduce<number>((sum, value) => sum + (value ?? 0), 0);
 
+/** A series that ends on `day`, drawn thin that day where nothing recorded it, so it reaches the day it ended. */
+const endOn = (activity: readonly (number | null)[], days: readonly string[], day: string) =>
+  activity.map((value, at) => days[at]! > day ? null : days[at] === day ? value ?? 0 : value);
+
+/** A previous view's series on tonight's days; null where it recorded none. */
+function recall(held: readonly (number | null)[], previousDays: readonly string[], days: readonly string[]) {
+  const recorded = new Map(previousDays.map((day, at) => [day, held[at] ?? null]));
+  return days.map(day => recorded.get(day) ?? null);
+}
+
 function storiesByEvent(facts: ViewFacts): Map<string, TracedStory[]> {
   const eventOf = new Map(facts.clusters.map(cluster => [cluster.cluster_id, cluster.event_id]));
   const stories = new Map<string, TracedStory[]>();
@@ -31,8 +41,7 @@ function storiesByEvent(facts: ViewFacts): Map<string, TracedStory[]> {
 /**
  * An event the hot tree no longer holds keeps the days the previous view recorded: a merged one ends on the day it
  * joined its heir, and a retired one thins to a hairline on the day it went dormant.
- */
-function carryEvent(input: {
+ */function carryEvent(input: {
   held: ViewEvent;
   previousDays: readonly string[];
   days: readonly string[];
@@ -40,8 +49,8 @@ function carryEvent(input: {
   changes: readonly ViewChange[];
 }): ViewEvent | null {
   const { held, days, facts } = input;
-  const recorded = new Map(input.previousDays.map((day, at) => [day, held.activity[at] ?? null]));
-  let activity = days.map(day => recorded.get(day) ?? null);
+  let activity = recall(held.activity, input.previousDays, days);
+  if (activity.every(value => value === null)) return null;
   const before = held.states.filter(state => state.from <= days[0]!).at(-1);
   let states = [
     ...(before === undefined ? [] : [{ from: days[0]!, state: before.state }]),
@@ -51,21 +60,46 @@ function carryEvent(input: {
   const merge = input.changes.find(change =>
     change.op === "merge" && change.level === "event" && change.from.some(from => from.id === held.event_id));
   if (merge !== undefined) {
-    activity = activity.map((value, at) => days[at]! > merge.day ? null : value);
+    activity = endOn(activity, days, merge.day);
     topic_id = facts.events.find(event => event.event_id === merge.into[0]!.id)?.topic_id ?? topic_id;
   } else if (state !== "dormant") {
     const retired = facts.changes.find(change => change.op === "dormant" && change.subject_id === held.event_id);
     const after = days.find(day => day > input.previousDays.at(-1)!) ?? days.at(-1)!;
     const day = retired === undefined ? after : dayOfChange(retired.decided_at, days);
-    activity = activity.map((value, at) => days[at]! > day ? null : days[at] === day ? value ?? 0 : value);
+    activity = endOn(activity, days, day);
     states = [...states.filter(one => one.from < day), { from: day < days[0]! ? days[0]! : day, state: "dormant" }];
     state = "dormant";
   }
   const moved = input.changes.find(change =>
     change.op === "merge" && change.level === "topic" && change.from.some(from => from.id === topic_id));
   if (moved !== undefined) topic_id = moved.into[0]!.id;
-  if (activity.every(value => value === null)) return null;
   return { ...held, activity, states, state, topic_id };
+}
+
+/** A topic merged away keeps its own recorded line, listed after its heir so the chart can curve one into the other. */
+function carryMergedTopics(input: {
+  previous: TopicTreeView | null;
+  days: readonly string[];
+  changes: readonly ViewChange[];
+  topics: readonly ViewTopic[];
+}): ViewTopic[] {
+  const { previous, days } = input;
+  const listed = [...input.topics];
+  // Newest merge first, so a chain lists each heir before what merged into it.
+  for (const change of input.changes) {
+    if (previous === null || change.op !== "merge" || change.level !== "topic") continue;
+    for (const { id } of change.from) {
+      const held = previous.topics.find(topic => topic.topic_id === id);
+      if (held === undefined || listed.some(topic => topic.topic_id === id)) continue;
+      const activity = recall(held.activity, previous.days, days);
+      if (activity.every(value => value === null)) continue;
+      const heir = listed.findIndex(topic => topic.topic_id === change.into[0]!.id);
+      const unfiled = listed.findIndex(topic => topic.topic_id === null);
+      listed.splice(heir >= 0 ? heir + 1 : unfiled >= 0 ? unfiled : listed.length, 0,
+        { topic_id: id, name: held.name, activity: endOn(activity, days, change.day), events: 0 });
+    }
+  }
+  return listed;
 }
 
 export function draftViewLineage(input: {
@@ -148,5 +182,5 @@ export function draftViewLineage(input: {
     activity: (topicSeries.get(topic) ?? days.map(() => 0)).map(value => Math.round(value * 1000) / 1000),
     events: listed.get(topic)!.length,
   }));
-  return { topics, events };
+  return { topics: carryMergedTopics({ previous, days, changes: input.changes, topics }), events };
 }

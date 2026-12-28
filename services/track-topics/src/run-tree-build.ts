@@ -6,6 +6,7 @@ import { STATE_CONTRACT_VERSION } from "@idhazh/persist-state/contracts";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { createStateClient } from "./call-state-api";
 import { callTopicApi } from "./call-topic-api";
+import { forgetRenamedTopics } from "./carry-tree-names";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, TopicMapSchema, TRACK_TOPICS_VERSION,
   type BuildTopicMapRequest, type PreviousTopicMap, type Story, type TopicMap,
@@ -15,7 +16,9 @@ import type { ViewFacts } from "./declare-view-facts";
 import { loadQualitySettings } from "./declare-quality-settings";
 import {
   ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsRequestSchema, AssignEventTopicsResponseSchema, LINK_STORY_EVENTS_PATH,
-  LinkStoryEventsRequestSchema, LinkStoryEventsResponseSchema,
+  LinkStoryEventsRequestSchema, LinkStoryEventsResponseSchema, REVISE_EVENT_TREE_PATH, REVISE_TOPIC_TREE_PATH,
+  ReviseEventTreeRequestSchema, ReviseEventTreeResponseSchema, ReviseTopicTreeRequestSchema,
+  ReviseTopicTreeResponseSchema, type TreeRevision,
 } from "./declare-tree-stage-contracts";
 import { createStoryEncoder } from "./encode-story-texts";
 import type { TreeDecisions } from "./hold-tree-decisions";
@@ -24,6 +27,7 @@ import { nameVectorRecipe } from "./name-vector-recipe";
 import { readStoreAccess } from "./open-store-clients";
 import { listStoreListeners, ownStoreListener, type StoreService } from "./own-store-listener";
 import { createStoreCall } from "./post-store-operation";
+import { readIntruderResults } from "./read-intruder-results";
 import { readClusterObservations } from "./read-story-clusters";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import { readViewFacts } from "./read-view-facts";
@@ -67,14 +71,17 @@ export async function withStores<Result>(
 
 export async function runTreeBuild(
   build: TreeBuild,
-): Promise<{ map: TopicMap; decisions: TreeDecisions; facts: ViewFacts | null }> {
+): Promise<{ map: TopicMap; decisions: TreeDecisions; revisions: TreeRevision[]; facts: ViewFacts | null }> {
   const { root, settings, stories, to, days } = build;
   const dates = windowDates(to, days);
   const window = { from: dates[0]!, to };
+  const now = new Date();
   const membership = encodeMembership(resolveClusterMembership(await readClusterObservations(root, window)));
   const [quality, access] = await Promise.all([loadQualitySettings(root), readStoreAccess(root, settings)]);
   let decisions: TreeDecisions = { joins: [], links: [] };
   let lifecycle = { recovered: 0, retired: 0 };
+  let revisions: TreeRevision[] = [];
+  let renamedTopics: ReadonlySet<string> = new Set();
 
   return withStores(build, (origins, storeSignal) => superviseTopicTask({
     root, directory: `${build.out}/server`, runId: build.runId, attempt: build.attempt,
@@ -95,12 +102,34 @@ export async function runTreeBuild(
             recovered: linked.recovered_events, retired: linked.retired_events }));
           return linked;
         },
+        reviseEvents: async loaded => {
+          const revised = await post(REVISE_EVENT_TREE_PATH, ReviseEventTreeRequestSchema.parse({
+            version: TRACK_TOPICS_VERSION, base_snapshot_id: loaded.base_snapshot_id, window, run_id: build.runId,
+          }), ReviseEventTreeResponseSchema);
+          revisions = revised.revisions;
+          const { checked_events, proposed_merges, proposed_splits, held_splits } = revised;
+          build.log(JSON.stringify({ checked_events, proposed_merges, proposed_splits, held_splits,
+            event_merges: revisions.filter(one => one.kind === "merge").length,
+            event_splits: revisions.filter(one => one.kind === "split").length }));
+        },
         place: async loaded => post(ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsRequestSchema.parse({
           version: TRACK_TOPICS_VERSION, base_snapshot_id: loaded.base_snapshot_id, window,
           recipe_changed: loaded.recipe_changed,
         }), AssignEventTopicsResponseSchema),
+        reviseTopics: async loaded => {
+          const revised = await post(REVISE_TOPIC_TREE_PATH, ReviseTopicTreeRequestSchema.parse({
+            version: TRACK_TOPICS_VERSION, base_snapshot_id: loaded.base_snapshot_id, window, run_id: build.runId,
+            mode: build.mode, previous: build.previous, recipe_changed: loaded.recipe_changed,
+            intruder_results: await readIntruderResults(root, now.toISOString().slice(0, 10)),
+          }), ReviseTopicTreeResponseSchema);
+          renamedTopics = new Set(revised.renamed_topic_ids);
+          const { fit_due, checked_topics, proposed_merges, proposed_splits, merged_topics, new_topics } = revised;
+          build.log(JSON.stringify({ fit_due, checked_topics, proposed_merges, proposed_splits, merged_topics,
+            new_topics, renamed_topics: renamedTopics.size }));
+        },
         view: loaded => post(BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema.parse({
-          version: TRACK_TOPICS_VERSION, window, stories, mode: build.mode, previous: build.previous,
+          version: TRACK_TOPICS_VERSION, window, stories, mode: build.mode,
+          previous: forgetRenamedTopics(build.previous, renamedTopics),
           base_snapshot_id: loaded.base_snapshot_id, recipe_changed: loaded.recipe_changed,
         }), TopicMapSchema),
         keep: async loaded => {
@@ -128,7 +157,7 @@ export async function runTreeBuild(
       const clients = access.clients(signal);
       const run = await updateTreeSnapshot({
         root, window, storyDays: [...new Set(stories.map(story => story.date))],
-        settings, allowEmptyStart: build.allowEmptyStart, now: new Date(),
+        settings, allowEmptyStart: build.allowEmptyStart, now,
         clients: {
           ...clients,
           state: createStateClient(createStoreCall({
@@ -140,14 +169,14 @@ export async function runTreeBuild(
       });
       build.log(`Published snapshot ${run.manifest.snapshot_id}`);
       const facts = await readViewFacts({
-        graph: clients.graph, window, now: new Date(), settings: settings.tree, lifecycle,
+        graph: clients.graph, window, now, settings: settings.tree, lifecycle,
       }).catch((error: unknown) => {
         signal.throwIfAborted();
         // Only the error's name: a message could quote a story.
         writeLogLine(`::warning title=Topic view::The tree was not read for the view (${error instanceof Error ? error.name : "unknown"})`);
         return null;
       });
-      return { map: run.view, decisions, facts };
+      return { map: run.view, decisions, revisions, facts };
     },
   }));
 }

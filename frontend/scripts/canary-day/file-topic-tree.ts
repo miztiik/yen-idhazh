@@ -192,11 +192,18 @@ const VIEW = {
 	relation_version: 'relation-canary00000',
 	topics: [
 		{ topic_id: 'tp-grid', name: 'Grid batteries', activity: topicActivity('tp-grid'), events: 2 },
+		// Merged into Grid batteries: its own line runs up to the day it joined.
+		{ topic_id: 'tp-storage', name: 'Energy storage', activity: activity({ 24: 2, 18: 1 }, 3, 12), events: 0 },
 		{ topic_id: 'tp-chips', name: 'Semiconductor policy', activity: topicActivity('tp-chips'), events: 3 },
 		{ topic_id: null, name: 'No topic yet', activity: topicActivity(null), events: 1 }
 	],
 	events: EVENTS,
 	changes: [
+		{
+			change_id: 'ch-topics', op: 'merge' as const, level: 'topic' as const, day: daysAfter(DATE, -12),
+			from: [{ id: 'tp-storage', name: 'Energy storage' }], into: [{ id: 'tp-grid', name: 'Grid batteries' }],
+			reason: 'each was the other\'s nearest topic and they shared their heaviest names'
+		},
 		{
 			change_id: 'ch-split', op: 'split' as const, level: 'event' as const, day: daysAfter(DATE, -6),
 			from: [{ id: 'ev-grid', name: 'Grid storage tender' }], into: [{ id: 'ev-recycle', name: 'Battery recycling law' }],

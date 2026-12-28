@@ -16,6 +16,7 @@ import { loadTrackTopicsSettings } from "./declare-topic-settings";
 import { describeTopicMap } from "./describe-topic-map";
 import { appendMetricRows } from "./hold-metric-rows";
 import { mergeTreeDecisions, readCarriedDecisions, readTreeDecisions, writeTreeDecisions } from "./hold-tree-decisions";
+import { readTreeRevisions, writeTreeRevisions } from "./hold-tree-revisions";
 import { readHeldViewFacts, writeViewFacts } from "./hold-view-facts";
 import { loadMetricRegistry } from "./load-metric-registry";
 import { listRunTallies } from "./measure-lifecycle";
@@ -99,7 +100,7 @@ async function main(argv: readonly string[]) {
       : await readPreviousMap(resolve(root, values.previous), log);
     const carried = await readCarriedDecisions(values["carried-decisions"] ?? []);
     log(`Building a topic map from ${window.stories.length} stories, ${window.from} to ${window.to}`);
-    const { map, decisions, facts } = await runTreeBuild({
+    const { map, decisions, revisions, facts } = await runTreeBuild({
       root, out, to: window.to, days: window.days, previous, stories: window.stories, encoderBinding, runId, attempt,
       signal: controller.signal, mode: BuildTopicMapRequestSchema.shape.mode.parse(values.mode ?? "auto"),
       settings: window.settings, allowEmptyStart: values["allow-empty-start"] ?? false, log,
@@ -107,6 +108,7 @@ async function main(argv: readonly string[]) {
     await writeAtomic(mapFile, JSON.stringify(map));
     await writeTreeDecisions(join(root, out), mergeTreeDecisions(carried, decisions));
     await writeViewFacts(join(root, out), facts);
+    await writeTreeRevisions(join(root, out), revisions);
     process.stdout.write(`${JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages })}\n`);
   } else if (command === "place") {
     const encoderBinding = values["encoder-binding"];
@@ -155,12 +157,13 @@ async function main(argv: readonly string[]) {
     const date = await runDay();
     const inForce = await readSettingsInForce(root, settings, date);
     const facts = await readHeldViewFacts(join(root, out));
+    const revisions = await readTreeRevisions(join(root, out));
     await supervised(values["encoder-binding"], async (origin, signal) => {
       const scored = await post(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, signal);
       await writeAtomic(mapFile, JSON.stringify(scored));
       process.stdout.write(`${JSON.stringify(scored.quality)}\n`);
       const rows = await measureRunQuality({
-        root, map: scored, previous, settings: inForce, quality, registry, date,
+        root, map: scored, previous, revisions, settings: inForce, quality, registry, date,
         runId: process.env.GITHUB_RUN_ID ?? "0", signal,
         linkSets: request => post(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, signal),
         lifecycle: facts !== null && facts.window.to === scored.window.to ? facts.lifecycle : null,
@@ -171,7 +174,7 @@ async function main(argv: readonly string[]) {
     });
     await addJudgedRows({
       ...await judgedRun(), map: await readMap(mapFile), encoderBinding: values["encoder-binding"],
-      decisions: await readTreeDecisions(join(root, out)),
+      decisions: await readTreeDecisions(join(root, out)), revisions: revisions ?? [],
     });
   } else if (command === "view") {
     const [map, facts] = await Promise.all([readMap(mapFile), readHeldViewFacts(join(root, out))]);

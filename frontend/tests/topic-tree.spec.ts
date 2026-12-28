@@ -186,7 +186,8 @@ test('the fixture gives every Topics panel something to draw, and the site copy 
 	writeTopicTreeView(state);
 	const staged = TOPIC_TREE_VIEW_PATH.split('/').slice(1);
 	const view = TopicTreeViewSchema.parse(JSON.parse(readFileSync(path.join(state, ...staged), 'utf8')));
-	expect(view.changes.map((change) => change.op).sort()).toEqual(['merge', 'split']);
+	expect(view.changes.map((change) => `${change.op} ${change.level}`).sort())
+		.toEqual(['merge event', 'merge topic', 'split event']);
 	expect(view.events.some((event) => event.links.some((link) => link.kind === 'related'))).toBe(true);
 	expect(view.cluster_days.at(-1)!.clusters[0]!.reports.map((report) => report.mark))
 		.toEqual(['agreed', 'agreed', 'intruder', 'missing']);

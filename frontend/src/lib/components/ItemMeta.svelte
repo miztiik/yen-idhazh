@@ -190,7 +190,7 @@
 		<span class="text-text-tertiary" data-item-coverage>{coverageLine}</span>
 	{/if}
 
-	<ReadAloud title={item.title} summary={item.summary} />
+	<ReadAloud {item} />
 
 	<span class="out"><SourceLink url={item.source_url} {onRead} /></span>
 </div>

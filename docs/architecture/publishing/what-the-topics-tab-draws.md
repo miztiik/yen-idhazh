@@ -49,12 +49,14 @@ A band's thickness is that day's activity, so an event tapers as its reports
 age. An event that began inside the view starts with an open ring while it is
 emerging; active is solid, fading a tint, dormant a hairline, and the state is
 written at the band's end. A merge or split curves into its heir and has a
-sentence below the chart. Choosing an event opens what its summary check says
-about who, what, where and when, where it has any, its half-life, and its story
-clusters on a time line: `follows` arcs above, `related` arcs below and dashed.
-Each cluster draws its strongest link and shows the rest when picked. Arc width
-compares only weights of the newest relation version. Below 640 px the thread
-is a dated list.
+sentence below the chart; a merged topic keeps its own line, listed under its
+heir, up to the day it joined. A merged event that held so little that no view
+ever listed or could name it is left out. Choosing an event opens what its
+summary check says about who, what, where and when, where it has any, its
+half-life, and its story clusters on a time line: `follows` arcs above,
+`related` arcs below and dashed. Each cluster draws its strongest link and shows
+the rest when picked. Arc width compares only weights of the newest relation
+version. Below 640 px the thread is a dated list.
 
 ## One day's clusters
 
