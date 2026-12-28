@@ -4,8 +4,9 @@ import type { MetricLevel } from "@idhazh/common-contracts/config-files/topic-me
 import { canonicalSimilarityJson } from "@idhazh/common-contracts/similarity-judge/canonical-json";
 import { z } from "zod";
 import { JoinScorerSchema, type JoinScorer } from "./declare-join-scorer";
+import type { JudgedSettings } from "./declare-quality-settings";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
-import type { Comparison } from "./score-reference-groups";
+import type { Comparison, TreeLabels } from "./score-reference-groups";
 
 const floor = z.number().min(0).max(1);
 const TreeSettingSchema = z.union([
@@ -102,19 +103,41 @@ export function listEventCandidates(settings: AppliedSettings, step: number): Tr
 type Interval = { low: number; high: number };
 
 /**
- * Missed judged joins may rise by at most the limit over what the comparison's current side misses; the tolerance
- * keeps a rise of exactly the limit from failing on rounding.
+ * The committed settings at the reference floors. Only a commit moves them, so the missed joins measured from them
+ * cannot drift up as trial settings are adopted.
  */
-export const missesTooMany = (compared: ReadonlyMap<string, Comparison>, limit: number) =>
-  (compared.get("event_missed_join_share")?.gain ?? 0) > limit + 1e-9;
+export function applyReferenceFloors(
+  settings: TrackTopicsSettings, floors: JudgedSettings["missed_join_ceiling"]["reference_floors"],
+): TrackTopicsSettings {
+  const { founder_floor, ...events } = floors;
+  return { ...settings, events: { ...settings.events, ...events }, tree: { ...settings.tree, founder_floor } };
+}
+
+const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
+
+/** A window replayed at the reference floors, and how far above the joins it misses a setting or scorer may go. */
+export type MissedJoinCeiling = { reference: TreeLabels; maxRise: number };
 
 /**
- * Adopt a candidate only when it surely joins fewer different events on tune, misses no more joins than the limit
- * allows, no veto is surely worse and the holdout window no trial replays joins no more different events. The gain is
- * the fall in the wrong-join share, so above zero is better.
+ * Why a setting or scorer misses too many judged joins, or null: it may miss at most `maxRise` more than the reference
+ * floors miss on the same cases, the comparison's current side.
+ */
+export function findMissedJoinBreach(againstReference: ReadonlyMap<string, Comparison>, maxRise: number): string | null {
+  const missed = againstReference.get("event_missed_join_share");
+  // The tolerance keeps a share exactly at the ceiling from failing on rounding.
+  if (missed === undefined || missed.candidate <= missed.current + maxRise + 1e-9) return null;
+  return `missed joins ${percent(missed.candidate)}, over the ceiling of ${percent(missed.current + maxRise)}`;
+}
+
+/**
+ * Adopt a candidate only when it surely joins fewer different events on tune, stays under the missed-join ceiling, no
+ * veto is surely worse and the holdout window no trial replays joins no more different events. The gain is the fall in
+ * the wrong-join share, so above zero is better.
  */
 export function decideEventTrial(input: {
   tune: ReadonlyMap<string, Comparison>;
+  /** The candidate against the reference floors, on the same tune cases. */
+  tuneAgainstReference: ReadonlyMap<string, Comparison>;
   holdout: ReadonlyMap<string, Comparison>;
   weakest: { current: Interval | null; candidate: Interval | null };
   maxMissedJoinRise: number;
@@ -127,7 +150,8 @@ export function decideEventTrial(input: {
   });
   if (wrong === undefined) return decided("held", "no judged tune case to score");
   if (wrong.high >= 0) return decided("held", "the interval of the gain reaches zero");
-  if (missesTooMany(input.tune, input.maxMissedJoinRise)) return decided("held", "missed joins rose past the limit");
+  const breach = findMissedJoinBreach(input.tuneAgainstReference, input.maxMissedJoinRise);
+  if (breach !== null) return decided("held", breach);
   for (const veto of ["event_ceaf_e_f1", "event_count_ratio"]) {
     if ((input.tune.get(veto)?.high ?? 0) < 0) return decided("held", `${veto} got worse`);
   }

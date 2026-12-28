@@ -10,6 +10,7 @@ const relativePath = z.string().min(1).refine(path =>
   !path.startsWith("/") && !path.includes("\\") && !path.split("/").includes(".."), "Must be a repository-relative path");
 const count = z.int().nonnegative();
 const similarityStep = z.number().gt(0).lt(1);
+const similarity = z.number().min(0).max(1);
 const UtcDay = z.iso.date();
 const Window = z.strictObject({ from: UtcDay, to: UtcDay }).refine(window => window.from <= window.to,
   "A frozen window ends on or after the day it starts");
@@ -32,8 +33,17 @@ const JudgedSettingsSchema = z.strictObject({
   rare_name_max_events: z.int().positive(),
   cross_cluster_days: z.int().nonnegative().max(14),
   join_trial_step: similarityStep,
-  /** A join floor step or scorer is held when its share of missed judged joins is more than this much higher. */
-  max_missed_join_rise: z.number().min(0).max(1),
+  /**
+   * A join floor step or scorer is held when it misses more judged joins than these reference floors miss on the same
+   * cases, plus max_rise. Only a commit moves the reference, so adoptions cannot ratchet the ceiling up.
+   */
+  missed_join_ceiling: z.strictObject({
+    reference_floors: z.strictObject({
+      link_similarity: similarity, anchored_similarity: similarity, anchored_shared: z.int().positive(),
+      founder_floor: similarity,
+    }),
+    max_rise: z.number().min(0).max(1),
+  }),
   trial_expiry_days: z.int().positive().max(60),
   /** New cases one trial may ask the judge. */
   trial_new_cases: count,

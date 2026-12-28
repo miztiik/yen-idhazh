@@ -5,6 +5,8 @@ import { NonEmptySchema, RunIdSchema, SchemaVersionSchema, Sha256Schema, reject 
 import { AccountingDaySchema } from "./recorded-instant.schema";
 
 export const TREE_SETTING_TRIALS_ROW_VERSION = "2026-12-28" as const;
+/** Rows written when every climb metric was one where higher is better, so their gain reads the same. */
+export const TREE_SETTING_TRIALS_VERSION_BEFORE_IMPROVEMENT_GAIN = "2026-12-27" as const;
 
 /**
  * tried: waiting for its cases to be judged; held: decided, the setting in force stays; active: adopted, the next run
@@ -40,7 +42,7 @@ export const TreeSettingTrialsRowSchema = z.strictObject({
     change: "gain is how much better the candidate is, so a climb metric where lower is better still gains above zero.",
     why: "Event joins now climb on wrong joins. Older rows climbed on metrics where higher is better, so they keep their meaning.",
   }, {
-    version: "2026-12-27",
+    version: TREE_SETTING_TRIALS_VERSION_BEFORE_IMPROVEMENT_GAIN,
     change: "Initial shape: one row per state of one trial.",
     why: "A setting changes only on judged evidence, and every change is kept.",
   }],
@@ -49,3 +51,8 @@ export type TreeSettingTrialsRow = z.infer<typeof TreeSettingTrialsRowSchema>;
 export const TreeSettingTrialsRowContract = {
   schemaVersion: TREE_SETTING_TRIALS_ROW_VERSION, schema: TreeSettingTrialsRowSchema,
 } as const;
+/** Every stored layout a reader opens, current first; writers use only the current contract. */
+export const TreeSettingTrialsRowReadContracts: { schema: z.ZodType<TreeSettingTrialsRow>; schemaVersion: string }[] = [
+  TreeSettingTrialsRowContract,
+  { schema: TreeSettingTrialsRowSchema, schemaVersion: TREE_SETTING_TRIALS_VERSION_BEFORE_IMPROVEMENT_GAIN },
+];

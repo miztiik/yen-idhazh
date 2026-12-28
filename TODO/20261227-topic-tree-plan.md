@@ -204,7 +204,7 @@ A signature match older than `anchor_months` is verified by embedding its founde
 | Id | Level | Climb (the one number a trial must improve) | Vetoes (must not worsen) |
 | --- | --- | --- | --- |
 | Q1 | Story cluster | B-Cubed F0.5 on judged blocks (precision counts double) | recall; mate precision; largest cluster |
-| Q2 | Event | wrong joins on judged different-event pairs (lower is better) | missed joins up more than `judged.max_missed_join_rise` (0.05 absolute); CEAF-e; predicted to reference count ratio; weakest consecutive link |
+| Q2 | Event | wrong joins on judged different-event pairs (lower is better) | missed joins above what fixed reference floors miss on the same cases plus `judged.missed_join_ceiling.max_rise` (0.05), so adoptions never ratchet it; CEAF-e; predicted to reference count ratio; weakest consecutive link |
 | Q3 | Topic | intruder accuracy: 5 member headlines plus 1 from the nearest topic (chance 1 in 6), 3 draws | unplaced share inside 15-30%; topic count band; duplicate topics; ID retention; name coverage; placement precision |
 | Q4 | Tree | - | rule violations 0 (a gate) |
 

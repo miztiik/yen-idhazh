@@ -21,6 +21,7 @@ import type { AnsweredCase } from "../src/read-judged-cases";
 import { createAnchorReader } from "../src/read-stated-anchors";
 import { rollBackScorer } from "../src/run-scorer-versions";
 import { scoreEventJoin } from "../src/score-event-join";
+import type { TreeLabels } from "../src/score-reference-groups";
 import { weighNameRarity, weighSharedEntities } from "../src/weigh-shared-entities";
 
 const root = join(import.meta.dir, "../../..");
@@ -33,7 +34,6 @@ const NO_FEATURES: JoinFeatures = {
   place_match: 0, time_overlap: 0, publication_gap_hours: 0, silence_ratio: 0, margin: 0,
 };
 const FLOOR = 0.75;
-const MAX_MISSED_RISE = 0.05;
 
 /** Words decide each judged join; the centroid similarity, which the fixed rule reads, says nothing. */
 function examples(count: number, window: JoinExample["window"]): JoinExample[] {
@@ -58,15 +58,24 @@ const fit = examples(100, "tune");
 const holdout = examples(100, "holdout");
 const fitted = fitJoinScorer(fit, settings, FLOOR) as { scorer: JoinScorer };
 
+/** The holdout window as the reference floors replay it: each new report with its founder when `joins` says so. */
+function referenceOf(held: readonly JoinExample[], joins: (one: JoinExample) => boolean): TreeLabels {
+  const events = new Map(held.flatMap(one => {
+    const [report, founder] = one.judged.subjects.map(subject => subject.story_key);
+    return [[report!, joins(one) ? founder! : report!], [founder!, founder!]] as const;
+  }));
+  return { cluster: story => story, event: story => events.get(story) };
+}
+
 describe("a fitted scorer", () => {
-  test("is turned on only by enough held-out joins, a sure precision floor and surely fewer wrong joins", () => {
+  test("is turned on only by enough held-out joins, sure precision, fewer wrong joins and the missed ceiling", () => {
     const { scorer } = fitted;
     expect(scorer.weights[scorer.features.indexOf("term_similarity")]).toBeGreaterThan(0);
     for (const one of holdout) {
       expect(scoreEventJoin(scorer, one.features) >= scorer.cut).toBe(one.judged.answer === "YES");
     }
-    const check = (held: JoinExample[]) =>
-      checkJoinScorer(scorer, held, settings, bootstrap, FLOOR, MAX_MISSED_RISE);
+    const check = (held: JoinExample[], reference = referenceOf(held, one => one.rule_joins)) =>
+      checkJoinScorer(scorer, held, settings, bootstrap, FLOOR, { reference, maxRise: 0.05 });
     expect(check(holdout).passes).toBe(true);
 
     expect(check(holdout.slice(0, 79))).toEqual({ passes: false, reason: "79 of 80 held-out judged joins" });
@@ -76,15 +85,19 @@ describe("a fitted scorer", () => {
     expect(check(fewJoins).reason).toStartWith("held-out precision lower bound");
     const ruleRight = holdout.map(one => ({ ...one, rule_joins: one.judged.answer === "YES" }));
     expect(check(ruleRight).reason).toStartWith("not surely fewer wrong joins than the fixed rule");
-    // Fewer wrong joins than a rule that joins everything, but a fifth of the joins it should make missed.
+    // Fewer wrong joins than a rule in force that joins everything or misses every join, but a fifth of the joins to
+    // one event missed, where the reference floors miss none.
     const missing = holdout.map((one, index) => ({
       ...one, rule_joins: true,
       features: index % 10 === 0 ? { ...one.features, term_similarity: 0.1 } : one.features,
     }));
-    expect(check(missing).reason).toStartWith("missed joins rose past the limit");
+    const complete = referenceOf(missing, () => true);
+    expect(check(missing, complete).reason).toStartWith("missed joins 20.0%, over the ceiling of 5.0%");
+    const drifted = missing.map(one => ({ ...one, rule_joins: one.judged.answer === "NO" }));
+    expect(check(drifted, complete).reason).toStartWith("missed joins 20.0%, over the ceiling of 5.0%");
     // Below the founder floor the scorer joins nothing, so the gate measures no precision at all.
-    const drifted = holdout.map(one => ({ ...one, features: { ...one.features, founder_similarity: 0.5 } }));
-    expect(check(drifted).reason).toStartWith("held-out precision lower bound none");
+    const unfounded = holdout.map(one => ({ ...one, features: { ...one.features, founder_similarity: 0.5 } }));
+    expect(check(unfounded).reason).toStartWith("held-out precision lower bound none");
   });
 
   test("is not fitted on too few joins, or on one answer only, and moves its cut one step a week", () => {

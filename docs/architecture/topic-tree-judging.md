@@ -76,7 +76,7 @@ one out, which counts each reading.
 | Level | Climbs on | Must not get worse |
 | --- | --- | --- |
 | Story cluster | B-Cubed F0.5 on judged blocks | Recall, mate precision, largest cluster |
-| Event | Wrong joins on judged joins, lower is better | Missed joins past the [allowed rise](#frozen-windows-and-trials), CEAF-e, events per judged event, weakest link |
+| Event | Wrong joins on judged joins, lower is better | Missed joins past the [ceiling](#frozen-windows-and-trials), CEAF-e, events per judged event, weakest link |
 | Topic | Odd-one-out accuracy | Unplaced share, duplicate topics, IDs kept |
 
 The [registry](../../config/topic-metrics.json) names every metric, including
@@ -102,8 +102,9 @@ the candidate tree differs, and decides once 30 tune cases and every changed joi
 are answered, or after 14 days. It is adopted only when:
 
 - the interval of its paired fall in wrong joins on `tune` is wholly above zero;
-- it misses at most `judged.max_missed_join_rise` (0.05, absolute) more of the
-  judged joins to one event than the setting in force;
+- it stays under the missed-join ceiling: of the `tune` cases judged one event,
+  it misses at most `max_rise` (0.05) more than the reference floors miss on the
+  same cases, both under `judged.missed_join_ceiling`;
 - neither CEAF-e nor events per judged event is surely worse, and the weakest
   link's interval is not wholly below the current one;
 - on `holdout`, which no trial chooses against, it wrongly joins no more.
@@ -136,7 +137,7 @@ fixed rule. While in force, it also groups story clusters for
 | --- | --- |
 | Fit | On a run that fitted topics, at most once in `cadence.fit_every_days`, `ml-logistic-regression` learns from the agreed YES or NO `event_join` answers the linker measured, leaving out the `holdout` window and every story published in its days; it needs `min_cases` (200) |
 | Cut | The probability with the best F1 whose precision on those answers reaches `precision_floor` (0.90), at most `max_cut_step` (0.05) from the cut in force |
-| Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, the lower 95% bound of its precision reaches `precision_floor`, it surely makes fewer wrong joins than the fixed rule and it misses at most `judged.max_missed_join_rise` more |
+| Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, the lower 95% bound of its precision reaches `precision_floor`, it surely makes fewer wrong joins than the fixed rule in force and it stays under the [missed-join ceiling](#frozen-windows-and-trials) |
 | Trial | A version that clears the gates is tried like a floor step, ahead of any step, and must clear them again when decided; one that fails them is filed `held` with why |
 | Rollback | A second model family judges up to `judged.audit_cases` (10) of the live joins the version in force made, a night, and the counts add up over every night it was in force; once `min_audit_joins` (30) are settled, a version whose upper bound of the confirmed share is below `precision_floor` is filed `rolled_back` and the one before it, or the fixed rule, joins again |
 
@@ -149,7 +150,7 @@ bound a share by the cases' effective number. Every version is filed in
 
 | File | Holds |
 | --- | --- |
-| `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, missed-join limit, expiry, sizes and topic vetoes, bootstrap |
+| `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, missed-join ceiling, expiry, sizes and topic vetoes, bootstrap |
 | `config/topic-metrics.json` `nightly_sample` | How many live cases each kind draws a night |
 | `config/topic-join-scorer.json` | The scorer's measures, fit and gates |
 | `config/track-topics.json` `tree.scorer_enforced` | Whether a scorer that cleared its gates joins; false keeps the fixed rule |
@@ -181,9 +182,15 @@ of one level would split the same nightly budget.
 
 **Event joins climb on wrong joins.** A wrong join puts two happenings under one
 event; a missed one only shows a happening twice. B-Cubed F1 can rise while wrong
-joins rise. The missed-join limit stops a setting from winning by joining almost
-nothing; it compares with the setting in force, so each adoption may give up
-that much again.
+joins rise.
+
+**The missed-join ceiling starts from fixed reference floors.** It stops a
+setting from winning by joining almost nothing. A ceiling measured from the
+setting in force would rise with every adoption, and an absolute share would not
+carry over: the judged cases are joins and near misses weighted by their chance
+of being drawn, not a set like the labelled pairs. So each run replays the
+windows under committed reference floors and measures the candidate against them
+on the same cases; only a commit moves them.
 
 **The committed judge stays the similarity judge.** A second tenant would
 duplicate its shard, settle and report code. Its model was compared with two
