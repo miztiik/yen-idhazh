@@ -27,7 +27,7 @@
 
 {#snippet sourceCode(iconed: boolean)}
 	<a href={repoUrl} target="_blank" rel="noopener noreferrer">
-		{#if iconed}<Icon id="source-code" size={14} />{/if}
+		{#if iconed}<span class="glyph code"><Icon id="source-code" size={16} /></span>{/if}
 		<span>Source code</span>
 	</a>
 {/snippet}
@@ -37,21 +37,32 @@
 		<nav class="footer-nav" aria-label="Site">
 			{#if operator}
 				<div class="footer-links">
-					<a href="{base}/"><Icon id="previous-edition" size={14} /> <span>Back to digest</span></a>
+					<a href="{base}/"><Icon id="go-back" size={14} /> <span>Back to digest</span></a>
 					{@render sourceCode(true)}
 				</div>
 			{:else}
 				<ul class="footer-line">
 					{#if previousEdition !== null}
-						<li><a href="{base}/{previousEdition}/" aria-label="Previous edition, {previousDay}">{previousDay}</a></li>
+						<li>
+							<a href="{base}/{previousEdition}/" aria-label="Day before, {previousDay}" title={previousDay}>
+								<span class="glyph before"><Icon id="previous-edition" size={16} /></span>
+								<span>Day before</span>
+							</a>
+						</li>
 					{/if}
 					<li>
 						<a href="{base}/archive/" aria-label={home ? 'Archive & search' : undefined}>
-							<span>Archive{#if home}<span class="wide">&nbsp;&amp; search</span>{/if}</span>
+							<span class="glyph archive"><Icon id="archive" size={16} /></span>
+							<span>Archive</span>
 						</a>
 					</li>
-					<li><a href="{base}/console/">Console</a></li>
-					<li>{@render sourceCode(false)}</li>
+					<li>
+						<a href="{base}/console/">
+							<span class="glyph console"><Icon id="console" size={16} /></span>
+							<span>Console</span>
+						</a>
+					</li>
+					<li>{@render sourceCode(true)}</li>
 				</ul>
 			{/if}
 		</nav>
@@ -60,10 +71,19 @@
 
 <style>
 	.site-footer {
+		position: relative;
 		margin-block-start: var(--space-6);
 		border-block-start: 1px solid var(--color-rule);
 		font-size: var(--text-sm);
 		line-height: var(--leading-sm);
+	}
+	.site-footer:not(.operator)::before {
+		content: '';
+		position: absolute;
+		inset: -1px 0 auto;
+		block-size: 1px;
+		background: var(--gradient-wordmark);
+		opacity: 0.5;
 	}
 	.site-footer.operator {
 		flex: none;
@@ -74,7 +94,7 @@
 	.footer-content {
 		display: flex;
 		justify-content: center;
-		padding-block: var(--space-2);
+		padding-block: var(--space-1);
 	}
 	.operator .footer-content {
 		justify-content: flex-start;
@@ -84,48 +104,78 @@
 	.footer-nav {
 		min-inline-size: 0;
 	}
-	.footer-line,
+	/* A phone shows equal columns, glyph over word; a wider screen one centred line. */
+	.footer-line {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+	}
+	.site-footer:not(.operator) .footer-nav {
+		inline-size: 100%;
+	}
 	.footer-links {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		column-gap: var(--space-1);
-	}
-	.footer-links {
 		column-gap: var(--space-4);
-	}
-	.footer-line li {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-	}
-	.footer-line li + li::before {
-		content: '\00b7';
-		color: var(--color-text-tertiary);
 	}
 	.footer-nav a {
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
 		gap: var(--space-2);
 		min-block-size: 2.25rem;
+		border-radius: var(--radius-lg);
 		color: var(--color-text-secondary);
+		white-space: nowrap;
 	}
-	.footer-nav a:hover {
+	.footer-line a {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		min-block-size: 2.75rem;
+		font-size: var(--text-xs);
+		font-weight: 600;
+	}
+	.footer-line a:hover {
+		background: var(--tint-accent);
+		color: var(--color-text);
+	}
+	.footer-links a:hover {
 		color: var(--color-accent-strong);
 		text-decoration: underline;
 	}
-	/* A phone takes the tighter gaps and drops "& search", so the line stays one.
-	   Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
-	.wide {
-		display: none;
+	.glyph {
+		display: inline-flex;
 	}
+	.before {
+		color: var(--glyph-tone-3);
+	}
+	.archive {
+		color: var(--glyph-tone-1);
+	}
+	.console {
+		color: var(--glyph-tone-2);
+	}
+	.code {
+		color: var(--glyph-tone-7);
+	}
+	/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
 	@media (min-width: 640px) {
-		.footer-line,
-		.footer-line li {
-			column-gap: var(--space-2);
+		.site-footer:not(.operator) .footer-nav {
+			inline-size: auto;
 		}
-		.wide {
-			display: inline;
+		.footer-line {
+			display: flex;
+			justify-content: center;
+			gap: var(--space-1);
+		}
+		.footer-line a {
+			flex-direction: row;
+			gap: var(--space-2);
+			min-block-size: 2.25rem;
+			padding-inline: var(--space-4);
+			font-size: var(--text-sm);
 		}
 	}
 </style>
