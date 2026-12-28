@@ -118,8 +118,10 @@ export const COVERAGE_NAMES_MAX = 3;
 // `coverageOf` below derives it from the grouping the day already recorded, so a
 // day published before the names existed still serves them.
 //
-// `newsrooms_previous_day` is last so it rewrites no earlier key. It is what a
-// developing story's newsroom count today is compared with.
+// `newsrooms_previous_day` comes after the older keys so it rewrites none of them.
+// It is what a developing story's newsroom count today is compared with.
+// `story_newsrooms` follows for the same reason: it counts the newsrooms over today
+// and the last earlier day the story ran.
 //
 // The order is the order the staged file writes its keys in, so a name moved
 // here rewrites every staged day.
@@ -154,7 +156,8 @@ export const ITEM_FIELDS: readonly string[] = [
 	'article_kind',
 	'sentiment',
 	'stances',
-	'newsrooms_previous_day'
+	'newsrooms_previous_day',
+	'story_newsrooms'
 ];
 
 // The four `ItemVisual` reads. Missing kinds preserve the legacy chart path.

@@ -42,9 +42,9 @@ base directory, computes fresh canonical-URL admissions with pinned Unicode
 15.0 `containsPublishedAlnum`, enforces monotonic UTC cutoffs and check-only or
 backfill clock suppression, runs `clusterWindow`, projects `same_story_as`,
 `also_covered_by`, `also_ran_earlier` (`project-story-groups.ts`, capped at
-`EARLIER_OUTLETS_MAX = 3`) and
-[`newsrooms_previous_day`](#newsrooms-on-the-previous-day), calls
-`services/top-stories` over loopback
+`EARLIER_OUTLETS_MAX = 3`),
+[`newsrooms_previous_day` and `story_newsrooms`](#newsrooms-on-the-previous-day),
+calls `services/top-stories` over loopback
 (`request-top-stories.ts`), settles candidate UUID lifecycle changes
 (`settle-story-clusters-candidate.ts`) and returns a generic `PreparedStoryDay`
 payload. Once `digest.json` is written, the publisher
@@ -144,17 +144,22 @@ cluster diagnostics or evidence that a verifier ran.
 
 ## Newsrooms on the previous day
 
-The kept story of each group (`same_story_as` null) records
-`newsrooms_previous_day` in the digest day, so a page can say whether a
-developing story has more or fewer newsrooms than before. When earlier reports
-within `window_hours` link into today's story, the latest earlier day holding
-one is taken. Its whole story counts: the linked reports and every report filed
-under the same `same_story_as` head in that day's file
-(`count-previous-day-newsrooms.ts`). A newsroom is a feed's `publisher_id` in
-`config/sources.json`, or the feed's own id where it has none
-(`read-feed-newsrooms.ts`), so two feeds of one publisher count once. The value
-is null when no earlier report links, or when the story was not assessed and
-had none recorded.
+The kept story of each group (`same_story_as` null) records two counts in the
+digest day. `newsrooms_previous_day` lets a page say whether a developing story
+has more or fewer newsrooms than before. When earlier reports within
+`window_hours` link into today's story, the latest earlier day holding one is
+taken, and its whole story counts: the linked reports and every report filed
+under the same `same_story_as` head in that day's file. `story_newsrooms` counts
+the newsrooms on today's group together with that earlier day's story, each
+newsroom once. A newsroom is a feed's `publisher_id` in `config/sources.json`,
+or the feed's own id where it has none (`read-feed-newsrooms.ts`), so two feeds
+of one publisher count once.
+
+`count-story-newsrooms.ts` does the counting, and the Top stories request takes
+each group's `newsrooms_today` and `story_newsrooms` from the same function, so
+the reason sentence and the day file cannot disagree. `newsrooms_previous_day`
+is null when no earlier report links. A folded story has neither count, and a
+story this run did not assess keeps what it had recorded.
 
 ## Candidate UUID evidence
 

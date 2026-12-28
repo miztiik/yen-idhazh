@@ -150,6 +150,8 @@ test("supervised Top stories child handles real loopback selection, relays safe 
                 member_item_ids: ["loop-1", "loop-1-m2", "loop-1-m3"],
                 faithful_outlets_today: 7,
                 total_outlets_today: 7,
+                newsrooms_today: 7,
+                story_newsrooms: 7,
                 earlier_outlets_36h: 0,
                 centroid_mean_cosine: 0.94,
                 centroid_min_cosine: 0.9,
@@ -159,7 +161,7 @@ test("supervised Top stories child handles real loopback selection, relays safe 
             ],
             watchlist: [],
             desk_names: { policy: "Policy", energy: "Energy", markets: "Markets" },
-            policy: TopStoriesPolicySchema.parse({ lead_multi_outlet_weight: 0.4 }),
+            policy: TopStoriesPolicySchema.parse({ lead_full_newsrooms: 10 }),
           }),
           signal,
         });

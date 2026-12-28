@@ -222,10 +222,12 @@ file the share of events in a topic that have one.
 After linking, each daily [map run](track-topics.md#running-every-day) checks
 again the events and topics that hold a story of its window; a placement run
 checks none. It only proposes a change; the graph store holds the proposal, and
-the change is applied once `tree.merge_split_agreeing_runs` (2) workflow runs
-have proposed it. A run that checks the same events and does not propose it again
-drops it. A split's proposal names every story cluster or event that would leave,
-so runs agree only on the same split.
+the change is applied once `tree.merge_split_agreeing_runs` (10, its maximum)
+workflow runs have proposed it. It is at the maximum because the merge rule still
+proposes events that are different happenings, and a merge is permanent. A run
+that checks the same events and does not propose it again drops it. A split's
+proposal names every story cluster or event that would leave, so runs agree only
+on the same split.
 
 **Events.** Average-link clustering (`@gmod/hclust`) of story clusters, whatever
 order they arrived in. While a

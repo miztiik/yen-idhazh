@@ -62,7 +62,7 @@ from idhazh.contracts.knobs.similarity import SimilarityConfig
 from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.summarizer_reasoning import refuse_what_the_digest_cannot_take
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
-from idhazh.contracts.knobs.ui import UiConfig
+from idhazh.contracts.knobs.ui import RETIRED_LEAD_WEIGHTS, UiConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
 
 #: The top-level `config/idhazh.json` keys this file used to carry. `models`
@@ -118,8 +118,11 @@ class AppConfig(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "additive; absent assemble.top_stories_api and ui multi-outlet lead "
+                "additive; absent assemble.top_stories_api and ui lead "
                 "knobs use declared defaults; "
+                "the retired ui.lead_also_covered_weight, lead_multi_outlet_cap, "
+                "lead_multi_outlet_weight, lead_rank_weight and lead_shared_subject_weight "
+                "are discarded from configurations dated before 2026-12-28; "
                 "absent archive controls use defaults; "
                 "absent live telemetry ledger fields use the declared defaults; "
                 "the retired master host-collection setting is discarded; "
@@ -166,8 +169,15 @@ class AppConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-28",
-            change="Add optional ui.story_board, the reading page's story card knobs.",
-            why="The surface knobs the appearance file shares gained the story board.",
+            change=(
+                "Add optional ui.story_board, the reading page's story card knobs, and "
+                "replace the lead score's rank, subject and multi-outlet weights with "
+                "five part weights and lead_full_newsrooms."
+            ),
+            why=(
+                "The surface knobs gained the story board, and a lead's score now runs "
+                "from 0 to 1."
+            ),
         ),
         ChangelogEntry(
             version="2026-12-27T15:40",
@@ -438,6 +448,17 @@ class AppConfig(Contract):
                     evaluation, "labellers", "label_draw_per_decile", "label_min_run_days"
                 ),
             }
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_lead_weights(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-28"
+            and isinstance(ui := data.get("ui"), dict)
+        ):
+            return {**data, "ui": without_retired_keys(ui, *RETIRED_LEAD_WEIGHTS)}
         return data
 
     @model_validator(mode="after")

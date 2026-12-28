@@ -7,8 +7,13 @@ import { z } from "zod";
 
 export const TOP_STORIES_CONTRACT_VERSION = "2026-12-28" as const;
 export const TOP_STORIES_ALGORITHM = "centroid-cluster-and-watchlist" as const;
-export const TOP_STORIES_ALGORITHM_VERSION = "2026-12-08" as const;
+export const TOP_STORIES_ALGORITHM_VERSION = "2026-12-28" as const;
 export const SELECT_TOP_STORIES_PATH = `/api/${TOP_STORIES_CONTRACT_VERSION}/select-top-stories` as const;
+
+/** A share of the score, or the weight that sets how large that share can be. */
+const ShareSchema = FiniteSchema.min(0).max(1);
+/** How far five floating-point weights or terms may miss the total they make. */
+const SCORE_SUM_TOLERANCE = 1e-9;
 
 const LeadTimeSourceSchema = z.enum(["feed", "first_seen", "unknown"]);
 const LeadConfidenceBandSchema = z.enum(["high", "medium", "low"]);
@@ -42,6 +47,8 @@ export const StoryClusterSignalSchema = z.strictObject({
   member_item_ids: z.array(NonEmptySchema).min(1),
   faithful_outlets_today: PositiveCountSchema,
   total_outlets_today: PositiveCountSchema,
+  newsrooms_today: PositiveCountSchema,
+  story_newsrooms: PositiveCountSchema,
   earlier_outlets_36h: CountSchema,
   centroid_mean_cosine: FiniteSchema.min(-1.001).max(1.001).nullable(),
   centroid_min_cosine: FiniteSchema.min(-1.001).max(1.001).nullable(),
@@ -50,6 +57,9 @@ export const StoryClusterSignalSchema = z.strictObject({
 }).superRefine((value, ctx) => {
   if (value.faithful_outlets_today > value.total_outlets_today) {
     ctx.addIssue({ code: "custom", path: ["faithful_outlets_today"], message: "faithful_outlets_today cannot exceed total_outlets_today" });
+  }
+  if (value.story_newsrooms < value.newsrooms_today) {
+    ctx.addIssue({ code: "custom", path: ["story_newsrooms"], message: "story_newsrooms cannot be below newsrooms_today" });
   }
   if (new Set(value.member_item_ids).size !== value.member_item_ids.length) {
     ctx.addIssue({ code: "custom", path: ["member_item_ids"], message: "member_item_ids must not repeat an item" });
@@ -70,12 +80,14 @@ export const TopStoriesPolicySchema = z.strictObject({
   leading_per_desk: z.int().min(1).default(2),
   leading_min: z.int().min(1).default(3),
   lead_cluster_floor: z.int().min(2).default(3),
-  lead_shared_subject_weight: NonNegativeSchema.default(0.2),
   lead_max_yesterday: CountSchema.default(1),
-  lead_rank_weight: NonNegativeSchema.default(1.0),
+  lead_reach_weight: ShareSchema.default(0.35),
+  lead_today_weight: ShareSchema.default(0.25),
+  lead_freshness_weight: ShareSchema.default(0.15),
+  lead_article_weight: ShareSchema.default(0.15),
+  lead_watched_weight: ShareSchema.default(0.1),
+  lead_full_newsrooms: z.int().min(2).default(20),
   lead_multi_outlet_floor: z.int().min(2).default(3),
-  lead_multi_outlet_weight: NonNegativeSchema.default(0.0),
-  lead_multi_outlet_cap: NonNegativeSchema.default(1.5),
   lead_cluster_min_summary_words: CountSchema.default(10),
   freshness_offset_hours: NonNegativeSchema.default(6.0),
   freshness_scale_hours: PositiveSchema.default(24.0),
@@ -86,6 +98,15 @@ export const TopStoriesPolicySchema = z.strictObject({
   }
   if (value.leading_per_desk > value.leading_stories) {
     ctx.addIssue({ code: "custom", path: ["leading_per_desk"], message: "leading_per_desk cannot exceed leading_stories" });
+  }
+  const weights = value.lead_reach_weight + value.lead_today_weight + value.lead_freshness_weight
+    + value.lead_article_weight + value.lead_watched_weight;
+  if (Math.abs(weights - 1) > SCORE_SUM_TOLERANCE) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["lead_reach_weight"],
+      message: "lead_reach_weight, lead_today_weight, lead_freshness_weight, lead_article_weight and lead_watched_weight must sum to 1",
+    });
   }
 });
 
@@ -117,20 +138,32 @@ export const SelectedTopStorySchema = z.strictObject({
   reason_subject: NonEmptySchema.nullable(),
   section_id: SectionIdSchema,
   source_id: NonEmptySchema,
-  score: FiniteSchema,
+  score: ShareSchema,
   rank_score: FiniteSchema.nullable(),
-  rank_term: FiniteSchema,
-  shared_subject_term: NonNegativeSchema,
-  multi_outlet_term: NonNegativeSchema,
+  reach_term: ShareSchema,
+  today_term: ShareSchema,
+  freshness_term: ShareSchema,
+  article_term: ShareSchema,
+  watched_term: ShareSchema,
   also_covered_by: CountSchema.nullable(),
   faithful_outlets_today: PositiveCountSchema,
+  newsrooms_today: PositiveCountSchema,
+  story_newsrooms: PositiveCountSchema,
   age_hours: NonNegativeSchema.nullable(),
-  freshness: FiniteSchema.min(0).max(1),
+  freshness: ShareSchema,
   from_yesterday: z.boolean(),
   from_desk_fallback: z.boolean(),
   cluster_anchor_item_id: NonEmptySchema,
   primary_subject_id: NonEmptySchema.nullable(),
   matched_subjects: z.array(NonEmptySchema),
+}).superRefine((value, ctx) => {
+  const terms = value.reach_term + value.today_term + value.freshness_term + value.article_term + value.watched_term;
+  if (Math.abs(terms - value.score) > SCORE_SUM_TOLERANCE) {
+    ctx.addIssue({ code: "custom", path: ["score"], message: "score must be the sum of its five terms" });
+  }
+  if (value.story_newsrooms < value.newsrooms_today) {
+    ctx.addIssue({ code: "custom", path: ["story_newsrooms"], message: "story_newsrooms cannot be below newsrooms_today" });
+  }
 });
 
 export const OmittedTopStorySchema = z.strictObject({

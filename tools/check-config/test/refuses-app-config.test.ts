@@ -56,6 +56,8 @@ const refused: [knob: string, edit: (app: Json) => void][] = [
   ...each("ui.offline_bytes_kept", [0, 1_999_999, 100_000_001]),
   ["leading_min", sets(["ui.leading_stories", 3], ["ui.leading_min", 4])],
   ["leading_per_desk", sets(["ui.leading_stories", 3], ["ui.leading_per_desk", 4])],
+  ["lead_reach_weight", set("ui.lead_reach_weight", 0.5)],
+  ...each("ui.lead_full_newsrooms", [1]),
   ["archive_window_days", narrowed],
   ...["published_window_days"].flatMap((knob) => each(`collect.${knob}`, [0, 89, 90])),
   ["published_window_days", sets(["collect.published_window_days", 120], ["collect.seen_window_days", 180])],
@@ -108,6 +110,8 @@ const refused: [knob: string, edit: (app: Json) => void][] = [
       + "score_archive_keep_months",
     retention: "dry_run max_deletes_per_run trial_state_days",
     assemble: "group_identical_titles same_story same_story_window_hours duplicate_similarity_min",
+    ui: "lead_rank_weight lead_shared_subject_weight lead_multi_outlet_weight lead_multi_outlet_cap "
+      + "lead_also_covered_weight",
     console: "pan_days zoom_factor band_outlier_rows plot_min_fill_share panel_groups judged_panel_ids "
       + "precision_axis_multiple",
   }).flatMap(([block, names]) => names.split(" ")

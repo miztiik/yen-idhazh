@@ -27,6 +27,8 @@
 	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
 	const pct = (value: number) => `${formatNumber(value * 100, numberFormat, { si: false })}%`;
 	const score = (value: number) => formatNumber(value, numberFormat, { si: false });
+	// Only scores on the 0-to-1 scale are summarised, so an older window has none.
+	const comparable = (value: number | null) => (value === null ? 'none scored 0 to 1' : score(value));
 
 	const readings = $derived(selectionRunReadings(rowsOf(answer)) ?? []);
 	const settled = $derived(settleSelectionDays(readings));
@@ -123,14 +125,14 @@
 				Cap tax: {count(summary.cappedAboveCutoffTotal)} diversity-capped
 				{summary.cappedAboveCutoffTotal === 1 ? 'candidate' : 'candidates'} scored above the cutoff
 				across {count(summary.capTaxDays)} {summary.capTaxDays === 1 ? 'day' : 'days'}
-				(peak blocked score {summary.peakBlockedScore === null ? 'not recorded' : score(summary.peakBlockedScore)}).
-				Median cutoff score: {summary.medianCutoffScore === null ? 'none' : score(summary.medianCutoffScore)}{#if summary.medianRunnerUpScore !== null}; median runner-up: {score(summary.medianRunnerUpScore)}{/if}.
+				(peak blocked score {comparable(summary.peakBlockedScore)}).
+				Median cutoff score: {comparable(summary.medianCutoffScore)}{#if summary.medianRunnerUpScore !== null}; median runner-up: {score(summary.medianRunnerUpScore)}{/if}.
 			{:else if summary.allBlackout}
 				Cutoff score: none (0 leads selected across {count(summary.apiDays)}
 				{summary.apiDays === 1 ? 'day' : 'days'}). Cap tax: 0 candidates blocked above cutoff.
 			{:else}
 				Cap tax: 0 diversity-capped candidates scored above the cutoff.
-				Median cutoff score: {summary.medianCutoffScore === null ? 'none' : score(summary.medianCutoffScore)}{#if summary.medianRunnerUpScore !== null}; median runner-up: {score(summary.medianRunnerUpScore)}{/if}.
+				Median cutoff score: {comparable(summary.medianCutoffScore)}{#if summary.medianRunnerUpScore !== null}; median runner-up: {score(summary.medianRunnerUpScore)}{/if}.
 			{/if}
 		</p>
 	{/if}

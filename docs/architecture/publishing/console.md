@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -218,7 +218,7 @@ browser-drawn panels backed by `selection-runs` and `selected-top-stories`:
 - **Why top stories won** (`top-stories-reasons`, half width) stacks daily
   selected leads by closed `reason_kind` in fixed bottom-to-top order with
   `desk-fallback` neutral on top, paired with a window lead-median summary of
-  score components, freshness, age and yesterday share. Cross-ledger truth comes
+  the score, its five terms, freshness, age and yesterday share. Cross-ledger truth comes
   from `selection-runs`: a zero-lead blackout draws at zero, while missing or
   incomplete `selected-top-stories` rows for a positive run leave a gap and
   print a partial-record note.
@@ -227,6 +227,10 @@ browser-drawn panels backed by `selection-runs` and `selected-top-stories`:
   lists zero-cut rules in the tail, and summarizes diversity cap tax and cutoff
   score margins above the list. Legacy-fallback runs stay excluded from per-rule
   omission counts so absent API fields are never reported as zero.
+
+Score, term, cutoff and blocked-score figures read only rows scored from 0 to 1,
+so they never mix with the unbounded sums recorded before. Counts and reasons
+read every row.
 
 ## Judgement draws the nightly Judge record
 
