@@ -21,7 +21,7 @@ stages in `declare-tree-stage-contracts.ts` and the hot ranking's in
 | POST | `/api/2026-12-27/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
 | POST | `/api/2026-12-27/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
 | POST | `/api/2026-12-27/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
-| POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories and their story clusters: each new story cluster joins an event, brings a dormant one back or starts one, and faded events leave the hot state |
+| POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories, their story clusters and the [story facts](../architecture/track-topics.md#how-a-topic-run-reads-them) the digest runs stated about some of them: each new story cluster joins an event, brings a dormant one back or starts one, and faded events leave the hot state. The answer names the stories whose facts it took (`facts_taken`) |
 | POST | `/api/2026-12-27/revise-event-tree` | encoder; stores | The window and the workflow run: merges and splits of the window's events, applied once enough runs agree |
 | POST | `/api/2026-12-27/assign-event-topics` | stores | Window events without a topic join the saved topic whose centre is closest, above its cut-off |
 | POST | `/api/2026-12-27/revise-topic-tree` | encoder; stores | The saved map, the mode and the judge's odd-one-out answers: merges and splits of saved topics, unless a full fit is due |

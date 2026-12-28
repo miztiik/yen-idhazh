@@ -14,7 +14,10 @@ import {
   PLACE_NEW_STORIES_PATH, REVISE_EVENT_TREE_PATH, REVISE_TOPIC_TREE_PATH, ReviseEventTreeResponseSchema,
   ReviseTopicTreeResponseSchema,
 } from "../src/declare-tree-stage-contracts";
+import type { StoryNameRule } from "../src/declare-fact-settings";
+import { keepStoryFacts } from "../src/keep-story-facts";
 import type { StoryEncoder } from "../src/encode-story-texts";
+import type { FactGatherer } from "../src/link-with-story-facts";
 import { nameVectorRecipe } from "../src/name-vector-recipe";
 import { listStoreListeners, ownStoreListener } from "../src/own-store-listener";
 import { encodeMembership } from "../src/resolve-cluster-membership";
@@ -23,6 +26,7 @@ import {
   eventOf, membership, NOW, openTreeHarness, readPublished, repository, runTreeJob, story, TREE, WINDOW,
   type Clients, type TreeHarness,
 } from "./run-tree-job";
+import { storyFacts } from "./state-story-facts";
 
 const RECIPE: EncoderRecipe = {
   preset: "config/text-encoder/presets/example.json", event_prefix: "event: ", topic_prefix: "topic: ",
@@ -117,18 +121,23 @@ const publishRival = () => harness.withJob(async clients => {
 const serviceRecipe = () => nameVectorRecipe(settings.encoder, IDENTITY, "float32");
 
 /** A placement run as its workflow makes it, with the topic service and the stores in this process. */
-const place = (stories: Story[], placed: Record<string, string>, beforePost?: () => Promise<void>) =>
+const place = (
+  stories: Story[], placed: Record<string, string>, beforePost?: () => Promise<void>,
+  facts?: { gather: FactGatherer; rule: StoryNameRule },
+) =>
   harness.withJob(async clients => {
     const paths: string[] = [];
     const codes: (string | null)[] = [];
     const app = createTopicApp({
-      settings, targets: {}, prompts: { label: "", digest: "", briefing: "" }, generate: null, generation: null,
+      settings: facts === undefined ? settings : { ...settings, fact_names: facts.rule }, targets: {},
+      prompts: { label: "", digest: "", briefing: "" }, generate: null, generation: null,
       score: null, writeEvent: event => codes.push(event.data.code), encoder: STUB_ENCODER,
       tree: { precision: "float32", clients: () => clients, readDays: async () => stories },
     });
     const published = publishPlacement({
       root: harness.root, window: WINDOW, stories, membership: encodeMembership(membership(stories, placed)),
-      settings, allowEmptyStart: false, now: NOW, clients, log: message => logs.push(message),
+      settings, allowEmptyStart: false, now: NOW, clients, gatherFacts: facts?.gather ?? null,
+      log: message => logs.push(message),
       post: async (path, body, schema) => {
         paths.push(path);
         await beforePost?.();
@@ -316,6 +325,47 @@ test("a placement run links new stories into events, keeps every ID and places t
   // One request to a service holding no model but the encoder, and the saved topic keeps its fit.
   expect(paths).toEqual([PLACE_NEW_STORIES_PATH]);
   expect(tree.topics.get(TOPIC)).toMatchObject({ fitted_on: "2026-12-19", runs_seen: 1, centroid: degrees(0) });
+}, 120_000);
+
+const named = (id: string) => storyFacts(id, ["Anita Desai"], ["Anita Desai"]);
+const RULE: StoryNameRule = { name_labels: ["PERSON"], name_words: 8, name_fields: ["who"] };
+const WITH_ARRIVAL = [...STORIES, story("news-12", "Rate decision due", 12)];
+
+/** A tree built without facts, then a placement run that takes them. */
+async function placeWithFacts() {
+  const recipe = serviceRecipe();
+  await run({ recipe });
+  // news-07 reached the tree before its facts did; news-99 is not published yet.
+  const gathered = {
+    stories: new Map(["news-07", "news-12", "news-99"].map(id => [id, named(id)])),
+    artifacts: new Map([[101, ["news-12"]], [102, ["news-07"]], [103, ["news-99"]]]), listed: [101, 102, 103],
+    complete: true, rejected: 0, failed: 0,
+  };
+  await place(WITH_ARRIVAL, PLACED, undefined, { gather: async () => gathered, rule: RULE });
+  return recipe;
+}
+
+test("a placement run takes the digest runs' facts: their names join the story and its event, and its row keeps them", async () => {
+  const recipe = await placeWithFacts();
+  const { tree, load, storyRows } = await published(recipe);
+
+  expect(load.manifest!.consumed_facts).toEqual([101, 102]);
+  for (const id of ["news-07", "news-12"]) {
+    expect(tree.stories.get(id)!.names).toContainEqual(["anita desai"]);
+    expect(tree.events.get(eventOf(tree, id))!.names).toContainEqual(["anita desai", 1]);
+    expect(storyRows.find(row => row.story_id === id)!.facts).toEqual(keepStoryFacts(named(id), RULE));
+  }
+}, 120_000);
+
+test("a recipe change carries each row's facts into the rewritten weeks", async () => {
+  const recipe = { ...await placeWithFacts(), event_prefix: "event again: " };
+  // The nightly run that meets the new recipe: its artifacts were consumed, so it gathers none.
+  await run({ recipe, stories: WITH_ARRIVAL });
+  const { load, storyRows } = await published(recipe);
+
+  expect(load.manifest!.consumed_facts).toEqual([101, 102]);
+  expect(storyRows.filter(row => row.facts !== null).map(row => row.story_id).sort()).toEqual(["news-07", "news-12"]);
+  expect(storyRows.find(row => row.story_id === "news-07")!.facts).toEqual(keepStoryFacts(named("news-07"), RULE));
 }, 120_000);
 
 test("a placement whose base moved grows again once from the new snapshot", async () => {

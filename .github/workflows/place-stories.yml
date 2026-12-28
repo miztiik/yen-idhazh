@@ -58,6 +58,8 @@ jobs:
     permissions:
       # The state snapshot is published as assets of the `topic-state` release.
       contents: write
+      # The digest runs' story facts are read from their artifacts.
+      actions: read
     steps:
       - uses: actions/checkout@v6
         with:

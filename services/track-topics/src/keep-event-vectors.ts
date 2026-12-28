@@ -32,6 +32,15 @@ export const startEventMemory = (founder: readonly number[]): EventMemory => ({
   recent: [], names: [],
 });
 
+/** A written name and how many counting stories used it, most used first. */
+function countNames(
+  held: readonly (readonly [string, number])[], added: readonly (readonly string[])[],
+): [string, number][] {
+  const counts = new Map(held);
+  for (const [name] of added) counts.set(name!, (counts.get(name!) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, KEPT_NAMES);
+}
+
 export function addContributions(memory: EventMemory, added: readonly Contribution[], recentMembers: number): EventMemory {
   const { vectors } = memory;
   const newest = [
@@ -39,10 +48,6 @@ export function addContributions(memory: EventMemory, added: readonly Contributi
     ...added.map(({ story_id, at, names, meaning }) => ({ entry: { story_id, at, names }, vector: [...meaning] })),
   ].sort((a, b) => a.entry.at.localeCompare(b.entry.at) || a.entry.story_id.localeCompare(b.entry.story_id))
     .slice(-recentMembers);
-  const counts = new Map(memory.names);
-  for (const contribution of added) {
-    for (const [name] of contribution.names) counts.set(name!, (counts.get(name!) ?? 0) + 1);
-  }
   return {
     vectors: {
       founder: vectors.founder,
@@ -52,7 +57,19 @@ export function addContributions(memory: EventMemory, added: readonly Contributi
       topic: extendMean(vectors.topic, vectors.count, added.map(row => row.topic)),
     },
     recent: newest.map(row => row.entry),
-    names: [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, KEPT_NAMES),
+    names: countNames(memory.names, added.flatMap(contribution => contribution.names)),
+  };
+}
+
+/** A story that gained names: its recent entry takes them, and a counting story adds each new name once. */
+export function addStoryNames(
+  memory: EventMemory, story: { id: string; names: string[][]; contributes: boolean },
+  added: readonly (readonly string[])[],
+): EventMemory {
+  return {
+    vectors: memory.vectors,
+    recent: memory.recent.map(entry => entry.story_id === story.id ? { ...entry, names: story.names } : entry),
+    names: countNames(memory.names, story.contributes ? added : []),
   };
 }
 

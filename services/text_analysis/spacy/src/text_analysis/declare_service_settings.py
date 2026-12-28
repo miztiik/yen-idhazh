@@ -16,12 +16,12 @@ from pydantic import (
 )
 from pydantic.json_schema import JsonSchemaValue, SkipJsonSchema
 
-SETTINGS_VERSION = "2026-12-27"
+SETTINGS_VERSION = "2026-12-28"
 SettingsVersion = Literal[
-    "2026-11-07", "2026-11-08", "2026-11-09", "2026-12-25", "2026-12-27"
+    "2026-11-07", "2026-11-08", "2026-11-09", "2026-12-25", "2026-12-27", "2026-12-28"
 ]
 # The revision that last changed the language and feature settings.
-_LANGUAGE_FEATURE_SETTINGS_VERSION = "2026-12-27"
+_LANGUAGE_FEATURE_SETTINGS_VERSION = "2026-12-28"
 _FEATURE_SETTINGS_VERSION = "2026-11-09"
 RawFeatureName = Literal[
     "entities",
@@ -31,15 +31,7 @@ RawFeatureName = Literal[
     "linguistic_tokens",
     "document_metrics",
 ]
-FeatureName = Literal[
-    "entities",
-    "sentences",
-    "relations",
-    "noun_phrases",
-    "document_metrics",
-    "named_entities",
-    "important_terms",
-]
+FeatureName = RawFeatureName | Literal["named_entities", "important_terms"]
 LanguageCode = Literal["en", "zh", "ta"]
 EnabledLanguage = Literal["en", "zh"]
 ModelProfile = Literal["sm", "md", "lg"]
@@ -50,6 +42,7 @@ ALL_FEATURES: tuple[FeatureName, ...] = (
     "sentences",
     "relations",
     "noun_phrases",
+    "linguistic_tokens",
     "document_metrics",
     "named_entities",
     "important_terms",
@@ -140,12 +133,16 @@ class LanguageSettings(SettingsContract):
             "changelog": [
                 {
                     "version": _LANGUAGE_FEATURE_SETTINGS_VERSION,
+                    "change": "Restore linguistic-token extraction in language capabilities.",
+                },
+                {
+                    "version": "2026-12-27",
                     "change": "Retire linguistic-token extraction from language capabilities.",
                 },
                 {
                     "version": _FEATURE_SETTINGS_VERSION,
                     "change": "Add optional per-language feature defaults.",
-                }
+                },
             ],
         }
     )
@@ -369,6 +366,10 @@ class ServiceSettings(SettingsContract):
             "changelog": [
                 {
                     "version": SETTINGS_VERSION,
+                    "change": "Restore the linguistic-token feature.",
+                },
+                {
+                    "version": "2026-12-27",
                     "change": "Retire the orphan linguistic-token feature.",
                 },
                 {
@@ -404,37 +405,6 @@ class ServiceSettings(SettingsContract):
     named_entities: NamedEntitiesSettings = Field(default_factory=NamedEntitiesSettings)
     important_terms: ImportantTermsSettings = Field(default_factory=ImportantTermsSettings)
     logging: LoggingSettings
-
-    @model_validator(mode="before")
-    @classmethod
-    def retire_old_linguistic_feature(cls, value: object) -> object:
-        """Read old settings after removing a capability current requests cannot select."""
-        if not isinstance(value, Mapping) or value.get("version") == SETTINGS_VERSION:
-            return value
-        migrated = dict(value)
-
-        def retire(sequence: object) -> object:
-            if not isinstance(sequence, (list, tuple)):
-                return sequence
-            kept = [item for item in sequence if item != "linguistic_tokens"]
-            return kept if isinstance(sequence, list) else tuple(kept)
-
-        for name in ("default_features", "allowed_features"):
-            if name in migrated:
-                migrated[name] = retire(migrated[name])
-        languages = migrated.get("languages")
-        if isinstance(languages, Mapping):
-            migrated_languages = dict(languages)
-            for code, raw_language in languages.items():
-                if not isinstance(raw_language, Mapping):
-                    continue
-                language = dict(raw_language)
-                for name in ("default_features", "supported_features"):
-                    if name in language:
-                        language[name] = retire(language[name])
-                migrated_languages[code] = language
-            migrated["languages"] = migrated_languages
-        return migrated
 
     def resolve_default_features(self, language: LanguageCode) -> tuple[FeatureName, ...]:
         """Inherit the recorded global order only when no language override exists."""

@@ -717,6 +717,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 | 1 | Keep today's `entities` and sentences request; once every article has them, ask for `linguistic_tokens` in a second, time-limited request. Save the entities with labels; read the action from token dependencies, not `relations`, which run past the 15 s limit at about 7,000 words; the headline verb picks the main action; dependencies give negation and plans; `chrono-node` resolves dates against publication time and keeps precision | Andre, research: three clocks; review of #2855 |
 | 2 | A MinHash fingerprint of the sanitized article text the job holds; when extraction cut the text it is marked partial and never suppresses a contribution; a mature library first (npm `minhash` is at 0.0.9) | Research: copy evidence, CLAUDE.md G8 |
 | 3 | Each shard uploads its facts as an artifact kept 7 days; a topic run takes every one not in `consumed_facts`, since digest runs overlap; a lost artifact falls back to the event-anchor extractor | Fowler |
+| 4 | Entities in the main action's `who` or `whom` join headline and summary names, which stay; the story row keeps only entity names, the verb, dates, flags and the fingerprint, since snapshots are public | Measured on 100 stories: every entity raised pairs sharing two names from 40 to 216, mostly unrelated; participants to 43 |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
