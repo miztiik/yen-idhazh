@@ -106,7 +106,10 @@ keep raw run data out of Git.
 The private study in `config/judges/content-similarity-canary-matrix.json`
 names the models and prompt changes. Inference runs only on a disposable
 hosted CI branch. The capture proves bounded thinking on the loaded weights,
-then asks every case in both orders. It keeps missing, invalid and timed-out
+then asks every case in both orders. Its calibration deliberately constrains
+one short, fixed answer; the scored calls use the unchanged judge answer
+schema, so an invalid model answer is counted rather than preventing capture.
+The study keeps missing, invalid and timed-out
 calls separate. Prompt tests compare wording on the same host for each case;
 the numeric controls are not included in the canary count.
 
