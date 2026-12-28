@@ -12,7 +12,7 @@ grouping; the site shows nothing of it yet.
 | --- | --- | --- |
 | Story | One published item | Exactly one story cluster |
 | Story cluster | Reports of one occurrence, as the [story-cluster service](cluster-stories.md) groups them | Exactly one event |
-| Event | One happening followed across days | At most one topic |
+| Event | One happening followed across days | At most one topic, and maybe a [second one](#a-second-topic) |
 | Topic | A broad subject over events | None |
 
 A story's cluster comes from the `story-clusters` ledger rows of the window's
@@ -166,6 +166,31 @@ as the view's days reach it.
 A topic's words weigh each event by its activity, so they follow what is
 current. Its name counts events that have gone dormant as still its own.
 
+## A second topic
+
+A topic is the event's parent, but a report can belong to two subjects, such as a
+cyber attack on a supermarket chain. An event in a topic may name one more topic
+it is **also in**. Navigation, the tree rules, every topic measure and the
+hot-topic pill read the parent only.
+
+The second topic is the closest other topic that passes all of:
+
+1. **A real name, and events of its own.** A topic still named by its keywords is
+   no subject an event clearly fits, and one of the parent's name says nothing.
+2. **Named by a headline.** One headline, the event's or one of its story
+   clusters', uses every word of the topic's name
+   (`tree.second_topic_name_share`, 1), in any form the
+   [name check](track-topics.md#how-a-topic-is-named) accepts.
+3. **Close enough to join it.** The event sits at or above the topic's cut-off.
+
+The daily [map run](track-topics.md#running-every-day) chooses every event's
+second topic again, after topics have fitted, merged and split. A
+[placement run](track-topics.md#after-each-digest-run) chooses it again for the
+events it changed. It is kept on the event, not as a tree edge, so it records no
+tree change. A second link is rare: the more often headlines say topic names, the
+more events have one. The [topic metrics](track-topics.md#the-topic-metrics)
+file the share of events in a topic that have one.
+
 ## Merging and splitting
 
 After linking, each daily [map run](track-topics.md#running-every-day) checks
@@ -247,6 +272,19 @@ fingerprint.
 **Events are anchored on their founder.** A founder floor below the recent-member
 bar still admits late developments, while a chain that only resembles its latest
 link starts a new event.
+
+**One parent, at most one more.** A tree keeps every count and merge rule simple.
+A second link needs the topic's name in a headline, because a wrong link reads as
+a wrong fact and no similarity bar separated right from wrong: topic names are
+often narrower than what their events hold, so an event deeper in a topic is a
+more general one. On the 2026-12-28 production tree (83 topics, 4,463 events in a
+topic), links judged by headline against the topic's name were clearly right for
+4 of 72 taken at the 75th percentile of the topic's own events and within 0.01 of
+the parent, and for none of 20 at the 90th. With the name in a headline, all 4
+links were right, and 27 of 30 sampled events that pass the same test on their
+own topic. The hot-topic pill reads the parent alone, so a wrong link cannot pill
+a story. A second link stored as a tree edge would break the one-parent rule the
+graph store enforces.
 
 **Most recent members, not all of them.** Day one and day ten of one story
 differ, so requiring every member would split one event.

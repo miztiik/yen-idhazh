@@ -74,7 +74,7 @@
 						</p>
 						<p class="note">
 							{#if broken.count === 0}
-								Each event sits in one topic.
+								Each event has one main (primary) topic.
 							{:else}
 								{#each broken.parts.filter((part) => part.count > 0) as part (part.name)}
 									<span>{part.name}: {part.count}. </span>
