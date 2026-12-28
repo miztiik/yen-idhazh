@@ -50,7 +50,7 @@ class StoryBoardConfig(Model):
         default=3,
         ge=1,
         le=24,
-        description="A story with a new report within this many hours is marked as unfolding.",
+        description="A story a newsroom joined within this many hours is marked as still unfolding.",
     )
     growing_newsrooms: int = Field(
         default=2,
@@ -64,17 +64,17 @@ class StoryBoardConfig(Model):
         default=6,
         ge=1,
         le=24,
-        description="How many hours back a newsroom's report still counts as fresh.",
+        description="How many hours back a newsroom's first report still counts as new.",
     )
     fresh_newsrooms: int = Field(
         default=3,
         ge=1,
-        description="A story is marked as fresh when this many newsrooms have fresh reports on it.",
+        description="This many new newsrooms put a story in Developing and mark it growing.",
     )
     developing_newsrooms: int = Field(
         default=3,
         ge=1,
-        description="The fewest newsrooms that put a story in the Developing column.",
+        description="The fewest newsrooms that keep a story that ran before in Developing.",
     )
     developing_max: int = Field(
         default=10, ge=1, description="The most stories the Developing column lists."
@@ -82,7 +82,7 @@ class StoryBoardConfig(Model):
     developing_folded_shown: int = Field(
         default=3,
         ge=1,
-        description="How many Developing stories show while the column is folded.",
+        description="How many Developing stories show before the reader asks for more.",
     )
     chart_slot_hours: int = Field(
         default=3,

@@ -47,19 +47,19 @@ const NUMBER_FORMAT_DEFAULTS: NumberFormatConfig = {
 export interface StoryBoardConfig {
 	/** A top story that first led within this many hours is marked as just in. */
 	just_in_hours: number;
-	/** A story with a new report within this many hours is marked as unfolding. */
+	/** A story a newsroom joined within this many hours is marked as still unfolding. */
 	unfolding_hours: number;
 	/** Growing means this many more newsrooms than on the last earlier day the story ran. */
 	growing_newsrooms: number;
-	/** How many hours back a newsroom's report still counts as fresh. */
+	/** How many hours back a newsroom's first report still counts as new. */
 	fresh_hours: number;
-	/** Fresh means this many newsrooms have fresh reports on the story. */
+	/** This many new newsrooms put a story in Developing and mark it growing. */
 	fresh_newsrooms: number;
-	/** The fewest newsrooms that put a story in the Developing column. */
+	/** The fewest newsrooms that keep a story that ran before in Developing. */
 	developing_newsrooms: number;
 	/** The most stories the Developing column lists. */
 	developing_max: number;
-	/** How many Developing stories show while the column is folded. */
+	/** How many Developing stories show before the reader asks for more. */
 	developing_folded_shown: number;
 	/** How many hours one column of a card's newsroom chart covers. Divides 24. */
 	chart_slot_hours: number;
