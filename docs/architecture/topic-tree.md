@@ -1,6 +1,6 @@
 # The topic tree
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 How does each topic run grow one strict tree of published stories, keep its IDs,
 and publish it for the next run? The [topic service](track-topics.md) does the
@@ -35,7 +35,7 @@ both:
    common.
 
 Otherwise it starts its own event. Names come from each story's headline and
-summary.
+summary, and from its [story facts](track-topics.md#how-a-topic-run-reads-them).
 
 **A fitted scorer replaces the second rule** for hot events once one clears
 [its gates](topic-tree-judging.md#the-join-scorer). The founder floor still
@@ -53,9 +53,10 @@ candidate:
 | `margin` | Its centre similarity less the best other candidate's |
 
 The names, places and days are read in one place
-(`services/track-topics/src/read-stated-anchors.ts`), from each story's headline
-and summary. A join is weighed by its centre similarity, or by the scorer's
-probability, and names the rule or scorer version that weighed it.
+(`services/track-topics/src/read-stated-anchors.ts`): names as above, places and
+days from each story's headline and summary. A join is weighed by its centre
+similarity, or by the scorer's probability, and names the rule or scorer version
+that weighed it.
 
 A story whose text its event already holds is kept but adds no vote: it moves no
 centre and no recent member.
@@ -237,7 +238,8 @@ workflow's `empty_start` input is set. A changed encoder recipe embeds the tree
 again and keeps every ID; only the map run does it.
 
 Release assets are public, so a snapshot holds no sentence copied from an
-article: a signature holds names and single words only.
+article: a signature holds names and single words only, and a story row keeps its
+facts without the evidence sentence.
 
 ## Design rationale
 

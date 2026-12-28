@@ -1,7 +1,9 @@
-/** Which specific names does one story's headline and summary state? */
+/** Which specific names does one story state, in its headline and summary and its story facts? */
+import type { StoryFacts } from "@idhazh/common-contracts";
 import { extractArticleEventAnchors, isBroadBackdropName } from "../../cluster-stories/src/extract-event-anchors";
 import { documentText } from "./read-story-document";
 import { mergeNames, type Name } from "./count-shared-names";
+import type { StoryNameRule } from "./declare-fact-settings";
 import type { Story } from "./declare-topic-contracts";
 
 const MAX_NAMES = 40;
@@ -49,8 +51,23 @@ function anchorNames(story: Pick<Story, "title" | "summary" | "source_id" | "sou
   });
 }
 
+/** Named mentions that take part in the main action; one elsewhere in the article is background. */
+function factNames(story: Pick<Story, "source_id" | "source_name">, facts: StoryFacts, rule: StoryNameRule): Name[] {
+  const publisher = [story.source_id, story.source_name].map(normalizeName).filter(name => name !== "");
+  const participants = rule.name_fields.flatMap(field => facts[field]).map(normalizeName);
+  return facts.entities.filter(entity => rule.name_labels.includes(entity.label))
+    .map(entity => normalizeName(entity.text))
+    .filter(name => name.length > 1 && !isBroadBackdropName(name)
+      && participants.some(participant => within(name, participant))
+      && !publisher.some(own => within(name, own) || within(own, name)))
+    .map(name => [name]);
+}
+
 export function listStoryNames(
   story: Pick<Story, "title" | "summary" | "source_id" | "source_name">,
+  facts?: StoryFacts,
+  rule?: StoryNameRule | null,
 ): string[][] {
-  return mergeNames(anchorNames(story)).slice(0, MAX_NAMES).map(name => name.slice(0, 20));
+  const stated = facts === undefined || !rule ? [] : factNames(story, facts, rule);
+  return mergeNames([...anchorNames(story), ...stated]).slice(0, MAX_NAMES).map(name => name.slice(0, 20));
 }
