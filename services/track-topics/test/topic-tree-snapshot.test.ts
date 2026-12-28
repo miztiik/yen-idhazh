@@ -11,7 +11,8 @@ import {
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "../src/declare-topic-settings";
 import {
   ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsResponseSchema, LINK_STORY_EVENTS_PATH, LinkStoryEventsResponseSchema,
-  PLACE_NEW_STORIES_PATH,
+  PLACE_NEW_STORIES_PATH, REVISE_EVENT_TREE_PATH, REVISE_TOPIC_TREE_PATH, ReviseEventTreeResponseSchema,
+  ReviseTopicTreeResponseSchema,
 } from "../src/declare-tree-stage-contracts";
 import type { StoryEncoder } from "../src/encode-story-texts";
 import { nameVectorRecipe } from "../src/name-vector-recipe";
@@ -380,6 +381,14 @@ test("the API stages grow the loaded tree and place its events", async () => {
     expect(AssignEventTopicsResponseSchema.parse(await post(ASSIGN_EVENT_TOPICS_PATH, {
       base_snapshot_id: null, window: WINDOW, recipe_changed: false,
     }))).toMatchObject({ placed: 0, unplaced: 3 });
+    expect(ReviseEventTreeResponseSchema.parse(await post(REVISE_EVENT_TREE_PATH, {
+      base_snapshot_id: null, window: WINDOW, run_id: "1",
+    }))).toMatchObject({ checked_events: 3, proposed_merges: 0, proposed_splits: 0, revisions: [] });
+    // With no saved topics a full fit follows, so the topic pass leaves them to it.
+    expect(ReviseTopicTreeResponseSchema.parse(await post(REVISE_TOPIC_TREE_PATH, {
+      base_snapshot_id: null, window: WINDOW, run_id: "1", mode: "auto", previous: null, recipe_changed: false,
+      intruder_results: [],
+    }))).toMatchObject({ fit_due: true });
     const map = TopicMapSchema.parse(await post(BUILD_TOPIC_MAP_PATH, {
       window: WINDOW, stories: STORIES, mode: "auto", previous: null, base_snapshot_id: null, recipe_changed: false,
     }));
