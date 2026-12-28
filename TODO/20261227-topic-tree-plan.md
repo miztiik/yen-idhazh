@@ -46,6 +46,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 15 | Topic names from noun phrases | 7 | C | DONE | topic-row-15 | - | row-15 worker |
 | 16 | Place new stories after every digest run | 8, 9, 13 | E | DONE | topic-row-16 | - | row-16 worker |
 | 17 | Hot-topic pill on the home page | 2, 15, 16 | F | DONE | topic-row-17 | - | row-17 worker |
+| 18 | A second topic for an event that clearly fits two | 8, 12, 17 | G | DONE | topic-row-18 | - | row-18 worker |
 
 ## 2. Shapes (declared once; rows point here)
 
@@ -868,6 +869,59 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 | --- | --- | --- | --- | --- |
 | 1 | Add topic fields to the published day | Rewrites published days after they ship | A payload version and migration | Fowler |
 | 2 | Call the largest topics hot | Big topics stay hot and breaking news never does | A simpler rule | Andre |
+
+### Row #18 - A second topic for an event that clearly fits two
+
+- **Scope:** An event in a topic may also be in one other topic that it clearly fits. Its stories take both, the console names the second, a watch metric counts them, and the hot-topic pill treats either topic as hot.
+- **Files touched:**
+  - services/track-topics/src/mark-second-topics.ts (new)
+  - services/track-topics/src/measure-second-topics.ts (new)
+  - services/track-topics/src/declare-tree-settings.ts
+  - services/track-topics/src/declare-topic-tree.ts
+  - services/track-topics/src/declare-tree-records.ts
+  - services/track-topics/src/map-tree-records.ts
+  - services/track-topics/src/build-topic-map.ts
+  - services/track-topics/src/create-topic-app.ts
+  - services/track-topics/src/place-new-stories.ts
+  - services/track-topics/src/place-stored-events.ts
+  - services/track-topics/src/rank-hot-topics.ts
+  - services/track-topics/src/declare-view-facts.ts
+  - services/track-topics/src/read-view-facts.ts
+  - services/track-topics/src/draft-view-lineage.ts
+  - services/track-topics/src/measure-run-quality.ts
+  - services/track-topics/src/run-topic-job.ts
+  - services/track-topics/test/hot-topics.test.ts
+  - services/track-topics/test/run-tree-job.ts
+  - services/track-topics/test/topic-quality.test.ts
+  - services/track-topics/test/topic-tree-rules.test.ts
+  - services/track-topics/test/topic-tree-snapshot.test.ts
+  - services/track-topics/test/topic-tree-view.test.ts
+  - packages/common-contracts/src/schemas/topic-tree-view.schema.ts
+  - config/track-topics.json
+  - config/topic-metrics.json
+  - frontend/scripts/canary-day/file-topic-tree.ts
+  - frontend/src/routes/console/judgement/TopicHealth.svelte
+  - frontend/src/routes/console/judgement/TopicLineage.svelte
+  - frontend/src/routes/console/judgement/TopicEventThread.svelte
+  - docs/architecture/topic-tree.md
+  - docs/architecture/track-topics.md
+  - docs/architecture/publishing/what-the-topics-tab-draws.md
+  - docs/reference/track-topics-api.md
+- **Acceptance gates:** Local: type checks and the topic tests. CI: full suite. Browser smoke and design review per [CLAUDE.md](../CLAUDE.md) sections 8 and 11.
+- **Oracle:** In memory, an event close to two named topics gets the second only when it sits as deep as the bar and within the margin; a keyword-named topic, the primary's name or a topic with no events never counts; a placement run publishes it; an older view still reads; the pill rides the second topic without changing that topic's counts. It cannot settle whether the second topic is right; the judged pill precision and the share watch it.
+
+| # | Decision | Authority |
+| --- | --- | --- |
+| 1 | The tree stays strict: `member_of` is the one primary topic. The second is `also_in` on the event node, not an edge; navigation and tree metrics read the primary | 2.2: one active `member_of` per source |
+| 2 | A second topic has a real name and events of its own, differs in name from the primary, holds the event at or above the larger of its cut-off and `tree.second_topic_percentile` (75) of its members' similarity, and within `tree.second_topic_margin` (0.01) of the primary; the closest wins | Production tree 2026-12-28: 72 of 4,463 events in a topic (1.6%); cut-off alone reached 85% |
+| 3 | The map run chooses every event's second topic again after fits, merges and splits; a placement run only for the events it changed | Fowler, row 16 |
+| 4 | A topic's activity counts only the events it is the primary topic of; a story is pilled when either of its event's topics is hot, under the same cap and gate | Row 17 |
+
+| # | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| 1 | A second `member_of` edge | Breaks the one-parent rule the graph store enforces | A graph schema migration of every stored snapshot | Fowler |
+| 2 | Cut-off and margin only | A cut-off is a topic's loosest 5%, so 1 in 5 events would get one | No new setting | Andre |
+| 3 | Derive it wherever it is read | Every reader needs event vectors, and the pill and console could disagree | No new node prop | Fowler |
 
 ## 4. Research coverage (review checklist)
 
