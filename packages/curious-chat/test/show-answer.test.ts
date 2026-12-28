@@ -3,6 +3,7 @@ import { cutRepetition } from "../src/cut-repetition";
 import { describeAnswerRun } from "../src/describe-answer-run";
 import { orderCitedStories } from "../src/order-cited-stories";
 import { promptOpensReasoning, readAnswer } from "../src/read-answer";
+import { showDraft } from "../src/show-draft";
 import { writeAnswerCopy } from "../src/write-answer-copy";
 
 test("stories number by first citation, not by their place in the prompt", () => {
@@ -44,6 +45,12 @@ test("the line under an answer names the model, the time, and the tokens and spe
   expect(plain(describeAnswerRun({ name: "Gemma 3 1B", device: "wasm" }, none, 42_000, rewrite)))
     .toEqual(["Gemma 3 1B on processor", "42 s total \u00b7 tokens not counted"]);
   expect(plain(describeAnswerRun(null, none, 180))).toEqual([null, "No model needed \u00b7 0.2 s"]);
+});
+
+test("a draft shows complete words only, without marks or any sentence naming a web address", () => {
+  expect(showDraft("Rates rose [1]. Read bad-site.example today [2]. Banks are wai"))
+    .toBe("Rates rose. Banks are");
+  expect(showDraft("Rates rose [story 2")).toBe("Rates rose");
 });
 
 test("copying an answer keeps its citation numbers and lists the sources under them", () => {

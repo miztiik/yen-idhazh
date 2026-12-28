@@ -198,8 +198,12 @@
 	/* The wordmark gradient's ends, for Curious chat's glyph. */
 	--chat-glyph-from: #6ea8ff;
 	--chat-glyph-to: #ff96c2;
-	/* The glint that runs round the question box. */
-	--chat-star: #ffffff;
+	/* Curious chat's sources are warm: their dots in the pill, and the small numbers. */
+	--chat-dot-0: #ffc46b;
+	--chat-dot-1: #ff9a52;
+	--chat-dot-2: #ff7a85;
+	--chat-cite-tint: rgba(255, 154, 82, 0.16);
+	--chat-cite-ink: #ffbe8a;
 	/* Chrome and topic glyphs, slotted by desk order; every glyph sits beside its word. */
 	--glyph-tone-0: #6ea8ff;
 	--glyph-tone-1: #c084fc;
@@ -387,7 +391,11 @@
 	);
 	--chat-glyph-from: #2f5bd0;
 	--chat-glyph-to: #b32573;
-	--chat-star: #ffffff;
+	--chat-dot-0: #e8920c;
+	--chat-dot-1: #e8620c;
+	--chat-dot-2: #d9355a;
+	--chat-cite-tint: rgba(232, 98, 12, 0.11);
+	--chat-cite-ink: #9a4308;
 	--glyph-tone-0: #2f5bd0;
 	--glyph-tone-1: #7e22ce;
 	--glyph-tone-2: #475a8a;
@@ -436,6 +444,10 @@
 	   one slow page rather than a dozen flashing boxes, and slow enough to sit
 	   under the eye rather than in front of it. */
 	--dur-shimmer: 1600ms;
+	/* How long a checked answer takes to settle in over its grey draft. */
+	--dur-settle: 900ms;
+	/* One turn of the colours round the question box: slow enough to go unwatched. */
+	--dur-orbit: 24s;
 	--ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
 	/* A 4px base. On a page that is mostly text the space scale does more work
