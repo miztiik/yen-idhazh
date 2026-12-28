@@ -5,6 +5,7 @@ const WeightedWordSchema = z.strictObject({ from: z.number(), to: z.number(), we
 const VoiceStatusSchema = z.strictObject({ id: z.string(), bytes: z.number().nullable(), ready: z.boolean() });
 const WorkerConfigSchema = z.strictObject({
 	voice_base_url: z.url(),
+	espeak_module_url: z.url(),
 	cache_name: z.string().min(1),
 	voices: z.array(z.string()).min(1),
 	max_phonemes: z.number().int().positive(),

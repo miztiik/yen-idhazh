@@ -52,6 +52,17 @@ const CHAT_CONFIG_FILE = join(dirname(CONFIG_FILE), 'curious-chat', 'settings.js
 /** The listening voices a page may download. */
 const SPEECH_CONFIG_FILE = join(dirname(CONFIG_FILE), 'synthesize-speech', 'browser.json');
 
+/** The listening voices' settings while they are on, or null. */
+function speechConfig() {
+	if (!existsSync(SPEECH_CONFIG_FILE)) return null;
+	try {
+		const speech = JSON.parse(readFileSync(SPEECH_CONFIG_FILE, 'utf8'));
+		return speech?.enabled ? speech : null;
+	} catch {
+		return null;
+	}
+}
+
 /**
  * The origins the listening voices download from, for `connect-src`; none while
  * they are off. `voice_base_url` is where the files are asked for, and
@@ -60,14 +71,19 @@ const SPEECH_CONFIG_FILE = join(dirname(CONFIG_FILE), 'synthesize-speech', 'brow
  * @returns {string[]}
  */
 export function voiceOrigins() {
-	if (!existsSync(SPEECH_CONFIG_FILE)) return [];
-	try {
-		const speech = JSON.parse(readFileSync(SPEECH_CONFIG_FILE, 'utf8'));
-		if (!speech?.enabled) return [];
-		return [speech.voice_base_url, ...(speech.voice_cdn_origins ?? [])].map((value) => new URL(value).origin);
-	} catch {
-		return [];
-	}
+	const speech = speechConfig();
+	return speech ? [speech.voice_base_url, ...(speech.voice_cdn_origins ?? [])].map((value) => new URL(value).origin) : [];
+}
+
+/**
+ * The one script from another host that `script-src` admits: eSpeak NG, which reads
+ * the words the voices' dictionaries lack; none while the voices are off.
+ *
+ * @returns {string[]}
+ */
+export function voiceScripts() {
+	const speech = speechConfig();
+	return speech ? [speech.espeak_module_url] : [];
 }
 
 /**
