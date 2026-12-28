@@ -50,7 +50,7 @@ class StoryBoardConfig(Model):
         default=3,
         ge=1,
         le=24,
-        description="A story a newsroom joined within this many hours is marked as still unfolding.",
+        description="A story a newsroom joined this many hours ago or less is still unfolding.",
     )
     growing_newsrooms: int = Field(
         default=2,
