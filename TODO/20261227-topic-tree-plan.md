@@ -45,7 +45,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 14 | Merge and split passes | 8 | E | DONE | topic-row-14 | - | row-14 worker |
 | 15 | Topic names from noun phrases | 7 | C | DONE | topic-row-15 | - | row-15 worker |
 | 16 | Place new stories after every digest run | 8, 9, 13 | E | DONE | topic-row-16 | - | row-16 worker |
-| 17 | Hot-topic pill on the home page | 2, 15, 16 | F | PENDING | - | - | - |
+| 17 | Hot-topic pill on the home page | 2, 15, 16 | F | DONE | topic-row-17 | - | row-17 worker |
 
 ## 2. Shapes (declared once; rows point here)
 

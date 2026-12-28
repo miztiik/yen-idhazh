@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { HotSettingsSchema } from "./declare-hot-settings";
 import { MeasureIdSchema } from "./declare-topic-contracts";
 import { TreeSettingsSchema } from "./declare-tree-settings";
 
@@ -66,6 +67,7 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     anchored_shared: positive,
   }),
   tree: TreeSettingsSchema,
+  hot: HotSettingsSchema,
   labels: z.strictObject({
     prompt_file: relativePath, max_topics: z.int().nonnegative(), keywords: positive, sentences: z.int().min(1).max(5),
     sentence_chars: positive.max(1000), max_tokens: positive, temperature: z.number().min(0),

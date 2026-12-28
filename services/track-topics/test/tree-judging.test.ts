@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   listPlantedTreeCases, TopicTreeCasesRowContract, TopicTreeCasesRowReadContracts, TreeSettingTrialsRowContract,
-  TreeSettingTrialsRowReadContracts, type TopicTreeCasesRow,
+  TreeSettingTrialsRowReadContracts, type HotStories, type TopicTreeCasesRow,
 } from "@idhazh/common-contracts";
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { auditJudgedCases } from "../src/audit-judged-cases";
@@ -23,6 +23,7 @@ import {
   mergeTreeDecisions, readCarriedDecisions, TREE_DECISIONS_FILE, writeTreeDecisions, type TreeDecisions,
 } from "../src/hold-tree-decisions";
 import { listNameStrata } from "../src/list-name-cases";
+import { listPillStrata } from "../src/list-pill-cases";
 import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { liveQuotas } from "../src/plan-tree-draw";
@@ -336,6 +337,51 @@ test("a day holding cases filed before and after the topic name column reads bot
   }
 });
 
+test("a pilled story is checked under its hot name against other reports, and asked once", () => {
+  const group = (id: string, topic_id: number) =>
+    ({ group_id: id, story_ids: [id], central_story_id: id, topic_id, probability: 1 });
+  const stories = ["c1", "c2", "c3", "c4"].map(id => ({ ...story("2026-12-26", id), story_id: id }));
+  const event = { event_id: "e-1", group_ids: ["c2"], central_group_id: "c2" };
+  const mapOf = (ids: string[]) => ({
+    stories, events: [event], story_groups: ids.map(id => group(id, id === "c2" ? -1 : 0)),
+    topics: [{ topic_id: 0, topic_key: "t-0", central_story_ids: ["c3"] }],
+  } as unknown as TopicMap);
+  // The event holds one report, so its pilled story has nothing to be compared with.
+  const list = {
+    entries: [{ entry_id: "t-0", kind: "topic", name: "Flood Defences" }, { entry_id: "e-1", kind: "event", name: "Talks" }],
+    stories: [{ item_id: "c1", date: "2026-12-26", entry_id: "t-0" }, { item_id: "c2", date: "2026-12-26", entry_id: "e-1" }],
+  } as unknown as HotStories;
+  const exclude = new Set<string>();
+  const draw = (ids: string[]) => drawTreeCases({
+    strata: listPillStrata(list, mapOf(ids)), quotas: [{ pool: "pill", name: "pill", quota: 10 }], window: "live",
+    date: "2026-12-27", runId: "2026-12-27-1", exclude,
+  });
+  const rows = draw(["c1", "c2", "c3"]);
+  expect(rows.map(row => [row.task, row.topic_name,
+    row.subject_ids.map(subject => [subject.role, subject.story_cluster_id])]))
+    .toEqual([["pill_check", "Flood Defences", [["new_report", "c1"], ["member", "c3"]]]]);
+  expect(draw(["c1", "c2", "c3", "c4"])).toEqual([]);
+});
+
+test("a pilled story of a hot event no topic holds is checked against its other story clusters", () => {
+  const group = (id: string) => ({ group_id: id, story_ids: [id], central_story_id: id, topic_id: -1, probability: 1 });
+  const map = {
+    stories: ["u1", "u2"].map(id => ({ ...story("2026-12-26", id), story_id: id })),
+    events: [{ event_id: "e-2", group_ids: ["u1", "u2"], central_group_id: "u1" }],
+    story_groups: ["u1", "u2"].map(group), topics: [],
+  } as unknown as TopicMap;
+  const list = {
+    entries: [{ entry_id: "e-2", kind: "event", name: "Dam bursts near Alba" }],
+    stories: [{ item_id: "u1", date: "2026-12-26", entry_id: "e-2" }],
+  } as unknown as HotStories;
+  const rows = drawTreeCases({
+    strata: listPillStrata(list, map), quotas: [{ pool: "pill", name: "pill", quota: 10 }], window: "live",
+    date: "2026-12-27", runId: "2026-12-27-1", exclude: new Set(),
+  });
+  expect(rows.map(row => [row.topic_name, row.subject_ids.map(subject => [subject.role, subject.story_cluster_id])]))
+    .toEqual([["Dam bursts near Alba", [["new_report", "u1"], ["member", "u2"]]]]);
+});
+
 test("trials filed before the gain read as improvement are still read, and their adopted setting applies", async () => {
   const scratch = join(root, `backend/var/track-topics/test-trials-${randomUUID()}`);
   try {
@@ -427,7 +473,7 @@ const published = [...windowStories(firstDay(judged.tune)), ...windowStories(fir
 function night(date: string, history: TreeJudgingInput["history"], changed: Partial<TreeJudgingInput> = {}) {
   return runTreeJudging({
     map: liveMap(), decisions: liveDecisions(), relations: [], settings, judged, scorerSettings, audit: null,
-    pastRows: [], registry, planted, history, date, runId: `${date}-1`,
+    pastRows: [], registry, planted, history, date, runId: `${date}-1`, hotList: null,
     signal: new AbortController().signal, encode: async texts => texts.map(vectorOf),
     readStories: async ({ from, to }) => published.filter(held => held.date >= from && held.date <= to),
     ...changed,

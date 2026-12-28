@@ -21,7 +21,7 @@ question, and the four answers do not mix.
 | Answer | Directory |
 | --- | --- |
 | A person writes it, by hand | `.claude/`, `.github/`, `config/`, `docs/`, `notebooks/`, `tests/`, `tools/`, `TODO/` |
-| A tool generates it, and it is committed | `state/`, `frontend/public/digest/`, `frontend/public/lab/` (the [small-model report page](../how-to/test-a-small-model.md#the-report-page)) |
+| A tool generates it, and it is committed | `state/`, `frontend/public/digest/`, `frontend/public/topics/` (the home page's [hot list](../architecture/track-topics.md#hot-topics)), `frontend/public/lab/` (the [small-model report page](../how-to/test-a-small-model.md#the-report-page)) |
 | A tool generates it, and it is thrown away | `backend/var/`, `frontend/build/` |
 | It is downloaded, not authored | `backend/models/`, `backend/bin/` |
 
@@ -109,6 +109,7 @@ These exist on a developer machine and in CI. None is ever committed.
 | `frontend/static/lab/` | Staged at build time from the committed report pages under `frontend/public/lab/` and the design tokens and frame styles they link. A copy is not a source |
 | `frontend/static/s/` | Share pages and card images written at build time from the named day files by `frontend/scripts/build-share-pages.ts` ([what they are](../architecture/publishing/how-a-shared-story-gets-a-preview.md)). Output is not a source |
 | `frontend/static/state/` | Copied at build time from compact indexes and their named files for ledgers enabled in `config/ledgers.json`. A copy is not a source |
+| `frontend/static/topics/` | Staged at build time from `frontend/public/topics/`, or an empty list when no run has committed one. A copy is not a source |
 
 Deleting any of them costs a re-download or a rebuild and nothing else. That is
 the test for whether something belongs here.
