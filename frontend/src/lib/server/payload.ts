@@ -23,7 +23,8 @@ import { dayKey, monthsInWindow, toDay, type TimeWindow } from '../charts/viewpo
 import { deskOf, orderByTime, publishedStoryCount } from '../day-shape';
 import { isVisualData, publishedVisualData } from '../payload/drawing';
 import { projectDayValue, isChartKind } from '../payload/project';
-import { readStories, type Story } from '../stories/read-stories';
+import { developingStories, type DevelopingKnobs } from '../stories/describe-developing';
+import { readOtherStories, readStories, type Story } from '../stories/read-stories';
 import type { DayForPage, DigestDay, DigestItem, DigestViewItem } from '$lib/payload/types';
 import type {
 	SourceDayYield, SourceHealthRow, SourceHealthView
@@ -351,16 +352,22 @@ function splitDay(day: DayForPage, seedItems: number, split: DayShellSplit): Day
 export function homeShell(
 	date: string,
 	seedItems: number,
+	storyBoard: DevelopingKnobs,
 	root: string = DIGEST_ROOT
-): (DayShell & { topStories: { stories: Story[]; earlier: Story[] } }) | null {
+): (DayShell & { topStories: { stories: Story[]; earlier: Story[]; developing: Story[] } }) | null {
 	const day = loadDay(date, root);
 	if (!day) return null;
 	const top = (day.leads ?? []).map((lead) => lead.item_id);
 	const earlier = (day.earlier_leads ?? []).map((lead) => lead.item_id);
+	// The newest day, so it is read as current.
+	const developing = developingStories(readOtherStories(day, top), day.generated_at, true, storyBoard).map(
+		(entry) => entry.story
+	);
+	const keep = [...top, ...earlier, ...developing.map((story) => story.item_id)];
 	return {
-		...splitDay(day, seedItems, { keep: [...top, ...earlier] }),
-		// Read here because the seed holds the leads but not every report of them.
-		topStories: { stories: readStories(day, top), earlier: readStories(day, earlier) }
+		...splitDay(day, seedItems, { keep }),
+		// Read here because the seed holds these stories but not every report of them.
+		topStories: { stories: readStories(day, top), earlier: readStories(day, earlier), developing }
 	};
 }
 

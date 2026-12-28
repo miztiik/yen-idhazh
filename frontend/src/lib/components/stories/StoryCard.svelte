@@ -10,6 +10,7 @@
 		open,
 		lead = false,
 		listed = false,
+		linkClosed = true,
 		onToggle,
 		meta,
 		children
@@ -20,6 +21,8 @@
 		lead?: boolean;
 		/** While the top stories are read aloud, the voice marks its words here. */
 		listed?: boolean;
+		/** False where the stream may not draw the story, so a closed card links nowhere. */
+		linkClosed?: boolean;
 		onToggle: () => void;
 		meta: Snippet;
 		children?: Snippet;
@@ -56,7 +59,13 @@
 		<Icon id="choice-list" size={16} />
 	</button>
 	<div>
-		<h3><a href="#{story.item_id}" data-read-text="0">{story.title}</a></h3>
+		<h3>
+			{#if open || linkClosed}
+				<a href="#{story.item_id}" data-read-text="0">{story.title}</a>
+			{:else}
+				<span data-read-text="0">{story.title}</span>
+			{/if}
+		</h3>
 		{#if lead}
 			<p class="summary">
 				{#each paragraphsOf(story.summary) as paragraph, part (part)}
