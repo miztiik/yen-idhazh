@@ -1,6 +1,6 @@
 # Judging the topic tree
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 How do judged cases score the topic tree, fit its join scorer, move its join
 floors and try its topic clustering? The topic run asks questions about
@@ -71,7 +71,7 @@ one out, which counts each reading.
 | Level | Climbs on | Must not get worse |
 | --- | --- | --- |
 | Story cluster | B-Cubed F0.5 on judged blocks | Recall, mate precision, largest cluster |
-| Event | B-Cubed F1 on judged joins and blocks | CEAF-e, events per judged event, weakest link |
+| Event | Wrong joins on judged joins, lower is better | Missed joins past the [allowed rise](#frozen-windows-and-trials), CEAF-e, events per judged event, weakest link |
 | Topic | Odd-one-out accuracy | Unplaced share, duplicate topics, IDs kept |
 
 The [registry](../../config/topic-metrics.json) names every metric, including
@@ -95,10 +95,12 @@ the founder floor still decides a join, so only it moves. The run asks only wher
 the candidate tree differs, and decides once 30 tune cases and every changed join
 are answered, or after 14 days. It is adopted only when:
 
-- the interval of its paired B-Cubed F1 gain on `tune` is wholly above zero;
+- the interval of its paired fall in wrong joins on `tune` is wholly above zero;
+- it misses at most `judged.max_missed_join_rise` (0.05, absolute) more of the
+  judged joins to one event than the setting in force;
 - neither CEAF-e nor events per judged event is surely worse, and the weakest
   link's interval is not wholly below the current one;
-- its gain on `holdout`, which no trial chooses against, is not negative.
+- on `holdout`, which no trial chooses against, it wrongly joins no more.
 
 **Topic clustering.** A candidate is one `topics.sweep` setting. Both sides
 cluster the same replayed events from the same projection, and each asks its own
@@ -128,7 +130,7 @@ fixed rule. While in force, it also groups story clusters for
 | --- | --- |
 | Fit | On a run that fitted topics, at most once in `cadence.fit_every_days`, `ml-logistic-regression` learns from the agreed YES or NO `event_join` answers the linker measured, leaving out the `holdout` window and every story published in its days; it needs `min_cases` (200) |
 | Cut | The probability with the best F1 whose precision on those answers reaches `precision_floor` (0.90), at most `max_cut_step` (0.05) from the cut in force |
-| Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, the lower 95% bound of its precision reaches `precision_floor`, and its event B-Cubed F1 is surely above the fixed rule's |
+| Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, the lower 95% bound of its precision reaches `precision_floor`, it surely makes fewer wrong joins than the fixed rule and it misses at most `judged.max_missed_join_rise` more |
 | Trial | A version that clears the gates is tried like a floor step, ahead of any step, and must clear them again when decided; one that fails them is filed `held` with why |
 | Rollback | A second model family judges up to `judged.audit_cases` (10) of the live joins the version in force made, a night, and the counts add up over every night it was in force; once `min_audit_joins` (30) are settled, a version whose upper bound of the confirmed share is below `precision_floor` is filed `rolled_back` and the one before it, or the fixed rule, joins again |
 
@@ -141,7 +143,7 @@ bound a share by the cases' effective number. Every version is filed in
 
 | File | Holds |
 | --- | --- |
-| `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, expiry, sizes and topic vetoes, bootstrap |
+| `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, missed-join limit, expiry, sizes and topic vetoes, bootstrap |
 | `config/topic-metrics.json` `nightly_sample` | How many live cases each kind draws a night |
 | `config/topic-join-scorer.json` | The scorer's measures, fit and gates |
 | `config/track-topics.json` `tree.scorer_enforced` | Whether a scorer that cleared its gates joins; false keeps the fixed rule |
@@ -166,6 +168,12 @@ night, so replaying one window from nothing would not give the joins it made.
 
 **One trial a level.** Every new question costs a model call, and two candidates
 of one level would split the same nightly budget.
+
+**Event joins climb on wrong joins.** A wrong join puts two happenings under one
+event; a missed one only shows a happening twice. B-Cubed F1 can rise while wrong
+joins rise. The missed-join limit stops a setting from winning by joining almost
+nothing; it compares with the setting in force, so each adoption may give up
+that much again.
 
 **The committed judge stays the similarity judge.** A second tenant would
 duplicate its shard, settle and report code. Its model was compared with two

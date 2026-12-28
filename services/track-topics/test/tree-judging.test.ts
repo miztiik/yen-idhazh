@@ -3,15 +3,16 @@ import { describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { listPlantedTreeCases, type TopicTreeCasesRow } from "@idhazh/common-contracts";
+import { listPlantedTreeCases, TreeSettingTrialsRowContract, type TopicTreeCasesRow } from "@idhazh/common-contracts";
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { auditJudgedCases } from "../src/audit-judged-cases";
-import { decideEventTrial } from "../src/decide-tree-trial";
+import { applyTreeSetting, decideEventTrial, encodeTreeSetting, listEventCandidates } from "../src/decide-tree-trial";
 import { loadJoinScorerSettings, readJoinFeatures, type JoinScorer } from "../src/declare-join-scorer";
 import { loadQualitySettings } from "../src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story } from "../src/declare-topic-contracts";
 import type { TreeDecision, TreeRelation } from "../src/declare-tree-stage-contracts";
+import { digestTreeSetting } from "../src/digest-tree-setting";
 import { drawTreeCases } from "../src/draw-tree-cases";
 import { listRevisionStrata } from "../src/judge-tree-revisions";
 import {
@@ -76,20 +77,27 @@ describe("scoring a replay", () => {
     expect(scores.get("cluster_b_cubed_precision")).toBe(1);
   });
 
-  test("a trial is adopted only on a sure gain that no veto or holdout contradicts", () => {
+  test("a trial is adopted only when it surely joins fewer different events without missing too many", () => {
+    // A gain here is the candidate's share less the current one, so below zero is fewer wrong joins.
     const comparison = (gain: number, low: number, high = gain + 0.05) => ({ current: 0.5, candidate: 0.5 + gain, gain, low, high });
-    const decide = (tune: [string, ReturnType<typeof comparison>][], holdoutGain: number, weakest = 0.9) => decideEventTrial({
-      tune: new Map(tune), holdout: new Map([["event_b_cubed_f1", comparison(holdoutGain, holdoutGain - 0.1)]]),
+    const trial = (tune: [string, ReturnType<typeof comparison>][], holdoutGain: number, weakest = 0.9) => decideEventTrial({
+      tune: new Map(tune), holdout: new Map([["event_wrong_join_share", comparison(holdoutGain, holdoutGain - 0.1)]]),
       weakest: { current: { low: 0.88, high: 0.91 }, candidate: { low: weakest - 0.02, high: weakest } },
-    }).status;
-    const better: [string, ReturnType<typeof comparison>] = ["event_b_cubed_f1", comparison(0.1, 0.02)];
-    expect(decide([better], 0)).toBe("active");
-    expect(decide([["event_b_cubed_f1", comparison(0.1, -0.01)]], 0)).toBe("held");
-    expect(decide([better, ["event_ceaf_e_f1", comparison(-0.1, -0.2, -0.01)]], 0)).toBe("held");
-    expect(decide([better], -0.01)).toBe("held");
-    expect(decide([better], 0, 0.87)).toBe("held");
+      maxMissedJoinRise: 0.05,
+    });
+    const decide = (...args: Parameters<typeof trial>) => trial(...args).status;
+    const fewer: [string, ReturnType<typeof comparison>] = ["event_wrong_join_share", comparison(-0.1, -0.2, -0.02)];
+    const missed = (rise: number): [string, ReturnType<typeof comparison>] =>
+      ["event_missed_join_share", comparison(rise, rise - 0.02)];
+    expect(trial([fewer], 0)).toMatchObject({ status: "active", gain: 0.1, gain_low: 0.02, gain_high: 0.2 });
+    expect(decide([["event_wrong_join_share", comparison(-0.1, -0.2, 0.01)]], 0)).toBe("held");
+    expect(decide([fewer, missed(0.05)], 0)).toBe("active");
+    expect(decide([fewer, missed(0.06)], 0)).toBe("held");
+    expect(decide([fewer, ["event_ceaf_e_f1", comparison(-0.1, -0.2, -0.01)]], 0)).toBe("held");
+    expect(decide([fewer], 0.01)).toBe("held");
+    expect(decide([fewer], 0, 0.87)).toBe("held");
     // A veto that only might be worse, and a weakest link whose intervals overlap, do not block.
-    expect(decide([better, ["event_ceaf_e_f1", comparison(-0.02, -0.1, 0.05)]], 0, 0.89)).toBe("active");
+    expect(decide([fewer, ["event_ceaf_e_f1", comparison(-0.02, -0.1, 0.05)]], 0, 0.89)).toBe("active");
   });
 });
 
@@ -351,10 +359,19 @@ test("a join asked without the linker's measures is asked again with them", asyn
     .map(row => [row.window, measuresOf(row).has("rule_passes")])).toEqual([["tune", true]]);
 });
 
-test("a trial is filed, judged and adopted, then carried as the setting in force", async () => {
-  const first = await night("2026-12-26", { cases: [], verdicts: [], trials: [] });
+test("a trial that joins fewer different events is filed, judged and adopted, then carried", async () => {
+  // The rule in force joins flood b, 0.87 from flood a, and the step raising the plain floor to 0.88 refuses it.
+  const changed = { settings: { ...settings, events: { ...settings.events, link_similarity: 0.86 } } };
+  // The looser step before it was held already.
+  const looser = listEventCandidates(changed.settings, judged.join_trial_step)[0]!;
+  const held = TreeSettingTrialsRowContract.schema.parse({
+    date: "2026-12-25", run_id: "2026-12-25-1", trial_id: randomUUID(), level: "event",
+    setting: encodeTreeSetting(looser), gain: null, gain_low: null, gain_high: null, status: "held", reason: "held",
+    setting_digest: digestTreeSetting(liveMap().recipe, applyTreeSetting(changed.settings, looser)),
+  });
+  const first = await night("2026-12-26", { cases: [], verdicts: [], trials: [held] }, changed);
   expect(first.trials.map(row => [row.status, row.setting]))
-    .toEqual([["tried", '{"events":{"anchored_similarity":0.85,"founder_floor":0.75,"link_similarity":0.86}}']]);
+    .toEqual([["tried", '{"events":{"anchored_similarity":0.85,"founder_floor":0.75,"link_similarity":0.88}}']]);
   expect(first.cases.filter(row => row.planted_expected !== null)).toHaveLength(planted.length);
   expect(new Set(first.cases.map(row => row.window))).toEqual(new Set(["live", "tune", "holdout"]));
   // The live join is asked from what the run's linker weighed, not from a replay.
@@ -363,25 +380,25 @@ test("a trial is filed, judged and adopted, then carried as the setting in force
   for (const row of first.cases) expect(row.sampling_probability).toBeGreaterThan(0);
 
   const unanswered = (row: TopicTreeCasesRow) => row.planted_expected === null && row.task === "block_grouping";
-  const answer = (row: TopicTreeCasesRow) => unanswered(row) ? null
-    : row.planted_expected ?? (row.task === "event_join" ? "YES" : "NO");
+  const answer = (row: TopicTreeCasesRow) => unanswered(row) ? null : row.planted_expected ?? "NO";
   const verdicts = first.cases.map(row => ({
     version: "2026-12-27", date: "2026-12-26", run_id: "2026-12-26-2", case_id: row.case_id, judge_model: "judge-a",
     prompt_digest: key("prompt"), answer: answer(row), answer_swapped: answer(row),
     readings_agree: !unanswered(row), decode_seconds: 1,
   }));
-  const second = await night("2026-12-27", { cases: first.cases, verdicts, trials: first.trials });
+  const trials = [held, ...first.trials];
+  const second = await night("2026-12-27", { cases: first.cases, verdicts, trials }, changed);
   expect(second.trials).toMatchObject([{ status: "active", trial_id: first.trials[0]!.trial_id }]);
   expect(second.trials[0]!.gain).toBeGreaterThan(0);
   expect(second.cases.map(row => row.case_id)).not.toContain(first.cases.find(row => row.task === "event_join")!.case_id);
 
   const third = await night("2026-12-28", {
-    cases: [...first.cases, ...second.cases], verdicts, trials: [...first.trials, ...second.trials],
-  });
+    cases: [...first.cases, ...second.cases], verdicts, trials: [...trials, ...second.trials],
+  }, changed);
   expect(third.trials.filter(row => row.status === "active").map(row => [row.reason, row.setting]))
     .toEqual([["carried: the setting in force", second.trials[0]!.setting]]);
   const live = third.metrics.filter(row => row.population === "live");
-  expect(live.map(row => row.metric_id)).toContain("event_b_cubed_f1");
+  expect(live.map(row => row.metric_id)).toContain("event_wrong_join_share");
   expect(new Set(third.metrics.map(row => row.setting_digest))).not.toContain(first.metrics[0]?.setting_digest);
   for (const row of third.metrics) expect(row.judge_fingerprint).toStartWith("judge-a ");
 });

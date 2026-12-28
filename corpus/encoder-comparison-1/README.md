@@ -284,6 +284,20 @@ provenance and input hashes in append-only JSONL, then gets its own Git commit.
 The recovered first 54 decisions have no recorded author model or confidence;
 that information is not invented. The other 881 name `gpt-6.1-sol`.
 
+### Event labels
+
+`judgments/event-verdicts.jsonl` answers a wider question, for the
+[topic replay](../../docs/architecture/track-topics.md): do two reports belong
+to one event, meaning one happening followed over time, its first report and the
+later developments, reactions and results? The definition is the judge's, in
+[event-join.txt](../../config/prompts/judge-topic-tree/event-join.txt). A pair
+labelled `same` above is one event by definition. The other 570 (547
+`different`, 23 `cannot_tell`) were judged again from day, title and summary
+only, giving 242 `same`, 324 `different` and 4 `cannot_tell`: 223 of the 547
+`different` pairs are one event. Each row names its model; no person has
+confirmed them. A second reading of 30 random pairs agreed on all 30, but the
+same session read both, so it is not an independent check.
+
 ### Judging, audit and fixed-split flow
 
 The earlier diagram describes the title-derived proxy. This one describes the

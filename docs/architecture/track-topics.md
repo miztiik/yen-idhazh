@@ -243,10 +243,13 @@ event join floors and adopt a fitted join scorer are in
 
 **The replay** runs the linker on the pairs of
 `corpus/encoder-comparison-1/judgments/`, each connected set of pairs on its own,
-so a pair nobody labelled is never counted as an error. A model wrote the labels
-and no person has confirmed them, so read the values as a trend, not a truth. The
-pairs are all same-day or next-day, so the replay measures the joins that form a
-long chain, not the chain itself; the map measures show the chain.
+so a pair nobody labelled is never counted as an error. Each pair carries two
+model-written labels, and no person has confirmed either, so read the values as a
+trend, not a truth. The [event labels](../../corpus/encoder-comparison-1/README.md#event-labels)
+(one happening, its later developments included) score the joins, B-Cubed and
+CEAF-e; the occurrence labels (one specific occurrence) score only near copies.
+The pairs are all same-day or next-day, so the replay measures the joins that
+form a long chain, not the chain itself; the map measures show the chain.
 
 A measure with nothing to average over writes no row, and reads as not measured.
 
@@ -330,6 +333,11 @@ refit. For the same reason their settings are in their own files: a new
 `config/track-topics.json` version makes the next run cluster again. A measure's
 target is declared once, in the registry; `config/track-topics.json` keeps
 targets only for measures the registry does not hold.
+
+**Joins are scored on event labels.** An occurrence label calls a ferry sinking
+and its later death toll two things, but they are one event, so joins scored on
+those labels counted correct joins as wrong: 223 of the 547 pairs they call
+different are one event.
 
 **The replay links each set of pairs on its own.** B-Cubed and CEAF-e need a
 complete grouping, and no full event labelling of a window exists. Linking all

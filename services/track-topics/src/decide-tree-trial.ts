@@ -102,20 +102,32 @@ export function listEventCandidates(settings: AppliedSettings, step: number): Tr
 type Interval = { low: number; high: number };
 
 /**
- * Adopt a candidate only when its gain on tune is surely above zero, no veto is surely worse and the holdout window
- * no trial replays does not get worse.
+ * Missed judged joins may rise by at most the limit over what the comparison's current side misses; the tolerance
+ * keeps a rise of exactly the limit from failing on rounding.
+ */
+export const missesTooMany = (compared: ReadonlyMap<string, Comparison>, limit: number) =>
+  (compared.get("event_missed_join_share")?.gain ?? 0) > limit + 1e-9;
+
+/**
+ * Adopt a candidate only when it surely joins fewer different events on tune, misses no more joins than the limit
+ * allows, no veto is surely worse and the holdout window no trial replays joins no more different events. The gain is
+ * the fall in the wrong-join share, so above zero is better.
  */
 export function decideEventTrial(input: {
   tune: ReadonlyMap<string, Comparison>;
   holdout: ReadonlyMap<string, Comparison>;
   weakest: { current: Interval | null; candidate: Interval | null };
+  maxMissedJoinRise: number;
 }): { status: "active" | "held"; reason: string; gain: number | null; gain_low: number | null; gain_high: number | null } {
-  const climb = input.tune.get("event_b_cubed_f1");
+  const wrong = input.tune.get("event_wrong_join_share");
+  // `0 -` keeps a setting that changes nothing at 0 rather than -0.
   const decided = (status: "active" | "held", reason: string) => ({
-    status, reason, gain: climb?.gain ?? null, gain_low: climb?.low ?? null, gain_high: climb?.high ?? null,
+    status, reason, gain: wrong === undefined ? null : 0 - wrong.gain,
+    gain_low: wrong === undefined ? null : 0 - wrong.high, gain_high: wrong === undefined ? null : 0 - wrong.low,
   });
-  if (climb === undefined) return decided("held", "no judged tune case to score");
-  if (climb.low <= 0) return decided("held", "the interval of the gain reaches zero");
+  if (wrong === undefined) return decided("held", "no judged tune case to score");
+  if (wrong.high >= 0) return decided("held", "the interval of the gain reaches zero");
+  if (missesTooMany(input.tune, input.maxMissedJoinRise)) return decided("held", "missed joins rose past the limit");
   for (const veto of ["event_ceaf_e_f1", "event_count_ratio"]) {
     if ((input.tune.get(veto)?.high ?? 0) < 0) return decided("held", `${veto} got worse`);
   }
@@ -123,8 +135,8 @@ export function decideEventTrial(input: {
   if (current !== null && candidate !== null && candidate.high < current.low) {
     return decided("held", "the weakest link got worse");
   }
-  const check = input.holdout.get("event_b_cubed_f1");
+  const check = input.holdout.get("event_wrong_join_share");
   if (check === undefined) return decided("held", "no judged holdout case to check");
-  if (check.gain < 0) return decided("held", "worse on the holdout window");
+  if (check.gain > 0) return decided("held", "worse on the holdout window");
   return decided("active", "beat the setting in force, with no veto or holdout worse");
 }

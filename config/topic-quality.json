@@ -1,13 +1,15 @@
 {
-  "version": "2026-12-27",
+  "version": "2026-12-28",
   "changelog": [
+    {"version": "2026-12-28", "change": "Score the labelled replay on event labels, and hold an event setting that misses more joins than max_missed_join_rise."},
     {"version": "2026-12-27", "change": "Declare how a topic setting trial is judged."},
     {"version": "2026-12-27", "change": "Declare the judged cases drawn each night, the frozen tune and holdout windows and the setting trials."},
     {"version": "2026-12-26", "change": "Declare the labelled pairs replayed for event linking and the report's trend length."}
   ],
   "labelled_pairs": {
     "pairs_file": "corpus/encoder-comparison-1/judgments/pairs.json",
-    "verdicts_file": "corpus/encoder-comparison-1/judgments/verdicts.jsonl"
+    "occurrence_verdicts_file": "corpus/encoder-comparison-1/judgments/verdicts.jsonl",
+    "event_verdicts_file": "corpus/encoder-comparison-1/judgments/event-verdicts.jsonl"
   },
   "trend_days": 30,
   "judged": {
@@ -23,6 +25,7 @@
     "rare_name_max_events": 5,
     "cross_cluster_days": 2,
     "join_trial_step": 0.02,
+    "max_missed_join_rise": 0.05,
     "trial_expiry_days": 14,
     "trial_new_cases": 20,
     "min_trial_cases": 30,

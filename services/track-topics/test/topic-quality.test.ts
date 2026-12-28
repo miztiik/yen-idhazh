@@ -89,28 +89,36 @@ function mapOf(
 const byId = (values: readonly MetricValue[]) =>
   Object.fromEntries(values.map(value => [value.metric_id, [value.numerator, value.denominator]]));
 
-test("a repeated pair counts once, and unsure or contradicted pairs are left out", () => {
+test("one occurrence is one event, and a pair unsure or contradicted on a label is left out of that score", () => {
   const { sets, pairs } = parseLabelledPairs(pairFile([
     ["1", report("a"), report("b")], ["2", report("b"), report("a")], ["3", report("c"), report("d")],
     ["4", report("e"), report("f")], ["5", report("f"), report("e")], ["6", report("b"), report("g", "2026-10-02")],
-  ]), verdictFile([["1", "same"], ["2", "same"], ["3", "cannot_tell"], ["4", "same"], ["5", "different"], ["6", "different"]]));
-  expect(pairs.map(pair => [pair.same, pair.days_apart])).toEqual([[true, 0], [false, 1]]);
-  expect(sets.map(set => set.map(held => held.title).sort())).toEqual([["a", "b", "g"]]);
+    ["7", report("c"), report("h")],
+  ]), verdictFile([["1", "same"], ["2", "same"], ["3", "cannot_tell"], ["4", "same"], ["5", "different"],
+    ["6", "different"], ["7", "cannot_tell"]]),
+  verdictFile([["3", "cannot_tell"], ["5", "different"], ["6", "same"], ["7", "different"]]));
+  expect(pairs.map(pair => [pair.same_event, pair.same_occurrence, pair.days_apart]))
+    .toEqual([[true, true, 0], [true, false, 1], [false, null, 0]]);
+  expect(sets.map(set => set.map(held => held.title).sort())).toEqual([["a", "b", "g"], ["c", "h"]]);
 });
 
-test("wrong joins, missed joins, B-Cubed and CEAF-e are scored against the labelled events", () => {
-  const pair = (a: string, b: string, same: boolean, days_apart = 0) => ({ a, b, same, days_apart });
+test("wrong joins, missed joins, B-Cubed and CEAF-e are scored on events, near copies on occurrences", () => {
+  const pair = (a: string, b: string, same_event: boolean | null, same_occurrence: boolean, days_apart = 0) =>
+    ({ a, b, same_event, same_occurrence, days_apart });
   const scores = scoreLabelledPairs({
-    pairs: [pair("a", "b", true), pair("c", "d", false, 1), pair("e", "f", true, 1)],
-    events: [["a", "b"], ["c", "d"], ["e"], ["f"]],
-    similarity: [0.95, 0.92, 0.5],
+    // e and f are one event told as two occurrences; g and h have no event label, so they only count as a copy.
+    pairs: [pair("a", "b", true, true), pair("c", "d", false, false, 1), pair("e", "f", true, false, 1),
+      pair("g", "h", null, true)],
+    events: [["a", "b"], ["c", "d"], ["e"], ["f"], ["g"], ["h"]],
+    similarity: [0.95, 0.92, 0.5, 0.99],
     nearCopySimilarity: 0.9,
   });
   expect(scores).toMatchObject({
     labelled_reports: 6, labelled_same_pairs: 2, labelled_different_pairs: 1, wrong_join_share: 1,
     missed_join_share: 0.5, next_day_wrong_join_share: 1, next_day_missed_join_share: 1,
-    next_day_same_pairs: 1, next_day_different_pairs: 1, near_copy_precision: 0.5, near_copy_labelled_pairs: 2,
+    next_day_same_pairs: 1, next_day_different_pairs: 1, near_copy_labelled_pairs: 3,
   });
+  expect(scores.near_copy_precision).toBeCloseTo(2 / 3);
   expect(scores.b_cubed_precision).toBeCloseTo(5 / 6);
   expect(scores.b_cubed_recall).toBeCloseTo(5 / 6);
   expect(scores.ceaf_e_f1).toBeCloseTo((1 + 2 / 3 + 2 / 3) * 2 / 8);
@@ -309,10 +317,12 @@ describe("replaying story sets", () => {
   test("a run's rows hold the replay and weakest link and read back, and unread pairs add nothing", async () => {
     const home = await scratchHome("run");
     await writeFile(join(home, "pairs.json"), pairFile([["1", report("flood-a"), report("flood-b")]]));
-    await writeFile(join(home, "verdicts.jsonl"), verdictFile([["1", "same"]]));
+    // Two occurrences of one event, so only the event label makes a missed join of them.
+    await writeFile(join(home, "verdicts.jsonl"), verdictFile([["1", "different"]]));
+    await writeFile(join(home, "event-verdicts.jsonl"), verdictFile([["1", "same"]]));
     const quality = await loadQualitySettings(root);
     const map = mapOf([story("x", "2026-12-20", "flood"), story("y", "2026-12-21", "flood")], [["x", "y"]]);
-    const measure = (verdicts_file: string) => measureRunQuality({
+    const measure = (event_verdicts_file: string) => measureRunQuality({
       root: home, map, previous: null, settings, registry, date: "2026-12-26", runId: "42",
       // One split that undid a recent merge.
       revisions: [{
@@ -320,11 +330,13 @@ describe("replaying story sets", () => {
         report: { cluster_id: "x", story_id: "x", day: "2026-12-20" },
         members: [{ cluster_id: "y", story_id: "y", day: "2026-12-21" }],
       }],
-      quality: { ...quality, labelled_pairs: { pairs_file: "pairs.json", verdicts_file } },
+      quality: { ...quality, labelled_pairs: {
+        pairs_file: "pairs.json", occurrence_verdicts_file: "verdicts.jsonl", event_verdicts_file,
+      } },
       linkSets, lifecycle: { hot: 4, emerging: 2, active: 1, fading: 1, recovered: 0, retired: 3 },
       signal: new AbortController().signal,
     });
-    const rows = await measure("verdicts.jsonl");
+    const rows = await measure("event-verdicts.jsonl");
     const values = byId(rows);
     expect(values).toMatchObject({
       event_weakest_link: [1, 1], labelled_b_cubed_f1: [1, 1], labelled_missed_join_share: [0, 1],

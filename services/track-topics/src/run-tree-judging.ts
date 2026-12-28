@@ -185,7 +185,8 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     const waiting = latest.find(row => row.status === "tried");
     const version = fitScorerVersion({
       history: { cases: history.cases, answers, trials: history.trials }, settings: input.scorerSettings,
-      holdout: judged.holdout, founderFloor: settings.tree.founder_floor, fitRun: map.fit_reason !== null,
+      holdout: judged.holdout, founderFloor: settings.tree.founder_floor,
+      maxMissedJoinRise: judged.max_missed_join_rise, fitRun: map.fit_reason !== null,
       fitEveryDays: settings.cadence.fit_every_days, date, bootstrap,
     });
     if (version !== null) {
@@ -277,13 +278,15 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     let decision = decideEventTrial({
       tune: compared.get("tune")!, holdout: compared.get("holdout")!,
       weakest: { current: measureMean(weakest.current, bootstrap), candidate: measureMean(weakest.candidate, bootstrap) },
+      maxMissedJoinRise: judged.max_missed_join_rise,
     });
     // A scorer must still clear its held-out gates on the joins judged since it was filed.
     if (decision.status === "active" && isScorerSetting(setting)) {
       const held = listScorerExamples(
         { cases: history.cases, answers, trials: history.trials }, input.scorerSettings, judged.holdout).holdout;
       const gate = checkJoinScorer(
-        setting.join_scorer, held, input.scorerSettings, bootstrap, settings.tree.founder_floor);
+        setting.join_scorer, held, input.scorerSettings, bootstrap, settings.tree.founder_floor,
+        judged.max_missed_join_rise);
       decision = { ...decision, status: gate.passes ? "active" : "held", reason: gate.reason };
     }
     result.trials.push(TreeSettingTrialsRowContract.schema.parse({

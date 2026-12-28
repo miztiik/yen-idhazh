@@ -2,6 +2,7 @@
 import LogisticRegression from "ml-logistic-regression";
 import { Matrix } from "ml-matrix";
 import { boundShare } from "./bound-share";
+import { missesTooMany } from "./decide-tree-trial";
 import {
   readJoinFeatures, type JoinFeatures, type JoinScorer, type JoinScorerSettings,
 } from "./declare-join-scorer";
@@ -121,12 +122,13 @@ export function limitCutStep(scorer: JoinScorer, inForce: JoinScorer | null, ste
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 
 /**
- * A version may join only when the lower bound of its held-out precision reaches the floor and its event B-Cubed F1
- * on the held-out joins is surely above the fixed rule's. Its joins are measured under the founder floor, as it runs.
+ * A version may join only when the lower bound of its held-out precision reaches the floor and, against the fixed rule
+ * on the held-out joins, it surely joins fewer different events and misses at most `maxMissedJoinRise` more. Its joins
+ * are measured under the founder floor, as it runs.
  */
 export function checkJoinScorer(
   scorer: JoinScorer, holdout: readonly JoinExample[], settings: JoinScorerSettings, bootstrap: BootstrapOptions,
-  founderFloor: number,
+  founderFloor: number, maxMissedJoinRise: number,
 ): { passes: boolean; reason: string } {
   const refused = (reason: string) => ({ passes: false, reason });
   if (holdout.length < settings.min_holdout_joins) {
@@ -145,10 +147,14 @@ export function checkJoinScorer(
     const report = one.judged.subjects.find(subject => subject.role === "new_report")!.story_key;
     return tallyCase(one.judged, { cluster: () => "", event: key => !joined && key === report ? "apart" : "held" });
   };
-  const gain = compareTallies(holdout.map(one => tally(one, one.rule_joins)), holdout.map(one => tally(one, joins(one))),
-    bootstrap).get("event_b_cubed_f1");
-  if (gain === undefined || gain.low <= 0) {
-    return refused(`not surely better than the fixed rule on ${holdout.length} held-out joins`);
+  const compared = compareTallies(holdout.map(one => tally(one, one.rule_joins)),
+    holdout.map(one => tally(one, joins(one))), bootstrap);
+  const wrong = compared.get("event_wrong_join_share");
+  if (wrong === undefined || wrong.high >= 0) {
+    return refused(`not surely fewer wrong joins than the fixed rule on ${holdout.length} held-out joins`);
   }
-  return { passes: true, reason: `held-out precision lower bound ${percent(precision.low)}, floor ${floor}, and it beats the fixed rule on ${holdout.length} joins` };
+  if (missesTooMany(compared, maxMissedJoinRise)) {
+    return refused(`missed joins rose past the limit over the fixed rule on ${holdout.length} held-out joins`);
+  }
+  return { passes: true, reason: `held-out precision lower bound ${percent(precision.low)}, floor ${floor}, and surely fewer wrong joins than the fixed rule on ${holdout.length} joins` };
 }

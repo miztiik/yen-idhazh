@@ -201,10 +201,10 @@ A signature match older than `anchor_months` is verified by embedding its founde
 
 ### 2.10 Quality and hill climbing
 
-| Id | Level | Climb (the one number a trial must raise) | Vetoes (must not worsen) |
+| Id | Level | Climb (the one number a trial must improve) | Vetoes (must not worsen) |
 | --- | --- | --- | --- |
 | Q1 | Story cluster | B-Cubed F0.5 on judged blocks (precision counts double) | recall; mate precision; largest cluster |
-| Q2 | Event | B-Cubed F1 | CEAF-e; predicted to reference count ratio; weakest consecutive link |
+| Q2 | Event | wrong joins on judged different-event pairs (lower is better) | missed joins up more than `judged.max_missed_join_rise` (0.05 absolute); CEAF-e; predicted to reference count ratio; weakest consecutive link |
 | Q3 | Topic | intruder accuracy: 5 member headlines plus 1 from the nearest topic (chance 1 in 6), 3 draws | unplaced share inside 15-30%; topic count band; duplicate topics; ID retention; name coverage; placement precision |
 | Q4 | Tree | - | rule violations 0 (a gate) |
 
@@ -220,7 +220,7 @@ The registry (`config/topic-metrics.json`) declares each metric once: id, level,
 | Id | Level | Watch metrics | Informs |
 | --- | --- | --- | --- |
 | W1 | Story cluster | precision and recall; wrong and missed joins; mate precision (judged pairs drawn from inside clusters, per pair, so large ones weigh more); size p95 and max; singleton share; span hours p95; copy share; ID retention | the join floor |
-| W2 | Event | precision and recall; wrong and missed joins by day gap; retrieval candidate recall; joins refused only by the founder floor; spread p95; span days, places and days per event; states; revivals within 30 days; recoveries, missed and false; merges, splits, their judged precision and merge-then-split reversals; ID retention; judged edge precision; largest event | floors, retrieval, tau, lifecycle, merge rules, edges |
+| W2 | Event | precision, recall and F1; wrong and missed joins by day gap; retrieval candidate recall; joins refused only by the founder floor; spread p95; span days, places and days per event; states; revivals within 30 days; recoveries, missed and false; merges, splits, their judged precision and merge-then-split reversals; ID retention; judged edge precision; largest event | floors, retrieval, tau, lifecycle, merge rules, edges |
 | W3 | Topic | DBCV; membership churn; name churn; largest topic share | fit cadence, rename rule |
 | W4 | Judge | planted cases caught; same answer in both orders; unresolved share; agreement with the audit model and the committed labels; minutes | whether tonight's verdicts count |
 | W5 | Store | vectors added and retired; snapshot, largest asset and download MB; search ms | retention, T2 |
