@@ -33,7 +33,10 @@ export const ChatCaseSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   kind: z.enum(CASE_KINDS),
   question: z.string().min(1),
-  earlier_turns: z.array(z.strictObject({ question: z.string().min(1), answer: z.string().min(1) })),
+  earlier_turns: z.array(z.strictObject({
+    question: z.string().min(1),
+    answer: z.string().min(1).describe("Its [n] marks cite this case's stories in order."),
+  })),
   stories: z.array(CaseStorySchema).min(1),
   gold_item_ids: z.array(z.string()).describe("The stories that answer the question; none when it has no answer."),
   expect: z.enum(["answer", "not_in_digest"]),

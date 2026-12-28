@@ -105,7 +105,7 @@ async function main(root: string, args: string[]) {
   const run = await readRecords(root, out, ANSWERS_FILE, AnswerRunSchema);
   const read = async (path: string) => (await Bun.file(join(root, path)).text()).trim();
   const prompts = { claims: await read(CLAIMS_PROMPT), correctness: await read(CORRECTNESS_PROMPT) };
-  const { embed } = await loadEvalEncoder(root);
+  const embed = await loadEvalEncoder(root);
   const { binding, client } = createBoundServingClient({ root });
   const model = binding.model_observation.model_id;
 

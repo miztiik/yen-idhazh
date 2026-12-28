@@ -1,37 +1,35 @@
 import { expect, test } from "bun:test";
-import type { CheckedSentence } from "../src/check-answer";
 import { ExportedTurnSchema } from "../src/declare-chat-export";
-import type { GatheredStories } from "../src/gather-stories";
 import { recordTurn, rememberTurn } from "../src/record-chat-turn";
 import type { ChatTurnResult } from "../src/run-chat-turn";
 
 const DATE = "2026-12-26";
-const story = (item_id: string) => ({ date: DATE, item_id, score: 0.5, title: item_id, summary: "", source_name: "S",
-  source_id: "s", published_at: null, vector: null });
-const gathered: GatheredStories = {
-  plan: { kind: "question", window: { from: DATE, to: DATE }, queries: [], topics: [], cited: [] },
-  count: null, stories: [story("chip"), story("wheat")],
-};
-const sentence = (text: string, flags: CheckedSentence["flags"], claim = true): CheckedSentence =>
-  ({ text, wrote: [], cites: [], assigned: false, claim, similarity: null, flags });
+const story = (item_id: string) => ({ date: DATE, item_id, score: 0.5, title: `${item_id} title`, summary: "",
+  source_name: "S", source_id: "s", published_at: null, same_story_as: null });
 const result: ChatTurnResult = {
-  prompt: "p", answer: "a", stories: [], timings: null,
-  checked: {
-    sentences: [sentence("Rules tightened.", []), sentence("Exports fell by 9 per cent.", ["unsupported_number"]),
-      sentence("Here is what the stories say:", [], false)],
-    refused: false, flags: ["unsupported_number"], cited: [{ date: DATE, item_id: "chip" }],
+  kind: "question", window: { from: DATE, to: DATE }, count: null, stories: [story("chip"), story("wheat")],
+  prompt: "p", answer: "a", timings: null,
+  checked: { sentences: [], refused: false, flags: ["unsupported_number"], cited: [{ date: DATE, item_id: "wheat" }] },
+  trace: {
+    outcome: "answered", query: null, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms: {},
+    helpers: { reranker: null, verifier: null }, metrics: null,
   },
 };
 
-test("a turn's record holds at every stage and marks the cited stories", () => {
-  for (const record of [recordTurn("q", null, null), recordTurn("q", gathered, null), recordTurn("q", gathered, result)]) {
-    ExportedTurnSchema.parse(record);
-  }
-  expect(recordTurn("q", gathered, result).stories.map(one => one.cited)).toEqual([true, false]);
+test("a turn's record holds before and after its result, and marks the cited stories", () => {
+  for (const record of [recordTurn("q", null), recordTurn("q", result)]) ExportedTurnSchema.parse(record);
+  expect(recordTurn("q", result).stories.map(one => one.cited)).toEqual([false, true]);
 });
 
-test("a follow-up reads only the claims that passed every check", () => {
-  expect(rememberTurn("q", result)).toEqual({
-    question: "q", cited: [{ date: DATE, item_id: "chip" }], supported: ["Rules tightened."],
-  });
+test("a follow-up's rewrite reads the question and the first cited story's title", () => {
+  expect(rememberTurn("q", result, null))
+    .toEqual({ question: "q", cited: [{ date: DATE, item_id: "wheat" }], title: "wheat title" });
+});
+
+test("a follow-up that cites nothing keeps the earlier subject and stories for the next one", () => {
+  const before = rememberTurn("chip bill", result, null);
+  const after = rememberTurn("why?", {
+    ...result, kind: "follow_up", checked: { ...result.checked, cited: [] },
+  }, before);
+  expect(after).toEqual({ ...before, question: "chip bill why?" });
 });

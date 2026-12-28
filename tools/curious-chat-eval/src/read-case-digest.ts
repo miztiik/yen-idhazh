@@ -39,7 +39,6 @@ export async function readCaseDigest(
             .filter(hit => hit.score >= floor)
             .sort((a, b) => b.score - a.score);
         },
-        vectorOf: ({ item_id }) => vectors.get(item_id) ?? null,
       };
     },
     async readDay(date) {
