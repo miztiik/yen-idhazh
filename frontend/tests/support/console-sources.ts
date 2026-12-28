@@ -47,7 +47,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'DayStamp.svelte', 'DeviationIcon.svelte',
 		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
 		'FilterBar.svelte', 'FoundStories.svelte', 'HeadlineMetric.svelte', 'HorizonBeam.svelte', 'ItemMeta.svelte',
-		'ItemVisual.svelte', 'KpiCard.svelte', 'LeadingStories.svelte', 'LensChips.svelte', 'ListenAll.svelte', 'ListenDock.svelte',
+		'ItemVisual.svelte', 'KpiCard.svelte', 'LensChips.svelte', 'ListenAll.svelte', 'ListenDock.svelte',
 		'NotHere.svelte', 'Notice.svelte', 'Panel.svelte', 'PanelActions.svelte', 'PanelGroup.svelte', 'PanelQueryPopover.svelte',
 		'PayloadState.svelte', 'PillBar.svelte', 'PinChip.svelte',
 		'RankedList.svelte', 'ReadAloud.svelte', 'Reserved.svelte', 'RouteStatus.svelte', 'RouteTabs.svelte',

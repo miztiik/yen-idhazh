@@ -14,7 +14,7 @@
 	import EmptyDay from '$lib/components/EmptyDay.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
 	import FoundStories from '$lib/components/FoundStories.svelte';
-	import LeadingStories from '$lib/components/LeadingStories.svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import ListenAll from '$lib/components/ListenAll.svelte';
 	import SearchState from '$lib/components/SearchState.svelte';
 	import StoryBoard from '$lib/components/stories/StoryBoard.svelte';

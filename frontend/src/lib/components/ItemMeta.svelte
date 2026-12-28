@@ -192,6 +192,7 @@
 	{/if}
 
 	<ReadAloud {item} />
+	<AskAboutStory date={onDate} itemId={item.item_id} />
 
 	<span class="out"><SourceLink url={item.source_url} {onRead} /></span>
 </div>
