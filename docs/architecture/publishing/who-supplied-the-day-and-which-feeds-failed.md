@@ -79,8 +79,9 @@ number of leaders shown.
 ## Selection
 
 The publisher plot ranks recorded publisher IDs, not feed IDs substituted for
-unknown ones. Selected article scores are the planner's saved marginal scores,
-not an article-quality grade. Repeat penalties can take a score below zero.
+unknown ones. Selected article scores run from 0 to 1 and are not an
+article-quality grade. A repeat penalty larger than the article's own points
+gives 0. Rows saved as raw points are shown on the same scale.
 Hardware's blue candles keep the min, max and median at their recorded values.
 The tinted body spans the middle half, with a minimum visible height when
 that span is positive but too thin to read. By UTC day pools saved
