@@ -74,6 +74,7 @@ async function loadSnapshot(context: LoadContext, request: LoadStateSnapshotRequ
     encoder: base?.encoder ?? null,
     lifecycle_settings: base?.lifecycle_settings ?? {},
     story_days: base?.story_days ?? { covered: [], missing: [] },
+    consumed_facts: base?.consumed_facts ?? [],
     // The caller marks it valid once its own checks on the changed stores pass.
     integrity: "invalid",
     input_coverage: fellBack ? "partial" : base?.input_coverage ?? "complete",

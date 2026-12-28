@@ -23,6 +23,7 @@ import {
 import { createStoryEncoder } from "./encode-story-texts";
 import type { TreeDecisions } from "./hold-tree-decisions";
 import { keepReplayVectors, REPLAY_FILE } from "./keep-replay-vectors";
+import { linkWithFacts, openFactGatherer } from "./link-with-story-facts";
 import { nameVectorRecipe } from "./name-vector-recipe";
 import { readStoreAccess } from "./open-store-clients";
 import { listStoreListeners, ownStoreListener, type StoreService } from "./own-store-listener";
@@ -77,7 +78,12 @@ export async function runTreeBuild(
   const window = { from: dates[0]!, to };
   const now = new Date();
   const membership = encodeMembership(resolveClusterMembership(await readClusterObservations(root, window)));
-  const [quality, access] = await Promise.all([loadQualitySettings(root), readStoreAccess(root, settings)]);
+  const [quality, access, gatherFacts] = await Promise.all([
+    loadQualitySettings(root), readStoreAccess(root, settings),
+    openFactGatherer({
+      root, out: build.out, signal: build.signal, repository: process.env.GITHUB_REPOSITORY, log: build.log,
+    }),
+  ]);
   let decisions: TreeDecisions = { joins: [], links: [] };
   let lifecycle = { recovered: 0, retired: 0 };
   let revisions: TreeRevision[] = [];
@@ -91,10 +97,13 @@ export async function runTreeBuild(
         callTopicApi(topics, path, body, schema, settings.limits.max_response_bytes, signal);
       const stages: TreeStages<TopicMap> = {
         link: async loaded => {
-          const linked = await post(LINK_STORY_EVENTS_PATH, LinkStoryEventsRequestSchema.parse({
-            version: TRACK_TOPICS_VERSION, directory: loaded.directory, base_snapshot_id: loaded.base_snapshot_id,
-            stored_recipe: loaded.stored_recipe, window, stories, membership,
-          }), LinkStoryEventsResponseSchema);
+          const linked = await linkWithFacts({
+            gather: gatherFacts, loaded, stories, now, log: build.log,
+            link: facts => post(LINK_STORY_EVENTS_PATH, LinkStoryEventsRequestSchema.parse({
+              version: TRACK_TOPICS_VERSION, directory: loaded.directory, base_snapshot_id: loaded.base_snapshot_id,
+              stored_recipe: loaded.stored_recipe, window, stories, membership, facts,
+            }), LinkStoryEventsResponseSchema),
+          });
           decisions = { joins: linked.decisions, links: linked.relations };
           lifecycle = { recovered: linked.recovered_events, retired: linked.retired_events };
           build.log(JSON.stringify({ joined: linked.joined_clusters, new_events: linked.new_events,
