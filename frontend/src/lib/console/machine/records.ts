@@ -13,7 +13,7 @@ export const PANEL_QUERIES: Readonly<Record<string, readonly PanelQuery[]>> = {
 	'shard-elapsed': [tabs.readyTaskQuery],
 	'processor-use': [tabs.readyTaskQuery, tabs.shardHostQuery],
 	'shard-memory': [tabs.shardRamQuery, tabs.shardHostQuery],
-	'context-headroom': [tabs.promptSlotsQuery],
+	'context-headroom': [tabs.promptSlotsQuery, tabs.peakContextQuery],
 	'prompt-length-extremes': [tabs.promptSlotsQuery],
 	'article-cost': [tabs.readyTaskQuery],
 	'prompt-reuse': [tabs.promptReuseBySlotQuery],
