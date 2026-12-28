@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { ChatConfigSchema } from "../src/declare-chat-config";
+import { canLookFurther } from "../src/parse-time-window";
 import { planStories, selectStories, type ChatTurn, type StorySources } from "../src/select-stories";
 
 const { browser } = ChatConfigSchema.parse(
@@ -109,4 +110,12 @@ test("date words set the window, inside the configured reach", () => {
   expect(window("The rupee in May")).toBeNull();
   // "may" the verb names no month.
   expect(window("May the Fed cut rates?")).toEqual({ from: "2026-12-20", to: TODAY });
+});
+
+test("looking further back helps only a question with no dates and a window short of the reach", () => {
+  const further = (question: string, chosen = settings) =>
+    canLookFurther(question, planStories(question, { earlier: null, today: TODAY, settings: chosen }).window, chosen);
+  expect(further("Rupee news")).toBe(true);
+  expect(further("The rupee last month")).toBe(false);
+  expect(further("Rupee news", { ...settings, window_days: 92 })).toBe(false);
 });

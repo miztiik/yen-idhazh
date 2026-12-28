@@ -59,27 +59,30 @@
 	});
 	const scrollToEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
 
-	async function send(text = question) {
+	/** `furthest` searches as far back as the chat reaches. */
+	async function send(text = question, furthest = false) {
 		text = text.trim();
 		if (!held || !talk || !text || talk.busy || held.loading || !held.target) return;
-		question = '';
+		// Asking again from an answer leaves what the reader is typing.
+		if (text === question.trim()) question = '';
 		const turn = talk.open(text);
 		await tick();
 		scrollToEnd();
 		const model = await held.prepare();
 		if (!model) {
 			talk.drop(turn);
-			question = text;
+			question ||= text;
 			return;
 		}
 		const answered = await talk.answer(turn, model, {
 			limit: held.storiesPerAnswer,
 			sentences: held.evidenceSentences,
-			mobile: held.device?.mobile ?? false
+			mobile: held.device?.mobile ?? false,
+			furthest
 		});
 		if (!answered) {
 			talk.drop(turn);
-			question = text;
+			question ||= text;
 		}
 		await held.refreshKept();
 	}
@@ -137,8 +140,11 @@
 					{turn}
 					helperPercent={judges?.percent ?? null}
 					canRecall={!talk?.busy && status.kind === 'ready' && held?.ready?.step.id === turn.writtenBy?.id}
+					canAsk={!talk?.busy}
 					onrecall={() => held?.ready && talk?.recall(turn, held.ready)}
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
+					onwiden={() => void send(turn.record.question, true)}
+					onretry={() => void send(turn.record.question)}
 				/>
 			{/each}
 		{/if}
