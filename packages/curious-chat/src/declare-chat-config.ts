@@ -60,6 +60,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
     text: z.string().min(1),
     icon: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/).describe("The id of an icon the site ships."),
   })).max(4).describe("Questions the chat page offers before the first one."),
+  placeholder: z.string().min(1).max(60).describe("The words the empty question box invites with."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   stories_per_answer: PerDevice.describe("Stories one answer reads on a desktop GPU, a phone GPU and a CPU."),
