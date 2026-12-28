@@ -18,36 +18,30 @@ export class HeldChatJudges {
 		this.record = record;
 	}
 
-	/** A phone takes the smaller verifier. */
-	private models(mobile: boolean) {
-		const { reranker, verifier, phone_verifier } = this.settings.helpers;
-		return { reranker, verifier: mobile ? phone_verifier : verifier };
-	}
-
-	downloadMb(mobile: boolean): number {
-		const { reranker, verifier } = this.models(mobile);
+	downloadMb(): number {
+		const { reranker, verifier } = this.settings.helpers;
 		return reranker.download_mb + verifier.download_mb;
 	}
 
-	async isKept(mobile: boolean): Promise<boolean> {
-		const held = await Promise.all(Object.values(this.models(mobile)).map((helper) =>
+	async isKept(): Promise<boolean> {
+		const held = await Promise.all(Object.values(this.settings.helpers).map((helper) =>
 			holdsModel({ ...helper, external_data: false }, this.settings.model_host)));
 		return held.every(Boolean);
 	}
 
 	/** Loaded once a visit, and again after a failure; null when they cannot load, or `stopped` ends it. */
-	async prepare(mobile: boolean, stopped: AbortSignal): Promise<Judges | null> {
+	async prepare(stopped: AbortSignal): Promise<Judges | null> {
 		if (this.judges && !this.judges.closed) return this.judges;
 		// Stop ends the download, as leaving the page does.
 		const abort = new AbortController();
 		const end = () => abort.abort();
 		const signals = [this.leaving.signal, stopped];
 		for (const signal of signals) signal.addEventListener('abort', end, { once: true });
-		const total = this.downloadMb(mobile) * 1e6;
+		const total = this.downloadMb() * 1e6;
 		this.percent = 0;
 		try {
 			const { startChatJudges } = await import('./start-chat-judges');
-			this.judges = await startChatJudges(this.models(mobile), this.settings.model_host,
+			this.judges = await startChatJudges(this.settings.helpers, this.settings.model_host,
 				(bytes) => (this.percent = Math.min(100, Math.floor((bytes / total) * 100))), abort.signal);
 			this.record('curious-chat.helpers.loaded', this.judges.models);
 			return this.judges;

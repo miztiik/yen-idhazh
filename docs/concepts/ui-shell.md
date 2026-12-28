@@ -50,10 +50,10 @@ for panel titles and "the visual planner" for that actor.
 ## What the shell provides, once
 
 - **Page frame:** shared header, navigation, footer and spacing. Every page's
-  header holds a menu button at the left (Curious chat, Console, the Lab's pages
+  header holds a menu button at the left (the chat, Console, the Lab's pages
   and the light or dark switch, each a row with its glyph), the wordmark, and
   then what the reader is on: the day and when it was last updated, or the
-  page's name. Reading pages also offer Curious chat at the right. The header
+  page's name. Reading pages also offer the chat at the right. The header
   steps away while the reader scrolls down and returns when they scroll up or
   tab into it; the Data explorer's stays put, and the Lab report, which runs no
   script, lets its header scroll away. The footer links the previous published
@@ -84,7 +84,7 @@ owns its unified opaque single-row sticky top bar (the shared menu button,
 homepage wordmark, text-only route title on desktop or `[<Route> v]`
 bottom-sheet trigger below `1024px`, desktop tab breadcrumb (omitted when the
 tab has the route's own name), `StoneGroove` inline window selector on
-desktop/tablet or `[<N>D v]` popover trigger below `640px`, a Curious chat link
+desktop/tablet or `[<N>D v]` popover trigger below `640px`, a chat link
 on desktop, and bottom-edge `HorizonBeam`; the theme switch is in the menu),
 collapsible desktop glyph rail with click-safe scroll-spy, `<noscript>` mobile
 `<details>` fallback, and neutral circular back-to-top behavior.

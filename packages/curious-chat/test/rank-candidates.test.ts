@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 import { ChatConfigSchema } from "../src/declare-chat-config";
 import type { Judges } from "../src/load-helper-models";
-import { nothingNear, rankCandidates, type Candidate } from "../src/rank-candidates";
+import { rankCandidates, type Candidate } from "../src/rank-candidates";
 import { acceptRewrite, buildRewriteMessages } from "../src/rewrite-query";
-import { selectEvidence } from "../src/select-evidence";
 
 const { browser: settings } = ChatConfigSchema.parse(
   await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
@@ -41,37 +40,23 @@ const judges: Judges = {
 };
 const candidate = (item_id: string, same_story_as: string | null = null): Candidate =>
   ({ date: "2026-12-23", item_id, title: item_id, summary: "", same_story_as });
+const rank = (candidates: Candidate[], over: Partial<Parameters<typeof rankCandidates>[3]> = {}, by = judges) =>
+  rankCandidates(EASTWOOD, candidates, by, { keep: 3, charsMax: 800, cited: [], floor: -8, weakKeep: 2, ...over });
+const ids = (ranked: Awaited<ReturnType<typeof rank>>) => ranked.kept.map(one => one.item_id);
 
-test("the reranker orders candidates, keeps one telling of a story and knows when none is near", async () => {
+test("the reranker orders candidates, keeps one telling of a story and leaves out those that do not answer", async () => {
   const candidates = [candidate("old"), candidate("retold", "old"), candidate("far"), candidate("near")];
-  const ranked = await rankCandidates(EASTWOOD, candidates, judges, { keep: 3, charsMax: 800, cited: [] });
-  expect(ranked.kept.map(one => one.item_id)).toEqual(["retold", "near", "far"]);
-  expect(nothingNear(ranked, -8)).toBe(false);
-  const none = await rankCandidates(EASTWOOD, [candidate("far")], judges, { keep: 3, charsMax: 800, cited: [] });
-  expect(nothingNear(none, -8)).toBe(true);
-  // A follow-up's cited story leads, and carries it however its words score.
-  const followed = await rankCandidates(EASTWOOD, candidates, judges,
-    { keep: 2, charsMax: 800, cited: [candidate("far")] });
-  expect([followed.kept.map(one => one.item_id), nothingNear(followed, 50)]).toEqual([["far", "retold"], false]);
+  const ranked = await rank(candidates);
+  expect([ids(ranked), ranked.weak]).toEqual([["retold", "near"], false]);
+  // None answers: the best few are read, and the answer is told so.
+  const none = await rank([candidate("far"), candidate("gone")], { weakKeep: 1 });
+  expect([ids(none), none.weak]).toEqual([["gone"], true]);
+  // A follow-up's cited story leads, however its words score.
+  const followed = await rank(candidates, { keep: 2, cited: [candidate("far")] });
+  expect([ids(followed), followed.weak]).toEqual([["far", "retold"], false]);
   // Without a reranker the retrieval order stands, and nothing is ruled out.
-  const plain = await rankCandidates(EASTWOOD, candidates, null, { keep: 2, charsMax: 800, cited: [] });
-  expect([plain.kept.map(one => one.item_id), nothingNear(plain, -8)]).toEqual([["old", "far"], false]);
-});
-
-test("evidence keeps each story's closest sentence, then the next closest, in reading order", async () => {
-  const stories = [
-    { title: "far", summary: "Far one. Far two." },
-    { title: "old", summary: "Old one. Old two. Old three." },
-  ];
-  const chosen = await selectEvidence(EASTWOOD, stories, judges, { count: 3, floor: -8, charsMax: 800 });
-  expect(chosen.map(one => [one.story, one.text])).toEqual([[1, "Far one."], [2, "Old one."], [2, "Old two."]]);
-  // An overview reads how each story opens.
-  const opening = await selectEvidence(null, stories, judges, { count: 9, floor: -8, charsMax: 800 });
-  expect(opening.map(one => one.text)).toEqual(["Far one.", "Far two.", "Old one.", "Old two."]);
-  // A summary past the cap gives whole sentences only.
-  const short = await selectEvidence(null, stories, judges, { count: 9, floor: -8, charsMax: 12 });
-  expect(short.map(one => one.text)).toEqual(["Far one.", "Old one."]);
-  // A summary exactly at the cap keeps its last sentence.
-  const exact = await selectEvidence(null, stories.slice(0, 1), judges, { count: 9, floor: -8, charsMax: 17 });
-  expect(exact.map(one => one.text)).toEqual(["Far one.", "Far two."]);
+  const plain = await rankCandidates(
+    EASTWOOD, candidates, null, { keep: 2, charsMax: 800, cited: [], floor: -8, weakKeep: 2 });
+  expect([ids(plain), plain.weak]).toEqual([["old", "far"], false]);
+  expect((await rank([])).weak).toBe(false);
 });

@@ -21,6 +21,7 @@
     "./gather-stories": "./src/gather-stories.ts",
     "./record-chat-turn": "./src/record-chat-turn.ts",
     "./order-cited-stories": "./src/order-cited-stories.ts",
+    "./show-answer": "./src/show-answer.ts",
     "./describe-answer-run": "./src/describe-answer-run.ts",
     "./classify-question": "./src/classify-question.ts",
     "./parse-time-window": "./src/parse-time-window.ts",

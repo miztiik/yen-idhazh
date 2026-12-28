@@ -8,7 +8,7 @@ import {
 } from "../../../services/faithfulness-scorer/src/declare-faithfulness-api";
 import { AnswerRunSchema, EVAL_RECORDS_VERSION, FaithfulnessFileSchema } from "./declare-eval-records";
 import { ANSWERS_FILE, FAITHFULNESS_FILE, insideWorkspace, readRecords, writeRecords } from "./keep-run-files";
-import { isAnswered, writeClaims } from "./score-chat-answers";
+import { gradedAnswer, isAnswered } from "./score-chat-answers";
 
 const MAX_RESPONSE_BYTES = 65_536;
 
@@ -27,7 +27,7 @@ async function main(root: string, args: string[]) {
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", [LEASE_HEADER]: binding.lease },
-      body: JSON.stringify(ScoreRequest.parse({ source_text: record.premise, summary_text: writeClaims(record) })),
+      body: JSON.stringify(ScoreRequest.parse({ source_text: record.premise, summary_text: gradedAnswer(record) })),
       redirect: "error",
       signal: AbortSignal.timeout(binding.request_timeout_ms),
     });

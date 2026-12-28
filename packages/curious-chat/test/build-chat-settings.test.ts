@@ -10,7 +10,7 @@ const model = (over: Record<string, unknown> = {}) => ({
 const helper = { repo: "org/helper", dtype: "q8", download_mb: 24, licence_url: "https://example.test/licence" };
 const strategy = (automatic: string[], also_offered: string[] = []) => ({
   version: CHAT_MODELS_VERSION, automatic, also_offered,
-  helpers: { reranker: helper, verifier: helper, phone_verifier: helper },
+  helpers: { reranker: helper, verifier: helper },
 });
 const ladderOf = (named: ReturnType<typeof strategy>, files: Record<string, unknown>) =>
   buildModelLadder(named, id => files[id]);
@@ -26,7 +26,7 @@ test("a model whose output limit leaves no room for a prompt is refused, naming 
     JSON.parse(readFileSync(new URL(`../../../config/curious-chat/${file}`, import.meta.url), "utf8"));
   const files: Record<string, unknown> = {
     "model-strategy.json": strategy(["a"]),
-    "models/a.json": model({ max_output_tokens: committed("settings.json").browser.context_tokens }),
+    "models/a.json": model({ max_output_tokens: committed("settings.json").browser.budgets.cpu.context_tokens }),
   };
   expect(() => buildChatSettings(file => files[file] ?? committed(file))).toThrow("models/a.json: max_output_tokens");
 });

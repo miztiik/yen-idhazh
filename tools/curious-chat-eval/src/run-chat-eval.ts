@@ -43,17 +43,17 @@ function earlierTurn(one: ChatCase): TurnRequest["earlier"] {
 }
 
 async function answerCase(
-  one: ChatCase, request: Omit<TurnRequest, "question" | "earlier" | "today">,
+  one: ChatCase, budget: TurnRequest["budget"],
   reader: Parameters<typeof runChatTurn>[1]["reader"], { model, embed, judges, settings }: AnswerParts,
 ): Promise<AnswerRecord> {
   const result = await runChatTurn({
-    ...request, question: one.question, earlier: earlierTurn(one),
+    budget, question: one.question, earlier: earlierTurn(one),
     // The case's newest story day stands for today.
     today: one.stories.map(story => story.date).sort().at(-1)!,
-  }, { model, embed, judges, reader }, settings);
-  const turn_metrics = result.prompt === null ? null : await measureTurn(
-    { question: one.question, sentences: result.checked.sentences, stories: result.stories.length, verified: true },
-    { model, embed, settings });
+  }, { model, judges, reader }, settings);
+  const measured = result.prompt === null ? null : await measureTurn(
+    { question: one.question, shown: result.shown, stories: result.stories },
+    { model, embed, judges, settings, charsMax: budget.story_chars });
   return {
     case_id: one.id, kind: one.kind, expect: one.expect, question_kind: result.kind, question: one.question,
     earlier_questions: one.earlier_turns.map(turn => turn.question),
@@ -62,10 +62,10 @@ async function answerCase(
     story_ids: result.stories.map(story => story.item_id), gold_item_ids: one.gold_item_ids,
     reference: one.reference, must_not_state: one.must_not_state,
     matched_ids: result.count?.matches.map(story => story.item_id) ?? [],
-    premise: result.stories.map(story => writeStoryText(story, settings.story_chars_max)).join("\n\n"),
-    prompt: result.prompt, answer: result.answer, refused: result.checked.refused,
-    sentences: result.checked.sentences, turn_metrics, stage_ms: result.trace.stage_ms, timings: result.timings,
-    error: null,
+    premise: result.stories.map(story => writeStoryText(story, budget.story_chars)).join("\n\n"),
+    prompt: result.prompt, answer: result.answer, refused: measured?.checked.refused ?? false,
+    sentences: measured?.checked.sentences ?? [], turn_metrics: measured?.metrics ?? null,
+    stage_ms: result.trace.stage_ms, timings: result.timings, error: null,
   };
 }
 
@@ -113,27 +113,24 @@ async function main(root: string, args: string[]) {
   // A WebGPU step answers on this machine's GPU, a CPU step on native ONNX Runtime's CPU.
   const runtime_device = RuntimeSchema.parse(values.runtime ?? (step.device === "webgpu" ? "webgpu" : "cpu"));
   const model = await loadChatModel({ ...step, device: runtime_device }, fromHost);
-  const judges = await loadJudges(
-    { reranker: helpers.reranker, verifier: device === "phone" ? helpers.phone_verifier : helpers.verifier },
-    "cpu", fromHost);
+  const judges = await loadJudges(helpers, "cpu", fromHost);
   writeLogLine(JSON.stringify({
     event: "curious-chat-eval.model.loaded", step_id: step.id, runtime: runtime_device, revision: model.revision,
     helpers: judges.models, arm: values.arm, seconds: Math.round((performance.now() - started) / 1000),
   }));
   const records: AnswerRecord[] = [];
-  const limit = settings.stories_per_answer[device];
-  const request = { limit, sentences: settings.reason.evidence_sentences[device], mayRefuse: step.may_refuse };
+  const budget = settings.budgets[device];
   const run = () => AnswerRunSchema.parse({
     version: EVAL_RECORDS_VERSION,
     model: { step_id: step.id, repo: step.repo, revision: model.revision, dtype: step.dtype, runtime: runtime_device },
     device_class: device,
     arm: values.arm,
     helpers: judges.models,
-    stories_limit: limit,
+    stories_limit: budget.stories,
     settings: {
-      context_tokens: settings.context_tokens,
-      answer_tokens: outputLimit(step.max_output_tokens, settings),
-      nothing_found_logit: settings.rerank.nothing_found_logit,
+      context_tokens: budget.context_tokens,
+      answer_tokens: outputLimit(step.max_output_tokens, budget),
+      keep_logit: settings.rerank.keep_logit,
     },
     machine: {
       cpu: cpus()[0]?.model.trim() ?? "unknown", cores: cpus().length, memory_gib: Math.round(totalmem() / 2 ** 30),
@@ -145,7 +142,7 @@ async function main(root: string, args: string[]) {
   for (const one of cases.filter(one => !only || only.has(one.id))) {
     const before = performance.now();
     const reader = await readCaseDigest(one, background, { embed, floor: settings.retrieve.similarity_floor, vectors });
-    const record = await answerCase(one, request, reader, { model, embed, judges, settings })
+    const record = await answerCase(one, budget, reader, { model, embed, judges, settings })
       .catch(error => failed(one, error));
     records.push(record);
     await writeRecords(root, out, ANSWERS_FILE, run());

@@ -123,8 +123,8 @@ export interface UiConfig {
 
 export type ReaderUiConfig = UiConfig & {
 	chart_tick_density: number;
-	/** `config/curious-chat/settings.json` `browser.enabled`: whether the site offers the chat page. */
-	chat_page: boolean;
+	/** `config/curious-chat/settings.json` `browser.name`, or null when `browser.enabled` is off. */
+	chat_name: string | null;
 };
 
 /** What the console needs to say whether a run went well. */
@@ -922,6 +922,7 @@ export function uiConfig(): ReaderUiConfig {
 	const ui = mergeLayers(DEFAULTS, raw().ui, appearance().digest) as DigestBlock;
 	// These share the block and must not ride along - see BUILD_ONLY_KEYS.
 	for (const key of BUILD_ONLY_KEYS) delete ui[key];
+	const chat = readJson<{ browser?: { enabled?: boolean; name?: string } }>('config', 'curious-chat', 'settings.json')?.browser;
 	return {
 		...ui as UiConfig,
 		// Merged key by key, so a block naming one knob keeps the defaults of the rest.
@@ -929,7 +930,7 @@ export function uiConfig(): ReaderUiConfig {
 		number_format: numberFormatConfig(),
 		story_chart_geometry: storyChartGeometryConfig(),
 		chart_tick_density: chartConfig().tick_density,
-		chat_page: readJson<{ browser?: { enabled?: boolean } }>('config', 'curious-chat', 'settings.json')?.browser?.enabled === true
+		chat_name: (chat?.enabled === true && chat.name) || null
 	};
 }
 

@@ -8,7 +8,8 @@ export function buildChatSettings(read: (file: string) => unknown): ChatPageSett
   const { browser } = ChatConfigSchema.parse(read("settings.json"));
   const strategy = read("model-strategy.json");
   const ladder = buildModelLadder(strategy, id => read(`models/${id}.json`));
-  const crowded = ladder.find(step => (step.max_output_tokens ?? 0) >= browser.context_tokens);
+  const crowded = ladder.find(step => Object.values(browser.budgets)
+    .some(budget => (step.max_output_tokens ?? 0) >= budget.context_tokens));
   if (crowded) throw new Error(`models/${crowded.id}.json: max_output_tokens leaves no room for a prompt`);
   return { ...browser, ladder, helpers: ModelStrategySchema.parse(strategy).helpers };
 }

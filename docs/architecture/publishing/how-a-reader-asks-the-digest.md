@@ -19,9 +19,9 @@ implements with its own loaders and search encoder.
 ## The chat page
 
 `/curious-chat/` is published, and linked from the reading pages' header, while
-`browser.enabled` is true. Nothing a reader types leaves the device: the question
-is embedded by the site's search encoder, and the answer is written by a model in
-a worker.
+`browser.enabled` is true; readers see it under `browser.name`. Nothing a reader
+types leaves the device: the question is embedded by the site's search encoder,
+and the answer is written by a model in a worker.
 
 It is laid out as a chat app: its own slim bar (the menu, the way home and
 "New chat"), where alone on the site the wordmark's gradient drifts slowly, no
@@ -47,41 +47,38 @@ crafted link cannot put its own text in front of the model.
   list of models with their sizes and licences. While a download is still to
   come, a suggestion fills the box instead of sending, so a tap never starts one.
   The chip turns into the download's progress, and Stop cancels it.
-- While it works, the page names each stage under the question, ticking each one
-  off: the model's download with a bar, getting the checking tools, the search
-  query it used, the stories found and kept, the draft's word count, and the
-  check, with the seconds since the question was asked. The stories being read
-  are listed meanwhile. The draft itself is never shown.
-- The answer shows only [claims a story supports](how-a-digest-answer-is-written-and-checked.md#respond),
-  each with the numbers of the stories it cites, numbered in the order the answer
-  first cites them, with the stories listed below. An overview lists one claim a
-  line, and a count leads with its number. A note says when claims were left out.
-  When none is supported, the page says it could not confirm an answer and quotes
-  the closest sentences; when nothing is near the question, it says so. Both name
-  the days searched. A source opens in a new tab, since leaving the page would
-  end the chat.
+- While it works, the page shows moving dots beside "Reading the news", "Still
+  thinking" after `still_thinking_seconds`, or the share of a download with a
+  bar. The answer then appears as the model writes it, and the page never says
+  how it was made.
+- The answer is the model's own words, with
+  [addresses and unread citations removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
+  Each citation is a small number linking its story, numbered in the order the
+  answer first cites them; the cited stories are listed once the answer ends. A
+  count leads with its number. With no story in the window, the page names the
+  days searched. A source opens in a new tab, since leaving the page would end
+  the chat.
 - Under each answer, a row holds Copy (the shown words, their numbers and each
-  story's address), the thumbs, with a reason on a thumb down, and how the answer
-  was made: the model by its `name` ("on processor" for a CPU build), the total
-  time from the question to the checked answer, the tokens in and out of the
-  search query and the answer together, the answer's writing speed and the time
-  to its first word. A count says "No model needed". Only what was measured is
-  shown, and a draft that used all of `output_tokens` says it was cut off.
-- A "Read N stories" line above the answer, closed until opened ("How this
-  answer was made" when it read none), gives the search used, the stories found
-  and read, the draft's claims by verdict, each stage's time and the turn's
-  [measures](how-a-digest-answer-is-written-and-checked.md#measures-of-each-turn).
-- When a question with no dates was not confirmed or found nothing, "Search
-  further back" asks it again over the whole `max_window_days`. A failed question
-  offers "Try again".
+  story's address), the thumbs, with a reason on a thumb down, and how long it
+  took: the model by its `name` ("on processor" for a CPU build), the total time
+  from the question to the finished answer, the tokens in and out of the search
+  query and the answer together, the writing speed and the time to the first
+  word. A count says "No model needed". Only what was measured is shown, and an
+  answer that used all its tokens says it was cut off.
+- When a question with no dates found nothing, or only stories that do not answer
+  it, "Search further back" asks it again over the whole `max_window_days`. A
+  failed question offers "Try again".
 - A follow-up keeps the last answer's cited stories, and the model rewrites it
   to stand on its own. Each question gets a fresh prompt, so the model's context
   never fills. "New chat" clears the conversation and what a follow-up reads.
 - "Save this conversation", in the newest answer's row, downloads the
-  [chat export](../../../packages/curious-chat/src/declare-chat-export.ts).
-- Stop ends a reply early; the words written until then are still checked and
-  cited. On the CPU it ends the model's worker, which loads again from the
-  browser's cache before the next answer.
+  [chat export](../../../packages/curious-chat/src/declare-chat-export.ts),
+  which holds each turn's trace and
+  [scores](how-a-digest-answer-is-written-and-checked.md#measures-of-each-turn);
+  the console logs them too.
+- Stop ends a reply early; the words written until then stay, with their sources.
+  On the CPU it ends the model's worker, which loads again from the browser's
+  cache before the next answer.
 - A conversation lasts while the page is open.
 
 An overview reads days newest first and stops once their leads fill the places,
@@ -139,10 +136,11 @@ today. A count and an overview keep the named days.
 
 | Key under `browser` | Default | Meaning |
 | --- | --- | --- |
+| `name`, `suggestions`, `placeholder` | Curiosity; four questions | What readers call the chat, and what the empty page offers |
 | `window_days`, `max_window_days` | 14, 92 | The default window, and the oldest day date words reach |
-| `stories_per_answer` | desktop 6, phone 4, cpu 4 | Stories the model reads on a desktop GPU, a phone GPU and a CPU, after [reranking](how-a-digest-answer-is-written-and-checked.md#rerank) |
+| `still_thinking_seconds` | 15 | A wait this long says "Still thinking" |
+| `budgets` | [by device](how-a-digest-answer-is-written-and-checked.md#settings) | Stories read after [reranking](how-a-digest-answer-is-written-and-checked.md#rerank), and each summary's characters |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Candidates handed to the reranker, and the least similar one by meaning |
-| `story_chars_max` | 800 | Characters of a story's summary, in whole sentences, that the model and the checker read |
 | `headline_words` | `fuse` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
 | `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
 | `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases` | English lists; `why` and `how` alone follow up | The words the rules read |
@@ -192,7 +190,7 @@ that holds the reader's words.
 
 ## See also
 
-- [How a digest answer is written and checked](how-a-digest-answer-is-written-and-checked.md) - the reranking, the prompt and the checks.
+- [How a digest answer is written and checked](how-a-digest-answer-is-written-and-checked.md) - the reranking, the prompt, the shown answer and its scores.
 - [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the model that writes the answer.
 - [How a reader finds a story](how-a-reader-finds-a-story.md) - archive search, whose encoder and index this reads.
 - [Search quality](../../concepts/search-quality.md) - the labelled queries and the recall rule.

@@ -5,13 +5,7 @@
 	import { dayMonth } from '$lib/format';
 	import { storyHref } from '$lib/links';
 
-	/** `numbered` is false while the answer that will number them is still being written. */
-	let {
-		sources,
-		order,
-		caption,
-		numbered = true
-	}: { sources: SourceStory[]; order: number[]; caption: string; numbered?: boolean } = $props();
+	let { sources, order, caption }: { sources: SourceStory[]; order: number[]; caption: string } = $props();
 </script>
 
 <div class="cited">
@@ -22,7 +16,7 @@
 			<li>
 				<!-- A new tab, so reading a source never closes the chat and its model. -->
 				<a href={storyHref(base, story.date, story.item_id)} target="_blank" rel="noopener" title={story.title}>
-					{#if numbered}<span class="cite-mark">{index + 1}</span>{/if}
+					<span class="cite-mark">{index + 1}</span>
 					<span class="text">
 						<span class="title">{story.title}</span>
 						<span class="from">{story.source_name} &middot; {dayMonth(story.date)}</span>
