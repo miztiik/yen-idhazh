@@ -1,9 +1,10 @@
 <script lang="ts">
 	/** What happened to one story, who reported it when, and where can it be read? */
 	import { loadDay } from '$lib/assist/day';
+	import AskAboutStory from '$lib/components/AskAboutStory.svelte';
 	import { byTime, type Report, type Story } from '$lib/stories/read-stories';
 	import { readEarlierReports } from '$lib/stories/read-earlier-reports';
-	import { tick, type Snippet } from 'svelte';
+	import { tick } from 'svelte';
 	import DayLine from './DayLine.svelte';
 	import StoryTimeline from './StoryTimeline.svelte';
 
@@ -11,16 +12,13 @@
 		story,
 		live,
 		rowsFirst,
-		withSummary = false,
-		actions
+		withSummary = false
 	}: {
 		story: Story;
 		live: boolean;
 		rowsFirst: number;
 		/** False where the card above already shows the summary. */
 		withSummary?: boolean;
-		/** What else a reader can do with the story, beside reading it. */
-		actions?: Snippet;
 	} = $props();
 
 	let earlier = $state.raw<Report[]>([]);
@@ -77,7 +75,7 @@
 	</div>
 	<div class="actions">
 		<a class="read" href="#{story.item_id}">Read the full story &rarr;</a>
-		{@render actions?.()}
+		<AskAboutStory date={story.date} itemId={story.item_id} ringed />
 	</div>
 </div>
 
