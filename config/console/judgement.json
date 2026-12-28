@@ -52,6 +52,7 @@
     "canary_max_sub_cols": 5,
     "canary_plot_height_px": 84,
     "topic_trials_shown": 10,
+    "topic_table_days": 30,
     "topic_trend_height_px": 130,
     "topic_band_max_px": 26,
     "topic_thread_height_px": 140,

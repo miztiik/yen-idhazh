@@ -177,8 +177,8 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 		if (route === 'judgement' && ['judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift']
 			.some((id) => panels.has(id))) judgeObservationRules(finite);
 		if (route === 'judgement' && [...panels].some((id) => id.startsWith('topic-'))) {
-			for (const name of ['topic_trials_shown', 'topic_trend_height_px', 'topic_band_max_px', 'topic_thread_height_px',
-				'topic_square_px']) {
+			for (const name of ['topic_trials_shown', 'topic_table_days', 'topic_trend_height_px', 'topic_band_max_px',
+				'topic_thread_height_px', 'topic_square_px']) {
 				if (!Number.isSafeInteger(finite[name]) || finite[name] < 1) {
 					throw new Error(`${path} knobs.${name} must be a positive whole number`);
 				}

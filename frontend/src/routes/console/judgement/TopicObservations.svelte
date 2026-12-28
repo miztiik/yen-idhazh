@@ -37,7 +37,8 @@
 
 	const knobs = consoleKnobs();
 	const sizes = routeKnobs('judgement', [
-		'topic_trials_shown', 'topic_trend_height_px', 'topic_band_max_px', 'topic_thread_height_px', 'topic_square_px'
+		'topic_trials_shown', 'topic_table_days', 'topic_trend_height_px', 'topic_band_max_px', 'topic_thread_height_px',
+		'topic_square_px'
 	]);
 	const generation = useTelemetryGeneration();
 
@@ -52,10 +53,14 @@
 	const metricsAnswer = $derived<Answer>(current?.metrics ?? 'pending');
 	const trialsAnswer = $derived<Answer>(current?.trials ?? 'pending');
 	const answers = $derived([metricsAnswer, trialsAnswer]);
-	const calendar = $derived(current?.range ? daysInWindow({ start: current.range.from, end: current.range.to }) : []);
+	/** The days read: the window, or the table's longer span where that is wider. */
+	const readCalendar = $derived(current?.range ? daysInWindow({ start: current.range.from, end: current.range.to }) : []);
+	const calendar = $derived(readCalendar.slice(-windowDays));
+	const tableCalendar = $derived(readCalendar.slice(-sizes.topic_table_days));
 	const metricRows = $derived(rowsOf(metricsAnswer));
 	const trialRows = $derived(rowsOf(trialsAnswer));
 	const readings = $derived(readTopicMetrics(metricRows, record.registry, calendar));
+	const tableReadings = $derived(readTopicMetrics(metricRows, record.registry, tableCalendar));
 	const broken = $derived(countBrokenRules(metricRows, record.registry));
 	const planted = $derived(plantedFailures(readings, calendar));
 	const trials = $derived(latestTrials(trialRows, sizes.topic_trials_shown));
@@ -98,7 +103,7 @@
 			const [metricsReach, trialsReach] = await Promise.all([
 				routeReach([topicMetricsQuery.ledger]), routeReach([treeTrialsQuery.ledger])
 			]);
-			const range = rangeFor(topicMetricsQuery, days, metricsReach, knobs.window_presets);
+			const range = rangeFor(topicMetricsQuery, Math.max(days, sizes.topic_table_days), metricsReach, knobs.window_presets);
 			const trialRange = rangeFor(treeTrialsQuery, days, trialsReach, knobs.window_presets);
 			const [metrics, trialsRead] = await Promise.all([
 				'from' in range ? sliceOnce(topicMetricsQuery, range) : range,
@@ -156,8 +161,8 @@
 					<TopicHealth state={metricsState} {readings} {broken} {view} {windowDays} numbers={chart.number_format}
 						onRetry={retry} />
 				{:else if id === 'topic-quality'}
-					<TopicQuality state={metricsState} {readings} {planted} {calendar} {kept} {windowDays} {chart}
-						height={sizes.topic_trend_height_px} onRetry={retry} />
+					<TopicQuality state={metricsState} {readings} {planted} {calendar} {tableReadings} {tableCalendar} {kept}
+						{windowDays} {chart} height={sizes.topic_trend_height_px} onRetry={retry} />
 				{:else if id === 'topic-trials'}
 					<TopicTrials state={trialsState} {trials} numbers={chart.number_format} onRetry={retry} />
 				{:else if id === 'topic-lineage'}

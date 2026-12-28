@@ -16,16 +16,17 @@ the run that measures it on [Track topics](../track-topics.md).
 | `state/topic-tree-view/view.json` | the browser, one fetch | lineage, event threads and the newest days' judged story clusters |
 | [`config/topic-metrics.json`](../../../config/topic-metrics.json) | the server load | each metric's level, role, target and meaning |
 
-The window control moves the metric panels. The lineage, the threads and the
-story clusters cover the days the view holds, and say so on the page. A build
-with no committed view fetches nothing.
+The window control moves the health, quality and trial panels; a level's table
+of every metric covers its own `topic_table_days` days. The lineage, the threads
+and the story clusters cover the days the view holds, and say so on the page. A
+build with no committed view fetches nothing.
 
 ## Panels
 
 | Panel | What it shows |
 | --- | --- |
 | `topic-health` | every metric that misses its target, the broken tree rules as the one large number, merges and splits, and when the tree was last drafted |
-| `topic-quality` | one card per level: its climb number, that number's trend with a mark at each kept trial, its veto rows off-target first, and every metric of the level on demand |
+| `topic-quality` | one card per level: its climb number, that number's trend with a mark at each kept trial, its veto rows off-target first, and every metric of the level on demand, each with its last `topic_table_days` (30) days |
 | `topic-trials` | the newest trials, one row each: the gain as a dot with its interval against no change |
 | `topic-lineage` | events with two or more reports under their topics, each day's activity as thickness, and an event's thread on demand |
 | `topic-clusters` | one day's story clusters, one square per report, marked by the judge |

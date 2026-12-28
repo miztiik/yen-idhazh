@@ -12,11 +12,14 @@
 	import TopicTrend from './TopicTrend.svelte';
 	import TopicWaiting from './TopicWaiting.svelte';
 
-	let { state: panelState, readings, planted, calendar, kept, windowDays, chart, height, onRetry }: {
+	let { state: panelState, readings, planted, calendar, tableReadings, tableCalendar, kept, windowDays, chart, height, onRetry }: {
 		state: ReturnType<typeof stateOf>;
 		readings: readonly MetricReading[];
 		planted: readonly string[];
 		calendar: readonly string[];
+		/** The same metrics over the table's own, longer span. */
+		tableReadings: readonly MetricReading[];
+		tableCalendar: readonly string[];
 		kept: (level: string) => { date: string; words: string }[];
 		windowDays: number;
 		chart: ChartConfig;
@@ -80,8 +83,9 @@
 			{/each}
 		</div>
 		{#if opened}
-			<TopicMetricTable id={`${uid}-table`} title={LEVEL_TITLES[opened.level]} readings={opened.all} {calendar}
-				numbers={chart.number_format} maxShare={chart.readout_max_share} />
+			<TopicMetricTable id={`${uid}-table`} title={LEVEL_TITLES[opened.level]}
+				readings={cardReadings(tableReadings, opened.level).all} calendar={tableCalendar} numbers={chart.number_format}
+				maxShare={chart.readout_max_share} />
 		{/if}
 	{:else}
 		<TopicWaiting shape="cards" height={height * 2} loading={panelState === 'loading'}
