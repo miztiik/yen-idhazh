@@ -184,8 +184,17 @@ export const EvaluationDigestVerticalRefSchema = z.strictObject({
 export const EvaluationDigestLeadSchema = z.strictObject({
   item_id: DigestItemIdSchema,
   reason: NonEmptySchema,
-  // Optional with no default, so the hash of a frozen day does not change.
+  // These three are optional with no default, so the hash of a frozen day does not change.
+  reason_kind: z.enum([
+    "multi-outlet-cluster", "shared-subject", "watchlist", "carried-by", "desk-fallback",
+  ]).nullable().optional(),
+  reason_subject: NonEmptySchema.nullable().optional(),
   first_led_at: UtcSecondTimestampSchema.nullable().optional(),
+}).superRefine((lead, ctx) => {
+  if (lead.reason_subject != null
+    && lead.reason_kind !== "shared-subject" && lead.reason_kind !== "watchlist") {
+    reject(ctx, "only a shared-subject or watchlist reason names a subject", ["reason_subject"]);
+  }
 });
 
 export const EvaluationEarlierStorySchema = z.strictObject({
