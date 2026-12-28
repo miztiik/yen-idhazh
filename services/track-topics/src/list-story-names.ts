@@ -2,7 +2,7 @@
 import type { StoryFacts } from "@idhazh/common-contracts";
 import { extractArticleEventAnchors, isBroadBackdropName } from "../../cluster-stories/src/extract-event-anchors";
 import { documentText } from "./read-story-document";
-import { normalizeName, unaccent, within } from "./compare-written-names";
+import { holdsName, normalizeName, unaccent, within } from "./compare-written-names";
 import { mergeNames, type Name } from "./count-shared-names";
 import type { StoryNameRule } from "./declare-fact-settings";
 import type { Story } from "./declare-topic-contracts";
@@ -28,11 +28,16 @@ function anchorNames(story: Pick<Story, "title" | "summary" | "source_id" | "sou
     .sort((a, b) => b.split(" ").length - a.split(" ").length || a.localeCompare(b));
   const held = new Map<string, string[]>();
   for (const anchor of [...anchors.namedAnchors].sort()) {
-    const token = normalizeName(anchor);
+    let token = normalizeName(anchor);
     if (token === "" || anchors.broadAnchors.has(anchor) || isBroadBackdropName(token)) continue;
-    let run = runs.find(run => initialsOf(run) === token) ?? runs.find(run => within(token, run));
-    // The extractor also makes initialisms of a span; one nobody wrote names nothing more.
-    if (run === undefined && token.split(/[^\p{L}\p{N}]+/u).every(part => written.has(part))) run = token;
+    let run = runs.find(run => initialsOf(run) === token) ?? runs.find(run => holdsName(token, run));
+    if (run === undefined) {
+      // "Korea" written only inside "North Korea" stands for that place, never for Korea.
+      const qualified = runs.find(run => within(token, run));
+      if (qualified !== undefined) [run, token] = [qualified, qualified];
+      // The extractor also makes initialisms of a span; one nobody wrote names nothing more.
+      else if (token.split(/[^\p{L}\p{N}]+/u).every(part => written.has(part))) run = token;
+    }
     if (run !== undefined) held.set(run, [...held.get(run) ?? [], token]);
   }
   return [...held].map(([run, tokens]) => {
