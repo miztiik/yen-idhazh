@@ -148,6 +148,29 @@ about the news.
 How a lead is chosen, what a cap costs and where the weight came from is
 [../architecture/sources/discovery.md](../architecture/sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories).
 
+## Developing stories
+
+Beside the top stories on a wide screen, and folded to one bar above the stream on
+a phone, a column lists stories that are not top stories and are still moving: one
+that ran on an earlier day and still has several newsrooms, or one several
+newsrooms have picked up in the last few hours. The fastest movers come first,
+then the widest, up to a limit.
+
+Each card says which way its story is going against the last earlier day it ran:
+
+| Word | When it is true |
+| --- | --- |
+| Growing | Several newsrooms joined recently, or it has at least two more newsrooms than before |
+| Holding | Neither growing nor cooling: one more newsroom, or the same number |
+| Cooling | Fewer newsrooms than before |
+
+The thresholds are `digest.story_board`
+([config/appearance.md](config/appearance.md)). A card opens in place with the
+same reports, day line and timeline as a top story. On a wide screen the column
+shows as many cards as end level with the top stories, with a button for the
+rest; when nothing qualifies it says "Nothing developing yet". Holding carries no
+day number, because the day file does not record how many days a story has run.
+
 ## A thin desk says what did not run
 
 A desk that published three stories and a desk whose sources broke looked

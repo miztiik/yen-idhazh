@@ -17,8 +17,9 @@
 	import Icon from '$lib/icons/Icon.svelte';
 	import ListenAll from '$lib/components/ListenAll.svelte';
 	import SearchState from '$lib/components/SearchState.svelte';
-	import TopStories from '$lib/components/stories/TopStories.svelte';
-	import { readStories, type Story } from '$lib/stories/read-stories';
+	import StoryBoard from '$lib/components/stories/StoryBoard.svelte';
+	import { developingStories } from '$lib/stories/describe-developing';
+	import { readOtherStories, readStories, type Story } from '$lib/stories/read-stories';
 	import { restoreAnchor, type DayStatus } from '$lib/assist/day';
 	import { dayStamp } from '$lib/day-stamp.svelte';
 	import { loadIndex, loadVectors } from '$lib/assist/index';
@@ -87,9 +88,9 @@
 		status?: DayStatus;
 		/** The newest published day, whose stories may still be moving. */
 		live?: boolean;
-		/** The home page's top stories as the build read them, until the whole day
-		 * arrives: its seed holds the leads but not every report of them. */
-		seededStories?: { stories: Story[]; earlier: Story[] } | null;
+		/** The home page's top and developing stories as the build read them, until the
+		 * whole day arrives: its seed holds the leads but not every report of them. */
+		seededStories?: { stories: Story[]; earlier: Story[]; developing: Story[] } | null;
 		ui: ReaderUiConfig;
 	} = $props();
 
@@ -243,10 +244,27 @@
 	// NOT derived from the needle, which is the point: a reader types letters far
 	// more often than the day changes.
 	const index = $derived(indexDay(scoped));
-	// Every lead the day published, not the block the page drew. `revealed` cuts
-	// it back to what is on screen; this is only where they sit.
+	// A current edition signals what is new and still moving.
+	const isLive = $derived(live || editionDate === todayUtc);
+	// Chosen over the whole published day, so a filter or a hide only drops cards.
+	const developingAll = $derived(
+		vertical === null
+			? developingStories(
+					seededStories?.developing ?? readOtherStories(day, (day.leads ?? []).map((lead) => lead.item_id)),
+					day.generated_at,
+					isLive,
+					ui.story_board
+				)
+			: []
+	);
+	// Every lead the day published, and every developing story, not the block the
+	// page drew. `revealed` cuts it back to what is on screen; this is only where
+	// they sit.
 	const pinned = $derived(
-		new Set([...(day.leads ?? []), ...(day.earlier_leads ?? [])].map((lead) => lead.item_id))
+		new Set([
+			...[...(day.leads ?? []), ...(day.earlier_leads ?? [])].map((lead) => lead.item_id),
+			...developingAll.map((entry) => entry.story.item_id)
+		])
 	);
 	// One walk down the day for the four answers below it. Read state is passed
 	// as null rather than an empty set when the reader is not hiding anything, so
@@ -360,9 +378,16 @@
 	const earlierIds = $derived(listedLeads(day.earlier_leads));
 	const topStories = $derived(showsLeads ? (seededStories?.stories ?? readStories(day, topIds)) : []);
 	const earlierStories = $derived(showsLeads ? (seededStories?.earlier ?? readStories(day, earlierIds)) : []);
-	// Today's leads are always drawn, so a card's headline lands. An earlier one
-	// joins only when the address asks for it: the stream is not padded with them.
-	const leading = $derived(new Set([...topIds, ...earlierIds.filter((id) => id === wanted)]));
+	const developing = $derived(showsLeads ? developingAll.filter((entry) => onList.has(entry.story.item_id)) : []);
+	// Today's leads are always drawn, so a card's headline lands. An earlier or
+	// developing story joins only when the address asks for it: the stream is not
+	// padded with them.
+	const leading = $derived(
+		new Set([
+			...topIds,
+			...[...earlierIds, ...developing.map((entry) => entry.story.item_id)].filter((id) => id === wanted)
+		])
+	);
 
 	// The head of the published order, plus every lead. A lead is chosen across
 	// the WHOLE day - measured 2026-09-01 on the 601-story day of 2026-08-31,
@@ -521,6 +546,7 @@
 	}
 
 	// Stable section owners keep a focused search field mounted while the list changes.
+	const showsBoard = $derived(topStories.length > 0 || developing.length > 0);
 	const leadsAt = $derived(ui.sections.indexOf('leads'));
 	const streamAt = $derived(ui.sections.indexOf('items'));
 	// Section ownership follows configuration, not the filtered results: moving
@@ -570,13 +596,14 @@
 {/snippet}
 
 {#snippet top()}
-	{#if topStories.length > 0}
-		<TopStories
+	{#if showsBoard}
+		<StoryBoard
 			stories={topStories}
 			earlier={earlierStories}
+			{developing}
 			leads={[...(day.leads ?? []), ...(day.earlier_leads ?? [])]}
 			generatedAt={day.generated_at}
-			live={live || editionDate === todayUtc}
+			live={isLive}
 			sectionNames={verticalNames}
 			knobs={ui.story_board}
 		/>
@@ -809,7 +836,7 @@
 	</style>
 
 	{#if split}
-		{#if topStories.length > 0}
+		{#if showsBoard}
 			<div class="day-aside">
 				{@render top()}
 			</div>

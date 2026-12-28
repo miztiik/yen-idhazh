@@ -69,6 +69,19 @@ export function groupByStory(items: readonly DigestViewItem[]): Map<string, Dige
 	return groups;
 }
 
+/** Every story of the day except those the named items belong to. */
+export function readOtherStories(
+	day: { date: string; items: readonly DigestViewItem[] },
+	itemIds: readonly string[],
+	shared?: Readonly<Record<string, string>>
+): Story[] {
+	const named = new Set(itemIds);
+	const heads = [...groupByStory(day.items)]
+		.filter(([, members]) => !members.some((member) => named.has(member.item_id)))
+		.map(([head]) => head);
+	return readStories(day, heads, shared);
+}
+
 /** The stories the named items belong to, in the order named; an unknown id is skipped. */
 export function readStories(
 	day: { date: string; items: readonly DigestViewItem[] },

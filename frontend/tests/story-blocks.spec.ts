@@ -1,9 +1,10 @@
 /** Which newsrooms reported a story, what it signals, and where its squares and dots go. */
 import { expect, test } from '@playwright/test';
+import { developingStories } from '../src/lib/stories/describe-developing';
 import { reasonTag, storySignal } from '../src/lib/stories/describe-signals';
 import { daySpan, stackDots } from '../src/lib/stories/lay-out-day-line';
 import { readEarlierReports } from '../src/lib/stories/read-earlier-reports';
-import { readStories } from '../src/lib/stories/read-stories';
+import { readOtherStories, readStories } from '../src/lib/stories/read-stories';
 import { stackSquares } from '../src/lib/stories/stack-squares';
 import type { DigestLead, DigestViewItem } from '../src/lib/payload/types';
 
@@ -50,6 +51,28 @@ test('only a story that joined after the first set is just in, and only on a cur
 	expect(signal(0, true)).toBeNull();
 	expect(signal(0, true, at('17:30'))).toEqual({ kind: 'unfolding', at: at('17:30') });
 	expect(signal(1, false, at('18:30'))).toBeNull();
+});
+
+test('developing holds what is not a top story and is running on or gaining newsrooms', () => {
+	const group = (id: string, count: number, clock: string, ran: number | null = null) =>
+		Array.from({ length: count }, (_, n) => {
+			const one = item(n ? `${id}-${n}` : id, `${id}-room-${n}`, at(clock), n ? id : null);
+			return n === 0 && ran !== null
+				? { ...one, newsrooms_previous_day: ran, also_ran_earlier: [{ date: '2026-12-26', item_id: 'y', source_name: 'Mint' }] }
+				: one;
+		});
+	const day = { date: DAY, items: [
+		...group('lead', 4, '18:00'), ...group('cooling', 3, '01:00', 4), ...group('gaining', 3, '18:00'),
+		...group('more', 4, '01:00', 2), ...group('held', 3, '01:00', 3), ...group('thin', 2, '01:00', 1)
+	] };
+	const knobs = { growing_newsrooms: 2, fresh_hours: 6, fresh_newsrooms: 3, developing_newsrooms: 3, developing_max: 10 };
+	const found = developingStories(readOtherStories(day, ['lead-1']), at('19:00'), true, knobs);
+	expect(found.map((entry) => [entry.story.item_id, entry.pace, entry.note])).toEqual([
+		['gaining', 'growing', '3 new in 6 h'],
+		['more', 'growing', '2 more today'],
+		['cooling', 'cooling', '1 fewer today'],
+		['held', 'holding', 'still running']
+	]);
 });
 
 test('a reason tag names why, and coverage alone gets none', () => {
