@@ -21,12 +21,13 @@ import { splitSentences } from '../src/lib/speech/split-sentences';
 const VOICES = ['maeve', 'edwin', 'bryony', 'hugh'];
 
 const CONFIG: BrowserSpeechConfig = {
-	version: '2026-12-27T22:00',
-	changelog: [{ version: '2026-12-27T22:00', change: 'test' }],
+	version: '2026-12-28',
+	changelog: [{ version: '2026-12-28', change: 'test' }],
 	enabled: true,
 	license: 'Apache-2.0',
 	voice_base_url: 'https://voice.test/',
 	voice_cdn_origins: [],
+	espeak_module_url: 'https://speech.test/espeak.js',
 	voices: VOICES.map((id) => ({ id, label: id, hint: id })),
 	default_voice: 'maeve',
 	mix: { on_by_default: true, min_stories: 2, max_stories: 2 },
