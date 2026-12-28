@@ -1,14 +1,17 @@
 /** Which topics and events still need the model's words, and how does a built map get them? */
 import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
+import { checkStoredNames } from "./check-topic-name";
 import {
-  DigestEventRequestSchema, LabelTopicRequestSchema, TRACK_TOPICS_VERSION, WriteBriefingRequestSchema,
-  type DigestEventResponseSchema, type GenerationRecipe, type LabelTopicResponseSchema, type Story,
-  type StoryEvent, type TopicMap, type WriteBriefingResponseSchema,
+  DigestEventRequestSchema, TRACK_TOPICS_VERSION, WriteBriefingRequestSchema,
+  type DigestEventResponseSchema, type GenerationRecipe, type Story, type StoryEvent, type SuggestTopicNamesRequest,
+  type SuggestTopicNamesResponse, type TopicMap, type WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { keywordTitle } from "./label-story-topic";
+import { listTopicClusters } from "./list-topic-clusters";
 import { recordStage } from "./record-stage-time";
+import { requestTopicName } from "./request-topic-name";
 
 /** The central report, the newest one, and one from each earlier stretch, preferring a source not yet heard. */
 export function chooseReports(event: StoryEvent, stories: Map<string, Story>, limit: number): Story[] {
@@ -34,7 +37,7 @@ function forgetModelText(map: TopicMap) {
   for (const topic of map.topics) {
     Object.assign(topic, {
       label: keywordTitle(topic.keywords.map(keyword => keyword.term)), summary: null,
-      label_reason: "not_labelled", label_faithfulness: null,
+      label_reason: "not_labelled", label_check: "not_checked", label_faithfulness: null,
     });
   }
   for (const event of map.events) event.digest = null;
@@ -45,7 +48,7 @@ export async function describeTopicMap(input: {
   map: TopicMap;
   settings: TrackTopicsSettings;
   generation: GenerationRecipe;
-  label: (request: z.infer<typeof LabelTopicRequestSchema>) => Promise<z.infer<typeof LabelTopicResponseSchema>>;
+  suggest: (request: SuggestTopicNamesRequest) => Promise<SuggestTopicNamesResponse>;
   digest: (request: z.infer<typeof DigestEventRequestSchema>) => Promise<z.infer<typeof DigestEventResponseSchema>>;
   brief: (request: z.infer<typeof WriteBriefingRequestSchema>) => Promise<z.infer<typeof WriteBriefingResponseSchema>>;
   save: (map: TopicMap) => Promise<void>;
@@ -63,17 +66,13 @@ export async function describeTopicMap(input: {
 
   const unnamed = [...map.topics].sort((a, b) => b.story_count - a.story_count).slice(0, settings.labels.max_topics)
     .filter(topic => topic.label_reason === "not_labelled");
+  const clusters = listTopicClusters(map);
   await timed("label", unnamed, async topic => {
-    const sentences = topic.topic_sentences.length > 0
-      ? topic.topic_sentences.map(row => row.sentence)
-      : topic.central_story_ids.map(id => stories.get(id)!.title);
-    const label = await input.label(LabelTopicRequestSchema.parse({
-      version: TRACK_TOPICS_VERSION,
-      keywords: topic.keywords.slice(0, settings.labels.keywords).map(keyword => keyword.term.slice(0, 200)),
-      sentences: sentences.slice(0, settings.labels.sentences).map(sentence => sentence.slice(0, settings.labels.sentence_chars)),
-    }));
-    Object.assign(topic, { label: label.title, summary: label.summary, label_reason: label.reason });
+    const name = await input.suggest(requestTopicName({ topic, topics: map.topics, clusters, settings: settings.labels }));
+    Object.assign(topic, { label: name.title, summary: name.summary, label_reason: name.reason, label_check: name.check });
   });
+  // Every name, carried or new, is read against today's members and every other name.
+  checkStoredNames(map.topics, clusters, settings.labels);
 
   const events = map.events.filter(event => event.story_ids.length >= 2).slice(0, settings.digests.max_events)
     .filter(event => event.digest === null);

@@ -22,6 +22,7 @@ import { digestTreeSetting } from "./digest-tree-setting";
 import { drawTreeCases, listPlantedRows, treeCaseId } from "./draw-tree-cases";
 import { checkJoinScorer } from "./fit-join-scorer";
 import { freezeReplaySet, labelsOfTree } from "./freeze-replay-set";
+import { listNameStrata } from "./list-name-cases";
 import { listRevisionStrata } from "./judge-tree-revisions";
 import {
   holdsMeasures, listBlockStrata, listJoinStrata, listPairStrata, listRelationStrata, listTopicStrata, replayedJoinCase,
@@ -128,6 +129,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     strata: [
       ...listJoinStrata(tree, floor, judged), ...listPairStrata(tree, related, judged),
       ...listBlockStrata(tree, related, judged, contradictions), ...listTopicStrata(map, tree, date),
+      ...listNameStrata(map, date, settings.labels.audit_share),
       ...await listRevisionStrata(input.revisions ?? [], readDays),
       ...listRelationStrata(tree, input.relations.map(({ kind, weight, ends }) =>
         ({ kind, weight, source_id: ends[0]!.cluster_id, target_id: ends[1]!.cluster_id }))),
