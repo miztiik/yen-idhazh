@@ -187,6 +187,13 @@ sent anywhere.
 
 ## Design rationale
 
+### Weights come from the model host
+
+GitHub refuses a file over 100 MB, so no chat model can be committed beside the
+site. The weights come from `browser.model_host` into the reader's own browser,
+only after the page names their size and the reader sends a question. The digest
+stays static files, and no server runs.
+
 ### The worker keeps the page's Content-Security-Policy
 
 A dedicated worker started from its script's own address takes its policy from
