@@ -11,6 +11,7 @@ import { draftViewChanges } from "./draft-view-changes";
 import { draftViewLineage } from "./draft-view-lineage";
 import { markDayClusters, type JudgedAnswers } from "./mark-day-clusters";
 import { nameViewRecords, type ViewMap } from "./name-view-records";
+import { readTreeHistory, resolveVerdicts } from "./read-judged-cases";
 import { windowDates } from "./read-published-stories";
 
 /** Kept in the telemetry directory, so the telemetry artifact carries it to the record job. */
@@ -29,6 +30,18 @@ export async function readPreviousView(root: string): Promise<TopicTreeView | nu
   if (parsed.success) return parsed.data;
   writeLogLine("::warning title=Topic view::The committed view could not be read, so no earlier days are carried");
   return null;
+}
+
+/** The trusted answers of the named days; history that cannot be read leaves every report unmarked, not the view lost. */
+export async function readJudgedAnswers(root: string, date: string, lookbackDays: number): Promise<JudgedAnswers | null> {
+  try {
+    const { cases, verdicts } = await readTreeHistory(root, date, lookbackDays);
+    return { cases, answers: resolveVerdicts(cases, verdicts) };
+  } catch (error) {
+    writeLogLine("::warning title=Topic view::The judge history could not be read, so no report is marked "
+      + `(${error instanceof Error ? error.name : "unknown"})`);
+    return null;
+  }
 }
 
 export function draftTopicTreeView(input: {

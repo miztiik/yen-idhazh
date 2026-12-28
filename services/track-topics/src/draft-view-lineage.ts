@@ -76,6 +76,24 @@ function storiesByEvent(facts: ViewFacts): Map<string, TracedStory[]> {
   return { ...held, activity, states, state, topic_id };
 }
 
+/** Where each merged-away event's stories went, and when. */
+const mergesOfEvents = (changes: ViewFacts["changes"]) => new Map(changes
+  .filter(change => change.op === "merge" && change.level === "event" && change.to_ids.length > 0)
+  .flatMap(change => change.from_ids.map(id => [id, { into: change.to_ids[0]!, at: change.decided_at }] as const)));
+
+/** The event a chain of merges ends in, and when the last of those merges happened. */
+function followMerges(eventId: string, merges: ReturnType<typeof mergesOfEvents>) {
+  const seen = new Set([eventId]);
+  let survivor = eventId;
+  let merged_at: string | null = null;
+  for (let next = merges.get(survivor); next !== undefined && !seen.has(next.into); next = merges.get(survivor)) {
+    seen.add(next.into);
+    survivor = next.into;
+    if (merged_at === null || next.at > merged_at) merged_at = next.at;
+  }
+  return { survivor, merged_at };
+}
+
 /** A topic merged away keeps its own recorded line, listed after its heir so the chart can curve one into the other. */
 function carryMergedTopics(input: {
   previous: TopicTreeView | null;
@@ -154,11 +172,18 @@ export function draftViewLineage(input: {
   }
 
   const live = new Set(facts.events.map(event => event.event_id));
+  const listedBefore = new Set(previous?.events.map(event => event.event_id));
+  const merges = mergesOfEvents(facts.changes);
   for (const held of previous?.events ?? []) {
     if (live.has(held.event_id)) continue;
     const carried = carryEvent({ held, previousDays: previous!.days, days, facts, changes: input.changes });
     if (carried === null) continue;
-    addToTopic(carried.topic_id, carried.activity);
+    // A merged event's stories are already in its survivor's line: a live survivor traces them, and a previous view
+    // drafted after the merge recorded them.
+    const { survivor, merged_at } = followMerges(held.event_id, merges);
+    const counted = merged_at !== null
+      && (live.has(survivor) || (listedBefore.has(survivor) && previous!.generated_at >= merged_at));
+    if (!counted) addToTopic(carried.topic_id, carried.activity);
     candidates.push({
       event_id: carried.event_id, topic_id: carried.topic_id, total: total(carried.activity),
       reports: carried.reports, build: () => carried,

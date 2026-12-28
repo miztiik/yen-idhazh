@@ -102,7 +102,9 @@ export function markDayClusters(input: {
     const groups = yesGroups(keys, partners).filter(group => group.length > 1)
       .sort((a, b) => b.length - a.length || Number(b.includes(central)) - Number(a.includes(central)));
     const disputed = keys.some((a, index) => keys.slice(index + 1).some(b => net(a, b) < 0));
-    const core = new Set(groups[0] ?? (disputed ? [central] : []));
+    // With no agreed pair the central report stands for the cluster only where some verdict weighed it.
+    const weighed = keys.some(key => key !== central && votes.has(pairKey(central, key)));
+    const core = new Set(groups[0] ?? (disputed && weighed ? [central] : []));
     const markOf = (key: string): ReportMark => core.has(key) ? "agreed"
       : [...core].reduce((sum, other) => sum + net(key, other), 0) < 0 ? "intruder" : "unjudged";
     const belonging = keys.filter(key => markOf(key) !== "intruder");

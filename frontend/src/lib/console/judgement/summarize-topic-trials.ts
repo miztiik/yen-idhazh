@@ -39,10 +39,13 @@ export function settingWords(setting: string): string {
 
 const newerFirst = (a: Row, b: Row) => String(b.date).localeCompare(String(a.date)) || compareRuns(b.run_id, a.run_id);
 
+/** The nightly run files the setting in force again so it stays in its lookback; that repeats an adoption. */
+const isCarried = (row: Row) => String(row.reason).startsWith('carried:');
+
 /** Each trial's newest state, newest first. */
 function latestStates(rows: readonly Row[]): Row[] {
 	const states = new Map<string, Row>();
-	for (const row of [...rows].sort(newerFirst)) {
+	for (const row of rows.filter((one) => !isCarried(one)).sort(newerFirst)) {
 		const id = String(row.trial_id);
 		if (!states.has(id)) states.set(id, row);
 	}
@@ -69,7 +72,7 @@ export function latestTrials(rows: readonly Row[], limit: number): TopicTrial[] 
 export function keptTrialDays(rows: readonly Row[], level: string, calendar: readonly string[]): { date: string; words: string }[] {
 	const kept = new Map<string, string[]>();
 	for (const row of rows) {
-		if (row.level !== level || row.status !== 'active' || !calendar.includes(String(row.date))) continue;
+		if (isCarried(row) || row.level !== level || row.status !== 'active' || !calendar.includes(String(row.date))) continue;
 		const words = settingWords(String(row.setting));
 		const held = kept.get(String(row.date)) ?? [];
 		if (!held.includes(words)) kept.set(String(row.date), [...held, words]);

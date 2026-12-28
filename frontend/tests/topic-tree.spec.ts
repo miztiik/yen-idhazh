@@ -115,7 +115,9 @@ test('each trial shows its newest state, colours only a clear gain or loss, and 
 		trial('a', '2026-08-18', 'tried', null),
 		trial('a', '2026-08-19', 'active', [0.03, 0.01, 0.05]),
 		trial('b', '2026-08-20', 'held', [0.01, -0.02, 0.04]),
-		trial('c', '2026-08-18', 'rolled_back', [-0.02, -0.05, -0.01])
+		trial('c', '2026-08-18', 'rolled_back', [-0.02, -0.05, -0.01]),
+		// The night files the setting in force again; that is neither a new state nor a new adoption.
+		{ ...trial('a', '2026-08-20', 'active', null), reason: 'carried: the setting in force' }
 	];
 	expect(latestTrials(rows, 5).map((one) => [one.id, one.status, one.direction])).toEqual([
 		['b', 'held', null], ['a', 'active', 'better'], ['c', 'rolled_back', 'worse']

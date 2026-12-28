@@ -1,6 +1,6 @@
 # Topics, events and consolidated digests
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 How does a window of published stories become topics, events across days and one
 consolidated summary per event? The `track-topics` service builds that map; it
@@ -125,7 +125,9 @@ splits, and the last `view_cluster_days` days of story clusters with the judge's
 marks. It reads the tree it just published, the map, the judge's answers and the
 view already on `main`, whose lineage keeps the events that have since left the
 tree. It asks no model, and it runs even when an earlier step failed, so long as
-the map exists. A topic run restricted to fewer days writes no view. The caps
+the map exists. Its own failure stops nothing else: the run still keeps the map
+and the story vectors. Judge history it cannot read leaves every report
+unmarked. A topic run restricted to fewer days writes no view. The caps
 are the `view_*` keys of `config/track-topics.json`.
 
 ## How a topic is named (LimTopic)

@@ -17,7 +17,9 @@ import { landTopicView } from "../src/land-topic-view";
 import { markDayClusters } from "../src/mark-day-clusters";
 import { nameViewRecords, type ViewMap } from "../src/name-view-records";
 import { readViewFacts } from "../src/read-view-facts";
-import { draftTopicTreeView, DRAFT_VIEW_FILE, readPreviousView } from "../src/write-topic-tree-view";
+import {
+  draftTopicTreeView, DRAFT_VIEW_FILE, readJudgedAnswers, readPreviousView,
+} from "../src/write-topic-tree-view";
 import {
   NOW, openTreeHarness, repository, runTreeJob, story, TREE, WINDOW, type TreeHarness,
 } from "./run-tree-job";
@@ -211,37 +213,88 @@ test("a merged topic keeps its line after its heir, and merged events are named 
   expect(topics[1]).toMatchObject({ name: "Tremors", events: 0, activity: [0.5, 0.4, 0.3, 0] });
 });
 
-test("each report of a day's cluster carries the judge's answer, and missed groups are listed", () => {  const report = (id: string, clusterId: string, day = "2026-12-24") => ({
-    story_id: id, cluster_id: clusterId, url_key: deriveUrlKey(`https://example.test/${id}`), day,
-    created_at: `${day}T0${id.at(-1)}:00:00.000Z`, published_at: `${day}T0${id.at(-1)}:00:00.000Z`, contributes: true,
+test("a merged event's recorded days are not added again to the topic that already holds its stories", () => {
+  const days = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"];
+  const listed = (event_id: string, activity: number[]): TopicTreeView["events"][number] => ({
+    event_id, topic_id: "topic-a", name: event_id, state: "active", half_life_days: 2, reports: 2, activity,
+    states: [{ from: days[0]!, state: "active" }], five_w1h: [], clusters: [], clusters_left_out: 0, links: [],
   });
-  const stories = [
-    report("s1", "big"), report("s2", "big"), report("s3", "big"), report("s4", "big"),
-    report("s5", "alone-1"), report("s6", "alone-2"), report("s7", "alone-3"),
-  ];
-  const key = (id: string) => deriveUrlKey(`https://example.test/${id}`);
-  const pair = (caseId: string, a: string, b: string, answer: string, agreed = true) => ({
-    row: { case_id: caseId, task: "same_occurrence" as const, planted_expected: null,
-      subject_ids: [{ story_key: key(a) }, { story_key: key(b) }] },
-    verdict: [caseId, { answer, readings_agree: agreed }] as const,
+  const merge = (from: string, into: string) => ({
+    change_id: `merge-${from}`, op: "merge" as const, level: "event" as const, subject_id: into, from_ids: [from],
+    to_ids: [into], weight: null, evidence: {}, reason: "they tell one thing", rule_version: "merge-test",
+    decided_at: "2026-12-23T11:00:00.000Z",
   });
-  const asked = [
-    pair("c1", "s1", "s2", "YES"), pair("c2", "s1", "s3", "NO"), pair("c3", "s2", "s5", "YES"),
-    pair("c4", "s6", "s7", "YES"), pair("c5", "s1", "s4", "NO", false),
-  ];
+  // b merged into x, which merged into the live event a; e merged into d, which has since left the hot tree.
+  const facts = factsOf(["2026-12-22", "2026-12-23"], [
+    merge("event-b", "event-x"), merge("event-x", "event-a"), merge("event-e", "event-d"),
+  ]);
+  const lineage = (events: TopicTreeView["events"]) => {
+    const previous = {
+      generated_at: "2026-12-23T12:00:00.000Z", days: days.slice(0, 3), topics: [], events,
+    } as unknown as TopicTreeView;
+    const names = nameViewRecords(facts, mapOf([]), previous);
+    return draftViewLineage({
+      facts, map: mapOf([]), previous, names, changes: draftViewChanges(facts, names, days), days,
+      settings: TREE, window_days: 14,
+    });
+  };
+  const survivor = listed("event-d", [0.5, 0.4, 0.3]);
+  const alone = lineage([survivor]);
+  const merged = lineage([listed("event-b", [1, 0.8, 0.6]), survivor, listed("event-e", [0.2, 0.2, 0.2])]);
+  expect(merged.events.map(event => event.event_id).sort()).toEqual(["event-a", "event-b", "event-d", "event-e"]);
+  expect(merged.topics[0]!.activity).toEqual(alone.topics[0]!.activity);
+});
+
+const reportOf = (id: string, clusterId: string, day = "2026-12-24") => ({
+  story_id: id, cluster_id: clusterId, url_key: deriveUrlKey(`https://example.test/${id}`), day,
+  created_at: `${day}T0${id.at(-1)}:00:00.000Z`, published_at: `${day}T0${id.at(-1)}:00:00.000Z`, contributes: true,
+});
+
+const pairOf = (caseId: string, a: string, b: string, answer: string, agreed = true) => ({
+  row: { case_id: caseId, task: "same_occurrence" as const, planted_expected: null,
+    subject_ids: [{ story_key: deriveUrlKey(`https://example.test/${a}`) },
+      { story_key: deriveUrlKey(`https://example.test/${b}`) }] },
+  verdict: [caseId, { answer, readings_agree: agreed }] as const,
+});
+
+const markDay = (stories: ReturnType<typeof reportOf>[], asked: ReturnType<typeof pairOf>[]) => {
   const facts = { ...factsOf([]), stories };
-  const [day] = markDayClusters({
+  return markDayClusters({
     facts, map: mapOf(stories.map(row => ({ ...story(row.story_id, `Report ${row.story_id}`, 1), date: row.day }))),
     names: nameViewRecords(facts, mapOf([]), null),
     judged: { cases: asked.map(one => one.row), answers: new Map(asked.map(one => one.verdict)) },
     dates: ["2026-12-24"], limits: { clusters: 10, reports: 10 },
-  });
+  })[0]!;
+};
+
+test("each report of a day's cluster carries the judge's answer, and missed groups are listed", () => {
+  const stories = [
+    reportOf("s1", "big"), reportOf("s2", "big"), reportOf("s3", "big"), reportOf("s4", "big"),
+    reportOf("s5", "alone-1"), reportOf("s6", "alone-2"), reportOf("s7", "alone-3"),
+  ];
+  const day = markDay(stories, [
+    pairOf("c1", "s1", "s2", "YES"), pairOf("c2", "s1", "s3", "NO"), pairOf("c3", "s2", "s5", "YES"),
+    pairOf("c4", "s6", "s7", "YES"), pairOf("c5", "s1", "s4", "NO", false),
+  ]);
   expect(day!.clusters).toHaveLength(1);
   expect(day!.clusters[0]!.reports.map(row => [row.story_id, row.mark])).toEqual([
     ["s1", "agreed"], ["s2", "agreed"], ["s3", "intruder"], ["s4", "unjudged"], ["s5", "missing"],
   ]);
   expect(day!.missed_groups.map(group => group.map(row => row.story_id))).toEqual([["s6", "s7"]]);
   expect(day!.stood_alone).toBe(3);
+});
+
+test("a disputed cluster's central report is not marked agreed when no verdict involves it", () => {
+  const stories = [reportOf("s1", "big"), reportOf("s2", "big"), reportOf("s3", "big")];
+  const day = markDay(stories, [pairOf("c1", "s2", "s3", "NO")]);
+  expect(day.clusters[0]!.reports.map(row => [row.story_id, row.mark])).toEqual([
+    ["s1", "unjudged"], ["s2", "unjudged"], ["s3", "unjudged"],
+  ]);
+});
+
+test("a judge history that cannot be read leaves the view unmarked instead of failing the run", async () => {
+  expect(await readJudgedAnswers(join(repository, "backend/var/topic-tree-test", randomUUID()), "2026-12-24", 7))
+    .toBeNull();
 });
 
 describe("landing the view", () => {

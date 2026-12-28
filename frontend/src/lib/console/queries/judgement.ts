@@ -107,7 +107,7 @@ export const topicMetricsQuery = {
 export const treeTrialsQuery = {
 	name: 'treeTrialsQuery',
 	ledger: 'tree-setting-trials',
-	columns: ['date', 'run_id', 'trial_id', 'level', 'setting', 'gain', 'gain_low', 'gain_high', 'status'],
+	columns: ['date', 'run_id', 'trial_id', 'level', 'setting', 'gain', 'gain_low', 'gain_high', 'status', 'reason'],
 	span: 'widest'
 } as const satisfies DeclaredPanelQuery;
 

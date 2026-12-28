@@ -53,7 +53,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 	offline: ['service-worker'],
 	console: [
 		'console-data-explorer-still', 'console-machine-journey', 'console-model-builder', 'console-model-ledgers', 'console-operations-loading',
-		'console-telemetry-heal', 'console-voices-journey',
+		'console-telemetry-heal', 'console-topic-thread', 'console-voices-journey',
 		'console-pipelines-lifecycle', 'console-pipelines-components',
 		'console-pipelines-cold', 'console-pipelines-days', 'console-pipelines-reserved',
 		'console-pipelines-retained-compression', 'console-pipelines-retained-failure',

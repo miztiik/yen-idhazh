@@ -22,7 +22,6 @@ import { loadMetricRegistry } from "./load-metric-registry";
 import { listRunTallies } from "./measure-lifecycle";
 import { measureRunQuality } from "./measure-run-quality";
 import { readReceipts } from "./measure-topic-stage";
-import { readTreeHistory, resolveVerdicts } from "./read-judged-cases";
 import { readPreviousMap } from "./read-previous-map";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import { readSettingsInForce } from "./read-settings-in-force";
@@ -33,7 +32,7 @@ import { renderRunSummary } from "./report/render-run-summary";
 import { runTreeBuild } from "./run-tree-build";
 import { runTreePlacement } from "./run-tree-placement";
 import { superviseTopicTask } from "./supervise-topic-task";
-import { draftTopicTreeView, readPreviousView, writeTopicTreeView } from "./write-topic-tree-view";
+import { draftTopicTreeView, readJudgedAnswers, readPreviousView, writeTopicTreeView } from "./write-topic-tree-view";
 
 const DEFAULT_OUT = "backend/var/track-topics/run";
 
@@ -184,8 +183,8 @@ async function main(argv: readonly string[]) {
     }
     const run = await judgedRun();
     const quality = await loadQualitySettings(root);
-    const judged = quality.judged === null ? null : await readTreeHistory(root, run.date, quality.judged.lookback_days)
-      .then(({ cases, verdicts }) => ({ cases, answers: resolveVerdicts(cases, verdicts) }));
+    const judged = quality.judged === null ? null
+      : await readJudgedAnswers(root, run.date, quality.judged.lookback_days);
     const view = draftTopicTreeView({
       facts, map, previous: await readPreviousView(root), judged, settings, runId: run.runId, now: new Date(),
     });

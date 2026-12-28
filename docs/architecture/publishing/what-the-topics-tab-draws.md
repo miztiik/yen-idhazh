@@ -1,6 +1,6 @@
 # What the Topics tab draws
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 The Judgement route's Topics tab, `/console/judgement/topics/`, answers one
 question: is the topic tree grouping the news well, and what became of each
@@ -27,7 +27,7 @@ build with no committed view fetches nothing.
 | --- | --- |
 | `topic-health` | every metric that misses its target, the broken tree rules as the one large number, merges and splits, and when the tree was last drafted |
 | `topic-quality` | one card per level: its climb number, that number's trend with a mark at each kept trial, its veto rows off-target first, and every metric of the level on demand, each with its last `topic_table_days` (30) days |
-| `topic-trials` | the newest trials, one row each: the gain as a dot with its interval against no change |
+| `topic-trials` | the newest trials, one row each: the gain as a dot with its interval against no change. The night's re-filing of a setting in force is neither a new state nor a new adoption |
 | `topic-lineage` | events with two or more reports under their topics, each day's activity as thickness, and an event's thread on demand |
 | `topic-clusters` | one day's story clusters, one square per report, marked by the judge |
 
@@ -51,7 +51,9 @@ emerging; active is solid, fading a tint, dormant a hairline, and the state is
 written at the band's end. A merge or split curves into its heir and has a
 sentence below the chart; a merged topic keeps its own line, listed under its
 heir, up to the day it joined. A merged event that held so little that no view
-ever listed or could name it is left out. Choosing an event opens what its
+ever listed or could name it is left out. A merged event's past days are not
+added again to a topic whose line already holds them through the event that
+absorbed it. Choosing an event opens what its
 summary check says about who, what, where and when, where it has any, its
 half-life, and its story clusters on a time line: `follows` arcs above,
 `related` arcs below and dashed. Each cluster draws its strongest link and shows
@@ -63,7 +65,9 @@ version. Below 640 px the thread is a dated list.
 One row per story cluster of two or more reports, largest first, one square per
 report in time order. A solid square is a report the judge agrees belongs, a
 slashed one does not belong, a dashed one is missing from the cluster, and a grey
-one is not judged. Groups of single reports the judge says tell one occurrence
+one is not judged. Where the judge agreed no pair but told reports apart, the
+cluster's central report stands for it only if a verdict weighed that report.
+Groups of single reports the judge says tell one occurrence
 are listed, with the count of reports that stood alone.
 
 ## Design rationale

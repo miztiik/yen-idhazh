@@ -102,7 +102,7 @@
 					<time datetime={cluster.at}>{dayMonth(cluster.at.slice(0, 10))}, {clockUtc(cluster.at)}</time>
 					<span class="name">{cluster.name}</span>
 					<span class="count">{plural(cluster.reports, 'report', 'reports')}{cluster.event_id === event.event_id ? '' : `, in "${cluster.event_name}"`}</span>
-					{#each linkWords(cluster.cluster_id) as words (words)}<span class="link">{words}</span>{/each}
+					{#each linkWords(cluster.cluster_id) as words, at (at)}<span class="link">{words}</span>{/each}
 				</li>
 			{/each}
 		</ol>
