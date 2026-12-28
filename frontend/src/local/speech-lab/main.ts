@@ -118,9 +118,13 @@ function renderDigest(digest: SpeechDigest, label: string): void {
 			sourceLink.href = item.source_url;
 		}
 		button.addEventListener('click', () => {
-			follower?.back();
-			if (reading?.story === index) reader?.toggle();
-			else reader?.play(index);
+			if (reading?.story === index) {
+				follower?.back();
+				reader?.toggle();
+			} else {
+				reader?.play(index);
+				follower?.back();
+			}
 		});
 		buttons.push(button);
 		rows.push(node);

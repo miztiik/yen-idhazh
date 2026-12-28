@@ -1,6 +1,6 @@
 # Topics, events and consolidated digests
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 How does a window of published stories become topics, events across days and one
 consolidated summary per event? The `track-topics` service builds that map; it
@@ -31,8 +31,9 @@ one digest, which also says what each report adds and where reports disagree.
 3. **Link** new story clusters into events, apply the story-cluster service's
    merges, splits and renames, bring back a dormant event a new cluster matches,
    [link related story clusters](topic-tree.md#links-between-story-clusters) and
-   let faded events go ([the tree](topic-tree.md)).
-4. **Place** new events into saved topics.
+   let faded events go ([the tree](topic-tree.md)). Then merge or split the
+   events that [two runs agree on](topic-tree.md#merging-and-splitting).
+4. **Place** new events into saved topics, then merge or split saved topics.
 5. **Fit or update topics** over events ([which run does which](#running-every-day))
    and build the window's map.
 6. **Publish** the tree, its vectors and changes as the next snapshot.
@@ -49,7 +50,8 @@ the event join floor or topic clustering a trial adopted applies to every later
 run ([judging the topic tree](topic-tree-judging.md)).
 
 Steps 1-6 and 8 need the encoder; step 7 needs llama serving. A
-[placement run](#after-each-digest-run) takes steps 1 to 4 and 6 only.
+[placement run](#after-each-digest-run) takes steps 1 to 4 and 6 only, without
+merging or splitting.
 
 ## Running every day
 
@@ -81,6 +83,7 @@ snapshot. Of the models, only the text encoder runs.
 | Left to Track topics | Why |
 | --- | --- |
 | Topic fits, names, event digests, the briefing and judging | They ask the local model or cluster the whole window |
+| [Merges and splits](topic-tree.md#merging-and-splitting) | Each waits for two agreeing runs, counted a day apart |
 | A changed encoder recipe | It embeds the whole tree again and needs a fit, so a placement run refuses and publishes nothing |
 
 Both workflows share one concurrency group, so only one publishes at a time, with
@@ -103,12 +106,29 @@ links it made; the next topic map asks the judge about them beside its own.
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
 | One row per metric | The [`topic-metrics` ledger](contracts/state-ledgers.md#what-each-ledger-answers) on `main` | Comparing runs after the artifacts expire |
+| The console's view | `state/topic-tree-view/view.json` on `main`, replaced each night | The console's [Topics tab](publishing/what-the-topics-tab-draws.md) |
 | Judge cases and setting trials | The `topic-tree-cases` and `tree-setting-trials` ledgers on `main` | [Judging the topic tree](topic-tree-judging.md) |
 
 Each stage runs as a measured task: the first captures the runner's
 fingerprint, and each files its duration and outcome. A measurement that fails
 never stops the stage. The `record` job files the metric rows with the other
-rows, so one commit holds a run's measurements.
+rows, so one commit holds a run's measurements; the view lands in a commit of
+its own after them, so a view another run replaced since checkout never holds
+the rows back.
+
+## The console's view
+
+After scoring, the `view` step draws the committed tree as the console shows it:
+each event's activity and state over `view_days`, the topics that hold them, the
+story clusters of the largest events with the links between them, the merges and
+splits, and the last `view_cluster_days` days of story clusters with the judge's
+marks. It reads the tree it just published, the map, the judge's answers and the
+view already on `main`, whose lineage keeps the events that have since left the
+tree. It asks no model, and it runs even when an earlier step failed, so long as
+the map exists. Its own failure stops nothing else: the run still keeps the map
+and the story vectors. Judge history it cannot read leaves every report
+unmarked. A topic run restricted to fewer days writes no view. The caps
+are the `view_*` keys of `config/track-topics.json`.
 
 ## How a topic is named (LimTopic)
 
@@ -212,6 +232,7 @@ All of these are computed by code:
 | Reports and days per event, one-report events, events across days, past the join window, longest, repeating a headline | From the map, whose story groups are its story clusters |
 | Weakest link | Each event's story clusters ordered by first report; the lowest similarity between consecutive central reports, averaged over events with two or more. It uses the clustering prefix, not the event prefix the linker joins on, so a looser join floor does not move it by construction |
 | IDs kept | Of the last run's story clusters, events and topics with enough stories still in the window (two; a topic needs its match floor), the share whose ID now holds more than half of them, so an even split keeps none. Topics count on fit runs only, since an update copies them; a map saved before IDs lasted is not measured |
+| Events merged and split off | The [merges and splits](topic-tree.md#merging-and-splitting) the run applied, and the splits that undid a recent merge |
 | Story cluster size (95th percentile, largest) and one-report clusters | The newest `story-clusters` observation on the window's latest day that has one |
 | Repeated reports, topics, unplaced stories, largest topic, DBCV, new clusters unplaced, replies parsed, digests passed, near-copy and related pairs | The map's own counts |
 | Wrong and missed joins (all pairs and pairs on different days), B-Cubed, CEAF-e, near copies | A replay on labelled pairs |

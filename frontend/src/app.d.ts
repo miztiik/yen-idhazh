@@ -65,6 +65,9 @@ declare global {
 	/** Configured reading-card palette slot counts, injected by `vite.config.ts`. */
 	const __READER_PALETTE_COUNTS__: import('$lib/server/config').ReaderPaletteCounts;
 
+	/** Feeds that share a publisher, injected by `vite.config.ts` from `config/sources.json`. */
+	const __FEED_NEWSROOMS__: Readonly<Record<string, string>>;
+
 	namespace App {}
 }
 

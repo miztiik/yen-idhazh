@@ -44,6 +44,33 @@ const NUMBER_FORMAT_DEFAULTS: NumberFormatConfig = {
 	significant_digits: 3
 };
 
+export interface StoryBoardConfig {
+	/** A top story that first led within this many hours is marked as just in. */
+	just_in_hours: number;
+	/** A story a newsroom joined within this many hours is marked as still unfolding. */
+	unfolding_hours: number;
+	/** Growing means this many more newsrooms than on the last earlier day the story ran. */
+	growing_newsrooms: number;
+	/** How many hours back a newsroom's first report still counts as new. */
+	fresh_hours: number;
+	/** This many new newsrooms put a story in Developing and mark it growing. */
+	fresh_newsrooms: number;
+	/** The fewest newsrooms that keep a story that ran before in Developing. */
+	developing_newsrooms: number;
+	/** The most stories the Developing column lists. */
+	developing_max: number;
+	/** How many Developing stories show before the reader asks for more. */
+	developing_folded_shown: number;
+	/** How many hours one column of a card's newsroom chart covers. Divides 24. */
+	chart_slot_hours: number;
+	/** The most newsrooms one chart column stacks before it is cut short. */
+	chart_column_max: number;
+	/** How many rows of a card's timeline show before the reader opens the rest. */
+	timeline_rows_first: number;
+	/** The most earlier top stories the page lists. Zero lists none. */
+	earlier_max: number;
+}
+
 export interface UiConfig {
 	sections: string[];
 	theme_default: 'light' | 'dark';
@@ -88,6 +115,8 @@ export interface UiConfig {
 	tagline: string;
 	read_mark_days: number;
 	archive_page_size: number;
+	/** The top-story cards, their newsroom chart and timeline, and the Developing column. */
+	story_board: StoryBoardConfig;
 	number_format: NumberFormatConfig;
 	story_chart_geometry: StoryChartGeometryConfig;
 }
@@ -472,6 +501,20 @@ const DEFAULTS: UiConfig = {
 	tagline: 'Daily news summaries, with links to their sources.',
 	read_mark_days: 14,
 	archive_page_size: 25,
+	story_board: {
+		just_in_hours: 3,
+		unfolding_hours: 3,
+		growing_newsrooms: 2,
+		fresh_hours: 6,
+		fresh_newsrooms: 3,
+		developing_newsrooms: 3,
+		developing_max: 10,
+		developing_folded_shown: 3,
+		chart_slot_hours: 3,
+		chart_column_max: 8,
+		timeline_rows_first: 3,
+		earlier_max: 5
+	},
 	number_format: NUMBER_FORMAT_DEFAULTS,
 	story_chart_geometry: {
 		row_height_px: 44,
@@ -881,6 +924,8 @@ export function uiConfig(): ReaderUiConfig {
 	for (const key of BUILD_ONLY_KEYS) delete ui[key];
 	return {
 		...ui as UiConfig,
+		// Merged key by key, so a block naming one knob keeps the defaults of the rest.
+		story_board: mergeLayers(DEFAULTS.story_board, raw().ui?.story_board, appearance().digest?.story_board),
 		number_format: numberFormatConfig(),
 		story_chart_geometry: storyChartGeometryConfig(),
 		chart_tick_density: chartConfig().tick_density,
@@ -1182,6 +1227,22 @@ export function storyComparisonColorsConfig(): StoryComparisonColors | undefined
 
 export function readerPaletteConfig(): ReaderPaletteInput | undefined {
 	return appearance().reader_palette;
+}
+
+/** The feeds whose publisher runs more than one, so two of them count as one newsroom. */
+export function feedNewsrooms(): Record<string, string> {
+	type Feed = { id: string; publisher_id?: string | null };
+	const catalog = readJson<{ feeds?: Feed[]; retired?: Feed[] }>('config', 'sources.json');
+	const feeds = [...(catalog?.feeds ?? []), ...(catalog?.retired ?? [])];
+	const count = new Map<string, number>();
+	for (const feed of feeds) {
+		if (feed.publisher_id) count.set(feed.publisher_id, (count.get(feed.publisher_id) ?? 0) + 1);
+	}
+	return Object.fromEntries(
+		feeds.flatMap((feed) =>
+			feed.publisher_id && count.get(feed.publisher_id)! > 1 ? [[feed.id, feed.publisher_id]] : []
+		)
+	);
 }
 
 export interface ReaderPaletteCounts {

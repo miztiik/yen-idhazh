@@ -38,6 +38,12 @@ questions keep what its replay weighed, with the verdict of the rule in force,
 not the candidate's. A rare-name question is not weighed, so a later draw that
 has the measures may ask it again.
 
+A run's [event merges and splits](topic-tree.md#merging-and-splitting) are asked
+as `event_join` too: does the moved part's founding report belong to the event,
+shown its founder and newest reports? A merge is right on YES and a split on NO.
+These cases score only that change's precision, and a run draws up to 5 of each
+kind.
+
 A question never shows a score, the current grouping or a role. Both readings
 swap the sides or reshuffle the items. A case's id comes from its task and its
 stories, so one question keeps one id. The judge reads each story's text from
@@ -69,12 +75,11 @@ one out, which counts each reading.
 | Topic | Odd-one-out accuracy | Unplaced share, duplicate topics, IDs kept |
 
 The [registry](../../config/topic-metrics.json) names every metric, including
-precision, recall, wrong and missed joins by day gap, link precision, and the
-judge's own health (planted caught, same answer both ways, unresolved share,
-minutes). Intervals
-are 95 percent over 1,000 resamples of the cases, drawn from a seeded stream, so
-a re-run gives the same numbers. `population` says whether a row scored the live
-tree or a frozen window.
+precision, recall, wrong and missed joins by day gap, link precision, merge and
+split precision, and the judge's own health (planted caught, same answer both
+ways, unresolved share, minutes). Intervals are 95 percent over 1,000 resamples
+of the cases, drawn from a seeded stream, so a re-run gives the same numbers.
+`population` says whether a row scored the live tree or a frozen window.
 
 ## Frozen windows and trials
 
@@ -115,7 +120,9 @@ A logistic model over the
 [ten measures](topic-tree.md#how-a-new-story-cluster-finds-its-event) of a story
 cluster and a hot candidate event, joining above the founder floor; a
 [dormant event comes back](topic-tree.md#how-events-fade-and-come-back) by the
-fixed rule. `config/topic-join-scorer.json` holds its settings.
+fixed rule. While in force, it also groups story clusters for
+[merges and splits](topic-tree.md#merging-and-splitting).
+`config/topic-join-scorer.json` holds its settings.
 
 | Step | Rule |
 | --- | --- |
@@ -140,7 +147,8 @@ bound a share by the cases' effective number. Every version is filed in
 | `config/track-topics.json` `tree.scorer_enforced` | Whether a scorer that cleared its gates joins; false keeps the fixed rule |
 | `config/judges/content-similarity-judge.json` `tree_cases` | Cases a night, lookback, reasoning budgets, repeat penalty, one prompt file a task |
 
-A night draws about 115 live and 35 frozen cases, plus up to 20 for the trials.
+A night draws about 115 live and 35 frozen cases, plus up to 10 about the run's
+merges and splits and up to 20 for the trials.
 Tree cases run after the pair draw and stop at the shard's deadline; what is
 left is asked on a later night.
 

@@ -12,6 +12,7 @@
 	--dur-base: 200ms;
 	--font-display: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-wordmark: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--font-story: 'ManropeVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--reader-stance-pair-count: 5;
 	--reader-label-tone-count: 8;
 	--reader-source-swatch-count: 12;

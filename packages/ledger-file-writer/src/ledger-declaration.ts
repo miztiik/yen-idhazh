@@ -7,8 +7,8 @@ import type { SettleOptions, SettledRows, StoredFiles } from "./settle/settled-r
 
 type LedgerName = z.infer<typeof LedgerNameSchema>;
 
-/** The ledgers `config/ledgers.json` registers with another grain: a tree, a day file and a tree. The Gardener packs none of them. */
-export const OTHER_GRAIN_LEDGERS = ["traces", "day-metrics", "digest-fragments"] as const;
+/** The ledgers `config/ledgers.json` registers with another grain: traces, day files, fragments and one view. The Gardener packs none of them. */
+export const OTHER_GRAIN_LEDGERS = ["traces", "day-metrics", "digest-fragments", "topic-tree-view"] as const;
 
 export type RawAndCompactLedgerName = Exclude<LedgerName, (typeof OTHER_GRAIN_LEDGERS)[number]>;
 export type DoorLedgerName = Exclude<RawAndCompactLedgerName, PlannerLedgerName>;

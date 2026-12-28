@@ -57,12 +57,13 @@ and `source-code` from `code-xml` in the same version.
 An answer's verdict buttons use `thumbs-up` and `thumbs-down`, unmodified from the same version.
 The chat page uses `send` from `arrow-up`, `stop` from `square`, `sparkle` from `sparkles` (the model's
 own words) and `download` from `download`, unmodified from the same version.
-The site menu uses `menu` from `menu` and `lab` from `flask-conical`, unmodified from the same version.
+The site menu uses `lab` from `flask-conical`, unmodified from the same version.
 `curious-chat` is original project artwork with no upstream source: a speech bubble (the outline
 of Lucide `message-circle`) around a filled four-point spark.
 Its model picker's chip uses `choice-list-up` from `chevron-up`, because the list opens upward.
 The Operations destination uses `activity` from Lucide `activity` (ISC / Feather MIT, unmodified from v0.544.0). Operations sub-tabs use `zap` from Lucide `zap` (Pages & Live, unmodified from v0.544.0), `layers` from Lucide `layers` (Corpus, unmodified from v0.544.0), `council`, and `gardener-compact`.
 The Judgement page's Guardrails tab uses `shield` from Lucide `shield` (unmodified from v0.544.0).
+Its Topics tab reuses the `topic-all` mark described under Duotone glyphs.
 The `pipelines` and `hardware` destination glyphs are original project artwork
 with no upstream source. `pipelines` draws two linked stages and `hardware` a
 processor package with its pins, in the same 24-unit box and `currentColor`
@@ -86,6 +87,25 @@ Console controls and disclosure buttons add five Lucide 0.544.0 icons:
 Lucide `pin` rotated 45 degrees around `(12, 12)` inside the shared 24-unit
 viewBox with a lighter outline handle (`stroke-width="1.5"`) and visibly
 heavier needle (`stroke-width="2.8"`) with zero fill.
+
+## Duotone glyphs
+
+The topic pills, the site menu and the footer use
+[Phosphor Icons](https://phosphoricons.com) 2.1.1 duotone glyphs (MIT), from
+`@phosphor-icons/core`, extracted once and not a dependency. Each keeps its
+upstream paths inside a `scale(0.09375)` group, which maps the 256-unit box onto
+the shared 24-unit box, and fills with `currentColor`:
+`topic-ai` from `cpu`, `topic-all` from `squares-four`, `topic-business-economy`
+from `briefcase`, `topic-climate` from `leaf`, `topic-energy` from `lightning`,
+`topic-india` from `map-pin`, `topic-science` and `lab` from `flask`,
+`topic-world` from `globe-hemisphere-west`, `console` from `gauge`,
+`theme-light` from `sun`, `theme-dark` from `moon`, `previous-edition` from
+`clock-counter-clockwise`, `archive` from `archive`, `source-code` from `code`
+and `search` from `magnifying-glass`. A top story's reason tag uses `watch` from
+`eye`, `focus` from `target` and `desk-lead` from `star`, extracted the same way.
+Where an earlier paragraph names another
+source for one of these ids, this section replaces it. The console footer's
+`go-back` keeps the Lucide `chevron-left` that `previous-edition` used to draw.
 
 ## How a new icon is added
 

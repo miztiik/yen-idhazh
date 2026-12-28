@@ -72,9 +72,9 @@ mkdirSync(dirname(OUT_TS), { recursive: true });
 writeFileSync(OUT_TS, ts, 'utf8');
 
 const manifest = {
-	version: '2026-08-29',
-	source: 'Lucide, Material Symbols and original project artwork',
-	licence: 'ISC (Lucide) and Apache-2.0 (Material Symbols); see PROVENANCE.md',
+	version: '2026-12-28',
+	source: 'Lucide, Phosphor, Material Symbols and original project artwork',
+	licence: 'ISC (Lucide), MIT (Phosphor) and Apache-2.0 (Material Symbols); see PROVENANCE.md',
 	icons: entries.map((e) => e.id)
 };
 writeFileSync(OUT_MANIFEST, JSON.stringify(manifest, null, 2) + '\n', 'utf8');

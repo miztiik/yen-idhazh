@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is its name, one member of `LedgerNameSchema` - and of the Python copy, `LedgerName`, which the encoder study's config loader reads. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -115,11 +115,12 @@ checkout-relative POSIX receipt, and `checkTrustedParent` refuses a resolved
 parent outside the selected root. `maintenance/name-period-sources.ts` names
 the exact compact file and staging folder a period pass may use.
 
-The three non-door ledgers - `traces`, `day-metrics` and `digest-fragments` -
-keep their own narrowly scoped address code in their owning producers. They
-compose the validated registry prefix rather than joining a hard-coded ledger
-name. `covers` is the period the rows describe and never the day the job woke
-(CLAUDE.md section 2).
+The non-door ledgers - `traces`, `day-metrics`, `digest-fragments` and
+`topic-tree-view` - keep their own narrowly scoped address code in their owning
+producers. The first three compose the validated registry prefix rather than
+joining a hard-coded ledger name; the view is one file the browser reads too, so
+its contract declares the path. `covers` is the period the rows describe and
+never the day the job woke (CLAUDE.md section 2).
 
 Every ledger has a prefix, so nothing sits loose at the top of `state/`.
 
@@ -146,7 +147,7 @@ This rule concerns committed row storage. Scratch CSV passed between jobs of one
 onward) scalar clustering, topology, guardrail and runtime rollups to the exact
 digest, recipe, Assembly commit, accepted base and source run, written as typed
 Parquet (`idhazh_typescript.ledger.parquet`) over the warm leased
-`/api/2026-12-10/record-story-clusters` route on `services/cluster-stories`
+`/api/2026-12-28/record-story-clusters` route on `services/cluster-stories`
 through `packages/ledger-file-writer/src/story-clusters-ledger.ts`. The raw
 file's writer identity links the typed publication receipt to Task Performance
 when that reading is available. The completed count covers distinct articles in

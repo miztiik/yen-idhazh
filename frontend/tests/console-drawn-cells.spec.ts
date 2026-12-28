@@ -22,10 +22,14 @@ const GRANDFATHERED: readonly ReviewedSink[] = [
 	{ file: 'src/routes/console/+layout.ts', attribute: 'fetch', value: '`${base}/console/band.json`',
 		origin: 'Fixed published console band under the SvelteKit base.' },
 	{ file: 'src/lib/components/ItemVisual.svelte', attribute: 'fetch', value: '`${__ASSET_BASE_URL__ || base}/${file}`',
-		origin: 'Public reader only; publishedVisualData(file) validates a visual manifest path before fetch; asset origin is a build define.' }
+		origin: 'Public reader only; publishedVisualData(file) validates a visual manifest path before fetch; asset origin is a build define.' },
+	{ file: 'src/lib/console/judgement/load-topic-records.ts', attribute: 'fetch', value: '`${__ASSET_BASE_URL__ || base}/${contract.TOPIC_TREE_VIEW_PATH}`',
+		origin: 'The one committed topic-tree view path, a constant of its contract, under the app base or the asset origin.' }
 ];
 
 const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
+	{ file: 'src/lib/components/AskAboutStory.svelte', attribute: 'href', value: 'href="{base}/curious-chat/?story={date}/{itemId}"',
+		origin: 'Public reader chat link carrying only the published date and recomputed item identity.' },
 	{ file: 'src/lib/components/ChatAnswer.svelte', attribute: 'href', value: 'href={storyHref(base, story.date, story.item_id)}',
 		origin: 'Chat citation: links.ts storyHref over the published date and recomputed item_id of a story the answer read.' },
 	{ file: 'src/lib/components/ChatSources.svelte', attribute: 'href', value: 'href={storyHref(base, story.date, story.item_id)}',
@@ -54,8 +58,12 @@ const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 		origin: 'Public reader earlier edition date and recomputed coverage item identity, not source_url.' },
 	{ file: 'src/lib/components/ItemMeta.svelte', attribute: 'url', value: 'url={item.source_url}',
 		origin: 'Existing public reader verification exit through SourceLink, deliberately not allowed to console ledger callers.' },
-	{ file: 'src/lib/components/LeadingStories.svelte', attribute: 'href', value: 'href="#{story.item_id}"',
+	{ file: 'src/lib/components/stories/StoryCard.svelte', attribute: 'href', value: 'href="#{story.item_id}"',
 		origin: 'Public reader recomputed story identity, internal fragment only.' },
+	{ file: 'src/lib/components/stories/StoryDetail.svelte', attribute: 'href', value: 'href="#{story.item_id}"',
+		origin: 'Public reader recomputed story identity, internal fragment only.' },
+	{ file: 'src/lib/components/stories/StoryTimeline.svelte', attribute: 'href', value: 'href={storyHref(base, ours.date, ours.item_id)}',
+		origin: 'Public reader earlier edition date and recomputed coverage item identity, not source_url.' },
 	{ file: 'src/lib/components/SiteFooter.svelte', attribute: 'href', value: 'href="{base}/{previousEdition}/"',
 		origin: 'Public reader previous date from the published day index, internal day route.' },
 	{ file: 'src/lib/components/NotHere.svelte', attribute: 'href', value: 'href={base || \'/\'}',

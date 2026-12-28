@@ -1,91 +1,148 @@
 # How a digest answer is written and checked
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-28
 
-Once [story choice](how-a-reader-asks-the-digest.md) has picked the stories,
-how does a model write an answer from them, and how is that answer checked
-before a reader sees it? The
+Once [story choice](how-a-reader-asks-the-digest.md) has found candidate
+stories, how does a model in the reader's browser answer from them, and how is
+the answer checked before the reader sees it? The
 [chat page](how-a-reader-asks-the-digest.md#the-chat-page) calls it, and the
 [evaluation](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md)
 scores it.
 
-The code is in [`packages/curious-chat`](../../../packages/curious-chat):
-`build-answer-prompt.ts`, `check-answer.ts` and `run-chat-turn.ts`.
+The code is in [`packages/curious-chat`](../../../packages/curious-chat).
+`run-chat-turn.ts` runs one turn; each stage is its own module.
 
-## One turn
+## Five stages
 
-`runChatTurn` writes one answer:
+| Stage | What happens | Who does it |
+| --- | --- | --- |
+| Query | Rules decide the kind of question; the chat model adds one search query, kept only when it passes guards | Rules, then the chat model |
+| Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words | The search encoder and code |
+| Rerank | Each candidate is scored against the question, and the best are kept, one telling of each story | The reranker |
+| Reason | The kept stories' sentences closest to the question are picked, and the model writes a draft from those only | The reranker, then the chat model |
+| Respond | Each claim of the draft is checked against the stories; only supported claims are shown | The verifier |
 
-| Question kind | Who writes the answer |
-| --- | --- |
-| `count` | Code writes the headline count; no model runs |
-| Any kind with no story chosen | Code writes `not_covered_reply`; no model runs |
-| Everything else | The model, from a fresh prompt, then the sentence checks |
+A count stops after retrieval: code writes its sentence and no model runs. An
+overview keeps the days' leads without reranking. `runChatTurn` takes the
+request (question, the previous turn, today's UTC day, how many stories and
+evidence sentences) and the services (the model, the encoder, the helper models
+and the digest reader), reports each stage as it ends, and returns the answer,
+every checked sentence and a trace of each stage. An `AbortSignal` stops the
+writing, and the words written until then are checked like any draft.
 
-It takes the model, a sentence encoder (`Embed`: text to the unit vector of the
-encoder that built the committed search vectors) and the settings. The model is
-anything that answers messages and counts their tokens, such as the model
-[in its worker](how-a-readers-browser-loads-a-chat-model.md). An `AbortSignal`
-stops the writing, and the words written until then are checked like any answer.
+The reranker and the verifier are two small
+[helper models](how-a-readers-browser-loads-a-chat-model.md#the-helper-models)
+beside the chat model. A separate memory call, `recallFromMemory`, run only when
+asked for, answers from the model's own memory. It reads no story, so what it
+says is memory by construction, and the page labels it as such.
 
-A separate memory call, `recallFromMemory`, run only when asked for, answers the
-question from the model's own memory. It reads no story, so what it says is
-memory by construction, and the page labels it as such.
+## Query
 
-## The prompt
+[Rules decide the kind](how-a-reader-asks-the-digest.md#each-kind-of-question-reads-differently).
+For a question or a follow-up, the chat model then writes one search query of at
+most `rewrite.output_tokens` tokens from a few examples. A follow-up's call also
+reads the previous question and the title of the first story its answer cited,
+fenced as untrusted text, so "when does it reopen" can name what "it" is.
 
-Each question gets a fresh prompt, so a long conversation never fills the
-context: a system turn with the rules (`prompts.answer_system`), then one user
-turn with, in order:
+The query is used only when it is one line within `max_words` and `max_chars`,
+keeps every number and acronym of the question and `keep_topic_share` of its
+topic words, adds at most `max_new_words` new words, none a number or a name,
+and does not end in a full stop: a statement or a new name is the model
+answering from memory. The question's own words are always searched as well, so
+a rejected query loses nothing. The export keeps the model's whole reply and why
+a query was rejected.
+The reranker reads the query when it was kept, and otherwise the question, which
+for a follow-up is the previous question and the new one.
 
-1. The stories, numbered in the order story choice gave them and fenced as
-   untrusted text.
-2. The last two questions, when there are any.
-3. The last answer's sentences that passed every check, fenced the same way.
-4. The question, then `prompts.answer_instruction`, or `overview_instruction`
-   for an overview. Both ask for the story number on each sentence.
+## Rerank
 
-Each story is its title, source, day and summary, capped together at
-`story_chars_max`, passed through the shared
-[source-text cleaner](../contracts/schemas.md) and joined to one line a field,
-so a story can write neither a new story nor a new question. Bracketed numbers
-inside story text become round brackets, so only the page's numbering names a
-citation. The model gets no tools.
+The reranker scores each candidate's title and summary against the question, and
+the best `stories_per_answer` are kept, one telling of each story. A follow-up
+keeps the last answer's cited stories in at most half the places, however they
+score. When every kept story scores below `rerank.nothing_found_logit`, and none
+was cited before, the turn ends as nothing found and no draft is written. When
+the helper models cannot load, the retrieval order stands. On the case set the
+best story of an answerable question scored -2.7 or more, and most unanswerable
+ones -6.6 or less, so the floor sits between them.
 
-The prompt is counted with the model's own tokenizer and cut until it leaves
-room for the answer within `context_tokens`: first the last answer's sentences,
-then the oldest question, then the story ranked last.
+## Reason
 
-## The checks
+The reranker picks the sentences of the kept stories closest to the question, at
+least one from each story and the rest above `reason.sentence_logit_floor`, up
+to `reason.evidence_sentences`. An overview, and a turn without helpers, reads
+each story's first two sentences.
 
-The answer is split into sentences with
+The prompt is a system turn with `prompts.answer_system`, today's date filled
+in, and then one user turn: the stories, numbered, each with its title, source,
+day and picked sentences, fenced as untrusted text; the question; and the
+instruction for a question or an overview. Story text passes through the shared
+[source-text cleaner](../contracts/schemas.md) and is joined to one line a field,
+and its bracketed numbers become round brackets, so a story can write neither a
+new story, a new question nor a citation. The model gets no tools.
+
+A model whose file sets `may_refuse` is also told it may reply with
+`not_covered_reply`. Each prompt is fresh: a follow-up carries its subject
+through the rewritten question, or else the previous question, not through
+history. The prompt is counted with
+the model's own tokenizer and cut until the draft fits within `context_tokens`:
+first the weakest sentence of a story that has others, then the story ranked
+last.
+
+## Respond
+
+The draft is split into sentences with
 [compromise](https://github.com/spencermountain/compromise), which keeps
-abbreviations such as "Mr." and "U.S." inside their sentence. A citation
-written after the full stop counts for the sentence before it. A refusal, or a
-line ending in a colon, states nothing and is not checked. Every other sentence
-is a claim.
+abbreviations such as "Mr." and "U.S." inside their sentence, and a citation
+written after the full stop counts for the sentence before it. A leading "Yes,"
+or "No,", openers such as "The evidence states that" or "Based on the news
+reports,", a copied story credit ("Mint, 25 December 2026"), and words a removed
+citation leaves hanging ("as stated in.") are dropped, so what is checked is the
+fact. A refusal ("I don't know if ..."), talk about answering ("Okay, here is my
+response"), or a line ending in a colon claims nothing.
 
-A claim the model cited no story for is cited by the page: the closest story
-that reaches `support_floor`, preferring one that holds the sentence's figures.
-The sentence is marked `assigned` and keeps its flag, so a reader can see the
-page chose it. Similarity is the dot product of the sentence's vector with the
-story's committed search vector; a story with none is never chosen. When another
-story given is `citation_move_margin` closer than a written citation, reaches
-`support_floor` and holds the sentence's figures, the citation moves there: a
-small model can write the right fact with the wrong number.
+The verifier is a natural language inference model: for a story's text and a
+claim, it says how likely the story entails the claim and how likely it
+contradicts it. It reads every claim against the stories it cites, and against
+every other story text and evidence sentence near it in meaning
+(`verify.premise_similarity_min`). A story disputes a claim when it contradicts
+it (`contradict_min`) without entailing it and reports every figure the claim
+states; a story silent on a date cannot contradict it. A figure written as money
+("$96.65", "400 crore rupees") must be money in the story too, so an exchange
+rate cannot support a sum sold.
 
-| Flag | When |
+| Verdict | When |
 | --- | --- |
-| `uncited_sentence` | The model cited no story of the prompt. A number that names no story is dropped |
-| `unsupported_number` | One of its figures is in no story it cites. A story's number words count, so "three" supports "3" |
-| `unsupported_sentence` | It is less similar than `support_floor` to every story it cites |
+| `supported` | Stories entail it (`entail_min`) and hold its figures, and they outnumber the disputing stories, or equal them with one entailing it at `tie_entail_min` or more |
+| `contradicted` | Not supported, and a story disputes it |
+| `unconfirmed` | Neither, or no verifier |
 
-`supportedSentences` gives the claims with no flag, which is what a follow-up
-question carries of an answer.
+A supported claim cites the story the model wrote when that story entails it,
+and otherwise the story that entails it most, marked `assigned`. The flags
+`uncited_sentence`, `unsupported_sentence`, `unsupported_number` and
+`contradicted_sentence` go to the log and the export.
 
-An answer is a refusal when it says the stories do not cover the question, in
-one of a short list of English phrasings, and claims nothing else. "The stories
-do not say why, but ..." is a claim.
+The page, not the model, says how a turn ended:
+
+| Outcome | When | What the reader sees |
+| --- | --- | --- |
+| `answered` | At least one claim is supported | The supported claims with their citations, and a note when claims were left out |
+| `related` | A draft was written and no claim is supported | That the answer could not be confirmed, the `quotes_max` closest sentences, and the stories |
+| `nothing_found` | No candidate is near the question | Which days were searched |
+| `count` | A count | The count sentence code wrote |
+
+The draft itself is never shown. Without the verifier nothing unchecked is shown.
+
+## Measures of each turn
+
+After the answer is shown, the page measures it with
+[RAGAS](https://docs.ragas.io) definitions: faithfulness (supported claims over
+all claims), context precision (stories that entail a supported claim, ranked
+first) and answer relevancy (the model writes a question from its claims, and
+the encoder compares it with the reader's). The turn score is the harmonic mean
+of faithfulness and answer relevancy, and 0 when a claim is contradicted. These
+are logged as `curious-chat.turn.scored` and kept in the export. Relevancy is
+self-judged; the [evaluation](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md)
+grades with an independent judge and owns the score to improve.
 
 ## Settings
 
@@ -94,51 +151,62 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `context_tokens` | 4096 | Tokens one prompt and its answer may use |
+| `context_tokens` | 4096 | Tokens one prompt and its draft may use |
 | `output_tokens` | answer 300, memory 300 | The most tokens each call writes |
-| `prompts` | - | The system rules, the instruction for a question and for an overview, and the memory call's rules |
-| `not_covered_reply` | The digest stories do not cover this. | What the model is asked to write, and code writes, when the stories do not answer |
-| `support_floor` | 0.3 | Below this similarity a sentence is flagged, and no story is assigned |
-| `citation_move_margin` | 0.15 | How much closer another story must be to take a citation |
+| `rewrite` | on; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | The search query, its guards, its rules and examples |
+| `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
+| `rerank.enabled`, `rerank.nothing_found_logit` | true, -5 | Reranking, and the score below which nothing was found |
+| `reason.evidence_sentences`, `reason.sentence_logit_floor` | desktop 8, phone 6, cpu 6; -8 | Sentences the model reads |
+| `verify` | entail 0.5, tie entail 0.9, contradict 0.7, similarity 0.15 | The verifier's thresholds |
+| `quotes_max` | 2 | Sentences quoted when no claim is supported |
+| `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
+| `prompts` | - | The answer rules, the refusal and overview instructions, and the memory call's rules |
+| `not_covered_reply` | The digest stories do not cover this. | What a model that may refuse writes |
 
 ## Limits
 
-- The number check reads digits and English number words, not every way of
-  writing a figure ("1.4 million" against "1,400,000" is flagged).
-- Similarity cannot tell a reversed fact from a true one, so an assigned or
-  unflagged citation says the story is about the same thing, not that it says so.
-  The [evaluation](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md)
-  grades faithfulness and relevance per model.
+- The verifier and the number check read English; the number check reads digits
+  and English number words, not every way of writing a figure ("1.4 million"
+  against "1,400,000" fails).
+- The verifier can miss a fair paraphrase, so a true claim is left out, and it
+  checks that the stories say a claim, not that the claim answers the question.
+- The thresholds are estimates until the evaluation tunes them.
 
 ## Design rationale
 
-### The floor comes from the evaluation
+### The page says how a turn ended
 
-In the [evaluation](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md),
-9 in 10 claims a model cites to the story that answers them are at least 0.33
-similar to it, and for Gemma 4, 9 in 10 similarities to stories that do not
-answer stay under 0.29, so `support_floor` sits between them.
+A small model writes "the stories do not cover this" and then answers anyway, or
+says someone is "still alive" above stories reporting his death. So the outcome
+is code: only claims a story entails are shown, and the page states what
+happened. Only a model that refuses well is told it may refuse.
 
-### The page cites what the model did not
+### Entailment, not similarity
 
-A small model sometimes writes a sentence with no story number. Showing it bare
-leaves the reader nothing to check it against; the closest story, when close
-enough, is where it most likely came from. The mark `assigned` and the flag keep
-the page's guess apart from the model's own citation.
+Similarity says a sentence is about the same thing as a story, not that the
+story says it: a reversed fact scores as high as a true one. A natural language
+inference model reads both and says whether one follows from the other, or
+contradicts it.
+
+### A query beside the question
+
+The model's search query only adds a ranking. A small model can lose a name or
+invent a date, so the guards reject such queries and the question's own words
+are always searched.
 
 ### A library splits the sentences
 
 The built-in `Intl.Segmenter` breaks after "Mr." and before "U.S. President",
 and a broken sentence is checked and cited on its own. compromise's tokenizer
 entry (`compromise/one`, MIT, about 90 KB minified, loaded with the chat) keeps
-those abbreviations whole.
+those abbreviations whole. It still breaks after "No.", "Rs." and "Art." before
+a number, so those two parts are joined again.
 
 ### A fresh prompt, not compressed history
 
 Compressing the conversation with the model would re-read the context on every
-pass and summarise summaries. A fresh prompt carries the last two questions and
-the last answer's confirmed sentences, so it never fills. Compression earns its
-cost only if answers must recall more than two turns.
+pass and summarise summaries. A follow-up's rewritten question carries its
+subject, so the prompt never fills.
 
 ### Memory is a separate call
 
@@ -147,6 +215,6 @@ A call that sees no story is memory by construction.
 
 ## See also
 
-- [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which stories the model reads.
-- [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the model that writes, and how it is stopped.
+- [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which candidate stories are found.
+- [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the chat model, the helpers, and how writing is stopped.
 - [What the chat models score on the case set](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md) - how good the answers are.

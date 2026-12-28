@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import { z } from "zod";
 import { createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
+import { DigestLeadReasonKindSchema } from "@idhazh/common-contracts/schemas/digest-day";
 import { createTopStoriesApp } from "../src/create-top-stories-app";
 import {
   readTopStoriesDiagnosticEvent,
@@ -12,6 +13,8 @@ import { GET_TOP_STORIES_HEALTH_PATH, SELECT_TOP_STORIES_PATH } from "../src/dec
 import { TOP_STORIES_EVENT_SOURCE } from "../src/declare-event-source";
 import {
   exportTopStoriesJsonSchemas,
+  LeadReasonKindSchema,
+  TOP_STORIES_ALGORITHM_VERSION,
   TOP_STORIES_CONTRACT_VERSION,
   TOP_STORIES_HEALTH_VERSION,
   SelectTopStoriesRequestSchema,
@@ -96,6 +99,8 @@ test("declared protocol paths, event source and JSON Schema exports stay fixed a
   expect(SELECT_TOP_STORIES_PATH).toBe(`/api/${TOP_STORIES_CONTRACT_VERSION}/select-top-stories`);
   expect(GET_TOP_STORIES_HEALTH_PATH).toBe("/api/2026-12-05/get-top-stories-health");
   expect(TOP_STORIES_EVENT_SOURCE).toBe("/services/top-stories");
+  // The digest day keeps its own copy of the reason kinds it stores.
+  expect(DigestLeadReasonKindSchema.options).toEqual(LeadReasonKindSchema.options);
 
   const schemas = exportTopStoriesJsonSchemas();
   expect(schemas.select_top_stories_request.type).toBe("object");
@@ -252,7 +257,7 @@ test("health route reports configured limits without emitting work events and ro
     version: TOP_STORIES_HEALTH_VERSION,
     status: "ok",
     algorithm: "centroid-cluster-and-watchlist",
-    algorithm_version: TOP_STORIES_CONTRACT_VERSION,
+    algorithm_version: TOP_STORIES_ALGORITHM_VERSION,
     limits: {
       max_request_bytes: committedConfig.max_request_bytes,
       max_items: committedConfig.max_items,

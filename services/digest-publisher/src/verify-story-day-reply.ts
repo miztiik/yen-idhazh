@@ -24,7 +24,8 @@ export function verifyStoryDayReply(
     || (request.top_stories === null && (observations !== null || result.leads.length !== 0))
     || (request.top_stories !== null && (observations === null
       || observations.date !== request.date
-      || !isDeepStrictEqual(result.leads, observations.leads.map(({ item_id, reason }) => ({ item_id, reason })))))) {
+      || !isDeepStrictEqual(result.leads, observations.leads.map(({ item_id, reason, reason_kind, reason_subject }) =>
+        ({ item_id, reason, reason_kind, reason_subject })))))) {
     throw new Error("Story service returned invalid lead coverage");
   }
   const state = result.candidate_cluster_state;

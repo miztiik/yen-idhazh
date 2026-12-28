@@ -6,7 +6,7 @@ import {
 } from "./primitives";
 import { DigestEmbeddingsSchema, DigestItemSchema } from "./digest-day.schema";
 
-export const DIGEST_RUN_FRAGMENT_VERSION = "2026-12-08";
+export const DIGEST_RUN_FRAGMENT_VERSION = "2026-12-28";
 
 const VerticalPlanSchema = z.preprocess(value => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
@@ -35,11 +35,11 @@ const VerticalPlanSchema = z.preprocess(value => {
 }));
 
 const changelog = [
+  { version: "2026-12-28", change: "Embedded DigestItem carries newsrooms_previous_day, null until the day is grouped." },
   { version: "2026-12-08", change: "Preserve sealed content labels and allow absent legacy statistics." },
   { version: "2026-12-03", change: "Use observed source form and omit publisher kind on new fragment items." },
   { version: "2026-11-28", change: "Embedded DigestItem carries optional article_kind, sentiment, and stances." },
-  { version: "2026-11-15", change: "New confidence uses faithfulness alone; replay retains sealed decisions." },
-  { version: "2026-09-22", change: "Earlier changes are in this file's git history." },
+  { version: "2026-11-15", change: "Earlier changes are in this file's git history." },
 ];
 
 export const DigestRunFragmentSchema = z.strictObject({
@@ -55,7 +55,7 @@ export const DigestRunFragmentSchema = z.strictObject({
 }).meta({
   version: DIGEST_RUN_FRAGMENT_VERSION,
   changelog,
-  readCompatibility: "historical confidence and source provenance remain readable; legacy vertical plans rename live_feeds to eligible_feeds; absent verticals, failed_item_ids, and embeddings retain their historical defaults",
+  readCompatibility: "historical confidence and source provenance remain readable; legacy vertical plans rename live_feeds to eligible_feeds; absent verticals, failed_item_ids, and embeddings retain their historical defaults; absent newsrooms_previous_day defaults to null",
 });
 
 export type DigestRunFragment = z.infer<typeof DigestRunFragmentSchema>;
