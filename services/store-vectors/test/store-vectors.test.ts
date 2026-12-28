@@ -385,7 +385,7 @@ describe("snapshot files", () => {
     const head = "20261224T000000000Z-000000000000";
     const draft = (files: string[], carried_files: string[]) => writeSnapshotDraft(directory, {
       version: STATE_CONTRACT_VERSION, head_snapshot_id: head, base_snapshot_id: head, encoder: RECIPE,
-      lifecycle_settings: {}, story_days: { covered: [], missing: [] }, integrity: "invalid",
+      lifecycle_settings: {}, story_days: { covered: [], missing: [] }, consumed_facts: [], integrity: "invalid",
       input_coverage: "complete", unresolved_count: 0, files, carried_files,
     });
     const service = serve();

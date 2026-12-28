@@ -3,9 +3,7 @@ import { createWriteStream } from "node:fs";
 import { rename, rm } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import type { ReleaseAsset, ReleaseStore } from "./call-release-assets";
-import {
-  retireLegacyConsumedFacts, SnapshotManifestSchema, type SnapshotAsset, type SnapshotManifest,
-} from "./declare-state-contracts";
+import { SnapshotManifestSchema, type SnapshotAsset, type SnapshotManifest } from "./declare-state-contracts";
 
 export type BrokenReason = "MANIFEST_UNREADABLE" | "ASSET_MISSING" | "ASSET_CHANGED";
 
@@ -47,7 +45,7 @@ export async function readSnapshotManifest(
   } catch {
     throw broken("the manifest is not JSON");
   }
-  const manifest = SnapshotManifestSchema.safeParse(retireLegacyConsumedFacts(value));
+  const manifest = SnapshotManifestSchema.safeParse(value);
   if (!manifest.success) throw broken("the manifest breaks its contract");
   if (manifest.data.snapshot_id !== snapshotId) throw broken("the manifest names another snapshot");
   if (manifest.data.integrity !== "valid") throw broken("the manifest is not marked valid");
