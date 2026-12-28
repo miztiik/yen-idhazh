@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** How was this answer made: which model, how many tokens, and how fast? */
+	/** How was this answer made: which model, how long, how many tokens, and how fast? */
 	import type { LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
 	import { describeAnswerRun } from '../../../../packages/curious-chat/src/describe-answer-run';
@@ -7,23 +7,27 @@
 	let {
 		model,
 		timings,
-		totalMs = null
-	}: { model: LadderStep | null; timings: ExportedTurn['timings']; totalMs?: number | null } = $props();
+		rewrite,
+		totalMs
+	}: {
+		model: LadderStep | null;
+		timings: ExportedTurn['timings'];
+		rewrite: ExportedTurn['timings'] | null;
+		totalMs: number | null;
+	} = $props();
 
-	const run = $derived(describeAnswerRun(model, timings, totalMs));
+	const run = $derived(describeAnswerRun(model, timings, totalMs, rewrite));
 </script>
 
 <p class="run">
-	<span>{#if run.model}<span class="model">{run.model}</span>{'\u00a0\u00b7 '}{/if}{run.first}</span>
-	{#if run.second}<span>{run.second}</span>{/if}
+	{#if run.model}<span class="model">{run.model}</span>{'\u00a0\u00b7 '}{/if}{run.facts}
 </p>
 
 <style>
+	/* Beside the buttons where there is room, on a line of its own where there is not. */
 	.run {
-		display: flex;
-		flex-direction: column;
-		margin-block-start: calc(-1 * var(--space-1));
-		padding-inline: var(--space-3);
+		flex: 1 1 20rem;
+		min-inline-size: 0;
 		color: var(--color-text-tertiary);
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);

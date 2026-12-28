@@ -32,9 +32,8 @@ writing, and the words written until then are checked like any draft.
 
 The reranker and the verifier are two small
 [helper models](how-a-readers-browser-loads-a-chat-model.md#the-helper-models)
-beside the chat model. A separate memory call, `recallFromMemory`, run only when
-asked for, answers from the model's own memory. It reads no story, so what it
-says is memory by construction, and the page labels it as such.
+beside the chat model. Every answer the page shows is written from stories; the
+model is never asked from memory alone.
 
 ## Query
 
@@ -154,7 +153,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `context_tokens` | 4096 | Tokens one prompt and its draft may use |
-| `output_tokens` | answer 300, memory 300 | The most tokens each call writes |
+| `output_tokens` | answer 300 | The most tokens the answer call writes |
 | `rewrite` | on; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | The search query, its guards, its rules and examples |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.nothing_found_logit` | true, -5 | Reranking, and the score below which nothing was found |
@@ -162,8 +161,8 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `verify` | entail 0.5, strong entail 0.9, contradict 0.7, similarity 0.35 | The verifier's thresholds |
 | `quotes_max` | 2 | Sentences quoted when no claim is supported |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
-| `prompts` | - | The answer rules, the refusal and overview instructions, and the memory call's rules |
-| `not_covered_reply` | The digest stories do not cover this. | What a model that may refuse writes |
+| `prompts` | - | The answer rules and the refusal and overview instructions |
+| `not_covered_reply` | The stories do not cover this. | What a model that may refuse writes |
 
 ## Limits
 
@@ -222,10 +221,11 @@ Compressing the conversation with the model would re-read the context on every
 pass and summarise summaries. A follow-up's rewritten question carries its
 subject, so the prompt never fills.
 
-### Memory is a separate call
+### No answer from the model's memory
 
-A small model cannot be trusted to mark which of its sentences came from memory.
-A call that sees no story is memory by construction.
+A small model cannot be trusted to mark which of its sentences came from memory,
+its memory is older than the news, and nothing can check it. So every claim shown
+comes from a story, and a question the stories cannot answer says so.
 
 ## See also
 

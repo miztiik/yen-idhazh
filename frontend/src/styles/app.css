@@ -28,6 +28,8 @@
 	--color-on-accent: var(--color-on-accent);
 	--color-mark: var(--color-mark);
 	--color-spoken: var(--color-spoken);
+	--color-spoken-word: var(--color-spoken-word);
+	--color-done: var(--color-done);
 	--color-code-ground: var(--code-ground);
 	--color-code-text: var(--code-text);
 	--color-code-keyword: var(--code-keyword);
@@ -197,10 +199,7 @@ body {
 	background-color: color-mix(in srgb, var(--color-spoken) 55%, transparent);
 }
 ::highlight(listen-word) {
-	text-decoration: underline;
-	text-decoration-color: var(--color-accent);
-	text-decoration-thickness: 2px;
-	text-underline-offset: 0.15em;
+	background-color: var(--color-spoken-word);
 }
 
 /* The inner frame carries the content width and gutters, not the footer band. */
@@ -222,19 +221,8 @@ body {
    A descendant `:has()` re-searches the whole page after a DOM change, and a
    chart hover changes the DOM on every pointer move. */
 .frame:has(> .frame-content > [data-surface='reading']),
-.frame:has(> .frame-content > [data-surface='archive']),
-.frame:has(> .frame-content > [data-surface='chat']) {
+.frame:has(> .frame-content > [data-surface='archive']) {
 	--frame-content-width: none;
-}
-
-/* The chat is a screen of its own, so it keeps only a thin margin. */
-.frame:has(> .frame-content > [data-surface='chat']) {
-	--gutter: var(--space-2);
-}
-@media (min-width: 640px) {
-	.frame:has(> .frame-content > [data-surface='chat']) {
-		--gutter: var(--space-3);
-	}
 }
 
 /* An instrument has tables and charts where a digest has sentences, so it is
@@ -265,6 +253,38 @@ body {
 }
 [data-surface='operator'] :is(button, select):not([data-run-square], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle], [data-pin-chip], [data-sliding-option], [data-mobile-route-trigger], [data-mobile-window-trigger], [data-route-sheet-close]) {
 	border-radius: var(--console-control-radius);
+}
+[data-surface='operator'] select { color-scheme: dark; }
+:root[data-theme='light'] [data-surface='operator'] select { color-scheme: light; }
+
+[data-console-select] {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	min-block-size: var(--console-control-min-height);
+	padding-inline: var(--space-2);
+	border: 1px solid var(--color-rule-strong);
+	border-radius: var(--console-control-radius);
+	color: var(--color-text);
+	background: var(--color-surface);
+}
+@supports (appearance: base-select) and selector(::picker(select)) {
+	[data-console-select], [data-console-select]::picker(select) { appearance: base-select; }
+	[data-console-select] { align-items: center; }
+	[data-console-select]::picker(select) {
+		max-inline-size: calc(100dvw - 2 * var(--gutter));
+		max-block-size: min(var(--zone-aside), 100dvh);
+		overscroll-behavior: contain;
+		border: 1px solid var(--color-rule-strong);
+		border-radius: var(--console-control-radius);
+		color: var(--color-text);
+		background: var(--color-surface-raised);
+		box-shadow: var(--shadow-md);
+	}
+	[data-console-select] option { padding: var(--space-1) var(--space-2); }
+	[data-console-select] option:is(:hover, :focus-visible, :checked) {
+		color: var(--color-text);
+		background: var(--console-selected);
+	}
 }
 [data-surface='operator'] button:hover:not(:disabled, [data-chart-method], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle], [data-pin-chip], [data-sliding-option], [data-mobile-route-trigger], [data-mobile-window-trigger], [data-route-sheet-close]) {
 	color: var(--color-accent-strong);
@@ -524,21 +544,25 @@ html:has(> body > div > .frame > .frame-content > [data-surface='operator']) { s
 	}
 }
 
-/* A citation's number, in its publication's colour. */
+/* A citation's number: small and quiet, so the answer's words come first. */
 .cite-mark {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	min-inline-size: 1.25rem;
-	block-size: 1.25rem;
-	border-radius: var(--radius-full);
-	background: var(--cite-fill, var(--color-surface-sunken));
-	color: var(--cite-text, var(--color-text));
-	font-size: var(--text-xs);
+	min-inline-size: 1rem;
+	block-size: 1rem;
+	border-radius: var(--radius-sm);
+	background: var(--color-rule);
+	color: var(--color-text-secondary);
+	font-size: 0.6875rem;
 	font-weight: 600;
 	line-height: 1;
 	text-decoration: none;
+}
+a.cite-mark:hover {
+	background: var(--color-tint-accent);
+	color: var(--color-text);
 }
 
 /* --- Console chrome ------------------------------------------------------

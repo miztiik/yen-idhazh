@@ -4,7 +4,7 @@
 	const DOT_ORDER = [7, 6, 5, 4, 3, 2, 1, 0];
 </script>
 
-<!-- Decoration: dots that fill and drain for as long as the wait lasts. -->
+<!-- Decoration: dots that appear and fade for as long as the wait lasts. -->
 <span class="dots" aria-hidden="true">
 	{#each DOT_ORDER as step, at (step)}
 		<span style:--step={step} style:--col={at % 2} style:--row={Math.floor(at / 2)}></span>
@@ -13,19 +13,17 @@
 
 <style>
 	.dots {
+		--cycle: calc(var(--dur-shimmer) * 1.5);
 		display: grid;
 		flex: none;
 		grid-template-columns: repeat(2, 0.25rem);
 		grid-auto-rows: 0.25rem;
 		gap: 0.125rem 0.25rem;
-		/* A dot drops in at the top edge and leaves at the bottom one. */
-		overflow: hidden;
 		/* Centred on the capitals rather than on the line box. */
 		position: relative;
 		inset-block-start: 0.0625rem;
 	}
-	/* Each dot drops into place, waits, then drops out, a twentieth after the one before: the grid
-	   fills, holds all eight, empties and fills again. */
+	/* Each dot grows in, holds, then shrinks away, a twenty-fourth of a cycle after the one before. */
 	.dots span {
 		/* This dot's place in the mark, so each shows its own patch of one gradient. */
 		--x: calc(var(--col) * -0.5rem);
@@ -36,9 +34,9 @@
 		/* What shows when motion is reduced: every dot in place, evenly lit. */
 		opacity: 0.5;
 		animation:
-			dot-fill var(--dur-shimmer) ease-in-out infinite,
+			dot-breathe var(--cycle) linear infinite both,
 			dot-flow calc(var(--dur-shimmer) * 2) ease-in-out infinite alternate;
-		animation-delay: calc((var(--step) - 20) * var(--dur-shimmer) / 20), 0s;
+		animation-delay: calc(var(--step) * var(--cycle) / 24), 0s;
 	}
 	/* The gradient drifts gently across the mark, as the logo's does in the bar. It is a quarter
 	   larger than the mark, so the dots show most of its colours at once. */
@@ -52,23 +50,25 @@
 			background-position: calc(var(--x) - 0.1875rem) calc(var(--y) - 0.34375rem);
 		}
 	}
-	@keyframes dot-fill {
+	@keyframes dot-breathe {
 		0% {
-			opacity: 0.4;
-			transform: translateY(-0.75rem);
-		}
-		10%,
-		55% {
-			opacity: 1;
-			transform: translateY(0);
-		}
-		65% {
 			opacity: 0;
-			transform: translateY(0.75rem);
+			transform: scale(0.3);
+			animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 		}
+		12% {
+			opacity: 1;
+			transform: scale(1);
+		}
+		62% {
+			opacity: 1;
+			transform: scale(1);
+			animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
+		}
+		78%,
 		100% {
 			opacity: 0;
-			transform: translateY(-0.75rem);
+			transform: scale(0.3);
 		}
 	}
 </style>

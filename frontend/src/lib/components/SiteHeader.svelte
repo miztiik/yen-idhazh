@@ -13,9 +13,17 @@
 	let {
 		title,
 		pageName = '',
+		pageMark,
 		chatPage = false,
 		actions
-	}: { title: string; pageName?: string; chatPage?: boolean; actions?: Snippet } = $props();
+	}: {
+		title: string;
+		pageName?: string;
+		/** The page's own mark, drawn before its name. */
+		pageMark?: Snippet;
+		chatPage?: boolean;
+		actions?: Snippet;
+	} = $props();
 
 	// The day on screen; until it is read, the one this document was built with.
 	const seeded = $derived(
@@ -34,7 +42,7 @@
 			{title}
 		</a>
 		{#if pageName}
-			<h1>{pageName}</h1>
+			<h1>{@render pageMark?.()}<span class="page-name">{pageName}</span></h1>
 		{:else if date}
 			<DayStamp {date} {updatedAt} />
 		{/if}
@@ -119,6 +127,10 @@
 		font-weight: 600;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	h1 :global(.chat-glyph) {
+		margin-inline-end: var(--space-1);
+		vertical-align: -0.2em;
 	}
 	.controls {
 		display: flex;
@@ -216,9 +228,11 @@
 			display: none;
 		}
 	}
-	/* The date and its update time, "UTC" included, need the label's room. */
+	/* The date and its update time, "UTC" included, need the label's room; so do a page's own
+	   buttons, so a phone shows that page's name as its mark alone. */
 	@media (max-width: 411px) {
-		.narrow {
+		.narrow,
+		.page-name {
 			position: absolute;
 			inline-size: 1px;
 			block-size: 1px;

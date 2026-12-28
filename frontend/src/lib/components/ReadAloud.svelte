@@ -9,6 +9,7 @@
 	import { describeStory } from '$lib/speech/describe-story';
 	import { LISTENING, type Listening } from '$lib/speech/listening-context';
 	import type { DigestViewItem } from '$lib/payload/types';
+	import SoundMeter from './SoundMeter.svelte';
 
 	let { item }: { item: DigestViewItem } = $props();
 	const listening = getContext<Listening | undefined>(LISTENING);
@@ -18,9 +19,9 @@
 	const current = $derived(listening?.story === item.item_id);
 	const phase = $derived(!current ? 'idle' : listening!.playing ? 'playing' : 'paused');
 	const LABELS = {
-		idle: ['Listen', 'Read this summary aloud'],
-		playing: ['Pause', 'Pause reading'],
-		paused: ['Resume', 'Resume reading']
+		idle: 'Read this summary aloud',
+		playing: 'Pause reading',
+		paused: 'Resume reading'
 	} as const;
 </script>
 
@@ -28,62 +29,67 @@
 	<button
 		type="button"
 		onclick={() => listening.press(describeStory(item))}
-		class="inline-flex min-h-11 items-center gap-1.5 text-text-tertiary hover:text-accent"
-		class:current
-		aria-label={LABELS[phase][1]}
+		class="inline-flex min-h-11 min-w-16 items-center justify-center gap-1.5 text-text-tertiary hover:text-accent"
+		aria-label={LABELS[phase]}
 		data-listen-state={phase}
 	>
 		{#if phase === 'idle'}
 			<Icon id="read-aloud" size={14} />
+			Listen
 		{:else}
-			<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+			<span class="disc">
+				{#if phase === 'playing'}
+					<SoundMeter />
+					<span class="on-hover"><Icon id="pause" size={16} /></span>
+				{:else}
+					<Icon id="play" size={16} />
+				{/if}
+			</span>
 		{/if}
-		{LABELS[phase][0]}
 	</button>
 {/if}
 
 <style>
-	button.current {
+	.disc {
+		position: relative;
+		display: grid;
+		place-items: center;
+		inline-size: 2rem;
+		block-size: 2rem;
+		border-radius: var(--radius-full);
+		background: var(--color-tint-accent);
 		color: var(--color-accent);
-		font-weight: 600;
 	}
 
-	.bars {
-		display: inline-flex;
-		align-items: flex-end;
-		gap: 2px;
-		block-size: 0.75rem;
+	.on-hover {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		opacity: 0;
+		transition: opacity var(--dur-fast) var(--ease-standard);
 	}
 
-	.bars i {
-		inline-size: 3px;
-		block-size: 100%;
-		background: currentColor;
-		transform: scaleY(0.4);
-		transform-origin: bottom;
+	.disc :global(.meter) {
+		transition: opacity var(--dur-fast) var(--ease-standard);
 	}
 
-	button[data-listen-state='playing'] .bars i {
-		animation: speaking-level 0.6s ease-in-out infinite alternate;
-	}
+	/* A pointer or the keyboard shows what a press would do; a tap keeps the wave. */
+	@media (hover: hover) {
+		button:hover .on-hover {
+			opacity: 1;
+		}
 
-	.bars i:nth-child(2) {
-		animation-delay: -0.4s;
-	}
-
-	.bars i:nth-child(3) {
-		animation-delay: -0.2s;
-	}
-
-	@keyframes speaking-level {
-		to {
-			transform: scaleY(1);
+		button:hover .disc :global(.meter) {
+			opacity: 0;
 		}
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.bars i {
-			animation: none !important;
-		}
+	button:focus-visible .on-hover {
+		opacity: 1;
+	}
+
+	button:focus-visible .disc :global(.meter) {
+		opacity: 0;
 	}
 </style>
