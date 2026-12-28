@@ -24,12 +24,12 @@
 	let judges = $state.raw<HeldChatJudges | null>(null);
 	let talk = $state.raw<Conversation | null>(null);
 	let question = $state('');
-	let input: HTMLInputElement | undefined = $state();
+	let input: HTMLTextAreaElement | undefined = $state();
 
 	const turns = $derived(talk?.turns ?? []);
 	const latest = $derived(turns.at(-1));
 	const status = $derived(held?.status ?? { kind: 'reading' as const });
-	const canSave = $derived(turns.some((turn) => turn.phase === 'done'));
+	const lastAnswered = $derived(turns.findLast((turn) => turn.phase === 'done'));
 
 	onMount(() => {
 		// Events stay in this tab; the console is the only place they are written.
@@ -146,15 +146,6 @@
 					<Icon id="plus" size={14} /><span>New chat</span>
 				</button>
 			{/if}
-			{#if canSave}
-				<button
-					type="button"
-					class="round-button"
-					aria-label="Save this conversation"
-					title="Save this conversation"
-					onclick={save}><Icon id="download" size={14} /></button
-				>
-			{/if}
 		{/snippet}
 	</SiteHeader>
 
@@ -171,6 +162,7 @@
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
 					onwiden={() => void send(turn.record.question, true)}
 					onretry={() => void send(turn.record.question)}
+					onsave={turn === lastAnswered ? save : undefined}
 				/>
 			{/each}
 		{/if}
@@ -182,7 +174,7 @@
 		unavailable={status.kind === 'none'}
 		blocked={status.kind === 'none' || status.kind === 'reading'}
 		working={(talk?.busy ?? false) || status.kind === 'loading'}
-		days={data.settings.window_days}
+		placeholder={data.settings.placeholder}
 		onsend={() => void send()}
 		onstop={() => (held?.loading ? held.cancel() : talk?.stop())}
 	>
@@ -202,10 +194,6 @@
 		flex-direction: column;
 		gap: var(--space-5);
 		padding-block: var(--space-4);
-	}
-	.chat :global(.site-header .round-button) {
-		inline-size: 2rem;
-		block-size: 2rem;
 	}
 	/* The bar draws its outline and ground only under the pointer. */
 	.new-chat {

@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Plant type",
+    "y": "Capacity (MW)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-fy8jkmrcvtc1swa3",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Solar total capacity","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Biomass available capacity","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Biogas available capacity","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "convert","inputs": ["quantity-1106-1115"],"source_unit": "mw","unit": "kw","unit_table_version": "2026-09-09","value": "20823","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "20.823 MW","text": null,"time": null,"unit": "kw","value": "20823"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "convert","inputs": ["quantity-1184-1193"],"source_unit": "mw","unit": "kw","unit_table_version": "2026-09-09","value": "20373","version": "2026-10-27"},"element_id": null,"mark_id": "m4","source_text": "20.373 MW","text": null,"time": null,"unit": "kw","value": "20373"},
+    {"derived": null,"element_id": "quantity-1201-1207","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "kw","value": "150"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "FIT auction capacity by plant type",
+  "type": "bar",
+  "version": "2026-11-25"
+}
