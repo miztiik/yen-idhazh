@@ -9,6 +9,7 @@ import { PlannerItemFailureCodeSchema } from "./planner-item-failure.schema";
 import { ArticleContentEvidenceSchema } from "./content-filter-evidence.schema";
 import { ArticleConcealedTextEvidenceSchema } from "./concealed-text-evidence.schema";
 import { TraceIdSchema } from "./operation-metadata.schema";
+import { HARVEST_ARTICLE_FAILURE_REASONS, SOURCE_ARTICLE_REFUSAL_REASONS } from "../article-refusal-reasons";
 
 export const DropReasonSchema = z.enum([
   "SOURCE_INACTIVE", "FETCH_FAILED", "FETCH_FAILED_HTTP", "FETCH_TIMEOUT", "EXTRACT_FAILED", "EXTRACT_EMPTY",
@@ -23,14 +24,9 @@ export type DropReason = z.infer<typeof DropReasonSchema>;
 export const RetainedRejectionReasonSchema = z.string().min(1).max(128)
   .regex(/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/, "Retained rejection reason must be an uppercase underscore-delimited code");
 export type RetainedRejectionReason = z.infer<typeof RetainedRejectionReasonSchema>;
-export const SourceArticleRefusalReasonSchema = DropReasonSchema.extract([
-  "FETCH_FAILED", "FETCH_FAILED_HTTP", "EXTRACT_FAILED", "EXTRACT_EMPTY", "MISSING_REQUIRED_FIELDS",
-  "PAYWALL_OR_BLOCKED", "REJECTED_SCREENING_MIN_WORDS",
-]);
+export const SourceArticleRefusalReasonSchema = DropReasonSchema.extract(SOURCE_ARTICLE_REFUSAL_REASONS);
 export type RejectionStage = z.infer<typeof RejectionStageSchema>;
-export const HarvestArticleFailureReasonSchema = DropReasonSchema.extract([
-  "FETCH_FAILED", "FETCH_FAILED_HTTP", "FETCH_TIMEOUT", "EXTRACT_FAILED", "EXTRACT_EMPTY",
-]);
+export const HarvestArticleFailureReasonSchema = DropReasonSchema.extract(HARVEST_ARTICLE_FAILURE_REASONS);
 export const RejectionDetailsSchema = z.strictObject({
   ...ArticleFetchEvidenceSchema.shape, timeout_ms: PositiveSchema.nullable().default(null),
   words_found: CountSchema.nullable().default(null), words_required: PositiveCountSchema.nullable().default(null),

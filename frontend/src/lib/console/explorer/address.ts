@@ -1,5 +1,6 @@
-import { isDay, type LedgerName, type PanelReadQuery } from '../../data/slice-shapes';
+import { isDay, type LedgerName } from '../../data/slice-shapes';
 import { countDays } from '../span-words';
+import type { PanelQueryDetails } from '../panel-controls';
 
 export const UNKNOWN_LEDGER_NOTICE = (name: string): string => `The link named "${name}", which this site does not have, so it was left out.`;
 export const DAYS_NOTICE = (value: string, fallback: number): string => `The link asked for ${/^\d+$/.test(value) ? countDays(Number(value)) : `${value} days`}, which this page does not offer, so it reads ${countDays(fallback)}.`;
@@ -159,12 +160,12 @@ function isExplorerRange(from: string, to: string, today: string, reachDays: num
 
 /** Do not hand off to an editor that would discard the statement or silently change its bounds. */
 export async function panelQueryAddress(
-	basePath: string, read: PanelReadQuery, today: string,
+	basePath: string, read: PanelQueryDetails, today: string,
 	limits: { reach_days: number; link_max_bytes: number; query_max_chars: number }
 ): Promise<string | null> {
 	if (read.sql.length > limits.query_max_chars || !isExplorerRange(read.from, read.to, today, limits.reach_days)) return null;
 	const address = await explorerAddress({
-		basePath, ledgers: [read.ledger], days: 1, from: read.from, end: read.to,
+		basePath, ledgers: read.ledgers ?? [read.ledger], days: 1, from: read.from, end: read.to,
 		statement: read.sql, maxBytes: limits.link_max_bytes
 	});
 	return address.linkedStatement ? address.href : null;

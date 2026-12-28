@@ -3,17 +3,17 @@
     {
       "id": "what-the-sources-supplied",
       "title": "",
-      "panels": ["top-voices", "feed-health", "feeds-failed"]
+      "panels": ["top-voices"]
     },
     {
       "id": "where-the-sources-stand",
       "title": "",
-      "panels": ["source-health", "retiring"]
+      "panels": ["feed-health", "feeds-failed", "feed-recovery", "feed-recovery-failures"]
     },
     {
       "id": "what-the-ranking-did",
       "title": "",
-      "panels": ["ranking-discount", "why-chosen"]
+      "panels": ["publisher-selections", "selection-scores", "why-chosen", "article-failure-reasons", "article-requests", "article-publication", "zero-publications"]
     },
     {
       "id": "what-the-classifier-said",
@@ -21,12 +21,11 @@
       "panels": ["article-kinds", "article-sentiment", "article-stances", "article-sections", "article-tags"]
     }
   ],
-  "judged": ["source-health", "top-voices", "feed-health", "feeds-failed", "retiring", "ranking-discount", "why-chosen",
+  "judged": ["top-voices", "feed-health", "feeds-failed", "feed-recovery", "feed-recovery-failures", "publisher-selections", "selection-scores", "why-chosen",
+    "article-failure-reasons", "article-requests", "article-publication", "zero-publications",
     "article-kinds", "article-sentiment", "article-stances", "article-sections", "article-tags"],
   "polarity": {
-    "source-health": "higher-is-better",
     "top-voices": "no-agreed-direction",
-    "feed-health": "lower-is-better",
     "article-kinds": "no-agreed-direction",
     "article-sentiment": "higher-is-better",
     "article-stances": "no-agreed-direction",
@@ -40,7 +39,7 @@
     "feed_preview_rows": 10,
     "article_fails_marked": 1,
     "article_fails_named": 3,
-    "why_chosen_rows": 20,
+    "why_chosen_rows": 5,
     "watchlist_hits_marked": 1,
     "watchlist_hits_named": 3
   }
