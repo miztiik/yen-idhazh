@@ -20,7 +20,7 @@
 </script>
 
 <p class="run">
-	{#if run.model}<span class="model">{run.model}</span>{'\u00a0\u00b7 '}{/if}{run.facts}
+	{run.model ? `${run.model}\u00a0\u00b7 ` : ''}{run.facts}
 </p>
 
 <style>
@@ -32,9 +32,5 @@
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
 		font-variant-numeric: tabular-nums;
-	}
-	.model {
-		color: var(--color-text-secondary);
-		font-weight: 600;
 	}
 </style>

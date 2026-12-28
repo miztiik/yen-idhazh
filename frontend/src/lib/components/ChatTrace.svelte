@@ -41,7 +41,7 @@
 	});
 </script>
 
-<details class="trace">
+<details class="chat-disclosure trace">
 	<summary>
 		{#if read > 0}
 			<span class="mark" aria-hidden="true"><Icon id="check" size={12} /></span>
@@ -83,17 +83,6 @@
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
 	}
-	summary {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		min-block-size: 1.75rem;
-		cursor: pointer;
-		list-style: none;
-	}
-	summary::-webkit-details-marker {
-		display: none;
-	}
 	summary:hover {
 		color: var(--color-text);
 	}
@@ -101,17 +90,12 @@
 		display: inline-flex;
 		color: var(--color-done);
 	}
-	.chevron {
-		display: inline-flex;
-	}
-	.trace[open] .chevron {
-		rotate: 180deg;
-	}
 	dl {
 		display: grid;
 		grid-template-columns: max-content minmax(0, 1fr);
 		gap: var(--space-1) var(--space-3);
-		margin-block-start: var(--space-2);
+		margin-block-start: var(--space-1);
+		padding-inline: var(--space-2);
 		font-variant-numeric: tabular-nums;
 	}
 	dt {

@@ -3,19 +3,26 @@
 	import { base } from '$app/paths';
 	import type { SourceStory } from '$lib/chat/hold-conversation.svelte';
 	import { dayMonth } from '$lib/format';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { storyHref } from '$lib/links';
 
 	/** `numbered` is false while the answer that will number them is still being written. */
 	let {
 		sources,
 		order,
-		caption,
+		label,
 		numbered = true
-	}: { sources: SourceStory[]; order: number[]; caption: string; numbered?: boolean } = $props();
+	}: { sources: SourceStory[]; order: number[]; label: string; numbered?: boolean } = $props();
 </script>
 
-<div class="cited">
-	{#if caption}<p>{caption}</p>{/if}
+<details class="chat-disclosure cited">
+	<summary>
+		<span class="stack" aria-hidden="true">
+			{#each order.slice(0, 3) as number (number)}<i></i>{/each}
+		</span>
+		{label}
+		<span class="chevron" aria-hidden="true"><Icon id="choice-list" size={12} /></span>
+	</summary>
 	<ol class="sources" aria-label="Sources">
 		{#each order as number, index (number)}
 			{@const story = sources[number - 1]}
@@ -31,29 +38,37 @@
 			</li>
 		{/each}
 	</ol>
-</div>
+</details>
 
 <style>
 	.cited {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		border-block-start: 1px solid var(--color-rule);
-		padding-block-start: var(--space-2);
-		min-inline-size: 0;
+		color: var(--color-text-secondary);
+		font-size: var(--text-sm);
 	}
-	/* The same width at which `ChatAnswer` puts the stories beside the answer. */
-	@container (min-width: 60rem) {
-		:global(.said.beside) > .cited {
-			border-block-start: 0;
-			border-inline-start: 1px solid var(--color-rule);
-			padding-block-start: 0;
-			padding-inline-start: var(--space-4);
-		}
+	summary:hover {
+		color: var(--color-text);
 	}
-	p {
-		color: var(--color-text-tertiary);
-		font-size: var(--text-xs);
+	/* The first three stories as overlapping warm dots. */
+	.stack {
+		display: inline-flex;
+	}
+	.stack i {
+		box-sizing: content-box;
+		inline-size: 0.625rem;
+		block-size: 0.625rem;
+		border: 2px solid var(--color-bg);
+		border-radius: var(--radius-full);
+		background: var(--chat-dot-0);
+	}
+	.stack i + i {
+		margin-inline-start: -0.3rem;
+		background: var(--chat-dot-1);
+	}
+	.stack i + i + i {
+		background: var(--chat-dot-2);
+	}
+	.sources {
+		padding-inline: var(--space-2);
 	}
 	/* One quiet line a story: the answer is what a reader came for. */
 	a {
@@ -61,9 +76,7 @@
 		align-items: center;
 		gap: var(--space-2);
 		min-block-size: 1.75rem;
-		border-radius: var(--radius-sm);
 		color: var(--color-text-secondary);
-		font-size: var(--text-sm);
 		line-height: var(--leading-sm);
 	}
 	a:hover {

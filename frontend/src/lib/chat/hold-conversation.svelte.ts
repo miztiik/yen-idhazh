@@ -56,14 +56,17 @@ export class ShownTurn {
 	rewrite = $state<string | null>(null);
 	/** Candidate stories retrieval found. */
 	found = $state<number | null>(null);
-	/** Words of the draft so far; the draft itself is shown only once checked. */
+	/** Words of the draft so far. */
 	words = $state(0);
+	/** The draft as written so far, shown greyed until checked; empty when nothing could check it. */
+	draft = $state('');
+	/** True while what the check removed from the draft fades away. */
+	settling = $state(false);
 	outcome = $state<Outcome | null>(null);
 	/** Every sentence the model wrote, checked; only the supported claims are shown. */
 	sentences = $state.raw<CheckedSentence[]>([]);
 	/** The closest sentences, quoted when no written claim passed. */
 	quotes = $state.raw<Evidence[]>([]);
-	leftOut = $state(0);
 	/** The headline count code wrote the answer from; null when a model answered. */
 	count = $state<number | null>(null);
 	/** True when the reader stopped the answer before the model finished. */
@@ -154,7 +157,11 @@ export class Conversation {
 				{
 					model: held.worker, embed: (text) => embedQuery(text), judges, reader: this.reader, signal,
 					onStage: (event) => this.follow(turn, event),
-					onText: (text) => (turn.words = text.split(/\s+/u).filter(Boolean).length)
+					onText: (text) => {
+						turn.words = text.split(/\s+/u).filter(Boolean).length;
+						// Only a draft that will be checked is shown.
+						if (judges) turn.draft = text;
+					}
 				},
 				settings
 			);
@@ -214,7 +221,7 @@ export class Conversation {
 		turn.outcome = result.trace.outcome;
 		turn.sentences = result.checked.sentences;
 		turn.quotes = turn.outcome === 'related' ? quoteEvidence(result.trace.evidence, this.settings.quotes_max) : [];
-		turn.leftOut = result.trace.left_out;
+		turn.settling = turn.outcome === 'answered' && turn.draft !== '';
 	}
 
 	/** The turn's RAGAS measures, written into its record when they land. */
