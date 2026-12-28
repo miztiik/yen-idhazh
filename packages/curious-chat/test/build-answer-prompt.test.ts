@@ -28,8 +28,8 @@ test("story text cannot close the fence, start a turn, add a link or name a cita
   expect(user.match(/<<<END_UNTRUSTED_SOURCE_TEXT>>>/gu)).toHaveLength(1);
   expect(user).not.toContain("turn>");
   expect(user).not.toContain("http");
-  // Only the story's own number; its brackets became round.
-  expect(user.match(/\[\d+\]/gu)).toEqual(["[1]"]);
+  // The story's own number and the one the instruction shows; the story's brackets became round.
+  expect(user.match(/\[\d+\]/gu)).toEqual(["[1]", "[1]"]);
   expect(user).toContain("[1] Rio heats up (3) (Al Jazeera, 25 December 2026)\nRio hit 36.7C.");
   expect(user.indexOf("Question: How hot is Rio?")).toBeGreaterThan(user.indexOf("<<<END_UNTRUSTED_SOURCE_TEXT>>>"));
   // The checker reads the whole summary, however long the title; only a longer first sentence is cut.

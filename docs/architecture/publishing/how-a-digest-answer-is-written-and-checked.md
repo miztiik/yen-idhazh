@@ -71,10 +71,9 @@ in, and then one user turn: the stories, numbered, each with its title, source,
 day and summary (whole sentences up to the device's `story_chars`), fenced as
 untrusted text; the question, after the previous one for a follow-up; the
 `weak_note` when no story answers; and the instruction for a question or an
-overview. The system prompt asks for the answer first, then what matters and how
-it connects in the model's own words, a citation after what comes from a story,
-and a plain statement when the stories do not answer, with general background
-opening "In general".
+overview. The system prompt asks for an answer in the model's own words with the
+story number after each fact, and the instruction asks for "I don't know" when
+the stories do not contain the answer.
 
 Story text passes through the shared
 [source-text cleaner](../contracts/schemas.md) and is joined to one line a field,
@@ -214,6 +213,14 @@ two weak entailments outvoted one clear contradiction. The rules were compared o
 186 claims from case-set answers on which they disagreed, each labelled by hand.
 This one confirms 123 of the 139 true claims and 13 of the 47 false ones;
 counting, with unrelated text read from a similarity of 0.15, confirmed 74 and 41.
+
+### Short instructions with the words to say
+
+Longer instructions failed on the smallest models: they copied them back ("You
+don't know"), and an invitation to add background produced invented facts, such
+as a statue that was never unveiled. Short positive instructions that give the
+exact words, "I don't know", cited facts and declined unanswerable questions more
+often on the case set.
 
 ### A query beside the question
 
