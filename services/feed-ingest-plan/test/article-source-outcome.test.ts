@@ -5,8 +5,9 @@ import {
   HarvestDiagnosticsSchema, SourceArticleOutcomeSchema, SourceSnapshotSchema, createCandidateId, deriveUrlKey,
 } from "@idhazh/common-contracts";
 import type { RejectedArticleRow } from "@idhazh/common-contracts";
+import { isSourceRefusal } from "../../../packages/common-contracts/src/attribute-ingest-outcomes";
 import { HarvestArticleResultSchema } from "../src/harvest-feeds/harvest-types";
-import { isSourceRefusal, resolveArticleSourceOutcome } from "../src/article-source-outcome";
+import { resolveArticleSourceOutcome } from "../src/article-source-outcome";
 import { recordRejection } from "../src/harvest-feeds/record-rejection";
 import { attributeIngestOutcome } from "../src/attribute-ingest-outcomes";
 import { createRunHealth } from "../src/run-health";

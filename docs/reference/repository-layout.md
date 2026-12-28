@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -21,7 +21,7 @@ question, and the four answers do not mix.
 | Answer | Directory |
 | --- | --- |
 | A person writes it, by hand | `.claude/`, `.github/`, `config/`, `docs/`, `notebooks/`, `tests/`, `tools/`, `TODO/` |
-| A tool generates it, and it is committed | `state/`, `frontend/public/digest/`, `frontend/public/lab/` (the [small-model report page](../how-to/test-a-small-model.md#the-report-page)) |
+| A tool generates it, and it is committed | `state/`, `frontend/public/digest/`, `frontend/public/topics/` (the home page's [hot list](../architecture/track-topics.md#hot-topics)), `frontend/public/lab/` (the [small-model report page](../how-to/test-a-small-model.md#the-report-page)) |
 | A tool generates it, and it is thrown away | `backend/var/`, `frontend/build/` |
 | It is downloaded, not authored | `backend/models/`, `backend/bin/` |
 
@@ -40,7 +40,7 @@ question, and the four answers do not mix.
 | `tools/article-illustrator/` | Manual TypeScript digest illustration comparison, with pinned runtime and prompt settings in `config/article-illustrator/`; [operator guide](../how-to/compare-digest-illustrations.md) | a person | not on the site |
 | `tools/narrate-digest/` | Reads one median-length story per section aloud with each voice model through the speech service, checks news reading, and reports with the runner fingerprint and task performance; settings and cases in `config/narrate-digest/`; [operator guide](../how-to/narrate-the-digest.md) | a person | not on the site |
 | `tools/small-model-tests/` | Summaries, stances and tags on each configured small model, one task per runner, with settings in `config/small-model-tests.json`; [operator guide](../how-to/test-a-small-model.md) | a person | not on the site |
-| `tools/curious-chat-eval/` | Scores Curious chat's models on the committed case set (`curious-chat-cases.json`): answers each case with `packages/curious-chat`, grades with the faithfulness scorer and a judge model, and reports each share against its limit; [what it measures](benchmarks/what-the-chat-models-score-on-the-case-set.md) | a person | no |
+| `tools/curious-chat-eval/` | Scores Curious chat's models on the committed case set (`curious-chat-cases.json`): answers each case with `packages/curious-chat` from its stories and the background set, grades with the faithfulness scorer and a judge model, and reports the grounded score, the RAGAS measures and each share against its limit; [what it measures](benchmarks/what-the-chat-models-score-on-the-case-set.md) | a person | no |
 | `tools/summary-eval/` | Manual and saved-summary Bun/TypeScript evaluation caller (`@idhazh/summary-eval`): strict `2026-12-17` Zod v4 contracts (`src/contracts/`), `llama-server` and Hono `machine` supervision, concurrent `faithfulness-scorer` (`127.0.0.1:8797`) and `summary_evaluator` UniEval (`127.0.0.1:3011`) HTTP clients with sibling failure isolation, saved-summary JSONL exporter, escaped Markdown reporting, and `test/`; [workflow contract](summary-evaluation-workflow.md) | a person | no |
 | `tools/text-analysis-caller/` | Manual Bun/TypeScript text-analysis caller (`@idhazh/text-analysis-caller`): strict Zod v4 contracts (`src/contracts/`), process supervision for spaCy (`127.0.0.1:3020`), one native HTTP collection, bounded JSONL stderr capture, pure Markdown projections reading saved evidence, and `test/`; [operator guide](../how-to/run-spacy-tests.md) | a person | no |
 | `tools/ai-pipeline-experiment/` | The retained generation experiment's saved-event reader and `test/workflow-handoff.test.ts`; its type-only dependency points to the retained writer; [saved-event contract](workflow-pipeline-events.md) | a person | no |
@@ -107,7 +107,9 @@ These exist on a developer machine and in CI. None is ever committed.
 | `frontend/static/assist/wasm/` | The ONNX Runtime files on-device search loads, copied from the installed library's package by `frontend/scripts/stage-onnx-runtime.ts`. A copy is not a source |
 | `frontend/static/digest/` | Staged from `frontend/public/digest/` at build time. A copy is not a source |
 | `frontend/static/lab/` | Staged at build time from the committed report pages under `frontend/public/lab/` and the design tokens and frame styles they link. A copy is not a source |
+| `frontend/static/s/` | Share pages and card images written at build time from the named day files by `frontend/scripts/build-share-pages.ts` ([what they are](../architecture/publishing/how-a-shared-story-gets-a-preview.md)). Output is not a source |
 | `frontend/static/state/` | Copied at build time from compact indexes and their named files for ledgers enabled in `config/ledgers.json`. A copy is not a source |
+| `frontend/static/topics/` | Staged at build time from `frontend/public/topics/`, or an empty list when no run has committed one. A copy is not a source |
 
 Deleting any of them costs a re-download or a rebuild and nothing else. That is
 the test for whether something belongs here.

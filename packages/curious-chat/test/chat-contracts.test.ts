@@ -28,17 +28,17 @@ const exported: ChatExport = {
     question: "When will the library stay open later?", kind: "question", window: null, stories: [],
     prompt: "<start_of_turn>user\n...", answer: "From March [1].", memory_answer: null, flags: [],
     timings: { first_word_ms: 11000, prefill_tokens: 250, prefill_tps: 22.7, decode_tokens: 40, decode_tps: 4.8 },
-    total_ms: 21000, feedback: null, error: null, model: null,
+    total_ms: 21000, feedback: null, error: null, model: null, trace: null,
   }],
 };
 
-test("an export survives being saved and read back, and one saved before total_ms still reads", () => {
+test("an export survives being saved and read back, and one saved before total_ms or trace still reads", () => {
   expect(ChatExportSchema.parse(JSON.parse(JSON.stringify(exported)))).toEqual(exported);
   const turn = { ...exported.turns[0]!, flags: ["made_up"] };
   expect(ChatExportSchema.safeParse({ ...exported, turns: [turn] }).success).toBe(false);
-  const { total_ms, model, ...older } = exported.turns[0]!;
-  const read = ChatExportSchema.parse({ ...exported, turns: [older] }).turns[0]!;
-  expect([read.total_ms, read.model]).toEqual([null, null]);
+  const { total_ms, model, trace, ...older } = exported.turns[0]!;
+  const read = ChatExportSchema.parse({ ...exported, version: "2026-12-26", turns: [older] }).turns[0]!;
+  expect([read.total_ms, read.model, read.trace]).toEqual([null, null, null]);
 });
 
 test("each event is a CloudEvent that carries the matching export object", () => {

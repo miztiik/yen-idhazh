@@ -89,6 +89,10 @@ frontend/static/config/
 frontend/static/scores/
 frontend/static/state/
 frontend/static/lab/
+frontend/static/topics/
+
+# Written by frontend/scripts/build-share-pages.ts: one preview page and card image per shared story.
+frontend/static/s/
 
 # Copied by frontend/scripts/stage-onnx-runtime.ts from the installed onnxruntime-web.
 frontend/static/assist/wasm/

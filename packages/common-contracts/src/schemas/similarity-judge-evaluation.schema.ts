@@ -38,9 +38,9 @@ export const EVALUATION_RUN_ACCEPTED_VERSIONS = [
   LEGACY_JUDGE_POLICY_VERSION,
 ] as const;
 
-export const SameStoryVerdictSchema = z.enum(["YES", "NO", "UNCLEAR"]);
-export type SameStoryVerdict = z.infer<typeof SameStoryVerdictSchema>;
-export const SAME_STORY_VERDICTS = SameStoryVerdictSchema.options;
+export const SameEventVerdictSchema = z.enum(["YES", "NO", "UNCLEAR"]);
+export type SameEventVerdict = z.infer<typeof SameEventVerdictSchema>;
+export const SAME_EVENT_VERDICTS = SameEventVerdictSchema.options;
 
 export const ReadingRefusalReasonSchema = z.enum([
   "invalid_literal",
@@ -184,6 +184,17 @@ export const EvaluationDigestVerticalRefSchema = z.strictObject({
 export const EvaluationDigestLeadSchema = z.strictObject({
   item_id: DigestItemIdSchema,
   reason: NonEmptySchema,
+  // These three are optional with no default, so the hash of a frozen day does not change.
+  reason_kind: z.enum([
+    "multi-outlet-cluster", "shared-subject", "watchlist", "carried-by", "desk-fallback",
+  ]).nullable().optional(),
+  reason_subject: NonEmptySchema.nullable().optional(),
+  first_led_at: UtcSecondTimestampSchema.nullable().optional(),
+}).superRefine((lead, ctx) => {
+  if (lead.reason_subject != null
+    && lead.reason_kind !== "shared-subject" && lead.reason_kind !== "watchlist") {
+    reject(ctx, "only a shared-subject or watchlist reason names a subject", ["reason_subject"]);
+  }
 });
 
 export const EvaluationEarlierStorySchema = z.strictObject({
@@ -234,6 +245,8 @@ const EvaluationDigestItemInnerSchema = z.strictObject({
   also_covered_by: CountSchema.nullable().default(null),
   same_story_as: DigestItemIdSchema.nullable().default(null),
   also_ran_earlier: z.array(EvaluationEarlierStorySchema).max(EARLIER_OUTLETS_MAX).default([]),
+  // Optional with no default, so the hash of a frozen day does not change.
+  newsrooms_previous_day: PositiveCountSchema.nullable().optional(),
   introduced_by_run: PositiveCountSchema,
   updated_at: UtcSecondTimestampSchema.nullable().default(null),
   updated_by_run: PositiveCountSchema.nullable().default(null),
@@ -271,6 +284,9 @@ const EvaluationDigestItemInnerSchema = z.strictObject({
   }
   if (item.same_story_as !== null && item.also_covered_by === null) {
     reject(ctx, "an item the view collapses knows how many sources covered it", ["also_covered_by"]);
+  }
+  if (item.same_story_as !== null && item.newsrooms_previous_day != null) {
+    reject(ctx, "only the kept story counts the previous day's newsrooms", ["newsrooms_previous_day"]);
   }
   const earlierIds = item.also_ran_earlier.map(entry => entry.item_id);
   if (earlierIds.includes(item.item_id)) {
@@ -312,6 +328,7 @@ export const EvaluationDigestDaySchema = z.strictObject({
   verticals: z.array(EvaluationDigestVerticalRefSchema).nullable().optional(),
   items: z.array(EvaluationDigestItemSchema),
   leads: z.array(EvaluationDigestLeadSchema).default([]),
+  earlier_leads: z.array(EvaluationDigestLeadSchema).optional(),
   embeddings: EvaluationDigestEmbeddingsSchema.nullable().default(null),
 }).superRefine((day, ctx) => {
   const itemIds = day.items.map(item => item.item_id);
@@ -502,7 +519,7 @@ export function formatEvaluationCanonicalJson(payload: unknown): string {
   return `${escapeNonAsciiJson(JSON.stringify(prepareEvaluationJsonValue(payload), null, 2))}\n`;
 }
 
-const DIGEST_DAY_RECORD_LISTS = new Set(["items", "leads", "runs", "verticals"]);
+const DIGEST_DAY_RECORD_LISTS = new Set(["items", "leads", "earlier_leads", "runs", "verticals"]);
 
 function renderRecordLines(value: unknown, indent: string, key?: string): string {
   const step = `${indent}  `;
@@ -765,7 +782,7 @@ export const EvaluationAnnotationSchema = z.strictObject({
   reviewer_key: SlugSchema,
   role: z.enum(["primary", "independent"]),
   origin: z.enum(["human", "model", "unverified"]),
-  verdict: SameStoryVerdictSchema,
+  verdict: SameEventVerdictSchema,
   marked_at: UtcSecondTimestampSchema,
 });
 export type EvaluationAnnotation = z.infer<typeof EvaluationAnnotationSchema>;
@@ -801,7 +818,7 @@ export const EvaluationLabelsSchema = z.strictObject({
 export type EvaluationLabels = z.infer<typeof EvaluationLabelsSchema>;
 
 export const EvaluationReadingSchema = z.strictObject({
-  verdict: SameStoryVerdictSchema.nullable(),
+  verdict: SameEventVerdictSchema.nullable(),
   grammar_applied: z.boolean(),
   refusal_reason: ReadingRefusalReasonSchema.nullable(),
   prompt_tokens: CountSchema,
@@ -1004,7 +1021,7 @@ export const EvaluationStreamReportSchema = z.strictObject({
   ) {
     reject(ctx, "support cannot exceed the declared case population");
   }
-  const goldSum = SAME_STORY_VERDICTS.reduce((sum, word) => sum + report.gold_counts[word], 0);
+  const goldSum = SAME_EVENT_VERDICTS.reduce((sum, word) => sum + report.gold_counts[word], 0);
   if (goldSum !== report.qualified_label_count) {
     reject(ctx, "gold counts must account for qualified labels");
   }
@@ -1013,7 +1030,7 @@ export const EvaluationStreamReportSchema = z.strictObject({
     reject(ctx, "predictions cannot exceed declared cases");
   }
   let known = 0;
-  for (const gold of SAME_STORY_VERDICTS) {
+  for (const gold of SAME_EVENT_VERDICTS) {
     const row = report.confusion[gold];
     const rowSum = EVALUATION_PREDICTIONS.reduce((sum, pred) => sum + row[pred], 0);
     known += rowSum;
@@ -1025,12 +1042,12 @@ export const EvaluationStreamReportSchema = z.strictObject({
     reject(ctx, "confusion omits known label/prediction overlap");
   }
   for (const pred of EVALUATION_PREDICTIONS) {
-    const colSum = SAME_STORY_VERDICTS.reduce((sum, gold) => sum + report.confusion[gold][pred], 0);
+    const colSum = SAME_EVENT_VERDICTS.reduce((sum, gold) => sum + report.confusion[gold][pred], 0);
     if (colSum > report.prediction_counts[pred]) {
       reject(ctx, "confusion exceeds captured prediction support");
     }
   }
-  const agreedSum = SAME_STORY_VERDICTS.reduce((sum, word) => sum + report.prediction_counts[word], 0);
+  const agreedSum = SAME_EVENT_VERDICTS.reduce((sum, word) => sum + report.prediction_counts[word], 0);
   if (
     report.valid_agreement_count !== agreedSum
     || report.unclear_count !== report.prediction_counts.UNCLEAR
@@ -1071,7 +1088,7 @@ export const EvaluationReportSchema = z.strictObject({
   }
   for (const stream of report.streams) {
     if (report.state === "blocked") {
-      const hasMetric = SAME_STORY_VERDICTS.some((verdict) => {
+      const hasMetric = SAME_EVENT_VERDICTS.some((verdict) => {
         const metric = stream.class_metrics[verdict];
         return metric.precision !== null
           || metric.recall !== null
@@ -1084,7 +1101,7 @@ export const EvaluationReportSchema = z.strictObject({
       continue;
     }
     const predictionTotal = EVALUATION_PREDICTIONS.reduce((sum, pred) => sum + stream.prediction_counts[pred], 0);
-    const confusionComplete = SAME_STORY_VERDICTS.every((gold) => {
+    const confusionComplete = SAME_EVENT_VERDICTS.every((gold) => {
       const rowTotal = EVALUATION_PREDICTIONS.reduce((sum, pred) => sum + stream.confusion[gold][pred], 0);
       return rowTotal === stream.gold_counts[gold];
     });
@@ -1096,7 +1113,7 @@ export const EvaluationReportSchema = z.strictObject({
       reject(ctx, "measured requires complete labels, captures and confusion");
       continue;
     }
-    for (const verdict of SAME_STORY_VERDICTS) {
+    for (const verdict of SAME_EVENT_VERDICTS) {
       const metric = stream.class_metrics[verdict];
       if (metric.precision_interval_reason === "blocked" || metric.recall_interval_reason === "blocked") {
         reject(ctx, "measured metrics cannot carry blocked interval reasons");

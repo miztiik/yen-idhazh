@@ -5,8 +5,9 @@ import {
 } from "@idhazh/common-contracts";
 import { z } from "zod";
 
-export const TOP_STORIES_CONTRACT_VERSION = "2026-12-08" as const;
+export const TOP_STORIES_CONTRACT_VERSION = "2026-12-28" as const;
 export const TOP_STORIES_ALGORITHM = "centroid-cluster-and-watchlist" as const;
+export const TOP_STORIES_ALGORITHM_VERSION = "2026-12-08" as const;
 export const SELECT_TOP_STORIES_PATH = `/api/${TOP_STORIES_CONTRACT_VERSION}/select-top-stories` as const;
 
 const LeadTimeSourceSchema = z.enum(["feed", "first_seen", "unknown"]);
@@ -113,6 +114,7 @@ export const SelectedTopStorySchema = z.strictObject({
   item_id: NonEmptySchema,
   reason: NonEmptySchema,
   reason_kind: LeadReasonKindSchema,
+  reason_subject: NonEmptySchema.nullable(),
   section_id: SectionIdSchema,
   source_id: NonEmptySchema,
   score: FiniteSchema,
@@ -218,7 +220,7 @@ export const TopStoriesStatsSchema = z.strictObject({
 export const SelectTopStoriesResponseSchema = z.strictObject({
   version: z.literal(TOP_STORIES_CONTRACT_VERSION),
   algorithm: z.literal(TOP_STORIES_ALGORITHM),
-  algorithm_version: z.literal(TOP_STORIES_CONTRACT_VERSION),
+  algorithm_version: z.literal(TOP_STORIES_ALGORITHM_VERSION),
   date: AccountingDaySchema,
   leads: z.array(SelectedTopStorySchema),
   omitted: z.array(OmittedTopStorySchema),

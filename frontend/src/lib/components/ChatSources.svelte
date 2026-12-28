@@ -6,7 +6,13 @@
 	import { storyHref } from '$lib/links';
 	import { sourceTone } from '$lib/reader-tones';
 
-	let { sources, order, caption }: { sources: SourceStory[]; order: number[]; caption: string } = $props();
+	/** `numbered` is false while the answer that will number them is still being written. */
+	let {
+		sources,
+		order,
+		caption,
+		numbered = true
+	}: { sources: SourceStory[]; order: number[]; caption: string; numbered?: boolean } = $props();
 </script>
 
 <div class="cited">
@@ -16,8 +22,11 @@
 			{@const story = sources[number - 1]}
 			{@const tone = sourceTone(story.source_id)}
 			<li>
-				<a href={storyHref(base, story.date, story.item_id)}>
-					<span class="cite-mark" style:--cite-fill={tone.bg} style:--cite-text={tone.text}>{index + 1}</span>
+				<!-- A new tab, so reading a source never closes the chat and its model. -->
+				<a href={storyHref(base, story.date, story.item_id)} target="_blank" rel="noopener">
+					<span class="cite-mark" style:--cite-fill={tone.bg} style:--cite-text={tone.text}
+						>{numbered ? index + 1 : ''}</span
+					>
 					<span class="title">{story.title}</span>
 					<span class="from">{story.source_name} &middot; {dayMonth(story.date)}</span>
 				</a>
@@ -36,7 +45,7 @@
 	}
 	/* The same width at which `ChatAnswer` puts the stories beside the answer. */
 	@container (min-width: 60rem) {
-		.cited {
+		:global(.said.beside) > .cited {
 			border-block-start: 0;
 			border-inline-start: 1px solid var(--color-rule);
 			padding-block-start: 0;

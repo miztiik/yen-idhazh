@@ -82,3 +82,4 @@ class LedgerName(StrEnum):
     TOPIC_TREE_CASES = "topic-tree-cases"
     TOPIC_TREE_VERDICTS = "topic-tree-verdicts"
     TREE_SETTING_TRIALS = "tree-setting-trials"
+    TOPIC_TREE_VIEW = "topic-tree-view"

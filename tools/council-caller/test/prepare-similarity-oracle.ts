@@ -100,7 +100,7 @@ export async function prepareSimilarityOracle(input: {
   if (!input.configuredWidth) {
     await edit("config/llm_council.json", value => ({ ...value, shards: 1 }));
     // One shard carries the whole draw, so plan one that fits its clock.
-    await edit(CLUSTER_RECIPE, value => ({ ...value, draw: { ...configObject.parse(value.draw), pair_budget: 30 } }));
+    await edit(CLUSTER_RECIPE, value => ({ ...value, draw: { ...configObject.parse(value.draw), pair_budget: 20 } }));
   }
   const { shards } = z.object({ shards: z.int().positive() }).parse(await Bun.file(join(root, "config", "llm_council.json")).json());
   await edit(JUDGE, value => ({

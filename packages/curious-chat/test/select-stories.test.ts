@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { ChatConfigSchema } from "../src/declare-chat-config";
+import { canLookFurther } from "../src/parse-time-window";
 import { planStories, selectStories, type ChatTurn, type StorySources } from "../src/select-stories";
 
 const { browser } = ChatConfigSchema.parse(
   await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
 );
-// The window knobs are fixed here, so changing them in config never changes what these tests ask.
-const settings = { ...browser, window_days: 7, max_window_days: 92 };
+// The window and headline knobs are fixed here, so changing them in config never changes what these tests ask.
+const settings: typeof browser = { ...browser, window_days: 7, max_window_days: 92, headline_words: "fill" };
 const TODAY = "2026-12-26"; // a Saturday
 const plan = (question: string, earlier: ChatTurn | null = null) => planStories(question, { earlier, today: TODAY, settings });
 const select = (question: string, sources: Partial<StorySources>, earlier: ChatTurn | null = null, chosen = settings) =>
@@ -103,10 +104,20 @@ test("date words set the window, inside the configured reach", () => {
   expect(window("Yesterday's rupee news")).toEqual({ from: "2026-12-25", to: "2026-12-25" });
   expect(window("The rupee this month")).toEqual({ from: "2026-12-01", to: TODAY });
   expect(window("The rupee last month")).toEqual({ from: "2026-11-01", to: "2026-11-30" });
-  expect(window("The rupee in October and November")).toEqual({ from: "2026-10-01", to: "2026-11-30" });
+  // "In" says when it happened, so later reports are read too; a count keeps the named days.
+  expect(window("The rupee in October and November")).toEqual({ from: "2026-10-01", to: TODAY });
+  expect(window("How many stories mention the rupee in October")).toEqual({ from: "2026-10-01", to: "2026-10-31" });
   expect(window("The rupee on 2026-12-24")).toEqual({ from: "2026-12-24", to: "2026-12-24" });
   expect(window("The rupee since 3 September")).toEqual({ from: "2026-09-26", to: TODAY });
   expect(window("The rupee in May")).toBeNull();
   // "may" the verb names no month.
   expect(window("May the Fed cut rates?")).toEqual({ from: "2026-12-20", to: TODAY });
+});
+
+test("looking further back helps only a question with no dates and a window short of the reach", () => {
+  const further = (question: string, chosen = settings) =>
+    canLookFurther(question, planStories(question, { earlier: null, today: TODAY, settings: chosen }).window, chosen);
+  expect(further("Rupee news")).toBe(true);
+  expect(further("The rupee last month")).toBe(false);
+  expect(further("Rupee news", { ...settings, window_days: 92 })).toBe(false);
 });

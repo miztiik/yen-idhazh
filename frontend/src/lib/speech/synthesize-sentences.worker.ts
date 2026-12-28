@@ -3,6 +3,7 @@ import { readVoiceTunings, tuneSentence, type VoiceTuning } from './apply-voice-
 import { VoiceRequestSchema, type VoiceReply, type VoiceRequest, type WorkerConfig } from './declare-voice-messages';
 import { chooseWordSounds } from './choose-word-sounds';
 import { fetchVoiceFiles, isStored, type Progress } from './fetch-voice-files';
+import { loadUnlistedWordReader } from './load-unlisted-word-reader';
 import { weighWords } from './time-words';
 import { createEngine, relaxedSimdSupported, type PdnEngine } from './vendor/mesm-tts/engine/pdn.mjs';
 import { g2p } from './vendor/mesm-tts/frontend/misaki_lite.mjs';
@@ -57,25 +58,30 @@ function downloadVoice(voice: string): Promise<Uint8Array> {
 	return pending;
 }
 
+// The publisher's compact guesser, fetched only if eSpeak NG cannot load.
+async function loadGuesser() {
+	const files = ['web/v3/frontend/us.plx2', 'web/v3/frontend/plx2_nn.wasm'];
+	const [lexicon, wasm] = await fetchVoiceFiles(config.cache_name, files.map(address), () => {});
+	return parsePlx2(lexicon!, { wasmBytes: wasm! });
+}
+
 async function startRuntime(voice: string): Promise<Uint8Array> {
 	const relaxed = relaxedSimdSupported();
 	const files = [
 		`web/pv/engine/${relaxed ? 'pdn_r' : 'pdn'}.wasm`,
 		'web/v2/frontend/us_gold.fc.txt',
 		'web/v2/frontend/us_silver.fc.txt',
-		'web/v3/frontend/us.plx2',
-		'web/v3/frontend/plx2_nn.wasm',
 		'web/v3/frontend/tokenizer.json',
 		'voices.json',
 		voiceFile(voice)
 	];
-	const [wasm, gold, silver, guesser, guesserWasm, tokenizer, voices, pdn] = await fetchVoiceFiles(
-		config.cache_name,
-		files.map(address),
-		report(voice)
-	);
+	// eSpeak NG is GPL, so it is loaded from its own host and never built into this site.
+	const [[wasm, gold, silver, tokenizer, voices, pdn], unlisted] = await Promise.all([
+		fetchVoiceFiles(config.cache_name, files.map(address), report(voice)),
+		loadUnlistedWordReader(config.espeak_module_url, loadGuesser)
+	]);
 	const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-	chooseWordSounds(decode(gold!), decode(silver!), parsePlx2(guesser!, { wasmBytes: guesserWasm! }));
+	chooseWordSounds(decode(gold!), decode(silver!), unlisted);
 	await loadTokenizer(JSON.parse(decode(tokenizer!)));
 	runtime = { wasm: wasm!, relaxed, tunings: readVoiceTunings(decode(voices!), config.voices) };
 	downloads.set(voice, Promise.resolve(pdn!));

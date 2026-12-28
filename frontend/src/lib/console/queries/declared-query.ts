@@ -16,11 +16,14 @@ import type { LiveTelemetryRunRow } from '../../../../../packages/common-contrac
 import type { PagesPublicationRow } from '../../../../../packages/common-contracts/src/schemas/pages-publications-row.schema.ts';
 import type { RunShardsRow } from '../../../../../packages/common-contracts/src/schemas/run-shards-row.schema.ts';
 import type { SelectedArticleRow } from '../../../../../packages/common-contracts/src/schemas/selected-article.schema.ts';
+import type { RejectedArticleRow } from '../../../../../packages/common-contracts/src/schemas/rejected-article.schema.ts';
 import type { SelectedTopStoryRow } from '../../../../../packages/common-contracts/src/schemas/selected-top-story-row.schema.ts';
 import type { SelectionRunRow } from '../../../../../packages/common-contracts/src/schemas/selection-run-row.schema.ts';
 import type { StoryClustersRow } from '../../../../../packages/common-contracts/src/schemas/story-clusters-row.schema.ts';
 import type { StoryGroupingRow } from '../../../../../packages/common-contracts/src/schemas/story-grouping-row.schema.ts';
 import type { TaskPerformanceRow } from '../../../../../packages/common-contracts/src/schemas/task-performance.schema.ts';
+import type { TopicMetricsRow } from '../../../../../packages/common-contracts/src/schemas/topic-metrics-row.schema.ts';
+import type { TreeSettingTrialsRow } from '../../../../../packages/common-contracts/src/schemas/tree-setting-trials-row.schema.ts';
 import type { SimilarityPairRow } from '../../../../../packages/common-contracts/src/similarity-judge/pair-row.ts';
 import type { SimilarityThresholdRow } from '../../../../../packages/common-contracts/src/similarity-judge/threshold-row.ts';
 import type { Predicate } from '../../data/slice-shapes';
@@ -43,6 +46,7 @@ interface StoredRows {
 	'pair-verdicts': SimilarityPairRow | Writer<'attempt'>;
 	'run-shards': RunShardsRow;
 	'selected-articles': SelectedArticleRow;
+	'rejected-articles': RejectedArticleRow;
 	'selected-top-stories': SelectedTopStoryRow;
 	'selection-runs': SelectionRunRow;
 	'story-clusters': StoryClustersRow;
@@ -50,6 +54,8 @@ interface StoredRows {
 	'summary-quality-evals': EvalRow;
 	'task-performance': TaskPerformanceRow | Writer<'attempt' | 'unit_id'>;
 	'threshold-history': SimilarityThresholdRow | Writer<'attempt'>;
+	'topic-metrics': TopicMetricsRow;
+	'tree-setting-trials': TreeSettingTrialsRow;
 }
 
 type KeysOf<T> = T extends unknown ? keyof T : never;

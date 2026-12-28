@@ -8,6 +8,8 @@ import { SCORER_AUDIT_METRIC } from "./declare-join-scorer";
 import { loadQualitySettings } from "./declare-quality-settings";
 import type { TopicMap } from "./declare-topic-contracts";
 import { loadTrackTopicsSettings } from "./declare-topic-settings";
+import type { TreeRevision } from "./declare-tree-stage-contracts";
+import type { EventFacts } from "./declare-view-facts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { createStoryEncoder } from "./encode-story-texts";
 import { createGenerator } from "./generate-text";
@@ -53,7 +55,12 @@ export const addAuditRows = (input: RunInput) => orWarn("The second-family audit
 });
 
 /** The score stage's rows: judged scores, the cases drawn for tonight and the setting trials. */
-export const addJudgedRows = (input: RunInput & { encoderBinding: string; decisions: TreeDecisions }) =>
+export const addJudgedRows = (
+  input: RunInput & {
+    encoderBinding: string; decisions: TreeDecisions; revisions?: readonly TreeRevision[];
+    eventFacts?: readonly EventFacts[];
+  },
+) =>
   orWarn("Scoring the judged tree", input.signal, async () => {
     const { root, signal } = input;
     const quality = await loadQualitySettings(root);
@@ -62,9 +69,11 @@ export const addJudgedRows = (input: RunInput & { encoderBinding: string; decisi
     const audited = (await readMetricRows(input.telemetry))
       ?.find(row => row.metric_id === SCORER_AUDIT_METRIC && row.run_id === input.runId);
     const judging = await scoreJudgedTree({
-      root, map: input.map, decisions: input.decisions.joins, relations: input.decisions.links, settings, quality,
+      root, map: input.map, decisions: input.decisions.joins, relations: input.decisions.links,
+      revisions: input.revisions ?? [], settings, quality,
       registry: await loadMetricRegistry(root), date: input.date, runId: input.runId, signal,
       audit: audited === undefined ? null : { numerator: audited.numerator, denominator: audited.denominator },
+      eventFacts: input.eventFacts ?? [],
       encoder: await createStoryEncoder({ root, settings, bindingFile: join(root, input.encoderBinding), signal }),
     });
     if (judging === null) return;

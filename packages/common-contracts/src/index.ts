@@ -40,6 +40,7 @@ export * from "./schemas/planner-workflow-failure.schema";
 export * from "./schemas/planner-response.schema";
 export * from "./schemas/article-entities.schema";
 export * from "./schemas/tree-change.schema";
+export * from "./schemas/story-facts.schema";
 export * from "./schemas/parsed-article.schema";
 export * from "./schemas/planner-stage.schema";
 export * from "./schemas/document-work.schema";
@@ -105,6 +106,10 @@ export * from "./schemas/topic-metrics-row.schema";
 export * from "./schemas/topic-tree-cases-row.schema";
 export * from "./schemas/topic-tree-verdicts-row.schema";
 export * from "./schemas/tree-setting-trials-row.schema";
+export * from "./schemas/topic-tree-view.schema";
+
+// The published list behind the home page's hot-topic pill.
+export * from "./schemas/hot-stories.schema";
 
 // The topic tree's judge questions and planted cases.
 export * from "./tree-judge/declare-tree-judge";

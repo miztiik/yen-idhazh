@@ -28,6 +28,7 @@
 	 */
 	import { deskOf, markParts, type FoldedCoverage } from '$lib/day-shape';
 	import { itemTime, paragraphsOf, shortDate } from '$lib/format';
+	import type { HotPill } from '$lib/data/load-hot-stories';
 	import type { DigestViewItem } from '$lib/payload/types';
 	import type { NumberFormatConfig } from '$lib/number-format';
 	import type { StoryChartGeometryConfig } from '$lib/server/config';
@@ -57,6 +58,7 @@
 		onDate = '',
 		todayUtc = null,
 		needle = null,
+		hot = null,
 		onRead
 	}: {
 		item: DigestViewItem;
@@ -96,6 +98,8 @@
 		 * Null is every other page and every other list, and it draws exactly what
 		 * was always drawn: `markParts` hands back one unmarked part. */
 		needle?: string | null;
+		/** The hot topic or event this story wears, on the home page only. */
+		hot?: HotPill | null;
 		onRead?: () => void;
 	} = $props();
 
@@ -144,6 +148,7 @@
 	data-read={read}
 	data-visual={item.visual?.state ?? 'absent'}
 	data-lenses={lenses.length ? lenses.join(' ') : undefined}
+	data-story-id={item.item_id}
 >
 	<div class="item-body">
 		<!-- The eyebrow sits flush with the headline and prose below: source mark,
@@ -186,7 +191,7 @@
 				{/if}
 			</div>
 
-			<ClassifierPills sentiment={item.sentiment} stances={item.stances} />
+			<ClassifierPills sentiment={item.sentiment} stances={item.stances} {hot} />
 		</div>
 
 		<div class="prose">
@@ -200,11 +205,17 @@
 			>
 				<!-- The ring and the weight say this to a reader looking at the page and
 				     to nobody else. The word is what a screen reader gets. -->
-				{#if read}<span class="sr-only">Read. </span>{/if}{@render marked(item.title)}
+				{#if read}<span class="sr-only">Read. </span>{/if}<span data-read-text="0"
+					>{@render marked(item.title)}</span
+				>
 			</svelte:element>
 
 			{#each summaryParagraphs as paragraph, index (index)}
-				<p class="summary text-text" class:mt-3={index > 0} data-item-summary
+				<p
+					class="summary text-text"
+					class:mt-3={index > 0}
+					data-item-summary
+					data-read-text={index + 1}
 					>{@render marked(paragraph)}</p
 				>
 			{/each}
@@ -348,5 +359,12 @@
 	.item:focus-within {
 		border-color: var(--color-accent);
 		box-shadow: var(--shadow-md);
+	}
+
+	/* The story being read aloud, found at a glance from across a long page. */
+	.item:has(:global([data-listen-state]:not([data-listen-state='idle']))) {
+		border-color: var(--color-accent);
+		background: color-mix(in oklab, var(--color-accent) 5%, var(--color-surface));
+		box-shadow: inset 3px 0 0 var(--color-accent);
 	}
 </style>

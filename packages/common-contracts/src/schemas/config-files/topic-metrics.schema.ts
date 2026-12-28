@@ -3,7 +3,7 @@ import { z } from "zod";
 // Not from `primitives`, which hashes with `node:crypto` and so cannot load in a browser.
 import { DateStampSchema } from "../date-stamp.schema";
 
-export const TOPIC_METRICS_REGISTRY_VERSION = "2026-12-27" as const;
+export const TOPIC_METRICS_REGISTRY_VERSION = "2026-12-28" as const;
 
 export const MetricIdSchema = z.string().max(64).regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
 export const MetricLevelSchema = z.enum(["story_cluster", "event", "topic", "tree", "judge", "store", "hot_pill"]);
@@ -25,6 +25,10 @@ export const MetricSchema = z.strictObject({
   direction: z.enum(["higher", "lower", "band"]),
   target: TargetSchema.nullable(),
   role: z.enum(["climb", "veto", "watch"]),
+  /** The score a random answer gets, drawn as the chance line. */
+  chance: z.number().gt(0).lt(1).optional(),
+  /** A count of what happened in each run, so a day's runs add up instead of averaging. */
+  adds_over_runs: z.literal(true).optional(),
   /** The decision the metric informs; a metric that informs none is not collected. */
   informs: Text,
   cost: z.enum(["code", "judged"]),
@@ -34,6 +38,7 @@ export const MetricSchema = z.strictObject({
 }).superRefine((metric, ctx) => {
   const add = (message: string) => ctx.addIssue({ code: "custom", message, path: [metric.id] });
   if ((metric.cost === "judged") !== (metric.nightly_sample !== undefined)) add("Only a judged metric has a nightly sample");
+  if (metric.adds_over_runs && metric.unit !== "count") add("Only a count adds up over runs");
   const { target, direction } = metric;
   if (target === null) return;
   const [floor, ceiling] = [target.at_least !== undefined, target.at_most !== undefined];
@@ -59,6 +64,9 @@ export const TopicMetricsRegistrySchema = z.strictObject({
 }).meta({
   version: TOPIC_METRICS_REGISTRY_VERSION,
   readCompatibility: "Holds the committed config/topic-metrics.json.",
-  changelog: [{ version: TOPIC_METRICS_REGISTRY_VERSION, change: "Declare the topic-tree metric registry." }],
+  changelog: [
+    { version: TOPIC_METRICS_REGISTRY_VERSION, change: "Declare the metrics scored on event labels." },
+    { version: "2026-12-27", change: "Declare the topic-tree metric registry." },
+  ],
 });
 export type TopicMetricsRegistry = z.infer<typeof TopicMetricsRegistrySchema>;
