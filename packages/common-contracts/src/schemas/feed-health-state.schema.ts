@@ -46,7 +46,7 @@ export const FeedHealthStateRowSchema = z.strictObject({
   retirement_reason: z.literal("confirmed-recovery-failures").nullable(),
   availability_updated_at: RecordedInstantSchema.nullable(),
   availability_complete: z.boolean(),
-  last_failure_code: NonEmptySchema.nullable(), status: z.int().min(100).max(599).nullable(),
+  last_failure_code: DropReasonSchema.nullable(), status: z.int().min(100).max(599).nullable(),
   reliability: FeedHealthReliabilitySchema.nullable(), date: DateStampSchema,
   feed_reads: CountSchema.nullable(), productive_reads: CountSchema.nullable(),
   failed_reads: CountSchema.nullable(), article_candidates: CountSchema.nullable(),

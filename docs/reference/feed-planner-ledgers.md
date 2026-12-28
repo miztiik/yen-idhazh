@@ -161,7 +161,7 @@ The Digest Publisher also reads these rows, over named days, to rebuild the
 | C7 | `checked_at` | Feed/run/day | Actual feed-check time; nullable when this work day had no feed check |
 | C9 | `availability` | Feed/run/day | Supported computed eligibility, rest, retirement or unknown state |
 | C10 | `strikes` | Feed/run/day | Observed logical failure streak; a supported lower bound when earlier history is partial, null before known checks |
-| C12 | `last_failure_code` | Feed/run/day | Explain the run's latest feed failure without free-text payloads |
+| C12 | `last_failure_code` | Feed/run/day | Explain the run's latest feed failure with a listed reason code, never free text |
 | C13 | `status` | Feed/run/day | Actual feed HTTP status; nullable; not catalog membership |
 | C14 | `reliability.productive` | Captured lookback | Productive reads in the measured lookback used for this run |
 | C15 | `reliability.attempted` | Captured lookback | Evidence-bearing reads; excludes rest skips |
@@ -179,7 +179,7 @@ The Digest Publisher also reads these rows, over named days, to rebuild the
 | C28 | `feed_requests` | Run counters | Actual feed requests, including retries/redirects |
 | C29 | `article_requests` | Run counters | Actual article requests |
 | C31 | `counts_complete` | Run counters | Flag incomplete accounting; unknown counts remain null |
-| C32 | `rejection_counts[].reason_code` | Run counters | Aggregate rejection reason |
+| C32 | `rejection_counts[].reason_code` | Run counters | Aggregate rejection reason, one of the listed reason codes |
 | C33 | `rejection_counts[].count` | Run counters | Number rejected for that grouped reason |
 | C34 | `run_id` | Feed/run/day | Link to run settings and retain identity after compaction mixes runs |
 | C35 | `rejection_counts[].subject` | Run counters | Distinguish feed failures from article exclusions |
@@ -356,7 +356,7 @@ remain supported.
 | M2 | `run_id`, `attempt`, `date` | Execution identity and its UTC accounting day |
 | M3 | `candidate_id` | Required non-null lowercase hyphenated UUIDv4 for the captured article input |
 | M4 | `url_key`, `feed_id` | Canonical URL hash and supplying feed |
-| M5 | `stage`, `reason_code` | Terminal harvest failure or final screening/curation refusal. `CONCEALED_TEXT` records an article that hid text from readers, with no count of characters |
+| M5 | `stage`, `reason_code` | Terminal harvest failure or final screening/curation refusal; the code is one of the list in [`rejection.schema.ts`](../../packages/common-contracts/src/schemas/rejection.schema.ts). `CONCEALED_TEXT` records an article that hid text from readers, with no count of characters |
 | M6 | `freshness_cutoff_at` | Applied UTC age cutoff, or null when no cutoff was applied |
 | M7 | `http_status` | Actual article target response status, or null if not observed |
 | M8 | `fetch_failure` | Typed terminal download failure, or null when no fetch failure was observed |
