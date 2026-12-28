@@ -7,6 +7,7 @@ import {
 import { connectedSets } from "./read-labelled-pairs";
 import { readDayRows } from "./file-run-rows";
 import { REVISION_FEATURES } from "./judge-tree-revisions";
+import { EXPLANATION_FEATURE } from "./list-fact-cases";
 import type { JudgedCase, TreeLabels } from "./score-reference-groups";
 
 const DAY_MS = 86_400_000;
@@ -22,7 +23,7 @@ export async function readTreeHistory(root: string, today: string, days: number)
     readDayRows<TopicTreeVerdictsRow>(root, "topic-tree-verdicts", TopicTreeVerdictsRowContract, named),
     readDayRows<TreeSettingTrialsRow>(root, "tree-setting-trials", TreeSettingTrialsRowContract, named),
   ]);
-  const cases: TopicTreeCasesRow[] = stored.map(row => ({ ...row, topic_name: row.topic_name ?? null }));
+  const cases: TopicTreeCasesRow[] = stored.map(row => ({ ...row, topic_name: row.topic_name ?? null, claim: row.claim ?? null }));
   return { cases, verdicts, trials };
 }
 
@@ -52,11 +53,12 @@ export function listAnsweredCases(
     const verdict = answers.get(row.case_id);
     if (verdict === undefined) return [];
     const revision = revisionOf(row);
+    const explained = row.features.some(feature => feature.name === EXPLANATION_FEATURE && feature.value === 1);
     return [{ row, verdict, judged: {
       case_id: row.case_id, task: row.task, weight: 1 / row.sampling_probability, day_gap: row.day_gap,
       subjects: row.subject_ids.map(({ story_key, role }) => ({ story_key, role })),
       answer: verdict.answer, answer_swapped: verdict.answer_swapped, agreed: verdict.readings_agree,
-      ...revision === undefined ? {} : { revision },
+      ...revision === undefined ? {} : { revision }, ...explained ? { explained } : {},
     } }];
   });
 }

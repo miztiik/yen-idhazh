@@ -73,7 +73,7 @@
 				<dd>{answer.text}</dd>
 			{/each}
 		</dl>
-		<p class="source">From the event digest, which a fact check passed.</p>
+		<p class="source">Read from the event's reports; a model writes why and how.</p>
 	{/if}
 
 	{#if event.clusters.length > 0}

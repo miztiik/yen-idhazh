@@ -1,6 +1,6 @@
 # Judging the topic tree
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 How do judged cases score the topic tree, fit its join scorer, move its join
 floors and try its topic clustering? The topic run asks questions about
@@ -30,6 +30,7 @@ and the answers score any setting by replaying it. No step waits for a person.
 | `duplicate_topic` | Are two groups of headlines one subject? | Each topic beside its nearest one |
 | `name_coverage` | Is a headline about the subject a topic's name says? | For each passed name, one headline of the topic the namer never read, and one of the nearest topic's as a foil |
 | `relation` | Are two linked story clusters linked developments of one happening? | The new [follows and related links](topic-tree.md#links-between-story-clusters) of the run and of the placements before it, the central report of each end |
+| `fact_check` | Do an event's reports support one of its [answers](track-topics.md#what-happened-in-each-event)? | For each event, one of its who, what, whom, where and when answers and one of its why and how, shown the reports that state it first, then the event's others, up to six |
 
 Each join case keeps what the linker weighed: both floors, the recent members
 passed, shared names, the publication gap, the candidate's rank and margin, the
@@ -52,7 +53,10 @@ the published days by story key, inside the untrusted fence. A `name_coverage`
 question also shows the topic's name, fenced too because a model wrote it from
 strangers' headlines; its readings swap the name and the headline, and its id
 includes the name, so a renamed topic is asked again. Its case row holds the
-name in `topic_name`, which is null on every other row.
+name in `topic_name`, which is null on every other row. A `fact_check` shows the
+answer, such as `Who: Anita Desai`, fenced beside its reports; the case row holds
+it in `claim`, null on every other row, and its readings swap the answer and the
+reports.
 
 **Planted cases** with known answers live in
 `config/judges/content-similarity-canaries.json` (`tree_cases`). A council run
@@ -71,7 +75,11 @@ family are not compared.
 
 Each case counts by the inverse of its sampling chance. Unreadable, disagreeing
 and `UNCLEAR` answers are unresolved and count toward no score except the odd
-one out, which counts each reading.
+one out, which counts each reading, and the why and how of a `fact_check`: a
+model wrote those from the reports, so one they do not state counts as
+unsupported. A who, what, whom, where or when comes from the full article, which
+the judge does not read, so reports that neither state nor deny it decide
+nothing.
 
 | Level | Climbs on | Must not get worse |
 | --- | --- | --- |
@@ -82,6 +90,7 @@ one out, which counts each reading.
 The [registry](../../config/topic-metrics.json) names every metric, including
 precision, recall, wrong and missed joins by day gap, link precision, merge and
 split precision, the share of held-out headlines and of foils that a name covers,
+the share of event answers its reports support and of why and how they state,
 and the judge's own health (planted caught, same answer both ways, unresolved
 share, minutes). Intervals are 95 percent over 1,000 resamples of the cases,
 drawn from a seeded stream, so a re-run gives the same numbers. `population` says
@@ -153,7 +162,7 @@ bound a share by the cases' effective number. Every version is filed in
 | `config/track-topics.json` `tree.scorer_enforced` | Whether a scorer that cleared its gates joins; false keeps the fixed rule |
 | `config/judges/content-similarity-judge.json` `tree_cases` | Cases a night, lookback, reasoning budgets, repeat penalty, one prompt file a task |
 
-A night draws about 130 live and 35 frozen cases, plus up to 10 about the run's
+A night draws about 140 live and 35 frozen cases, plus up to 10 about the run's
 merges and splits and up to 20 for the trials.
 Tree cases run after the pair draw and stop at the shard's deadline; what is
 left is asked on a later night.

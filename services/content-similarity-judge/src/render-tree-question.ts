@@ -43,11 +43,18 @@ const numbered = (subjects: readonly TreeSubjectText[], task: TreeJudgeTask) =>
 
 function userTurn(
   task: TreeJudgeTask, subjects: readonly TreeSubjectText[], swapped: boolean, topicName: string | null,
+  claim: string | null,
 ): string {
   const role = (name: TreeSubjectRole) => subjects.filter(subject => subject.role === name);
   if (task === "name_coverage") {
     // The name is model output drawn from strangers' pages, so it is fenced like any story text.
     const parts = [`Topic name:\n${untrustedBlock(topicName!)}`, `Headline:\n${block(subjects[0]!, task)}`];
+    return (swapped ? parts.reverse() : parts).join("\n\n");
+  }
+  if (task === "fact_check") {
+    // The answer is read from strangers' pages or written by a model, so it is fenced too.
+    const reports = (swapped ? [...subjects].reverse() : subjects).map(subject => block(subject, task)).join("\n\n");
+    const parts = [`Answer:\n${untrustedBlock(claim!)}`, `Reports:\n${reports}`];
     return (swapped ? parts.reverse() : parts).join("\n\n");
   }
   if (task === "same_occurrence" || task === "relation") {
@@ -69,11 +76,12 @@ function userTurn(
 /** The two readings of one case: sides swapped for yes-or-no questions, two shuffles for numbered ones. */
 export function renderTreeReadings(
   task: TreeJudgeTask, caseId: string, subjects: readonly TreeSubjectText[], reask: string,
-  topicName: string | null = null,
+  topicName: string | null = null, claim: string | null = null,
 ): [TreeQuestion, TreeQuestion] {
   const ask = (body: string, keys: string[]) => ({ user: `${body}\n\n${reask}`, keys });
   if (isVerdictTask(task)) {
-    return [ask(userTurn(task, subjects, false, topicName), []), ask(userTurn(task, subjects, true, topicName), [])];
+    const turn = (swapped: boolean) => userTurn(task, subjects, swapped, topicName, claim);
+    return [ask(turn(false), []), ask(turn(true), [])];
   }
   const first = shuffle(caseId, 1, subjects);
   const second = reshuffle(first, shuffle(caseId, 2, subjects), isOddTask(task));

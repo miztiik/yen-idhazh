@@ -18,10 +18,12 @@ import type { JudgedSettings } from "./declare-quality-settings";
 import type { Story, TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TreeDecision, TreeRelation, TreeRevision } from "./declare-tree-stage-contracts";
+import type { EventFacts } from "./declare-view-facts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { drawTreeCases, listPlantedRows, treeCaseId } from "./draw-tree-cases";
 import { checkJoinScorer } from "./fit-join-scorer";
 import { freezeReplaySet, labelsOfTree } from "./freeze-replay-set";
+import { listFactStrata } from "./list-fact-cases";
 import { listNameStrata } from "./list-name-cases";
 import { listRevisionStrata } from "./judge-tree-revisions";
 import {
@@ -64,6 +66,8 @@ export type TreeJudgingInput = {
   registry: TopicMetricsRegistry;
   planted: readonly PlantedTreeCase[];
   history: Awaited<ReturnType<typeof readTreeHistory>>;
+  /** What each multi-report event's reports state, which the judge checks beside its why and how. */
+  eventFacts?: readonly EventFacts[];
   date: string;
   runId: string;
   encode: Encode;
@@ -130,6 +134,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
       ...listJoinStrata(tree, floor, judged), ...listPairStrata(tree, related, judged),
       ...listBlockStrata(tree, related, judged, contradictions), ...listTopicStrata(map, tree, date),
       ...listNameStrata(map, date, settings.labels.audit_share),
+      ...listFactStrata(input.eventFacts ?? [], map, date),
       ...await listRevisionStrata(input.revisions ?? [], readDays),
       ...listRelationStrata(tree, input.relations.map(({ kind, weight, ends }) =>
         ({ kind, weight, source_id: ends[0]!.cluster_id, target_id: ends[1]!.cluster_id }))),

@@ -8,7 +8,7 @@ import {
   type TreeJudgeTask, type TreeSubjectRole,
 } from "./declare-tree-judge";
 
-export const MAX_PLANTED_TREE_CASES = 16;
+export const MAX_PLANTED_TREE_CASES = 20;
 const Line = z.string().max(1000).regex(/^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/, "one line of printable ASCII");
 
 const PlantedReport = z.strictObject({
@@ -27,6 +27,7 @@ const count = (roles: readonly TreeSubjectRole[], role: TreeSubjectRole) => role
 function holdsOneAnswer(task: TreeJudgeTask, roles: readonly TreeSubjectRole[], labelled: number): boolean {
   if (task === "same_occurrence" || task === "relation") return roles.join(",") === "first,second";
   if (task === "name_coverage") return roles.length === 1 && (roles[0] === "held_out" || roles[0] === "foil");
+  if (task === "fact_check") return count(roles, "member") === roles.length;
   if (task === "event_join") {
     return count(roles, "new_report") === 1 && count(roles, "founder") === 1 && count(roles, "newest") === roles.length - 2;
   }
@@ -45,6 +46,8 @@ export const PlantedTreeCaseSchema = z.strictObject({
   basis: z.string().regex(/^[\x20-\x7e]+$/),
   /** The topic name a name_coverage case asks about. */
   topic_name: Line.optional(),
+  /** The event answer a fact_check case asks about. */
+  claim: Line.optional(),
   reports: z.array(PlantedReport).min(1).max(10),
 }).superRefine((planted, ctx) => {
   const labelled = planted.reports.filter(report => report.event !== undefined && report.occurrence !== undefined).length;
@@ -57,6 +60,9 @@ export const PlantedTreeCaseSchema = z.strictObject({
   if ((planted.topic_name !== undefined) !== (planted.task === "name_coverage")) {
     ctx.addIssue({ code: "custom", message: "Only a name_coverage case names a topic", path: ["topic_name"] });
   }
+  if ((planted.claim !== undefined) !== (planted.task === "fact_check")) {
+    ctx.addIssue({ code: "custom", message: "Only a fact_check case claims an answer", path: ["claim"] });
+  }
 });
 export type PlantedTreeCaseDeclaration = z.infer<typeof PlantedTreeCaseSchema>;
 
@@ -67,6 +73,7 @@ export type PlantedTreeCase = {
   /** Spelled as the judge's answer to this task is spelled. */
   expected: string;
   topic_name: string | null;
+  claim: string | null;
   subjects: PlantedTreeSubject[];
 };
 
@@ -84,6 +91,9 @@ export function listPlantedTreeCases(declared: readonly PlantedTreeCaseDeclarati
         events: groupByLabel(keys, (_, index) => String(subjects[index]!.event)),
         occurrences: groupByLabel(keys, (_, index) => `${subjects[index]!.event}/${subjects[index]!.occurrence}`),
       }));
-    return { case_id, task: planted.task, expected, topic_name: planted.topic_name ?? null, subjects };
+    return {
+      case_id, task: planted.task, expected, topic_name: planted.topic_name ?? null, claim: planted.claim ?? null,
+      subjects,
+    };
   });
 }

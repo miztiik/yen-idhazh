@@ -22,6 +22,7 @@ import { nameVectorRecipe } from "../src/name-vector-recipe";
 import { listStoreListeners, ownStoreListener } from "../src/own-store-listener";
 import { encodeMembership } from "../src/resolve-cluster-membership";
 import { publishPlacement } from "../src/run-tree-placement";
+import { readViewFacts } from "../src/read-view-facts";
 import {
   eventOf, membership, NOW, openTreeHarness, readPublished, repository, runTreeJob, story, TREE, WINDOW,
   type Clients, type TreeHarness,
@@ -130,7 +131,7 @@ const place = (
     const codes: (string | null)[] = [];
     const app = createTopicApp({
       settings: facts === undefined ? settings : { ...settings, fact_names: facts.rule }, targets: {},
-      prompts: { label: "", digest: "", briefing: "" }, generate: null, generation: null,
+      prompts: { label: "", digest: "", briefing: "", explain: "" }, generate: null, generation: null,
       score: null, writeEvent: event => codes.push(event.data.code), encoder: STUB_ENCODER,
       tree: { precision: "float32", clients: () => clients, readDays: async () => stories },
     });
@@ -368,6 +369,36 @@ test("a recipe change carries each row's facts into the rewritten weeks", async 
   expect(storyRows.find(row => row.story_id === "news-07")!.facts).toEqual(keepStoryFacts(named("news-07"), RULE));
 }, 120_000);
 
+test("the build stage states what each multi-report event's reports say, and leaves a copy's facts out", async () => {
+  const recipe = serviceRecipe();
+  await run({ recipe });
+  // news-02 is a copy of news-01, so what it states is not counted.
+  const stated = (id: string, day: string) => [id, storyFacts(id, ["Anita Desai"], ["Anita Desai"], day)] as const;
+  const gathered = {
+    stories: new Map([stated("news-01", "2026-12-20"), stated("news-02", "2026-12-19"), stated("news-03", "2026-12-21")]),
+    artifacts: new Map([[101, ["news-01", "news-02", "news-03"]]]), listed: [101], complete: true, rejected: 0, failed: 0,
+  };
+  await place(STORIES, PLACED, undefined, { gather: async () => gathered, rule: RULE });
+  const facts = await harness.withJob(async clients => {
+    const load = await clients.state.load({ allow_empty_start: false });
+    await clients.graph.open(load.directory);
+    await clients.vectors.open(load.directory, recipe);
+    return readViewFacts({
+      graph: clients.graph, vectors: clients.vectors, window: WINDOW, now: NOW, settings: TREE,
+      lifecycle: { recovered: 0, retired: 0 },
+    });
+  });
+  const { tree } = await published(recipe);
+  const several = [...tree.events.values()].filter(event =>
+    [...event.cluster_ids].flatMap(id => [...tree.clusters.get(id)!.story_ids]).length > 1);
+  expect(facts.event_facts.map(record => record.event_id).sort()).toEqual(several.map(event => event.id).sort());
+  const quake = facts.event_facts.find(record => record.event_id === eventOf(tree, "news-01"))!;
+  expect(quake).toMatchObject({
+    who: [{ value: "Anita Desai", story_ids: ["news-01", "news-03"] }],
+    when: [{ value: "2026-12-20", story_ids: ["news-01"] }, { value: "2026-12-21", story_ids: ["news-03"] }],
+  });
+}, 120_000);
+
 test("a placement whose base moved grows again once from the new snapshot", async () => {
   const recipe = serviceRecipe();
   await run({ recipe });
@@ -406,8 +437,8 @@ test("a recipe change embeds the tree again and keeps every ID", async () => {
 test("the API stages grow the loaded tree and place its events", async () => {
   await harness.withJob(async clients => {
     const app = createTopicApp({
-      settings, targets: {}, prompts: { label: "", digest: "", briefing: "" }, generate: null, generation: null,
-      score: null, writeEvent: () => {}, encoder: STUB_ENCODER,
+      settings, targets: {}, prompts: { label: "", digest: "", briefing: "", explain: "" }, generate: null,
+      generation: null, score: null, writeEvent: () => {}, encoder: STUB_ENCODER,
       tree: { precision: "float32", clients: () => clients, readDays: async () => STORIES },
     });
     const post = async (path: string, body: object) => {

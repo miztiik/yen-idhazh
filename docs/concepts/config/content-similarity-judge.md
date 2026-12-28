@@ -1,6 +1,6 @@
 # What bounds one story-judge reading?
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Which settings control the story judge's request and optional note?
 `config/judges/content-similarity-judge.json` is checked by the
@@ -38,7 +38,7 @@ and decode cost must be measured before enabling; a larger allowance is
 not evidence of a larger actual cost.
 
 `tree_cases` bounds the [topic-tree questions](../../architecture/topic-tree-judging.md)
-the same judge answers after its pairs: `nightly_limit` (195 cases; 0 turns
+the same judge answers after its pairs: `nightly_limit` (205 cases; 0 turns
 them off), `lookback_days` (7), `reasoning_budget_tokens` (128) and
 `block_reasoning_budget_tokens` (256), `repeat_penalty` (1.0, so copied keys
 and numbers are not penalised) and one prompt file per task under

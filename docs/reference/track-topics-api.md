@@ -17,6 +17,7 @@ stages in `declare-tree-stage-contracts.ts`, version `2026-12-27`.
 | POST | `/api/2026-12-27/build-topic-map` | encoder; stores | The window's stories, a mode and the saved map, after the link and placement stages: topics over the tree's events, story clusters, events and measures |
 | POST | `/api/2026-12-27/suggest-topic-names` | llama | A topic's story clusters, keywords, neighbours and the names taken to a [checked name](../architecture/track-topics.md#how-a-topic-is-named) and one sentence |
 | POST | `/api/2026-12-27/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
+| POST | `/api/2026-12-27/explain-event` | llama when two reports differ; scorer optional | 1 to 10 dated reports to the checked [why and how](../architecture/track-topics.md#what-happened-in-each-event), each null when the reports give none |
 | POST | `/api/2026-12-27/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
 | POST | `/api/2026-12-27/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
 | POST | `/api/2026-12-27/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |

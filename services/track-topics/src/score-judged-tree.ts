@@ -9,6 +9,7 @@ import type { QualitySettings } from "./declare-quality-settings";
 import type { TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TreeDecision, TreeRelation, TreeRevision } from "./declare-tree-stage-contracts";
+import type { EventFacts } from "./declare-view-facts";
 import type { StoryEncoder } from "./encode-story-texts";
 import { readMetricHistory } from "./file-metric-rows";
 import { readTreeHistory } from "./read-judged-cases";
@@ -38,6 +39,8 @@ export async function scoreJudgedTree(input: {
   runId: string;
   encoder: StoryEncoder;
   signal: AbortSignal;
+  /** The multi-report events' facts, whose answers the judge checks; none when the run kept none. */
+  eventFacts?: readonly EventFacts[];
 }): Promise<TreeJudging | null> {
   const { root, settings, quality, encoder, signal } = input;
   const judged = quality.judged;
@@ -53,6 +56,7 @@ export async function scoreJudgedTree(input: {
     map: input.map, decisions: input.decisions, relations: input.relations, revisions: input.revisions ?? [],
     audit: input.audit, pastRows, settings, judged, scorerSettings, registry: input.registry,
     planted: listPlantedTreeCases(canaries.tree_cases), history, date: input.date, runId: input.runId, signal,
+    eventFacts: input.eventFacts ?? [],
     encode: texts => encoder.encode([...texts], operation, signal),
     readStories: ({ from, to }) => readPublishedStories(root, settings.published_root,
       windowDates(to, (Date.parse(to) - Date.parse(from)) / DAY_MS + 1)),

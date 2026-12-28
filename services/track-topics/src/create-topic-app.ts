@@ -1,4 +1,4 @@
-/** Which job-local routes build topic maps, name topics, digest events, score maps and replay event linking? */
+/** Which job-local routes build topic maps, name topics, digest and explain events, score maps and replay event linking? */
 import { Hono } from "hono";
 import { z } from "zod";
 import { createChildContext, createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
@@ -11,7 +11,8 @@ import { createTrackTopicsEvent, type TrackTopicsEvent, type TrackTopicsEventDat
 import type { AppliedSettings } from "./decide-tree-trial";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, describeTrackTopicsRoutes, DIGEST_EVENT_PATH,
-  DigestEventRequestSchema, DigestEventResponseSchema, HEALTH_PATH, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH,
+  DigestEventRequestSchema, DigestEventResponseSchema, EXPLAIN_EVENT_PATH, ExplainEventRequestSchema,
+  ExplainEventResponseSchema, HEALTH_PATH, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH,
   ScoreTopicMapRequestSchema, SUGGEST_TOPIC_NAMES_PATH, SuggestTopicNamesRequestSchema, SuggestTopicNamesResponseSchema,
   TopicMapSchema, TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema, WRITE_BRIEFING_PATH,
   WriteBriefingRequestSchema, WriteBriefingResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsRequestSchema,
@@ -28,6 +29,7 @@ import { digestStoryEvent } from "./digest-story-event";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { describeLinkDecisions, describeNewRelations } from "./describe-link-decisions";
 import type { StoryEncoder } from "./encode-story-texts";
+import { explainEvent } from "./explain-event";
 import type { Generate } from "./generate-text";
 import { growStoredTree } from "./grow-stored-tree";
 import { linkStorySets } from "./link-story-sets";
@@ -53,7 +55,7 @@ export type TreeStageInputs = StoreAccess & { readDays: (days: readonly string[]
 export type TopicAppInputs = {
   settings: AppliedSettings;
   targets: MeasureTargets;
-  prompts: { label: string; digest: string; briefing: string };
+  prompts: { label: string; digest: string; briefing: string; explain: string };
   encoder: StoryEncoder | null;
   generate: Generate | null;
   generation: GenerationRecipe | null;
@@ -343,6 +345,18 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     });
     return {
       body: DigestEventResponseSchema.parse({ version: TRACK_TOPICS_VERSION, digest }),
+      items: request.reports.length,
+    };
+  });
+
+  route(EXPLAIN_EVENT_PATH, "explain-event", ExplainEventRequestSchema, async (request, _context, signal) => {
+    const explanation = await explainEvent({
+      reports: request.reports, settings: settings.explanations, system: input.prompts.explain,
+      // The model is needed only once two reports differ, so a single report is answered without one.
+      generate: prompt => need(input.generate)(prompt), score: input.score, signal,
+    });
+    return {
+      body: ExplainEventResponseSchema.parse({ version: TRACK_TOPICS_VERSION, explanation }),
       items: request.reports.length,
     };
   });
