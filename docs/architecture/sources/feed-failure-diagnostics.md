@@ -1,6 +1,6 @@
 # Feed and article failure diagnostics
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-28
 
 Which operation failed, what evidence survives it, and which durations were
 actually measured? This is the isolated TypeScript planner's diagnostic
@@ -201,6 +201,16 @@ reported separately. The current transport supplies no such measurements;
 the complete fetch duration must not be divided into invented socket phases.
 Failed retry/profile attempts are retained in current events and optional
 body-free diagnostics. They do not create a committed per-request history.
+The current health row instead retains bounded grouped article request
+outcomes by actual UTC dispatch day, alongside the source snapshot's nullable
+publisher identity. Every dispatched retry and redirect is work, but only a
+terminal refusal contributes an article failure. A recovered request failure
+remains in its status/fetch-cause group without making that article fail.
+The group preserves a fetch failure after HTTP 200 headers, including a decoded
+body limit. Unknown or incomplete measurements stay null, and historical
+request totals remain independently readable without an invented summary.
+[Health ledger fields](../../reference/feed-planner-ledgers.md#c-feed-health-state)
+own the stored shape and its current-only writer rule.
 
 The [quality contract](extraction-quality.md) records the remaining extractor
 differences, missing sibling-host measurement and worker-owned token/cap
@@ -256,6 +266,11 @@ projection, diagnostics and probe output cannot drift into different choices.
 
 The page is separate because harvesting owns request behavior while this page
 owns the evidence that crosses its boundaries.
+
+Grouped request outcomes keep retries visible as work without charging one
+article failure for every attempt. Capturing the publisher alongside that
+measurement prevents later catalog edits from changing attribution. Unknown
+history is left unknown rather than inferred from terminal article outcomes.
 
 ## See also
 

@@ -1,12 +1,17 @@
 /** Does one publication replace the live branch with a single commit of exactly the uncompacted rows? */
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { LiveIndexSchema } from "@idhazh/common-contracts";
+import { fileURLToPath } from "node:url";
+import { FeedHealthStateRowContract, FeedHealthStateRowSchema, LiveIndexSchema } from "@idhazh/common-contracts";
+import { persistLedger, readPlannerParquet } from "@idhazh/ledger-file-writer";
+import { plannerRecordings } from "../../../packages/ledger-file-writer/test/planner-recordings";
 import type { SkippedInput } from "../src/build-live-snapshot";
 import { LIVE_CONTRACT_VERSION, PublishLiveSnapshotRequestSchema } from "../src/declare-live-contracts";
 import { publishLiveSnapshot } from "../src/publish-live-snapshot";
 import { RefusedBranchError } from "../src/push-live-snapshot";
+import { readLiveSettings } from "../src/read-live-settings";
+import { settleLiveDay } from "../src/settle-live-day";
 import {
   commitAndPush, git, gitRunner, liveRepository, removeRepositories, writeDailyIndex, writePublished, writeRejected,
 } from "./live-repository";
@@ -18,6 +23,39 @@ function publish(work: string, today: string, at: string, dryRun = false, skippe
     PublishLiveSnapshotRequestSchema.parse({ version: LIVE_CONTRACT_VERSION, today, dry_run: dryRun }),
     { now: new Date(at), report: entry => skipped.push(entry) });
 }
+
+test("live packing keeps the recorded publisher and article request outcomes without modifying raw evidence", async () => {
+  const root = await mkdtemp(join(process.cwd(), ".live-request-outcomes-check-"));
+  try {
+    const settings = await readLiveSettings(fileURLToPath(new URL("../../../", import.meta.url)));
+    const ledger = settings.ledgers.find(entry => entry.registration.name === "feed-health-state")!;
+    const seed = plannerRecordings().find(entry => entry.name === "feed-health-state")!.row;
+    const row = FeedHealthStateRowSchema.parse({
+      ...seed, publisher_id: "recorded-publisher", article_requests: 3,
+      article_request_outcomes: [
+        { http_status: 403, failure_code: "http", count: 2 },
+        { http_status: 200, failure_code: "body-too-large", count: 1 },
+      ],
+    });
+    const raw = await persistLedger({
+      ledger: "feed-health-state", rowContract: FeedHealthStateRowContract,
+      outputRoot: join(root, "state"), rows: [row], registryEntry: ledger.registration,
+      ledgerSettings: settings.writer, period: { tier: "raw", covers: row.date },
+    });
+    const path = `state/${raw.files[0]!.path}`;
+    const before = await readFile(join(root, path));
+    const packed = await settleLiveDay({
+      root, workspace: join(root, "live"), ledger, writer: settings.writer,
+      day: row.date, files: [path], checkoutSha: "a".repeat(40),
+    });
+    expect(packed.failed).toBe(false);
+    expect(packed.unreadable).toEqual([]);
+    expect(packed.file?.rows).toBe(1);
+    expect((await readPlannerParquet(packed.file!.path, "feed-health-state", FeedHealthStateRowContract)).rows)
+      .toEqual([row]);
+    expect(await readFile(join(root, path))).toEqual(before);
+  } finally { await rm(root, { recursive: true, force: true }); }
+}, 120_000);
 
 test("a snapshot is one parentless commit, left alone while its rows are unchanged and replaced after compaction", async () => {
   const repo = await liveRepository();

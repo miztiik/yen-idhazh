@@ -8,6 +8,8 @@ import { articleFailure, articleFailureReasons, sourceLoss, sourceOffers } from 
 import { failureTrend, reasonTotals } from '../src/lib/console/voices/curation/trend';
 import { activeFeeds, type FeedChoice } from '../src/lib/console/voices/curation/active-feeds';
 import { indexArticleLosses, rankArticleLosses } from '../src/lib/console/voices/curation/rank-article-losses';
+import { publisherRequestSummaries, summarizeArticleRequests } from '../src/lib/console/voices/curation/request-evidence';
+import { requestOutcomeTrend } from '../src/lib/console/voices/curation/request-trend';
 import { averageSelection, selectionEvidence, topSelections } from '../src/lib/console/voices/why-chosen';
 /** A view the way the producer writes it today, built rather than read.
  *
@@ -101,6 +103,51 @@ test('curation failure stacks keep unnamed reasons in each slot without converti
 	expect(failureTrend(reasons, 2, 'Failed checks').map(({ label, values }) => [label, values])).toEqual([
 		[forbidden, [2, 0, null, 0]], [limited, [1, 0, null, 1]], ['Other reasons', [1, 0, null, 1]]
 	]);
+});
+
+test('request accounting keeps recovery work separate from one final article outcome and pools publisher denominators', () => {
+	const health = (feed: string, run: string, groups: { http_status: number | null; failure_code: string | null; count: number }[]): Row => ({
+		date: '2026-12-28', run_id: run, attempt: 1, feed_id: feed, endpoint_key: feed, publisher_id: 'publisher',
+		article_requests: groups.reduce((sum, group) => sum + group.count, 0), article_request_outcomes: JSON.stringify(groups)
+	});
+	const blocked = health('one', 'blocked', [{ http_status: 403, failure_code: 'http', count: 2 }]);
+	const recovered = health('two', 'recovered', [
+		{ http_status: 403, failure_code: 'http', count: 1 }, { http_status: 200, failure_code: null, count: 1 }
+	]);
+	expect(summarizeArticleRequests([blocked, blocked])).toMatchObject({ total: 2, failed: 2, succeeded: 0, failedShare: 1 });
+	expect([articleFailure({ reason_code: 'FETCH_FAILED', http_status: 403 })].filter(Boolean)).toHaveLength(1);
+	expect(summarizeArticleRequests([recovered])).toMatchObject({ total: 2, failed: 1, succeeded: 1, failedShare: 0.5 });
+	const mostlyClean = health('three', 'clean', [{ http_status: 200, failure_code: null, count: 8 }]);
+	expect(publisherRequestSummaries([blocked, mostlyClean])[0]).toMatchObject({ publisherId: 'publisher', total: 10, failed: 2, failedShare: 0.2 });
+	expect(summarizeArticleRequests([blocked, { ...blocked, attempt: 2 }])).toMatchObject({ total: 4, failed: 4 });
+});
+
+test('request outcomes retain unknown history, real zero and body-read failures, and chart counted groups without expansion', () => {
+	const row = (requests: number | null, outcomes: unknown): Row => ({
+		article_requests: requests, article_request_outcomes: outcomes === null ? null : JSON.stringify(outcomes)
+	});
+	const bodyFailure = row(1, [{ http_status: 200, failure_code: 'timeout', count: 1 }]);
+	expect(summarizeArticleRequests([bodyFailure])).toMatchObject({ total: 1, succeeded: 0, failed: 1, failedShare: 1 });
+	const old = row(8, null), zero = row(0, []);
+	expect(summarizeArticleRequests([old])).toMatchObject({ total: 8, unclassified: 8, failedShare: null, complete: false });
+	expect(summarizeArticleRequests([zero])).toMatchObject({ total: 0, unclassified: 0, failedShare: null, complete: true });
+	expect(summarizeArticleRequests([old, bodyFailure])).toMatchObject({ total: 9, failed: 1, unclassified: 8, failedShare: null });
+	expect(summarizeArticleRequests([row(null, null)])).toMatchObject({ total: null, failedShare: null, complete: false });
+	expect(summarizeArticleRequests([row(1, [{ http_status: null, failure_code: null, count: 1 }])]))
+		.toMatchObject({ total: 1, succeeded: 0, unclassified: 1, failedShare: null, complete: false });
+	expect(publisherRequestSummaries([old, bodyFailure])[0].publisherId).toBeNull();
+	const measured = summarizeArticleRequests([row(1000001, [
+		{ http_status: 403, failure_code: 'http', count: 1000000 },
+		{ http_status: 200, failure_code: 'timeout', count: 1 }
+	])]);
+	expect(requestOutcomeTrend([measured, summarizeArticleRequests([old]), summarizeArticleRequests([])], 1)
+		.map(({ label, values }) => [label, values])).toEqual([
+			['Responses without a request failure', [0, 0, null]],
+			['HTTP 403: forbidden', [1000000, 0, null]],
+			['Other request failures', [1, 0, null]],
+			['Outcome not recorded', [0, 8, null]]
+		]);
+	expect(() => summarizeArticleRequests([row(2, [])])).toThrow('do not reconcile');
 });
 
 test('score breakdown averages the same complete cohort on the 0-1 score scale', () => {
