@@ -9,7 +9,7 @@ import {
 import { RecordedInstantSchema } from "./recorded-instant.schema";
 import { SelectedArticleRatingsSchema } from "./selected-article-ratings.schema";
 
-export { SelectedArticleAdjustmentSchema, SelectedArticleRatingsSchema } from "./selected-article-ratings.schema";
+export { SELECTION_SCORE_PARTS, SelectedArticleAdjustmentSchema, SelectedArticleRatingsSchema } from "./selected-article-ratings.schema";
 const MetadataFields = {
   url_key: Sha256Schema, feed_id: SlugSchema, publisher_id: SlugSchema.nullable(),
   canonical_url: UrlSchema, title: NonEmptySchema, categories: z.array(z.string()),
@@ -50,6 +50,7 @@ function validatePublication(value: {
   }
 }
 const changelog = [
+  { version: SELECTED_ARTICLE_VERSION, change: "Save the selection score from 0 to 1 with its ceiling; rows without a ceiling keep raw points." },
   { version: SELECTED_ARTICLE_VERSION, change: "Preserve resource queries in selected addresses and their full hashes." },
   { version: "2026-11-02", change: "Require both word counts, complete diversity scores and global timing without retired selection fields." },
   { version: "2026-10-29", change: "Identify query-free article selection." },

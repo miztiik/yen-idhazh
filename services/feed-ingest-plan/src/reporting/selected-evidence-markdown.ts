@@ -17,7 +17,7 @@ export function renderSelectedEvidence(
   return [
     "<details>", "<summary>Selected article evidence</summary>", "",
     "## Table J - Selected article evidence", "",
-    "| Id | Rank | Feed | Full-body words | Retained words | Feed weight | Substance points | Base points | Chosen points | Age basis |",
+    "| Id | Rank | Feed | Full-body words | Retained words | Feed weight | Substance points | Base points | Score (0 to 1) | Age basis |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...(rows ?? []).toSorted((left, right) => left.editorial_rank - right.editorial_rank).map((row, index) => {
       const substance = row.ratings.adjustments.find(term => term.term === "substance_quality_score")!;

@@ -103,26 +103,28 @@ test('curation failure stacks keep unnamed reasons in each slot without converti
 	]);
 });
 
-test('score breakdown averages the same complete cohort and keeps negative and repeated selections honest', () => {
-	const rated = (key: string, website: number, feed: number, novelty: number) => selectionEvidence({
+test('score breakdown averages the same complete cohort on the 0-1 score scale', () => {
+	const rated = (key: string, website: number, feed: number, novelty: number, ceiling?: number) => selectionEvidence({
 		url_key: key, ratings: JSON.stringify({
-			feed_authority_score: 1, recency_score: 0.5, base_article_score: 2, marginal_score: 2 + website + feed + novelty,
+			feed_authority_score: 1, recency_score: 0.5, base_article_score: 2,
+			marginal_score: ceiling ? Math.max(0, 2 + website + feed + novelty) / ceiling : 2 + website + feed + novelty,
 			adjustments: [
 				{ term: 'article_pass_rate', value: -0.25 }, { term: 'substance_quality_score', value: 0.75 },
 				{ term: 'domain_diversity_penalty', value: website }, { term: 'feed_diversity_penalty', value: feed },
-				{ term: 'novelty_bonus', value: novelty }
+				{ term: 'novelty_bonus', value: novelty }, ...(ceiling ? [{ term: 'score_ceiling', value: ceiling }] : [])
 			]
 		})
-	});
+	}, 5);
 	const penalized = rated('same', -58, -29, 0);
 	const preferred = rated('same', 0, 0, 0.25);
-	const incomplete = selectionEvidence({ url_key: 'partial', ratings: '{"marginal_score":-90}' });
-	expect(incomplete.marginal).toBe(-90);
-	expect(averageSelection([penalized, preferred, incomplete])).toMatchObject({
-		count: 2, base: 2, website: -29, feed: -14.5, novelty: 0.125, marginal: -41.375
-	});
+	const incomplete = selectionEvidence({ url_key: 'partial', ratings: '{"marginal_score":-90}' }, 5);
+	expect(incomplete.marginal).toBe(0);
+	const average = averageSelection([penalized, preferred, incomplete])!;
+	expect(average).toMatchObject({ count: 2, base: 0.4, novelty: 0.025, marginal: 0.225 });
+	expect(average.website + average.feed).toBeCloseTo(-0.2, 12);
+	expect(rated('saved', 0, 0, 0, 4).parts).toMatchObject({ base: 0.5, marginal: 0.5 });
 	expect(topSelections([penalized, preferred, incomplete, rated('another', -1, 0, 0)], 2)
-		.map(({ row, parts }) => [row.url_key, parts.marginal])).toEqual([['same', 2.25], ['another', 1]]);
+		.map(({ row, parts }) => [row.url_key, parts.marginal])).toEqual([['same', 0.45], ['another', 0.2]]);
 });
 
 test('curation loss reasons retain HTTP status without charging rate limits or double-counting publication', () => {
