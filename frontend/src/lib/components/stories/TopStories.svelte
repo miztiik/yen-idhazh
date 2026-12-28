@@ -21,7 +21,8 @@
 		generatedAt,
 		live,
 		sectionNames,
-		knobs
+		knobs,
+		restingHeight = $bindable(0)
 	}: {
 		/** The day's leading stories, in their published order. */
 		stories: Story[];
@@ -34,6 +35,8 @@
 		live: boolean;
 		sectionNames: Readonly<Record<string, string>>;
 		knobs: StoryBoardConfig;
+		/** How tall the cards are with none open, for a column that ends level with them. */
+		restingHeight?: number;
 	} = $props();
 
 	const LIST = 'top-stories';
@@ -64,6 +67,7 @@
 	});
 
 	function draw() {
+		if (host && openId === null) restingHeight = host.offsetHeight;
 		const card = host?.querySelector('.story.open');
 		const panel = host?.querySelector('.story-panel');
 		if (!host || !card || !panel) {
