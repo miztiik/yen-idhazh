@@ -51,7 +51,7 @@ function currentDay() {
 }
 
 test("the named historical day remains readable, including pre-fragment defaults", async () => {
-  const recorded: { version: string; items: Record<string, unknown>[] } = await Bun.file(new URL(
+  const recorded: { version: string; items: Record<string, unknown>[]; leads: Record<string, unknown>[] } = await Bun.file(new URL(
     "../../../tests/fixtures/contracts/digest-day/two-runs.json",
     import.meta.url,
   )).json();
@@ -59,8 +59,10 @@ test("the named historical day remains readable, including pre-fragment defaults
 
   expect(parsed.version).toBe("2026-08-21T06:00");
   expect(parsed as unknown).toEqual({
+    earlier_leads: [],
     ...recorded,
     items: recorded.items.map(item => ({ article_kind: null, sentiment: null, stances: null, ...item })),
+    leads: recorded.leads.map(lead => ({ first_led_at: null, ...lead })),
   });
   expect(DigestDaySchema.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
   expect(parsed.runs.length).toBeGreaterThan(0);

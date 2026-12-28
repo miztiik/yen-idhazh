@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Identify the edition without counting its partially loaded or filtered list. */
+	/** Name the edition for a screen reader and the page outline; the header shows it to the eye. */
 	import { clockUtc, longDate } from '$lib/format';
 	import type { DayForPage } from '$lib/payload/types';
 
@@ -12,9 +12,9 @@
 	const updatedAt = $derived(day.generated_at ?? null);
 </script>
 
-<section class="notice" aria-label="About today">
-	<h1 class="notice-date"><time datetime={day.date}>{longDate(day.date)}</time></h1>
-	<p class="notice-meta">
+<section class="notice sr-only" aria-label="About today">
+	<h1><time datetime={day.date}>{longDate(day.date)}</time></h1>
+	<p>
 		{#if count !== null}
 		<span>
 			{#if count === 0}
@@ -25,43 +25,7 @@
 		</span>
 		{/if}
 		{#if updatedAt}
-			{#if count !== null}<span aria-hidden="true" class="separator">/</span>{/if}
 			<time datetime={updatedAt}>Updated {clockUtc(updatedAt)}</time>
 		{/if}
 	</p>
 </section>
-
-<style>
-	.notice {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--space-1) var(--space-3);
-		margin-block-end: var(--space-4);
-	}
-
-	.notice-date {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: var(--text-lg);
-		line-height: var(--leading-lg);
-		font-weight: 600;
-		letter-spacing: 0;
-		color: var(--color-text);
-	}
-
-	.notice-meta {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-2);
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: var(--leading-sm);
-		font-variant-numeric: tabular-nums;
-		color: var(--color-text-secondary);
-	}
-
-	.separator {
-		color: var(--color-text-tertiary);
-	}
-</style>

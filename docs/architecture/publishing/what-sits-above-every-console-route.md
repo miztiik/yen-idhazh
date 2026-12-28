@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-28
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -16,30 +16,33 @@ Every operator route renders one compact, 100% opaque single-row sticky top bar
 the page scrolls (`data-scrolled="true"`) so content never bleeds behind the
 bar, and a `2px` bottom-edge **`HorizonBeam`** (`HorizonBeam.svelte`,
 `placement="bottom"`) sweeps whenever `windowSource.busy` is active so mid-scroll
-window changes give immediate `0px`-height feedback. Reading routes (`/`,
-`/[date]/`, `/archive/`) keep their existing `SiteHeader` untouched.
+window changes give immediate `0px`-height feedback. Like the reading header,
+the bar steps away while the reader scrolls down and returns on the way up; the
+Data explorer's stays put.
 
-- **Desktop (`>=1024px`):** Leading identity shows the `--font-wordmark`
-  (`Yen Idhazh`, linking to `/`), `/`, `<h1 id="console-route-title">`
-  (text-only, no icon), and optional `/ <Tab label>` on tabbed routes. Trailing
-  controls hold `N days (UTC)`, the inline neutral `StoneGroove`
-  `WindowControl` (`SlidingGroove.svelte`, omitted on Data explorer), and the
-  compact circular Sun/Moon `ThemeToggle`.
+- **Desktop (`>=1024px`):** Leading identity shows the shared menu button, the
+  `--font-wordmark` (`Yen Idhazh`, linking to `/`), a hairline,
+  `<h1 id="console-route-title">` (text-only, no icon), and optional
+  `/ <Tab label>` on tabbed routes. Trailing controls hold `N days (UTC)`, the
+  inline neutral `StoneGroove` `WindowControl` (`SlidingGroove.svelte`, omitted
+  on Data explorer), and a Curious chat link when the chat page is offered. The
+  theme switch is a row in the menu.
 - **Tablet (`640px` to `1023px`):** Replaces the inline heading with the
   `[<Route> v]` pill trigger (`32px` visual height, `44px` hit area) opening
   the Route + `On this page` bottom sheet, while keeping the inline neutral
-  `StoneGroove` `WindowControl` and `ThemeToggle` on one row.
+  `StoneGroove` `WindowControl` on one row.
 - **Phone (`<640px`, Option A1 compact chrome):** Single `48px` sticky row only
-  with zero second row and zero horizontal overflow down to `360px`: compact
-  `Yen Idhazh` wordmark (`0.97rem`, weight 300) + `/` + `[<Route> v]` pill on
-  the left; `[<N>D v]` pill (when not on Data explorer, tabular numerals) +
-  `32px` circular `ThemeToggle` (`44px` hit areas via `::after`) on the right.
-  The console footer keeps only `Back to digest` and `Source code`.
+  with zero second row and zero horizontal overflow down to `360px`: menu
+  button, compact `Yen Idhazh` wordmark (`0.97rem`, weight 300) and the
+  `[<Route> v]` pill on the left; `[<N>D v]` pill (when not on Data explorer,
+  tabular numerals) on the right. The console footer keeps only
+  `Back to digest` and `Source code`.
 
-The sticky bar's measured height sets `--console-toolbar-height` and supplies
-the document's `scroll-padding-block-start` and anchor scroll margin, so
-in-page `#group-id` jumps and Back-to-Top never tuck the first heading beneath
-the bar.
+The sticky bar's measured height sets `--console-toolbar-height`, which drops to
+zero while the bar is away so the rail takes its place, and
+`--console-bar-height`, which always supplies the document's
+`scroll-padding-block-start` and anchor scroll margin, so in-page `#group-id`
+jumps and Back-to-Top never tuck the first heading beneath the bar.
 
 ## Collapsible desktop rail, scroll-spy, mobile bottom sheet, and window popover
 
@@ -92,8 +95,8 @@ URLs.
 
 Every page, console or not, has one `32px` floating Back-to-Top button at the
 lower right (`BackToTop.svelte`), and no page or section adds its own. Once the
-top marker has left the window (the console's scroll sentinel, or the site
-header elsewhere), it shows only while the reader scrolls back up, so it does
+top marker has left the window (the console's scroll sentinel, or the reading
+header's), it shows only while the reader scrolls back up, so it does
 not sit over what they are reading; Tab reaches it at any time. It focuses the
 page heading and scrolls to `y = 0`, without smooth motion when motion is
 disabled or reduced motion is requested.
@@ -231,9 +234,9 @@ document.
 
 ## Design rationale
 
-Consolidating the wordmark, route title, window selector, and theme switch into
-one opaque single-row sticky top bar eliminates two-row header clutter and keeps
-theme and window controls reachable without scrolling to the footer. On phones
+Consolidating the menu, wordmark, route title and window selector into one
+opaque single-row sticky top bar eliminates two-row header clutter and keeps
+the window control reachable without scrolling to the footer. On phones
 (`<640px`), moving the 5-preset window selector into a floating popover behind
 `[<N>D v]` and moving `<1024px` route navigation into a thumb-zone bottom sheet
 behind `[<Route> v]` (with a `<noscript>` native `<details>` fallback) reclaims

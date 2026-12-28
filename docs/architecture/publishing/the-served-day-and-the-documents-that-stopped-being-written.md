@@ -80,13 +80,14 @@ That is what this row spends. What it buys is the migration, and one day priced 
 
 A dated URL used to be answered by a document a build wrote for that date, and the day's own facts rode in it: the date, the desks and their counts, the leading block, the run list, and the counts the day notice reads. The served day carried the stories and nothing else, and that was enough while a page already holding the facts was the only thing fetching it.
 
-**One shell now answers every dated URL, and no build writes a day into it.** So the browser has no other source for any of that: no topic pills, no leading block, no day notice, no story count and no date in the heading. The nine names below are the file's answer, and each of them has a named renderer.
+**One shell now answers every dated URL, and no build writes a day into it.** So the browser has no other source for any of that: no topic pills, no leading block, no day notice, no story count and no date in the heading. The names below are the file's answer, and each of them has a named renderer.
 
 | Added | What draws it |
 | --- | --- |
 | `date` | the day heading, and the link every story's own address is built from |
 | `verticals` | the topic pills, with the count each one prints |
 | `leads` | the leading block, and the anchors it points into the stream with |
+| `earlier_leads` | the stories that led earlier in the day, behind the block's back arrow |
 | `runs` | the footer's run list, and the sentence naming how many runs published the day |
 | `partial`, `items_failed`, `items_planned` | the day notice: a run that lost stories says so, and says how many of how many |
 | `retention_window_months` | the footer's promise, stated before anything is deleted |
