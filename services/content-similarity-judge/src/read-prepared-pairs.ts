@@ -27,7 +27,7 @@ export const DRAW_COLUMNS = [
   "slice_pairs_available", "slice_pairs_judged", "slice_pairs_usable", "sampling_chance",
   "lower_threshold_in_force", "upper_threshold_in_force",
   ...STRATUM_DRAW_COLUMNS,
-  "verdict", "verdict_swapped", "readings_agree", "verdict_reason", "verdict_swapped_reason",
+  "rescaled_score", "verdict", "verdict_swapped", "readings_agree", "verdict_reason", "verdict_swapped_reason",
   "first_token_margin", "judge_model", "prompt_digest", "grammar_digest", "decode_seconds", "tokens_in",
   "tokens_out", "judge_temperature", "grammar_applied", "first_token_probabilities", "thinking_spans",
   "judge_policy_version", "config_versions",
@@ -55,50 +55,27 @@ export function similaritySlots(cell: CouncilCell, trial: boolean) {
 
 const STRATUM_COLUMN_SET: ReadonlySet<string> = new Set(STRATUM_DRAW_COLUMNS);
 const REASON_COLUMNS: ReadonlySet<string> = new Set(["verdict_reason", "verdict_swapped_reason"]);
-const PRE_REASON_COLUMNS = DRAW_COLUMNS.filter(name => !REASON_COLUMNS.has(name));
+// Headers written before a column existed. Intake reads each absent cell as empty.
+const PRE_SCORE_COLUMNS = DRAW_COLUMNS.filter(name => name !== "rescaled_score");
+const PRE_REASON_COLUMNS = PRE_SCORE_COLUMNS.filter(name => !REASON_COLUMNS.has(name));
 const LEGACY_37_COLUMNS = PRE_REASON_COLUMNS.filter(name => !STRATUM_COLUMN_SET.has(name));
 const LEGACY_35_COLUMNS = LEGACY_37_COLUMNS.filter(name => name !== "tokens_in" && name !== "tokens_out");
-const EMPTY_STRATUM_CELLS = Object.fromEntries(STRATUM_DRAW_COLUMNS.map(name => [name, ""])) as Record<
-  (typeof STRATUM_DRAW_COLUMNS)[number],
-  string
->;
 
 export function readPairCsv(bytes: Buffer, allowLegacy = false): DrawPair[] {
-  let header = false;
-  let legacyKind = "none" as "none" | "pre_reason" | "37" | "35";
+  const headers: readonly (readonly string[])[] = [DRAW_COLUMNS, PRE_SCORE_COLUMNS, PRE_REASON_COLUMNS,
+    ...(allowLegacy ? [LEGACY_37_COLUMNS, LEGACY_35_COLUMNS] : [])];
+  let absent: readonly string[] | undefined;
   const raw: unknown = parse(decodeUtf8(bytes), { columns(names: string[]) {
-    const matches = (expected: readonly string[]) =>
-      names.length === expected.length && names.every((name, index) => name === expected[index]);
-    if (matches(DRAW_COLUMNS)) {
-      legacyKind = "none";
-    } else if (matches(PRE_REASON_COLUMNS)) {
-      legacyKind = "pre_reason";
-    } else if (allowLegacy && matches(LEGACY_37_COLUMNS)) {
-      legacyKind = "37";
-    } else if (allowLegacy && matches(LEGACY_35_COLUMNS)) {
-      legacyKind = "35";
-    } else {
+    if (!headers.some(expected =>
+      names.length === expected.length && names.every((name, index) => name === expected[index]))) {
       throw new PreparedWorkRefused("Similarity CSV has an unexpected field set");
     }
-    header = true;
+    absent = DRAW_COLUMNS.filter(name => !names.includes(name));
     return names;
   } });
-  if (!header) throw new PreparedWorkRefused("Similarity CSV has no header");
-  if (legacyKind !== "none" && Array.isArray(raw)) {
-    for (const row of raw) Object.assign(row, { verdict_reason: "", verdict_swapped_reason: "" });
-  }
-  if (legacyKind === "37" && Array.isArray(raw)) {
-    return z.array(TextCells).parse(raw.map(row => ({ ...row, ...EMPTY_STRATUM_CELLS })));
-  }
-  if (legacyKind === "35" && Array.isArray(raw)) {
-    return z.array(TextCells).parse(raw.map(row => ({
-      ...row,
-      ...EMPTY_STRATUM_CELLS,
-      tokens_in: "",
-      tokens_out: "",
-    })));
-  }
-  return z.array(TextCells).parse(raw);
+  if (absent === undefined) throw new PreparedWorkRefused("Similarity CSV has no header");
+  const blanks = Object.fromEntries(absent.map(name => [name, ""]));
+  return z.array(TextCells).parse(Array.isArray(raw) ? raw.map(row => ({ ...row, ...blanks })) : raw);
 }
 
 export function verifyPreparedPairProvenance(rows: readonly DrawPair[], cell: CouncilCell) {

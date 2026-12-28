@@ -21,6 +21,7 @@ export function typedPairRow(row: DrawPair): SimilarityPairRow {
     ...row,
     work_part_index: numberCell(row.work_part_index),
     similarity_score: snapCosine(row.similarity_score), cosine: snapCosine(row.cosine),
+    rescaled_score: numberCell(row.rescaled_score),
     headline: booleanCell(row.headline), cosine_weight: numberCell(row.cosine_weight),
     slice_low: numberCell(row.slice_low), slice_high: numberCell(row.slice_high),
     slice_pairs_available: numberCell(row.slice_pairs_available), slice_pairs_judged: numberCell(row.slice_pairs_judged),

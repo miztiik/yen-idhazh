@@ -88,7 +88,8 @@ test("pair reasons validate both orders and old CSV headers read null", async ()
     expect(() => SimilarityPairRowSchema.parse({ ...payload, verdict })).toThrow();
     expect(() => SimilarityPairRowSchema.parse({ ...payload, verdict_swapped: verdict })).toThrow();
   }
-  const oldColumns = DRAW_COLUMNS.filter(column => !["verdict_reason", "verdict_swapped_reason"].includes(column));
+  const oldColumns = DRAW_COLUMNS.filter(column =>
+    !["rescaled_score", "verdict_reason", "verdict_swapped_reason"].includes(column));
   const bytes = Buffer.from(stringify([base], { header: true, columns: [...oldColumns],
     cast: { boolean: (value: boolean) => value ? "True" : "False" } }));
   const old = typedPairRow(readPairCsv(bytes, true)[0]!);
