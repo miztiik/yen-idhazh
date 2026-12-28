@@ -1,82 +1,92 @@
-/** What events, and what join decisions, does one event setting make of one window's stories? */
+/** What events, and what join decisions, does one event setting make of one window's story clusters? */
 import { createHash } from "node:crypto";
-import { documentText, storyTime, toLinkableGroup } from "./build-topic-map";
 import { cosine, orderByCentrality } from "./compare-vectors";
+import {
+  makeTreeGroup, mapEventOfGroup, type CaseEvent, type CaseTree, type TreeGroup,
+} from "./declare-case-tree";
 import type { Story, TopicMap } from "./declare-topic-contracts";
-import type { TrackTopicsSettings } from "./declare-topic-settings";
+import type { AppliedSettings } from "./decide-tree-trial";
+import { weighDecision, toCaseDecision } from "./describe-link-decisions";
 import { groupStoryReports } from "./group-story-reports";
-import { linkStoryEvents, type JoinDecision, type LinkableGroup } from "./link-story-events";
+import { replayEventLinking, type ReplayVectors } from "./replay-event-linking";
+import { documentText, storyTime } from "./read-story-document";
 
 /** Vectors for texts that already carry their encoder prefix; null for a text the encoder skipped. */
 export type Encode = (texts: readonly string[]) => Promise<(number[] | null)[]>;
-export type TreeGroup = LinkableGroup & { central: Story; stories: Story[] };
-export type ReplayedEvent = { event_id: string; group_ids: string[]; central_group_id: string };
-export type ReplayedTree = {
-  groups: ReadonlyMap<string, TreeGroup>;
-  events: ReplayedEvent[];
-  eventOfGroup: ReadonlyMap<string, string>;
-  decisions: JoinDecision[];
+export type FrozenGroups = { groups: TreeGroup[]; vectorsOf: (storyId: string) => ReplayVectors };
+export type ReplayedTree = CaseTree & {
+  /** Event ID -> the stories that count towards its vectors. */
+  contributing: ReadonlyMap<string, string[]>;
 };
 
 /** The key the judge ledgers know a story by. */
 export const storyKey = (story: Pick<Story, "url">) => createHash("sha256").update(story.url).digest("hex");
 
-async function linkableGroups(
-  members: readonly { group_id: string; central: Story; stories: Story[] }[], encode: Encode, eventPrefix: string,
+/** A saved map's story clusters as the linker reads them. */
+export async function listMapGroups(
+  map: Pick<TopicMap, "stories" | "story_groups">, encode: Encode, eventPrefix: string,
 ): Promise<TreeGroup[]> {
-  const vectors = await encode(members.map(group => eventPrefix + documentText(group.central)));
+  const stories = new Map(map.stories.map(story => [story.story_id, story]));
+  const members = map.story_groups.map(group => {
+    const central = stories.get(group.central_story_id)!;
+    const rest = group.story_ids.filter(id => id !== group.central_story_id).map(id => stories.get(id)!);
+    return { group_id: group.group_id, stories: [central, ...rest] };
+  });
+  const vectors = await encode(members.map(group => eventPrefix + documentText(group.stories[0]!)));
   return members.flatMap((group, index) => {
     const vector = vectors[index];
-    return vector ? [{
-      ...toLinkableGroup(group.group_id, group.stories, group.central, vector),
-      central: group.central, stories: group.stories,
-    }] : [];
+    return vector ? [makeTreeGroup(group.group_id, group.stories, vector)] : [];
   });
 }
 
-/** A saved map's story clusters as the linker reads them. */
-export async function listMapGroups(map: Pick<TopicMap, "stories" | "story_groups">, encode: Encode, eventPrefix: string) {
-  const stories = new Map(map.stories.map(story => [story.story_id, story]));
-  return linkableGroups(map.story_groups.map(group => ({
-    group_id: group.group_id,
-    central: stories.get(group.central_story_id)!,
-    stories: group.story_ids.map(id => stories.get(id)!),
-  })), encode, eventPrefix);
-}
-
-/** The story clusters of published stories, formed and ordered as a topic run forms them. */
+/** The story clusters of published stories, as their published days linked them, with each story's vectors. */
 export async function listStoryGroups(
   stories: readonly Story[], encode: Encode, prefixes: { topic: string; event: string },
-) {
-  const groups = groupStoryReports(stories);
-  const many = groups.filter(group => group.length > 1).flat();
-  const vectors = await encode(many.map(story => prefixes.topic + documentText(story)));
-  const vectorOf = new Map(many.map((story, index) => [story.story_id, vectors[index] ?? null]));
-  return linkableGroups(groups.flatMap(group => {
-    // A report the encoder skipped is left out, as a topic run leaves it out.
-    const kept = group.length === 1 ? group : group.filter(story => vectorOf.get(story.story_id));
-    if (kept.length === 0) return [];
-    const ordered = orderByCentrality(kept, story => vectorOf.get(story.story_id) ?? null);
-    const first = Math.min(...kept.map(storyTime));
-    return [{ group_id: `${new Date(first).toISOString().slice(0, 10)}-${storyKey(ordered[0]!)}`,
-      central: ordered[0]!, stories: ordered }];
-  }), encode, prefixes.event);
+): Promise<FrozenGroups> {
+  const meanings = await encode(stories.map(story => prefixes.event + documentText(story)));
+  const topics = await encode(stories.map(story => prefixes.topic + documentText(story)));
+  const vectors = new Map(stories.flatMap((story, index) => {
+    const [meaning, topic] = [meanings[index], topics[index]];
+    return meaning && topic ? [[story.story_id, { meaning, topic }] as const] : [];
+  }));
+  const vectorsOf = (storyId: string) => vectors.get(storyId)!;
+  const groups = groupStoryReports(stories.filter(story => vectors.has(story.story_id))).map(group => {
+    const ordered = orderByCentrality(group, story => vectorsOf(story.story_id).meaning);
+    const first = Math.min(...group.map(storyTime));
+    const id = `${new Date(first).toISOString().slice(0, 10)}-${storyKey(ordered[0]!)}`;
+    return makeTreeGroup(id, ordered, vectorsOf(ordered[0]!.story_id).meaning);
+  });
+  return { groups, vectorsOf };
 }
 
-export function replayTreeSetting(groups: readonly TreeGroup[], policy: TrackTopicsSettings["events"]): ReplayedTree {
-  const decisions: JoinDecision[] = [];
-  const events = linkStoryEvents(groups, policy, decision => decisions.push(decision))
-    .map(event => ({ ...event, event_id: `event-${event.central_group_id}` }));
+export async function replayTreeSetting(
+  frozen: FrozenGroups, settings: Pick<AppliedSettings, "events" | "tree" | "topics" | "scorer">,
+  /** The settings in force, when the replayed ones are a trial's: a measured pair records their fixed rule. */
+  inForce?: Pick<AppliedSettings, "events" | "tree">,
+): Promise<ReplayedTree> {
+  const groups = new Map(frozen.groups.map(group => [group.group_id, group]));
+  const linked = await replayEventLinking({
+    clusters: frozen.groups.map(group => ({ id: group.group_id, stories: group.stories })),
+    vectorsOf: frozen.vectorsOf, settings, ...inForce === undefined ? {} : { inForce },
+  });
+  const events: CaseEvent[] = linked.events.map(event => ({
+    event_id: event.event_id,
+    group_ids: event.cluster_ids,
+    central_group_id: orderByCentrality(event.cluster_ids, id => groups.get(id)!.vector)[0]!,
+  }));
   return {
-    groups: new Map(groups.map(group => [group.group_id, group])),
+    groups,
+    members: new Map(),
     events,
-    eventOfGroup: new Map(events.flatMap(event => event.group_ids.map(id => [id, event.event_id] as const))),
-    decisions,
+    eventOfGroup: mapEventOfGroup(events),
+    decisions: linked.decisions.map(decision =>
+      toCaseDecision(weighDecision(decision), groups.get(decision.cluster_id)!.first_at)),
+    contributing: new Map(linked.events.map(event => [event.event_id, event.contributing])),
   };
 }
 
 /** Each multi-cluster event's weakest consecutive link: the similarity of neighbouring clusters' central reports. */
-export async function listWeakestLinks(tree: ReplayedTree, encode: Encode, topicPrefix: string): Promise<number[]> {
+export async function listWeakestLinks(tree: CaseTree, encode: Encode, topicPrefix: string): Promise<number[]> {
   const threads = tree.events.filter(event => event.group_ids.length > 1).map(event => event.group_ids
     .map(id => tree.groups.get(id)!)
     .sort((a, b) => a.first_at - b.first_at || a.group_id.localeCompare(b.group_id))

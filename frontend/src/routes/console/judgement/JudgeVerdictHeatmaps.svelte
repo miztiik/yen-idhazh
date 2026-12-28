@@ -22,15 +22,22 @@
 	const views = [
 		{ key: 'yes', title: 'Agreed YES by date and score', note: 'Share of recorded pairs that both orders called the same story.' },
 		{ key: 'unclear', title: 'Agreed UNCLEAR by date and score', note: 'Share of recorded pairs that received UNCLEAR in both orders.' },
-		{ key: 'no', title: 'Agreed NO by date and score', note: 'Share of recorded pairs that both orders called different stories.' },
 		{ key: 'split', title: 'Split answers by date and score', note: 'Share of recorded pairs whose two valid answers differed.' },
+		{ key: 'no', title: 'Agreed NO by date and score', note: 'Share of recorded pairs that both orders called different stories.' },
 		{ key: 'entropy', title: 'Answer entropy by date and score', note: 'Spread across three groups among pairs with two valid answers: agreed YES, agreed NO, and UNCLEAR or split.' }
 	] as const;
 	const tone = (key: ClassifiedOutcome) => `var(${OUTCOME_STYLE[key].token})`;
-	// One colour of its own, so a mixed cell never reads as a YES, UNCLEAR or NO cell.
-	const entropyTone = 'var(--chart-6)';
 	const blank = 'var(--color-surface)';
-	const shade = (colour: string, share: number) => `color-mix(in oklab, ${colour} ${100 * share}%, ${blank})`;
+	const mix = (from: string, to: string, share: number) => `color-mix(in oklab, ${to} ${100 * share}%, ${from})`;
+	// Colours no answer uses, so a cell's mix never reads as YES, UNCLEAR, split or NO.
+	const [entropyLow, entropyMiddle, entropyHigh] = ['var(--judge-entropy-low)', 'var(--judge-entropy-middle)',
+		'var(--judge-entropy-high)'];
+	function entropyPaint(bits: number): string {
+		const position = Math.min(1, bits / MAX_ENTROPY_BITS);
+		return position <= 0.5
+			? mix(entropyLow, entropyMiddle, position * 2)
+			: mix(entropyMiddle, entropyHigh, position * 2 - 1);
+	}
 	const number = $derived(numberFormatter(chart.number_format));
 	const exact = (n: number) => number(n, { exact: true });
 	const bandText = (band: ScoreBand) =>
@@ -65,8 +72,8 @@
 			const valid = n - countsAt.refused;
 			const entropy = view.key === 'entropy' ? judgeEntropy(countsAt) : null;
 			const paint = view.key === 'entropy'
-				? entropy === null ? null : shade(entropyTone, Math.min(1, entropy / MAX_ENTROPY_BITS))
-				: shade(tone(view.key), countsAt[view.key] / n);
+				? entropy === null ? null : entropyPaint(entropy)
+				: mix(blank, tone(view.key), countsAt[view.key] / n);
 			const day = days.get(date);
 			return { paint, facts: factsOf(heading, [
 				{ label: 'Recorded pairs', value: `${exact(n)}${n < thin ? ' (thin sample)' : ''}` },
@@ -108,7 +115,8 @@
 						{#if view.key === 'entropy'}
 							<div class="key">
 								<span>0 bits (one group)</span>
-								<span class="ramp" style:--from={blank} style:--to={entropyTone} aria-hidden="true"></span>
+								<span class="ramp entropy" style:--from={entropyLow} style:--middle={entropyMiddle}
+									style:--to={entropyHigh} aria-hidden="true"></span>
 								<span>{number(MAX_ENTROPY_BITS, { si: false })} bits (even mix)</span>
 							</div>
 						{:else}
@@ -126,4 +134,5 @@
 	section { margin-block-start: var(--console-panel-gap); }
 	.key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--console-small-size); }
 	.ramp { inline-size: var(--space-8); block-size: var(--space-2); border: 1px solid var(--color-rule); background: linear-gradient(90deg in oklab, var(--from), var(--to)); }
+	.ramp.entropy { background: linear-gradient(90deg in oklab, var(--from), var(--middle), var(--to)); }
 </style>

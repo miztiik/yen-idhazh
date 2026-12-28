@@ -1,6 +1,6 @@
 /** What did the run before this one save that this run may keep? */
 import { readFile } from "node:fs/promises";
-import { PreviousTopicMapSchema, TopicMapSchema, type PreviousTopicMap } from "./declare-topic-contracts";
+import { PreviousTopicMapSchema, type PreviousTopicMap } from "./declare-topic-contracts";
 
 export async function readPreviousMap(file: string, log: (message: string) => void): Promise<PreviousTopicMap | null> {
   let raw: string;
@@ -11,12 +11,12 @@ export async function readPreviousMap(file: string, log: (message: string) => vo
     log("No saved map, so the topics are fitted from scratch");
     return null;
   }
-  const saved = TopicMapSchema.safeParse(JSON.parse(raw));
+  const map = JSON.parse(raw) as Record<string, unknown> | null;
+  const saved = PreviousTopicMapSchema.safeParse(Object.fromEntries(
+    Object.keys(PreviousTopicMapSchema.shape).map(key => [key, map?.[key]])));
   if (!saved.success) {
     log("The saved map has another format, so the topics are fitted again");
     return null;
   }
-  const map = saved.data;
-  return PreviousTopicMapSchema.parse(Object.fromEntries(
-    Object.keys(PreviousTopicMapSchema.shape).map(key => [key, map[key as keyof typeof map]])));
+  return saved.data;
 }

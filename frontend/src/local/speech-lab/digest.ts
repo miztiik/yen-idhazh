@@ -73,9 +73,3 @@ export function readSpeechDigest(text: string, expectedDate?: string): SpeechDig
 		dropped
 	};
 }
-
-export function speechText(item: SpeechDigestItem): string {
-	const title = item.title.trim();
-	const punctuation = /[.!?]$/.test(title) ? '' : '.';
-	return `${title}${punctuation} ${item.summary.trim()}`.trim();
-}

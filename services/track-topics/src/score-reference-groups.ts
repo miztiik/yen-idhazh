@@ -42,6 +42,7 @@ export function tallyCase(judged: JudgedCase, labels: TreeLabels): Tally {
   const keys = judged.subjects.map(subject => subject.story_key);
   if (!judged.agreed || answer === null || answer === "UNCLEAR") return {};
   if (task === "duplicate_topic") return { duplicate: [answer === "YES" ? weight : 0, weight] };
+  if (task === "relation") return { edge: [answer === "YES" ? weight : 0, weight] };
   // A story the tree no longer holds says nothing about the tree.
   if (keys.some(key => labels.cluster(key) === undefined || labels.event(key) === undefined)) return {};
   const together = (level: keyof TreeLabels, a: string, b: string) => labels[level](a) === labels[level](b);
@@ -81,6 +82,7 @@ const SHARES: Record<string, string> = {
     [`event_missed_join_share_gap_${gap}`, `event_missed_gap_${gap}`],
   ])),
   event_intruder_accuracy: "event_intruder", topic_intruder_accuracy: "topic_intruder", topic_duplicate_share: "duplicate",
+  event_edge_precision: "edge",
 };
 const F_SCORES: Record<string, { precision: string; recall: string; beta: number }> = {
   cluster_b_cubed_f05: { precision: "cluster_bcp", recall: "cluster_bcr", beta: 0.5 },
@@ -144,17 +146,19 @@ export function measureWithIntervals(tallies: readonly Tally[], options: Bootstr
 }
 
 /**
- * Candidate less current on the same cases, resampled together. A higher score is better for every veto, so the count
- * ratio is scored by how far it sits from 1.
+ * Candidate less current, resampled together when both sides answered the same cases, apart when each side asked its
+ * own. A higher score is better for every veto, so the count ratio is scored by how far it sits from 1.
  */
 export function compareTallies(
-  current: readonly Tally[], candidate: readonly Tally[], options: BootstrapOptions,
+  current: readonly Tally[], candidate: readonly Tally[], options: BootstrapOptions, paired = true,
 ): Map<string, Comparison> {
-  if (current.length !== candidate.length) throw new Error("A paired comparison needs the same cases on both sides");
+  if (paired && current.length !== candidate.length) throw new Error("A paired comparison needs the same cases on both sides");
   const scores = (tallies: readonly Tally[]) => new Map([...valueOf(measureTallies(tallies))].map(
     ([metric, value]) => [metric, metric === "event_count_ratio" ? -Math.abs(Math.log(value)) : value]));
-  const samples = resampleIndexes(current.length, options).map(indexes => [
-    scores(indexes.map(index => current[index]!)), scores(indexes.map(index => candidate[index]!))] as const);
+  const drawnBefore = resampleIndexes(current.length, options);
+  const drawnAfter = paired ? drawnBefore : resampleIndexes(candidate.length, { ...options, seed: `${options.seed}|candidate` });
+  const samples = drawnBefore.map((indexes, at) => [
+    scores(indexes.map(index => current[index]!)), scores(drawnAfter[at]!.map(index => candidate[index]!))] as const);
   const [before, after] = [scores(current), scores(candidate)];
   return new Map([...before].flatMap(([metric, value]) => {
     if (!after.has(metric)) return [];

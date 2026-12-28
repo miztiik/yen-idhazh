@@ -213,8 +213,17 @@ per column through `roundBarTopPath` in `frontend/src/lib/charts/round-bar-top.t
 (default `6px` radius clamped to `min(radiusPx, barWidth / 2, segHeight)`,
 returning `0` below `4px` bar width or `2px` segment height so thin 30d/90d
 columns stay sharp). Baselines remain flat and square, and joins between
-stacked segments remain straight with surface-coloured separators. Legends sit
-strictly below their chart and are never duplicated above a readout strip.
+positive stacked segments remain straight with surface-coloured separators.
+Zero parts stay in the readout; they never cap a positive stack. A named
+baseline-zero mark is opt-in and appears only once on a wholly zero stack.
+Legends sit strictly below their chart and are never duplicated above a
+readout strip. A compact key centres its swatches, labels and values on one
+row when there is room.
+
+The filled date chip and plot pin use the same pin paint. The chart fits the
+pointed glyph inside the pin circle and keeps the circle above the plot's top
+rule. When a key owns the reading, the selected date and its clear action sit
+in that key, not on a separate line.
 
 Horizontal comparison bars keep pill ends using the configured `--radius-full`.
 Shared `chart-bar` and `chart-bar-stack` styles round each complete filled
@@ -340,7 +349,7 @@ Do not use spinners. Keep existing reading content available while more arrives;
 
 State cost before a download, progress while it is measurable, readiness when complete, and a useful failure with retry. Every cancellable wait offers a stop without disabling unrelated content. Use the configured download size rather than a copied number. Do not imply that initialization progress is measured when the runtime reports none.
 
-The one exception to this rule, and to "Do not use spinners", is Curious chat: while an answer has no words yet, eight dots may fill and drain beside its sentence, as decoration only, never in place of the sentence, still under reduced motion, and on no other surface.
+The one exception to this rule, and to "Do not use spinners", is Curious chat: while an answer has no words yet, eight dots in the wordmark's gradient may fill and drain beside its sentence, as decoration only, never in place of the sentence, still under reduced motion, and on no other surface.
 
 ## Icons
 

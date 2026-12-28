@@ -53,6 +53,9 @@ export interface ConsoleColors {
 	judge_psi_significant: string;
 	judge_unclear: string;
 	judge_split: string;
+	judge_entropy_low: string;
+	judge_entropy_middle: string;
+	judge_entropy_high: string;
 	operation_written: string;
 	operation_partial: string;
 	operation_deferred: string;
@@ -168,10 +171,11 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_timing_faster: '#25864e', chart_timing_slower: '#e0523a',
 			chart_context_limit: '#c33442',
 			chart_thermal_ice: '#4093e2', chart_thermal_blue: '#347ada', chart_thermal_violet: '#7858c5', chart_thermal_yellow: '#e1b830',
-			judge_draw_lower: '#267d75', judge_draw_middle: '#777fad', judge_draw_upper: '#c35088',
+			judge_draw_lower: '#e0523a', judge_draw_middle: '#e8ce24', judge_draw_upper: '#2e9e63',
 			judge_baseline_brier: '#a64f2a', judge_psi_quiet: '#faf8f4',
 			judge_psi_moderate: '#f8f1e0', judge_psi_significant: '#fceee8',
 			judge_unclear: '#e8ce24', judge_split: '#78cbee',
+			judge_entropy_low: '#cfcbef', judge_entropy_middle: '#9561c9', judge_entropy_high: '#8b1b7b',
 			operation_written: '#258e64', operation_partial: '#e2b019', operation_deferred: '#d97f14',
 			operation_limit: '#3b769c', operation_failed: '#dc3626', operation_no_run: '#c9522b',
 			chart_crosshair: '#1f6f4a',
@@ -195,10 +199,11 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_timing_faster: '#64cc88', chart_timing_slower: '#e0523a',
 			chart_context_limit: '#fa6f7a',
 			chart_thermal_ice: '#8bcaff', chart_thermal_blue: '#5599ed', chart_thermal_violet: '#b098f2', chart_thermal_yellow: '#f8d659',
-			judge_draw_lower: '#5cc3b3', judge_draw_middle: '#8b97c9', judge_draw_upper: '#e986b8',
+			judge_draw_lower: '#f0836c', judge_draw_middle: '#ffe252', judge_draw_upper: '#4bbd84',
 			judge_baseline_brier: '#f3a579', judge_psi_quiet: '#262622',
 			judge_psi_moderate: '#392f20', judge_psi_significant: '#392924',
 			judge_unclear: '#ffe252', judge_split: '#78cbee',
+			judge_entropy_low: '#3c3f8f', judge_entropy_middle: '#8a5cd6', judge_entropy_high: '#f285d0',
 			operation_written: '#48c99b', operation_partial: '#f7ce46', operation_deferred: '#f2b54b',
 			operation_limit: '#74b6de', operation_failed: '#ff5a52', operation_no_run: '#f0836c',
 			chart_crosshair: '#48c99b',

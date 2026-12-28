@@ -8,7 +8,7 @@
 		<!--
 			THESIS: A compact listening workbench, not a replacement reading page.
 			OWN-WORLD: The existing reading tokens, hairlines, type and dark/light surfaces.
-			STORY: Load one digest, prepare one local voice, then read every story aloud.
+			STORY: Load one digest, then listen to it in a chosen or changing voice.
 			FIRST VIEWPORT: Voice state and digest source first, the interactive story list immediately below.
 			FORM: A dev-only extension of the current reading surface; no new visual world.
 		-->
@@ -18,29 +18,10 @@
 			<header class="lab-header">
 				<h1>Listen to a digest.</h1>
 				<p>
-					Choose a local <code>digest.json</code>, prepare the browser voice once, then listen
-					to any story. The first preparation downloads a small static model; the story text
-					stays in this tab.
+					Choose a local <code>digest.json</code> and listen to any story. The first listen
+					downloads a small voice; the story text stays in this tab.
 				</p>
 			</header>
-
-			<section class="voice-bar" aria-label="Browser voice">
-				<div>
-					<div class="voice-name">
-						<strong id="voice-label">Browser voice</strong>
-						<span id="voice-license"></span>
-					</div>
-					<p class="voice-note">No install. Later preparations use this device's cache.</p>
-				</div>
-				<div class="voice-actions">
-					<button id="prepare-voice" type="button">Prepare voice</button>
-					<button id="stop-voice" type="button" hidden>Stop reading</button>
-					<button id="clear-voice" type="button" hidden>Clear cache</button>
-				</div>
-				<p id="voice-status" class="voice-status" role="status" aria-live="polite" data-state="idle">
-					Checking browser support...
-				</p>
-			</section>
 
 			<section class="digest-loader" aria-label="Load a digest">
 				<label class="field file-field" for="digest-file">
@@ -72,6 +53,11 @@
 						<input id="story-search" type="search" placeholder="Title, summary or source" disabled />
 					</label>
 				</header>
+				<div class="listen-bar">
+					<button id="listen-all" type="button" disabled>Listen to all stories</button>
+					<p id="listen-note">First play downloads a 6 MB voice. Mix adds others later, about 6 MB each.</p>
+					<button id="clear-voice" type="button" hidden>Clear cached voices</button>
+				</div>
 				<p id="empty-state" class="empty-state">Choose a digest file or load a UTC day to start.</p>
 				<ol id="story-list" class="story-list"></ol>
 			</section>
@@ -91,8 +77,8 @@
 					class="story-listen"
 					type="button"
 					data-story-listen
-					aria-pressed="false"
-				>Listen</button>
+					data-state="idle"
+				><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span data-listen-label>Listen</span></button>
 			</li>
 		</template>
 

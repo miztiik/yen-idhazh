@@ -1,7 +1,7 @@
 /** What shape do one map's events and the live story clusters have, as metric values? */
 import type { ActiveCluster } from "@idhazh/common-contracts";
 import type { MetricValue } from "./build-metric-rows";
-import { storyTime } from "./build-topic-map";
+import { storyTime } from "./read-story-document";
 import type { Story, TopicMap } from "./declare-topic-contracts";
 import { eventDays, measureEventChains } from "./measure-event-chains";
 

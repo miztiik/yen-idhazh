@@ -1,10 +1,11 @@
 {
   "version": "2026-12-27",
   "changelog": [
+    {"version": "2026-12-27", "change": "Link story clusters that share names, and join by a fitted scorer once one clears its gates."},
+    {"version": "2026-12-27", "change": "Let events fade and come back: declare the activity, state, signature and cold-memory settings."},
+    {"version": "2026-12-27", "change": "Grow the strict topic tree: declare its joining and memory settings, and drop the anchor-veto ceiling."},
     {"version": "2026-12-27", "change": "Fit topics in TypeScript, and keep only the map-only targets: the metric registry holds the others."},
-    {"version": "2026-12-25", "change": "Keep topics between weekly fits, or until new stories stop fitting them, and write a briefing."},
-    {"version": "2026-12-24", "change": "Name topics from topic sentences and add the quality targets."},
-    {"version": "2026-12-23", "change": "Declare the topic, event and digest settings of the track-topics service."}
+    {"version": "2026-12-25", "change": "Keep topics between weekly fits, or until new stories stop fitting them, and write a briefing."}
   ],
   "window_days": 14,
   "published_root": "frontend/public/digest",
@@ -36,8 +37,34 @@
     "join_window_hours": 72,
     "link_similarity": 0.88,
     "anchored_similarity": 0.85,
-    "anchored_shared": 2,
-    "uncorroborated_ceiling": 0.88
+    "anchored_shared": 2
+  },
+  "tree": {
+    "founder_floor": 0.75,
+    "recent_members": 5,
+    "retrieval_candidates": 15,
+    "relation_floor": 0.7,
+    "edge_fanout": 3,
+    "scorer_enforced": true,
+    "tau_median_multiple": 3,
+    "tau_prior_gaps": 3,
+    "tau_min_days": 1,
+    "tau_max_days": 30,
+    "active_enter": 1.5,
+    "active_exit": 0.5,
+    "dormant_below": 0.05,
+    "dormant_after_days": 15,
+    "dormant_after_taus": 3,
+    "signature_min_contributions": 2,
+    "signature_names": 30,
+    "signature_terms": 20,
+    "recovery_rule_names": 10,
+    "anchor_months": 12,
+    "signature_months": 24,
+    "change_retention_days": 7,
+    "change_months": 24,
+    "vector_batch_rows": 200,
+    "graph_batch_records": 5000
   },
   "labels": {
     "prompt_file": "config/prompts/track-topics/label-topic.txt",

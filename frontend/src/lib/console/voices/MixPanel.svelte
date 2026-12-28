@@ -41,7 +41,7 @@
 <Panel {id} {title} heading="h3" question="what happened" wide {help} {state} {loading} partialNotes={notes}
 	reserved={{ width: chart.width_px, height: chart.height_px, record: true }}
 	actions={view.dayOnly ? null : grainChoice}>
-	{#if recorded}
+	{#if recorded && charts.length > 0}
 		<div class="blocks">
 			{#each blocks as block (block.id)}
 				{@const subject = block.title ?? title}
@@ -57,18 +57,19 @@
 					<p class="headline-label">{block.headline.label}</p>
 					<HeadlineMetric
 						series={slots.map((slot, index) => ({ day: slot.date, value: block.headline.values[index], ...headlineNames(slots, index) }))}
-						index={active} emptyText={block.headline.unit === 'share' ? 'Too few' : 'Not recorded'}
+						index={active} emptyText={block.headline.unit === 'share' && block.totals[active] > 0 ? 'Too few' : 'Not recorded'}
 						formatValue={block.headline.unit === 'share' ? percent : count} {polarity}
 						incomparable={countStillGrowing(block.headline, grain, slots[active]?.date, utcDay()) ? 'So far' : null}
 						pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} />
 					<HardwarePlot name={block.id} label="{subject}, {when}" {chart} {slots} {selection} series={block.series}
 						stacked stackOrder={block.stackOrder} markBarZeros={false}
-						domain={block.measure === 'share' ? [0, 100] : undefined} integerTicks={block.measure === 'count'} />
+						domain={block.measure === 'share' ? [0, 100] : block.ceiling === undefined ? undefined : [0, block.ceiling]}
+						integerTicks={block.measure === 'count'} />
 					<CompactChartKey {subject} groups={key.groups} note={key.note} />
 				</div>
 			{/each}
 		</div>
-	{:else}
+	{:else if unplotted.length === 0}
 		<p>{empty}</p>
 	{/if}
 	{#if unplotted.length > 0}

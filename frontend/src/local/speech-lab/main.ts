@@ -1,11 +1,17 @@
-/** The local digest listening page, wired to the browser-only speech worker. */
+/** The local digest listening page, wired to the browser-only reading player. */
 import '../../styles/app.css';
 import './style.css';
-import { BrowserSpeech, type BrowserSpeechEvent } from '$lib/speech/browser-speech';
+import { mount } from 'svelte';
+import ListenDock from '$lib/components/ListenDock.svelte';
+import { bindMediaControls } from '$lib/speech/bind-media-controls';
+import { connectVoiceWorker } from '$lib/speech/connect-voice-worker';
+import { readAlong, type PageText, type ReadAlong } from '$lib/speech/read-along';
+import { createStoryReader, type ReadingState, type StoryReader } from '$lib/speech/read-stories-aloud';
+import { rememberChoices, rememberedChoice } from '$lib/speech/remember-voice-choice';
+import { createBrowserVoice } from '$lib/speech/speak-with-browser-voice';
 import {
 	digestUrl,
 	readSpeechDigest,
-	speechText,
 	type SpeechDigest,
 	type SpeechDigestItem
 } from './digest';
@@ -27,92 +33,55 @@ const emptyState = element<HTMLElement>('empty-state');
 const template = element<HTMLTemplateElement>('story-template');
 const search = element<HTMLInputElement>('story-search');
 const storyCount = element<HTMLElement>('story-count');
-const voiceLabel = element<HTMLElement>('voice-label');
-const voiceLicense = element<HTMLElement>('voice-license');
-const voiceStatus = element<HTMLElement>('voice-status');
-const prepareButton = element<HTMLButtonElement>('prepare-voice');
-const stopButton = element<HTMLButtonElement>('stop-voice');
+const listenAll = element<HTMLButtonElement>('listen-all');
+const listenNote = element<HTMLElement>('listen-note');
 const clearButton = element<HTMLButtonElement>('clear-voice');
 
-let speech: BrowserSpeech | null = null;
+let reader: StoryReader | null = null;
+let follower: ReadAlong | null = null;
 let stories: SpeechDigestItem[] = [];
+let buttons: HTMLButtonElement[] = [];
+let reading: ReadingState | null = null;
 
-function setVoiceStatus(message: string, state: string): void {
-	voiceStatus.textContent = message;
-	voiceStatus.dataset.state = state;
-}
-
-function updateVoiceActions(working: boolean): void {
-	prepareButton.disabled = working;
-	clearButton.disabled = working;
-	prepareButton.textContent = working ? 'Preparing...' : 'Prepare voice';
-}
-
-function updateListenButtons(): void {
-	for (const button of list.querySelectorAll<HTMLButtonElement>('[data-story-listen]')) {
-		const key = button.dataset.storyListen ?? '';
-		const active = speech?.active === key;
-		button.textContent = active ? 'Stop' : 'Listen';
-		button.setAttribute('aria-pressed', String(active));
-		const row = button.closest<HTMLElement>('[data-story-row]');
-		if (row !== null) row.dataset.playing = String(active);
+// The story texts in the order the reader is given them.
+const TEXTS = ['[data-story-title]', '[data-story-summary]'] as const;
+const pageText: PageText = {
+	textFor: (story, part) =>
+		buttons[story]?.closest('[data-story-row]')?.querySelector<HTMLElement>(TEXTS[part]!) ?? null,
+	whereIs(element) {
+		const text = element.closest<HTMLElement>(TEXTS.join());
+		const row = text?.closest<HTMLElement>('[data-story-row]');
+		return text && row ? { story: Number(row.dataset.storyIndex), part: text.matches(TEXTS[0]) ? 0 : 1 } : null;
 	}
-	stopButton.hidden = speech?.active === null || speech?.active === undefined;
+};
+
+const LABELS = { idle: 'Listen', playing: 'Pause', paused: 'Resume' } as const;
+
+function paintStory(index: number, current: boolean, action: keyof typeof LABELS): void {
+	const button = buttons[index];
+	if (!button) return;
+	button.querySelector('[data-listen-label]')!.textContent = LABELS[action];
+	button.dataset.state = action;
+	button.closest<HTMLElement>('[data-story-row]')!.dataset.current = String(current);
 }
 
-function titleFor(key: string): string {
-	const title = stories.find((item) => item.item_id === key)?.title ?? 'the selected story';
-	return title.replace(/[.!?]+$/, '');
-}
+const countStories = (count: number) => `${count} ${count === 1 ? 'story' : 'stories'}`;
+const listenAllLabel = () => (stories.length ? `Listen to ${countStories(stories.length)}` : 'Listen to all stories');
 
-function onSpeech(event: BrowserSpeechEvent): void {
-	switch (event.kind) {
-		case 'download': {
-			const { received, total } = event.progress;
-			const message = total === null
-				? `Downloading voice (${Math.ceil(received / 1024)} KiB)`
-				: `Downloading voice (${Math.round(received / total * 100)}%)`;
-			setVoiceStatus(message, 'loading');
-			updateVoiceActions(true);
-			break;
-		}
-		case 'loading':
-			setVoiceStatus(event.cached ? 'Starting the cached voice...' : 'Starting the downloaded voice...', 'loading');
-			updateVoiceActions(true);
-			break;
-		case 'ready':
-			setVoiceStatus('Voice ready in this tab.', 'ready');
-			updateVoiceActions(false);
-			void refreshCacheStatus();
-			break;
-		case 'queued':
-			setVoiceStatus(`Preparing to read ${titleFor(event.key)}.`, 'loading');
-			updateListenButtons();
-			break;
-		case 'speaking':
-			setVoiceStatus(`Reading ${titleFor(event.key)}.`, 'speaking');
-			updateListenButtons();
-			break;
-		case 'finished':
-			setVoiceStatus(`Finished ${titleFor(event.key)}.`, 'ready');
-			updateListenButtons();
-			break;
-		case 'stopped':
-			setVoiceStatus('Stopped.', 'ready');
-			updateListenButtons();
-			break;
-		case 'error':
-			setVoiceStatus(event.message, 'error');
-			updateVoiceActions(false);
-			updateListenButtons();
-			break;
+function showReading(state: ReadingState): void {
+	if (reading?.story != null && reading.story !== state.story) paintStory(reading.story, false, 'idle');
+	if (state.story !== null) {
+		// A failed story offers Listen again, which retries it.
+		paintStory(state.story, true, state.status === 'error' ? 'idle' : state.wantsPlay ? 'playing' : 'paused');
 	}
+	reading = state;
+	listenAll.textContent = state.story === null ? listenAllLabel() : state.wantsPlay ? 'Pause' : 'Resume';
+	if (state.status === 'playing') void refreshCacheStatus();
 }
 
 async function refreshCacheStatus(): Promise<void> {
-	if (speech === null) return;
-	const cached = await speech.isCached();
-	clearButton.hidden = !cached;
+	if (config === null) return;
+	clearButton.hidden = !('caches' in window && (await caches.has(config.cache_name)));
 }
 
 function reportDigestError(error: unknown): void {
@@ -122,10 +91,11 @@ function reportDigestError(error: unknown): void {
 }
 
 function renderDigest(digest: SpeechDigest, label: string): void {
-	if (speech !== null && speech.active !== null) speech.stop();
+	reader?.stop();
 	stories = digest.items;
-	const fragment = document.createDocumentFragment();
-	for (const item of digest.items) {
+	buttons = [];
+	const rows: HTMLElement[] = [];
+	for (const [index, item] of digest.items.entries()) {
 		const node = template.content.firstElementChild?.cloneNode(true);
 		if (!(node instanceof HTMLElement)) throw new Error('The story template is empty.');
 		const title = node.querySelector<HTMLElement>('[data-story-title]');
@@ -137,6 +107,7 @@ function renderDigest(digest: SpeechDigest, label: string): void {
 			throw new Error('The story template is incomplete.');
 		}
 		node.dataset.storyRow = item.item_id;
+		node.dataset.storyIndex = String(index);
 		node.dataset.search = `${item.title} ${item.summary} ${item.source_name ?? ''}`.toLocaleLowerCase();
 		title.textContent = item.title;
 		summary.textContent = item.summary;
@@ -146,37 +117,35 @@ function renderDigest(digest: SpeechDigest, label: string): void {
 		} else {
 			sourceLink.href = item.source_url;
 		}
-		button.dataset.storyListen = item.item_id;
 		button.addEventListener('click', () => {
-			if (speech === null) {
-				setVoiceStatus('The browser voice is unavailable.', 'error');
-				return;
-			}
-			if (speech.active === item.item_id) {
-				speech.stop();
-				return;
-			}
-			void speech.speak(item.item_id, speechText(item)).catch((error) => {
-				onSpeech({
-					kind: 'error',
-					key: item.item_id,
-					message: error instanceof Error ? error.message : String(error)
-				});
-			});
+			follower?.back();
+			if (reading?.story === index) reader?.toggle();
+			else reader?.play(index);
 		});
-		fragment.append(node);
+		buttons.push(button);
+		rows.push(node);
 	}
-	list.replaceChildren(fragment);
+	list.replaceChildren(...rows);
+	reader?.load(
+		digest.items.map((item, index) => ({
+			id: item.item_id,
+			title: item.title,
+			byline: item.source_name ?? undefined,
+			texts: [item.title, item.summary],
+			available: () => !rows[index]!.hidden
+		}))
+	);
+	listenAll.disabled = reader === null || digest.items.length === 0;
+	listenAll.textContent = listenAllLabel();
 	emptyState.textContent = digest.items.length === 0
 		? 'The selected digest has no readable stories.'
 		: '';
 	emptyState.hidden = digest.items.length !== 0;
 	search.disabled = digest.items.length === 0;
-	storyCount.textContent = `${digest.items.length} ${digest.items.length === 1 ? 'story' : 'stories'}`;
+	storyCount.textContent = countStories(digest.items.length);
 	sourceStatus.textContent = digest.date === null ? label : `${label} - ${digest.date} UTC`;
 	sourceStatus.dataset.state = 'ready';
 	search.value = '';
-	updateListenButtons();
 }
 
 function applySearch(): void {
@@ -243,63 +212,45 @@ dateForm.addEventListener('submit', (event) => {
 
 search.addEventListener('input', applySearch);
 
-prepareButton.addEventListener('click', () => {
-	if (speech === null) return;
-	updateVoiceActions(true);
-	void speech.prepare().catch((error) => {
-		onSpeech({
-			kind: 'error',
-			key: null,
-			message: error instanceof Error ? error.message : String(error)
-		});
-	});
+listenAll.addEventListener('click', () => {
+	if (reader === null) return;
+	follower?.back();
+	if (reading?.story != null) reader.toggle();
+	else {
+		const first = reader.stories().findIndex((story) => story.available?.() !== false);
+		if (first >= 0) reader.play(first);
+	}
 });
 
-stopButton.addEventListener('click', () => speech?.stop());
-
 clearButton.addEventListener('click', () => {
-	if (speech === null) return;
-	updateVoiceActions(true);
-	void speech.clearCache().then(
-		(cleared) => {
-			updateVoiceActions(false);
-			clearButton.hidden = true;
-			stopButton.hidden = true;
-			setVoiceStatus(cleared ? 'Cached voice cleared.' : 'No local voice cache was available.', 'ready');
-		},
-		(error) => {
-			onSpeech({
-				kind: 'error',
-				key: null,
-				message: error instanceof Error ? error.message : String(error)
-			});
-		}
-	);
+	if (reader === null || config === null) return;
+	reader.stop();
+	void caches.delete(config.cache_name).then(() => {
+		clearButton.hidden = true;
+		listenNote.textContent = 'Cached voices cleared. Reload the page to download them again.';
+	});
 });
 
 dateInput.value = new Date().toISOString().slice(0, 10);
 
 if (config === null || !config.enabled) {
-	voiceLabel.textContent = 'Browser voice disabled';
-	voiceLicense.textContent = '';
-	setVoiceStatus('Enable the browser speech config to use this page.', 'error');
-	prepareButton.disabled = true;
-	clearButton.hidden = true;
+	listenNote.textContent = 'Enable the browser speech config to use this page.';
 } else {
-	voiceLabel.textContent = config.model_label;
-	voiceLicense.textContent = config.license;
-	speech = new BrowserSpeech(config, onSpeech);
-	prepareButton.disabled = !speech.supported;
-	if (!speech.supported) {
-		setVoiceStatus('This browser does not expose the Web Audio API.', 'error');
-	} else {
-		setVoiceStatus('Voice not prepared. The first use downloads one static model.', 'idle');
-		void refreshCacheStatus().then(async () => {
-			if (await speech?.isCached()) setVoiceStatus('Voice cached on this device.', 'ready');
-		});
-	}
+	reader = createStoryReader({
+		config,
+		connect: connectVoiceWorker(config),
+		browserVoice: createBrowserVoice(),
+		audio: new Audio(),
+		choice: rememberedChoice()
+	});
+	rememberChoices(reader);
+	bindMediaControls(reader, document.title);
+	void refreshCacheStatus();
+	reader.subscribe(showReading);
+	follower = readAlong(reader, pageText, config.follow_band);
+	mount(ListenDock, { target: document.body, props: { reader, config, readAlong: follower } });
+	window.addEventListener('pagehide', () => {
+		follower?.destroy();
+		reader?.destroy();
+	});
 }
-
-window.addEventListener('pagehide', () => {
-	void speech?.destroy();
-});

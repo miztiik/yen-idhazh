@@ -3,8 +3,8 @@ import type { Row } from '../data/slice-shapes';
 import { drawBounds, judgeScore, SCORE_MAX, SCORE_MIN, type DrawBounds } from './judge-draw';
 import { judgeCount, matchesJudgeAttempt, verdictOf, type JudgeReading } from './judge-observations';
 
-// The one reading order for every judge chart, legend and table: agreed answers, then split.
-export const CLASSIFIED_OUTCOMES = ['yes', 'unclear', 'no', 'split'] as const;
+// The one reading order for every judge chart, legend and table: from YES to NO.
+export const CLASSIFIED_OUTCOMES = ['yes', 'unclear', 'split', 'no'] as const;
 export const PAIR_OUTCOMES = [...CLASSIFIED_OUTCOMES, 'refused'] as const;
 export type PairOutcome = (typeof PAIR_OUTCOMES)[number];
 export type OutcomeCounts = Record<PairOutcome, number>;
