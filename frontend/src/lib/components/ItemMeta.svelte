@@ -5,6 +5,7 @@
 	import { storyHref } from '$lib/links';
 	import { COVERAGE_NAMES_MAX } from '$lib/payload/project';
 	import type { DigestViewItem } from '$lib/payload/types';
+	import AskAboutStory from './AskAboutStory.svelte';
 	import ReadAloud from './ReadAloud.svelte';
 	import SourceLink from './SourceLink.svelte';
 
@@ -190,7 +191,8 @@
 		<span class="text-text-tertiary" data-item-coverage>{coverageLine}</span>
 	{/if}
 
-	<ReadAloud title={item.title} summary={item.summary} />
+	<ReadAloud {item} />
+	<AskAboutStory date={onDate} itemId={item.item_id} />
 
 	<span class="out"><SourceLink url={item.source_url} {onRead} /></span>
 </div>

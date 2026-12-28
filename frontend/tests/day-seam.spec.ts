@@ -208,6 +208,7 @@ test.describe('the seed is the head union what the page must anchor', () => {
 });
 
 test.describe('the home page anchors its leads', () => {
+	const BOARD = { growing_newsrooms: 2, fresh_hours: 6, fresh_newsrooms: 3, developing_newsrooms: 3, developing_max: 10 };
 	/** A day with leads beyond the seed: 40 stories,
 	 * with the two leads at positions 25 and 39 so neither is inside any head a
 	 * page would take. Fixed in size, so it costs the same whatever the archive
@@ -247,7 +248,7 @@ test.describe('the home page anchors its leads', () => {
 		const date = '2026-08-20';
 		const { leads, total } = dayWithOutlyingLeads(root, date);
 
-		const shell = homeShell(date, 15, root)!;
+		const shell = homeShell(date, 15, BOARD, root)!;
 		const seeded = shell.seed.map((item) => item.item_id);
 
 		// The regression this exists for: a home page that called `dayShell` without
@@ -264,6 +265,6 @@ test.describe('the home page anchors its leads', () => {
 
 	test('a day nobody published gives the home page no shell', () => {
 		const root = test.info().outputPath('missing-home-digest');
-		expect(homeShell('2026-08-20', 15, root)).toBeNull();
+		expect(homeShell('2026-08-20', 15, BOARD, root)).toBeNull();
 	});
 });

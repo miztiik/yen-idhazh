@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -13,12 +13,12 @@ New designs, charts and visuals render in the browser. Do not add prerendered da
 - The site footer's top rule reaches both viewport edges and its one line of links is centred. The console footer keeps a filled band aligned to its frame.
 - Keep an item's hierarchy to title, summary and provenance. Use the configured display face for titles and the reading face for prose; data uses tabular numerals.
 - Keep article type readable on phones. Reduce columns before reducing prose size. Pair each size token with its leading token.
-- Edition headers, topic controls and the leading-story index are unboxed. Story cards retain their surfaces and edges.
-- Use the configured display-face toggle and type scale. Do not add a font for a single decorative treatment.
+- Edition headers and topic controls are unboxed. Story cards, the top stories' included, keep their surfaces and edges.
+- Use the configured display-face toggle and type scale. The top stories block reads in the story face (`--font-story`), chosen for headlines read side by side, which the display-face toggle turns off with the others. Do not add a font for a single decorative treatment.
 
 ## The state-driven styling pattern
 
-Reflect state through classes and `data-` attributes; let CSS render it. Loading, empty, degraded and truncated states must be explicit. Summary-confidence diagnostics belong to the operator console, not reader-facing warnings or coloured glyphs. Use payload metadata rather than a bespoke layout for each item.
+Reflect state through classes and `data-` attributes; let CSS render it. Loading, empty, degraded and truncated states must be explicit. Summary-confidence diagnostics belong to the operator console, not reader-facing warnings or coloured glyphs; the one exception is Curious chat, which may show a turn's own measures as plain text inside its closed "How this answer was made" panel. Use payload metadata rather than a bespoke layout for each item.
 
 Inline styles are for genuinely dynamic values such as coordinates or computed widths. Fixed appearance belongs in tokens and classes.
 
@@ -79,9 +79,13 @@ retain their own roles.
 | `--chart-8` | Neutral absence, not failure |
 | `--movement-*` | Whether a change improved or worsened a measure |
 | `--source-swatch-*` | Source identity fill and paired ink (`-text`), plus the unread/read ring |
+| `--glyph-tone-*` | Chrome and topic glyph colours, slotted by desk order; never a verdict |
+| `--newsroom-lightness`, `--newsroom-chroma` | How strongly a newsroom's mark takes its publication swatch's hue |
+| `--story-*` | How fast a story is moving (hot, warm, cool, ice), always beside its word |
 | `--label-tone-*` | Perceptual OKLCH soft fills and paired inks for desks and lenses |
 | `--pill-sentiment-*` | Outcome polarity fills, inks, and borders (`positive`, `negative`, `neutral`) |
 | `--pill-stance-*` | Contrasting opposing-pole fills, inks, and borders for live stance axes |
+| `--pill-hot-*` | The home page's [hot-topic pill](#the-hot-topic-pill): a solid fill and its ink |
 | `--tint-*` | Restrained surface treatments |
 | `--type-*` | The family of a column's data type, as readable text |
 
@@ -129,6 +133,21 @@ taxonomy tooltip. All reader pill, label, and source-mark colors come from
 `config/appearance.json` (`reader_palette`), pair color with words and shape,
 and never borrow pipeline confidence hues (`--band-*`).
 
+### The hot-topic pill
+
+The home page marks a story in a hot topic or event with a solid "Hot topic" pill
+and a flame glyph wherever it draws the story as a card, at most one a card. On
+a list or related-search card it comes first in the trailing pill group and
+wraps with it on a phone; on a top or developing story card it sits above the
+headline. Pressing it shows its tooltip and never opens or closes the card. It
+is filled where sentiment and stance pills are tinted, because it reports what
+is busy today rather than classifying the story. `--pill-hot-bg` and
+`--pill-hot-text` in tokens.css give it one flame orange a theme, off the
+confidence hues. Its tooltip states the rule's inputs: the topic's name or the
+event's headline, the reports and outlets in the window against the window
+before, and the counting time in UTC.
+[Hot topics](../architecture/track-topics.md#hot-topics) says when it shows.
+
 Primary controls use tap-height targets. Secondary publisher links in a compact item footer currently use the footer's line height; this is a smaller phone target, not the standard for a new control bar.
 
 ### Content on demand is a `<details>`, not a button
@@ -137,18 +156,22 @@ Use native disclosure for content already present but hidden. Use a button when 
 
 ### No reader-facing surface scrolls sideways
 
-Wrap variable-width labels and use a configured disclosure count for overflow. Do not hide a horizontal scrollbar and leave the hidden contents behind it. Grids must allow their minimum track width to fit the available container.
+Wrap variable-width labels and use a configured disclosure count for overflow. Do not hide a horizontal scrollbar and leave the hidden contents behind it. Grids must allow their minimum track width to fit the available container. The one exception is the topic row: wrapped, its pills took three lines of a phone before the first story, so it is one row that scrolls, fades at the edge it runs past and keeps every pill reachable by keyboard.
 
 ### A control only sticks where it is one band
 
-Reading topic and search controls flow with the page at every width. Their
-variable-height topics and query actions must not obscure the stories. Other
-sticky controls occupy one band at the width where they stick. Console
+The reading header and the topic row each take one band and stick. The header
+steps away while the reader scrolls down and returns on the way up, and the topic
+row takes its place; the search field is a second band only while the reader asks
+for it. Other sticky controls occupy one band at the width where they stick. The
+listening player is one floating card at the foot of the page, two rows deep on a
+phone, shown only while a story is read, and the page keeps that much room below
+its last line. Console
 navigation uses a persistent collapsible left rail on desktop (`>=1024px`),
 and a thumb-zone route bottom sheet (`<1024px`, with a `<noscript>` native
-`<details>` fallback) opened from the sticky bar. Its wordmark, route identity
-or pill trigger, `StoneGroove` window control (inline `>=640px`, or `[<N>D v]`
-pill opening a floating popover below `640px`), and theme toggle share one
+`<details>` fallback) opened from the sticky bar. Its menu button, wordmark,
+route identity or pill trigger and `StoneGroove` window control (inline
+`>=640px`, or `[<N>D v]` pill opening a floating popover below `640px`) share one
 measured single-row sticky bar (`52px` desktop, `48px` mobile) with zero second
 sticky row and zero horizontal overflow. This does not permit sideways
 scrolling on reading pages.
@@ -356,7 +379,7 @@ The one exception to this rule, and to "Do not use spinners", is Curious chat: w
 
 ## Icons
 
-Use the existing Lucide-derived icon system by id. Keep glyphs monochrome and inherit `currentColor`; do not add a handwritten inline path or a second theme-specific artwork set. [Icon provenance](../../frontend/src/lib/icons/PROVENANCE.md) owns source and update details.
+Use the existing icon system by id. Most glyphs are Lucide strokes; the topic pills, site menu and footer use Phosphor duotone fills. Every glyph is one `currentColor` and takes a `--glyph-tone-*` token where colour helps find it, always beside its word; do not add a handwritten inline path or a second theme-specific artwork set. [Icon provenance](../../frontend/src/lib/icons/PROVENANCE.md) owns source and update details.
 
 The Voices glyph uses paired speech bubbles to represent multiple publication
 sources, not a radio signal or a network connection.
@@ -408,10 +431,10 @@ bin edges and counts, so a reader sees one distribution rather than two
 independently calculated versions. Range labels keep the configured precision
 unless distinct recorded edges would otherwise display as the same value.
 
-The [shared footer](ui-shell.md#what-the-shell-provides-once) is one centred line
-of links under a neutral rule, so it takes little of a phone screen; only the
-console footer keeps a filled band. Keep secondary links quieter than the action
-that continues the current task.
+The [shared footer](ui-shell.md#what-the-shell-provides-once) is its links under
+a thin gradient rule, equal columns of glyph over word on a phone and one
+centred line elsewhere; only the console footer keeps a filled band. Keep
+secondary links quieter than the action that continues the current task.
 
 The chat page reads as a conversation: the question in an accent bubble on the
 right, the answer in a surface bubble on the left, one reading font, and each

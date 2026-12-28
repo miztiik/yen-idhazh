@@ -2,7 +2,9 @@
 	/** How does a reader ask the digest, and read the answers? */
 	import { onMount, tick } from 'svelte';
 	import { version } from '$app/environment';
+	import { loadDay } from '$lib/assist/day';
 	import { DOWNLOAD_MB } from '$lib/assist/loader';
+	import { HeldChatJudges } from '$lib/chat/hold-chat-judges.svelte';
 	import { HeldChatModel } from '$lib/chat/hold-chat-model.svelte';
 	import { Conversation } from '$lib/chat/hold-conversation.svelte';
 	import { readPublishedDigest } from '$lib/chat/read-published-digest';
@@ -18,6 +20,7 @@
 	let { data } = $props();
 
 	let held = $state.raw<HeldChatModel | null>(null);
+	let judges = $state.raw<HeldChatJudges | null>(null);
 	let talk = $state.raw<Conversation | null>(null);
 	let question = $state('');
 	let input: HTMLInputElement | undefined = $state();
@@ -30,18 +33,24 @@
 	onMount(() => {
 		// Events stay in this tab; the console is the only place they are written.
 		const record = createChatRecorder((event) => console.info(JSON.stringify(event)));
+		judges = new HeldChatJudges(data.settings, record);
 		held = new HeldChatModel(data.settings, record, {
 			webgpu: data.runtimeMb.webgpu + DOWNLOAD_MB,
 			wasm: data.runtimeMb.wasm + DOWNLOAD_MB
-		});
-		talk = new Conversation(data.settings, readPublishedDigest(data.months, data.similarityFloor), record);
+		}, judges);
+		talk = new Conversation(data.settings,
+			readPublishedDigest(data.months, data.settings.retrieve.similarity_floor), judges, record);
 		void held.read();
-		return () => held?.close();
+		void fillFromStoryLink();
+		return () => {
+			held?.close();
+			judges?.close();
+		};
 	});
 
 	// Follows an answer as it grows, but not once the reader has scrolled up to read.
 	let following = true;
-	const growth = () => [turns.length, latest?.phase, latest?.streamed, latest?.sentences, latest?.memory];
+	const growth = () => [turns.length, latest?.phase, latest?.words, latest?.sentences, latest?.memory];
 	$effect.pre(() => {
 		growth();
 		following = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 96;
@@ -52,20 +61,32 @@
 	});
 	const scrollToEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
 
-	async function send(text = question) {
+	/** `furthest` searches as far back as the chat reaches. */
+	async function send(text = question, furthest = false) {
 		text = text.trim();
 		if (!held || !talk || !text || talk.busy || held.loading || !held.target) return;
-		question = '';
+		// Asking again from an answer leaves what the reader is typing.
+		if (text === question.trim()) question = '';
 		const turn = talk.open(text);
 		await tick();
 		scrollToEnd();
 		const model = await held.prepare();
 		if (!model) {
 			talk.drop(turn);
-			question = text;
+			question ||= text;
 			return;
 		}
-		await talk.answer(turn, model, held.storiesPerAnswer);
+		const answered = await talk.answer(turn, model, {
+			limit: held.storiesPerAnswer,
+			sentences: held.evidenceSentences,
+			mobile: held.device?.mobile ?? false,
+			furthest
+		});
+		if (!answered) {
+			talk.drop(turn);
+			question ||= text;
+		}
+		await held.refreshKept();
 	}
 
 	function pick(text: string) {
@@ -75,6 +96,17 @@
 			return;
 		}
 		question = text;
+		input?.focus();
+	}
+
+	/** A story's Ask link names it by address only; the words come from our published day. */
+	async function fillFromStoryLink() {
+		const [date = '', itemId = ''] = (new URLSearchParams(location.search).get('story') ?? '').split('/');
+		if (!itemId) return;
+		const title = (await loadDay(date))?.items.find((item) => item.item_id === itemId)?.title;
+		if (!title || question !== '') return;
+		question = `What happened: ${title}`;
+		await tick();
 		input?.focus();
 	}
 
@@ -98,7 +130,7 @@
 </svelte:head>
 
 <section data-surface="chat" class="chat">
-	<SiteHeader title={data.ui.site_title} pageName="Curious chat">
+	<SiteHeader title={data.ui.site_title} pageName="Curious chat" chatPage={data.ui.chat_page}>
 		{#snippet actions()}
 			{#if canSave}
 				<button
@@ -119,9 +151,13 @@
 			{#each turns as turn (turn.id)}
 				<ChatAnswer
 					{turn}
+					helperPercent={judges?.percent ?? null}
 					canRecall={!talk?.busy && status.kind === 'ready' && held?.ready?.step.id === turn.writtenBy?.id}
+					canAsk={!talk?.busy}
 					onrecall={() => held?.ready && talk?.recall(turn, held.ready)}
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
+					onwiden={() => void send(turn.record.question, true)}
+					onretry={() => void send(turn.record.question)}
 				/>
 			{/each}
 		{/if}

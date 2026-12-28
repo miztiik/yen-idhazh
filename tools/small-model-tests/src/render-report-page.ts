@@ -107,7 +107,9 @@ export function renderReportPage(input: {
 <meta name="robots" content="noindex"><title>${escape(`${reportId} - ${title}`)}</title>
 <link rel="icon" href="../../favicon.svg">${stylesheets}<style>${FONT_FACE}${STYLE}</style></head>
 <body><div><div class="frame"><div class="frame-content"><div data-surface="operator">
-<header class="bar"><a class="wordmark" href="../../">Yen Idhazh</a><span class="crumb">/ Model lab</span>
+<header class="bar"><button class="menu" popovertarget="site-menu" aria-label="Menu" title="Menu"><i></i><i></i><i></i></button>
+<nav id="site-menu" class="menu-list" popover aria-label="Site menu"><a href="../../curious-chat/">Curious chat</a><a href="../../console/">Console</a><a href="./">Small model tests</a><a href="../../">Today's digest</a></nav>
+<a class="wordmark" href="../../">Yen Idhazh</a><span class="crumb">Small model tests</span>
 <span class="chip code">Report ${escape(reportId)}</span><span class="spacer"></span>
 ${links ? `<a class="chip" href="${escape(links.run)}">This run</a><a class="chip" href="${escape(links.runForm)}">Run with your article</a>` : ""}</header>
 <div class="shell">${rail(context, set, views)}

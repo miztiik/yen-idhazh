@@ -139,6 +139,7 @@ export async function publishStateSnapshot(
     encoder: draft.encoder,
     lifecycle_settings: draft.lifecycle_settings,
     story_days: draft.story_days,
+    consumed_facts: draft.consumed_facts,
     integrity: draft.integrity,
     // A run that fell back from a broken head says so, whatever the draft claims.
     input_coverage: fellBack ? "partial" : draft.input_coverage,

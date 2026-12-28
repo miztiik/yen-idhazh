@@ -65,6 +65,7 @@ async function bindWork(layout: Layout, signal: AbortSignal, prepare = false) {
   const work = {
     ...common, root: layout.root, performanceDirectory: layout.performanceDirectory, faithfulness,
     captureDirectory: join(layout.root, "backend", "var", "run", date, "captures"),
+    storyFactsDirectory: join(layout.root, "backend", "var", "run", date, "story-facts"),
     visualAttemptStateRoot: layout.stateRoot,
     reportPromptBudget: true,
     ...(visuals.downgrade_enabled ? { visualHistoryPath: `${JOB_PATH}/${WORK_VISUAL_HISTORY_FILE}` } : {}),

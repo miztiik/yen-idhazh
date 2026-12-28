@@ -7,9 +7,8 @@ service report?
 
 `services/synthesize-speech` turns a piece of text into a WAV file with one of
 the registered voice models, on the job's own CPU, and answers on loopback. No
-text leaves the runner. The published site keeps using the browser's own speech
-voices; the separate local page below is the trial for a downloaded on-device
-model.
+text leaves the runner. The published site does not call it: its Listen buttons
+run a smaller model in the reader's browser ([below](#on-the-published-site)).
 
 ```mermaid
 flowchart LR
@@ -117,11 +116,14 @@ a story, and only rotates downloaded voices when the browser asks to save data.
 Picking a voice turns Mix off; the choice is remembered on the device.
 
 Nothing downloads until a reader presses Listen. The first listen fetches about
-6.4 MB: 0.7 MB of engine, lexicon and tuning, and the 5.8 MB Maeve voice. Each
+7.8 MB: 2 MB of engines, dictionaries and tuning, and the 5.8 MB Maeve voice. Each
 further voice adds 5.8 to 6.9 MB, compared with nothing for the published
 native-speech control. The files are kept in the browser's Cache Storage.
 
-A module worker runs the voice publisher's WebAssembly engine. Each sentence
+A module worker runs the voice publisher's WebAssembly engine. Each word's
+sounds come from misaki's two US English dictionaries, the word list the voices
+were trained on. An unlisted word in capitals is spelled out ("UK", "IMF"); any
+other unlisted word is read by eSpeak NG, as on the publisher's own page. Each sentence
 becomes one audio clip with that voice's published pause and loudness tuning,
 played by an `<audio>` element so a speed change keeps its pitch. The voice
 reports no word timings, so the word to highlight is estimated from the sounds
@@ -146,9 +148,22 @@ The voices, Mix run, speeds, prefetch, cache name and download address live in
 [browser.json](../../config/synthesize-speech/browser.json). The shared schema
 refuses insecure addresses and unsafe paths before the page can start.
 
-This trial does not replace the published `Listen` control. That replacement is
-a separate trust-boundary decision, because the published page would need a
-content-security policy that allows the voice host and locally made audio.
+## On the published site
+
+Each card's **Listen** button, and **Listen to N stories** above the list, open
+the same player, which reads the page's stories in the order it shows them.
+Nothing loads until a press: the player is its own chunk, and the voice downloads
+on the first one. Reading carries on while the reader moves between the home page,
+a day and its sections for the same day, and stops on any other page. A story the
+pager has not drawn yet is drawn when the voice reaches it.
+
+Where the voices cannot run or download, the browser's own voice reads in the same
+player, and if the player itself cannot load, it reads that one story. With no
+voice at all, the buttons do not appear. `"enabled": false` leaves only the
+browser's voice.
+
+The page's content-security policy admits the voice hosts named in `browser.json`,
+locally made audio and, from another host, the one eSpeak NG file it names.
 
 ## Design rationale
 
@@ -168,18 +183,27 @@ Revisions follow each publisher's branch instead of pinning a commit. The commit
 is recorded with every response, so a change in a voice is traceable to the
 files that made it.
 
-The browser trial runs no JavaScript it did not commit: the publisher's small
-drivers are copied into `frontend/src/lib/speech/vendor/` by
+The browser player runs one script it did not commit, eSpeak NG. The publisher's
+small drivers are copied into `frontend/src/lib/speech/vendor/` by
 `frontend/scripts/vendor-speech-runtime.ts`, so a change in them arrives as a
-diff. Voices, lexicon and WebAssembly stay on the publisher's host and follow its
-branch. That WebAssembly is fetched code, so the committed drivers start it with
-no imports: it can compute on the bytes it is given and nothing else, with no
-route to the network or the page. Cache Storage is needed because that host
-serves the files with `no-store`.
+diff. eSpeak NG is GPL-3.0 and neither this repository nor the site ships it: the
+reader's browser fetches it from the versioned address in `browser.json`, and the
+policy admits only that file. It runs in the voice worker, which cannot touch the
+page and can reach only the hosts the policy names. Voices, dictionaries and
+WebAssembly stay on the publisher's host and follow its branch. That WebAssembly
+is fetched code, so the committed drivers start it with no imports: it can compute
+on the bytes it is given and nothing else, with no route to the network or the
+page. Cache Storage is needed because that host serves the files with `no-store`.
 One voice is held in memory at a time, and a voice the listener has not picked
 or earned through Mix is never downloaded. The host's older American voice was
 dropped after listening to it; the four British voices are also the ones the
 service already tunes.
+
+Words outside the dictionaries go to eSpeak NG, as on the publisher's own page. If
+eSpeak cannot load (its host is blocked, or the browser cannot unpack it), the same
+voice keeps reading and the publisher's compact model guesses those words instead,
+downloaded only then. That model is not the word list: it keeps only the words its
+guesser gets wrong, so on its own it read "UK" as a word.
 
 The voice worker starts from a `blob:` URL, so the page's content-security policy
 bounds where it can reach; GitHub Pages sends no policy with the worker's own

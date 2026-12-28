@@ -62,7 +62,8 @@ export async function persistRunRows<Row extends { date: string; run_id: string 
 
 /** The settled rows of the named UTC days, in that order; a day without rows adds none. */
 export async function readDayRows<Row extends object>(
-  root: string, ledger: RawAndCompactLedgerName, contract: LedgerRowContract<Row>, days: readonly string[],
+  root: string, ledger: RawAndCompactLedgerName, contract: LedgerRowContract<Row> | LedgerRowContract<Row>[],
+  days: readonly string[],
 ): Promise<Row[]> {
   const folder = (await loadRunLedger(root, ledger)).prefix.join("/");
   const index = (period: "daily" | "monthly" | "yearly") => resolve(root, `state/compact/${folder}/index/${period}.json`);

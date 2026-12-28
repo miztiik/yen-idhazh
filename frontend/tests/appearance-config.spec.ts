@@ -70,11 +70,13 @@ test.describe('route-owned console configuration', () => {
 		const guardrails = [
 			'canary-runs', 'canary-judge', 'canary-article', 'canary-web', 'canary-filter', 'canary-problems'
 		];
+		const topics = ['topic-health', 'topic-quality', 'topic-trials', 'topic-lineage', 'topic-clusters'];
 		expect(routes.judgement.panel_groups).toEqual([
 			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations },
-			{ id: 'judge-guardrails', title: 'Judge: Guardrails', panels: guardrails }
+			{ id: 'judge-guardrails', title: 'Judge: Guardrails', panels: guardrails },
+			{ id: 'judge-topics', title: 'Judge: Topic tree', panels: topics }
 		]);
-		expect(routes.judgement.judged).toEqual([...observations, ...guardrails]);
+		expect(routes.judgement.judged).toEqual([...observations, ...guardrails, ...topics]);
 		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity']);
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
@@ -493,6 +495,7 @@ test.describe('the committed appearance file', () => {
 			'chart_measure', 'chart_published', 'chart_parked_wait', 'chart_stage_extract', 'chart_type_proposed',
 			'chart_run_planned', 'chart_run_published', 'chart_run_failed', 'chart_run_share', 'chart_run_warning',
 			'chart_failure_fetch', 'chart_failure_extract', 'judge_split', 'judge_unclear',
+			'judge_entropy_low', 'judge_entropy_middle', 'judge_entropy_high',
 			'chart_hardware_read', 'chart_hardware_written', 'chart_timing_faster', 'chart_timing_slower',
 			'operation_written', 'operation_partial', 'operation_deferred', 'operation_limit', 'operation_failed', 'operation_no_run'
 		] as const;

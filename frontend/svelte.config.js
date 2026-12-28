@@ -10,7 +10,9 @@ import {
 	connectSources,
 	encoderOrigins,
 	engineOrigins,
-	liveOrigins
+	liveOrigins,
+	voiceOrigins,
+	voiceScripts
 } from './asset-base.js';
 import { sharedPackagePaths } from './shared-packages.js';
 
@@ -142,13 +144,16 @@ export default {
 					...engineOrigins(),
 					...archiveOrigins(),
 					...liveOrigins(),
-					...chatModelOrigins()
+					...chatModelOrigins(),
+					...voiceOrigins()
 				]),
 				// The encoder is WebAssembly, which needs its own compile permission.
 				// It does NOT need 'unsafe-eval'.
-				'script-src': ['self', 'wasm-unsafe-eval', ...inlineScriptHashes()],
+				'script-src': ['self', 'wasm-unsafe-eval', ...voiceScripts(), ...inlineScriptHashes()],
 				'style-src': ['self', 'unsafe-inline'],
 				'img-src': ['self', 'data:'],
+				// The listening voices are made in the tab and played from `blob:` URLs.
+				'media-src': ['self', 'blob:'],
 				'worker-src': ['self', 'blob:'],
 				'object-src': ['none'],
 				'base-uri': ['self']

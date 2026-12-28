@@ -58,6 +58,8 @@ jobs:
     permissions:
       # The state snapshot is published as assets of the `topic-state` release.
       contents: write
+      # The digest runs' story facts are read from their artifacts.
+      actions: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -110,6 +112,14 @@ jobs:
           retention-days: 7
           overwrite: true
           if-no-files-found: ignore
+      - name: Upload the hot list
+        uses: actions/upload-artifact@v7
+        with:
+          name: hot-stories
+          path: ${{ env.RUN_DIR }}/hot
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore
       - uses: ./.github/actions/upload-run-log
         if: always()
 
@@ -125,6 +135,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          # The newest main, so the hot list replaces the one it was ranked beside.
+          ref: ${{ github.event_name == 'workflow_run' && github.event.repository.default_branch || github.ref }}
           fetch-depth: 1
       - uses: ./.github/actions/publication-runtime
       - name: Install the telemetry writer
@@ -143,5 +155,16 @@ jobs:
       - name: Land this run's host fingerprint, task performance and topic-metrics rows
         if: steps.telemetry.outcome == 'success'
         run: bun run --no-install services/track-topics/src/record-topic-telemetry.ts
+      - uses: actions/download-artifact@v8
+        # A failed telemetry landing must not cost the home page its hot list.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        id: hot
+        with:
+          name: hot-stories
+          path: ${{ env.RUN_DIR }}/hot
+      - name: Publish this run's hot list
+        if: ${{ !cancelled() && steps.hot.outcome == 'success' }}
+        run: bun run --no-install services/track-topics/src/land-hot-stories.ts
       - uses: ./.github/actions/upload-run-log
         if: always()

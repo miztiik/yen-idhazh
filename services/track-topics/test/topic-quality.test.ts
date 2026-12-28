@@ -14,12 +14,14 @@ import { linkStorySets } from "../src/link-story-sets";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { measureEventChains } from "../src/measure-event-chains";
 import { measureIdRetention } from "../src/measure-id-retention";
+import { listRunTallies } from "../src/measure-lifecycle";
 import { measureRunQuality } from "../src/measure-run-quality";
 import { listEventThreads, measureClusterSizes, measureTreeShape, measureWeakestLinks } from "../src/measure-tree-shape";
 import { parseLabelledPairs } from "../src/read-labelled-pairs";
 import { readLiveStoryClusters } from "../src/read-story-clusters";
 import { groupRuns } from "../src/report/read-quality-facts";
 import { renderLinking } from "../src/report/render-linking-section";
+import { renderRunSummary } from "../src/report/render-run-summary";
 import { scoreLabelledPairs } from "../src/score-labelled-pairs";
 
 const root = join(import.meta.dir, "../../..");
@@ -88,28 +90,36 @@ function mapOf(
 const byId = (values: readonly MetricValue[]) =>
   Object.fromEntries(values.map(value => [value.metric_id, [value.numerator, value.denominator]]));
 
-test("a repeated pair counts once, and unsure or contradicted pairs are left out", () => {
+test("one occurrence is one event, and a pair unsure or contradicted on a label is left out of that score", () => {
   const { sets, pairs } = parseLabelledPairs(pairFile([
     ["1", report("a"), report("b")], ["2", report("b"), report("a")], ["3", report("c"), report("d")],
     ["4", report("e"), report("f")], ["5", report("f"), report("e")], ["6", report("b"), report("g", "2026-10-02")],
-  ]), verdictFile([["1", "same"], ["2", "same"], ["3", "cannot_tell"], ["4", "same"], ["5", "different"], ["6", "different"]]));
-  expect(pairs.map(pair => [pair.same, pair.days_apart])).toEqual([[true, 0], [false, 1]]);
-  expect(sets.map(set => set.map(held => held.title).sort())).toEqual([["a", "b", "g"]]);
+    ["7", report("c"), report("h")],
+  ]), verdictFile([["1", "same"], ["2", "same"], ["3", "cannot_tell"], ["4", "same"], ["5", "different"],
+    ["6", "different"], ["7", "cannot_tell"]]),
+  verdictFile([["3", "cannot_tell"], ["5", "different"], ["6", "same"], ["7", "different"]]));
+  expect(pairs.map(pair => [pair.same_event, pair.same_occurrence, pair.days_apart]))
+    .toEqual([[true, true, 0], [true, false, 1], [false, null, 0]]);
+  expect(sets.map(set => set.map(held => held.title).sort())).toEqual([["a", "b", "g"], ["c", "h"]]);
 });
 
-test("wrong joins, missed joins, B-Cubed and CEAF-e are scored against the labelled events", () => {
-  const pair = (a: string, b: string, same: boolean, days_apart = 0) => ({ a, b, same, days_apart });
+test("wrong joins, missed joins, B-Cubed and CEAF-e are scored on events, near copies on occurrences", () => {
+  const pair = (a: string, b: string, same_event: boolean | null, same_occurrence: boolean, days_apart = 0) =>
+    ({ a, b, same_event, same_occurrence, days_apart });
   const scores = scoreLabelledPairs({
-    pairs: [pair("a", "b", true), pair("c", "d", false, 1), pair("e", "f", true, 1)],
-    events: [["a", "b"], ["c", "d"], ["e"], ["f"]],
-    similarity: [0.95, 0.92, 0.5],
+    // e and f are one event told as two occurrences; g and h have no event label, so they only count as a copy.
+    pairs: [pair("a", "b", true, true), pair("c", "d", false, false, 1), pair("e", "f", true, false, 1),
+      pair("g", "h", null, true)],
+    events: [["a", "b"], ["c", "d"], ["e"], ["f"], ["g"], ["h"]],
+    similarity: [0.95, 0.92, 0.5, 0.99],
     nearCopySimilarity: 0.9,
   });
   expect(scores).toMatchObject({
     labelled_reports: 6, labelled_same_pairs: 2, labelled_different_pairs: 1, wrong_join_share: 1,
     missed_join_share: 0.5, next_day_wrong_join_share: 1, next_day_missed_join_share: 1,
-    next_day_same_pairs: 1, next_day_different_pairs: 1, near_copy_precision: 0.5, near_copy_labelled_pairs: 2,
+    next_day_same_pairs: 1, next_day_different_pairs: 1, near_copy_labelled_pairs: 3,
   });
+  expect(scores.near_copy_precision).toBeCloseTo(2 / 3);
   expect(scores.b_cubed_precision).toBeCloseTo(5 / 6);
   expect(scores.b_cubed_recall).toBeCloseTo(5 / 6);
   expect(scores.ceaf_e_f1).toBeCloseTo((1 + 2 / 3 + 2 / 3) * 2 / 8);
@@ -276,10 +286,31 @@ test("a council night's judge measures and a placement run's drift are not topic
     ...rows("2026-12-26-1", [{ metric_id: "judge_audit_agreement", numerator: 8, denominator: 9 }], "judge"),
   ];
   const councilNight = rows("2026-12-26-7", [{ metric_id: "judge_planted_caught", numerator: 11, denominator: 11 }], "judge");
-  const placementRun = rows("2026-12-26-9", listPlacementValues({ new_clusters: 40, uncovered: 4 }), null);
-  expect(placementRun).toMatchObject([{ metric_id: "new_unassigned_share", numerator: 4, denominator: 40 }]);
+  const placementRun = rows("2026-12-26-9", [
+    ...listPlacementValues({ new_clusters: 40, uncovered: 4 }), ...listRunTallies({ recovered: 1, retired: 0 }),
+  ], null);
+  expect(placementRun.map(row => row.metric_id)).toEqual(["new_unassigned_share", "events_recovered", "events_retired"]);
   expect(groupRuns([...topicRun, ...councilNight, ...placementRun]).map(run => [run.run_id, run.rows.size]))
     .toEqual([["2026-12-26-1", 2]]);
+});
+
+test("the report and run summary leave out a score measured under an older definition", () => {
+  const rows = buildMetricRows({
+    registry, date: "2026-12-28", runId: "2026-12-28-1", population: "live", settingDigest: "e".repeat(64),
+    judgeFingerprint: null, values: [
+      { metric_id: "labelled_wrong_join_share", numerator: 201, denominator: 493 },
+      { metric_id: "labelled_missed_join_share", numerator: 81, denominator: 561 },
+    ],
+  });
+  // The wrong joins as scored before, on occurrence labels.
+  const [run] = groupRuns(rows.map(row => row.metric_id !== "labelled_wrong_join_share" ? row
+    : { ...row, metric_version: "2026-12-27" }));
+  const quality = { registry, current: run!, history: [run!] };
+  const map = mapOf([story("x", "2026-12-20")], [["x"]]);
+  for (const text of [renderLinking(quality), renderRunSummary(map, null, quality)]) {
+    expect(text).toContain("81 of 561");
+    expect(text).not.toContain("201 of 493");
+  }
 });
 
 describe("replaying story sets", () => {
@@ -306,18 +337,31 @@ describe("replaying story sets", () => {
   test("a run's rows hold the replay and weakest link and read back, and unread pairs add nothing", async () => {
     const home = await scratchHome("run");
     await writeFile(join(home, "pairs.json"), pairFile([["1", report("flood-a"), report("flood-b")]]));
-    await writeFile(join(home, "verdicts.jsonl"), verdictFile([["1", "same"]]));
+    // Two occurrences of one event, so only the event label makes a missed join of them.
+    await writeFile(join(home, "verdicts.jsonl"), verdictFile([["1", "different"]]));
+    await writeFile(join(home, "event-verdicts.jsonl"), verdictFile([["1", "same"]]));
     const quality = await loadQualitySettings(root);
     const map = mapOf([story("x", "2026-12-20", "flood"), story("y", "2026-12-21", "flood")], [["x", "y"]]);
-    const measure = (verdicts_file: string) => measureRunQuality({
+    const measure = (event_verdicts_file: string) => measureRunQuality({
       root: home, map, previous: null, settings, registry, date: "2026-12-26", runId: "42",
-      quality: { ...quality, labelled_pairs: { pairs_file: "pairs.json", verdicts_file } },
-      linkSets, signal: new AbortController().signal,
+      // One split that undid a recent merge.
+      revisions: [{
+        kind: "split", event_id: "e", other_event_id: "f", cluster_ids: ["x"], reverses_merge: true,
+        report: { cluster_id: "x", story_id: "x", day: "2026-12-20" },
+        members: [{ cluster_id: "y", story_id: "y", day: "2026-12-21" }],
+      }],
+      quality: { ...quality, labelled_pairs: {
+        pairs_file: "pairs.json", occurrence_verdicts_file: "verdicts.jsonl", event_verdicts_file,
+      } },
+      linkSets, lifecycle: { hot: 4, emerging: 2, active: 1, fading: 1, recovered: 0, retired: 3 },
+      signal: new AbortController().signal,
     });
-    const rows = await measure("verdicts.jsonl");
+    const rows = await measure("event-verdicts.jsonl");
     const values = byId(rows);
     expect(values).toMatchObject({
       event_weakest_link: [1, 1], labelled_b_cubed_f1: [1, 1], labelled_missed_join_share: [0, 1],
+      events_emerging: [2, 4], events_retired: [3, 1],
+      event_merges: [0, 1], event_splits: [1, 1], event_merge_reversals: [1, 1],
     });
     expect(values.labelled_wrong_join_share).toBeUndefined();
     expect(rows.every(row => row.run_id === "2026-12-26-42" && row.population === "live")).toBe(true);

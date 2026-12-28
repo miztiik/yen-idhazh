@@ -12,9 +12,11 @@ import {
 } from "@idhazh/common-contracts";
 import { DigestSectionIdSchema } from "@idhazh/common-contracts/schemas/digest-content-labels";
 
-export const TOP_STORIES_CONTRACT_VERSION = "2026-12-08" as const;
+export const TOP_STORIES_CONTRACT_VERSION = "2026-12-28" as const;
 export const TOP_STORIES_HEALTH_VERSION = "2026-12-05" as const;
 export const TOP_STORIES_ALGORITHM = "centroid-cluster-and-watchlist" as const;
+// Which selection rule picked the leads. It moves only when what gets picked changes.
+export const TOP_STORIES_ALGORITHM_VERSION = "2026-12-08" as const;
 
 const selectionContractMeta = {
   version: TOP_STORIES_CONTRACT_VERSION,
@@ -22,8 +24,9 @@ const selectionContractMeta = {
   changelog: [
     {
       version: TOP_STORIES_CONTRACT_VERSION,
-      change: "Use nullable section membership in Top stories selection.",
+      change: "Return the watched subject each lead's reason names.",
     },
+    { version: "2026-12-08", change: "Use nullable section membership in Top stories selection." },
     { version: "2026-12-05", change: "Declare lead selection, attribution and refusal contracts." },
   ],
 };
@@ -185,6 +188,7 @@ export const SelectedTopStorySchema = z.strictObject({
   item_id: NonEmptySchema,
   reason: NonEmptySchema,
   reason_kind: LeadReasonKindSchema,
+  reason_subject: NonEmptySchema.nullable(),
   section_id: DigestSectionIdSchema,
   source_id: NonEmptySchema,
   score: FiniteSchema,
@@ -410,7 +414,7 @@ export type TopStoriesStats = z.infer<typeof TopStoriesStatsSchema>;
 export const SelectTopStoriesResponseSchema = z.strictObject({
   version: z.literal(TOP_STORIES_CONTRACT_VERSION),
   algorithm: z.literal(TOP_STORIES_ALGORITHM),
-  algorithm_version: z.literal(TOP_STORIES_CONTRACT_VERSION),
+  algorithm_version: z.literal(TOP_STORIES_ALGORITHM_VERSION),
   date: AccountingDaySchema.describe("UTC digest calendar day in YYYY-MM-DD."),
   leads: z.array(SelectedTopStorySchema),
   omitted: z.array(OmittedTopStorySchema),
@@ -453,7 +457,7 @@ export const TopStoriesHealthResponseSchema = z.strictObject({
   version: z.literal(TOP_STORIES_HEALTH_VERSION),
   status: z.literal("ok"),
   algorithm: z.literal(TOP_STORIES_ALGORITHM),
-  algorithm_version: z.literal(TOP_STORIES_CONTRACT_VERSION),
+  algorithm_version: z.literal(TOP_STORIES_ALGORITHM_VERSION),
   limits: z.strictObject({
     max_request_bytes: PositiveCountSchema,
     max_items: PositiveCountSchema,

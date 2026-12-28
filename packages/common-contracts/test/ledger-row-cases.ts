@@ -109,7 +109,7 @@ const metricCases = casesFor(metric);
 
 const subject = { story_key: SHA, day: "2026-12-26", role: "first", story_cluster_id: "cluster-1", event_id: "event-1" };
 const treeCase = {
-  version: "2026-12-27", date: "2026-12-27", run_id: "2026-12-27-42",
+  version: "2026-12-28", date: "2026-12-27", run_id: "2026-12-27-42",
   case_id: "0b1c2d3e-4f50-5a6b-8c7d-9e0f1a2b3c4d", task: "same_occurrence",
   subject_ids: [subject, { ...subject, story_key: "b".repeat(64), role: "second" }],
   features: [{ name: "joined", value: 1 }], day_gap: 0, sampling_probability: 0.25, planted_expected: null,
@@ -366,18 +366,39 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   TopicTreeCasesRowContract: {
     fieldOrder: [
       "version", "date", "run_id", "case_id", "task", "subject_ids", "features", "day_gap", "sampling_probability",
-      "planted_expected", "window",
+      "planted_expected", "window", "topic_name", "claim",
     ],
     cases: [
       treeCaseCases.accept("two drawn reports"),
       treeCaseCases.accept("a planted case names its answer and no published story", {
         case_id: "planted-syndicated-copy", subject_ids: [], features: [], planted_expected: "YES",
       }),
+      treeCaseCases.accept("a name check names its topic and asks about one report", {
+        task: "name_coverage", subject_ids: [{ ...subject, role: "held_out" }], topic_name: "River Flooding",
+      }),
+      treeCaseCases.accept("a row written before the claim column", { version: "2026-12-28" }),
+      treeCaseCases.accept("a pill check names the hot subject and asks a pilled report against others", {
+        task: "pill_check", topic_name: "River Flooding",
+        subject_ids: [{ ...subject, role: "new_report" }, { ...subject, story_key: "b".repeat(64), role: "member" }],
+      }),
+      treeCaseCases.refuse("a pill check without its hot name", { task: "pill_check" }),
+      treeCaseCases.accept("a row written before the topic name column", { version: "2026-12-27" }),
+      treeCaseCases.accept("a fact check claims an answer about its reports", {
+        task: "fact_check", subject_ids: [{ ...subject, role: "member" }], claim: "Who: Anita Desai",
+      }),
+      treeCaseCases.refuse("a fact check without its answer", {
+        task: "fact_check", subject_ids: [{ ...subject, role: "member" }],
+      }),
+      treeCaseCases.refuse("an answer on another question", { claim: "Who: Anita Desai" }),
       treeCaseCases.accept("an unstamped row takes the current stamp", { version: undefined }),
       treeCaseCases.refuse("a real case with a known answer", { planted_expected: "YES" }),
       treeCaseCases.refuse("a planted case with published stories", {
         case_id: "planted-syndicated-copy", planted_expected: "YES",
       }),
+      treeCaseCases.refuse("a name check without its topic name", {
+        task: "name_coverage", subject_ids: [{ ...subject, role: "held_out" }],
+      }),
+      treeCaseCases.refuse("a topic name on another question", { topic_name: "River Flooding" }),
       treeCaseCases.accept("two linked story clusters", { task: "relation" }),
       treeCaseCases.refuse("a case that could not have been drawn", { sampling_probability: 0 }),
       treeCaseCases.refuse("an unknown task", { task: "same_topic" }),

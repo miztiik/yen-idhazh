@@ -1,9 +1,15 @@
 /** Does the reading player speak the right sentence, in the right voice, at the right time? */
 import { expect, test } from '@playwright/test';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { compileModule } from 'svelte/compiler';
+import ts from 'typescript';
 import type { BrowserSpeechConfig } from '@idhazh/common-contracts/config-files/browser-speech-config';
 import { readVoiceTunings, tuneSentence } from '../src/lib/speech/apply-voice-tuning';
 import { VoiceError, type ConnectVoices, type VoiceEvents } from '../src/lib/speech/declare-voice-engine';
 import type { SentenceRequest, VoiceStatus } from '../src/lib/speech/declare-voice-messages';
+import type { Listening } from '../src/lib/speech/listening-context';
 import { createStoryReader, type ReadingState, type ReadingStory } from '../src/lib/speech/read-stories-aloud';
 import type { BrowserVoice, SpokenEvents } from '../src/lib/speech/speak-with-browser-voice';
 import { createVoiceMix } from '../src/lib/speech/rotate-voices';
@@ -15,12 +21,13 @@ import { splitSentences } from '../src/lib/speech/split-sentences';
 const VOICES = ['maeve', 'edwin', 'bryony', 'hugh'];
 
 const CONFIG: BrowserSpeechConfig = {
-	version: '2026-12-27T22:00',
-	changelog: [{ version: '2026-12-27T22:00', change: 'test' }],
+	version: '2026-12-28',
+	changelog: [{ version: '2026-12-28', change: 'test' }],
 	enabled: true,
 	license: 'Apache-2.0',
 	voice_base_url: 'https://voice.test/',
 	voice_cdn_origins: [],
+	espeak_module_url: 'https://speech.test/espeak.js',
 	voices: VOICES.map((id) => ({ id, label: id, hint: id })),
 	default_voice: 'maeve',
 	mix: { on_by_default: true, min_stories: 2, max_stories: 2 },
@@ -175,6 +182,32 @@ test('a picked voice takes over once fetched, and a failed one leaves reading as
 	voices.fetches[1]!.reject(new Error('404'));
 	await expect.poll(() => state().unavailable).toBe('bryony');
 	expect([state().choice, state().voice]).toEqual(['hugh', 'hugh']);
+});
+
+/** The site's listening state, compiled as the site compiles it, over this reader. */
+async function siteListening(directory: string, reader: ReturnType<typeof open>['reader']): Promise<Listening> {
+	mkdirSync(directory, { recursive: true });
+	const source = readFileSync(resolve('src', 'lib', 'speech', 'site-listening.svelte.ts'), 'utf8');
+	const script = ts.transpileModule(source, {
+		compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true }
+	}).outputText;
+	const code = compileModule(script, { generate: 'server' })
+		.js.code.replaceAll("'./start-listening-session'", "'./session.mjs'")
+		.replaceAll("'./unlock-sound'", "'./unlock.mjs'");
+	writeFileSync(join(directory, 'listening.mjs'), code);
+	writeFileSync(join(directory, 'session.mjs'), 'export const startListeningSession = () => globalThis.listeningSession;\n');
+	writeFileSync(join(directory, 'unlock.mjs'), 'export const unlockSound = (audio) => audio;\n');
+	Object.assign(globalThis, { Audio: FakeAudio, listeningSession: { reader, follower: { back: () => {} } } });
+	const module = await import(pathToFileURL(join(directory, 'listening.mjs')).href);
+	return module.createSiteListening(CONFIG) as Listening;
+}
+
+test('a named list keeps its name while the player loads for its first story', async ({}, info) => {
+	const { reader, playing } = open([]);
+	const listening = await siteListening(info.outputPath('listening'), reader);
+	listening.pressList('top-stories', [story('a', 'One.')]);
+	await playing(0, 0);
+	expect([listening.list, listening.story, listening.playing]).toEqual(['top-stories', 'a', true]);
 });
 
 test('"say that again" restarts a sentence heard for a while, else steps back one', async () => {

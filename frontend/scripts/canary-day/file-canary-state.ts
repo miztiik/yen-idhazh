@@ -6,6 +6,7 @@ import { DATE, daysAfter } from './declare-canary-day';
 import { filePublishedRows } from './file-published-rows';
 import { fileServingRows } from './file-serving-rows';
 import { fileStagedRows, fileUnpackedDay } from './file-staged-rows';
+import { writeTopicTreeView } from './file-topic-tree';
 import { fileRunShards, PACKED_LEDGERS, PACKED_ON, packCanaryLedgers, type LedgerName } from './run-canary-programs';
 
 /** The window's days whose manifest the fixture wrote. */
@@ -21,6 +22,7 @@ export function fileCanaryState(digest: string, state: string, staged: string, w
 	};
 	if (withServing) filed['task-performance'] = fileServingRows(state);
 	fileRunShards(digest, state, manifestDays(digest));
+	writeTopicTreeView(state);
 	packCanaryLedgers(state);
 	if (withServing) filed['task-performance']! += fileServingRows(state, true);
 	filed['item-health'] = (filed['item-health'] ?? 0) + fileUnpackedDay(state);

@@ -134,6 +134,72 @@ export function renderFeature(
       rows,
     );
   }
+  if (name === "linguistic_tokens") {
+    const parsed = readObject(data, new Set(["tokens"]));
+    const tokenKeys = new Set([
+      "text",
+      "start_char",
+      "end_char",
+      "sentence_index",
+      "lemma",
+      "part_of_speech",
+      "dependency",
+      "head_index",
+      "morphology",
+    ]);
+    const rows = readList(parsed.tokens).map(rawItem => {
+      const item = readObject(rawItem, tokenKeys);
+      const span = readSpan(
+        {
+          text: item.text,
+          start_char: item.start_char,
+          end_char: item.end_char,
+          sentence_index: item.sentence_index,
+        },
+        source,
+      );
+      for (const key of ["lemma", "part_of_speech", "dependency", "morphology"] as const) {
+        if (item[key] !== null) {
+          readText(item[key]);
+        }
+      }
+      if (
+        item.head_index !== null
+        && (
+          typeof item.head_index !== "number"
+          || !Number.isInteger(item.head_index)
+          || Object.is(item.head_index, -0)
+        )
+      ) {
+        throw new Error("Expected an integer or null head index");
+      }
+      return [
+        renderCell(span.text),
+        renderOffset(span),
+        renderCell(span.sentence_index),
+        renderCell(item.lemma),
+        renderCell(item.part_of_speech),
+        renderCell(item.dependency),
+        renderCell(item.head_index),
+        renderCell(item.morphology),
+      ];
+    });
+    return renderTable(
+      "H",
+      "Tokens",
+      [
+        "Text",
+        "Offsets",
+        "Sentence",
+        "Lemma",
+        "Part of speech",
+        "Dependency",
+        "Head",
+        "Morphology",
+      ],
+      rows,
+    );
+  }
   if (name === "document_metrics") {
     const metricOrder = [
       "codepoint_count",
@@ -150,7 +216,7 @@ export function renderFeature(
       }
       return [renderCell(key), renderCell(parsed[key])];
     });
-    return renderTable("H", "Document metrics", ["Metric", "Native value"], rows);
+    return renderTable("I", "Document metrics", ["Metric", "Native value"], rows);
   }
   throw new Error(`Unknown spaCy feature: ${name}`);
 }

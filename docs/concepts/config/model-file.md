@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for that source, and how a turn is written for it.
@@ -327,24 +327,23 @@ the child, which inherits the effective limit. A refusal to raise it is
 reported; it is not evidence that the kernel locked the model's pages.
 
 `--metrics` is written into every committed file and makes llama-server
-publish its counters on `/metrics`. Two of them are what a run is read by:
-`llamacpp:n_tokens_max` is the highest context the server ever saw, so it says
-how close the day came to the window; `llamacpp:n_busy_slots_per_decode` is the
-average number of slots busy per decode, so it says whether batching happened at
-all. Without the second, a concurrency measurement that shows no gain cannot
-separate "more slots did not help" from "more slots were never used". The
-endpoint is llama-server's own loopback surface inside a CI job. No reader
-reaches it, so Guardrail #1 is untouched. `digest.yml` reads it once at the end of
-each `work` job, keeps the raw body in that shard's runtime artifact, and
-commits the counters that matter onto that shard's row of the host-fingerprint
-ledger -
-the artifact keeps them for two days and the row keeps them forever, which is
-what makes the read rate on
+publish its counters on `/metrics`. The endpoint is llama-server's own loopback
+surface inside a CI job. No reader reaches it, so Guardrail #1 is untouched.
+Each model server's owner reads it once, just before shutdown, and files the
+counters on that server's `model-serving` row in `task-performance`: one per
+Digest `work` shard and one per Council judge shard. The row is permanent, which
+is what makes the read rate on
 [../../architecture/summarize/throughput.md](../../architecture/summarize/throughput.md)
-checkable rather than merely reported.
+checkable rather than merely reported. `llamacpp:n_tokens_max` is the largest
+prompt plus reply any one slot held, so it says how close that server came to
+the window.
 
-Turning `metrics` off is therefore not free any more. It costs the log lines it
-always did, and it also leaves every later run's counter row empty, so the
+`llamacpp:n_busy_slots_per_decode`, the average number of slots busy per decode,
+is served but no ledger keeps it. A concurrency measurement needs it to
+separate "more slots did not help" from "more slots were never used".
+
+Turning `metrics` off is therefore not free. It costs the log lines it always
+did, and it also leaves every later run without a `model-serving` row, so the
 reconciliation has nothing to hold the ledger against.
 
 An omitted `--parallel` and an explicit `--parallel 1` are not the same runtime.
@@ -385,11 +384,11 @@ Two safe combinations keep weights at `1.0x` RAM on every CPU:
   maintaining safe memory headroom on AMX hosts. The mixed `UD-Q4_K_XL`
   Gemma presets also use `none` so tensors that can be repacked do not retain
   a second mapped copy.
-- **For `Q5_K` or `Q6_K` files:** `llama.cpp` has no general x86 `CPU_REPACK`
-  kernels for these formats (ARM NEON only), and Intel AMX `tinygemm` is slower
-  at single-token decode than standard x86 kernels. Keep `--no-repack` on
-  `Q5_K`/`Q6_K` presets so every host uses one weight buffer and consistent
-  decode paths.
+- **For `BF16`, `Q5_K` or `Q6_K` files:** `llama.cpp` has no general x86
+  `CPU_REPACK` kernels for these formats (ARM NEON only), and Intel AMX
+  `tinygemm` is slower at single-token decode than standard x86 kernels. Keep
+  `--no-repack` on these presets and use `--load-mode none` so every host uses
+  one weight buffer and a consistent decode path.
 
 **The context and prompt cache have separate limits.** The committed presets
 use `--ctx-size 32768` to limit the live context. `--cache-ram` caps saved
