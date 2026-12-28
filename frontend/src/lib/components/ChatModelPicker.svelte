@@ -2,6 +2,7 @@
 	/** Which model will answer, and what does it still need? */
 	import { base } from '$app/paths';
 	import type { HeldChatModel } from '$lib/chat/hold-chat-model.svelte';
+	import { downloadSize } from '$lib/format';
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 	import type { ModelChoice } from '../../../../packages/curious-chat/src/list-model-choices';
@@ -18,9 +19,8 @@
 	// A model that closed the tab has no build left to try, so only forgetting that brings it back.
 	const stuck = $derived(status.kind === 'none' ? choices.find((choice) => choice.crashed) : undefined);
 
-	const size = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`);
 	const download = (step: LadderStep) =>
-		held.isKept(step) ? 'Downloaded' : `${size(held.sizeMb(step))} download`;
+		held.isKept(step) ? 'Downloaded' : `${downloadSize(held.sizeMb(step))} download`;
 	const describe = (choice: ModelChoice) =>
 		!choice.usable
 			? 'Closed this tab last time'
@@ -68,7 +68,7 @@
 	>
 		{status.percent === null
 			? `Starting ${status.name}`
-			: `Downloading ${status.name} \u00b7 ${status.percent}% of ${size(status.mb)}`}
+			: `Downloading ${status.name} \u00b7 ${status.percent}% of ${downloadSize(status.mb)}`}
 	</p>
 	<p class="sr-only" role="status">
 		{status.percent === null ? `Starting ${status.name}` : `Downloading ${status.name}`}
@@ -85,7 +85,7 @@
 		<button type="button" class="chip" popovertarget="chat-model-picker">
 			{#if !kept}<Icon id="download" size={14} />{/if}
 			<span>
-				Model: {single || held.choice ? '' : 'Automatic \u00b7 '}{target.name}{#if !kept}{` \u00b7 ${size(held.sizeMb(target))}`}<span
+				Model: {single || held.choice ? '' : 'Automatic \u00b7 '}{target.name}{#if !kept}{` \u00b7 ${downloadSize(held.sizeMb(target))}`}<span
 						class="sr-only"
 					>
 						download</span
@@ -110,13 +110,13 @@
 		<button type="button" class="done" popovertarget="chat-model-picker" popovertargetaction="hide">Done</button>
 	</div>
 	{#if single}
-		<p class="sub">The only model this device can run. It downloads once and stays in this browser.</p>
+		<p class="sub">The only model this device can run. It downloads once.</p>
 		{#if choices[0].crashed}
 			<button type="button" class="pill" onclick={() => held.retryCrashed()}>Try again</button>
 		{/if}
 		<a class="licence" href={choices[0].step.licence_url} target="_blank" rel="noopener noreferrer">Model licence</a>
 	{:else}
-		<p class="sub">Nothing downloads until you send a question. Each model downloads once and runs on this device.</p>
+		<p class="sub">Nothing downloads until you send a question. Each model downloads once.</p>
 		<div class="rows" role="radiogroup" aria-labelledby="chat-model-title">
 			<div class={['row', { checked: held.choice === null }]}>
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -326,8 +326,10 @@
 		text-decoration: underline;
 	}
 	@media (min-width: 640px) {
+		/* Above the chip, which sits at the left edge of the centred column. */
 		.sheet {
-			inset: auto auto calc(7rem + env(safe-area-inset-bottom)) var(--gutter);
+			inset: auto auto calc(7rem + env(safe-area-inset-bottom))
+				max(var(--gutter), (100vw - var(--frame-reading)) / 2 + var(--gutter));
 			inline-size: 22rem;
 			border-radius: var(--radius-xl);
 		}

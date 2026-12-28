@@ -1,9 +1,11 @@
 <script lang="ts">
 	/** What did each stage do to make this answer, and how did it score? */
+	import Icon from '$lib/icons/Icon.svelte';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
 	import { STAGES, type Stage } from '../../../../packages/curious-chat/src/declare-turn-trace';
 
-	let { trace }: { trace: NonNullable<ExportedTurn['trace']> } = $props();
+	/** `read` is the number of stories the answer was written from. */
+	let { trace, read }: { trace: NonNullable<ExportedTurn['trace']>; read: number } = $props();
 
 	const STAGE_NAMES: Record<Stage, string> = {
 		query: 'understanding',
@@ -40,7 +42,15 @@
 </script>
 
 <details class="trace">
-	<summary>How this answer was made</summary>
+	<summary>
+		{#if read > 0}
+			<span class="mark" aria-hidden="true"><Icon id="check" size={12} /></span>
+			Read {read} {read === 1 ? 'story' : 'stories'}{trace.outcome === 'answered' ? ' \u00b7 checked' : ''}
+		{:else}
+			How this answer was made
+		{/if}
+		<span class="chevron" aria-hidden="true"><Icon id="choice-list" size={12} /></span>
+	</summary>
 	<dl>
 		{#if trace.query}
 			<dt>Searched for</dt>
@@ -69,14 +79,33 @@
 
 <style>
 	.trace {
-		padding-inline: var(--space-3);
 		color: var(--color-text-tertiary);
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
 	}
 	summary {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-block-size: 1.75rem;
 		cursor: pointer;
-		inline-size: fit-content;
+		list-style: none;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary:hover {
+		color: var(--color-text);
+	}
+	.mark {
+		display: inline-flex;
+		color: var(--color-done);
+	}
+	.chevron {
+		display: inline-flex;
+	}
+	.trace[open] .chevron {
+		rotate: 180deg;
 	}
 	dl {
 		display: grid;

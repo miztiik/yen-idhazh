@@ -28,17 +28,18 @@
 	type Reading = ReturnType<typeof promptDistributions>;
 	type Slot = Reading['slots'][number];
 	const USE_HELP = [
-		'Lines show the P90 prompt and the longest prompt. P90 is the size nine in ten prompts stay under.',
-		'Peak prompt + reply is the most any one model call held, as the model server counted it. Visual planning calls count too.',
-		'Each dashed limit is a recorded slot size. Both appear when both were used in one run or day. The change compares prompt use only when the slot sizes are unchanged.'
+		'Largest call is the most any one model call held, input plus response, summary or visual planning, as the model server counted it.',
+		'Input is what the model is sent: the system prompt and the article, plus the visual instructions for a planning call. Response is what it writes.',
+		'The summary input lines count summary calls only. P90 is the size nine in ten of them stay under.',
+		'Each dashed line is a recorded context limit. Both appear when two were used in one run or day, and the change is not compared across them.'
 	];
 	const EXTREME_HELP = [
-		'Each candle is one slot size in one run or UTC day. The whiskers reach the shortest and longest prompts, the body spans P90 to P99, and the line inside is P95.',
-		'Room is slot capacity minus the longest prompt in that group. The headlines show the slot with the least room.'
+		'Each candle is the summary inputs under one context limit in one run or UTC day. The whiskers reach the smallest and largest, the body spans P90 to P99, and the line inside is P95.',
+		'Left for its response is the context limit minus the largest summary input. The headlines show the group with the least left.'
 	];
 	const CANDLE_KEY: readonly (ReadoutLine & { mark?: 'dash' })[] = [
 		{ label: 'Min-max whiskers \u00b7 P90-P99 body \u00b7 P95 line', value: '', swatch: 'var(--chart-measure)' },
-		{ label: 'Slot ceiling', value: '', swatch: 'var(--chart-context-limit)', mark: 'dash' }
+		{ label: 'Context limit', value: '', swatch: 'var(--chart-context-limit)', mark: 'dash' }
 	];
 	let grain = $state<HardwareGrain>('run');
 	const slots = $derived(hardwareSlots(rowsOf(answer), calendar, grain, (row) => ({ date: row.date, runId: row.run_id })));
@@ -58,39 +59,46 @@
 	const room = (value: number) => value < 0 ? `${exact(-value)} over` : exact(value);
 	const roomTokens = (value: number) => value < 0 ? `${tokens(-value)} over` : tokens(value);
 	const leftWords = (value: number) => value < 0 ? roomTokens(value) : `${roomTokens(value)} left`;
-	const spareWords = (value: number) => `${roomTokens(value)} ${value < 0 ? 'this slot' : 'left on this prompt'}`;
-	const prompts = (count: number) => `${exact(count)} ${count === 1 ? 'prompt' : 'prompts'}`;
-	const slotName = (capacity: number) => `${exact(capacity)}-token slot`;
+	const summaries = (count: number) => `${exact(count)} ${count === 1 ? 'summary' : 'summaries'}`;
+	const limitName = (capacity: number) => `${exact(capacity)}-token limit`;
 	const nameAt = (index: number) => headlineNames(slots, index).label;
-	const movement = (of: (one: Reading) => number | null) =>
-		slots.map((slot, index) => ({ day: slot.date, value: of(readings[index]), ...headlineNames(slots, index) }));
+	const movement = (of: (one: Reading, key: string) => number | null) =>
+		slots.map((slot, index) => ({ day: slot.date, value: of(readings[index], slot.key), ...headlineNames(slots, index) }));
 	const points = (of: (one: Reading, key: string) => number | null) => slots.map((slot, index) => {
 		const value = of(readings[index], slot.key);
 		return { date: slot.date, key: slot.key, value, shown: value === null ? undefined : tokens(value) };
 	});
-	const used = $derived(movement((one) => one.p90));
+	const largestCall = $derived(movement((_, key) => serverPeaks.get(key) ?? null));
 	const longest = $derived(movement((one) => one.tightest?.values.max ?? null));
 	const spare = $derived(movement((one) => one.tightest && one.tightest.capacity - one.tightest.values.max));
 	const useLines: SeriesInput[] = $derived([
-		{ label: 'Used (p90)', token: '--chart-thermal-blue', points: points((one) => one.p90) },
-		{ label: 'Peak prompt', token: '--chart-thermal-violet', dash: '3 2', marker: 'open', points: points((one) => one.longest) },
-		{ label: 'Peak prompt + reply', token: '--chart-hardware-written', points: points((_, key) => serverPeaks.get(key) ?? null) }
+		{ label: 'Largest call (input + response)', token: '--chart-hardware-written', points: points((_, key) => serverPeaks.get(key) ?? null) },
+		{ label: 'Largest summary input', token: '--chart-thermal-violet', points: points((one) => one.longest) },
+		{ label: 'Summary input (p90)', token: '--chart-thermal-blue', points: points((one) => one.p90) }
 	]);
+	const call = $derived(serverPeaks.get(slots[active]?.key ?? '') ?? null);
 	const useKey: (ReadoutLine & { mark?: 'dash' })[] = $derived(current ? [
-		{ label: 'Used (p90)', value: measured(current.p90), swatch: 'var(--chart-thermal-blue)' },
-		{ label: 'Peak prompt', value: measured(current.longest), swatch: 'var(--chart-thermal-violet)', mark: 'dash' as const },
-		{ label: 'Peak prompt + reply', value: measured(serverPeaks.get(slots[active]?.key ?? '') ?? null),
-			swatch: 'var(--chart-hardware-written)' },
-		{ label: 'Slot capacity', value: `${current.slots.map(({ capacity }) => exact(capacity)).join(' / ')} tokens`,
+		{ label: 'Largest call (input + response)', value: measured(call), swatch: 'var(--chart-hardware-written)' },
+		{ label: 'Largest summary input', value: measured(current.longest), swatch: 'var(--chart-thermal-violet)' },
+		{ label: 'Summary input (p90)', value: measured(current.p90), swatch: 'var(--chart-thermal-blue)' },
+		{ label: 'Context limit', value: `${current.slots.map(({ capacity }) => exact(capacity)).join(' / ')} tokens`,
 			swatch: 'var(--chart-context-limit)', mark: 'dash' as const }
 	] : []);
-	const slotEvents = $derived(readings.map((one) => one.slots.map(({ capacity, count, values }) => ({
-		label: slotName(capacity), swatch: null, value: `${prompts(count)} \u00b7 ${leftWords(capacity - values.low)} at p90`
+	// A run or day under two limits has no single limit to hold its largest call against.
+	const meter = $derived.by(() => {
+		const limit = current?.slots.length === 1 ? current.slots[0].capacity : null;
+		if (call === null || limit === null) {
+			return { share: null, value: call === null ? 'Not measured' : 'Limit changed', left: '' };
+		}
+		return { share: call / limit, value: `${percent(call / limit)}% of ${limitName(limit)}`, left: leftWords(limit - call) };
+	});
+	const slotEvents = $derived(readings.map((one) => one.slots.map(({ capacity, count }) => ({
+		label: 'Context limit', swatch: 'var(--chart-context-limit)', value: `${tokens(capacity)} \u00b7 ${summaries(count)}`
 	}))));
 	const spread = ({ capacity, values }: Slot) => `Min ${exact(values.min)} \u00b7 P90 ${exact(values.low)} \u00b7 ` +
 		`P95 ${exact(values.mid)} \u00b7 P99 ${exact(values.high)} \u00b7 Max ${exact(values.max)} \u00b7 ${leftWords(capacity - values.max)}`;
 	const candleLines: SeriesInput[] = $derived(capacities.map((capacity) => ({
-		label: slotName(capacity), token: '--chart-measure', tooltipOnly: true,
+		label: limitName(capacity), token: '--chart-measure', tooltipOnly: true,
 		points: slots.map((slot, index) => {
 			const found = readings[index].slots.find((one) => one.capacity === capacity);
 			return { date: slot.date, key: slot.key, value: found?.values.max ?? null, shown: found && spread(found) };
@@ -99,13 +107,13 @@
 	const candleExtent = $derived(readings.flatMap((one) => one.slots.flatMap(({ capacity, values }) => [capacity, values.min])));
 	const candles = $derived(new Map(slots.map((slot, index) => [slot.key, readings[index].slots] as const)));
 	const strip = ({ capacity, count, values }: Slot): ReadoutLine[] => [
-		{ label: slotName(capacity), value: prompts(count), swatch: null },
+		{ label: limitName(capacity), value: summaries(count), swatch: null },
 		...([['Min', values.min], ['P90', values.low], ['P95', values.mid], ['P99', values.high], ['Max', values.max]] as const)
 			.map(([label, value]) => ({ label, value: exact(value), swatch: null })),
-		{ label: 'Room', value: roomTokens(capacity - values.max), swatch: null }
+		{ label: 'Left for response', value: roomTokens(capacity - values.max), swatch: null }
 	];
 	const capacityList = (index: number) => readings[index]?.slots.map(({ capacity }) => capacity).join('|');
-	/** One dashed line per slot size, unbroken across neighbouring runs or days that used it. */
+	/** One dashed line per context limit, unbroken across neighbouring runs or days that used it. */
 	const ceilingPath = (capacity: number, columns: readonly number[], step: number, y: number) => {
 		const uses = (index: number) => readings[index]?.slots.some((one) => one.capacity === capacity) ?? false;
 		return columns.map((column, index) => !uses(index) ? '' :
@@ -116,59 +124,59 @@
 
 {#each panels as id (id)}
 	{@const extremes = id === 'prompt-length-extremes'}
-	<Panel {id} title={extremes ? 'Prompt length extremes and slot room' : 'Summary prompt use and room left'} heading="h3"
+	<Panel {id} title={extremes ? 'Summary input range vs context limit' : 'Largest model call vs context limit'} heading="h3"
 		help={extremes ? EXTREME_HELP : USE_HELP} state={stateOf(answer)} partialNotes={notes(id)} reserved={reserve}>
 		{#snippet actions()}
-			<SlidingGroove name="{id}-grain" ariaLabel="Summary prompt grain on {extremes ? 'extremes' : 'usage'}"
+			<SlidingGroove name="{id}-grain" ariaLabel="Grain on {extremes ? 'summary input range' : 'largest model call'}"
 				options={HARDWARE_GRAINS} value={grain} onChange={(value) => { grain = value; selection.clear(); }} />
 		{/snippet}
 		{#snippet headline()}
-			{#if current?.peak && current.tightest}
+			{#if current?.tightest}
 				{#if extremes}
-					{@const changed = current.tightest.capacity === readings[active - 1]?.tightest?.capacity ? null : 'Slot size changed'}
+					{@const changed = current.tightest.capacity === readings[active - 1]?.tightest?.capacity ? null : 'Context limit changed'}
 					<div class="extreme-headlines" data-lede>
 						<div data-prompt-extreme="used">
-							<h4>Peak tokens used</h4>
+							<h4>Largest summary input</h4>
 							<HeadlineMetric series={longest} index={active} formatValue={exact} polarity={polarity['prompt-used']}
 								incomparable={changed} hideDay />
 						</div>
 						<div data-prompt-extreme="left">
-							<h4>Tokens left</h4>
+							<h4>Left for its response</h4>
 							<HeadlineMetric series={spare} index={active} formatValue={room} polarity={polarity['prompt-left']}
 								incomparable={changed} hideDay pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel}
 								onClearPin={selection.clear} />
 						</div>
 					</div>
-					<p class="scope">{nameAt(active)} &middot; Tightest {slotName(current.tightest.capacity)}</p>
+					<p class="scope">{nameAt(active)} &middot; Tightest {limitName(current.tightest.capacity)}</p>
 				{:else}
 					<div class="usage-headline" data-lede>
-						<HeadlineMetric series={used} index={active} formatValue={(value) => `${tokens(value)} used (p90)`}
-							polarity={polarity['context-headroom']}
-							incomparable={capacityList(active) === capacityList(active - 1) ? null : 'Slot sizes changed'}
+						<HeadlineMetric series={largestCall} index={active} formatValue={(value) => `${tokens(value)} in the largest call`}
+							polarity={polarity['context-headroom']} emptyText="Not measured"
+							incomparable={capacityList(active) === capacityList(active - 1) ? null : 'Context limit changed'}
 							pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} />
 					</div>
 				{/if}
 			{/if}
 		{/snippet}
-		{#if current?.peak && current.tightest}
+		{#if current?.tightest}
 			{#if extremes}
 				<CompactChartKey groups={[CANDLE_KEY]} subject="Chart key" />
-				<HardwarePlot name={id} label="Prompt length percentiles by slot size by {grain}" {chart} {slots} {selection}
+				<HardwarePlot name={id} label="Summary input percentiles by context limit by {grain}" {chart} {slots} {selection}
 					series={candleLines} valueFormat={tick} extent={candleExtent} floor={ceiling} {rule}
 					log omitMissing fitCandles>
 					{#snippet marks(geometry)}
 						<CandleMarks {geometry} {candles} token="--chart-measure" />
 					{/snippet}
 				</HardwarePlot>
-				<!-- A hidden copy holds the row of a slot size this run or day did not use. -->
+				<!-- A hidden copy holds the row of a limit this run or day did not use. -->
 				{#each Array.from({ length: mostSlots }, (_, index) => current.slots[index]) as slot, index (index)}
 					<div style:visibility={slot ? null : 'hidden'}>
-						<CompactChartKey groups={[strip(slot ?? current.slots[0])]} subject="Prompt lengths for one slot size" />
+						<CompactChartKey groups={[strip(slot ?? current.slots[0])]} subject="Summary inputs under one context limit" />
 					</div>
 				{/each}
 			{:else}
-				<CompactChartKey groups={[useKey]} subject="Exact prompt slot readings" />
-				<HardwarePlot name={id} label="P90 prompt, longest prompt, peak prompt plus reply and slot capacity by {grain}" {chart} {slots}
+				<CompactChartKey groups={[useKey]} subject="Exact readings" />
+				<HardwarePlot name={id} label="Largest call, summary input and context limit by {grain}" {chart} {slots}
 					{selection} series={useLines} valueFormat={tick} extent={capacities} floor={ceiling} {rule}
 					log events={slotEvents}>
 					{#snippet marks({ columns, step, axis })}
@@ -179,12 +187,11 @@
 						{/each}
 					{/snippet}
 				</HardwarePlot>
-				<ShareMeter share={current.peak.share} lead={`${nameAt(active)} \u00b7 Largest summary prompt share`}
-					value="{percent(current.peak.share)}% of {exact(current.peak.capacity)} token slot"
-					scale={['0% used', spareWords(current.peak.capacity - current.peak.used), '100% used']}
-					label="Largest summary prompt share against slot capacity" fill={THERMAL_STRIP} faint />
+				<ShareMeter share={meter.share} lead={`${nameAt(active)} \u00b7 Largest call's share of the context limit`}
+					value={meter.value} scale={['0%', meter.left, '100% of limit']}
+					label="Largest model call's share of the context limit" fill={THERMAL_STRIP} faint />
 			{/if}
-		{:else}<p>No summary prompts have a recorded slot capacity in this window.</p>{/if}
+		{:else}<p>No summary inputs have a recorded context limit in this window.</p>{/if}
 	</Panel>
 {/each}
 

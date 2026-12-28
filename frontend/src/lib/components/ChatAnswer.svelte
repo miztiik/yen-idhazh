@@ -1,46 +1,41 @@
 <script lang="ts">
 	/** How is one question shown with the answer to it? */
 	import { base } from '$app/paths';
+	import type { HeldChatModel } from '$lib/chat/hold-chat-model.svelte';
 	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
-	import ChatDots from '$lib/components/ChatDots.svelte';
 	import ChatRunLine from '$lib/components/ChatRunLine.svelte';
 	import ChatSources from '$lib/components/ChatSources.svelte';
 	import ChatStages from '$lib/components/ChatStages.svelte';
 	import ChatTrace from '$lib/components/ChatTrace.svelte';
 	import ChatTurnActions from '$lib/components/ChatTurnActions.svelte';
 	import { dayMonth } from '$lib/format';
-	import Icon from '$lib/icons/Icon.svelte';
 	import { storyHref } from '$lib/links';
-	import { sourceTone } from '$lib/reader-tones';
 	import { decideOutcome } from '../../../../packages/curious-chat/src/decide-outcome';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
 	import { orderCitedStories } from '../../../../packages/curious-chat/src/order-cited-stories';
+	import { writeAnswerCopy } from '../../../../packages/curious-chat/src/write-answer-copy';
 
 	type Feedback = NonNullable<ExportedTurn['feedback']>;
 
 	let {
 		turn,
 		helperPercent,
-		canRecall,
+		loading,
 		canAsk,
-		onrecall,
 		onrate,
 		onwiden,
 		onretry
 	}: {
 		turn: ShownTurn;
 		helperPercent: number | null;
-		canRecall: boolean;
+		/** The model on its way down, while one is. */
+		loading: Extract<HeldChatModel['status'], { kind: 'loading' }> | null;
 		/** False while another question is being answered. */
 		canAsk: boolean;
-		onrecall: () => void;
 		onrate: (thumb: Feedback['thumb'], reason: Feedback['reason']) => void;
 		onwiden: () => void;
 		onretry: () => void;
 	} = $props();
-
-	// A model that ran out of room while thinking, or was stopped first, leaves nothing to show.
-	const NO_ANSWER = "The model didn't write an answer.";
 
 	const supported = $derived(decideOutcome(turn.sentences).shown);
 	// The stories in the order the reader meets them, so the first is [1]. A count and the closest
@@ -74,14 +69,36 @@
 			: 'Those dates are outside what chat can search.'
 	);
 	const inShownOrder = (cites: number[]) => [...cites].sort((a, b) => shown.get(a)! - shown.get(b)!);
+	// An overview is one story a sentence, so it reads as a list.
+	const listed = $derived(turn.outcome === 'answered' && turn.record.kind === 'overview');
+
+	function copyText(): string {
+		const numbers = (cites: number[]) => inShownOrder(cites).map((number) => shown.get(number)!);
+		const sentences = supported.map((sentence) => ({ text: sentence.text, cites: numbers(sentence.cites) }));
+		const note = turn.outcome === 'count' ? turn.record.answer : nothingFound;
+		const paragraphs =
+			turn.outcome === 'answered'
+				? listed
+					? sentences.map((sentence) => [sentence])
+					: [sentences]
+				: turn.outcome === 'related'
+					? [
+							[{ text: notConfirmed, cites: [] }],
+							...turn.quotes.map((quote) => [{ text: `"${quote.text}"`, cites: numbers([quote.story]) }])
+						]
+					: [[{ text: note, cites: [] }]];
+		const sources = order.map((number) => {
+			const { title, source_name, date, item_id } = turn.sources[number - 1];
+			return { title, source_name, url: new URL(storyHref(base, date, item_id), location.href).href };
+		});
+		return writeAnswerCopy(paragraphs, sources);
+	}
 </script>
 
 {#snippet cite(number: number)}
 	{@const story = turn.sources[number - 1]}
 	<a
 		class="cite-mark"
-		style:--cite-fill={sourceTone(story.source_id).bg}
-		style:--cite-text={sourceTone(story.source_id).text}
 		href={storyHref(base, story.date, story.item_id)}
 		target="_blank"
 		rel="noopener"
@@ -98,7 +115,7 @@
 			<p role="status" class="status">That one didn't work.</p>
 			<p class="caption">{turn.record.error}</p>
 		{:else if turn.outcome === null}
-			<ChatStages {turn} {helperPercent} />
+			<ChatStages {turn} {helperPercent} {loading} />
 			{#if turn.sources.length > 0}
 				<ChatSources
 					sources={turn.sources}
@@ -108,22 +125,41 @@
 				/>
 			{/if}
 		{:else}
+			{#if turn.phase === 'done' && turn.record.trace && turn.outcome !== 'count'}
+				<ChatTrace trace={turn.record.trace} read={turn.sources.length} />
+			{/if}
 			<div class={['said', { beside: order.length > 0 && turn.outcome !== 'count' }]}>
 				<div class="body">
 					{#if turn.outcome === 'count'}
+						{#if turn.count !== null && turn.record.window}
+							<p class="count">{turn.count.toLocaleString('en-GB')}</p>
+						{/if}
 						<p class="words">{turn.record.answer}</p>
 					{:else if turn.outcome === 'answered'}
-						<p class="words">
-							{#each supported as sentence, at (at)}
-								{@const last = sentence.text.lastIndexOf(' ') + 1}
-								<!-- A sentence's last word and its numbers wrap together, so a number never starts a line. -->
-								{sentence.text.slice(0, last)}<span class="keep"
-									>{sentence.text.slice(last)}{#each inShownOrder(sentence.cites) as number (number)}{@render cite(
-											number
-										)}{/each}</span
-								>{' '}
-							{/each}
-						</p>
+						{#if listed}
+							<ul class="rows">
+								{#each supported as sentence, at (at)}
+									<li>
+										<span class="marks"
+											>{#each inShownOrder(sentence.cites) as number (number)}{@render cite(number)}{/each}</span
+										>
+										<span>{sentence.text}</span>
+									</li>
+								{/each}
+							</ul>
+						{:else}
+							<p class="words">
+								{#each supported as sentence, at (at)}
+									{@const last = sentence.text.lastIndexOf(' ') + 1}
+									<!-- A sentence's last word and its numbers wrap together, so a number never starts a line. -->
+									{sentence.text.slice(0, last)}<span class="keep"
+										>{sentence.text.slice(last)}{#each inShownOrder(sentence.cites) as number (number)}{@render cite(
+												number
+											)}{/each}</span
+									>{' '}
+								{/each}
+							</p>
+						{/if}
 						{#if turn.leftOut > 0}
 							<p class="status">Some of the draft couldn't be checked against the stories, so it's left out.</p>
 						{/if}
@@ -148,45 +184,18 @@
 	</div>
 
 	{#if turn.phase === 'done'}
-		{#if turn.byCode || turn.record.model}
-			<ChatRunLine
-				model={turn.byCode ? null : turn.writtenBy}
-				timings={turn.record.timings}
-				totalMs={turn.record.total_ms}
-			/>
-		{/if}
-		<ChatTurnActions
-			{turn}
-			canRecall={!turn.memory && canRecall && turn.record.kind === 'question'}
-			{canAsk}
-			{onrecall}
-			{onrate}
-			{onwiden}
-			{onretry}
-		/>
-		{#if turn.record.trace && turn.outcome !== 'count'}<ChatTrace trace={turn.record.trace} />{/if}
-	{:else if turn.phase === 'failed'}
-		<ChatTurnActions {turn} canRecall={false} {canAsk} {onrecall} {onrate} {onwiden} {onretry} />
-	{/if}
-
-	{#if turn.memory}
-		<aside class="memory" aria-label="From the model, not the digest">
-			<p class="memory-head">
-				<Icon id="sparkle" size={14} /> From the model, not the digest <span class="tag">No sources</span>
-			</p>
-			{#if turn.memory.text}
-				<p class="words">{turn.memory.text}{#if !turn.memory.done}<span class="caret" aria-hidden="true"></span>{/if}</p>
-			{:else if turn.memory.done}
-				<p role="status" class="status">{NO_ANSWER}</p>
-			{:else}
-				<p role="status" class="status waiting"><ChatDots />Thinking</p>
+		<ChatTurnActions {turn} {canAsk} {copyText} {onrate} {onwiden} {onretry}>
+			{#if turn.count !== null || turn.record.model}
+				<ChatRunLine
+					model={turn.count === null ? turn.writtenBy : null}
+					timings={turn.record.timings}
+					rewrite={turn.record.trace?.query?.timings ?? null}
+					totalMs={turn.record.total_ms}
+				/>
 			{/if}
-			{#if turn.memory.cutOff}<p class="status">Cut off at the length limit</p>{/if}
-			<p class="caption">May be out of date.</p>
-		</aside>
-		{#if turn.memory.timings}
-			<ChatRunLine model={turn.writtenBy} timings={turn.memory.timings} />
-		{/if}
+		</ChatTurnActions>
+	{:else if turn.phase === 'failed'}
+		<ChatTurnActions {turn} {canAsk} {copyText} {onrate} {onwiden} {onretry} />
 	{/if}
 </article>
 
@@ -197,85 +206,74 @@
 		gap: var(--space-2);
 	}
 	.question,
-	.answer,
-	.memory {
-		border-radius: var(--radius-xl);
-		padding: var(--space-3);
+	.answer {
 		font-size: var(--text-base);
 		line-height: var(--leading-base);
 		overflow-wrap: anywhere;
 	}
+	/* The reader's words sit in a quiet tint; the answer is read straight off the page. */
 	.question {
 		align-self: flex-end;
-		max-inline-size: min(85%, 90ch);
+		max-inline-size: min(85%, 36rem);
+		border-radius: var(--radius-xl);
 		border-end-end-radius: var(--radius-sm);
-		background: var(--color-accent);
-		color: var(--color-on-accent);
+		background: var(--color-tint-accent);
+		padding: var(--space-2) var(--space-4);
 		font-family: var(--font-reading);
-		font-weight: 500;
 	}
-	.answer,
-	.memory {
+	.answer {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		border-end-start-radius: var(--radius-sm);
-		color: var(--color-text);
-	}
-	.answer {
 		container-type: inline-size;
-		border: 1px solid var(--color-rule);
-		background: var(--color-surface);
-		box-shadow: var(--shadow-sm);
-	}
-	.memory {
-		gap: var(--space-2);
-		border: 1px solid transparent;
-		background:
-			linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
-			var(--gradient-wordmark) border-box;
-	}
-	.memory-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: var(--text-sm);
-		font-weight: 600;
-	}
-	.tag {
-		border-radius: var(--radius-full);
-		background: var(--color-tint-warn);
-		padding-inline: var(--space-2);
-		color: var(--color-text-secondary);
-		font-size: var(--text-xs);
-		line-height: var(--leading-xs);
+		color: var(--color-text);
 	}
 	.said {
 		display: grid;
 		gap: var(--space-3);
 	}
-	/* Where the bubble is wide, its stories sit beside the answer and take the room left. */
+	/* Where the answer has room, its stories sit beside it. */
 	@container (min-width: 60rem) {
 		.said.beside {
-			grid-template-columns: minmax(0, 90ch) minmax(18rem, 1fr);
+			grid-template-columns: minmax(0, var(--measure)) minmax(16rem, 1fr);
 			align-items: start;
-			gap: var(--space-5);
+			gap: var(--space-6);
 		}
 	}
 	.words {
-		max-inline-size: 90ch;
+		max-inline-size: var(--measure);
 	}
 	.body {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
 	}
+	.count {
+		font-family: var(--font-reading);
+		font-size: var(--text-3xl);
+		font-weight: 700;
+		line-height: var(--leading-3xl);
+		font-variant-numeric: tabular-nums;
+	}
+	.rows,
 	.quotes {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		max-inline-size: 90ch;
+		max-inline-size: var(--measure);
+	}
+	/* Each story's number stands in a column of its own, before its sentence. */
+	.rows li {
+		display: grid;
+		grid-template-columns: 1.75rem minmax(0, 1fr);
+		align-items: start;
+	}
+	.marks {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.125rem;
+		padding-block-start: 0.3rem;
 	}
 	.quotes li {
 		display: -webkit-box;
@@ -290,9 +288,10 @@
 	.keep {
 		white-space: nowrap;
 	}
-	.body .cite-mark {
+	.words .cite-mark,
+	.quotes .cite-mark {
 		margin-inline-start: 0.125rem;
-		vertical-align: 0.15em;
+		vertical-align: 0.3em;
 	}
 	.status,
 	.caption {
@@ -301,30 +300,5 @@
 	}
 	.caption {
 		font-size: var(--text-xs);
-	}
-	.waiting {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-	.caret {
-		display: inline-block;
-		inline-size: 0.5rem;
-		block-size: 1em;
-		margin-inline-start: 0.15rem;
-		border-radius: var(--radius-sm);
-		background: var(--color-accent);
-		vertical-align: -0.15em;
-		animation: blink 1s steps(2, start) infinite;
-	}
-	@keyframes blink {
-		to {
-			visibility: hidden;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.caret {
-			animation: none;
-		}
 	}
 </style>

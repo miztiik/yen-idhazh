@@ -18,7 +18,7 @@ New designs, charts and visuals render in the browser. Do not add prerendered da
 
 ## The state-driven styling pattern
 
-Reflect state through classes and `data-` attributes; let CSS render it. Loading, empty, degraded and truncated states must be explicit. Summary-confidence diagnostics belong to the operator console, not reader-facing warnings or coloured glyphs; the one exception is Curious chat, which may show a turn's own measures as plain text inside its closed "How this answer was made" panel. Use payload metadata rather than a bespoke layout for each item.
+Reflect state through classes and `data-` attributes; let CSS render it. Loading, empty, degraded and truncated states must be explicit. Summary-confidence diagnostics belong to the operator console, not reader-facing warnings or coloured glyphs; the one exception is Curious chat, which may show a turn's own measures as plain text inside its closed "Read N stories" panel. Use payload metadata rather than a bespoke layout for each item.
 
 Inline styles are for genuinely dynamic values such as coordinates or computed widths. Fixed appearance belongs in tokens and classes.
 
@@ -61,7 +61,7 @@ own blue rather than using the ordinary measurement role.
 The [Hardware RAM chart](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory)
 draws RAM left in measurement blue, shaded from the tightest shard to the
 roomiest. The
-[summary prompt meter](../architecture/publishing/console-machine.md#model-performance)
+[largest-call bar](../architecture/publishing/console-machine.md#model-performance)
 uses a configured blue-to-red gradient for its measured share, not a verdict.
 Parked wait uses copper in both timing
 panels, not the ordinary measurement role. Confidence and movement
@@ -86,6 +86,7 @@ retain their own roles.
 | `--pill-sentiment-*` | Outcome polarity fills, inks, and borders (`positive`, `negative`, `neutral`) |
 | `--pill-stance-*` | Contrasting opposing-pole fills, inks, and borders for live stance axes |
 | `--pill-hot-*` | The home page's [hot-topic pill](#the-hot-topic-pill): a solid fill and its ink |
+| `--color-done` | A finished step in Curious chat; never a verdict |
 | `--tint-*` | Restrained surface treatments |
 | `--type-*` | The family of a column's data type, as readable text |
 
@@ -164,9 +165,9 @@ The reading header and the topic row each take one band and stick. The header
 steps away while the reader scrolls down and returns on the way up, and the topic
 row takes its place; the search field is a second band only while the reader asks
 for it. Other sticky controls occupy one band at the width where they stick. The
-listening player is one floating card at the foot of the page, two rows deep on a
-phone, shown only while a story is read, and the page keeps that much room below
-its last line. Console
+listening player is one floating card at the foot of the page, three rows deep on
+a phone (the sentence's sound wave, what is being read, the controls), shown only
+while a story is read, and the page keeps that much room below its last line. Console
 navigation uses a persistent collapsible left rail on desktop (`>=1024px`),
 and a thumb-zone route bottom sheet (`<1024px`, with a `<noscript>` native
 `<details>` fallback) opened from the sticky bar. Its menu button, wordmark,
@@ -214,6 +215,10 @@ dedicated fixed-height row (`.steady-slot` / `data-steady-slot`, `1.5rem`
 reserved whether empty or populated) paired with `lockReadoutHeight` on the
 readout strip beneath it so container-width-locked high-water height prevents
 subsequent bands from shifting.
+
+Console selects follow the active site theme, not the operating system theme.
+Where the browser supports a styled native picker, the selected and hovered
+options keep readable text on the Console selection tint.
 
 ### The reading page spends its width in four named zones
 
@@ -371,7 +376,7 @@ Do not use spinners. Keep existing reading content available while more arrives;
 
 State cost before a download, progress while it is measurable, readiness when complete, and a useful failure with retry. Every cancellable wait offers a stop without disabling unrelated content. Use the configured download size rather than a copied number. Do not imply that initialization progress is measured when the runtime reports none.
 
-The one exception to this rule, and to "Do not use spinners", is Curious chat: while an answer has no words yet, eight dots in the wordmark's gradient may fill and drain beside its sentence, as decoration only, never in place of the sentence, still under reduced motion, and on no other surface.
+The one exception to this rule, and to "Do not use spinners", is Curious chat: while an answer has no words yet, eight dots in the wordmark's gradient may grow in and fade beside its sentence, as decoration only, never in place of the sentence, still under reduced motion, and on no other surface. A finished stage may carry a small check in `--color-done`, beside its words; it says done, never that an answer is right.
 
 ## Icons
 
@@ -432,11 +437,13 @@ a thin gradient rule, equal columns of glyph over word on a phone and one
 centred line elsewhere; only the console footer keeps a filled band. Keep
 secondary links quieter than the action that continues the current task.
 
-The chat page reads as a conversation: the question in an accent bubble on the
-right, the answer in a surface bubble on the left, one reading font, and each
-citation number in its publication's swatch so it matches its card. The wordmark
-gradient also marks the model's own words ("Ask the model" and its answer), which
-never appear on a story, so decoration stays apart from anything a reader judges.
+The chat page reads as a conversation: the question in a tinted bubble on the
+right, the answer straight on the page at the reading measure, one reading font,
+and each citation a small quiet number, so the words come first. An overview
+reads as a list, one story a line, and a count leads with its number. The
+wordmark gradient marks the chat itself - its spark, the send button, the
+waiting dots and download bar - and never anything on a story, so decoration
+stays apart from anything a reader judges.
 
 ## See also
 

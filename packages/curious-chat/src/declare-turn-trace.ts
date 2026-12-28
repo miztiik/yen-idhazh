@@ -16,6 +16,16 @@ export const STAGES = ["query", "retrieve", "rerank", "reason", "respond", "scor
 export type Stage = (typeof STAGES)[number];
 export type Outcome = (typeof OUTCOMES)[number];
 
+/** What one call to the model cost, as measured in the browser. */
+export const TimingsSchema = z.strictObject({
+  first_word_ms: Ms,
+  prefill_tokens: Count.nullable(),
+  prefill_tps: z.number().nonnegative().nullable(),
+  decode_tokens: Count.nullable(),
+  decode_tps: z.number().nonnegative().nullable(),
+});
+export type Timings = z.infer<typeof TimingsSchema>;
+
 export const SentenceSchema = z.strictObject({
   text: z.string().describe("Without citation marks, list bullets, emphasis marks or a leading Yes or No."),
   wrote: z.array(z.int()).describe("The story numbers the model wrote on it."),
@@ -33,6 +43,7 @@ export type CheckedSentence = z.infer<typeof SentenceSchema>;
 export const QueryStageSchema = z.strictObject({
   original: z.string(),
   model_reply: z.string().nullable().describe("The model's whole reply to the rewrite call; null when not asked."),
+  timings: TimingsSchema.nullable().default(null).describe("What the rewrite call cost; null when not asked."),
   rewrite: z.string().nullable().describe("The model's search query, when the guards accept it."),
   rejected: z.string().nullable().describe("Why the model's query was not used; null when none was rejected."),
   standalone: z.string().describe("The question the reranker and the answer prompt read."),

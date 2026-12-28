@@ -45,7 +45,9 @@ function writeSentence(count: number, words: string[], window: TimeWindow | null
     ? `on ${day(window.from)} (UTC)`
     : `from ${day(window.from)} to ${day(window.to)} (UTC)`;
   const headlines = count === 1 ? "1 headline" : `${count} headlines`;
-  if (words.length === 0) return `The digest has ${count === 0 ? "no headlines" : headlines} ${when}.`;
+  if (words.length === 0) {
+    return `There ${count === 1 ? "is" : "are"} ${count === 0 ? "no headlines" : headlines} ${when}.`;
+  }
   const named = words.length === 1 ? words[0] : `${words.length === 2 ? "both" : "all of"} ${nameList.format(words)}`;
   return count === 0
     ? `No headline ${when} mentions ${named}.`

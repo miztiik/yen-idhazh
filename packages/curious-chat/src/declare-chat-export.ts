@@ -1,7 +1,7 @@
 /** What does a saved chat export hold? */
 import { z } from "zod";
 import type { QuestionKind } from "./classify-question";
-import { SENTENCE_FLAGS, TurnTraceSchema } from "./declare-turn-trace";
+import { SENTENCE_FLAGS, TimingsSchema, TurnTraceSchema } from "./declare-turn-trace";
 
 export const CHAT_EXPORT_VERSION = "2026-12-28";
 export const CHAT_EXPORT_CHANGELOG = [{
@@ -24,6 +24,11 @@ export const CHAT_EXPORT_CHANGELOG = [{
     + "each sentence's verdict, stage times, helper models and the RAGAS measures; add the contradicted_sentence "
     + "flag. A 2026-12-26 file reads with a null trace.",
   why: "A saved file holds everything needed to explain and grade an answer.",
+}, {
+  version: "2026-12-28",
+  change: "Add the rewrite call's timings to the trace's query stage; a file written without it reads with null. "
+    + "memory_answer is always null: the model is no longer asked from memory.",
+  why: "A reader sees what each question cost, the rewrite included.",
 }] as const;
 
 const Ms = z.number().nonnegative();
@@ -64,15 +69,9 @@ export const ExportedTurnSchema = z.strictObject({
   stories: z.array(z.strictObject({ date: Day, item_id: z.string(), score: z.number(), cited: z.boolean() })),
   prompt: z.string(),
   answer: z.string(),
-  memory_answer: z.string().nullable(),
+  memory_answer: z.string().nullable().describe("A model-memory answer kept by older files; always null now."),
   flags: z.array(z.enum(SENTENCE_FLAGS)),
-  timings: z.strictObject({
-    first_word_ms: Ms.nullable(),
-    prefill_tokens: Count.nullable(),
-    prefill_tps: z.number().nonnegative().nullable(),
-    decode_tokens: Count.nullable(),
-    decode_tps: z.number().nonnegative().nullable(),
-  }),
+  timings: TimingsSchema.describe("What the answer's call cost; the rewrite's is in the trace."),
   total_ms: Ms.nullable().default(null)
     .describe("From the question to its checked answer, the model's download and load apart; null without one."),
   feedback: z.strictObject({

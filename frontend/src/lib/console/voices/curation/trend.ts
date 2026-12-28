@@ -26,7 +26,7 @@ export function reasonTrend(
 	reasons: readonly (readonly string[] | null)[], cap: number, tokens: readonly ChartToken[], otherLabel?: string
 ): TrendPart[] {
 	const bySlot = reasons.map((group) => group === null ? null : tally(group));
-	const top = [...tally(reasons.flatMap((group) => group ?? []))].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).slice(0, cap);
+	const top = reasonTotals(reasons).slice(0, cap);
 	const parts: TrendPart[] = top.map(([label], index) => ({
 		label, token: tokens[index] ?? '--chart-measure', values: bySlot.map((group) => group === null ? null : group.get(label) ?? 0)
 	}));
@@ -36,6 +36,16 @@ export function reasonTrend(
 		if (values.some((value) => value !== null && value > 0)) parts.push({ label: otherLabel, token: '--chart-axis', values });
 	}
 	return parts;
+}
+
+/** Rank every reason in the window, including those outside a chart's named leaders. */
+export function reasonTotals(groups: readonly (readonly string[] | null)[]): [string, number][] {
+	const totals = new Map<string, number>();
+	for (const group of groups) {
+		if (group === null) continue;
+		for (const reason of group) totals.set(reason, (totals.get(reason) ?? 0) + 1);
+	}
+	return [...totals].sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
 }
 
 export function failureTrend(reasons: readonly (readonly string[] | null)[], cap: number, zeroLabel: string): TrendPart[] {
