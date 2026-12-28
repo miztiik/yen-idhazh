@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** What happened to one story, who reported it when, and where can it be read? */
+	import { loadDay } from '$lib/assist/day';
 	import { byTime, type Report, type Story } from '$lib/stories/read-stories';
 	import { readEarlierReports } from '$lib/stories/read-earlier-reports';
 	import { tick, type Snippet } from 'svelte';
@@ -27,7 +28,7 @@
 	$effect(() => {
 		const shown = story;
 		earlier = [];
-		void readEarlierReports(shown).then((found) => {
+		void readEarlierReports(shown, loadDay).then((found) => {
 			if (shown === story) earlier = found;
 		});
 	});

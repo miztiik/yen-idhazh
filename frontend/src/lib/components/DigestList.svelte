@@ -360,8 +360,9 @@
 	const earlierIds = $derived(listedLeads(day.earlier_leads));
 	const topStories = $derived(showsLeads ? (seededStories?.stories ?? readStories(day, topIds)) : []);
 	const earlierStories = $derived(showsLeads ? (seededStories?.earlier ?? readStories(day, earlierIds)) : []);
-	// Earlier leads are drawn like leads, so a link from their card lands.
-	const leading = $derived(new Set([...topIds, ...earlierIds]));
+	// Today's leads are always drawn, so a card's headline lands. An earlier one
+	// joins only when the address asks for it: the stream is not padded with them.
+	const leading = $derived(new Set([...topIds, ...earlierIds.filter((id) => id === wanted)]));
 
 	// The head of the published order, plus every lead. A lead is chosen across
 	// the WHOLE day - measured 2026-09-01 on the 601-story day of 2026-08-31,

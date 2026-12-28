@@ -57,7 +57,7 @@ and `source-code` from `code-xml` in the same version.
 An answer's verdict buttons use `thumbs-up` and `thumbs-down`, unmodified from the same version.
 The chat page uses `send` from `arrow-up`, `stop` from `square`, `sparkle` from `sparkles` (the model's
 own words) and `download` from `download`, unmodified from the same version.
-The site menu uses `menu` from `menu` and `lab` from `flask-conical`, unmodified from the same version.
+The site menu uses `lab` from `flask-conical`, unmodified from the same version.
 `curious-chat` is original project artwork with no upstream source: a speech bubble (the outline
 of Lucide `message-circle`) around a filled four-point spark.
 Its model picker's chip uses `choice-list-up` from `chevron-up`, because the list opens upward.

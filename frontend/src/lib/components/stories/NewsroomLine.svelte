@@ -54,6 +54,7 @@
 				{@const report = reports[square.report]!}
 				<i
 					class="square newsroom"
+					role="presentation"
 					style:--swatch={sourceTone(report.source_id).bg}
 					style:left="{left(square.column)}px"
 					style:bottom="{square.level * (SIZE + 1)}px"
