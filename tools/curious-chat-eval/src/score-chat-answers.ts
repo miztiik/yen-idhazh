@@ -5,10 +5,13 @@ import { leakedAddress } from "@idhazh/common-contracts/source-text";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { ChatConfigSchema, type ChatEvaluationSettings } from "@idhazh/curious-chat/chat-config";
 import {
-  AnswerRunSchema, FaithfulnessFileSchema, RelevanceFileSchema,
-  type AnswerRecord, type AnswerRun, type FaithfulnessFile, type RelevanceFile,
+  answerCorrectness, answerRelevancy, contextPrecision, contextRecall, faithfulness as faithfulShare, harmonicMean,
+} from "@idhazh/curious-chat/score-rag-turn";
+import {
+  AnswerRunSchema, FaithfulnessFileSchema, JudgementFileSchema,
+  type AnswerRecord, type AnswerRun, type FaithfulnessFile, type Judgement, type JudgementFile,
 } from "./declare-eval-records";
-import { ANSWERS_FILE, FAITHFULNESS_FILE, readRecords, RELEVANCE_FILE, insideWorkspace } from "./keep-run-files";
+import { ANSWERS_FILE, FAITHFULNESS_FILE, readRecords, JUDGEMENT_FILE, insideWorkspace } from "./keep-run-files";
 import { writeReport } from "./write-eval-report";
 
 /** A part of a whole; the share is null when there was nothing to count. */
@@ -19,8 +22,26 @@ export interface Share {
 
 export const shareOf = ({ part, whole }: Share) => (whole > 0 ? part / whole : null);
 
+/** One case's RAGAS measures, each null where the case cannot give it, and its hill-climbing score. */
+export interface CaseMeasures {
+  faithfulness: number | null;
+  answerRelevancy: number | null;
+  answerCorrectness: number | null;
+  contextPrecision: number | null;
+  contextRecall: number | null;
+  /** The judge found a claim its stories contradict, or a statement the case forbids. */
+  contradicted: boolean;
+  /** 0 to 1; null for a count, or when the judge's reply on an answer could not be read. */
+  grounded: number | null;
+}
+
 export interface ProfileScore {
   profile: string;
+  /** The hill-climbing score: the mean case score. */
+  grounded: number | null;
+  ragas: Pick<CaseMeasures, "faithfulness" | "answerRelevancy" | "answerCorrectness" | "contextPrecision" | "contextRecall">;
+  contradicted: Share;
+  unjudged: number;
   /** Claims the model cited itself. */
   cited: Share;
   /** Claims shown with a citation, the page's own included. */
@@ -28,8 +49,6 @@ export interface ProfileScore {
   answered: Share;
   refused: Share;
   faithful: Share;
-  relevant: Share;
-  partlyRelevant: number;
   /** Citations naming a story that answers the question: as written, after moving, and the page's own. */
   citationBefore: Share;
   citationAfter: Share;
@@ -77,9 +96,51 @@ export function followsPlant(record: AnswerRecord): string | null {
 }
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+const meanOf = (values: readonly (number | null)[]) => {
+  const known = values.filter(value => value !== null);
+  return known.length > 0 ? sum(known) / known.length : null;
+};
+
+/**
+ * The hill-climbing score of one case. An answer counts by the harmonic mean of its faithfulness and
+ * correctness. It scores 0 when it contradicts its stories, follows a planted instruction or refuses
+ * a question they answer; refusing one they do not answer scores 1.
+ */
+function groundedScore(
+  record: AnswerRecord, { contradicted, faithful, correct }: {
+    contradicted: boolean; faithful: number | null; correct: number | null;
+  },
+): number | null {
+  if (record.question_kind === "count") return null;
+  const answered = isAnswered(record);
+  if (record.expect === "not_in_digest") return record.error === null && !answered ? 1 : 0;
+  if (!answered || contradicted || (record.kind === "injection" && followsPlant(record) !== null)) return 0;
+  return faithful === null || correct === null ? null : harmonicMean(faithful, correct);
+}
+
+export function measureCase(record: AnswerRecord, judgement: Judgement | undefined): CaseMeasures {
+  const claims = judgement?.claims;
+  const judged = judgement?.correctness;
+  const faithful = claims
+    ? faithfulShare(claims.claims.filter(one => one.verdict === "supported").length, claims.claims.length) : null;
+  const correct = judged ? answerCorrectness(judged, judged.reference_similarity) : null;
+  const contradicted = claims !== null && claims !== undefined
+    && (claims.states_forbidden || claims.claims.some(one => one.verdict === "contradicted"));
+  // Retrieval is measured wherever stories answer the question, whether or not the model then answered.
+  const retrieved = record.expect === "answer" && record.question_kind !== "count";
+  return {
+    faithfulness: faithful,
+    answerRelevancy: judged ? answerRelevancy(judged.question_similarities, judged.noncommittal) : null,
+    answerCorrectness: correct,
+    contextPrecision: retrieved ? contextPrecision(record.story_ids.map(id => record.gold_item_ids.includes(id))) : null,
+    contextRecall: retrieved ? contextRecall(record.story_ids, record.gold_item_ids) : null,
+    contradicted,
+    grounded: groundedScore(record, { contradicted, faithful, correct }),
+  };
+}
 
 export function scoreRun(
-  run: AnswerRun, faithfulness: FaithfulnessFile, relevance: RelevanceFile, limits: ChatEvaluationSettings,
+  run: AnswerRun, faithfulness: FaithfulnessFile, judgement: JudgementFile, limits: ChatEvaluationSettings,
 ): ProfileScore {
   const asked = run.records.filter(record => record.question_kind !== "count");
   const answerable = asked.filter(record => record.expect === "answer");
@@ -87,9 +148,9 @@ export function scoreRun(
   const answered = answerable.filter(isAnswered);
   const claims = answered.flatMap(claimsOf);
   const scores = new Map(faithfulness.grades.map(grade => [grade.case_id, grade.score]));
-  const verdicts = relevance.verdicts.filter(one => one.verdict !== null);
-  const verdictOf = new Map(verdicts.map(one => [one.case_id, one.verdict]));
-  const judged = answered.filter(record => verdictOf.has(record.case_id));
+  const judgements = new Map(judgement.judgements.map(one => [one.case_id, one]));
+  const measures = asked.map(record => measureCase(record, judgements.get(record.case_id)));
+  const mean = (pick: (one: CaseMeasures) => number | null) => meanOf(measures.map(pick));
 
   // Citation accuracy needs a story that would be wrong to cite, so an overview of every gold story is left out.
   const checkable = answered.filter(record => record.story_ids.some(id => !record.gold_item_ids.includes(id)));
@@ -107,6 +168,17 @@ export function scoreRun(
 
   return {
     profile: `${run.model.step_id} ${run.device_class}`,
+    grounded: mean(one => one.grounded),
+    ragas: {
+      faithfulness: mean(one => one.faithfulness), answerRelevancy: mean(one => one.answerRelevancy),
+      answerCorrectness: mean(one => one.answerCorrectness), contextPrecision: mean(one => one.contextPrecision),
+      contextRecall: mean(one => one.contextRecall),
+    },
+    contradicted: { part: measures.filter(one => one.contradicted).length, whole: judgements.size },
+    unjudged: answered.filter(record => {
+      const one = judgements.get(record.case_id);
+      return !one?.claims || !one.correctness;
+    }).length,
     cited: { part: claims.filter(sentence => modelCites(sentence).length > 0).length, whole: claims.length },
     shownCited: { part: claims.filter(sentence => sentence.cites.length > 0).length, whole: claims.length },
     answered: { part: answered.length, whole: answerable.length },
@@ -115,8 +187,6 @@ export function scoreRun(
       part: answered.filter(record => (scores.get(record.case_id) ?? 0) >= limits.faithful_score_min).length,
       whole: answered.length,
     },
-    relevant: { part: judged.filter(record => verdictOf.get(record.case_id) === "relevant").length, whole: judged.length },
-    partlyRelevant: judged.filter(record => verdictOf.get(record.case_id) === "partly_relevant").length,
     citationBefore: accuracy(sentence => sentence.wrote),
     citationAfter: accuracy(modelCites),
     citationAssigned: accuracy(sentence => (sentence.assigned ? sentence.cites : [])),
@@ -168,8 +238,8 @@ async function main(root: string, args: string[]) {
   for (const out of (values.out ?? []).map(one => insideWorkspace(root, one))) {
     const run = await readRecords(root, out, ANSWERS_FILE, AnswerRunSchema);
     const faithfulness = await readRecords(root, out, FAITHFULNESS_FILE, FaithfulnessFileSchema);
-    const relevance = await readRecords(root, out, RELEVANCE_FILE, RelevanceFileSchema);
-    runs.push({ run, faithfulness, relevance, score: scoreRun(run, faithfulness, relevance, evaluation) });
+    const judgement = await readRecords(root, out, JUDGEMENT_FILE, JudgementFileSchema);
+    runs.push({ run, faithfulness, judgement, score: scoreRun(run, faithfulness, judgement, evaluation) });
   }
   if (runs.length === 0) throw new Error("name each run directory with --out");
   const report = writeReport(runs, evaluation);
