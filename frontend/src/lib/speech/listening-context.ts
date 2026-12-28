@@ -17,8 +17,12 @@ export type Listening = {
 	readonly firstUse: boolean;
 	/** The story being read, or about to be. */
 	readonly story: string | null;
+	/** The named list being read, such as the top stories; null while the page's own list reads. */
+	readonly list: string | null;
 	readonly playing: boolean;
 	press(story: ReadingStory): void;
+	/** Reads a named list from its start, or pauses and resumes it. */
+	pressList(name: string, stories: readonly ReadingStory[]): void;
 	pressAll(): void;
 	/** Adopts the page on screen; returns its own removal. */
 	show(page: ListeningPage): () => void;

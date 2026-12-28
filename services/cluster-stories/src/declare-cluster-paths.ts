@@ -1,6 +1,6 @@
 /** Which dated routes and private header identify the cluster HTTP family? */
 export const CLUSTER_VERSION = "2026-12-06";
-export const ASSEMBLE_STORY_DAY_VERSION = "2026-12-10";
+export const ASSEMBLE_STORY_DAY_VERSION = "2026-12-28";
 const prefix = `/api/${CLUSTER_VERSION}`;
 export const CLUSTER_PATH = `${prefix}/cluster-stories`;
 export const DRAW_PATH = `${prefix}/draw-story-pairs`;

@@ -37,6 +37,83 @@ class VisualSide(StrEnum):
     TRAILING = "trailing"
 
 
+class StoryBoardConfig(Model):
+    """The top-story cards, their newsroom chart and timeline, and the Developing column."""
+
+    just_in_hours: int = Field(
+        default=3,
+        ge=1,
+        le=24,
+        description="A top story that first led within this many hours is marked as just in.",
+    )
+    unfolding_hours: int = Field(
+        default=3,
+        ge=1,
+        le=24,
+        description="A story a newsroom joined this many hours ago or less is still unfolding.",
+    )
+    growing_newsrooms: int = Field(
+        default=2,
+        ge=1,
+        description=(
+            "A story is marked as growing when this many more newsrooms run it than on the "
+            "last earlier day it ran."
+        ),
+    )
+    fresh_hours: int = Field(
+        default=6,
+        ge=1,
+        le=24,
+        description="How many hours back a newsroom's first report still counts as new.",
+    )
+    fresh_newsrooms: int = Field(
+        default=3,
+        ge=1,
+        description="This many new newsrooms put a story in Developing and mark it growing.",
+    )
+    developing_newsrooms: int = Field(
+        default=3,
+        ge=1,
+        description="The fewest newsrooms that keep a story that ran before in Developing.",
+    )
+    developing_max: int = Field(
+        default=10, ge=1, description="The most stories the Developing column lists."
+    )
+    developing_folded_shown: int = Field(
+        default=3,
+        ge=1,
+        description="How many Developing stories show before the reader asks for more.",
+    )
+    chart_slot_hours: int = Field(
+        default=3,
+        ge=1,
+        le=24,
+        description="How many hours one column of a card's newsroom chart covers. Divides 24.",
+    )
+    chart_column_max: int = Field(
+        default=8,
+        ge=2,
+        description="The most newsrooms one chart column stacks before it is cut short.",
+    )
+    timeline_rows_first: int = Field(
+        default=3,
+        ge=1,
+        description="How many rows of a card's timeline show before the reader opens the rest.",
+    )
+    earlier_max: int = Field(
+        default=5,
+        ge=0,
+        description="The most earlier top stories the page lists. Zero lists none.",
+    )
+
+    @field_validator("chart_slot_hours")
+    @classmethod
+    def _the_chart_columns_fill_a_day(cls, value: int) -> int:
+        if 24 % value:
+            raise ValueError("chart_slot_hours must divide 24")
+        return value
+
+
 class UiConfig(Model):
     """The published surface's knobs.
 
@@ -168,6 +245,13 @@ class UiConfig(Model):
             "The fewest leads worth drawing a block for. Under it nothing renders and "
             "the day goes straight to the stream, because four real leads beat five "
             "with one filler."
+        ),
+    )
+    story_board: StoryBoardConfig = Field(
+        default_factory=StoryBoardConfig,
+        description=(
+            "How the reading page draws the top-story cards, their newsroom chart and "
+            "timeline, and the Developing column."
         ),
     )
     lead_cluster_floor: int = Field(

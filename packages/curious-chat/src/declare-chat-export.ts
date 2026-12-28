@@ -1,8 +1,9 @@
 /** What does a saved chat export hold? */
 import { z } from "zod";
 import type { QuestionKind } from "./classify-question";
+import { SENTENCE_FLAGS, TurnTraceSchema } from "./declare-turn-trace";
 
-export const CHAT_EXPORT_VERSION = "2026-12-26";
+export const CHAT_EXPORT_VERSION = "2026-12-28";
 export const CHAT_EXPORT_CHANGELOG = [{
   version: "2026-12-26",
   change: "Declare the export: app build, model and device, load attempts, and each turn with its stories, "
@@ -17,6 +18,12 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "Add each turn's model, the one that wrote its answer; a file written without it reads with null. "
     + "The top-level model is the one held when the file was saved.",
   why: "A reader can change models between questions.",
+}, {
+  version: "2026-12-28",
+  change: "Add each turn's trace: the query and its rewrite, every candidate with its scores, the evidence, "
+    + "each sentence's verdict, stage times, helper models and the RAGAS measures; add the contradicted_sentence "
+    + "flag. A 2026-12-26 file reads with a null trace.",
+  why: "A saved file holds everything needed to explain and grade an answer.",
 }] as const;
 
 const Ms = z.number().nonnegative();
@@ -58,7 +65,7 @@ export const ExportedTurnSchema = z.strictObject({
   prompt: z.string(),
   answer: z.string(),
   memory_answer: z.string().nullable(),
-  flags: z.array(z.enum(["uncited_sentence", "unsupported_sentence", "unsupported_number"])),
+  flags: z.array(z.enum(SENTENCE_FLAGS)),
   timings: z.strictObject({
     first_word_ms: Ms.nullable(),
     prefill_tokens: Count.nullable(),
@@ -75,11 +82,12 @@ export const ExportedTurnSchema = z.strictObject({
   error: z.string().nullable(),
   model: ExportedModelSchema.nullable().default(null)
     .describe("The model that wrote this answer; null when code wrote it."),
+  trace: TurnTraceSchema.nullable().default(null).describe("What each stage did; null until the turn finishes."),
 });
 export type ExportedTurn = z.infer<typeof ExportedTurnSchema>;
 
 export const ChatExportSchema = z.strictObject({
-  version: z.literal(CHAT_EXPORT_VERSION),
+  version: z.enum(["2026-12-26", CHAT_EXPORT_VERSION]),
   app_build: z.string(),
   model: ExportedModelSchema.nullable().describe("The model held when the file was saved; null when none was."),
   device: DeviceReportSchema,

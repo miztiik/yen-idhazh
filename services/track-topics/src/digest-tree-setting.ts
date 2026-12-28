@@ -9,8 +9,17 @@ export function digestTreeSetting(
 ): string {
   const { preset_sha256, topic_prefix, event_prefix } = recipe;
   const { topics, events, cadence, scorer } = settings;
-  const { founder_floor, recent_members, retrieval_candidates } = settings.tree;
-  const tree = { founder_floor, recent_members, retrieval_candidates };
+  // The settings that shape the tree: how clusters join and when events and topics merge or split.
+  const {
+    founder_floor, recent_members, retrieval_candidates, merge_split_agreeing_runs, merge_gap_days,
+    merge_name_max_events, merge_shared_names, topic_term_count, topic_shared_terms, intruder_min_readings,
+    intruder_accuracy_floor,
+  } = settings.tree;
+  const tree = {
+    founder_floor, recent_members, retrieval_candidates, merge_split_agreeing_runs, merge_gap_days,
+    merge_name_max_events, merge_shared_names, topic_term_count, topic_shared_terms, intruder_min_readings,
+    intruder_accuracy_floor,
+  };
   return createHash("sha256")
     .update(canonicalSimilarityJson({
       preset_sha256, topic_prefix, event_prefix, topics, events, cadence, tree,

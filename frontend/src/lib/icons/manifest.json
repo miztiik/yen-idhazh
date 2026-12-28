@@ -1,7 +1,7 @@
 {
-  "version": "2026-08-29",
-  "source": "Lucide, Material Symbols and original project artwork",
-  "licence": "ISC (Lucide) and Apache-2.0 (Material Symbols); see PROVENANCE.md",
+  "version": "2026-12-28",
+  "source": "Lucide, Phosphor, Material Symbols and original project artwork",
+  "licence": "ISC (Lucide), MIT (Phosphor) and Apache-2.0 (Material Symbols); see PROVENANCE.md",
   "icons": [
     "activity",
     "archive",
@@ -15,11 +15,14 @@
     "copy",
     "council",
     "curious-chat",
+    "desk-lead",
     "docs",
     "download",
     "external",
+    "focus",
     "forget",
     "gardener-compact",
+    "go-back",
     "go-top",
     "hardware",
     "history",
@@ -28,7 +31,6 @@
     "lab",
     "layers",
     "ledgers",
-    "menu",
     "minus",
     "model-performance",
     "panel-left-close",
@@ -74,6 +76,7 @@
     "thumbs-down",
     "thumbs-up",
     "topic-ai",
+    "topic-all",
     "topic-business-economy",
     "topic-climate",
     "topic-energy",
@@ -82,6 +85,7 @@
     "topic-world",
     "user-round",
     "voices",
+    "watch",
     "zap"
   ]
 }

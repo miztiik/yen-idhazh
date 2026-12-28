@@ -58,6 +58,9 @@ const refused: [knob: string, edit: (look: Json) => void][] = [
   ["offline_bytes_kept", set("digest.offline_bytes_kept", 0)],
   ["leading_min", sets(["digest.leading_stories", 3], ["digest.leading_min", 4])],
   ["archive_window_days", set("digest.archive_window_days", 21)],
+  ["just_in_hours", set("digest.story_board.just_in_hours", 25)],
+  // Five-hour columns cannot fill a day.
+  ["chart_slot_hours", set("digest.story_board.chart_slot_hours", 5)],
 ];
 
 test("the committed config/appearance.json passes", async () => {
