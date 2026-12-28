@@ -27,7 +27,7 @@
 		{#each order as number, index (number)}
 			{@const story = sources[number - 1]}
 			<li>
-				<!-- A new tab, so reading a source never closes the chat and its model. -->
+				<!-- A new tab, so reading a source never unloads the chat's model. -->
 				<a href={storyHref(base, story.date, story.item_id)} target="_blank" rel="noopener" title={story.title}>
 					{#if numbered}<span class="cite-mark">{index + 1}</span>{/if}
 					<span class="text">
