@@ -12,7 +12,6 @@ const ranked = (sorted: readonly number[], share: number) => sorted[Math.ceil(sh
 
 export function promptDistributions(rows: readonly Row[]) {
 	const cohorts = new Map<number, number[]>();
-	let peak: { capacity: number; used: number; share: number } | null = null;
 	for (const row of rows) {
 		const used = finiteCell(row.summary_input_tokens);
 		const capacity = recordedPromptCapacity(row);
@@ -20,8 +19,6 @@ export function promptDistributions(rows: readonly Row[]) {
 		const samples = cohorts.get(capacity) ?? [];
 		samples.push(used);
 		cohorts.set(capacity, samples);
-		const share = used / capacity;
-		if (peak === null || share > peak.share || (share === peak.share && used > peak.used)) peak = { capacity, used, share };
 	}
 	const slots = [...cohorts].sort(([a], [b]) => a - b).map(([capacity, samples]) => {
 		samples.sort((a, b) => a - b);
@@ -34,7 +31,7 @@ export function promptDistributions(rows: readonly Row[]) {
 	// The slot with the least room is the one a longer prompt overflows first, whatever its share.
 	const tightest = slots.reduce<(typeof slots)[number] | null>((best, slot) =>
 		best === null || slot.capacity - slot.values.max < best.capacity - best.values.max ? slot : best, null);
-	return { slots, peak, tightest, p90: every.length === 0 ? null : ranked(every, 0.9), longest: every.at(-1) ?? null };
+	return { slots, tightest, p90: every.length === 0 ? null : ranked(every, 0.9), longest: every.at(-1) ?? null };
 }
 
 export function cacheDistribution(rows: readonly Row[], kind: CallKind) {

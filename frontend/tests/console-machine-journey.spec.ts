@@ -82,7 +82,7 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(page).toHaveURL(/\/console\/machine\/model-performance\/$/);
 	await expect(panel(page, 'shard-memory')).toHaveCount(0);
 	const prompt = panel(page, 'context-headroom');
-	await expect(prompt.locator('[data-lede]')).toContainText('tokens used (p90)');
+	await expect(prompt.locator('[data-lede] [data-kpi-value]')).toHaveText('1,049 tokens in the largest call');
 	await expect(prompt.locator('[data-slot-capacity-line]').first()).toBeAttached();
 	await expect(panel(page, 'prompt-length-extremes').locator('[data-percentile-candle]').first()).toBeVisible();
 	const cache = panel(page, 'prompt-reuse');
@@ -119,9 +119,9 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	await page.setViewportSize({ width: 390, height: 844 });
 	const extremes = panel(page, 'prompt-length-extremes');
-	await expect(extremes.locator('[data-prompt-extreme="used"]')).toContainText('Peak tokens used');
+	await expect(extremes.locator('[data-prompt-extreme="used"]')).toContainText('Largest summary input');
 	await expect(extremes.locator('[data-prompt-extreme="used"] [data-kpi-value]')).toHaveText('900');
-	await expect(extremes.locator('[data-prompt-extreme="left"]')).toContainText('Tokens left');
+	await expect(extremes.locator('[data-prompt-extreme="left"]')).toContainText('Left for its response');
 	await expect(extremes.locator('[data-prompt-extreme="left"] [data-kpi-value]')).toHaveText('31,868');
 	const promptChart = prompt.locator('svg[data-chart-name="context-headroom"]');
 	await expect.poll(() => promptChart.evaluate((node) => {
