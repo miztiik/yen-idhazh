@@ -60,12 +60,12 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'ConsoleSources.svelte', 'WindowControl.svelte', 'WindowControlSource.svelte', 'WindowCoverage.svelte'
 	],
 	'src/lib/components/stories': [
-		'DayLine.svelte', 'NewsroomLine.svelte', 'StoryCard.svelte', 'StoryDetail.svelte', 'StoryTimeline.svelte',
-		'TopStories.svelte'
+		'DayLine.svelte', 'Developing.svelte', 'NewsroomLine.svelte', 'StoryBoard.svelte', 'StoryCard.svelte',
+		'StoryDetail.svelte', 'StoryTimeline.svelte', 'TopStories.svelte'
 	],
 	'src/lib/stories': [
-		'describe-signals.ts', 'lay-out-day-line.ts', 'newsrooms.ts', 'outline-open-card.ts', 'read-earlier-reports.ts',
-		'read-stories.ts', 'stack-squares.ts'
+		'describe-developing.ts', 'describe-signals.ts', 'lay-out-day-line.ts', 'newsrooms.ts', 'outline-open-card.ts',
+		'read-earlier-reports.ts', 'read-stories.ts', 'stack-squares.ts'
 	],
 	'src/lib/console': [
 		'band.ts', 'chrome.ts', 'completeness.ts', 'compute-day-delta.ts', 'console-destinations.ts', 'console-style.ts', 'council-runs.ts', 'daily-figures.ts',
