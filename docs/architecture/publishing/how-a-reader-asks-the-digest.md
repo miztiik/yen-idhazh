@@ -32,7 +32,9 @@ model and the send button; Enter sends and Shift+Enter starts a line. It invites
 with `browser.placeholder`, and while the reader is in it its outline takes the
 wordmark's colours, turning very slowly. The reader's words sit in a tinted
 bubble and the answer is read straight off the page. Before the first question it
-offers `browser.suggestions`.
+offers the newest day's first `browser.lead_stories` leading stories, each asking
+"What happened: " and its headline, and `browser.suggestions`. Under the newest
+answer that cites stories it offers `browser.follow_ups`.
 
 A story's Ask link on a reading page arrives as `?story=<date>/<item id>`. The
 page reads that published day and puts "What happened: " and the story's headline
@@ -44,8 +46,9 @@ crafted link cannot put its own text in front of the model.
   [choice](how-a-readers-browser-loads-a-chat-model.md#choosing-a-model) - with
   everything a first answer downloads until this browser holds it, and opens the
   list of models with their sizes and licences. While a download is still to
-  come, a suggestion fills the box instead of sending, so a tap never starts one.
-  The chip turns into the download's progress, and Stop cancels it.
+  come, a suggestion or a leading story fills the box instead of sending, so a
+  tap never starts one. The chip turns into the download's progress, and Stop
+  cancels it.
 - While it works, the page names each stage under the question, ticking each one
   off: the model's download with a bar, getting the checking tools, the search
   query it used, the stories found and kept, the draft, and the check, with the
@@ -60,7 +63,7 @@ crafted link cannot put its own text in front of the model.
   count leads with its number. When none is supported, the page says it could not
   confirm an answer and quotes the closest sentences; when nothing is near the
   question, it says so. Both name the days searched. A source opens in a new tab,
-  since leaving the page would end the chat.
+  so reading it never unloads the chat's model.
 - Under each answer, a row holds Copy (the shown words, their numbers and each
   story's address), the thumbs, with a reason on a thumb down, and how the answer
   was made: the model by its `name` ("on processor" for a CPU build), the total
@@ -83,7 +86,11 @@ crafted link cannot put its own text in front of the model.
 - Stop ends a reply early; the words written until then are still checked and
   cited. On the CPU it ends the model's worker, which loads again from the
   browser's cache before the next answer.
-- A conversation lasts while the page is open.
+- A conversation lasts while the tab is open: reading other pages of the site and
+  coming back keeps it, and a reload or "New chat" starts over. A link back
+  opens it at the newest turn and the back button at the reader's place. Leaving
+  the page takes back a question not yet answered, and its models load again from
+  the browser's cache.
 
 An overview reads days newest first and stops once their leads fill the places,
 so a long window does not download every day in it.

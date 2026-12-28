@@ -38,10 +38,12 @@ export class HeldChatJudges {
 	/** Loaded once a visit, and again after a failure; null when they cannot load, or `stopped` ends it. */
 	async prepare(mobile: boolean, stopped: AbortSignal): Promise<Judges | null> {
 		if (this.judges && !this.judges.closed) return this.judges;
+		const signals = [this.leaving.signal, stopped];
+		// A listener never hears an abort that already happened.
+		if (signals.some((signal) => signal.aborted)) return null;
 		// Stop ends the download, as leaving the page does.
 		const abort = new AbortController();
 		const end = () => abort.abort();
-		const signals = [this.leaving.signal, stopped];
 		for (const signal of signals) signal.addEventListener('abort', end, { once: true });
 		const total = this.downloadMb(mobile) * 1e6;
 		this.percent = 0;
