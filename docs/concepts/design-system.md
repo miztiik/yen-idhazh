@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -18,7 +18,7 @@ New designs, charts and visuals render in the browser. Do not add prerendered da
 
 ## The state-driven styling pattern
 
-Reflect state through classes and `data-` attributes; let CSS render it. Loading, empty, degraded and truncated states must be explicit. Summary-confidence diagnostics belong to the operator console, not reader-facing warnings or coloured glyphs. Use payload metadata rather than a bespoke layout for each item.
+Reflect state through classes and `data-` attributes; let CSS render it. Loading, empty, degraded and truncated states must be explicit. Summary-confidence diagnostics belong to the operator console, not reader-facing warnings or coloured glyphs; the one exception is Curious chat, which may show a turn's own measures as plain text inside its closed "How this answer was made" panel. Use payload metadata rather than a bespoke layout for each item.
 
 Inline styles are for genuinely dynamic values such as coordinates or computed widths. Fixed appearance belongs in tokens and classes.
 

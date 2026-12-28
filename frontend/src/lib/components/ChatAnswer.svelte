@@ -6,6 +6,7 @@
 	import ChatRunLine from '$lib/components/ChatRunLine.svelte';
 	import ChatSources from '$lib/components/ChatSources.svelte';
 	import ChatStages from '$lib/components/ChatStages.svelte';
+	import ChatTrace from '$lib/components/ChatTrace.svelte';
 	import ChatTurnActions from '$lib/components/ChatTurnActions.svelte';
 	import { dayMonth } from '$lib/format';
 	import Icon from '$lib/icons/Icon.svelte';
@@ -21,14 +22,21 @@
 		turn,
 		helperPercent,
 		canRecall,
+		canAsk,
 		onrecall,
-		onrate
+		onrate,
+		onwiden,
+		onretry
 	}: {
 		turn: ShownTurn;
 		helperPercent: number | null;
 		canRecall: boolean;
+		/** False while another question is being answered. */
+		canAsk: boolean;
 		onrecall: () => void;
 		onrate: (thumb: Feedback['thumb'], reason: Feedback['reason']) => void;
+		onwiden: () => void;
+		onretry: () => void;
 	} = $props();
 
 	// A model that ran out of room while thinking, or was stopped first, leaves nothing to show.
@@ -49,9 +57,20 @@
 	);
 	// Without the checking models nothing the model writes can be shown.
 	const unchecked = $derived(turn.record.trace?.helpers.verifier === null);
-	const nothingFound = $derived(
+	// Both honest non-answers name the days searched, so asking further back visibly changes something.
+	const searched = $derived(
 		turn.record.window
-			? `I didn't find that in the stories from ${dayMonth(turn.record.window.from)} to ${dayMonth(turn.record.window.to)}. Try other words, or look further back.`
+			? `in the stories from ${dayMonth(turn.record.window.from)} to ${dayMonth(turn.record.window.to)}`
+			: null
+	);
+	const notConfirmed = $derived(
+		unchecked
+			? "The checking tools didn't load, so no answer is shown. These stories come closest."
+			: `I couldn't confirm an answer ${searched ?? 'to that'}. These stories come closest.`
+	);
+	const nothingFound = $derived(
+		searched
+			? `I didn't find that ${searched}. Try other words, or look further back.`
 			: 'Those dates are outside what chat can search.'
 	);
 	const inShownOrder = (cites: number[]) => [...cites].sort((a, b) => shown.get(a)! - shown.get(b)!);
@@ -64,7 +83,9 @@
 		style:--cite-fill={sourceTone(story.source_id).bg}
 		style:--cite-text={sourceTone(story.source_id).text}
 		href={storyHref(base, story.date, story.item_id)}
-		aria-label="Source {shown.get(number)}: {story.title}"
+		target="_blank"
+		rel="noopener"
+		aria-label="Source {shown.get(number)}: {story.title} (opens in a new tab)"
 		title={story.title}>{shown.get(number)}</a
 	>
 {/snippet}
@@ -78,8 +99,16 @@
 			<p class="caption">{turn.record.error}</p>
 		{:else if turn.outcome === null}
 			<ChatStages {turn} {helperPercent} />
+			{#if turn.sources.length > 0}
+				<ChatSources
+					sources={turn.sources}
+					order={turn.sources.map((_, index) => index + 1)}
+					caption="Reading these stories"
+					numbered={false}
+				/>
+			{/if}
 		{:else}
-			<div class={['said', { beside: order.length > 0 }]}>
+			<div class={['said', { beside: order.length > 0 && turn.outcome !== 'count' }]}>
 				<div class="body">
 					{#if turn.outcome === 'count'}
 						<p class="words">{turn.record.answer}</p>
@@ -99,11 +128,7 @@
 							<p class="status">Some of the draft couldn't be checked against the stories, so it's left out.</p>
 						{/if}
 					{:else if turn.outcome === 'related'}
-						<p class="words">
-							{unchecked
-								? "The checking tools didn't load, so no answer is shown. These stories come closest."
-								: "I couldn't confirm an answer to that. These stories come closest."}
-						</p>
+						<p class="words">{notConfirmed}</p>
 						<ul class="quotes">
 							{#each turn.quotes as quote, at (at)}
 								<li>{@render cite(quote.story)} <q>{quote.text}</q></li>
@@ -133,9 +158,15 @@
 		<ChatTurnActions
 			{turn}
 			canRecall={!turn.memory && canRecall && turn.record.kind === 'question'}
+			{canAsk}
 			{onrecall}
 			{onrate}
+			{onwiden}
+			{onretry}
 		/>
+		{#if turn.record.trace && turn.outcome !== 'count'}<ChatTrace trace={turn.record.trace} />{/if}
+	{:else if turn.phase === 'failed'}
+		<ChatTurnActions {turn} canRecall={false} {canAsk} {onrecall} {onrate} {onwiden} {onretry} />
 	{/if}
 
 	{#if turn.memory}

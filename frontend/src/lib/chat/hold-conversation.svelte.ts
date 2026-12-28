@@ -7,6 +7,7 @@ import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare
 import type { Evidence, Outcome } from '../../../../packages/curious-chat/src/declare-turn-trace';
 import type { DigestReader } from '../../../../packages/curious-chat/src/gather-stories';
 import { measureTurn } from '../../../../packages/curious-chat/src/measure-turn';
+import { canLookFurther } from '../../../../packages/curious-chat/src/parse-time-window';
 import {
 	recordTurn,
 	rememberTurn,
@@ -43,6 +44,8 @@ export interface TurnSize {
 	sentences: number;
 	/** True on a phone or tablet, which takes the smaller verifier. */
 	mobile: boolean;
+	/** True to search as far back as the chat reaches, not only the default window. */
+	furthest: boolean;
 }
 
 export class ShownTurn {
@@ -66,6 +69,10 @@ export class ShownTurn {
 	byCode = $state(false);
 	/** True when the reader stopped the answer before the model finished. */
 	stopped = $state(false);
+	/** How far back asking again would search, in days; null when that could find nothing more. */
+	widerDays = $state<number | null>(null);
+	/** When the question was asked, for the elapsed time. */
+	readonly openedAt = performance.now();
 	/** True when the model wrote as many tokens as it may, so the answer ends mid-way. */
 	cutOff = $state(false);
 	memory = $state.raw<{ text: string; done: boolean; timings: ExportedTurn['timings'] | null; cutOff: boolean } | null>(
@@ -120,7 +127,7 @@ export class Conversation {
 	}
 
 	/** False when the reader stopped it before anything was asked, so the question goes back to the box. */
-	async answer(turn: ShownTurn, held: HeldModel, { limit, sentences, mobile }: TurnSize): Promise<boolean> {
+	async answer(turn: ShownTurn, held: HeldModel, { limit, sentences, mobile, furthest }: TurnSize): Promise<boolean> {
 		const question = turn.record.question;
 		turn.writtenBy = held.step;
 		turn.phase = 'measuring';
@@ -134,6 +141,9 @@ export class Conversation {
 			const judges = await this.judges.prepare(mobile, signal);
 			if (signal.aborted) return false;
 			turn.phase = 'query';
+			const settings = furthest
+				? { ...this.settings, window_days: this.settings.max_window_days }
+				: this.settings;
 			const result = await runChatTurn(
 				{
 					question, earlier: this.previous, today: new Date().toISOString().slice(0, 10), limit, sentences,
@@ -144,9 +154,12 @@ export class Conversation {
 					onStage: (event) => this.follow(turn, event),
 					onText: (text) => (turn.words = text.split(/\s+/u).filter(Boolean).length)
 				},
-				this.settings
+				settings
 			);
 			this.show(turn, held, result);
+			const further = result.kind === 'question' && (turn.outcome === 'related' || turn.outcome === 'nothing_found')
+				&& canLookFurther(question, result.window, settings);
+			turn.widerDays = further ? settings.max_window_days : null;
 			turn.record.total_ms = Math.round(performance.now() - started);
 			turn.stopped = signal.aborted;
 			this.previous = rememberTurn(question, result, this.previous);
