@@ -63,15 +63,24 @@ test('developing holds what is not a top story and is running on or gaining news
 		});
 	const day = { date: DAY, items: [
 		...group('lead', 4, '18:00'), ...group('cooling', 3, '01:00', 4), ...group('gaining', 3, '18:00'),
-		...group('more', 4, '01:00', 2), ...group('held', 3, '01:00', 3), ...group('thin', 2, '01:00', 1)
+		...group('more', 4, '01:00', 2), ...group('held', 3, '01:00', 3), ...group('thin', 2, '01:00', 1),
+		// Wide yesterday, one newsroom so far today.
+		...group('carried', 1, '18:00', 5)
 	] };
 	const knobs = { growing_newsrooms: 2, fresh_hours: 6, fresh_newsrooms: 3, developing_newsrooms: 3, developing_max: 10 };
 	const found = developingStories(readOtherStories(day, ['lead-1']), at('19:00'), true, knobs);
 	expect(found.map((entry) => [entry.story.item_id, entry.pace, entry.note])).toEqual([
 		['gaining', 'growing', '3 new in 6 h'],
+		['carried', 'holding', '5 newsrooms earlier'],
+		['cooling', 'cooling', 'no new newsroom in 18 h'],
 		['more', 'growing', '2 more today'],
-		['cooling', 'cooling', '1 fewer today'],
 		['held', 'holding', 'still running']
+	]);
+	// A day that is over compares in full.
+	const past = developingStories(readOtherStories(day, ['lead-1']), at('19:00'), false, knobs);
+	expect(past.filter((entry) => entry.pace === 'cooling').map((entry) => entry.note)).toEqual([
+		'4 fewer that day',
+		'1 fewer that day'
 	]);
 });
 
