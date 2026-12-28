@@ -2,6 +2,7 @@
 import type { StoryRef } from "./count-headline-matches";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import type { CheckedSentence, Evidence, SENTENCE_FLAGS } from "./declare-turn-trace";
+import { namesAddress } from "./find-address";
 import type { Entailment, Judges } from "./load-helper-models";
 import { splitSentences } from "./split-sentences";
 
@@ -198,7 +199,8 @@ export async function checkAnswer(
     const disputed = stories.some((_, at) =>
       contradict[at]! >= settings.contradict_min && contradict[at]! > entail[at]! && holds([at + 1]));
     const strongest = supporting.length > 0 ? entail[supporting[0]! - 1]! : 0;
-    const supported = supporting.length > 0 && holds(supporting)
+    // A story can plant a link, so a claim naming one is never shown.
+    const supported = !namesAddress(part.text) && supporting.length > 0 && holds(supporting)
       && (!disputed || strongest >= settings.strong_entail_min);
     let cites = written;
     if (supported) {
