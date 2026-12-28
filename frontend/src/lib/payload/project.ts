@@ -51,7 +51,7 @@ export interface CoverageSource {
  * It is written into every staged day so a shell can branch on the shape it
  * received. The native binding test checks this literal against the contract.
  */
-export const VIEW_VERSION = '2026-12-08';
+export const VIEW_VERSION = '2026-12-28';
 
 /** How many publisher names a served item may carry.
  *
@@ -193,6 +193,7 @@ export const DAY_FIELDS: readonly string[] = [
 	'verticals',
 	'sections',
 	'leads',
+	'earlier_leads',
 	'items'
 ];
 

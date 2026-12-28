@@ -184,6 +184,8 @@ export const EvaluationDigestVerticalRefSchema = z.strictObject({
 export const EvaluationDigestLeadSchema = z.strictObject({
   item_id: DigestItemIdSchema,
   reason: NonEmptySchema,
+  // Optional with no default, so the hash of a frozen day does not change.
+  first_led_at: UtcSecondTimestampSchema.nullable().optional(),
 });
 
 export const EvaluationEarlierStorySchema = z.strictObject({
@@ -312,6 +314,7 @@ export const EvaluationDigestDaySchema = z.strictObject({
   verticals: z.array(EvaluationDigestVerticalRefSchema).nullable().optional(),
   items: z.array(EvaluationDigestItemSchema),
   leads: z.array(EvaluationDigestLeadSchema).default([]),
+  earlier_leads: z.array(EvaluationDigestLeadSchema).optional(),
   embeddings: EvaluationDigestEmbeddingsSchema.nullable().default(null),
 }).superRefine((day, ctx) => {
   const itemIds = day.items.map(item => item.item_id);
@@ -502,7 +505,7 @@ export function formatEvaluationCanonicalJson(payload: unknown): string {
   return `${escapeNonAsciiJson(JSON.stringify(prepareEvaluationJsonValue(payload), null, 2))}\n`;
 }
 
-const DIGEST_DAY_RECORD_LISTS = new Set(["items", "leads", "runs", "verticals"]);
+const DIGEST_DAY_RECORD_LISTS = new Set(["items", "leads", "earlier_leads", "runs", "verticals"]);
 
 function renderRecordLines(value: unknown, indent: string, key?: string): string {
   const step = `${indent}  `;
