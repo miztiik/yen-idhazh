@@ -16,6 +16,7 @@ async function fixture() {
     status: "active", weight: 1,
   });
   const row = FeedHealthStateRowSchema.parse({
+    publisher_id: null, article_request_outcomes: null,
     ...await Bun.file(new URL("../../../tests/fixtures/feed-ingest-plan/health-field-history.json", import.meta.url)).json(),
     endpoint_key: inputEndpointKey(source.feed_url),
   });

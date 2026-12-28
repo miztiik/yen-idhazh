@@ -362,6 +362,37 @@ describe("ledger Parquet readback", () => {
     });
   });
 
+  test("preserves publisher identity and known, zero and unknown request summaries through raw and compact health files", async () => {
+    await withOutputRoot(async root => {
+      const recording = plannerRecordings().find(row => row.name === "feed-health-state")!;
+      const rows = [
+        { ...recording.row, publisher_id: "recorded-publisher", article_requests: 3,
+          article_request_outcomes: [
+            { http_status: 403, failure_code: "http", count: 2 },
+            { http_status: 200, failure_code: "body-too-large", count: 1 },
+          ] },
+        { ...recording.row, attempt: 2, article_requests: 0, article_request_outcomes: [] },
+        { ...recording.row, attempt: 3 },
+      ];
+      const context = {
+        ledger: recording.name, rowContract: recording.contract, outputRoot: root,
+        ledgerSettings: compression, registryEntry: registration(recording.name),
+      };
+      for (const row of rows) {
+        const raw = await persistLedger({ ...context, rows: [row],
+          period: { tier: "raw", covers: "2026-10-20" } });
+        expect((await checkParquetReadback(recording.name, root, raw.files, recording.contract.schema))
+          .files[0]!.rows).toEqual([row]);
+      }
+      for (const [period, covers] of [["daily", "2026-10-20"], ["monthly", "2026-10"], ["yearly", "2026"]] as const) {
+        const compact = await persistLedger({ ...context, rows,
+          period: { tier: "compact", period, covers, builtFrom: rows.length } });
+        const read = await checkParquetReadback(recording.name, root, compact.files, recording.contract.schema);
+        expect(read.files[0]!.rows).toEqual(rows);
+      }
+    });
+  });
+
   test("rejects invalid rows without writing any file", async () => {
     await withOutputRoot(async root => {
       const recording = plannerRecordings().find(row => row.name === "selected-articles")!;

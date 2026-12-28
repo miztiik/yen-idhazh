@@ -6,9 +6,9 @@ import { renderRunFacts } from "../src/reporting/run-facts-markdown";
 import { renderFeedRest } from "../src/reporting/feed-rest-markdown";
 
 async function fixture() {
-  const feed = FeedHealthStateRowSchema.parse(await Bun.file(
+  const feed = FeedHealthStateRowSchema.parse({ publisher_id: null, article_request_outcomes: null, ...await Bun.file(
     new URL("../../../tests/fixtures/feed-ingest-plan/health-field-history.json", import.meta.url),
-  ).json());
+  ).json() });
   const run = PlanRunRowSchema.parse({
     run_id: feed.run_id, date: feed.date, attempt: feed.attempt, started_at: feed.checked_at,
     duration_ms: 1234, status: "completed", failure_code: null, selected_count: 2,
