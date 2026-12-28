@@ -28,7 +28,8 @@ export type EventPoints = {
   last_at: number;
 };
 
-export type RevisionRule = TrackTopicsSettings["events"] & Pick<TreeSettings, "founder_floor" | "merge_gap_days">;
+export type RevisionRule = Omit<TrackTopicsSettings["events"], "series">
+  & Pick<TreeSettings, "founder_floor" | "merge_gap_days">;
 
 /** What groups story clusters: a score of two, and the average a group of them must reach. */
 export type JoinScore = { of: (a: ClusterPoint, b: ClusterPoint) => number; cut: number };

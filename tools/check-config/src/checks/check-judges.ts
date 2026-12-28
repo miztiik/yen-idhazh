@@ -3,6 +3,7 @@ import { ContentSimilarityEvaluationConfigSchema } from "@idhazh/common-contract
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { SimilarityJudgeSchema } from "@idhazh/common-contracts/similarity-judge/settings";
 import { relative, sep } from "node:path";
+import { CanaryMatrixSettingsSchema, MATRIX_FILE } from "../../../../services/content-similarity-judge/src/declare-canary-matrix";
 import { ReasonMeasurementSettingsSchema } from "../../../../services/content-similarity-judge/src/declare-judge-reason-measurement";
 import { JudgeConfigSchema, SelfChecksSchema } from "../../../../services/model-guardrails/src/judge-canaries";
 import { loadCanaryManifest, plantedCanaryPaths } from "../../../../services/model-guardrails/src/load-canary-manifest";
@@ -15,6 +16,7 @@ const JUDGE_FILES = {
   "judges/content-similarity-canaries.json": SimilarityCanariesSchema,
   "judges/content-similarity-evaluation.json": ContentSimilarityEvaluationConfigSchema,
   "judges/content-similarity-reason-measurement.json": ReasonMeasurementSettingsSchema,
+  [MATRIX_FILE]: CanaryMatrixSettingsSchema,
   "judges/model-guardrails-judge.json": JudgeConfigSchema,
   "judges/model-guardrails-self-checks.json": SelfChecksSchema,
 };

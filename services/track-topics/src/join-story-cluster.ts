@@ -2,6 +2,7 @@
 import { canonicalSimilarityJson } from "@idhazh/common-contracts/similarity-judge/canonical-json";
 import { createHash } from "node:crypto";
 import { cosine, meanCosine } from "./compare-vectors";
+import type { SeriesRule } from "./compare-series-headlines";
 import { countSharedNames, type Name } from "./count-shared-names";
 
 export type JoinPolicy = {
@@ -35,9 +36,11 @@ export type CandidateScore = {
 
 export type JoinDecision = { joined: CandidateScore | null; candidates: CandidateScore[] };
 
-/** Weights and changes name the rule they came from. */
-export const nameJoinRule = (policy: JoinPolicy & { recent_members: number }) =>
-  `join-${createHash("sha256").update(canonicalSimilarityJson(policy, false)).digest("hex").slice(0, 12)}`;
+/** Weights and changes name the rule they came from, the series rule included while it applies. */
+export const nameJoinRule = ({ series, ...policy }: JoinPolicy & { recent_members: number; series: SeriesRule | null }) =>
+  `join-${createHash("sha256")
+    .update(canonicalSimilarityJson(series === null ? policy : { ...policy, series }, false))
+    .digest("hex").slice(0, 12)}`;
 
 export function scoreCandidate(cluster: ArrivingCluster, event: CandidateEvent, policy: JoinPolicy): CandidateScore {
   const founder = cosine(cluster.centroid, event.founder);

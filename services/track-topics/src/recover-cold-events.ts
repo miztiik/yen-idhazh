@@ -10,6 +10,7 @@ import type { TopicTree, TreeEvent } from "./declare-topic-tree";
 import { AnchorRowSchema, SignatureRowSchema, type SignatureRow } from "./declare-tree-records";
 import type { TreeSettings } from "./declare-tree-settings";
 import { joinStoryCluster, type CandidateScore, type JoinPolicy } from "./join-story-cluster";
+import type { HoldsEdition } from "./keep-editions-apart";
 import { decodeEventNode, type Membership } from "./map-tree-records";
 import type { RunVectors } from "./hold-run-vectors";
 import type { Encode } from "./read-tree-vectors";
@@ -23,6 +24,7 @@ const MAX_SEARCH_CHARS = 10_000;
 
 export type ColdCluster = {
   id: string;
+  story_ids: readonly string[];
   centroid: readonly number[];
   /** The mean of its stories' topic vectors, which the event takes until more arrive. */
   topic: readonly number[];
@@ -54,6 +56,7 @@ export function createEventRecovery(input: {
   now: string;
   /** Filled with each recovered event's parent edge, which the graph holds already. */
   memberships: Map<string, Membership>;
+  holdsEdition: HoldsEdition;
 }): RecoverEvent {
   const { tree, vectors, graph, settings } = input;
   const loaded = new Set<string>();
@@ -117,8 +120,13 @@ export function createEventRecovery(input: {
 
   return async cluster => {
     // Events sharing no name stay dormant, so only the months the others name are downloaded.
-    const matches = (await searchSignatures(cluster)).filter(({ event }) => cluster.names.length === 0
+    const named = (await searchSignatures(cluster)).filter(({ event }) => cluster.names.length === 0
       || event.names.length === 0 || countSharedNames(cluster.names, event.names.map(([name]) => [name])) > 0);
+    const matches: typeof named = [];
+    for (const match of named) {
+      const event = { ...match.event, founder_day: match.signature.founder_day };
+      if (!await input.holdsEdition(cluster.story_ids, event)) matches.push(match);
+    }
     if (matches.length === 0) return null;
     const anchors = await readAnchors(matches.map(match => match.signature));
     const embedded = await embedFounders(matches.map(match => match.signature).filter(row => !anchors.has(row.event_id)));
