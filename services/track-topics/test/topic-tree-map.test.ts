@@ -168,15 +168,17 @@ async function refit(
   return { fit, recorded: changes.changes().map(change => `${change.op} ${change.level} ${change.subject_id}`) };
 }
 
-test("a pass between full fits adds a topic only where a new event gathers", async () => {
+test("a pass between full fits adds a topic only where most events are new", async () => {
   const unclaimed = [...floods, ...chips].map(row => [row, null] as const);
   const tree = emptyTree();
   // Events a full fit left out, clustered alone again, would make the topics that fit refused.
   await refit(tree, unclaimed, false, () => true);
   expect(tree.topics.size).toBe(0);
-  await refit(tree, unclaimed, false, row => row > 0);
+  // Five of the eight floods are new, and one of the eight chip reports.
+  await refit(tree, unclaimed, false, row => row < 3 || row > floods.length);
   expect([...tree.topics.keys()]).toHaveLength(1);
   expect(tree.events.get("flood-0")!.topic_id).toBe([...tree.topics.keys()][0]!);
+  expect(tree.events.get("chip-0")!.topic_id).toBeNull();
   expect([...tree.events.values()].every(held => held.weighed)).toBe(true);
 }, 120_000);
 
