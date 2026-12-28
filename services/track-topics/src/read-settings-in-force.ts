@@ -1,6 +1,6 @@
 /** Which grouping settings does a run use: the committed ones, the facts name rule and the newest adopted trials? */
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
-import { TreeSettingTrialsRowContract, type TreeSettingTrialsRow } from "@idhazh/common-contracts";
+import { TreeSettingTrialsRowReadContracts, type TreeSettingTrialsRow } from "@idhazh/common-contracts";
 import {
   applyTreeSetting, parseScorer, readScorerInForce, readSettingInForce, type AppliedSettings,
 } from "./decide-tree-trial";
@@ -22,7 +22,7 @@ export async function readSettingsInForce(
   if (judged === null) return settings;
   const days = Array.from({ length: judged.lookback_days + 1 }, (_, back) => utcDayBefore(today, judged.lookback_days - back));
   try {
-    const trials = await readDayRows<TreeSettingTrialsRow>(root, "tree-setting-trials", TreeSettingTrialsRowContract, days);
+    const trials = await readDayRows<TreeSettingTrialsRow>(root, "tree-setting-trials", TreeSettingTrialsRowReadContracts, days);
     const applied = applyTreeSetting(
       applyTreeSetting(settings, readSettingInForce(trials, "event")), readSettingInForce(trials, "topic"));
     const scorer = settings.tree.scorer_enforced ? readScorerInForce(trials) : null;

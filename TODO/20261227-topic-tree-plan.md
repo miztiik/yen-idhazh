@@ -201,17 +201,17 @@ A signature match older than `anchor_months` is verified by embedding its founde
 
 ### 2.10 Quality and hill climbing
 
-| Id | Level | Climb (the one number a trial must raise) | Vetoes (must not worsen) |
+| Id | Level | Climb (the one number a trial must improve) | Vetoes (must not worsen) |
 | --- | --- | --- | --- |
 | Q1 | Story cluster | B-Cubed F0.5 on judged blocks (precision counts double) | recall; mate precision; largest cluster |
-| Q2 | Event | B-Cubed F1 | CEAF-e; predicted to reference count ratio; weakest consecutive link |
+| Q2 | Event | wrong joins on judged different-event pairs (lower is better) | missed joins above what fixed reference floors miss on the same cases plus `judged.missed_join_ceiling.max_rise` (0.05), so adoptions never ratchet it; CEAF-e; predicted to reference count ratio; weakest consecutive link |
 | Q3 | Topic | intruder accuracy: 5 member headlines plus 1 from the nearest topic (chance 1 in 6), 3 draws | unplaced share inside 15-30%; topic count band; duplicate topics; ID retention; name coverage; placement precision |
 | Q4 | Tree | - | rule violations 0 (a gate) |
 
 - One climb number per level, never a composite: with two, every change wins something. Precision and recall are shown beside it.
 - Only items with a candidate neighbour are scored, because single-report items (88% of story clusters today) would inflate every level.
 - Candidate settings are the HDBSCAN sweep, join thresholds stepped by `join_trial_step`, the founder/centroid blend and each new scorer version. A trial replays the `tune` window with its new joins judged first; a topic trial needs its own intruder verdicts, so at most one runs a night.
-- A setting is kept only when the bootstrap interval of its gain excludes zero (paired for story clusters and events, unpaired for topics, whose judged items differ per setting), no veto worsens, and it does not worsen on the `holdout` window that no trial replays. Every trial is filed in L4; the next run uses the newest active setting, with no human step.
+- A setting is kept only when the bootstrap interval of its gain excludes zero (paired for story clusters and events, unpaired for topics, whose judged items differ per setting), no veto worsens, and it does not worsen on the `holdout` window that no trial replays. An event setting or join scorer also needs `judged.min_different_event_cases` (10) judged joins to another event: a gain measured on fewer looks sure when it is not. Every trial is filed in L4; the next run uses the newest active setting, with no human step.
 
 ### 2.11 Metrics
 
@@ -220,7 +220,7 @@ The registry (`config/topic-metrics.json`) declares each metric once: id, level,
 | Id | Level | Watch metrics | Informs |
 | --- | --- | --- | --- |
 | W1 | Story cluster | precision and recall; wrong and missed joins; mate precision (judged pairs drawn from inside clusters, per pair, so large ones weigh more); size p95 and max; singleton share; span hours p95; copy share; ID retention | the join floor |
-| W2 | Event | precision and recall; wrong and missed joins by day gap; retrieval candidate recall; joins refused only by the founder floor; spread p95; span days, places and days per event; states; revivals within 30 days; recoveries, missed and false; merges, splits, their judged precision and merge-then-split reversals; ID retention; judged edge precision; largest event | floors, retrieval, tau, lifecycle, merge rules, edges |
+| W2 | Event | precision, recall and F1; wrong and missed joins by day gap; retrieval candidate recall; joins refused only by the founder floor; spread p95; span days, places and days per event; states; revivals within 30 days; recoveries, missed and false; merges, splits, their judged precision and merge-then-split reversals; ID retention; judged edge precision; largest event | floors, retrieval, tau, lifecycle, merge rules, edges |
 | W3 | Topic | DBCV; membership churn; name churn; largest topic share | fit cadence, rename rule |
 | W4 | Judge | planted cases caught; same answer in both orders; unresolved share; agreement with the audit model and the committed labels; minutes | whether tonight's verdicts count |
 | W5 | Store | vectors added and retired; snapshot, largest asset and download MB; search ms | retention, T2 |

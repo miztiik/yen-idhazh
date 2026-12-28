@@ -2,6 +2,7 @@
 import LogisticRegression from "ml-logistic-regression";
 import { Matrix } from "ml-matrix";
 import { boundShare } from "./bound-share";
+import { findMissedJoinBreach, type AdoptionLimits } from "./decide-tree-trial";
 import {
   readJoinFeatures, type JoinFeatures, type JoinScorer, type JoinScorerSettings,
 } from "./declare-join-scorer";
@@ -121,16 +122,22 @@ export function limitCutStep(scorer: JoinScorer, inForce: JoinScorer | null, ste
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 
 /**
- * A version may join only when the lower bound of its held-out precision reaches the floor and its event B-Cubed F1
- * on the held-out joins is surely above the fixed rule's. Its joins are measured under the founder floor, as it runs.
+ * A version may join only when the lower bound of its held-out precision reaches the floor, enough held-out joins are
+ * to another event to show it surely joins fewer of them than the fixed rule, and it stays under the missed-join
+ * ceiling, whose reference is the holdout window replayed at the reference floors. Its joins are measured under the
+ * founder floor, as it runs.
  */
 export function checkJoinScorer(
   scorer: JoinScorer, holdout: readonly JoinExample[], settings: JoinScorerSettings, bootstrap: BootstrapOptions,
-  founderFloor: number,
+  founderFloor: number, limits: AdoptionLimits,
 ): { passes: boolean; reason: string } {
   const refused = (reason: string) => ({ passes: false, reason });
   if (holdout.length < settings.min_holdout_joins) {
     return refused(`${holdout.length} of ${settings.min_holdout_joins} held-out judged joins`);
+  }
+  const different = holdout.filter(one => one.judged.answer === "NO").length;
+  if (different < limits.minDifferentCases) {
+    return refused(`${different} of ${limits.minDifferentCases} held-out judged joins of two events`);
   }
   const joins = joinedAt(scorer, founderFloor);
   const precision = boundShare(holdout.filter(joins).map(one =>
@@ -145,10 +152,16 @@ export function checkJoinScorer(
     const report = one.judged.subjects.find(subject => subject.role === "new_report")!.story_key;
     return tallyCase(one.judged, { cluster: () => "", event: key => !joined && key === report ? "apart" : "held" });
   };
-  const gain = compareTallies(holdout.map(one => tally(one, one.rule_joins)), holdout.map(one => tally(one, joins(one))),
-    bootstrap).get("event_b_cubed_f1");
-  if (gain === undefined || gain.low <= 0) {
-    return refused(`not surely better than the fixed rule on ${holdout.length} held-out joins`);
+  const compared = compareTallies(holdout.map(one => tally(one, one.rule_joins)),
+    holdout.map(one => tally(one, joins(one))), bootstrap);
+  const wrong = compared.get("event_wrong_join_share");
+  if (wrong === undefined || wrong.high >= 0) {
+    return refused(`not surely fewer wrong joins than the fixed rule on ${holdout.length} held-out joins`);
   }
-  return { passes: true, reason: `held-out precision lower bound ${percent(precision.low)}, floor ${floor}, and it beats the fixed rule on ${holdout.length} joins` };
+  // A join whose stories the reference replay does not hold is left out of both sides.
+  const reference = holdout.map(one => tallyCase(one.judged, limits.reference));
+  const breach = findMissedJoinBreach(compareTallies(reference, holdout.map((one, at) =>
+    Object.keys(reference[at]!).length === 0 ? {} : tally(one, joins(one))), bootstrap), limits.maxMissedRise);
+  if (breach !== null) return refused(`${breach} on ${holdout.length} held-out joins`);
+  return { passes: true, reason: `held-out precision lower bound ${percent(precision.low)}, floor ${floor}, and surely fewer wrong joins than the fixed rule on ${holdout.length} joins` };
 }
