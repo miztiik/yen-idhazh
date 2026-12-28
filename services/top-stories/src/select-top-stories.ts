@@ -68,24 +68,32 @@ type CapCounts = {
   omitted_block_full: number;
 };
 
-type LeadCandidate = {
+type LeadDraft = {
   readonly item: TopStoryCandidateItem;
   readonly clusterAnchorItemId: string;
   readonly primarySubjectId: string | null;
   readonly matchedSubjects: readonly string[];
-  readonly rankTerm: number;
-  readonly sharedSubjectTerm: number;
-  readonly multiOutletTerm: number;
+  readonly reachTerm: number;
+  readonly todayTerm: number;
+  readonly freshnessTerm: number;
+  readonly watchedTerm: number;
   readonly alsoCoveredBy: number | null;
   readonly faithfulOutletsToday: number;
+  readonly newsroomsToday: number;
+  readonly storyNewsrooms: number;
   readonly ageHours: number | null;
   readonly freshness: number;
-  readonly score: number;
   readonly reason: string;
   readonly reasonKind: LeadReasonKind;
   readonly reasonSubject: string | null;
   readonly fromDeskFallback: boolean;
   readonly fromYesterday: boolean;
+};
+
+/** A draft ranked against every other draft, which the article term needs. */
+type LeadCandidate = LeadDraft & {
+  readonly articleTerm: number;
+  readonly score: number;
 };
 
 function spelled(count: number): string {
@@ -95,6 +103,34 @@ function spelled(count: number): string {
 
 function capitalise(word: string): string {
   return word.length === 0 ? word : `${word[0]!.toUpperCase()}${word.slice(1)}`;
+}
+
+/** 0 for one newsroom and 1 from `fullNewsrooms` up; on a log scale, so early newsrooms count for more. */
+function newsroomShare(newsrooms: number, fullNewsrooms: number): number {
+  return Math.min(1, Math.log(newsrooms) / Math.log(fullNewsrooms));
+}
+
+/** The share of the other candidates whose rank score is below this one; a missing score is below every score. */
+function articlePercentile(rankScore: number | null, rankScores: readonly (number | null)[]): number {
+  if (rankScore === null) return 0;
+  if (rankScores.length === 1) return 1;
+  const below = rankScores.filter(other => other === null || other < rankScore).length;
+  return below / (rankScores.length - 1);
+}
+
+/** The newest report in today's group, so a story newsrooms are still adding to stays fresh. */
+function newestPublishedAt(
+  memberItemIds: readonly string[],
+  itemsById: ReadonlyMap<string, TopStoryCandidateItem>,
+): string | null {
+  let newest: string | null = null;
+  for (const itemId of memberItemIds) {
+    const publishedAt = itemsById.get(itemId)?.published_at ?? null;
+    if (publishedAt !== null && (newest === null || Date.parse(publishedAt) > Date.parse(newest))) {
+      newest = publishedAt;
+    }
+  }
+  return newest;
 }
 
 function strongestSubjectCluster(clusters: readonly SubjectCluster[]): SubjectCluster {
@@ -179,27 +215,24 @@ function computeDeskLeads(items: readonly TopStoryCandidateItem[]): Map<string, 
   return deskLeads;
 }
 
-function computeMultiOutletTerm(faithfulOutletsToday: number, policy: TopStoriesPolicy): number {
-  if (faithfulOutletsToday < policy.lead_multi_outlet_floor || policy.lead_multi_outlet_weight <= 0) {
-    return 0;
-  }
-  const raw = policy.lead_multi_outlet_weight * Math.log1p(faithfulOutletsToday - policy.lead_multi_outlet_floor + 1);
-  return Math.min(policy.lead_multi_outlet_cap, raw);
-}
-
 function resolveReason(input: {
   item: TopStoryCandidateItem;
-  faithfulOutletsToday: number;
+  newsroomsToday: number;
+  storyNewsrooms: number;
   matchedClusters: readonly SubjectCluster[];
   qualifyingClusters: readonly SubjectCluster[];
   deskLeads: ReadonlyMap<string, string>;
   deskNames: Readonly<Record<string, string>>;
   policy: TopStoriesPolicy;
 }): { reason: string; reasonKind: LeadReasonKind; reasonSubject: string | null; fromDeskFallback: boolean } | null {
-  const { item, faithfulOutletsToday, matchedClusters, qualifyingClusters, deskLeads, deskNames, policy } = input;
-  if (faithfulOutletsToday >= policy.lead_multi_outlet_floor) {
+  const { item, newsroomsToday, storyNewsrooms, matchedClusters, qualifyingClusters, deskLeads, deskNames, policy } =
+    input;
+  if (storyNewsrooms >= policy.lead_multi_outlet_floor) {
+    const covered = `${capitalise(spelled(storyNewsrooms))} of our sources covered this story`;
     return {
-      reason: `${capitalise(spelled(faithfulOutletsToday))} of our sources covered this story today.`,
+      reason: storyNewsrooms === newsroomsToday
+        ? `${covered} today.`
+        : `${covered}, ${spelled(newsroomsToday)} of them today.`,
       reasonKind: "multi-outlet-cluster",
       reasonSubject: null,
       fromDeskFallback: false,
@@ -418,8 +451,9 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
   }
 
   const deskLeads = computeDeskLeads(request.items);
+  const itemsById = new Map(request.items.map(item => [item.item_id, item]));
   const omitted = new Map<string, string>();
-  const candidates: LeadCandidate[] = [];
+  const drafts: LeadDraft[] = [];
   const eligibleMultiOutletClusters = new Set<string>();
   let eligibleItems = 0;
   let omittedBandLow = 0;
@@ -460,17 +494,20 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
     }
     eligibleItems += 1;
 
-    const faithfulOutletsToday = cluster?.faithful_outlets_today ?? 1;
-    if (faithfulOutletsToday >= policy.lead_multi_outlet_floor) {
+    const newsroomsToday = cluster?.newsrooms_today ?? 1;
+    const storyNewsrooms = cluster?.story_newsrooms ?? 1;
+    if (storyNewsrooms >= policy.lead_multi_outlet_floor) {
       eligibleMultiOutletClusters.add(clusterAnchorItemId);
     }
+    const faithfulOutletsToday = cluster?.faithful_outlets_today ?? 1;
     const alsoCoveredBy = cluster === undefined ? null : Math.max(0, cluster.total_outlets_today - 1);
     const matchedClusters = clustersByItem.get(item.item_id) ?? [];
     const qualifyingClusters = matchedClusters.filter(entry => entry.sources.size >= policy.lead_cluster_floor);
 
     const resolvedReason = resolveReason({
       item,
-      faithfulOutletsToday,
+      newsroomsToday,
+      storyNewsrooms,
       matchedClusters,
       qualifyingClusters,
       deskLeads,
@@ -488,29 +525,26 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
       : matchedClusters.length > 0
         ? strongestSubjectCluster(matchedClusters).entity
         : null;
-    const rawRankTerm = policy.lead_rank_weight * (item.rank_score ?? 0);
-    const rankTerm = rawRankTerm === 0 ? 0 : rawRankTerm;
-    // Largest single qualifying watchlist weight, never a sum across subjects.
-    const sharedSubjectTerm = qualifyingClusters.length > 0 ? policy.lead_shared_subject_weight : 0;
-    const multiOutletTerm = computeMultiOutletTerm(faithfulOutletsToday, policy);
-    const ageHours = item.published_at === null ? null : Math.max(0, hoursBetween(request.now, item.published_at));
-    const freshness = freshnessMultiplier(item.published_at, request.now, policy);
-    const worth = rankTerm + sharedSubjectTerm + multiOutletTerm;
-    const rawScore = worth * freshness;
+    const newest = newestPublishedAt(cluster?.member_item_ids ?? [item.item_id], itemsById);
+    const ageHours = newest === null ? null : Math.max(0, hoursBetween(request.now, newest));
+    const freshness = freshnessMultiplier(newest, request.now, policy);
 
-    candidates.push({
+    drafts.push({
       item,
       clusterAnchorItemId,
       primarySubjectId,
       matchedSubjects: matchedClusters.map(entry => entry.entity),
-      rankTerm,
-      sharedSubjectTerm,
-      multiOutletTerm,
+      reachTerm: policy.lead_reach_weight * newsroomShare(storyNewsrooms, policy.lead_full_newsrooms),
+      todayTerm: policy.lead_today_weight * newsroomShare(newsroomsToday, policy.lead_full_newsrooms),
+      freshnessTerm: policy.lead_freshness_weight * freshness,
+      // One qualifying watched subject earns the whole weight; a second adds nothing.
+      watchedTerm: qualifyingClusters.length > 0 ? policy.lead_watched_weight : 0,
       alsoCoveredBy,
       faithfulOutletsToday,
+      newsroomsToday,
+      storyNewsrooms,
       ageHours,
       freshness,
-      score: rawScore === 0 ? 0 : rawScore,
       reason: resolvedReason.reason,
       reasonKind: resolvedReason.reasonKind,
       reasonSubject: resolvedReason.reasonSubject,
@@ -518,6 +552,14 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
       fromYesterday: datedToUtcDay(item.published_at, yesterday),
     });
   }
+
+  const rankScores = drafts.map(draft => draft.item.rank_score);
+  const candidates: LeadCandidate[] = drafts.map(draft => {
+    const articleTerm = policy.lead_article_weight * articlePercentile(draft.item.rank_score, rankScores);
+    const total = draft.reachTerm + draft.todayTerm + draft.freshnessTerm + articleTerm + draft.watchedTerm;
+    // Weights sum to 1 only within a floating-point tolerance.
+    return { ...draft, articleTerm, score: Math.min(1, total) };
+  });
 
   candidates.sort(compareCandidates);
   const {
@@ -584,11 +626,15 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
     source_id: candidate.item.source_id,
     score: candidate.score,
     rank_score: candidate.item.rank_score,
-    rank_term: candidate.rankTerm,
-    shared_subject_term: candidate.sharedSubjectTerm,
-    multi_outlet_term: candidate.multiOutletTerm,
+    reach_term: candidate.reachTerm,
+    today_term: candidate.todayTerm,
+    freshness_term: candidate.freshnessTerm,
+    article_term: candidate.articleTerm,
+    watched_term: candidate.watchedTerm,
     also_covered_by: candidate.alsoCoveredBy,
     faithful_outlets_today: candidate.faithfulOutletsToday,
+    newsrooms_today: candidate.newsroomsToday,
+    story_newsrooms: candidate.storyNewsrooms,
     age_hours: candidate.ageHours,
     freshness: candidate.freshness,
     from_yesterday: candidate.fromYesterday,
@@ -625,7 +671,7 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
       yesterday_overflow_count: yesterdayOverflowCount,
       under_leading_min: false,
       selected_multi_outlet_clusters: leads.filter(
-        lead => lead.faithful_outlets_today >= policy.lead_multi_outlet_floor,
+        lead => lead.story_newsrooms >= policy.lead_multi_outlet_floor,
       ).length,
       cutoff_score: cutoffScore,
       best_uncapped_omitted_score: bestBlockFullScore,

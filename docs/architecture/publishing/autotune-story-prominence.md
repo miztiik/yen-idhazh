@@ -1,6 +1,6 @@
 # What decides a story's prominence
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-28
 
 What puts one story above another on the page, and what would make those weights
 fit themselves instead of being chosen by hand.
@@ -11,15 +11,19 @@ Anything stated as future is an intention, not a design of record.
 
 ## What is hand-set today
 
-The leading block is a weighted sum, and every weight in it is a number a person
-chose. [layout.md](layout.md) owns the table and what each term means; these are
-the values in `config/idhazh.json` as this stub is written:
+The leading block is a weighted sum of five parts, each from 0 to 1, and every
+weight in it is a number a person chose.
+[how-a-day-is-ordered-and-what-each-desk-published.md](how-a-day-is-ordered-and-what-each-desk-published.md#the-weighted-score-that-chooses-the-leading-block)
+owns the table and what each part means; these are the values in
+`config/idhazh.json` as this stub is written. The five weights add to 1:
 
 | Knob | Ships at | What it weighs |
 | --- | ---: | --- |
-| `ui.lead_rank_weight` | 1.0 | the plan-time score every story carries |
-| `ui.lead_shared_subject_weight` | 0.2 | a flat step where enough sources named one entity |
-| `ui.lead_also_covered_weight` | 0.0 | other sources carrying the story, per source |
+| `ui.lead_reach_weight` | 0.35 | newsrooms on the story today and on the last earlier day it ran |
+| `ui.lead_today_weight` | 0.25 | newsrooms on the story today |
+| `ui.lead_freshness_weight` | 0.15 | the age of the newest report |
+| `ui.lead_article_weight` | 0.15 | where the lead article's plan-time score stands among the day's candidates |
+| `ui.lead_watched_weight` | 0.10 | a watched subject enough feeds named |
 | `placement.freshness_decay_at_scale` | 0.5 | how much age has cost by the scale hour |
 
 ## What this page must not claim

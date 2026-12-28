@@ -73,7 +73,6 @@ export class Conversation {
 
 	private readonly settings: BrowserChatSettings;
 	private readonly reader: DigestReader;
-	private readonly judges: HeldChatJudges;
 	private readonly record: ChatRecorder;
 	private previous: RememberedTurn | null = null;
 	private writing = new AbortController();
@@ -81,10 +80,9 @@ export class Conversation {
 	private scoring: Promise<void> = Promise.resolve();
 	private asked = 0;
 
-	constructor(settings: BrowserChatSettings, reader: DigestReader, judges: HeldChatJudges, record: ChatRecorder) {
+	constructor(settings: BrowserChatSettings, reader: DigestReader, record: ChatRecorder) {
 		this.settings = settings;
 		this.reader = reader;
-		this.judges = judges;
 		this.record = record;
 	}
 
@@ -111,8 +109,16 @@ export class Conversation {
 		this.previous = null;
 	}
 
+	/** The reader is leaving the page: writing stops, and a question not yet answered is taken back. */
+	leave(): void {
+		this.writing.abort();
+		this.turns = this.turns.filter((turn) => turn.phase === 'done' || turn.phase === 'failed');
+	}
+
 	/** False when the reader stopped it before anything was asked, so the question goes back to the box. */
-	async answer(turn: ShownTurn, held: HeldModel, { budget, furthest }: TurnSize): Promise<boolean> {
+	async answer(
+		turn: ShownTurn, held: HeldModel, helpers: HeldChatJudges, { budget, furthest }: TurnSize
+	): Promise<boolean> {
 		const question = turn.record.question;
 		turn.writtenBy = held.step;
 		this.busy = true;
@@ -121,7 +127,7 @@ export class Conversation {
 		const started = performance.now();
 		try {
 			await this.scoring;
-			const judges = await this.judges.prepare(signal);
+			const judges = await helpers.prepare(signal);
 			if (signal.aborted) return false;
 			const settings = furthest
 				? { ...this.settings, window_days: this.settings.max_window_days }
@@ -135,6 +141,8 @@ export class Conversation {
 				},
 				settings
 			);
+			// The reader left while it was being written, so it is not remembered.
+			if (!this.turns.includes(turn)) return true;
 			this.show(turn, held, result, budget);
 			const further = result.kind === 'question' && (result.weak || turn.outcome === 'nothing_found')
 				&& canLookFurther(question, result.window, settings);

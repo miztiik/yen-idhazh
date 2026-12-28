@@ -48,6 +48,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
   why: "A summary of exactly the cap lost its last sentence, and the checker read less than the model did.",
 }, {
   version: "2026-12-28",
+  change: "Add browser.placeholder, browser.follow_ups and browser.lead_stories.",
+  why: "The words the empty question box invites with, the questions offered under an answer and the stories on "
+    + "the start screen are the operator's to choose.",
+}, {
+  version: "2026-12-28",
   change: "Add the chat's name and per-device budgets; rename nothing_found_logit to keep_logit; drop the "
     + "evidence sentences, quotes and refusal settings, and add the weak-match note.",
   why: "The model reads whole summaries and answers in its own words, and the reader sees the whole answer.",
@@ -76,6 +81,10 @@ export const BrowserChatSettingsSchema = z.strictObject({
     icon: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/).describe("The id of an icon the site ships."),
   })).max(4).describe("Questions the chat page offers before the first one."),
   placeholder: z.string().min(1).max(60).describe("The words the empty question box invites with."),
+  follow_ups: z.array(z.string().min(1).max(60)).max(3)
+    .describe("Questions offered under the newest answer; each must read as a follow-up."),
+  lead_stories: z.int().min(0).max(5)
+    .describe("Leading stories of the newest day the start screen offers; 0 for none."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   still_thinking_seconds: Positive.describe("A wait this long says the answer is still coming."),

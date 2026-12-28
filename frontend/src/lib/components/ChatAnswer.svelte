@@ -6,7 +6,7 @@
 	import ChatSources from '$lib/components/ChatSources.svelte';
 	import ChatTurnActions from '$lib/components/ChatTurnActions.svelte';
 	import ChatWaiting from '$lib/components/ChatWaiting.svelte';
-	import { dayMonth } from '$lib/format';
+	import { dayMonth, plural } from '$lib/format';
 	import { storyHref } from '$lib/links';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
 	import { layOutAnswer, type AnswerSpan } from '../../../../packages/curious-chat/src/lay-out-answer';
@@ -48,9 +48,13 @@
 	// The stories in the order the reader meets them, so the first is [1]. A count lists every match.
 	const order = $derived(turn.outcome === 'count' || uncited ? turn.sources.map((_, index) => index + 1) : cited);
 	const shown = $derived(new Map(order.map((number, index) => [number, index + 1])));
-	const caption = $derived(turn.outcome === 'count' ? 'Newest matches' : uncited ? 'From these stories' : '');
 	// A list that grew under the words would push them about, so it arrives when the answer ends.
 	const listed = $derived(turn.phase === 'done' && order.length > 0);
+	const sourcesLabel = $derived(
+		turn.outcome === 'count'
+			? plural(order.length, 'newest match', 'newest matches')
+			: plural(order.length, 'source', 'sources')
+	);
 	// Naming the days searched makes asking further back visibly change something.
 	const nothingFound = $derived(
 		turn.record.window
@@ -106,35 +110,33 @@
 		{:else if turn.phase !== 'done' && turn.answer === ''}
 			<ChatWaiting {download} openedAt={turn.openedAt} {stillAfterSeconds} />
 		{:else}
-			<div class={['said', { beside: listed && turn.outcome !== 'count' }]}>
-				<div class="body">
-					{#if turn.outcome === 'count'}
-						{#if turn.count !== null && turn.record.window}
-							<p class="count">{turn.count.toLocaleString('en-GB')}</p>
-						{/if}
-						<p class="words">{turn.answer}</p>
-					{:else if turn.outcome === 'nothing_found'}
-						<p class="words">{nothingFound}</p>
-					{:else}
-						{#each blocks as block, at (at)}
-							{#if block.list}
-								<ul class="points">
-									{#each block.lines as line, row (row)}
-										<li>{@render words(line)}</li>
-									{/each}
-								</ul>
-							{:else}
-								<p class="words">{@render words(block.lines[0])}</p>
-							{/if}
-						{/each}
+			<div class="body">
+				{#if turn.outcome === 'count'}
+					{#if turn.count !== null && turn.record.window}
+						<p class="count">{turn.count.toLocaleString('en-GB')}</p>
 					{/if}
-					{#if turn.stopped}<p class="status">Stopped</p>{/if}
-					{#if turn.cutOff}<p class="status">Cut off at the length limit</p>{/if}
-				</div>
-				{#if listed}
-					<ChatSources sources={turn.sources} {order} {caption} />
+					<p class="words">{turn.answer}</p>
+				{:else if turn.outcome === 'nothing_found'}
+					<p class="words">{nothingFound}</p>
+				{:else}
+					{#each blocks as block, at (at)}
+						{#if block.list}
+							<ul class="points">
+								{#each block.lines as line, row (row)}
+									<li>{@render words(line)}</li>
+								{/each}
+							</ul>
+						{:else}
+							<p class="words">{@render words(block.lines[0])}</p>
+						{/if}
+					{/each}
 				{/if}
+				{#if turn.stopped}<p class="status">Stopped</p>{/if}
+				{#if turn.cutOff}<p class="status">Cut off at the length limit</p>{/if}
 			</div>
+			{#if listed}
+				<ChatSources sources={turn.sources} {order} label={sourcesLabel} />
+			{/if}
 		{/if}
 	</div>
 
@@ -182,18 +184,6 @@
 		gap: var(--space-3);
 		container-type: inline-size;
 		color: var(--color-text);
-	}
-	.said {
-		display: grid;
-		gap: var(--space-3);
-	}
-	/* Where the answer has room, its stories sit beside it. */
-	@container (min-width: 60rem) {
-		.said.beside {
-			grid-template-columns: minmax(0, var(--measure)) minmax(16rem, 1fr);
-			align-items: start;
-			gap: var(--space-6);
-		}
 	}
 	.words,
 	.points {

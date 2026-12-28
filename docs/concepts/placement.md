@@ -1,6 +1,6 @@
 # Placement
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-28
 
 How admitted stories are ordered and filed in a published day.
 
@@ -18,13 +18,18 @@ These are lead-order controls, not admission rules.
 
 | What it measures | Where the number lives |
 | --- | --- |
-| A subject several sources named, in the leading block | `ui.lead_shared_subject_weight` |
+| Newsrooms on a story across today and the last earlier day it ran | `ui.lead_reach_weight` |
+| Newsrooms on it today | `ui.lead_today_weight` |
+| Newsrooms at which either count scores its full 1 | `ui.lead_full_newsrooms` |
+| How new its newest report is | `ui.lead_freshness_weight` |
+| Where its article stands on the selection score | `ui.lead_article_weight` |
+| Whether it names a watched subject enough sources named | `ui.lead_watched_weight` |
 | Sources that have to name it before it counts | `ui.lead_cluster_floor` |
-| How much of a lead's score the selection number is | `ui.lead_rank_weight` |
-| What each other source carrying the story adds | `ui.lead_also_covered_weight` |
-| Hours a leading story keeps its full score before age counts | `placement.freshness_offset_hours` |
+| Hours a leading story keeps its full freshness before age counts | `placement.freshness_offset_hours` |
 | Hours past that at which it reaches the share below | `placement.freshness_scale_hours` |
-| Score share retained at that age | `placement.freshness_decay_at_scale` |
+| Freshness retained at that age | `placement.freshness_decay_at_scale` |
+
+The five weights add to 1.
 
 ## One order inside what a run added
 
@@ -34,37 +39,39 @@ For a current run, keep the order delivered by the verified selection.
 
 Keep run blocks in publication order. `introduced_by_run` must never decrease down the day's items. Sorting the whole day would move stories a reader had already read, so sorting and head constraints apply within each run's block.
 
-The leading block is separate. Assemble chooses it across the finished day and may refresh it each run without reordering the stream. It combines the selection score with shared-subject and coverage signals, then applies the story's current age. [The published order](../architecture/publishing/how-a-day-is-ordered-and-what-each-desk-published.md#the-weighted-score-that-chooses-the-leading-block) owns that formula.
+The leading block is separate. Assemble chooses it across the finished day and may refresh it each run without reordering the stream. It scores each story from 0 to 1 on how many newsrooms carried it, today and on the last earlier day it ran, on how new its newest report is, on where its article stands on the selection score, and on whether it names a watched subject. [The published order](../architecture/publishing/how-a-day-is-ordered-and-what-each-desk-published.md#the-weighted-score-that-chooses-the-leading-block) owns that formula.
 
-### The leading score's Gaussian age multiplier
+### The leading score's freshness curve
 
 [`compute-freshness.ts`](../../services/top-stories/src/compute-freshness.ts) applies
-a Gaussian curve with a flat shoulder. Age is the hours from the item's
-`published_at` to the run's `generated_at`, both UTC. The leading block is chosen
-during backend assembly; a browser reads those stored leads and does not choose
-them again from its own clock.
+a Gaussian curve with a flat shoulder. Age is the hours from the newest
+`published_at` among the story's reports of today to the run's `generated_at`,
+both UTC. The leading block is chosen during backend assembly; a browser reads
+those stored leads and does not choose them again from its own clock.
 
-Inside `freshness_offset_hours` the multiplier is exactly 1.0. Past that offset,
+Inside `freshness_offset_hours` the value is exactly 1.0. Past that offset,
 the calculation is:
 
 ```text
 past_offset = age_hours - freshness_offset_hours
 sigma_squared = -(freshness_scale_hours * freshness_scale_hours)
                 / (2 * log(freshness_decay_at_scale))
-multiplier = exp(-(past_offset * past_offset) / (2 * sigma_squared))
+freshness = exp(-(past_offset * past_offset) / (2 * sigma_squared))
 ```
 
-At `freshness_scale_hours` past the offset, the multiplier equals
-`freshness_decay_at_scale`. With the committed settings, a story keeps its full
-score for six hours and half its score at thirty hours old. The curve approaches
+At `freshness_scale_hours` past the offset, the value equals
+`freshness_decay_at_scale`. With the committed settings, a story keeps the full
+value for six hours and half of it at thirty hours old. The curve approaches
 zero; it has no finite cutoff. A missing date or a future date receives 1.0.
 Setting `freshness_decay_at_scale` to 1.0 disables the curve exactly.
 
-Age multiplies the weighted leading score; it is not an added bonus. It changes
-neither grouping nor the fixed story stream.
+The value is one of the leading score's five parts, weighted by
+`ui.lead_freshness_weight`, so age can cost a story at most that weight. It
+changes neither grouping nor the fixed story stream.
 [select-top-stories.test.ts](../../services/top-stories/test/select-top-stories.test.ts)
-checks the shoulder, a missing date and the point where the score halves, and that
-later assembly can change the leads without changing the stored rank scores.
+checks the shoulder, a missing date, the newest report and the point where the
+value halves, and that later assembly can change the leads without changing the
+stored rank scores.
 
 ## The frame, and the three things it may never do
 

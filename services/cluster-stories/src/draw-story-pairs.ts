@@ -40,6 +40,7 @@ type BaseScoredPair = {
   cosine: number;
   headline: boolean;
   score: number;
+  rescaledScore: number | null;
   sameOutlet: boolean;
   stratum: JudgeDecisionStratum;
 };
@@ -151,7 +152,10 @@ function collectCanonicalPairs(
       const { cosine, headline, score } = terms;
       kept.set(key, {
         ownCount,
-        pair: { left: a.id, right: b.id, cosine, headline, score, sameOutlet, stratum },
+        pair: {
+          left: a.id, right: b.id, cosine, headline, score, rescaledScore: cslsTerms?.score ?? null,
+          sameOutlet, stratum,
+        },
       });
     }
   }
@@ -377,6 +381,7 @@ export function drawStoryPairs(
           cosine: pair.cosine,
           headline: pair.headline,
           score: pair.score,
+          rescaled_score: pair.rescaledScore,
           bucket: slice.bucket,
           slice_low: slice.low,
           slice_high: slice.high,

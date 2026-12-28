@@ -30,10 +30,11 @@ screen's edge on a phone. The bar, the conversation and the box share one column
 as wide as `frame.reading_max_px`. The box grows with the question and holds the
 model and the send button; Enter sends and Shift+Enter starts a line. It invites
 with `browser.placeholder`, and while the reader is in it its outline takes the
-wordmark's gradient with a glint running round it. The reader's words sit in a
-tinted bubble and the answer is read straight off the page. On a wide screen
-each answer's stories sit in a quiet list beside its text. Before the first
-question it offers `browser.suggestions`.
+wordmark's colours, turning very slowly. The reader's words sit in a tinted
+bubble and the answer is read straight off the page. Before the first question it
+offers the newest day's first `browser.lead_stories` leading stories, each asking
+"What happened: " and its headline, and `browser.suggestions`. Under the newest
+answer that cites stories it offers `browser.follow_ups`.
 
 A story's Ask link on a reading page arrives as `?story=<date>/<item id>`. The
 page reads that published day and puts "What happened: " and the story's headline
@@ -45,8 +46,9 @@ crafted link cannot put its own text in front of the model.
   [choice](how-a-readers-browser-loads-a-chat-model.md#choosing-a-model) - with
   everything a first answer downloads until this browser holds it, and opens the
   list of models with their sizes and licences. While a download is still to
-  come, a suggestion fills the box instead of sending, so a tap never starts one.
-  The chip turns into the download's progress, and Stop cancels it.
+  come, a suggestion or a leading story fills the box instead of sending, so a
+  tap never starts one. The chip turns into the download's progress, and Stop
+  cancels it.
 - While it works, the page shows moving dots beside "Reading the news", "Still
   thinking" after `still_thinking_seconds`, or the share of a download with a
   bar. The answer then appears as the model writes it, and the page never says
@@ -54,11 +56,11 @@ crafted link cannot put its own text in front of the model.
 - The answer is the model's own words, with
   [addresses and unread citations removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
   Each citation is a small number linking its story, numbered in the order the
-  answer first cites them; the cited stories are listed once the answer ends, or
-  every story read when it cites none. A
-  count leads with its number. With no story in the window, the page names the
-  days searched. A source opens in a new tab, since leaving the page would end
-  the chat.
+  answer first cites them. When the answer ends, the cited stories fold behind a
+  "N sources" pill under it, or every story read when it cites none. A count
+  leads with its number. With no story in the window, the page names the days
+  searched. A source opens in a new tab, so reading it never unloads the chat's
+  model.
 - Under each answer, a row holds Copy (the shown words, their numbers and each
   story's address), the thumbs, with a reason on a thumb down, and how long it
   took: the model by its `name` ("on processor" for a CPU build), the total time
@@ -80,7 +82,11 @@ crafted link cannot put its own text in front of the model.
 - Stop ends a reply early; the words written until then stay, with their sources.
   On the CPU it ends the model's worker, which loads again from the browser's
   cache before the next answer.
-- A conversation lasts while the page is open.
+- A conversation lasts while the tab is open: reading other pages of the site and
+  coming back keeps it, and a reload or "New chat" starts over. A link back
+  opens it at the newest turn and the back button at the reader's place. Leaving
+  the page takes back a question not yet answered, and its models load again from
+  the browser's cache.
 
 An overview reads days newest first and stops once their leads fill the places,
 so a long window does not download every day in it.

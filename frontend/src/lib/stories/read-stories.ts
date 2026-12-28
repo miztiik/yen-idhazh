@@ -24,6 +24,8 @@ export interface Story {
 	/** This day's reports of the story, oldest first; the story's own is among them. */
 	reports: Report[];
 	newsrooms: number;
+	/** Distinct newsrooms this day and on the last earlier day it ran; never fewer than `newsrooms`. */
+	storyNewsrooms: number;
 	/** Reports of the same story on earlier days, as the day records them. */
 	ranEarlier: { date: string; item_id: string }[];
 	newsroomsPreviousDay: number | null;
@@ -107,6 +109,7 @@ export function readStories(
 			section: item.section_id ?? item.desk ?? item.vertical ?? null,
 			reports,
 			newsrooms: reports.length,
+			storyNewsrooms: Math.max(reports.length, item.story_newsrooms ?? 0),
 			ranEarlier: (item.also_ran_earlier ?? []).map(({ date, item_id }) => ({ date, item_id })),
 			newsroomsPreviousDay: item.newsrooms_previous_day ?? null
 		}];

@@ -20,6 +20,7 @@ export type PreparedDrawPair = {
     rightUrl: string;
     score: number;
     cosine: number;
+    rescaledScore: number | null;
     headline: boolean;
     decisionStratum?: string | null;
     stratumEligibleCount?: number | null;
@@ -37,6 +38,7 @@ export function similarityCsv(
     version: DRAW_VERSION, date: sampling.date, run_id: sampling.run_id, work_part_index: String(shard),
     pair_key: shaText(pair.leftUrl + pair.rightUrl), left_url_key: pair.leftUrl, right_url_key: pair.rightUrl,
     similarity_score: pythonFloat(pair.score), cosine: pythonFloat(pair.cosine),
+    rescaled_score: pair.rescaledScore === null ? "" : pythonFloat(pair.rescaledScore),
     headline: pair.headline ? "True" : "False", scorer_model: scorer, cosine_weight: pythonFloat(cosineWeight),
     bucket: slice.bucket, slice_low: pythonFloat(slice.low), slice_high: pythonFloat(slice.high),
     slice_pairs_available: String(available), slice_pairs_judged: String(judged),

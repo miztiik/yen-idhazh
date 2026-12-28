@@ -5,6 +5,7 @@ import { PUBLISHED_ROW_SCHEMA_VERSION } from '../../../packages/common-contracts
 import { SEEN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/seen-row.schema';
 import { SELECTED_TOP_STORY_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selected-top-story-row.schema';
 import { SELECTION_RUN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selection-run-row.schema';
+import { UNIT_SCORE_ALGORITHM_VERSION } from '../../../packages/common-contracts/src/unit-score-algorithm-version';
 import { DATE, FIXTURE_SHA, fixtureWriter, SCORE_RUN_ID } from './declare-canary-day';
 import { readRepoJson } from './read-canary-settings';
 import { topicLedgerRows } from './file-topic-tree';
@@ -30,42 +31,43 @@ function councilRecords() {
 const selection = {
 	date: DATE, run_id: SCORE_RUN_ID, digest_revision: 1, digest_sha256: 'a'.repeat(64),
 	assembly_git_sha: FIXTURE_SHA, algorithm: 'centroid-cluster-and-watchlist',
-	selection_config_sha256: 'c'.repeat(64)
+	algorithm_version: UNIT_SCORE_ALGORITHM_VERSION, selection_config_sha256: 'c'.repeat(64)
 };
 
 const selectionRun = {
-	...selection, version: SELECTION_RUN_ROW_VERSION, algorithm_version: SELECTION_RUN_ROW_VERSION,
+	...selection, version: SELECTION_RUN_ROW_VERSION,
 	selection_mode: 'api', items_in: 8, selected_count: 3, real_reason_count: 2, from_yesterday_count: 0,
 	under_leading_min: false, eligible_items: 6, candidate_count: 5, yesterday_overflow_count: 0,
 	eligible_multi_outlet_clusters: 2, selected_multi_outlet_clusters: 1, omitted_band_low: 1,
 	omitted_truncated: 1, omitted_clock_not_feed: 0, omitted_folded_into_cluster: 0, omitted_degenerate_text: 0,
 	omitted_boilerplate_cluster: 0, omitted_no_reason: 1, omitted_desk_full: 1, omitted_source_cap: 0,
-	omitted_cluster_cap: 0, omitted_subject_cap: 0, omitted_block_full: 1, cutoff_score: 1.15,
-	best_uncapped_omitted_score: 0.95, capped_above_cutoff_count: 1, best_capped_score: 1.45
+	omitted_cluster_cap: 0, omitted_subject_cap: 0, omitted_block_full: 1, cutoff_score: 0.15,
+	best_uncapped_omitted_score: 0.12, capped_above_cutoff_count: 1, best_capped_score: 0.45
 };
 
 const leadStory = {
-	...selection, version: SELECTED_TOP_STORY_ROW_VERSION, algorithm_version: SELECTED_TOP_STORY_ROW_VERSION,
-	leads_selected: 3, shared_subject_term: 0, multi_outlet_term: 0, also_covered_by: 0,
-	faithful_outlets_today: 1, freshness: 1, from_yesterday: false, from_desk_fallback: false,
-	primary_subject_id: null
+	...selection, version: SELECTED_TOP_STORY_ROW_VERSION,
+	leads_selected: 3, reach_term: 0, today_term: 0, freshness_term: 0.15, article_term: 0, watched_term: 0,
+	also_covered_by: 0, faithful_outlets_today: 1, newsrooms_today: 1, story_newsrooms: 1, freshness: 1,
+	from_yesterday: false, from_desk_fallback: false, primary_subject_id: null
 };
 
 /** One lead of each kind of reason the console names: covered by outlets, a shared subject, a desk fallback. */
 const leadStories = [
 	{
 		...leadStory, position: 1, item_id: 'ai-01', desk: 'ai', source_id: 'canary-wire',
-		cluster_anchor_item_id: 'ai-01', score: 1.85, rank_score: 1.5, rank_term: 1.5, multi_outlet_term: 0.35,
-		also_covered_by: 3, faithful_outlets_today: 3, age_hours: 2, reason_kind: 'multi-outlet-cluster'
+		cluster_anchor_item_id: 'ai-01', score: 0.61, rank_score: 1.5, reach_term: 0.19, today_term: 0.12,
+		article_term: 0.15, also_covered_by: 3, faithful_outlets_today: 3, newsrooms_today: 4, story_newsrooms: 5,
+		age_hours: 2, reason_kind: 'multi-outlet-cluster'
 	},
 	{
 		...leadStory, position: 2, item_id: 'world-01', desk: 'world', source_id: 'canary-press',
-		cluster_anchor_item_id: 'world-01', score: 1.4, rank_score: 1.2, rank_term: 1.2, shared_subject_term: 0.2,
+		cluster_anchor_item_id: 'world-01', score: 0.325, rank_score: 1.2, article_term: 0.075, watched_term: 0.1,
 		age_hours: 3.5, reason_kind: 'shared-subject', primary_subject_id: 'grid-storage'
 	},
 	{
 		...leadStory, position: 3, item_id: 'energy-01', desk: 'energy', source_id: 'canary-energy',
-		cluster_anchor_item_id: 'energy-01', score: 1.15, rank_score: 1.15, rank_term: 1.15, age_hours: 5,
+		cluster_anchor_item_id: 'energy-01', score: 0.15, rank_score: 1.15, age_hours: 5,
 		reason_kind: 'desk-fallback', from_desk_fallback: true
 	}
 ];

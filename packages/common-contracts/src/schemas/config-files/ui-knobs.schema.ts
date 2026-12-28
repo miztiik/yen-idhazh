@@ -3,7 +3,7 @@ import { z } from "zod";
 import { reject } from "../primitives";
 
 const Count = z.int().min(1);
-const Weight = z.number().min(0);
+const Share = z.number().min(0).max(1);
 const Hours = z.int().min(1).max(24);
 
 /** The reading page's top-story cards, their newsroom chart and timeline, and its Developing column. */
@@ -25,9 +25,13 @@ export const StoryBoardKnobs = {
 /** The knobs only config/idhazh.json writes: the pipeline reads them while it picks the leads. */
 export const PipelineUiKnobs = {
   lead_multi_outlet_floor: z.int().min(2),
-  lead_multi_outlet_weight: Weight,
-  lead_multi_outlet_cap: Weight,
   lead_cluster_min_summary_words: z.int().min(0),
+  lead_reach_weight: Share,
+  lead_today_weight: Share,
+  lead_freshness_weight: Share,
+  lead_article_weight: Share,
+  lead_watched_weight: Share,
+  lead_full_newsrooms: z.int().min(2),
 };
 
 /** The knobs config/appearance.json writes; config/idhazh.json may still carry older copies. */
@@ -46,10 +50,7 @@ export const SurfaceUiKnobs = {
   leading_min: Count,
   story_board: z.strictObject(StoryBoardKnobs),
   lead_cluster_floor: z.int().min(2),
-  lead_shared_subject_weight: Weight,
   lead_max_yesterday: z.int().min(0),
-  lead_rank_weight: Weight,
-  lead_also_covered_weight: Weight,
   topic_pills_max: Count,
   pill_move_min: z.int().min(1).max(3),
   desk_thin_max: Count,
@@ -78,5 +79,20 @@ export function checkLeadingBlock(
 ): void {
   for (const knob of ["leading_min", "leading_per_desk"] as const) {
     if (knobs[knob] > knobs.leading_stories) reject(ctx, `${knob} cannot exceed leading_stories`, [knob]);
+  }
+}
+
+/** The five parts of a lead's score share one whole, so the score runs from 0 to 1. */
+export function checkLeadWeights(
+  knobs: {
+    lead_reach_weight: number; lead_today_weight: number; lead_freshness_weight: number;
+    lead_article_weight: number; lead_watched_weight: number;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const total = knobs.lead_reach_weight + knobs.lead_today_weight + knobs.lead_freshness_weight
+    + knobs.lead_article_weight + knobs.lead_watched_weight;
+  if (Math.abs(total - 1) > 1e-9) {
+    reject(ctx, "lead_reach_weight and the other four lead weights must sum to 1", ["lead_reach_weight"]);
   }
 }

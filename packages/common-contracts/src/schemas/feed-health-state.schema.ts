@@ -5,6 +5,7 @@ import { CountSchema, DateStampSchema, FiniteSchema, NonEmptySchema, PositiveCou
 import { RecordedInstantSchema } from "./recorded-instant.schema";
 import { OperationLinkSchema } from "./operation-metadata.schema";
 import { ArticleRequestOutcomesSchema } from "./article-request-outcomes.schema";
+import { DropReasonSchema } from "./rejection.schema";
 
 export { ArticleRequestOutcomeSchema, ArticleRequestOutcomesSchema } from "./article-request-outcomes.schema";
 export type { ArticleRequestOutcome, ArticleRequestOutcomes } from "./article-request-outcomes.schema";
@@ -28,7 +29,7 @@ export const FeedHealthReliabilitySchema = z.strictObject({
   if (value.from_day !== null && value.through_day !== null && value.from_day > value.through_day) reject(ctx, "reliability bounds must be ordered");
 });
 export const FeedHealthRejectionCountSchema = z.strictObject({
-  reason_code: NonEmptySchema, count: CountSchema, subject: z.enum(["feed", "article"]),
+  reason_code: DropReasonSchema, count: CountSchema, subject: z.enum(["feed", "article"]),
   stage: NonEmptySchema, attribution: z.enum(["feed", "pipeline", "unknown"]).nullable(),
 });
 export const FeedHealthStateRowSchema = z.strictObject({
@@ -45,7 +46,7 @@ export const FeedHealthStateRowSchema = z.strictObject({
   retirement_reason: z.literal("confirmed-recovery-failures").nullable(),
   availability_updated_at: RecordedInstantSchema.nullable(),
   availability_complete: z.boolean(),
-  last_failure_code: NonEmptySchema.nullable(), status: z.int().min(100).max(599).nullable(),
+  last_failure_code: DropReasonSchema.nullable(), status: z.int().min(100).max(599).nullable(),
   reliability: FeedHealthReliabilitySchema.nullable(), date: DateStampSchema,
   feed_reads: CountSchema.nullable(), productive_reads: CountSchema.nullable(),
   failed_reads: CountSchema.nullable(), article_candidates: CountSchema.nullable(),

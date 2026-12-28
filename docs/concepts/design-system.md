@@ -438,11 +438,12 @@ secondary links quieter than the action that continues the current task.
 
 The chat page reads as a conversation: the question in a tinted bubble on the
 right, the answer straight on the page at the reading measure, one reading font,
-and each citation a small quiet number, so the words come first. An overview
-reads as a list, one story a line, and a count leads with its number. The
-wordmark gradient marks the chat itself - its spark, the send button, the
+and each citation a small warm number (`--chat-cite-*`), so the words come
+first. Sources fold behind a pill of warm dots (`--chat-dot-*`), and a foldaway
+part shows its outline only while open. A count leads with its number.
+The wordmark gradient marks the chat itself - its spark, the send button, the
 waiting dots, the download bar and the question box's outline while the reader
-is in it, with a glint running round that stops under reduced motion - and never
+is in it, turning very slowly and still under reduced motion - and never
 anything on a story, so decoration stays apart from anything a reader judges.
 Icon buttons under an answer are bare marks, with no ring.
 

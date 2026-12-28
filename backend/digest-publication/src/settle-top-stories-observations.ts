@@ -7,14 +7,6 @@ import type { projectTopStoriesObservations } from "./project-top-stories-observ
 type Observations = ReturnType<typeof projectTopStoriesObservations>;
 type Row = Observations["selected"][number] | NonNullable<Observations["run"]>;
 
-function selected(value: object): Observations["selected"][number] {
-  const row: Record<string, unknown> = Object.fromEntries(Object.entries(value));
-  return SelectedTopStoryRowSchema.parse({
-    ...row, rank_term: row.rank_term ?? null, age_hours: row.age_hours ?? null,
-    primary_subject_id: row.primary_subject_id ?? null,
-  });
-}
-
 function settle(files: readonly ReadLedgerFile<object>[], date: string, ledger: "selected" | "run"): Row[] {
   const rows = files.map(file => file.rows.filter(item => item.identity.covers === date));
   const winners = new Map<string, { attempt: number; file: number }>();
@@ -29,7 +21,7 @@ function settle(files: readonly ReadLedgerFile<object>[], date: string, ledger: 
   rows.forEach((items, file) => items.forEach(({ identity, row }) => {
     const winner = winners.get(identity.unit_id)!;
     if (winner.file !== file || winner.attempt !== identity.attempt) return;
-    const parsed = ledger === "selected" ? selected(row) : SelectionRunRowSchema.parse(row);
+    const parsed = ledger === "selected" ? SelectedTopStoryRowSchema.parse(row) : SelectionRunRowSchema.parse(row);
     const key = JSON.stringify(ledger === "selected"
       ? [parsed.date, parsed.run_id, "position" in parsed ? parsed.position : null]
       : [parsed.date, parsed.run_id]);

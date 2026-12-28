@@ -91,9 +91,9 @@ export const selectionRunsQuery = {
 export const selectedTopStoriesQuery = {
 	name: 'selectedTopStoriesQuery', ledger: 'selected-top-stories',
 	columns: [
-		'date', 'run_id', 'digest_revision', 'position', 'leads_selected', 'score', 'rank_score',
-		'rank_term', 'shared_subject_term', 'multi_outlet_term', 'also_covered_by',
-		'faithful_outlets_today', 'freshness', 'age_hours', 'reason_kind', 'from_yesterday',
+		'date', 'run_id', 'digest_revision', 'algorithm_version', 'position', 'leads_selected', 'score',
+		'rank_score', 'reach_term', 'today_term', 'freshness_term', 'article_term', 'watched_term',
+		'also_covered_by', 'faithful_outlets_today', 'freshness', 'age_hours', 'reason_kind', 'from_yesterday',
 		'from_desk_fallback', 'source_id', 'primary_subject_id'
 	],
 	span: 'window'

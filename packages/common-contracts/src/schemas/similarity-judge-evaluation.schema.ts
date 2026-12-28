@@ -247,6 +247,7 @@ const EvaluationDigestItemInnerSchema = z.strictObject({
   also_ran_earlier: z.array(EvaluationEarlierStorySchema).max(EARLIER_OUTLETS_MAX).default([]),
   // Optional with no default, so the hash of a frozen day does not change.
   newsrooms_previous_day: PositiveCountSchema.nullable().optional(),
+  story_newsrooms: PositiveCountSchema.nullable().optional(),
   introduced_by_run: PositiveCountSchema,
   updated_at: UtcSecondTimestampSchema.nullable().default(null),
   updated_by_run: PositiveCountSchema.nullable().default(null),
@@ -287,6 +288,9 @@ const EvaluationDigestItemInnerSchema = z.strictObject({
   }
   if (item.same_story_as !== null && item.newsrooms_previous_day != null) {
     reject(ctx, "only the kept story counts the previous day's newsrooms", ["newsrooms_previous_day"]);
+  }
+  if (item.same_story_as !== null && item.story_newsrooms != null) {
+    reject(ctx, "only the kept story counts the story's newsrooms", ["story_newsrooms"]);
   }
   const earlierIds = item.also_ran_earlier.map(entry => entry.item_id);
   if (earlierIds.includes(item.item_id)) {
