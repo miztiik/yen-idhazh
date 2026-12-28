@@ -20,10 +20,12 @@ const node = (
 });
 
 export function encodeEventNode(event: TreeEvent): GraphNode {
-  const { founder_story_id, founder_cluster_id, founder_day, recent, names, named_after, digest_named, weighed } = event;
+  const {
+    founder_story_id, founder_cluster_id, founder_day, recent, names, named_after, digest_named, weighed, also_in,
+  } = event;
   return node(event.id, "event", event.name, {
     founder_story_id, founder_cluster_id, ...(founder_day === undefined ? {} : { founder_day }), recent, names,
-    named_after, digest_named, weighed,
+    named_after, digest_named, weighed, ...(also_in === undefined ? {} : { also_in }),
   }, event.created_at, event.last_report_at, event.state);
 }
 

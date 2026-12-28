@@ -15,7 +15,7 @@ export async function placeStoredEvents(input: {
   ruleVersion: string;
   baseSnapshotId: string | null;
   now: string;
-}): Promise<{ placed: number; unplaced: number }> {
+}): Promise<{ placed: number; unplaced: number; placedIds: string[] }> {
   const { clients: { graph, vectors }, ruleVersion, now } = input;
   const tree = await readTopicTree(graph);
   const stored = captureStoredTree(tree);
@@ -25,7 +25,7 @@ export async function placeStoredEvents(input: {
   // Only events no fit has weighed: one a fit left out stays out until the next full fit.
   const waiting = recent.filter(isUnweighed);
   // Saved centres come from the old recipe until the next fit.
-  if (input.recipeChanged || tree.topics.size === 0) return { placed: 0, unplaced: unplaced() };
+  if (input.recipeChanged || tree.topics.size === 0) return { placed: 0, unplaced: unplaced(), placedIds: [] };
   const rows = (await vectors.read("events", waiting.map(event => event.id).sort()))
     .map(row => EventRowSchema.parse(row));
   const placements = assignEventTopics(rows, [...tree.topics.values()]);
@@ -40,5 +40,5 @@ export async function placeStoredEvents(input: {
     });
   }
   await writeTopicTree({ graph, stored, tree, aliases: [], changes: changes.changes(), now });
-  return { placed: placements.length, unplaced: unplaced() };
+  return { placed: placements.length, unplaced: unplaced(), placedIds: placements.map(row => row.event_id) };
 }

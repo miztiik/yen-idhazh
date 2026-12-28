@@ -189,7 +189,7 @@ async function main(argv: readonly string[]) {
         root, map: scored, previous, revisions, settings: inForce, quality, registry, date,
         runId: process.env.GITHUB_RUN_ID ?? "0", signal,
         linkSets: request => post(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, signal),
-        lifecycle: facts !== null && facts.window.to === scored.window.to ? facts.lifecycle : null,
+        tree: facts !== null && facts.window.to === scored.window.to ? facts : null,
       });
       await appendMetricRows(telemetry, rows);
       process.stdout.write(`${JSON.stringify(Object.fromEntries(

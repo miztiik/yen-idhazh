@@ -353,14 +353,21 @@ describe("replaying story sets", () => {
       quality: { ...quality, labelled_pairs: {
         pairs_file: "pairs.json", occurrence_verdicts_file: "verdicts.jsonl", event_verdicts_file,
       } },
-      linkSets, lifecycle: { hot: 4, emerging: 2, active: 1, fading: 1, recovered: 0, retired: 3 },
-      signal: new AbortController().signal,
+      linkSets, signal: new AbortController().signal,
+      tree: {
+        lifecycle: { hot: 4, emerging: 2, active: 1, fading: 1, recovered: 0, retired: 3 },
+        events: [["t", "u"], ["t", null], ["t", null], [null, null]].map(([topic_id, also_topic_id], at) => ({
+          event_id: `e-${at}`, topic_id: topic_id!, also_topic_id: also_topic_id!, name: null, state: null, tau_days: 1,
+        })),
+      },
     });
     const rows = await measure("event-verdicts.jsonl");
     const values = byId(rows);
     expect(values).toMatchObject({
       event_weakest_link: [1, 1], labelled_b_cubed_f1: [1, 1], labelled_missed_join_share: [0, 1],
       events_emerging: [2, 4], events_retired: [3, 1],
+      // Of the events in a topic only, so the one in none is no part of it.
+      event_second_topic_share: [1, 3],
       event_merges: [0, 1], event_splits: [1, 1], event_merge_reversals: [1, 1],
     });
     expect(values.labelled_wrong_join_share).toBeUndefined();
