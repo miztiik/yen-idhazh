@@ -39,6 +39,7 @@
 	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
 	const pct = (value: number) => `${formatNumber(value * 100, numberFormat, { si: false })}%`;
 	const score = (value: number) => formatNumber(value, numberFormat, { si: false });
+	const term = (value: number | null) => (value === null ? 'not recorded' : score(value));
 	const hours = (value: number) => `${formatNumber(value, numberFormat, { si: false })} h`;
 	const frame = useChartFrame(() => chart);
 	let measured = $state<number | null>(null);
@@ -177,21 +178,33 @@
 					format: score
 				},
 				{
-					label: 'Median rank term',
+					label: 'Median reach term',
 					swatch: null,
-					values: days.map((day) => day.medianRankTerm),
+					values: days.map((day) => day.medianReachTerm),
 					format: score
 				},
 				{
-					label: 'Median subject term',
+					label: 'Median today term',
 					swatch: null,
-					values: days.map((day) => day.medianSharedSubjectTerm),
+					values: days.map((day) => day.medianTodayTerm),
 					format: score
 				},
 				{
-					label: 'Median multi-outlet',
+					label: 'Median freshness term',
 					swatch: null,
-					values: days.map((day) => day.medianMultiOutletTerm),
+					values: days.map((day) => day.medianFreshnessTerm),
+					format: score
+				},
+				{
+					label: 'Median article term',
+					swatch: null,
+					values: days.map((day) => day.medianArticleTerm),
+					format: score
+				},
+				{
+					label: 'Median watched term',
+					swatch: null,
+					values: days.map((day) => day.medianWatchedTerm),
 					format: score
 				},
 				{
@@ -322,12 +335,17 @@
 		readoutMaxShare={chart.readout_max_share}
 	/>
 </div>
-{#if summary.totalLeads > 0 && summary.medianScore !== null}
+{#if summary.totalLeads > 0}
 	<p class="medians" data-top-stories-medians>
-		Window lead medians: score {score(summary.medianScore)}
-		(rank {summary.medianRankTerm === null ? 'not recorded' : score(summary.medianRankTerm)},
-		subject {score(summary.medianSharedSubjectTerm ?? 0)},
-		multi-outlet {score(summary.medianMultiOutletTerm ?? 0)}),
+		Window lead medians: {#if summary.medianScore === null}
+			no leads scored 0 to 1 yet,
+		{:else}
+			score {score(summary.medianScore)}
+			(reach {term(summary.medianReachTerm)}, today {term(summary.medianTodayTerm)},
+			freshness {term(summary.medianFreshnessTerm)}, article {term(summary.medianArticleTerm)},
+			watched {term(summary.medianWatchedTerm)}) over {count(summary.scoredLeads)} of
+			{count(summary.totalLeads)} leads scored 0 to 1,
+		{/if}
 		freshness {score(summary.medianFreshness ?? 0)},
 		age {summary.medianAgeHours === null ? 'not recorded' : hours(summary.medianAgeHours)},
 		{count(summary.fromYesterdayLeads)} of {count(summary.totalLeads)} from yesterday.

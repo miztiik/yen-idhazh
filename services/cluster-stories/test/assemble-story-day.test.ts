@@ -401,12 +401,14 @@ describe("assemble-story-day route and ownership checks", () => {
             leading_per_desk: 2,
             leading_min: 3,
             lead_cluster_floor: 3,
-            lead_shared_subject_weight: 0.2,
             lead_max_yesterday: 1,
-            lead_rank_weight: 1.0,
+            lead_reach_weight: 0.35,
+            lead_today_weight: 0.25,
+            lead_freshness_weight: 0.15,
+            lead_article_weight: 0.15,
+            lead_watched_weight: 0.1,
+            lead_full_newsrooms: 20,
             lead_multi_outlet_floor: 3,
-            lead_multi_outlet_weight: 0.5,
-            lead_multi_outlet_cap: 1.5,
             lead_cluster_min_summary_words: 5,
             freshness_offset_hours: 6.0,
             freshness_scale_hours: 24.0,
@@ -436,6 +438,7 @@ describe("assemble-story-day route and ownership checks", () => {
         also_covered_by: 2,
         also_ran_earlier: [{ date: YESTERDAY, item_id: "world-90", source_name: "Yesterday Chronicle" }],
         newsrooms_previous_day: 1,
+        story_newsrooms: 4,
       });
       expect(projectedById.get("world-12")?.same_story_as).toBe(modernId);
       expect(projectedById.get("world-13")?.same_story_as).toBe(modernId);
@@ -446,6 +449,7 @@ describe("assemble-story-day route and ownership checks", () => {
         also_covered_by: null,
         also_ran_earlier: [],
         newsrooms_previous_day: null,
+        story_newsrooms: null,
       });
 
       expect(prepared.leads.map(lead => [lead.item_id, lead.reason_kind, lead.reason_subject])).toEqual([
@@ -453,6 +457,9 @@ describe("assemble-story-day route and ownership checks", () => {
         ["ai-20", "watchlist", "Nvidia"],
         ["energy-30", "carried-by", null],
       ]);
+      // Three newsrooms today plus yesterday's one, counted by the cluster service for the score.
+      expect(prepared.leads[0]!.reason).toBe("Four of our sources covered this story, three of them today.");
+      expect(prepared.top_stories_observations?.leads[0]).toMatchObject({ newsrooms_today: 3, story_newsrooms: 4 });
       expect(prepared.top_stories_observations?.stats.selected_multi_outlet_clusters).toBe(1);
 
       const settled = prepared.candidate_cluster_state;
@@ -1196,7 +1203,7 @@ describe("assemble-story-day route and ownership checks", () => {
       topSource.TOP_STORIES_CONTRACT_VERSION as "2026-12-28",
     );
     expect(topStoriesClientContracts.TOP_STORIES_ALGORITHM_VERSION).toBe(
-      topSource.TOP_STORIES_ALGORITHM_VERSION as "2026-12-08",
+      topSource.TOP_STORIES_ALGORITHM_VERSION as "2026-12-28",
     );
     expect(topStoriesClientContracts.TOP_STORIES_ALGORITHM).toBe(
       topSource.TOP_STORIES_ALGORITHM as "centroid-cluster-and-watchlist",
@@ -1508,7 +1515,7 @@ describe("assemble-story-day route and ownership checks", () => {
         const validTopReply = {
           version: "2026-12-28",
           algorithm: "centroid-cluster-and-watchlist",
-          algorithm_version: "2026-12-08",
+          algorithm_version: "2026-12-28",
           date: DAY,
           leads: [{
             position: 1,
@@ -1518,13 +1525,17 @@ describe("assemble-story-day route and ownership checks", () => {
             reason_subject: null,
             section_id: "world",
             source_id: "feed-1",
-            score: 1.0,
+            score: 0.3,
             rank_score: 1.2,
-            rank_term: 1.2,
-            shared_subject_term: 0.0,
-            multi_outlet_term: 0.0,
+            reach_term: 0,
+            today_term: 0,
+            freshness_term: 0.15,
+            article_term: 0.15,
+            watched_term: 0,
             also_covered_by: 1,
             faithful_outlets_today: 2,
+            newsrooms_today: 2,
+            story_newsrooms: 2,
             age_hours: 2.0,
             freshness: 1.0,
             from_yesterday: false,
@@ -1557,7 +1568,7 @@ describe("assemble-story-day route and ownership checks", () => {
             omitted_cluster_cap: 0,
             omitted_subject_cap: 0,
             omitted_block_full: 0,
-            cutoff_score: 1.0,
+            cutoff_score: 0.3,
             best_uncapped_omitted_score: null,
             capped_above_cutoff_count: 0,
             best_capped_score: null,
