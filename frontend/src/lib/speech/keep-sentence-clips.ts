@@ -1,9 +1,10 @@
 /** Which playable clip does each sentence have, and when is it freed? */
 import type { SentenceAudio } from './declare-voice-engine';
 import { encodeWav, silentEdges } from './encode-sentence-audio';
+import { measureLoudness } from './measure-loudness';
 import { timeWords, type TimedWord } from './time-words';
 
-export type Clip = { url: string; words: TimedWord[] };
+export type Clip = { url: string; words: TimedWord[]; loudness: Float32Array };
 
 export function createClipStore(sampleRate: number) {
 	const clips = new Map<string, Promise<Clip>>();
@@ -16,7 +17,8 @@ export function createClipStore(sampleRate: number) {
 					const { lead, trail } = silentEdges(samples, sampleRate);
 					return {
 						url: URL.createObjectURL(encodeWav(samples, sampleRate)),
-						words: timeWords(words, samples.length / sampleRate, lead, trail)
+						words: timeWords(words, samples.length / sampleRate, lead, trail),
+						loudness: measureLoudness(samples, sampleRate)
 					};
 				});
 				made.catch(() => {

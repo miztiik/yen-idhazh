@@ -39,6 +39,8 @@
 	--color-mark: #1f354e;
 	/* The sentence being read aloud; not the search match, which means something else. */
 	--color-spoken: #123238;
+	/* The word being read, boxed on top of its sentence. */
+	--color-spoken-word: #235270;
 	--code-ground: #0f131b;
 	--code-text: #e6edf5;
 	--code-keyword: #a5a5ff;
@@ -254,6 +256,7 @@
 	   same fifth that reads as a whisper on #141922 reads as a block here. */
 	--color-mark: #cce0f5;
 	--color-spoken: #cdedf0;
+	--color-spoken-word: #94c7e6;
 	--code-ground: #ffffff;
 	--code-text: #101828;
 	--code-keyword: #3f37c9;
