@@ -22,16 +22,20 @@ Each file under `models/` describes one build of one model, as
 [`declare-chat-models.ts`](../../../packages/curious-chat/src/declare-chat-models.ts)
 declares it: the repository, the weight format, the device, whether phones get
 it, the download size, the licence and, for a GPU, the largest buffer it binds.
-Three optional fields tune how it writes:
+Five optional fields tune how it writes and what the picker says:
 
 - `chat_template_kwargs` are switches the model's chat template reads, such as
   `enable_thinking`.
+- `system_suffix` is added at the end of every system message. SmolLM3's
+  template closes the system turn only when the message carries its
+  `/system_override` switch.
 - `max_output_tokens` is the most one reply may write, reasoning included.
   Without it, `output_tokens` in `settings.json` decides. It must leave room in
   `context_tokens` for the prompt.
 - `repetition_penalty`, above 1, makes every token already in the prompt or the
   answer less likely, story words and citation marks included. Without it, the
   model repository's own default applies.
+- `note` is a measured weakness the picker shows under the model.
 
 - A phone or tablet is offered only the builds whose `on_phones` is true.
 - A device skips a GPU build when it has no WebGPU, binds less than
@@ -60,6 +64,9 @@ a second with it, and cannot read its 8-bit block tables, so the CPU build takes
 `int8`. LFM3 1.7B is a choice only, off phones: it reasons before it answers,
 so its model file turns its thinking switch off and lets it write 2048 tokens.
 [It still runs out on some questions](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#candidates-not-in-the-ladder).
+SmolLM3 3B, SmolLM2 1.7B and SmolLM2 360M are choices too. SmolLM2 360M is the
+smallest download and the only one of the three offered to phones and to
+devices with no GPU. Each shows its measured weakness in the picker.
 
 ## Choosing a model
 
