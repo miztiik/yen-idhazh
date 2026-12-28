@@ -6,6 +6,7 @@
 		'aria-describedby': string | undefined;
 		onpointerenter: (event: PointerEvent) => void;
 		onpointerleave: () => void;
+		onpointerdown: () => void;
 		onfocus: (event: FocusEvent) => void;
 		onblur: () => void;
 		onclick: (event: MouseEvent) => void;
@@ -70,8 +71,21 @@
 		if (active?.key === key) clear();
 	};
 
-	const toggle = (key: string, element: HTMLElement) => {
-		if (active?.key === key) clear();
+	// A tap focuses its button, which opens the tooltip, before the click arrives. So a
+	// click goes by what was open when its press began, not by what is open now.
+	let openAtPress: boolean | null = null;
+	/** A trigger a pen opened just by arriving, which its own tap must not close. */
+	let penArrived: string | null = null;
+
+	const press = (key: string) => {
+		openAtPress = active?.key === key && penArrived !== key;
+		penArrived = null;
+	};
+
+	const toggle = (key: string, element: HTMLElement, byKeyboard: boolean) => {
+		const open = byKeyboard ? active?.key === key : (openAtPress ?? active?.key === key);
+		openAtPress = null;
+		if (open) clear();
 		else show(key, element);
 	};
 
@@ -79,13 +93,16 @@
 		'aria-describedby': active?.key === key ? tooltipId : undefined,
 		onpointerenter: (event) => {
 			if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
+				if (event.pointerType === 'pen' && active?.key !== key) penArrived = key;
 				show(key, event.currentTarget as HTMLElement);
 			}
 		},
 		onpointerleave: () => hide(key),
+		onpointerdown: () => press(key),
 		onfocus: (event) => show(key, event.currentTarget as HTMLElement),
 		onblur: () => hide(key),
-		onclick: (event) => toggle(key, event.currentTarget as HTMLElement)
+		// A click from the keyboard carries no press count.
+		onclick: (event) => toggle(key, event.currentTarget as HTMLElement, event.detail === 0)
 	});
 
 	onMount(() => {
