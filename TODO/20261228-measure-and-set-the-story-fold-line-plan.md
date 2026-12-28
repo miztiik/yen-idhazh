@@ -45,7 +45,7 @@ Table D - Work order
 
 | ID | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
-| D1 | 1 | Replay past days on publishing's score | - | A | PENDING | - | - | - |
+| D1 | 1 | Replay past days on publishing's score | - | A | DONE | fold-row1-replay | - | general-purpose |
 | D2 | 2 | Compare five judges on near-line pairs | - | A | PENDING | - | - | - |
 | D3 | 3 | Report, blind rulings and model pick | 2 | C | PENDING | - | - | - |
 | D4 | 4 | Store publishing's score on drawn pairs | - | A | PENDING | - | - | - |

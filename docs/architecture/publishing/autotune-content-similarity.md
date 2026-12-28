@@ -216,8 +216,8 @@ A replay sees the finished day. Each publishing run rescaled over only the items
 present when it ran, so a published card can differ from the replayed one.
 
 It needs the pinned encoder assets
-([install and prepare](../text-encoder.md#install-and-prepare)), and each day is
-one command:
+([install and prepare](../text-encoder.md#install-and-prepare)). List the pairs
+once, then run one command for each day:
 
 ```bash
 bun run --no-install services/content-similarity-judge/src/list-judged-pairs-cli.ts --out backend/var/line-replay/judged-pairs.json
