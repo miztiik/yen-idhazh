@@ -1,4 +1,5 @@
 /** How much of their naming do two sides share, rarer names counting more? */
+import { holdsName } from "./compare-written-names";
 import { sameName, type Name } from "./count-shared-names";
 
 /** A name's weight: ln(1 + holders / holders that use it), so a name few use weighs most. */
@@ -13,10 +14,11 @@ export type SharedNames = {
   covered: number;
 };
 
-/** Every run of consecutive words in a phrase, so "donald trump" is found by "trump". */
+/** Every run of consecutive words a phrase holds as a name, so "donald trump" is found by "trump". */
 function partsOf(phrase: string): string[] {
   const words = phrase.split(" ");
-  return words.flatMap((_, from) => words.slice(from).map((_, length) => words.slice(from, from + length + 1).join(" ")));
+  return words.flatMap((_, from) => words.slice(from).map((_, length) => words.slice(from, from + length + 1).join(" ")))
+    .filter(part => holdsName(part, phrase));
 }
 
 function add(index: Map<string, Set<number>>, phrase: string, holder: number): void {

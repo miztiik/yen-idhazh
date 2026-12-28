@@ -12,6 +12,7 @@ import { listStoryNames } from "../src/list-story-names";
 import { markSecondTopics } from "../src/mark-second-topics";
 import { replayEventLinking } from "../src/replay-event-linking";
 import { resolveClusterMembership } from "../src/resolve-cluster-membership";
+import { weighNameRarity } from "../src/weigh-shared-entities";
 import { storyFacts } from "./state-story-facts";
 
 const repository = resolve(import.meta.dir, "../../..");
@@ -119,6 +120,22 @@ describe("names", () => {
 
   test("a large country never counts as a shared name", () => {
     expect(shared("China and Russia sign a gas pact", "China and Russia hold naval drills")).toBe(0);
+  });
+
+  test("a qualified place is another place, never the bare name inside it", () => {
+    for (const [first, second] of [
+      ["North Korea fires a missile", "South Korea holds drills"],
+      ["Sudan army advances", "South Sudan votes"],
+      ["Uttar Pradesh floods", "Madhya Pradesh floods"],
+    ]) {
+      expect([first, shared(first!, second!)]).toEqual([first, 0]);
+    }
+    expect(listStoryNames(story("South Korea and North Korea resume talks")))
+      .toEqual([["north korea"], ["south korea"]]);
+    expect(shared("North Korea fires a missile", "Analysts watch North Korea")).toBe(1);
+    expect(shared("BRICS summit opens in New Delhi", "Modi hosts summit in Delhi")).toBe(1);
+    const rarity = weighNameRarity([["north korea"], ["south korea"], ["korea"]]);
+    expect(rarity(["korea"])).toBeCloseTo(Math.log(1 + 3));
   });
 
   test("facts add the names that take part in the main action, never background, broad or publisher ones", () => {
