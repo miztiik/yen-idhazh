@@ -7,9 +7,10 @@ import { addAuditRows, addJudgedRows } from "./add-judged-rows";
 import { buildMetricRows, listHotValues, listPlacementValues } from "./build-metric-rows";
 import { callTopicApi } from "./call-topic-api";
 import {
-  BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
-  LINK_STORY_SETS_PATH, LinkStorySetsResponseSchema, SCORE_TOPIC_MAP_PATH, SUGGEST_TOPIC_NAMES_PATH,
-  SuggestTopicNamesResponseSchema, TopicMapSchema, TRACK_TOPICS_VERSION, WRITE_BRIEFING_PATH, WriteBriefingResponseSchema,
+  BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema, EXPLAIN_EVENT_PATH,
+  ExplainEventResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsResponseSchema, SCORE_TOPIC_MAP_PATH,
+  SUGGEST_TOPIC_NAMES_PATH, SuggestTopicNamesResponseSchema, TopicMapSchema, TRACK_TOPICS_VERSION, WRITE_BRIEFING_PATH,
+  WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
 import { loadQualitySettings } from "./declare-quality-settings";
 import { loadTrackTopicsSettings } from "./declare-topic-settings";
@@ -162,6 +163,7 @@ async function main(argv: readonly string[]) {
         generation: health.generation,
         suggest: request => post(origin, SUGGEST_TOPIC_NAMES_PATH, request, SuggestTopicNamesResponseSchema, signal),
         digest: request => post(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, signal),
+        explain: request => post(origin, EXPLAIN_EVENT_PATH, request, ExplainEventResponseSchema, signal),
         brief: request => post(origin, WRITE_BRIEFING_PATH, request, WriteBriefingResponseSchema, signal),
         save: updated => writeAtomic(mapFile, JSON.stringify(updated)),
       });
@@ -196,6 +198,7 @@ async function main(argv: readonly string[]) {
     await addJudgedRows({
       ...await judgedRun(), map: await readMap(mapFile), encoderBinding: values["encoder-binding"],
       decisions: await readTreeDecisions(join(root, out)), revisions: revisions ?? [],
+      eventFacts: facts !== null && facts.window.to === map.window.to ? facts.event_facts : [],
     });
   } else if (command === "view") {
     const [map, facts] = await Promise.all([readMap(mapFile), readHeldViewFacts(join(root, out))]);
