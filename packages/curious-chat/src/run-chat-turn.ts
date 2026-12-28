@@ -1,5 +1,5 @@
 /** How does one question become a checked, cited answer: query, retrieve, rerank, reason, respond? */
-import { buildMemoryMessages, fitAnswerPrompt, writeStoryText } from "./build-answer-prompt";
+import { fitAnswerPrompt, writeStoryText } from "./build-answer-prompt";
 import { checkAnswer, type CheckedAnswer, type Embed } from "./check-answer";
 import type { QuestionKind } from "./classify-question";
 import type { HeadlineCount } from "./count-headline-matches";
@@ -77,10 +77,9 @@ export interface ChatTurnResult {
 const replyOptions = (maxNewTokens: number, { onText, signal }: Pick<TurnServices, "onText" | "signal">) =>
   ({ maxNewTokens, ...(onText ? { onText } : {}), ...(signal ? { signal } : {}) }) satisfies ReplyOptions;
 
-/** The most tokens one reply may write: the model file's own limit, else the chat settings'. */
-export const outputLimit = (
-  ownLimit: number | undefined, settings: BrowserChatSettings, reply: keyof BrowserChatSettings["output_tokens"],
-) => ownLimit ?? settings.output_tokens[reply];
+/** The most tokens one answer may write: the model file's own limit, else the chat settings'. */
+export const outputLimit = (ownLimit: number | undefined, settings: BrowserChatSettings) =>
+  ownLimit ?? settings.output_tokens.answer;
 
 const ranksText = (kind: QuestionKind) => kind === "question" || kind === "follow_up";
 const unchecked = (refused: boolean): CheckedAnswer => ({ sentences: [], refused, flags: [], cited: [] });
@@ -94,6 +93,7 @@ async function writeQuery(
   if (!ranksText(plan.kind)) return { plan, query: null };
   const followed = plan.kind === "follow_up" ? earlier : null;
   let model_reply: string | null = null;
+  let timings: QueryStage["timings"] = null;
   let rewrite: string | null = null;
   let rejected: string | null = null;
   if (settings.rewrite.enabled && plan.window) {
@@ -101,6 +101,7 @@ async function writeQuery(
       question, followed && { question: followed.question, title: followed.title }, settings);
     const reply = await model.reply(messages, replyOptions(settings.rewrite.output_tokens, signal ? { signal } : {}));
     model_reply = reply.answer;
+    timings = reply.timings;
     const context = followed ? `${followed.question} ${followed.title ?? ""}` : "";
     const accepted = acceptRewrite(reply.answer, question, context, settings);
     [rewrite, rejected] = [accepted.query, accepted.reason];
@@ -109,7 +110,7 @@ async function writeQuery(
   const standalone = rewrite ?? (followed ? plan.queries.at(-1) ?? question : question);
   return {
     plan: searched,
-    query: { original: question, model_reply, rewrite, rejected, standalone, searched: searched.queries },
+    query: { original: question, model_reply, timings, rewrite, rejected, standalone, searched: searched.queries },
   };
 }
 
@@ -158,7 +159,7 @@ export async function runChatTurn(
     return { ...base, stories: [], checked: unchecked(true), trace: trace({ outcome: "nothing_found", candidates }) };
   }
 
-  const answerTokens = outputLimit(model.maxOutputTokens, settings, "answer");
+  const answerTokens = outputLimit(model.maxOutputTokens, settings);
   const { prompt, stories, reply } = await timed("reason", async () => {
     const evidence = await selectEvidence(ranksText(plan.kind) ? query!.standalone : null, ranked.kept, judges, {
       count: request.sentences, floor: settings.reason.sentence_logit_floor, charsMax: settings.story_chars_max,
@@ -186,13 +187,4 @@ export async function runChatTurn(
     ...base, stories, prompt: reply.prompt, answer: reply.answer, checked, timings: reply.timings,
     trace: trace({ outcome, candidates, evidence: prompt.evidence, sentences: checked.sentences, left_out: leftOut }),
   };
-}
-
-/** What the model says from its own memory, shown apart from the cited answer. */
-export function recallFromMemory(
-  question: string, options: Pick<TurnServices, "model" | "onText" | "signal"> & { settings: BrowserChatSettings },
-): Promise<ChatReply> {
-  const { model, settings } = options;
-  const limit = outputLimit(model.maxOutputTokens, settings, "memory");
-  return model.reply(buildMemoryMessages(question, settings), replyOptions(limit, options));
 }

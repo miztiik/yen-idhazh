@@ -134,3 +134,8 @@ export function swatchIndex(sourceId: string): number {
 export function plural(count: number, one: string, many: string): string {
 	return `${count} ${count === 1 ? one : many}`;
 }
+
+/** A download's size as a reader reads it. */
+export function downloadSize(mb: number): string {
+	return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`;
+}

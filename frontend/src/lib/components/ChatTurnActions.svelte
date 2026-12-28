@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** What can a reader do with an answer? */
+	import type { Snippet } from 'svelte';
 	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
@@ -8,21 +9,22 @@
 
 	let {
 		turn,
-		canRecall,
 		canAsk,
-		onrecall,
+		copyText,
 		onrate,
 		onwiden,
-		onretry
+		onretry,
+		children
 	}: {
 		turn: ShownTurn;
-		canRecall: boolean;
 		/** False while another question is being answered. */
 		canAsk: boolean;
-		onrecall: () => void;
+		copyText: () => string;
 		onrate: (thumb: Feedback['thumb'], reason: Feedback['reason']) => void;
 		onwiden: () => void;
 		onretry: () => void;
+		/** The facts about the answer, at the end of the row. */
+		children?: Snippet;
 	} = $props();
 
 	const REASONS: [NonNullable<Feedback['reason']>, string][] = [
@@ -31,32 +33,51 @@
 		['missed_something', 'Missed something'],
 		['too_slow', 'Too slow']
 	];
+
+	let copied = $state<boolean | null>(null);
+	let shownFor: ReturnType<typeof setTimeout> | undefined;
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(copyText());
+			copied = true;
+		} catch {
+			copied = false;
+		}
+		clearTimeout(shownFor);
+		shownFor = setTimeout(() => (copied = null), 2000);
+	}
 </script>
 
 <div class="actions">
 	{#if turn.phase === 'failed'}
 		{#if canAsk}<button type="button" class="chip" onclick={onretry}>Try again</button>{/if}
 	{:else}
+		<button type="button" class="round-button" aria-label="Copy answer" title="Copy answer" onclick={copy}
+			><Icon id={copied ? 'check' : 'copy'} size={16} /></button
+		>
 		<button
 			type="button"
 			class="round-button"
 			aria-label="Helpful"
+			title="Helpful"
 			aria-pressed={turn.record.feedback?.thumb === 'up'}
-			onclick={() => onrate('up', null)}><Icon id="thumbs-up" size={14} /></button
+			onclick={() => onrate('up', null)}><Icon id="thumbs-up" size={16} /></button
 		>
 		<button
 			type="button"
 			class="round-button"
 			aria-label="Not helpful"
+			title="Not helpful"
 			aria-pressed={turn.record.feedback?.thumb === 'down'}
-			onclick={() => onrate('down', null)}><Icon id="thumbs-down" size={14} /></button
+			onclick={() => onrate('down', null)}><Icon id="thumbs-down" size={16} /></button
 		>
 		{#if canAsk && turn.widerDays !== null}
 			<button type="button" class="chip" onclick={onwiden}>Search the last {turn.widerDays} days</button>
 		{/if}
-		{#if canRecall}
-			<button type="button" class="ask-model" onclick={onrecall}><Icon id="sparkle" size={14} /> Ask the model</button>
-		{/if}
+		<span class="sr-only" role="status">{copied ? 'Copied' : ''}</span>
+		{#if copied === false}<span class="failed" role="status">This browser did not let the page copy.</span>{/if}
+		{@render children?.()}
 	{/if}
 </div>
 
@@ -79,26 +100,29 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		gap: var(--space-1);
+	}
+	.reasons {
 		gap: var(--space-2);
 	}
-	/* An outline, so asking the model's memory never outshines the checked answer. */
-	.ask-model {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		block-size: 1.75rem;
-		border: 1px solid transparent;
-		border-radius: var(--radius-full);
-		background:
-			linear-gradient(var(--color-bg), var(--color-bg)) padding-box,
-			var(--gradient-wordmark) border-box;
-		padding-inline: var(--space-3);
-		color: var(--color-text-secondary);
-		font-size: var(--text-xs);
-		cursor: pointer;
+	/* Quiet until pointed at, so the answer stays the thing to read. */
+	.actions .round-button {
+		inline-size: 2rem;
+		block-size: 2rem;
+		border-color: transparent;
+		color: var(--color-text-tertiary);
 	}
-	.ask-model:hover {
+	.actions .round-button:hover {
+		background: var(--color-surface-raised);
 		color: var(--color-text);
+	}
+	.actions .round-button[aria-pressed='true'] {
+		background: var(--color-tint-accent);
+		color: var(--color-accent);
+	}
+	.failed {
+		color: var(--color-text-tertiary);
+		font-size: var(--text-xs);
 	}
 	.chip {
 		block-size: 1.75rem;
