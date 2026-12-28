@@ -5,6 +5,7 @@ import type { QuestionKind } from "./classify-question";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import type { Evidence } from "./declare-turn-trace";
 import type { ChatMessage } from "./load-chat-model";
+import { wholeSentences } from "./select-evidence";
 
 /** One published story, as the day payload holds it. */
 export interface PromptStory {
@@ -56,10 +57,11 @@ function cutAtWord(text: string, limit: number): string {
 const bylineOf = (story: PromptStory) =>
   `${unbracket(oneLine(story.source_name))}, ${longDate.format(new Date(story.published_at ?? `${story.date}T00:00:00Z`))}`;
 
-/** A story's title, source, day and summary, capped together at `charsMax`: what the verifier checks against. */
+/** A story's title, source and day, then the summary the model reads from: what the verifier checks against. */
 export function writeStoryText(story: PromptStory, charsMax: number): string {
   const title = cutAtWord(unbracket(oneLine(story.title)), charsMax);
-  const summary = cutAtWord(unbracket(oneLine(story.summary)), Math.max(0, charsMax - title.length));
+  // Cut only when the first sentence alone is longer than the cap.
+  const summary = cutAtWord(wholeSentences(unbracket(oneLine(story.summary)), charsMax).join(" "), charsMax);
   return [title, bylineOf(story), summary].filter(Boolean).join("\n");
 }
 

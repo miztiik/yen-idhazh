@@ -12,7 +12,7 @@ grouping; the site shows nothing of it yet.
 | --- | --- | --- |
 | Story | One published item | Exactly one story cluster |
 | Story cluster | Reports of one occurrence, as the [story-cluster service](cluster-stories.md) groups them | Exactly one event |
-| Event | One happening followed across days | At most one topic |
+| Event | One happening followed across days | At most one topic, and maybe a [second one](#a-second-topic) |
 | Topic | A broad subject over events | None |
 
 A story's cluster comes from the `story-clusters` ledger rows of the window's
@@ -36,6 +36,8 @@ both:
 
 Otherwise it starts its own event. Names come from each story's headline and
 summary, and from its [story facts](track-topics.md#how-a-topic-run-reads-them).
+An event that already holds [another edition](#editions-of-a-recurring-series)
+of one of the cluster's reports is not a candidate, however alike they read.
 
 **A fitted scorer replaces the second rule** for hot events once one clears
 [its gates](topic-tree-judging.md#the-join-scorer). The founder floor still
@@ -60,6 +62,30 @@ that weighed it.
 
 A story whose text its event already holds is kept but adds no vote: it moves no
 centre and no recent member.
+
+## Editions of a recurring series
+
+A daily price column, a dated bulletin or a numbered listicle repeats its
+headline with new figures, and each edition is a different event. Two reports
+are two editions when one publisher filed them on different days, their
+headlines state different counts or dates, both name a series
+(`events.series.series_words`), neither names a casualty
+(`events.series.casualty_words`), and one of these holds:
+
+| Sign | Example |
+| --- | --- |
+| The same words once numbers and dates are set aside | "Morning Briefing: Nov. 13" and "Morning Briefing: Nov. 14, 2026" |
+| Both name their day and share an opening of at least `events.series.lead_words` (3) words that names the series | "Petrol and diesel prices stayed flat on November 12" and "Petrol and diesel prices remained steady on November 21" |
+| Each states the same number of new counts or readings, and at least `events.series.headline_overlap` (0.4) of the other words are shared | "Mettur Dam water level recorded at 92.01 feet on Wednesday" and "... stands at 92.14 feet" |
+
+A sum of money is never a count or a date: a deal's price or a box-office total
+moves as one story develops. Numbers compare by value, so "ten" is "10",
+"12,000" is "12000" and "5.50%" is "5.5%". Linking,
+[recovery](#how-events-fade-and-come-back) and
+[merging](#merging-and-splitting) keep editions apart. Each compares the
+founding story and newest members of an event, or a dormant event's founding
+story, and reads an older story's headline from its published day.
+`events.series: null` turns the rule off.
 
 ## Links between story clusters
 
@@ -166,6 +192,31 @@ as the view's days reach it.
 A topic's words weigh each event by its activity, so they follow what is
 current. Its name counts events that have gone dormant as still its own.
 
+## A second topic
+
+A topic is the event's parent, but a report can belong to two subjects, such as a
+cyber attack on a supermarket chain. An event in a topic may name one more topic
+it is **also in**. Navigation, the tree rules, every topic measure and the
+hot-topic pill read the parent only.
+
+The second topic is the closest other topic that passes all of:
+
+1. **A real name, and events of its own.** A topic still named by its keywords is
+   no subject an event clearly fits, and one of the parent's name says nothing.
+2. **Named by a headline.** One headline, the event's or one of its story
+   clusters', uses every word of the topic's name
+   (`tree.second_topic_name_share`, 1), in any form the
+   [name check](track-topics.md#how-a-topic-is-named) accepts.
+3. **Close enough to join it.** The event sits at or above the topic's cut-off.
+
+The daily [map run](track-topics.md#running-every-day) chooses every event's
+second topic again, after topics have fitted, merged and split. A
+[placement run](track-topics.md#after-each-digest-run) chooses it again for the
+events it changed. It is kept on the event, not as a tree edge, so it records no
+tree change. A second link is rare: the more often headlines say topic names, the
+more events have one. The [topic metrics](track-topics.md#the-topic-metrics)
+file the share of events in a topic that have one.
+
 ## Merging and splitting
 
 After linking, each daily [map run](track-topics.md#running-every-day) checks
@@ -186,7 +237,7 @@ own. Otherwise they score their meaning cosine.
 | Change | Proposed when | What happens |
 | --- | --- | --- |
 | Split | Average link keeps a part of the event apart from its founding cluster, at the scorer's cut, or else at `tree.founder_floor` (0.75), and the part's centre is below that floor against the founder | The part becomes a new event, founded by its earliest report; the old event keeps its ID. While a leaving part holds more reports than the founder's part, the whole split waits, since the ID would have to follow it |
-| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, and whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.9, with the join rule's lift for shared names) | The event with more reports keeps its ID and founder; the other becomes its alias |
+| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.9, with the join rule's lift for shared names), and that hold no [editions of one series](#editions-of-a-recurring-series) | The event with more reports keeps its ID and founder; the other becomes its alias |
 
 A pair is compared for a merge when the two share at least
 `tree.merge_shared_names` (1) name that at most `tree.merge_name_max_events` (5)
@@ -248,8 +299,37 @@ fingerprint.
 bar still admits late developments, while a chain that only resembles its latest
 link starts a new event.
 
+**One parent, at most one more.** A tree keeps every count and merge rule simple.
+A second link needs the topic's name in a headline, because a wrong link reads as
+a wrong fact and no similarity bar separated right from wrong: topic names are
+often narrower than what their events hold, so an event deeper in a topic is a
+more general one. On the 2026-12-28 production tree (83 topics, 4,463 events in a
+topic), links judged by headline against the topic's name were clearly right for
+4 of 72 taken at the 75th percentile of the topic's own events and within 0.01 of
+the parent, and for none of 20 at the 90th. With the name in a headline, all 4
+links were right, and 27 of 30 sampled events that pass the same test on their
+own topic. The hot-topic pill reads the parent alone, so a wrong link cannot pill
+a story. A second link stored as a tree edge would break the one-parent rule the
+graph store enforces.
+
 **Most recent members, not all of them.** Day one and day ten of one story
 differ, so requiring every member would split one event.
+
+**Editions are told apart by headlines.** Two editions of a price column read as
+alike as two reports of one event, so no similarity floor separates them. Their
+headlines do: a publisher's own template, filled with new figures, which is why
+only one publisher's headlines are compared, and only those that name a series.
+Without that, any developing story whose headline returns with a new figure
+reads as an edition: a case count, acres burnt, or two live blogs of one war
+dated on different days. Money is left out because a deal or a box office
+revises its sum under much the same headline, and casualty words stay because a
+protest over prices counts its dead. On the
+[labelled pairs](../../corpus/encoder-comparison-1/README.md#event-labels), the
+signs flag eight pairs labelled two events and none labelled one, and the replay
+reads 33 of 294 wrong joins against 40 without the rule, with missed joins at 102
+of 552 either way. The counted sign finds six of the eight and the dated opening
+two; the identical template finds none of them, and stays for date-only series
+such as a morning briefing, which only it finds.
 
 **The founder floor stays under the scorer.** Drift builds join by join, and a
 scorer adds up evidence, so names or words a page can stuff could outvote a weak

@@ -14,6 +14,7 @@ import type { ViewFacts } from "./declare-view-facts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { measureIdRetention } from "./measure-id-retention";
 import { listLifecycleValues } from "./measure-lifecycle";
+import { listSecondTopicValues } from "./measure-second-topics";
 import { listTopicValues } from "./measure-topic-quality";
 import { listRevisionValues } from "./measure-tree-revisions";
 import {
@@ -37,8 +38,8 @@ export async function measureRunQuality(input: {
   date: string;
   runId: string;
   linkSets: LinkSets;
-  /** Null for a run whose tree was not read, such as a saved map scored again. */
-  lifecycle: ViewFacts["lifecycle"] | null;
+  /** The hot tree's events and state counts; null for a run whose tree was not read, such as a saved map scored again. */
+  tree: Pick<ViewFacts, "events" | "lifecycle"> | null;
   signal: AbortSignal;
 }): Promise<TopicMetricsRow[]> {
   const { root, map, previous, settings, signal } = input;
@@ -57,7 +58,8 @@ export async function measureRunQuality(input: {
     ...listTopicValues(map),
     ...measureTreeShape(map, settings.events.join_window_hours),
     ...(previous === null ? [] : measureIdRetention(previous, map, settings.cadence.match_min_shared)),
-    ...(input.lifecycle === null ? [] : listLifecycleValues(input.lifecycle)),
+    ...(input.tree === null ? []
+      : [...listLifecycleValues(input.tree.lifecycle), ...listSecondTopicValues(input.tree.events)]),
     ...(input.revisions === null ? [] : listRevisionValues(input.revisions)),
     ...await measureOrSkip("the weakest link", () => measureThreads(listEventThreads(map), input.linkSets)),
     ...await measureOrSkip("story cluster size", async () => {

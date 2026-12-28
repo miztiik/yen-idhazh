@@ -1,5 +1,6 @@
 /** What is each topic, event and story cluster called in the console view? */
 import type { TopicTreeView } from "@idhazh/common-contracts/schemas/topic-tree-view";
+import { holdsName } from "./check-topic-name";
 import type { TopicMap } from "./declare-topic-contracts";
 import type { ViewFacts } from "./declare-view-facts";
 
@@ -19,6 +20,8 @@ export function clipText(text: string, chars: number): string {
 
 export type ViewNames = {
   topic: (id: string) => string;
+  /** Whether the topic is still there and has a name of its own, not only a keyword title. */
+  ownName: (id: string) => boolean;
   event: (id: string) => string;
   cluster: (id: string) => string;
 };
@@ -50,6 +53,11 @@ export function nameViewRecords(facts: ViewFacts, map: ViewMap, previous: TopicT
     ...facts.topics.flatMap(row => row.name ? [[row.topic_id, row.name] as const] : []),
     ...map.topics.map(row => [row.topic_key, row.label] as const),
   ]);
+  // As above, the map's name is the newer one; a topic only the previous view lists is gone.
+  const ownNames = new Map([
+    ...facts.topics.map(row => [row.topic_id, row.named] as const),
+    ...map.topics.map(row => [row.topic_key, holdsName(row)] as const),
+  ]);
   const titles = new Map(map.stories.map(story => [story.story_id, story.title]));
   const clusters = new Map([
     ...(previous?.events.flatMap(row => row.clusters.map(cluster => [cluster.cluster_id, cluster.name] as const)) ?? []),
@@ -70,6 +78,7 @@ export function nameViewRecords(facts: ViewFacts, map: ViewMap, previous: TopicT
     clipText(from.get(id) ?? "", NAME_CHARS) || fallback;
   return {
     topic: named(topics, "An unnamed topic"),
+    ownName: id => ownNames.get(id) === true,
     event: named(events, UNNAMED_EVENT),
     cluster: named(clusters, "A story cluster"),
   };
