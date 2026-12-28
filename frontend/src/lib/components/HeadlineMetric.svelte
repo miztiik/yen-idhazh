@@ -13,12 +13,14 @@
 		pinnedLabel = null,
 		onClearPin,
 		formatValue = (value: number) => String(value),
+		formatDelta,
 		formatDay = (iso: string) => dayMonth(iso),
 		emptyText = '-',
 		extraMeta = null,
 		flag = null,
 		incomparable = null,
-		hideDay = false
+		hideDay = false,
+		showComparison = true
 	}: {
 		series: readonly DailySeriesPoint[];
 		index: number;
@@ -27,6 +29,8 @@
 		pinnedLabel?: string | null;
 		onClearPin?: () => void;
 		formatValue?: (value: number) => string;
+		/** Print the absolute change when the displayed unit is clearer than percent. */
+		formatDelta?: (change: number) => string;
 		formatDay?: (iso: string) => string;
 		emptyText?: string;
 		/** A further fact about the shown reading, after the comparison. */
@@ -37,6 +41,8 @@
 		incomparable?: string | null;
 		/** True where the panel already names the shown reading. */
 		hideDay?: boolean;
+		/** False when a group already prints the comparison dates. */
+		showComparison?: boolean;
 	} = $props();
 
 	const delta = $derived(computeDayDelta(series, index, polarity));
@@ -46,6 +52,8 @@
 		if (delta.value === null) return 'No reading';
 		if (delta.previousDay === null) return 'Start of window';
 		if (delta.previous === null) return 'No prior day';
+		if (formatDelta !== undefined) return formatDelta(delta.value - delta.previous);
+		if (delta.value === delta.previous) return '0%';
 		if (delta.previous === 0) return 'Prior 0';
 		if (delta.deltaPct === null) return 'Flat';
 		if (delta.deltaPct === 0) return '0%';
@@ -68,7 +76,7 @@
 		series[index]?.label ?? `${formatDay(delta.currentDay)} UTC`);
 </script>
 
-<div class="headline-metric" data-headline-metric data-headline-pinned={pinnedDay ?? undefined}>
+<div class="headline-metric" class:compact={!showComparison} data-headline-metric data-headline-pinned={pinnedDay ?? undefined}>
 	<div class="headline-primary">
 		<span class="headline-num" data-kpi-value data-headline-value>{numeral}</span>
 		<span
@@ -88,14 +96,14 @@
 			{#if shownDay !== null}{shownDay} &middot;{' '}{/if}{comparison.lead}{#if comparison.prior !== null}{' '}<span class="delta-prior">{comparison.prior}</span>{/if}{#if extraMeta}{' \u00b7 '}{extraMeta}{/if}
 		</span>
 	{/snippet}
-	<div class="headline-meta" data-steady-slot>
+	{#if showComparison}<div class="headline-meta" data-steady-slot>
 		{#if pinnedDay !== null && onClearPin !== undefined}
 			<PinChip label={pinnedLabel ?? formatDay(pinnedDay)} onClear={onClearPin} />
 			{@render context(delta.currentDay !== pinnedDay ? currentDayLabel : null)}
 		{:else}
 			{@render context(currentDayLabel)}
 		{/if}
-	</div>
+	</div>{/if}
 </div>
 
 <style>
@@ -204,4 +212,5 @@
 		.headline-meta::before { content: ''; display: inline-block; block-size: var(--headline-meta-row); vertical-align: middle; }
 		.headline-meta :global(.pin-chip) { margin-inline-end: 0.45rem; vertical-align: middle; }
 	}
+	.headline-metric.compact { grid-template-rows: minmax(var(--headline-value-row), auto); }
 </style>

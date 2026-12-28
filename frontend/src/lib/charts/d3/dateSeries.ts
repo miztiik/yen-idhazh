@@ -92,7 +92,7 @@ export interface DateSeriesOptions {
 	stackOrder?: 'series' | 'descending';
 	/** Keep the declared series order when two ranked daily parts have equal size. */
 	stackTies?: 'series';
-	/** Discrete counts may mark a true baseline zero without drawing missing days. */
+	/** Explicitly mark observed baseline zeros. A nonempty stack never marks its zero-valued parts. */
 	markBarZeros?: boolean;
 	/** Draw the calendar when the caller has its own unmeasured-day marks. */
 	allowEmptyColumns?: boolean;
@@ -213,6 +213,7 @@ export interface SeriesGeometry {
 	axis: ValueAxis;
 	stacked: boolean;
 	overlaid: boolean;
+	logarithmic?: boolean;
 	/** Stacked charts may also carry independent companion lines. */
 	lines: SeriesLine[];
 	/** Empty when lines. */
@@ -533,7 +534,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	if (!barsMode) {
 		const axis = axisFor(values);
 		const lines = placeLines(series, readings, axis);
-		return { frame: box, dates, ...(hasRunKeys ? { keys: slotKeys } : {}), columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked: false, overlaid: false, lines, bars: [], joins: [], ...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })) };
+		return { frame: box, dates, ...(hasRunKeys ? { keys: slotKeys } : {}), columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked: false, overlaid: false, ...(logarithmic ? { logarithmic } : {}), lines, bars: [], joins: [], ...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })) };
 	}
 
 	if (overlaid) {
@@ -647,10 +648,15 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	const stackWidth = band.bandwidth();
 	const bracketGap = (band.step() - band.bandwidth()) / 2;
 	const strokeWidth = band.bandwidth() >= 10 ? 1.5 : 1;
+	const markedZeros = new Set<number>();
 	const bars = layers.flatMap((layer, index) =>
 		layer.flatMap((span, at) => {
 			const value = table[at][layer.key];
-			if (value === null || (value === 0 && !opts.markBarZeros)) return [];
+			if (value === null) return [];
+			if (value === 0) {
+				if (!opts.markBarZeros || totals[at] !== 0 || markedZeros.has(at)) return [];
+				markedZeros.add(at);
+			}
 			const placed = ranked === null ? span : ranked[at].get(layer.key)!;
 			const top = axis.scale(Math.min(placed[1], axis.domain[1]));
 			const entry = series[index];
@@ -673,14 +679,14 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			];
 		})
 	);
-	// Every segment's top edge but the highest one in a column: that is where the next
-	// segment up begins.
+	// Separators sit only between visible segments, never over a rounded cap.
+	const segments = bars.filter((bar) => bar.height > 0);
 	const highest = new Map<string, number>();
-	for (const bar of bars) {
+	for (const bar of segments) {
 		const colKey = bar.slotKey ?? bar.date;
 		highest.set(colKey, Math.min(highest.get(colKey) ?? Infinity, bar.y));
 	}
-	const joins = bars
+	const joins = segments
 		.filter((bar) => bar.y > (highest.get(bar.slotKey ?? bar.date) ?? bar.y))
 		.map((bar) => ({ x: bar.x, y: bar.y, width: bar.width }));
 	return {

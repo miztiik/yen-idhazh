@@ -29,7 +29,7 @@
      "unit": "share", "direction": "band", "target": null, "role": "watch",
      "informs": "The story-cluster join floor", "cost": "code", "version": "2026-12-27"},
     {"id": "cluster_copy_share", "level": "story_cluster", "name": "Repeated reports",
-     "meaning": "Share of the window's stories that the published same-story links place behind another report.",
+     "meaning": "Share of the window's stories that the published same-event links place behind another report.",
      "unit": "share", "direction": "band", "target": null, "role": "watch",
      "informs": "The story-cluster join floor", "cost": "code", "version": "2026-12-27"},
     {"id": "cluster_id_retention", "level": "story_cluster", "name": "Story cluster IDs kept",

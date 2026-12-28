@@ -11,7 +11,7 @@ coherence was retired on 2026-12-19; its current status and read compatibility a
 [summary metrics](../../concepts/summary-metrics.md#design-rationale). Fluency and the autotuning loop
 below remain target design. Plan 36 was to build it; on 2026-10-11 plan 36 moved into
 [plan 65](../../../TODO/20261011-65-summary-fidelity-judge-plan.md), which decides, question by question, what of this design is built. The design
-reuses the `LLM-COUNCIL` workflow that the same-story similarity judge runs in
+reuses the `LLM-COUNCIL` workflow that the same-event similarity judge runs in
 ([how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md)).
 
 ## The retained and proposed metrics

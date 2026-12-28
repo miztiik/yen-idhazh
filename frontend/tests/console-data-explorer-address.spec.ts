@@ -121,6 +121,12 @@ test('panel links preserve exact SQL and filed dates or do not offer the handoff
 	expect(address).not.toBeNull();
 	const parsed = await parseExplorerAddress(address!.slice(BASE_PATH.length), PARSE_OPTIONS);
 	expect(parsed).toMatchObject({ ledgers: ['item-health'], from: read.from, end: read.to, statement: read.sql, notices: [] });
+	const joined = { ...read, ledgers: ['item-health', 'rejected-articles'], sql: 'SELECT "date" FROM "item-health" UNION ALL SELECT "date" FROM "rejected-articles"' };
+	const joinedAddress = await panelQueryAddress(BASE_PATH, joined, TODAY, limits);
+	expect(joinedAddress).not.toBeNull();
+	expect(await parseExplorerAddress(joinedAddress!.slice(BASE_PATH.length), PARSE_OPTIONS)).toMatchObject({
+		ledgers: joined.ledgers, from: read.from, end: read.to, statement: joined.sql, notices: []
+	});
 	expect(await panelQueryAddress(BASE_PATH, { ...read, from: '2025-01-01' }, TODAY, limits)).toBeNull();
 	expect(await panelQueryAddress(BASE_PATH, read, TODAY, { ...limits, link_max_bytes: BASE_PATH.length })).toBeNull();
 });
