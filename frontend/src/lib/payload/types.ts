@@ -159,6 +159,9 @@ export interface DigestItem extends Partial<DigestContentLabels> {
 	 * story keeps its own card, and each entry is one more name in the stack,
 	 * dated, pointing at that day's page. */
 	also_ran_earlier?: EarlierStory[] | null;
+	/** Newsrooms that ran this story on the last earlier day it ran. Only the kept
+	 * story carries it; absent and null mean unknown, or that it did not run before. */
+	newsrooms_previous_day?: number | null;
 	/** The topic the day publishes this story under, absent on every day published
 	 * before 2026-09-12. `vertical` is the word the carrying feed declares about
 	 * itself and is what `item_id` is addressed from; this is where the story is
@@ -342,6 +345,7 @@ export type DigestViewItem = Pick<
 	| 'sentiment'
 	| 'stances'
 	| 'also_ran_earlier'
+	| 'newsrooms_previous_day'
 > & { visual: DigestViewVisual | null };
 
 /** `<base>/digest/<YYYY>/<MM>/<DD>/digest.json` - the day a browser fetches.
