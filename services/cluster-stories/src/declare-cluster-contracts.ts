@@ -6,6 +6,7 @@ import {
   TimestampSchema, WriterIdentitySchema,
 } from "@idhazh/common-contracts";
 import type { StoryClustersRollup, StoryClustersRow } from "@idhazh/common-contracts";
+import { DigestLeadReasonKindSchema } from "@idhazh/common-contracts/schemas/digest-day";
 import {
   DrawSamplingSchema,
   DrawSliceSchema,
@@ -262,6 +263,8 @@ export type SettledStoryClusterState = z.infer<typeof SettledStoryClusterState>;
 export const PreparedDigestLead = z.strictObject({
   item_id: DigestItemIdSchema,
   reason: NonEmptySchema,
+  reason_kind: DigestLeadReasonKindSchema,
+  reason_subject: NonEmptySchema.nullable(),
 });
 export type PreparedDigestLead = z.infer<typeof PreparedDigestLead>;
 

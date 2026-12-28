@@ -29,7 +29,6 @@ import { expect, test } from '@playwright/test';
 import {
 	foldedMembers,
 	indexDay,
-	leadingStories,
 	orderByTime,
 	revealed,
 	shortlist
@@ -119,6 +118,12 @@ function buildDay(stories: number, seed: number): BuiltDay {
 	return { items: ordered, leads };
 }
 
+/** The leads the page draws: today's, while the list holds them. */
+function drawnLeads(day: BuiltDay, visible: readonly { item_id: string }[], needle: string | null): Set<string> {
+	const held = new Set(needle !== null ? [] : ids(visible));
+	return new Set(day.leads.map((lead) => lead.item_id).filter((id) => held.has(id)));
+}
+
 /** The six answers the page draws from. */
 interface Answer {
 	matched: number;
@@ -153,8 +158,7 @@ function reference(
 						item.summary.toLowerCase().includes(needle)
 				);
 	const visible = hideRead ? matched.filter((item) => !read.has(item.item_id)) : matched;
-	const drawn = needle !== null ? [] : leadingStories(day.leads, visible);
-	const leading = new Set(drawn.map((story) => story.item_id));
+	const leading = drawnLeads(day, visible, needle);
 	const reach =
 		wanted === '' || leading.has(wanted)
 			? 0
@@ -192,8 +196,7 @@ function shipped(
 	shownCount: number
 ): Answer {
 	const list = shortlist(index, needle, hideRead ? read : null, pinned, wanted);
-	const drawn = needle !== null ? [] : leadingStories(day.leads, list.visible);
-	const leading = new Set(drawn.map((story) => story.item_id));
+	const leading = drawnLeads(day, list.visible, needle);
 	const reach =
 		wanted === '' || leading.has(wanted) || list.wantedRow < 0 ? 0 : list.wantedRow + 1;
 	const shown = Math.max(shownCount || PAGE, reach);
@@ -266,7 +269,7 @@ const ADDRESSES = [
 test.describe('the day list', () => {
 	test('loading more appends unseen stories without moving already-visible leads', () => {
 		const list = shortlist(INDEX, null, null, PINNED, '');
-		const leading = new Set(leadingStories(DAY.leads, list.visible).map((story) => story.item_id));
+		const leading = drawnLeads(DAY, list.visible, null);
 		let previous: DigestItem[] = [];
 		for (let shown = PAGE; shown < list.visible.length + PAGE; shown += PAGE) {
 			const next = revealed(list.visible, list.pinnedRows, leading, shown, PAGE);
@@ -410,9 +413,7 @@ test.describe('what the day list costs', () => {
 		for (const day of [small, large]) {
 			const pinned = new Set(day.leads.map((lead) => lead.item_id));
 			const list = shortlist(indexDay(day.items), null, null, pinned, '');
-			const leading = new Set(
-				leadingStories(day.leads, list.visible).map((story) => story.item_id)
-			);
+			const leading = drawnLeads(day, list.visible, null);
 			const watched = watchRows(list.visible);
 			const drawn = revealed(watched.rows, list.pinnedRows, leading, PAGE);
 			expect(ids(drawn).length, 'the prefix and its outlying leads').toBe(

@@ -23,6 +23,7 @@ import { dayKey, monthsInWindow, toDay, type TimeWindow } from '../charts/viewpo
 import { deskOf, orderByTime, publishedStoryCount } from '../day-shape';
 import { isVisualData, publishedVisualData } from '../payload/drawing';
 import { projectDayValue, isChartKind } from '../payload/project';
+import { readStories, type Story } from '../stories/read-stories';
 import type { DayForPage, DigestDay, DigestItem, DigestViewItem } from '$lib/payload/types';
 import type {
 	SourceDayYield, SourceHealthRow, SourceHealthView
@@ -351,11 +352,16 @@ export function homeShell(
 	date: string,
 	seedItems: number,
 	root: string = DIGEST_ROOT
-): DayShell | null {
+): (DayShell & { topStories: { stories: Story[]; earlier: Story[] } }) | null {
 	const day = loadDay(date, root);
 	if (!day) return null;
-	const keep = [...(day.leads ?? []), ...(day.earlier_leads ?? [])].map((lead) => lead.item_id);
-	return splitDay(day, seedItems, { keep });
+	const top = (day.leads ?? []).map((lead) => lead.item_id);
+	const earlier = (day.earlier_leads ?? []).map((lead) => lead.item_id);
+	return {
+		...splitDay(day, seedItems, { keep: [...top, ...earlier] }),
+		// Read here because the seed holds the leads but not every report of them.
+		topStories: { stories: readStories(day, top), earlier: readStories(day, earlier) }
+	};
 }
 
 /** The cells of a CSV, quoting and all.

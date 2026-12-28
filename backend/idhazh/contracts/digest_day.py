@@ -141,6 +141,16 @@ class BandReason(StrEnum):
 
 
 
+class LeadReasonKind(StrEnum):
+    """Which claim a lead's sentence makes."""
+
+    MULTI_OUTLET_CLUSTER = "multi-outlet-cluster"
+    SHARED_SUBJECT = "shared-subject"
+    WATCHLIST = "watchlist"
+    CARRIED_BY = "carried-by"
+    DESK_FALLBACK = "desk-fallback"
+
+
 class DigestVisual(Model):
     """Where a story's visual data was filed, and never that data itself.
 
@@ -339,10 +349,30 @@ class DigestLead(Model):
             "(Guardrail #11). A lead that cannot say something true is not a lead."
         ),
     )
+    reason_kind: LeadReasonKind | None = Field(
+        default=None, description="Which claim the sentence makes. Null is unrecorded."
+    )
+    reason_subject: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "The watched subject the sentence names, so a page can tag the story without "
+            "parsing the sentence. Set only for shared-subject and watchlist."
+        ),
+    )
     first_led_at: Timestamp | None = Field(
         default=None,
         description="UTC instant the story first led this day. Null is unknown.",
     )
+
+    @model_validator(mode="after")
+    def _only_a_subject_claim_names_a_subject(self) -> Self:
+        if self.reason_subject is not None and self.reason_kind not in (
+            LeadReasonKind.SHARED_SUBJECT,
+            LeadReasonKind.WATCHLIST,
+        ):
+            raise ValueError("only a shared-subject or watchlist reason names a subject")
+        return self
 
 
 #: How many earlier tellings one story may name. A shape rather than a tuning,
@@ -698,6 +728,8 @@ class DigestDay(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent article_kind, sentiment, and stances default to null; "
+                "absent reason_kind, reason_subject and first_led_at default to null "
+                "and absent earlier_leads to none; "
                 "absent newsrooms_previous_day defaults to null; "
                 "historical visual metadata remains readable; absent/null kinds are charts; "
                 "retired actor pointers project to no visual without rewriting stored days; "
@@ -714,12 +746,14 @@ class DigestDay(Contract):
         ChangelogEntry(
             version="2026-12-28",
             change=(
-                "Record when each lead first led, which leads dropped out and how many "
-                "newsrooms ran a story the previous day."
+                "Record which claim and watched subject each lead's reason names, when it "
+                "first led, which leads dropped out and how many newsrooms ran a story the "
+                "previous day."
             ),
             why=(
-                "The page can mark a new story, list earlier leads and say whether a "
-                "story is growing without reading history."
+                "The page can tag why a story leads without parsing the sentence, mark a "
+                "new story, list earlier leads and say whether a story is growing without "
+                "reading history."
             ),
         ),
         ChangelogEntry(

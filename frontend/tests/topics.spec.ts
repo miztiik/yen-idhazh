@@ -1,55 +1,11 @@
 /** Deterministic topics rules over bounded fixtures; no browser, build, or layout matrix. */
 import { expect, test } from '@playwright/test';
-import { leadingStories, splitPills } from '../src/lib/day-shape';
-import type { DigestItem, DigestLead, DigestVerticalRef } from '../src/lib/payload/types';
+import { splitPills } from '../src/lib/day-shape';
+import type { DigestVerticalRef } from '../src/lib/payload/types';
 const MOVE_MIN = 2;
 function ref(id: string, count: number): DigestVerticalRef {
     return { id, display_name: id.toUpperCase(), count };
 }
-function item(id: string, vertical: string): DigestItem {
-    return {
-        item_id: id,
-        vertical,
-        title: `Story ${id}`,
-        source_url: `https://example.test/${id}`,
-        source_id: 'test',
-        source_name: 'Test',
-        published_at: null,
-        summary: id,
-        lenses: [],
-        events: [],
-        entities: [],
-        band: 'high',
-        band_reason: null,
-        source_form: 'article',
-        reader_note: null,
-        truncated: false,
-        visual: null,
-        introduced_by_run: 1,
-        updated_at: null
-    };
-}
-function lead(id: string, reason: string): DigestLead {
-    return { item_id: id, reason };
-}
-test('the leading block draws the day payload in the order it was given', () => {
-    const items = [item('ai-1', 'ai'), item('world-1', 'world'), item('ai-2', 'ai')];
-    const leads = [
-        lead('ai-2', "Four of today's stories are about Nvidia."),
-        lead('world-1', 'The lead story on our World desk.')
-    ];
-    const stories = leadingStories(leads, items);
-    expect(stories.map((story) => story.item_id)).toEqual(['ai-2', 'world-1']);
-    expect(stories[0].title).toBe('Story ai-2');
-    expect(stories[0].reason).toBe("Four of today's stories are about Nvidia.");
-});
-test('a lead the page cannot reach is dropped, and the rest of the block still draws', () => {
-    const stories = leadingStories([lead('ai-1', 'A reason.'), lead('ai-9', 'Another.')], [item('ai-1', 'ai')]);
-    expect(stories.map((story) => story.item_id)).toEqual(['ai-1']);
-});
-test('a day with no block asks for nothing to be drawn', () => {
-    expect(leadingStories([], [item('ai-1', 'ai')])).toEqual([]);
-});
 test('the topic row reads biggest first, and the active topic never folds away', () => {
     const verticals = [ref('ai', 9), ref('world', 4), ref('energy', 1)];
     const auto = new Set(['energy']);

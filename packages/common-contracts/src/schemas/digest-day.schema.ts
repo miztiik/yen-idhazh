@@ -9,7 +9,7 @@ export const DIGEST_DAY_VERSION = "2026-12-28";
 export const EARLIER_OUTLETS_MAX = 3;
 
 const changelog = [
-  { version: "2026-12-28", change: "Record when each lead first led, which leads dropped out and how many newsrooms ran a story the previous day.", why: "The page can mark a new story, list earlier leads and say whether a story is growing without reading history." },
+  { version: "2026-12-28", change: "Record which claim and watched subject each lead's reason names, when it first led, which leads dropped out and how many newsrooms ran a story the previous day.", why: "The page can tag why a story leads without parsing the sentence, mark a new story, list earlier leads and say whether a story is growing without reading history." },
   { version: "2026-12-08", change: "Read current content labels alongside historical digest items.", why: "Item membership can change without rekeying an already shared address." },
   { version: "2026-12-03", change: "Use observed source form and omit publisher kind on new digest items.", why: "Article metadata comes from the page, not the feed that linked to it." },
   { version: "2026-11-28", change: "Add optional article_kind, sentiment, and gated stances to DigestItem.", why: "Published stories carry Turn 1 classifications while older days stay valid." },
@@ -112,11 +112,28 @@ export const DigestVerticalRefSchema = z.strictObject({
   }
 });
 
+export const DigestLeadReasonKindSchema = z.enum([
+  "multi-outlet-cluster",
+  "shared-subject",
+  "watchlist",
+  "carried-by",
+  "desk-fallback",
+]);
+
 export const DigestLeadSchema = z.strictObject({
   item_id: DigestItemIdSchema,
   reason: NonEmptySchema,
+  /** Which claim the sentence makes. Null on a day published before this was recorded. */
+  reason_kind: DigestLeadReasonKindSchema.nullable().default(null),
+  /** The watched subject the sentence names, so a page can tag the story without parsing it. */
+  reason_subject: NonEmptySchema.nullable().default(null),
   /** UTC instant the story first led this day. Null where the day led it before this was recorded. */
   first_led_at: DigestTimestampSchema.nullable().default(null),
+}).superRefine((value, ctx) => {
+  if (value.reason_subject !== null
+    && value.reason_kind !== "shared-subject" && value.reason_kind !== "watchlist") {
+    reject(ctx, "only a shared-subject or watchlist reason names a subject", ["reason_subject"]);
+  }
 });
 
 export const EarlierStorySchema = z.strictObject({
@@ -351,13 +368,14 @@ export const DigestDaySchema = z.preprocess(
 ).meta({
   version: DIGEST_DAY_VERSION,
   changelog,
-  readCompatibility: "additive; absent article_kind, sentiment, and stances default to null; absent first_led_at defaults to null and absent earlier_leads to none; absent newsrooms_previous_day defaults to null; historical visual metadata remains readable; absent/null kinds are charts; retired actor pointers project to no visual without rewriting stored days; historical confidence decisions remain readable without regrading items; historical source forms are read as recorded and absent form is unknown; historical source_kind is inert, and new items omit it; current labels are present as a pair; absent keys retain historical labels; vertical statistics cover only legacy membership; the wrapper version is not item-level scoring provenance",
+  readCompatibility: "additive; absent article_kind, sentiment, and stances default to null; absent reason_kind, reason_subject and first_led_at default to null and absent earlier_leads to none; absent newsrooms_previous_day defaults to null; historical visual metadata remains readable; absent/null kinds are charts; retired actor pointers project to no visual without rewriting stored days; historical confidence decisions remain readable without regrading items; historical source forms are read as recorded and absent form is unknown; historical source_kind is inert, and new items omit it; current labels are present as a pair; absent keys retain historical labels; vertical statistics cover only legacy membership; the wrapper version is not item-level scoring provenance",
 });
 
 export type DigestStance = z.infer<typeof DigestStanceSchema>;
 export type DigestVisual = z.infer<typeof DigestVisualSchema>;
 export type DigestRunRef = z.infer<typeof DigestRunRefSchema>;
 export type DigestVerticalRef = z.infer<typeof DigestVerticalRefSchema>;
+export type DigestLeadReasonKind = z.infer<typeof DigestLeadReasonKindSchema>;
 export type DigestLead = z.infer<typeof DigestLeadSchema>;
 export type EarlierStory = z.infer<typeof EarlierStorySchema>;
 export type DigestItem = z.infer<typeof DigestItemSchema>;
