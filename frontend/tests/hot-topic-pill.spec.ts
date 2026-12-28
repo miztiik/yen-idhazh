@@ -47,6 +47,9 @@ test('a listed story wears the hot pill, a tap opens and closes why, and a close
 	await expect(pill).toHaveCount(1);
 	await expect(card.locator('[data-item-classifiers] > :first-child')).toHaveText('Hot topic');
 	const tooltip = page.getByRole('tooltip');
+	// A scroll closes the tooltip, so scroll first and let the scroll event pass before tapping.
+	await pill.scrollIntoViewIfNeeded();
+	await page.evaluate(() => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))));
 	await pill.tap();
 	await expect(tooltip).toContainText('Chip Export Controls');
 	await expect(tooltip).toContainText('18 reports from 9 outlets in 48 hours, up from 4');
