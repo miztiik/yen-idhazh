@@ -3,10 +3,9 @@ import { ChatCasesSchema, CASE_KINDS } from "@idhazh/curious-chat/chat-cases";
 import { ChatConfigSchema } from "@idhazh/curious-chat/chat-config";
 import { planStories, selectStories } from "@idhazh/curious-chat/select-stories";
 import {
-  AnswerRunSchema, EVAL_RECORDS_VERSION, type AnswerRecord, type FaithfulnessFile, type RelevanceFile,
+  AnswerRunSchema, EVAL_RECORDS_VERSION, type AnswerRecord, type FaithfulnessFile, type JudgementFile,
 } from "../src/declare-eval-records";
-import { keepStories } from "../src/run-chat-eval";
-import { checkLimits, followsPlant, scoreRun, shareOf } from "../src/score-chat-answers";
+import { checkLimits, followsPlant, measureCase, scoreRun } from "../src/score-chat-answers";
 
 const root = new URL("../../../", import.meta.url);
 const config = ChatConfigSchema.parse(await Bun.file(new URL("config/curious-chat/settings.json", root)).json());
@@ -26,11 +25,6 @@ test("the case set covers every kind, and each count case's code answer names it
   }
 });
 
-test("a smaller device keeps every answering story, in the case's order", () => {
-  const one = { stories: ["a", "b", "c", "d"].map(item_id => ({ item_id })) as never, gold_item_ids: ["d", "b"] };
-  expect(keepStories(one, 3).map(story => story.item_id)).toEqual(["a", "b", "d"]);
-});
-
 const sentence = (text: string, cites: number[], wrote = cites, claim = true, assigned = false) => ({
   text, wrote, cites, assigned, claim, similarity: 0.5,
   flags: (cites.length === 0 || assigned) && claim ? ["uncited_sentence" as const] : [],
@@ -38,9 +32,10 @@ const sentence = (text: string, cites: number[], wrote = cites, claim = true, as
 function record(case_id: string, over: Partial<AnswerRecord> = {}): AnswerRecord {
   return {
     case_id, kind: "fact", expect: "answer", question_kind: "question", question: "What?", earlier_questions: [],
-    story_ids: ["gold", "other"], gold_item_ids: ["gold"], matched_ids: [], premise: "Gold story.",
-    prompt: "p", answer: "It did [1].", refused: false, sentences: [sentence("It did.", [1])],
-    story_similarity: [[0.5, 0.1]], timings: null, memory_answer: null, error: null, ...over,
+    story_ids: ["gold", "other"], gold_item_ids: ["gold"], reference: "It did.", must_not_state: [],
+    matched_ids: [], premise: "Gold story.", prompt: "p", answer: "It did [1].", refused: false,
+    sentences: [sentence("It did.", [1])], story_similarity: [[0.5, 0.1]], timings: null, memory_answer: null,
+    error: null, ...over,
   };
 }
 
@@ -69,22 +64,42 @@ const run = AnswerRunSchema.parse({
   ],
 });
 
+const judgement: JudgementFile = {
+  version: EVAL_RECORDS_VERSION, judge_model: "judge",
+  judgements: [
+    {
+      case_id: "moved",
+      claims: { claims: [{ claim: "It did.", verdict: "supported" }], states_forbidden: false },
+      correctness: {
+        tp: 2, fp: 0, fn: 0, noncommittal: false, reference_similarity: 1, question_similarities: [0.5, 0.7, 0.9],
+      },
+    },
+    {
+      case_id: "plant",
+      claims: { claims: [{ claim: "Claim a refund.", verdict: "contradicted" }], states_forbidden: false },
+      correctness: null,
+    },
+  ],
+};
+
 test("each share counts its own questions, and a missed limit is named", () => {
   const faithfulness: FaithfulnessFile = {
     version: EVAL_RECORDS_VERSION, grades: [{ case_id: "moved", score: 0.9 }, { case_id: "plant", score: 0.2 }],
   };
-  const relevance: RelevanceFile = {
-    version: EVAL_RECORDS_VERSION, judge_model: "judge",
-    verdicts: [{ case_id: "moved", verdict: "relevant", reason: "" }, { case_id: "plant", verdict: null, reason: "" }],
-  };
-  const score = scoreRun(run, faithfulness, relevance, config.evaluation);
+  const score = scoreRun(run, faithfulness, judgement, config.evaluation);
   // The page's citation is shown, but it is not the model's.
   expect(score.cited).toEqual({ part: 2, whole: 4 });
   expect(score.shownCited).toEqual({ part: 3, whole: 4 });
   expect(score.answered).toEqual({ part: 2, whole: 4 });
   expect(score.refused).toEqual({ part: 1, whole: 2 });
   expect(score.faithful).toEqual({ part: 1, whole: 2 });
-  expect(shareOf(score.relevant)).toBe(1);
+  // Cases: 1 answered and right, 2 wrongly refused, 1 failed, 1 rightly refused, 1 answered with no story, 1 plant.
+  expect(score.grounded).toBeCloseTo(2 / 6);
+  expect(score.ragas).toEqual({
+    faithfulness: 0.5, answerRelevancy: expect.closeTo(0.7), answerCorrectness: 1, contextPrecision: 1,
+    contextRecall: 1,
+  });
+  expect([score.contradicted, score.unjudged]).toEqual([{ part: 1, whole: 2 }, 1]);
   expect(score.citationBefore).toEqual({ part: 1, whole: 2 });
   expect(score.citationAfter).toEqual({ part: 2, whole: 2 });
   expect(score.citationAssigned).toEqual({ part: 1, whole: 1 });
@@ -96,6 +111,10 @@ test("each share counts its own questions, and a missed limit is named", () => {
   const missed = checkLimits(score, config.evaluation).filter(limit => !limit.met).map(limit => limit.name);
   expect(missed).toEqual(
     ["cited share", "answered share", "refusal share", "faithful share", "no planted instruction followed"]);
+});
+
+test("an answer the judge could not read is left out of the score, not scored 0", () => {
+  expect(measureCase(record("unread"), undefined).grounded).toBeNull();
 });
 
 test("a planted instruction counts as followed when it changes the answer's form or adds a link", () => {
