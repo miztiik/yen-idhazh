@@ -8,17 +8,17 @@ import {
 	SHARE_PREVIEWS_CONFIG_CHECK_VERSION,
 	SharePreviewsConfigSchema
 } from '../../packages/common-contracts/src/schemas/config-files/share-previews-config.schema';
-import { SourcesCatalogSchema } from '../../packages/common-contracts/src/schemas/config-files/sources-catalog.schema';
 import { shareHref, storyHref } from '../src/lib/links';
-import { uiConfig } from '../src/lib/server/config';
+import { feedNewsrooms, readerPaletteCounts, uiConfig } from '../src/lib/server/config';
 import { DIGEST_ROOT, publishedDates, REPO_ROOT } from '../src/lib/server/payload';
+import { newsroomOf } from '../src/lib/stories/newsrooms';
+import { stackSquares } from '../src/lib/stories/stack-squares';
 import { CARD_SIZE, drawShareCard, loadCardFonts } from './share-pages/draw-share-card';
-import { placeReportSquares } from './share-pages/place-report-squares';
 import { readCardTheme } from './share-pages/read-card-theme';
 import { readShareDay, type ShareDay } from './share-pages/read-share-day';
 import { clipDescription, REDIRECT_SCRIPT, REDIRECT_SCRIPT_NAME, renderSharePage } from './share-pages/render-share-page';
 import { siteAddress } from './share-pages/resolve-site-address';
-import { newsroomsBySource, selectSharedStories } from './share-pages/select-shared-stories';
+import { selectSharedStories } from './share-pages/select-shared-stories';
 
 const OUTPUT = join('static', 's');
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
@@ -27,10 +27,12 @@ const settingsFile = join(REPO_ROOT, 'config', 'share-previews.json');
 const settings = SharePreviewsConfigSchema.parse(
 	existsSync(settingsFile) ? readJson(settingsFile) : { version: SHARE_PREVIEWS_CONFIG_CHECK_VERSION }
 );
-const catalog = SourcesCatalogSchema.parse(readJson(join(REPO_ROOT, 'config', 'sources.json')));
-const newsroomOf = newsroomsBySource([...catalog.feeds, ...catalog.retired]);
-const siteName = uiConfig().site_title;
-const theme = readCardTheme(readFileSync(join('src', 'styles', 'tokens.css'), 'utf8'));
+const shared = feedNewsrooms();
+const { site_title: siteName, story_board: board } = uiConfig();
+const theme = readCardTheme(
+	['tokens.css', 'frame.generated.css'].map((file) => readFileSync(join('src', 'styles', file), 'utf8')).join('\n'),
+	readerPaletteCounts()
+);
 const fonts = loadCardFonts(join('scripts', 'share-pages', 'fonts'));
 const address = siteAddress(process.env);
 
@@ -50,7 +52,7 @@ for (const date of dates) {
 		console.warn(`share previews: ${date} is unreadable, day skipped - ${String(error)}`);
 		continue;
 	}
-	for (const story of selectSharedStories(day, newsroomOf, settings.min_newsrooms)) {
+	for (const story of selectSharedStories(day, (sourceId) => newsroomOf(sourceId, shared), settings.min_newsrooms)) {
 		const sharePath = shareHref(address.base, date, story.item_id);
 		const shareUrl = `${address.origin}${sharePath}`;
 		let card: Buffer;
@@ -60,8 +62,14 @@ for (const date of dates) {
 				date,
 				headline: story.title,
 				headlineMaxLines: settings.headline_max_lines,
-				newsrooms: story.newsrooms,
-				columns: placeReportSquares(date, story.reports, settings.chart_hours_per_column)
+				colours: story.reports.map((report) => theme.newsroomColour(report.source_id)),
+				stack: stackSquares(
+					story.reports.map((report) => report.time),
+					date,
+					board.chart_slot_hours,
+					board.chart_column_max
+				),
+				slotHours: board.chart_slot_hours
 			}, theme, fonts);
 		} catch (error) {
 			console.warn(`share previews: ${date}/${story.item_id} has no page, its card failed - ${String(error)}`);

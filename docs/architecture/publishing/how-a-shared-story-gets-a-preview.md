@@ -43,16 +43,17 @@ id where the catalog names none. A folded group member has no page of its own.
 ## The card
 
 A 1200x630 PNG beside the page (`card.png`), painted with the dark theme's colours
-from `frontend/src/styles/tokens.css`:
+from the site's stylesheets:
 
 - the site's name in the wordmark gradient, and the UTC date;
 - the headline, at most `headline_max_lines` lines;
-- "N newsrooms", and one square per report in columns of
-  `chart_hours_per_column` hours of the UTC day.
+- "N newsrooms", and the reading page's newsroom chart drawn large with its
+  hours: one square per newsroom, its first report, stacked in columns.
 
-A square's colour is its newsroom's place in first-report order, cycling through
-the chart ramp. A column named `earlier` or `later` appears only when a report
-falls outside the day; a report with no recorded time is counted but not drawn.
+The layout and colours are the page's own: the columns come from
+`digest.story_board` (`chart_slot_hours`, `chart_column_max`), and a square
+takes its newsroom's colour. A report with no recorded time is counted but not
+drawn.
 The fonts are committed static Inter instances, listed in
 [`PROVENANCE.md`](../../../frontend/scripts/share-pages/fonts/PROVENANCE.md).
 
@@ -96,7 +97,6 @@ time on a developer machine when measured on 2026-12-28.
 | `min_newsrooms` | 3 | Distinct newsrooms a non-lead story needs |
 | `description_max_chars` | 200 | Longest preview description |
 | `headline_max_lines` | 3 | Headline lines on the card, at most 3 |
-| `chart_hours_per_column` | 3 | Hours per chart column: 2, 3, 4 or 6 |
 
 ## Design rationale
 

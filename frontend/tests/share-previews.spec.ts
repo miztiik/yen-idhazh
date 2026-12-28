@@ -1,10 +1,10 @@
 /** Which stories get a share page, is fetched text inert on it, and where can a share address send a reader? */
 import { expect, test } from '@playwright/test';
-import { placeReportSquares } from '../scripts/share-pages/place-report-squares';
 import { parseShareDay } from '../scripts/share-pages/read-share-day';
 import { clipDescription, renderSharePage } from '../scripts/share-pages/render-share-page';
-import { newsroomsBySource, selectSharedStories } from '../scripts/share-pages/select-shared-stories';
+import { selectSharedStories } from '../scripts/share-pages/select-shared-stories';
 import { isStoryAddress } from '../src/lib/links';
+import { newsroomOf } from '../src/lib/stories/newsrooms';
 
 const id = (n: number) => `article-${String(n).padStart(10, '0')}`;
 const item = (n: number, source_id: string, anchor: number | null = null) => ({
@@ -25,15 +25,14 @@ test('leads and widely reported group heads get a page, counting each newsroom o
 			{ ...item(10, 'wire'), item_id: '../outside' }
 		]
 	});
-	const newsroomOf = newsroomsBySource([
-		{ id: 'paper-world', publisher_id: 'paper' }, { id: 'paper-business', publisher_id: 'paper' }, { id: 'wire', publisher_id: null }
-	]);
+	const shared = { 'paper-world': 'paper', 'paper-business': 'paper' };
 
-	const stories = selectSharedStories(day, newsroomOf, 3);
+	const stories = selectSharedStories(day, (sourceId) => newsroomOf(sourceId, shared), 3);
 
 	expect(day.items.map((one) => one.item_id)).not.toContain('../outside');
-	expect(stories.map((story) => [story.item_id, story.newsrooms])).toEqual([[id(1), 3], [id(7), 1], [id(8), 1]]);
-	expect(stories[0]!.reports).toHaveLength(4);
+	expect(stories.map((story) => [story.item_id, story.reports.length])).toEqual([[id(1), 3], [id(7), 1], [id(8), 1]]);
+	// One square per newsroom, so the two feeds of one publisher draw once.
+	expect(stories[0]!.reports.map((report) => report.newsroom)).toEqual(['paper', 'wire', 'radio']);
 });
 
 test('a hostile title reaches the share page only as text', () => {
@@ -50,19 +49,6 @@ test('a hostile title reaches the share page only as text', () => {
 	expect(html).not.toContain('<script>alert');
 	expect(html.match(/<script/g)).toHaveLength(1);
 	expect(clipDescription('one two three four', 12)).toBe('one two...');
-});
-
-test('each report lands in its UTC column, coloured by the order newsrooms first reported', () => {
-	const columns = placeReportSquares('2026-12-27', [
-		{ newsroom: 'b', published_at: '2026-12-27T09:30:00Z' },
-		{ newsroom: 'a', published_at: '2026-12-26T23:00:00Z' },
-		{ newsroom: 'b', published_at: '2026-12-27T00:00:00Z' },
-		{ newsroom: 'c', published_at: null }
-	], 3);
-
-	expect(columns.map((column) => column.label)).toEqual(['earlier', '00', '03', '06', '09', '12', '15', '18', '21']);
-	expect(columns.filter((column) => column.squares.length > 0).map((column) => [column.label, column.squares]))
-		.toEqual([['earlier', [0]], ['00', [1]], ['09', [1]]]);
 });
 
 test('a share address only ever redirects to a story on this site', () => {

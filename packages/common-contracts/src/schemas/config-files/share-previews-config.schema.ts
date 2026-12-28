@@ -12,8 +12,6 @@ export const SharePreviewsConfigSchema = z.strictObject({
   min_newsrooms: z.int().min(1).default(3),
   description_max_chars: z.int().min(40).max(1000).default(200),
   headline_max_lines: z.int().min(1).max(3).default(3),
-  /** Width of one column of the card's day chart. Each choice divides 24 and leaves the labels room. */
-  chart_hours_per_column: z.literal([2, 3, 4, 6]).default(3),
 }).meta({
   version: SHARE_PREVIEWS_CONFIG_CHECK_VERSION,
   readCompatibility: "Holds the committed config/share-previews.json; an absent file reads as every default.",
