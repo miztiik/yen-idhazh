@@ -439,10 +439,11 @@ secondary links quieter than the action that continues the current task.
 
 The chat page reads as a conversation: the question in a tinted bubble on the
 right, the answer straight on the page at the reading measure, one reading font,
-and each citation a small quiet number, so the words come first. The wordmark
-gradient marks the chat itself - its spark, the send button, the waiting dots -
-and the model's own words ("Ask the model" and its answer), which never appear on
-a story, so decoration stays apart from anything a reader judges.
+and each citation a small quiet number, so the words come first. An overview
+reads as a list, one story a line, and a count leads with its number. The
+wordmark gradient marks the chat itself - its spark, the send button, the
+waiting dots and download bar - and never anything on a story, so decoration
+stays apart from anything a reader judges.
 
 ## See also
 

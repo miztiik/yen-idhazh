@@ -61,8 +61,7 @@ function caseLines(
     measures.grounded === null ? "" : `score ${two(measures.grounded)}`,
     turn === null ? "" : `turn ${two(turn)}`,
   ].filter(Boolean).join("; ");
-  const memory = record.memory_answer === null ? "" : `\n  - memory: ${JSON.stringify(record.memory_answer)}`;
-  return `- **${record.case_id}** (${record.question_kind}) ${facts}\n  - ${JSON.stringify(record.answer)}${memory}`;
+  return `- **${record.case_id}** (${record.question_kind}) ${facts}\n  - ${JSON.stringify(record.answer)}`;
 }
 
 export function writeReport(runs: readonly ScoredRun[], limits: ChatEvaluationSettings): string {

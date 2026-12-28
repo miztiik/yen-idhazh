@@ -56,8 +56,8 @@ The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 and `source-code` from `code-xml` in the same version.
 The story share button uses `share` from Lucide `share`, unmodified from the same version; the file's
 SHA-256 is `fd90ad02e644444f91764f5c80452488a09dc29b43cbe7b8c207a3706a425c5b`.
-The chat page uses `stop` from Lucide `square`, `sparkle` from `sparkles` (the model's own words) and
-`check` from `check`, unmodified from the same version.
+The chat page uses `stop` from Lucide `square`, `check` from `check` and, for its New chat button,
+the listening player's `plus`, unmodified from the same version.
 The site menu uses `lab` from `flask-conical`, unmodified from the same version.
 The home page's hot-topic pill uses `flame` from Lucide `flame`, unmodified from the same version.
 `curious-chat` is original project artwork with no upstream source: a filled four-point spark with

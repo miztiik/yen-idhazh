@@ -15,7 +15,6 @@ import {
 } from '../../../../packages/curious-chat/src/record-chat-turn';
 import {
 	outputLimit,
-	recallFromMemory,
 	runChatTurn,
 	type ChatTurnResult,
 	type StageEvent
@@ -65,8 +64,8 @@ export class ShownTurn {
 	/** The closest sentences, quoted when no written claim passed. */
 	quotes = $state.raw<Evidence[]>([]);
 	leftOut = $state(0);
-	/** True when code wrote the answer, without the model. */
-	byCode = $state(false);
+	/** The headline count code wrote the answer from; null when a model answered. */
+	count = $state<number | null>(null);
 	/** True when the reader stopped the answer before the model finished. */
 	stopped = $state(false);
 	/** How far back asking again would search, in days; null when that could find nothing more. */
@@ -75,9 +74,6 @@ export class ShownTurn {
 	readonly openedAt = performance.now();
 	/** True when the model wrote as many tokens as it may, so the answer ends mid-way. */
 	cutOff = $state(false);
-	memory = $state.raw<{ text: string; done: boolean; timings: ExportedTurn['timings'] | null; cutOff: boolean } | null>(
-		null
-	);
 	/** The step whose model was asked. */
 	writtenBy = $state.raw<LadderStep | null>(null);
 	readonly id: number;
@@ -124,6 +120,12 @@ export class Conversation {
 	/** Takes back a question no model could start to answer. */
 	drop(turn: ShownTurn): void {
 		this.turns = this.turns.filter((shown) => shown !== turn);
+	}
+
+	/** Starts a new conversation: nothing asked before is shown or followed. */
+	clear(): void {
+		this.turns = [];
+		this.previous = null;
 	}
 
 	/** False when the reader stopped it before anything was asked, so the question goes back to the box. */
@@ -203,9 +205,9 @@ export class Conversation {
 
 	private show(turn: ShownTurn, held: HeldModel, result: ChatTurnResult): void {
 		turn.record = recordTurn(turn.record.question, result);
-		turn.byCode = result.count !== null;
+		turn.count = result.count?.count ?? null;
 		turn.record.model = result.prompt === null ? null : held.model;
-		const maxTokens = outputLimit(held.worker.maxOutputTokens, this.settings, 'answer');
+		const maxTokens = outputLimit(held.worker.maxOutputTokens, this.settings);
 		turn.cutOff = !this.writing.signal.aborted && (result.timings?.decode_tokens ?? 0) >= maxTokens;
 		turn.sources = result.stories.map(({ date, item_id, title, source_name, source_id }) =>
 			({ date, item_id, title, source_name, source_id }));
@@ -232,29 +234,6 @@ export class Conversation {
 		} catch (error) {
 			// A turn that cannot be scored is still answered.
 			console.warn('[chat] the answer could not be scored', error);
-		}
-	}
-
-	/** The model's own memory, asked only when the reader asks for it and kept apart from the cited answer. */
-	async recall(turn: ShownTurn, held: HeldModel): Promise<void> {
-		this.busy = true;
-		this.writing = new AbortController();
-		const { signal } = this.writing;
-		turn.memory = { text: '', done: false, timings: null, cutOff: false };
-		try {
-			await this.scoring;
-			const reply = await recallFromMemory(turn.record.question, {
-				model: held.worker, settings: this.settings, signal,
-				onText: (text) => (turn.memory = { text, done: false, timings: null, cutOff: false })
-			});
-			turn.record.memory_answer = reply.answer;
-			const maxTokens = outputLimit(held.worker.maxOutputTokens, this.settings, 'memory');
-			const cutOff = !signal.aborted && (reply.timings.decode_tokens ?? 0) >= maxTokens;
-			turn.memory = { text: reply.answer, done: true, timings: reply.timings, cutOff };
-		} catch (error) {
-			turn.memory = { text: `The model could not answer: ${reasonOf(error)}`, done: true, timings: null, cutOff: false };
-		} finally {
-			this.busy = false;
 		}
 	}
 

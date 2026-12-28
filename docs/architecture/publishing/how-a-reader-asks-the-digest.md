@@ -45,23 +45,25 @@ crafted link cannot put its own text in front of the model.
   come, a suggestion fills the box instead of sending, so a tap never starts one.
   The chip turns into the download's progress, and Stop cancels it.
 - While it works, the page names each stage under the question, ticking each one
-  off: getting the checking tools, the search query it used, the stories found
-  and kept, the draft's word count, and the check, with the seconds since the
-  question was asked. The stories being read are listed meanwhile. The draft
-  itself is never shown.
+  off: the model's download with a bar, getting the checking tools, the search
+  query it used, the stories found and kept, the draft's word count, and the
+  check, with the seconds since the question was asked. The stories being read
+  are listed meanwhile. The draft itself is never shown.
 - The answer shows only [claims a story supports](how-a-digest-answer-is-written-and-checked.md#respond),
   each with the numbers of the stories it cites, numbered in the order the answer
-  first cites them, with the stories listed below. A note says when claims were
-  left out. When none is supported, the page says it could not confirm an answer
-  and quotes the closest sentences; when nothing is near the question, it says
-  so. Both name the days searched. A source opens in a new tab, since leaving the
-  page would end the chat.
-- Under each answer, two lines say how it was made: the model by its `name`
-  ("on processor" for a CPU build) with the tokens it read and wrote, then the
-  time to its first word, its writing speed and the total time from the question
-  to the checked answer. A count says "No model needed". Only what was measured
-  is shown, and a draft that used all of `output_tokens` says it was cut off.
-  Then a thumb, with a reason on a thumb down.
+  first cites them, with the stories listed below. An overview lists one claim a
+  line, and a count leads with its number. A note says when claims were left out.
+  When none is supported, the page says it could not confirm an answer and quotes
+  the closest sentences; when nothing is near the question, it says so. Both name
+  the days searched. A source opens in a new tab, since leaving the page would
+  end the chat.
+- Under each answer, a row holds Copy (the shown words, their numbers and each
+  story's address), the thumbs, with a reason on a thumb down, and how the answer
+  was made: the model by its `name` ("on processor" for a CPU build), the total
+  time from the question to the checked answer, the tokens in and out of the
+  search query and the answer together, the answer's writing speed and the time
+  to its first word. A count says "No model needed". Only what was measured is
+  shown, and a draft that used all of `output_tokens` says it was cut off.
 - A "Read N stories" line above the answer, closed until opened ("How this
   answer was made" when it read none), gives the search used, the stories found
   and read, the draft's claims by verdict, each stage's time and the turn's
@@ -71,11 +73,7 @@ crafted link cannot put its own text in front of the model.
   again".
 - A follow-up keeps the last answer's cited stories, and the model rewrites it
   to stand on its own. Each question gets a fresh prompt, so the model's context
-  never fills.
-- "Ask the model" is offered on a standalone question, whose words the memory
-  call can read without the conversation. It runs a second, separate call that
-  sees no story, shown apart as "From the model, not the digest", tagged "No
-  sources", with its own token line.
+  never fills. "New chat" clears the conversation and what a follow-up reads.
 - "Save this conversation" downloads the
   [chat export](../../../packages/curious-chat/src/declare-chat-export.ts).
 - Stop ends a reply early; the words written until then are still checked and

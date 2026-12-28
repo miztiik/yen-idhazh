@@ -51,7 +51,7 @@
 
 	// Follows an answer as it grows, but not once the reader has scrolled up to read.
 	let following = true;
-	const growth = () => [turns.length, latest?.phase, latest?.words, latest?.sentences, latest?.memory];
+	const growth = () => [turns.length, latest?.phase, latest?.words, latest?.sentences];
 	$effect.pre(() => {
 		growth();
 		following = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 96;
@@ -111,6 +111,12 @@
 		input?.focus();
 	}
 
+	function startOver() {
+		talk?.clear();
+		question = '';
+		input?.focus();
+	}
+
 	function save() {
 		if (!held?.device || !talk) return;
 		saveChatExport({
@@ -134,6 +140,12 @@
 	<SiteHeader title={data.ui.site_title} pageName="Curious chat" chatPage={data.ui.chat_page}>
 		{#snippet pageMark()}<ChatGlyph size={18} />{/snippet}
 		{#snippet actions()}
+			<!-- Not while a question is being answered, or waits for its model. -->
+			{#if turns.length > 0 && !talk?.busy && status.kind !== 'loading'}
+				<button type="button" class="new-chat" title="New chat" onclick={startOver}>
+					<Icon id="plus" size={14} /><span>New chat</span>
+				</button>
+			{/if}
 			{#if canSave}
 				<button
 					type="button"
@@ -154,9 +166,8 @@
 				<ChatAnswer
 					{turn}
 					helperPercent={judges?.percent ?? null}
-					canRecall={!talk?.busy && status.kind === 'ready' && held?.ready?.step.id === turn.writtenBy?.id}
+					loading={status.kind === 'loading' ? status : null}
 					canAsk={!talk?.busy}
-					onrecall={() => held?.ready && talk?.recall(turn, held.ready)}
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
 					onwiden={() => void send(turn.record.question, true)}
 					onretry={() => void send(turn.record.question)}
@@ -195,5 +206,30 @@
 	.chat :global(.site-header .round-button) {
 		inline-size: 2rem;
 		block-size: 2rem;
+	}
+	/* The bar draws its outline and ground only under the pointer. */
+	.new-chat {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-1);
+		min-inline-size: 2rem;
+		block-size: 2rem;
+		border: 1px solid;
+		border-radius: var(--radius-full);
+		color: var(--color-text-secondary);
+		padding-inline: var(--space-2);
+		font-size: var(--text-xs);
+		cursor: pointer;
+	}
+	/* A phone's bar has room for the mark only; the name stays for a screen reader. */
+	@media (max-width: 639px) {
+		.new-chat span {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
 	}
 </style>
