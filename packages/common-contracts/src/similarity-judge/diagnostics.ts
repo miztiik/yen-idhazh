@@ -5,7 +5,7 @@ import { parseCompactDiagnostic } from "./canonical-json";
 import { UpperFitMeaning } from "./history";
 import { Count, numericallyEqual, Share } from "./pair-row";
 import { BucketSchema, JUDGE_DECISION_STRATA, JudgeDecisionStratumSchema, Score, UtcDay } from "./preparation";
-import { SameStoryVerdictSchema as VerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
+import { SameEventVerdictSchema as VerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
 import { MAX_FIT_PAIRS, MAX_SCORE_BASELINE_DAYS, ProbabilityBins } from "./settings";
 import { MAX_CANARY_PAIRS } from "./canaries";
 

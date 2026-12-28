@@ -141,6 +141,16 @@ class BandReason(StrEnum):
 
 
 
+class LeadReasonKind(StrEnum):
+    """Which claim a lead's sentence makes."""
+
+    MULTI_OUTLET_CLUSTER = "multi-outlet-cluster"
+    SHARED_SUBJECT = "shared-subject"
+    WATCHLIST = "watchlist"
+    CARRIED_BY = "carried-by"
+    DESK_FALLBACK = "desk-fallback"
+
+
 class DigestVisual(Model):
     """Where a story's visual data was filed, and never that data itself.
 
@@ -339,6 +349,30 @@ class DigestLead(Model):
             "(Guardrail #11). A lead that cannot say something true is not a lead."
         ),
     )
+    reason_kind: LeadReasonKind | None = Field(
+        default=None, description="Which claim the sentence makes. Null is unrecorded."
+    )
+    reason_subject: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "The watched subject the sentence names, so a page can tag the story without "
+            "parsing the sentence. Set only for shared-subject and watchlist."
+        ),
+    )
+    first_led_at: Timestamp | None = Field(
+        default=None,
+        description="UTC instant the story first led this day. Null is unknown.",
+    )
+
+    @model_validator(mode="after")
+    def _only_a_subject_claim_names_a_subject(self) -> Self:
+        if self.reason_subject is not None and self.reason_kind not in (
+            LeadReasonKind.SHARED_SUBJECT,
+            LeadReasonKind.WATCHLIST,
+        ):
+            raise ValueError("only a shared-subject or watchlist reason names a subject")
+        return self
 
 
 #: How many earlier tellings one story may name. A shape rather than a tuning,
@@ -566,6 +600,14 @@ class DigestItem(Model):
             "Recorded on the NEWER story only, so a published day is never rewritten."
         ),
     )
+    newsrooms_previous_day: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Newsrooms that ran this story on the last earlier day it ran. Only the "
+            "kept story carries it. Null is unknown, or it did not run before."
+        ),
+    )
     introduced_by_run: int = Field(
         ge=1, description="A global fact, true for every reader, asserted without any storage."
     )
@@ -644,6 +686,8 @@ class DigestItem(Model):
             raise ValueError("an item cannot be the same story as itself")
         if self.same_story_as is not None and self.also_covered_by is None:
             raise ValueError("an item the view collapses knows how many sources covered it")
+        if self.same_story_as is not None and self.newsrooms_previous_day is not None:
+            raise ValueError("only the kept story counts the previous day's newsrooms")
         seen = {entry.item_id for entry in self.also_ran_earlier}
         if self.item_id in seen:
             raise ValueError("an item cannot have run earlier as itself")
@@ -684,6 +728,9 @@ class DigestDay(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent article_kind, sentiment, and stances default to null; "
+                "absent reason_kind, reason_subject and first_led_at default to null "
+                "and absent earlier_leads to none; "
+                "absent newsrooms_previous_day defaults to null; "
                 "historical visual metadata remains readable; absent/null kinds are charts; "
                 "retired actor pointers project to no visual without rewriting stored days; "
                 "historical confidence decisions remain readable without regrading items; "
@@ -696,6 +743,19 @@ class DigestDay(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-28",
+            change=(
+                "Record which claim and watched subject each lead's reason names, when it "
+                "first led, which leads dropped out and how many newsrooms ran a story the "
+                "previous day."
+            ),
+            why=(
+                "The page can tag why a story leads without parsing the sentence, mark a "
+                "new story, list earlier leads and say whether a story is growing without "
+                "reading history."
+            ),
+        ),
         ChangelogEntry(
             version="2026-12-08",
             change="Read current content labels alongside historical digest items.",
@@ -755,13 +815,17 @@ class DigestDay(Contract):
             "entry names an item this same day holds."
         ),
     )
+    earlier_leads: list[DigestLead] = Field(
+        default_factory=list,
+        description="Stories that led earlier this day and no longer do, newest drop-out first.",
+    )
     embeddings: DigestEmbeddings | None = None
 
     def to_json(self) -> str:
         """Keep each story and short day reference on one line."""
         return records_json(
             self.model_dump(mode="json"),
-            record_lists=frozenset({"items", "leads", "runs", "verticals"}),
+            record_lists=frozenset({"items", "leads", "earlier_leads", "runs", "verticals"}),
         )
 
     @model_validator(mode="after")
@@ -837,6 +901,13 @@ class DigestDay(Contract):
         for item_id in led:
             if item_id not in held:
                 raise ValueError(f"lead {item_id} names a story this day does not hold")
+        earlier = [lead.item_id for lead in self.earlier_leads]
+        if len(set(earlier)) != len(earlier):
+            raise ValueError("one story is listed once among earlier leads")
+        if not held.issuperset(earlier):
+            raise ValueError("an earlier lead names a story this day does not hold")
+        if set(earlier) & set(led):
+            raise ValueError("a story leads now or led earlier, not both")
         return self
 
     @model_validator(mode="after")

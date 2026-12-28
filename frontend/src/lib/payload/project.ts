@@ -51,7 +51,7 @@ export interface CoverageSource {
  * It is written into every staged day so a shell can branch on the shape it
  * received. The native binding test checks this literal against the contract.
  */
-export const VIEW_VERSION = '2026-12-08';
+export const VIEW_VERSION = '2026-12-28';
 
 /** How many publisher names a served item may carry.
  *
@@ -118,6 +118,9 @@ export const COVERAGE_NAMES_MAX = 3;
 // `coverageOf` below derives it from the grouping the day already recorded, so a
 // day published before the names existed still serves them.
 //
+// `newsrooms_previous_day` is last so it rewrites no earlier key. It is what a
+// developing story's newsroom count today is compared with.
+//
 // The order is the order the staged file writes its keys in, so a name moved
 // here rewrites every staged day.
 export const ITEM_FIELDS: readonly string[] = [
@@ -150,7 +153,8 @@ export const ITEM_FIELDS: readonly string[] = [
 	'also_ran_earlier',
 	'article_kind',
 	'sentiment',
-	'stances'
+	'stances',
+	'newsrooms_previous_day'
 ];
 
 // The four `ItemVisual` reads. Missing kinds preserve the legacy chart path.
@@ -193,6 +197,7 @@ export const DAY_FIELDS: readonly string[] = [
 	'verticals',
 	'sections',
 	'leads',
+	'earlier_leads',
 	'items'
 ];
 

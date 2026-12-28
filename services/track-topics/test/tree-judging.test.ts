@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { listPlantedTreeCases, readTopicName, type TopicTreeCasesRow } from "@idhazh/common-contracts";
+import {
+  listPlantedTreeCases, TopicTreeCasesRowContract, TopicTreeCasesRowReadContracts, type TopicTreeCasesRow,
+} from "@idhazh/common-contracts";
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { auditJudgedCases } from "../src/audit-judged-cases";
 import { decideEventTrial } from "../src/decide-tree-trial";
@@ -13,13 +15,16 @@ import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story, type TopicMap } from "../src/declare-topic-contracts";
 import type { TreeDecision, TreeRelation } from "../src/declare-tree-stage-contracts";
 import { drawTreeCases } from "../src/draw-tree-cases";
+import { persistRunRows } from "../src/file-run-rows";
+import { listRevisionStrata } from "../src/judge-tree-revisions";
 import {
   mergeTreeDecisions, readCarriedDecisions, TREE_DECISIONS_FILE, writeTreeDecisions, type TreeDecisions,
 } from "../src/hold-tree-decisions";
 import { listNameStrata } from "../src/list-name-cases";
 import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
-import { resolveVerdicts } from "../src/read-judged-cases";
+import { liveQuotas } from "../src/plan-tree-draw";
+import { labelsOfRow, listAnsweredCases, readTreeHistory, resolveVerdicts } from "../src/read-judged-cases";
 import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
 import { listScorerExamples } from "../src/run-scorer-versions";
 import { scoreEventJoin } from "../src/score-event-join";
@@ -158,6 +163,31 @@ function liveDecisions(first = 22): TreeDecision[] {
   }];
 }
 
+test("a run's merge and split questions score only whether the revision was right", async () => {
+  const [floodA, floodB, vote] = windowStories(22);
+  const ref = (held: Story) => ({ cluster_id: held.story_id, story_id: held.story_id, day: held.date });
+  const revision = (kind: "merge" | "split", moved: Story, kept: Story) => ({
+    kind, event_id: "kept", other_event_id: `other-${kind}`, cluster_ids: [moved.story_id], reverses_merge: false,
+    report: ref(moved), members: [ref(kept)],
+  });
+  const strata = await listRevisionStrata([revision("merge", floodB!, floodA!), revision("split", vote!, floodA!)],
+    async days => windowStories(22).filter(held => days.includes(held.date)));
+  const rows = drawTreeCases({
+    strata, quotas: liveQuotas(registry, judged, 0), window: "live", date: "2026-12-27", runId: "2026-12-27-1",
+    exclude: new Set(),
+  });
+  // The judge says the absorbed report belongs, and that the split one did not.
+  const answers = new Map(rows.map(row => {
+    const answer = row.features.some(feature => feature.name === "revision_merge") ? "YES" : "NO";
+    return [row.case_id, { case_id: row.case_id, answer, answer_swapped: answer, readings_agree: true } as never];
+  }));
+  const tallies = listAnsweredCases(rows, answers, "live")
+    .map(held => tallyCase(held.judged, labelsOfRow(held.row)));
+  expect(tallies.flatMap(tally => Object.keys(tally)).sort()).toEqual(["event_merge", "event_split"]);
+  expect(measureWithIntervals(tallies, bootstrap).map(value => [value.metric_id, value.numerator, value.denominator]))
+    .toEqual([["event_merge_precision", 1, 1], ["event_split_precision", 1, 1]]);
+});
+
 test("joins made by placement runs are asked beside the run's own, each cluster once, on the map's events", async () => {
   const scratch = join(root, `backend/var/track-topics/test-carried-${randomUUID()}`);
   const [floodA, floodB] = windowStories(22);
@@ -238,9 +268,36 @@ test("a name is tested on a held-out headline of its topic and one of the neares
     window: "live", date: "2026-12-27", runId: "2026-12-27-1", exclude: new Set(),
   });
   // Name 2 did not pass, so nothing tests it.
-  expect(rows.map(row => [readTopicName(row.features), row.subject_ids[0]!.role, row.subject_ids[0]!.story_cluster_id])
-    .sort()).toEqual([["Name 0", "foil", "c4"], ["Name 0", "held_out", "c3"], ["Name 1", "foil", "c3"],
+  expect(rows.map(row => [row.topic_name, row.subject_ids[0]!.role, row.subject_ids[0]!.story_cluster_id]).sort())
+    .toEqual([["Name 0", "foil", "c4"], ["Name 0", "held_out", "c3"], ["Name 1", "foil", "c3"],
       ["Name 1", "held_out", "c4"]]);
+});
+
+test("a day holding cases filed before and after the topic name column reads both", async () => {
+  const scratch = join(root, `backend/var/track-topics/test-cases-${randomUUID()}`);
+  try {
+    for (const path of ["config/ledgers.json", "config/idhazh.json"]) {
+      await mkdir(dirname(join(scratch, path)), { recursive: true });
+      await copyFile(join(root, path), join(scratch, path));
+    }
+    const report = (role: "first" | "second" | "held_out") =>
+      ({ story_key: key(role), day: "2026-12-26", role, story_cluster_id: null, event_id: null });
+    const row = { date: "2026-12-26", features: [], day_gap: 0, sampling_probability: 0.5, planted_expected: null,
+      window: "live" as const };
+    const filing = { root: scratch, outputRoot: join(scratch, "state"), ledger: "topic-tree-cases" as const, attempt: 1,
+      revision: "a".repeat(40) };
+    await persistRunRows({ ...filing, contract: TopicTreeCasesRowReadContracts[1]!, rows: [{ ...row,
+      version: "2026-12-27", run_id: "2026-12-26-1", case_id: "pair-1", task: "same_occurrence" as const,
+      subject_ids: [report("first"), report("second")] }] });
+    await persistRunRows({ ...filing, contract: TopicTreeCasesRowContract, rows: [TopicTreeCasesRowContract.schema.parse(
+      { ...row, run_id: "2026-12-26-2", case_id: "name-1", task: "name_coverage", subject_ids: [report("held_out")],
+        topic_name: "River Flooding" })] });
+    const { cases } = await readTreeHistory(scratch, "2026-12-26", 0);
+    expect(cases.map(held => [held.case_id, held.topic_name]).sort())
+      .toEqual([["name-1", "River Flooding"], ["pair-1", null]]);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
 });
 
 test("a second model family audits the judge's answers, and a judge of its own family is skipped", async () => {

@@ -5,6 +5,7 @@
     "": {
       "name": "@idhazh/track-topics",
       "dependencies": {
+        "@gmod/hclust": ">=6.0.1",
         "@idhazh/assign-heir-ids": "link:../../packages/assign-heir-ids",
         "@idhazh/common-contracts": "link:../../packages/common-contracts",
         "@idhazh/data-delivery": "link:../../packages/data-delivery",
@@ -32,6 +33,10 @@
     },
   },
   "packages": {
+    "@gmod/hclust": ["@gmod/hclust@6.0.1", "", { "dependencies": { "@gmod/newick": "^1.1.0" } }, "sha512-QvPxSVNX8Bhay4KFg9wei+OmgdEWJqD2FfVaB/PQ6AhKuzedWSKPFI/da54ECZHafIB3qFdXy6/Ku5aYMdijEg=="],
+
+    "@gmod/newick": ["@gmod/newick@1.1.0", "", {}, "sha512-sqJ9AwgLqCKvmwufTNf9GhmGcxrDv8Mp7boCj390J40gSQkdAF9yyFteL/bcGWUxTJfGQXH928ezMyW/KHOuFQ=="],
+
     "@idhazh/assign-heir-ids": ["@idhazh/assign-heir-ids@link:../../packages/assign-heir-ids", {}],
 
     "@idhazh/common-contracts": ["@idhazh/common-contracts@link:../../packages/common-contracts", {}],

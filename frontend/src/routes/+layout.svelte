@@ -10,9 +10,13 @@
 	import BackToTop from '$lib/components/BackToTop.svelte';
 	import SiteFooter from '$lib/components/SiteFooter.svelte';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
-	import { onMount } from 'svelte';
+	import { LISTENING } from '$lib/speech/listening-context';
+	import { createSiteListening } from '$lib/speech/site-listening.svelte';
+	import { onMount, setContext } from 'svelte';
 
 	let { data, children } = $props();
+	const listening = createSiteListening(__BROWSER_SPEECH__);
+	setContext(LISTENING, listening);
 	const operator = $derived(page.route.id?.startsWith('/console') === true);
 	const home = $derived(page.route.id === '/');
 	// The chat is a full-screen app: it draws its own bar and ends at its own composer.
@@ -42,9 +46,10 @@
 	// This is the half that works while every story is still in the document. A
 	// page that fetches its stories calls the same function again once they have
 	// rendered, because the element does not exist yet when this runs.
-	afterNavigate(() => {
+	afterNavigate((navigation) => {
 		restoreAnchor();
 		syncBrowserChrome();
+		listening.moved(navigation.to?.route.id ?? null, navigation.to?.params?.date);
 	});
 </script>
 

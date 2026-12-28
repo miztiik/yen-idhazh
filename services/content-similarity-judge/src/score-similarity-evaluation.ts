@@ -14,7 +14,7 @@ import {
   EvaluationSetSchema,
   EvaluationStreamReportSchema,
   formatEvaluationCanonicalJson,
-  SAME_STORY_VERDICTS,
+  SAME_EVENT_VERDICTS,
   type ContentSimilarityEvaluationConfig,
   type EvaluationAnnotation,
   type EvaluationBlocker,
@@ -29,7 +29,7 @@ import {
   type EvaluationStream,
   type EvaluationStreamReport,
   type IntervalReason,
-  type SameStoryVerdict,
+  type SameEventVerdict,
 } from "@idhazh/common-contracts";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import {
@@ -50,12 +50,12 @@ import {
 import { decodeUtf8 } from "./read-similarity-config";
 
 const STREAMS: readonly EvaluationStream[] = ["representative", "challenge"];
-const RATE_COUNT = 2 * SAME_STORY_VERDICTS.length;
+const RATE_COUNT = 2 * SAME_EVENT_VERDICTS.length;
 
 function collectQualifiedLabels(
   evaluation: EvaluationSet,
   labels: EvaluationLabels | null,
-): { qualified: Map<string, SameStoryVerdict>; blockers: Set<EvaluationBlocker> } {
+): { qualified: Map<string, SameEventVerdict>; blockers: Set<EvaluationBlocker> } {
   if (labels === null) {
     return { qualified: new Map(), blockers: new Set(["missing_labels"]) };
   }
@@ -78,7 +78,7 @@ function collectQualifiedLabels(
       annotationsByCase.get(row.case_id)!.push(row);
     }
   }
-  const qualified = new Map<string, SameStoryVerdict>();
+  const qualified = new Map<string, SameEventVerdict>();
   for (const entry of evaluation.cases) {
     const rows = annotationsByCase.get(entry.case_id)!;
     if (rows.length === 0) continue;
@@ -260,12 +260,12 @@ function linearQuantile(sortedValues: readonly number[], probability: number): n
 }
 
 function computePrecisionRecallVector(
-  gold: readonly SameStoryVerdict[],
+  gold: readonly SameEventVerdict[],
   predicted: readonly EvaluationPrediction[],
 ): number[] {
   const precision: number[] = [];
   const recall: number[] = [];
-  for (const verdict of SAME_STORY_VERDICTS) {
+  for (const verdict of SAME_EVENT_VERDICTS) {
     let correct = 0;
     let predTotal = 0;
     let goldTotal = 0;
@@ -284,11 +284,11 @@ function computePrecisionRecallVector(
 
 function computeStreamClassMetrics(
   cases: readonly EvaluationCase[],
-  labels: ReadonlyMap<string, SameStoryVerdict>,
+  labels: ReadonlyMap<string, SameEventVerdict>,
   predictions: ReadonlyMap<string, EvaluationPrediction>,
   tuning: ContentSimilarityEvaluationConfig,
   blocked: boolean,
-): Record<SameStoryVerdict, EvaluationClassMetrics> {
+): Record<SameEventVerdict, EvaluationClassMetrics> {
   const groups = [...new Set(cases.map(entry => entry.group_id))].sort(compareText);
   const gold = blocked ? [] : cases.map(entry => labels.get(entry.case_id)!);
   const predicted = blocked ? [] : cases.map(entry => predictions.get(entry.case_id)!);
@@ -309,7 +309,7 @@ function computeStreamClassMetrics(
     allDefined = Array.from({ length: RATE_COUNT }, () => true);
 
     for (let sampleIndex = 0; sampleIndex < tuning.resamples; sampleIndex++) {
-      const sampleGold: SameStoryVerdict[] = [];
+      const sampleGold: SameEventVerdict[] = [];
       const samplePred: EvaluationPrediction[] = [];
       for (let pick = 0; pick < groups.length; pick++) {
         const chosenGroup = rng(groups.length);
@@ -340,10 +340,10 @@ function computeStreamClassMetrics(
     }
   }
 
-  const result = {} as Record<SameStoryVerdict, EvaluationClassMetrics>;
-  for (const [index, verdict] of SAME_STORY_VERDICTS.entries()) {
+  const result = {} as Record<SameEventVerdict, EvaluationClassMetrics>;
+  for (const [index, verdict] of SAME_EVENT_VERDICTS.entries()) {
     const fields: Record<string, number | IntervalReason | null> = {};
-    for (const [metricName, position] of [["precision", index], ["recall", index + SAME_STORY_VERDICTS.length]] as const) {
+    for (const [metricName, position] of [["precision", index], ["recall", index + SAME_EVENT_VERDICTS.length]] as const) {
       const rawValue = pointValues[position]!;
       const finiteValue = Number.isFinite(rawValue) ? rawValue : null;
       fields[metricName] = finiteValue;
@@ -379,13 +379,13 @@ function computeStreamClassMetrics(
 function buildStreamReport(input: {
   cases: readonly EvaluationCase[];
   stream: EvaluationStream;
-  labels: ReadonlyMap<string, SameStoryVerdict>;
+  labels: ReadonlyMap<string, SameEventVerdict>;
   predictions: ReadonlyMap<string, EvaluationPrediction>;
   margins: ReadonlyMap<string, number[]>;
   tuning: ContentSimilarityEvaluationConfig;
   blocked: boolean;
 }): EvaluationStreamReport {
-  const goldCounts: Record<SameStoryVerdict, number> = { YES: 0, NO: 0, UNCLEAR: 0 };
+  const goldCounts: Record<SameEventVerdict, number> = { YES: 0, NO: 0, UNCLEAR: 0 };
   const predictionCounts: Record<EvaluationPrediction, number> = {
     YES: 0,
     NO: 0,
@@ -393,7 +393,7 @@ function buildStreamReport(input: {
     DISAGREE: 0,
     REFUSED: 0,
   };
-  const confusion: Record<SameStoryVerdict, Record<EvaluationPrediction, number>> = {
+  const confusion: Record<SameEventVerdict, Record<EvaluationPrediction, number>> = {
     YES: { YES: 0, NO: 0, UNCLEAR: 0, DISAGREE: 0, REFUSED: 0 },
     NO: { YES: 0, NO: 0, UNCLEAR: 0, DISAGREE: 0, REFUSED: 0 },
     UNCLEAR: { YES: 0, NO: 0, UNCLEAR: 0, DISAGREE: 0, REFUSED: 0 },
@@ -426,11 +426,11 @@ function buildStreamReport(input: {
     stream: input.stream,
     case_count: input.cases.length,
     group_count: new Set(input.cases.map(entry => entry.group_id)).size,
-    qualified_label_count: SAME_STORY_VERDICTS.reduce((sum, word) => sum + goldCounts[word], 0),
+    qualified_label_count: SAME_EVENT_VERDICTS.reduce((sum, word) => sum + goldCounts[word], 0),
     gold_counts: goldCounts,
     prediction_counts: predictionCounts,
     confusion,
-    valid_agreement_count: SAME_STORY_VERDICTS.reduce((sum, word) => sum + predictionCounts[word], 0),
+    valid_agreement_count: SAME_EVENT_VERDICTS.reduce((sum, word) => sum + predictionCounts[word], 0),
     unclear_count: predictionCounts.UNCLEAR,
     refusal_count: predictionCounts.REFUSED,
     disagreement_count: predictionCounts.DISAGREE,

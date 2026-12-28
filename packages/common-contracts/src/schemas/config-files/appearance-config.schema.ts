@@ -10,7 +10,7 @@ import { FrameSchema, ThemeSchema } from "./page-frame.schema";
 import { ReaderPaletteSchema } from "./reader-palette.schema";
 import { SurfaceUiKnobs, checkLeadingBlock } from "./ui-knobs.schema";
 
-export const APPEARANCE_CONFIG_CHECK_VERSION = "2026-12-26";
+export const APPEARANCE_CONFIG_CHECK_VERSION = "2026-12-28";
 
 export const AppearanceConfigSchema = z.strictObject({
   version: SchemaVersionSchema,
@@ -45,7 +45,11 @@ export const AppearanceConfigSchema = z.strictObject({
 }).meta({
   version: APPEARANCE_CONFIG_CHECK_VERSION,
   readCompatibility: "Holds the committed config/appearance.json; a retired key is refused rather than migrated.",
-  changelog: [{ version: APPEARANCE_CONFIG_CHECK_VERSION, change: "Declare every knob the committed file names." }],
+  changelog: [
+    { version: APPEARANCE_CONFIG_CHECK_VERSION, change: "Add digest.story_board, the top-story card and Developing column knobs." },
+    { version: "2026-12-27", change: "Add the three judge entropy colours to each console theme." },
+    { version: "2026-12-26", change: "Declare every knob the committed file names." },
+  ],
 });
 
 export type AppearanceConfig = z.infer<typeof AppearanceConfigSchema>;

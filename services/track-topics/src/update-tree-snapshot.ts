@@ -26,7 +26,10 @@ export type LoadedTree = {
 /** Each stage reads and writes the job's stores; `view` reads the grown tree for the run's caller. */
 export type TreeStages<View> = {
   link: (tree: LoadedTree) => Promise<{ recipe: EncoderRecipe; recipe_changed: boolean; unresolved_count: number }>;
+  /** Merges and splits events and topics once runs agree; a run that only places new stories has neither. */
+  reviseEvents?: (tree: LoadedTree) => Promise<unknown>;
   place: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<unknown>;
+  reviseTopics?: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<unknown>;
   view: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<View>;
   /** Snapshot files the run rewrites or drops beside the stores' own. */
   keep?: (tree: LoadedTree) => Promise<{ files: string[]; removed: string[] }>;
@@ -74,6 +77,10 @@ function settleDraft<View>(input: {
     tau_median_multiple, tau_prior_gaps, tau_min_days, tau_max_days, active_enter, active_exit, dormant_below,
     dormant_after_days, dormant_after_taus, signature_min_contributions, anchor_months, signature_months,
   } = run.settings.tree;
+  const {
+    merge_split_agreeing_runs, merge_gap_days, merge_name_max_events, merge_shared_names, topic_term_count,
+    topic_shared_terms, intruder_min_readings, intruder_accuracy_floor,
+  } = run.settings.tree;
   const { link_similarity, anchored_similarity, anchored_shared } = run.settings.events;
   // Anchors past the months kept leave the snapshot; a signature that old is checked against its founding story.
   const oldestAnchors = monthsBefore(monthOf(run.now), anchor_months);
@@ -85,6 +92,8 @@ function settleDraft<View>(input: {
       founder_floor, recent_members, retrieval_candidates, link_similarity, anchored_similarity, anchored_shared,
       tau_median_multiple, tau_prior_gaps, tau_min_days, tau_max_days, active_enter, active_exit, dormant_below,
       dormant_after_days, dormant_after_taus, signature_min_contributions, anchor_months, signature_months,
+      merge_split_agreeing_runs, merge_gap_days, merge_name_max_events, merge_shared_names, topic_term_count,
+      topic_shared_terms, intruder_min_readings, intruder_accuracy_floor,
     },
     story_days: { covered, missing },
     integrity: "valid",
@@ -106,7 +115,9 @@ async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> 
 
   const linked = await input.stages.link(loaded);
   const grown = { ...loaded, recipe_changed: linked.recipe_changed };
+  await input.stages.reviseEvents?.(loaded);
   await input.stages.place(grown);
+  await input.stages.reviseTopics?.(grown);
   const view = await input.stages.view(grown);
   const kept = await input.stages.keep?.(loaded) ?? { files: [], removed: [] };
 

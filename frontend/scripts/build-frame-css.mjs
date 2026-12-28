@@ -137,6 +137,8 @@ async function consoleColors(style, mode, theme, choice) {
 		'judge-psi-quiet': colors.judge_psi_quiet, 'judge-psi-moderate': colors.judge_psi_moderate,
 		'judge-psi-significant': colors.judge_psi_significant,
 		'judge-unclear': colors.judge_unclear, 'judge-split': colors.judge_split,
+		'judge-entropy-low': colors.judge_entropy_low, 'judge-entropy-middle': colors.judge_entropy_middle,
+		'judge-entropy-high': colors.judge_entropy_high,
 		'operation-written': colors.operation_written, 'operation-partial': colors.operation_partial,
 		'operation-deferred': colors.operation_deferred, 'operation-limit': colors.operation_limit,
 		'operation-failed': colors.operation_failed, 'operation-no-run': colors.operation_no_run,
@@ -287,6 +289,8 @@ ${declarations({
 		'dur-fast': `${fast}ms`, 'dur-base': `${base}ms`,
 		'font-display': theme.display_face_enabled ? FACES.inter : 'var(--font-reading)',
 		'font-wordmark': theme.display_face_enabled ? FACES.inter : 'var(--font-reading)',
+		// The top stories and developing blocks' own face; the same switch turns it off.
+		'font-story': theme.display_face_enabled ? `'ManropeVariable', ${SANS}` : 'var(--font-reading)',
 		...readerPaletteCounts(readerPalette)
 	})}
 }

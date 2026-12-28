@@ -16,13 +16,14 @@
 	const past = $derived(viewports === null ? markerPassed : scrollY > innerHeight * viewports);
 	let observer: IntersectionObserver | undefined;
 
-	// The console's top bar is sticky, so it never leaves the window; its sentinel does.
+	// A sticky bar never leaves the window, so a sentinel in its place is watched instead.
 	afterNavigate(() => {
 		observer?.disconnect();
 		markerPassed = false;
 		scrollingUp = false;
 		lastY = window.scrollY;
 		const marker = document.querySelector('[data-console-scroll-sentinel]')
+			?? document.querySelector('[data-scroll-sentinel]')
 			?? document.querySelector('[data-site-header]');
 		if (marker === null) return;
 		observer = new IntersectionObserver((entries) => {
@@ -59,7 +60,11 @@
 	.back-to-top {
 		position: fixed;
 		z-index: 20;
-		inset-block-end: calc(var(--space-4) + env(safe-area-inset-bottom));
+		/* Above the listening player when it is open. */
+		inset-block-end: max(
+			calc(var(--space-4) + env(safe-area-inset-bottom)),
+			calc(var(--listen-dock-top, 0px) + var(--space-2))
+		);
 		inset-inline-end: calc(var(--space-3) + env(safe-area-inset-right));
 		display: inline-flex;
 		align-items: center;

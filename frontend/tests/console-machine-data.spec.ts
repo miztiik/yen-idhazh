@@ -16,7 +16,8 @@ import { buildLedger, buildRows } from './support/ledger-lifecycle';
 import { ledgers, plan, type ShardReading } from './support/machine-rows';
 import { machineReadPlan } from '../src/lib/console/machine/machine-read-plan';
 import { machineGroupHref } from '../src/lib/console/machine/tabs';
-import { hardwareSlots } from '../src/lib/console/machine/hardware-slots';
+import { hardwareSlots, slotKey } from '../src/lib/console/machine/hardware-slots';
+import { peakContext } from '../src/lib/console/machine/peak-context';
 import { readyTaskQuery, servingProcessQuery, shardHostQuery, shardRamQuery } from '../src/lib/console/queries/hardware-tabs';
 import { readyWork, readyWorkHosts, type ReadyWork } from '../src/lib/console/machine/ready-work';
 import { ramEnvelope, shardRam } from '../src/lib/console/machine/shard-ram';
@@ -80,8 +81,20 @@ test('Hardware tab read plans do not load another tab and keep the requested UTC
 	]);
 	expect(machineReadPlan('resource-use', span, widest).map(({ query }) => query.name))
 		.toEqual(['readyTaskQuery', 'shardHostQuery', 'shardRamQuery']);
-	expect(machineReadPlan('model-performance', span, widest).every(({ query, range }) =>
-		query.ledger === 'item-health' && range.from === span.from && range.to === span.to)).toBe(true);
+	const model = machineReadPlan('model-performance', span, widest);
+	expect(model.map(({ query }) => [query.name, query.ledger])).toEqual([
+		['promptSlotsQuery', 'item-health'], ['peakContextQuery', 'task-performance'],
+		['promptReuseBySlotQuery', 'item-health'], ['readAgainstWrittenQuery', 'item-health']
+	]);
+	expect(model.every(({ range }) => range.from === span.from && range.to === span.to)).toBe(true);
+});
+
+test('The peak prompt plus reply is the largest any model server held in that run or day', () => {
+	const date = '2026-12-21';
+	const server = (run_id: string, peak: number | null) => ({ date, run_id, 'llamacpp:n_tokens_max': peak });
+	const rows = [server('one', 900), server('one', 1200), server('two', 700), server('three', null)];
+	expect([...peakContext(rows, [date], 'run')]).toEqual([[slotKey(date, 'one'), 1200], [slotKey(date, 'two'), 700]]);
+	expect([...peakContext(rows, [date], 'day')]).toEqual([[date, 1200]]);
 });
 
 test('Hardware section links use the app base and a closed tab path, never an unknown group address', () => {

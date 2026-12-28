@@ -27,7 +27,7 @@ import {
   type EvaluationSplit,
   type HostFingerprintRow,
   type ReadingRefusalReason,
-  type SameStoryVerdict,
+  type SameEventVerdict,
 } from "@idhazh/common-contracts";
 import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import type { ModelObservation } from "@idhazh/common-contracts/schemas/llama-serving";
@@ -394,7 +394,7 @@ function nonNegativeInt(value: unknown): number | null {
 }
 
 export type ClassifiedChatReply = {
-  verdict: SameStoryVerdict | null;
+  verdict: SameEventVerdict | null;
   refusalReason: ReadingRefusalReason | null;
   promptTokens: number;
   completionTokens: number;

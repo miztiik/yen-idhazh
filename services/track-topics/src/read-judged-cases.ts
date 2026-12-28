@@ -1,10 +1,12 @@
 /** Which topic-tree questions did trusted council nights answer, and what did the drawn tree say about each? */
 import {
-  listTrustedRuns, TopicTreeCasesRowContract, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
-  type MetricPopulation, type TopicTreeCasesRow, type TopicTreeVerdictsRow, type TreeSettingTrialsRow,
+  listTrustedRuns, TopicTreeCasesRowReadContracts, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
+  type MetricPopulation, type StoredTopicTreeCasesRow, type TopicTreeCasesRow, type TopicTreeVerdictsRow,
+  type TreeSettingTrialsRow,
 } from "@idhazh/common-contracts";
 import { connectedSets } from "./read-labelled-pairs";
 import { readDayRows } from "./file-run-rows";
+import { REVISION_FEATURES } from "./judge-tree-revisions";
 import type { JudgedCase, TreeLabels } from "./score-reference-groups";
 
 const DAY_MS = 86_400_000;
@@ -15,11 +17,12 @@ export const utcDayBefore = (date: string, days: number) =>
 /** The rows filed on `today` and the named number of days before it. */
 export async function readTreeHistory(root: string, today: string, days: number) {
   const named = Array.from({ length: days + 1 }, (_, back) => utcDayBefore(today, days - back));
-  const [cases, verdicts, trials] = await Promise.all([
-    readDayRows<TopicTreeCasesRow>(root, "topic-tree-cases", TopicTreeCasesRowContract, named),
+  const [stored, verdicts, trials] = await Promise.all([
+    readDayRows<StoredTopicTreeCasesRow>(root, "topic-tree-cases", TopicTreeCasesRowReadContracts, named),
     readDayRows<TopicTreeVerdictsRow>(root, "topic-tree-verdicts", TopicTreeVerdictsRowContract, named),
     readDayRows<TreeSettingTrialsRow>(root, "tree-setting-trials", TreeSettingTrialsRowContract, named),
   ]);
+  const cases: TopicTreeCasesRow[] = stored.map(row => ({ ...row, topic_name: row.topic_name ?? null }));
   return { cases, verdicts, trials };
 }
 
@@ -36,6 +39,9 @@ export function resolveVerdicts(cases: readonly TopicTreeCasesRow[], verdicts: r
 
 export type AnsweredCase = { row: TopicTreeCasesRow; verdict: TopicTreeVerdictsRow; judged: JudgedCase };
 
+const revisionOf = (row: TopicTreeCasesRow) => (["merge", "split"] as const)
+  .find(kind => row.features.some(feature => feature.name === REVISION_FEATURES[kind]));
+
 /** The answered questions drawn for one window, each once. */
 export function listAnsweredCases(
   cases: readonly TopicTreeCasesRow[], answers: ReadonlyMap<string, TopicTreeVerdictsRow>, window: MetricPopulation,
@@ -45,10 +51,12 @@ export function listAnsweredCases(
   return [...drawn.values()].sort((a, b) => a.case_id.localeCompare(b.case_id)).flatMap(row => {
     const verdict = answers.get(row.case_id);
     if (verdict === undefined) return [];
+    const revision = revisionOf(row);
     return [{ row, verdict, judged: {
       case_id: row.case_id, task: row.task, weight: 1 / row.sampling_probability, day_gap: row.day_gap,
       subjects: row.subject_ids.map(({ story_key, role }) => ({ story_key, role })),
       answer: verdict.answer, answer_swapped: verdict.answer_swapped, agreed: verdict.readings_agree,
+      ...revision === undefined ? {} : { revision },
     } }];
   });
 }

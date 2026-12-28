@@ -16,7 +16,10 @@ import { loadTrackTopicsSettings } from "./declare-topic-settings";
 import { describeTopicMap } from "./describe-topic-map";
 import { appendMetricRows } from "./hold-metric-rows";
 import { mergeTreeDecisions, readCarriedDecisions, readTreeDecisions, writeTreeDecisions } from "./hold-tree-decisions";
+import { readTreeRevisions, writeTreeRevisions } from "./hold-tree-revisions";
+import { readHeldViewFacts, writeViewFacts } from "./hold-view-facts";
 import { loadMetricRegistry } from "./load-metric-registry";
+import { listRunTallies } from "./measure-lifecycle";
 import { measureRunQuality } from "./measure-run-quality";
 import { readReceipts } from "./measure-topic-stage";
 import { readPreviousMap } from "./read-previous-map";
@@ -29,6 +32,7 @@ import { renderRunSummary } from "./report/render-run-summary";
 import { runTreeBuild } from "./run-tree-build";
 import { runTreePlacement } from "./run-tree-placement";
 import { superviseTopicTask } from "./supervise-topic-task";
+import { draftTopicTreeView, readJudgedAnswers, readPreviousView, writeTopicTreeView } from "./write-topic-tree-view";
 
 const DEFAULT_OUT = "backend/var/track-topics/run";
 
@@ -95,13 +99,15 @@ async function main(argv: readonly string[]) {
       : await readPreviousMap(resolve(root, values.previous), log);
     const carried = await readCarriedDecisions(values["carried-decisions"] ?? []);
     log(`Building a topic map from ${window.stories.length} stories, ${window.from} to ${window.to}`);
-    const { map, decisions } = await runTreeBuild({
+    const { map, decisions, revisions, facts } = await runTreeBuild({
       root, out, to: window.to, days: window.days, previous, stories: window.stories, encoderBinding, runId, attempt,
       signal: controller.signal, mode: BuildTopicMapRequestSchema.shape.mode.parse(values.mode ?? "auto"),
       settings: window.settings, allowEmptyStart: values["allow-empty-start"] ?? false, log,
     });
     await writeAtomic(mapFile, JSON.stringify(map));
     await writeTreeDecisions(join(root, out), mergeTreeDecisions(carried, decisions));
+    await writeViewFacts(join(root, out), facts);
+    await writeTreeRevisions(join(root, out), revisions);
     process.stdout.write(`${JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages })}\n`);
   } else if (command === "place") {
     const encoderBinding = values["encoder-binding"];
@@ -115,7 +121,11 @@ async function main(argv: readonly string[]) {
     await writeTreeDecisions(join(root, out), { joins: placement.decisions, links: placement.relations });
     const date = await runDay();
     await appendMetricRows(telemetry, buildMetricRows({
-      registry: await loadMetricRegistry(root), values: listPlacementValues(placement.topic_coverage), date,
+      registry: await loadMetricRegistry(root), date,
+      values: [
+        ...listPlacementValues(placement.topic_coverage),
+        ...listRunTallies({ recovered: placement.recovered_events, retired: placement.retired_events }),
+      ],
       runId: `${date}-${process.env.GITHUB_RUN_ID ?? "0"}`, population: "live",
       settingDigest: placement.setting_digest, judgeFingerprint: null,
     }));
@@ -145,14 +155,17 @@ async function main(argv: readonly string[]) {
     if (previous === null) process.stdout.write("No saved map of this format, so no ID retention is measured\n");
     const date = await runDay();
     const inForce = await readSettingsInForce(root, settings, date);
+    const facts = await readHeldViewFacts(join(root, out));
+    const revisions = await readTreeRevisions(join(root, out));
     await supervised(values["encoder-binding"], async (origin, signal) => {
       const scored = await post(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, signal);
       await writeAtomic(mapFile, JSON.stringify(scored));
       process.stdout.write(`${JSON.stringify(scored.quality)}\n`);
       const rows = await measureRunQuality({
-        root, map: scored, previous, settings: inForce, quality, registry, date,
+        root, map: scored, previous, revisions, settings: inForce, quality, registry, date,
         runId: process.env.GITHUB_RUN_ID ?? "0", signal,
         linkSets: request => post(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, signal),
+        lifecycle: facts !== null && facts.window.to === scored.window.to ? facts.lifecycle : null,
       });
       await appendMetricRows(telemetry, rows);
       process.stdout.write(`${JSON.stringify(Object.fromEntries(
@@ -160,8 +173,24 @@ async function main(argv: readonly string[]) {
     });
     await addJudgedRows({
       ...await judgedRun(), map: await readMap(mapFile), encoderBinding: values["encoder-binding"],
-      decisions: await readTreeDecisions(join(root, out)),
+      decisions: await readTreeDecisions(join(root, out)), revisions: revisions ?? [],
     });
+  } else if (command === "view") {
+    const [map, facts] = await Promise.all([readMap(mapFile), readHeldViewFacts(join(root, out))]);
+    if (facts === null || facts.window.to !== map.window.to) {
+      process.stdout.write("::warning title=Topic view::This run kept no facts of its tree, so no view is drafted\n");
+      return;
+    }
+    const run = await judgedRun();
+    const quality = await loadQualitySettings(root);
+    const judged = quality.judged === null ? null
+      : await readJudgedAnswers(root, run.date, quality.judged.lookback_days);
+    const view = draftTopicTreeView({
+      facts, map, previous: await readPreviousView(root), judged, settings, runId: run.runId, now: new Date(),
+    });
+    await writeTopicTreeView(telemetry, view);
+    process.stdout.write(`${JSON.stringify({ view: { topics: view.topics.length, events: view.events.length,
+      changes: view.changes.length, days: view.cluster_days.map(day => day.clusters.length) } })}\n`);
   } else if (command === "report") {
     const map = await readMap(mapFile);
     const machine = readMachineFacts();
@@ -173,7 +202,7 @@ async function main(argv: readonly string[]) {
     if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
   } else {
     throw new Error(
-      "Usage: run-topic-job <build|place|describe|score|report> [--out dir] [--to date] [--days count] [--previous file] [--mode auto|fit|update] [--allow-empty-start] [--carried-decisions file]...");
+      "Usage: run-topic-job <build|place|describe|score|view|report> [--out dir] [--to date] [--days count] [--previous file] [--mode auto|fit|update] [--allow-empty-start] [--carried-decisions file]...");
   }
 }
 

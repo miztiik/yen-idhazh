@@ -1,6 +1,6 @@
 /** Which drawn topic-tree cases does tonight judge, and which shard takes each? */
 import {
-  listTrustedRuns, readTopicName, TopicTreeCasesRowSchema, TopicTreeVerdictsRowSchema,
+  listTrustedRuns, TopicTreeCasesRowSchema, TopicTreeVerdictsRowSchema,
   type PlantedTreeCase, type TopicTreeCasesRow,
 } from "@idhazh/common-contracts";
 import type { CouncilLedgerRead } from "@idhazh/common-contracts/similarity-judge/history";
@@ -67,7 +67,7 @@ export async function prepareTreeCases(input: {
     return [];
   }
   const drawn = real.map(row => ({
-    case_id: row.case_id, task: row.task, planted_expected: null, topic_name: readTopicName(row.features),
+    case_id: row.case_id, task: row.task, planted_expected: null, topic_name: row.topic_name,
     subjects: row.subject_ids.map(({ story_key, day, role }) => ({ story_key, day, role })),
   }));
   return [...planted, ...drawn].map((held, index) => ({ ...held, shard: index % shards }));

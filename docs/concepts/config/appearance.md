@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -203,6 +203,9 @@ the PSI thresholds, or the colors assigned to judge answers.
 The judge outcome charts use the existing green and red status fills for YES
 and NO, `judge_unclear` for warm amber, and `judge_split` for slate. These
 roles do not change the generic status or category colors.
+`judge_entropy_low`, `judge_entropy_middle` and `judge_entropy_high` shade the
+answer entropy heatmap from agreement to an even mix, in indigo, violet and
+pink so no cell reads as an answer.
 Hardware's Thermal Ramp uses evenly spaced stops: `chart_thermal_ice`,
 `chart_thermal_blue`, `chart_thermal_violet`, `chart_thermal_yellow`,
 `chart_run_warning`, and `chart_run_failed`, in that order in each theme.
@@ -437,6 +440,26 @@ the page sees it, and the page draws what it is handed.
 Where the weight came from, and why a shared subject is worth less than a second
 carrier, is
 [../../architecture/sources/discovery.md](../../architecture/sources/discovery.md#why-a-shared-subject-is-worth-less-than-a-second-carrier).
+
+`digest.story_board` shapes the reading page's top-story cards, their newsroom
+chart and timeline, and its Developing column. A browser reads it, so unlike the
+knobs above it rides in every document; a block that names only some knobs keeps
+the defaults of the rest.
+
+| Knob | Default | Bounds | What it changes on the page |
+| --- | ---: | --- | --- |
+| `just_in_hours` | 3 | 1 to 24 | A top story that first led within this many hours is marked as just in |
+| `unfolding_hours` | 3 | 1 to 24 | A story a newsroom joined within this many hours is marked as still unfolding |
+| `growing_newsrooms` | 2 | 1 or more | How many more newsrooms than on the last earlier day it ran mark a story as growing |
+| `fresh_hours` | 6 | 1 to 24 | How many hours back a newsroom's first report still counts as new |
+| `fresh_newsrooms` | 3 | 1 or more | This many new newsrooms put a story in the Developing column and mark it growing |
+| `developing_newsrooms` | 3 | 1 or more | The fewest newsrooms that keep a story that ran before in the Developing column |
+| `developing_max` | 10 | 1 or more | The most stories the Developing column lists |
+| `developing_folded_shown` | 3 | 1 or more | How many Developing stories show before the reader asks for more |
+| `chart_slot_hours` | 3 | 1 to 24, divides 24 | How many hours one column of a card's newsroom chart covers |
+| `chart_column_max` | 8 | 2 or more | The most newsrooms one chart column stacks before it is cut short |
+| `timeline_rows_first` | 3 | 1 or more | How many rows of a card's timeline show before the reader opens the rest |
+| `earlier_max` | 5 | 0 or more | The most earlier top stories the page lists; 0 lists none |
 
 `ui.items_per_topic` is retired. It was how many of a topic's stories the
 all-topics page showed before linking to the rest, and the leading block

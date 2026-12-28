@@ -1,13 +1,13 @@
 /** Which questions may the topic-tree judge be asked, and how is one answer spelled? */
 import { z } from "zod";
-import { SameStoryVerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
+import { SameEventVerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
 
 export const TreeJudgeTaskSchema = z.enum([
   "same_occurrence", "event_join", "odd_story", "odd_event", "duplicate_topic", "block_grouping", "relation",
   "name_coverage",
 ]);
 export type TreeJudgeTask = z.infer<typeof TreeJudgeTaskSchema>;
-export const TreeVerdictSchema = SameStoryVerdictSchema;
+export const TreeVerdictSchema = SameEventVerdictSchema;
 
 /**
  * Where a subject sits in its question. A role orders the prompt or keys the answer; the judge never sees it. A

@@ -20,7 +20,9 @@ import {
 import {
   ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsRequestSchema, AssignEventTopicsResponseSchema, describeTreeStageRoutes,
   LINK_STORY_EVENTS_PATH, LinkStoryEventsRequestSchema, LinkStoryEventsResponseSchema, PLACE_NEW_STORIES_PATH,
-  PlaceNewStoriesResponseSchema, type LinkStoryEventsRequest,
+  PlaceNewStoriesResponseSchema, REVISE_EVENT_TREE_PATH, REVISE_TOPIC_TREE_PATH, ReviseEventTreeRequestSchema,
+  ReviseEventTreeResponseSchema, ReviseTopicTreeRequestSchema, ReviseTopicTreeResponseSchema,
+  type LinkStoryEventsRequest,
 } from "./declare-tree-stage-contracts";
 import { digestStoryEvent } from "./digest-story-event";
 import { digestTreeSetting } from "./digest-tree-setting";
@@ -38,6 +40,8 @@ import { placeNewStories } from "./place-new-stories";
 import { placeStoredEvents } from "./place-stored-events";
 import { requireVectors } from "./require-vectors";
 import { decodeMembership } from "./resolve-cluster-membership";
+import { reviseStoredEvents } from "./revise-stored-events";
+import { reviseStoredTopics } from "./revise-stored-topics";
 import type { Score } from "./score-faithfulness";
 import { scoreTopicMap } from "./score-topic-map";
 import { suggestTopicName } from "./suggest-topic-names";
@@ -232,6 +236,68 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
         setting_digest: digestTreeSetting(nameMapRecipe(settings, encoder.identity), settings),
       }),
       items: request.stories.length,
+    };
+  });
+
+  route(REVISE_EVENT_TREE_PATH, "revise-event-tree", ReviseEventTreeRequestSchema, async (request, context, signal) => {
+    const encoder = need(input.encoder);
+    const tree = need(input.tree ?? null);
+    const recipe = nameVectorRecipe(settings.encoder, encoder.identity, tree.precision);
+    const outcome = await reviseStoredEvents({
+      clients: tree.clients(signal),
+      window: request.window,
+      runId: request.run_id,
+      settings: {
+        events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
+        vectorizer: settings.topics.vectorizer,
+      },
+      scorer: settings.scorer ?? null,
+      readDays: tree.readDays,
+      encode: texts => encoder.encode(texts, context, signal),
+      prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },
+      baseSnapshotId: request.base_snapshot_id,
+      now: new Date().toISOString(),
+    });
+    return {
+      body: ReviseEventTreeResponseSchema.parse({
+        version: TRACK_TOPICS_VERSION,
+        checked_events: outcome.checked,
+        proposed_merges: outcome.proposed.merges,
+        proposed_splits: outcome.proposed.splits,
+        held_splits: outcome.held,
+        revisions: outcome.revisions,
+      }),
+      items: outcome.checked,
+    };
+  });
+
+  route(REVISE_TOPIC_TREE_PATH, "revise-topic-tree", ReviseTopicTreeRequestSchema, async (request, _context, signal) => {
+    const outcome = await reviseStoredTopics({
+      clients: need(input.tree ?? null).clients(signal),
+      window: request.window,
+      runId: request.run_id,
+      settings,
+      intruder: request.intruder_results,
+      mode: request.mode,
+      previous: request.previous,
+      recipeChanged: request.recipe_changed,
+      recipe: nameMapRecipe(settings, need(input.encoder).identity),
+      baseSnapshotId: request.base_snapshot_id,
+      now: new Date().toISOString(),
+      signal,
+    });
+    return {
+      body: ReviseTopicTreeResponseSchema.parse({
+        version: TRACK_TOPICS_VERSION,
+        fit_due: outcome === null,
+        checked_topics: outcome?.checked ?? 0,
+        proposed_merges: outcome?.proposed.merges ?? 0,
+        proposed_splits: outcome?.proposed.splits ?? 0,
+        merged_topics: outcome?.merged ?? 0,
+        new_topics: outcome?.created ?? 0,
+        renamed_topic_ids: outcome?.renamed ?? [],
+      }),
+      items: outcome?.checked ?? 0,
     };
   });
 

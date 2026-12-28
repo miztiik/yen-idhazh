@@ -1,7 +1,7 @@
 /** Which of one tree's candidate questions are asked tonight, and what chance did each have? */
 import { createHash } from "node:crypto";
 import {
-  nameFeatures, TopicTreeCasesRowContract, type MetricPopulation, type PlantedTreeCase, type TopicTreeCasesRow,
+  TopicTreeCasesRowContract, type MetricPopulation, type PlantedTreeCase, type TopicTreeCasesRow,
 } from "@idhazh/common-contracts";
 import { createUuidV5 } from "@idhazh/ledger-file-writer";
 import { holdsMeasures, type CaseCandidate, type CaseStratum } from "./list-tree-candidates";
@@ -88,11 +88,10 @@ export function drawTreeCases(input: {
         story_key: storyKey(subject.story), day: subject.story.date, role: subject.role,
         story_cluster_id: subject.story_cluster_id, event_id: subject.event_id,
       })),
-      features: candidate.topic_name === undefined ? candidate.features : nameFeatures(candidate.topic_name),
-      day_gap: candidate.day_gap,
+      features: candidate.features, day_gap: candidate.day_gap,
       // The share of the stratum the draw went through: every unit it passed over was drawn or held nothing.
       sampling_probability: held.at / held.queue.length,
-      planted_expected: null, window: input.window,
+      planted_expected: null, window: input.window, topic_name: candidate.topic_name ?? null,
     })));
 }
 

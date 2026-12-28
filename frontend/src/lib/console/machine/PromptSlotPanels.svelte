@@ -17,17 +17,19 @@
 	import CandleMarks from './CandleMarks.svelte';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { hardwareSlots, headlineNames, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
+	import { peakContext } from './peak-context';
 	import { promptDistributions } from './prompt-distributions';
 
-	let { answer, calendar, chart, notes, panels, rule, polarity }: {
-		answer: Answer; calendar: readonly string[]; chart: ChartConfig; notes: readonly string[];
-		panels: readonly string[]; rule: ModelRule;
+	let { answer, peaks, calendar, chart, notes, panels, rule, polarity }: {
+		answer: Answer; peaks: Answer; calendar: readonly string[]; chart: ChartConfig;
+		notes: (panel: string) => readonly string[]; panels: readonly string[]; rule: ModelRule;
 		polarity: Readonly<Record<'context-headroom' | 'prompt-used' | 'prompt-left', MovementPolarity>>;
 	} = $props();
 	type Reading = ReturnType<typeof promptDistributions>;
 	type Slot = Reading['slots'][number];
 	const USE_HELP = [
 		'Lines show the P90 prompt and the longest prompt. P90 is the size nine in ten prompts stay under.',
+		'Peak prompt + reply is the most any one model call held, as the model server counted it. Visual planning calls count too.',
 		'Each dashed limit is a recorded slot size. Both appear when both were used in one run or day. The change compares prompt use only when the slot sizes are unchanged.'
 	];
 	const EXTREME_HELP = [
@@ -41,6 +43,7 @@
 	let grain = $state<HardwareGrain>('run');
 	const slots = $derived(hardwareSlots(rowsOf(answer), calendar, grain, (row) => ({ date: row.date, runId: row.run_id })));
 	const readings = $derived(slots.map((slot) => promptDistributions(slot.rows)));
+	const serverPeaks = $derived(peakContext(rowsOf(peaks), calendar, grain));
 	const selection = useHardwareSelection(() => slots, (index) => (readings[index]?.slots.length ?? 0) > 0);
 	const active = $derived(selection.active ?? -1);
 	const current = $derived(readings[active]);
@@ -61,8 +64,8 @@
 	const nameAt = (index: number) => headlineNames(slots, index).label;
 	const movement = (of: (one: Reading) => number | null) =>
 		slots.map((slot, index) => ({ day: slot.date, value: of(readings[index]), ...headlineNames(slots, index) }));
-	const points = (of: (one: Reading) => number | null) => slots.map((slot, index) => {
-		const value = of(readings[index]);
+	const points = (of: (one: Reading, key: string) => number | null) => slots.map((slot, index) => {
+		const value = of(readings[index], slot.key);
 		return { date: slot.date, key: slot.key, value, shown: value === null ? undefined : tokens(value) };
 	});
 	const used = $derived(movement((one) => one.p90));
@@ -70,11 +73,14 @@
 	const spare = $derived(movement((one) => one.tightest && one.tightest.capacity - one.tightest.values.max));
 	const useLines: SeriesInput[] = $derived([
 		{ label: 'Used (p90)', token: '--chart-thermal-blue', points: points((one) => one.p90) },
-		{ label: 'Peak prompt', token: '--chart-thermal-violet', dash: '3 2', marker: 'open', points: points((one) => one.longest) }
+		{ label: 'Peak prompt', token: '--chart-thermal-violet', dash: '3 2', marker: 'open', points: points((one) => one.longest) },
+		{ label: 'Peak prompt + reply', token: '--chart-hardware-written', points: points((_, key) => serverPeaks.get(key) ?? null) }
 	]);
 	const useKey: (ReadoutLine & { mark?: 'dash' })[] = $derived(current ? [
 		{ label: 'Used (p90)', value: measured(current.p90), swatch: 'var(--chart-thermal-blue)' },
 		{ label: 'Peak prompt', value: measured(current.longest), swatch: 'var(--chart-thermal-violet)', mark: 'dash' as const },
+		{ label: 'Peak prompt + reply', value: measured(serverPeaks.get(slots[active]?.key ?? '') ?? null),
+			swatch: 'var(--chart-hardware-written)' },
 		{ label: 'Slot capacity', value: `${current.slots.map(({ capacity }) => exact(capacity)).join(' / ')} tokens`,
 			swatch: 'var(--chart-context-limit)', mark: 'dash' as const }
 	] : []);
@@ -111,7 +117,7 @@
 {#each panels as id (id)}
 	{@const extremes = id === 'prompt-length-extremes'}
 	<Panel {id} title={extremes ? 'Prompt length extremes and slot room' : 'Summary prompt use and room left'} heading="h3"
-		help={extremes ? EXTREME_HELP : USE_HELP} state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
+		help={extremes ? EXTREME_HELP : USE_HELP} state={stateOf(answer)} partialNotes={notes(id)} reserved={reserve}>
 		{#snippet actions()}
 			<SlidingGroove name="{id}-grain" ariaLabel="Summary prompt grain on {extremes ? 'extremes' : 'usage'}"
 				options={HARDWARE_GRAINS} value={grain} onChange={(value) => { grain = value; selection.clear(); }} />
@@ -162,7 +168,7 @@
 				{/each}
 			{:else}
 				<CompactChartKey groups={[useKey]} subject="Exact prompt slot readings" />
-				<HardwarePlot name={id} label="P90 prompt, longest prompt and slot capacity by {grain}" {chart} {slots}
+				<HardwarePlot name={id} label="P90 prompt, longest prompt, peak prompt plus reply and slot capacity by {grain}" {chart} {slots}
 					{selection} series={useLines} valueFormat={tick} extent={capacities} floor={ceiling} {rule}
 					log events={slotEvents}>
 					{#snippet marks({ columns, step, axis })}

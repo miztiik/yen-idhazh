@@ -1,16 +1,13 @@
 /** What samples and word weights does one sentence make, in the voice asked for? */
 import { readVoiceTunings, tuneSentence, type VoiceTuning } from './apply-voice-tuning';
 import { VoiceRequestSchema, type VoiceReply, type VoiceRequest, type WorkerConfig } from './declare-voice-messages';
+import { chooseWordSounds } from './choose-word-sounds';
 import { fetchVoiceFiles, isStored, type Progress } from './fetch-voice-files';
 import { weighWords } from './time-words';
 import { createEngine, relaxedSimdSupported, type PdnEngine } from './vendor/mesm-tts/engine/pdn.mjs';
-import { setEspeak } from './vendor/mesm-tts/frontend/espeak_chain.mjs';
-import { g2p, useFullLexicon } from './vendor/mesm-tts/frontend/misaki_lite.mjs';
+import { g2p } from './vendor/mesm-tts/frontend/misaki_lite.mjs';
 import { parsePlx2 } from './vendor/mesm-tts/frontend/plx2.mjs';
 import { loadTokenizer, tokenize } from './vendor/mesm-tts/frontend/tokenizer.mjs';
-
-// The compact lexicon holds every word, so the second-choice lexicon stays empty.
-const NO_LEXICON = { get: () => undefined, has: () => false, raw: () => undefined };
 
 type Runtime = { wasm: Uint8Array; relaxed: boolean; tunings: Map<string, VoiceTuning> };
 
@@ -64,22 +61,23 @@ async function startRuntime(voice: string): Promise<Uint8Array> {
 	const relaxed = relaxedSimdSupported();
 	const files = [
 		`web/pv/engine/${relaxed ? 'pdn_r' : 'pdn'}.wasm`,
+		'web/v2/frontend/us_gold.fc.txt',
+		'web/v2/frontend/us_silver.fc.txt',
 		'web/v3/frontend/us.plx2',
 		'web/v3/frontend/plx2_nn.wasm',
 		'web/v3/frontend/tokenizer.json',
 		'voices.json',
 		voiceFile(voice)
 	];
-	const [wasm, lexicon, g2pWasm, tokenizer, voices, pdn] = await fetchVoiceFiles(
+	const [wasm, gold, silver, guesser, guesserWasm, tokenizer, voices, pdn] = await fetchVoiceFiles(
 		config.cache_name,
 		files.map(address),
 		report(voice)
 	);
-	useFullLexicon(parsePlx2(lexicon!, { wasmBytes: g2pWasm! }), NO_LEXICON);
-	await loadTokenizer(JSON.parse(new TextDecoder().decode(tokenizer!)));
-	// The publisher's other fallback is GPL eSpeak, which is not shipped: a missed word is read as spelled.
-	setEspeak(async () => ({ phonemize: async (text: string) => text }));
-	runtime = { wasm: wasm!, relaxed, tunings: readVoiceTunings(new TextDecoder().decode(voices!), config.voices) };
+	const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+	chooseWordSounds(decode(gold!), decode(silver!), parsePlx2(guesser!, { wasmBytes: guesserWasm! }));
+	await loadTokenizer(JSON.parse(decode(tokenizer!)));
+	runtime = { wasm: wasm!, relaxed, tunings: readVoiceTunings(decode(voices!), config.voices) };
 	downloads.set(voice, Promise.resolve(pdn!));
 	held.add(voice);
 	return pdn!;
