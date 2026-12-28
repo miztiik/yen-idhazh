@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for that source, and how a turn is written for it.
@@ -384,11 +384,11 @@ Two safe combinations keep weights at `1.0x` RAM on every CPU:
   maintaining safe memory headroom on AMX hosts. The mixed `UD-Q4_K_XL`
   Gemma presets also use `none` so tensors that can be repacked do not retain
   a second mapped copy.
-- **For `Q5_K` or `Q6_K` files:** `llama.cpp` has no general x86 `CPU_REPACK`
-  kernels for these formats (ARM NEON only), and Intel AMX `tinygemm` is slower
-  at single-token decode than standard x86 kernels. Keep `--no-repack` on
-  `Q5_K`/`Q6_K` presets so every host uses one weight buffer and consistent
-  decode paths.
+- **For `BF16`, `Q5_K` or `Q6_K` files:** `llama.cpp` has no general x86
+  `CPU_REPACK` kernels for these formats (ARM NEON only), and Intel AMX
+  `tinygemm` is slower at single-token decode than standard x86 kernels. Keep
+  `--no-repack` on these presets and use `--load-mode none` so every host uses
+  one weight buffer and a consistent decode path.
 
 **The context and prompt cache have separate limits.** The committed presets
 use `--ctx-size 32768` to limit the live context. `--cache-ram` caps saved

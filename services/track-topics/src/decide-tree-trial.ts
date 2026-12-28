@@ -3,6 +3,7 @@ import type { TreeSettingTrialsRow } from "@idhazh/common-contracts";
 import type { MetricLevel } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { canonicalSimilarityJson } from "@idhazh/common-contracts/similarity-judge/canonical-json";
 import { z } from "zod";
+import type { StoryNameRule } from "./declare-fact-settings";
 import { JoinScorerSchema, type JoinScorer } from "./declare-join-scorer";
 import type { JudgedSettings } from "./declare-quality-settings";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
@@ -23,8 +24,11 @@ const TreeSettingSchema = z.union([
 ]);
 export type TreeSetting = z.infer<typeof TreeSettingSchema>;
 
-/** The committed settings with the adopted trial settings applied; a scorer, when set, joins above the founder floor. */
-export type AppliedSettings = TrackTopicsSettings & { scorer?: JoinScorer };
+/**
+ * The committed settings with the adopted trial settings applied; a scorer, when set, joins above the founder floor, and
+ * the fact name rule, when set, adds facts names to each story's.
+ */
+export type AppliedSettings = TrackTopicsSettings & { scorer?: JoinScorer; fact_names?: StoryNameRule };
 
 export const parseTreeSetting = (text: string) => TreeSettingSchema.parse(JSON.parse(text));
 

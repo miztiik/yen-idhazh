@@ -1,5 +1,7 @@
 /** Which payloads cross the track-topics API for the stages that grow the stored topic tree? */
-import { Sha256Schema, TreeFeatureSchema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-contracts";
+import {
+  Sha256Schema, StoryFactsSchema, TreeFeatureSchema, TreeIdSchema, TreeInstantSchema,
+} from "@idhazh/common-contracts";
 import { EncoderRecipeSchema } from "@idhazh/persist-state/contracts";
 import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { z } from "zod";
@@ -12,6 +14,7 @@ const meta = {
   version: TRACK_TOPICS_VERSION,
   readCompatibility: "current_only; the API and its callers change together",
   changelog: [
+    { version: TRACK_TOPICS_VERSION, change: "Carry the digest runs' story facts into a link, and name those it took." },
     { version: TRACK_TOPICS_VERSION, change: "Declare the stages that merge and split events and topics." },
     { version: TRACK_TOPICS_VERSION, change: "Return each decision's join measures and the story cluster links a run made." },
     {
@@ -51,6 +54,8 @@ export const LinkStoryEventsRequestSchema = z.strictObject({
   window: Window,
   stories: z.array(StorySchema).min(1),
   membership: MembershipSchema,
+  /** What the digest runs read in the full articles of some of those stories. */
+  facts: z.array(StoryFactsSchema).default([]),
 }).meta(meta);
 export type LinkStoryEventsRequest = z.infer<typeof LinkStoryEventsRequestSchema>;
 
@@ -98,6 +103,8 @@ export const LinkStoryEventsResponseSchema = z.strictObject({
   recipe: EncoderRecipeSchema,
   recipe_changed: z.boolean(),
   unresolved_count: Count,
+  /** Stories of the tree whose facts the run took. */
+  facts_taken: z.array(TreeIdSchema),
   joined_clusters: Count,
   new_events: Count,
   /** Dormant events a new story cluster brought back, and hot events that went dormant. */

@@ -11,6 +11,7 @@ import {
   type MembershipPayload, type PlaceNewStoriesResponse,
 } from "./declare-tree-stage-contracts";
 import { readStoreAccess } from "./open-store-clients";
+import { linkWithFacts, openFactGatherer, type FactGatherer } from "./link-with-story-facts";
 import { createStoreCall } from "./post-store-operation";
 import { windowDates } from "./read-published-stories";
 import { readClusterObservations } from "./read-story-clusters";
@@ -30,6 +31,8 @@ export type PlacementInput = {
   now: Date;
   clients: TreeRunInput<unknown>["clients"];
   post: <T>(path: string, body: unknown, schema: z.ZodType<T>) => Promise<T>;
+  /** Reads the digest runs' story facts; none leaves headline and summary names alone. */
+  gatherFacts?: FactGatherer | null;
   log: (message: string) => void;
 };
 
@@ -45,14 +48,18 @@ export async function publishPlacement(input: PlacementInput): Promise<Published
     log: input.log,
     stages: {
       link: async loaded => {
-        placement = await input.post(PLACE_NEW_STORIES_PATH, LinkStoryEventsRequestSchema.parse({
-          version: TRACK_TOPICS_VERSION, directory: loaded.directory, base_snapshot_id: loaded.base_snapshot_id,
-          stored_recipe: loaded.stored_recipe, window, stories, membership,
-        }), PlaceNewStoriesResponseSchema);
-        const { joined_clusters, new_events, placed, unplaced, topic_coverage, changes, unresolved_count } = placement;
+        const linked = await linkWithFacts({
+          gather: input.gatherFacts ?? null, loaded, stories, now: input.now, log: input.log,
+          link: facts => input.post(PLACE_NEW_STORIES_PATH, LinkStoryEventsRequestSchema.parse({
+            version: TRACK_TOPICS_VERSION, directory: loaded.directory, base_snapshot_id: loaded.base_snapshot_id,
+            stored_recipe: loaded.stored_recipe, window, stories, membership, facts,
+          }), PlaceNewStoriesResponseSchema),
+        });
+        placement = linked;
+        const { joined_clusters, new_events, placed, unplaced, topic_coverage, changes, unresolved_count } = linked;
         input.log(JSON.stringify({ joined: joined_clusters, new_events, placed, unplaced, topic_coverage, changes,
-          unresolved: unresolved_count, recovered: placement.recovered_events, retired: placement.retired_events }));
-        return placement;
+          unresolved: unresolved_count, recovered: linked.recovered_events, retired: linked.retired_events }));
+        return linked;
       },
       // The same request placed the events.
       place: async () => {},
@@ -84,12 +91,16 @@ export async function runTreePlacement(run: PlacementRun): Promise<PublishedPlac
   const window = { from: windowDates(run.to, run.days)[0]!, to: run.to };
   const membership = encodeMembership(resolveClusterMembership(await readClusterObservations(root, window)));
   const access = await readStoreAccess(root, settings);
+  const gatherFacts = await openFactGatherer({
+    root, out: run.out, signal: run.signal, repository: process.env.GITHUB_REPOSITORY, log: run.log,
+  });
 
   return withStores(run, (origins, storeSignal) => superviseTopicTask({
     root, directory: `${run.out}/server`, runId: run.runId, attempt: run.attempt,
     encoderBinding: run.encoderBinding, signal: storeSignal,
     request: (topics, signal) => publishPlacement({
       root, window, stories, membership, settings, allowEmptyStart: run.allowEmptyStart, now: new Date(), log: run.log,
+      gatherFacts,
       post: (path, body, schema) =>
         callTopicApi(topics, path, body, schema, settings.limits.max_response_bytes, signal),
       clients: {

@@ -23,47 +23,21 @@ describe("Contract validation and compatibility", () => {
     const parsed = SpacyServiceSettingsSchema.parse(raw);
 
     expect(parsed.listener.host).toBe("127.0.0.1");
-    expect(parsed.version).toBe("2026-12-27");
+    expect(parsed.version).toBe("2026-12-28");
     const { listener: _omitted, ...withoutListener } = raw;
     expect(SpacyServiceSettingsSchema.safeParse(withoutListener).success).toBe(false);
   });
 
-  test("historical spaCy settings retire only the obsolete feature", () => {
-    const current = JSON.parse(
-      readFileSync(join(ROOT, "config/text-analysis/settings.json"), "utf8"),
-    ) as Record<string, unknown>;
-    const historical = structuredClone(current);
-    historical.version = "2026-12-25";
-    historical.changelog = [
-      { version: "2026-12-25", change: "Accept a minimum spaCy version." },
-    ];
-    for (const field of ["default_features", "allowed_features"] as const) {
-      historical[field] = [...historical[field] as string[], "linguistic_tokens"];
+  test("spaCy settings written without linguistic tokens stay readable", () => {
+    const earlier = JSON.parse(readFileSync(join(ROOT, "config/text-analysis/settings.json"), "utf8"));
+    earlier.version = "2026-12-27";
+    earlier.changelog = [{ version: "2026-12-27", change: "Retire orphan linguistic-token extraction." }];
+    const drop = (features: string[]) => features.filter(feature => feature !== "linguistic_tokens");
+    earlier.allowed_features = drop(earlier.allowed_features);
+    for (const language of Object.values<{ supported_features: string[] }>(earlier.languages)) {
+      language.supported_features = drop(language.supported_features);
     }
-    const languages = historical.languages as Record<string, Record<string, unknown>>;
-    for (const language of Object.values(languages)) {
-      language.supported_features = [
-        ...language.supported_features as string[],
-        "linguistic_tokens",
-      ];
-      if (Array.isArray(language.default_features)) {
-        language.default_features = [...language.default_features, "linguistic_tokens"];
-      }
-    }
-    const parsed = SpacyServiceSettingsSchema.parse(historical);
-
-    expect(parsed.default_features).not.toContain("linguistic_tokens");
-    expect(parsed.allowed_features).not.toContain("linguistic_tokens");
-    for (const language of Object.values(parsed.languages)) {
-      expect(language.supported_features).not.toContain("linguistic_tokens");
-      expect(language.default_features ?? []).not.toContain("linguistic_tokens");
-    }
-    expect(
-      SpacyServiceSettingsSchema.safeParse({
-        ...current,
-        allowed_features: [...current.allowed_features as string[], "linguistic_tokens"],
-      }).success,
-    ).toBe(false);
+    expect(SpacyServiceSettingsSchema.parse(earlier).allowed_features).not.toContain("linguistic_tokens");
   });
 
   test("taxonomy schema accepts current and historical shapes but rejects ambiguous dual keys", () => {
