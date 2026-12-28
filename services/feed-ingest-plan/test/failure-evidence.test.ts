@@ -134,7 +134,7 @@ test("full typed detail explains native causes once and missing title never beco
   } });
   const cause = { subject: "article" as const, stage: "harvest-feeds", attribution: "feed" as const };
   const feeds = [{ ...health.rows[0]!, rejection_counts: [
-    { ...cause, reason_code: "EXTRACT_FAILED", count: 1 }, { ...cause, reason_code: "MISSING_REQUIRED_FIELDS", count: 1 },
+    { ...cause, reason_code: "EXTRACT_FAILED" as const, count: 1 }, { ...cause, reason_code: "MISSING_REQUIRED_FIELDS" as const, count: 1 },
   ] }];
   const before = structuredClone(feeds);
   const evidence = { articles: [article, article], article_diagnostics: [event, event, missing] };

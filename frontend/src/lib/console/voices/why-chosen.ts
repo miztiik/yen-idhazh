@@ -1,30 +1,42 @@
 /** Compare the saved selection scores and their signed parts for one cohort. */
 import { mean } from 'd3-array';
+import { toSelectionScore } from '../../../../../packages/common-contracts/src/scale-selection-score.ts';
 import { SelectedArticleRatingsSchema, type SelectedArticleRatings } from '../../../../../packages/common-contracts/src/schemas/selected-article-ratings.schema.ts';
 import type { Row } from '../../data/ledger';
 
 export const formatSelectionScore = (value: number) => value.toFixed(2);
 
-function scoreParts(ratings: SelectedArticleRatings) {
-	const [pass, substance, website, feed, novelty] = ratings.adjustments;
+/** Every part on the score's 0-1 scale. A repeat penalty takes away no more than the article had. */
+function scoreParts(ratings: SelectedArticleRatings, fallbackCeiling: number) {
+	const [pass, substance, website, feed, novelty, saved] = ratings.adjustments;
+	const ceiling = saved?.value ?? fallbackCeiling;
+	const repeat = website!.value + feed!.value;
+	const had = Math.max(0, ratings.base_article_score + novelty!.value);
+	const kept = -repeat > had ? had / -repeat : 1;
+	const scale = (value: number) => value / ceiling;
 	return {
-		authority: ratings.feed_authority_score, recency: ratings.recency_score,
-		pass: pass!.value, substance: substance!.value, base: ratings.base_article_score,
-		website: website!.value, feed: feed!.value, novelty: novelty!.value, marginal: ratings.marginal_score
+		authority: scale(ratings.feed_authority_score), recency: scale(ratings.recency_score),
+		pass: scale(pass!.value), substance: scale(substance!.value), base: scale(ratings.base_article_score),
+		website: scale(website!.value * kept), feed: scale(feed!.value * kept), novelty: scale(novelty!.value),
+		marginal: saved === undefined ? toSelectionScore(ratings.marginal_score, ceiling) : ratings.marginal_score
 	};
 }
 
 type ScoreParts = ReturnType<typeof scoreParts>;
 export type SelectionEvidence = { row: Row; marginal: number | null; parts: ScoreParts | null };
 
-export function selectionEvidence(row: Row): SelectionEvidence {
+export function selectionEvidence(row: Row, fallbackCeiling: number): SelectionEvidence {
 	// The Query Door serializes the Parquet struct as JSON. Older rows may lack
 	// a complete breakdown even when their marginal score can still be drawn.
 	const ratings: unknown = typeof row.ratings === 'string' ? JSON.parse(row.ratings) : null;
 	const result = SelectedArticleRatingsSchema.safeParse(ratings);
-	if (result.success) return { row, marginal: result.data.marginal_score, parts: scoreParts(result.data) };
+	if (result.success) {
+		const parts = scoreParts(result.data, fallbackCeiling);
+		return { row, marginal: parts.marginal, parts };
+	}
 	const marginal = ratings !== null && typeof ratings === 'object' && 'marginal_score' in ratings ? ratings.marginal_score : null;
-	return { row, marginal: typeof marginal === 'number' && Number.isFinite(marginal) ? marginal : null, parts: null };
+	return { row, parts: null,
+		marginal: typeof marginal === 'number' && Number.isFinite(marginal) ? toSelectionScore(marginal, fallbackCeiling) : null };
 }
 
 export function averageSelection(rows: readonly SelectionEvidence[]) {

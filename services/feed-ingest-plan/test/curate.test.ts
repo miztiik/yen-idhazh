@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   createChildContext, createRootContext, FeedHealthStateRowSchema, FeedIngestCandidateSchema, ParsedFeedBatchSchema, PartitionedFeedBatchSchema, PlanRunRowContract, SelectedArticleRowContract,
   SelectedArticlesArtifactSchema, createCandidateId, deriveUrlKey, selectedArticleMetadata,
+  maximumSelectionScore, toSelectionScore,
 } from "@idhazh/common-contracts";
 import type { FeedIngestConfig, PlannerArticleEvidence } from "@idhazh/common-contracts";
 import { loadPlanningConfig, resolvePolicy } from "../src/config/resolve-policy";
@@ -202,13 +203,18 @@ test("real stage projects exact cached components and preserves the original pop
     expect(row.ratings.base_article_score).toBeCloseTo(setup.fixture.expected.base_scores[new URL(row.canonical_url).pathname.slice(1)]!, 12);
     expect(row.ratings.adjustments.map(value => value.term)).toEqual([
       "article_pass_rate", "substance_quality_score", "domain_diversity_penalty", "feed_diversity_penalty", "novelty_bonus",
+      "score_ceiling",
     ]);
     expect(row.ratings.base_article_score).toBe(
       ((row.ratings.feed_authority_score + row.ratings.recency_score) + adjustment(row, "article_pass_rate")!)
       + adjustment(row, "substance_quality_score")!);
-    expect(row.ratings.marginal_score).toBe(
+    expect(adjustment(row, "score_ceiling")).toBe(maximumSelectionScore(setup.planning.config));
+    expect(row.ratings.marginal_score).toBe(toSelectionScore(
       ((row.ratings.base_article_score + adjustment(row, "domain_diversity_penalty")!)
-      + adjustment(row, "feed_diversity_penalty")!) + adjustment(row, "novelty_bonus")!);
+      + adjustment(row, "feed_diversity_penalty")!) + adjustment(row, "novelty_bonus")!,
+      adjustment(row, "score_ceiling")!));
+    expect(row.ratings.marginal_score).toBeGreaterThan(0);
+    expect(row.ratings.marginal_score).toBeLessThanOrEqual(1);
     expect(row.article_text).toBe(original.candidate.article_text);
     expect(row.word_count).toBe(original.candidate.word_count);
     expect(row.substance_word_count).toBe(original.freshness.substance_word_count);

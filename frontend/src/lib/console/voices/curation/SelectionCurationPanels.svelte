@@ -24,13 +24,13 @@
 	import CurationTrend from './CurationTrend.svelte';
 	import { reasonTrend } from './trend';
 
-	let { answer, range, chart, names, publishers, reasons, choiceRows }: {
+	let { answer, range, chart, names, publishers, reasons, choiceRows, scoreCeiling }: {
 		answer: Answer; range: Range | null; chart: ChartConfig; names: Readonly<Record<string, string>>;
-		publishers: Readonly<Record<string, string>>; reasons: number; choiceRows: number;
+		publishers: Readonly<Record<string, string>>; reasons: number; choiceRows: number; scoreCeiling: number;
 	} = $props();
 	const rows = $derived(rowsOf(answer));
 	const dates = $derived(range ? datesOf(range) : []);
-	const evidence = $derived(rows.map(selectionEvidence));
+	const evidence = $derived(rows.map((row) => selectionEvidence(row, scoreCeiling)));
 	const identity = (row: Row) => ({ date: row.date, runId: recordedRun(row) });
 	const publisherGrain = useCurationGrain();
 	const publisherSlots = $derived(hardwareSlots(rows, dates, publisherGrain.value, identity));
@@ -43,14 +43,13 @@
 		const lowest = sorted[0];
 		if (lowest === undefined) return null;
 		return { lowest, scored: sorted.length, selected: slot.rows.length,
-			belowZero: sorted.filter(({ marginal }) => marginal < 0).length, values: {
+			atZero: sorted.filter(({ marginal }) => marginal === 0).length, values: {
 				min: lowest.marginal, low: quantileSorted(sorted, 0.25, ({ marginal }) => marginal)!,
 				mid: quantileSorted(sorted, 0.5, ({ marginal }) => marginal)!,
 				high: quantileSorted(sorted, 0.75, ({ marginal }) => marginal)!, max: sorted.at(-1)!.marginal
 		} };
 	}));
 	const candles = $derived(new Map(slots.map((slot, index) => [slot.key, measures[index] === null ? [] : [measures[index]!]])));
-	const extent = $derived(measures.flatMap((row) => row === null ? [] : [row.values.min, row.values.max]));
 	const selection = useHardwareSelection(() => slots, (index) => measures[index] != null);
 	const active = $derived(selection.active ?? -1);
 	const label = $derived(headlineNames(slots, active).label);
@@ -58,17 +57,13 @@
 	const facts: ReadoutLine[][] = $derived(measures.map((row) => row === null ? [] : [
 		{ label: 'Min', value: score(row.values.min) }, { label: 'P25', value: score(row.values.low) },
 		{ label: 'Median', value: score(row.values.mid) }, { label: 'P75', value: score(row.values.high) },
-		{ label: 'Max', value: score(row.values.max) }, { label: 'Below zero', value: `${count(row.belowZero)} of ${count(row.scored)} scored` },
+		{ label: 'Max', value: score(row.values.max) }, { label: 'At zero', value: `${count(row.atZero)} of ${count(row.scored)} scored` },
 		...(row.scored === row.selected ? [] : [{ label: 'Without a score', value: count(row.selected - row.scored) }])
 	].map((line) => ({ ...line, swatch: null }))));
 	const details: ReadoutLine[][] = $derived(measures.map((row, index) => {
 		const lines = (facts[index] ?? []).filter(({ label }) => label !== 'Median');
-		if (row === null || row.values.min >= 0) return lines;
-		const { lowest } = row;
-		return [...lines, { label: 'Lowest score from', value: sourceName(lowest.row), swatch: null },
-			...(lowest.parts === null ? [] : [{
-				label: 'Repeat penalties at min', value: score(lowest.parts.website + lowest.parts.feed), swatch: null
-			}])];
+		if (row === null || row.values.min > 0) return lines;
+		return [...lines, { label: 'Lowest score from', value: sourceName(row.lowest.row), swatch: null }];
 	}));
 	const notes = $derived(evidenceOf(answer, range));
 	const named = $derived(reasonTrend(publisherSlots.map(({ rows }) => rows.length ? rows.flatMap((row) =>
@@ -86,12 +81,12 @@
 
 <Panel id="selection-scores" title="Selected article scores" heading="h3" question="what happened" wide
 	actionsOnTitle state={stateOf(answer)} partialNotes={notes} reserved={linePlotReserve(chart)}
-	help={["The planner's saved selection score can go below zero when repeat penalties exceed the base score and first-use bonus. It is not an article-quality grade.", 'Whiskers are min and max; the blue body spans the middle half (P25 to P75) and its line is the median. By day pools the saved selections of that UTC day.']}>
+	help={["The score runs from 0 to 1: the planner's selection points divided by the most an article can earn. A repeat penalty larger than the article's own points gives 0, and a 0 is still chosen when nothing better is left. It is not an article-quality grade.", 'Whiskers are min and max; the blue body spans the middle half (P25 to P75) and its line is the median. By day pools the saved selections of that UTC day.']}>
 	{#snippet actions()}
 		<CurationGrainControl id="selection-scores" title="Selected article scores" grain={scoreGrain} />
 	{/snippet}
-	<HardwarePlot name="selection-scores" label="Selected article scores by {scoreGrain.value}" {chart} {slots} {selection} {extent}
-		zero={false} valueFormat={score} events={details} fitCandles
+	<HardwarePlot name="selection-scores" label="Selected article scores by {scoreGrain.value}" {chart} {slots} {selection}
+		domain={[0, 1]} valueFormat={score} events={details} fitCandles
 		series={[{ label: 'Median', token: '--chart-measure', tooltipOnly: true,
 			points: slots.map((slot, index) => {
 				const value = measures[index]?.values.mid ?? null;

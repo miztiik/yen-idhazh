@@ -23,7 +23,7 @@
       "worker_assignment": 0,
       "ratings": {
         "base_article_score": 1.5593333333333332,
-        "marginal_score": 1.7093333333333331,
+        "marginal_score": 0.56,
         "adjustments": [
           {
             "term": "article_pass_rate",
@@ -44,6 +44,10 @@
           {
             "term": "novelty_bonus",
             "value": 0.15
+          },
+          {
+            "term": "score_ceiling",
+            "value": 3.05
           }
         ],
         "recency_score": 0.6,

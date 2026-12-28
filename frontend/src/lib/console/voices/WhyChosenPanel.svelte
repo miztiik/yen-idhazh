@@ -35,7 +35,7 @@
 		{ label: 'Article pass adjustment', value: signed(slot.pass) }, { label: 'Article substance', value: signed(slot.substance) },
 		{ label: 'Website repeat', value: signed(slot.website) }, { label: 'Feed repeat', value: signed(slot.feed) }
 	])}
-	help={['Base score combines feed authority, recency, the article pass adjustment and article substance. Add the signed website and feed repeat penalties and the first-use bonus to get the saved selection score.', 'Each point averages the same selections with complete score parts. These describe what won a planner slot, not the quality of a published article.', `The list shows up to ${cap} distinct articles with the highest complete scores in the latest recorded or pinned slot.`]}>
+	help={['Base score combines feed authority, recency, the article pass adjustment and article substance. Add the signed website and feed repeat penalties and the first-use bonus to get the selection score, from 0 to 1. A repeat penalty takes away no more than the article had.', 'Each point averages the same selections with complete score parts. These describe what won a planner slot, not the quality of a published article.', `The list shows up to ${cap} distinct articles with the highest complete scores in the latest recorded or pinned slot.`]}>
 	{#snippet footer(at)}
 		{#if at !== null}
 			<table>

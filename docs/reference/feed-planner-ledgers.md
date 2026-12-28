@@ -84,9 +84,9 @@ article once in memory, then serialize two representations:
 | B16 | `estimated_work` | Article | Yes | Work estimate used for bin packing |
 | B17 | `worker_assignment` | Article | Yes | Zero-based partition assignment; null before partitioning |
 | B18 | `ratings.base_article_score` | Article | Yes | Cached authority plus recency plus technical pass adjustment plus substance; includes both fixed adjustments |
-| B19 | `ratings.marginal_score` | Article | Yes | Actual score when chosen |
+| B19 | `ratings.marginal_score` | Article | Yes | Selection score from 0 to 1, to three decimals; rows without `score_ceiling` hold raw points |
 | B20 | `ratings.adjustments[].term` | Article | Yes | Identify each evaluated adjustment |
-| B21 | `ratings.adjustments[].value` | Article | Yes | Required finite signed contribution for each of the five terms; never null |
+| B21 | `ratings.adjustments[].value` | Article | Yes | Required finite value for each term in Table N; never null |
 | B22 | `ratings.recency_score` | Article | Yes | Actual recency contribution to the base score |
 | B23 | `ratings.feed_authority_score` | Article | Yes | Actual weighted feed-authority contribution to the base score |
 | B27 | `timing_at` | Article | Yes | UTC publication/first-sight instant actually used for age; null only for unavailable timing |
@@ -115,13 +115,15 @@ penalty.
 | N3 | `domain_diversity_penalty` | Negative configured coefficient times squared pre-choice count for the canonical website key; numeric zero for its first winner |
 | N4 | `feed_diversity_penalty` | Negative configured coefficient times squared pre-choice feed count; numeric zero for its first winner |
 | N5 | `novelty_bonus` | Configured first-use feed bonus when that feed has no prior winner; otherwise zero; not historical or story novelty |
+| N6 | `score_ceiling` | The most points an article can earn under the run's config; the chosen score is divided by it |
 
-Every selected row requires these five terms once in this order. The score is
-reconstructed in the stored order:
+Every new selected row holds these six entries once in this order; earlier rows
+stop at N5. The score is reconstructed in the stored order:
 
 ```text
 base_article_score = ((feed_authority_score + recency_score) + article_pass_rate) + substance_quality_score
-marginal_score = ((base_article_score + domain_diversity_penalty) + feed_diversity_penalty) + novelty_bonus
+points = ((base_article_score + domain_diversity_penalty) + feed_diversity_penalty) + novelty_bonus
+marginal_score = min(1, max(0, points) / score_ceiling), to three decimals
 ```
 
 Static adjustments are part of the base score and are not added twice. The
@@ -161,7 +163,7 @@ The Digest Publisher also reads these rows, over named days, to rebuild the
 | C7 | `checked_at` | Feed/run/day | Actual feed-check time; nullable when this work day had no feed check |
 | C9 | `availability` | Feed/run/day | Supported computed eligibility, rest, retirement or unknown state |
 | C10 | `strikes` | Feed/run/day | Observed logical failure streak; a supported lower bound when earlier history is partial, null before known checks |
-| C12 | `last_failure_code` | Feed/run/day | Explain the run's latest feed failure without free-text payloads |
+| C12 | `last_failure_code` | Feed/run/day | Explain the run's latest feed failure with a listed reason code, never free text |
 | C13 | `status` | Feed/run/day | Actual feed HTTP status; nullable; not catalog membership |
 | C14 | `reliability.productive` | Captured lookback | Productive reads in the measured lookback used for this run |
 | C15 | `reliability.attempted` | Captured lookback | Evidence-bearing reads; excludes rest skips |
@@ -179,7 +181,7 @@ The Digest Publisher also reads these rows, over named days, to rebuild the
 | C28 | `feed_requests` | Run counters | Actual feed requests, including retries/redirects |
 | C29 | `article_requests` | Run counters | Actual article requests |
 | C31 | `counts_complete` | Run counters | Flag incomplete accounting; unknown counts remain null |
-| C32 | `rejection_counts[].reason_code` | Run counters | Aggregate rejection reason |
+| C32 | `rejection_counts[].reason_code` | Run counters | Aggregate rejection reason, one of the listed reason codes |
 | C33 | `rejection_counts[].count` | Run counters | Number rejected for that grouped reason |
 | C34 | `run_id` | Feed/run/day | Link to run settings and retain identity after compaction mixes runs |
 | C35 | `rejection_counts[].subject` | Run counters | Distinguish feed failures from article exclusions |
@@ -356,7 +358,7 @@ remain supported.
 | M2 | `run_id`, `attempt`, `date` | Execution identity and its UTC accounting day |
 | M3 | `candidate_id` | Required non-null lowercase hyphenated UUIDv4 for the captured article input |
 | M4 | `url_key`, `feed_id` | Canonical URL hash and supplying feed |
-| M5 | `stage`, `reason_code` | Terminal harvest failure or final screening/curation refusal. `CONCEALED_TEXT` records an article that hid text from readers, with no count of characters |
+| M5 | `stage`, `reason_code` | Terminal harvest failure or final screening/curation refusal; the code is one of the list in [`rejection.schema.ts`](../../packages/common-contracts/src/schemas/rejection.schema.ts). `CONCEALED_TEXT` records an article that hid text from readers, with no count of characters |
 | M6 | `freshness_cutoff_at` | Applied UTC age cutoff, or null when no cutoff was applied |
 | M7 | `http_status` | Actual article target response status, or null if not observed |
 | M8 | `fetch_failure` | Typed terminal download failure, or null when no fetch failure was observed |

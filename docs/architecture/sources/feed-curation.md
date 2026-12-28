@@ -161,6 +161,21 @@ All three coefficients are finite and nonnegative. The positive integer
 article limit `K` defaults to 100. [Policy settings](feed-ingest-policies.md)
 name the configuration paths; none is a fixed source-share guarantee.
 
+The saved selection score runs from 0 to 1, to three decimals. It is `marginal`
+divided by the most an article can earn, called `score_ceiling`, and 0 when
+`marginal` is below zero:
+
+```text
+score_ceiling = source_authority_weight + recency_weight + length_scores.full + entity_density_weight + novelty_bonus
+marginal_score = max(0, marginal) / score_ceiling
+```
+
+`score_ceiling` adds up the most each score part can give, declared once beside
+the parts in
+[`scale-selection-score.ts`](../../../packages/common-contracts/src/scale-selection-score.ts);
+a part added without its maximum fails the type check. The pick loop compares
+`marginal` itself, so this scale changes no choice.
+
 Table A - Pre-choice count effects
 
 | Id | Article from the same key | Prior count | Signed website adjustment | Signed feed adjustment | First-use feed bonus |
@@ -187,7 +202,7 @@ For each next winner:
 
 There is no sorting, shortlist, heap, filtered array per choice or text
 analysis in this loop. No tolerance, display rounding or locale rule defines
-a tie. Do not clamp negative scores or stop at zero. Unequal bases can
+a tie. The loop does not clamp negative scores or stop at zero. Unequal bases can
 produce exactly equal current scores: with shared prior feed/site counts of
 ten and bases 1.0 and 1.0000000000000002, the specified native arithmetic
 gives -5.0 for both. The smaller ID wins even if it has the lower base.
@@ -260,15 +275,17 @@ selected metadata. Reports reconcile original populations and complete losses.
 
 Write the five finite signed adjustments in this order:
 `article_pass_rate`, `substance_quality_score`, `domain_diversity_penalty`,
-`feed_diversity_penalty`, `novelty_bonus`. Preserve numeric zero, including
+`feed_diversity_penalty`, `novelty_bonus`, then `score_ceiling`. Preserve numeric zero, including
 unmeasured/disabled history; no domain adjustment is null.
 Reconstruct the saved scores in this exact order:
 
 ```text
 base_article_score = ((feed_authority_score + recency_score) + article_pass_rate) + substance_quality_score
-marginal_score = ((base_article_score + domain_diversity_penalty) + feed_diversity_penalty) + novelty_bonus
+marginal = ((base_article_score + domain_diversity_penalty) + feed_diversity_penalty) + novelty_bonus
+marginal_score = min(1, max(0, marginal) / score_ceiling), to three decimals
 ```
 
+Rows saved without `score_ceiling` keep `marginal_score = marginal`.
 The static adjustments already belong to base; adding all five adjustments
 to it would count substance and reliability twice.
 [Selected field definitions](../../reference/feed-planner-ledgers.md#b-selected-articles)
