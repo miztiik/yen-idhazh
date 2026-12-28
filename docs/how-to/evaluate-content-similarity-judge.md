@@ -101,6 +101,29 @@ baseline, not the longer experiment clock. Record the finding on the
 [owning judge page](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md);
 keep raw run data out of Git.
 
+## Open a model and prompt canary comparison
+
+The private study in `config/judges/content-similarity-canary-matrix.json`
+names the models and prompt changes. Inference runs only on a disposable
+hosted CI branch. The capture proves bounded thinking on the loaded weights,
+then asks every case in both orders. It keeps missing, invalid and timed-out
+calls separate. Prompt tests compare wording on the same host for each case;
+the numeric controls are not included in the canary count.
+
+Download the frozen `input.json` and the explicitly named result files. Using the
+same report contract, repeat `--result` for each included model, condition and
+shard, and optionally pass a bound analyst `--review`:
+
+```powershell
+bun run --no-install services\content-similarity-judge\src\render-canary-matrix-report.ts `
+  --input <input.json> --result <ornith-p0.json> --result <qwen-p0.json> `
+  --result <gemma-p0.json> --output <private-report.html>
+```
+
+Open the report as a local file; it needs no web server or assets. Read the
+overview, case notes and carry-forward decision separately. A measured canary
+gain guides the next test, not a production model, prompt or policy change.
+
 ## Collect labels without showing predictions
 
 Fix the rubric before opening confirmation results. Give each reviewer only

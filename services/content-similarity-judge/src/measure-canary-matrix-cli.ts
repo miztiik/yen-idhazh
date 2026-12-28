@@ -150,6 +150,7 @@ if (import.meta.main) {
     });
   } catch (error) {
     writeEventLine({ event: "canary_matrix_failed", proof: error instanceof MatrixProofFailure ? error.proof : null,
+      check: error instanceof MatrixProofFailure ? error.check : null,
       error: error instanceof Error ? error.name : "Error" });
     process.exitCode = 1;
   } finally {

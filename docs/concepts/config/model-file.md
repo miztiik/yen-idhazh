@@ -160,6 +160,12 @@ stage that says `on` against such a preset is refused by name instead of run
 with thinking off, because nothing downstream would show that its setting and
 its requests disagree.
 
+The private canary comparison selects the separate
+`models/ornith-1.5-9b-q4km-thinking.json` preset. It uses the same Q4_K_M
+weights and declares the closing frame the bounded judge needs. The default
+Ornith preset and the Digest's thinking behavior are unchanged. The study
+checks the actual loaded template and decoder before scoring.
+
 The shape is declared once per language: `ReasoningSetting` in
 `backend/idhazh/contracts/knobs/reasoning.py` and `ReasoningSettingSchema` in
 `packages/common-contracts/src/declare-reasoning-setting.ts`. Two tests run the

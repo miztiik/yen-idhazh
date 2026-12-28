@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 :root{color-scheme:light}
-body{margin:0;background:var(--canvas);color:var(--ink);font:var(--body) system-ui,sans-serif;line-height:1.55}
+body{margin:0;background:var(--canvas);color:var(--ink);font:var(--body)/var(--leading) system-ui,sans-serif}
 main{max-inline-size:var(--measure);margin-inline:auto;padding:var(--outer) var(--gutter)}
 h1,h2,h3,p{margin:0}
 h1{font-size:var(--title);line-height:1.15;letter-spacing:-.025em}

@@ -1,6 +1,6 @@
 /** Render the named model comparison as one offline, inert operator report. */
 import { parseArgs } from "node:util";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { AppearanceConfigSchema, type AppearanceConfig } from "@idhazh/common-contracts/config-files/appearance-config";
 import { CanaryMatrixInputSchema, MatrixReviewSchema, type MatrixInput, type MatrixResult,
   type MatrixReview, type MatrixSlot,
@@ -9,7 +9,6 @@ import { DEFAULT_CONFIG_DIR } from "./freeze-similarity-evaluation";
 import { matrixInputDigest, matrixResultDigest } from "./read-canary-matrix";
 import { compareMatrixPrompts, rankMatrixModels, readMatrixEvidence, scoreMatrixArm, type MatrixScore } from "./score-canary-matrix";
 import { writeMatrixFile } from "./stage-canary-matrix-cli";
-import { join } from "node:path";
 
 const h = Bun.escapeHTML;
 const css = await Bun.file(new URL("./canary-matrix-report.css", import.meta.url)).text();
@@ -18,12 +17,12 @@ const seconds = (value: number | null) => value === null ? "Not measured" : `${v
 const prose = (value: string) => `<p>${h(value)}</p>`;
 
 function theme(appearance: AppearanceConfig) {
-  const { colors, typography } = appearance.console_style;
+  const { colors, typography, layout, radii } = appearance.console_style;
   const palette = (mode: "light" | "dark") => {
     const c = colors[mode];
     return `--canvas:${c.canvas};--surface:${c.surface};--inset:${c.inset};--ink:${c.text};--secondary:${c.text_secondary};--rule:${c.rule};--focus:${c.focus};--accent:${c.accent};--good:${appearance.theme[`movement_good_${mode}`]};--bad:${appearance.theme[`movement_bad_${mode}`]}`;
   };
-  return `:root{${palette("light")};--body:${typography.body.size_rem}rem;--small:${typography.small.size_rem}rem;--title:${typography.page_title.size_rem}rem;--group:${typography.group_title.size_rem}rem;--pad:1em;--gap:.5em;--outer:2em;--gutter:clamp(.75rem,4vw,3rem);--measure:82rem;--radius:.3em}
+  return `:root{${palette("light")};--body:${typography.body.size_rem}rem;--leading:${typography.body.leading_rem}rem;--small:${typography.small.size_rem}rem;--title:${typography.page_title.size_rem}rem;--group:${typography.group_title.size_rem}rem;--pad:${layout.panel_padding_rem}rem;--gap:${layout.control_gap_rem}rem;--outer:${layout.group_gap_rem}rem;--gutter:clamp(var(--pad),4vw,calc(var(--pad)*3));--measure:82rem;--radius:${radii.control_rem}rem}
 @media(prefers-color-scheme:dark){:root{${palette("dark")}}}`;
 }
 
@@ -59,14 +58,17 @@ ${scores.map(score => {
     const measured = results[0];
     const completed = c.ordered - c.missing;
     return `<div role="row" class="row score"><strong role="cell">${h(who(input, score.model))}</strong>
-<div role="cell">${c.correct}/${c.total} pairs; ${c.orderedCorrect}/${c.ordered} individual answers
-<p class="small">${["YES", "NO", "UNCLEAR"].map(key => {
+<div role="cell"><span class="compact-name">Correct answers</span>${completed === 0 ? "Not measured"
+      : `${score.complete ? "" : "Partial: "}${c.correct}/${c.total} pairs; ${c.orderedCorrect}/${c.ordered} individual answers`}
+<p class="small">${completed === 0 ? "No scored answers" : ["YES", "NO", "UNCLEAR"].map(key => {
       const count = c.byClass[key]!;
       return `${key} ${count.correct}/${count.expected}`;
     }).join(", ")}</p></div>
-<div role="cell">${c.falseYesKeys.size} wrong YES; ${c.split} order flips
-<p class="small">${c.invalidKeys.size} invalid or failed; ${completed}/${c.ordered} attempted</p></div>
-<div role="cell">${h(seconds(c.p50))} median; ${h(seconds(c.p95))} p95
+<div role="cell"><span class="compact-name">Where it missed</span>${c.validOrders === 0 ? "Wrong YES: not measured" : `${c.falseYesKeys.size} wrong YES`}
+<p class="small">${c.validPairs === 0 ? "Order agreement: not measured" : `${c.split}/${c.validPairs} pairs changed verdict when reversed`}</p>
+<p class="small">${completed === 0 ? "No calls attempted" : `${c.invalidKeys.size} invalid or failed; ${completed}/${c.ordered} attempted`}</p></div>
+<div role="cell"><span class="compact-name">Time and host</span>${c.p50 === null ? "Not measured"
+      : `${h(seconds(c.p50))} median; ${h(seconds(c.p95))} at the slow end (p95)`}
 <p class="small">${h(measured?.host.cpu_model ?? "Host not reported")}</p></div></div>`;
   }).join("\n")}</div>`;
 }
@@ -114,6 +116,8 @@ ${(["prompt", "combined"] as const).map(phase => {
         ? decision.wins ? "Improved on the test cases" : "Did not qualify" : "Incomplete or unmatched evidence"}</summary>
 <p>${h(names.p0)}: ${base.canaries.correct}/${base.canaries.total} pairs, ${base.numeric.correct}/${base.numeric.total} controls.
 New wording: ${next.canaries.correct}/${next.canaries.total} pairs, ${next.numeric.correct}/${next.numeric.total} controls.</p>
+${decision.comparable && decision.medianDelta !== null
+    ? `<p>Compared with the original wording, median per-call time changed by ${decision.medianDelta >= 0 ? "+" : ""}${decision.medianDelta.toFixed(1)} s across ${decision.timedCalls} matched calls.</p>` : ""}
 ${decision.regressions.length ? `<ul>${decision.regressions.map(note => `<li>${h(note)}</li>`).join("")}</ul>` : ""}
 ${changed.map(pair => {
         const old = base.pairs.find(previous => previous.one.id === pair.one.id)!;
@@ -157,7 +161,8 @@ ${prose(review?.finding ?? "This is a fixed set of canaries, not an estimate of 
 ${scores.map(score => {
     const r = score.results[0];
     return `<details class="prompt-item"><summary>${h(who(input, score.model))}</summary>
-${r ? `<p>${h(limits(r))} Thinking check: ${r.proof === "proved" ? "passed" : h(r.proof)}. Run ${r.run_id}, attempt ${r.attempt}.</p>
+${r ? `<p>${h(limits(r))} Thinking check: ${r.proof === "proved" ? "passed"
+      : r.proof === "not_run" ? "not completed" : `failed at ${h(r.proof.replaceAll("_", " "))}`}. Run ${r.run_id}, attempt ${r.attempt}.</p>
 <p class="small">Weights: ${(r.model_observation.files[0].byte_count / 1e9).toFixed(2)} GB.
 Revision <code>${h(r.model_observation.files[0].revision)}</code>; SHA-256 <code>${h(r.model_observation.files[0].content_id.digest)}</code>.
 Source commit <code>${h(r.git_sha)}</code>.</p>` : "<p>Settings not recorded for this model.</p>"}</details>`;

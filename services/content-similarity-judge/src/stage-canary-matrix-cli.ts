@@ -1,5 +1,6 @@
 /** Which bounded files must the hosted canary comparison stage before inference? */
 import { mkdir } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { LLAMA_SERVING_CONTRACT_VERSION } from "@idhazh/common-contracts/schemas/llama-serving";
@@ -35,10 +36,12 @@ export async function writeMatrixFile(output: string, name: string, value: strin
 }
 export const matrixJson = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 export const matrixPromptFile = (arm: MatrixArm) => `prompts/matrix-${arm}.txt`;
+const loadCheckoutInput = () => readMatrixInput(DEFAULT_CONFIG_DIR,
+  execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" }).trim());
 
 export async function stageMatrixConfig(input: MatrixInput, key: string, output: string) {
   const configRoot = DEFAULT_CONFIG_DIR;
-  const current = await readMatrixInput(REPO_ROOT, configRoot);
+  const current = await loadCheckoutInput();
   if (matrixInputDigest(current) !== matrixInputDigest(input)) throw new Error("Study inputs changed after freezing");
   const { models_file } = selectMatrixModel(input, key);
   const read = (file: string) => readCouncilFile(configRoot, file);
@@ -76,7 +79,7 @@ if (import.meta.main) {
   } });
   if (!values.output) throw new Error("A private --output is required");
   if (action === "freeze") {
-    const input = await readMatrixInput(REPO_ROOT, DEFAULT_CONFIG_DIR);
+    const input = await loadCheckoutInput();
     await writeMatrixFile(values.output, "input.json", matrixJson(input));
     console.log(`models=${JSON.stringify(input.settings.models.map(model => model.key))}`);
     console.log(`shards=${JSON.stringify(Array.from({ length: input.settings.prompt_shards }, (_, index) => index))}`);

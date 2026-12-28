@@ -1,5 +1,4 @@
 /** Freeze the named study inputs and verify that each saved slot belongs to them. */
-import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { SimilarityCanariesSchema } from "./declare-similarity-canaries";
@@ -11,7 +10,7 @@ import { decodeUtf8 } from "./read-similarity-config";
 import { CANARY_FILE } from "./read-similarity-preparation-settings";
 import { shaText } from "./similarity-digests";
 
-export async function readMatrixInput(root: string, configRoot: string): Promise<MatrixInput> {
+export async function readMatrixInput(configRoot: string, gitSha: string): Promise<MatrixInput> {
   const [settingsBytes, canaryBytes] = await Promise.all([
     readCouncilFile(configRoot, MATRIX_FILE), readCouncilFile(configRoot, CANARY_FILE),
   ]);
@@ -20,7 +19,7 @@ export async function readMatrixInput(root: string, configRoot: string): Promise
   const canaries = SimilarityCanariesSchema.parse(JSON.parse(canaryText));
   return CanaryMatrixInputSchema.parse({
     version: settings.version, settings, canary_sha256: shaText(canaryText),
-    git_sha: execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(),
+    git_sha: gitSha,
     cases: [
       ...canaries.pairs.map(({ id, expected, left, right, basis }) => ({
         id, expected, left: left.summary, right: right.summary,

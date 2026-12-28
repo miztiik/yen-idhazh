@@ -32,6 +32,8 @@ export function scoreMatrixArm(input: MatrixInput, evidence: readonly MatrixResu
     return {
       total: subset.length, correct: subset.filter(correct).length, ordered: orders.length,
       orderedCorrect: orders.filter(({ one, reading }) => verdict(reading) === one.expected).length,
+      validOrders: orders.filter(({ reading }) => verdict(reading) !== null).length,
+      validPairs: subset.filter(({ ab, ba }) => verdict(ab) !== null && verdict(ba) !== null).length,
       split: subset.filter(({ ab, ba }) => verdict(ab) !== null && verdict(ba) !== null && verdict(ab) !== verdict(ba)).length,
       invalidKeys: new Set(orders.filter(({ reading }) => invalid(reading)).map(({ key }) => key)),
       falseYesKeys: new Set(orders.filter(({ one, reading }) => one.expected !== "YES" && verdict(reading) === "YES")
@@ -63,7 +65,8 @@ export function compareMatrixPrompts(input: MatrixInput, base: MatrixScore, cand
       && isDeepStrictEqual(before.model_observation, after.model_observation)
       && isDeepStrictEqual(before.server, after.server) && before.config_sha256 === after.config_sha256
       && before.grammar_sha256 === after.grammar_sha256 && before.max_tokens === after.max_tokens
-      && before.prompt_sha256 !== after.prompt_sha256))) return { comparable: false, wins: false, fixed: [], regressions: [] };
+      && before.prompt_sha256 !== after.prompt_sha256))) return { comparable: false, wins: false, fixed: [], regressions: [],
+        medianDelta: null, timedCalls: 0 };
   const fixed = candidate.pairs.filter(pair => correct(pair) && !base.pairs.some(prior => prior.one.id === pair.one.id && correct(prior)));
   const lost = base.pairs.filter(pair => correct(pair) && !candidate.pairs.some(next => next.one.id === pair.one.id && correct(next)));
   const numericTarget = (one: Case) => one.cohort === "numeric" || one.id === input.settings.update_check;
@@ -80,8 +83,16 @@ export function compareMatrixPrompts(input: MatrixInput, base: MatrixScore, cand
   ];
   if (candidate.canaries.correct < base.canaries.correct) regressions.push("Fewer correct canary pairs");
   if (!candidate.canaries.correctIds.has(input.settings.instruction_check)) regressions.push("Instruction check did not pass");
+  const differences = candidate.pairs.flatMap(next => {
+    const prior = base.pairs.find(({ one }) => one.id === next.one.id)!;
+    return (["ab", "ba"] as const).flatMap(order => prior[order].state !== "not_started" && next[order].state !== "not_started"
+      ? [(next[order].wall_ms - prior[order].wall_ms) / 1000] : []);
+  }).sort((a, b) => a - b);
+  const mid = Math.floor(differences.length / 2);
+  const medianDelta = differences.length === 0 ? null
+    : differences.length % 2 ? differences[mid]! : (differences[mid - 1]! + differences[mid]!) / 2;
   return { comparable: true, wins: targeted && regressions.length === 0,
-    fixed: fixed.map(({ one }) => one.id), regressions };
+    fixed: fixed.map(({ one }) => one.id), regressions, medianDelta, timedCalls: differences.length };
 }
 
 export function rankMatrixModels(input: MatrixInput, rows: readonly MatrixResult[]) {

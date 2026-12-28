@@ -8,8 +8,9 @@ type Client = Awaited<ReturnType<typeof openSimilarityEvaluationServing>>["clien
 type FailedProof = Exclude<MatrixResult["proof"], "not_run" | "proved">;
 
 export class MatrixProofFailure extends Error {
-  constructor(readonly proof: FailedProof) {
+  constructor(readonly proof: FailedProof, readonly check: string = proof) {
     super(`Comparison model failed its ${proof} proof`);
+    this.name = "MatrixProofFailure";
   }
 }
 
@@ -50,8 +51,9 @@ export async function proveMatrixThinking(input: {
     throw new MatrixProofFailure("template");
   }
   const marker = await client.tokenize({ content: close, add_special: false, parse_special: true }, signal);
-  const plain = await client.tokenize({ content: close, add_special: false, parse_special: false }, signal);
-  if (marker.tokens.length !== 1 || marker.tokens.join(",") === plain.tokens.join(",")) {
+  // A user-defined token can also be recognized without parse_special. The
+  // live constrained reply, not token classification, witnesses the transition.
+  if (marker.tokens.length === 0) {
     throw new MatrixProofFailure("closing_marker");
   }
   const forced = await client.complete({
@@ -59,11 +61,11 @@ export async function proveMatrixThinking(input: {
     messages: actual.messages.map(message => message.role === "system" ? { ...message, content: PROBE_SYSTEM } : message),
     reasoning_budget_tokens: probeBudget, reasoning_budget_message: WITNESS,
   }, signal);
-  if (!forced.choices[0]?.message.reasoning_content?.includes(WITNESS.trim()) || !isExplainedNo(forced, explanation)) {
-    throw new MatrixProofFailure("forced_close");
+  if (!forced.choices[0]?.message.reasoning_content?.includes(WITNESS.trim())) {
+    throw new MatrixProofFailure("forced_close", "no_cutoff_witness");
   }
+  if (!isExplainedNo(forced, explanation)) throw new MatrixProofFailure("forced_close", "invalid_visible_answer");
   const standard = await client.complete(actual, signal);
-  if (!standard.choices[0]?.message.reasoning_content?.trim() || !isExplainedNo(standard, explanation)) {
-    throw new MatrixProofFailure("study_request");
-  }
+  if (!standard.choices[0]?.message.reasoning_content?.trim()) throw new MatrixProofFailure("study_request", "no_thinking");
+  if (!isExplainedNo(standard, explanation)) throw new MatrixProofFailure("study_request", "invalid_visible_answer");
 }
