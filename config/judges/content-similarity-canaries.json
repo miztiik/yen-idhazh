@@ -647,6 +647,48 @@
       ]
     },
     {
+      "id": "answer-the-reports-state",
+      "task": "fact_check",
+      "expected": "YES",
+      "basis": "Both reports say Marta Olsen resigned as chair of the harbour board",
+      "claim": "Who: Marta Olsen",
+      "reports": [
+        {
+          "role": "member",
+          "day": "2026-12-08",
+          "headline": "Harbour board chair Marta Olsen resigns",
+          "summary": "Marta Olsen resigned on Monday as chair of the Tornby harbour board."
+        },
+        {
+          "role": "member",
+          "day": "2026-12-09",
+          "headline": "Tornby council accepts harbour chair's resignation",
+          "summary": "Tornby council on Tuesday accepted Marta Olsen's resignation from the harbour board and will name a new chair in January."
+        }
+      ]
+    },
+    {
+      "id": "answer-the-reports-contradict",
+      "task": "fact_check",
+      "expected": "NO",
+      "basis": "Both reports say a storm, not a fire, closed the pier",
+      "claim": "Why: a fire damaged the pier",
+      "reports": [
+        {
+          "role": "member",
+          "day": "2026-12-18",
+          "headline": "Saltby closes its old pier after storm damage",
+          "summary": "Saltby council closed the old pier on Friday after a storm broke several of its supports."
+        },
+        {
+          "role": "member",
+          "day": "2026-12-19",
+          "headline": "Saltby pier stays shut while engineers repair storm damage",
+          "summary": "Engineers said the Saltby pier will stay shut until the supports broken by the storm are repaired."
+        }
+      ]
+    },
+    {
       "id": "pill-report-under-its-subject",
       "task": "pill_check",
       "expected": "YES",

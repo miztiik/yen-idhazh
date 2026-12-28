@@ -2,10 +2,10 @@
   "version": "2026-12-27",
   "changelog": [
     {"version": "2026-12-27", "change": "Give an event a second topic when it clearly fits one."},
+    {"version": "2026-12-27", "change": "Ask why and how each multi-report event happened."},
     {"version": "2026-12-27", "change": "Declare the hot-topic pill: when a topic or event is hot, which stories wear the pill, and its gate."},
     {"version": "2026-12-27", "change": "Name topics from noun phrases: declare the name checks, the held-out share and the namer's evidence."},
-    {"version": "2026-12-27", "change": "Declare how much of the tree the console's topic view lists."},
-    {"version": "2026-12-27", "change": "Merge and split events and topics once two runs agree."}
+    {"version": "2026-12-27", "change": "Declare how much of the tree the console's topic view lists."}
   ],
   "window_days": 14,
   "published_root": "frontend/public/digest",
@@ -130,6 +130,17 @@
     "summary_chars": 1200,
     "name_chars": 60,
     "detail_chars": 300
+  },
+  "explanations": {
+    "prompt_file": "config/prompts/track-topics/explain-event.txt",
+    "max_events": 25,
+    "max_reports": 6,
+    "report_chars": 600,
+    "max_tokens": 200,
+    "temperature": 0.1,
+    "faithfulness_floor": 0.5,
+    "answer_chars": 200,
+    "copied_words": 12
   },
   "briefing": {
     "prompt_file": "config/prompts/track-topics/write-briefing.txt",

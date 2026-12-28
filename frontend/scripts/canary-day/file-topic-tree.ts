@@ -119,11 +119,13 @@ const EVENTS = [
 		half_life_days: 3, reports: 9, activity: activity({ 12: 2, 8: 3, 3: 2, 0: 2 }),
 		states: states([[12, 'emerging'], [8, 'active']]),
 		five_w1h: [
-			{ ask: 'who' as const, text: 'The national grid operator' },
-			{ ask: 'what' as const, text: 'Opened a tender for 4 GWh of battery storage' },
-			{ ask: 'where' as const, text: 'Three coastal substations' },
-			{ ask: 'when' as const, text: `Bids close on ${daysAfter(DATE, 21)}` },
-			{ ask: 'why_how' as const, text: 'To cover the evening peak after two coal units retire' }
+			{ ask: 'who' as const, text: 'National grid operator' },
+			{ ask: 'what' as const, text: 'open (The Hindu); not open (Daily)' },
+			{ ask: 'whom' as const, text: 'unknown' },
+			{ ask: 'where' as const, text: 'Coastal substations' },
+			{ ask: 'when' as const, text: `${daysAfter(DATE, -12)} (The Hindu); ${daysAfter(DATE, -11)} (Daily)` },
+			{ ask: 'why' as const, text: 'To cover the evening peak after two coal units retire' },
+			{ ask: 'how' as const, text: 'unknown' }
 		],
 		clusters: [
 			cluster('sc-grid-1', 'Grid operator opens battery tender', 12, 2, 'ev-grid', 'Grid storage tender'),

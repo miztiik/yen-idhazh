@@ -67,8 +67,10 @@ describe("the view of a grown tree", () => {
   const readFacts = () => harness.withJob(async clients => {
     const load = await clients.state.load({ allow_empty_start: false });
     await clients.graph.open(load.directory);
+    await clients.vectors.open(load.directory, RECIPE);
     return readViewFacts({
-      graph: clients.graph, window: WINDOW, now: NOW, settings: TREE, lifecycle: { recovered: 0, retired: 0 },
+      graph: clients.graph, vectors: clients.vectors, window: WINDOW, now: NOW, settings: TREE,
+      lifecycle: { recovered: 0, retired: 0 },
     });
   });
   const draft = (facts: ViewFacts, previous: TopicTreeView | null, map = mapOf(STORIES)) =>
@@ -154,7 +156,35 @@ const factsOf = (days: readonly string[], changes: ViewFacts["changes"] = []): V
     story_id: `story-${at}`, cluster_id: "cluster-a", url_key: deriveUrlKey(`https://example.test/${at}`), day,
     created_at: `${day}T06:00:00.000Z`, published_at: `${day}T05:00:00.000Z`, contributes: true,
   })),
-  relations: [], changes, lifecycle: { hot: 1, emerging: 0, active: 1, fading: 0, recovered: 0, retired: 0 },
+  relations: [], changes, event_facts: [],
+  lifecycle: { hot: 1, emerging: 0, active: 1, fading: 0, recovered: 0, retired: 0 },
+});
+
+test("an event's answers name who states each disagreeing value, say unknown, and keep the last why and how", () => {
+  const facts = factsOf(["2026-12-22", "2026-12-23"]);
+  facts.event_facts = [{
+    event_id: "event-a", who: [{ value: "Port Authority", story_ids: ["story-0", "story-1"] }], what: [], whom: [],
+    where: [], when: [{ value: "2026-12-20", story_ids: ["story-0"] }, { value: "2026-12-21", story_ids: ["story-1"] }],
+  }];
+  const map = mapOf([0, 1].map(at => ({ ...story(`story-${at}`, "Quake", 1), source_name: ["Wire", "Daily"][at]! })));
+  const answersOf = (previous: TopicTreeView | null, shown = map) => draftViewLineage({
+    facts, map: shown, previous, names: nameViewRecords(facts, shown, previous), changes: [],
+    days: ["2026-12-24"], settings: TREE, window_days: 14,
+  }).events[0]!.five_w1h.map(answer => [answer.ask, answer.text]);
+  const held: [string, string][] = [
+    ["who", "Port Authority"], ["what", "unknown"], ["whom", "unknown"], ["where", "unknown"],
+    ["when", "2026-12-20 (Wire); 2026-12-21 (Daily)"], ["why", "unknown"], ["how", "unknown"],
+  ];
+  // The map holds the event unexplained, so why and how are unknown.
+  const inMap = mapOf(map.stories, { events: [{ event_id: "event-a", digest: null, explanation: null }] as never });
+  expect(answersOf(null, inMap)).toEqual(held);
+  // An event the window's map left out keeps the why and how the last view had.
+  const previous = { days: ["2026-12-23"], topics: [], events: [{
+    event_id: "event-a", topic_id: "topic-a", name: "Port quake", state: "active", half_life_days: 2, reports: 2,
+    activity: [1], states: [], five_w1h: [{ ask: "why", text: "A fault slipped." }], clusters: [],
+    clusters_left_out: 0, links: [],
+  }] } as unknown as TopicTreeView;
+  expect(answersOf(previous)).toEqual(held.map(([ask, text]) => [ask, ask === "why" ? "A fault slipped." : text]));
 });
 
 test("a retired event keeps its recorded days and thins to a hairline on the day it went dormant", () => {

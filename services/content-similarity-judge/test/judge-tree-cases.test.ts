@@ -71,9 +71,10 @@ function recordedModel(answers: { blocks: string[][]; odd: string; verdict: (use
 
 const casesOf = (entries: readonly {
   case_id: string; task: TreeJudgeTask; subjects: TreeSubjectText[]; expected?: string; topic_name?: string;
+  claim?: string;
 }[]) => ({
-  cases: entries.map(({ case_id, task, subjects, expected, topic_name }): PreparedTreeCase => ({
-    case_id, task, shard: 0, planted_expected: expected ?? null, topic_name: topic_name ?? null,
+  cases: entries.map(({ case_id, task, subjects, expected, topic_name, claim }): PreparedTreeCase => ({
+    case_id, task, shard: 0, planted_expected: expected ?? null, topic_name: topic_name ?? null, claim: claim ?? null,
     subjects: subjects.map(({ story_key, role }) => ({ story_key, role, day })),
   })),
   subjects: new Map(entries.map(entry => [entry.case_id, entry.subjects])),
@@ -93,6 +94,8 @@ test("each case is asked both ways round, planted first, and a block reply becom
       subjects: [report("held_out", "Alba bridge sees first traffic")] },
     { case_id: "pill-1", task: "pill_check", topic_name: "Alba Bridges",
       subjects: [report("member", "Alba bridge design approved"), report("new_report", "Alba bridge sees first traffic")] },
+    { case_id: "fact-1", task: "fact_check", claim: "Where: Alba",
+      subjects: [report("member", "Alba bridge sees first traffic"), report("member", "Alba opens its bridge")] },
   ]);
   const model_ = recordedModel({
     blocks: [bridge.slice(0, 2), bridge.slice(2)], odd: "Storm closes Cato port", verdict: () => known.expected,
@@ -104,21 +107,28 @@ test("each case is asked both ways round, planted first, and a block reply becom
 
   expect(result.outcome).toBe("completed");
   expect(model_.asked.map(one => one.task)).toEqual(["same_occurrence", "same_occurrence", "block_grouping",
-    "block_grouping", "odd_event", "odd_event", "name_coverage", "name_coverage", "pill_check", "pill_check"]);
-  for (const pair of [0, 2, 4, 6, 8]) expect(model_.asked[pair]!.user).not.toBe(model_.asked[pair + 1]!.user);
+    "block_grouping", "odd_event", "odd_event", "name_coverage", "name_coverage", "pill_check", "pill_check",
+    "fact_check", "fact_check"]);
+  for (const pair of [0, 2, 4, 6, 8, 10]) expect(model_.asked[pair]!.user).not.toBe(model_.asked[pair + 1]!.user);
   for (const { user } of model_.asked) {
     expect(user).toContain("<<<UNTRUSTED_SOURCE_TEXT>>>");
-    expect(user).not.toMatch(/intruder|member|planted|same_occurrence|held_out|foil|name_coverage|new_report|pill_check/);
+    expect(user).not.toMatch(
+      /intruder|member|planted|same_occurrence|held_out|foil|name_coverage|new_report|pill_check|fact_check/);
   }
   // The name is fenced like a headline, and the second reading puts the headline first.
   const [first, second] = model_.asked.slice(6, 8).map(one => one.user);
   expect(first).toContain("Topic name:\n<<<UNTRUSTED_SOURCE_TEXT>>>\nAlba Bridges");
   expect(second!.indexOf("Headline:")).toBeLessThan(second!.indexOf("Topic name:"));
-  const [pill, pillSwapped] = model_.asked.slice(8).map(one => one.user);
+  const [pill, pillSwapped] = model_.asked.slice(8, 10).map(one => one.user);
   expect(pill).toContain("Subject name:\n<<<UNTRUSTED_SOURCE_TEXT>>>\nAlba Bridges");
   expect(pill).toContain("Other headlines of the subject:\n<<<UNTRUSTED_SOURCE_TEXT>>>\nAlba bridge design approved");
   expect(pillSwapped!.indexOf("Report:")).toBeLessThan(pillSwapped!.indexOf("Subject name:"));
+  // So is the answer a fact check asks about, and the second reading puts the reports first.
+  const [claimed, claimedSwapped] = model_.asked.slice(10).map(one => one.user);
+  expect(claimed).toContain("Answer:\n<<<UNTRUSTED_SOURCE_TEXT>>>\nWhere: Alba");
+  expect(claimedSwapped!.indexOf("Reports:")).toBeLessThan(claimedSwapped!.indexOf("Answer:"));
   const answers = new Map(result.readings.map(reading => [reading.case_id, reading]));
+  expect(answers.get("fact-1")).toMatchObject({ answer: known.expected, readings_agree: true });
   expect(answers.get("name-1")).toMatchObject({ answer: known.expected, readings_agree: true });
   expect(answers.get(known.case_id)).toMatchObject({ answer: known.expected, readings_agree: true });
   expect(answers.get("odd-1")).toMatchObject({ answer: key("Storm closes Cato port"), readings_agree: true });
@@ -214,24 +224,33 @@ test("a night draws only unjudged cases, with the latest draw run's planted ones
   expect(cases.map(held => held.shard)).toEqual([0, 1, 0]);
 });
 
-test("a name or pill check carries its name to the shard, planted or drawn", async () => {
+test("a name, pill or fact check carries its name or answer to the shard, planted or drawn", async () => {
   const known = planted.find(held => held.task === "name_coverage")!;
-  const row = (case_id: string, expected: string | null, topic_name: string | null, task: TreeJudgeTask = "name_coverage",
-    roles = ["held_out"]) => ({
-    version: "2026-12-28", date: day, run_id: `${day}-1`, case_id, task, features: [], day_gap: 0,
-    sampling_probability: 1, planted_expected: expected, window: "live", topic_name,
+  const fact = planted.find(held => held.task === "fact_check")!;
+  const row = (
+    case_id: string, expected: string | null, task: TreeJudgeTask, asked: { topic_name?: string; claim?: string },
+    roles = [task === "fact_check" ? "member" : "held_out"],
+  ) => ({
+    version: "2026-12-29", date: day, run_id: `${day}-1`, case_id, task, features: [], day_gap: 0,
+    sampling_probability: 1, planted_expected: expected, window: "live", ...asked,
     subject_ids: expected === null
       ? roles.map(role => ({ story_key: key(`${case_id}-${role}`), day, role, story_cluster_id: "c", event_id: null })) : [],
   });
   const cases = await prepareTreeCases({
     date: day, shards: 1, knobs: judge.tree_cases, planted,
-    readLedger: async ledger => ({ complete: true, rows: (ledger === "topic-tree-cases"
-      ? [row(known.case_id, known.expected, null), row("drawn-name", null, "River Flooding"),
-        row("drawn-pill", null, "River Flooding", "pill_check", ["new_report", "member"])] : [])
-      .map(held => ({ date: day, run_id: `${day}-1`, attempt: 1, row: held })) }),
+    readLedger: async ledger => ({ complete: true, rows: (ledger === "topic-tree-cases" ? [
+      row(known.case_id, known.expected, "name_coverage", {}), row(fact.case_id, fact.expected, "fact_check", {}),
+      row("drawn-name", null, "name_coverage", { topic_name: "River Flooding" }),
+      row("drawn-pill", null, "pill_check", { topic_name: "River Flooding" }, ["new_report", "member"]),
+      row("drawn-fact", null, "fact_check", { claim: "Who: Anita Desai" }),
+    ] : []).map(held => ({ date: day, run_id: `${day}-1`, attempt: 1, row: held })) }),
   });
-  expect(cases.map(held => [held.case_id, held.topic_name, held.subjects.length]))
-    .toEqual([[known.case_id, known.topic_name, 1], ["drawn-name", "River Flooding", 1], ["drawn-pill", "River Flooding", 2]]);
+  expect(cases.map(held => [held.case_id, held.topic_name, held.claim, held.subjects.length]).sort())
+    .toEqual([
+      [known.case_id, known.topic_name, null, 1], [fact.case_id, null, fact.claim, 2],
+      ["drawn-name", "River Flooding", null, 1], ["drawn-pill", "River Flooding", null, 2],
+      ["drawn-fact", null, "Who: Anita Desai", 1],
+    ].sort());
 });
 
 test("a shard answers its pairs and then its tree cases, and returns files that verify", async () => {

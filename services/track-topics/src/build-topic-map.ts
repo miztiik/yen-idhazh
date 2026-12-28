@@ -55,6 +55,7 @@ function mapStoryEvent(event: WindowEvent, topicIndex: number): StoryEvent {
     first_published_at: times[0] ?? null,
     last_published_at: times.at(-1) ?? null,
     digest: null,
+    explanation: null,
   };
 }
 

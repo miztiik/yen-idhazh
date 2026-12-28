@@ -10,6 +10,25 @@ const Name = z.string().max(1024).nullable();
 const Count = z.int().nonnegative();
 const Day = z.iso.date();
 
+const FactValueSchema = z.strictObject({
+  /** An entity name, a verb's base form with its flags, or a period in UTC days; never article text. */
+  value: z.string().min(1).max(200),
+  /** The contributions that state it, the first stated first. */
+  story_ids: z.array(TreeIdSchema).min(1),
+});
+export type FactValue = z.infer<typeof FactValueSchema>;
+
+/** What an event's reports state happened: each list most stated first, so later values disagree with or add to it. */
+export const EventFactsSchema = z.strictObject({
+  event_id: TreeIdSchema,
+  who: z.array(FactValueSchema),
+  what: z.array(FactValueSchema),
+  whom: z.array(FactValueSchema),
+  where: z.array(FactValueSchema),
+  when: z.array(FactValueSchema),
+});
+export type EventFacts = z.infer<typeof EventFactsSchema>;
+
 export const ViewFactsSchema = z.strictObject({
   version: z.literal(VIEW_FACTS_VERSION),
   window: z.strictObject({ from: Day, to: Day }),
@@ -45,6 +64,8 @@ export const ViewFactsSchema = z.strictObject({
   })),
   /** Merges, splits and dormancies of events and topics decided within the view's days. */
   changes: z.array(TreeChangeSchema),
+  /** One record per event with two or more reports. */
+  event_facts: z.array(EventFactsSchema),
   lifecycle: z.strictObject({
     hot: Count, emerging: Count, active: Count, fading: Count, recovered: Count, retired: Count,
   }),

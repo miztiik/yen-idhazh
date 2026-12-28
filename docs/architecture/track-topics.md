@@ -39,9 +39,10 @@ one digest, which also says what each report adds and where reports disagree.
    and build the window's map. Then choose each event's
    [second topic](topic-tree.md#a-second-topic).
 6. **Publish** the tree, its vectors and changes as the next snapshot.
-7. **Name** new topics (below) and **digest** new or changed multi-report events
-   with the local summary model, and score digests with the
-   [faithfulness scorer](evaluation/digest-faithfulness.md). The model then
+7. **Name** new topics (below), **digest** new or changed multi-report events
+   with the local summary model and ask it
+   [why and how](#what-happened-in-each-event) they happened, scoring both with
+   the [faithfulness scorer](evaluation/digest-faithfulness.md). The model then
    writes a **briefing** of 3 to 5 sentences from the biggest events.
 8. **Score** the map: each name against its topic's centre, then every map check
    against its target, then the [topic metrics](#the-topic-metrics).
@@ -70,8 +71,9 @@ Drift means at least 50 new story clusters of which more than 40% fit no topic;
 the next run then fits. All four values are in `config/track-topics.json`.
 
 Topic IDs [follow their events](topic-tree.md#ids), never a model's words. A
-saved digest is reused until its event gains a report or loses one it read. A new
-model or prompt writes every name and digest again.
+saved digest or explanation is reused until its event gains a report or loses one
+it read. A new model or prompt writes every name, digest and explanation again; a
+new explain prompt writes only the explanations.
 
 ## After each digest run
 
@@ -85,7 +87,7 @@ the next snapshot. Of the models, only the text encoder runs.
 
 | Left to Track topics | Why |
 | --- | --- |
-| Topic fits, names, event digests, the briefing and judging | They ask the local model or cluster the whole window |
+| Topic fits, names, event digests, why and how, the briefing and judging | They ask the local model or cluster the whole window |
 | [Merges and splits](topic-tree.md#merging-and-splitting) | Each waits for two agreeing runs, counted a day apart |
 | A changed encoder recipe | It embeds the whole tree again and needs a fit, so a placement run refuses and publishes nothing |
 
@@ -148,15 +150,16 @@ the rows back.
 
 After scoring, the `view` step draws the committed tree as the console shows it:
 each event's activity and state over `view_days`, the topics that hold them, the
-story clusters of the largest events with the links between them, the merges and
-splits, and the last `view_cluster_days` days of story clusters with the judge's
-marks. It reads the tree it just published, the map, the judge's answers and the
-view already on `main`, whose lineage keeps the events that have since left the
-tree. It asks no model, and it runs even when an earlier step failed, so long as
-the map exists. Its own failure stops nothing else: the run still keeps the map
-and the story vectors. Judge history it cannot read leaves every report
-unmarked. A topic run restricted to fewer days writes no view. The caps
-are the `view_*` keys of `config/track-topics.json`.
+[answers about what happened](#what-happened-in-each-event) and story clusters of
+the largest events with the links between them, the merges and splits, and the
+last `view_cluster_days` days of story clusters with the judge's marks. It reads
+the tree it just published, the map, the judge's answers and the view already on
+`main`, whose lineage keeps the events that have since left the tree. It asks no
+model, and it runs even when an earlier step failed, so long as the map exists.
+Its own failure stops nothing else: the run still keeps the map and the story
+vectors. Judge history it cannot read leaves every report unmarked. A topic run
+restricted to fewer days writes no view. The caps are the `view_*` keys of
+`config/track-topics.json`.
 
 ## How a topic is named
 
@@ -189,6 +192,28 @@ A fit keeps a model's name while the topic keeps enough of the events it was
 named for, and asks again for a fallback name.
 [The judge](topic-tree-judging.md) asks of each passed name whether it covers a
 held-out headline, and whether it also covers one of the nearest topic's.
+
+## What happened in each event
+
+Every event with two or more reports carries who, what, whom, where, when, why
+and how, which its thread on the console's Topics tab shows. What nothing states
+reads `unknown`, as most answers do until the event's stories come from digest
+runs that stated their facts.
+
+| Answer | From | How it is read |
+| --- | --- | --- |
+| Who, whom, where | Each contribution's [story facts](#story-facts-from-the-digest-job): the entity names in the main action | Names compare exactly, so `Sudan` and `South Sudan` stay two. A person's short name counts with a full one, as `Trump` with `Donald Trump`, only when one full name in the event ends with it. The most reported leads; every other stays, each with the publishers that state it |
+| What | The main verb's base form, `not` when denied, `(planned)` when still to come | Values written the same count as one. The most reported leads; every other stays with its publishers |
+| When | The action's date in UTC days, no finer than stated: a day, `week of`, a month or a year | The same as what |
+| Why, how | `explain-event`, asked of the local model for the largest `explanations.max_events` events | Only when two or more reports differ. It reads up to `max_reports` of them in a fenced block and answers in a schema |
+
+The facts are read from the story rows the open store holds, so no article text
+is read, and only distinct contributions count: a syndicated copy is one report.
+An answer to why or how is dropped when it states a figure no report states,
+repeats `copied_words` words of a report in a row or fails the faithfulness
+scorer. An event that has left the window's map keeps the why and how the last
+view had. [The judge's `fact_check`](topic-tree-judging.md#the-questions) asks
+whether the reports support one answer.
 
 ## The report
 
@@ -461,6 +486,13 @@ complete grouping, and no full event labelling of a window exists. Linking all
 labelled reports together would score every join between two unlabelled pairs as
 wrong. Each connected set of pairs is linked alone instead, at the cost of not
 seeing chains, which the map measures report.
+
+**Who, what, where and when from the parser; why and how from the model.** Asking
+a model for all of them for every story would cost about 170 minutes of runner
+time a day (estimate). The digest job already states who did what, where and when,
+so only why and how need a call, and only where two reports can say more than one
+summary does. The record is read again from the story rows each run rather than
+kept, so it cannot drift from the facts.
 
 **The join floors move by trial.** 0.9, and 0.85 with shared names: a replay over
 labelled report pairs found this the floor with the fewest wrong joins while

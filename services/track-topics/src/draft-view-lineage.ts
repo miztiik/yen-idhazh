@@ -136,7 +136,9 @@ export function draftViewLineage(input: {
   const { facts, map, previous, names, days, settings } = input;
   const stories = storiesByEvent(facts);
   const clusters = indexClusters(facts, names);
-  const digests = new Map(map.events.map(event => [event.event_id, event.digest]));
+  const records = new Map(facts.event_facts.map(record => [record.event_id, record]));
+  const explanations = new Map(map.events.map(event => [event.event_id, event.explanation]));
+  const sources = new Map(map.stories.map(story => [story.story_id, story.source_name]));
   const answered = new Map(previous?.events.map(event => [event.event_id, event.five_w1h]) ?? []);
   const topicSeries = new Map<string | null, number[]>();
   const addToTopic = (topic: string | null, activity: readonly (number | null)[]) => {
@@ -167,8 +169,10 @@ export function draftViewLineage(input: {
         reports: held.length,
         activity: trace.activity,
         states: trace.states,
-        five_w1h: digests.has(event.event_id)
-          ? readEventAnswers(digests.get(event.event_id)!) : answered.get(event.event_id) ?? [],
+        five_w1h: readEventAnswers({
+          facts: records.get(event.event_id), explanation: explanations.get(event.event_id),
+          previous: answered.get(event.event_id) ?? [], sourceOf: id => sources.get(id),
+        }),
         ...draftEventThread({
           eventId: event.event_id, clusters, relations: facts.relations, limit: settings.view_thread_clusters,
         }),

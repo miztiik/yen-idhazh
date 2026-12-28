@@ -2,10 +2,10 @@
   "version": "2026-12-28",
   "changelog": [
     {"version": "2026-12-28", "change": "Declare the share of events also in a second topic."},
+    {"version": "2026-12-28", "change": "Declare how often the reports support an event's facts and its why and how."},
     {"version": "2026-12-28", "change": "Declare the hot-topic pill's share of home stories and its judged precision."},
     {"version": "2026-12-28", "change": "Score the labelled replay on event labels; event joins climb on wrong joins, with missed joins a veto."},
-    {"version": "2026-12-27", "change": "Declare the event lifecycle counts and the chance score of the odd-one-out measures."},
-    {"version": "2026-12-27", "change": "Declare the merge and split counts, their reversals and judged precision."}
+    {"version": "2026-12-27", "change": "Declare the event lifecycle counts and the chance score of the odd-one-out measures."}
   ],
   "metrics": [
     {"id": "events_across_topics", "level": "tree", "name": "Events split across topics",
@@ -252,6 +252,15 @@
      "unit": "share", "direction": "higher", "target": null, "role": "veto",
      "informs": "Whether the join scorer in force stays", "cost": "judged", "nightly_sample": 10,
      "version": "2026-12-27"},
+    {"id": "event_fact_precision", "level": "event", "name": "Event facts the reports support",
+     "meaning": "Share of judged who, what, whom, where and when answers the event's reports support, leaving out those they neither state nor deny.",
+     "unit": "share", "direction": "higher", "target": null, "role": "watch",
+     "informs": "The story-facts parser, and whether it needs an entity model", "cost": "judged", "nightly_sample": 5,
+     "version": "2026-12-28"},
+    {"id": "event_explanation_support", "level": "event", "name": "Why and how the reports state",
+     "meaning": "Share of judged why and how answers the event's reports state.",
+     "unit": "share", "direction": "higher", "target": null, "role": "watch",
+     "informs": "The explain-event prompt and model", "cost": "judged", "nightly_sample": 5, "version": "2026-12-28"},
 
     {"id": "topics", "level": "topic", "name": "Topics",
      "meaning": "Topics in the map.",

@@ -53,9 +53,10 @@ sentence below the chart; a merged topic keeps its own line, listed under its
 heir, up to the day it joined. A merged event that held so little that no view
 ever listed or could name it is left out. A merged event's past days are not
 added again to a topic whose line already holds them through the event that
-absorbed it. Choosing an event opens what its
-summary check says about who, what, where and when, where it has any, its
-half-life, and its story clusters on a time line: `follows` arcs above,
+absorbed it. Choosing an event opens its
+[who, what, whom, where, when, why and how](../track-topics.md#what-happened-in-each-event),
+`unknown` where nothing states one, its half-life, and its story clusters on a
+time line: `follows` arcs above,
 `related` arcs below and dashed. Each cluster draws its strongest link and shows
 the rest when picked. Arc width compares only weights of the newest relation
 version. Below 640 px the thread is a dated list.

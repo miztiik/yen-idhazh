@@ -9,6 +9,7 @@ import { loadQualitySettings } from "./declare-quality-settings";
 import type { TopicMap } from "./declare-topic-contracts";
 import { loadTrackTopicsSettings } from "./declare-topic-settings";
 import type { TreeRevision } from "./declare-tree-stage-contracts";
+import type { EventFacts } from "./declare-view-facts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { createStoryEncoder } from "./encode-story-texts";
 import { createGenerator } from "./generate-text";
@@ -55,7 +56,10 @@ export const addAuditRows = (input: RunInput) => orWarn("The second-family audit
 
 /** The score stage's rows: judged scores, the cases drawn for tonight and the setting trials. */
 export const addJudgedRows = (
-  input: RunInput & { encoderBinding: string; decisions: TreeDecisions; revisions?: readonly TreeRevision[] },
+  input: RunInput & {
+    encoderBinding: string; decisions: TreeDecisions; revisions?: readonly TreeRevision[];
+    eventFacts?: readonly EventFacts[];
+  },
 ) =>
   orWarn("Scoring the judged tree", input.signal, async () => {
     const { root, signal } = input;
@@ -69,6 +73,7 @@ export const addJudgedRows = (
       revisions: input.revisions ?? [], settings, quality,
       registry: await loadMetricRegistry(root), date: input.date, runId: input.runId, signal,
       audit: audited === undefined ? null : { numerator: audited.numerator, denominator: audited.denominator },
+      eventFacts: input.eventFacts ?? [],
       encoder: await createStoryEncoder({ root, settings, bindingFile: join(root, input.encoderBinding), signal }),
     });
     if (judging === null) return;

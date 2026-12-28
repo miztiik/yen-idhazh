@@ -1,16 +1,20 @@
 /** What does the console view and the lifecycle measures need from the grown tree? */
 import type { GraphClient } from "./call-graph-api";
+import type { VectorClient } from "./call-vector-api";
 import { VIEW_FACTS_VERSION, ViewFactsSchema, type ViewFacts } from "./declare-view-facts";
 import type { TreeSettings } from "./declare-tree-settings";
 import { readTopicTree } from "./map-tree-records";
 import { measureEventActivity } from "./measure-event-activity";
 import { windowDates } from "./read-published-stories";
+import { readEventFacts } from "./summarize-event-facts";
 
 const VIEW_OPS = new Set(["merge", "split", "dormant"]);
 const VIEW_LEVELS = new Set(["event", "topic"]);
 
 export async function readViewFacts(input: {
   graph: Pick<GraphClient, "readKind" | "readChanges" | "readRelations">;
+  /** The open store whose story rows hold the facts. */
+  vectors: Pick<VectorClient, "read">;
   window: { from: string; to: string };
   now: Date;
   settings: TreeSettings;
@@ -46,6 +50,7 @@ export async function readViewFacts(input: {
     })),
     relations,
     changes,
+    event_facts: await readEventFacts(tree, input.vectors),
     lifecycle: {
       hot: events.length, emerging: inState("emerging"), active: inState("active"), fading: inState("fading"),
       recovered: input.lifecycle.recovered, retired: input.lifecycle.retired,

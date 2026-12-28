@@ -7,8 +7,9 @@ export const TRACK_TOPICS_VERSION = "2026-12-27" as const;
 const meta = {
   version: TRACK_TOPICS_VERSION,
   readCompatibility: "current_only; the API and its callers change together, and a saved map of another version is refitted; "
-    + "a 2026-12-25 map is still read for its names and digests",
+    + "a 2026-12-25 map is still read for its names and digests; an older map's events read as unexplained",
   changelog: [
+    { version: TRACK_TOPICS_VERSION, change: "Explain multi-report events: add explain-event, each event's why and how and the explain prompt's digest." },
     { version: TRACK_TOPICS_VERSION, change: "Key topics, events and story clusters by the lasting IDs of the stored tree; replace label-topic with suggest-topic-names and record whether each topic name passed its checks." },
     { version: "2026-12-25", change: "Carry topics, names and digests from the saved map between full fits, and write a briefing." },
     { version: "2026-12-24", change: "Name topics from their topic sentences and measure topic quality against targets." },
@@ -55,6 +56,16 @@ export const EventDigestSchema = z.strictObject({
   rejected_summary: z.string().nullable(),
 });
 export type EventDigest = z.infer<typeof EventDigestSchema>;
+
+/** Why and how an event happened, in the model's words; null where its reports give none or no model was asked. */
+export const EventExplanationSchema = z.strictObject({
+  why: z.string().min(1).max(1000).nullable(),
+  how: z.string().min(1).max(1000).nullable(),
+  /** The reports read, so the words are kept while they still describe the event. */
+  report_story_ids: z.array(Id),
+  reasons: z.array(z.string()),
+});
+export type EventExplanation = z.infer<typeof EventExplanationSchema>;
 
 const KeywordSchema = z.strictObject({ term: z.string(), score: z.number().finite() });
 
@@ -117,6 +128,7 @@ export const StoryEventSchema = z.strictObject({
   first_published_at: Instant.nullable(),
   last_published_at: Instant.nullable(),
   digest: EventDigestSchema.nullable(),
+  explanation: EventExplanationSchema.nullable().default(null),
 });
 export type StoryEvent = z.infer<typeof StoryEventSchema>;
 
@@ -184,6 +196,8 @@ export const GenerationRecipeSchema = z.strictObject({
   files_sha256: z.string(),
   label_prompt_sha256: z.string(),
   digest_prompt_sha256: z.string(),
+  /** Empty in a map saved before events were explained. */
+  explain_prompt_sha256: z.string().default(""),
 });
 export type GenerationRecipe = z.infer<typeof GenerationRecipeSchema>;
 
@@ -301,6 +315,16 @@ export type DigestEventRequest = z.infer<typeof DigestEventRequestSchema>;
 export const DigestEventResponseSchema = z.strictObject({ version, digest: EventDigestSchema }).meta(meta);
 export type DigestEventResponse = z.infer<typeof DigestEventResponseSchema>;
 
+export const ExplainEventRequestSchema = z.strictObject({
+  version,
+  /** Fewer than two differing reports are answered without a model. */
+  reports: z.array(EventReportSchema).min(1).max(10),
+}).meta(meta);
+export type ExplainEventRequest = z.infer<typeof ExplainEventRequestSchema>;
+
+export const ExplainEventResponseSchema = z.strictObject({ version, explanation: EventExplanationSchema }).meta(meta);
+export type ExplainEventResponse = z.infer<typeof ExplainEventResponseSchema>;
+
 export const WriteBriefingRequestSchema = z.strictObject({
   version,
   window: z.strictObject({ from: Day, to: Day }),
@@ -347,6 +371,7 @@ export const SCHEMA_PATH = `${route}/get-track-topics-schema` as const;
 export const BUILD_TOPIC_MAP_PATH = `${route}/build-topic-map` as const;
 export const SUGGEST_TOPIC_NAMES_PATH = `${route}/suggest-topic-names` as const;
 export const DIGEST_EVENT_PATH = `${route}/digest-event` as const;
+export const EXPLAIN_EVENT_PATH = `${route}/explain-event` as const;
 export const SCORE_TOPIC_MAP_PATH = `${route}/score-topic-map` as const;
 export const WRITE_BRIEFING_PATH = `${route}/write-briefing` as const;
 export const LINK_STORY_SETS_PATH = `${route}/link-story-sets` as const;
@@ -373,6 +398,7 @@ export function describeTrackTopicsRoutes() {
       [BUILD_TOPIC_MAP_PATH]: post("BuildTopicMapRequest", "TopicMap"),
       [SUGGEST_TOPIC_NAMES_PATH]: post("SuggestTopicNamesRequest", "SuggestTopicNamesResponse"),
       [DIGEST_EVENT_PATH]: post("DigestEventRequest", "DigestEventResponse"),
+      [EXPLAIN_EVENT_PATH]: post("ExplainEventRequest", "ExplainEventResponse"),
       [SCORE_TOPIC_MAP_PATH]: post("ScoreTopicMapRequest", "TopicMap"),
       [WRITE_BRIEFING_PATH]: post("WriteBriefingRequest", "WriteBriefingResponse"),
       [LINK_STORY_SETS_PATH]: post("LinkStorySetsRequest", "LinkStorySetsResponse"),
@@ -383,6 +409,7 @@ export function describeTrackTopicsRoutes() {
       SuggestTopicNamesRequest: json(SuggestTopicNamesRequestSchema),
       SuggestTopicNamesResponse: json(SuggestTopicNamesResponseSchema),
       DigestEventRequest: json(DigestEventRequestSchema), DigestEventResponse: json(DigestEventResponseSchema),
+      ExplainEventRequest: json(ExplainEventRequestSchema), ExplainEventResponse: json(ExplainEventResponseSchema),
       ScoreTopicMapRequest: json(ScoreTopicMapRequestSchema),
       WriteBriefingRequest: json(WriteBriefingRequestSchema), WriteBriefingResponse: json(WriteBriefingResponseSchema),
       LinkStorySetsRequest: json(LinkStorySetsRequestSchema), LinkStorySetsResponse: json(LinkStorySetsResponseSchema),
