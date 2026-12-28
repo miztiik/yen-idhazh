@@ -182,11 +182,10 @@
 				use:tooltip>
 				{#each geometry.rows as shape (shape.key)}
 					{@const event = eventsById.get(shape.key)}
-					{@const indent = shape.kind === 'topic' ? 0 : 10}
 					{@const label = labelOf(names.get(shape.key) ?? '', event?.also_in?.name, geometry.width - 10)}
 					<g data-row={shape.kind} data-event={event?.event_id} class:opened={event !== undefined && event.event_id === opened}>
 						<rect class="hit" x="0" y={shape.top} width={geometry.width} height={shape.height} />
-						<text class={shape.kind} x={indent} y={shape.top + 13}>
+						<text class={shape.kind} x={shape.kind === 'topic' ? 0 : 10} y={shape.top + 13}>
 							{label.name}{#if label.also}<tspan class="also" dx="6">{label.also}</tspan>{/if}
 							<title>{names.get(shape.key)}{event?.also_in ? `, also in ${event.also_in.name}` : ''}</title>
 						</text>
