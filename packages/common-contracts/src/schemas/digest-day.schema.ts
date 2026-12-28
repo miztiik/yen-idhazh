@@ -5,10 +5,11 @@ import {
   SchemaVersionSchema, SlugSchema, TimestampSchema, UrlSchema, reject,
 } from "./primitives";
 
-export const DIGEST_DAY_VERSION = "2026-12-08";
+export const DIGEST_DAY_VERSION = "2026-12-28";
 export const EARLIER_OUTLETS_MAX = 3;
 
 const changelog = [
+  { version: "2026-12-28", change: "Record when each lead first led and which of the day's leads dropped out.", why: "The page can mark a story that just arrived and list earlier leads without reading history." },
   { version: "2026-12-08", change: "Read current content labels alongside historical digest items.", why: "Item membership can change without rekeying an already shared address." },
   { version: "2026-12-03", change: "Use observed source form and omit publisher kind on new digest items.", why: "Article metadata comes from the page, not the feed that linked to it." },
   { version: "2026-11-28", change: "Add optional article_kind, sentiment, and gated stances to DigestItem.", why: "Published stories carry Turn 1 classifications while older days stay valid." },
@@ -114,6 +115,8 @@ export const DigestVerticalRefSchema = z.strictObject({
 export const DigestLeadSchema = z.strictObject({
   item_id: DigestItemIdSchema,
   reason: NonEmptySchema,
+  /** UTC instant the story first led this day. Null where the day led it before this was recorded. */
+  first_led_at: DigestTimestampSchema.nullable().default(null),
 });
 
 export const EarlierStorySchema = z.strictObject({
@@ -231,6 +234,7 @@ function validateDigestDay(
     verticals?: z.infer<typeof DigestVerticalRefSchema>[] | null | undefined;
     items: z.infer<typeof DigestItemSchema>[];
     leads: z.infer<typeof DigestLeadSchema>[];
+    earlier_leads: z.infer<typeof DigestLeadSchema>[];
   },
   ctx: z.RefinementCtx,
 ): void {
@@ -299,6 +303,17 @@ function validateDigestDay(
     reject(ctx, "a lead names a story this day does not hold", ["leads"]);
   }
 
+  const earlierLeadIds = value.earlier_leads.map(lead => lead.item_id);
+  if (new Set(earlierLeadIds).size !== earlierLeadIds.length) {
+    reject(ctx, "one story is listed once among earlier leads", ["earlier_leads"]);
+  }
+  if (earlierLeadIds.some(itemId => !heldIds.has(itemId))) {
+    reject(ctx, "an earlier lead names a story this day does not hold", ["earlier_leads"]);
+  }
+  if (earlierLeadIds.some(itemId => leadIds.includes(itemId))) {
+    reject(ctx, "a story leads now or led earlier, not both", ["earlier_leads"]);
+  }
+
   const keptIds = new Set(value.items.filter(item => item.same_story_as === null).map(item => item.item_id));
   for (const item of value.items) {
     if (item.also_ran_earlier.some(entry => entry.date >= value.date)) {
@@ -324,12 +339,14 @@ export const DigestDaySchema = z.preprocess(
     verticals: z.array(DigestVerticalRefSchema).nullable().optional(),
     items: z.array(DigestItemSchema),
     leads: z.array(DigestLeadSchema).default([]),
+    /** Stories that led earlier this day and no longer do, newest drop-out first. */
+    earlier_leads: z.array(DigestLeadSchema).default([]),
     embeddings: DigestEmbeddingsSchema.nullable().default(null),
   }).superRefine(validateDigestDay),
 ).meta({
   version: DIGEST_DAY_VERSION,
   changelog,
-  readCompatibility: "additive; absent article_kind, sentiment, and stances default to null; historical visual metadata remains readable; absent/null kinds are charts; retired actor pointers project to no visual without rewriting stored days; historical confidence decisions remain readable without regrading items; historical source forms are read as recorded and absent form is unknown; historical source_kind is inert, and new items omit it; current labels are present as a pair; absent keys retain historical labels; vertical statistics cover only legacy membership; the wrapper version is not item-level scoring provenance",
+  readCompatibility: "additive; absent article_kind, sentiment, and stances default to null; absent first_led_at defaults to null and absent earlier_leads to none; historical visual metadata remains readable; absent/null kinds are charts; retired actor pointers project to no visual without rewriting stored days; historical confidence decisions remain readable without regrading items; historical source forms are read as recorded and absent form is unknown; historical source_kind is inert, and new items omit it; current labels are present as a pair; absent keys retain historical labels; vertical statistics cover only legacy membership; the wrapper version is not item-level scoring provenance",
 });
 
 export type DigestStance = z.infer<typeof DigestStanceSchema>;

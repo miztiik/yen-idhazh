@@ -15,5 +15,5 @@ export function serializeDigestRunFragment(fragment: DigestRunFragment): string 
 export function serializeDigestDay(day: DigestDay): string {
   const payload = { ...day } as Record<string, unknown>;
   if (payload.verticals === null) delete payload.verticals;
-  return serializeRecordsJson(payload, new Set(["items", "leads", "runs", "verticals"]));
+  return serializeRecordsJson(payload, new Set(["items", "leads", "earlier_leads", "runs", "verticals"]));
 }

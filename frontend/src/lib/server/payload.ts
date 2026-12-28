@@ -354,7 +354,8 @@ export function homeShell(
 ): DayShell | null {
 	const day = loadDay(date, root);
 	if (!day) return null;
-	return splitDay(day, seedItems, { keep: (day.leads ?? []).map((lead) => lead.item_id) });
+	const keep = [...(day.leads ?? []), ...(day.earlier_leads ?? [])].map((lead) => lead.item_id);
+	return splitDay(day, seedItems, { keep });
 }
 
 /** The cells of a CSV, quoting and all.
