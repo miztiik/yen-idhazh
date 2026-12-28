@@ -26,13 +26,13 @@ const hourOf = (run: number) => String(run * 6).padStart(2, "0");
 function feedRow(day: string, run: number, feed: string, answer: Answer, standing = ELIGIBLE): FeedHealthStateRow {
   return FeedHealthStateRowSchema.parse({
     ...standing, ...answer,
-    feed_id: feed, endpoint_key: deriveUrlKey(`https://${feed}.example.com/feed.xml`),
+    feed_id: feed, publisher_id: null, endpoint_key: deriveUrlKey(`https://${feed}.example.com/feed.xml`),
     checked_at: answer.outcome === null ? null : `${day}T${hourOf(run)}:01:00Z`,
     date: day, run_id: `${day}-${run}`, attempt: 1,
     strikes: null, links: [], check_result: null, rest_until: null, first_confirmed_failure_at: null,
     failed_recovery_checks: null, availability_updated_at: null, availability_complete: true,
     last_failure_code: null, reliability: null, feed_reads: null, productive_reads: null, failed_reads: null,
-    article_candidates: null, articles_selected: null, feed_requests: null, article_requests: null,
+    article_candidates: null, articles_selected: null, feed_requests: null, article_requests: null, article_request_outcomes: null,
     counts_complete: false, rejection_counts: [],
   });
 }
