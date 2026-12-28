@@ -4,6 +4,10 @@ import { CountSchema, NonEmptySchema, reject } from "./primitives";
 import { HttpResponseEvidenceSchema } from "./http-response-evidence.schema";
 import { RequestPacingSettingsSchema } from "./config.schema";
 import { PlannerItemFailureCodeSchema } from "./planner-item-failure.schema";
+import { FetchFailureSchema } from "./fetch-failure.schema";
+
+export { FetchFailureSchema } from "./fetch-failure.schema";
+export type { FetchFailure } from "./fetch-failure.schema";
 
 export const ExtractionSignalSchema = z.enum(["contaminated", "boilerplate", "not_prose", "too_short"]);
 export const ExtractionQualitySchema = z.strictObject({
@@ -27,9 +31,6 @@ export const ExtractionQualitySchema = z.strictObject({
 });
 export type ExtractionQuality = z.infer<typeof ExtractionQualitySchema>;
 
-export const FetchFailureSchema = z.enum([
-  "http", "timeout", "unsafe-target", "dns", "network", "body-too-large", "redirect-loop",
-]);
 export const BodyLimitEvidenceSchema = z.strictObject({
   configured_limit_bytes: CountSchema, observed_at_least_bytes: CountSchema,
 }).superRefine((value, ctx) => {
@@ -82,5 +83,4 @@ export const ArticleFetchEvidenceSchema = HarvestDiagnosticsBaseSchema.pick({
   pacing_time_ms: true, pacing_settings: true,
 });
 export type ArticleFetchEvidence = z.infer<typeof ArticleFetchEvidenceSchema>;
-export type FetchFailure = z.infer<typeof FetchFailureSchema>;
 export type ExtractionFailure = z.infer<typeof ExtractionFailureSchema>;

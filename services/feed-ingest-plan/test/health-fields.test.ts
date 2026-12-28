@@ -72,7 +72,9 @@ test("missing, added and retyped columns affect only the uses that require them"
   try {
     const { row, written } = await healthFieldFixture(join(root, "state"));
     const path = join(root, "state", written.files[0]!.path);
-    const variant = schema.omit({ reliability: true, articles_selected: true }).extend({
+    const variant = schema.omit({
+      reliability: true, articles_selected: true, publisher_id: true, article_request_outcomes: true,
+    }).extend({
       status: z.string(), detail: z.object({ label: z.string(), readings: z.array(z.number()) }),
       robots_requests: shape.feed_requests,
       rejection_counts: z.array(z.object(shape.rejection_counts.element.shape).omit({ stage: true }).extend({
@@ -93,6 +95,8 @@ test("missing, added and retyped columns affect only the uses that require them"
     expect(read.uses.feed_rest.gaps).toEqual([expect.objectContaining({ field: "status", code: "invalid" })]);
     expect(read.uses.feed_reliability.gaps).toEqual([expect.objectContaining({ field: "reliability", code: "missing" })]);
     expect(read.uses.request_totals.rows[0]).toMatchObject({ feed_requests: 2, article_requests: 4 });
+    expect(read.records[0]).not.toHaveProperty("publisher_id");
+    expect(read.records[0]).not.toHaveProperty("article_request_outcomes");
     expect(read.uses.request_totals.rows[0]).not.toHaveProperty("robots_requests");
     expect(read.uses.feed_reliability.partial_rows[0]).toMatchObject({ outcome: "ok", items: 4 });
     await expect(readPlannerParquet(path, "feed-health-state", FeedHealthStateRowContract)).rejects.toThrow();

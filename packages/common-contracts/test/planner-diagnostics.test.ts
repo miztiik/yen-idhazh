@@ -6,7 +6,11 @@ import {
 } from "../src/index";
 
 async function responseRecording() {
-  return Bun.file(new URL("../../../tests/fixtures/feed-ingest-plan/entry-points/response.json", import.meta.url)).json();
+  const saved = await Bun.file(new URL("../../../tests/fixtures/feed-ingest-plan/entry-points/response.json", import.meta.url)).json();
+  saved.health.rows = saved.health.rows.map((row: Record<string, unknown>) => ({
+    publisher_id: null, article_request_outcomes: null, ...row,
+  }));
+  return saved;
 }
 
 test("outcome and refusal responses without captured failures retain unavailable evidence", async () => {
