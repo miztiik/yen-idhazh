@@ -142,9 +142,9 @@ function readSentence({ text, wrote }: AnswerSentence): AnswerSentence & { claim
 /**
  * Each claim is checked against the texts of the stories it cites, and every other story text and
  * evidence sentence near it in meaning.
- * A story disputes a claim when it contradicts it without entailing it and reports every figure the
- * claim states: a story silent on a date cannot gainsay it. The claim is supported when the entailing
- * stories hold its figures and outnumber the disputing ones, or match them with a strong entailment;
+ * A story disputes a claim when it contradicts it more strongly than it entails it and reports every
+ * figure the claim states: a story silent on a date cannot gainsay it. The claim is supported when the
+ * entailing stories hold its figures and no story disputes it, or one entails it strongly;
  * contradicted when it is not supported and a story disputes it; else unconfirmed. A supported claim
  * cites the story the model wrote when that one entails it, else the story that entails it most and
  * holds its figures. Without a verifier every claim is unconfirmed.
@@ -195,11 +195,11 @@ export async function checkAnswer(
     const holds = (numbers: readonly number[]) => stated.every(figure => numbers.some(n => figures[n - 1]!.has(figure)));
     const supporting = stories.map((_, at) => at + 1).filter(n => entail[n - 1]! >= settings.entail_min)
       .sort((a, b) => entail[b - 1]! - entail[a - 1]!);
-    const disputing = stories.filter((_, at) =>
-      contradict[at]! >= settings.contradict_min && entail[at]! < settings.entail_min && holds([at + 1])).length;
-    const strongest = Math.max(0, ...supporting.map(n => entail[n - 1]!));
-    const supported = supporting.length > 0 && holds(supporting) && (supporting.length > disputing
-      || (supporting.length === disputing && strongest >= settings.tie_entail_min));
+    const disputed = stories.some((_, at) =>
+      contradict[at]! >= settings.contradict_min && contradict[at]! > entail[at]! && holds([at + 1]));
+    const strongest = supporting.length > 0 ? entail[supporting[0]! - 1]! : 0;
+    const supported = supporting.length > 0 && holds(supporting)
+      && (!disputed || strongest >= settings.strong_entail_min);
     let cites = written;
     if (supported) {
       const own = written.filter(n => supporting.includes(n));
@@ -207,7 +207,7 @@ export async function checkAnswer(
       cites = own.length > 0 && holds(own) ? own : best === undefined ? supporting : [best];
     }
     const worst = Math.max(0, ...contradict);
-    const verdict = supported ? "supported" : disputing > 0 ? "contradicted" : "unconfirmed";
+    const verdict = supported ? "supported" : disputed ? "contradicted" : "unconfirmed";
     const flags: SentenceFlag[] = [];
     if (written.length === 0) flags.push("uncited_sentence");
     if (!holds(supported ? cites : written)) flags.push("unsupported_number");
