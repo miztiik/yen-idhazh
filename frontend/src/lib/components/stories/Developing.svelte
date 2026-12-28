@@ -136,7 +136,12 @@
 	>
 		{#each stories as entry, index (entry.story.item_id)}
 			<div class="slot {entry.pace}" class:extra={index >= visible}>
-				<StoryCard story={entry.story} open={openId === entry.story.item_id} onToggle={() => toggle(entry.story.item_id)}>
+				<StoryCard
+					story={entry.story}
+					open={openId === entry.story.item_id}
+					linkClosed={false}
+					onToggle={() => toggle(entry.story.item_id)}
+				>
 					{#snippet meta()}
 						<p class="brief">{entry.story.summary}</p>
 						<div class="meta">
