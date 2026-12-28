@@ -11,6 +11,13 @@
 	];
 	const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
+	let now = $state(performance.now());
+	$effect(() => {
+		const timer = setInterval(() => (now = performance.now()), 1000);
+		return () => clearInterval(timer);
+	});
+	const elapsed = $derived(Math.max(0, Math.round((now - turn.openedAt) / 1000)));
+
 	// What each finished stage found, oldest first, then the stage under way.
 	const done = $derived.by(() => {
 		const at = ORDER.indexOf(turn.phase);
@@ -41,7 +48,7 @@
 
 <div role="status" class="stages">
 	{#each done as line (line)}<p>{line}</p>{/each}
-	<p class="current"><ChatDots />{current}</p>
+	<p class="current"><ChatDots />{current}<span class="elapsed" aria-hidden="true">{elapsed} s</span></p>
 </div>
 
 <style>
@@ -58,5 +65,8 @@
 		align-items: center;
 		gap: var(--space-2);
 		color: var(--color-text-secondary);
+	}
+	.elapsed {
+		color: var(--color-text-tertiary);
 	}
 </style>
