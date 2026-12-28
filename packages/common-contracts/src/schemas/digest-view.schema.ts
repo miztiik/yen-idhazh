@@ -12,10 +12,11 @@ import {
   DigestItemIdSchema, NonEmptySchema, PositiveCountSchema, RelPathSchema, SlugSchema, UrlSchema, reject,
 } from "./primitives";
 
-export const DIGEST_VIEW_VERSION = "2026-12-08";
+export const DIGEST_VIEW_VERSION = "2026-12-28";
 export const COVERAGE_NAMES_MAX = 3;
 
 const changelog = [
+  { version: "2026-12-28", change: "Carry each lead's first-led time and the day's earlier leads.", why: "The page marks a story that just arrived and lists earlier leads." },
   { version: "2026-12-08", change: "Carry current labels and derived section counts alongside legacy items.", why: "A mixed edition keeps the recorded label variant for each article." },
   { version: "2026-12-03", change: "Remove publisher kind from the reader view.", why: "Story cards use content-derived article kind without feed-label fallbacks." },
   { version: "2026-11-28", change: "Project optional article_kind, sentiment, and gated stances to reader view.", why: "Reader cards render editorial classifiers while older served days keep null." },
@@ -127,6 +128,7 @@ function validateDigestView(
     verticals?: z.infer<typeof DigestVerticalRefSchema>[] | null | undefined;
     sections?: z.infer<typeof DigestSectionMembershipSchema>[] | null | undefined;
     leads: z.infer<typeof DigestLeadSchema>[] | null;
+    earlier_leads: z.infer<typeof DigestLeadSchema>[] | null;
   },
   ctx: z.RefinementCtx,
 ): void {
@@ -200,6 +202,9 @@ function validateDigestView(
       reject(ctx, "a lead names a story this day does not hold", ["leads"]);
     }
   }
+  if (value.earlier_leads !== null && value.earlier_leads.some(lead => !itemIds.includes(lead.item_id))) {
+    reject(ctx, "an earlier lead names a story this day does not hold", ["earlier_leads"]);
+  }
 }
 
 export const DigestViewSchema = z.preprocess(
@@ -216,12 +221,13 @@ export const DigestViewSchema = z.preprocess(
     verticals: z.array(DigestVerticalRefSchema).nullable().default(null),
     sections: z.array(DigestSectionMembershipSchema).nullable().optional(),
     leads: z.array(DigestLeadSchema).nullable().default(null),
+    earlier_leads: z.array(DigestLeadSchema).nullable().default(null),
     items: z.array(DigestViewItemSchema),
   }).superRefine(validateDigestView),
 ).meta({
   version: DIGEST_VIEW_VERSION,
   changelog,
-  readCompatibility: "source_kind is not projected from stored days; absent article_kind, sentiment, and stances default to null; retired visual kinds project to null; absent/null historical kinds retain the chart path; cached-day ingestion applies the same rule; absent current labels preserve legacy filing, while null section_id with tags is unsectioned; older views may omit the derived sections",
+  readCompatibility: "source_kind is not projected from stored days; absent first_led_at and earlier_leads are unknown; absent article_kind, sentiment, and stances default to null; retired visual kinds project to null; absent/null historical kinds retain the chart path; cached-day ingestion applies the same rule; absent current labels preserve legacy filing, while null section_id with tags is unsectioned; older views may omit the derived sections",
 });
 
 export type DigestCoverage = z.infer<typeof DigestCoverageSchema>;

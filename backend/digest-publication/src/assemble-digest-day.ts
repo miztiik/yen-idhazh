@@ -9,6 +9,7 @@ import {
 import {
   DateStampSchema, TimestampSchema, deriveUrlKey,
 } from "../../../packages/common-contracts/src/schemas/primitives";
+import { carryLeadHistory } from "./carry-lead-history";
 import { foldDigestFragmentsIntoDay } from "./fold-digest-fragments-into-day";
 import {
   createDigestRunFragment, prepareDigestRunItems,
@@ -117,9 +118,9 @@ export function assembleDigestDay(input: AssembleDigestDayInput): AssembleDigest
     };
   }
 
-  const day = projectDigestDayStoryFields(
-    foldDigestFragmentsIntoDay(date, fragments, input),
-    input.projectedStoryFields,
+  const day = carryLeadHistory(
+    projectDigestDayStoryFields(foldDigestFragmentsIntoDay(date, fragments, input), input.projectedStoryFields),
+    existingDay,
   );
   const generatedCurrentIds = new Set(prepared.items.map(item => item.item_id));
   const currentRunOrdinal = fragments.findIndex(item => item.run_id === runId) + 1;
