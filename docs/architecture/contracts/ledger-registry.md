@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is its name, one member of `LedgerNameSchema` - and of the Python copy, `LedgerName`, which the encoder study's config loader reads. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -146,7 +146,7 @@ This rule concerns committed row storage. Scratch CSV passed between jobs of one
 onward) scalar clustering, topology, guardrail and runtime rollups to the exact
 digest, recipe, Assembly commit, accepted base and source run, written as typed
 Parquet (`idhazh_typescript.ledger.parquet`) over the warm leased
-`/api/2026-12-10/record-story-clusters` route on `services/cluster-stories`
+`/api/2026-12-28/record-story-clusters` route on `services/cluster-stories`
 through `packages/ledger-file-writer/src/story-clusters-ledger.ts`. The raw
 file's writer identity links the typed publication receipt to Task Performance
 when that reading is available. The completed count covers distinct articles in

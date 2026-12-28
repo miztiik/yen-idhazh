@@ -1,6 +1,7 @@
 /** How does one leased cluster operation prepare today's projected items, leads, and candidate state? */
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { DigestItemIdSchema } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { UtcDay } from "@idhazh/common-contracts/story-draw/contract";
 import { z } from "zod";
@@ -17,6 +18,7 @@ import { ASSEMBLE_STORY_DAY_VERSION } from "./declare-cluster-paths";
 import { compareIdentities } from "./declare-cluster-identity";
 import { projectStoryGroups } from "./project-story-groups";
 import type { ClusterEncoder } from "./read-cluster-encoder";
+import { readFeedNewsrooms } from "./read-feed-newsrooms";
 import { readCommittedTopStoriesOrigin, requestTopStories } from "./request-top-stories";
 import { representArticles } from "./represent-articles";
 import { runClusterWork } from "./run-cluster-work";
@@ -44,15 +46,20 @@ const EarlierDigestItemSchema = z.object({
   carried_by: z.int().nonnegative().nullable().default(null),
   article_kind: Article.shape.article_kind,
   source_kind: Article.shape.source_kind,
-}).transform(item => Article.parse({
-  ...item,
-  carried_by: item.carried_by !== null && item.carried_by >= 1 ? item.carried_by : 1,
+  same_story_as: DigestItemIdSchema.nullable().default(null),
+}).transform(({ same_story_as, ...item }) => ({
+  ...Article.parse({
+    ...item,
+    carried_by: item.carried_by !== null && item.carried_by >= 1 ? item.carried_by : 1,
+  }),
+  same_story_as,
 }));
 
 const EarlierDigestDaySchema = z.object({
   date: UtcDay,
   items: z.array(EarlierDigestItemSchema),
 });
+type EarlierDigestDay = z.infer<typeof EarlierDigestDaySchema>;
 
 function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
@@ -102,13 +109,13 @@ export async function readEarlierDigestDays(
   date: string,
   cutoff: string,
   windowHours: number,
-): Promise<{ date: string; items: Article[] }[]> {
+): Promise<EarlierDigestDay[]> {
   if (windowHours <= 0) return [];
   const todayMs = Date.parse(`${date}T00:00:00Z`);
   const cutoffFloorDay = formatInstantMicros(instantMicros(cutoff) - hoursToMicros(windowHours)).slice(0, 10);
   const floorMs = Date.parse(`${cutoffFloorDay}T00:00:00Z`);
   const reach = Math.max(0, Math.round((todayMs - floorMs) / DAY_MS));
-  const found: { date: string; items: Article[] }[] = [];
+  const found: EarlierDigestDay[] = [];
   for (let back = 1; back <= reach; back++) {
     const stem = new Date(todayMs - back * DAY_MS).toISOString().slice(0, 10);
     const [year, month, day] = stem.split("-");
@@ -174,13 +181,14 @@ export async function assembleStoryDay(input: {
     base.cutoff,
     recipe.window_hours,
   );
+  const newsroomOf = await readFeedNewsrooms(configDir);
 
   const placements = new Map<string, Placement>();
   for (const item of request.items) {
     placements.set(item.item_id, { day: request.date, article: toWindowArticle(item) });
   }
   for (const earlier of earlierDays) {
-    for (const article of earlier.items) {
+    for (const { same_story_as: _head, ...article } of earlier.items) {
       if (!placements.has(article.item_id)) {
         placements.set(article.item_id, { day: earlier.date, article });
       }
@@ -257,7 +265,7 @@ export async function assembleStoryDay(input: {
     }
   }
 
-  const projectedItems = projectStoryGroups(request.items, earlierDays, clusterResult.clusters);
+  const projectedItems = projectStoryGroups(request.items, earlierDays, clusterResult.clusters, newsroomOf);
 
   let topStoriesObservations = null;
   let leads: { item_id: string; reason: string }[] = [];

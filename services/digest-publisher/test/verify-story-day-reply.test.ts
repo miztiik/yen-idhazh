@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import { deriveDigestItemId } from "@idhazh/common-contracts";
 import { AssembleStoryDayRequest } from "../../cluster-stories/src/declare-cluster-contracts";
+import { ASSEMBLE_STORY_DAY_VERSION } from "../../cluster-stories/src/declare-cluster-paths";
 import { verifyStoryDayReply } from "../src/verify-story-day-reply";
 
 test("accepts a complete projection and rejects replies that lose or misattribute items", () => {
@@ -24,16 +25,16 @@ test("accepts a complete projection and rejects replies that lose or misattribut
     band: "high", truncated: false, rank_score: 1, introduced_by_run: 1,
   });
   const request = AssembleStoryDayRequest.parse({
-    version: "2026-12-10", date: day, now: `${day}T09:00:00Z`, prepared_cutoff: null,
+    version: ASSEMBLE_STORY_DAY_VERSION, date: day, now: `${day}T09:00:00Z`, prepared_cutoff: null,
     publish: true, accepted_base: "a".repeat(40), source_delivery: `${day}-17`,
     base_dir: "backend/var/story-base", published_window_days: 2,
     items: [item(first), item(second)], fresh_item_ids: [first, second], top_stories: null,
   });
   const projection = (item_id: string) => ({
-    item_id, same_story_as: null, also_covered_by: null, also_ran_earlier: [],
+    item_id, same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null,
   });
   const reply = {
-    version: "2026-12-10", date: day, recipe: identity, same_story_floor_applied: 0.9,
+    version: ASSEMBLE_STORY_DAY_VERSION, date: day, recipe: identity, same_story_floor_applied: 0.9,
     projected_items: [projection(first), projection(second)],
     leads: [],
     candidate_cluster_state: null, top_stories_observations: null,

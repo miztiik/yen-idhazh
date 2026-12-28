@@ -57,7 +57,7 @@ test("the named historical served view remains readable with omitted day facts",
   expect(parsed as unknown).toEqual({
     earlier_leads: null,
     ...recorded,
-    items: recorded.items.map(item => ({ article_kind: null, sentiment: null, stances: null, ...item })),
+    items: recorded.items.map(item => ({ article_kind: null, sentiment: null, stances: null, newsrooms_previous_day: null, ...item })),
     leads: recorded.leads?.map(lead => ({ first_led_at: null, ...lead })) ?? null,
   });
   expect(DigestViewSchema.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
