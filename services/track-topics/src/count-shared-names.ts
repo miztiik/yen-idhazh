@@ -1,9 +1,8 @@
 /** How many specific names do two stories or story clusters share? */
+import { within } from "./compare-written-names";
 
 /** One name as each way it can be written: the full phrase first, then its parts or initials. */
 export type Name = readonly string[];
-
-const within = (part: string, whole: string) => ` ${whole} `.includes(` ${part} `);
 
 export function sameName(left: Name, right: Name): boolean {
   return left.some(a => right.some(b => within(a, b) || within(b, a)));

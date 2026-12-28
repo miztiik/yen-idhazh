@@ -39,13 +39,13 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | DONE | topic-row-8 | - | row-8 worker |
 | 9 | Event lifecycle, cold memory and activity | 8 | D | DONE | topic-row-9 | - | row-9 worker |
 | 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | DONE | topic-row-10 | - | row-10 worker |
-| 11 | 5W1H per event | 8, 13 | D | PENDING | - | - | - |
+| 11 | 5W1H per event | 8, 13 | D | DONE | topic-row-11 | - | row-11 worker |
 | 12 | Console topic page: quality, health and lineage | 9, 10, 11, 14 | F | DONE | topic-row-12 | - | row-12 worker |
 | 13 | Story facts from the digest job | - | A | DONE | topic-row-13 | - | row-13 worker |
 | 14 | Merge and split passes | 8 | E | DONE | topic-row-14 | - | row-14 worker |
 | 15 | Topic names from noun phrases | 7 | C | DONE | topic-row-15 | - | row-15 worker |
 | 16 | Place new stories after every digest run | 8, 9, 13 | E | DONE | topic-row-16 | - | row-16 worker |
-| 17 | Hot-topic pill on the home page | 2, 15, 16 | F | PENDING | - | - | - |
+| 17 | Hot-topic pill on the home page | 2, 15, 16 | F | DONE | topic-row-17 | - | row-17 worker |
 
 ## 2. Shapes (declared once; rows point here)
 
@@ -201,17 +201,17 @@ A signature match older than `anchor_months` is verified by embedding its founde
 
 ### 2.10 Quality and hill climbing
 
-| Id | Level | Climb (the one number a trial must raise) | Vetoes (must not worsen) |
+| Id | Level | Climb (the one number a trial must improve) | Vetoes (must not worsen) |
 | --- | --- | --- | --- |
 | Q1 | Story cluster | B-Cubed F0.5 on judged blocks (precision counts double) | recall; mate precision; largest cluster |
-| Q2 | Event | B-Cubed F1 | CEAF-e; predicted to reference count ratio; weakest consecutive link |
+| Q2 | Event | wrong joins on judged different-event pairs (lower is better) | missed joins above what fixed reference floors miss on the same cases plus `judged.missed_join_ceiling.max_rise` (0.05), so adoptions never ratchet it; CEAF-e; predicted to reference count ratio; weakest consecutive link |
 | Q3 | Topic | intruder accuracy: 5 member headlines plus 1 from the nearest topic (chance 1 in 6), 3 draws | unplaced share inside 15-30%; topic count band; duplicate topics; ID retention; name coverage; placement precision |
 | Q4 | Tree | - | rule violations 0 (a gate) |
 
 - One climb number per level, never a composite: with two, every change wins something. Precision and recall are shown beside it.
 - Only items with a candidate neighbour are scored, because single-report items (88% of story clusters today) would inflate every level.
 - Candidate settings are the HDBSCAN sweep, join thresholds stepped by `join_trial_step`, the founder/centroid blend and each new scorer version. A trial replays the `tune` window with its new joins judged first; a topic trial needs its own intruder verdicts, so at most one runs a night.
-- A setting is kept only when the bootstrap interval of its gain excludes zero (paired for story clusters and events, unpaired for topics, whose judged items differ per setting), no veto worsens, and it does not worsen on the `holdout` window that no trial replays. Every trial is filed in L4; the next run uses the newest active setting, with no human step.
+- A setting is kept only when the bootstrap interval of its gain excludes zero (paired for story clusters and events, unpaired for topics, whose judged items differ per setting), no veto worsens, and it does not worsen on the `holdout` window that no trial replays. An event setting or join scorer also needs `judged.min_different_event_cases` (10) judged joins to another event: a gain measured on fewer looks sure when it is not. Every trial is filed in L4; the next run uses the newest active setting, with no human step.
 
 ### 2.11 Metrics
 
@@ -220,7 +220,7 @@ The registry (`config/topic-metrics.json`) declares each metric once: id, level,
 | Id | Level | Watch metrics | Informs |
 | --- | --- | --- | --- |
 | W1 | Story cluster | precision and recall; wrong and missed joins; mate precision (judged pairs drawn from inside clusters, per pair, so large ones weigh more); size p95 and max; singleton share; span hours p95; copy share; ID retention | the join floor |
-| W2 | Event | precision and recall; wrong and missed joins by day gap; retrieval candidate recall; joins refused only by the founder floor; spread p95; span days, places and days per event; states; revivals within 30 days; recoveries, missed and false; merges, splits, their judged precision and merge-then-split reversals; ID retention; judged edge precision; largest event | floors, retrieval, tau, lifecycle, merge rules, edges |
+| W2 | Event | precision, recall and F1; wrong and missed joins by day gap; retrieval candidate recall; joins refused only by the founder floor; spread p95; span days, places and days per event; states; revivals within 30 days; recoveries, missed and false; merges, splits, their judged precision and merge-then-split reversals; ID retention; judged edge precision; largest event | floors, retrieval, tau, lifecycle, merge rules, edges |
 | W3 | Topic | DBCV; membership churn; name churn; largest topic share | fit cadence, rename rule |
 | W4 | Judge | planted cases caught; same answer in both orders; unresolved share; agreement with the audit model and the committed labels; minutes | whether tonight's verdicts count |
 | W5 | Store | vectors added and retired; snapshot, largest asset and download MB; search ms | retention, T2 |
@@ -717,6 +717,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 | 1 | Keep today's `entities` and sentences request; once every article has them, ask for `linguistic_tokens` in a second, time-limited request. Save the entities with labels; read the action from token dependencies, not `relations`, which run past the 15 s limit at about 7,000 words; the headline verb picks the main action; dependencies give negation and plans; `chrono-node` resolves dates against publication time and keeps precision | Andre, research: three clocks; review of #2855 |
 | 2 | A MinHash fingerprint of the sanitized article text the job holds; when extraction cut the text it is marked partial and never suppresses a contribution; a mature library first (npm `minhash` is at 0.0.9) | Research: copy evidence, CLAUDE.md G8 |
 | 3 | Each shard uploads its facts as an artifact kept 7 days; a topic run takes every one not in `consumed_facts`, since digest runs overlap; a lost artifact falls back to the event-anchor extractor | Fowler |
+| 4 | Entities in the main action's `who` or `whom` join headline and summary names, which stay; the story row keeps only entity names, the verb, dates, flags and the fingerprint, since snapshots are public | Measured on 100 stories: every entity raised pairs sharing two names from 40 to 216, mostly unrelated; participants to 43 |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |

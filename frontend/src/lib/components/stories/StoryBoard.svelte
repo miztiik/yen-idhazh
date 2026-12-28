@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** What leads today, and what is still developing? */
+	import type { HotPills } from '$lib/data/load-hot-stories';
 	import type { DigestLead } from '$lib/payload/types';
 	import type { StoryBoardConfig } from '$lib/server/config';
 	import type { Developing as DevelopingStory } from '$lib/stories/describe-developing';
@@ -15,7 +16,8 @@
 		generatedAt,
 		live,
 		sectionNames,
-		knobs
+		knobs,
+		hot
 	}: {
 		stories: Story[];
 		earlier: Story[];
@@ -25,6 +27,7 @@
 		live: boolean;
 		sectionNames: Readonly<Record<string, string>>;
 		knobs: StoryBoardConfig;
+		hot?: HotPills;
 	} = $props();
 
 	/** How tall the closed top story cards are, which the developing column matches on a wide screen. */
@@ -33,9 +36,9 @@
 
 <div class="board">
 	{#if stories.length > 0}
-		<TopStories {stories} {earlier} {leads} {generatedAt} {live} {sectionNames} {knobs} bind:restingHeight={resting} />
+		<TopStories {stories} {earlier} {leads} {generatedAt} {live} {sectionNames} {knobs} {hot} bind:restingHeight={resting} />
 	{/if}
-	<Developing stories={developing} {live} room={resting || null} {knobs} />
+	<Developing stories={developing} {live} room={resting || null} {knobs} {hot} />
 </div>
 
 <style>

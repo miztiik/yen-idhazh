@@ -60,6 +60,7 @@
 	import type { ReaderUiConfig } from '$lib/server/config';
 	import type { DayForPage, DigestLead, DigestViewItem } from '$lib/payload/types';
 	import { trackUtcDay } from '$lib/track-utc-day';
+	import { findHotPill, type HotPills } from '$lib/data/load-hot-stories';
 	import { describeStory } from '$lib/speech/describe-story';
 	import { LISTENING, type Listening } from '$lib/speech/listening-context';
 	import { forgetAll, loadHideRead, loadRead, markRead, setHideRead } from '$lib/readstate';
@@ -74,7 +75,8 @@
 		status = 'ready',
 		live = false,
 		seededStories = null,
-		ui
+		ui,
+		hot
 	}: {
 		day: DayForPage;
 		fallbackTotal?: number | null;
@@ -92,6 +94,8 @@
 		 * whole day arrives: its seed holds the leads but not every report of them. */
 		seededStories?: { stories: Story[]; earlier: Story[]; developing: Story[] } | null;
 		ui: ReaderUiConfig;
+		/** Which stories are marked hot. Only the home page passes them. */
+		hot?: HotPills;
 	} = $props();
 
 	let query = $state('');
@@ -606,6 +610,7 @@
 			live={isLive}
 			sectionNames={verticalNames}
 			knobs={ui.story_board}
+			{hot}
 		/>
 	{/if}
 {/snippet}
@@ -681,6 +686,7 @@
 						{needle}
 						read={read.has(item.item_id)}
 						onRead={() => (read = markRead(item.item_id, read, day.date))}
+						hot={findHotPill(hot, day.date, item.item_id)}
 					/>
 				{/each}
 			{/if}
@@ -711,6 +717,7 @@
 					storyChartGeometry={ui.story_chart_geometry}
 					chartTickDensity={ui.chart_tick_density}
 					onClear={dismissRelated}
+					{hot}
 				/>
 			{/key}
 		{/if}

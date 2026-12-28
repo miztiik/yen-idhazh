@@ -1,5 +1,7 @@
 <script lang="ts">
 	/** One story as a card: its headline, what is under it, and the way to open it. */
+	import ClassifierPills from '$lib/components/ClassifierPills.svelte';
+	import type { HotPill } from '$lib/data/load-hot-stories';
 	import { paragraphsOf } from '$lib/format';
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { Story } from '$lib/stories/read-stories';
@@ -8,6 +10,7 @@
 	let {
 		story,
 		open,
+		hot = null,
 		lead = false,
 		listed = false,
 		linkClosed = true,
@@ -17,6 +20,8 @@
 	}: {
 		story: Story;
 		open: boolean;
+		/** The hot topic or event this story wears, on the home page only. */
+		hot?: HotPill | null;
 		/** The day's first story is drawn large, with its summary. */
 		lead?: boolean;
 		/** While the top stories are read aloud, the voice marks its words here. */
@@ -28,9 +33,11 @@
 		children?: Snippet;
 	} = $props();
 
-	/** A closed card opens wherever it is pressed; the headline of an open one goes to the story. */
+	/** A closed card opens wherever it is pressed but its pill; the headline of an open one goes to the story. */
 	function press(event: MouseEvent) {
 		if (open || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+		// A press on the pill asks why the story is hot, not for the card.
+		if (event.target instanceof Element && event.target.closest('[data-item-classifiers]')) return;
 		event.preventDefault();
 		onToggle();
 	}
@@ -59,6 +66,9 @@
 		<Icon id="choice-list" size={16} />
 	</button>
 	<div>
+		{#if hot}
+			<div class="marks"><ClassifierPills {hot} /></div>
+		{/if}
 		<h3>
 			{#if open || linkClosed}
 				<a href="#{story.item_id}" data-read-text="0">{story.title}</a>
@@ -111,6 +121,14 @@
 		font-weight: 600;
 		line-height: 1.4;
 		text-wrap: pretty;
+	}
+	.marks {
+		display: flex;
+		margin-block-end: var(--space-2);
+	}
+	/* The pill's line already clears the toggle. */
+	.marks + h3 {
+		padding-inline-end: 0;
 	}
 	h3 a {
 		color: var(--color-text);

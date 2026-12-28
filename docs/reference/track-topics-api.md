@@ -1,12 +1,13 @@
 # Track topics API
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 The job-local API of the [topic service](../architecture/track-topics.md). It
 listens on the `track-topics` listener in `config/hono-server.json` (loopback,
 port 8804). Every request and response has a schema in
-`services/track-topics/src/declare-topic-contracts.ts`, and those of the tree
-stages in `declare-tree-stage-contracts.ts`, version `2026-12-27`.
+`services/track-topics/src/declare-topic-contracts.ts`, those of the tree
+stages in `declare-tree-stage-contracts.ts` and the hot ranking's in
+`declare-hot-contracts.ts`, version `2026-12-27`.
 
 ## Methods
 
@@ -17,14 +18,16 @@ stages in `declare-tree-stage-contracts.ts`, version `2026-12-27`.
 | POST | `/api/2026-12-27/build-topic-map` | encoder; stores | The window's stories, a mode and the saved map, after the link and placement stages: topics over the tree's events, story clusters, events and measures |
 | POST | `/api/2026-12-27/suggest-topic-names` | llama | A topic's story clusters, keywords, neighbours and the names taken to a [checked name](../architecture/track-topics.md#how-a-topic-is-named) and one sentence |
 | POST | `/api/2026-12-27/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
+| POST | `/api/2026-12-27/explain-event` | llama when two reports differ; scorer optional | 1 to 10 dated reports to the checked [why and how](../architecture/track-topics.md#what-happened-in-each-event), each null when the reports give none |
 | POST | `/api/2026-12-27/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
 | POST | `/api/2026-12-27/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
 | POST | `/api/2026-12-27/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
-| POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories and their story clusters: each new story cluster joins an event, brings a dormant one back or starts one, and faded events leave the hot state |
+| POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories, their story clusters and the [story facts](../architecture/track-topics.md#how-a-topic-run-reads-them) the digest runs stated about some of them: each new story cluster joins an event, brings a dormant one back or starts one, and faded events leave the hot state. The answer names the stories whose facts it took (`facts_taken`) |
 | POST | `/api/2026-12-27/revise-event-tree` | encoder; stores | The window and the workflow run: merges and splits of the window's events, applied once enough runs agree |
 | POST | `/api/2026-12-27/assign-event-topics` | stores | Window events without a topic join the saved topic whose centre is closest, above its cut-off |
 | POST | `/api/2026-12-27/revise-topic-tree` | encoder; stores | The saved map, the mode and the judge's odd-one-out answers: merges and splits of saved topics, unless a full fit is due |
 | POST | `/api/2026-12-27/place-new-stories` | encoder; stores | A `link-story-events` request, linked and then placed in one call, with the new story clusters no saved topic covers |
+| POST | `/api/2026-12-27/rank-hot-topics` | stores | The grown tree and the window's stories to the [hot topics and events](../architecture/track-topics.md#hot-topics), their pilled stories and the newest day's pilled share |
 
 `score-topic-map` refuses another encoder's vectors (`preset_sha256`), because a
 centre only means something in its own space. `build-topic-map` fits again
@@ -111,7 +114,8 @@ placement run uploaded, `--carried-decisions`. It starts the
 publishes the next, so it needs `GITHUB_REPOSITORY` and a `GITHUB_TOKEN` with
 `contents: write`. `--allow-empty-start` starts a new tree when the release holds
 no snapshot. `place` takes `--to`, `--days` and `--allow-empty-start`, needs the
-same access, and writes `tree-decisions.json` and `telemetry/topic-metrics.json`.
+same access, and writes `tree-decisions.json`, `telemetry/topic-metrics.json`
+and the [hot list](../architecture/track-topics.md#hot-topics) under `hot/`.
 `score` takes the same `--previous` map to measure which IDs it kept. Outputs go
 to `backend/var/track-topics/run` unless `--out` says otherwise:
 `topic-map.json`, `tree-decisions.json`, `tree-revisions.json` (the merges and
@@ -121,7 +125,8 @@ splits `score` counts and asks the judge about), `topic-report.html`,
 The workflow wraps each command in
 `measure-topic-stage.ts --stage <name> -- <command>`, which files the runner's
 fingerprint and the stage's performance under `telemetry/`;
-`record-topic-telemetry.ts` lands those rows and the metric rows on `main`.
+`record-topic-telemetry.ts` lands those rows and the metric rows on `main`, and
+`land-hot-stories.ts` the hot list.
 
 ## Logging
 

@@ -4,14 +4,16 @@ import { SameEventVerdictSchema } from "../schemas/similarity-judge-evaluation.s
 
 export const TreeJudgeTaskSchema = z.enum([
   "same_occurrence", "event_join", "odd_story", "odd_event", "duplicate_topic", "block_grouping", "relation",
-  "name_coverage",
+  "name_coverage", "pill_check", "fact_check",
 ]);
 export type TreeJudgeTask = z.infer<typeof TreeJudgeTaskSchema>;
 export const TreeVerdictSchema = SameEventVerdictSchema;
 
 /**
  * Where a subject sits in its question. A role orders the prompt or keys the answer; the judge never sees it. A
- * name_coverage subject is `held_out` when its topic holds it and `foil` when it belongs to the nearest topic.
+ * name_coverage subject is `held_out` when its topic holds it and `foil` when it belongs to the nearest topic; a
+ * pill_check asks about its `new_report` against other `member` reports of the hot topic or event, and a fact_check
+ * whether its `member` reports support one answer about their event.
  */
 export const TreeSubjectRoleSchema = z.enum([
   "first", "second", "new_report", "founder", "newest", "member", "intruder", "group_a", "group_b", "block",

@@ -1,6 +1,6 @@
 # Judging the topic tree
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 How do judged cases score the topic tree, fit its join scorer, move its join
 floors and try its topic clustering? The topic run asks questions about
@@ -30,6 +30,8 @@ and the answers score any setting by replaying it. No step waits for a person.
 | `duplicate_topic` | Are two groups of headlines one subject? | Each topic beside its nearest one |
 | `name_coverage` | Is a headline about the subject a topic's name says? | For each passed name, one headline of the topic the namer never read, and one of the nearest topic's as a foil |
 | `relation` | Are two linked story clusters linked developments of one happening? | The new [follows and related links](topic-tree.md#links-between-story-clusters) of the run and of the placements before it, the central report of each end |
+| `pill_check` | Is a story that wears the hot pill about the topic or event it names? | Each pilled story of the committed [hot list](track-topics.md#hot-topics), beside up to three other reports of that topic or event, other story clusters first |
+| `fact_check` | Do an event's reports support one of its [answers](track-topics.md#what-happened-in-each-event)? | For each event, one of its who, what, whom, where and when answers and one of its why and how, shown the reports that state it first, then the event's others, up to six |
 
 Each join case keeps what the linker weighed: both floors, the recent members
 passed, shared names, the publication gap, the candidate's rank and margin, the
@@ -52,7 +54,13 @@ the published days by story key, inside the untrusted fence. A `name_coverage`
 question also shows the topic's name, fenced too because a model wrote it from
 strangers' headlines; its readings swap the name and the headline, and its id
 includes the name, so a renamed topic is asked again. Its case row holds the
-name in `topic_name`, which is null on every other row.
+name in `topic_name`, as a `pill_check` row does; every other row holds null. A
+`pill_check` question shows the hot name and the other reports' headlines, then
+the pilled story, and its readings swap the two. Its id keys on the story and
+the name only, so a story is asked once under one name. A `fact_check` shows the
+answer, such as `Who: Anita Desai`, fenced beside its reports; the case row holds
+it in `claim`, null on every other row, and its readings swap the answer and the
+reports.
 
 **Planted cases** with known answers live in
 `config/judges/content-similarity-canaries.json` (`tree_cases`). A council run
@@ -71,17 +79,24 @@ family are not compared.
 
 Each case counts by the inverse of its sampling chance. Unreadable, disagreeing
 and `UNCLEAR` answers are unresolved and count toward no score except the odd
-one out, which counts each reading.
+one out, which counts each reading, and the why and how of a `fact_check`: a
+model wrote those from the reports, so one they do not state counts as
+unsupported. A who, what, whom, where or when comes from the full article, which
+the judge does not read, so reports that neither state nor deny it decide
+nothing.
 
 | Level | Climbs on | Must not get worse |
 | --- | --- | --- |
 | Story cluster | B-Cubed F0.5 on judged blocks | Recall, mate precision, largest cluster |
-| Event | B-Cubed F1 on judged joins and blocks | CEAF-e, events per judged event, weakest link |
+| Event | Wrong joins on judged joins, lower is better | Missed joins past the [ceiling](#frozen-windows-and-trials), CEAF-e, events per judged event, weakest link |
 | Topic | Odd-one-out accuracy | Unplaced share, duplicate topics, IDs kept |
 
 The [registry](../../config/topic-metrics.json) names every metric, including
 precision, recall, wrong and missed joins by day gap, link precision, merge and
 split precision, the share of held-out headlines and of foils that a name covers,
+the share of pilled stories that belong to their hot topic or event
+(`pill_precision`, which opens the [pill's gate](track-topics.md#hot-topics)),
+the share of event answers its reports support and of why and how they state,
 and the judge's own health (planted caught, same answer both ways, unresolved
 share, minutes). Intervals are 95 percent over 1,000 resamples of the cases,
 drawn from a seeded stream, so a re-run gives the same numbers. `population` says
@@ -98,13 +113,18 @@ one trial at a time, and the two share up to 20 new questions a night.
 **Event join floors.** A candidate moves `link_similarity`, `anchored_similarity`
 or the founder floor by 0.02; while a [join scorer](#the-join-scorer) joins, only
 the founder floor still decides a join, so only it moves. The run asks only where
-the candidate tree differs, and decides once 30 tune cases and every changed join
-are answered, or after 14 days. It is adopted only when:
+the candidate tree differs, and decides once 30 tune cases, 10 of them judged
+joins to another event (`min_different_event_cases`), and every changed join are
+answered, or after 14 days. It is adopted only when:
 
-- the interval of its paired B-Cubed F1 gain on `tune` is wholly above zero;
+- at least those 10 `tune` cases are joins to another event;
+- the interval of its paired fall in wrong joins on `tune` is wholly above zero;
+- it stays under the missed-join ceiling: of the `tune` cases judged one event,
+  it misses at most `max_rise` (0.05) more than the reference floors miss on the
+  same cases, both under `judged.missed_join_ceiling`;
 - neither CEAF-e nor events per judged event is surely worse, and the weakest
   link's interval is not wholly below the current one;
-- its gain on `holdout`, which no trial chooses against, is not negative.
+- on `holdout`, which no trial chooses against, it wrongly joins no more.
 
 **Topic clustering.** A candidate is one `topics.sweep` setting. Both sides
 cluster the same replayed events from the same projection, and each asks its own
@@ -134,7 +154,7 @@ fixed rule. While in force, it also groups story clusters for
 | --- | --- |
 | Fit | On a run that fitted topics, at most once in `cadence.fit_every_days`, `ml-logistic-regression` learns from the agreed YES or NO `event_join` answers the linker measured, leaving out the `holdout` window and every story published in its days; it needs `min_cases` (200) |
 | Cut | The probability with the best F1 whose precision on those answers reaches `precision_floor` (0.90), at most `max_cut_step` (0.05) from the cut in force |
-| Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, the lower 95% bound of its precision reaches `precision_floor`, and its event B-Cubed F1 is surely above the fixed rule's |
+| Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, `judged.min_different_event_cases` (10) of them to another event, the lower 95% bound of its precision reaches `precision_floor`, it surely makes fewer wrong joins than the fixed rule in force and it stays under the [missed-join ceiling](#frozen-windows-and-trials) |
 | Trial | A version that clears the gates is tried like a floor step, ahead of any step, and must clear them again when decided; one that fails them is filed `held` with why |
 | Rollback | A second model family judges up to `judged.audit_cases` (10) of the live joins the version in force made, a night, and the counts add up over every night it was in force; once `min_audit_joins` (30) are settled, a version whose upper bound of the confirmed share is below `precision_floor` is filed `rolled_back` and the one before it, or the fixed rule, joins again |
 
@@ -147,13 +167,13 @@ bound a share by the cases' effective number. Every version is filed in
 
 | File | Holds |
 | --- | --- |
-| `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, expiry, sizes and topic vetoes, bootstrap |
+| `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, missed-join ceiling, different-event minimum, expiry, sizes and topic vetoes, bootstrap |
 | `config/topic-metrics.json` `nightly_sample` | How many live cases each kind draws a night |
 | `config/topic-join-scorer.json` | The scorer's measures, fit and gates |
 | `config/track-topics.json` `tree.scorer_enforced` | Whether a scorer that cleared its gates joins; false keeps the fixed rule |
 | `config/judges/content-similarity-judge.json` `tree_cases` | Cases a night, lookback, reasoning budgets, repeat penalty, one prompt file a task |
 
-A night draws about 130 live and 35 frozen cases, plus up to 10 about the run's
+A night draws about 150 live and 35 frozen cases, plus up to 10 about the run's
 merges and splits and up to 20 for the trials.
 Tree cases run after the pair draw and stop at the shard's deadline; what is
 left is asked on a later night.
@@ -176,6 +196,23 @@ night, so replaying one window from nothing would not give the joins it made.
 
 **One trial a level.** Every new question costs a model call, and two candidates
 of one level would split the same nightly budget.
+
+**Event joins climb on wrong joins.** A wrong join puts two happenings under one
+event; a missed one only shows a happening twice. B-Cubed F1 can rise while wrong
+joins rise.
+
+**A fall in wrong joins needs cases to fall on.** A resample without a join to
+another event has no share and is left out, so with one such case every resample
+left agrees and the interval looks certain. Below the minimum the trial files no
+gain.
+
+**The missed-join ceiling starts from fixed reference floors.** It stops a
+setting from winning by joining almost nothing. A ceiling measured from the
+setting in force would rise with every adoption, and an absolute share would not
+carry over: the judged cases are joins and near misses weighted by their chance
+of being drawn, not a set like the labelled pairs. So each run replays the
+windows under committed reference floors and measures the candidate against them
+on the same cases; only a commit moves them.
 
 **The committed judge stays the similarity judge.** A second tenant would
 duplicate its shard, settle and report code. Its model was compared with two

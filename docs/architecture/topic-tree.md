@@ -1,6 +1,6 @@
 # The topic tree
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 How does each topic run grow one strict tree of published stories, keep its IDs,
 and publish it for the next run? The [topic service](track-topics.md) does the
@@ -30,12 +30,12 @@ both:
 1. **The founder floor.** Cosine to the event's founding story is at least
    `tree.founder_floor` (0.75), so a chain cannot drift away from its start.
 2. **Most recent members.** More than half of the newest `tree.recent_members`
-   (5) contributions are at `events.link_similarity` (0.88) or above, or at
+   (5) contributions are at `events.link_similarity` (0.9) or above, or at
    `events.anchored_similarity` (0.85) with `events.anchored_shared` (2) names in
    common.
 
 Otherwise it starts its own event. Names come from each story's headline and
-summary.
+summary, and from its [story facts](track-topics.md#how-a-topic-run-reads-them).
 
 **A fitted scorer replaces the second rule** for hot events once one clears
 [its gates](topic-tree-judging.md#the-join-scorer). The founder floor still
@@ -53,9 +53,10 @@ candidate:
 | `margin` | Its centre similarity less the best other candidate's |
 
 The names, places and days are read in one place
-(`services/track-topics/src/read-stated-anchors.ts`), from each story's headline
-and summary. A join is weighed by its centre similarity, or by the scorer's
-probability, and names the rule or scorer version that weighed it.
+(`services/track-topics/src/read-stated-anchors.ts`): names as above, places and
+days from each story's headline and summary. A join is weighed by its centre
+similarity, or by the scorer's probability, and names the rule or scorer version
+that weighed it.
 
 A story whose text its event already holds is kept but adds no vote: it moves no
 centre and no recent member.
@@ -185,7 +186,7 @@ own. Otherwise they score their meaning cosine.
 | Change | Proposed when | What happens |
 | --- | --- | --- |
 | Split | Average link keeps a part of the event apart from its founding cluster, at the scorer's cut, or else at `tree.founder_floor` (0.75), and the part's centre is below that floor against the founder | The part becomes a new event, founded by its earliest report; the old event keeps its ID. While a leaving part holds more reports than the founder's part, the whole split waits, since the ID would have to follow it |
-| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, and whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.88, with the join rule's lift for shared names) | The event with more reports keeps its ID and founder; the other becomes its alias |
+| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, and whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.9, with the join rule's lift for shared names) | The event with more reports keeps its ID and founder; the other becomes its alias |
 
 A pair is compared for a merge when the two share at least
 `tree.merge_shared_names` (1) name that at most `tree.merge_name_max_events` (5)
@@ -236,8 +237,10 @@ tree again from that snapshot. An empty release fails the run unless the
 workflow's `empty_start` input is set. A changed encoder recipe embeds the tree
 again and keeps every ID; only the map run does it.
 
-Release assets are public, so a snapshot holds no sentence copied from an
-article: a signature holds names and single words only.
+Release assets are public, so a snapshot holds no sentence or phrase copied from
+an article: a signature holds names and single words only, and a story row keeps
+of its facts only entity names, the verb's base form, dates, flags and a text
+fingerprint.
 
 ## Design rationale
 
@@ -278,7 +281,7 @@ any it was fitted on.
 
 **The recent centroid reads as a mean cosine.** A centre scores above the average
 of its members: five reports 0.85 alike make a report that averages 0.83 with them
-read 0.885 against their centre, past the 0.88 floor. A plain mean of unit
+read 0.885 against their centre, past a 0.88 floor. A plain mean of unit
 vectors gives the average itself at the same size.
 
 **A shared name gates recovery.** Reports of different places can read alike, so a

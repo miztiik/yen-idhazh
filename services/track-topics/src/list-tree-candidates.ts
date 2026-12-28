@@ -10,8 +10,10 @@ import { storyKey } from "./replay-tree-setting";
 export type CaseSubject = { story: Story; role: TreeSubjectRole; story_cluster_id: string; event_id: string | null };
 export type CaseCandidate = {
   task: TreeJudgeTask; subjects: CaseSubject[]; features: TreeFeature[]; day_gap: number;
-  /** The topic name a name_coverage question asks about. */
+  /** The name a name_coverage or pill_check question asks about. */
   topic_name?: string;
+  /** The event answer a fact_check question asks about. */
+  claim?: string;
 };
 /** What may be drawn from a stratum; `build` gives its questions, or none when it turns out to hold none. */
 export type CaseUnit = { key: string; build: () => CaseCandidate[] };

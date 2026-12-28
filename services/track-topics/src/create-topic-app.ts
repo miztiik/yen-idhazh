@@ -1,4 +1,4 @@
-/** Which job-local routes build topic maps, name topics, digest events, score maps and replay event linking? */
+/** Which job-local routes build topic maps, name topics, digest and explain events, score maps and replay event linking? */
 import { Hono } from "hono";
 import { z } from "zod";
 import { createChildContext, createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
@@ -11,7 +11,8 @@ import { createTrackTopicsEvent, type TrackTopicsEvent, type TrackTopicsEventDat
 import type { AppliedSettings } from "./decide-tree-trial";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, describeTrackTopicsRoutes, DIGEST_EVENT_PATH,
-  DigestEventRequestSchema, DigestEventResponseSchema, HEALTH_PATH, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH,
+  DigestEventRequestSchema, DigestEventResponseSchema, EXPLAIN_EVENT_PATH, ExplainEventRequestSchema,
+  ExplainEventResponseSchema, HEALTH_PATH, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH,
   ScoreTopicMapRequestSchema, SUGGEST_TOPIC_NAMES_PATH, SuggestTopicNamesRequestSchema, SuggestTopicNamesResponseSchema,
   TopicMapSchema, TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema, WRITE_BRIEFING_PATH,
   WriteBriefingRequestSchema, WriteBriefingResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsRequestSchema,
@@ -24,13 +25,18 @@ import {
   ReviseEventTreeResponseSchema, ReviseTopicTreeRequestSchema, ReviseTopicTreeResponseSchema,
   type LinkStoryEventsRequest,
 } from "./declare-tree-stage-contracts";
+import {
+  describeHotRoutes, RANK_HOT_TOPICS_PATH, RankHotTopicsRequestSchema, RankHotTopicsResponseSchema,
+} from "./declare-hot-contracts";
 import { digestStoryEvent } from "./digest-story-event";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { describeLinkDecisions, describeNewRelations } from "./describe-link-decisions";
 import type { StoryEncoder } from "./encode-story-texts";
+import { explainEvent } from "./explain-event";
 import type { Generate } from "./generate-text";
 import { growStoredTree } from "./grow-stored-tree";
 import { linkStorySets } from "./link-story-sets";
+import { readTopicTree } from "./map-tree-records";
 import type { MeasureTargets } from "./measure-topic-quality";
 import { nameMapRecipe } from "./name-map-recipe";
 import { nameTopicRule } from "./name-topic-rule";
@@ -38,6 +44,7 @@ import { nameVectorRecipe, sameRecipe } from "./name-vector-recipe";
 import type { StoreAccess } from "./open-store-clients";
 import { placeNewStories } from "./place-new-stories";
 import { placeStoredEvents } from "./place-stored-events";
+import { rankHotTopics } from "./rank-hot-topics";
 import { requireVectors } from "./require-vectors";
 import { decodeMembership } from "./resolve-cluster-membership";
 import { reviseStoredEvents } from "./revise-stored-events";
@@ -53,7 +60,7 @@ export type TreeStageInputs = StoreAccess & { readDays: (days: readonly string[]
 export type TopicAppInputs = {
   settings: AppliedSettings;
   targets: MeasureTargets;
-  prompts: { label: string; digest: string; briefing: string };
+  prompts: { label: string; digest: string; briefing: string; explain: string };
   encoder: StoryEncoder | null;
   generate: Generate | null;
   generation: GenerationRecipe | null;
@@ -152,10 +159,11 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
   app.get(SCHEMA_PATH, c => {
     const described = describeTrackTopicsRoutes();
     const stages = describeTreeStageRoutes();
+    const hot = describeHotRoutes();
     return c.json({
       ...described,
-      paths: { ...described.paths, ...stages.paths },
-      components: { schemas: { ...described.components.schemas, ...stages.schemas } },
+      paths: { ...described.paths, ...stages.paths, ...hot.paths },
+      components: { schemas: { ...described.components.schemas, ...stages.schemas, ...hot.schemas } },
     }, 200, headers);
   });
 
@@ -170,12 +178,13 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       clients: tree.clients(signal),
       stories: request.stories,
       membership: decodeMembership(request.membership),
+      facts: request.facts,
       encode: texts => encoder.encode(texts, context, signal),
       readDays: tree.readDays,
       windowFrom: request.window.from,
       settings: {
         events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
-        vectorizer: settings.topics.vectorizer, scorer: settings.scorer ?? null,
+        vectorizer: settings.topics.vectorizer, scorer: settings.scorer ?? null, factNames: settings.fact_names ?? null,
       },
       baseSnapshotId: request.base_snapshot_id,
       now: new Date().toISOString(),
@@ -186,6 +195,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       recipe,
       recipe_changed: recipeChanged,
       unresolved_count: growth.unresolved,
+      facts_taken: growth.factsTaken,
       joined_clusters: joined,
       new_events: growth.decisions.length - joined,
       recovered_events: lifecycle.recovered,
@@ -236,6 +246,18 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
         setting_digest: digestTreeSetting(nameMapRecipe(settings, encoder.identity), settings),
       }),
       items: request.stories.length,
+    };
+  });
+
+  route(RANK_HOT_TOPICS_PATH, "rank-hot-topics", RankHotTopicsRequestSchema, async (request, _context, signal) => {
+    const tree = await readTopicTree(need(input.tree ?? null).clients(signal).graph);
+    const ranking = rankHotTopics({
+      tree, stories: request.stories, to: request.window.to, countedAt: new Date(request.counted_at), settings,
+      hotTopics: new Set(request.hot_topics), refusedNames: request.refused_names,
+    });
+    return {
+      body: RankHotTopicsResponseSchema.parse({ version: TRACK_TOPICS_VERSION, ...ranking }),
+      items: ranking.entries.length,
     };
   });
 
@@ -341,6 +363,18 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     });
     return {
       body: DigestEventResponseSchema.parse({ version: TRACK_TOPICS_VERSION, digest }),
+      items: request.reports.length,
+    };
+  });
+
+  route(EXPLAIN_EVENT_PATH, "explain-event", ExplainEventRequestSchema, async (request, _context, signal) => {
+    const explanation = await explainEvent({
+      reports: request.reports, settings: settings.explanations, system: input.prompts.explain,
+      // The model is needed only once two reports differ, so a single report is answered without one.
+      generate: prompt => need(input.generate)(prompt), score: input.score, signal,
+    });
+    return {
+      body: ExplainEventResponseSchema.parse({ version: TRACK_TOPICS_VERSION, explanation }),
       items: request.reports.length,
     };
   });

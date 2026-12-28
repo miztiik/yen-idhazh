@@ -197,7 +197,7 @@ test("a keyword that only repeats a higher-ranked one is dropped, and a story st
 
 test("the API reports its capabilities and refuses a method whose model it lacks", async () => {
   const app = createTopicApp({
-    settings, targets, prompts: { label: "", digest: "", briefing: "" }, encoder: null, generate: null,
+    settings, targets, prompts: { label: "", digest: "", briefing: "", explain: "" }, encoder: null, generate: null,
     generation: null, score: null, writeEvent: () => {},
   });
   const health = await app.fetch(new Request(`http://127.0.0.1${HEALTH_PATH}`));
@@ -296,12 +296,16 @@ test("the describe step names each topic in turn and records why a name is not t
   const asked: SuggestTopicNamesRequest[] = [];
   await describeTopicMap({
     map: unnamed, settings, save: async () => {},
-    generation: { model_id: "m", preset_sha256: "p", files_sha256: "f", label_prompt_sha256: "l", digest_prompt_sha256: "d" },
+    generation: {
+      model_id: "m", preset_sha256: "p", files_sha256: "f", label_prompt_sha256: "l", digest_prompt_sha256: "d",
+      explain_prompt_sha256: "e",
+    },
     suggest: async request => {
       asked.push(request);
       return { version: TRACK_TOPICS_VERSION, ...await suggest(reply("Assam Dam Failure"), request) };
     },
     digest: async () => { throw new Error("no event has two reports"); },
+    explain: async () => { throw new Error("no event has two reports"); },
     brief: async () => { throw new Error("no event has a digest"); },
   });
   // The second topic is asked with the first one's name taken, and reads it beside that topic's headlines.
@@ -344,6 +348,7 @@ test("each measure is judged against its own target, and a missing value is not 
 test("a carried name is kept until the model or a prompt changes, and the new text is recorded", async () => {
   const generation = {
     model_id: "m", preset_sha256: "p", files_sha256: "f", label_prompt_sha256: "l", digest_prompt_sha256: "d",
+    explain_prompt_sha256: "e",
   };
   const carried = structuredClone(map);
   carried.generation = generation;
@@ -355,12 +360,46 @@ test("a carried name is kept until the model or a prompt changes, and the new te
       return { version: TRACK_TOPICS_VERSION, title: "Renamed", summary: "s", reason: null, check: "passed" };
     },
     digest: async () => { throw new Error("no event has two reports"); },
+    explain: async () => { throw new Error("no event has two reports"); },
     brief: async () => { throw new Error("no event has a digest"); },
   });
   await describe(generation);
   expect([asked.length, carried.topics[0]!.label]).toEqual([0, hostile]);
   await describe({ ...generation, label_prompt_sha256: "new" });
-  expect([asked.length, carried.topics[0]!.label, carried.generation.label_prompt_sha256])
+  expect([asked.length, carried.topics[0]!.label, carried.generation!.label_prompt_sha256])
     .toEqual([1, "Renamed", "new"]);
-  expect(carried.stages.map(stage => [stage.stage, stage.items])).toEqual([["label", 1], ["digest", 0], ["briefing", 0]]);
+  expect(carried.stages.map(stage => [stage.stage, stage.items]))
+    .toEqual([["label", 1], ["digest", 0], ["explain", 0], ["briefing", 0]]);
+});
+
+test("each multi-report event is asked why and how once, and a new explain prompt asks again without renaming", async () => {
+  const generation = {
+    model_id: "m", preset_sha256: "p", files_sha256: "f", label_prompt_sha256: "l", digest_prompt_sha256: "d",
+    explain_prompt_sha256: "e",
+  };
+  const flood = structuredClone(map);
+  flood.generation = generation;
+  flood.stories = reports.map(report => ({ ...map.stories[0]!, ...report }));
+  flood.events = [{ ...flood.events[0]!, story_ids: reports.map(report => report.story_id), digest: {
+    headline: "h", summary: "s.", who: [], where: "", when: "", why_how: "", updates: [], conflicts: [],
+    report_story_ids: ["a", "b"], faithfulness: null, fallback: false, reasons: [], rejected_summary: null,
+  } }];
+  const asked: string[][] = [];
+  const describe = (next: typeof generation) => describeTopicMap({
+    map: flood, settings, generation: next, save: async () => {},
+    suggest: async () => { throw new Error("every topic is named"); },
+    digest: async () => { throw new Error("the event has a digest"); },
+    explain: async request => {
+      asked.push(request.reports.map(report => report.story_id));
+      return { version: TRACK_TOPICS_VERSION,
+        explanation: { why: `Reply ${asked.length}`, how: null, report_story_ids: ["a", "b"], reasons: [] } };
+    },
+    brief: async () => ({ version: TRACK_TOPICS_VERSION, briefing: { text: "b", faithfulness: null, reasons: [] } }),
+  });
+  await describe(generation);
+  await describe(generation);
+  expect([asked, flood.events[0]!.explanation!.why]).toEqual([[["a", "b"]], "Reply 1"]);
+  await describe({ ...generation, explain_prompt_sha256: "new" });
+  expect([asked.length, flood.events[0]!.explanation!.why, flood.events[0]!.digest!.headline, flood.topics[0]!.label])
+    .toEqual([2, "Reply 2", "h", hostile]);
 });
