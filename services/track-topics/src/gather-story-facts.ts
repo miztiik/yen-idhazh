@@ -98,14 +98,13 @@ async function listArtifacts(input: GatherInput, since: Date): Promise<{ found: 
 
 async function readLines(input: GatherInput, artifact: Artifact): Promise<string[] | null> {
   const directory = join(input.directory, String(artifact.id));
-  await rm(directory, { recursive: true, force: true });
-  const done = await input.run([
-    "run", "download", String(artifact.runId), "--repo", input.repository, "--name", artifact.name, "--dir", directory,
-  ]);
-  if (done.code !== 0) return null;
   const file = join(directory, STORY_FACTS_FILENAME);
   try {
-    if ((await stat(file)).size > input.settings.max_file_bytes) return null;
+    await rm(directory, { recursive: true, force: true });
+    const done = await input.run([
+      "run", "download", String(artifact.runId), "--repo", input.repository, "--name", artifact.name, "--dir", directory,
+    ]);
+    if (done.code !== 0 || (await stat(file)).size > input.settings.max_file_bytes) return null;
     return (await readFile(file, "utf8")).split("\n").filter(line => line.trim() !== "");
   } catch {
     return null;
