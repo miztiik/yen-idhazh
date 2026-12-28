@@ -48,7 +48,7 @@
 	{#if trials.length > 0}
 		<p class="intro" data-panel-question="Did a tried setting group better than the one in force?">
 			Each dot is the gain on the level's climb number; the line is its likely range. Right of the middle line is better.
-			A setting is kept only when the whole range is better and no check gets worse.
+			A setting is kept only when the whole range is better and every check stays within its limit.
 		</p>
 		<div class="trials" data-chart-type="trialGains" data-readout-records>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

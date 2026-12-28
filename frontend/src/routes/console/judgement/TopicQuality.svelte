@@ -39,8 +39,8 @@
 	comparison="each level's climb score against its earlier days">
 	{#if readable && calendar.length > 0}
 		<p class="intro" data-panel-question="Is each level grouping better than before?">
-			Each card climbs one number; the rows under it must not get worse. The judged numbers come from a model that
-			reads the reports, not from a person. Dashed lines mark kept settings; hatched days were not measured.
+			Each card improves one number; the rows under it must stay within their limits. The judged numbers come from a
+			model that reads the reports, not from a person. Dashed lines mark kept settings; hatched days were not measured.
 		</p>
 		<div class="levels">
 			{#each cards as card (card.level)}

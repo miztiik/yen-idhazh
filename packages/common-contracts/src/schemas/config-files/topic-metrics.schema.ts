@@ -3,7 +3,7 @@ import { z } from "zod";
 // Not from `primitives`, which hashes with `node:crypto` and so cannot load in a browser.
 import { DateStampSchema } from "../date-stamp.schema";
 
-export const TOPIC_METRICS_REGISTRY_VERSION = "2026-12-27" as const;
+export const TOPIC_METRICS_REGISTRY_VERSION = "2026-12-28" as const;
 
 export const MetricIdSchema = z.string().max(64).regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
 export const MetricLevelSchema = z.enum(["story_cluster", "event", "topic", "tree", "judge", "store", "hot_pill"]);
@@ -64,6 +64,9 @@ export const TopicMetricsRegistrySchema = z.strictObject({
 }).meta({
   version: TOPIC_METRICS_REGISTRY_VERSION,
   readCompatibility: "Holds the committed config/topic-metrics.json.",
-  changelog: [{ version: TOPIC_METRICS_REGISTRY_VERSION, change: "Declare the topic-tree metric registry." }],
+  changelog: [
+    { version: TOPIC_METRICS_REGISTRY_VERSION, change: "Declare the metrics scored on event labels." },
+    { version: "2026-12-27", change: "Declare the topic-tree metric registry." },
+  ],
 });
 export type TopicMetricsRegistry = z.infer<typeof TopicMetricsRegistrySchema>;
