@@ -27,7 +27,7 @@ The same rows then say where the thresholds belong. Each night the judge reads i
 answers from a bounded adaptive window (`window_nights` = 7 up to `max_window_nights` = 14
 nights ending on the night) that scored near each threshold, excluding identical-headline
 overrides (`headline=True`), fits a curve through them, and moves the threshold toward the
-score where the curve says the same-story share reaches the threshold's level: out quickly,
+score where the curve says the same-event share reaches the threshold's level: out quickly,
 in slowly, a step at a time, with every number behind the move written down.
 
 ## Words this page uses
@@ -37,8 +37,8 @@ in slowly, a step at a time, with every number behind the move written down.
 | Pair | Two stories with distinct canonical URLs, at least one from the night's own published day, either from different outlets or folded together from one outlet (`same_outlet_fold`), scored by the same arithmetic the grouping pass uses. A pair of addresses is one pair, however many item ids carry them |
 | Decision stratum | Which mutually exclusive cluster-decision bucket held the pair: `accepted_merge`, `title_relaxed_merge`, `headline_override`, `same_outlet_fold`, `anchor_vetoed`, `near_floor_rejected`, or `random_noncandidate` |
 | Usable pair | A judged pair whose two readings, in file order and swapped, agree. Two agreed UNCLEAR readings are usable |
-| Lower bound threshold | The score at which the fitted same-story share reaches the lower target, marking the entry to the ambiguous range |
-| Upper bound threshold | A learned score where the fitted same-story share reaches the upper target. It is not the upper sampling center or a publication decision |
+| Lower bound threshold | The score at which the fitted same-event share reaches the lower target, marking the entry to the ambiguous range |
+| Upper bound threshold | A learned score where the fitted same-event share reaches the upper target. It is not the upper sampling center or a publication decision |
 | Assembly merge floor | The score-only cutoff in the selected cluster recipe. It is the exact upper sampling center, not a learned threshold or a reporting cutoff |
 | Ambiguous range | The scores between the two thresholds, where the judge's answers are mixed |
 | Slice | A narrow range of scores that has its own sampling chance. The score range from -1 to 1 is cut into slices every night |
@@ -49,9 +49,9 @@ in slowly, a step at a time, with every number behind the move written down.
 | Sampling chance | Usable pairs over available pairs, for one slice on one night: the chance a pair of that slice was both taken and usable |
 | Weight | One over the sampling chance. A usable pair stands for that many pairs of its slice |
 | Thresholds in force | The raw references a draw followed: the learned lower threshold and the Assembly floor. In legacy draws, both were learned thresholds |
-| Share level | The fitted same-story share that defines a threshold. A threshold is the score where the curve reaches the configured share |
+| Share level | The fitted same-event share that defines a threshold. A threshold is the score where the curve reaches the configured share |
 | Evidence | The usable non-headline pairs that scored within 0.06 of a threshold over its adaptive window ending on the reviewed digest, read the way tonight's were |
-| Curve | The rise of the same-story share with the score, fitted to the evidence as a logistic curve with an intercept and a steepness |
+| Curve | The rise of the same-event share with the score, fitted to the evidence as a logistic curve with an intercept and a steepness |
 | Pull | A soft tug that keeps the curve's steepness near its recent median, so thin evidence can shift the curve and cannot tilt it |
 | Estimate | The score where the curve reaches the threshold's share level |
 | Gap | The estimate less where the threshold stood. A negative gap says the evidence puts the threshold lower |
@@ -148,7 +148,7 @@ stage reads is the row a reader later reads.
 
 ## Which pairs the draw can take
 
-The night's pairs are every comparison the same-story pass would weigh that holds at
+The night's pairs are every comparison the same-event pass would weigh that holds at
 least one story of the night's own day. A pair of two earlier-day stories is left out:
 the pass never joins them, so a verdict on it changes nothing, and it was drawn the
 night the later of the two was new. A pair of addresses is kept once: a story
@@ -649,7 +649,7 @@ mix changed; compare unchanged cases to isolate changes in the judge's answers.
 ## Finding where each threshold belongs
 
 After a night's pairs are filed, the review asks of each threshold where the judge's
-answers say the same-story share reaches the threshold's level, and whether to move
+answers say the same-event share reaches the threshold's level, and whether to move
 toward that score. The arithmetic is four small pure modules, which read no file, no
 config file and no clock, and one stage that joins them:
 
@@ -684,7 +684,7 @@ on the usable pair count, never on the verdicts. Four rules decide which rows co
   grammar, scorer, cosine weight or judge policy changes what an answer means, so
   such pairs are left out and the window restarts by itself the next night. A night
   nothing was judged on has no meaning stamp and so no evidence.
-- **Only usable pairs count.** An answer is "the same story" for a YES, and not for a NO
+- **Only usable pairs count.** An answer is "the same event" for a YES, and not for a NO
   or an UNCLEAR.
 - **Identical-headline overrides stay out of cosine fits.** Pairs with `headline=True`
   score 1.0 outright by rule rather than by cosine, so `evidence_near` excludes them from
@@ -699,10 +699,10 @@ the older night is worked out as if the newer one did not exist.
 
 ### The curve
 
-The share of pairs called the same story is fitted as a logistic curve, with `s` a score:
+The share of pairs called the same event is fitted as a logistic curve, with `s` a score:
 
 ```text
-P(same story | s) = 1 / (1 + exp(-(a + b * s)))
+P(same event | s) = 1 / (1 + exp(-(a + b * s)))
 ```
 
 The intercept `a` and the steepness `b` are the pair that maximises
@@ -806,7 +806,7 @@ ignore range, so it stays exactly where it was and its estimate is still stored.
 Ordinary settlement and the
 [offline replay](../../how-to/evaluate-content-similarity-judge.md#replay-bound-advice)
 ask a different question from the learned move: how far could the lower score for
-different stories rise and the upper score for duplicate stories fall, given the
+different events rise and the upper score for duplicate stories fall, given the
 Judge's own evidence? Advice can also move a proposed bound outward if the evidence
 contradicts the old assignment. No proposed score becomes a sampling center or a
 publication decision. A measured gap can change only how the next eligible draw divides
@@ -842,7 +842,7 @@ uses these checks instead:
    An off-grid floor is valid if its exact geometry fits.
 4. Walk the affected half-open score slices nearest to the reference first.
    Every slice a lower score would add to the duplicate range needs definitive
-   YES and no NO; every slice a higher score would add to the different-story
+   YES and no NO; every slice a higher score would add to the different-event
    range needs definitive NO and no YES. Widening the undecided range needs
    evidence against the old assignment in each affected slice. Check these
    slices on the full sample and after removing each linked group. A missing,
@@ -1144,7 +1144,7 @@ rows and the Gardener compacts them
 | `diagnostics.probability_bins` | 10 | Equal-width probability bins for ECE |
 | `diagnostics.fit_pair_limit` | 1050 | Most keys kept in an exact upper fit proof; larger fits are still used normally |
 | `thresholds.lower_start`, `thresholds.upper_start` | 0.70, 0.93 | The learned thresholds when no recent row sets them; only the lower is a sampling reference |
-| `thresholds.lower_share_level`, `thresholds.upper_share_level` | 0.25, 0.90 | The fitted same-story shares at the lower and upper thresholds; neither is a draw weight or the publication floor |
+| `thresholds.lower_share_level`, `thresholds.upper_share_level` | 0.25, 0.90 | The fitted same-event shares at the lower and upper thresholds; neither is a draw weight or the publication floor |
 | `thresholds.window_nights`, `thresholds.max_window_nights` | 7, 14 | Minimum and maximum UTC nights of `pair-verdicts` the adaptive evidence window uses, including the reviewed digest's date (when `max_window_nights` is null, fixed at `window_nights`) |
 | `thresholds.near_threshold_width` | 0.06 | How far either side of a learned threshold or recorded floor a non-headline pair may score and still be evidence for it |
 | `thresholds.minimum_usable_pairs` | 240 | The fewest usable pairs near a threshold a night may act on |
