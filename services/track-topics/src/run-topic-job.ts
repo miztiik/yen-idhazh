@@ -8,8 +8,8 @@ import { buildMetricRows, listPlacementValues } from "./build-metric-rows";
 import { callTopicApi } from "./call-topic-api";
 import {
   BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
-  LABEL_TOPIC_PATH, LabelTopicResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsResponseSchema,
-  SCORE_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, WRITE_BRIEFING_PATH, WriteBriefingResponseSchema,
+  LINK_STORY_SETS_PATH, LinkStorySetsResponseSchema, SCORE_TOPIC_MAP_PATH, SUGGEST_TOPIC_NAMES_PATH,
+  SuggestTopicNamesResponseSchema, TopicMapSchema, TRACK_TOPICS_VERSION, WRITE_BRIEFING_PATH, WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
 import { loadQualitySettings } from "./declare-quality-settings";
 import { loadTrackTopicsSettings } from "./declare-topic-settings";
@@ -138,7 +138,7 @@ async function main(argv: readonly string[]) {
         map,
         settings,
         generation: health.generation,
-        label: request => post(origin, LABEL_TOPIC_PATH, request, LabelTopicResponseSchema, signal),
+        suggest: request => post(origin, SUGGEST_TOPIC_NAMES_PATH, request, SuggestTopicNamesResponseSchema, signal),
         digest: request => post(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, signal),
         brief: request => post(origin, WRITE_BRIEFING_PATH, request, WriteBriefingResponseSchema, signal),
         save: updated => writeAtomic(mapFile, JSON.stringify(updated)),

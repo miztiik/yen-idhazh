@@ -5,7 +5,7 @@
     {"version": "2026-12-27", "change": "Declare the event lifecycle counts and the chance score of the odd-one-out measures."},
     {"version": "2026-12-27", "change": "Declare the merge and split counts, their reversals and judged precision."},
     {"version": "2026-12-27", "change": "Declare judged link precision and the audit of the join scorer's joins."},
-    {"version": "2026-12-27", "change": "Declare the judged scores per level and the judge's own health."}
+    {"version": "2026-12-27", "change": "Declare the judged scores per level, topic name coverage among them, and the judge's own health."}
   ],
   "metrics": [
     {"id": "events_across_topics", "level": "tree", "name": "Events split across topics",
@@ -297,6 +297,14 @@
      "meaning": "Share of judged nearest topic pairs the judge calls one subject.",
      "unit": "share", "direction": "lower", "target": null, "role": "veto",
      "informs": "The HDBSCAN cluster sizes", "cost": "judged", "nightly_sample": 4, "version": "2026-12-27"},
+    {"id": "topic_name_coverage", "level": "topic", "name": "Names cover held-out headlines",
+     "meaning": "Share of judged headlines the namer never read that fall under their topic's name.",
+     "unit": "share", "direction": "higher", "target": null, "role": "veto",
+     "informs": "The naming prompt and name checks", "cost": "judged", "nightly_sample": 10, "version": "2026-12-27"},
+    {"id": "topic_name_foil_share", "level": "topic", "name": "Names that cover the next topic too",
+     "meaning": "Share of judged headlines from a topic's nearest neighbour that its name also covers; a vague name does.",
+     "unit": "share", "direction": "lower", "target": null, "role": "watch",
+     "informs": "The naming prompt", "cost": "judged", "nightly_sample": 5, "version": "2026-12-27"},
 
     {"id": "judge_planted_caught", "level": "judge", "name": "Planted cases caught",
      "meaning": "Share of planted known-answer cases answered as expected both ways round.",

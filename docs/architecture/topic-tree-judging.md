@@ -28,6 +28,7 @@ and the answers score any setting by replaying it. No step waits for a person.
 | `block_grouping` | How do up to six related reports group into events and occurrences? | A cluster with a copy and its neighbours; reports whose pair answers contradict each other |
 | `odd_story`, `odd_event` | Which of six reports or headlines does not belong? Chance is 1 in 6 | Five from an event or topic and one from the nearest; a topic gets up to three different draws |
 | `duplicate_topic` | Are two groups of headlines one subject? | Each topic beside its nearest one |
+| `name_coverage` | Is a headline about the subject a topic's name says? | For each passed name, one headline of the topic the namer never read, and one of the nearest topic's as a foil |
 | `relation` | Are two linked story clusters linked developments of one happening? | The new [follows and related links](topic-tree.md#links-between-story-clusters) of the run and of the placements before it, the central report of each end |
 
 Each join case keeps what the linker weighed: both floors, the recent members
@@ -47,7 +48,11 @@ kind.
 A question never shows a score, the current grouping or a role. Both readings
 swap the sides or reshuffle the items. A case's id comes from its task and its
 stories, so one question keeps one id. The judge reads each story's text from
-the published days by story key, inside the untrusted fence.
+the published days by story key, inside the untrusted fence. A `name_coverage`
+question also shows the topic's name, fenced too because a model wrote it from
+strangers' headlines; its readings swap the name and the headline, and its id
+includes the name, so a renamed topic is asked again. Its case row holds the
+name in `topic_name`, which is null on every other row.
 
 **Planted cases** with known answers live in
 `config/judges/content-similarity-canaries.json` (`tree_cases`). A council run
@@ -76,10 +81,11 @@ one out, which counts each reading.
 
 The [registry](../../config/topic-metrics.json) names every metric, including
 precision, recall, wrong and missed joins by day gap, link precision, merge and
-split precision, and the judge's own health (planted caught, same answer both
-ways, unresolved share, minutes). Intervals are 95 percent over 1,000 resamples
-of the cases, drawn from a seeded stream, so a re-run gives the same numbers.
-`population` says whether a row scored the live tree or a frozen window.
+split precision, the share of held-out headlines and of foils that a name covers,
+and the judge's own health (planted caught, same answer both ways, unresolved
+share, minutes). Intervals are 95 percent over 1,000 resamples of the cases,
+drawn from a seeded stream, so a re-run gives the same numbers. `population` says
+whether a row scored the live tree or a frozen window.
 
 ## Frozen windows and trials
 
@@ -149,7 +155,7 @@ bound a share by the cases' effective number. Every version is filed in
 | `config/track-topics.json` `tree.scorer_enforced` | Whether a scorer that cleared its gates joins; false keeps the fixed rule |
 | `config/judges/content-similarity-judge.json` `tree_cases` | Cases a night, lookback, reasoning budgets, repeat penalty, one prompt file a task |
 
-A night draws about 115 live and 35 frozen cases, plus up to 10 about the run's
+A night draws about 130 live and 35 frozen cases, plus up to 10 about the run's
 merges and splits and up to 20 for the trials.
 Tree cases run after the pair draw and stop at the shard's deadline; what is
 left is asked on a later night.
@@ -162,6 +168,10 @@ with the system it grades.
 **Verdicts are scored two days late.** The council judging a day's cases starts
 at 22:00 UTC the next day and runs for hours, so a run scores the council night
 two days back, which has finished.
+
+**Names are tested on headlines the namer never read.** A name judged on the
+headlines it was written from would score itself. The foil from the nearest
+topic catches a name so broad that it covers anything.
 
 **Live joins come from the linker's own decisions.** The tree grows night by
 night, so replaying one window from nothing would not give the joins it made.
