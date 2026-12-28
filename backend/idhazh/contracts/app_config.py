@@ -130,6 +130,7 @@ class AppConfig(Contract):
                 "absent native Digest response byte bounds use the declared defaults; "
                 "absent summarizer_reasoning leaves thinking to the model preset; "
                 "absent console.show_panel_query shows the panel query button; "
+                "absent ui.story_board and its knobs use declared defaults; "
                 "retired summarize.asks_for_a_visual_plan and prompt_files.generate_labels "
                 "are refused by name; "
                 "retired visual type/kind "
@@ -164,6 +165,11 @@ class AppConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-28",
+            change="Add optional ui.story_board, the reading page's story card knobs.",
+            why="The surface knobs the appearance file shares gained the story board.",
+        ),
+        ChangelogEntry(
             version="2026-12-27T15:40",
             change="Remove evaluation.labellers, label_draw_per_decile and label_min_run_days.",
             why="The human labelling tool that read them is gone.",
@@ -180,11 +186,6 @@ class AppConfig(Contract):
         ),
         ChangelogEntry(
             version="2026-12-25T21:01",
-            change="Add ledger.native_ledger_timeout_seconds for native operator-ledger reads.",
-            why="A stalled retained Python reader must not wait indefinitely.",
-        ),
-        ChangelogEntry(
-            version="2026-12-25T18:00",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),

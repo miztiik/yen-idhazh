@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition
@@ -209,6 +209,11 @@ cannot be gamed and two builds of one day are identical.
 
 **Below `ui.leading_min` the block does not render.** Four real leads beat five
 with one filler.
+
+**Each lead says why in two forms.** `reason` is the sentence a reader checks
+against the story. `reason_kind` names the claim it makes, and `reason_subject`
+carries the watched subject's name when the claim is about one (`shared-subject`
+or `watchlist`), so a page can write a short tag without parsing the sentence.
 
 **The publisher keeps the block's history for the day.** Each lead carries
 `first_led_at`, the UTC instant the story first led, and `earlier_leads` lists

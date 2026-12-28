@@ -16,7 +16,7 @@ export const DIGEST_VIEW_VERSION = "2026-12-28";
 export const COVERAGE_NAMES_MAX = 3;
 
 const changelog = [
-  { version: "2026-12-28", change: "Carry each lead's first-led time and the day's earlier leads.", why: "The page marks a story that just arrived and lists earlier leads." },
+  { version: "2026-12-28", change: "Carry each lead's reason kind and watched subject, its first-led time, the day's earlier leads and each story's previous-day newsroom count.", why: "The page tags why a story leads, marks a new story, lists earlier leads and says whether a story is growing." },
   { version: "2026-12-08", change: "Carry current labels and derived section counts alongside legacy items.", why: "A mixed edition keeps the recorded label variant for each article." },
   { version: "2026-12-03", change: "Remove publisher kind from the reader view.", why: "Story cards use content-derived article kind without feed-label fallbacks." },
   { version: "2026-11-28", change: "Project optional article_kind, sentiment, and gated stances to reader view.", why: "Reader cards render editorial classifiers while older served days keep null." },
@@ -91,6 +91,7 @@ const DigestViewItemSchemaBase = z.strictObject({
   article_kind: SlugSchema.nullable().default(null),
   sentiment: SlugSchema.nullable().default(null),
   stances: z.array(DigestStanceSchema).nullable().default(null),
+  newsrooms_previous_day: DigestPositiveCountSchema.nullable().default(null),
 });
 
 export const DigestViewItemSchema = z.preprocess(
@@ -227,7 +228,7 @@ export const DigestViewSchema = z.preprocess(
 ).meta({
   version: DIGEST_VIEW_VERSION,
   changelog,
-  readCompatibility: "source_kind is not projected from stored days; absent first_led_at and earlier_leads are unknown; absent article_kind, sentiment, and stances default to null; retired visual kinds project to null; absent/null historical kinds retain the chart path; cached-day ingestion applies the same rule; absent current labels preserve legacy filing, while null section_id with tags is unsectioned; older views may omit the derived sections",
+  readCompatibility: "source_kind is not projected from stored days; absent reason_kind, reason_subject, first_led_at, earlier_leads and newsrooms_previous_day are unknown; absent article_kind, sentiment, and stances default to null; retired visual kinds project to null; absent/null historical kinds retain the chart path; cached-day ingestion applies the same rule; absent current labels preserve legacy filing, while null section_id with tags is unsectioned; older views may omit the derived sections",
 });
 
 export type DigestCoverage = z.infer<typeof DigestCoverageSchema>;

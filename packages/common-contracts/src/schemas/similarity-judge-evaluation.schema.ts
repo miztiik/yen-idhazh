@@ -184,8 +184,17 @@ export const EvaluationDigestVerticalRefSchema = z.strictObject({
 export const EvaluationDigestLeadSchema = z.strictObject({
   item_id: DigestItemIdSchema,
   reason: NonEmptySchema,
-  // Optional with no default, so the hash of a frozen day does not change.
+  // These three are optional with no default, so the hash of a frozen day does not change.
+  reason_kind: z.enum([
+    "multi-outlet-cluster", "shared-subject", "watchlist", "carried-by", "desk-fallback",
+  ]).nullable().optional(),
+  reason_subject: NonEmptySchema.nullable().optional(),
   first_led_at: UtcSecondTimestampSchema.nullable().optional(),
+}).superRefine((lead, ctx) => {
+  if (lead.reason_subject != null
+    && lead.reason_kind !== "shared-subject" && lead.reason_kind !== "watchlist") {
+    reject(ctx, "only a shared-subject or watchlist reason names a subject", ["reason_subject"]);
+  }
 });
 
 export const EvaluationEarlierStorySchema = z.strictObject({
@@ -236,6 +245,8 @@ const EvaluationDigestItemInnerSchema = z.strictObject({
   also_covered_by: CountSchema.nullable().default(null),
   same_story_as: DigestItemIdSchema.nullable().default(null),
   also_ran_earlier: z.array(EvaluationEarlierStorySchema).max(EARLIER_OUTLETS_MAX).default([]),
+  // Optional with no default, so the hash of a frozen day does not change.
+  newsrooms_previous_day: PositiveCountSchema.nullable().optional(),
   introduced_by_run: PositiveCountSchema,
   updated_at: UtcSecondTimestampSchema.nullable().default(null),
   updated_by_run: PositiveCountSchema.nullable().default(null),
@@ -273,6 +284,9 @@ const EvaluationDigestItemInnerSchema = z.strictObject({
   }
   if (item.same_story_as !== null && item.also_covered_by === null) {
     reject(ctx, "an item the view collapses knows how many sources covered it", ["also_covered_by"]);
+  }
+  if (item.same_story_as !== null && item.newsrooms_previous_day != null) {
+    reject(ctx, "only the kept story counts the previous day's newsrooms", ["newsrooms_previous_day"]);
   }
   const earlierIds = item.also_ran_earlier.map(entry => entry.item_id);
   if (earlierIds.includes(item.item_id)) {

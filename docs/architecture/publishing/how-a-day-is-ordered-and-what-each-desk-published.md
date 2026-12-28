@@ -1,6 +1,6 @@
 # How a day is ordered, and what each desk published
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Two orders run over one day and they answer different questions: the stream is
 every story in the order each run added it, and the leading block is the day's
@@ -78,7 +78,11 @@ sum of what the story is worth, multiplied by what its age has done to that.
 Assemble reads the multi-outlet floor, weight, cap, and minimum summary length
 only from `ui` in [`config/idhazh.json`](../../../config/idhazh.json).
 The digest renders the chosen leads without scoring them, so
-`config/appearance.json` does not set these four knobs.
+`config/appearance.json` does not set these four knobs. Each lead reaches the
+digest day with its sentence, the claim the sentence makes (`reason_kind`) and,
+for `shared-subject` and `watchlist` only, the watched subject it names
+(`reason_subject`), so a page can tag a story without parsing the sentence. A
+day published before these were recorded reads as unknown.
 
 | Term | Knob | Ships at | What it is |
 | --- | --- | ---: | --- |

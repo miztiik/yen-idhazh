@@ -43,3 +43,15 @@ test("a story that led before times were recorded stays unknown instead of looki
   const next = carryLeadHistory(day("2026-12-27T12:00:00Z", ["world-01", "world-02"]), unrecorded);
   expect(read(next).leads).toEqual([["world-01", null], ["world-02", "2026-12-27T12:00:00Z"]]);
 });
+
+test("a lead keeps the claim that put it in the block, now and after it drops out", () => {
+  const claim = { reason: "Grid is on our watchlist.", reason_kind: "watchlist", reason_subject: "Grid" } as const;
+  const claimed = (at: string, ids: string[]) =>
+    DigestDaySchema.parse({ ...day(at, []), leads: ids.map(id => ({ item_id: id, ...claim })) });
+  const one = carryLeadHistory(claimed("2026-12-27T09:00:00Z", ["world-01", "world-02"]), null);
+  const two = carryLeadHistory(claimed("2026-12-27T12:00:00Z", ["world-02"]), one);
+  expect([...two.leads, ...two.earlier_leads]).toEqual([
+    { item_id: "world-02", ...claim, first_led_at: "2026-12-27T09:00:00Z" },
+    { item_id: "world-01", ...claim, first_led_at: "2026-12-27T09:00:00Z" },
+  ]);
+});

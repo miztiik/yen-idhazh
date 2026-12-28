@@ -2,6 +2,9 @@
 import { expect, test } from "bun:test";
 import { deriveDigestItemId } from "@idhazh/common-contracts";
 import { AssembleStoryDayRequest } from "../../cluster-stories/src/declare-cluster-contracts";
+import { ASSEMBLE_STORY_DAY_VERSION } from "../../cluster-stories/src/declare-cluster-paths";
+import { TopStoriesPolicySchema } from "../../top-stories/src/declare-selection-contracts";
+import { selectTopStories } from "../../top-stories/src/select-top-stories";
 import { verifyStoryDayReply } from "../src/verify-story-day-reply";
 
 test("accepts a complete projection and rejects replies that lose or misattribute items", () => {
@@ -24,16 +27,16 @@ test("accepts a complete projection and rejects replies that lose or misattribut
     band: "high", truncated: false, rank_score: 1, introduced_by_run: 1,
   });
   const request = AssembleStoryDayRequest.parse({
-    version: "2026-12-10", date: day, now: `${day}T09:00:00Z`, prepared_cutoff: null,
+    version: ASSEMBLE_STORY_DAY_VERSION, date: day, now: `${day}T09:00:00Z`, prepared_cutoff: null,
     publish: true, accepted_base: "a".repeat(40), source_delivery: `${day}-17`,
     base_dir: "backend/var/story-base", published_window_days: 2,
     items: [item(first), item(second)], fresh_item_ids: [first, second], top_stories: null,
   });
   const projection = (item_id: string) => ({
-    item_id, same_story_as: null, also_covered_by: null, also_ran_earlier: [],
+    item_id, same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null,
   });
   const reply = {
-    version: "2026-12-10", date: day, recipe: identity, same_story_floor_applied: 0.9,
+    version: ASSEMBLE_STORY_DAY_VERSION, date: day, recipe: identity, same_story_floor_applied: 0.9,
     projected_items: [projection(first), projection(second)],
     leads: [],
     candidate_cluster_state: null, top_stories_observations: null,
@@ -48,7 +51,37 @@ test("accepts a complete projection and rejects replies that lose or misattribut
     ...reply, projected_items: [projection(second), projection(first)],
   })).toThrow("cover the admitted edition");
   expect(() => verifyStoryDayReply(request, identity, {
-    ...reply, leads: [{ item_id: deriveDigestItemId("f".repeat(64)), reason: "Foreign" }],
+    ...reply,
+    leads: [{
+      item_id: deriveDigestItemId("f".repeat(64)), reason: "Foreign",
+      reason_kind: "carried-by", reason_subject: null,
+    }],
+  })).toThrow("lead coverage");
+  const selection = selectTopStories({
+    date: day, now: `${day}T09:00:00Z`, story_clusters: [], desk_names: { world: "World" },
+    watchlist: [{ id: "headline", display_name: "Headline watch", terms: ["Headline"] }],
+    policy: TopStoriesPolicySchema.parse({ leading_min: 1 }),
+    items: [{
+      item_id: first, section_id: "world", title: "Headline", summary_has_readable_text: true,
+      source_id: "example", source_name: "Example", published_at: `${day}T08:00:00Z`, time_source: "feed",
+      band: "high", truncated: false, rank_score: 1, carried_by: null, same_story_as: null,
+    }],
+  });
+  const selecting = AssembleStoryDayRequest.parse({
+    ...request,
+    top_stories: {
+      generated_at: `${day}T09:00:00Z`, watchlist: [], desk_names: {}, policy: {},
+      request_timeout_ms: 1_000, max_response_bytes: 65_536,
+    },
+  });
+  const lead = {
+    item_id: first, reason: "Headline watch is on our watchlist.",
+    reason_kind: "watchlist", reason_subject: "Headline watch",
+  } as const;
+  const selected = { ...reply, leads: [lead], top_stories_observations: selection };
+  expect(verifyStoryDayReply(selecting, identity, selected).leads).toEqual([lead]);
+  expect(() => verifyStoryDayReply(selecting, identity, {
+    ...selected, leads: [{ ...lead, reason_subject: "Another subject" }],
   })).toThrow("lead coverage");
   const cutoff = `${day}T09:00:00Z`;
   const candidate = {
