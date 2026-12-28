@@ -138,6 +138,7 @@ test("same-day layouts and older rows default absent optional cells and reasons 
     const admittedPair = admitSimilarityJudgeRow("pair-verdicts", { ...pair(), version }, context);
     expect(admittedPair.verdict_reason).toBeNull();
     expect(admittedPair.verdict_swapped_reason).toBeNull();
+    expect(admittedPair.rescaled_score).toBeNull();
     expect(admittedPair.tokens_in).toBeNull();
     expect(admittedPair.decision_stratum).toBeNull();
     const admittedThreshold = admitSimilarityJudgeRow("threshold-history", { ...threshold(), version }, context);
@@ -148,7 +149,7 @@ test("same-day layouts and older rows default absent optional cells and reasons 
   expect(admitSimilarityJudgeRow("pair-verdicts", { ...judgedPair("2026-12-21"), verdict_reason: "Different event." }, context)
     .verdict_reason).toBe("Different event.");
   for (const [ledger, raw] of [["pair-verdicts", pair()], ["threshold-history", threshold()]] as const) {
-    expect(() => admitSimilarityJudgeRow(ledger, { ...raw, version: "2026-12-22" }, context)).toThrow();
+    expect(() => admitSimilarityJudgeRow(ledger, { ...raw, version: "2026-12-29" }, context)).toThrow();
   }
   expect(SimilarityPairRowSchema).toBeInstanceOf(z.ZodObject);
   expect(SimilarityThresholdStoredRowSchema).toBeInstanceOf(z.ZodObject);
