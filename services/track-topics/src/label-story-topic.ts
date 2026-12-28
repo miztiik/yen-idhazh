@@ -1,13 +1,9 @@
-/** What short name and one-sentence summary do a topic's keywords and topic sentences support? */
+/** What name and one-sentence summary does the model give a topic from its stories' evidence? */
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import { z } from "zod";
 import { cleanLine, completeLine } from "./clean-model-line";
-import type { LabelReason, LabelTopicRequest } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { ReplyRefused, type Generate } from "./generate-text";
-
-// A title longer than this is a sentence, not a name.
-const MAX_TITLE_WORDS = 6;
 
 const replySchema = (settings: TrackTopicsSettings["labels"]) => ({
   type: "object",
@@ -35,35 +31,51 @@ export function distinctKeywords<T extends { term: string }>(ranked: readonly T[
   }));
 }
 
+/** A final dot is not part of a name, unless it closes an initial as in "U.S.". */
+const cleanTitle = (title: string) =>
+  cleanLine(title).replace(/^"+|"+$/gu, "").replace(/(?<!(?<!\p{L})\p{Lu})\.+$/u, "").trim();
+
+export type ModelName =
+  | { title: string; summary: string | null; reason: null }
+  | { title: null; summary: null; reason: "unusable_reply" | "refused_title" };
+
 export async function labelStoryTopic(input: {
-  request: LabelTopicRequest;
+  /** Phrases from the headlines, best first. */
+  phrases: readonly string[];
+  keywords: readonly string[];
+  headlines: readonly string[];
+  sentences: readonly string[];
+  /** Nearby topics, whose headlines the name must not fit. */
+  neighbours: readonly { name: string | null; headlines: readonly string[] }[];
   settings: TrackTopicsSettings["labels"];
   system: string;
   generate: Generate;
   signal: AbortSignal;
-}): Promise<{ title: string; summary: string | null; reason: LabelReason | null }> {
-  const { request, settings } = input;
-  const user = untrustedBlock([
-    `Keywords: ${request.keywords.slice(0, settings.keywords).join(", ")}`,
-    `Topic sentences: ${request.sentences.slice(0, settings.sentences)
-      .map(sentence => sentence.slice(0, settings.sentence_chars)).join(" | ")}`,
-  ].join("\n"));
-  let reason: LabelReason = "unusable_reply";
+}): Promise<ModelName> {
+  const { settings } = input;
+  const clip = (text: string) => text.slice(0, settings.sentence_chars);
+  const parts = [untrustedBlock([
+    `Phrases: ${input.phrases.join(" | ")}`,
+    `Keywords: ${input.keywords.join(", ")}`,
+    `Headlines: ${input.headlines.map(clip).join(" | ")}`,
+    `Topic sentences: ${input.sentences.map(clip).join(" | ")}`,
+  ].join("\n"))];
+  if (input.neighbours.length > 0) {
+    parts.push(`Neighbouring topics, which the name must not fit:\n${untrustedBlock(input.neighbours
+      .map(neighbour => `${neighbour.name ?? "Unnamed"}: ${neighbour.headlines.map(clip).join(" | ")}`).join("\n"))}`);
+  }
   try {
     const content = await input.generate({
-      system: input.system, user, name: "topic_label", schema: replySchema(settings),
+      system: input.system, user: parts.join("\n\n"), name: "topic_label", schema: replySchema(settings),
       maxTokens: settings.max_tokens, temperature: settings.temperature, signal: input.signal,
     });
     const reply = Reply.parse(JSON.parse(content));
-    const title = cleanLine(reply.title);
-    const words = title.split(" ").filter(Boolean).length;
-    if (words >= 1 && words <= MAX_TITLE_WORDS && reply.title.length < settings.title_chars) {
-      return { title, summary: completeLine(reply.summary, settings.summary_chars), reason: null };
-    }
-    reason = "refused_title";
+    // A title that reaches the grammar's cap was cut mid-word.
+    if (reply.title.length >= settings.title_chars) return { title: null, summary: null, reason: "refused_title" };
+    return { title: cleanTitle(reply.title), summary: completeLine(reply.summary, settings.summary_chars), reason: null };
   } catch (error) {
-    // A bad reply names the topic from its keywords; a server that cannot answer still fails the method.
+    // A bad reply leaves the headlines to name the topic; a server that cannot answer still fails the method.
     if (!(error instanceof ReplyRefused || error instanceof SyntaxError || error instanceof z.ZodError)) throw error;
+    return { title: null, summary: null, reason: "unusable_reply" };
   }
-  return { title: keywordTitle(request.keywords), summary: null, reason };
 }

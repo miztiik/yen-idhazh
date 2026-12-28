@@ -31,7 +31,8 @@ import {
 	engineOrigins,
 	liveBaseUrl,
 	liveOrigins,
-	voiceOrigins
+	voiceOrigins,
+	voiceScripts
 } from '../asset-base.js';
 import { engineExtensionRepository, ledgerLiveBaseUrl } from '../src/lib/server/config';
 
@@ -74,6 +75,9 @@ test.describe('the asset base URL ships shut', () => {
 	test('the voice origins are the download host and the CDN names the voice config lists', () => {
 		const speech = JSON.parse(readFileSync(join(FRONTEND, '..', 'config', 'synthesize-speech', 'browser.json'), 'utf8'));
 		expect(voiceOrigins()).toEqual([new URL(speech.voice_base_url).origin, ...speech.voice_cdn_origins]);
+		// The one outside script the policy admits is that exact file, never its whole host.
+		expect(voiceScripts()).toEqual([speech.espeak_module_url]);
+		expect(new URL(speech.espeak_module_url).pathname).toMatch(/\.js$/);
 	});
 
 	test('the chat model origins are the model host and the CDN names the chat config lists', () => {

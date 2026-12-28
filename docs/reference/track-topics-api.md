@@ -15,7 +15,7 @@ stages in `declare-tree-stage-contracts.ts`, version `2026-12-27`.
 | GET | `/api/2026-12-27/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available, and which model and prompts write text |
 | GET | `/api/2026-12-27/get-track-topics-schema` | - | OpenAPI document |
 | POST | `/api/2026-12-27/build-topic-map` | encoder; stores | The window's stories, a mode and the saved map, after the link and placement stages: topics over the tree's events, story clusters, events and measures |
-| POST | `/api/2026-12-27/label-topic` | llama | Keywords and topic sentences to a short name and one sentence, or why not |
+| POST | `/api/2026-12-27/suggest-topic-names` | llama | A topic's story clusters, keywords, neighbours and the names taken to a [checked name](../architecture/track-topics.md#how-a-topic-is-named) and one sentence |
 | POST | `/api/2026-12-27/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
 | POST | `/api/2026-12-27/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
 | POST | `/api/2026-12-27/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |

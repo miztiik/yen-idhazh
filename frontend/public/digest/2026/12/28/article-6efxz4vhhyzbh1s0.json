@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share of white Christmases (snow on ground Dec 24\u201326)",
+    "y": "Change in share between periods, percentage points"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-6efxz4vhhyzbh1s0",
+  "marks": [
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1076-1079"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-35","version": "2026-11-25"},"element_id": null,"mark_id": "m0","source_text": "35%","text": null,"time": null,"unit": "%","value": "-35"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1940-1943"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-45","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "45%","text": null,"time": null,"unit": "%","value": "-45"},
+    {"derived": null,"element_id": "quantity-1049-1052","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "60"},
+    {"derived": null,"element_id": "quantity-1881-1884","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "70"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Southern Midwest US","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Northern China and Mongolia","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Christmas Snow Cover Change by Region",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
