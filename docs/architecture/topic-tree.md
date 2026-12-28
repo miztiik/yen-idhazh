@@ -287,10 +287,11 @@ dated on different days. Money is left out because a deal or a box office
 revises its sum under much the same headline, and casualty words stay because a
 protest over prices counts its dead. On the
 [labelled pairs](../../corpus/encoder-comparison-1/README.md#event-labels), the
-signs flag eight pairs labelled two events and none labelled one. The counted
-sign finds six of the eight and the dated opening two; the identical template
-finds none of them, and stays for date-only series such as a morning briefing,
-which only it finds.
+signs flag eight pairs labelled two events and none labelled one, and the replay
+reads 33 of 294 wrong joins against 40 without the rule, with missed joins at 102
+of 552 either way. The counted sign finds six of the eight and the dated opening
+two; the identical template finds none of them, and stays for date-only series
+such as a morning briefing, which only it finds.
 
 **The founder floor stays under the scorer.** Drift builds join by join, and a
 scorer adds up evidence, so names or words a page can stuff could outvote a weak
