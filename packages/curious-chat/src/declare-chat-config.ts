@@ -33,6 +33,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
     + "refusal instruction; drop support_floor and citation_move_margin; fuse headline words with meaning.",
   why: "An answer is written from reranked evidence, and a claim is shown only when a story entails it, which "
     + "similarity cannot tell.",
+}, {
+  version: "2026-12-28",
+  change: "Add verify.tie_entail_min.",
+  why: "One strong entailment can outweigh an equal number of disputing stories; a weak one must not.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -94,8 +98,9 @@ export const BrowserChatSettingsSchema = z.strictObject({
   }),
   verify: z.strictObject({
     entail_min: Share.describe("A claim is supported when a story entails it at least this strongly."),
+    tie_entail_min: Share.describe("When as many stories dispute a claim as entail it, one must entail it this strongly."),
     contradict_min: Share.describe("A story contradicts a claim at least this strongly."),
-    premise_similarity_min: Share.describe("The verifier reads only text at least this similar to the claim."),
+    premise_similarity_min: Share.describe("The verifier reads a cited story, and other text at least this similar."),
   }),
   quotes_max: Positive.describe("Sentences quoted when no written claim passed the check."),
   metrics: z.strictObject({

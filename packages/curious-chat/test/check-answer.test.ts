@@ -33,6 +33,22 @@ test("sentences keep their own citations, wherever the model writes them", () =>
     { text: "Mr. Rao said so.", wrote: [1, 2] },
     { text: "Bridge: one lane closes", wrote: [2, 3] },
   ]);
+  // A number stays with its abbreviation, and a removed mark leaves no dangling words or comma.
+  expect(splitAnswer("It cost Rs. 400 crore, as stated in [1]. His film was Juror No. 2, [2].")).toEqual([
+    { text: "It cost Rs. 400 crore.", wrote: [1] },
+    { text: "His film was Juror No. 2.", wrote: [2] },
+  ]);
+  // The story credit a model copies from the prompt is not part of the fact.
+  expect(splitAnswer("Mint, 25 December 2026 \u2013 He was 96 [1]. Skyroot broke ground (Business Today, 25 December 2026) [2]."))
+    .toEqual([{ text: "He was 96.", wrote: [1] }, { text: "Skyroot broke ground.", wrote: [2] }]);
+});
+
+test("a figure written as money must be money in a story", async () => {
+  const rate = { ...stories[0]!, text: "The rupee rose to 96.65 against the US dollar on a \u20b9400-crore deal." };
+  const entailed: Judges = { ...judges, entailment: async pairs => pairs.map(() => ({ entail: 0.9, contradict: 0 })) };
+  const { sentences } = await checkAnswer("The bank sold $96.65 [1]. The deal is 400 crore rupees [1].", [rate], [],
+    { judges: entailed, embed, settings: settings.verify });
+  expect(sentences.map(one => one.verdict)).toEqual(["unconfirmed", "supported"]);
 });
 
 test("a claim its stories contradict is never supported, however close in meaning", async () => {
@@ -40,6 +56,14 @@ test("a claim its stories contradict is never supported, however close in meanin
   expect(sentences.map(one => [one.verdict, one.cites])).toEqual([["contradicted", [1]], ["supported", [2]]]);
   expect(cited.map(story => story.item_id)).toEqual(["film"]);
   expect(flags).toContain("contradicted_sentence");
+});
+
+test("a cited story is read even when the claim is far from it in meaning", async () => {
+  // Every text sits at right angles to the claim, so only the citation brings a story to the verifier.
+  const apart = async (text: string) => (text.startsWith("He died") ? [1, 0] : [0, 1]);
+  const { sentences } = await checkAnswer("He died aged 96 [2].", stories, [],
+    { judges, embed: apart, settings: settings.verify });
+  expect(sentences[0]).toMatchObject({ verdict: "supported", cites: [2], supporting: [2] });
 });
 
 test("a leading Yes is dropped, a figure must be in a supporting story, and a bare No claims nothing", async () => {
@@ -53,18 +77,19 @@ test("a leading Yes is dropped, a figure must be in a supporting story, and a ba
   expect((await check("No.")).sentences[0]).toMatchObject({ claim: false, verdict: null });
 });
 
-test("a claim more stories contradict than support stays out, and without a verifier nothing is shown", async () => {
+test("a claim more stories contradict than support stays out, and a tie needs strong support", async () => {
   const third = { ...stories[0]!, item_id: "third", text: "Another report." };
-  const split: Judges = {
+  const split = (entail: number): Judges => ({
     ...judges,
     entailment: async pairs => pairs.map(([premise]) => (premise === third.text
-      ? { entail: 0.8, contradict: 0 } : { entail: 0, contradict: 0.9 })),
-  };
-  const checkWith = (chosen: CitableStory[]) =>
-    checkAnswer("The mine runs [1].", chosen, [], { judges: split, embed, settings: settings.verify });
+      ? { entail, contradict: 0 } : { entail: 0, contradict: 0.9 })),
+  });
+  const checkWith = async (entail: number, chosen: CitableStory[]) => (await checkAnswer(
+    "The mine runs [1].", chosen, [], { judges: split(entail), embed, settings: settings.verify })).sentences[0]!.verdict;
   const fourth = { ...stories[1]!, item_id: "fourth" };
-  expect((await checkWith([third, stories[0]!, fourth])).sentences[0]!.verdict).toBe("contradicted");
-  expect((await checkWith([third, stories[0]!])).sentences[0]!.verdict).toBe("supported");
+  expect(await checkWith(0.95, [third, stories[0]!, fourth])).toBe("contradicted");
+  expect(await checkWith(0.95, [third, stories[0]!])).toBe("supported");
+  expect(await checkWith(0.8, [third, stories[0]!])).toBe("contradicted");
   expect((await check("Clint Eastwood died aged 96 [1].", null)).sentences[0]!.verdict).toBe("unconfirmed");
 });
 
@@ -75,8 +100,12 @@ test("a date a story does not report cannot be disputed by it, and only punctuat
     entailment: async pairs => pairs.map(([premise]) => (premise === stories[1]!.text
       ? { entail: 0.9, contradict: 0 } : { entail: 0.01, contradict: 0.99 })),
   };
-  const { sentences } = await check("The evidence suggests that he died on December 22 [2].", weekday);
+  const { sentences } = await check("Based on the news reports, he died on December 22 [2].", weekday);
   expect(sentences.map(one => [one.text, one.verdict])).toEqual([["He died on December 22.", "supported"]]);
+  // Alone, the weekday report cannot contradict a date it never states.
+  const alone = await checkAnswer("He died on December 22 [1].", [stories[0]!], [],
+    { judges: weekday, embed, settings: settings.verify });
+  expect(alone.sentences[0]!.verdict).toBe("unconfirmed");
   expect((await check("No new films were made [1].")).sentences[0]!.text).toBe("No new films were made.");
 });
 
@@ -91,5 +120,6 @@ test("an answer that only says the stories do not cover it is a refusal", async 
   expect((await check("The digest stories do not cover this.")).refused).toBe(true);
   expect((await check("The stories do not say why, but he died [1].")).refused).toBe(false);
   expect(isRefusal("The bridge is not mentioned in any story.")).toBe(true);
+  expect(isRefusal("I don't know if he is alive.")).toBe(true);
   expect(isRefusal("The mayor did not say when the bridge opens.")).toBe(false);
 });

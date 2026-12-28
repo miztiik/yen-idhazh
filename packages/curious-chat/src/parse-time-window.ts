@@ -106,22 +106,26 @@ const RULES: DateRule[] = [
   },
 ];
 
-/** The question without its date words, and the periods those words name. */
-export function readDateWords(question: string): { rest: string; periods: DatePeriod[] } {
+/** The question without its date words, the periods they name, and whether they say when things happened. */
+export function readDateWords(question: string): { rest: string; periods: DatePeriod[]; happened: boolean } {
   let rest = question;
+  let happened = false;
   const periods: DatePeriod[] = [];
   for (const rule of RULES) {
     rest = rest.replace(new RegExp(PREPOSITION + rule.pattern, "giu"), (match: string, ...args: unknown[]) => {
       const groups = args.at(-1) as Groups;
       const period = rule.read(groups);
       if (!period) return match;
-      periods.push(groups.prep?.toLowerCase() === "since"
+      const prep = groups.prep?.toLowerCase();
+      // "In October" says when it happened; "October's news" or "from October" when it was reported.
+      happened ||= prep === "in" || prep === "during";
+      periods.push(prep === "since"
         ? today => ({ first: period(today).first, last: today })
         : period);
       return " ";
     });
   }
-  return { rest: rest.replace(/\s+/gu, " ").trim(), periods };
+  return { rest: rest.replace(/\s+/gu, " ").trim(), periods, happened };
 }
 
 /**
