@@ -21,9 +21,6 @@ export const DropReasonSchema = z.enum([
   "REJECTED_GLOBAL_CAPACITY_REACHED",
 ]);
 export type DropReason = z.infer<typeof DropReasonSchema>;
-export const RetainedRejectionReasonSchema = z.string().min(1).max(128)
-  .regex(/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/, "Retained rejection reason must be an uppercase underscore-delimited code");
-export type RetainedRejectionReason = z.infer<typeof RetainedRejectionReasonSchema>;
 export const SourceArticleRefusalReasonSchema = DropReasonSchema.extract(SOURCE_ARTICLE_REFUSAL_REASONS);
 export type RejectionStage = z.infer<typeof RejectionStageSchema>;
 export const HarvestArticleFailureReasonSchema = DropReasonSchema.extract(HARVEST_ARTICLE_FAILURE_REASONS);
