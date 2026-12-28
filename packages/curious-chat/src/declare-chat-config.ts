@@ -75,8 +75,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
   bare_follow_up_words: Words.describe("Words that point back to it when a question names no topic and no date."),
   count_phrases: Phrases.describe("Phrases that ask how many stories; the topic may sit inside them."),
   context_tokens: Positive.describe("Tokens one prompt and its answer may use; the prompt is cut to fit."),
-  output_tokens: z.strictObject({ answer: Positive, memory: Positive })
-    .describe("The most tokens a cited answer, and an answer from the model's memory, may write."),
+  output_tokens: z.strictObject({ answer: Positive }).describe("The most tokens a cited answer may write."),
   rewrite: z.strictObject({
     enabled: z.boolean().describe("Whether the model writes its own search query for a question or a follow-up."),
     output_tokens: Positive,
@@ -118,12 +117,11 @@ export const BrowserChatSettingsSchema = z.strictObject({
     refusal_instruction: Prompt.describe("Added for a model that may refuse; {not_covered} is the refusal sentence."),
     answer_instruction: Prompt.describe("Follows a question about the stories."),
     overview_instruction: Prompt.describe("Follows a question that asks for the leading stories."),
-    memory_system: Prompt.describe("The instructions of an answer from the model's memory, which sees no story."),
   }),
   not_covered_reply: Prompt.describe("What a model that may refuse writes when the evidence does not answer."),
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
-  .refine(settings => settings.output_tokens.answer < settings.context_tokens
-    && settings.output_tokens.memory < settings.context_tokens, "an answer must leave room for its prompt");
+  .refine(settings => settings.output_tokens.answer < settings.context_tokens,
+    "an answer must leave room for its prompt");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;
 export type { LadderStep };
 /** What the chat page reads: these settings, the ladder the model files make, and the helper models. */

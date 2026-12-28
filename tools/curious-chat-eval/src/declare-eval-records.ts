@@ -11,6 +11,10 @@ export const EVAL_RECORDS_CHANGELOG = [{
   change: "Record each answer's outcome, rewrite, candidates, turn measures and stage times, and the run's arm, "
     + "helper models and reranker floor; drop story_similarity.",
   why: "The report scores the five-stage pipeline and shows where its reranker floor falls.",
+}, {
+  version: "2026-12-28",
+  change: "Drop memory_answer.",
+  why: "The page no longer asks the model to answer from memory.",
 }] as const;
 
 const Version = z.literal(EVAL_RECORDS_VERSION);
@@ -49,7 +53,6 @@ export const AnswerRecordSchema = z.strictObject({
     first_word_ms: Measure, prefill_tokens: Count.nullable(), prefill_tps: Measure,
     decode_tokens: Count.nullable(), decode_tps: Measure,
   }).nullable(),
-  memory_answer: z.string().nullable(),
   error: z.string().nullable(),
 });
 export type AnswerRecord = z.infer<typeof AnswerRecordSchema>;

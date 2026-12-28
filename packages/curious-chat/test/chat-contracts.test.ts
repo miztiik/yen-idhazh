@@ -7,7 +7,7 @@ const committed = await Bun.file(new URL("../../../config/curious-chat/settings.
 
 test("the committed settings are accepted, and an answer with no room for its prompt is refused", () => {
   const { browser } = ChatConfigSchema.parse(committed);
-  const tokens = { answer: browser.context_tokens, memory: browser.output_tokens.memory };
+  const tokens = { answer: browser.context_tokens };
   expect(ChatConfigSchema.safeParse({ ...committed, browser: { ...browser, output_tokens: tokens } }).success)
     .toBe(false);
 });
@@ -39,6 +39,13 @@ test("an export survives being saved and read back, and one saved before total_m
   const { total_ms, model, trace, ...older } = exported.turns[0]!;
   const read = ChatExportSchema.parse({ ...exported, version: "2026-12-26", turns: [older] }).turns[0]!;
   expect([read.total_ms, read.model, read.trace]).toEqual([null, null, null]);
+  // A trace saved before the rewrite's timings were kept.
+  const query = { original: "q", model_reply: null, rewrite: null, rejected: null, standalone: "q", searched: ["q"] };
+  const traced = { ...exported.turns[0]!, trace: {
+    outcome: "answered", query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms: {},
+    helpers: { reranker: null, verifier: null }, metrics: null,
+  } };
+  expect(ChatExportSchema.parse({ ...exported, turns: [traced] }).turns[0]!.trace!.query!.timings).toBeNull();
 });
 
 test("each event is a CloudEvent that carries the matching export object", () => {

@@ -60,6 +60,8 @@ test("a turn rewrites the question, answers from reranked evidence and shows onl
     { model, embed, judges: judges(5), reader, onStage: event => stages.push(event.stage) }, settings);
   expect(stages).toEqual(["query", "retrieve", "rerank", "reason", "draft", "respond"]);
   expect(result.trace.query).toMatchObject({ rewrite: "clint eastwood death", standalone: "clint eastwood death" });
+  // The rewrite's own cost is kept, so a request's totals include it.
+  expect(result.trace.query!.timings?.decode_tokens).toBe(5);
   expect(result.trace.query!.searched).toEqual(["is clint eastwood alive", "clint eastwood death"]);
   expect([result.trace.outcome, result.trace.left_out]).toEqual(["answered", 1]);
   expect(asked).toEqual([settings.rewrite.output_tokens, settings.output_tokens.answer]);

@@ -115,11 +115,3 @@ export async function fitAnswerPrompt(
     } else throw new Error("The question does not fit the model's context");
   }
 }
-
-/** The memory call reads no story, so what it says is the model's own memory. */
-export function buildMemoryMessages(question: string, settings: BrowserChatSettings): ChatMessage[] {
-  return [
-    { role: "system", content: settings.prompts.memory_system },
-    { role: "user", content: oneLine(question) },
-  ];
-}
