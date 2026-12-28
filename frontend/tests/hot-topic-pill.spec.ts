@@ -79,7 +79,9 @@ test('a listed story wears the hot pill on its cards, a press opens and closes w
 	await topPill.tap();
 	await expect(tooltip).toContainText('Chip Export Controls');
 	await expect(opened).toHaveAttribute('aria-expanded', 'false');
-	await topPill.tap();
+	// The card lifts a pixel under the finger. A locator tap that finds it moving retries with a scroll, and a scroll
+	// closes the tooltip before the tap arrives, so this tap goes where the finger already is.
+	await topPill.tap({ force: true });
 	await expect(tooltip).toHaveCount(0);
 	await topPill.blur();
 	await topPill.focus();
