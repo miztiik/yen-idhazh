@@ -197,11 +197,13 @@ Table G - Top stories operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| G1 | POST | `/api/2026-12-08/select-top-stories` | Select the day's leading stories from ranked candidates, including candidates with no section. |
+| G1 | POST | `/api/2026-12-28/select-top-stories` | Select the day's leading stories from ranked candidates, including candidates with no section. |
 | G2 | GET | `/api/2026-12-05/get-top-stories-health` | Read configured operational request and item/cluster limits without emitting a work event. |
 
 Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong
-methods return HTTP 405 with `Allow`. Operational bounds live in
+methods return HTTP 405 with `Allow`. The G1 date moves with the request or
+response shape; the response's `algorithm_version` names the selection rule and
+moves only when what gets picked changes. Operational bounds live in
 `config/top-stories.json`; listener host and port live exclusively in
 `config/hono-server.json`. The [listener reference](serve-pipeline-apis.md)
 owns the `top-stories` group's owned-child lifetime and diagnostics.
@@ -365,8 +367,8 @@ Table M - Cluster-stories operations
 All six require a private job lease and return uncached responses. The
 [cluster reference](../architecture/cluster-stories.md) owns execution and
 candidate-state boundaries. Publication and nightly preparation use these
-job-owned routes. The Top stories contract and historical ledger addresses
-remain unchanged.
+job-owned routes. Top stories selection keeps its own route date (Table G), and
+historical ledger addresses remain unchanged.
 
 ## Current faithfulness-scorer family
 

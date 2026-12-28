@@ -13,8 +13,8 @@ New designs, charts and visuals render in the browser. Do not add prerendered da
 - The site footer's top rule reaches both viewport edges and its one line of links is centred. The console footer keeps a filled band aligned to its frame.
 - Keep an item's hierarchy to title, summary and provenance. Use the configured display face for titles and the reading face for prose; data uses tabular numerals.
 - Keep article type readable on phones. Reduce columns before reducing prose size. Pair each size token with its leading token.
-- Edition headers, topic controls and the leading-story index are unboxed. Story cards retain their surfaces and edges.
-- Use the configured display-face toggle and type scale. Do not add a font for a single decorative treatment.
+- Edition headers and topic controls are unboxed. Story cards, the top stories' included, keep their surfaces and edges.
+- Use the configured display-face toggle and type scale. The top stories block reads in the story face (`--font-story`), chosen for headlines read side by side, which the display-face toggle turns off with the others. Do not add a font for a single decorative treatment.
 
 ## The state-driven styling pattern
 
@@ -80,6 +80,8 @@ retain their own roles.
 | `--movement-*` | Whether a change improved or worsened a measure |
 | `--source-swatch-*` | Source identity fill and paired ink (`-text`), plus the unread/read ring |
 | `--glyph-tone-*` | Chrome and topic glyph colours, slotted by desk order; never a verdict |
+| `--newsroom-lightness`, `--newsroom-chroma` | How strongly a newsroom's mark takes its publication swatch's hue |
+| `--story-*` | How fast a story is moving (hot, warm, cool, ice), always beside its word |
 | `--label-tone-*` | Perceptual OKLCH soft fills and paired inks for desks and lenses |
 | `--pill-sentiment-*` | Outcome polarity fills, inks, and borders (`positive`, `negative`, `neutral`) |
 | `--pill-stance-*` | Contrasting opposing-pole fills, inks, and borders for live stance axes |

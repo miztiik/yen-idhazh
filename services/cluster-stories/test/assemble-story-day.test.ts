@@ -448,7 +448,11 @@ describe("assemble-story-day route and ownership checks", () => {
         newsrooms_previous_day: null,
       });
 
-      expect(prepared.leads.map(lead => lead.item_id)).toEqual([modernId, "ai-20", "energy-30"]);
+      expect(prepared.leads.map(lead => [lead.item_id, lead.reason_kind, lead.reason_subject])).toEqual([
+        [modernId, "multi-outlet-cluster", null],
+        ["ai-20", "watchlist", "Nvidia"],
+        ["energy-30", "carried-by", null],
+      ]);
       expect(prepared.top_stories_observations?.stats.selected_multi_outlet_clusters).toBe(1);
 
       const settled = prepared.candidate_cluster_state;
@@ -1189,7 +1193,10 @@ describe("assemble-story-day route and ownership checks", () => {
       topPathsSource.SELECT_TOP_STORIES_PATH as typeof topStoriesClientContracts.SELECT_TOP_STORIES_PATH,
     );
     expect(topStoriesClientContracts.TOP_STORIES_CONTRACT_VERSION).toBe(
-      topSource.TOP_STORIES_CONTRACT_VERSION as "2026-12-08",
+      topSource.TOP_STORIES_CONTRACT_VERSION as "2026-12-28",
+    );
+    expect(topStoriesClientContracts.TOP_STORIES_ALGORITHM_VERSION).toBe(
+      topSource.TOP_STORIES_ALGORITHM_VERSION as "2026-12-08",
     );
     expect(topStoriesClientContracts.TOP_STORIES_ALGORITHM).toBe(
       topSource.TOP_STORIES_ALGORITHM as "centroid-cluster-and-watchlist",
@@ -1499,7 +1506,7 @@ describe("assemble-story-day route and ownership checks", () => {
           }),
         ];
         const validTopReply = {
-          version: "2026-12-08",
+          version: "2026-12-28",
           algorithm: "centroid-cluster-and-watchlist",
           algorithm_version: "2026-12-08",
           date: DAY,
@@ -1508,6 +1515,7 @@ describe("assemble-story-day route and ownership checks", () => {
             item_id: "world-51",
             reason: "The lead story on our World desk.",
             reason_kind: "desk-fallback",
+            reason_subject: null,
             section_id: "world",
             source_id: "feed-1",
             score: 1.0,
