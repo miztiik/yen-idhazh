@@ -1,6 +1,5 @@
-<!-- @license lucide-static v0.544.0 - ISC -->
+<!-- Material Symbols shape - Apache-2.0 -->
 <svg
-  class="lucide lucide-thumbs-up"
   xmlns="http://www.w3.org/2000/svg"
   width="24"
   height="24"
@@ -11,6 +10,5 @@
   stroke-linecap="round"
   stroke-linejoin="round"
 >
-  <path d="M7 10v12" />
-  <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+  <path fill="currentColor" stroke="none" d="M18,21H7V8l7-7l1.25,1.25q0.18,0.17 0.29,0.47T15.65,3.3V3.65L14.55,8H21q0.8,0 1.4,0.6T23,10v2q0,0.17-0.05,0.38t-0.1,0.38l-3,7.05q-0.23,0.5-0.75,0.85T18,21ZM9,19h9l3-7V10H12l1.35-5.5L9,8.85V19ZM9,8.85V10v2v7V8.85ZM7,8v2H4v9H7v2H2V8H7Z" />
 </svg>

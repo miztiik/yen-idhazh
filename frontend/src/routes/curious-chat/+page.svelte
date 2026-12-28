@@ -12,6 +12,7 @@
 	import ChatAnswer from '$lib/components/ChatAnswer.svelte';
 	import ChatComposer from '$lib/components/ChatComposer.svelte';
 	import ChatEmptyState from '$lib/components/ChatEmptyState.svelte';
+	import ChatGlyph from '$lib/components/ChatGlyph.svelte';
 	import ChatModelPicker from '$lib/components/ChatModelPicker.svelte';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
@@ -126,11 +127,12 @@
 	<title>Curious chat - {data.ui.site_title}</title>
 	<meta
 		name="description"
-		content="Ask about the stories in {data.ui.site_title}. A model on your device answers from them and cites each one." />
+		content="Ask about the latest stories in {data.ui.site_title}. Answers cite their sources." />
 </svelte:head>
 
 <section data-surface="chat" class="chat">
 	<SiteHeader title={data.ui.site_title} pageName="Curious chat" chatPage={data.ui.chat_page}>
+		{#snippet pageMark()}<ChatGlyph size={18} />{/snippet}
 		{#snippet actions()}
 			{#if canSave}
 				<button
