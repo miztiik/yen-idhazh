@@ -31,7 +31,9 @@ export interface Story {
 
 const headOf = (item: DigestViewItem): string => item.same_story_as ?? item.item_id;
 
-export function byTime(a: Report, b: Report): number {
+type Timed = { item_id: string; time: string | null };
+
+export function byTime(a: Timed, b: Timed): number {
 	if (a.time === b.time) return a.item_id < b.item_id ? -1 : 1;
 	if (a.time === null || b.time === null) return a.time === null ? 1 : -1;
 	return a.time < b.time ? -1 : 1;
@@ -50,8 +52,8 @@ export function reportOf(item: DigestViewItem, date: string, shared?: Readonly<R
 }
 
 /** Each newsroom once, with its first report's headline and time. */
-export function onePerNewsroom(reports: readonly Report[]): Report[] {
-	const first = new Map<string, Report>();
+export function onePerNewsroom<T extends Timed & { newsroom: string }>(reports: readonly T[]): T[] {
+	const first = new Map<string, T>();
 	for (const report of [...reports].sort(byTime)) {
 		if (!first.has(report.newsroom)) first.set(report.newsroom, report);
 	}

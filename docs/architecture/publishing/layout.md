@@ -1,6 +1,6 @@
 # Published Layout
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-28
 
 Where the pipeline writes what a reader reads, what a reader's URL looks like,
 and what a day is as scheduled runs add to it. Assemble is the stage that
@@ -273,6 +273,7 @@ The stem keeps the question somebody arrives with - where does a file go, what i
 - [../sources/freshness.md](../sources/freshness.md) - the run cadence, where an item's id comes from, and why a day has no cap.
 - [../../reference/github-actions.md](../../reference/github-actions.md) - workflow names and exact triggers.
 - [frontend.md](frontend.md) - the routes these addresses resolve to.
+- [how-a-shared-story-gets-a-preview.md](how-a-shared-story-gets-a-preview.md) - the share address `/s/<date>/<item id>/` and how it reaches the story.
 - [../contracts/schemas.md](../contracts/schemas.md) - the payload contracts and the versioning rules a deletion has to honour.
 - [../../concepts/config.md](../../concepts/config.md) - where the retention knobs live and the build-time versus shipped-config rule.
 - [../../../CLAUDE.md](../../../CLAUDE.md) - the engineering contract, including schema versioning (section 10) and git hygiene (section 7).
