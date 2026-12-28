@@ -1,8 +1,8 @@
-# Bound article selection scores to 0-1
+# Stop one feed filling a run, and show scores from 0 to 1
 
 **Last Updated**: 2026-12-28
 
-**Level**: 5 (selection policy and persisted score meaning)
+**Level**: 3 (which articles a run picks, and the Console score panels; no saved row format changes)
 
 ## 0. Operating contract
 
@@ -10,19 +10,21 @@ Table A
 
 | ID | Field | Value |
 | --- | --- | --- |
-| A1 | Why this plan exists | The score the planner compares must be in 0-1 by construction, so repeat picks cannot swamp the score or the chart. |
-| A2 | Hard scope - in | Bound the existing base, repeat and first-use terms as specified in Table D; save the exact score used for each pick; make the two existing score panels distinguish bounded scores from old points. |
+| A1 | Why this plan exists | A run keeps picking until it has 100 articles. Once other feeds run out, one or two large feeds fill the rest, and their scores fall far below zero. |
+| A2 | Hard scope - in | Stop picking when the best remaining score is below a configured minimum; show each score as a share of the highest score possible. |
 | A3 | Hard scope - out | See Table B. |
-| A4 | ESCALATE triggers | 1. Confirm the cap, term budget and selected-ledger compatibility rule before implementation. 2. Stop if a current reader cannot consume both versions as declared, or if a change to admission or the pick loop is needed. 3. Do not write code until this is settled, because D1's cap lets a leading feed gain slots: either cap the penalty (D1-D2), or keep today's picks, make the saved 0-1 score the article's base score over its configured maximum, and use the repeat penalty only to order picks. |
-| A5 | Chosen strategy | Fowler proposal: keep the highest-score-first scan; bound its existing additive terms before comparing candidates. Not settled: see A4 item 3. |
-| A6 | Execution | Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and delegates a row where delegation pays; keep parallel N = 1 rows in flight because the score and its consumers must cut over together; consult a persona only where two answers would lead to different code; AUTO-merge on green gates; honor the ESCALATE triggers in section 0. AUTHOR-AND-STOP until the user authorizes. |
+| A4 | ESCALATE triggers | 1. Confirm the stop rule and its default of 0 before writing code: a run can then publish fewer than 100 articles. 2. Stop if a saved row format would have to change. |
+| A5 | Chosen strategy | Keep the highest-score-first pick loop; add one stop condition, and divide the score for display. |
+| A6 | Execution | Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and delegates a row where delegation pays; keep parallel N = 1 rows in flight because row 2 uses row 1's maximum score; consult a persona only where two answers would lead to different code; AUTO-merge on green gates; honor the ESCALATE triggers in section 0. AUTHOR-AND-STOP until the user authorizes. |
 
 Table B
 
 | ID | What is out | What it costs to leave out | What would bring it in |
 | --- | --- | --- | --- |
-| B1 | Minimum score, hard feed quotas or new eligibility signals | The planner can still fill available slots from a narrow pool. A bound limits influence, not the number of repeat picks. | A separate decision to leave a slot empty rather than take an eligible repeat. |
-| B2 | Re-ranking work already selected or changing digest lead ranking | Old scores remain comparable only within their own scale. The existing digest base-rank input stays unchanged. | An explicit change to historical or digest ranking with named consumers. |
+| B1 | Changing the repeat penalty | Nothing today: the stop rule ends a run before the penalty grows large. | A need for more than about seven picks from one feed in one run. |
+| B2 | Narrowing or retiring large feeds such as Deccan Chronicle | Their items still compete for every run's slots, up to the stop rule. | A separate editorial decision about that feed. |
+| B3 | Fewer daily runs or a smaller article limit | Late runs still ask for 100 and publish fewer. | Late runs publishing too little to be worth running. |
+| B4 | Rewriting saved scores | Rows saved before row 1 can stay below zero. | A need to chart older days on the 0-1 scale. |
 
 ## 1. Status Reckoner
 
@@ -30,70 +32,87 @@ Table C
 
 | ID | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 | 1 | Bound the score the planner compares | - | A | PENDING | - | - | - |
+| C1 | 1 | Stop a run at the minimum score | - | A | PENDING | - | - | - |
+| C2 | 2 | Show selection scores from 0 to 1 | 1 | B | PENDING | - | - | - |
 
 ## 2. Implementation
 
-### Row #1 - Bound the score the planner compares
+### Row #1 - Stop a run at the minimum score
 
-- **Scope:** Ship the bounded planner score, versioned evidence and compatible Console readout in one PR.
+- **Scope:** The pick loop stops when the best remaining score is below the minimum, and records why each remaining article was left out.
 - **Files touched:**
   - `TODO/20261228-bounded-article-selection-scores-plan.md`
   - `config/feed-ingest-plan.json`
+  - `packages/common-contracts/src/measure-maximum-selection-score.ts` (new)
+  - `packages/common-contracts/src/index.ts`
   - `packages/common-contracts/src/version.ts`
   - `packages/common-contracts/src/schemas/config.schema.ts`
-  - `packages/common-contracts/src/schemas/policy.schema.ts`
-  - `packages/common-contracts/src/schemas/screened-article.schema.ts`
-  - `packages/common-contracts/src/schemas/selection-score-budget.schema.ts` (new)
-  - `packages/common-contracts/src/schemas/selected-article-ratings.schema.ts`
-  - `packages/common-contracts/src/schemas/selected-article.schema.ts`
-  - `packages/common-contracts/src/schemas/planner-stage.schema.ts`
-  - `packages/common-contracts/src/schemas/envelope.schema.ts`
-  - `packages/common-contracts/src/index.ts`
+  - `packages/common-contracts/src/schemas/rejection.schema.ts`
   - `packages/common-contracts/test/config.test.ts`
-  - `packages/common-contracts/test/selected-article.test.ts`
-  - `packages/ledger-file-writer/src/read-planner-file.ts`
-  - `packages/ledger-file-writer/src/registration.ts`
-  - `packages/ledger-file-writer/src/persist-raw.ts`
-  - `packages/ledger-file-writer/test/planner-maintenance.test.ts`
-  - `packages/ledger-file-writer/test/planner-publication.test.ts`
+  - `services/feed-ingest-plan/src/config/resolve-policy.ts`
   - `services/feed-ingest-plan/src/curate-article-portfolio/editorial-selection.ts`
   - `services/feed-ingest-plan/src/curate-article-portfolio/select-diverse-articles.ts`
   - `services/feed-ingest-plan/src/reporting/selected-evidence-markdown.ts`
+  - `services/feed-ingest-plan/src/reporting/selection-exclusions-markdown.ts`
+  - `services/feed-ingest-plan/scripts/feed-ingest-plan-policy-report.ts`
   - `services/feed-ingest-plan/test/curate.test.ts`
   - `services/feed-ingest-plan/test/diverse-selection.test.ts`
-  - `services/feed-ingest-plan/test/policy.test.ts`
-  - `services/feed-ingest-plan/test/build-digest-selected-artifact.test.ts`
-  - `tests/fixtures/feed-ingest-plan/diverse-selection-cases.json` (existing oracle data)
-  - `frontend/src/lib/console/voices/why-chosen.ts`
-  - `frontend/src/lib/console/voices/WhyChosenPanel.svelte`
-  - `frontend/src/lib/console/voices/curation/SelectionCurationPanels.svelte`
-  - `frontend/tests/console-voices.spec.ts`
-  - `frontend/tests/console-voices-journey.spec.ts`
-  - `docs/architecture/contracts/schemas.md`
+  - `tests/fixtures/feed-ingest-plan/diverse-selection-cases.json`
   - `docs/architecture/sources/feed-curation.md`
   - `docs/architecture/sources/feed-ingest-policies.md`
-  - `docs/reference/feed-planner-ledgers.md`
   - `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`
-- **Contract and tasks, in order:**
+  - `docs/reference/feed-planner-ledgers.md`
 
 Table D
 
-| ID | Task and decision | Authority |
+| ID | Decision | Authority |
 | --- | --- | --- |
-| D1 | **Cap the existing squared terms.** Add positive integer `curate_articles.diversity.repeat_saturation_count`, proposed default 5, shared by feed and website. Each deduction is its existing coefficient times the square of its prior count capped at that setting. Each maximum is the same calculation at the cap. This leaves the curve unchanged through the cap and flat thereafter. Keep the configured first-use bonus. **Known cost:** once competing feeds reach the cap they compare on base score alone, so balancing between them stops. Replaying run `2026-12-26-52026619368`, the leading feed could take up to 65 of 100 slots against 39 recorded (upper estimate, because unpicked articles' scores are not saved); caps of 10, 15 and 20 also exceeded 39. | Fowler; configuration and scoring rule need Level 5 confirmation |
-| D2 | **Define the score budget once.** `ratings.score_budget` is a strict object with finite nonnegative `base_offset` (headline deduction ceiling), `base_ceiling` (maximum configured authority plus recency plus length and density), `website_repeat_cap`, `feed_repeat_cap` and `first_use_cap` (configured bonus). In this order add: raw base plus offset, unused website deduction, unused feed deduction, and earned bonus. Divide by the sum of their respective maxima, added in the same order; require a finite positive denominator. Reject invalid budgets and out-of-budget components rather than clipping the final score. Use the same calculation in the selector, schema validation and breakdown; keep the saved raw base and signed evidence for digest rank and exact readback. | Fowler |
-| D3 | **Prepare readers before switching writers.** Date-stamp the changed config, selected batch (including partitioned), selected row, planner artifact and digest artifact; add changelog entries and retain the known digest artifact readers with their original meaning. Current ranked batches and new raw selected rows require a budget; unranked explicit-page digest input stays unranked. For selected metadata only, validate the preceding selected-row stamp with its original row schema when used for packing, publication and the recent-selection URL hold. Preserve the original points on repack and write null budget for those rows. On archive read, null or absent means legacy points; only the two known row stamps may pack together. Other planner ledgers and current planner replay retain their existing refusal rules. | Fowler; selected-ledger exception needs Level 5 confirmation |
-| D4 | **Compare and record the bounded number.** Keep the scan, feed and website keys, duplicate handling, exact-score tie-break and fill-until-cap-or-exhaustion behavior. Persist the exact score compared and the signed terms that reproduce it. Feed authority, reliability, freshness and article-substance measurements are unchanged; only the bounded selection comparison changes. | Fowler |
-| D5 | **Read the new scale, not the old extremes.** Show bounded scores on a labeled 0-1 axis in the existing score distribution panel. Show the same contributing fractions in the score-breakdown readout with no second frontend scoring rule. Label legacy point scores in details and keep them out of all bounded aggregates and axes. Do not infer the scale from the value, since old point scores can also fall between zero and one. Leave publisher and feed charts alone. | Fowler; published surface review before merge |
+| D1 | The cause is supply, not a data fault. Saved picks for 25-28 Dec repeat only 1 address in 2,703, and every Deccan Chronicle, Hindustan Times and Economic Times pick has a publication time. The planner runs 8 times a day and takes up to 100 articles each time, so other feeds run out while whole-site feeds (Deccan Chronicle offers about 400 items a fetch) keep filling slots. | Saved planner rows |
+| D2 | Add `curate_articles.minimum_score`, a share of the maximum possible score, default 0 and at most 1. Stop at the first best score below it. Scores never rise within a run because repeat penalties only grow, so this removes exactly the picks below the minimum. A very low value restores filling to the limit. | Fowler; needs confirmation |
+| D3 | One shared function computes the maximum possible score from config: source authority weight (a feed weight is at most 1) + recency weight + full length points + name and number density weight + first-use bonus. | Fowler |
+| D4 | When a run stops, each remaining unique article gets `REJECTED_BELOW_MINIMUM_SCORE`; a run that fills its limit keeps `REJECTED_GLOBAL_CAPACITY_REACHED`. Saved reason codes and counts are free text, so no saved row changes. Date-stamp the config and the private candidate rejection record. | Fowler |
+| D5 | Measured on saved runs, exact for each run: at 0, 26 Dec keeps 745 of 903 picks and 27 Dec 688 of 800, and the most one feed takes in one run falls from 39 and 59 to 7. 28 Dec is unchanged. Day totals can differ because a left-out article returns to later runs. | Saved planner rows |
 
-- **Acceptance gates:** Local: inspect `test:changed -- --list`, run the native checks and focused selector, contract and Parquet tests listed above, then run the changed Console logic specs. CI: full merge-candidate checks, digest handoff and representative Voices browser journey. Use the integrated browser for the changed view, a cross-page smoke and the no-data state per `CLAUDE.md` section 11. Do not dispatch a production run as a gate.
-- **Oracle:** Drive the real selector and Parquet reader with repeated-feed candidates and comparable candidates from other feeds. Assert that the same exact finite score the selector compared survives readback in 0-1, each deduction grows to its configured cap and no further, and exact ties, unique picks and normal capacity accounting still work. Exercise both score endpoints, absence of fresh candidates, and a mixed old/new file where an old negative outlier is inspectable without entering the new chart. This proves the bounds and readout, not how much source concentration will change in production.
+- **Acceptance gates:** Local: `bun run check` and `bun test` in `packages/common-contracts` and `services/feed-ingest-plan`. CI: full merge-candidate checks.
+- **Oracle:** Run the real pick loop on a one-feed pool of equal articles with the default minimum: it picks while the score is 0 or higher and records every other article as below minimum. A mixed-feed pool that stays above 0 picks exactly what it picked before. It cannot settle whether readers want shorter late runs.
 - **Rejected alternatives:**
 
 Table E
 
 | ID | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
-| E1 | Rescale the old final points or clip the chart | Leaves the large penalty in control of picks; chart clipping only hides it. | Same selections with less transparent explanation. | Fowler |
-| E2 | Replace the selection algorithm | Bounding the existing terms does not require a different search, diversity model or external dependency. | New ranking behavior and a separate editorial comparison before rollout. | Fowler |
+| E1 | Cap the repeat penalty | Balancing stops past the cap: replaying 26 Dec, one feed could take up to 65 of 100 slots against 39 (upper estimate). | A replay showing no gain in concentration. | Fowler |
+| E2 | A fixed limit per feed | It ignores article quality, and the stop rule already holds one feed to about 7 picks a run. | A limit setting and a rule for empty slots. | Fowler |
+| E3 | Save scores in 0-1 units | It changes saved score fields and the digest lead ranking built on them. | Migrating saved planner rows and checking digest order. | Fowler |
+
+### Row #2 - Show selection scores from 0 to 1
+
+- **Scope:** The Console score panels show each saved score divided by the maximum possible score.
+- **Files touched:**
+  - `TODO/20261228-bounded-article-selection-scores-plan.md`
+  - `frontend/src/routes/console/voices/ranking/+page.server.ts`
+  - `frontend/src/routes/console/voices/ranking/+page.svelte`
+  - `frontend/src/lib/console/voices/why-chosen.ts`
+  - `frontend/src/lib/console/voices/WhyChosenPanel.svelte`
+  - `frontend/src/lib/console/voices/curation/SelectionCurationPanels.svelte`
+  - `frontend/tests/console-voices.spec.ts`
+  - `frontend/tests/console-voices-journey.spec.ts`
+  - `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`
+
+Table F
+
+| ID | Decision | Authority |
+| --- | --- | --- |
+| F1 | Shown score = saved points / the shared maximum. Dividing by a positive number keeps the order, so no pick changes; score parts divide by the same number and still add up. | Fowler |
+| F2 | The axis runs 0 to 1. Rows saved before row 1 that fall below 0 are counted in the existing "Below zero" reading and left out of both panels' marks. | Fowler; design review before merge |
+| F3 | The page reads config at build time and calls the shared function; the frontend keeps no second formula. | Fowler |
+
+- **Acceptance gates:** Local: `npm run test:changed -- --group logic` from `frontend/`, then the browser check in `CLAUDE.md` section 11 on the ranking page, one other page and the no-data state. CI: full merge-candidate checks and the Voices browser journey.
+- **Oracle:** A recorded window holding a -200 row and current rows draws a 0-1 axis, counts the -200 row without drawing it, and shows each current score as saved points / the shared maximum. It cannot settle whether today's maximum matches the config an older row was scored under.
+- **Rejected alternatives:**
+
+Table G
+
+| ID | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| G1 | Keep raw points and let the axis stretch | One outlier still compresses every other score. | Nothing; it is today's chart. | Fowler |
