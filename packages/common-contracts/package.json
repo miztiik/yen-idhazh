@@ -69,6 +69,7 @@
     "./python-float": "./src/spell-python-float.ts",
     "./source-text": "./src/source-text/index.ts",
     "./source-text/sanitize-text": "./src/source-text/sanitize-text.ts",
+    "./source-text/find-leaked-address": "./src/source-text/find-leaked-address.ts",
     "./source-text/fence-untrusted-text": "./src/source-text/fence-untrusted-text.ts",
     "./records-json": "./src/serialize-records-json.ts",
     "./serialize-visual-data": "./src/serialize-visual-data.ts",
