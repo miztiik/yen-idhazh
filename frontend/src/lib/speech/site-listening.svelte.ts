@@ -10,6 +10,7 @@ const READING_ROUTES = new Set(['/', '/[date]', '/[date]/[vertical]']);
 
 export function createSiteListening(config: BrowserSpeechConfig | null): Listening {
 	let story = $state<string | null>(null);
+	let list = $state<string | null>(null);
 	let playing = $state(false);
 	let firstUse = $state(false);
 	let session: ListeningSession | null = null;
@@ -28,6 +29,7 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 
 	function sync(state: ReadingState): void {
 		story = state.story === null ? null : (session!.reader.stories()[state.story]?.id ?? null);
+		if (story === null) list = null;
 		playing = story !== null && state.wantsPlay;
 		if (state.status === 'playing' && state.fallback === null) firstUse = false;
 	}
@@ -49,6 +51,7 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 	function cancel(): void {
 		waiting = null;
 		story = null;
+		list = null;
 		playing = false;
 		if (!session) window.speechSynthesis?.cancel();
 	}
@@ -105,15 +108,24 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		get story() {
 			return story;
 		},
+		get list() {
+			return list;
+		},
 		get playing() {
 			return playing;
 		},
 		press(item) {
 			if (story === item.id) return toggle();
+			list = null;
 			const stories = page?.stories ?? [];
 			const index = stories.findIndex((one) => one.id === item.id);
 			// A card outside the page's list, such as a search result, is read on its own.
 			play(index < 0 ? [item] : stories, Math.max(index, 0));
+		},
+		pressList(name, stories) {
+			if (list === name && story !== null) return toggle();
+			list = name;
+			play(stories, 0);
 		},
 		pressAll() {
 			if (story !== null) toggle();
@@ -122,8 +134,9 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		show(next) {
 			page = next;
 			if (session && story !== null) {
-				if (next.date === date) session.reader.follow(next.stories);
-				else session.reader.stop();
+				if (next.date !== date) session.reader.stop();
+				// A named list keeps its own order; only the page's list follows the page.
+				else if (list === null) session.reader.follow(next.stories);
 			}
 			return () => {
 				if (page === next) page = null;

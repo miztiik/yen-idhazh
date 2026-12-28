@@ -1,5 +1,6 @@
 /** Shapes the published payload carries, mirroring `DigestDay`. */
 import type { DigestContentLabels, DigestSectionList } from '@idhazh/common-contracts/schemas/digest-content-labels';
+import type { DigestLeadReasonKind } from '@idhazh/common-contracts/schemas/digest-day';
 
 export type ConfidenceBand = 'high' | 'medium' | 'low';
 export type SourceForm = 'article' | 'abstract' | 'unknown';
@@ -261,6 +262,10 @@ export interface DigestVerticalRef {
 export interface DigestLead {
 	item_id: string;
 	reason: string;
+	/** Which claim the sentence makes. Absent or null is unrecorded. */
+	reason_kind?: DigestLeadReasonKind | null;
+	/** The watched subject the sentence names, only for shared-subject and watchlist. */
+	reason_subject?: string | null;
 	/** UTC instant the story first led this day. Absent or null is unknown. */
 	first_led_at?: string | null;
 }

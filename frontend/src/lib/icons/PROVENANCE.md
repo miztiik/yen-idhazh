@@ -57,7 +57,7 @@ and `source-code` from `code-xml` in the same version.
 An answer's verdict buttons use `thumbs-up` and `thumbs-down`, unmodified from the same version.
 The chat page uses `send` from `arrow-up`, `stop` from `square`, `sparkle` from `sparkles` (the model's
 own words) and `download` from `download`, unmodified from the same version.
-The site menu uses `menu` from `menu` and `lab` from `flask-conical`, unmodified from the same version.
+The site menu uses `lab` from `flask-conical`, unmodified from the same version.
 `curious-chat` is original project artwork with no upstream source: a speech bubble (the outline
 of Lucide `message-circle`) around a filled four-point spark.
 Its model picker's chip uses `choice-list-up` from `chevron-up`, because the list opens upward.
@@ -100,7 +100,9 @@ from `briefcase`, `topic-climate` from `leaf`, `topic-energy` from `lightning`,
 `topic-world` from `globe-hemisphere-west`, `console` from `gauge`,
 `theme-light` from `sun`, `theme-dark` from `moon`, `previous-edition` from
 `clock-counter-clockwise`, `archive` from `archive`, `source-code` from `code`
-and `search` from `magnifying-glass`. Where an earlier paragraph names another
+and `search` from `magnifying-glass`. A top story's reason tag uses `watch` from
+`eye`, `focus` from `target` and `desk-lead` from `star`, extracted the same way.
+Where an earlier paragraph names another
 source for one of these ids, this section replaces it. The console footer's
 `go-back` keeps the Lucide `chevron-left` that `previous-edition` used to draw.
 

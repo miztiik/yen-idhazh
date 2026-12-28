@@ -12,7 +12,7 @@ import {
   Article, ArticleWindow, ClusterStoriesRequest, ClusterStoriesResult, PreparedStoryDay,
 } from "./declare-cluster-contracts";
 import type {
-  AssembleStoryDayRequest, Placement, Recipe, RecipeIdentity, Settings,
+  AssembleStoryDayRequest, Placement, PreparedDigestLead, Recipe, RecipeIdentity, Settings,
 } from "./declare-cluster-contracts";
 import { ASSEMBLE_STORY_DAY_VERSION } from "./declare-cluster-paths";
 import { compareIdentities } from "./declare-cluster-identity";
@@ -268,7 +268,7 @@ export async function assembleStoryDay(input: {
   const projectedItems = projectStoryGroups(request.items, earlierDays, clusterResult.clusters, newsroomOf);
 
   let topStoriesObservations = null;
-  let leads: { item_id: string; reason: string }[] = [];
+  let leads: PreparedDigestLead[] = [];
   if (request.top_stories !== null) {
     const origin = input.topStoriesOrigin ?? await readCommittedTopStoriesOrigin(realRoot);
     topStoriesObservations = await requestTopStories({
@@ -281,7 +281,8 @@ export async function assembleStoryDay(input: {
       operation,
       signal,
     });
-    leads = topStoriesObservations.leads.map(lead => ({ item_id: lead.item_id, reason: lead.reason }));
+    leads = topStoriesObservations.leads.map(({ item_id, reason, reason_kind, reason_subject }) =>
+      ({ item_id, reason, reason_kind, reason_subject }));
   }
 
   const rollup = deriveStoryClustersRollup({

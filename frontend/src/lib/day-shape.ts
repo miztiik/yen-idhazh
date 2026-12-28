@@ -13,7 +13,7 @@
 import { AUTO_DISCOVERED_DESKS, sectionLabel } from './payload/desks';
 import { tagFilterFields } from './payload/lenses';
 import { clockUtc } from './format';
-import type { DayForPage, DigestCoverage, DigestLead, DigestRunRef, DigestVerticalRef, DigestViewItem } from './payload/types';
+import type { DayForPage, DigestCoverage, DigestRunRef, DigestVerticalRef, DigestViewItem } from './payload/types';
 
 export { sectionIdOf as deskOf } from './payload/project';
 
@@ -71,13 +71,6 @@ export function sectionsForPage(day: Pick<DayForPage, 'sections' | 'verticals'>)
  * two were the same thing. */
 export function deskCount(ref: DigestVerticalRef): number {
 	return ref.desk_count ?? ref.count;
-}
-
-/** One entry of the leading block, as the component draws it. */
-export interface LeadingStory {
-	item_id: string;
-	title: string;
-	reason: string;
 }
 
 /** The topic row split into the pills that stay out and the pills that fold away. */
@@ -418,28 +411,6 @@ export function revealed<T extends DigestViewItem>(
 		if (!leading.has(item.item_id)) drawn.push(item);
 	}
 	return drawn;
-}
-
-/** The day's leads, resolved against the stories this page actually holds.
- *
- * Every entry is an anchor into the stream, so a lead the page cannot reach is
- * a link to nothing. Where that happens the lead is dropped and the rest of the
- * block still draws - degrade, do not fail.
- *
- * It cannot happen today: the reading routes render the whole day, and
- * `DigestDay` refuses a lead naming a story the payload does not hold. It
- * becomes reachable the moment a route draws part of a day, because the leads
- * are chosen across the whole day and are NOT a prefix of the published order.
- */
-export function leadingStories(leads: DigestLead[], items: DigestViewItem[]): LeadingStory[] {
-	const titles = new Map(items.map((item) => [item.item_id, item.title]));
-	return leads
-		.filter((lead) => titles.has(lead.item_id))
-		.map((lead) => ({
-			item_id: lead.item_id,
-			title: titles.get(lead.item_id) as string,
-			reason: lead.reason
-		}));
 }
 
 /** The day's stories, newest first by the time the item carries.

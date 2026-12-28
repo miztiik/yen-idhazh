@@ -39,6 +39,7 @@ export function load() {
 	const shell = latest ? homeShell(latest, shellSeedItems()) : null;
 	return {
 		day: shell ? { ...shell.facts, items: shell.seed } : null,
+		topStories: shell?.topStories ?? null,
 		seedFallbackTotal: shell?.fallbackTotal ?? null,
 		today: latest,
 		previousEdition

@@ -15,9 +15,11 @@
     "copy",
     "council",
     "curious-chat",
+    "desk-lead",
     "docs",
     "download",
     "external",
+    "focus",
     "forget",
     "gardener-compact",
     "go-back",
@@ -29,7 +31,6 @@
     "lab",
     "layers",
     "ledgers",
-    "menu",
     "minus",
     "model-performance",
     "panel-left-close",
@@ -83,6 +84,7 @@
     "topic-world",
     "user-round",
     "voices",
+    "watch",
     "zap"
   ]
 }
