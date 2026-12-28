@@ -1,5 +1,5 @@
 /** Compose the measured terminal health row for one selected digest item. */
-import { WriterIdentitySchema } from "@idhazh/common-contracts";
+import { roundScore, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { requireDigestWorkWriter } from "./read-digest-work-selection";
@@ -66,7 +66,7 @@ export function digestItemStartCells(
     url_key: article.url_key, source_id: article.source_id,
     machine_job: writer.job, machine_pipeline_name: writer.pipeline_name,
     machine_task_name: writer.task_name, machine_shard: writer.shard,
-    selection_score: selected.ratings.base_article_score + selection.rank_offset,
+    selection_score: roundScore(selected.ratings.base_article_score + selection.rank_offset),
     tier: selected.tier, published_at: selected.timing_at?.replace(/\.\d+Z$/u, "Z") ?? null,
     time_source: timeSource[selected.timing_basis],
     item_index: itemIndex, shard_item_count: shardItems.length,

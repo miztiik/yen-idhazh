@@ -84,7 +84,7 @@ article once in memory, then serialize two representations:
 | B16 | `estimated_work` | Article | Yes | Work estimate used for bin packing |
 | B17 | `worker_assignment` | Article | Yes | Zero-based partition assignment; null before partitioning |
 | B18 | `ratings.base_article_score` | Article | Yes | Cached authority plus recency plus technical pass adjustment plus substance; includes both fixed adjustments |
-| B19 | `ratings.marginal_score` | Article | Yes | Selection score from 0 to 1, to three decimals; rows without `score_ceiling` hold raw points |
+| B19 | `ratings.marginal_score` | Article | Yes | Selection score from 0 to 1, to four decimals; rows without `score_ceiling` hold raw points |
 | B20 | `ratings.adjustments[].term` | Article | Yes | Identify each evaluated adjustment |
 | B21 | `ratings.adjustments[].value` | Article | Yes | Required finite value for each term in Table N; never null |
 | B22 | `ratings.recency_score` | Article | Yes | Actual recency contribution to the base score |
@@ -118,12 +118,13 @@ penalty.
 | N6 | `score_ceiling` | The most points an article can earn under the run's config; the chosen score is divided by it |
 
 Every new selected row holds these six entries once in this order; earlier rows
-stop at N5. The score is reconstructed in the stored order:
+stop at N5. New rows save each part to four decimals. The score is reconstructed
+in the stored order:
 
 ```text
-base_article_score = ((feed_authority_score + recency_score) + article_pass_rate) + substance_quality_score
+base_article_score = ((feed_authority_score + recency_score) + article_pass_rate) + substance_quality_score, to four decimals
 points = ((base_article_score + domain_diversity_penalty) + feed_diversity_penalty) + novelty_bonus
-marginal_score = min(1, max(0, points) / score_ceiling), to three decimals
+marginal_score = min(1, max(0, points) / score_ceiling), to four decimals
 ```
 
 Static adjustments are part of the base score and are not added twice. The
@@ -282,7 +283,7 @@ failed runs.
 | D23 | `selection_metrics` | Run | Required nullable object; null only when selection did not complete, regardless of run status or a captured selection-start clock |
 | D24 | `selection_metrics.selected_website_groups` | Run | Distinct canonical website keys from the configured resolver; zero for completed empty selection; otherwise positive and <= D7 |
 | D25 | `selection_metrics.selected_feeds` | Run | Distinct selected feed IDs, including first uses with zero configured bonus; not historically new feeds; bounds match D24 |
-| D26 | `selection_metrics.mean_substance_score` | Run | Arithmetic mean of exactly one required finite `substance_quality_score` adjustment per selected row; null only for completed empty selection |
+| D26 | `selection_metrics.mean_substance_score` | Run | Arithmetic mean of exactly one required finite `substance_quality_score` adjustment per selected row, to four decimals; null only for completed empty selection |
 
 An empty completed selection has zero counts and a null mean. A nonempty
 selection requires positive bounded counts and a finite mean. Missing or
