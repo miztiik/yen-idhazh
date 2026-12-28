@@ -710,6 +710,7 @@ class DigestDay(Contract):
         ),
         ChangelogEntry(
             version="2026-12-08",
+            change="Read current content labels alongside historical digest items.",
             why="Item membership can change without rekeying an already shared address.",
         ),
         ChangelogEntry(
