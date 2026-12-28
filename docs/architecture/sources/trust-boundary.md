@@ -254,12 +254,13 @@ a promise from the service:
 
 The [story facts](../track-topics.md#story-facts-from-the-digest-job) keep words
 cut from the prose of `Article.text` by those offsets, and a verb's base form only
-when it is one plain word. They leave the run as a workflow artifact, which the
-[topic job reads back](../track-topics.md#how-a-topic-run-reads-them) into its
-public state snapshot, without the evidence sentence. No fact reaches a system
-prompt, shell argument, path or URL. A fact's name can join a story's names, and
-so a new topic's keywords, which reach the naming model only inside the untrusted
-fence.
+when it is one plain word. They leave the run as a workflow artifact, kept 7 days,
+which holds the action's phrases and sentence; anyone signed in to GitHub can
+download it. The [topic job reads it back](../track-topics.md#how-a-topic-run-reads-them)
+and publishes in its state snapshot only entity names, the verb, dates, flags and
+a fingerprint. No fact reaches a system prompt, shell argument, path or URL. A
+fact's name can join a story's names, and so a new topic's keywords, which reach
+the naming model only inside the untrusted fence.
 
 The [worker's analysis test](../../../services/digest-worker/test/analyze-digest-article.test.ts)
 returns words that their offsets do not cut, and asserts that mention is dropped

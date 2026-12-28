@@ -10,5 +10,6 @@
   "max_file_bytes": 4194304,
   "gh_timeout_seconds": 60,
   "name_labels": ["PERSON", "ORG", "NORP", "GPE", "LOC", "FAC", "PRODUCT", "EVENT", "WORK_OF_ART", "LAW"],
+  "name_words": 8,
   "name_fields": ["who", "whom"]
 }

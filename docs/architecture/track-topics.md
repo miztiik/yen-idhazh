@@ -231,9 +231,10 @@ set by [`config/topic-story-facts.json`](../../config/topic-story-facts.json):
 | --- | --- |
 | Find | The `story-facts-` artifacts of this repository's `digest.yml` and `digest-work.yml` runs on `main`, from `overlap_hours` (24) before the loaded snapshot, at most `retention_days` (7) back. Those in the snapshot's `consumed_facts` are skipped; of the rest, the newest `max_artifacts` (200) are read |
 | Read | `gh run download` and each line against the contract. A line that breaks it is skipped, and a later artifact's line for a story replaces an earlier one |
-| Names | A story's names are its headline and summary names, then each entity of a `name_labels` type that is part of its main action's `who` or `whom`, never a broad country or its publisher. The [join rule, scorer, links and merges](topic-tree.md) read them |
-| Keep | The story's row keeps the line in its `facts` column, without `evidence_sentence`, because [snapshots are public](topic-tree.md#the-state) |
+| Names | A story's names are its headline and summary names, then each entity of a `name_labels` type, at most `name_words` (8) words, that is part of its main action's `who` or `whom`, never a broad country or its publisher. The [join rule, scorer, links and merges](topic-tree.md) read them |
+| Keep | The story's row keeps, in its `facts` column, only those entities, the ones among `who`, `whom` and `where`, the verb's base form, the dates, the flags and the fingerprint. Phrases and the evidence sentence are copied article text, and [snapshots are public](topic-tree.md#the-state) |
 | Late | A story already in the tree takes its facts, names and row, on the run that first reads them |
+| Re-embed | A new encoder recipe writes every story row again; each takes over the facts its old row held, read under the old recipe first |
 | Consume | An artifact joins `consumed_facts` once the tree holds one of its stories, so an unpublished story's facts wait; consumed IDs no longer listed are dropped |
 
 A run that cannot read some facts warns, keeps headline and summary names, and

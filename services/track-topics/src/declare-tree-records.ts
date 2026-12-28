@@ -1,9 +1,8 @@
 /** What do the topic tree's graph node props and vector rows hold? */
-import {
-  MonthStampSchema, Sha256Schema, StoryFactsSchema, TreeIdSchema, TreeInstantSchema, type StoryFacts,
-} from "@idhazh/common-contracts";
+import { MonthStampSchema, Sha256Schema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { LabelReasonSchema } from "./declare-topic-contracts";
+import { KeptStoryFactsSchema } from "./keep-story-facts";
 
 export const TREE_RECORD_VERSION = "2026-12-27" as const;
 
@@ -95,26 +94,21 @@ export const TopicPropsSchema = z.strictObject({
   ],
 });
 
-const { evidence_sentence: _copied, ...keptFactFields } = StoryFactsSchema.shape;
-/** A story's facts as the public snapshot keeps them: without the sentence copied from its article. */
-export const KeptStoryFactsSchema = z.strictObject(keptFactFields);
-export const keepStoryFacts = ({ evidence_sentence: _copied, ...kept }: StoryFacts) => kept;
-
 export const StoryRowSchema = z.strictObject({
   story_id: TreeIdSchema,
   revision: Sha256Schema,
   text: z.string(),
   meaning: Vector,
-  /** What the digest run read in the full article; null when no facts came for the story. */
+  /** The names and dates the digest run read in the article; null when no facts came for the story. */
   facts: KeptStoryFactsSchema.nullable(),
   observed_at: TreeInstantSchema,
 }).meta({
   ...meta("Declare a row of the weekly stories tables."),
   version: "2026-12-28",
-  readCompatibility: "A 2026-12-27 row, whose facts are null, reads as it is; a later facts version keeps a reader "
+  readCompatibility: "A 2026-12-27 row, whose facts are null, reads as it is; a later facts shape keeps a reader "
     + "for this one while its weeks are kept.",
   changelog: [
-    { version: "2026-12-28", change: "Keep each story's facts from the digest run that read its article." },
+    { version: "2026-12-28", change: "Keep the entity names, verb and dates of each story's facts." },
     { version: TREE_RECORD_VERSION, change: "Declare a row of the weekly stories tables." },
   ],
 });

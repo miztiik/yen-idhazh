@@ -9,6 +9,7 @@ import { fingerprintStoryText } from "../src/fingerprint-story-text";
 import { readStoryFactRules } from "../src/read-story-facts-settings";
 import { readStoryParse } from "../src/request-story-parse";
 import { resolveStoryDate } from "../src/resolve-story-date";
+import { keepStoryFacts } from "../../track-topics/src/keep-story-facts";
 
 const REPOSITORY = resolve(import.meta.dir, "../../..");
 const rules = await readStoryFactRules(REPOSITORY, "en");
@@ -281,6 +282,31 @@ test("a bare year is that year, and a date a bounding word governs is left unkno
   }], [["2019", "DATE"]]));
   expect(sold("in")).toMatchObject({ did: "sell", when_from: "2019-01-01", when_precision: "year" });
   expect(sold("since")).toMatchObject({ did: "sell", when_from: null });
+});
+
+test("the topic job's stored row keeps no span of a long relative clause, only the names in it", () => {
+  const sentence = "Acme bought a stake, which values the port at two billion dollars, in Chennai Port Trust last March.";
+  const article = recorded([{
+    tokens: ["Acme Acme PROPN nsubj 1", "bought buy VERB ROOT 1", "a a DET det 3", "stake stake NOUN dobj 1",
+      ", , PUNCT punct 3", "which which PRON nsubj 6", "values value VERB relcl 3", "the the DET det 8",
+      "port port NOUN dobj 6", "at at ADP prep 6", "two two NUM compound 11", "billion billion NUM nummod 12",
+      "dollars dollar NOUN pobj 9", ", , PUNCT punct 3", "in in ADP prep 3", "Chennai Chennai PROPN compound 17",
+      "Port Port PROPN compound 17", "Trust Trust PROPN pobj 14", "last last ADJ amod 19",
+      "March March PROPN npadvmod 1", ". . PUNCT punct 1"],
+  }], [["Acme", "ORG"], ["a stake, which values the port at two billion dollars", "WORK_OF_ART"],
+    ["Chennai Port Trust", "ORG"], ["last March", "DATE"]]);
+  expect(article.text).toBe(sentence);
+  const facts = factsFor("Acme buys Chennai port stake", article);
+  // The object phrase runs from its first word to its last, so the whole relative clause comes along.
+  expect(facts.whom).toEqual(["a stake, which values the port at two billion dollars, in Chennai Port Trust"]);
+
+  const stored = keepStoryFacts(facts,
+    { name_labels: ["ORG", "WORK_OF_ART"], name_words: 8, name_fields: ["who", "whom"] });
+  expect(stored).toMatchObject({ who: ["Acme"], did: "buy", whom: ["Chennai Port Trust"], when_from: "2026-03-01" });
+  // Beyond that name, no two words in a row of the sentence are stored.
+  const text = JSON.stringify(stored).replaceAll("Chennai Port Trust", "").toLowerCase();
+  const words = sentence.toLowerCase().split(" ");
+  for (let at = 0; at + 1 < words.length; at++) expect(text).not.toContain(`${words[at]} ${words[at + 1]}`);
 });
 
 test("two copies of one text share a fingerprint, and a cut text is marked partial", () => {

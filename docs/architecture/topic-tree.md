@@ -237,9 +237,10 @@ tree again from that snapshot. An empty release fails the run unless the
 workflow's `empty_start` input is set. A changed encoder recipe embeds the tree
 again and keeps every ID; only the map run does it.
 
-Release assets are public, so a snapshot holds no sentence copied from an
-article: a signature holds names and single words only, and a story row keeps its
-facts without the evidence sentence.
+Release assets are public, so a snapshot holds no sentence or phrase copied from
+an article: a signature holds names and single words only, and a story row keeps
+of its facts only entity names, the verb's base form, dates, flags and a text
+fingerprint.
 
 ## Design rationale
 

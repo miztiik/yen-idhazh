@@ -61,7 +61,9 @@ describe("names", () => {
       entities: [["Pramila Rao", "PERSON"], ["India", "GPE"], ["Wire", "ORG"], ["Nagpur", "GPE"],
         ["Kiran Mehta", "PERSON"], ["12", "CARDINAL"]].map(([text, label]) => ({ text: text!, label: label! })),
     };
-    const rule = { name_labels: ["PERSON", "ORG", "GPE"], name_fields: ["who", "whom"] as ("who" | "whom")[] };
+    const rule = {
+      name_labels: ["PERSON", "ORG", "GPE"], name_words: 8, name_fields: ["who", "whom"] as ("who" | "whom")[],
+    };
     expect(listStoryNames(story("Budget passes"), facts, rule)).toEqual([["pramila rao"]]);
     expect(listStoryNames(story("Budget passes"), facts, { ...rule, name_fields: ["who", "whom", "where"] }))
       .toEqual([["pramila rao"], ["nagpur"]]);

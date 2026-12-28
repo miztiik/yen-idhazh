@@ -15,7 +15,7 @@ import {
   ReviseTopicTreeResponseSchema,
 } from "../src/declare-tree-stage-contracts";
 import type { StoryNameRule } from "../src/declare-fact-settings";
-import { keepStoryFacts } from "../src/declare-tree-records";
+import { keepStoryFacts } from "../src/keep-story-facts";
 import type { StoryEncoder } from "../src/encode-story-texts";
 import type { FactGatherer } from "../src/link-with-story-facts";
 import { nameVectorRecipe } from "../src/name-vector-recipe";
@@ -327,27 +327,45 @@ test("a placement run links new stories into events, keeps every ID and places t
   expect(tree.topics.get(TOPIC)).toMatchObject({ fitted_on: "2026-12-19", runs_seen: 1, centroid: degrees(0) });
 }, 120_000);
 
-test("a placement run takes the digest runs' facts: their names join the story and its event, and its row keeps them", async () => {
+const named = (id: string) => storyFacts(id, ["Anita Desai"], ["Anita Desai"]);
+const RULE: StoryNameRule = { name_labels: ["PERSON"], name_words: 8, name_fields: ["who"] };
+const WITH_ARRIVAL = [...STORIES, story("news-12", "Rate decision due", 12)];
+
+/** A tree built without facts, then a placement run that takes them. */
+async function placeWithFacts() {
   const recipe = serviceRecipe();
   await run({ recipe });
-  const named = (id: string) => storyFacts(id, ["Anita Desai"], ["Anita Desai"]);
   // news-07 reached the tree before its facts did; news-99 is not published yet.
   const gathered = {
     stories: new Map(["news-07", "news-12", "news-99"].map(id => [id, named(id)])),
     artifacts: new Map([[101, ["news-12"]], [102, ["news-07"]], [103, ["news-99"]]]), listed: [101, 102, 103],
     complete: true, rejected: 0, failed: 0,
   };
-  await place([...STORIES, story("news-12", "Rate decision due", 12)], PLACED, undefined, {
-    gather: async () => gathered, rule: { name_labels: ["PERSON"], name_fields: ["who"] },
-  });
+  await place(WITH_ARRIVAL, PLACED, undefined, { gather: async () => gathered, rule: RULE });
+  return recipe;
+}
+
+test("a placement run takes the digest runs' facts: their names join the story and its event, and its row keeps them", async () => {
+  const recipe = await placeWithFacts();
   const { tree, load, storyRows } = await published(recipe);
 
   expect(load.manifest!.consumed_facts).toEqual([101, 102]);
   for (const id of ["news-07", "news-12"]) {
     expect(tree.stories.get(id)!.names).toContainEqual(["anita desai"]);
     expect(tree.events.get(eventOf(tree, id))!.names).toContainEqual(["anita desai", 1]);
-    expect(storyRows.find(row => row.story_id === id)!.facts).toEqual(keepStoryFacts(named(id)));
+    expect(storyRows.find(row => row.story_id === id)!.facts).toEqual(keepStoryFacts(named(id), RULE));
   }
+}, 120_000);
+
+test("a recipe change carries each row's facts into the rewritten weeks", async () => {
+  const recipe = { ...await placeWithFacts(), event_prefix: "event again: " };
+  // The nightly run that meets the new recipe: its artifacts were consumed, so it gathers none.
+  await run({ recipe, stories: WITH_ARRIVAL });
+  const { load, storyRows } = await published(recipe);
+
+  expect(load.manifest!.consumed_facts).toEqual([101, 102]);
+  expect(storyRows.filter(row => row.facts !== null).map(row => row.story_id).sort()).toEqual(["news-07", "news-12"]);
+  expect(storyRows.find(row => row.story_id === "news-07")!.facts).toEqual(keepStoryFacts(named("news-07"), RULE));
 }, 120_000);
 
 test("a placement whose base moved grows again once from the new snapshot", async () => {

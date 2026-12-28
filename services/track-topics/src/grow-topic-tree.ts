@@ -12,12 +12,12 @@ import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TopicTree, TreeStory } from "./declare-topic-tree";
 import { nameJoinScorer, type JoinScorer } from "./declare-join-scorer";
 import type { TreeSettings } from "./declare-tree-settings";
-import { keepStoryFacts } from "./declare-tree-records";
 import { markText } from "./find-story-copy";
 import { createJoinEvidence, weighStoryTerms } from "./gather-join-evidence";
 import { holdRunVectors, type RunVectors } from "./hold-run-vectors";
 import { nameJoinRule, type JoinPolicy } from "./join-story-cluster";
 import { keepsName } from "./keep-node-name";
+import { keepStoryFacts, type KeptStoryFacts } from "./keep-story-facts";
 import { linkClusterEvents, type ArrivingStory, type LinkContext, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
 import { measureEventActivity } from "./measure-event-activity";
@@ -37,6 +37,8 @@ export type GrowthInput = {
   membership: ClusterMembership;
   /** What the digest runs read in the full articles of some stories, keyed by story ID. */
   facts?: readonly StoryFacts[] | undefined;
+  /** The facts story rows already held, which a rewrite of every row carries over. */
+  storedFacts?: ReadonlyMap<string, KeptStoryFacts> | undefined;
   recipeChanged: boolean;
   graph: Pick<GraphClient, "resolveIds">;
   vectors: VectorClient;
@@ -131,6 +133,9 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
   const destinations = await clusterDestinations(input, fresh);
   const facts = new Map((input.facts ?? []).map(one => [one.story_key, one]));
   const factNames = settings.factNames ?? null;
+  // Rows take only what the public snapshot may keep.
+  const kept = new Map(factNames === null ? []
+    : [...facts].map(([id, one]) => [id, keepStoryFacts(one, factNames)] as const));
 
   const texts = fresh.map(story => documentText(story));
   const meanings = await input.encode(texts.map(text => input.prefixes.event + text));
@@ -148,8 +153,7 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
       published_at: instantOf(story.published_at, story.date), day: story.date, url_key: key, text_sha: markText(text),
       names: listStoryNames(story, facts.get(story.story_id), factNames), title: story.title, text, meaning, topic,
     });
-    const said = facts.get(story.story_id);
-    rows.push({ story_id: story.story_id, text, meaning, facts: said ? keepStoryFacts(said) : null,
+    rows.push({ story_id: story.story_id, text, meaning, facts: kept.get(story.story_id) ?? null,
       observed_at: created_at });
   });
   // Stored before linking, so this run's own stories are searched too.
@@ -168,17 +172,16 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     const embedded = await readVectors(held);
     await storeStories(vectors, held.flatMap((story: TreeStory) => {
       const found = embedded.get(story.id);
-      const said = facts.get(story.id);
       return found === undefined ? [] : [{
-        story_id: story.id, text: found.text, meaning: found.meaning, facts: said ? keepStoryFacts(said) : null,
-        observed_at: story.created_at,
+        story_id: story.id, text: found.text, meaning: found.meaning,
+        facts: kept.get(story.id) ?? input.storedFacts?.get(story.id) ?? null, observed_at: story.created_at,
       }];
     }));
     for (const id of [...tree.events.keys()].sort()) await rebuild(id, null);
   }
   // Before linking, so names learnt late count in this run's joins.
   await storeStories(vectors, await takeLateFacts({
-    tree, stories: input.stories, facts, rule: factNames, vectors, run,
+    tree, stories: input.stories, facts, kept, rule: factNames, vectors, run,
   }));
 
   const moving = new Map([...destinations]
@@ -223,6 +226,6 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
 
   return {
     run, changes, aliases: [...moves.aliases, ...eventAliases], decisions, unresolved: fresh.length - rows.length,
-    factsTaken: [...facts.keys()].filter(id => tree.stories.has(id)),
+    factsTaken: [...kept.keys()].filter(id => tree.stories.has(id)),
   };
 }

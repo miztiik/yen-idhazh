@@ -15,7 +15,9 @@ export async function readSettingsInForce(
 ): Promise<AppliedSettings> {
   const facts = await loadTopicFactSettings(root);
   const settings: AppliedSettings = facts.workflows.length === 0 ? committed
-    : { ...committed, fact_names: { name_labels: facts.name_labels, name_fields: facts.name_fields } };
+    : { ...committed, fact_names: {
+      name_labels: facts.name_labels, name_words: facts.name_words, name_fields: facts.name_fields,
+    } };
   const { judged } = await loadQualitySettings(root);
   if (judged === null) return settings;
   const days = Array.from({ length: judged.lookback_days + 1 }, (_, back) => utcDayBefore(today, judged.lookback_days - back));
