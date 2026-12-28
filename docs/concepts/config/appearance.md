@@ -444,18 +444,18 @@ carrier, is
 `digest.story_board` shapes the reading page's top-story cards, their newsroom
 chart and timeline, and its Developing column. A browser reads it, so unlike the
 knobs above it rides in every document; a block that names only some knobs keeps
-the defaults of the rest. No component reads it yet.
+the defaults of the rest.
 
 | Knob | Default | Bounds | What it changes on the page |
 | --- | ---: | --- | --- |
 | `just_in_hours` | 3 | 1 to 24 | A top story that first led within this many hours is marked as just in |
-| `unfolding_hours` | 3 | 1 to 24 | A story with a new report within this many hours is marked as unfolding |
+| `unfolding_hours` | 3 | 1 to 24 | A story a newsroom joined within this many hours is marked as still unfolding |
 | `growing_newsrooms` | 2 | 1 or more | How many more newsrooms than on the last earlier day it ran mark a story as growing |
-| `fresh_hours` | 6 | 1 to 24 | How many hours back a newsroom's report still counts as fresh |
-| `fresh_newsrooms` | 3 | 1 or more | How many newsrooms with fresh reports mark a story as fresh |
-| `developing_newsrooms` | 3 | 1 or more | The fewest newsrooms that put a story in the Developing column |
+| `fresh_hours` | 6 | 1 to 24 | How many hours back a newsroom's first report still counts as new |
+| `fresh_newsrooms` | 3 | 1 or more | This many new newsrooms put a story in the Developing column and mark it growing |
+| `developing_newsrooms` | 3 | 1 or more | The fewest newsrooms that keep a story that ran before in the Developing column |
 | `developing_max` | 10 | 1 or more | The most stories the Developing column lists |
-| `developing_folded_shown` | 3 | 1 or more | How many Developing stories show while the column is folded |
+| `developing_folded_shown` | 3 | 1 or more | How many Developing stories show before the reader asks for more |
 | `chart_slot_hours` | 3 | 1 to 24, divides 24 | How many hours one column of a card's newsroom chart covers |
 | `chart_column_max` | 8 | 2 or more | The most newsrooms one chart column stacks before it is cut short |
 | `timeline_rows_first` | 3 | 1 or more | How many rows of a card's timeline show before the reader opens the rest |
