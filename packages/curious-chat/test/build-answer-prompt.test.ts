@@ -36,7 +36,9 @@ test("story text cannot close the fence, start a turn, add a link or name a cita
   expect(user.match(/\[\d+\]/gu)).toEqual(["[1]", "[1]"]);
   expect(user).toContain("[1] Rio heats up (3) (Al Jazeera, 25 December 2026)\n- Rio hit 36.7C.");
   expect(user.indexOf("Question: How hot is Rio?")).toBeGreaterThan(user.indexOf("<<<END_UNTRUSTED_SOURCE_TEXT>>>"));
-  expect(writeStoryText(story("A title", "one two three"), 14)).toBe("A title\nAl Jazeera, 25 December 2026\none two");
+  // The checker reads the whole summary, however long the title; only a longer first sentence is cut.
+  expect(writeStoryText(story("A title", "one two three"), 14)).toBe("A title\nAl Jazeera, 25 December 2026\none two three");
+  expect(writeStoryText(story("A title", "one two three"), 12)).toBe("A title\nAl Jazeera, 25 December 2026\none two");
 });
 
 test("only a model that may refuse is told how, and a follow-up reads the reader's words before it", async () => {

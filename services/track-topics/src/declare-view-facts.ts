@@ -34,10 +34,12 @@ export const ViewFactsSchema = z.strictObject({
   window: z.strictObject({ from: Day, to: Day }),
   /** The run's clock when the tree was read. */
   read_at: TreeInstantSchema,
-  topics: z.array(z.strictObject({ topic_id: TreeIdSchema, name: Name })),
+  /** `named` is false for a topic with only a keyword title. */
+  topics: z.array(z.strictObject({ topic_id: TreeIdSchema, name: Name, named: z.boolean() })),
   events: z.array(z.strictObject({
     event_id: TreeIdSchema,
     topic_id: TreeIdSchema.nullable(),
+    also_topic_id: TreeIdSchema.nullable(),
     name: Name,
     state: z.enum(["emerging", "active", "fading", "dormant"]).nullable(),
     tau_days: z.number().positive(),

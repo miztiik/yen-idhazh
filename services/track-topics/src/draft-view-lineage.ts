@@ -16,6 +16,10 @@ type Candidate = { event_id: string; topic_id: string | null; total: number; rep
 
 const total = (activity: readonly (number | null)[]) => activity.reduce<number>((sum, value) => sum + (value ?? 0), 0);
 
+/** A second topic rests on its topic's own name, so it takes tonight's name and goes once there is none. */
+const secondTopic = (id: string | null, names: ViewNames) =>
+  id !== null && names.ownName(id) ? { id, name: names.topic(id) } : null;
+
 /** A series that ends on `day`, drawn thin that day where nothing recorded it, so it reaches the day it ended. */
 const endOn = (activity: readonly (number | null)[], days: readonly string[], day: string) =>
   activity.map((value, at) => days[at]! > day ? null : days[at] === day ? value ?? 0 : value);
@@ -46,6 +50,7 @@ function storiesByEvent(facts: ViewFacts): Map<string, TracedStory[]> {
   previousDays: readonly string[];
   days: readonly string[];
   facts: ViewFacts;
+  names: ViewNames;
   changes: readonly ViewChange[];
 }): ViewEvent | null {
   const { held, days, facts } = input;
@@ -56,7 +61,9 @@ function storiesByEvent(facts: ViewFacts): Map<string, TracedStory[]> {
     ...(before === undefined ? [] : [{ from: days[0]!, state: before.state }]),
     ...held.states.filter(state => state.from > days[0]!),
   ];
-  let { state, topic_id } = held;
+  let { state, topic_id, also_in } = held;
+  const topicMergeOf = (id: string | null) => input.changes.find(change =>
+    change.op === "merge" && change.level === "topic" && change.from.some(from => from.id === id))?.into[0];
   const merge = input.changes.find(change =>
     change.op === "merge" && change.level === "event" && change.from.some(from => from.id === held.event_id));
   if (merge !== undefined) {
@@ -70,10 +77,11 @@ function storiesByEvent(facts: ViewFacts): Map<string, TracedStory[]> {
     states = [...states.filter(one => one.from < day), { from: day < days[0]! ? days[0]! : day, state: "dormant" }];
     state = "dormant";
   }
-  const moved = input.changes.find(change =>
-    change.op === "merge" && change.level === "topic" && change.from.some(from => from.id === topic_id));
-  if (moved !== undefined) topic_id = moved.into[0]!.id;
-  return { ...held, activity, states, state, topic_id };
+  topic_id = topicMergeOf(topic_id)?.id ?? topic_id;
+  // A second topic also goes once it merges away or becomes the primary.
+  also_in = also_in === null || topicMergeOf(also_in.id) !== undefined || also_in.id === topic_id
+    ? null : secondTopic(also_in.id, input.names);
+  return { ...held, activity, states, state, topic_id, also_in };
 }
 
 /** Where each merged-away event's stories went, and when. */
@@ -158,6 +166,7 @@ export function draftViewLineage(input: {
       build: () => ({
         event_id: event.event_id,
         topic_id: event.topic_id,
+        also_in: secondTopic(event.also_topic_id, names),
         name: names.event(event.event_id),
         state: event.state ?? trace.states.at(-1)?.state ?? "emerging",
         half_life_days: Math.round(event.tau_days * Math.LN2 * 10) / 10,
@@ -180,7 +189,9 @@ export function draftViewLineage(input: {
   const merges = mergesOfEvents(facts.changes);
   for (const held of previous?.events ?? []) {
     if (live.has(held.event_id)) continue;
-    const carried = carryEvent({ held, previousDays: previous!.days, days, facts, changes: input.changes });
+    const carried = carryEvent({
+      held, previousDays: previous!.days, days, facts, names, changes: input.changes,
+    });
     if (carried === null) continue;
     // A merged event's stories are already in its survivor's line: a live survivor traces them, and a previous view
     // drafted after the merge recorded them.
