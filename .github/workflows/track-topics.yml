@@ -3,8 +3,8 @@ name: Track topics
 # Once a day, grow the strict topic tree with the last 14 days of published stories: link new story
 # clusters into events, place events into topics fitted over them weekly, and publish the tree, its
 # vectors and changes as the next state snapshot (release assets). The map job also names and digests
-# only what is new. Only the record job writes to the repository, and it writes this run's host
-# fingerprint, task performance, topic-metrics rows and judge cases.
+# only what is new, and drafts the console's view of the tree. Only the record job writes to the
+# repository: this run's host fingerprint, task performance, topic-metrics rows, judge cases and view.
 
 on:
   schedule:
@@ -160,6 +160,12 @@ jobs:
           $JOB describe
       - name: Score the names, measure the topic metrics and replay the labelled pairs
         run: $MEASURE --stage score -- $ENCODER --preset "$PRESET" -- $JOB score --previous "$PREVIOUS_DIR/topic-map.json"
+      - name: Draft the console's view of the tree
+        # As with the saved map, a manual window length would draw fewer stories than the next run.
+        # The view only feeds the console, so its failure must not cost the saved map or the vector cache.
+        if: always() && inputs.days == '' && hashFiles('backend/var/track-topics/run/topic-map.json') != ''
+        continue-on-error: true
+        run: $MEASURE --stage view -- $JOB view
       - name: Write the report and the run summary
         if: always() && hashFiles('backend/var/track-topics/run/topic-map.json') != ''
         run: $MEASURE --stage report -- $JOB report
@@ -195,6 +201,7 @@ jobs:
             ${{ env.RUN_DIR }}/telemetry/receipts.json
             ${{ env.RUN_DIR }}/telemetry/topic-metrics.json
             ${{ env.RUN_DIR }}/telemetry/topic-tree.json
+            ${{ env.RUN_DIR }}/telemetry/topic-tree-view.json
             ${{ env.RUN_DIR }}/telemetry/state
           retention-days: 7
           overwrite: true
@@ -234,7 +241,7 @@ jobs:
         with:
           name: topic-telemetry
           path: ${{ env.RUN_DIR }}/telemetry
-      - name: Land this run's host fingerprint, task performance and topic-metrics rows
+      - name: Land this run's host fingerprint, task performance and topic-metrics rows, then its view
         if: steps.telemetry.outcome == 'success'
         run: bun run --no-install services/track-topics/src/record-topic-telemetry.ts
       - uses: ./.github/actions/upload-run-log

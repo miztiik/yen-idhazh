@@ -115,11 +115,12 @@ checkout-relative POSIX receipt, and `checkTrustedParent` refuses a resolved
 parent outside the selected root. `maintenance/name-period-sources.ts` names
 the exact compact file and staging folder a period pass may use.
 
-The three non-door ledgers - `traces`, `day-metrics` and `digest-fragments` -
-keep their own narrowly scoped address code in their owning producers. They
-compose the validated registry prefix rather than joining a hard-coded ledger
-name. `covers` is the period the rows describe and never the day the job woke
-(CLAUDE.md section 2).
+The non-door ledgers - `traces`, `day-metrics`, `digest-fragments` and
+`topic-tree-view` - keep their own narrowly scoped address code in their owning
+producers. The first three compose the validated registry prefix rather than
+joining a hard-coded ledger name; the view is one file the browser reads too, so
+its contract declares the path. `covers` is the period the rows describe and
+never the day the job woke (CLAUDE.md section 2).
 
 Every ledger has a prefix, so nothing sits loose at the top of `state/`.
 

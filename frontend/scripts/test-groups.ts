@@ -47,13 +47,13 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'span-sentences', 'span-words', 'speech-lab', 'statement', 'story-blocks', 'story-grouping',
 		'telemetry-hold', 'throughput-window', 'time-split', 'tokens',
 		'top-stories-console',
-		'topics', 'vocabulary', 'weights', 'word-sounds'
+		'topic-tree', 'topics', 'vocabulary', 'weights', 'word-sounds'
 	],
 	reader: ['payload-state', 'reading-page', 'visual-legibility'],
 	offline: ['service-worker'],
 	console: [
 		'console-data-explorer-still', 'console-machine-journey', 'console-model-builder', 'console-model-ledgers', 'console-operations-loading',
-		'console-telemetry-heal', 'console-voices-journey',
+		'console-telemetry-heal', 'console-topic-thread', 'console-voices-journey',
 		'console-pipelines-lifecycle', 'console-pipelines-components',
 		'console-pipelines-cold', 'console-pipelines-days', 'console-pipelines-reserved',
 		'console-pipelines-retained-compression', 'console-pipelines-retained-failure',

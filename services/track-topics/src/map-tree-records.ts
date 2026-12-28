@@ -67,7 +67,7 @@ export function encodeTreeMemberships(tree: TopicTree): Map<string, Membership> 
   return memberships;
 }
 
-export async function readTopicTree(graph: GraphClient): Promise<TopicTree> {
+export async function readTopicTree(graph: Pick<GraphClient, "readKind">): Promise<TopicTree> {
   const [topics, events, clusters, stories] = [
     await graph.readKind("topic"), await graph.readKind("event"),
     await graph.readKind("story_cluster"), await graph.readKind("story"),

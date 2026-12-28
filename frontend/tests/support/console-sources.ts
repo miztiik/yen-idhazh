@@ -30,13 +30,13 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'theme.ts', 'thermal-ramp.ts', 'viewport.ts'
 	],
 	'src/lib/charts/d3': [
-		'axis.ts', 'CutoffBubbles.svelte', 'cutoffBubbles.ts', 'DateSeries.svelte', 'DateTileGrid.svelte', 'dateSeries.ts', 'DiagnosticGrid.svelte', 'diagnosticGrid.ts', 'Distribution.svelte', 'distribution.ts', 'drawSliceDistribution.ts',
-		'empty.ts', 'EmptyState.svelte', 'Flow.svelte', 'flow.ts', 'model-rule.ts', 'motion.ts', 'ordered-colour.ts',
+		'axis.ts', 'clusterSquares.ts', 'CutoffBubbles.svelte', 'cutoffBubbles.ts', 'DateSeries.svelte', 'DateTileGrid.svelte', 'dateSeries.ts', 'DiagnosticGrid.svelte', 'diagnosticGrid.ts', 'Distribution.svelte', 'distribution.ts', 'drawSliceDistribution.ts',
+		'empty.ts', 'EmptyState.svelte', 'eventBands.ts', 'eventThread.ts', 'Flow.svelte', 'flow.ts', 'model-rule.ts', 'motion.ts', 'ordered-colour.ts',
 		'overlapTimeline.ts', 'paired.ts', 'PairedScatter.svelte', 'pairedScatter.ts',
 		'PartsOfOne.svelte', 'partsOfOne.ts', 'PrecisionRecall.svelte', 'precisionRecall.ts', 'rankedList.ts',
 		'RunSeries.svelte', 'runSeries.ts', 'scale.ts', 'ScoreIntervals.svelte', 'scoreIntervals.ts',
 		'status-block-style.ts', 'StatusBlocks.svelte', 'statusBlocks.ts', 'TileStrip.svelte', 'tileStrip.ts',
-		'TimingBubbles.svelte', 'timingBubbles.ts'
+		'TimingBubbles.svelte', 'timingBubbles.ts', 'trialGains.ts'
 	],
 	'src/lib/components': [
 		'ArchiveSearch.svelte', 'AskAboutStory.svelte', 'ChartMethod.svelte', 'ChartReadout.svelte', 'ChatAnswer.svelte', 'ChatComposer.svelte',
@@ -83,7 +83,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'canary-catalogue.ts', 'canary-outcome-marks.ts', 'draw-canary-blocks.ts', 'draw-canary-grid.ts',
 		'read-canary-results.ts', 'read-setting-changes.ts', 'summarize-canary-days.ts', 'summarize-judge-days.ts'
 	],
-	'src/lib/console/judgement': ['tabs.ts'],
+	'src/lib/console/judgement': ['load-topic-records.ts', 'summarize-topic-metrics.ts', 'summarize-topic-trials.ts', 'tabs.ts'],
 	'src/lib/console/pipelines': [
 		'ArticleAge.svelte', 'AtAGlance.svelte', 'ChartDrawing.svelte', 'ChartTypeHistory.svelte',
 		'FailureMix.svelte', 'ItemTimeSplit.svelte', 'QueueWaitDetails.svelte', 'QueueWaitHistory.svelte', 'RunHealth.svelte',
@@ -140,7 +140,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/payload': ['desks.ts', 'drawing.ts', 'lenses.ts', 'project.ts', 'types.ts'],
 	'src/lib/server': [
 		'chart-days.ts', 'canary-catalogue.ts', 'config.ts', 'ledger-disk.ts', 'ledger-rows.ts', 'model-work.ts', 'payload.ts',
-		'publication.ts', 'source-retiring.ts', 'summary-input-settings.ts', 'window-day.ts'
+		'publication.ts', 'source-retiring.ts', 'summary-input-settings.ts', 'topic-tab.ts', 'window-day.ts'
 	],
 	'src/lib/visual': ['bar.ts', 'width.ts'],
 	'src/routes': ['+error.svelte', '+layout.svelte', '+layout.ts', '+page.server.ts', '+page.svelte'],
@@ -155,7 +155,10 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'JudgeMetricTrend.svelte', 'JudgeScoreRanges.svelte', 'JudgeSliceChart.svelte',
 		'JudgeCutoffDiagnostics.svelte', 'JudgeDrawHistogram.svelte', 'JudgeDrawIntervals.svelte', 'JudgePairEvidence.svelte', 'JudgePercentStacks.svelte',
 		'JudgeVerdictHeatmaps.svelte', 'JudgeVisualTrial.svelte',
-		'judge-canary-timeline.ts', 'judge-slice-chart.ts', 'judge-trial-style.ts', 'PairScoreDrift.svelte'
+		'judge-canary-timeline.ts', 'judge-slice-chart.ts', 'judge-trial-style.ts', 'PairScoreDrift.svelte',
+		'TopicClusters.svelte', 'TopicEventThread.svelte', 'TopicGlyph.svelte', 'TopicHealth.svelte', 'TopicLineage.svelte',
+		'TopicMetricTable.svelte', 'TopicObservations.svelte', 'TopicQuality.svelte', 'TopicTrend.svelte', 'TopicTrials.svelte',
+		'TopicWaiting.svelte'
 	],
 	'src/routes/console/judgement/[[tab]]': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/machine/[[tab]]': ['+page.server.ts', '+page.svelte'],
@@ -177,7 +180,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'scripts/canary-day': [
 		'build-canary-tree.ts', 'compose-canary-items.ts', 'declare-canary-day.ts', 'declare-canary-items.ts',
 		'declare-canary-runs.ts', 'file-canary-state.ts', 'file-feed-health.ts', 'file-published-rows.ts',
-		'file-scores.ts', 'file-serving-rows.ts', 'file-staged-rows.ts', 'file-story-clusters.ts',
+		'file-scores.ts', 'file-serving-rows.ts', 'file-staged-rows.ts', 'file-story-clusters.ts', 'file-topic-tree.ts',
 		'read-canary-settings.ts', 'run-canary-programs.ts', 'write-attack-day.ts', 'write-console-payloads.ts'
 	],
 	'scripts/tests': [

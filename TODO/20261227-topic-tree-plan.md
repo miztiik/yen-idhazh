@@ -40,7 +40,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 9 | Event lifecycle, cold memory and activity | 8 | D | DONE | topic-row-9 | - | row-9 worker |
 | 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | DONE | topic-row-10 | - | row-10 worker |
 | 11 | 5W1H per event | 8, 13 | D | PENDING | - | - | - |
-| 12 | Console topic page: quality, health and lineage | 9, 10, 11, 14 | F | PENDING | - | - | - |
+| 12 | Console topic page: quality, health and lineage | 9, 10, 11, 14 | F | DONE | topic-row-12 | - | row-12 worker |
 | 13 | Story facts from the digest job | - | A | DONE | topic-row-13 | - | row-13 worker |
 | 14 | Merge and split passes | 8 | E | DONE | topic-row-14 | - | row-14 worker |
 | 15 | Topic names from noun phrases | 7 | C | PENDING | - | - | - |

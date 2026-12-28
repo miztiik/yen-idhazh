@@ -70,11 +70,13 @@ test.describe('route-owned console configuration', () => {
 		const guardrails = [
 			'canary-runs', 'canary-judge', 'canary-article', 'canary-web', 'canary-filter', 'canary-problems'
 		];
+		const topics = ['topic-health', 'topic-quality', 'topic-trials', 'topic-lineage', 'topic-clusters'];
 		expect(routes.judgement.panel_groups).toEqual([
 			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations },
-			{ id: 'judge-guardrails', title: 'Judge: Guardrails', panels: guardrails }
+			{ id: 'judge-guardrails', title: 'Judge: Guardrails', panels: guardrails },
+			{ id: 'judge-topics', title: 'Judge: Topic tree', panels: topics }
 		]);
-		expect(routes.judgement.judged).toEqual([...observations, ...guardrails]);
+		expect(routes.judgement.judged).toEqual([...observations, ...guardrails, ...topics]);
 		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity']);
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
