@@ -380,6 +380,10 @@ test(journey, async ({ page }) => {
 	}
 
 	await page.setViewportSize({ width: 390, height: 844 });
+	// The longest update time, a run after midnight, keeps its "UTC" on a phone.
+	const stamp = page.locator('[data-day-stamp]');
+	await stamp.locator('small').evaluate((small) => (small.textContent = 'Updated Wed 00:00 UTC'));
+	expect(await stamp.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 	await openSearch.click();
 	await expect(page.locator('#page-filter')).toBeVisible();
 	await expect.poll(() => page.evaluate(
