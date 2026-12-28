@@ -7,7 +7,10 @@ import { ClusterPropsSchema, EventPropsSchema, StoryPropsSchema, TopicPropsSchem
 export type Membership = { target_id: string; weight: Weight | null };
 
 export const weightOf = (edge: GraphEdge | undefined): Weight | null =>
-  edge === undefined || edge.weight === null ? null : { value: edge.weight, version: edge.weight_version! };
+  edge === undefined || edge.weight === null ? null : {
+    value: edge.weight, version: edge.weight_version!,
+    ...edge.weight_kind === "join_probability" ? { kind: "join_probability" as const } : {},
+  };
 
 const node = (
   id: string, kind: NodeKind, name: string | null, props: GraphNode["props"], created_at: string,

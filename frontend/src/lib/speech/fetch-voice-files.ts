@@ -24,16 +24,15 @@ export async function fetchVoiceFiles(
 		if (!response.ok) throw new Error(`${url} answered HTTP ${response.status}`);
 		return { url, response, stored: false };
 	}));
-	const total = files.reduce(
-		(sum, file) => sum + (file.stored ? 0 : Number(file.response.headers.get('content-length')) || 0),
-		0
-	);
+	// Compressed files arrive without a length, so the bar counts only the files that state one.
+	const sizes = files.map((file) => (file.stored ? 0 : Number(file.response.headers.get('content-length')) || 0));
+	const total = sizes.reduce((sum, size) => sum + size, 0);
 	let received = 0;
-	return Promise.all(files.map(async ({ url, response, stored }) => {
+	return Promise.all(files.map(async ({ url, response, stored }, index) => {
 		if (stored) return new Uint8Array(await response.arrayBuffer());
 		const counted = response.body!.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
 			transform(chunk, controller) {
-				received += chunk.length;
+				if (sizes[index]) received += chunk.length;
 				onProgress(Math.min(received, total), total);
 				controller.enqueue(chunk);
 			}

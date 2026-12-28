@@ -117,15 +117,22 @@ a story, and only rotates downloaded voices when the browser asks to save data.
 Picking a voice turns Mix off; the choice is remembered on the device.
 
 Nothing downloads until a reader presses Listen. The first listen fetches about
-6.4 MB: 0.7 MB of engine, lexicon and tuning, and the 5.8 MB Maeve voice. Each
+7.7 MB: 2 MB of engine, dictionaries and tuning, and the 5.8 MB Maeve voice. Each
 further voice adds 5.8 to 6.9 MB, compared with nothing for the published
 native-speech control. The files are kept in the browser's Cache Storage.
 
-A module worker runs the voice publisher's WebAssembly engine. Each sentence
+A module worker runs the voice publisher's WebAssembly engine. Each word's
+sounds come from misaki's two US English dictionaries, the word list the voices
+were trained on. An unlisted word in capitals is spelled out ("UK", "IMF"); any
+other unlisted word is guessed by the publisher's compact model. Each sentence
 becomes one audio clip with that voice's published pause and loudness tuning,
 played by an `<audio>` element so a speed change keeps its pitch. The voice
 reports no word timings, so the word to highlight is estimated from the sounds
 each word holds. No story text leaves the tab.
+
+Where a voice cannot be downloaded or run, the browser's own voice reads the same
+sentences, with the same player. Picking a voice in the player tries the
+downloaded voices again.
 
 While a story plays, a player docked to the bottom of the screen offers say
 again, play or pause, next story, speed, voice and autoplay. The keyboard works
@@ -167,15 +174,26 @@ files that made it.
 The browser trial runs no JavaScript it did not commit: the publisher's small
 drivers are copied into `frontend/src/lib/speech/vendor/` by
 `frontend/scripts/vendor-speech-runtime.ts`, so a change in them arrives as a
-diff. Voices, lexicon and WebAssembly stay on the publisher's host and follow its
-branch. That WebAssembly is fetched code, so the committed drivers start it with
-no imports: it can compute on the bytes it is given and nothing else, with no
+diff. Voices, dictionaries and WebAssembly stay on the publisher's host and follow
+its branch. That WebAssembly is fetched code, so the committed drivers start it
+with no imports: it can compute on the bytes it is given and nothing else, with no
 route to the network or the page. Cache Storage is needed because that host
 serves the files with `no-store`.
 One voice is held in memory at a time, and a voice the listener has not picked
 or earned through Mix is never downloaded. The host's older American voice was
 dropped after listening to it; the four British voices are also the ones the
 service already tunes.
+
+The publisher's compact dictionary cannot be the word list on its own: it keeps
+only the words its guesser gets wrong, so it cannot tell a listed word from an
+unlisted one, and it read "UK" as a word. The full dictionaries cost 1.3 MB more
+on the first listen.
+
+The voice worker starts from a `blob:` URL, so the page's content-security policy
+bounds where it can reach; GitHub Pages sends no policy with the worker's own
+script. The voice cache is named outside the offline worker's `idhazh-` prefix,
+because that worker clears every such cache on each new build, and the schema
+refuses a name that would bring it back.
 
 ## See also
 

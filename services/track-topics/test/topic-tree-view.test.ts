@@ -25,7 +25,9 @@ const RECIPE: EncoderRecipe = {
   preset: "config/text-encoder/presets/example.json", event_prefix: "event: ", topic_prefix: "topic: ",
   dimensions: 4, precision: "float32",
 };
-const VECTORS: [string, number[]][] = [["Quake hits port city", [1, 0, 0, 0]], ["Cup final tonight", [0, 0, 1, 0]]];
+const VECTORS: [string, number[]][] = [["Quake hits port city", [1, 0, 0, 0]], ["Cup final tonight", [0, 0, 1, 0]],
+  // 40 degrees apart: close enough to link, too far to share an event.
+  ["Fire guts Acme Chemicals plant", [0, 1, 0, 0]], ["Acme Chemicals shares slide after fire", [0, 0.766, 0, 0.643]]];
 const encode = async (texts: readonly string[]) =>
   texts.map(text => VECTORS.find(([title]) => text.includes(title))?.[1] ?? null);
 const cluster = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
@@ -85,6 +87,21 @@ describe("the view of a grown tree", () => {
       into: [{ id: quake.event_id }] }]);
     const carried = second.events.find(event => event.event_id === cup.event_id)!;
     expect(carried.activity).toEqual(cup.activity);
+  });
+
+  test("a follows link between two events is drawn in the later event's thread", async () => {
+    const stories = [
+      story("news-01", "Fire guts Acme Chemicals plant", 1), story("news-03", "Fire guts Acme Chemicals plant", 2, "More."),
+      { ...story("news-02", "Acme Chemicals shares slide after fire", 3), ran_earlier: ["news-01"] },
+      story("news-04", "Acme Chemicals shares slide after fire", 4, "More."),
+    ];
+    const placed = { "news-01": cluster(1), "news-03": cluster(1), "news-02": cluster(2), "news-04": cluster(2) };
+    await runTreeJob(harness, { stories, placed, recipe: RECIPE, encode, settings });
+    const view = draft(await readFacts(), null, mapOf(stories));
+    const later = view.events.find(event => event.links.some(link => link.source_id === cluster(2)))!;
+    expect(later.clusters.map(one => one.cluster_id)).toEqual([cluster(1), cluster(2)]);
+    expect(later.links).toMatchObject([{ kind: "follows", source_id: cluster(2), target_id: cluster(1) }]);
+    expect(view.relation_version).toBe(later.links[0]!.weight_version);
   });
 });
 

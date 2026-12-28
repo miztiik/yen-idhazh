@@ -10,7 +10,7 @@ const VIEW_OPS = new Set(["merge", "split", "dormant"]);
 const VIEW_LEVELS = new Set(["event", "topic"]);
 
 export async function readViewFacts(input: {
-  graph: Pick<GraphClient, "readKind" | "readChanges">;
+  graph: Pick<GraphClient, "readKind" | "readChanges" | "readRelations">;
   window: { from: string; to: string };
   now: Date;
   settings: TreeSettings;
@@ -22,6 +22,10 @@ export async function readViewFacts(input: {
   const since = `${windowDates(window.to, settings.view_days)[0]}T00:00:00.000Z`;
   const changes = (await graph.readChanges(since))
     .filter(change => VIEW_OPS.has(change.op) && VIEW_LEVELS.has(change.level));
+  const relations = (await graph.readRelations()).map(edge => ({
+    kind: edge.kind as ViewFacts["relations"][number]["kind"], source_id: edge.source_id, target_id: edge.target_id,
+    weight: edge.weight, weight_version: edge.weight_version, created_at: edge.created_at,
+  }));
   const events = [...tree.events.values()];
   const inState = (state: string) => events.filter(event => event.state === state).length;
   return ViewFactsSchema.parse({
@@ -40,7 +44,7 @@ export async function readViewFacts(input: {
       story_id: story.id, cluster_id: story.cluster_id, url_key: story.url_key, day: story.day,
       created_at: story.created_at, published_at: story.published_at, contributes: story.contributes,
     })),
-    relations: [],
+    relations,
     changes,
     lifecycle: {
       hot: events.length, emerging: inState("emerging"), active: inState("active"), fading: inState("fading"),

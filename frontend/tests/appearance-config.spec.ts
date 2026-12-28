@@ -103,9 +103,9 @@ test.describe('route-owned console configuration', () => {
 			'item-time-split', 'stage-timings', 'write-cost', 'tail-trend', 'queue-wait', 'run-timeline', 'slowest-articles',
 			'chart-drawing', 'visual-refusals', 'article-age'
 		]);
-		const supplied = ['top-voices', 'feed-health', 'feeds-failed'];
-		const standing = ['source-health', 'retiring'];
-		const ranking = ['ranking-discount', 'why-chosen'];
+		const supplied = ['top-voices'];
+		const standing = ['feed-health', 'feeds-failed', 'feed-recovery', 'feed-recovery-failures'];
+		const ranking = ['publisher-selections', 'selection-scores', 'why-chosen', 'article-failure-reasons', 'article-requests', 'article-publication', 'zero-publications'];
 		const classified = ['article-kinds', 'article-sentiment', 'article-stances', 'article-sections', 'article-tags'];
 		expect(routes.voices.panel_groups).toEqual([
 			{ id: 'what-the-sources-supplied', title: '', panels: supplied },
@@ -113,7 +113,7 @@ test.describe('route-owned console configuration', () => {
 			{ id: 'what-the-ranking-did', title: '', panels: ranking },
 			{ id: 'what-the-classifier-said', title: '', panels: classified }
 		]);
-		expect(routes.voices.judged).toEqual(['source-health', ...supplied, 'retiring', ...ranking, ...classified]);
+		expect(routes.voices.judged).toEqual([...supplied, ...standing, ...ranking, ...classified]);
 		expect(consoleConfig()).not.toHaveProperty('panel_groups');
 		expect(consoleConfig()).not.toHaveProperty('judged_panel_ids');
 	});
@@ -495,6 +495,7 @@ test.describe('the committed appearance file', () => {
 			'chart_measure', 'chart_published', 'chart_parked_wait', 'chart_stage_extract', 'chart_type_proposed',
 			'chart_run_planned', 'chart_run_published', 'chart_run_failed', 'chart_run_share', 'chart_run_warning',
 			'chart_failure_fetch', 'chart_failure_extract', 'judge_split', 'judge_unclear',
+			'judge_entropy_low', 'judge_entropy_middle', 'judge_entropy_high',
 			'chart_hardware_read', 'chart_hardware_written', 'chart_timing_faster', 'chart_timing_slower',
 			'operation_written', 'operation_partial', 'operation_deferred', 'operation_limit', 'operation_failed', 'operation_no_run'
 		] as const;

@@ -5,7 +5,7 @@ import type { IconId } from '../../icons/generated';
 const VOICES_TABS = [
 	{ id: 'voices', label: 'Voices', icon: 'voices', segment: '' },
 	{ id: 'classification', label: 'Classification', icon: 'layers', segment: 'classification/' },
-	{ id: 'ranking', label: 'Ranking', icon: 'shape-ranked', segment: 'ranking/' }
+	{ id: 'ranking', label: 'Content Curation', icon: 'shape-ranked', segment: 'ranking/' }
 ] as const satisfies readonly { id: string; label: string; icon: IconId; segment: string }[];
 
 export function voicesTabHref(id: string, base = ''): string {

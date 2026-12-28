@@ -7,28 +7,9 @@ import {
   checkUrlIdentity, deriveDigestItemId, reject,
 } from "./primitives";
 import { RecordedInstantSchema } from "./recorded-instant.schema";
+import { SelectedArticleRatingsSchema } from "./selected-article-ratings.schema";
 
-export const SelectedArticleAdjustmentSchema = z.strictObject({
-  term: z.enum(["article_pass_rate", "substance_quality_score", "domain_diversity_penalty", "feed_diversity_penalty", "novelty_bonus"]),
-  value: FiniteSchema,
-});
-export const SelectedArticleRatingsSchema = z.strictObject({
-  base_article_score: FiniteSchema, marginal_score: FiniteSchema,
-  adjustments: z.array(SelectedArticleAdjustmentSchema).length(SelectedArticleAdjustmentSchema.shape.term.options.length),
-  recency_score: FiniteSchema, feed_authority_score: FiniteSchema,
-}).superRefine((value, ctx) => {
-  const terms = SelectedArticleAdjustmentSchema.shape.term.options;
-  if (value.adjustments.length !== terms.length
-    || value.adjustments.some((entry, index) => entry.term !== terms[index])) {
-    reject(ctx, "ratings require all five adjustments in their declared order", ["adjustments"]);
-    return;
-  }
-  const [pass, substance, domain, feed, novelty] = value.adjustments;
-  const base = ((value.feed_authority_score + value.recency_score) + pass!.value) + substance!.value;
-  const marginal = ((value.base_article_score + domain!.value) + feed!.value) + novelty!.value;
-  if (base !== value.base_article_score) reject(ctx, "base score must match its cached components", ["base_article_score"]);
-  if (marginal !== value.marginal_score) reject(ctx, "marginal score must match its ordered adjustments", ["marginal_score"]);
-});
+export { SelectedArticleAdjustmentSchema, SelectedArticleRatingsSchema } from "./selected-article-ratings.schema";
 const MetadataFields = {
   url_key: Sha256Schema, feed_id: SlugSchema, publisher_id: SlugSchema.nullable(),
   canonical_url: UrlSchema, title: NonEmptySchema, categories: z.array(z.string()),

@@ -11,6 +11,12 @@ export const TreeSettingsSchema = z.strictObject({
   recent_members: z.int().min(1).max(20),
   /** Candidate events each search channel returns for one arriving cluster. */
   retrieval_candidates: z.int().min(1).max(100),
+  /** Two story clusters are linked only when their meaning vectors are at least this close and they share a name. */
+  relation_floor: ratio,
+  /** The most story clusters one cluster links to. */
+  edge_fanout: z.int().min(0).max(20),
+  /** Off: the fixed join rule joins even when a fitted scorer is in force. */
+  scorer_enforced: z.boolean(),
   /** An event's fading time, tau, is this many of its gaps between report days. */
   tau_median_multiple: z.number().positive().max(100),
   /** How many of an event's own gaps weigh as much as the median gap of the whole tree. */

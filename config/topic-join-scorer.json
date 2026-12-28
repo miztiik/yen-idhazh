@@ -1,0 +1,17 @@
+{
+  "version": "2026-12-27",
+  "changelog": [
+    {"version": "2026-12-27", "change": "Declare the event-join scorer's features, fit and the gates it clears before it joins."}
+  ],
+  "features": [
+    "founder_similarity", "similarity", "member_similarity", "term_similarity", "shared_entity_weight",
+    "place_match", "time_overlap", "publication_gap_hours", "silence_ratio", "margin"
+  ],
+  "min_cases": 200,
+  "min_holdout_joins": 400,
+  "precision_floor": 0.9,
+  "max_cut_step": 0.05,
+  "min_audit_joins": 30,
+  "fit_steps": 3000,
+  "learning_rate": 0.5
+}

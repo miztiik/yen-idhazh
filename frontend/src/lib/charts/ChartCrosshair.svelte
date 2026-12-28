@@ -1,8 +1,7 @@
 <script lang="ts">
 	/** Draw the inspection guide and the marks that identify an explicitly held column. */
+	import { PIN_CAP_DIAMETER, PIN_CAP_CLEARANCE } from '$lib/charts/pin-layout';
 	import Icon from '$lib/icons/Icon.svelte';
-
-	const PIN_GLYPH_SIZE = 13;
 
 	let {
 		x,
@@ -76,8 +75,12 @@
 		/>
 	{/if}
 	{#if band !== null && pinned && layer !== 'band'}
-		{@const radius = PIN_GLYPH_SIZE / 2}
-		{@const capLeft = Math.max(bandLeft ?? 0, Math.min(band.x + band.width / 2 - radius, (bandRight ?? Infinity) - PIN_GLYPH_SIZE))}
+		{@const diameter = Math.min(PIN_CAP_DIAMETER, (bandRight ?? Infinity) - (bandLeft ?? 0))}
+		{@const radius = diameter / 2}
+		{@const capLeft = Math.max(bandLeft ?? 0, Math.min(band.x + band.width / 2 - radius, (bandRight ?? Infinity) - diameter))}
+		{@const capTop = top - diameter - PIN_CAP_CLEARANCE}
+		{@const glyphSize = Math.max(0, diameter / Math.SQRT2 - __ICON_STROKE_PX__)}
+		{@const glyphInset = (diameter - glyphSize) / 2}
 		<path
 			class="selection-sides"
 			d={`M${band.x},${top}v${band.height}M${band.x + band.width},${top}v${band.height}`}
@@ -85,10 +88,13 @@
 			aria-hidden="true"
 			pointer-events="none"
 		/>
-		<g class="selection-cap" transform={`translate(${capLeft} ${Math.max(0, top - radius)})`}
+		<g class="selection-cap" transform={`translate(${capLeft} ${capTop})`}
 			data-chart-selection-cap aria-hidden="true" pointer-events="none">
-			<circle cx={radius} cy={radius} r={radius} />
-			<Icon id="pin" size={PIN_GLYPH_SIZE} />
+			<circle class="cap-ground" cx={radius} cy={radius} r={radius} />
+			<circle class="cap-face" cx={radius} cy={radius} r={radius} />
+			{#if glyphSize > 0}
+				<g transform={`translate(${glyphInset} ${glyphInset})`}><Icon id="pin" size={glyphSize} /></g>
+			{/if}
 		</g>
 	{/if}
 {/if}
@@ -109,8 +115,11 @@
 	.selection-cap {
 		color: var(--pin-band-color, var(--color-accent));
 	}
-	.selection-cap circle {
+	.cap-ground {
 		fill: var(--color-surface);
+	}
+	.cap-face {
+		fill: var(--pin-band-fill, var(--color-surface-sunken));
 		stroke: var(--pin-band-side, var(--color-accent));
 		stroke-width: var(--console-chart-axis-width);
 	}

@@ -18,6 +18,7 @@ import { createVectorApp } from "../../store-vectors/src/create-vector-app";
 import { createGraphClient } from "../src/call-graph-api";
 import { createStateClient } from "../src/call-state-api";
 import { createVectorClient } from "../src/call-vector-api";
+import type { JoinScorer } from "../src/declare-join-scorer";
 import type { Story } from "../src/declare-topic-contracts";
 import type { TrackTopicsSettings } from "../src/declare-topic-settings";
 import type { TreeSettings } from "../src/declare-tree-settings";
@@ -36,8 +37,9 @@ const scratch = join(repository, "backend/var/topic-tree-test");
 export const NOW = new Date("2026-12-24T12:00:00Z");
 export const WINDOW = { from: "2026-12-20", to: "2026-12-24" };
 export const TREE: TreeSettings = {
-  founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, change_retention_days: 7, change_months: 24,
-  vector_batch_rows: 200, graph_batch_records: 1000,
+  founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, relation_floor: 0.7, edge_fanout: 3,
+  scorer_enforced: true, change_retention_days: 7, change_months: 24, vector_batch_rows: 200,
+  graph_batch_records: 1000,
   tau_median_multiple: 3, tau_prior_gaps: 3, tau_min_days: 1, tau_max_days: 30, active_enter: 1.5, active_exit: 0.5,
   dormant_below: 0.05, dormant_after_days: 15, dormant_after_taus: 3, signature_min_contributions: 2,
   signature_names: 30, signature_terms: 20, recovery_rule_names: 10, anchor_months: 12, signature_months: 24,
@@ -127,6 +129,7 @@ export type TreeJobInput<View> = {
   recipe: EncoderRecipe;
   encode: Encode;
   settings: TrackTopicsSettings;
+  scorer?: JoinScorer;
   /** When the job runs, and the window it reads. */
   now?: Date;
   window?: { from: string; to: string };
@@ -159,7 +162,7 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
             windowFrom: window.from,
             settings: {
               events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
-              vectorizer: settings.topics.vectorizer,
+              vectorizer: settings.topics.vectorizer, scorer: input.scorer ?? null,
             },
             baseSnapshotId: loaded.base_snapshot_id, now: now.toISOString(),
           });

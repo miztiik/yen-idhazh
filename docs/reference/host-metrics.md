@@ -831,7 +831,7 @@ worker shard in one attempt. The producer uses the verified closing loopback
 | `llamacpp:prompt_seconds_total` | float? | Seconds llama-server counted reading prompts | Denominator for measured prompt throughput |
 | `llamacpp:tokens_predicted_total` | int? | Number of tokens llama-server counted generating | Numerator for measured generation throughput |
 | `llamacpp:tokens_predicted_seconds_total` | float? | Seconds llama-server counted generating tokens | Generation time, not the elapsed lifetime or a request stopwatch |
-| `llamacpp:n_tokens_max` | int? | Council's closing context high-water mark | Largest observed prompt-plus-generation sequence in a single slot, not the configured context window |
+| `llamacpp:n_tokens_max` | int? | Closing context high-water mark of one Digest `work` shard or Council judge server | Largest observed prompt-plus-generation sequence in a single slot, not the configured context window |
 
 Task Performance stores the series names exactly as the server exports them.
 Quote them as SQL identifiers, for example `"llamacpp:prompt_tokens_total"`.

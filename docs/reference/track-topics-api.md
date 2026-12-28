@@ -39,8 +39,9 @@ nothing; only [persist-state](persist-state-api.md) publishes a snapshot, after
 the stores are checkpointed. `link-story-events` and `place-new-stories` open the
 stores on the loaded directory and download the cold months they need through
 persist-state, and the others use the stores as they left them. Their answer lists
-what they weighed for each new story cluster, which the score stage asks the
-judge about, and counts the events they brought back and retired.
+what they weighed for each new story cluster and the story cluster links they
+made, which the score stage asks the judge about, and counts the events they
+brought back and retired.
 
 `place-new-stories` refuses a snapshot made with another encoder recipe (event
 code `RECIPE_CHANGED`): only a map run embeds the whole tree again.

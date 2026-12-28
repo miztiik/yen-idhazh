@@ -4,7 +4,8 @@ import {
   CheckpointGraphStoreResultSchema, OpenGraphStoreResultSchema, ReadGraphChangesResultSchema, ReadGraphNodesResultSchema,
   RecordGraphChangesResultSchema, ResolveGraphIdsResultSchema, RetireGraphRecordsResultSchema,
   UpsertGraphRecordsResultSchema, WriteGraphAliasesResultSchema,
-  type GraphAlias, type GraphEdge, type GraphEdgeInput, type GraphNode, type NodeKind, type RefusedRecord,
+  type EdgeKind, type GraphAlias, type GraphEdge, type GraphEdgeInput, type GraphNode, type NodeKind,
+  type RefusedRecord,
 } from "@idhazh/store-graph/contracts";
 import {
   CHECKPOINT_GRAPH_STORE_PATH, OPEN_GRAPH_STORE_PATH, READ_GRAPH_CHANGES_PATH, READ_GRAPH_NODES_PATH,
@@ -26,6 +27,8 @@ export type GraphClient = {
   open: (directory: string) => Promise<void>;
   /** Every node of one kind, stubs left out, with the active edges that start at them. */
   readKind: (kind: NodeKind) => Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }>;
+  /** Every active follows and related edge, those of stubs included. */
+  readRelations: () => Promise<GraphEdge[]>;
   /** These nodes, stubs included, with the active member edges that start at them. */
   readNodes: (ids: readonly string[]) => Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }>;
   /** Where each ID lives now: itself, its heir after a merge, or null when the store knows neither. */
@@ -49,23 +52,26 @@ function refuseAny(operation: string, refused: readonly RefusedRecord[]) {
 }
 
 export function createGraphClient(call: StoreCall, limits: { batchRecords: number; readRecords: number }): GraphClient {
+  async function readPages(kind: NodeKind, edgeKinds: readonly EdgeKind[], includeRetired: boolean) {
+    const nodes: GraphNode[] = [];
+    const edges: GraphEdge[] = [];
+    let after: string | null = null;
+    do {
+      const page: z.infer<typeof ReadGraphNodesResultSchema> = await call(READ_GRAPH_NODES_PATH,
+        { kind, limit: limits.readRecords, after, include_retired: includeRetired, edge_kinds: edgeKinds },
+        ReadGraphNodesResultSchema);
+      nodes.push(...page.nodes);
+      edges.push(...page.edges);
+      after = page.next;
+    } while (after !== null);
+    return { nodes, edges };
+  }
   return {
     async open(directory) {
       await call(OPEN_GRAPH_STORE_PATH, { directory }, OpenGraphStoreResultSchema);
     },
-    async readKind(kind) {
-      const nodes: GraphNode[] = [];
-      const edges: GraphEdge[] = [];
-      let after: string | null = null;
-      do {
-        const page: z.infer<typeof ReadGraphNodesResultSchema> = await call(READ_GRAPH_NODES_PATH,
-          { kind, limit: limits.readRecords, after, edge_kinds: ["member_of"] }, ReadGraphNodesResultSchema);
-        nodes.push(...page.nodes);
-        edges.push(...page.edges);
-        after = page.next;
-      } while (after !== null);
-      return { nodes, edges };
-    },
+    readKind: kind => readPages(kind, ["member_of"], false),
+    readRelations: async () => (await readPages("story_cluster", ["follows", "related"], true)).edges,
     async readNodes(ids) {
       const nodes: GraphNode[] = [];
       const edges: GraphEdge[] = [];
