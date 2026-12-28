@@ -199,9 +199,11 @@ or earned through Mix is never downloaded. The host's older American voice was
 dropped after listening to it; the four British voices are also the ones the
 service already tunes.
 
-Words outside the dictionaries go to eSpeak NG, as on the publisher's own page.
-The publisher's compact dictionary is not used: it keeps only the words its
-guesser gets wrong, so it cannot be the word list, and it read "UK" as a word.
+Words outside the dictionaries go to eSpeak NG, as on the publisher's own page. If
+eSpeak cannot load (its host is blocked, or the browser cannot unpack it), the same
+voice keeps reading and the publisher's compact model guesses those words instead,
+downloaded only then. That model is not the word list: it keeps only the words its
+guesser gets wrong, so on its own it read "UK" as a word.
 
 The voice worker starts from a `blob:` URL, so the page's content-security policy
 bounds where it can reach; GitHub Pages sends no policy with the worker's own
