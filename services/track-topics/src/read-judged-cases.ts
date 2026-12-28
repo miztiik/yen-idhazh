@@ -1,7 +1,8 @@
 /** Which topic-tree questions did trusted council nights answer, and what did the drawn tree say about each? */
 import {
-  listTrustedRuns, TopicTreeCasesRowContract, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
-  type MetricPopulation, type TopicTreeCasesRow, type TopicTreeVerdictsRow, type TreeSettingTrialsRow,
+  listTrustedRuns, TopicTreeCasesRowReadContracts, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
+  type MetricPopulation, type StoredTopicTreeCasesRow, type TopicTreeCasesRow, type TopicTreeVerdictsRow,
+  type TreeSettingTrialsRow,
 } from "@idhazh/common-contracts";
 import { connectedSets } from "./read-labelled-pairs";
 import { readDayRows } from "./file-run-rows";
@@ -16,11 +17,12 @@ export const utcDayBefore = (date: string, days: number) =>
 /** The rows filed on `today` and the named number of days before it. */
 export async function readTreeHistory(root: string, today: string, days: number) {
   const named = Array.from({ length: days + 1 }, (_, back) => utcDayBefore(today, days - back));
-  const [cases, verdicts, trials] = await Promise.all([
-    readDayRows<TopicTreeCasesRow>(root, "topic-tree-cases", TopicTreeCasesRowContract, named),
+  const [stored, verdicts, trials] = await Promise.all([
+    readDayRows<StoredTopicTreeCasesRow>(root, "topic-tree-cases", TopicTreeCasesRowReadContracts, named),
     readDayRows<TopicTreeVerdictsRow>(root, "topic-tree-verdicts", TopicTreeVerdictsRowContract, named),
     readDayRows<TreeSettingTrialsRow>(root, "tree-setting-trials", TreeSettingTrialsRowContract, named),
   ]);
+  const cases: TopicTreeCasesRow[] = stored.map(row => ({ ...row, topic_name: row.topic_name ?? null }));
   return { cases, verdicts, trials };
 }
 

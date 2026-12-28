@@ -13,6 +13,7 @@ const meta = {
     { version: TRACK_TOPICS_EVENT_VERSION, change: "Add the revise-event-tree and revise-topic-tree operations." },
     { version: TRACK_TOPICS_EVENT_VERSION, change: "Add the place-new-stories operation." },
     { version: TRACK_TOPICS_EVENT_VERSION, change: "Add the link-story-events and assign-event-topics operations." },
+    { version: TRACK_TOPICS_EVENT_VERSION, change: "Rename the label-topic operation to suggest-topic-names." },
     { version: "2026-12-26", change: "Add the link-story-sets operation." },
     { version: "2026-12-25", change: "Remove the assign-story-topics operation and add write-briefing." },
     { version: "2026-12-24", change: "Add the score-topic-map operation." },
@@ -22,7 +23,7 @@ const meta = {
 
 export const TrackTopicsEventDataSchema = z.strictObject({
   operation: z.enum([
-    "build-topic-map", "label-topic", "digest-event", "score-topic-map", "write-briefing", "link-story-sets",
+    "build-topic-map", "suggest-topic-names", "digest-event", "score-topic-map", "write-briefing", "link-story-sets",
     "link-story-events", "assign-event-topics", "place-new-stories", "revise-event-tree", "revise-topic-tree",
   ]),
   stage: z.string().max(32).nullable(),

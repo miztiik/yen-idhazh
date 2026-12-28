@@ -1,11 +1,11 @@
 {
   "version": "2026-12-27",
   "changelog": [
+    {"version": "2026-12-27", "change": "Name topics from noun phrases: declare the name checks, the held-out share and the namer's evidence."},
     {"version": "2026-12-27", "change": "Declare how much of the tree the console's topic view lists."},
     {"version": "2026-12-27", "change": "Merge and split events and topics once two runs agree."},
     {"version": "2026-12-27", "change": "Link story clusters that share names, and join by a fitted scorer once one clears its gates."},
-    {"version": "2026-12-27", "change": "Let events fade and come back: declare the activity, state, signature and cold-memory settings."},
-    {"version": "2026-12-27", "change": "Grow the strict topic tree: declare its joining and memory settings, and drop the anchor-veto ceiling."}
+    {"version": "2026-12-27", "change": "Let events fade and come back: declare the activity, state, signature and cold-memory settings."}
   ],
   "window_days": 14,
   "published_root": "frontend/public/digest",
@@ -91,7 +91,14 @@
     "max_tokens": 65,
     "temperature": 0.1,
     "title_chars": 40,
-    "summary_chars": 180
+    "summary_chars": 180,
+    "name_words": 4,
+    "word_support": 2,
+    "audit_share": 0.25,
+    "headlines": 8,
+    "phrases": 12,
+    "neighbours": 2,
+    "neighbour_headlines": 4
   },
   "digests": {
     "prompt_file": "config/prompts/track-topics/digest-event.txt",

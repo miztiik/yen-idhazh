@@ -58,14 +58,16 @@ export async function prepareTreeCases(input: {
     const held = declared.get(row.case_id);
     if (held === undefined || held.task !== row.task) return [];
     const subjects = held.subjects.map(({ story_key, day, role }) => ({ story_key, day, role }));
-    return [{ case_id: row.case_id, task: row.task, planted_expected: row.planted_expected, subjects }];
+    return [{
+      case_id: row.case_id, task: row.task, planted_expected: row.planted_expected, topic_name: held.topic_name, subjects,
+    }];
   });
   if (planted.length === 0) {
     writeEventLine({ event: "tree_cases_without_planted", date, cases: real.length });
     return [];
   }
   const drawn = real.map(row => ({
-    case_id: row.case_id, task: row.task, planted_expected: null,
+    case_id: row.case_id, task: row.task, planted_expected: null, topic_name: row.topic_name,
     subjects: row.subject_ids.map(({ story_key, day, role }) => ({ story_key, day, role })),
   }));
   return [...planted, ...drawn].map((held, index) => ({ ...held, shard: index % shards }));

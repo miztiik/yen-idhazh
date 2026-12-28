@@ -46,9 +46,10 @@ export function renderTopics(view: ReportFacts): string {
   const most = Math.max(1, view.topics[0]?.story_count ?? 1);
   const list = view.topics.map(topic => {
     const fresh = view.newTopics.has(topic.topic_id) ? `<span class="pill new">New</span>` : `<span class="pill">since ${shortDay(topic.first_seen)}</span>`;
-    const byKeywords = topic.label_reason === null ? "" : `<span class="pill watch">keyword title</span>`;
+    const source = topic.label_reason === null ? "" : `<span class="pill watch">${
+      topic.label_check === "passed" ? "headline phrase" : "keyword title"}</span>`;
     return `<details class="topic" style="--topic:${topicColour(topic.topic_id)}"><summary><i class="swatch" style="background:${topicColour(topic.topic_id)}"></i>
-      <span><b>${escapeHtml(topic.label)}</b> ${fresh}${byKeywords}<span class="one">${escapeHtml(topic.summary ?? topic.keywords.slice(0, 5).map(keyword => keyword.term).join(", "))}</span></span>
+      <span><b>${escapeHtml(topic.label)}</b> ${fresh}${source}<span class="one">${escapeHtml(topic.summary ?? topic.keywords.slice(0, 5).map(keyword => keyword.term).join(", "))}</span></span>
       <span class="size"><span class="track"><span style="width:${Math.round(topic.story_count / most * 100)}%;background:${topicColour(topic.topic_id)}"></span></span>
       <span class="figure">${plural(topic.story_count, "story", "stories")}</span></span>
       <span class="figure">${plural(topic.source_count, "source")}</span></summary>${topicBody(view, topic)}</details>`;
