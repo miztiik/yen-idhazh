@@ -11,7 +11,7 @@ export type BuildRecord = { mode: BuildMode | 'custom'; inputs: string; output: 
 export function buildEnvironment(env: NodeJS.ProcessEnv): Record<string, string> {
 	return {
 		BASE_PATH: env.BASE_PATH ?? '', BUILD_VERSION: env.BUILD_VERSION ?? '',
-		CANARY_BUILD: env.CANARY_BUILD ?? ''
+		CANARY_BUILD: env.CANARY_BUILD ?? '', SITE_ORIGIN: env.SITE_ORIGIN ?? ''
 	};
 }
 

@@ -1,12 +1,12 @@
 /** Opt stable panel ids into the actions their route can actually answer. */
 import { getContext, onMount, setContext } from 'svelte';
 import type { LedgerReach, PanelReadQuery, SliceResult } from '../data/ledger';
-import type { DaySpan } from '../data/slice-shapes';
+import type { DaySpan, LedgerName } from '../data/slice-shapes';
 
 export type { PanelReadQuery };
 export type PanelRefresh = 'refreshed' | 'unchanged' | 'unavailable' | 'superseded';
 
-export type PanelQueryDetails = PanelReadQuery & { readonly window?: DaySpan };
+export type PanelQueryDetails = PanelReadQuery & { readonly window?: DaySpan; readonly ledgers?: readonly LedgerName[] };
 
 export interface PanelControls {
 	readonly refresh?: () => Promise<PanelRefresh>;

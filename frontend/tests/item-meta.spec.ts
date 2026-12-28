@@ -126,6 +126,7 @@ test('all folded outlets and repeat-outlet pieces stay reachable via native deta
         ['$app/paths', './paths.mjs'],
         ['$lib/links', lib('links')],
         ['$lib/payload/project', lib('payload/project')],
+        ['./AskAboutStory.svelte', './AskAboutStory.server.mjs'],
         ['./ReadAloud.svelte', './ReadAloud.server.mjs'],
         ['./SourceLink.svelte', './SourceLink.server.mjs']
     ];

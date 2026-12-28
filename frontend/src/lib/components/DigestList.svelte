@@ -17,7 +17,11 @@
 	import LeadingStories from '$lib/components/LeadingStories.svelte';
 	import ListenAll from '$lib/components/ListenAll.svelte';
 	import SearchState from '$lib/components/SearchState.svelte';
+	import StoryBoard from '$lib/components/stories/StoryBoard.svelte';
+	import { developingStories } from '$lib/stories/describe-developing';
+	import { readOtherStories, readStories, type Story } from '$lib/stories/read-stories';
 	import { restoreAnchor, type DayStatus } from '$lib/assist/day';
+	import { dayStamp } from '$lib/day-stamp.svelte';
 	import { loadIndex, loadVectors } from '$lib/assist/index';
 	import {
 		cachedEncoder,
@@ -46,7 +50,6 @@
 		foldedMembers,
 		fullCoverageStacks,
 		indexDay,
-		leadingStories,
 		orderByTime,
 		publishedStoryCount,
 		revealed,
@@ -55,7 +58,7 @@
 		type FoldedCoverage
 	} from '$lib/day-shape';
 	import type { ReaderUiConfig } from '$lib/server/config';
-	import type { DayForPage, DigestViewItem } from '$lib/payload/types';
+	import type { DayForPage, DigestLead, DigestViewItem } from '$lib/payload/types';
 	import { trackUtcDay } from '$lib/track-utc-day';
 	import { describeStory } from '$lib/speech/describe-story';
 	import { LISTENING, type Listening } from '$lib/speech/listening-context';
@@ -69,6 +72,8 @@
 		datePrefix = '',
 		settled = true,
 		status = 'ready',
+		live = false,
+		seededStories = null,
 		ui
 	}: {
 		day: DayForPage;
@@ -81,6 +86,11 @@
 		 * never here. */
 		settled?: boolean;
 		status?: DayStatus;
+		/** The newest published day, whose stories may still be moving. */
+		live?: boolean;
+		/** The home page's top and developing stories as the build read them, until the
+		 * whole day arrives: its seed holds the leads but not every report of them. */
+		seededStories?: { stories: Story[]; earlier: Story[]; developing: Story[] } | null;
 		ui: ReaderUiConfig;
 	} = $props();
 
@@ -160,6 +170,16 @@
 		};
 	});
 
+	// The header names the day on screen and when it was last published.
+	$effect(() => {
+		dayStamp.date = day.date;
+		dayStamp.updatedAt = day.generated_at ?? null;
+		return () => {
+			dayStamp.date = null;
+			dayStamp.updatedAt = null;
+		};
+	});
+
 	// Marks are per digest date, and this component is reused when a reader moves
 	// from one date to another on the same route. An effect re-reads on the way
 	// in; `onMount` would leave the previous day's marks on the new day's page.
@@ -224,9 +244,28 @@
 	// NOT derived from the needle, which is the point: a reader types letters far
 	// more often than the day changes.
 	const index = $derived(indexDay(scoped));
-	// Every lead the day published, not the block the page drew. `revealed` cuts
-	// it back to what is on screen; this is only where they sit.
-	const pinned = $derived(new Set((day.leads ?? []).map((lead) => lead.item_id)));
+	// A current edition signals what is new and still moving.
+	const isLive = $derived(live || editionDate === todayUtc);
+	// Chosen over the whole published day, so a filter or a hide only drops cards.
+	const developingAll = $derived(
+		vertical === null
+			? developingStories(
+					seededStories?.developing ?? readOtherStories(day, (day.leads ?? []).map((lead) => lead.item_id)),
+					day.generated_at,
+					isLive,
+					ui.story_board
+				)
+			: []
+	);
+	// Every lead the day published, and every developing story, not the block the
+	// page drew. `revealed` cuts it back to what is on screen; this is only where
+	// they sit.
+	const pinned = $derived(
+		new Set([
+			...[...(day.leads ?? []), ...(day.earlier_leads ?? [])].map((lead) => lead.item_id),
+			...developingAll.map((entry) => entry.story.item_id)
+		])
+	);
 	// One walk down the day for the four answers below it. Read state is passed
 	// as null rather than an empty set when the reader is not hiding anything, so
 	// the ordinary case does no lookups.
@@ -331,10 +370,24 @@
 	// page is showing is a set of links that scroll to nothing. Resolved against
 	// `visible` for the same reason - a lead a reader has hidden drops out of the
 	// block rather than leaving a dead anchor behind.
-	const leads = $derived(
-		vertical === null && !filtering ? leadingStories(day.leads ?? [], visible) : []
+	const showsLeads = $derived(vertical === null && !filtering);
+	const onList = $derived(new Set(visible.map((item) => item.item_id)));
+	const listedLeads = (leads: DigestLead[] | null | undefined) =>
+		showsLeads ? (leads ?? []).map((lead) => lead.item_id).filter((id) => onList.has(id)) : [];
+	const topIds = $derived(listedLeads(day.leads));
+	const earlierIds = $derived(listedLeads(day.earlier_leads));
+	const topStories = $derived(showsLeads ? (seededStories?.stories ?? readStories(day, topIds)) : []);
+	const earlierStories = $derived(showsLeads ? (seededStories?.earlier ?? readStories(day, earlierIds)) : []);
+	const developing = $derived(showsLeads ? developingAll.filter((entry) => onList.has(entry.story.item_id)) : []);
+	// Today's leads are always drawn, so a card's headline lands. An earlier or
+	// developing story joins only when the address asks for it: the stream is not
+	// padded with them.
+	const leading = $derived(
+		new Set([
+			...topIds,
+			...[...earlierIds, ...developing.map((entry) => entry.story.item_id)].filter((id) => id === wanted)
+		])
 	);
-	const leading = $derived(new Set(leads.map((story) => story.item_id)));
 
 	// The head of the published order, plus every lead. A lead is chosen across
 	// the WHOLE day - measured 2026-09-01 on the 601-story day of 2026-08-31,
@@ -493,6 +546,7 @@
 	}
 
 	// Stable section owners keep a focused search field mounted while the list changes.
+	const showsBoard = $derived(topStories.length > 0 || developing.length > 0);
 	const leadsAt = $derived(ui.sections.indexOf('leads'));
 	const streamAt = $derived(ui.sections.indexOf('items'));
 	// Section ownership follows configuration, not the filtered results: moving
@@ -509,7 +563,13 @@
 			{#if status === 'ready' && paged.length < visible.length}
 				<button type="button" data-pager-scripted onclick={() => void loadMore()} class="load-more">
 					Show more stories
+					<Icon id="choice-list" size={18} />
 				</button>
+			{/if}
+			{#if !ending && total !== null && reachable > 0}
+				<span class="read-share" aria-hidden="true">
+					<span style:inline-size="{Math.round((100 * paged.length) / reachable)}%"></span>
+				</span>
 			{/if}
 			<p class="reading-progress" role="status">
 				{#if added > 0}<span class="sr-only">{plural(added, 'more story', 'more stories')} shown. </span>{/if}
@@ -535,11 +595,26 @@
 	{/if}
 {/snippet}
 
+{#snippet top()}
+	{#if showsBoard}
+		<StoryBoard
+			stories={topStories}
+			earlier={earlierStories}
+			{developing}
+			leads={[...(day.leads ?? []), ...(day.earlier_leads ?? [])]}
+			generatedAt={day.generated_at}
+			live={isLive}
+			sectionNames={verticalNames}
+			knobs={ui.story_board}
+		/>
+	{/if}
+{/snippet}
+
 {#snippet part(section: string)}
 	{#if section === 'notice'}
 		<DayNotice {day} count={total} />
 	{:else if section === 'leads'}
-		<LeadingStories stories={leads} />
+		{@render top()}
 	{:else if section === 'topics' && (desks.length > 0 || ui.show_filter)}
 		<FilterBar
 			label="Sections and search"
@@ -552,7 +627,7 @@
 			bind:query
 			fieldId={FILTER_ID}
 			fieldLabel="Filter this page, or submit to find related stories"
-			placeholder="Filter this page"
+			placeholder="Try 'India-EU trade deal'"
 			showField={ui.show_filter}
 			submitLabel="Search editions"
 			submitVisible={query.trim().length > 0}
@@ -664,10 +739,24 @@
 		.continuation {
 			display: flex;
 			flex-direction: column;
-			align-items: flex-start;
-			gap: var(--space-2) var(--space-4);
-			margin-block-start: var(--space-4);
-			padding-inline: var(--story-text-inset) var(--story-card-padding);
+			align-items: center;
+			gap: var(--space-3);
+			margin-block-start: var(--space-5);
+			text-align: center;
+		}
+		.read-share {
+			display: block;
+			inline-size: min(13.75rem, 60vw);
+			block-size: var(--space-1);
+			overflow: hidden;
+			border-radius: var(--radius-full);
+			background: var(--color-rule);
+		}
+		.read-share span {
+			display: block;
+			block-size: 100%;
+			border-radius: inherit;
+			background: var(--gradient-wordmark);
 		}
 		.reading-options {
 			margin-block-start: var(--space-2);
@@ -707,8 +796,8 @@
 		}
 		.load-more {
 			justify-content: center;
-			inline-size: 100%;
-			padding: var(--space-2) var(--space-4);
+			padding: var(--space-2) var(--space-4) var(--space-2) var(--space-5);
+			border-radius: var(--radius-full);
 			background: var(--color-accent);
 			color: var(--color-on-accent);
 			font-size: var(--text-base);
@@ -744,21 +833,12 @@
 			color: var(--color-text-tertiary);
 			cursor: default;
 		}
-		/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
-		@media (min-width: 640px) {
-			.continuation {
-				flex-direction: row;
-				flex-wrap: wrap;
-				align-items: center;
-			}
-			.load-more { inline-size: auto; }
-		}
 	</style>
 
 	{#if split}
-		{#if leads.length > 0}
+		{#if showsBoard}
 			<div class="day-aside">
-				<LeadingStories stories={leads} />
+				{@render top()}
 			</div>
 		{/if}
 		<div class="day-head">

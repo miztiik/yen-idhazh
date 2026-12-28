@@ -54,3 +54,26 @@ cp node_modules/@fontsource-variable/inter/LICENSE static/fonts/LICENSE
 Then restate the version, the byte count and the SHA-256 in the table above. The
 package is installed with `--no-save` on purpose: it is a source of bytes, not a
 runtime or build dependency, and CI should not pay to install it on every run.
+
+# Manrope Variable, Latin subset
+
+The face for the top stories and developing blocks only, where short headlines
+stacked side by side read better in a face with a taller x-height and more open
+counters than the display face.
+
+| Field | Value |
+| --- | --- |
+| File | `manrope-latin-wght-normal.woff2` |
+| Family | Manrope Variable (`ManropeVariable`), weight axis 200-800 |
+| Subset | Latin |
+| Bytes | 24,532 |
+| SHA-256 | `8c2def024c1bf31aacf3624ae3c4d701269b4ec3dc765c04830839f0d36b2d9e` |
+| Source package | `@fontsource-variable/manrope` 5.3.2 |
+| Source file | `files/manrope-latin-wght-normal.woff2` |
+| Upstream | https://github.com/googlefonts/manrope |
+| Licence | SIL Open Font License 1.1, in `LICENSE-manrope` beside this file |
+| Copied | 2026-12-28 |
+
+It is not preloaded: only the pages that draw those blocks fetch it, after the
+text has painted in the fallback face. `theme.display_face_enabled: false` puts
+those blocks on the reading stack with the headings.

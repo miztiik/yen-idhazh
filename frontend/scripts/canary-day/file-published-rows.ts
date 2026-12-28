@@ -7,6 +7,7 @@ import { SELECTED_TOP_STORY_ROW_VERSION } from '../../../packages/common-contrac
 import { SELECTION_RUN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selection-run-row.schema';
 import { DATE, FIXTURE_SHA, fixtureWriter, SCORE_RUN_ID } from './declare-canary-day';
 import { readRepoJson } from './read-canary-settings';
+import { topicLedgerRows } from './file-topic-tree';
 import {
 	fileLedgerWrites, fileRunRecords, PACKED_LEDGERS, type LedgerName, type LedgerWrite
 } from './run-canary-programs';
@@ -101,6 +102,10 @@ export function filePublishedRows(state: string): Partial<Record<LedgerName, num
 			: {});
 		writes.push({ ledger, covers: DATE, writer, rows: held });
 		filed[ledger] = held.length;
+	}
+	for (const write of topicLedgerRows()) {
+		writes.push(write);
+		filed[write.ledger] = (filed[write.ledger] ?? 0) + write.rows.length;
 	}
 	fileLedgerWrites(state, writes);
 	filed['pages-publications'] = fileRunRecords(PAGES_RECORDS, state, '--target-sha', FIXTURE_SHA);

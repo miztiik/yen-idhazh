@@ -5,6 +5,7 @@
 	import { storyHref } from '$lib/links';
 	import { COVERAGE_NAMES_MAX } from '$lib/payload/project';
 	import type { DigestViewItem } from '$lib/payload/types';
+	import AskAboutStory from './AskAboutStory.svelte';
 	import ReadAloud from './ReadAloud.svelte';
 	import SourceLink from './SourceLink.svelte';
 

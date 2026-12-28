@@ -8,11 +8,13 @@
 	import ConsoleSources from '$lib/components/ConsoleSources.svelte';
 	import ConsoleWindowPopover from '$lib/components/ConsoleWindowPopover.svelte';
 	import HorizonBeam from '$lib/components/HorizonBeam.svelte';
-	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import ChatGlyph from '$lib/components/ChatGlyph.svelte';
+	import SiteMenu from '$lib/components/SiteMenu.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
 	import ChartTooltip from '$lib/console/ChartTooltip.svelte';
 	import SiteFooter from '$lib/components/SiteFooter.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
+	import { hideOnScroll } from '$lib/hide-on-scroll';
 	import { consoleDestinations } from '$lib/console/console-destinations';
 	import { judgementGroupHref } from '$lib/console/judgement/tabs';
 	import { machineGroupHref } from '$lib/console/machine/tabs';
@@ -36,6 +38,7 @@
 	const configured = consoleKnobs();
 	const hoverEnabled = consoleHoverReadout();
 	const siteTitle = $derived(data.ui?.site_title ?? 'Yen Idhazh');
+	const chat = $derived(data.ui?.chat_page === true);
 	const routes = $derived(consoleDestinations(data.routes));
 	const route = $derived(
 		routes.find((entry) => {
@@ -215,20 +218,24 @@
 			phoneQuery.removeEventListener('change', syncPhone);
 		};
 	});
+	// Sticky parts sit under the bar while it shows; a jump to a panel always leaves room for it.
+	function followBar() {
+		if (toolbar === null) return;
+		const root = document.documentElement;
+		const height = getComputedStyle(toolbar).position === 'sticky' ? toolbar.getBoundingClientRect().height : 0;
+		root.style.setProperty('--console-bar-height', `${height}px`);
+		root.style.setProperty('--console-toolbar-height', `${toolbar.hasAttribute('data-away') ? 0 : height}px`);
+	}
 	onMount(() => {
 		if (toolbar === null) return;
-		const node = toolbar;
 		const root = document.documentElement;
-		const previous = root.style.getPropertyValue('--console-toolbar-height');
-		const measure = () => root.style.setProperty('--console-toolbar-height',
-			`${getComputedStyle(node).position === 'sticky' ? node.getBoundingClientRect().height : 0}px`);
-		const observer = new ResizeObserver(measure);
-		observer.observe(node);
-		measure();
+		const observer = new ResizeObserver(followBar);
+		observer.observe(toolbar);
+		followBar();
 		return () => {
 			observer.disconnect();
-			if (previous) root.style.setProperty('--console-toolbar-height', previous);
-			else root.style.removeProperty('--console-toolbar-height');
+			root.style.removeProperty('--console-bar-height');
+			root.style.removeProperty('--console-toolbar-height');
 		};
 	});
 	onMount(() => {
@@ -248,10 +255,11 @@
 
 <div class="console-frame" data-surface="operator" data-console-route={active} data-console-chrome={chrome}>
 	<span class="console-label-measure" aria-hidden="true" use:measureChartLabels={(value) => { labels = value; }}>0123456789</span>
-	<header class="console-topbar console-toolbar" data-site-header data-console-topbar data-scrolled={scrolled ? 'true' : 'false'} bind:this={toolbar}>
+	<header class="console-topbar console-toolbar" data-site-header data-console-topbar data-scrolled={scrolled ? 'true' : 'false'} bind:this={toolbar} use:hideOnScroll={{ isEnabled: () => !explorer, onChange: followBar }}>
 		<div class="topbar-left">
+			<SiteMenu chatPage={chat} />
 			<a href="{base}/" class="wordmark">{siteTitle}</a>
-			<span class="crumb-sep" aria-hidden="true">/</span>
+			<span class="crumb-rule" aria-hidden="true"></span>
 			<h1 id="console-route-title" class="route-heading" tabindex="-1">
 				<span class="route-title-text">{route.label}</span>
 			</h1>
@@ -305,7 +313,9 @@
 					<span class="pill-chevron" aria-hidden="true"><Icon id="choice-list" size={13} /></span>
 				</button>
 			{/if}
-			<ThemeToggle />
+			{#if chat}
+				<a href="{base}/curious-chat/" class="topbar-chat"><ChatGlyph size={20} /> Curious chat</a>
+			{/if}
 		</div>
 		<HorizonBeam active={windowSource.busy} placement="bottom" thicknessPx={2} reducedOpacity={0.55} />
 	</header>
@@ -390,7 +400,21 @@
 		padding: 0.4rem var(--gutter);
 		background: var(--color-bg);
 		border-block-end: 1px solid var(--color-rule);
-		transition: box-shadow var(--dur-fast) var(--ease-standard);
+		transition:
+			box-shadow var(--dur-fast) var(--ease-standard),
+			transform var(--dur-base) var(--ease-standard);
+	}
+	.console-topbar:global([data-away]) {
+		transform: translateY(-100%);
+		box-shadow: none;
+	}
+	.console-topbar:focus-within {
+		transform: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.console-topbar {
+			transition: none;
+		}
 	}
 	.console-topbar[data-scrolled='true'] {
 		box-shadow: var(--console-topbar-shadow, var(--shadow-sm));
@@ -431,6 +455,25 @@
 		font-weight: 300;
 		font-size: 1.1rem;
 		user-select: none;
+	}
+	/* The bar stays within one short row, so the menu takes a smaller box here. */
+	.console-topbar :global(.menu-button) {
+		inline-size: 2.25rem;
+		block-size: 2.25rem;
+	}
+	.crumb-rule {
+		flex: none;
+		align-self: stretch;
+		border-inline-start: 1px solid var(--color-rule-strong);
+	}
+	.topbar-chat {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		color: var(--color-text);
+		font-size: var(--text-sm);
+		font-weight: 600;
+		white-space: nowrap;
 	}
 	h1 {
 		display: inline-flex;
@@ -567,6 +610,7 @@
 		letter-spacing: var(--console-small-tracking);
 	}
 	@media (max-width: 1023px) {
+		.topbar-chat { display: none; }
 		.console-shell { padding-block-start: var(--console-control-gap); }
 		.console-shell :global([data-console-rail]) { display: none; margin-inline: var(--gutter); margin-block-end: var(--console-control-gap); }
 		.route-heading {
@@ -591,6 +635,7 @@
 		.topbar-left { flex: 1 1 auto; gap: 0.3rem; margin-inline-end: 0; }
 		.wordmark { font-size: 0.97rem; letter-spacing: 0.02em; }
 		.crumb-sep { font-size: 0.9rem; }
+		.crumb-rule { display: none; }
 		.pill-label { max-inline-size: min(8.75rem, 36vw); }
 		.topbar-window, .utc-chip, .topbar-subtab, .topbar-subtab-sep { display: none; }
 		.window-pill { display: inline-flex; }

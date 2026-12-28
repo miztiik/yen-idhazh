@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -36,19 +36,21 @@ cluster package; they do not need a separate story-service client.
 
 Council calls `/api/2026-12-06/draw-story-pairs` from its native encoder task.
 Digest assembly, conflict rebuilds and Recovery call
-`/api/2026-12-10/assemble-story-day`, which reads committed earlier digests and
+`/api/2026-12-28/assemble-story-day`, which reads committed earlier digests and
 accepted `published` and `story-clusters` state from a confined `backend/var/`
 base directory, computes fresh canonical-URL admissions with pinned Unicode
 15.0 `containsPublishedAlnum`, enforces monotonic UTC cutoffs and check-only or
 backfill clock suppression, runs `clusterWindow`, projects `same_story_as`,
-`also_covered_by` and `also_ran_earlier` (`project-story-groups.ts`, capped at
-`EARLIER_OUTLETS_MAX = 3`), calls `services/top-stories` over loopback
+`also_covered_by`, `also_ran_earlier` (`project-story-groups.ts`, capped at
+`EARLIER_OUTLETS_MAX = 3`) and
+[`newsrooms_previous_day`](#newsrooms-on-the-previous-day), calls
+`services/top-stories` over loopback
 (`request-top-stories.ts`), settles candidate UUID lifecycle changes
 (`settle-story-clusters-candidate.ts`) and returns a generic `PreparedStoryDay`
 payload. Once `digest.json` is written, the publisher
 ([`stage-story-clusters-evidence.ts`](../../services/digest-publisher/src/stage-story-clusters-evidence.ts))
 calls
-`/api/2026-12-10/record-story-clusters` on the same warm cluster listener,
+`/api/2026-12-28/record-story-clusters` on the same warm cluster listener,
 which persists or reuses the verified `story-clusters` Parquet file through
 `@idhazh/ledger-file-writer` inside a confined `state/` or `backend/var/` path
 and returns its relative path and SHA-256 receipt with no subprocess spawns.
@@ -140,6 +142,20 @@ row and are still read by older Console views and compaction. New ledger rollups
 write zero to those columns at the compatibility boundary; they are not live
 cluster diagnostics or evidence that a verifier ran.
 
+## Newsrooms on the previous day
+
+The kept story of each group (`same_story_as` null) records
+`newsrooms_previous_day` in the digest day, so a page can say whether a
+developing story has more or fewer newsrooms than before. When earlier reports
+within `window_hours` link into today's story, the latest earlier day holding
+one is taken. Its whole story counts: the linked reports and every report filed
+under the same `same_story_as` head in that day's file
+(`count-previous-day-newsrooms.ts`). A newsroom is a feed's `publisher_id` in
+`config/sources.json`, or the feed's own id where it has none
+(`read-feed-newsrooms.ts`), so two feeds of one publisher count once. The value
+is null when no earlier report links, or when the story was not assessed and
+had none recorded.
+
 ## Candidate UUID evidence
 
 The request carries the accepted base, delivery identity, admitted fresh
@@ -213,6 +229,12 @@ independent of their runtimes and model assets.
 An ordinary refused startup is filed once as failed preparation; successful
 cleanup does not repeat it or prevent an independent judge from preparing.
 Cancellation, ownership-integrity and cleanup failures remain fatal.
+
+### Why the previous day's count is stored
+
+The digest day keeps at most three earlier outlet names (`also_ran_earlier`),
+and only for the reports that linked. A page cannot count the previous day's
+newsrooms from it, and grouping already holds every earlier file it needs.
 
 ### Why unplaced keys do not travel
 

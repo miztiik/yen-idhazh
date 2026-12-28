@@ -12,7 +12,7 @@ export type MetricValue = {
   interval?: { low: number; high: number };
 };
 
-/** The only metric a placement run files: how many of its new story clusters the saved topics miss. */
+/** How many of a placement run's new story clusters the saved topics miss. */
 export const PLACEMENT_METRIC_ID = "new_unassigned_share";
 
 export const listPlacementValues = (coverage: { new_clusters: number; uncovered: number } | null): MetricValue[] =>

@@ -2,6 +2,11 @@ import { writeFileSync } from 'node:fs';
 import { test, expect } from './support/door-page';
 import { reliabilityPublished, sourceHealthView, type SourceHealthView } from '../src/lib/server/payload';
 import { yieldChart, yieldSlots } from '../src/lib/console/voices/source-yield';
+import type { Row } from '../src/lib/data/ledger';
+import { feedRecovery, orderedFeedRows } from '../src/lib/console/voices/curation/feed-evidence';
+import { articleFailure, sourceOffers } from '../src/lib/console/voices/curation/article-evidence';
+import { failureTrend } from '../src/lib/console/voices/curation/trend';
+import { averageSelection, selectionEvidence, topSelections } from '../src/lib/console/voices/why-chosen';
 /** A view the way the producer writes it today, built rather than read.
  *
  * Built, because the question is what the reader does with a shape no committed
@@ -68,6 +73,66 @@ test('a view published before the factor counted articles keeps its count', ({},
     const path = testInfo.outputPath('source-health.json');
     writeFileSync(path, JSON.stringify({ ...view(), sources: [{ ...row, reliability_reads: reliability_articles }] }));
     expect(sourceHealthView(path)?.sources[0]?.reliability_articles).toBe(8);
+});
+
+test('curation recovery needs an actual check after the saved deadline for the same address', () => {
+	const rest = { date: '2026-12-25', feed_id: 'one', endpoint_key: 'held', run_id: '2026-12-25-1', availability: 'resting',
+		availability_updated_at: '2026-12-25T08:00:00Z', rest_until: '2026-12-26T08:00:00Z' };
+	const check = (id: string, endpoint: string, clock: string, result: string): Row => ({
+		date: '2026-12-26', feed_id: 'one', endpoint_key: endpoint, run_id: `2026-12-26-${id}`,
+		checked_at: `2026-12-26T${clock}:00Z`, links: JSON.stringify([{ traceId: 'trace', spanId: id }]), check_result: result, items: 2
+	});
+	const returned = check('4', 'held', '08:00', 'valid-feed');
+	const failed = { ...check('5', 'held', '08:01', 'other-http-failure'), feed_id: 'two', status: 429 };
+	const view = feedRecovery(orderedFeedRows([rest, { ...rest, date: '2026-12-26', run_id: '2026-12-26-1' },
+		{ ...rest, feed_id: 'two' }, check('2', 'held', '07:58', 'timeout'), check('3', 'changed', '08:00', 'valid-feed'),
+		returned, failed, returned, failed]));
+	expect(view.recoveries.map(({ feed, result, reason }) => ({ feed, result, reason }))).toEqual([
+		{ feed: 'one', result: 'Returned with entries', reason: null },
+		{ feed: 'two', result: 'Failed check', reason: 'HTTP 429: rate limited' }
+	]);
+});
+
+test('curation failure stacks keep unnamed reasons in each slot without converting a gap to zero', () => {
+	const forbidden = 'HTTP 403: forbidden', limited = 'HTTP 429: rate limited';
+	const reasons = [[forbidden, forbidden, limited, 'Timed out'], [], null, [limited, 'Network error']];
+	expect(failureTrend(reasons, 2, 'Failed checks').map(({ label, values }) => [label, values])).toEqual([
+		[forbidden, [2, 0, null, 0]], [limited, [1, 0, null, 1]], ['Other reasons', [1, 0, null, 1]]
+	]);
+});
+
+test('score breakdown averages the same complete cohort and keeps negative and repeated selections honest', () => {
+	const rated = (key: string, website: number, feed: number, novelty: number) => selectionEvidence({
+		url_key: key, ratings: JSON.stringify({
+			feed_authority_score: 1, recency_score: 0.5, base_article_score: 2, marginal_score: 2 + website + feed + novelty,
+			adjustments: [
+				{ term: 'article_pass_rate', value: -0.25 }, { term: 'substance_quality_score', value: 0.75 },
+				{ term: 'domain_diversity_penalty', value: website }, { term: 'feed_diversity_penalty', value: feed },
+				{ term: 'novelty_bonus', value: novelty }
+			]
+		})
+	});
+	const penalized = rated('same', -58, -29, 0);
+	const preferred = rated('same', 0, 0, 0.25);
+	const incomplete = selectionEvidence({ url_key: 'partial', ratings: '{"marginal_score":-90}' });
+	expect(incomplete.marginal).toBe(-90);
+	expect(averageSelection([penalized, preferred, incomplete])).toMatchObject({
+		count: 2, base: 2, website: -29, feed: -14.5, novelty: 0.125, marginal: -41.375
+	});
+	expect(topSelections([penalized, preferred, incomplete, rated('another', -1, 0, 0)], 2)
+		.map(({ row, parts }) => [row.url_key, parts.marginal])).toEqual([['same', 2.25], ['another', 1]]);
+});
+
+test('curation loss reasons retain HTTP status without charging rate limits or double-counting publication', () => {
+	const date = '2026-12-26';
+	const blocked = (key: string, status: number) => ({ date, feed_id: 'active', url_key: key,
+		reason_code: 'FETCH_FAILED_HTTP', fetch_failure: 'http', http_status: status });
+	const offers = sourceOffers([{ date, source_id: 'active', url_key: 'once', outcome: 'ok' }],
+		[blocked('once', 403), blocked('twice', 403), blocked('twice', 403), blocked('limit', 429),
+			{ ...blocked('removed', 403), feed_id: 'retired' }], new Set([date]), new Set(['active']));
+	expect(offers.map(({ published, loss }) => published ? 'Published' : loss)).toEqual(['Published', 'Planner: HTTP 403: forbidden']);
+	expect(articleFailure(blocked('limit', 429))).toBe('HTTP 429: rate limited');
+	expect(articleFailure({ reason_code: 'REJECTED_GLOBAL_CAPACITY_REACHED' })).toBeNull();
 });
 test('a view written before the ranking factor existed draws an absence, not a crash', () => {
     // The reliability fields landed on 2026-09-14, and a page that read

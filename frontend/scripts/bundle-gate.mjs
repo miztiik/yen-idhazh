@@ -158,6 +158,7 @@ function routeClass(route) {
 	const parts = route.split('/').filter(Boolean);
 	if (parts.length === 0) return '/';
 	if (DATE.test(parts[0])) return parts.length === 1 ? '/<date>/' : '/<date>/<topic>/';
+	if (parts[0] === 's' && parts.length === 3 && DATE.test(parts[1])) return '/s/<date>/<item>/';
 	return `/${parts.join('/')}/`;
 }
 

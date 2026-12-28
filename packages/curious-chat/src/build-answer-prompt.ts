@@ -3,6 +3,7 @@ import { untrustedBlock } from "@idhazh/common-contracts/source-text/fence-untru
 import { sanitizeText } from "@idhazh/common-contracts/source-text/sanitize-text";
 import type { QuestionKind } from "./classify-question";
 import type { BrowserChatSettings } from "./declare-chat-config";
+import type { Evidence } from "./declare-turn-trace";
 import type { ChatMessage } from "./load-chat-model";
 
 /** One published story, as the day payload holds it. */
@@ -16,17 +17,26 @@ export interface PromptStory {
   published_at: string | null;
 }
 
-/** An earlier question and the sentences of its answer that passed every check, oldest first. */
-export interface EarlierExchange {
-  question: string;
-  supported: readonly string[];
-}
-
 export interface AnswerPrompt {
   messages: ChatMessage[];
   /** The stories in the prompt, in citation order: the first is [1]. */
   stories: number;
+  /** The evidence sentences in the prompt. */
+  evidence: Evidence[];
   tokens: number;
+}
+
+export interface PromptTurn {
+  question: string;
+  /** The reader's previous words, for a follow-up. */
+  earlier: string | null;
+  kind: QuestionKind;
+  stories: readonly PromptStory[];
+  evidence: readonly Evidence[];
+  /** True when the model may reply that the stories do not cover the question. */
+  mayRefuse: boolean;
+  /** Today's UTC day, as YYYY-MM-DD. */
+  today: string;
 }
 
 const longDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -43,59 +53,66 @@ function cutAtWord(text: string, limit: number): string {
   return (space > 0 ? cut.slice(0, space) : text.slice(0, limit)).trimEnd();
 }
 
-/** What a model reads of one story: its title, source, day and summary, capped together at `charsMax`. */
+const bylineOf = (story: PromptStory) =>
+  `${unbracket(oneLine(story.source_name))}, ${longDate.format(new Date(story.published_at ?? `${story.date}T00:00:00Z`))}`;
+
+/** A story's title, source, day and summary, capped together at `charsMax`: what the verifier checks against. */
 export function writeStoryText(story: PromptStory, charsMax: number): string {
   const title = cutAtWord(unbracket(oneLine(story.title)), charsMax);
   const summary = cutAtWord(unbracket(oneLine(story.summary)), Math.max(0, charsMax - title.length));
-  const day = longDate.format(new Date(story.published_at ?? `${story.date}T00:00:00Z`));
-  return [title, `${unbracket(oneLine(story.source_name))}, ${day}`, summary].filter(Boolean).join("\n");
+  return [title, bylineOf(story), summary].filter(Boolean).join("\n");
 }
 
-export function buildAnswerMessages(
-  { question, kind, storyTexts, earlier }: {
-    question: string; kind: QuestionKind; storyTexts: readonly string[]; earlier: readonly EarlierExchange[];
-  },
-  settings: BrowserChatSettings,
-): ChatMessage[] {
-  const parts = [untrustedBlock(storyTexts.map((text, index) => `[${index + 1}] ${text}`).join("\n\n"))];
-  const asked = earlier.map(exchange => `"${oneLine(exchange.question)}"`);
-  if (asked.length > 0) parts.push(`Earlier questions: ${asked.join(", then ")}.`);
-  // The last answer was written from stories, so it is fenced as they are.
-  const said = earlier.at(-1)?.supported.map(oneLine).filter(Boolean) ?? [];
-  if (said.length > 0) parts.push(`Your last answer:\n${untrustedBlock(said.join(" "))}`);
-  const instruction = kind === "overview"
-    ? settings.prompts.overview_instruction
-    : settings.prompts.answer_instruction;
-  parts.push(`Question: ${oneLine(question)}\n${instruction}`);
+/** A story as the model reads it: its title, source and day, then its evidence sentences. */
+function writeStoryBlock(story: PromptStory, sentences: readonly string[], number: number): string {
+  return [`[${number}] ${unbracket(oneLine(story.title))} (${bylineOf(story)})`,
+    ...sentences.map(sentence => `- ${unbracket(oneLine(sentence))}`)].join("\n");
+}
+
+export function buildAnswerMessages(turn: PromptTurn, settings: BrowserChatSettings): ChatMessage[] {
+  const { prompts } = settings;
+  const blocks = turn.stories.map((story, at) =>
+    writeStoryBlock(story, turn.evidence.filter(one => one.story === at + 1).map(one => one.text), at + 1));
+  const overview = turn.kind === "overview";
+  // Only the reader's words sit beside the question: a model's rewrite may echo a story's title.
+  const context = turn.earlier ? `\n(Asked after: ${oneLine(turn.earlier)})` : "";
+  const instruction = overview ? prompts.overview_instruction : prompts.answer_instruction;
+  const system = [prompts.answer_system, ...(turn.mayRefuse ? [prompts.refusal_instruction] : [])].join("\n")
+    .replaceAll("{today}", longDate.format(new Date(`${turn.today}T00:00:00Z`)))
+    .replaceAll("{not_covered}", settings.not_covered_reply);
   return [
-    { role: "system", content: settings.prompts.answer_system.replaceAll("{not_covered}", settings.not_covered_reply) },
-    { role: "user", content: parts.join("\n\n") },
+    { role: "system", content: system },
+    {
+      role: "user",
+      content: `${untrustedBlock(blocks.join("\n\n"))}\n\nQuestion: ${oneLine(turn.question)}${context}\n${instruction}`,
+    },
   ];
 }
 
 /**
- * The prompt of one answer, cut until it leaves `answerTokens` for the answer: first the last
- * answer's sentences, then the oldest question, then the story ranked last. Only the last two
- * questions are read.
+ * The prompt of one answer, cut until it leaves `answerTokens` for the answer: first the weakest
+ * sentence of a story that has others, then the story ranked last.
  */
 export async function fitAnswerPrompt(
-  turn: { question: string; kind: QuestionKind; stories: readonly PromptStory[]; earlier: readonly EarlierExchange[] },
+  turn: PromptTurn,
   settings: BrowserChatSettings,
   countTokens: (messages: ChatMessage[]) => number | Promise<number>,
   answerTokens: number = settings.output_tokens.answer,
 ): Promise<AnswerPrompt> {
   const room = settings.context_tokens - answerTokens;
-  const storyTexts = turn.stories.map(story => writeStoryText(story, settings.story_chars_max));
-  let earlier = turn.earlier.slice(-2).map(exchange => ({ ...exchange }));
+  let stories = [...turn.stories];
+  let evidence = [...turn.evidence];
   for (;;) {
-    const messages = buildAnswerMessages({ ...turn, storyTexts, earlier }, settings);
+    const messages = buildAnswerMessages({ ...turn, stories, evidence }, settings);
     const tokens = await countTokens(messages);
-    if (tokens <= room) return { messages, stories: storyTexts.length, tokens };
-    const last = earlier.at(-1);
-    if (last && last.supported.length > 0) last.supported = last.supported.slice(0, -1);
-    else if (earlier.length > 0) earlier = earlier.slice(1);
-    else if (storyTexts.length > 1) storyTexts.pop();
-    else throw new Error("The question does not fit the model's context");
+    if (tokens <= room) return { messages, stories: stories.length, evidence, tokens };
+    const spare = evidence.filter(one => evidence.filter(other => other.story === one.story).length > 1)
+      .sort((a, b) => (a.score ?? 0) - (b.score ?? 0) || b.story - a.story)[0];
+    if (spare) evidence = evidence.filter(one => one !== spare);
+    else if (stories.length > 1) {
+      stories = stories.slice(0, -1);
+      evidence = evidence.filter(one => one.story <= stories.length);
+    } else throw new Error("The question does not fit the model's context");
   }
 }
 

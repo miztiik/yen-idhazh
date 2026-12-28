@@ -49,6 +49,13 @@ test(journey, async ({ page }) => {
 	await expect(footer.getByRole('link', { name: 'Source code', exact: true })).toBeVisible();
 	await expect(stories.first()).toBeVisible();
 	await expect(stories.first().locator('[data-item-summary]').first()).not.toBeEmpty();
+
+	// A story's Ask link puts its headline in the chat box; nothing is sent.
+	const headline = await stories.first().getByRole('heading').innerText();
+	await stories.first().getByRole('link', { name: 'Ask about this story', exact: true }).click();
+	await expect(page.getByRole('textbox', { name: 'Your question', exact: true })).toHaveValue(`What happened: ${headline}`);
+	await page.goto('/');
+	await dayReady(page);
 	if (build.mode === 'real') {
 		const status = await continuation.getByRole('status').innerText();
 		const progress = status.match(/^Showing (\d+) of (\d+) stor(?:y|ies)$/);
@@ -156,6 +163,8 @@ test(journey, async ({ page }) => {
 	const editionText = await edition.innerText();
 	await expect(page.locator('[data-site-tagline]')).toHaveCount(0);
 	await expect(page.locator('[data-filter-note]')).toHaveCount(0);
+	const openSearch = page.getByRole('button', { name: 'Search this page' });
+	await openSearch.click();
 	const searchEditions = page.getByRole('button', { name: 'Search editions' });
 	await expect(searchEditions).toHaveCSS('clip-path', 'inset(50%)');
 	const field = page.locator('#page-filter');
@@ -371,11 +380,16 @@ test(journey, async ({ page }) => {
 	}
 
 	await page.setViewportSize({ width: 390, height: 844 });
+	// The longest update time, a run after midnight, keeps its "UTC" on a phone.
+	const stamp = page.locator('[data-day-stamp]');
+	await stamp.locator('small').evaluate((small) => (small.textContent = 'Updated Wed 00:00 UTC'));
+	expect(await stamp.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+	await openSearch.click();
 	await expect(page.locator('#page-filter')).toBeVisible();
 	await expect.poll(() => page.evaluate(
 		() => document.documentElement.scrollWidth <= document.documentElement.clientWidth
 	)).toBe(true);
-	const previous = footer.getByRole('link', { name: 'Previous edition' });
+	const previous = footer.getByRole('link', { name: /^Day before/ });
 	const previousDate = publishedDates().at(-2);
 	if (!previousDate) throw new Error('the reader canary must publish a previous edition');
 	await previous.click();
@@ -481,6 +495,7 @@ test(journey, async ({ page }) => {
 		await expect(card).toBeFocused();
 		await expect(card.locator('.topic-chip')).toHaveCount(0);
 		await expect(page.locator('[data-topic-row]')).toHaveCount(0);
+		await openSearch.click();
 		await page.getByRole('searchbox', { name: /Filter this page/ }).fill(tag.display_name);
 		await expect(stories).toHaveCount(1);
 		await expect(card.locator('.lens-group')).toContainText(tag.display_name);
