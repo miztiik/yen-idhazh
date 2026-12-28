@@ -22,6 +22,7 @@ import { nameVectorRecipe } from "../src/name-vector-recipe";
 import { listStoreListeners, ownStoreListener } from "../src/own-store-listener";
 import { encodeMembership } from "../src/resolve-cluster-membership";
 import { publishPlacement } from "../src/run-tree-placement";
+import { readViewFacts } from "../src/read-view-facts";
 import {
   eventOf, membership, NOW, openTreeHarness, readPublished, repository, runTreeJob, story, TREE, WINDOW,
   type Clients, type TreeHarness,
@@ -40,6 +41,8 @@ const VECTORS: [string, number[]][] = [
   ["Quake hits port city", degrees(0)], ["Rescuers search rubble", degrees(7)], ["Aid reaches quake city", degrees(14)],
   ["Rebuilding plan set", degrees(28)], ["Insurers count losses", degrees(42)], ["Cup final tonight", [0, 0, 1, 0]],
   ["Rate decision due", [0, 0, 0, 1]], ["Chip plant opens", [0, -1, 0, 0]], ["Harbour reopens", degrees(-22)],
+  // Two topics' founding stories, and one event between them, each far enough from the others to stand alone.
+  ["Canal lock repairs", degrees(-28)], ["Dredging contract signed", degrees(28)], ["Shipping fees reviewed", degrees(0)],
 ];
 const encode = async (texts: readonly string[]) =>
   texts.map(text => VECTORS.find(([title]) => text.includes(title))?.[1] ?? null);
@@ -89,24 +92,27 @@ const published = (recipe = RECIPE) => readPublished(harness, recipe);
 const ids = (tree: Awaited<ReturnType<typeof published>>["tree"]) =>
   [tree.stories, tree.clusters, tree.events, tree.topics].flatMap(nodes => [...nodes.keys()]).sort();
 
-/** A saved topic, as a full fit would leave one. */
-const seedTopic = (recipe = RECIPE) => harness.withJob(async clients => {
-  const load = await clients.state.load({ allow_empty_start: true });
-  const directory = { relative: load.directory, path: join(harness.root, load.directory) };
-  await clients.graph.open(load.directory);
-  await clients.graph.upsertNodes([{
-    id: TOPIC, kind: "topic", name: "Quake recovery", state: null, created_at: NOW.toISOString(), last_report_at: null,
-    retired_at: null, cold_month: null,
-    props: {
-      centroid: degrees(0), assign_threshold: 0.9, first_seen: "2026-12-19", keywords: [], summary: null,
-      label_reason: null, named_after: [], runs_seen: 1, fitted_on: "2026-12-19",
-    },
-  }]);
-  const checkpoint = await clients.graph.checkpoint(7, 24);
-  const draft = await readSnapshotDraft(directory);
-  await writeSnapshotDraft(directory, { ...draft, encoder: recipe, integrity: "valid", files: [checkpoint.file!] });
-  await clients.state.publish(load.directory, load.head);
-});
+/** Saved topics, as a full fit would leave them. */
+const seedTopics = (recipe: EncoderRecipe, topics: readonly { id: string; name: string; angle: number }[]) =>
+  harness.withJob(async clients => {
+    const load = await clients.state.load({ allow_empty_start: true });
+    const directory = { relative: load.directory, path: join(harness.root, load.directory) };
+    await clients.graph.open(load.directory);
+    await clients.graph.upsertNodes(topics.map(({ id, name, angle }) => ({
+      id, kind: "topic" as const, name, state: null, created_at: NOW.toISOString(), last_report_at: null,
+      retired_at: null, cold_month: null,
+      props: {
+        centroid: degrees(angle), assign_threshold: 0.9, first_seen: "2026-12-19", keywords: [], summary: null,
+        label_reason: null, named_after: [], runs_seen: 1, fitted_on: "2026-12-19",
+      },
+    })));
+    const checkpoint = await clients.graph.checkpoint(7, 24);
+    const draft = await readSnapshotDraft(directory);
+    await writeSnapshotDraft(directory, { ...draft, encoder: recipe, integrity: "valid", files: [checkpoint.file!] });
+    await clients.state.publish(load.directory, load.head);
+  });
+
+const seedTopic = (recipe = RECIPE) => seedTopics(recipe, [{ id: TOPIC, name: "Quake recovery", angle: 0 }]);
 
 /** Another run publishing the loaded tree again first; returns its snapshot ID. */
 const publishRival = () => harness.withJob(async clients => {
@@ -366,6 +372,33 @@ test("a recipe change carries each row's facts into the rewritten weeks", async 
   expect(load.manifest!.consumed_facts).toEqual([101, 102]);
   expect(storyRows.filter(row => row.facts !== null).map(row => row.story_id).sort()).toEqual(["news-07", "news-12"]);
   expect(storyRows.find(row => row.story_id === "news-07")!.facts).toEqual(keepStoryFacts(named("news-07"), RULE));
+}, 120_000);
+
+test("a placement run marks a new event's second topic in the published tree, which the view reads", async () => {
+  const recipe = serviceRecipe();
+  const [canal, dredging] = [TOPIC, "22222222-2222-4222-8222-222222222222"];
+  await seedTopics(recipe, [{ id: canal, name: "Canal works", angle: -10 },
+    { id: dredging, name: "Harbour dredging", angle: 9 }]);
+  const founders = [story("news-20", "Canal lock repairs", 1), story("news-21", "Dredging contract signed", 2)];
+  const placed = { "news-20": cluster(20), "news-21": cluster(21) };
+  await run({ recipe, stories: founders, placed });
+
+  await place(
+    [...founders, story("news-22", "Shipping fees reviewed", 3), story("news-23", "Shipping fees reviewed", 4, "More.")],
+    { ...placed, "news-22": cluster(22), "news-23": cluster(22) },
+  );
+  const { tree } = await published(recipe);
+  const between = tree.events.get(eventOf(tree, "news-22"))!;
+  expect([between.topic_id, between.also_in]).toEqual([dredging, canal]);
+  expect([...tree.events.values()].filter(event => event.also_in !== undefined)).toEqual([between]);
+  const facts = await harness.withJob(async clients => {
+    const load = await clients.state.load({ allow_empty_start: false });
+    await clients.graph.open(load.directory);
+    return readViewFacts({
+      graph: clients.graph, window: WINDOW, now: NOW, settings: TREE, lifecycle: { recovered: 0, retired: 0 },
+    });
+  });
+  expect(facts.events.find(event => event.event_id === between.id)!.also_topic_id).toBe(canal);
 }, 120_000);
 
 test("a placement whose base moved grows again once from the new snapshot", async () => {

@@ -56,7 +56,9 @@ function storiesByEvent(facts: ViewFacts): Map<string, TracedStory[]> {
     ...(before === undefined ? [] : [{ from: days[0]!, state: before.state }]),
     ...held.states.filter(state => state.from > days[0]!),
   ];
-  let { state, topic_id } = held;
+  let { state, topic_id, also_in } = held;
+  const topicMergeOf = (id: string | null) => input.changes.find(change =>
+    change.op === "merge" && change.level === "topic" && change.from.some(from => from.id === id))?.into[0];
   const merge = input.changes.find(change =>
     change.op === "merge" && change.level === "event" && change.from.some(from => from.id === held.event_id));
   if (merge !== undefined) {
@@ -70,10 +72,11 @@ function storiesByEvent(facts: ViewFacts): Map<string, TracedStory[]> {
     states = [...states.filter(one => one.from < day), { from: day < days[0]! ? days[0]! : day, state: "dormant" }];
     state = "dormant";
   }
-  const moved = input.changes.find(change =>
-    change.op === "merge" && change.level === "topic" && change.from.some(from => from.id === topic_id));
-  if (moved !== undefined) topic_id = moved.into[0]!.id;
-  return { ...held, activity, states, state, topic_id };
+  topic_id = topicMergeOf(topic_id)?.id ?? topic_id;
+  // A second topic follows its own merges, and goes once it is the primary.
+  also_in = also_in === null ? null : topicMergeOf(also_in.id) ?? also_in;
+  if (also_in?.id === topic_id) also_in = null;
+  return { ...held, activity, states, state, topic_id, also_in };
 }
 
 /** Where each merged-away event's stories went, and when. */
@@ -156,6 +159,8 @@ export function draftViewLineage(input: {
       build: () => ({
         event_id: event.event_id,
         topic_id: event.topic_id,
+        also_in: event.also_topic_id === null ? null
+          : { id: event.also_topic_id, name: names.topic(event.also_topic_id) },
         name: names.event(event.event_id),
         state: event.state ?? trace.states.at(-1)?.state ?? "emerging",
         half_life_days: Math.round(event.tau_days * Math.LN2 * 10) / 10,

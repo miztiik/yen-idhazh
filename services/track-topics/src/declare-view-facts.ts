@@ -2,7 +2,7 @@
 import { TreeChangeSchema, TreeIdSchema, TreeInstantSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 
-export const VIEW_FACTS_VERSION = "2026-12-27" as const;
+export const VIEW_FACTS_VERSION = "2026-12-28" as const;
 /** Kept beside the run's topic map, which its later stages read. */
 export const VIEW_FACTS_FILE = "tree-view-facts.json";
 
@@ -19,6 +19,7 @@ export const ViewFactsSchema = z.strictObject({
   events: z.array(z.strictObject({
     event_id: TreeIdSchema,
     topic_id: TreeIdSchema.nullable(),
+    also_topic_id: TreeIdSchema.nullable(),
     name: Name,
     state: z.enum(["emerging", "active", "fading", "dormant"]).nullable(),
     tau_days: z.number().positive(),

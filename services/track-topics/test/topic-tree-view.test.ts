@@ -145,8 +145,10 @@ describe("the view of a grown tree", () => {
 
 /** Facts for one hot event with two reports on the given days. */
 const factsOf = (days: readonly string[], changes: ViewFacts["changes"] = []): ViewFacts => ({
-  version: "2026-12-27", window: WINDOW, read_at: NOW.toISOString(), topics: [{ topic_id: "topic-a", name: "Quakes" }],
-  events: [{ event_id: "event-a", topic_id: "topic-a", name: "Port quake", state: "active", tau_days: 3 }],
+  version: "2026-12-28", window: WINDOW, read_at: NOW.toISOString(), topics: [{ topic_id: "topic-a", name: "Quakes" }],
+  events: [{
+    event_id: "event-a", topic_id: "topic-a", also_topic_id: null, name: "Port quake", state: "active", tau_days: 3,
+  }],
   clusters: [{ cluster_id: "cluster-a", event_id: "event-a", name: "Quake hits port city" }],
   stories: days.map((day, at) => ({
     story_id: `story-${at}`, cluster_id: "cluster-a", url_key: deriveUrlKey(`https://example.test/${at}`), day,
@@ -158,9 +160,9 @@ const factsOf = (days: readonly string[], changes: ViewFacts["changes"] = []): V
 test("a retired event keeps its recorded days and thins to a hairline on the day it went dormant", () => {
   const days = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"];
   const held: TopicTreeView["events"][number] = {
-    event_id: "event-old", topic_id: "topic-a", name: "Old strike", state: "fading", half_life_days: 2, reports: 3,
-    activity: [1.2, 0.8, 0.6, 0.4], states: [{ from: "2026-12-21", state: "fading" }], five_w1h: [], clusters: [],
-    clusters_left_out: 0, links: [],
+    event_id: "event-old", topic_id: "topic-a", also_in: null, name: "Old strike", state: "fading", half_life_days: 2,
+    reports: 3, activity: [1.2, 0.8, 0.6, 0.4], states: [{ from: "2026-12-21", state: "fading" }], five_w1h: [],
+    clusters: [], clusters_left_out: 0, links: [],
   };
   const previous = {
     days: ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"], events: [held], topics: [],
@@ -216,8 +218,9 @@ test("a merged topic keeps its line after its heir, and merged events are named 
 test("a merged event's recorded days are not added again to the topic that already holds its stories", () => {
   const days = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"];
   const listed = (event_id: string, activity: number[]): TopicTreeView["events"][number] => ({
-    event_id, topic_id: "topic-a", name: event_id, state: "active", half_life_days: 2, reports: 2, activity,
-    states: [{ from: days[0]!, state: "active" }], five_w1h: [], clusters: [], clusters_left_out: 0, links: [],
+    event_id, topic_id: "topic-a", also_in: null, name: event_id, state: "active", half_life_days: 2, reports: 2,
+    activity, states: [{ from: days[0]!, state: "active" }], five_w1h: [], clusters: [], clusters_left_out: 0,
+    links: [],
   });
   const merge = (from: string, into: string) => ({
     change_id: `merge-${from}`, op: "merge" as const, level: "event" as const, subject_id: into, from_ids: [from],
@@ -243,6 +246,47 @@ test("a merged event's recorded days are not added again to the topic that alrea
   const merged = lineage([listed("event-b", [1, 0.8, 0.6]), survivor, listed("event-e", [0.2, 0.2, 0.2])]);
   expect(merged.events.map(event => event.event_id).sort()).toEqual(["event-a", "event-b", "event-d", "event-e"]);
   expect(merged.topics[0]!.activity).toEqual(alone.topics[0]!.activity);
+});
+
+test("the lineage names an event's second topic, follows its merges and drops it once it is the primary", () => {
+  const days = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"];
+  const held = (event_id: string, topic_id: string): TopicTreeView["events"][number] => ({
+    event_id, topic_id, also_in: { id: "topic-b", name: "Tremors" }, name: event_id, state: "active",
+    half_life_days: 2, reports: 2, activity: [1, 0.8, 0.6], states: [], five_w1h: [], clusters: [],
+    clusters_left_out: 0, links: [],
+  });
+  const previous = {
+    generated_at: "2026-12-23T12:00:00.000Z", days: days.slice(0, 3), topics: [],
+    events: [held("event-own", "topic-a"), held("event-other", "topic-c")],
+  } as unknown as TopicTreeView;
+  const facts = factsOf(["2026-12-22", "2026-12-23"], [{
+    change_id: "change-1", op: "merge", level: "topic", subject_id: "topic-a", from_ids: ["topic-b"],
+    to_ids: ["topic-a"], weight: null, evidence: {}, reason: "they tell one thing", rule_version: "merge-test",
+    decided_at: "2026-12-24T11:00:00.000Z",
+  }]);
+  facts.topics.push({ topic_id: "topic-c", name: "Trade" });
+  facts.events[0]!.also_topic_id = "topic-c";
+  const names = nameViewRecords(facts, mapOf([]), previous);
+  const { events } = draftViewLineage({
+    facts, map: mapOf([]), previous, names, changes: draftViewChanges(facts, names, days), days,
+    settings: TREE, window_days: 14,
+  });
+  expect(Object.fromEntries(events.map(event => [event.event_id, event.also_in]))).toEqual({
+    "event-a": { id: "topic-c", name: "Trade" }, "event-own": null, "event-other": { id: "topic-a", name: "Quakes" },
+  });
+});
+
+test("a view written before events had second topics still reads", () => {
+  const read = TopicTreeViewSchema.parse({
+    version: "2026-12-27", generated_at: NOW.toISOString(), run_id: "1", days: ["2026-12-24"], relation_version: null,
+    topics: [{ topic_id: null, name: "No topic yet", activity: [1], events: 1 }],
+    events: [{
+      event_id: "event-a", topic_id: null, name: "Port quake", state: "active", half_life_days: 2, reports: 2,
+      activity: [1], states: [], five_w1h: [], clusters: [], clusters_left_out: 0, links: [],
+    }],
+    changes: [], cluster_days: [],
+  });
+  expect(read.events[0]!.also_in).toBeNull();
 });
 
 const reportOf = (id: string, clusterId: string, day = "2026-12-24") => ({

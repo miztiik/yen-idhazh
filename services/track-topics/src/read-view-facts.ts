@@ -34,8 +34,8 @@ export async function readViewFacts(input: {
     read_at: now.toISOString(),
     topics: [...tree.topics.values()].map(topic => ({ topic_id: topic.id, name: topic.name })),
     events: events.map(event => ({
-      event_id: event.id, topic_id: event.topic_id, name: event.name, state: event.state,
-      tau_days: activity.get(event.id)!.tau_days,
+      event_id: event.id, topic_id: event.topic_id, also_topic_id: event.also_in ?? null, name: event.name,
+      state: event.state, tau_days: activity.get(event.id)!.tau_days,
     })),
     clusters: [...tree.clusters.values()].map(cluster => ({
       cluster_id: cluster.id, event_id: cluster.event_id, name: cluster.name,

@@ -146,7 +146,10 @@ const byActivity = (a: Hot, b: Hot) => b.activity - a.activity || a.entry.entry_
 const sitsConfidently = (event: TreeEvent, topic: TreeTopic) =>
   event.topic_weight !== null && event.topic_weight.value >= topic.assign_threshold;
 
-/** Stories of the last pill days in a hot event or a hot topic, hot events first, capped per published day. */
+/**
+ * Stories of the last pill days in a hot event or in a hot topic, either of the event's two, hot events first, capped
+ * per published day. A topic's own activity counts only the events it is the primary topic of.
+ */
 function pillStories(
   input: RankInput, activity: ReadonlyMap<string, EventActivity>, hotEvents: readonly Hot[], hotTopics: readonly Hot[],
 ): Pick<Ranking, "stories" | "home"> {
@@ -165,8 +168,10 @@ function pillStories(
     if (held === undefined) return [];
     const event = tree.events.get(tree.clusters.get(held.cluster_id)!.event_id)!;
     const topic = event.topic_id === null ? undefined : tree.topics.get(event.topic_id);
+    // A second topic already passed a higher bar than any cut-off, so it needs no check of its own.
     const entry = byEvent.get(event.id)
-      ?? (topic !== undefined && sitsConfidently(event, topic) ? byTopic.get(topic.id) : undefined);
+      ?? (topic !== undefined && sitsConfidently(event, topic) ? byTopic.get(topic.id) : undefined)
+      ?? (event.also_in === undefined ? undefined : byTopic.get(event.also_in));
     return entry === undefined
       ? [] : [{ story, entry, eventActivity: activity.get(event.id)!.activity, at: Date.parse(held.created_at) }];
   }).sort((a, b) => b.story.date.localeCompare(a.story.date)

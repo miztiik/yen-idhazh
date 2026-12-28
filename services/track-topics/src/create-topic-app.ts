@@ -188,7 +188,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       now: new Date().toISOString(),
     });
     const joined = growth.decisions.filter(decision => decision.joined).length;
-    return LinkStoryEventsResponseSchema.parse({
+    const response = LinkStoryEventsResponseSchema.parse({
       version: TRACK_TOPICS_VERSION,
       recipe,
       recipe_changed: recipeChanged,
@@ -202,13 +202,14 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       decisions: describeLinkDecisions(grown, growth.decisions),
       relations: describeNewRelations(grown, relations.linked),
     });
+    return { response, changedEventIds: [...growth.run.changed.keys()] };
   };
 
   route(LINK_STORY_EVENTS_PATH, "link-story-events", LinkStoryEventsRequestSchema, async (request, context, signal) =>
-    ({ body: await linkStories(request, context, signal), items: request.stories.length }));
+    ({ body: (await linkStories(request, context, signal)).response, items: request.stories.length }));
 
   route(ASSIGN_EVENT_TOPICS_PATH, "assign-event-topics", AssignEventTopicsRequestSchema, async (request, _context, signal) => {
-    const result = await placeStoredEvents({
+    const { placed, unplaced } = await placeStoredEvents({
       clients: need(input.tree ?? null).clients(signal),
       window: request.window,
       recipeChanged: request.recipe_changed,
@@ -217,8 +218,8 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       now: new Date().toISOString(),
     });
     return {
-      body: AssignEventTopicsResponseSchema.parse({ version: TRACK_TOPICS_VERSION, ...result }),
-      items: result.placed + result.unplaced,
+      body: AssignEventTopicsResponseSchema.parse({ version: TRACK_TOPICS_VERSION, placed, unplaced }),
+      items: placed + unplaced,
     };
   });
 
@@ -228,7 +229,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     const recipe = nameVectorRecipe(settings.encoder, encoder.identity, tree.precision);
     // A new recipe embeds the whole tree again and needs a fit, which this short run never does.
     if (request.stored_recipe !== null && !sameRecipe(request.stored_recipe, recipe)) throw new RecipeChanged();
-    const linked = await linkStories(request, context, signal);
+    const { response: linked, changedEventIds } = await linkStories(request, context, signal);
     const placed = await placeNewStories({
       clients: tree.clients(signal),
       window: request.window,
@@ -237,6 +238,8 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       baseSnapshotId: request.base_snapshot_id,
       now: new Date().toISOString(),
       newClusterIds: linked.decisions.map(decision => decision.cluster_id),
+      changedEventIds,
+      rule: settings.tree,
     });
     return {
       body: PlaceNewStoriesResponseSchema.parse({

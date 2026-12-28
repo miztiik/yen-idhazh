@@ -13,6 +13,7 @@ import { isUnweighed, lastFullFit } from "./read-fit-history";
 import { fitTreeTopics, type TreeTopicFit } from "./fit-tree-topics";
 import { keywordTitle } from "./label-story-topic";
 import { readTopicTree } from "./map-tree-records";
+import { markSecondTopics } from "./mark-second-topics";
 import { measureEventActivity } from "./measure-event-activity";
 import { assessTopicQuality, countSimilarPairs, measureTopicQuality, type MeasureTargets } from "./measure-topic-quality";
 import { nameTopicRule } from "./name-topic-rule";
@@ -184,6 +185,11 @@ export async function buildTopicMap(input: TopicMapInput): Promise<TopicMap> {
     sweep: fitReason !== null ? fit!.sweep : previous!.sweep,
     stages: [stage],
   } satisfies TopicMap);
+  // Topics have settled for this run, so every event's second one is chosen again.
+  await markSecondTopics({
+    tree, eventIds: tree.events.keys(), vectors, rule: settings.tree,
+    known: new Map(events.map(row => [row.event.id, row.topic])),
+  });
   await writeTopicTree({ graph, stored, tree, aliases: fit?.aliases ?? [], changes: changes.changes(), now });
   return map;
 }

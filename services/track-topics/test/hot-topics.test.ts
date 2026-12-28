@@ -25,7 +25,7 @@ const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const at = (hoursAgo: number) => new Date(NOW.getTime() - hoursAgo * HOUR_MS).toISOString();
 
 type Report = { hoursAgo: number; outlet: string; text?: string | undefined };
-type EventOf = { reports: Report[]; name?: string; topic?: null; weight?: number };
+type EventOf = { reports: Report[]; name?: string; topic?: null | "other"; also?: true | undefined; weight?: number };
 
 /** A tree of one topic, "Chip Exports", with each event's reports in one story cluster, and their published stories. */
 function world(events: EventOf[], name = "Chip Exports") {
@@ -37,8 +37,9 @@ function world(events: EventOf[], name = "Chip Exports") {
   });
   events.forEach((event, e) => {
     const [eventId, clusterId] = [`event-${e}`, `cluster-${e}`];
+    const topicId = event.topic === null ? null : event.topic ?? TOPIC;
     tree.events.set(eventId, {
-      id: eventId, topic_id: event.topic === null ? null : TOPIC,
+      id: eventId, topic_id: topicId, ...event.also ? { also_in: TOPIC } : {},
       topic_weight: event.topic === null ? null : { value: event.weight ?? 0.9, version: "v" },
       name: event.name ?? null, created_at: at(600), last_report_at: at(600), state: "active", founder_story_id: `${e}-0`,
       founder_cluster_id: clusterId, recent: [], names: [], named_after: [], digest_named: false, weighed: true,
@@ -121,6 +122,15 @@ test("a hot event's stories take a day's pills before routine stories of its own
     { settings: { hot: { ...hot, max_home_share: 0.2 }, tree: settings.tree, labels: settings.labels } });
   expect(ranked.entries.map(entry => entry.kind).sort()).toEqual(["event", "topic"]);
   expect(ranked.stories.map(story => story.entry_id)).toEqual(["event-0", "event-0"]);
+});
+
+test("a story wears the pill of its event's second topic, whose own counts stay those of its primary events", () => {
+  const second: EventOf = { topic: "other", also: true, reports: [{ hoursAgo: 2, outlet: "Eta" }] };
+  const ranked = rank(world([...surge(), second]));
+  expect(ranked.entries).toEqual(rank(world(surge())).entries);
+  expect(ranked.stories.find(story => story.item_id === "6-0")?.entry_id).toBe(TOPIC);
+  expect(rank(world([...surge(), { ...second, also: undefined }])).stories.map(story => story.item_id))
+    .not.toContain("6-0");
 });
 
 test("a young topic, whose usual activity is zero, stays hot only while a report is in the window", () => {

@@ -25,10 +25,10 @@ build with no committed view fetches nothing.
 
 | Panel | What it shows |
 | --- | --- |
-| `topic-health` | every metric that misses its target, the broken tree rules as the one large number, merges and splits, and when the tree was last drafted |
+| `topic-health` | every metric that misses its target, the broken tree rules as the one large number, merges and splits, and when the tree was last drafted. The rules count an event's main topic only, never its [second one](../topic-tree.md#a-second-topic) |
 | `topic-quality` | one card per level: its climb number, that number's trend with a mark at each kept trial, its veto rows off-target first, and every metric of the level on demand, each with its last `topic_table_days` (30) days |
 | `topic-trials` | the newest trials, one row each: the gain as a dot with its interval against no change. The night's re-filing of a setting in force is neither a new state nor a new adoption |
-| `topic-lineage` | events with two or more reports under their topics, each day's activity as thickness, and an event's thread on demand |
+| `topic-lineage` | events with two or more reports under their main topics, each day's activity as thickness, "also in" after an event's name where it has a second topic, and an event's thread on demand |
 | `topic-clusters` | one day's story clusters, one square per report, marked by the judge |
 
 **Levels, roles and targets come from the registry.** A metric added to
@@ -59,6 +59,11 @@ half-life, and its story clusters on a time line: `follows` arcs above,
 `related` arcs below and dashed. Each cluster draws its strongest link and shows
 the rest when picked. Arc width compares only weights of the newest relation
 version. Below 640 px the thread is a dated list.
+
+An event is listed once, under its main topic. Its second topic is named after
+its name, in the reading strip and at the top of its thread; a long event name
+keeps at least three fifths of its row. The second topic need not be one the
+lineage lists.
 
 ## One day's clusters
 
