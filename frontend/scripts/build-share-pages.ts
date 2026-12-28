@@ -63,6 +63,7 @@ for (const date of dates) {
 				headline: story.title,
 				headlineMaxLines: settings.headline_max_lines,
 				colours: story.reports.map((report) => theme.newsroomColour(report.source_id)),
+				storyNewsrooms: story.storyNewsrooms,
 				stack: stackSquares(
 					story.reports.map((report) => report.time),
 					date,

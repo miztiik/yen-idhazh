@@ -1,6 +1,22 @@
 /** Validate Top stories ledger rows and settle each UTC date to its newest revision. */
+import { UNIT_SCORE_ALGORITHM_VERSION } from '../../../../../packages/common-contracts/src/unit-score-algorithm-version';
 import type { Row } from '../../data/ledger';
 import { isDay } from '../../data/slice-shapes';
+
+/** The five weighted parts of a 0-to-1 lead score, in the order the score adds them. */
+export const SCORE_TERM_FIELDS = [
+	'reach_term',
+	'today_term',
+	'freshness_term',
+	'article_term',
+	'watched_term'
+] as const;
+export type ScoreTermField = (typeof SCORE_TERM_FIELDS)[number];
+
+/** Whether a row's scores run from 0 to 1; earlier scores had no ceiling and are never compared with them. */
+export function scoredFromZeroToOne(row: { algorithm_version: string }): boolean {
+	return row.algorithm_version >= UNIT_SCORE_ALGORITHM_VERSION;
+}
 
 export const TOP_STORIES_SELECTION_MODES = ['api', 'fallback-legacy'] as const;
 export type TopStoriesSelectionMode = (typeof TOP_STORIES_SELECTION_MODES)[number];
@@ -64,17 +80,15 @@ export type SelectionRunReading = Record<ApiOnlyCountField, number | null> &
 		under_leading_min: boolean;
 	};
 
-export interface SelectedTopStoryReading {
+export type SelectedTopStoryReading = Record<ScoreTermField, number | null> & {
 	date: string;
 	run_id: string;
 	digest_revision: number;
+	algorithm_version: string;
 	position: number;
 	leads_selected: number;
 	score: number;
 	rank_score: number | null;
-	rank_term: number | null;
-	shared_subject_term: number;
-	multi_outlet_term: number;
 	also_covered_by: number | null;
 	faithful_outlets_today: number;
 	freshness: number;
@@ -84,7 +98,7 @@ export interface SelectedTopStoryReading {
 	from_desk_fallback: boolean;
 	source_id: string;
 	primary_subject_id: string | null;
-}
+};
 
 export interface SettledSelectionDay {
 	date: string;
@@ -228,16 +242,16 @@ function isValidSelectedTopStory(row: Row): row is Row & SelectedTopStoryReading
 		isDay(row.date) &&
 		isNonEmptyString(row.run_id) &&
 		isPosInt(row.digest_revision) &&
+		isDay(row.algorithm_version) &&
 		isPosInt(row.position) &&
 		isPosInt(row.leads_selected) &&
 		row.position <= row.leads_selected &&
 		isFiniteNum(row.score) &&
 		isNullableFinite(row.rank_score) &&
-		isNullableFinite(row.rank_term) &&
-		isFiniteNum(row.shared_subject_term) &&
-		row.shared_subject_term >= 0 &&
-		isFiniteNum(row.multi_outlet_term) &&
-		row.multi_outlet_term >= 0 &&
+		SCORE_TERM_FIELDS.every((field) => {
+			const term = row[field];
+			return term === null || (isFiniteNum(term) && term >= 0);
+		}) &&
 		(row.also_covered_by === null || isNonNegInt(row.also_covered_by)) &&
 		isPosInt(row.faithful_outlets_today) &&
 		isFiniteNum(row.freshness) &&

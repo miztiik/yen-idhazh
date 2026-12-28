@@ -55,7 +55,8 @@ export const ClusterDrawResult = z.strictObject({
   decision_strata: z.array(DrawStratumSummarySchema).length(JUDGE_DECISION_STRATA.length).nullable().default(null),
   slice_strata: z.array(DrawSliceStratumSchema).nullable().default(null),
   pairs: z.array(z.strictObject({
-    left: ItemId, right: ItemId, cosine: Score, score: Score, headline: z.boolean(), bucket: BucketSchema,
+    left: ItemId, right: ItemId, cosine: Score, score: Score, rescaled_score: Score.nullable().default(null),
+    headline: z.boolean(), bucket: BucketSchema,
     slice_low: Score, slice_high: Score, slice_pairs_available: Positive, slice_pairs_judged: Positive,
     slice_rank: Count, deal_index: Count,
     decision_stratum: JudgeDecisionStratumSchema.nullable().default(null),

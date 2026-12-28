@@ -20,12 +20,16 @@ function item(id: string, source: string, time: string, head: string | null = nu
 
 test('each newsroom counts once, with its first report, across the feeds of one publisher', () => {
 	const day = { date: DAY, items: [
-		item('a', 'bbc-world', at('09:00')), item('b', 'bbc-tech', at('08:00'), 'a'), item('c', 'cna', at('10:00'), 'a'),
+		{ ...item('a', 'bbc-world', at('09:00')), story_newsrooms: 5 },
+		item('b', 'bbc-tech', at('08:00'), 'a'), item('c', 'cna', at('10:00'), 'a'),
 		item('d', 'mint', at('07:00'))
 	] };
-	const [story] = readStories(day, ['a', 'missing'], { 'bbc-world': 'bbc', 'bbc-tech': 'bbc' });
+	const [story, unrecorded] = readStories(day, ['a', 'd', 'missing'], { 'bbc-world': 'bbc', 'bbc-tech': 'bbc' });
 	expect(story!.reports.map((report) => report.item_id)).toEqual(['b', 'c']);
 	expect(story!.newsrooms).toBe(2);
+	// The story's two-day count comes from the day file; without one, the day's own count stands.
+	expect(story!.storyNewsrooms).toBe(5);
+	expect(unrecorded!.storyNewsrooms).toBe(1);
 });
 
 test('the earlier day is read whole, for the story the linked report belongs to', async () => {

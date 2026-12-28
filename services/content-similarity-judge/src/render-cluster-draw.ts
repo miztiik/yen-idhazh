@@ -30,6 +30,7 @@ export function renderClusterDraw({ request, key, result, cell, trial, cosineWei
         rightUrl,
         score: row.score,
         cosine: row.cosine,
+        rescaledScore: row.rescaled_score,
         headline: row.headline,
         decisionStratum: row.decision_stratum,
         stratumEligibleCount: row.stratum_eligible_count,

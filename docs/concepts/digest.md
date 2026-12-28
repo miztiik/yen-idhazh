@@ -1,6 +1,6 @@
 # Digest
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-28
 
 What a reader actually gets: the published surface, the item, and the rule that decides whether an item gets a picture. This page fixes the vocabulary and the invariants; the concrete layout and typography are Jony's territory and live in [ui-shell.md](ui-shell.md) and [design-system.md](design-system.md).
 
@@ -106,7 +106,10 @@ kept out still publishes there too, marked exactly as it was. The block holds
 ids and sentences; the day holds the stories.
 
 Each card shows the headline (the first with its summary), one small square per
-newsroom stacked on the day's time line, and how many newsrooms reported it.
+newsroom on the current day stacked on the day's time line, and how many
+newsrooms reported it, counting the day together with the last earlier day the
+story ran: "16 newsrooms - 8 today", or "16 newsrooms - 8 on 28 Dec" on a past
+day. The same figure heads the story's preview image.
 Where the reason is a watched subject, a subject in focus or a desk, a short tag
 says so and keeps the full sentence on hover; a reason that is only coverage is
 the count and squares themselves. On the current edition a story that joined
@@ -128,7 +131,7 @@ the strongest one that is true of it:
 
 | Sentence | When it is true |
 | --- | --- |
-| `Four of our sources covered this story today.` | Distinct faithful newsrooms covering the same clustered story today reach `ui.lead_multi_outlet_floor` and pass the boilerplate-collapse guard. |
+| `Four of our sources covered this story today.` or `Six of our sources covered this story, two of them today.` | Distinct newsrooms on the story, today and on the last earlier day it ran, reach `ui.lead_multi_outlet_floor`, and its group passes the boilerplate-collapse guard. The second form is used when the earlier day added newsrooms. |
 | `Four of today's stories are about Nvidia.` | Enough of our sources named that subject in their own headlines today. |
 | `Nvidia is on our watchlist.` | The story's title names an entry in our registry. |
 | `The same report reached us through three of our feeds.` | Several feeds carried the same address. Never "three sources covered this": that is a different claim and the number does not support it. |

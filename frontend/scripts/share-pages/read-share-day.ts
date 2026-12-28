@@ -12,6 +12,8 @@ export interface ShareItem {
 	/** Null when the day records no usable UTC time for this report. */
 	published_at: string | null;
 	same_story_as: string | null;
+	/** Newsrooms over the story's two days, on the kept story; null when not recorded. */
+	story_newsrooms: number | null;
 }
 
 export interface ShareDay {
@@ -31,7 +33,8 @@ const Item = z.object({
 	source_id: z.string().min(1),
 	published_at: z.string().nullish(),
 	time_source: z.string().nullish(),
-	same_story_as: z.string().nullish()
+	same_story_as: z.string().nullish(),
+	story_newsrooms: z.int().positive().nullish()
 });
 
 const Leads = z.array(z.object({ item_id: z.string() })).nullish();
@@ -45,9 +48,12 @@ export function parseShareDay(date: string, raw: unknown): ShareDay {
 	const items = day.items.flatMap((value) => {
 		const item = Item.safeParse(value);
 		if (!item.success) return [];
-		const { item_id, title, summary, source_id, published_at, time_source, same_story_as } = item.data;
+		const { item_id, title, summary, source_id, published_at, time_source, same_story_as, story_newsrooms } = item.data;
 		const timed = time_source !== 'unknown' && UtcInstant.safeParse(published_at).success;
-		return [{ item_id, title, summary, source_id, published_at: timed ? published_at! : null, same_story_as: same_story_as ?? null }];
+		return [{
+			item_id, title, summary, source_id, published_at: timed ? published_at! : null,
+			same_story_as: same_story_as ?? null, story_newsrooms: story_newsrooms ?? null
+		}];
 	});
 	const dropped = day.items.length - items.length;
 	if (dropped > 0) console.warn(`share previews: ${date}: ${dropped} unreadable stories have no page`);

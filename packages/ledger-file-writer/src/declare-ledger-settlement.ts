@@ -3,7 +3,8 @@ import {
   CanaryRunRowContract, CanaryRunRowReadContracts, CanaryVerdictRowContract, CanaryVerdictRowReadContracts,
   CollectionPruneRowContract, corpusReceiptContract, CounterfactualScoreRowContract, FeedHealthRowContract,
   FeedRetirementRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
-  runShardsContract, SeenRowContract, SelectedTopStoryRowContract, SelectionRunRowContract,
+  runShardsContract, SeenRowContract, SelectedTopStoryRowContract, SelectedTopStoryRowReadContracts,
+  SelectionRunRowContract,
   SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, TopicMetricsRowContract,
   TopicQualityRowContract, TopicTreeCasesRowContract, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
   VisualPruneRowContract,
@@ -114,7 +115,10 @@ export const LEDGER_DECLARATIONS = {
     key: ["date", "observation_revision"], rule: storyClusterObservations, admission: storyClustersAdmission,
   }),
   "selected-top-stories": declareDoorLedger("selected-top-stories", {
-    key: ["date", "run_id", "position"], rule: firstWins, admission: admitCurrentContract(SelectedTopStoryRowContract),
+    key: ["date", "run_id", "position"], rule: firstWins,
+    admission: {
+      contracts: [SelectedTopStoryRowContract, ...SelectedTopStoryRowReadContracts.slice(1)], keepRecordedVersion: true,
+    },
   }),
   "selection-runs": declareDoorLedger("selection-runs", {
     key: ["date", "run_id"], rule: firstWins, admission: admitCurrentContract(SelectionRunRowContract),

@@ -138,43 +138,66 @@ It is chosen across the whole day rather than off the head of the published
 order. The stream preserves each run's block; its first stories are not a
 fresh ranking of the whole edition.
 
-The arithmetic is one line:
+The score is one weighted sum:
 
 ```
-lead_score = (lead_rank_weight * rank_score + shared_subject_term + multi_outlet_term) * freshness
+score = lead_reach_weight     * reach
+      + lead_today_weight     * today
+      + lead_freshness_weight * freshness
+      + lead_article_weight   * article
+      + lead_watched_weight   * watched
 ```
 
-`rank_score` is the published term above, unchanged. `shared_subject_term` and
-`multi_outlet_term` are computed at assemble over the finished day. When `assemble.top_stories_api.enabled` is true, `services/cluster-stories`
-calls the local TypeScript Top stories service (`services/top-stories`, bound to
-`listeners.top-stories` in `config/hono-server.json`) over loopback during
-`assemble-story-day` and fails fast on transport, contract or item-identity
-errors.
+Every part runs from 0 to 1. Each weight also runs from 0 to 1 and the five must
+add to 1, which config loading checks, so every score runs from 0 to 1 and a
+weight reads as the most its part can be worth. The highest score leads.
+
+| Part | What it reads | How it becomes 0 to 1 | Weight and default |
+| --- | --- | --- | --- |
+| `reach` | `story_newsrooms`: the newsrooms on today's group together with the whole group on the last earlier day the story ran | `min(1, ln(story_newsrooms) / ln(ui.lead_full_newsrooms))` | `ui.lead_reach_weight`, 0.35 |
+| `today` | `newsrooms_today`: the newsrooms on today's group | `min(1, ln(newsrooms_today) / ln(ui.lead_full_newsrooms))` | `ui.lead_today_weight`, 0.25 |
+| `freshness` | the age of the newest report in today's group | the [freshness curve](../../concepts/placement.md#the-leading-scores-freshness-curve) | `ui.lead_freshness_weight`, 0.15 |
+| `article` | the saved `rank_score` of the story's lead article | among the stories that pass eligibility and have a reason, the share of the others whose score is lower; 1 if there is no other; 0 with no saved score | `ui.lead_article_weight`, 0.15 |
+| `watched` | whether the title names a watched subject that qualifies | 1 or 0 | `ui.lead_watched_weight`, 0.10 |
+
+A newsroom is a feed's `publisher_id`, or the feed itself where it has none, so
+two feeds of one publisher count once. Counting on a log scale means the second
+newsroom moves a story far more than the twentieth: with
+`ui.lead_full_newsrooms` at 20, one newsroom scores 0, three score 0.37, five
+0.54, ten 0.77, and twenty or more score 1.
+
+`services/cluster-stories` counts both newsroom figures for each group, because
+it owns newsroom identity and reads the earlier days; a story in no group is one
+newsroom. It also writes `story_newsrooms` on the day's kept story. When
+`assemble.top_stories_api.enabled` is true, it calls the local TypeScript Top
+stories service (`services/top-stories`, bound to `listeners.top-stories` in
+`config/hono-server.json`) over loopback during `assemble-story-day` and fails
+fast on transport, contract or item-identity errors. The reply carries each
+lead's five weighted parts, which add up to its score.
 
 [`summarizeStoryClusters`](../../../services/cluster-stories/src/summarize-story-clusters.ts)
 prefers lead-eligible tellings (`high` or `medium` band, not truncated, `feed`
 clock and readable text) as a cluster's anchor ahead of ineligible tellings so
-a `low`-band item cannot hide a multi-outlet story. When
-`faithful_outlets_today >= ui.lead_multi_outlet_floor`, `multi_outlet_term` adds
-`min(lead_multi_outlet_cap, lead_multi_outlet_weight * log1p(faithful_outlets_today - floor + 1))`.
-A collapse guard refuses clusters with at least three outlets whose summaries
-collapsed to one identical text that is shorter than
+a `low`-band item cannot hide a multi-outlet story. A story whose
+`story_newsrooms` reaches `ui.lead_multi_outlet_floor` earns the multi-outlet
+reason, and its sentence names today's share when an earlier day added
+newsrooms. A collapse guard refuses clusters with at least three outlets whose
+summaries collapsed to one identical text that is shorter than
 `ui.lead_cluster_min_summary_words` or sits at `centroid_mean_cosine >= 0.999`.
 
-**One fact earns one bonus.** A story takes the largest weight it earned and
-never the sum, which is the rule `lens_bonus` already follows: two of the day's
-running subjects in one title is not twice the story. And **lens overlap is
-refused outright**. Within a desk the lens that fires is the desk's own theme, so
-an overlap term would restate the per-desk cap - and worse, this page already
-pays a weight to *under-carried* lenses, so paying the over-carried ones a second
-time in the opposite direction would break the rule in the paragraph above. What
-the reader loses is nothing: the cross-desk case it would have caught is already
-priced by those weights.
+**One fact earns one bonus.** A story earns the watched part once, however many
+of the day's running subjects its title names: two of them is not twice the
+story. And **lens overlap is refused outright**. Within a desk the lens that
+fires is the desk's own theme, so an overlap part would restate the per-desk
+cap - and worse, this page already pays a weight to *under-carried* lenses, so
+paying the over-carried ones a second time in the opposite direction would
+break that rule. What the reader loses is nothing: the cross-desk case it
+would have caught is already priced by those weights.
 
-**The term is a step, not a ramp.** A qualifying subject adds
-`ui.lead_shared_subject_weight` and a subject that does not qualify adds nothing.
-No measurement supports a shape between those two, and a shape nobody measured
-may not justify a design (Guardrail #10).
+**The watched part is a step, not a ramp.** A qualifying subject earns the whole
+`ui.lead_watched_weight` and any other story earns none of it. No measurement
+supports a shape between those two, and a shape nobody measured may not justify
+a design (Guardrail #10).
 
 A subject qualifies when **`ui.lead_cluster_floor` distinct feeds name the same
 watchlisted entity in their published titles.** Multiple stories from one feed
@@ -200,7 +223,7 @@ sources, so the first three do not bound it - three of five would clear all of
 them - and a subject that genuinely deserves two of five means the day had fewer
 than five distinct stories worth leading. The per-desk cap matters more than it
 looks for the same reason: most of the committed registry is technology
-companies, so the shared-subject term is structurally biased toward the AI and
+companies, so the watched part is structurally biased toward the AI and
 business desks and this cap is the only thing holding it.
 
 Ties break on higher `carried_by`, then `high` before `medium`, then the newer
@@ -262,7 +285,7 @@ the day before, so a finished day does not change.
 
 The cost is age: of the 35 leads dated to the day before on those 8 first
 payloads, 2 were over 12 hours old at build time and the oldest was 16.9. The
-freshness multiplier already ranks older stories last, so a limit on the fill's
+freshness part already ranks older stories lower, so a limit on the fill's
 age is the next lever and is not built.
 
 Rejected alternatives:
@@ -275,11 +298,11 @@ Rejected alternatives:
 
 #### Why a shared subject is worth less than a second carrier
 
-For legacy items the lead selector reads the already recorded carriage
-advantage in `rank_score`. A shared-subject bonus can reorder close scores,
-but does not erase a larger recorded difference. The
-[Top stories selector tests](../../../services/top-stories/test/select-top-stories.test.ts)
-exercise that case using saved-score inputs, not the retired ranker.
+With the default weights a second newsroom on today's group adds about 0.14,
+reach and today together, and a qualifying watched subject adds 0.10. So of two
+otherwise equal stories, the one two newsrooms carried leads the one that only
+names a watched subject. The weights enforce that order, not this sentence:
+moving them means checking it again.
 
 **The firing rate prices a signal; it does not by itself set the weight.** What a
 weight buys has to be read against the gaps in a real day's scores, because the
@@ -379,6 +402,28 @@ other way the fix is one `retired_on`.
 
 ## Design rationale
 
+**The leading score is a sum of parts that each run from 0 to 1.** A sum that
+mixes an unbounded saved score with bonuses, then scales the total by age, puts
+every day on its own scale, so a weight means something different each time.
+With each part on 0 to 1 and weights that add to 1, a score means the same thing
+on any day and each weight is the most its part can be worth. Adding rather
+than multiplying keeps the parts apart: an age multiplier would silently shrink
+every other part, so age is one part with its own weight.
+
+**The article part is a share, not the saved score.** `rank_score` has no fixed
+range, and its scale moves with how a day was planned, so no constant divides it
+onto 0 to 1, and dividing by the day's largest value would let one outlier press
+every other story toward 0. The share of stories with a lower score is 0 to 1 by
+construction and moves only when the order moves.
+
+**Reach counts two days.** A story that broke yesterday and is still being
+reported today has been carried by more newsrooms than today's group shows. So
+reach counts today's group together with the whole story on the last earlier
+day it ran, the same day `newsrooms_previous_day` counts, and a developing story
+is not ranked as though it began this morning. The `today` and `freshness` parts
+still read today alone, so a story newsrooms stopped adding to does not lead on
+yesterday's numbers. Only the last earlier day counts, so a week-long story does
+not collect a week of newsrooms.
 **Classify what a piece says, not who publishes it.** A single outlet can
 publish both reporting and its own announcements. Feed tiers still rank source
 authority, but never substitute for article evidence in the leading block.

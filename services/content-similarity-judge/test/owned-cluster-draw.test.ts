@@ -6,7 +6,7 @@ import { createConnection, type Socket } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { reserveLoopbackPorts } from "../../../tools/council-caller/test/reserve-loopback-ports";
-import { ClusterHealth, DRAW_PATH, HEALTH_PATH, LEASE_HEADER } from "../src/declare-cluster-draw";
+import { ClusterDrawRequest, ClusterHealth, DRAW_PATH, HEALTH_PATH, LEASE_HEADER } from "../src/declare-cluster-draw";
 import { loadClusterEncoderTask } from "../src/load-cluster-encoder-task";
 import { openClusterDraw } from "../src/open-cluster-draw";
 import { ownClusterDrawProcess } from "../src/own-cluster-draw-process";
@@ -70,6 +70,19 @@ test("the native HTTP draw retains its recipe across dates, refuses invalid inpu
     const second = await cluster.draw(next, new AbortController().signal);
     expect(second.recipe).toEqual(first.recipe);
     expect(second.sampling.date).toBe(next.date);
+    const story = (ordinal: number, title: string, summary: string) => ({ day: next.date, article: {
+      item_id: `world-0${ordinal}`, vertical: "world", source_url: `https://wire.test/${ordinal}`,
+      source_id: `wire-${ordinal}`, source_name: `Wire ${ordinal}`, title, summary,
+      published_at: `${next.date}T12:00:00Z`, time_source: "feed", band: "high", rank_score: 1, introduced_by_run: 1,
+    } });
+    const paired = await cluster.draw(ClusterDrawRequest.parse({ ...next, articles: [
+      story(1, "Harbor berth reopens", "Passengers boarded the ferry after repairs."),
+      story(2, "Harbor berth reopens", "The ferry berth reopened once repairs ended."),
+      story(3, "Storm warning issued", "Forecasters expect heavy rain along the coast."),
+    ] }), new AbortController().signal);
+    expect(paired.pairs.filter(pair => pair.headline).map(pair => pair.rescaled_score)).toEqual([1]);
+    // Three addresses are too few for the hubness adjustment, so publishing's score is the plain one.
+    expect(paired.pairs.map(pair => pair.rescaled_score)).toEqual(paired.pairs.map(pair => pair.score));
     expect((await fetch(new URL(HEALTH_PATH, plan.origin))).status).toBe(403);
   } finally {
     try { await owner.close(); }

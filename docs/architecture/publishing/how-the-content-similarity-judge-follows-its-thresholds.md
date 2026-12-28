@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -34,7 +34,9 @@ in slowly, a step at a time, with every number behind the move written down.
 
 | Word | Meaning |
 | --- | --- |
-| Pair | Two stories with distinct canonical URLs, at least one from the night's own published day, either from different outlets or folded together from one outlet (`same_outlet_fold`), scored by the same arithmetic the grouping pass uses. A pair of addresses is one pair, however many item ids carry them |
+| Pair | Two stories with distinct canonical URLs, at least one from the night's own published day, either from different outlets or folded together from one outlet (`same_outlet_fold`). A pair of addresses is one pair, however many item ids carry them |
+| Plain score | A pair's `similarity_score`: its cosine times the recipe's `cosine_weight`, or 1 for identical headlines. The draw slices on it, and the thresholds and the fit read it |
+| Rescaled score | A pair's `rescaled_score`: the score the grouping pass compares with `floor_min`, from the cosine after its hubness adjustment, or 1 for identical headlines. The draw stores it beside the plain score |
 | Decision stratum | Which mutually exclusive cluster-decision bucket held the pair: `accepted_merge`, `title_relaxed_merge`, `headline_override`, `same_outlet_fold`, `anchor_vetoed`, `near_floor_rejected`, or `random_noncandidate` |
 | Usable pair | A judged pair whose two readings, in file order and swapped, agree. Two agreed UNCLEAR readings are usable |
 | Lower bound threshold | The score at which the fitted same-event share reaches the lower target, marking the entry to the ambiguous range |
@@ -340,7 +342,7 @@ of the file written at settlement. Historical verdict files are unchanged.
 | Part | Columns |
 | --- | --- |
 | Identity | `date`, `run_id`, `work_part_index`, `pair_key`, `left_url_key`, `right_url_key` |
-| The score | `similarity_score`, `cosine`, `headline`, `scorer_model`, `cosine_weight`. Both scores run from -1 to 1 |
+| The score | `similarity_score`, `cosine`, `rescaled_score`, `headline`, `scorer_model`, `cosine_weight`. All three scores run from -1 to 1 |
 | The slice | `bucket`, `slice_low`, `slice_high`, `slice_pairs_available`, `slice_pairs_judged`, `slice_pairs_usable`, `sampling_chance` |
 | Raw sampling references | `lower_threshold_in_force`, `upper_threshold_in_force`, unrounded. The latter is the prepared Assembly floor on new draws and the learned upper threshold on legacy draws |
 | Decision stratum | `decision_stratum`, `stratum_eligible_count`, `stratum_sampled_count`, `stratum_sampling_probability` (filled at draw), plus `stratum_completed_count` and `stratum_agreed_count` (filled by the collector); all six are null on legacy draws |
@@ -350,6 +352,12 @@ of the file written at settlement. Historical verdict files are unchanged.
 `slice_pairs_judged` is what the draw took and is never recounted: a pair that left no
 row still counts there. `slice_pairs_usable` and `sampling_chance` are filled together,
 by the collecting job.
+
+`rescaled_score` is the draw's own reading of publishing's score: the grouping pass's
+[hubness adjustment](autotune-content-similarity.md#the-score-and-the-figure-veto) over
+the articles in the draw's window. A publishing run adjusts over the articles it holds at
+the time, so the stored value need not be what that run saw. Rows filed before the column
+read it as null.
 
 `tokens_in` and `tokens_out` sum the server's reported usage in both orders.
 With [bounded reasoning](#how-the-judge-reads-a-pair), each order sends its prompt once and the output count

@@ -26,7 +26,7 @@ import { runnerColumns } from "../src/reduce-similarity-night";
 import { SIMILARITY_JUDGE_ID } from "../src/declare-similarity-shard";
 import { SimilarityThresholdRowSchema, type SimilarityThresholdRow } from "../src/declare-similarity-threshold-row";
 import { recipeScorer } from "../src/identify-similarity-score";
-import { DRAW_COLUMNS, STRATUM_DRAW_COLUMNS, similaritySlots } from "../src/read-prepared-pairs";
+import { DRAW_COLUMNS, STRATUM_DRAW_COLUMNS, readPairCsv, similaritySlots } from "../src/read-prepared-pairs";
 import { CANARY_FILE, JUDGE_FILE, readSimilarityReviewSettings } from "../src/read-similarity-preparation-settings";
 import { loadSimilaritySettlement } from "../src/settle-similarity";
 import type { SimilaritySettlementInput } from "../src/settle-similarity";
@@ -81,8 +81,8 @@ function prepare(
   const version = options.oldColumns ? "2026-11-18" : DRAW_VERSION;
   const stratumSet = new Set<string>(STRATUM_DRAW_COLUMNS);
   const columns = options.oldColumns
-    ? DRAW_COLUMNS.filter(name => !["tokens_in", "tokens_out", "verdict_reason", "verdict_swapped_reason"].includes(name)
-      && !stratumSet.has(name))
+    ? DRAW_COLUMNS.filter(name => !["rescaled_score", "tokens_in", "tokens_out", "verdict_reason",
+      "verdict_swapped_reason"].includes(name) && !stratumSet.has(name))
     : DRAW_COLUMNS;
   const draft = [];
   let dealt = 0;
@@ -439,6 +439,21 @@ test("a mismatched learned lower threshold does not roll back pair filing", asyn
   const unrelated = prepare(cell, [[0.81, "NO"]], 20, judge, judge.thresholds.lower_start, judge.thresholds.upper_start, { legacy: true });
   await expect(settlement.settle({ ...legacy, save: untouched.save, shards: unrelated.shards }))
     .rejects.toBeInstanceOf(PreparedWorkRefused);
+  expect(untouched.writes).toEqual([]);
+});
+
+test("a returned pair that carries another publishing score than its draw is refused", async () => {
+  const { judge } = await readSimilarityReviewSettings(CONFIG);
+  const settlement = await loadSimilaritySettlement({ root: ROOT, configRoot: CONFIG, readLedger: new PinnedHistory().read });
+  const cell = asCell("2026-11-27", "2026-11-28-11");
+  const work = prepare(cell, [[0.81, "NO"]], 0, judge, judge.thresholds.lower_start, 0.85);
+  const { cell: owner, files, outcome } = work.shards[0]!;
+  const { verdict } = similaritySlots(owner, false);
+  const edited = readPairCsv(files.get(verdict)!).map(row => ({ ...row, rescaled_score: "0.5" }));
+  const untouched = capturedWrites();
+  await expect(settlement.settle({ ...work, save: untouched.save, shards: [{
+    cell: owner, outcome, files: new Map([...files, [verdict, Buffer.from(rendered(DRAW_COLUMNS, edited))]]),
+  }] })).rejects.toBeInstanceOf(PreparedWorkRefused);
   expect(untouched.writes).toEqual([]);
 });
 

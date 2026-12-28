@@ -1,6 +1,6 @@
 /** Which body-free facts explain one terminal harvest failure or parsed candidate selection loss? */
 import { z } from "zod";
-import { DropReasonSchema, HarvestArticleFailureReasonSchema, REASON_STAGES, RetainedRejectionReasonSchema } from "./rejection.schema";
+import { DropReasonSchema, HarvestArticleFailureReasonSchema, REASON_STAGES } from "./rejection.schema";
 import { ArticleFetchEvidenceSchema } from "./harvest-diagnostics.schema";
 import { RecordedInstantSchema } from "./recorded-instant.schema";
 import {
@@ -12,7 +12,7 @@ export const REJECTED_ARTICLE_VERSION = "2026-11-04";
 export const RejectedArticleRowSchema = z.strictObject({
   run_id: RunIdSchema, attempt: PositiveCountSchema, date: DateStampSchema,
   candidate_id: CandidateIdSchema, url_key: Sha256Schema, feed_id: SlugSchema,
-  stage: RejectionStageSchema, reason_code: RetainedRejectionReasonSchema,
+  stage: RejectionStageSchema, reason_code: DropReasonSchema,
   freshness_cutoff_at: RecordedInstantSchema.nullable(),
   ...ArticleFetchEvidenceSchema.shape,
 }).superRefine((row, ctx) => {
@@ -20,13 +20,11 @@ export const RejectedArticleRowSchema = z.strictObject({
   const harvestFailure = row.stage === "harvest-feeds"
     && HarvestArticleFailureReasonSchema.safeParse(row.reason_code).success;
   if (row.stage === "harvest-feeds" && !harvestFailure) reject(ctx, "only terminal article fetch or extraction failures belong to harvest rejection rows", ["stage"]);
-  const currentReason = DropReasonSchema.safeParse(row.reason_code);
-  if (currentReason.success && !REASON_STAGES[currentReason.data].includes(row.stage)) {
-    reject(ctx, "reason does not belong to its rejection stage", ["reason_code"]);
-  }
+  if (!REASON_STAGES[row.reason_code].includes(row.stage)) reject(ctx, "reason does not belong to its rejection stage", ["reason_code"]);
 }).meta({
   version: REJECTED_ARTICLE_VERSION,
   changelog: [
+    { version: REJECTED_ARTICLE_VERSION, change: "Accept only listed rejection reason codes." },
     { version: REJECTED_ARTICLE_VERSION, change: "Require a non-null captured UUIDv4 for terminal article settlement." },
     { version: "2026-11-02", change: "Remove robots permission, status and failure columns." },
     { version: "2026-11-02", change: "Use current global age, duplicate-carrier and capacity loss causes." },

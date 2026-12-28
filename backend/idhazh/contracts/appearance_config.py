@@ -24,17 +24,17 @@ answer to the objection, not a refusal of the knob.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, ClassVar, Final, Self
+from typing import Annotated, Any, ClassVar, Final, Self
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from idhazh.contracts.app_config import refuse_an_archive_window_no_preset_offers
-from idhazh.contracts.base import ChangelogEntry, Contract, Model
+from idhazh.contracts.base import ChangelogEntry, Contract, Model, without_retired_keys
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.console import ConsoleConfig
 from idhazh.contracts.knobs.console_style import ConsoleStyleConfig
 from idhazh.contracts.knobs.reader_palette import ReaderPaletteConfig
-from idhazh.contracts.knobs.ui import UiConfig
+from idhazh.contracts.knobs.ui import RETIRED_LEAD_WEIGHTS, UiConfig
 
 #: The measure, in characters, outside which a line stops being comfortable to
 #: read. Bracketing rather than taste: below about 50 the eye returns too often,
@@ -615,7 +615,10 @@ class AppearanceConfig(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "additive; absent digest multi-outlet lead knobs use declared defaults; "
+                "additive; absent digest lead knobs use declared defaults; "
+                "the retired digest.lead_also_covered_weight, lead_multi_outlet_cap, "
+                "lead_multi_outlet_weight, lead_rank_weight and lead_shared_subject_weight "
+                "are discarded from files dated through 2026-12-28; "
                 "absent digest.story_board and its knobs use declared defaults; "
                 "absent console.show_panel_query shows the panel query button; "
                 "absent archive controls and console_style blocks/leaves use "
@@ -637,7 +640,10 @@ class AppearanceConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-28",
-            change="Add digest.story_board, the top-story card and Developing column knobs.",
+            change=(
+                "Add digest.story_board, the top-story card and Developing column knobs, and "
+                "remove the lead weights only the pipeline could use."
+            ),
             why="Older appearance files inherit the declared story board defaults.",
         ),
         ChangelogEntry(
@@ -687,6 +693,17 @@ class AppearanceConfig(Contract):
     reader_palette: ReaderPaletteConfig = Field(default_factory=ReaderPaletteConfig)
     icons: IconsConfig = Field(default_factory=IconsConfig)
     motion: MotionConfig = Field(default_factory=MotionConfig)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_lead_weights(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version <= "2026-12-28"
+            and isinstance(digest := data.get("digest"), dict)
+        ):
+            return {**data, "digest": without_retired_keys(digest, *RETIRED_LEAD_WEIGHTS)}
+        return data
 
     @model_validator(mode="after")
     def _console_categories_do_not_claim_health_or_movement(self) -> Self:

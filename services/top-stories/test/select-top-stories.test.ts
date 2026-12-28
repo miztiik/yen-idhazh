@@ -1,7 +1,7 @@
 /** Does the Top stories selection engine enforce cluster prominence, collapse guards, watchlist matching, reasons and caps? */
 import { expect, test } from "bun:test";
 import { freshnessMultiplier, previousUtcDay } from "../src/compute-freshness";
-import { TopStoriesPolicySchema } from "../src/declare-selection-contracts";
+import { SelectedTopStorySchema, TopStoriesPolicySchema } from "../src/declare-selection-contracts";
 import type {
   SelectTopStoriesRequestInput,
   StoryClusterSignal,
@@ -35,11 +35,14 @@ function cluster(
   anchor_item_id: string,
   overrides: Partial<StoryClusterSignal> = {},
 ): StoryClusterSignal {
+  const today = overrides.newsrooms_today ?? overrides.total_outlets_today ?? 1;
   return {
     anchor_item_id,
     member_item_ids: [anchor_item_id],
     faithful_outlets_today: 1,
     total_outlets_today: 1,
+    newsrooms_today: today,
+    story_newsrooms: today,
     earlier_outlets_36h: 0,
     centroid_mean_cosine: 0.93,
     centroid_min_cosine: 0.88,
@@ -64,7 +67,7 @@ function baseRequest(
   };
 }
 
-test("multi-outlet clusters score sublinearly with a cap and never reward centroid cosine", () => {
+test("reach and today grow on a log scale, fill at lead_full_newsrooms and never reward centroid cosine", () => {
   const items = [
     item({ item_id: "mega", section_id: "policy", rank_score: 0.4 }),
     item({ item_id: "mid-high-cos", section_id: "energy", rank_score: 0.5 }),
@@ -76,6 +79,8 @@ test("multi-outlet clusters score sublinearly with a cap and never reward centro
       member_item_ids: ["mega", "mega-m2"],
       faithful_outlets_today: 70,
       total_outlets_today: 72,
+      newsrooms_today: 70,
+      story_newsrooms: 72,
       centroid_mean_cosine: 0.91,
       unique_summary_count: 60,
     }),
@@ -101,51 +106,24 @@ test("multi-outlet clusters score sublinearly with a cap and never reward centro
     }),
   ];
 
-  const response = selectTopStories(baseRequest({
-    items,
-    story_clusters: clusters,
-    policy: TopStoriesPolicySchema.parse({
-      lead_multi_outlet_floor: 3,
-      lead_multi_outlet_weight: 0.5,
-      lead_multi_outlet_cap: 1.5,
-    }),
-  }));
+  const response = selectTopStories(baseRequest({ items, story_clusters: clusters }));
 
-  expect(response.stats).toEqual({
+  expect(response.stats).toMatchObject({
     items_in: 4,
     eligible_items: 4,
     candidate_count: 4,
     selected_count: 4,
     real_reason_count: 4,
-    from_yesterday_count: 0,
-    yesterday_overflow_count: 0,
-    under_leading_min: false,
     eligible_multi_outlet_clusters: 3,
     selected_multi_outlet_clusters: 3,
-    omitted_band_low: 0,
-    omitted_truncated: 0,
-    omitted_clock_not_feed: 0,
-    omitted_folded_into_cluster: 0,
-    omitted_degenerate_text: 0,
-    omitted_boilerplate_cluster: 0,
-    omitted_no_reason: 0,
-    omitted_desk_full: 0,
-    omitted_source_cap: 0,
-    omitted_cluster_cap: 0,
-    omitted_subject_cap: 0,
-    omitted_block_full: 0,
-    cutoff_score: 0.55,
-    best_uncapped_omitted_score: null,
     capped_above_cutoff_count: 0,
-    best_capped_score: null,
   });
   const mega = response.leads[0]!;
   expect(mega.item_id).toBe("mega");
-  expect(mega.position).toBe(1);
-  expect(mega.reason).toBe("70 of our sources covered this story today.");
+  expect(mega.reason).toBe("72 of our sources covered this story, 70 of them today.");
   expect(mega.reason_kind).toBe("multi-outlet-cluster");
-  expect(mega.rank_term).toBe(0.4);
-  expect(mega.multi_outlet_term).toBe(1.5);
+  // Past 20 newsrooms both newsroom parts are full.
+  expect([mega.reach_term, mega.today_term]).toEqual([0.35, 0.25]);
   expect(mega.also_covered_by).toBe(71);
   expect(mega.faithful_outlets_today).toBe(70);
   expect(mega.age_hours).toBe(2);
@@ -153,35 +131,96 @@ test("multi-outlet clusters score sublinearly with a cap and never reward centro
 
   const highCos = response.leads.find(lead => lead.item_id === "mid-high-cos")!;
   const lowCos = response.leads.find(lead => lead.item_id === "mid-low-cos")!;
-  const expectedMidTerm = 0.5 * Math.log1p(5 - 3 + 1);
-  expect(highCos.multi_outlet_term).toBeCloseTo(expectedMidTerm, 12);
-  expect(lowCos.multi_outlet_term).toBeCloseTo(expectedMidTerm, 12);
+  expect(highCos.reach_term).toBeCloseTo(0.35 * Math.log(5) / Math.log(20), 12);
+  expect(highCos.today_term).toBeCloseTo(0.25 * Math.log(5) / Math.log(20), 12);
   expect(highCos.score).toBe(lowCos.score);
   expect(highCos.reason).toBe("Five of our sources covered this story today.");
 
   const below = response.leads.find(lead => lead.item_id === "below-floor")!;
-  expect(below.multi_outlet_term).toBe(0);
+  expect(below.reach_term).toBeCloseTo(0.35 * Math.log(2) / Math.log(20), 12);
   expect(below.reason_kind).toBe("carried-by");
   expect(below.reason).toBe("The same report reached us through two of our feeds.");
+  expect(response.stats.cutoff_score).toBe(below.score);
 });
 
-test("default zero multi-outlet weight gives parity scoring while still emitting the cluster reason", () => {
+test("a story that ran the day before outranks a one-day story on its two-day reach", () => {
   const response = selectTopStories(baseRequest({
     items: [
-      item({ item_id: "c1", section_id: "policy", rank_score: 0.4 }),
-      item({ item_id: "c2", section_id: "energy", rank_score: 0.7, carried_by: 3 }),
-      item({ item_id: "c3", section_id: "markets", rank_score: 0.5, carried_by: 2 }),
+      item({ item_id: "carried-over", section_id: "policy" }),
+      item({ item_id: "one-day", section_id: "energy" }),
+      item({ item_id: "gate", section_id: "markets" }),
     ],
     story_clusters: [
-      cluster("c1", { faithful_outlets_today: 12, total_outlets_today: 12, unique_summary_count: 8 }),
+      cluster("carried-over", { faithful_outlets_today: 3, total_outlets_today: 3, newsrooms_today: 3, story_newsrooms: 9 }),
+      cluster("one-day", { faithful_outlets_today: 5, total_outlets_today: 5 }),
+      cluster("gate", { faithful_outlets_today: 2, total_outlets_today: 2, newsrooms_today: 2, story_newsrooms: 3 }),
     ],
   }));
 
-  expect(response.leads.map(lead => lead.item_id)).toEqual(["c2", "c3", "c1"]);
-  const c1 = response.leads.find(lead => lead.item_id === "c1")!;
-  expect(c1.multi_outlet_term).toBe(0);
-  expect(c1.reason_kind).toBe("multi-outlet-cluster");
-  expect(c1.reason).toBe("Twelve of our sources covered this story today.");
+  expect(response.leads.map(lead => [lead.item_id, lead.newsrooms_today, lead.story_newsrooms, lead.reason])).toEqual([
+    ["carried-over", 3, 9, "Nine of our sources covered this story, three of them today."],
+    ["one-day", 5, 5, "Five of our sources covered this story today."],
+    ["gate", 2, 3, "Three of our sources covered this story, two of them today."],
+  ]);
+  expect(response.stats).toMatchObject({ eligible_multi_outlet_clusters: 3, selected_multi_outlet_clusters: 3 });
+});
+
+test("the article term is the share of other candidates a rank beats, and a missing rank beats none", () => {
+  const response = selectTopStories(baseRequest({
+    items: [
+      item({ item_id: "unranked", section_id: "policy", rank_score: null, carried_by: 2 }),
+      item({ item_id: "low", section_id: "energy", rank_score: 0.2, carried_by: 2 }),
+      item({ item_id: "tied-a", section_id: "markets", rank_score: 0.9, carried_by: 2 }),
+      item({ item_id: "tied-b", section_id: "tech", rank_score: 0.9, carried_by: 2 }),
+    ],
+  }));
+  const article = new Map(response.leads.map(lead => [lead.item_id, lead.article_term]));
+  expect(article.get("unranked")).toBe(0);
+  expect(article.get("low")).toBeCloseTo(0.15 / 3, 12);
+  expect(article.get("tied-a")).toBeCloseTo(0.15 * 2 / 3, 12);
+  expect(article.get("tied-b")).toBe(article.get("tied-a")!);
+
+  const alone = selectTopStories(baseRequest({
+    items: [item({ item_id: "only", carried_by: 2 })],
+    policy: TopStoriesPolicySchema.parse({ leading_min: 1 }),
+  }));
+  expect(alone.leads[0]!.article_term).toBe(0.15);
+});
+
+test("freshness reads the newest report in today's group, not only the lead article", () => {
+  const response = selectTopStories(baseRequest({
+    items: [
+      item({ item_id: "head", published_at: "2026-12-04T10:00:00Z" }),
+      item({ item_id: "newer", same_story_as: "head", published_at: "2026-12-05T15:00:00Z" }),
+    ],
+    story_clusters: [cluster("head", { member_item_ids: ["head", "newer"], faithful_outlets_today: 3, total_outlets_today: 3 })],
+    policy: TopStoriesPolicySchema.parse({ leading_min: 1 }),
+  }));
+  expect(response.leads.map(lead => [lead.item_id, lead.age_hours, lead.freshness, lead.from_yesterday]))
+    .toEqual([["head", 1, 1, true]]);
+});
+
+test("a story at the top of every part scores 1, and only weights summing to 1 are accepted", () => {
+  const response = selectTopStories(baseRequest({
+    watchlist: [{ id: "acme", display_name: "Acme", terms: ["Acme"] }],
+    items: [
+      item({ item_id: "big", title: "Acme opens a plant", rank_score: 0.9 }),
+      item({ item_id: "a2", section_id: "energy", title: "Acme hires", rank_score: 0.2 }),
+      item({ item_id: "a3", section_id: "markets", title: "Acme results", rank_score: 0.1 }),
+    ],
+    story_clusters: [
+      cluster("big", { faithful_outlets_today: 22, total_outlets_today: 22, newsrooms_today: 22, story_newsrooms: 25 }),
+    ],
+    policy: TopStoriesPolicySchema.parse({ leading_min: 1 }),
+  }));
+  const top = response.leads[0]!;
+  expect(top.score).toBe(1);
+  expect(top.watched_term).toBe(0.1);
+  expect(SelectedTopStorySchema.safeParse({ ...top, score: 0.9 }).success).toBe(false);
+
+  expect(TopStoriesPolicySchema.safeParse({ lead_reach_weight: 0.4 }).success).toBe(false);
+  expect(TopStoriesPolicySchema.safeParse({ lead_reach_weight: 1.5, lead_today_weight: -0.9 }).success).toBe(false);
+  expect(TopStoriesPolicySchema.safeParse({ lead_reach_weight: 0.45, lead_today_weight: 0.15 }).success).toBe(true);
 });
 
 test("collapse guard rejects boilerplate clusters without rejecting genuinely distinct multi-outlet clusters", () => {
@@ -277,7 +316,7 @@ test("eligibility filters reject low band, truncated, non-feed clocks, folded it
   });
 });
 
-test("watchlist matching uses whole-word punctuation folding and applies one shared-subject weight", () => {
+test("watchlist matching uses whole-word punctuation folding and applies one watched weight", () => {
   expect(normaliseWords("AI/ROI rises, said analysts")).toBe(" ai roi rises said analysts ");
 
   const response = selectTopStories(baseRequest({
@@ -295,7 +334,6 @@ test("watchlist matching uses whole-word punctuation folding and applies one sha
     ],
     policy: TopStoriesPolicySchema.parse({
       lead_cluster_floor: 3,
-      lead_shared_subject_weight: 0.25,
       leading_min: 2,
     }),
   }));
@@ -303,9 +341,9 @@ test("watchlist matching uses whole-word punctuation folding and applies one sha
   const w1 = response.leads.find(lead => lead.item_id === "w1")!;
   expect(w1.matched_subjects).toEqual(["acme", "ai-roi"]);
   expect(w1.primary_subject_id).toBe("ai-roi");
-  // Largest single qualifying weight (0.25), never summed to 0.50.
-  expect(w1.shared_subject_term).toBe(0.25);
-  expect(w1.score).toBeCloseTo(0.85, 12);
+  // One watched weight, however many subjects qualify.
+  expect(w1.watched_term).toBe(0.1);
+  expect(w1.score).toBeCloseTo(0.4, 12);
   expect(w1.reason_kind).toBe("shared-subject");
   expect(w1.reason_subject).toBe("AI ROI");
   expect(w1.reason).toBe("Three of today's stories are about AI ROI.");
@@ -324,11 +362,11 @@ test("watchlist matching uses whole-word punctuation folding and applies one sha
   expect(refused.get("w4")).toBe("subject-already-leading:ai-roi");
   expect(response.stats).toMatchObject({
     omitted_subject_cap: 3,
-    cutoff_score: 0.4,
     best_uncapped_omitted_score: null,
     capped_above_cutoff_count: 3,
   });
-  expect(response.stats.best_capped_score).toBeCloseTo(0.8, 12);
+  expect(response.stats.cutoff_score).toBeCloseTo(0.15, 12);
+  expect(response.stats.best_capped_score).toBeCloseTo(0.3625, 12);
 });
 
 test("reason priority ladder picks the strongest true claim and desk fallback uses filed desk", () => {
@@ -399,9 +437,9 @@ test("caps enforce block size, filed desk cap, source cap, cluster cap, yesterda
     }),
   }));
 
-  // First pass takes yest-1 (1st yesterday), sets aside yest-2 and yest-3, takes today-ai-1 and today-ai-2;
-  // short-day fill then promotes yest-2 into slot 4 while yest-3 hits block-full.
-  expect(response.leads.map(lead => lead.item_id)).toEqual(["yest-1", "today-ai-1", "today-ai-2", "yest-2"]);
+  // First pass takes today-ai-1 (its two newsrooms put it first), yest-1 (1st yesterday) and today-ai-2,
+  // sets aside yest-2 and yest-3; short-day fill then promotes yest-2 into slot 4 while yest-3 hits block-full.
+  expect(response.leads.map(lead => lead.item_id)).toEqual(["today-ai-1", "yest-1", "today-ai-2", "yest-2"]);
   expect(response.stats).toMatchObject({
     items_in: 8,
     eligible_items: 8,
@@ -414,11 +452,11 @@ test("caps enforce block size, filed desk cap, source cap, cluster cap, yesterda
     omitted_cluster_cap: 1,
     omitted_subject_cap: 0,
     omitted_block_full: 1,
-    cutoff_score: 0.98,
-    best_uncapped_omitted_score: 0.97,
-    capped_above_cutoff_count: 0,
-    best_capped_score: null,
+    // The cluster-capped twin scores above the fourth lead.
+    capped_above_cutoff_count: 1,
   });
+  expect(response.stats.cutoff_score).toBeCloseTo(0.15 + 0.15 * 6 / 7, 12);
+  expect(response.stats.best_uncapped_omitted_score).toBeCloseTo(0.15 + 0.15 * 5 / 7, 12);
   const refused = new Map(response.omitted.map(entry => [entry.item_id, entry.refusal]));
   expect(refused.get("today-ai-dup-source")).toBe("source-already-leading:s1");
   expect(refused.get("today-ai-dup-cluster")).toBe("cluster-already-leading:today-ai-1");
@@ -511,14 +549,14 @@ test("tie-breaks follow carried_by desc, band high-before-medium, published_at d
   ]);
 });
 
-test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and cap-tax boundary scores are exact", () => {
+test("per-lead terms, age_hours, primary_subject_id, multi-outlet recall and cap-tax boundary scores are exact", () => {
   const response = selectTopStories(baseRequest({
     watchlist: [
       { id: "grid", display_name: "National Grid", terms: ["National Grid"] },
       { id: "chips", display_name: "Silicon Works", terms: ["Silicon Works"] },
     ],
     items: [
-      // Multi-outlet cluster with watchlist match (below shared-subject cluster floor) and scaled rank_term.
+      // Multi-outlet cluster with watchlist match (below the shared-subject cluster floor).
       item({
         item_id: "lead-1",
         section_id: "policy",
@@ -582,35 +620,30 @@ test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and
       cluster("capped-cluster", { faithful_outlets_today: 3, total_outlets_today: 3, unique_summary_count: 3 }),
       cluster("lead-2", { faithful_outlets_today: 3, total_outlets_today: 3, unique_summary_count: 3 }),
     ],
-    policy: TopStoriesPolicySchema.parse({
-      leading_stories: 3,
-      leading_min: 3,
-      lead_rank_weight: 2.0,
-      lead_multi_outlet_floor: 3,
-      lead_multi_outlet_weight: 0.5,
-      lead_multi_outlet_cap: 1.5,
-    }),
+    policy: TopStoriesPolicySchema.parse({ leading_stories: 3, leading_min: 3 }),
   }));
 
-  expect(response.leads.map(lead => lead.item_id)).toEqual(["lead-1", "lead-3", "lead-2"]);
+  expect(response.leads.map(lead => lead.item_id)).toEqual(["lead-1", "lead-2", "lead-3"]);
   const lead1 = response.leads[0]!;
-  expect(lead1.rank_term).toBeCloseTo(1.6, 12);
+  expect([lead1.freshness_term, lead1.watched_term]).toEqual([0.15, 0]);
+  expect(lead1.article_term).toBeCloseTo(0.15 * 4 / 5, 12);
   expect(lead1.age_hours).toBe(0);
   expect(lead1.primary_subject_id).toBe("grid");
   // The subject matched, but the sentence is about the outlet count, so it names no subject.
   expect(lead1.reason_subject).toBeNull();
 
-  const lead3 = response.leads[1]!;
-  expect(lead3.rank_term).toBeCloseTo(0.6, 12);
-  expect(lead3.age_hours).toBe(3.5);
-  expect(lead3.primary_subject_id).toBeNull();
-
-  const lead2 = response.leads[2]!;
+  const lead2 = response.leads[1]!;
   expect(lead2.rank_score).toBeNull();
-  expect(lead2.rank_term).toBe(0);
+  expect(lead2.article_term).toBe(0);
   expect(lead2.age_hours).toBeNull();
   expect(lead2.primary_subject_id).toBe("chips");
 
+  const lead3 = response.leads[2]!;
+  expect(lead3.article_term).toBeCloseTo(0.15 * 2 / 5, 12);
+  expect(lead3.age_hours).toBe(3.5);
+  expect(lead3.primary_subject_id).toBeNull();
+
+  const reachAndToday = (newsrooms: number) => (0.35 + 0.25) * Math.log(newsrooms) / Math.log(20);
   expect(response.stats).toMatchObject({
     items_in: 6,
     eligible_items: 6,
@@ -622,7 +655,7 @@ test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and
     omitted_block_full: 1,
     capped_above_cutoff_count: 2,
   });
-  expect(response.stats.cutoff_score).toBeCloseTo(0.5 * Math.log1p(1), 12);
-  expect(response.stats.best_uncapped_omitted_score).toBeCloseTo(0.2, 12);
-  expect(response.stats.best_capped_score).toBeCloseTo(1.8, 12);
+  expect(response.stats.cutoff_score).toBeCloseTo(0.15 + 0.15 * 2 / 5, 12);
+  expect(response.stats.best_uncapped_omitted_score).toBeCloseTo(0.15 + 0.15 / 5, 12);
+  expect(response.stats.best_capped_score).toBeCloseTo(reachAndToday(3) + 0.15 + 0.15 * 3 / 5, 12);
 });

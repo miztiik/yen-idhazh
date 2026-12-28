@@ -34,6 +34,7 @@ test("accepts a complete projection and rejects replies that lose or misattribut
   });
   const projection = (item_id: string) => ({
     item_id, same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null,
+    story_newsrooms: null,
   });
   const reply = {
     version: ASSEMBLE_STORY_DAY_VERSION, date: day, recipe: identity, same_story_floor_applied: 0.9,

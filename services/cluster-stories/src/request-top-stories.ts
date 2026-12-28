@@ -14,7 +14,10 @@ import { LoopbackOriginSchema } from "./declare-cluster-contracts";
 import type {
   AssembleStoryItem, Cluster, ProjectedStoryItem, TopStoriesSelectionInput,
 } from "./declare-cluster-contracts";
+import { countStoryNewsrooms } from "./count-story-newsrooms";
+import type { PreviousDay } from "./count-story-newsrooms";
 import { resolveClusterConfig } from "./load-cluster-settings";
+import type { NewsroomOf } from "./read-feed-newsrooms";
 import { containsPublishedAlnum } from "./story-unicode";
 
 export function formatLoopbackOrigin(hostname: "127.0.0.1" | "::1", port: number): string {
@@ -34,6 +37,8 @@ export async function requestTopStories(input: {
   items: readonly AssembleStoryItem[];
   projectedItems: readonly ProjectedStoryItem[];
   clusters: readonly Cluster[];
+  earlierDays: readonly PreviousDay[];
+  newsroomOf: NewsroomOf;
   selection: TopStoriesSelectionInput;
   origin: string;
   operation: OperationMetadata;
@@ -46,6 +51,7 @@ export async function requestTopStories(input: {
     throw new ClusterTopStoriesError("Invalid Top stories listener origin", { cause: error });
   }
   const projectedById = new Map(input.projectedItems.map(item => [item.item_id, item]));
+  const itemById = new Map(input.items.map(item => [item.item_id, item]));
   let requestPayload: z.infer<typeof SelectTopStoriesRequestSchema>;
   try {
     requestPayload = SelectTopStoriesRequestSchema.parse({
@@ -68,7 +74,13 @@ export async function requestTopStories(input: {
       })),
       story_clusters: input.clusters
         .filter(cluster => cluster.faithful_outlets_today >= 1)
-        .map(({ full_member_item_ids: _full, ...signal }) => signal),
+        .map(cluster => {
+          const { newsrooms_today, story_newsrooms } = countStoryNewsrooms(
+            cluster, itemById, input.earlierDays, input.newsroomOf,
+          );
+          const { full_member_item_ids: _full, ...signal } = cluster;
+          return { ...signal, newsrooms_today, story_newsrooms };
+        }),
       watchlist: input.selection.watchlist,
       desk_names: input.selection.desk_names,
       policy: input.selection.policy,

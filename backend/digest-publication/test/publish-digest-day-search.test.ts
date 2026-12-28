@@ -38,7 +38,10 @@ test("publishes without new vectors when the native encoder assets are unavailab
         deskBounds: {}, bandThresholds: { band_high_min: 0.8, band_medium_min: 0.5 },
         retentionWindowMonths: -1, leads: [],
         projectedStoryFields: {
-          [article.item_id]: { same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null },
+          [article.item_id]: {
+            same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null,
+            story_newsrooms: null,
+          },
         },
       },
       search: {
