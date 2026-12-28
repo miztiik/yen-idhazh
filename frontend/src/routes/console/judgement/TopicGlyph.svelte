@@ -17,6 +17,7 @@
 
 <style>
 	.glyph {
+		display: inline-block;
 		flex: none;
 		fill: none;
 		stroke-width: 2;

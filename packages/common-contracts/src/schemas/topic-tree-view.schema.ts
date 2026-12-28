@@ -57,6 +57,7 @@ const ViewEventSchema = z.strictObject({
   /** The day each state began, oldest first. */
   states: z.array(z.strictObject({ from: DateStampSchema, state: z.enum(EVENT_VIEW_STATES) })),
   five_w1h: z.array(EventAnswerSchema).max(EVENT_ASKS.length),
+  /** In time order, oldest first. */
   clusters: z.array(ThreadClusterSchema),
   clusters_left_out: Count,
   links: z.array(ThreadLinkSchema),

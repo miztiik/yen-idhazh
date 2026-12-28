@@ -28,6 +28,7 @@
 			(view?.changes ?? []).filter((change) => change.op === op && change.level === level).length;
 		return [
 			{ label: 'Events merged', value: count('merge', 'event') },
+			{ label: 'Events split', value: count('split', 'event') },
 			{ label: 'Topics merged', value: count('merge', 'topic') },
 			{ label: 'Topics split', value: count('split', 'topic') }
 		];
@@ -50,11 +51,12 @@
 					<TopicGlyph kind="good" label="Every target met" />
 					Every measured target is met.
 				{:else}
-					<TopicGlyph kind="bad" label="Targets missed" />
+					<!-- A watch row never earns the verdict colour. -->
+					<TopicGlyph kind={missed.every((reading) => reading.metric.role === 'watch') ? 'hollow' : 'bad'} label="Targets missed" />
 					Off target:
 					{#each missed as reading, at (reading.metric.id)}
 						<span class="miss" data-off-metric={reading.metric.id}>{reading.metric.name} <strong>{metricValue(reading.metric, reading.now!.value, numbers)}</strong>
-							({metricTarget(reading.metric, numbers)}){at < missed.length - 1 ? ';' : '.'}</span>
+							({metricTarget(reading.metric, numbers)}){at < missed.length - 1 ? ';' : '.'}</span>{' '}
 					{/each}
 				{/if}
 			</p>
@@ -99,7 +101,7 @@
 				</section>
 			</div>
 			{#if measured.length > 0}
-				<p class="note">{measured.length} {plural(measured.length, 'metric', 'metrics')} measured in {countDays(windowDays)}.</p>
+				<p class="note">{plural(measured.length, 'metric', 'metrics')} measured in {countDays(windowDays)}.</p>
 			{/if}
 		</div>
 	{/snippet}
@@ -108,14 +110,13 @@
 <style>
 	.health { display: grid; gap: var(--console-panel-gap); }
 	.off-target {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--space-1) var(--space-2);
 		margin: 0;
 		font-size: var(--text-base);
+		line-height: 1.7;
 		color: var(--color-text);
 	}
+	/* Inline, so a narrow screen keeps the mark beside the first words. */
+	.off-target :global(svg) { margin-inline-end: var(--space-2); }
 	.miss strong { font-variant-numeric: tabular-nums; }
 	.cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--console-panel-gap); }
 	.card {

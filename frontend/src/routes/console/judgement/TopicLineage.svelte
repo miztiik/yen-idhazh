@@ -52,6 +52,8 @@
 		from: change.from.map((one) => change.level === 'topic' ? topicKey(one.id) : one.id),
 		into: change.into.map((one) => change.level === 'topic' ? topicKey(one.id) : one.id)
 	})));
+	// A merged band ends in its curve, so it takes no state word.
+	const mergedAway = $derived(new Set(changes.filter((change) => change.op === 'merge').flatMap((change) => change.from)));
 	const width = $derived(chartWidth(measured, chart.width_px));
 	const geometry = $derived(eventBands(rows, changes, {
 		days, width, labelHeight: LABEL, bandMax, rowGap: ROW_GAP, endRoom: END_ROOM
@@ -179,7 +181,7 @@
 								data-state={shape.kind === 'topic' ? undefined : segment.state} />
 						{/each}
 						{#if shape.ring}<circle class="ring" cx={shape.ring.x} cy={shape.ring.y} r="4" />{/if}
-						{#if shape.end && event}
+						{#if shape.end && event && !mergedAway.has(shape.key)}
 							<text class="word" x={Math.min(shape.end.x, geometry.width - END_ROOM + 6)} y={shape.end.y + 4}>{event.state}</text>
 						{/if}
 					</g>

@@ -51,7 +51,7 @@
 			.map((mark) => [mark, held.filter((report) => report.mark === mark).length] as const)
 			.filter(([, count]) => count > 0)
 			.map(([mark, count]) => `${count} ${MARK_WORDS[mark].toLowerCase()}`);
-		return `${held.length} ${plural(held.length, 'report', 'reports')}: ${counts.join(', ')}.`;
+		return `${plural(held.length, 'report', 'reports')}: ${counts.join(', ')}.`;
 	}
 
 	/** Up and Down move to the same place in the neighbouring cluster; Left and Right step along the reports. */
@@ -115,13 +115,13 @@
 					{/each}
 				</ol>
 				<ChartReadout readout={records[selected ?? 0] ?? null} name="topic-clusters" maxShare={1} resting={selected === null}
-					hint="Point at a square to read its report. Left and Right step through reports, Up and Down through clusters." />
+					hint="Point at a square to read its report." />
 			</div>
 			<p id={`${uid}-keys`} class="screen">Left and Right step through reports, Up and Down through clusters.</p>
 		{/if}
 		<p class="note">
-			{shown.stood_alone} {plural(shown.stood_alone, 'report', 'reports')} stood alone.
-			{#if shown.clusters_left_out > 0}{shown.clusters_left_out} smaller {plural(shown.clusters_left_out, 'cluster', 'clusters')} not listed.{/if}
+			{plural(shown.stood_alone, 'report', 'reports')} stood alone.
+			{#if shown.clusters_left_out > 0}{plural(shown.clusters_left_out, 'smaller cluster', 'smaller clusters')} not listed.{/if}
 		</p>
 	{:else}
 		<TopicWaiting shape="squares" height={200} loading={answer.state === 'loading'}

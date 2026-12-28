@@ -61,7 +61,7 @@
 		<button type="button" onclick={onClose}>Close</button>
 	</header>
 	<p class="about">
-		{event.state}; {event.reports} {plural(event.reports, 'report', 'reports')}.
+		{event.state}; {plural(event.reports, 'report', 'reports')}.
 		{#if event.half_life_days !== null}
 			Half-life {countDays(Math.max(1, Math.round(event.half_life_days)))}: a report counts half as much after that long.
 		{/if}
@@ -101,7 +101,7 @@
 				<li>
 					<time datetime={cluster.at}>{dayMonth(cluster.at.slice(0, 10))}, {clockUtc(cluster.at)}</time>
 					<span class="name">{cluster.name}</span>
-					<span class="count">{cluster.reports} {plural(cluster.reports, 'report', 'reports')}{cluster.event_id === event.event_id ? '' : `, in "${cluster.event_name}"`}</span>
+					<span class="count">{plural(cluster.reports, 'report', 'reports')}{cluster.event_id === event.event_id ? '' : `, in "${cluster.event_name}"`}</span>
 					{#each linkWords(cluster.cluster_id) as words (words)}<span class="link">{words}</span>{/each}
 				</li>
 			{/each}
@@ -111,7 +111,7 @@
 				hint="Point at a circle to read it. Left and Right step through them." />
 		</div>
 		{#if event.clusters_left_out > 0}
-			<p class="source">{event.clusters_left_out} older story {plural(event.clusters_left_out, 'cluster', 'clusters')} not drawn.</p>
+			<p class="source">{plural(event.clusters_left_out, 'older story cluster', 'older story clusters')} not drawn.</p>
 		{/if}
 	{/if}
 </section>

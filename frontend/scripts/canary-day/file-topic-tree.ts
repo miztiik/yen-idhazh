@@ -128,9 +128,9 @@ const EVENTS = [
 		clusters: [
 			cluster('sc-grid-1', 'Grid operator opens battery tender', 12, 2, 'ev-grid', 'Grid storage tender'),
 			cluster('sc-grid-2', 'Bidders line up for storage sites', 8, 3, 'ev-grid', 'Grid storage tender'),
+			cluster('sc-recycle-1', 'Recycling rule for grid cells drafted', 4, 3, 'ev-recycle', 'Battery recycling law'),
 			cluster('sc-grid-3', 'Tender terms revised', 3, 2, 'ev-grid', 'Grid storage tender'),
-			cluster('sc-grid-4', 'First shortlist named', 0, 2, 'ev-grid', 'Grid storage tender'),
-			cluster('sc-recycle-1', 'Recycling rule for grid cells drafted', 4, 3, 'ev-recycle', 'Battery recycling law')
+			cluster('sc-grid-4', 'First shortlist named', 0, 2, 'ev-grid', 'Grid storage tender')
 		],
 		clusters_left_out: 0,
 		links: [
