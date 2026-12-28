@@ -124,6 +124,13 @@ export function lensTone(lensId: string, counts?: Partial<ReaderPaletteCounts>):
 	};
 }
 
+/** The theme colour for one desk's glyph, in the desks' declared order. */
+export function glyphTone(deskId: string): string {
+	const slots = 8;
+	const slot = deskId in VERTICAL_INDEX ? VERTICAL_INDEX[deskId]! % slots : stableSlot(deskId, slots);
+	return `var(--glyph-tone-${slot})`;
+}
+
 /** CSS custom properties for one source monogram fill and paired ink. */
 export function sourceTone(sourceId: string, counts?: Partial<ReaderPaletteCounts>): LabelToneVars {
 	const { sourceSwatches } = activeCounts(counts);

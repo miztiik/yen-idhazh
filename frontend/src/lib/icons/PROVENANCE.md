@@ -87,6 +87,23 @@ Lucide `pin` rotated 45 degrees around `(12, 12)` inside the shared 24-unit
 viewBox with a lighter outline handle (`stroke-width="1.5"`) and visibly
 heavier needle (`stroke-width="2.8"`) with zero fill.
 
+## Duotone glyphs
+
+The topic pills, the site menu and the footer use
+[Phosphor Icons](https://phosphoricons.com) 2.1.1 duotone glyphs (MIT), from
+`@phosphor-icons/core`, extracted once and not a dependency. Each keeps its
+upstream paths inside a `scale(0.09375)` group, which maps the 256-unit box onto
+the shared 24-unit box, and fills with `currentColor`:
+`topic-ai` from `cpu`, `topic-all` from `squares-four`, `topic-business-economy`
+from `briefcase`, `topic-climate` from `leaf`, `topic-energy` from `lightning`,
+`topic-india` from `map-pin`, `topic-science` and `lab` from `flask`,
+`topic-world` from `globe-hemisphere-west`, `console` from `gauge`,
+`theme-light` from `sun`, `theme-dark` from `moon`, `previous-edition` from
+`clock-counter-clockwise`, `archive` from `archive`, `source-code` from `code`
+and `search` from `magnifying-glass`. Where an earlier paragraph names another
+source for one of these ids, this section replaces it. The console footer's
+`go-back` keeps the Lucide `chevron-left` that `previous-edition` used to draw.
+
 ## How a new icon is added
 
 1. Place the source SVG in `svg/<semantic-id>.svg`, keep upstream files

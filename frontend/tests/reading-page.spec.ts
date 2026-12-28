@@ -156,6 +156,8 @@ test(journey, async ({ page }) => {
 	const editionText = await edition.innerText();
 	await expect(page.locator('[data-site-tagline]')).toHaveCount(0);
 	await expect(page.locator('[data-filter-note]')).toHaveCount(0);
+	const openSearch = page.getByRole('button', { name: 'Search this page' });
+	await openSearch.click();
 	const searchEditions = page.getByRole('button', { name: 'Search editions' });
 	await expect(searchEditions).toHaveCSS('clip-path', 'inset(50%)');
 	const field = page.locator('#page-filter');
@@ -371,11 +373,12 @@ test(journey, async ({ page }) => {
 	}
 
 	await page.setViewportSize({ width: 390, height: 844 });
+	await openSearch.click();
 	await expect(page.locator('#page-filter')).toBeVisible();
 	await expect.poll(() => page.evaluate(
 		() => document.documentElement.scrollWidth <= document.documentElement.clientWidth
 	)).toBe(true);
-	const previous = footer.getByRole('link', { name: 'Previous edition' });
+	const previous = footer.getByRole('link', { name: /^Day before/ });
 	const previousDate = publishedDates().at(-2);
 	if (!previousDate) throw new Error('the reader canary must publish a previous edition');
 	await previous.click();
@@ -481,6 +484,7 @@ test(journey, async ({ page }) => {
 		await expect(card).toBeFocused();
 		await expect(card.locator('.topic-chip')).toHaveCount(0);
 		await expect(page.locator('[data-topic-row]')).toHaveCount(0);
+		await openSearch.click();
 		await page.getByRole('searchbox', { name: /Filter this page/ }).fill(tag.display_name);
 		await expect(stories).toHaveCount(1);
 		await expect(card.locator('.lens-group')).toContainText(tag.display_name);

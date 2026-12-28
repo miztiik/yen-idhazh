@@ -14,10 +14,12 @@
 	import EmptyDay from '$lib/components/EmptyDay.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
 	import FoundStories from '$lib/components/FoundStories.svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import LeadingStories from '$lib/components/LeadingStories.svelte';
 	import ListenAll from '$lib/components/ListenAll.svelte';
 	import SearchState from '$lib/components/SearchState.svelte';
 	import { restoreAnchor, type DayStatus } from '$lib/assist/day';
+	import { dayStamp } from '$lib/day-stamp.svelte';
 	import { loadIndex, loadVectors } from '$lib/assist/index';
 	import {
 		cachedEncoder,
@@ -157,6 +159,16 @@
 		return () => {
 			stopDayClock();
 			window.removeEventListener('hashchange', readHash);
+		};
+	});
+
+	// The header names the day on screen and when it was last published.
+	$effect(() => {
+		dayStamp.date = day.date;
+		dayStamp.updatedAt = day.generated_at ?? null;
+		return () => {
+			dayStamp.date = null;
+			dayStamp.updatedAt = null;
 		};
 	});
 
@@ -509,7 +521,13 @@
 			{#if status === 'ready' && paged.length < visible.length}
 				<button type="button" data-pager-scripted onclick={() => void loadMore()} class="load-more">
 					Show more stories
+					<Icon id="choice-list" size={18} />
 				</button>
+			{/if}
+			{#if !ending && total !== null && reachable > 0}
+				<span class="read-share" aria-hidden="true">
+					<span style:inline-size="{Math.round((100 * paged.length) / reachable)}%"></span>
+				</span>
 			{/if}
 			<p class="reading-progress" role="status">
 				{#if added > 0}<span class="sr-only">{plural(added, 'more story', 'more stories')} shown. </span>{/if}
@@ -552,7 +570,7 @@
 			bind:query
 			fieldId={FILTER_ID}
 			fieldLabel="Filter this page, or submit to find related stories"
-			placeholder="Filter this page"
+			placeholder="Try 'India-EU trade deal'"
 			showField={ui.show_filter}
 			submitLabel="Search editions"
 			submitVisible={query.trim().length > 0}
@@ -664,10 +682,24 @@
 		.continuation {
 			display: flex;
 			flex-direction: column;
-			align-items: flex-start;
-			gap: var(--space-2) var(--space-4);
-			margin-block-start: var(--space-4);
-			padding-inline: var(--story-text-inset) var(--story-card-padding);
+			align-items: center;
+			gap: var(--space-3);
+			margin-block-start: var(--space-5);
+			text-align: center;
+		}
+		.read-share {
+			display: block;
+			inline-size: min(13.75rem, 60vw);
+			block-size: var(--space-1);
+			overflow: hidden;
+			border-radius: var(--radius-full);
+			background: var(--color-rule);
+		}
+		.read-share span {
+			display: block;
+			block-size: 100%;
+			border-radius: inherit;
+			background: var(--gradient-wordmark);
 		}
 		.reading-options {
 			margin-block-start: var(--space-2);
@@ -707,8 +739,8 @@
 		}
 		.load-more {
 			justify-content: center;
-			inline-size: 100%;
-			padding: var(--space-2) var(--space-4);
+			padding: var(--space-2) var(--space-4) var(--space-2) var(--space-5);
+			border-radius: var(--radius-full);
 			background: var(--color-accent);
 			color: var(--color-on-accent);
 			font-size: var(--text-base);
@@ -743,15 +775,6 @@
 		.reading-actions :is(label:has(:disabled), button[aria-disabled='true']) {
 			color: var(--color-text-tertiary);
 			cursor: default;
-		}
-		/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
-		@media (min-width: 640px) {
-			.continuation {
-				flex-direction: row;
-				flex-wrap: wrap;
-				align-items: center;
-			}
-			.load-more { inline-size: auto; }
 		}
 	</style>
 
