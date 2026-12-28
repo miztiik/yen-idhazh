@@ -113,7 +113,10 @@ the count and squares themselves. On the current edition a story that joined
 after the day's first set says "Just in", and one a newsroom joined recently says
 "Still unfolding". Opening a card shows the reports on a time line across the days
 and each newsroom's headline; "Listen" reads the five; and the stories that led
-earlier in the day are one press back.
+earlier in the day are one press back. While Curious chat is on, every story and
+every opened panel also has an Ask link that
+[opens the chat with its headline](../architecture/publishing/how-a-reader-asks-the-digest.md#the-chat-page)
+in the box.
 It replaced the topic sections on 2026-09-01. Those drew three stories under
 each desk heading and put the rest behind five links, which on the 431-story day
 of 2026-08-30 meant 15 stories shown and 416 one click away. The stream now
