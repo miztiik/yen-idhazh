@@ -203,7 +203,7 @@ These invariants hold regardless of how the batches are sized:
 ## The judge runs on its own clock
 
 **`LLM-COUNCIL` is a second loop, once a night at 22:00 UTC, and it reads
-yesterday.** It draws a weighted sample of the day's new same-story pairs by score
+yesterday.** It draws a weighted sample of the day's new same-event pairs by score
 slice, asks a model which of them are one story, and files each answer with the
 chance its slice gave it. Shards judge in parallel, one `llama-server` each, and
 none of them commits anything: a `collect` job downloads every shard's verdicts

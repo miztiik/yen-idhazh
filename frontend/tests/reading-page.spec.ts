@@ -493,3 +493,22 @@ test(journey, async ({ page }) => {
 	}
 	expect(errors).toEqual([]);
 });
+
+test('Listen reads with the browser voice when the downloaded voice cannot be fetched', async ({ page, context }) => {
+	const blocked: string[] = [];
+	const asked: string[] = [];
+	page.on('console', (message) => {
+		if (message.text().includes('Content Security Policy')) blocked.push(message.text());
+	});
+	await context.route('https://huggingface.co/**', (route) => {
+		asked.push(route.request().url());
+		return route.fulfill({ status: 404, body: '' });
+	});
+	await page.goto('/');
+	await dayReady(page);
+	await page.locator('article.item').first().getByRole('button', { name: 'Read this summary aloud' }).click();
+	await expect(page.locator('[data-listen-dock]')).toBeVisible();
+	await expect(page.locator('[data-notice]')).toContainText("browser's voice");
+	expect(asked).not.toEqual([]);
+	expect(blocked).toEqual([]);
+});

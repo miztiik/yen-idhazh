@@ -35,7 +35,7 @@ import {
   HOLDOUT_PAIR_CSV_COLUMNS,
   LEGACY_JUDGE_POLICY_VERSION,
   parseHoldoutCsvRow,
-  SAME_STORY_VERDICTS,
+  SAME_EVENT_VERDICTS,
   SIMILARITY_HOLDOUT_PAIR_VERSION,
   SimilarityHoldoutPairContract,
   SimilarityHoldoutPairSchema,
@@ -391,7 +391,7 @@ test("evaluation labels, readings, runs, and reports enforce provenance and poli
     resamples: 2000,
     resample_seed: 0,
   });
-  expect(SAME_STORY_VERDICTS).toEqual(["YES", "NO", "UNCLEAR"]);
+  expect(SAME_EVENT_VERDICTS).toEqual(["YES", "NO", "UNCLEAR"]);
   expect(EVALUATION_PREDICTIONS).toEqual(["YES", "NO", "UNCLEAR", "DISAGREE", "REFUSED"]);
 });
 
