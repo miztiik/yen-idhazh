@@ -28,7 +28,7 @@ flowchart TD
     fold --> stream["Sealed order for current items;<br/>placement.place within legacy run blocks"]
     fold --> lead["services/top-stories (loopback)<br/>weighted score across the WHOLE day"]
     subject["a subject several sources named"] --> lead
-    covered["distinct faithful outlets<br/>in today's story cluster"] --> lead
+    covered["newsrooms on the story,<br/>today and the last earlier day"] --> lead
     age["how old the story is NOW"] --> lead
   end
   stream --> page["the published day"]
@@ -62,7 +62,7 @@ on a real signal, but does not consume a section slot or get a section
 fallback. All other caps and the rank signal are unchanged. Each assemble
 run that selects leads records one
 `SelectedTopStoryRow` per lead (keyed by `(date, run_id, position)`, carrying
-scoring terms and per-lead attribution `rank_term`, `age_hours`, and
+the five score terms, the two newsroom counts, `age_hours` and
 `primary_subject_id`, with zero rows on zero-lead runs, a legacy desk only for
 legacy items, and no untrusted prose) under
 `state/raw/top-stories/selected-top-stories/`. A run that performs selection
@@ -72,45 +72,38 @@ API runs, or always-known counts with null API fields on historical `fallback-le
 rows) under `state/raw/top-stories/selection-runs/`
 ([state-ledgers.md](../contracts/state-ledgers.md)). Both shapes are enforced by
 their TypeScript Zod schemas. Disabling `assemble.top_stories_api.enabled`
-leaves the lead block empty. The score is a weighted
-sum of what the story is worth, multiplied by what its age has done to that.
+leaves the lead block empty. The score is a weighted sum of five parts, each
+from 0 to 1, so it runs from 0 to 1.
 
-Assemble reads the multi-outlet floor, weight, cap, and minimum summary length
-only from `ui` in [`config/idhazh.json`](../../../config/idhazh.json).
+Assemble reads the five weights, `lead_full_newsrooms`, the multi-outlet floor
+and the minimum summary length only from `ui` in
+[`config/idhazh.json`](../../../config/idhazh.json).
 The digest renders the chosen leads without scoring them, so
-`config/appearance.json` does not set these four knobs. Each lead reaches the
+`config/appearance.json` does not set these knobs. Each lead reaches the
 digest day with its sentence, the claim the sentence makes (`reason_kind`) and,
 for `shared-subject` and `watchlist` only, the watched subject it names
 (`reason_subject`), so a page can tag a story without parsing the sentence. A
 day published before these were recorded reads as unknown.
 
-| Term | Knob | Ships at | What it is |
+| Part | Knob | Ships at | What it is |
 | --- | --- | ---: | --- |
-| Plan-time score | `ui.lead_rank_weight` | 1.0 | `rank_score`, the number every story in the day carries |
-| A shared subject | `ui.lead_shared_subject_weight` | 0.2 | A flat step where distinct feeds reach `ui.lead_cluster_floor`; see the [shared-subject rule](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories) |
-| Multi-outlet cluster prominence | `ui.lead_multi_outlet_floor`, `ui.lead_multi_outlet_weight`, `ui.lead_multi_outlet_cap` | 3, 0.5, 1.5 | Sublinear capped bonus `min(cap, weight * log1p(faithful_outlets_today - floor + 1))` when `faithful_outlets_today >= floor` and the cluster clears the boilerplate guard (`ui.lead_cluster_min_summary_words`, default 10) |
-| Legacy linear coverage count | `ui.lead_also_covered_weight` | 0.0 | Retained at 0.0 for historical schema compatibility |
-| Age, at the hour it was chosen | `placement.freshness_offset_hours`, `placement.freshness_scale_hours`, `placement.freshness_decay_at_scale` | 6.0, 24.0, 0.5 | A multiplier from 1.0 down. [placement.md](../../concepts/placement.md) owns the curve |
+| Reach | `ui.lead_reach_weight`, `ui.lead_full_newsrooms` | 0.35, 20 | Newsrooms on the story today and on the last earlier day it ran, on a log scale that fills at `lead_full_newsrooms` |
+| Today | `ui.lead_today_weight` | 0.25 | Newsrooms on today's group, on the same scale |
+| Freshness | `ui.lead_freshness_weight` | 0.15 | The freshness curve read on the newest report in today's group; [placement.md](../../concepts/placement.md) owns the curve and its `placement.freshness_*` knobs |
+| Article | `ui.lead_article_weight` | 0.15 | The share of the other stories that could lead whose `rank_score` is below this one |
+| Watched | `ui.lead_watched_weight` | 0.10 | 1 where distinct feeds naming one watched subject reach `ui.lead_cluster_floor`, else 0; see the [shared-subject rule](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories) |
 
-**The weights do not have to sum to anything, unlike the story-clustering policy's cosine weight.** That
-score is compared against a floor, so its scale has to be protected. This one is
-only ever compared against another candidate's, so a sum rule would be
-ceremony.
+**The five weights must add to 1.** Each part runs from 0 to 1, so that keeps
+every score on 0 to 1 and lets a weight read as the most its part can be worth.
+Config loading refuses weights that do not add to 1.
 
-**Age multiplies and is never one more term in the sum.** Written as a weighted
-term, a fresh but worthless story would outrank a strong one at some age, which
-is the single failure this ordering exists to refuse. As a multiplier it keeps
-the shape of how good a story is and moves only where that sits in time.
+**Age is one part among five, not a multiplier.** It can add at most its
+weight, so it separates stories that are close on the other parts and cannot by
+itself lift a one-newsroom story over a widely carried one.
 
-**`ui.lead_multi_outlet_weight` ships at 0.5 with floor 3 and cap 1.5.**
-Calibrated 2026-12-05 on a local Windows development machine over the 14
-committed digests from 2026-11-22 through 2026-12-05 (70 lead slots): against
-the `0.0` baseline, multi-outlet clusters of at least 3 faithful outlets in Top
-stories rose from 7 of 88 to 33 of 88 (+26), and clusters of at least 4 outlets
-rose from 2 of 49 to 22 of 49 (+20), while keeping 70 of 70 real reasons, zero
-boilerplate false positives, and zero boost on two-outlet wire pairs. Setting
-`assemble.top_stories_api.enabled` to false or `ui.lead_multi_outlet_weight` to
-0.0 reverts scoring without code changes.
+The default weights were chosen by replaying published days through the Top
+stories service. The score's formula, and why each part is shaped as it is, are
+in [the discovery page](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories).
 
 ## Legacy feed cohorts explain what ran
 
@@ -200,9 +193,9 @@ The copy, its three clauses and where the threshold lives are in
 | --- | --- |
 | Re-ranking a day on a later run | Contradicts the memory of a reader who already read it. A day is published five times and run 4 can score higher than anything run 1 found, so one sort over the combined day moves a story a reader read at breakfast down the page at lunchtime. |
 | Reading a clock in the stream's own order | The same day placed again at a later hour would re-order a block somebody has already read. Only the leading block reads one, because it is the only order taken across the whole day. |
-| Age as one more weighted term in the leading score | A fresh but worthless story would outrank a strong one at some age, which is the single failure this ordering exists to refuse. As a multiplier it keeps the shape of how good a story is and moves only where that sits in time. |
-| A sum rule over the leading block's weights | That score is only ever compared against another candidate's, never against a floor, so a sum rule would be ceremony. Story-clustering policy weights need one because their score meets a floor. |
-| Uncapped linear `ui.lead_also_covered_weight` | An uncapped linear bonus on raw `also_covered_by` rewards two-outlet wire noise and lets mega-clusters drown out freshness and rank. Replaced by the floored, sublinear, capped `multi_outlet_term` over faithful outlets. |
+| Age as a multiplier on the whole leading score | It shrinks every other part as a story ages, so the parts no longer add up to the score and a score has no fixed scale to compare across runs. |
+| Leading weights that need not add to 1 | The score would have no fixed range, two days could not be compared, and a weight would not say how much its part can be worth. |
+| A linear count of newsrooms in the leading score | One very large story would set the scale for every other, and the twentieth newsroom would move a story as much as the second. |
 | Adding a day's runs together for `considered`, `too_old` or `below_feed_floor` | A later run drops what the day has already published before it counts anything, so it sees a smaller pool of the same stories - and adding the runs would print a number the feeds never offered. |
 | A pill for a desk with a `desk_count` of 0 | A pill is a way in, and one leading to an empty room is a dead end. |
 
@@ -212,7 +205,7 @@ The copy, its three clauses and where the threshold lives are in
 - [what-a-published-item-says-about-itself.md](what-a-published-item-says-about-itself.md) - `rank_score` and the four fields beside it.
 - [autotune-content-similarity.md](autotune-content-similarity.md) - the fold that runs before both orders.
 - [autotune-story-prominence.md](autotune-story-prominence.md) - **every weight in the leading block above is a number a person chose, and nothing re-reads it.** That page is where a fitted version would be argued; it is a stub today.
-- [../../concepts/placement.md](../../concepts/placement.md) - the one order this payload carries, and the freshness curve the multiplier comes off.
+- [../../concepts/placement.md](../../concepts/placement.md) - the one order this payload carries, and the freshness curve the freshness part comes off.
 - [../../concepts/digest.md](../../concepts/digest.md#a-thin-desk-says-what-did-not-run) - what the thin-desk sentence says.
 - [../sources/discovery.md](../sources/discovery.md) - where `rank_score` is computed.
 - [how-a-day-page-is-arranged.md](how-a-day-page-is-arranged.md) - where the block and the stream are drawn.

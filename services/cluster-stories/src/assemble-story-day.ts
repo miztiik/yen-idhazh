@@ -276,6 +276,8 @@ export async function assembleStoryDay(input: {
       items: request.items,
       projectedItems,
       clusters: clusterResult.clusters,
+      earlierDays,
+      newsroomOf,
       selection: request.top_stories,
       origin,
       operation,

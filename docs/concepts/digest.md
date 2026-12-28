@@ -1,6 +1,6 @@
 # Digest
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-28
 
 What a reader actually gets: the published surface, the item, and the rule that decides whether an item gets a picture. This page fixes the vocabulary and the invariants; the concrete layout and typography are Jony's territory and live in [ui-shell.md](ui-shell.md) and [design-system.md](design-system.md).
 
@@ -128,7 +128,7 @@ the strongest one that is true of it:
 
 | Sentence | When it is true |
 | --- | --- |
-| `Four of our sources covered this story today.` | Distinct faithful newsrooms covering the same clustered story today reach `ui.lead_multi_outlet_floor` and pass the boilerplate-collapse guard. |
+| `Four of our sources covered this story today.` or `Six of our sources covered this story, two of them today.` | Distinct newsrooms on the story, today and on the last earlier day it ran, reach `ui.lead_multi_outlet_floor`, and its group passes the boilerplate-collapse guard. The second form is used when the earlier day added newsrooms. |
 | `Four of today's stories are about Nvidia.` | Enough of our sources named that subject in their own headlines today. |
 | `Nvidia is on our watchlist.` | The story's title names an entry in our registry. |
 | `The same report reached us through three of our feeds.` | Several feeds carried the same address. Never "three sources covered this": that is a different claim and the number does not support it. |
