@@ -98,7 +98,16 @@
 
 <div data-surface="reading">
 	{#if day}
-		<DigestList {day} {fallbackTotal} datePrefix="{day.date}/" settled={reported === 'ready'} status={reported} ui={data.ui} />
+		<DigestList
+			{day}
+			{fallbackTotal}
+			datePrefix="{day.date}/"
+			settled={reported === 'ready'}
+			status={reported}
+			live
+			seededStories={arrived === null ? data.topStories : null}
+			ui={data.ui}
+		/>
 		<PayloadState
 			status={reported}
 			holding={true}

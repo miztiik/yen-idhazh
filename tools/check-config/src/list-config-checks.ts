@@ -15,6 +15,7 @@ import { modelPresetCheck } from "./checks/check-model-presets";
 import { pageCeilingCheck } from "./checks/check-page-ceilings";
 import { promptCheck } from "./checks/check-prompts";
 import { serviceSettingsCheck } from "./checks/check-service-settings";
+import { sharePreviewsCheck } from "./checks/check-share-previews";
 import { sourceRegistryCheck } from "./checks/check-source-registries";
 import { studySettingsCheck } from "./checks/check-study-settings";
 import { textServiceCheck } from "./checks/check-text-services";
@@ -24,7 +25,7 @@ export const CONFIG_CHECKS: readonly ConfigCheck[] = [
   appConfigCheck, appearanceConfigCheck, browserSpeechConfigCheck,
   sourceRegistryCheck, ledgerRegistryCheck, pageCeilingCheck,
   modelPresetCheck, gardenerCheck, councilCheck, judgeCheck, serviceSettingsCheck, textServiceCheck,
-  modelCallerCheck, studySettingsCheck, promptCheck, consoleRouteCheck, chatModelCheck,
+  modelCallerCheck, studySettingsCheck, promptCheck, consoleRouteCheck, chatModelCheck, sharePreviewsCheck,
 ];
 
 export async function listConfigFiles(tree: ConfigTree): Promise<string[]> {

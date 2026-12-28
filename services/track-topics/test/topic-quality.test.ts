@@ -14,6 +14,7 @@ import { linkStorySets } from "../src/link-story-sets";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { measureEventChains } from "../src/measure-event-chains";
 import { measureIdRetention } from "../src/measure-id-retention";
+import { listRunTallies } from "../src/measure-lifecycle";
 import { measureRunQuality } from "../src/measure-run-quality";
 import { listEventThreads, measureClusterSizes, measureTreeShape, measureWeakestLinks } from "../src/measure-tree-shape";
 import { parseLabelledPairs } from "../src/read-labelled-pairs";
@@ -276,8 +277,10 @@ test("a council night's judge measures and a placement run's drift are not topic
     ...rows("2026-12-26-1", [{ metric_id: "judge_audit_agreement", numerator: 8, denominator: 9 }], "judge"),
   ];
   const councilNight = rows("2026-12-26-7", [{ metric_id: "judge_planted_caught", numerator: 11, denominator: 11 }], "judge");
-  const placementRun = rows("2026-12-26-9", listPlacementValues({ new_clusters: 40, uncovered: 4 }), null);
-  expect(placementRun).toMatchObject([{ metric_id: "new_unassigned_share", numerator: 4, denominator: 40 }]);
+  const placementRun = rows("2026-12-26-9", [
+    ...listPlacementValues({ new_clusters: 40, uncovered: 4 }), ...listRunTallies({ recovered: 1, retired: 0 }),
+  ], null);
+  expect(placementRun.map(row => row.metric_id)).toEqual(["new_unassigned_share", "events_recovered", "events_retired"]);
   expect(groupRuns([...topicRun, ...councilNight, ...placementRun]).map(run => [run.run_id, run.rows.size]))
     .toEqual([["2026-12-26-1", 2]]);
 });
@@ -318,12 +321,14 @@ describe("replaying story sets", () => {
         members: [{ cluster_id: "y", story_id: "y", day: "2026-12-21" }],
       }],
       quality: { ...quality, labelled_pairs: { pairs_file: "pairs.json", verdicts_file } },
-      linkSets, signal: new AbortController().signal,
+      linkSets, lifecycle: { hot: 4, emerging: 2, active: 1, fading: 1, recovered: 0, retired: 3 },
+      signal: new AbortController().signal,
     });
     const rows = await measure("verdicts.jsonl");
     const values = byId(rows);
     expect(values).toMatchObject({
       event_weakest_link: [1, 1], labelled_b_cubed_f1: [1, 1], labelled_missed_join_share: [0, 1],
+      events_emerging: [2, 4], events_retired: [3, 1],
       event_merges: [0, 1], event_splits: [1, 1], event_merge_reversals: [1, 1],
     });
     expect(values.labelled_wrong_join_share).toBeUndefined();

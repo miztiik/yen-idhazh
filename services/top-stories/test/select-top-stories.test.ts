@@ -307,6 +307,7 @@ test("watchlist matching uses whole-word punctuation folding and applies one sha
   expect(w1.shared_subject_term).toBe(0.25);
   expect(w1.score).toBeCloseTo(0.85, 12);
   expect(w1.reason_kind).toBe("shared-subject");
+  expect(w1.reason_subject).toBe("AI ROI");
   expect(w1.reason).toBe("Three of today's stories are about AI ROI.");
 
   const nonMatch = response.leads.find(lead => lead.item_id === "non-match")!;
@@ -353,6 +354,17 @@ test("reason priority ladder picks the strongest true claim and desk fallback us
   // r2 shared the "grid" watchlist subject with r1, so the subject cap held it out.
   const refused = new Map(response.omitted.map(entry => [entry.item_id, entry.refusal]));
   expect(refused.get("r2")).toBe("subject-already-leading:grid");
+});
+
+test("only a watched-subject claim names its subject", () => {
+  const response = selectTopStories(baseRequest({
+    watchlist: [{ id: "grid", display_name: "National Grid", terms: ["National Grid"] }],
+    items: [item({ item_id: "g1", section_id: "energy", title: "National Grid adds storage" })],
+    policy: TopStoriesPolicySchema.parse({ leading_min: 1 }),
+  }));
+  expect(response.leads.map(lead => [lead.reason_kind, lead.reason_subject, lead.reason])).toEqual([
+    ["watchlist", "National Grid", "National Grid is on our watchlist."],
+  ]);
 });
 
 test("caps enforce block size, filed desk cap, source cap, cluster cap, yesterday fill and leading_min", () => {
@@ -585,6 +597,8 @@ test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and
   expect(lead1.rank_term).toBeCloseTo(1.6, 12);
   expect(lead1.age_hours).toBe(0);
   expect(lead1.primary_subject_id).toBe("grid");
+  // The subject matched, but the sentence is about the outlet count, so it names no subject.
+  expect(lead1.reason_subject).toBeNull();
 
   const lead3 = response.leads[1]!;
   expect(lead3.rank_term).toBeCloseTo(0.6, 12);

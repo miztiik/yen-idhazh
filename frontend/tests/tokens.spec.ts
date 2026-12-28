@@ -41,10 +41,11 @@ const THEME_INDEPENDENT = /^--(space|text|leading|frame|measure|gutter|radius|du
  * one utility. The type colours are applied by one component from a column's
  * type family, never by a class. `--chart-spread-mix`, `--chart-candle-mix` and
  * `--chart-wash-opacity` are fractions consumed by `color-mix` and
- * `fill-opacity`, not colours or utilities.
+ * `fill-opacity`, not colours or utilities. `--newsroom-*` set how strong a
+ * newsroom mark is drawn in its publication's hue, read by one rule.
  */
 const NO_UTILITY =
-	/^--(gradient|dur|ease|series|type-|source-swatch|shadow-focus|color-focus|chart-readout|chart-spread-mix$|chart-candle-mix$|chart-wash-opacity$|route-line-reserve$|color-surface-raised|color-surface-sunken|color-rule-strong|color-accent-strong|color-on-accent|radius-full)/;
+	/^--(gradient|dur|ease|series|type-|source-swatch|shadow-focus|color-focus|chart-readout|chart-spread-mix$|chart-candle-mix$|chart-wash-opacity$|newsroom-|route-line-reserve$|color-surface-raised|color-surface-sunken|color-rule-strong|color-accent-strong|color-on-accent|radius-full)/;
 
 function block(css: string, selector: string): string {
 	const start = css.indexOf(selector);

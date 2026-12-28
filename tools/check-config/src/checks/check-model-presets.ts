@@ -8,7 +8,9 @@ export const LLAMA_PRESETS = [
   "models/deepseek-v4-pro-qwen3.5-9b-q4km.json", "models/gemma-4-12b-it-qat-ud-q4-k-xl.json",
   "models/gemma-4-e4b-qat-no-draft.json", "models/gemma-4-e4b-qat.json", "models/ornith-1.5-9b-q4km.json",
   "models/ornith-1.5-9b-q5km.json", "models/qwen3.5-9b-kimi-k3-distilled-q4km.json",
-  "models/qwen3.5-9b-q4km-thinking.json", "models/qwen3.5-9b-q4km.json", "models/qwen3.8-9b-q5km-distill.json",
+  "models/qwen3.5-9b-q4km-thinking.json", "models/qwen3.5-9b-q4km.json",
+  "models/qwen3.8-2b-bf16-distill.json", "models/qwen3.8-2b-q4km-distill.json",
+  "models/qwen3.8-9b-q5km-distill.json",
 ] as const;
 export const LITERT_PRESETS = ["models/gemma-4-e2b-it-litert.json", "models/qwen3-5-2b-int8-litert.json"] as const;
 

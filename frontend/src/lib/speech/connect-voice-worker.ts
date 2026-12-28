@@ -58,6 +58,7 @@ export function connectVoiceWorker(config: BrowserSpeechConfig): ConnectVoices {
 			type: 'configure',
 			config: {
 				voice_base_url: config.voice_base_url,
+				espeak_module_url: config.espeak_module_url,
 				cache_name: config.cache_name,
 				voices: config.voices.map((voice) => voice.id),
 				max_phonemes: config.max_phonemes,

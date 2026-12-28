@@ -50,6 +50,11 @@ export function tallyCase(judged: JudgedCase, labels: TreeLabels): Tally {
   const keys = judged.subjects.map(subject => subject.story_key);
   if (!judged.agreed || answer === null || answer === "UNCLEAR") return {};
   if (task === "duplicate_topic") return { duplicate: [answer === "YES" ? weight : 0, weight] };
+  // Held-out headlines of the topic count toward coverage; the nearest topic's count toward the names that cover both.
+  if (task === "name_coverage") {
+    const share = judged.subjects[0]!.role === "foil" ? "name_foil" : "name_cover";
+    return { [share]: [answer === "YES" ? weight : 0, weight] };
+  }
   if (task === "relation") return { edge: [answer === "YES" ? weight : 0, weight] };
   // A story the tree no longer holds says nothing about the tree.
   if (keys.some(key => labels.cluster(key) === undefined || labels.event(key) === undefined)) return {};
@@ -90,6 +95,7 @@ const SHARES: Record<string, string> = {
     [`event_missed_join_share_gap_${gap}`, `event_missed_gap_${gap}`],
   ])),
   event_intruder_accuracy: "event_intruder", topic_intruder_accuracy: "topic_intruder", topic_duplicate_share: "duplicate",
+  topic_name_coverage: "name_cover", topic_name_foil_share: "name_foil",
   event_merge_precision: "event_merge", event_split_precision: "event_split",
   event_edge_precision: "edge",
 };

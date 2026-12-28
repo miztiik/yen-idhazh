@@ -104,7 +104,8 @@ test("records an actual selected lead and reads both earlier selected-row layout
       source_id: "news-1", source_name: "News", summary: "A report about the agreement.",
       section_id: "world", tags: [], band: "high", introduced_by_run: 1,
     }],
-    leads: result.leads.map(({ item_id, reason }) => ({ item_id, reason })),
+    leads: result.leads.map(({ item_id, reason, reason_kind, reason_subject }) =>
+      ({ item_id, reason, reason_kind, reason_subject })),
   });
   const projected = projectTopStoriesObservations({
     digestJson: serializeDigestDay(day), selection: result, policy, writer,

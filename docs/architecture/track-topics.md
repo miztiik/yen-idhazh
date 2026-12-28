@@ -1,6 +1,6 @@
 # Topics, events and consolidated digests
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 How does a window of published stories become topics, events across days and one
 consolidated summary per event? The `track-topics` service builds that map; it
@@ -106,22 +106,61 @@ links it made; the next topic map asks the judge about them beside its own.
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
 | One row per metric | The [`topic-metrics` ledger](contracts/state-ledgers.md#what-each-ledger-answers) on `main` | Comparing runs after the artifacts expire |
+| The console's view | `state/topic-tree-view/view.json` on `main`, replaced each night | The console's [Topics tab](publishing/what-the-topics-tab-draws.md) |
 | Judge cases and setting trials | The `topic-tree-cases` and `tree-setting-trials` ledgers on `main` | [Judging the topic tree](topic-tree-judging.md) |
 
 Each stage runs as a measured task: the first captures the runner's
 fingerprint, and each files its duration and outcome. A measurement that fails
 never stops the stage. The `record` job files the metric rows with the other
-rows, so one commit holds a run's measurements.
+rows, so one commit holds a run's measurements; the view lands in a commit of
+its own after them, so a view another run replaced since checkout never holds
+the rows back.
 
-## How a topic is named (LimTopic)
+## The console's view
 
-Following LimTopic ([arXiv 2503.10658](https://arxiv.org/abs/2503.10658)), the
-model sees each topic's keywords and its **topic sentences**: the first
-sentence of each of the topic's three most representative stories. With one
-example in the prompt, it returns a 2 to 4 word name and a one-sentence summary.
-Sentences from several stories keep the name about the topic rather than one
-article. A reply that does not parse, or a title that is a sentence, names the
-topic from its keywords and records why.
+After scoring, the `view` step draws the committed tree as the console shows it:
+each event's activity and state over `view_days`, the topics that hold them, the
+story clusters of the largest events with the links between them, the merges and
+splits, and the last `view_cluster_days` days of story clusters with the judge's
+marks. It reads the tree it just published, the map, the judge's answers and the
+view already on `main`, whose lineage keeps the events that have since left the
+tree. It asks no model, and it runs even when an earlier step failed, so long as
+the map exists. Its own failure stops nothing else: the run still keeps the map
+and the story vectors. Judge history it cannot read leaves every report
+unmarked. A topic run restricted to fewer days writes no view. The caps
+are the `view_*` keys of `config/track-topics.json`.
+
+## How a topic is named
+
+Each new topic gets a name of at most 4 words and a one-sentence summary from
+`suggest-topic-names`, one topic at a time, largest first:
+
+1. **Hold headlines back.** One story cluster in four, chosen by a hash of its
+   founding story (`labels.audit_share`), is never shown to the namer, so the
+   name can be tested on headlines it never saw.
+2. **List phrases.** `compromise` reads noun phrases from the other clusters'
+   headlines. A phrase needs 2 clusters (`word_support`) and must be rarer in the
+   nearest topics. A longer phrase goes first when it is at least half as common
+   as the commonest single word.
+3. **Ask the model** with those phrases, the keywords, some headlines, the
+   **topic sentences** of LimTopic ([arXiv 2503.10658](https://arxiv.org/abs/2503.10658)),
+   which open the most representative stories, and the names and headlines of the
+   2 nearest topics. With one example in the prompt, it picks a phrase or edits
+   one, for a name that fits most headlines.
+4. **Check the name.** It holds at most 4 words (`name_words`) of plain text.
+   Every word but words such as "of" or "and" is used by at least 2 of the topic's
+   story clusters; plurals and verb endings match, and an acronym needs a capital,
+   so "US" is not "us". No other topic holds the same content words.
+5. **Fall back.** A refused name or an unreadable reply leaves the first phrase
+   that passes. With none, the keywords stand in.
+
+`label_reason` says why a name is not the model's. `label_check` records whether
+the stored name passed, checked again by every describe step against the topic's
+current stories and every other name. Only a `passed` name may reach a reader.
+A fit keeps a model's name while the topic keeps enough of the events it was
+named for, and asks again for a fallback name.
+[The judge](topic-tree-judging.md) asks of each passed name whether it covers a
+held-out headline, and whether it also covers one of the nearest topic's.
 
 ## The report
 
@@ -329,6 +368,25 @@ Templated daily reports, such as city gold prices, still join into one series.
 topic (renewables with US politics); 15 with 5 put none, splitting only solar
 from grid and hydrogen. The report's clustering variants table still shows 30/4,
 and a topic trial may adopt it only on judged evidence.
+
+**A name says only what its stories say.** Every proper noun must appear in
+member text, and code cannot tell a proper noun reliably: `compromise` reads most
+title-cased words as proper nouns and many names, such as "musk", as plain ones.
+So every word of a name must appear, not only the names. A name that needs a word
+no story uses falls back to a headline phrase, which is made of the same words.
+
+**Two story clusters, not one.** Names are model output from strangers' pages, so
+one page's words alone can never name a topic.
+
+**The namer never reads a quarter of the clusters.** Testing a name on headlines
+the namer read would measure how well it read its prompt. The split is by story
+cluster, so a copy cannot carry a held-out headline to the namer, and keywords
+the other stories do not use are left out. The hash never changes, so a name
+carried across runs was made without them too.
+
+**Headlines are read with a leading "The".** `compromise` reads a headline's
+first word as a command ("Dam failure floods villages"), and headlines drop
+their articles.
 
 **A false event link is the main risk.** A digest of two different events can
 read well and still pass a faithfulness check, because each sentence has some

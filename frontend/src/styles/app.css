@@ -78,6 +78,10 @@
 	--color-glyph-tone-5: var(--glyph-tone-5);
 	--color-glyph-tone-6: var(--glyph-tone-6);
 	--color-glyph-tone-7: var(--glyph-tone-7);
+	--color-story-hot: var(--story-hot);
+	--color-story-warm: var(--story-warm);
+	--color-story-cool: var(--story-cool);
+	--color-story-ice: var(--story-ice);
 
 	/* The type scale, each step carrying the leading it was paired with in
 	   tokens.css. Without the `--line-height` half, `text-sm` takes the utility
@@ -141,6 +145,15 @@
 	font-weight: 100 900;
 	font-display: swap;
 	src: url('/fonts/inter-latin-variable.woff2') format('woff2');
+}
+
+/* The face of the top stories and developing blocks, chosen by `--font-story`. */
+@font-face {
+	font-family: 'ManropeVariable';
+	font-style: normal;
+	font-weight: 200 800;
+	font-display: swap;
+	src: url('/fonts/manrope-latin-wght-normal.woff2') format('woff2');
 }
 
 :root {
@@ -439,6 +452,74 @@ html:has(> body > div > .frame > .frame-content > [data-surface='operator']) { s
 	border-color: var(--color-accent);
 	background: var(--color-accent);
 	color: var(--color-on-accent);
+}
+
+/* A newsroom's colour: the publication swatch's hue, strong enough to read as a small mark. */
+.newsroom {
+	--newsroom: var(--swatch);
+}
+@supports (color: oklch(from red l c h)) {
+	.newsroom {
+		--newsroom: oklch(from var(--swatch) var(--newsroom-lightness) var(--newsroom-chroma) h);
+	}
+}
+
+/* A story still moving: it ripples outward; a cooling one fades in full and shrinks away. */
+.beacon {
+	position: relative;
+	flex: none;
+	inline-size: 7px;
+	block-size: 7px;
+	border-radius: var(--radius-full);
+	background: currentColor;
+}
+.beacon::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border: 1.5px solid currentColor;
+	border-radius: inherit;
+	opacity: 0;
+}
+.beacon.ripple::after {
+	animation: beacon-ripple 2.2s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+.beacon.cooling {
+	background: var(--story-ice);
+	box-shadow: 0 0 6px 1px color-mix(in srgb, var(--story-ice) 70%, transparent);
+	animation: beacon-cool 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+@keyframes beacon-ripple {
+	from {
+		transform: scale(1);
+		opacity: 0.9;
+	}
+	80%,
+	to {
+		transform: scale(2.8);
+		opacity: 0;
+	}
+}
+@keyframes beacon-cool {
+	0% {
+		transform: scale(1);
+		opacity: 0;
+	}
+	25%,
+	40% {
+		transform: scale(1);
+		opacity: 1;
+	}
+	100% {
+		transform: scale(0.2);
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.beacon,
+	.beacon::after {
+		animation: none !important;
+	}
 }
 
 /* A citation's number, in its publication's colour. */

@@ -493,6 +493,20 @@
     "show_filter": true,
     "site_title": "Yen Idhazh",
     "source_mark": true,
+    "story_board": {
+      "chart_column_max": 8,
+      "chart_slot_hours": 3,
+      "developing_folded_shown": 3,
+      "developing_max": 10,
+      "developing_newsrooms": 3,
+      "earlier_max": 5,
+      "fresh_hours": 6,
+      "fresh_newsrooms": 3,
+      "growing_newsrooms": 2,
+      "just_in_hours": 3,
+      "timeline_rows_first": 3,
+      "unfolding_hours": 3
+    },
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark",
     "topic_pills_max": 5,
@@ -754,5 +768,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-27"
+  "version": "2026-12-28"
 }

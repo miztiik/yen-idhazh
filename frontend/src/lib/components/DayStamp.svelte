@@ -37,7 +37,7 @@
 	}
 	small {
 		color: var(--color-text-tertiary);
-		font-size: 0.6875rem;
+		font-size: 0.65625rem;
 		font-variant-numeric: tabular-nums;
 	}
 	.long {
@@ -58,8 +58,8 @@
 			display: none;
 		}
 	}
-	/* The narrowest phones keep the date and drop the clock. */
-	@media (max-width: 340px) {
+	/* Below this the whole time cannot fit, so the date stands alone. */
+	@media (max-width: 359px) {
 		small {
 			display: none;
 		}

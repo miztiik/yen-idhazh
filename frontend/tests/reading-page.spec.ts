@@ -49,6 +49,13 @@ test(journey, async ({ page }) => {
 	await expect(footer.getByRole('link', { name: 'Source code', exact: true })).toBeVisible();
 	await expect(stories.first()).toBeVisible();
 	await expect(stories.first().locator('[data-item-summary]').first()).not.toBeEmpty();
+
+	// A story's Ask link puts its headline in the chat box; nothing is sent.
+	const headline = await stories.first().getByRole('heading').innerText();
+	await stories.first().getByRole('link', { name: 'Ask about this story', exact: true }).click();
+	await expect(page.getByRole('textbox', { name: 'Your question', exact: true })).toHaveValue(`What happened: ${headline}`);
+	await page.goto('/');
+	await dayReady(page);
 	if (build.mode === 'real') {
 		const status = await continuation.getByRole('status').innerText();
 		const progress = status.match(/^Showing (\d+) of (\d+) stor(?:y|ies)$/);
@@ -373,6 +380,10 @@ test(journey, async ({ page }) => {
 	}
 
 	await page.setViewportSize({ width: 390, height: 844 });
+	// The longest update time, a run after midnight, keeps its "UTC" on a phone.
+	const stamp = page.locator('[data-day-stamp]');
+	await stamp.locator('small').evaluate((small) => (small.textContent = 'Updated Wed 00:00 UTC'));
+	expect(await stamp.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 	await openSearch.click();
 	await expect(page.locator('#page-filter')).toBeVisible();
 	await expect.poll(() => page.evaluate(

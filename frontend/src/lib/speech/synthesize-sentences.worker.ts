@@ -5,8 +5,8 @@ import { chooseWordSounds } from './choose-word-sounds';
 import { fetchVoiceFiles, isStored, type Progress } from './fetch-voice-files';
 import { weighWords } from './time-words';
 import { createEngine, relaxedSimdSupported, type PdnEngine } from './vendor/mesm-tts/engine/pdn.mjs';
+import type { Espeak } from './vendor/mesm-tts/frontend/kokoro-phonemize.mjs';
 import { g2p } from './vendor/mesm-tts/frontend/misaki_lite.mjs';
-import { parsePlx2 } from './vendor/mesm-tts/frontend/plx2.mjs';
 import { loadTokenizer, tokenize } from './vendor/mesm-tts/frontend/tokenizer.mjs';
 
 type Runtime = { wasm: Uint8Array; relaxed: boolean; tunings: Map<string, VoiceTuning> };
@@ -63,19 +63,17 @@ async function startRuntime(voice: string): Promise<Uint8Array> {
 		`web/pv/engine/${relaxed ? 'pdn_r' : 'pdn'}.wasm`,
 		'web/v2/frontend/us_gold.fc.txt',
 		'web/v2/frontend/us_silver.fc.txt',
-		'web/v3/frontend/us.plx2',
-		'web/v3/frontend/plx2_nn.wasm',
 		'web/v3/frontend/tokenizer.json',
 		'voices.json',
 		voiceFile(voice)
 	];
-	const [wasm, gold, silver, guesser, guesserWasm, tokenizer, voices, pdn] = await fetchVoiceFiles(
-		config.cache_name,
-		files.map(address),
-		report(voice)
-	);
+	// eSpeak NG is GPL, so it is loaded from its own host and never built into this site.
+	const [[wasm, gold, silver, tokenizer, voices, pdn], espeak] = await Promise.all([
+		fetchVoiceFiles(config.cache_name, files.map(address), report(voice)),
+		import(/* @vite-ignore */ config.espeak_module_url) as Promise<{ phonemize: Espeak }>
+	]);
 	const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-	chooseWordSounds(decode(gold!), decode(silver!), parsePlx2(guesser!, { wasmBytes: guesserWasm! }));
+	chooseWordSounds(decode(gold!), decode(silver!), espeak.phonemize);
 	await loadTokenizer(JSON.parse(decode(tokenizer!)));
 	runtime = { wasm: wasm!, relaxed, tunings: readVoiceTunings(decode(voices!), config.voices) };
 	downloads.set(voice, Promise.resolve(pdn!));

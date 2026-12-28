@@ -149,6 +149,11 @@ dormant ones:
 The best event that passes comes back under its ID and topic, its founder
 unchanged. A dormant event with no signature starts afresh.
 
+Each run records, in the [topic metrics](track-topics.md#the-topic-metrics), how
+many events it brought back and let go and what share of the hot events is in each
+state. The console's lineage keeps drawing an event that left the tree for as long
+as the view's days reach it.
+
 ## Topics over events
 
 | When | What happens |

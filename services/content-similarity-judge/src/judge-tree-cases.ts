@@ -135,7 +135,7 @@ export async function judgeTreeCases(work: TreeJudgeWork & {
     const texts = subjects.get(held.case_id);
     if (texts === undefined) continue;
     const prompt = prompts[held.task];
-    const [first, second] = renderTreeReadings(held.task, held.case_id, texts, prompt.reask);
+    const [first, second] = renderTreeReadings(held.task, held.case_id, texts, prompt.reask, held.topic_name);
     const cost = meter();
     try {
       const [answer, answerSwapped] = await chat.finish(cost, async () => {

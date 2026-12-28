@@ -69,9 +69,11 @@ function recordedModel(answers: { blocks: string[][]; odd: string; verdict: (use
   return { asked, transport };
 }
 
-const casesOf = (entries: readonly { case_id: string; task: TreeJudgeTask; subjects: TreeSubjectText[]; expected?: string }[]) => ({
-  cases: entries.map(({ case_id, task, subjects, expected }): PreparedTreeCase => ({
-    case_id, task, shard: 0, planted_expected: expected ?? null,
+const casesOf = (entries: readonly {
+  case_id: string; task: TreeJudgeTask; subjects: TreeSubjectText[]; expected?: string; topic_name?: string;
+}[]) => ({
+  cases: entries.map(({ case_id, task, subjects, expected, topic_name }): PreparedTreeCase => ({
+    case_id, task, shard: 0, planted_expected: expected ?? null, topic_name: topic_name ?? null,
     subjects: subjects.map(({ story_key, role }) => ({ story_key, role, day })),
   })),
   subjects: new Map(entries.map(entry => [entry.case_id, entry.subjects])),
@@ -87,6 +89,8 @@ test("each case is asked both ways round, planted first, and a block reply becom
       report("intruder", "Storm closes Cato port")] },
     { case_id: known.case_id, task: known.task, expected: known.expected,
       subjects: known.subjects.map(({ story_key, role, headline, summary }) => ({ story_key, role, day, headline, summary })) },
+    { case_id: "name-1", task: "name_coverage", topic_name: "Alba Bridges",
+      subjects: [report("held_out", "Alba bridge sees first traffic")] },
   ]);
   const model_ = recordedModel({
     blocks: [bridge.slice(0, 2), bridge.slice(2)], odd: "Storm closes Cato port", verdict: () => known.expected,
@@ -97,14 +101,19 @@ test("each case is asked both ways round, planted first, and a block reply becom
   });
 
   expect(result.outcome).toBe("completed");
-  expect(model_.asked.map(one => one.task)).toEqual(
-    ["same_occurrence", "same_occurrence", "block_grouping", "block_grouping", "odd_event", "odd_event"]);
-  for (const pair of [0, 2, 4]) expect(model_.asked[pair]!.user).not.toBe(model_.asked[pair + 1]!.user);
+  expect(model_.asked.map(one => one.task)).toEqual(["same_occurrence", "same_occurrence", "block_grouping",
+    "block_grouping", "odd_event", "odd_event", "name_coverage", "name_coverage"]);
+  for (const pair of [0, 2, 4, 6]) expect(model_.asked[pair]!.user).not.toBe(model_.asked[pair + 1]!.user);
   for (const { user } of model_.asked) {
     expect(user).toContain("<<<UNTRUSTED_SOURCE_TEXT>>>");
-    expect(user).not.toMatch(/intruder|member|planted|same_occurrence/);
+    expect(user).not.toMatch(/intruder|member|planted|same_occurrence|held_out|foil|name_coverage/);
   }
+  // The name is fenced like a headline, and the second reading puts the headline first.
+  const [first, second] = model_.asked.slice(6).map(one => one.user);
+  expect(first).toContain("Topic name:\n<<<UNTRUSTED_SOURCE_TEXT>>>\nAlba Bridges");
+  expect(second!.indexOf("Headline:")).toBeLessThan(second!.indexOf("Topic name:"));
   const answers = new Map(result.readings.map(reading => [reading.case_id, reading]));
+  expect(answers.get("name-1")).toMatchObject({ answer: known.expected, readings_agree: true });
   expect(answers.get(known.case_id)).toMatchObject({ answer: known.expected, readings_agree: true });
   expect(answers.get("odd-1")).toMatchObject({ answer: key("Storm closes Cato port"), readings_agree: true });
   const block = answers.get("block-1")!;
@@ -197,6 +206,24 @@ test("a night draws only unjudged cases, with the latest draw run's planted ones
   });
   expect(cases.map(held => held.case_id)).toEqual([no!.case_id, "judged-in-a-void-run", "never-judged"]);
   expect(cases.map(held => held.shard)).toEqual([0, 1, 0]);
+});
+
+test("a name check carries its topic name to the shard, planted or drawn", async () => {
+  const known = planted.find(held => held.task === "name_coverage")!;
+  const row = (case_id: string, expected: string | null, topic_name: string | null) => ({
+    version: "2026-12-28", date: day, run_id: `${day}-1`, case_id, task: "name_coverage", features: [], day_gap: 0,
+    sampling_probability: 1, planted_expected: expected, window: "live", topic_name,
+    subject_ids: expected === null
+      ? [{ story_key: key(case_id), day, role: "held_out", story_cluster_id: "c", event_id: null }] : [],
+  });
+  const cases = await prepareTreeCases({
+    date: day, shards: 1, knobs: judge.tree_cases, planted,
+    readLedger: async ledger => ({ complete: true, rows: (ledger === "topic-tree-cases"
+      ? [row(known.case_id, known.expected, null), row("drawn-name", null, "River Flooding")] : [])
+      .map(held => ({ date: day, run_id: `${day}-1`, attempt: 1, row: held })) }),
+  });
+  expect(cases.map(held => [held.case_id, held.topic_name, held.subjects.length]))
+    .toEqual([[known.case_id, known.topic_name, 1], ["drawn-name", "River Flooding", 1]]);
 });
 
 test("a shard answers its pairs and then its tree cases, and returns files that verify", async () => {
