@@ -22,8 +22,8 @@
       "estimated_work": 118,
       "worker_assignment": 0,
       "ratings": {
-        "base_article_score": 1.5593333333333332,
-        "marginal_score": 0.56,
+        "base_article_score": 1.5593,
+        "marginal_score": 0.5604,
         "adjustments": [
           {
             "term": "article_pass_rate",
@@ -31,7 +31,7 @@
           },
           {
             "term": "substance_quality_score",
-            "value": 0.15933333333333333
+            "value": 0.1593
           },
           {
             "term": "domain_diversity_penalty",

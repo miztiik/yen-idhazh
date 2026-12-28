@@ -1,5 +1,5 @@
 /** Prepare cached numerical scores and project the sole selector's chosen identities. */
-import { DigestExtractionSchema, maximumSelectionScore, NumericalSelectionInputSchema, SelectedArticleContentSchema, toSelectionScore } from "@idhazh/common-contracts";
+import { DigestExtractionSchema, maximumSelectionScore, NumericalSelectionInputSchema, roundScore, SelectedArticleContentSchema, toSelectionScore } from "@idhazh/common-contracts";
 import type { DigestExtraction, ParsedFeedBatch, ScreenedCandidate } from "@idhazh/common-contracts";
 import type { PlanInputs } from "../load-plan-inputs";
 import type { SourceHistoryEvidence } from "../read-ledger-history/read-feed-history";
@@ -42,6 +42,14 @@ export function curateArticles(input: {
   const articles = selected.chosen.map((choice, index) => {
     const { article, authority, recency, passAdjustment, substance } = prepared.get(choice.record.candidate_id)!;
     const { candidate, freshness } = article;
+    // Only the saved copy is rounded; the pick above compared the unrounded values.
+    const saved = {
+      authority: roundScore(authority), recency: roundScore(recency), pass: roundScore(passAdjustment),
+      substance: roundScore(substance), website: roundScore(choice.domain_diversity_penalty),
+      feed: roundScore(choice.feed_diversity_penalty), novelty: roundScore(choice.novelty_bonus),
+    };
+    const base = roundScore(((saved.authority + saved.recency) + saved.pass) + saved.substance);
+    const points = ((base + saved.website) + saved.feed) + saved.novelty;
     const row = SelectedArticleContentSchema.parse({
       run_id: context.run_id, attempt: context.writer.attempt, date: context.date,
       url_key: candidate.url_key, feed_id: candidate.feed_id, publisher_id: candidate.source.publisher_id,
@@ -56,14 +64,14 @@ export function curateArticles(input: {
       timing_basis: freshness.timing_source === "unknown" ? "unavailable" : freshness.timing_source,
       age_hours: freshness.age_hours, freshness_cutoff_at: cutoff,
       ratings: {
-        base_article_score: choice.record.base_score, marginal_score: toSelectionScore(choice.score, ceiling),
-        recency_score: recency, feed_authority_score: authority,
+        base_article_score: base, marginal_score: toSelectionScore(points, ceiling),
+        recency_score: saved.recency, feed_authority_score: saved.authority,
         adjustments: [
-          { term: "article_pass_rate", value: passAdjustment === 0 ? 0 : passAdjustment },
-          { term: "substance_quality_score", value: substance },
-          { term: "domain_diversity_penalty", value: choice.domain_diversity_penalty === 0 ? 0 : choice.domain_diversity_penalty },
-          { term: "feed_diversity_penalty", value: choice.feed_diversity_penalty === 0 ? 0 : choice.feed_diversity_penalty },
-          { term: "novelty_bonus", value: choice.novelty_bonus },
+          { term: "article_pass_rate", value: saved.pass },
+          { term: "substance_quality_score", value: saved.substance },
+          { term: "domain_diversity_penalty", value: saved.website },
+          { term: "feed_diversity_penalty", value: saved.feed },
+          { term: "novelty_bonus", value: saved.novelty },
           { term: "score_ceiling", value: ceiling },
         ],
       },

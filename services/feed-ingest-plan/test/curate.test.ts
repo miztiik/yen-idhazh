@@ -7,7 +7,7 @@ import { z } from "zod";
 import {
   createChildContext, createRootContext, FeedHealthStateRowSchema, FeedIngestCandidateSchema, ParsedFeedBatchSchema, PartitionedFeedBatchSchema, PlanRunRowContract, SelectedArticleRowContract,
   SelectedArticlesArtifactSchema, createCandidateId, deriveUrlKey, selectedArticleMetadata,
-  maximumSelectionScore, toSelectionScore,
+  maximumSelectionScore, roundScore, toSelectionScore,
 } from "@idhazh/common-contracts";
 import type { FeedIngestConfig, PlannerArticleEvidence } from "@idhazh/common-contracts";
 import { loadPlanningConfig, resolvePolicy } from "../src/config/resolve-policy";
@@ -157,7 +157,7 @@ test("question headlines and retained openings complete real screening and selec
       expect(chosen.article_text, title).toBe(candidate.article_text);
       expect(chosen.word_count, title).toBe(candidate.word_count);
       expect(chosen.substance_word_count, title).toBe(admitted.freshness.substance_word_count);
-      expect(adjustment(chosen, "substance_quality_score"), title).toBe(admitted.freshness.substance_score);
+      expect(adjustment(chosen, "substance_quality_score"), title).toBe(roundScore(admitted.freshness.substance_score));
     }
   }
 });
@@ -200,14 +200,14 @@ test("real stage projects exact cached components and preserves the original pop
   expect(result.articles.map(row => row.editorial_rank)).toEqual(setup.fixture.expected.selected_ranks);
   for (const row of result.articles) {
     const original = supplied.articles.find(value => value.candidate.url_key === row.url_key)!;
-    expect(row.ratings.base_article_score).toBeCloseTo(setup.fixture.expected.base_scores[new URL(row.canonical_url).pathname.slice(1)]!, 12);
+    expect(row.ratings.base_article_score).toBeCloseTo(setup.fixture.expected.base_scores[new URL(row.canonical_url).pathname.slice(1)]!, 3);
     expect(row.ratings.adjustments.map(value => value.term)).toEqual([
       "article_pass_rate", "substance_quality_score", "domain_diversity_penalty", "feed_diversity_penalty", "novelty_bonus",
       "score_ceiling",
     ]);
-    expect(row.ratings.base_article_score).toBe(
+    expect(row.ratings.base_article_score).toBe(roundScore(
       ((row.ratings.feed_authority_score + row.ratings.recency_score) + adjustment(row, "article_pass_rate")!)
-      + adjustment(row, "substance_quality_score")!);
+      + adjustment(row, "substance_quality_score")!));
     expect(adjustment(row, "score_ceiling")).toBe(maximumSelectionScore(setup.planning.config));
     expect(row.ratings.marginal_score).toBe(toSelectionScore(
       ((row.ratings.base_article_score + adjustment(row, "domain_diversity_penalty")!)
@@ -256,7 +256,7 @@ test("unknown timing stays unknown; first discovery keeps its own basis and time
     expect(row.timing_basis).toBe(discovered === undefined ? "unavailable" : "first_seen");
     expect(row.timing_at).toBe(discovered === undefined ? null : firstSeenAt);
     expect(row.age_hours).toBe(discovered === undefined ? null : 25);
-    expect(row.ratings.recency_score).toBe(discovered === undefined ? 0 : 0.5 ** (25 / 18));
+    expect(row.ratings.recency_score).toBe(discovered === undefined ? 0 : roundScore(0.5 ** (25 / 18)));
     expect(row.freshness_cutoff_at).toBe(new Date(Date.parse(setup.context.now) - 36 * 3_600_000).toISOString());
   }
 });
@@ -313,9 +313,9 @@ test("byline is independent of scores while technical pass evidence keeps its me
       const offered = article(spec, configured);
       const row = run(configured, [spec], { health }).articles[0]!;
       const penalty = (spec.source === "alpha" ? recorded.alpha_penalty : recorded.gamma_penalty) ?? 0;
-      expect(adjustment(row, "article_pass_rate"), recorded.name).toBeCloseTo(-penalty, 12);
+      expect(adjustment(row, "article_pass_rate"), recorded.name).toBe(roundScore(-penalty));
       expect(health.get(spec.source)!.article_pass_rate).toBe((spec.source === "alpha" ? recorded.alpha : recorded.gamma)?.success_fraction ?? null);
-      expect(row.ratings.base_article_score).toBe(((1 + 1) - penalty) + offered.freshness.substance_score);
+      expect(row.ratings.base_article_score).toBeCloseTo(((1 + 1) - penalty) + offered.freshness.substance_score, 3);
     }
   }
 });
