@@ -11,7 +11,6 @@
 	import { dayMonth } from '$lib/format';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { storyHref } from '$lib/links';
-	import { sourceTone } from '$lib/reader-tones';
 	import { decideOutcome } from '../../../../packages/curious-chat/src/decide-outcome';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
 	import { orderCitedStories } from '../../../../packages/curious-chat/src/order-cited-stories';
@@ -80,8 +79,6 @@
 	{@const story = turn.sources[number - 1]}
 	<a
 		class="cite-mark"
-		style:--cite-fill={sourceTone(story.source_id).bg}
-		style:--cite-text={sourceTone(story.source_id).text}
 		href={storyHref(base, story.date, story.item_id)}
 		target="_blank"
 		rel="noopener"
@@ -108,6 +105,9 @@
 				/>
 			{/if}
 		{:else}
+			{#if turn.phase === 'done' && turn.record.trace && turn.outcome !== 'count'}
+				<ChatTrace trace={turn.record.trace} read={turn.sources.length} />
+			{/if}
 			<div class={['said', { beside: order.length > 0 && turn.outcome !== 'count' }]}>
 				<div class="body">
 					{#if turn.outcome === 'count'}
@@ -164,7 +164,6 @@
 			{onwiden}
 			{onretry}
 		/>
-		{#if turn.record.trace && turn.outcome !== 'count'}<ChatTrace trace={turn.record.trace} />{/if}
 	{:else if turn.phase === 'failed'}
 		<ChatTurnActions {turn} canRecall={false} {canAsk} {onrecall} {onrate} {onwiden} {onretry} />
 	{/if}
@@ -199,41 +198,39 @@
 	.question,
 	.answer,
 	.memory {
-		border-radius: var(--radius-xl);
-		padding: var(--space-3);
 		font-size: var(--text-base);
 		line-height: var(--leading-base);
 		overflow-wrap: anywhere;
 	}
+	/* The reader's words sit in a quiet tint; the answer is read straight off the page. */
 	.question {
 		align-self: flex-end;
-		max-inline-size: min(85%, 90ch);
+		max-inline-size: min(85%, 36rem);
+		border-radius: var(--radius-xl);
 		border-end-end-radius: var(--radius-sm);
-		background: var(--color-accent);
-		color: var(--color-on-accent);
+		background: var(--color-tint-accent);
+		padding: var(--space-2) var(--space-4);
 		font-family: var(--font-reading);
-		font-weight: 500;
 	}
 	.answer,
 	.memory {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		border-end-start-radius: var(--radius-sm);
 		color: var(--color-text);
 	}
 	.answer {
 		container-type: inline-size;
-		border: 1px solid var(--color-rule);
-		background: var(--color-surface);
-		box-shadow: var(--shadow-sm);
 	}
 	.memory {
 		gap: var(--space-2);
 		border: 1px solid transparent;
+		border-radius: var(--radius-xl);
+		border-end-start-radius: var(--radius-sm);
 		background:
 			linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
 			var(--gradient-wordmark) border-box;
+		padding: var(--space-3);
 	}
 	.memory-head {
 		display: flex;
@@ -255,16 +252,16 @@
 		display: grid;
 		gap: var(--space-3);
 	}
-	/* Where the bubble is wide, its stories sit beside the answer and take the room left. */
+	/* Where the answer has room, its stories sit beside it. */
 	@container (min-width: 60rem) {
 		.said.beside {
-			grid-template-columns: minmax(0, 90ch) minmax(18rem, 1fr);
+			grid-template-columns: minmax(0, var(--measure)) minmax(16rem, 1fr);
 			align-items: start;
-			gap: var(--space-5);
+			gap: var(--space-6);
 		}
 	}
 	.words {
-		max-inline-size: 90ch;
+		max-inline-size: var(--measure);
 	}
 	.body {
 		display: flex;
@@ -275,7 +272,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		max-inline-size: 90ch;
+		max-inline-size: var(--measure);
 	}
 	.quotes li {
 		display: -webkit-box;
@@ -292,7 +289,7 @@
 	}
 	.body .cite-mark {
 		margin-inline-start: 0.125rem;
-		vertical-align: 0.15em;
+		vertical-align: 0.3em;
 	}
 	.status,
 	.caption {
