@@ -3,7 +3,8 @@ import { Resvg } from '@resvg/resvg-js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import satori from 'satori';
-import { longDate, plural } from '../../src/lib/format';
+import { dayMonth, longDate } from '../../src/lib/format';
+import { describeNewsroomCount } from '../../src/lib/stories/describe-newsroom-count';
 import type { SquareStack } from '../../src/lib/stories/stack-squares';
 import type { CardTheme } from './read-card-theme';
 
@@ -23,6 +24,8 @@ export interface CardContent {
 	headlineMaxLines: number;
 	/** One per newsroom, so the colours line up with the stack's report indexes. */
 	colours: string[];
+	/** Newsrooms over the story's two days; the drawn squares are this day's. */
+	storyNewsrooms: number;
 	stack: SquareStack;
 	slotHours: number;
 }
@@ -102,7 +105,10 @@ function card(content: CardContent, theme: CardTheme): Box {
 				content.headline
 			),
 			box({ flexGrow: 1 }),
-			box({ fontSize: 28, fontWeight: 700, marginBottom: 16 }, plural(content.colours.length, 'newsroom', 'newsrooms')),
+			box(
+				{ fontSize: 28, fontWeight: 700, marginBottom: 16 },
+				describeNewsroomCount(content.colours.length, content.storyNewsrooms, `on ${dayMonth(content.date)}`)
+			),
 			...dayChart(content, theme)
 		]
 	);
