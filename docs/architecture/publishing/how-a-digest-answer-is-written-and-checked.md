@@ -91,7 +91,8 @@ fits within the device's `context_tokens`.
 model's words into the shown answer, while they arrive and once more at the end.
 It removes addresses, so a story cannot plant a link (a bare domain keeps its
 name: "Amazon.com" reads as "Amazon"), citations of stories the model did not
-read, copied story credits, and headings, emphasis and link targets. A word or
+read, copied story credits, an opening line about answering ("Okay, here's my
+response:"), and headings, emphasis and link targets. A word or
 citation still being written is held back until whole. Nothing else is withheld
 or changed, and the page draws it as text, never as markdown or HTML.
 

@@ -21,6 +21,17 @@ test("the reader sees no address, no unknown citation and no markup, even mid-wo
   expect(showAnswer("It rose [1, 2", 2, false)).toBe("It rose");
 });
 
+test("an opening line about answering is not shown, even while it is written", () => {
+  const written = "Okay, here's a response to your question, with a brief summary:\n\nHe died on Tuesday [1].";
+  expect(showAnswer(written, 1)).toBe("He died on Tuesday [1].");
+  for (let at = 0; at <= written.length; at += 1) {
+    expect(showAnswer(written.slice(0, at), 1, false)).not.toMatch(/okay|response/iu);
+  }
+  expect(showAnswer("Here is where the talks stand [1].", 1)).toBe("Here is where the talks stand [1].");
+  expect(showAnswer("Sure! Here is the answer:", 1)).toBe("Sure! Here is the answer:");
+  expect(showAnswer("The Guardian - World, December 28, 2026 - Strikes hit Cuba.", 1)).toBe("Strikes hit Cuba.");
+});
+
 test("a shown answer lays out as paragraphs and lists, each citation after its words", () => {
   expect(layOutAnswer("Rates rose [1][2]. Stocks fell [2].\n\n- Oil up [1]\n- Gold flat")).toEqual([
     { list: false, lines: [[

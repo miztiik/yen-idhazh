@@ -54,7 +54,8 @@ crafted link cannot put its own text in front of the model.
 - The answer is the model's own words, with
   [addresses and unread citations removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
   Each citation is a small number linking its story, numbered in the order the
-  answer first cites them; the cited stories are listed once the answer ends. A
+  answer first cites them; the cited stories are listed once the answer ends, or
+  every story read when it cites none. A
   count leads with its number. With no story in the window, the page names the
   days searched. A source opens in a new tab, since leaving the page would end
   the chat.

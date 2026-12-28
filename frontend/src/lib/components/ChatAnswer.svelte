@@ -42,11 +42,13 @@
 
 	const answered = $derived(turn.outcome !== 'count' && turn.outcome !== 'nothing_found');
 	const blocks = $derived(answered ? layOutAnswer(turn.answer) : []);
+	const cited = $derived(orderCitedStories(turn.answer));
+	// An answer that cites nothing lists what it was written from, so it can still be checked.
+	const uncited = $derived(turn.outcome === 'answered' && turn.phase === 'done' && cited.length === 0);
 	// The stories in the order the reader meets them, so the first is [1]. A count lists every match.
-	const order = $derived(
-		turn.outcome === 'count' ? turn.sources.map((_, index) => index + 1) : orderCitedStories(turn.answer)
-	);
+	const order = $derived(turn.outcome === 'count' || uncited ? turn.sources.map((_, index) => index + 1) : cited);
 	const shown = $derived(new Map(order.map((number, index) => [number, index + 1])));
+	const caption = $derived(turn.outcome === 'count' ? 'Newest matches' : uncited ? 'From these stories' : '');
 	// A list that grew under the words would push them about, so it arrives when the answer ends.
 	const listed = $derived(turn.phase === 'done' && order.length > 0);
 	// Naming the days searched makes asking further back visibly change something.
@@ -130,7 +132,7 @@
 					{#if turn.cutOff}<p class="status">Cut off at the length limit</p>{/if}
 				</div>
 				{#if listed}
-					<ChatSources sources={turn.sources} {order} caption={turn.outcome === 'count' ? 'Newest matches' : ''} />
+					<ChatSources sources={turn.sources} {order} {caption} />
 				{/if}
 			</div>
 		{/if}
