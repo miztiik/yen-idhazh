@@ -8,13 +8,11 @@
 
 	let {
 		turn,
-		unconfirmed,
 		canRecall,
 		onrecall,
 		onrate
 	}: {
 		turn: ShownTurn;
-		unconfirmed: number;
 		canRecall: boolean;
 		onrecall: () => void;
 		onrate: (thumb: Feedback['thumb'], reason: Feedback['reason']) => void;
@@ -45,11 +43,6 @@
 	>
 	{#if canRecall}
 		<button type="button" class="ask-model" onclick={onrecall}><Icon id="sparkle" size={14} /> Ask the model</button>
-	{/if}
-	{#if unconfirmed > 0}
-		<span class="unconfirmed-count" title="Underlined sentences could not be confirmed in a cited story"
-			>{unconfirmed} unconfirmed</span
-		>
 	{/if}
 </div>
 
@@ -87,20 +80,6 @@
 	}
 	.ask-model:hover {
 		filter: brightness(1.1);
-	}
-	.unconfirmed-count {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		color: var(--color-text-tertiary);
-		font-size: var(--text-xs);
-	}
-	.unconfirmed-count::before {
-		content: '';
-		inline-size: 0.5rem;
-		block-size: 0.5rem;
-		border-radius: var(--radius-full);
-		background: var(--band-medium);
 	}
 	.reasons button {
 		block-size: 1.75rem;

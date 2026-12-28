@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { ChatConfigSchema } from "../src/declare-chat-config";
 import { gatherStories, type DigestReader, type PublishedDay } from "../src/gather-stories";
+import { planStories } from "../src/select-stories";
 
 const { browser: settings } = ChatConfigSchema.parse(
   await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
@@ -23,7 +24,6 @@ const reader: DigestReader = {
       // The meaning ranking also names a story its day no longer holds.
       rankByMeaning: async () => [{ entry: { date: TODAY, item_id: "chip" }, score: 0.6 },
         { entry: { date: TODAY, item_id: "gone" }, score: 0.5 }],
-      vectorOf: ({ item_id }) => (item_id === "chip" ? [1, 0] : null),
     };
   },
   async readDay(date) {
@@ -31,20 +31,21 @@ const reader: DigestReader = {
     return days[date] ?? null;
   },
 };
-const gather = (question: string, limit: number) =>
-  gatherStories(question, { earlier: null, today: TODAY, limit, settings }, reader);
+const gather = (question: string, limit: number) => gatherStories(
+  planStories(question, { earlier: null, today: TODAY, settings }), { limit, settings }, reader);
 
-test("a question reads the chosen stories from their day, with their vectors", async () => {
+test("a question reads the chosen stories from their day, each day once", async () => {
+  read.length = 0;
   const { stories } = await gather("What changed for chip exports?", 2);
-  expect(stories.map(({ item_id, summary, vector }) => ({ item_id, summary, vector }))).toEqual([
-    { item_id: "chip", summary: "Chip export rules tighten summary.", vector: [1, 0] },
+  expect(stories.map(({ item_id, summary }) => ({ item_id, summary }))).toEqual([
+    { item_id: "chip", summary: "Chip export rules tighten summary." },
   ]);
+  expect(read).toEqual([TODAY]);
 });
 
 test("an overview reads days newest first, and no more than its leads need", async () => {
   read.length = 0;
-  const { plan, stories } = await gather("Summarise the front page", 1);
-  expect(plan.kind).toBe("overview");
+  const { stories } = await gather("Summarise the front page", 1);
   expect(stories.map(one => one.item_id)).toEqual(["wheat"]);
-  expect(read.every(date => date === TODAY)).toBe(true);
+  expect(read).toEqual([TODAY]);
 });

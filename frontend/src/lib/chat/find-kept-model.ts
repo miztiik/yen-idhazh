@@ -1,7 +1,10 @@
-/** Does this browser already hold a step's weights, so loading it downloads no large file? */
+/** Does this browser already hold a model's weights, so loading it downloads no large file? */
 import type { LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 
-export async function holdsModel(step: LadderStep, modelHost: string): Promise<boolean> {
+export async function holdsModel(
+	step: Pick<LadderStep, 'repo' | 'dtype' | 'external_data'>,
+	modelHost: string
+): Promise<boolean> {
 	if (typeof caches === 'undefined') return false;
 	// The library names a `q8` file `_quantized`.
 	const suffix = step.dtype === 'q8' ? 'quantized' : step.dtype;

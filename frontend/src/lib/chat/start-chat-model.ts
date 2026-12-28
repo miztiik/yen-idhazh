@@ -46,15 +46,15 @@ async function openWorker(
 		worker.terminate();
 		worker = null;
 	};
+	// A closed model answers nothing more, and a request still waiting on it fails.
+	let closed = false;
 	const close = () => {
+		closed = true;
 		endWorker();
 		URL.revokeObjectURL(bootstrap);
+		waiting?.reject(new Error('the model was closed'));
 	};
-	const leave = () => {
-		close();
-		waiting?.reject(new Error('the page was left'));
-	};
-	leaving.addEventListener('abort', leave, { once: true });
+	leaving.addEventListener('abort', close, { once: true });
 
 	async function load(): Promise<{ revision: string | null }> {
 		leaving.throwIfAborted();
@@ -86,6 +86,7 @@ async function openWorker(
 	// Stopping a CPU step ends its worker, so the next request loads the step again, from the cache.
 	const ready = async () => {
 		leaving.throwIfAborted();
+		if (closed) throw new Error('the model was closed');
 		if (!worker) await loadMarked(step, load);
 	};
 
