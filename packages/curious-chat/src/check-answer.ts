@@ -39,6 +39,10 @@ const MARKS_AFTER_STOP = new RegExp(
   String.raw`([.!?]["'\u201d\u2019)]*)[ \t]*((?:\[\s*(?:(?:story|stories)\s+)?${NUMBER_LIST}\s*\][ \t]*)+)`, "giu");
 // A line break tag or an echoed fence marker states nothing.
 const MARKUP = /<\/?[a-z]+\s*\/?>|<<<[A-Z_]+>>>/giu;
+// A story's credit as the prompt writes it, "Mint, 25 December 2026", which a model copies.
+const CREDIT_DAY = String.raw`,\s*\d{1,2} \p{Lu}\p{Ll}+ \d{4}`;
+const CREDIT = new RegExp(
+  String.raw`\s*\([^()]*${CREDIT_DAY}\)|^[^.!?()]{1,60}${CREDIT_DAY}\s+[\u2013\u2014-]\s+`, "gu");
 
 export function splitAnswer(answer: string): AnswerSentence[] {
   const joined = answer.replace(MARKUP, " ")
@@ -50,8 +54,12 @@ export function splitAnswer(answer: string): AnswerSentence[] {
       .replace(MARK, " ")
       .replace(/^\s*(?:[-*\u2022#]+|\d{1,2}[.)])\s+/u, "")
       .replace(/\*\*|__|`/gu, "")
+      .replace(CREDIT, "")
       .replace(/\s+/gu, " ")
       .replace(/ ([.,;:!?])/gu, "$1")
+      // What a removed mark leaves hanging: "as indicated in." and ",.".
+      .replace(/,?\s+as (?:indicated|stated|reported|shown|noted|mentioned|evidenced|described) (?:in|by)(?=[.!?]*$)/iu, "")
+      .replace(/,(?=[.!?]+$)/u, "")
       .trim();
     if (/[\p{L}\p{N}]/u.test(text)) sentences.push({ text, wrote: [...new Set(wrote)] });
     else if (sentences.length > 0) sentences.at(-1)!.wrote = [...new Set([...sentences.at(-1)!.wrote, ...wrote])];
@@ -66,6 +74,7 @@ const REFUSALS = [
   /\b(?:there is|there['\u2019]s) (?:no|not any) (?:information|evidence|mention|story|news|coverage)\b/iu,
   /\b(?:is|are|was|were) not (?:covered|mentioned|discussed|included|reported|addressed)\b[^.]{0,60}\b(?:digest|stories|story|articles?|sources?|evidence|text)\b/iu,
   /\bnot (?:covered )?in the (?:digest|stories|evidence)\b/iu,
+  /^I (?:do not|don['\u2019]t|cannot|can['\u2019]t) (?:know|tell|say|confirm|determine|answer)\b/iu,
 ];
 const CONTRAST = /\b(?:but|however|although|though|except)\b/iu;
 
@@ -79,10 +88,27 @@ const UNITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "e
 const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const SPELLED = new RegExp(`\\b(?:(${TENS.join("|")})(?:[- ](${UNITS.slice(1, 10).join("|")}))?|(${UNITS.join("|")})|(dozen))\\b`, "giu");
 
-const figuresIn = (text: string) =>
-  (text.match(/\d+(?:,\d{3})*(?:\.\d+)?/gu) ?? []).map(figure => Number(figure.replaceAll(",", "")));
+const NUMBER = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
+// Money is a figure with a currency written before it, "$96.65", or after it, "400 crore rupees".
+const MONEY = new RegExp(
+  String.raw`(?<mark>\$|\u20b9|\u20ac|\u00a3|\b(?:USD|INR|Rs\.?|EUR|GBP))\s?(?<after>${NUMBER})`
+  + String.raw`|(?<before>${NUMBER})(?:[\s-]*(?:thousand|lakh|million|crore|billion|trillion|bn))*[\s-]*`
+  + String.raw`(?<word>dollar|rupee|euro|pound)s?\b`, "giu");
+const CURRENCIES: Record<string, string> = {
+  "$": "usd", usd: "usd", dollar: "usd", "\u20b9": "inr", rs: "inr", "rs.": "inr", inr: "inr", rupee: "inr",
+  "\u20ac": "eur", eur: "eur", euro: "eur", "\u00a3": "gbp", gbp: "gbp", pound: "gbp",
+};
+const toNumber = (figure: string) => Number(figure.replaceAll(",", ""));
 
-function figuresOfStory(text: string): Set<number> {
+/** Each number a text states, and each written as money, so an exchange rate is not dollars sold. */
+function figuresIn(text: string): (number | string)[] {
+  const numbers = (text.match(new RegExp(NUMBER, "gu")) ?? []).map(toNumber);
+  const money = [...text.matchAll(MONEY)].map(({ groups }) =>
+    `${CURRENCIES[(groups!.mark ?? groups!.word)!.toLowerCase()]} ${toNumber((groups!.after ?? groups!.before)!)}`);
+  return [...numbers, ...money];
+}
+
+function figuresOfStory(text: string): Set<number | string> {
   const spelled = [...text.matchAll(SPELLED)].map(([, tens, unit, small, dozen]) => {
     if (tens) return 20 + 10 * TENS.indexOf(tens.toLowerCase()) + (unit ? UNITS.indexOf(unit.toLowerCase()) : 0);
     return dozen ? 12 : UNITS.indexOf(small!.toLowerCase());
@@ -93,10 +119,15 @@ function figuresOfStory(text: string): Set<number> {
 const dot = (left: readonly number[], right: readonly number[]) =>
   left.reduce((sum, value, index) => sum + value * right[index]!, 0);
 
-// "Yes" or "No" before a stop or comma answers the question; "the evidence states that" and "the
-// answer is" point at the prompt. What follows is the fact that is checked. "No new tolls" keeps its "No".
+// "Yes" or "No" before a stop or comma answers the question; "the evidence states that", "based on the
+// news reports," and "the answer is" point at the prompt. What follows is the fact that is checked.
+// "No new tolls" keeps its "No".
 const LEAD = /^(?:yes|no)(?:\s*[,.:;!\u2014]\s*|\s+-\s+|$)/iu;
-const ATTRIBUTION = /^(?:according to (?:the )?(?:evidence|stories|story|sources?)\s*,\s*|(?:the )?(?:evidence|stories|story|sources?) (?:states?|suggests?|says?|shows?|indicates?|reports?) that\s+|the answer(?: to (?:your|the) question)? is that\s+)/iu;
+const POINTED = String.raw`(?:the )?(?:news )?(?:evidence|stories|story|sources?|reports?)`;
+const ATTRIBUTION = new RegExp(
+  String.raw`^(?:(?:according to|based on) ${POINTED}\s*,\s*`
+  + String.raw`|${POINTED} (?:states?|suggests?|says?|shows?|indicates?|reports?)(?: that)?\s+`
+  + String.raw`|the answer(?: to (?:your|the) question)? is that\s+)`, "iu");
 // Talk about the answering itself, such as "Okay, here is my response:", states nothing about the news.
 const PREAMBLE = /^(?:okay|ok|sure|certainly|alright|great)\b[^.]*\b(?:question|response|answer|instructions|guidelines)\b/iu;
 
@@ -109,13 +140,14 @@ function readSentence({ text, wrote }: AnswerSentence): AnswerSentence & { claim
 }
 
 /**
- * Each claim is checked against every story's text and evidence sentences that are near it in meaning.
+ * Each claim is checked against the texts of the stories it cites, and every other story text and
+ * evidence sentence near it in meaning.
  * A story disputes a claim when it contradicts it without entailing it and reports every figure the
- * claim states: a story silent on a date cannot gainsay it. The claim is supported when some story
- * entails it, no more stories dispute it than entail it, and the entailing stories hold its figures;
- * contradicted when it is not supported and a story contradicts it; else unconfirmed. A supported
- * claim cites the story the model wrote when that one entails it, else the story that entails it most
- * and holds its figures. Without a verifier every claim is unconfirmed.
+ * claim states: a story silent on a date cannot gainsay it. The claim is supported when the entailing
+ * stories hold its figures and outnumber the disputing ones, or match them with a strong entailment;
+ * contradicted when it is not supported and a story disputes it; else unconfirmed. A supported claim
+ * cites the story the model wrote when that one entails it, else the story that entails it most and
+ * holds its figures. Without a verifier every claim is unconfirmed.
  */
 export async function checkAnswer(
   answer: string,
@@ -136,7 +168,8 @@ export async function checkAnswer(
       if (!part.claim) continue;
       const vector = await embed(part.text);
       premises.forEach((premise, at) => {
-        if (dot(vector, vectors[at]!) >= settings.premise_similarity_min) {
+        // A cited story is always read: a short claim can be far in meaning from the story that states it.
+        if (part.wrote.includes(premise.story + 1) || dot(vector, vectors[at]!) >= settings.premise_similarity_min) {
           pairs.push({ claim, story: premise.story, premise: premise.text });
         }
       });
@@ -164,7 +197,9 @@ export async function checkAnswer(
       .sort((a, b) => entail[b - 1]! - entail[a - 1]!);
     const disputing = stories.filter((_, at) =>
       contradict[at]! >= settings.contradict_min && entail[at]! < settings.entail_min && holds([at + 1])).length;
-    const supported = supporting.length > 0 && supporting.length >= disputing && holds(supporting);
+    const strongest = Math.max(0, ...supporting.map(n => entail[n - 1]!));
+    const supported = supporting.length > 0 && holds(supporting) && (supporting.length > disputing
+      || (supporting.length === disputing && strongest >= settings.tie_entail_min));
     let cites = written;
     if (supported) {
       const own = written.filter(n => supporting.includes(n));
@@ -172,7 +207,7 @@ export async function checkAnswer(
       cites = own.length > 0 && holds(own) ? own : best === undefined ? supporting : [best];
     }
     const worst = Math.max(0, ...contradict);
-    const verdict = supported ? "supported" : worst >= settings.contradict_min ? "contradicted" : "unconfirmed";
+    const verdict = supported ? "supported" : disputing > 0 ? "contradicted" : "unconfirmed";
     const flags: SentenceFlag[] = [];
     if (written.length === 0) flags.push("uncited_sentence");
     if (!holds(supported ? cites : written)) flags.push("unsupported_number");

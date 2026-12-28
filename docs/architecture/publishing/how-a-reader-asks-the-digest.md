@@ -123,6 +123,10 @@ Several dates span from the first to the last. Dates wholly outside reach read
 nothing. A follow-up that names no date keeps the previous question's. Date words
 leave the text that is ranked. Weekday names are not read as dates.
 
+What happened in a period is often reported after it, so a question or a
+follow-up that says "in" or "during" reads from the period's first day up to
+today. A count and an overview keep the named days.
+
 ## Settings
 
 [`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json), declared in
