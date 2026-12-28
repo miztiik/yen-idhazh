@@ -1,49 +1,73 @@
 # What the similarity judge answers across hosted runners
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 Living, one question one answer. A re-run of this measurement replaces this page.
 
 Does the
 [similarity judge](../../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md)
-give the same known-answer readings on every hosted runner, and how long does one
-pair take? This record backs the committed judge preset and the per-pair time in
+answer its known-answer pairs and real pairs correctly with the committed prompt,
+the same way on every hosted runner, and how long does one pair take? This record
+backs the committed judge preset, prompt, known-answer set and the per-pair time in
 [`prepare-similarity.ts`](../../../services/content-similarity-judge/src/prepare-similarity.ts).
 
 ## Conditions
 
-Taken 2026-12-27 on 10 `ubuntu-latest` runners (image `ubuntu26` 20261214.36),
-llama.cpp build `b13726`. Model `gemma-4-12b-it-qat-ud-q4-k-xl` served with the
-judge's effective flags (16,384-token context, no RAM cache), temperature 0. Each
-runner read the 12 committed known-answer pairs in both orders, once with
-thinking on (thought budget 128, as committed) and once with thinking off.
+Taken 2026-12-27 and 2026-12-28 on `ubuntu-latest` runners (image `ubuntu26`
+20261214.36), llama.cpp builds `b13735` and `b13738`. Model
+`gemma-4-12b-it-qat-ud-q4-k-xl` served with the judge's effective flags
+(16,384-token context, no RAM cache), temperature 0, a 128-token thought budget.
+CPUs: AMD EPYC 7763 (no AVX-512), EPYC 9V74 and 9V45, Intel Xeon Platinum 8573C,
+Xeon 6975P-C and 6973P-C.
+
+The committed prompt is compared with the wording before it on the 14 known-answer
+pairs, the 150 pairs drawn for 2026-12-26 and the 150 drawn for 2026-12-27, both
+summary orders. The earlier wording's answers for 2026-12-27 are the night's own
+run, which served a 32,768-token context with a RAM cache.
 
 ## Readings
 
-Every runner matched 7 of 12 pairs against the saved key, thinking on or off. The
-previous judge, Qwen3.8 9B, matched 6 of 12 on each of the 14 nights to
-2026-12-26.
+A pair's answer counts when both orders agree. A split is two different answers,
+and a split is not used to fit a threshold.
 
-- Thinking off: all 10 runners gave the same answers on all 12 pairs.
-- Thinking on: 11 of 12 pairs read the same everywhere. `unclear-1` read YES then
-  UNCLEAR on both runners without AVX-512, and YES twice on the other eight.
+Table A - Known answers, of 14
 
-Table A - Slowest pair, both orders, by CPU
+| ID | Prompt | Right | Wrong in both orders | Split |
+| --- | --- | ---: | ---: | ---: |
+| A1 | Earlier | 8 | 4 | 2 |
+| A2 | Committed | 9 | 1 | 4 |
 
-| ID | CPU | Runners | AVX-512 | Thinking on | Thinking off |
-| --- | --- | ---: | --- | ---: | ---: |
-| A1 | AMD EPYC 9V74 | 4 | yes | 309 s | 197 s |
-| A2 | AMD EPYC 9V74 | 1 | no | 427 s | 299 s |
-| A3 | AMD EPYC 7763 | 1 | no | 398 s | 277 s |
-| A4 | Intel Xeon Platinum 8573C | 3 | yes | 382 s | 222 s |
-| A5 | Intel Xeon 6975P-C | 1 | yes | 183 s | 125 s |
+Table B - Drawn pairs, of 150 a day
+
+| ID | Day | Prompt | YES | NO | Split | Same as the other prompt |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| B1 | 26Dec | Earlier | 24 | 122 | 4 | |
+| B2 | 26Dec | Committed | 21 | 121 | 8 | 146 |
+| B3 | 27Dec | Earlier | 23 | 116 | 11 | |
+| B4 | 27Dec | Committed | 21 | 121 | 8 | 139 |
+
+- No drawn pair was UNCLEAR in both orders under either prompt.
+- Read by hand (agent labels), the committed prompt's changes on 27Dec are clearly
+  right five times and never clearly wrong; one right answer became a split, and
+  the rest are debatable. On 26Dec all four changes became splits.
+- The committed prompt's one confident miss, and two of its splits, match a side
+  mention, such as an avalanche named only after "Separately".
+- A 512-token thought budget, measured on 18 known pairs with an interim wording
+  that was replaced before release, scored 13 of 18, the same as 128, and took
+  433 s a pair against 196 s on the same CPU. The thought was cut off in every
+  reply at 128 and in 58% at 512.
+- On those 18 pairs at 128 tokens, the earlier and interim wordings each gave
+  identical answers on two runners.
+- The slowest committed pair took 642 s, on the CPU without AVX-512.
 
 ## What it settles
 
-A shard budgets 427 s a pair: the busiest shard's 21 pairs take 149 minutes of
-its 305-minute window.
+A shard budgets 711 s a pair, the slowest measured on any wording at 128 tokens:
+the busiest shard's 21 pairs take 249 minutes of its 305-minute window. The
+topic-tree cases that share the shard are not in that budget: on 2026-12-28 they
+took 100 to 193 minutes a shard and 13 of 171 were not judged in time.
 
-It does not measure accuracy on drawn pairs. Twelve known-answer pairs cannot say
-whether thinking changes verdicts on real stories.
+It does not measure accuracy on real pairs beyond the changes read, and 14
+known-answer pairs cannot separate prompts one pair apart with confidence.
 
 ## See also
 

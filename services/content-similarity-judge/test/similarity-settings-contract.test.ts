@@ -7,7 +7,7 @@ import { MAX_CANARY_PAIRS, SimilarityCanariesSchema } from "../src/declare-simil
 import { boundedReasoningBudget, ReviewJudgeSchema, SimilarityJudgeSchema } from "../src/declare-similarity-settings";
 
 const ROOT = join(import.meta.dir, "../../..");
-const synthetic = (id = "synthetic-same-1") => ({
+const synthetic = (id = "synthetic-yes-1") => ({
   id, kind: "same", expected: "YES", origin: "synthetic", labelled_by: "agent",
   basis: "Two plain restatements of one invented event",
   left: { summary: "A footbridge over the river opened on Monday." },
@@ -15,10 +15,10 @@ const synthetic = (id = "synthetic-same-1") => ({
 });
 function example() {
   const examples = [
-    ["same-1", "same", "YES", "A footbridge opened Monday.", "On Monday, a footbridge opened."],
-    ["same-2", "same", "YES", "The library reopened Tuesday.", "The library is open again as of Tuesday."],
-    ["different-1", "different", "NO", "A train derailed.", "A team won the cup."],
-    ["different-2", "different", "NO", "The mayor resigned.", "A comet was discovered."],
+    ["yes-1", "same", "YES", "A footbridge opened Monday.", "On Monday, a footbridge opened."],
+    ["yes-2", "same", "YES", "The library reopened Tuesday.", "The library is open again as of Tuesday."],
+    ["no-1", "different", "NO", "A train derailed.", "A team won the cup."],
+    ["no-2", "different", "NO", "The mayor resigned.", "A comet was discovered."],
     ["unclear-1", "unclear", "UNCLEAR", "A road was closed.", "Flooding closed Main Street."],
   ];
   return { version: "2026-11-18", pairs: examples.map(([id, kind, expected, left, right]) => ({
@@ -36,10 +36,11 @@ const published = (raw: Raw) => {
 const refusals: [string, (raw: Raw) => void][] = [
   ["missing kind", raw => { raw.pairs = raw.pairs.filter(pair => pair.kind !== "unclear"); }],
   ["duplicate ids", raw => { raw.pairs[1]!.id = raw.pairs[0]!.id; }],
-  ["mislabelled kind", raw => { raw.pairs[0]!.expected = "NO"; }],
-  ["over cap", raw => { raw.pairs.push(...Array.from({ length: MAX_CANARY_PAIRS }, (_, i) => synthetic(`synthetic-same-${i}`))); }],
-  ["synthetic without prefix", raw => { raw.pairs.push(synthetic("same-3")); }],
-  ["published with synthetic prefix", raw => { published(raw); raw.pairs[0]!.id = "synthetic-same-1"; }],
+  ["mislabelled kind", raw => { raw.pairs[0]!.kind = "different"; }],
+  ["name disagreeing with the answer", raw => { raw.pairs[0]!.id = "no-9"; }],
+  ["over cap", raw => { raw.pairs.push(...Array.from({ length: MAX_CANARY_PAIRS }, (_, i) => synthetic(`synthetic-yes-${i}`))); }],
+  ["synthetic without prefix", raw => { raw.pairs.push(synthetic("yes-3")); }],
+  ["published with synthetic prefix", raw => { published(raw); raw.pairs[0]!.id = "synthetic-yes-1"; }],
   ["published with no source", raw => { published(raw); delete raw.pairs[0]!.left.item_id; delete raw.pairs[0]!.left.date; }],
   ["synthetic naming item", raw => { raw.pairs.push({ ...synthetic(), left: {
     summary: "A footbridge over the river opened on Monday.", date: "2026-11-07", item_id: "india-4at2refk8ng9fhy3",
