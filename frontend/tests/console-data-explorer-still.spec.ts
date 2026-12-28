@@ -153,6 +153,7 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 		document.querySelector('[data-workbench-region="answer"]')!.getBoundingClientRect().bottom
 	), 'the result must finish before the footer begins').toBeGreaterThanOrEqual(0);
 	const themeBefore = await page.locator('html').getAttribute('data-theme');
+	await page.locator('[data-console-topbar]').getByRole('button', { name: 'Menu' }).click();
 	await page.locator('[data-console-topbar] [data-theme-toggle]').click();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', themeBefore === 'light' ? 'dark' : 'light');
 

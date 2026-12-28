@@ -98,7 +98,7 @@
 </svelte:head>
 
 <section data-surface="chat" class="chat">
-	<SiteHeader title={data.ui.site_title} pageName="Curious chat">
+	<SiteHeader title={data.ui.site_title} pageName="Curious chat" chatPage={data.ui.chat_page}>
 		{#snippet actions()}
 			{#if canSave}
 				<button
