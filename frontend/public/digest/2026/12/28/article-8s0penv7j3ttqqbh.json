@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Detainees by nationality",
+    "y": "Number of deaths"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-8s0penv7j3ttqqbh",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Total deaths (first two years)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Mexican nationals","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Jes\u00fas Manuel Arenas (Venezuelan)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Emmanuel Damas (Haitian)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-41-43","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "66"},
+    {"derived": null,"element_id": "quantity-4956-4958","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "19"},
+    {"derived": null,"element_id": "quantity-8130-8132","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "45"},
+    {"derived": null,"element_id": "quantity-6980-6982","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "56"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "ICE custody deaths under Trump's second term",
+  "type": "bar",
+  "version": "2026-11-25"
+}

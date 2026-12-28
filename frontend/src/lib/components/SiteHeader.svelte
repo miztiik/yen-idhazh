@@ -228,10 +228,18 @@
 			display: none;
 		}
 	}
-	/* The date and its update time, "UTC" included, need the label's room; so do a page's own
-	   buttons, so a phone shows that page's name as its mark alone. */
+	/* The date and its update time, "UTC" included, need the label's room. */
 	@media (max-width: 411px) {
-		.narrow,
+		.narrow {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+	}
+	/* Narrower than this, a page's name and its bar's buttons do not fit, so its mark stands alone. */
+	@media (max-width: 389px) {
 		.page-name {
 			position: absolute;
 			inline-size: 1px;

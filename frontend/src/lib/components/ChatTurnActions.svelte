@@ -14,6 +14,7 @@
 		onrate,
 		onwiden,
 		onretry,
+		onsave,
 		children
 	}: {
 		turn: ShownTurn;
@@ -23,6 +24,8 @@
 		onrate: (thumb: Feedback['thumb'], reason: Feedback['reason']) => void;
 		onwiden: () => void;
 		onretry: () => void;
+		/** Saves the whole conversation; given to the newest answer only, so it follows the thread down. */
+		onsave?: () => void;
 		/** The facts about the answer, at the end of the row. */
 		children?: Snippet;
 	} = $props();
@@ -53,12 +56,12 @@
 	{#if turn.phase === 'failed'}
 		{#if canAsk}<button type="button" class="chip" onclick={onretry}>Try again</button>{/if}
 	{:else}
-		<button type="button" class="round-button" aria-label="Copy answer" title="Copy answer" onclick={copy}
+		<button type="button" class="act" aria-label="Copy answer" title="Copy answer" onclick={copy}
 			><Icon id={copied ? 'check' : 'copy'} size={16} /></button
 		>
 		<button
 			type="button"
-			class="round-button"
+			class="act"
 			aria-label="Helpful"
 			title="Helpful"
 			aria-pressed={turn.record.feedback?.thumb === 'up'}
@@ -66,14 +69,19 @@
 		>
 		<button
 			type="button"
-			class="round-button"
+			class="act"
 			aria-label="Not helpful"
 			title="Not helpful"
 			aria-pressed={turn.record.feedback?.thumb === 'down'}
 			onclick={() => onrate('down', null)}><Icon id="thumbs-down" size={16} /></button
 		>
+		{#if onsave}
+			<button type="button" class="act" aria-label="Save this conversation" title="Save this conversation" onclick={onsave}
+				><Icon id="download" size={16} /></button
+			>
+		{/if}
 		{#if canAsk && turn.widerDays !== null}
-			<button type="button" class="chip" onclick={onwiden}>Search the last {turn.widerDays} days</button>
+			<button type="button" class="chip" onclick={onwiden}>Search further back</button>
 		{/if}
 		<span class="sr-only" role="status">{copied ? 'Copied' : ''}</span>
 		{#if copied === false}<span class="failed" role="status">This browser did not let the page copy.</span>{/if}
@@ -105,19 +113,24 @@
 	.reasons {
 		gap: var(--space-2);
 	}
-	/* Quiet until pointed at, so the answer stays the thing to read. */
-	.actions .round-button {
+	/* Bare marks, no rings: quiet until pointed at, so the answer stays the thing to read. */
+	.act {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
 		inline-size: 2rem;
 		block-size: 2rem;
-		border-color: transparent;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
 		color: var(--color-text-tertiary);
+		cursor: pointer;
 	}
-	.actions .round-button:hover {
-		background: var(--color-surface-raised);
+	.act:hover {
 		color: var(--color-text);
 	}
-	.actions .round-button[aria-pressed='true'] {
-		background: var(--color-tint-accent);
+	.act[aria-pressed='true'] {
 		color: var(--color-accent);
 	}
 	.failed {
