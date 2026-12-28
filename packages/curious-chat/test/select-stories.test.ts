@@ -104,7 +104,9 @@ test("date words set the window, inside the configured reach", () => {
   expect(window("Yesterday's rupee news")).toEqual({ from: "2026-12-25", to: "2026-12-25" });
   expect(window("The rupee this month")).toEqual({ from: "2026-12-01", to: TODAY });
   expect(window("The rupee last month")).toEqual({ from: "2026-11-01", to: "2026-11-30" });
-  expect(window("The rupee in October and November")).toEqual({ from: "2026-10-01", to: "2026-11-30" });
+  // "In" says when it happened, so later reports are read too; a count keeps the named days.
+  expect(window("The rupee in October and November")).toEqual({ from: "2026-10-01", to: TODAY });
+  expect(window("How many stories mention the rupee in October")).toEqual({ from: "2026-10-01", to: "2026-10-31" });
   expect(window("The rupee on 2026-12-24")).toEqual({ from: "2026-12-24", to: "2026-12-24" });
   expect(window("The rupee since 3 September")).toEqual({ from: "2026-09-26", to: TODAY });
   expect(window("The rupee in May")).toBeNull();
