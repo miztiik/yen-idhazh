@@ -5,6 +5,7 @@ import { DrawStoryPairsRequest, Recipe, RecipeIdentity } from "../src/declare-cl
 import type { Placement } from "../src/declare-cluster-contracts";
 import { drawStoryPairs } from "../src/draw-story-pairs";
 import type { RepresentedWindow } from "../src/represent-articles";
+import { prepareStoryClusterGuards, scoreStoryClusterPair, scoreStoryWindow } from "../src/score-story-window";
 
 const date = "2026-12-06";
 const recipe = Recipe.parse({
@@ -231,6 +232,29 @@ test("stratifies across accepted_merge, title_relaxed_merge, same_outlet_fold, a
     expect(summary!.sampling_probability).toBeCloseTo(summary!.sampled_count / summary!.eligible_count, 9);
     expect(result.pairs.some(pair => pair.decision_stratum === required)).toBe(true);
   }
+});
+
+test("a drawn pair stores the score the grouping pass compares with floor_min, over the same window", () => {
+  const hubRecipe = {
+    ...recipe, group_identical_titles: true,
+    policy: { ...recipe.policy, hubness_k: 2 }, draw: { ...recipe.draw, pair_budget: 20 },
+  };
+  const titled = (one: Placement, title: string): Placement => ({ ...one, article: { ...one.article, title } });
+  const { request, represented } = windowWith([
+    [titled(placement("01", "hub", "A"), "Harbor opens"), [1, 0]],
+    [titled(placement("02", "near-a", "B"), "Port reopens"), [0.9, 0.436]],
+    [titled(placement("03", "near-b", "C"), "Berth resumes"), [0.9, -0.436]],
+    [titled(placement("04", "far", "D"), "Storm warning issued"), [0, 1]],
+    [titled(placement("05", "twin", "E"), "Storm warning issued"), [0.1, 0.995]],
+  ]);
+  const result = drawStoryPairs(request, represented, hubRecipe, identity, Infinity);
+  const scoring = scoreStoryWindow(request, represented, hubRecipe);
+  const { hubness } = prepareStoryClusterGuards(scoring);
+  expect(result.pairs.map(pair => pair.rescaled_score)).toEqual(
+    result.pairs.map(pair => scoreStoryClusterPair(pair.left, pair.right, scoring, hubness)!.score));
+  // The hubness adjustment moved at least one score, so a copy of the plain similarity would fail here.
+  expect(result.pairs.some(pair => pair.rescaled_score !== pair.score)).toBe(true);
+  expect(result.pairs.filter(pair => pair.headline).map(pair => pair.rescaled_score)).toEqual([1]);
 });
 
 test("refuses an expired draw or an overlapping sampling band through the correct error", () => {

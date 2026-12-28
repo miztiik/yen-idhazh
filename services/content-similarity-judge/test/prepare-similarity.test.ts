@@ -84,10 +84,10 @@ test("a vectorless window renders the cluster's admitted draw and a rebuilt rece
         ],
       },
       pairs: [
-        { left: current, right: "world-05", cosine: 0.1, headline: false, score: 0.1,
+        { left: current, right: "world-05", cosine: 0.1, headline: false, score: 0.1, rescaled_score: 0.12,
           bucket: "fully_dissimilar", slice_low: -1, slice_high: 0.64,
           slice_pairs_available: 2, slice_pairs_judged: 2, slice_rank: 0, deal_index: 0 },
-        { left: "world-02", right: current, cosine: 0.9, headline: true, score: 1,
+        { left: "world-02", right: current, cosine: 0.9, headline: true, score: 1, rescaled_score: 1,
           bucket: "fully_similar", slice_low: 0.91, slice_high: 1,
           slice_pairs_available: 1, slice_pairs_judged: 1, slice_rank: 0, deal_index: 2 },
         { left: "world-02", right: "world-05", cosine: 0.3, headline: false, score: 0.3,
@@ -111,6 +111,7 @@ test("a vectorless window renders the cluster's admitted draw and a rebuilt rece
     const headline = rows.find(row => row.pair_key === pairKey("harbor-one", "harbor-two"));
     expect(headline?.headline).toBe("True");
     expect(headline?.similarity_score).toBe("1.0");
+    expect(rows.map(row => row.rescaled_score)).toEqual(["0.12", "1.0", ""]);
     const pool = JSON.parse(files[1]!.bytes.toString("utf8"));
     expect(pool.histogram).toEqual(result.histogram);
     expect(() => renderClusterDraw({ ...original, result: { ...result, pairs: [

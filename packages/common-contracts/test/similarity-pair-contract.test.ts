@@ -16,7 +16,8 @@ test("the authentic historical pair retains token diagnostics and defaults unrec
     { mode: "stored", date: fixture.date, run_id: fixture.run_id, attempt: 1 });
   expect(row.first_token_margin).toBe(fixture.first_token_margin);
   expect(row.first_token_probabilities).toBe(fixture.first_token_probabilities);
-  expect([row.tokens_in, row.tokens_out, row.verdict_reason, row.verdict_swapped_reason]).toEqual([null, null, null, null]);
+  expect([row.tokens_in, row.tokens_out, row.verdict_reason, row.verdict_swapped_reason, row.rescaled_score])
+    .toEqual([null, null, null, null, null]);
 });
 
 test("slice bounds, threshold order, counts and sampling chance must describe the scored pair", () => {
@@ -40,6 +41,14 @@ test("pair keys, URL order and scores are recomputed from the row, not trusted c
     { pair_key: "0".repeat(64) }, { similarity_score: 0.74 }, { headline: true },
     { left_url_key: row.right_url_key, right_url_key: row.left_url_key },
   ]) refused(changes);
+});
+
+test("publishing's score sits beside the plain similarity, and a shared headline scores 1 on both", () => {
+  expect(SimilarityPairRowSchema.parse({ ...pair(), rescaled_score: 0.69 }).rescaled_score).toBe(0.69);
+  refused({ rescaled_score: 1.2 });
+  const headline = { headline: true, similarity_score: 1, bucket: "upper_thin", slice_low: 0.99, slice_high: 1 };
+  expect(SimilarityPairRowSchema.parse({ ...pair(), ...headline, rescaled_score: 1 }).rescaled_score).toBe(1);
+  refused({ ...headline, rescaled_score: 0.9 });
 });
 
 test("judge identity, grammar, agreement and paired token costs move together", () => {

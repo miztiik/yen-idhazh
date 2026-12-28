@@ -335,7 +335,8 @@ export type DrawStoryPairsRequest = z.infer<typeof DrawStoryPairsRequest>;
 export const DrawStoryPairsResult = z.strictObject({
   version: z.literal(CLUSTER_VERSION), recipe: RecipeIdentity,
   pairs: z.array(z.strictObject({
-    left: z.string(), right: z.string(), cosine: Score, headline: z.boolean(), score: Score, bucket: z.string(),
+    left: z.string(), right: z.string(), cosine: Score, headline: z.boolean(), score: Score,
+    rescaled_score: Score.nullable().default(null), bucket: z.string(),
     slice_low: z.number(), slice_high: z.number(), slice_pairs_available: Count, slice_pairs_judged: Count,
     slice_rank: Count, deal_index: Count,
     decision_stratum: JudgeDecisionStratumSchema.nullable().default(null),

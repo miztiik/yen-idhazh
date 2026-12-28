@@ -45,8 +45,11 @@ function admittedPairs(input: SimilaritySettlementInput, draw: readonly Similari
     if (row.lower_threshold_in_force !== original.lower_threshold_in_force || row.upper_threshold_in_force !== original.upper_threshold_in_force) {
       throw new DrawMismatch("filed_sampling_reference_mismatch");
     }
-    if (row.cosine !== original.cosine || row.headline !== original.headline || row.scorer_model !== original.scorer_model
-      || row.cosine_weight !== original.cosine_weight) throw new DrawMismatch("filed_scoring_terms_mismatch");
+    if (row.cosine !== original.cosine || row.rescaled_score !== original.rescaled_score
+      || row.headline !== original.headline || row.scorer_model !== original.scorer_model
+      || row.cosine_weight !== original.cosine_weight) {
+      throw new DrawMismatch("filed_scoring_terms_mismatch");
+    }
   }
   const batch = fillSamplingChance(rows).map(row => ({ ...row, version: SimilarityPairRowContract.schemaVersion }));
   return { batch, readings, verdictFiles };

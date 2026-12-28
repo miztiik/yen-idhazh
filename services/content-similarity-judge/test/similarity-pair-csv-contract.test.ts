@@ -14,7 +14,7 @@ const csv = (row: object, columns: readonly string[] = DRAW_COLUMNS) => Buffer.f
 }));
 
 test("the scratch draw and the filed pair round-trip every declared CSV cell", () => {
-  const filed = SimilarityPairRowSchema.parse(fixture);
+  const filed = SimilarityPairRowSchema.parse({ ...fixture, rescaled_score: 0.6912 });
   const empty = {
     slice_pairs_usable: null, sampling_chance: null, decision_stratum: null, stratum_eligible_count: null,
     stratum_sampled_count: null, stratum_sampling_probability: null, stratum_completed_count: null,
@@ -32,11 +32,19 @@ test("the scratch draw and the filed pair round-trip every declared CSV cell", (
   const cells = readPairCsv(csv(draw), true)[0]!;
   expect(Object.entries(cells).filter(([, cell]) => cell === "").map(([name]) => name).sort()).toEqual(Object.keys(empty).sort());
   expect(readPairCsv(csv(filed), true)[0]!.config_versions).toBe(filed.config_versions);
-  const legacyOmitted: ReadonlySet<string> = new Set([
-    ...STRATUM_DRAW_COLUMNS, "verdict_reason", "verdict_swapped_reason", "tokens_in", "tokens_out",
-  ]);
-  expect(readSimilarityPairRows(csv(filed, DRAW_COLUMNS.filter(name => !legacyOmitted.has(name)))))
-    .toEqual([filed]);
+});
+
+test("headers written before a column existed still read it as empty", () => {
+  const filed = SimilarityPairRowSchema.parse({ ...fixture, rescaled_score: 0.6912 });
+  const beforeScore = DRAW_COLUMNS.filter(name => name !== "rescaled_score");
+  const beforeReason = beforeScore.filter(name => name !== "verdict_reason" && name !== "verdict_swapped_reason");
+  const stratum: ReadonlySet<string> = new Set(STRATUM_DRAW_COLUMNS);
+  const beforeStratum = beforeReason.filter(name => !stratum.has(name));
+  const beforeTokens = beforeStratum.filter(name => name !== "tokens_in" && name !== "tokens_out");
+  for (const columns of [beforeScore, beforeReason, beforeStratum, beforeTokens]) {
+    expect(readSimilarityPairRows(csv(filed, columns))).toEqual([{ ...filed, rescaled_score: null }]);
+  }
+  expect(() => readPairCsv(csv(filed, beforeTokens))).toThrow("unexpected field set");
 });
 
 for (const [edge, bucket, slice_low, slice_high] of [
