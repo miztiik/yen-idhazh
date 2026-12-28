@@ -1,11 +1,11 @@
 {
   "version": "2026-12-27",
   "changelog": [
+    {"version": "2026-12-27", "change": "Declare how much of the tree the console's topic view lists."},
     {"version": "2026-12-27", "change": "Merge and split events and topics once two runs agree."},
     {"version": "2026-12-27", "change": "Link story clusters that share names, and join by a fitted scorer once one clears its gates."},
     {"version": "2026-12-27", "change": "Let events fade and come back: declare the activity, state, signature and cold-memory settings."},
-    {"version": "2026-12-27", "change": "Grow the strict topic tree: declare its joining and memory settings, and drop the anchor-veto ceiling."},
-    {"version": "2026-12-27", "change": "Fit topics in TypeScript, and keep only the map-only targets: the metric registry holds the others."}
+    {"version": "2026-12-27", "change": "Grow the strict topic tree: declare its joining and memory settings, and drop the anchor-veto ceiling."}
   ],
   "window_days": 14,
   "published_root": "frontend/public/digest",
@@ -73,7 +73,14 @@
     "change_retention_days": 7,
     "change_months": 24,
     "vector_batch_rows": 200,
-    "graph_batch_records": 5000
+    "graph_batch_records": 5000,
+    "view_days": 30,
+    "view_top_topics": 30,
+    "view_events_per_topic": 10,
+    "view_cluster_days": 3,
+    "view_day_clusters": 60,
+    "view_row_reports": 30,
+    "view_thread_clusters": 30
   },
   "labels": {
     "prompt_file": "config/prompts/track-topics/label-topic.txt",

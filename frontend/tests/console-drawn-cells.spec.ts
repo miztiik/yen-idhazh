@@ -22,7 +22,9 @@ const GRANDFATHERED: readonly ReviewedSink[] = [
 	{ file: 'src/routes/console/+layout.ts', attribute: 'fetch', value: '`${base}/console/band.json`',
 		origin: 'Fixed published console band under the SvelteKit base.' },
 	{ file: 'src/lib/components/ItemVisual.svelte', attribute: 'fetch', value: '`${__ASSET_BASE_URL__ || base}/${file}`',
-		origin: 'Public reader only; publishedVisualData(file) validates a visual manifest path before fetch; asset origin is a build define.' }
+		origin: 'Public reader only; publishedVisualData(file) validates a visual manifest path before fetch; asset origin is a build define.' },
+	{ file: 'src/lib/console/judgement/load-topic-records.ts', attribute: 'fetch', value: '`${__ASSET_BASE_URL__ || base}/${contract.TOPIC_TREE_VIEW_PATH}`',
+		origin: 'The one committed topic-tree view path, a constant of its contract, under the app base or the asset origin.' }
 ];
 
 const ADDRESS_ALLOWED: readonly ReviewedSink[] = [

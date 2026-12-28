@@ -219,6 +219,7 @@ Each one says so on the page.
 | `Feed ranking discounts` | Voices | Reads the published factor, over the span it was measured on | The factor was measured over `collect.reliability_window_days` at the publication. Redrawing it over seven days would print a number no run ever computed. |
 | `Minutes per visual` | Pipelines | Prints `The rule reads 14 days. Widen the window to see it.` under 14 days | The retirement rule is stated over 14 days. A median of the wrong span is the same figure with a different meaning and nothing on the page to say which one is being read. |
 | Shard bars in `Article timings by recorded shard`, and `Longest article work in the latest recorded run` | Pipelines | Read the newest recorded run in item-health | The bars compare shards of one run, and the ranking uses that run's median work. Only the added daily rate comparison follows the preset. |
+| `Lineage` and `Clusters on a day` | Judgement, Topics tab | Draw the days the committed tree view holds | The nightly run caps the view; the panels print the day the view ends on. [What the Topics tab draws](what-the-topics-tab-draws.md). |
 
 The truncation and item-cost panels now derive their answers from declared
 native queries over the selected window. Their old per-preset telemetry copies
