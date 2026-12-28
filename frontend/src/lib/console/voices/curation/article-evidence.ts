@@ -25,9 +25,22 @@ export function articleFailure(row: Row): string | null {
 	return reasons[reason] ?? 'HTTP failure';
 }
 
-export interface SourceOffer {
-	date: string; feed: string; published: boolean; loss: string | null;
+/** Keep a recorded slot distinct from one with no rows, even when a feed has no failures in it. */
+export function articleFailureReasons(rows: readonly Row[], feedId?: string): string[] | null {
+	return rows.length === 0 ? null
+		: rows.flatMap((row) => feedId === undefined || row.feed_id === feedId ? articleFailure(row) ?? [] : []);
 }
+
+export interface SourceOffer {
+	date: string; feed: string; published: boolean; losses: readonly string[];
+}
+
+export function sourceLoss(offer: SourceOffer): string | null {
+	if (offer.published || offer.losses.length === 0) return null;
+	return offer.losses.length === 1 ? offer.losses[0]! : 'Multiple recorded reasons';
+}
+
+const noLosses: readonly string[] = [];
 
 export function sourceOffers(items: readonly Row[], refused: readonly Row[], days: ReadonlySet<string>, active: ReadonlySet<string>): SourceOffer[] {
 	const offers = new Map<string, SourceOffer>();
@@ -37,11 +50,11 @@ export function sourceOffers(items: readonly Row[], refused: readonly Row[], day
 		const key = `${row.date}:${feed}:${row.url_key}`;
 		const held = offers.get(key);
 		if (held === undefined) {
-			offers.set(key, { date: row.date, feed, published, loss });
+			offers.set(key, { date: row.date, feed, published, losses: loss === null ? noLosses : [loss] });
 			return;
 		}
 		held.published ||= published;
-		if (loss !== null && held.loss !== loss) held.loss = held.loss === null ? loss : 'Multiple recorded reasons';
+		if (loss !== null && !held.losses.includes(loss)) held.losses = [...held.losses, loss];
 	}
 	for (const row of items) {
 		const checked = ItemHealthFailureCodeSchema.safeParse(row.code);
