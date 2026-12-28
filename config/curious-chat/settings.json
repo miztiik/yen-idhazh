@@ -8,6 +8,8 @@
       { "text": "How many stories mention AI?", "icon": "topic-ai" }
     ],
     "placeholder": "Ask about technology, trade, science...",
+    "follow_ups": ["Tell me more", "Why does this matter?", "Who does this affect?"],
+    "lead_stories": 3,
     "window_days": 14,
     "max_window_days": 92,
     "stories_per_answer": { "desktop": 6, "phone": 4, "cpu": 4 },
