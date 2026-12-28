@@ -100,7 +100,7 @@ test("every selected projection preserves resource queries and refuses canonical
   }
 });
 
-test("score components use exact native arithmetic and survive JSON round trips without rounding", () => {
+test("rows without a ceiling use exact native arithmetic and survive JSON round trips without rounding", () => {
   const article = selectedArticle();
   expect(SelectedArticleRatingsSchema.parse(JSON.parse(JSON.stringify(article.ratings)))).toEqual(article.ratings);
   const precise = {
@@ -121,9 +121,15 @@ test("score components use exact native arithmetic and survive JSON round trips 
 test("a score saved with its ceiling is the points over that ceiling, floored at 0", () => {
   const { ratings } = selectedArticle();
   const ceiling = { term: "score_ceiling" as const, value: 3.05 };
-  const scaled = { ...ratings, marginal_score: 0.751, adjustments: [...ratings.adjustments, ceiling] };
+  const scaled = { ...ratings, marginal_score: 0.7508, adjustments: [...ratings.adjustments, ceiling] };
   expect(SelectedArticleRatingsSchema.parse(scaled)).toEqual(scaled);
   expect(SelectedArticleRatingsSchema.safeParse({ ...scaled, marginal_score: ratings.marginal_score }).success).toBe(false);
+  expect(SelectedArticleRatingsSchema.safeParse({ ...scaled, recency_score: 0.60001 }).success).toBe(false);
+  // 0.1 + 0.2 is 0.30000000000000004, saved as 0.3.
+  const summed = { ...scaled, marginal_score: 0.1279, feed_authority_score: 0.1, recency_score: 0.2, base_article_score: 0.3,
+    adjustments: scaled.adjustments.map(entry =>
+      entry.term === "article_pass_rate" || entry.term === "substance_quality_score" ? { ...entry, value: 0 } : entry) };
+  expect(SelectedArticleRatingsSchema.parse(summed)).toEqual(summed);
   const floored = { ...ratings, marginal_score: 0, adjustments: [...ratings.adjustments.map(entry =>
     entry.term === "domain_diversity_penalty" ? { ...entry, value: -200 } : entry), ceiling] };
   expect(SelectedArticleRatingsSchema.parse(floored)).toEqual(floored);

@@ -161,7 +161,7 @@ All three coefficients are finite and nonnegative. The positive integer
 article limit `K` defaults to 100. [Policy settings](feed-ingest-policies.md)
 name the configuration paths; none is a fixed source-share guarantee.
 
-The saved selection score runs from 0 to 1, to three decimals. It is `marginal`
+The saved selection score runs from 0 to 1, to four decimals. It is `marginal`
 divided by the most an article can earn, called `score_ceiling`, and 0 when
 `marginal` is below zero:
 
@@ -277,12 +277,13 @@ Write the five finite signed adjustments in this order:
 `article_pass_rate`, `substance_quality_score`, `domain_diversity_penalty`,
 `feed_diversity_penalty`, `novelty_bonus`, then `score_ceiling`. Preserve numeric zero, including
 unmeasured/disabled history; no domain adjustment is null.
-Reconstruct the saved scores in this exact order:
+Each saved part is rounded to four decimals. Reconstruct the saved scores in
+this exact order:
 
 ```text
-base_article_score = ((feed_authority_score + recency_score) + article_pass_rate) + substance_quality_score
+base_article_score = ((feed_authority_score + recency_score) + article_pass_rate) + substance_quality_score, to four decimals
 marginal = ((base_article_score + domain_diversity_penalty) + feed_diversity_penalty) + novelty_bonus
-marginal_score = min(1, max(0, marginal) / score_ceiling), to three decimals
+marginal_score = min(1, max(0, marginal) / score_ceiling), to four decimals
 ```
 
 Rows saved without `score_ceiling` keep `marginal_score = marginal`.

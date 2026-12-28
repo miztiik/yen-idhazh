@@ -1,13 +1,13 @@
 /** Which saved score parts add up to the planner's base and selection scores? */
 import { z } from "zod";
-import { SELECTION_SCORE_PARTS, toSelectionScore } from "../scale-selection-score";
+import { roundScore, SELECTION_SCORE_PARTS, toSelectionScore } from "../scale-selection-score";
 
 const finiteScore = z.number().finite();
 export const SelectedArticleAdjustmentSchema = z.strictObject({
   term: z.enum([...SELECTION_SCORE_PARTS, "score_ceiling"]),
   value: finiteScore,
 });
-/** With `score_ceiling`, `marginal_score` runs from 0 to 1. Rows saved without it hold raw points. */
+/** With `score_ceiling`, `marginal_score` runs from 0 to 1 and every value has four decimals. Rows without it hold raw points. */
 export const SelectedArticleRatingsSchema = z.strictObject({
   base_article_score: finiteScore, marginal_score: finiteScore,
   adjustments: z.array(SelectedArticleAdjustmentSchema)
@@ -25,7 +25,13 @@ export const SelectedArticleRatingsSchema = z.strictObject({
     ctx.addIssue({ code: "custom", message: "score ceiling must be positive", path: ["adjustments"] });
     return;
   }
-  const base = ((value.feed_authority_score + value.recency_score) + pass!.value) + substance!.value;
+  if (ceiling !== undefined && [value.feed_authority_score, value.recency_score, value.base_article_score,
+    ...value.adjustments.map(entry => entry.value)].some(score => score !== roundScore(score))) {
+    ctx.addIssue({ code: "custom", message: "saved scores carry four decimals", path: ["adjustments"] });
+    return;
+  }
+  const sum = ((value.feed_authority_score + value.recency_score) + pass!.value) + substance!.value;
+  const base = ceiling === undefined ? sum : roundScore(sum);
   const points = ((value.base_article_score + domain!.value) + feed!.value) + novelty!.value;
   const marginal = ceiling === undefined ? points : toSelectionScore(points, ceiling.value);
   if (base !== value.base_article_score) ctx.addIssue({ code: "custom", message: "base score must match its cached components", path: ["base_article_score"] });

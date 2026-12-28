@@ -78,8 +78,8 @@ For Content refresh, the digest workers read the planner's selected-articles
 file against `DigestSelectedArticlesArtifactSchema`
 (`packages/common-contracts/src/schemas/selected-article.schema.ts`); nothing
 persists a second plan from it. The TypeScript ledger retains signed scores;
-publication adds the file's `rank_offset` to each article's base score for a
-nonnegative published score without changing selected order.
+publication adds the file's `rank_offset` to each article's base score, to four
+decimals, for a nonnegative published score without changing selected order.
 
 [`digest-content-labels.schema.ts`](../../../packages/common-contracts/src/schemas/digest-content-labels.schema.ts)
 owns the new digest content-label shapes. Import it directly from
