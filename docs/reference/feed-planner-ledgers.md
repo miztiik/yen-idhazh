@@ -1,6 +1,6 @@
 # Feed planner ledgers
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Which data does each feed planner ledger retain?
 
@@ -197,10 +197,39 @@ The Digest Publisher also reads these rows, over named days, to rebuild the
 | C47 | `retirement_reason` | Saved calculation | Typed reason recorded with C46 |
 | C48 | `availability_updated_at` | Saved calculation | Actual check instant that last changed the calculation; carry-forward does not advance it |
 | C49 | `availability_complete` | Saved calculation | Whether the complete lifecycle calculation is supported; not source reachability |
+| C50 | `publisher_id` | Feed/run/day | Nullable curated publisher identity captured from this run's source snapshot, never resolved from today's catalog |
+| C51 | `article_request_outcomes` | Run counters | Nullable grouped `{http_status, failure_code, count}` results for actual dispatched article requests |
 
 Run counters describe that run and work day, not cumulative daily totals.
 Daily opportunity totals sum per-run decisions and do not claim unique articles.
 Request totals measure dispatched work, not waste or blame.
+
+Known article request outcomes sum exactly to `article_requests`. Each distinct
+HTTP status (100 through 599, or null) and native fetch failure code (or null)
+has one positive integer count; an empty list records measured zero work.
+Only article `attempt` facts with positive dispatched counts contribute, on
+their actual UTC dispatch day. Redirects and retries each contribute their
+actual request count. Enclosing fetch and parse observations do not add work.
+A body-limit, timeout or transport failure remains a failed request even when
+response headers carried HTTP 200. Final article rejections still count each
+article once, independently of its attempts, and recovery is not a terminal
+article failure.
+
+Null outcome summaries mean unmeasured, incomplete or historical results,
+not zero failures. Lost request coverage makes that counter and its summary
+unknown under the existing accounting policy; independently known counters
+remain usable. Outcome completeness is separate from other run counters.
+The current row version is `2026-12-28`. Writers, native full-row reads and
+compaction require this current shape; the field-based historical reader still
+uses old independent counters without either new column. No earlier file is
+rewritten or given a reconstructed publisher or outcome summary. Raw, compact
+and live snapshots preserve the same native nested columns; there is no
+per-request committed history or saved percentage.
+
+The browser and native row share the Zod-only outcome contract in
+`packages/common-contracts/src/schemas/article-request-outcomes.schema.ts`.
+Its fetch failure vocabulary is also a browser-safe leaf; existing native
+health and diagnostic exports remain compatible.
 
 The writer treats a read as productive only when `outcome == "ok"` and
 `items > 0`. `items` counts distinct offered canonical URLs, not raw entries,

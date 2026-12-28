@@ -16,9 +16,9 @@ export async function readLifecyclePolicy() {
 }
 
 export async function healthFieldFixture(root: string) {
-  const row = FeedHealthStateRowSchema.parse(await Bun.file(
+  const row = FeedHealthStateRowSchema.parse({ publisher_id: null, article_request_outcomes: null, ...await Bun.file(
     new URL("../../../tests/fixtures/feed-ingest-plan/health-field-history.json", import.meta.url),
-  ).json());
+  ).json() });
   const written = await writeRows(root, "feed-health-state", row.date, FeedHealthStateRowContract, [row]);
   return { row, written };
 }

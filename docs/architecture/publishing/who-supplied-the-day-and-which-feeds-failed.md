@@ -32,9 +32,23 @@ number of leaders shown.
   estimate. New retirements are saved planner decisions, not manual
   source-list removals. [Feed availability](../sources/feed-availability.md)
   owns which feed checks advance retirement; article failures do not.
-- **Article request attempts** counts dispatched requests, including retries,
-  redirects and alternate profiles. The compacted feed-health ledger has no
-  separate retry count.
+- **Article request attempts** stacks dispatched requests by their HTTP or
+  transport outcome, including retries, redirects and alternate profiles.
+  Window leaders are named; remaining failures stay in Other request failures.
+  A recovered failed request still counts as work, not as a final article
+  failure. Historical totals without outcome summaries stay in Outcome not
+  recorded, never in the successful or failed count.
+- **Publisher request failures** divides failed requests by all requests for
+  the same recorded publisher and period. Numerators and denominators are
+  pooled across feeds before division, not averaged as percentages. Each share
+  prints its failed count and request volume. Incomplete outcomes or window
+  coverage withhold the percentage; a recorded zero-request period has no
+  denominator. Publisher identity comes from the saved health row, with missing
+  identity kept separate rather than guessed from today's source list.
+  Request volume measures network work, not CPU use or avoidable compute.
+  The producer writes these facts to
+  [feed-health-state](../../reference/feed-planner-ledgers.md); compaction keeps
+  the grouped outcomes without introducing a second per-request ledger.
 - **Publication by feed** compares distinct address-days on closed
   UTC dates covered by both relevant ledgers. Publication on any attempt
   outranks a loss on that day. Source attribution uses the same rule as the
@@ -50,7 +64,8 @@ number of leaders shown.
   or recovered request attempts. The chart combines reasons outside the
   leaders as Other reasons; the full window list shows them separately.
   HTTP 429 stays distinct from other status codes and paywalls. Age,
-  capacity and duplicate URLs are exclusions, not failures.
+  capacity and duplicate URLs are exclusions, not failures. One candidate has
+  one final outcome per processing attempt, even when several requests failed.
 - **Source losses by publisher**, next to the failure chart, lets an operator
   filter the closed-day losses from Publication by feed. Its timeline and
   table rank the configured number of publishers by matching losses over the window; expanding a publisher lists
