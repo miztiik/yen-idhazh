@@ -37,6 +37,10 @@ test(journey, async ({ page }) => {
 		window.addEventListener('error', (event) => {
 			console.error(`[reader] ${event.message}`);
 		});
+		// The policy reports even a caught attempt, and a reader's browser shows it as a security error.
+		document.addEventListener('securitypolicyviolation', (event) => {
+			console.error(`[policy] ${event.violatedDirective} ${event.blockedURI} ${event.sourceFile}`);
+		});
 	});
 	await page.setViewportSize({ width: 1920, height: 1080 });
 	await page.goto('/');
