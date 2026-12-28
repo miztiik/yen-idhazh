@@ -124,7 +124,12 @@ test("a score saved with its ceiling is the points over that ceiling, floored at
   const scaled = { ...ratings, marginal_score: 0.7508, adjustments: [...ratings.adjustments, ceiling] };
   expect(SelectedArticleRatingsSchema.parse(scaled)).toEqual(scaled);
   expect(SelectedArticleRatingsSchema.safeParse({ ...scaled, marginal_score: ratings.marginal_score }).success).toBe(false);
-  expect(SelectedArticleRatingsSchema.safeParse({ ...scaled, recency_score: 0.60001 }).success).toBe(false);
+  // Saved before four decimals: unrounded parts, exact base, three-decimal score.
+  const substance = 0.8 + 1 / 300;
+  const earlier = { ...scaled, base_article_score: ((1 + 0.6) + -0.2) + substance, marginal_score: 0.752,
+    adjustments: scaled.adjustments.map(entry =>
+      entry.term === "substance_quality_score" ? { ...entry, value: substance } : entry) };
+  expect(SelectedArticleRatingsSchema.parse(earlier)).toEqual(earlier);
   // 0.1 + 0.2 is 0.30000000000000004, saved as 0.3.
   const summed = { ...scaled, marginal_score: 0.1279, feed_authority_score: 0.1, recency_score: 0.2, base_article_score: 0.3,
     adjustments: scaled.adjustments.map(entry =>

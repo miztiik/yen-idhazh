@@ -7,7 +7,7 @@ export const SelectedArticleAdjustmentSchema = z.strictObject({
   term: z.enum([...SELECTION_SCORE_PARTS, "score_ceiling"]),
   value: finiteScore,
 });
-/** With `score_ceiling`, `marginal_score` runs from 0 to 1 and every value has four decimals. Rows without it hold raw points. */
+/** With `score_ceiling`, `marginal_score` runs from 0 to 1. Rows saved without it hold raw points. */
 export const SelectedArticleRatingsSchema = z.strictObject({
   base_article_score: finiteScore, marginal_score: finiteScore,
   adjustments: z.array(SelectedArticleAdjustmentSchema)
@@ -25,17 +25,14 @@ export const SelectedArticleRatingsSchema = z.strictObject({
     ctx.addIssue({ code: "custom", message: "score ceiling must be positive", path: ["adjustments"] });
     return;
   }
-  if (ceiling !== undefined && [value.feed_authority_score, value.recency_score, value.base_article_score,
-    ...value.adjustments.map(entry => entry.value)].some(score => score !== roundScore(score))) {
-    ctx.addIssue({ code: "custom", message: "saved scores carry four decimals", path: ["adjustments"] });
-    return;
-  }
   const sum = ((value.feed_authority_score + value.recency_score) + pass!.value) + substance!.value;
-  const base = ceiling === undefined ? sum : roundScore(sum);
   const points = ((value.base_article_score + domain!.value) + feed!.value) + novelty!.value;
-  const marginal = ceiling === undefined ? points : toSelectionScore(points, ceiling.value);
-  if (base !== value.base_article_score) ctx.addIssue({ code: "custom", message: "base score must match its cached components", path: ["base_article_score"] });
-  if (marginal !== value.marginal_score) ctx.addIssue({ code: "custom", message: "marginal score must match its ordered adjustments", path: ["marginal_score"] });
+  // Rows saved with a ceiling before four decimals keep an exact base and a three-decimal score.
+  const bases = ceiling === undefined ? [sum] : [sum, roundScore(sum)];
+  const marginals = ceiling === undefined ? [points]
+    : [toSelectionScore(points, ceiling.value), toSelectionScore(points, ceiling.value, 3)];
+  if (!bases.includes(value.base_article_score)) ctx.addIssue({ code: "custom", message: "base score must match its cached components", path: ["base_article_score"] });
+  if (!marginals.includes(value.marginal_score)) ctx.addIssue({ code: "custom", message: "marginal score must match its ordered adjustments", path: ["marginal_score"] });
 });
 
 export type SelectedArticleRatings = z.infer<typeof SelectedArticleRatingsSchema>;

@@ -286,7 +286,8 @@ marginal = ((base_article_score + domain_diversity_penalty) + feed_diversity_pen
 marginal_score = min(1, max(0, marginal) / score_ceiling), to four decimals
 ```
 
-Rows saved without `score_ceiling` keep `marginal_score = marginal`.
+Rows saved without `score_ceiling` keep `marginal_score = marginal`. Rows with
+it saved before four decimals keep an unrounded base and a three-decimal score.
 The static adjustments already belong to base; adding all five adjustments
 to it would count substance and reliability twice.
 [Selected field definitions](../../reference/feed-planner-ledgers.md#b-selected-articles)
