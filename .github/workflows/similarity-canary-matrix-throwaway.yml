@@ -13,6 +13,8 @@ env:
   MATRIX_ROOT: backend/var/similarity-canary-matrix
   IDHAZH_RUN_LOG: backend/var/similarity-run-log.jsonl
   CASES_FILE: .github/similarity-judge-cases.json
+  # A JSON list of model keys to run instead of all of them; empty runs all.
+  ONLY_MODELS: '["deepseek"]'
 
 jobs:
   plan:
@@ -37,6 +39,7 @@ jobs:
             freeze "${args[@]}" --output "$MATRIX_ROOT" >> "$GITHUB_OUTPUT"
           jq -r '"cases=\(.cases | length) known=\([.cases[] | select(.cohort == "known")] | length) slices=\(.slices)"' \
             "$MATRIX_ROOT/input.json"
+          if [ -n "$ONLY_MODELS" ]; then echo "models=$ONLY_MODELS" >> "$GITHUB_OUTPUT"; fi
       - id: release
         env:
           GITHUB_TOKEN: ${{ github.token }}
