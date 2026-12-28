@@ -8,6 +8,7 @@ import { ArticleConcealedTextEvidenceSchema, ConcealedTextCountsSchema } from ".
 import { DiscoveredArticleRowSchema } from "./discovered-article.schema";
 import { SelectedArticleRowSchema } from "./selected-article.schema";
 import { RejectedArticleRowSchema } from "./rejected-article.schema";
+import { DropReasonSchema } from "./rejection.schema";
 import { FeedHealthStateRowSchema } from "./feed-health-state.schema";
 import {
   CandidateIdSchema, CountSchema, DateStampSchema, NonEmptySchema, NonNegativeSchema, PositiveCountSchema,
@@ -91,7 +92,7 @@ export const PlannerFeedOfferSchema = z.strictObject({
 export type PlannerFeedOffer = z.infer<typeof PlannerFeedOfferSchema>;
 export const PlannerRejectionCountSchema = z.strictObject({
   feed_id: SlugSchema, subject: z.enum(["feed", "article"]), stage: NonEmptySchema,
-  reason_code: NonEmptySchema, attribution: z.enum(["feed", "pipeline", "unknown"]).nullable(), count: CountSchema,
+  reason_code: DropReasonSchema, attribution: z.enum(["feed", "pipeline", "unknown"]).nullable(), count: CountSchema,
 });
 export type PlannerRejectionCount = z.infer<typeof PlannerRejectionCountSchema>;
 export const PlannerHealthDaySchema = z.strictObject({ day: DateStampSchema, complete: z.boolean() });
