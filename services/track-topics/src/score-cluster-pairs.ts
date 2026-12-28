@@ -13,7 +13,7 @@ import { measureJoinFeatures, type ArrivingSide, type EventSide } from "./measur
 import { documentText } from "./read-story-document";
 import { createStoryTextsReader } from "./read-story-texts";
 import { scoreEventJoin } from "./score-event-join";
-import { weighClusterNameRarity } from "./weigh-shared-entities";
+import { weighClusterNameRarity, type NameRarity } from "./weigh-shared-entities";
 
 // The linker weighs the best other candidate, and a pair excludes at most its own two events.
 const KEPT_RUNNERS = 3;
@@ -42,12 +42,21 @@ export async function scoreClusterPairs(
     .filter(day => day >= input.window.from && day <= input.window.to).sort();
   const published = new Map((await input.readDays(days)).map(story => [story.story_id, documentText(story)]));
   const readStoryTexts = createStoryTextsReader(input.vectors, published);
+  // Every pair weighs its names again, and a common name is weighed over every cluster that uses it.
+  const weigh = weighClusterNameRarity(tree.stories.values());
+  const weighed = new Map<string, number>();
+  const rarity: NameRarity = name => {
+    const key = name.join("\n");
+    let value = weighed.get(key);
+    if (value === undefined) weighed.set(key, value = weigh(name));
+    return value;
+  };
   const evidence = createJoinEvidence({
     weigh: weighStoryTerms([...tree.stories.values()].flatMap(story => {
       const text = published.get(story.id);
       return text === undefined ? [] : [{ id: story.id, text, names: story.names }];
     }), settings.vectorizer.token_pattern),
-    rarity: weighClusterNameRarity(tree.stories.values()),
+    rarity,
     readStoryTexts,
   });
   const rhythm = measureEventActivity(tree, Date.parse(input.now), settings.tree);

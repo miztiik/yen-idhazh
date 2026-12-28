@@ -422,6 +422,15 @@ test("a proposal counts the runs that agree on it and goes when a re-check no lo
     .toMatchObject([{ code: "UNKNOWN_ID" }]);
 });
 
+test("one split proposal names every event that leaves, however many", async () => {
+  const service = serve();
+  await seed(service);
+  const leaving = Array.from({ length: 1_500 }, (_, n) => `e-${n}`);
+  await service.nodes(leaving.map(id => node(id, "event")));
+  expect((await service.propose("run-1", [{ kind: "split", node_ids: ["t1", ...leaving] }], ["t1"])).proposals)
+    .toMatchObject([{ agreeing_runs: 1 }]);
+});
+
 test("reads page a kind by id and walk a neighbourhood by depth and direction up to a limit", async () => {
   const service = serve();
   await seed(service);

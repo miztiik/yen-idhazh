@@ -1,5 +1,5 @@
 /** Which split or merge does average-link clustering of story clusters suggest for one event, or for two? */
-import { agnes } from "ml-hclust";
+import { clusterData, type ClusterNode } from "@gmod/hclust";
 import { cosine, meanVector } from "./compare-vectors";
 import { countSharedNames, type Name } from "./count-shared-names";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
@@ -38,23 +38,60 @@ export type EventSplit = { event_id: string; anchor_id: string; cluster_ids: str
 export type EventMerge = { event_ids: [string, string]; founder_similarity: number };
 
 /** Parts of item indexes that average-link clustering keeps together while their average score reaches `floor`. */
-function clusterAverageLink(count: number, score: (a: number, b: number) => number, floor: number): number[][] {
+async function clusterAverageLink(
+  count: number, score: (a: number, b: number) => number, floor: number,
+): Promise<number[][]> {
   if (count < 2) return count === 0 ? [] : [[0]];
+  // The library reads the upper triangle of a row-major matrix.
+  const distances = new Float32Array(count * count);
   let top = 1;
-  const scores = Array.from({ length: count }, () => new Array<number>(count).fill(1));
   for (let a = 0; a < count; a++) {
     for (let b = a + 1; b < count; b++) {
-      const value = score(a, b);
-      scores[a]![b] = scores[b]![a] = value;
-      top = Math.max(top, value);
+      distances[a * count + b] = score(a, b);
+      top = Math.max(top, distances[a * count + b]!);
     }
   }
   // Average link merges the same when a constant is added, so a score lifted above 1 still gives distances.
-  const distances = scores.map((row, a) => row.map((value, b) => a === b ? 0 : top - value));
-  return agnes(distances, { method: "average", isDistanceMatrix: true }).cut(top - floor)
-    .map(part => part.indices().sort((a, b) => a - b))
-    .sort((a, b) => a[0]! - b[0]!);
+  for (let a = 0; a < count; a++) {
+    for (let b = a + 1; b < count; b++) distances[a * count + b] = top - distances[a * count + b]!;
+  }
+  const { tree } = await clusterData({ distances, sampleLabels: Array.from({ length: count }, (_, at) => String(at)) });
+  return cutTree(tree, Math.fround(top - floor));
 }
+
+/** The item indexes under each highest node no taller than `height`, walked without recursion. */
+function cutTree(tree: ClusterNode, height: number): number[][] {
+  const parts: number[][] = [];
+  const open: { node: ClusterNode; part: number[] | null }[] = [{ node: tree, part: null }];
+  while (open.length > 0) {
+    const { node, part } = open.pop()!;
+    let into = part;
+    if (into === null && node.height <= height) parts.push(into = []);
+    if (node.children === undefined) into!.push(Number(node.name));
+    else for (const child of node.children) open.push({ node: child, part: into });
+  }
+  return parts.map(part => part.sort((a, b) => a - b)).sort((a, b) => a[0]! - b[0]!);
+}
+
+/** Scores each pair once, so checks that share story clusters do not score them again; every score is symmetric. */
+export function cacheScores({ of, cut }: JoinScore): JoinScore {
+  const held = new Map<string, Map<string, number>>();
+  return {
+    cut,
+    of: (a, b) => {
+      const [low, high] = a.id < b.id ? [a, b] : [b, a];
+      let row = held.get(low.id);
+      if (row === undefined) held.set(low.id, row = new Map());
+      let value = row.get(high.id);
+      if (value === undefined) row.set(high.id, value = of(low, high));
+      return value;
+    },
+  };
+}
+
+/** Without a join score, a split groups story clusters by meaning at the founder floor. */
+export const plainMeaning = (rule: RevisionRule): JoinScore =>
+  ({ of: (a, b) => cosine(a.meaning, b.meaning), cut: rule.founder_floor });
 
 const byFirstReport = (a: ClusterPoint, b: ClusterPoint) =>
   a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
@@ -67,18 +104,16 @@ export const centre = (clusters: readonly ClusterPoint[]) => meanVector(clusters
 
 /**
  * A part leaves when average link keeps it apart from the founder's cluster and its centre no longer reaches the
- * founder. Without a join score, average link groups by meaning at the founder floor. The ID stays with the founder's
- * part, so when a leaving part holds more stories than that one, the heir rule would move the ID and the whole split
- * waits.
+ * founder. The ID stays with the founder's part, so when a leaving part holds more stories than that one, the heir rule
+ * would move the ID and the whole split waits.
  */
-export function findEventSplits(
-  event: EventPoints, rule: RevisionRule, joins?: JoinScore,
-): { splits: EventSplit[]; held: boolean } {
+export async function findEventSplits(
+  event: EventPoints, rule: RevisionRule, joins: JoinScore = plainMeaning(rule),
+): Promise<{ splits: EventSplit[]; held: boolean }> {
   const clusters = [...event.clusters].sort(byFirstReport);
   const founder = clusters.find(cluster => cluster.id === event.founder_cluster_id);
   if (clusters.length < 2 || founder === undefined) return { splits: [], held: false };
-  const { of, cut } = joins ?? { of: (a, b) => cosine(a.meaning, b.meaning), cut: rule.founder_floor };
-  const parts = clusterAverageLink(clusters.length, (a, b) => of(clusters[a]!, clusters[b]!), cut)
+  const parts = (await clusterAverageLink(clusters.length, (a, b) => joins.of(clusters[a]!, clusters[b]!), joins.cut))
     .map(part => part.map(index => clusters[index]!));
   const kept = parts.find(part => part.includes(founder))!;
   const leaving = parts.filter(part => part !== kept)
@@ -104,7 +139,7 @@ export function mayMerge(
 }
 
 /** Without a join score: meaning, with the join rule's lift for shared names, at the join floor. */
-function liftedMeaning(rule: RevisionRule): JoinScore {
+export function liftedMeaning(rule: RevisionRule): JoinScore {
   const lift = Math.max(0, rule.link_similarity - rule.anchored_similarity);
   return {
     of: (a, b) => cosine(a.meaning, b.meaning) + (countSharedNames(a.names, b.names) >= rule.anchored_shared ? lift : 0),
@@ -116,14 +151,14 @@ function liftedMeaning(rule: RevisionRule): JoinScore {
  * Two events close in time, with close founders, merge when average-link clustering of both's clusters puts their
  * founding clusters together.
  */
-export function findEventMerge(
+export async function findEventMerge(
   a: EventPoints, b: EventPoints, rule: RevisionRule, joins: JoinScore = liftedMeaning(rule),
-): EventMerge | null {
+): Promise<EventMerge | null> {
   if (!mayMerge(a, b, rule)) return null;
   const clusters = [...a.clusters, ...b.clusters].sort(byFirstReport);
   const founders = [a.founder_cluster_id, b.founder_cluster_id].map(id => clusters.findIndex(cluster => cluster.id === id));
   if (founders.includes(-1)) return null;
-  const parts = clusterAverageLink(clusters.length, (i, j) => joins.of(clusters[i]!, clusters[j]!), joins.cut);
+  const parts = await clusterAverageLink(clusters.length, (i, j) => joins.of(clusters[i]!, clusters[j]!), joins.cut);
   if (!parts.some(part => founders.every(at => part.includes(at)))) return null;
   return { event_ids: a.id < b.id ? [a.id, b.id] : [b.id, a.id], founder_similarity: cosine(a.founder, b.founder) };
 }

@@ -96,10 +96,13 @@ export const FiledGraphChangeSchema = z.strictObject({
   version: z.literal(GRAPH_CONTRACT_VERSION), ...TreeChangeSchema.shape,
 }).meta(meta("Declare the month files of older graph changes.", STORED));
 
+// A split names every node that leaves, and a large topic holds thousands of events.
+const ProposalNodesSchema = z.array(GraphIdSchema).min(1).max(100_000);
+
 export const GraphProposalSchema = z.strictObject({
   id: z.uuid(),
   kind: z.enum(PROPOSAL_KINDS),
-  node_ids: z.array(GraphIdSchema).min(1).max(1000),
+  node_ids: ProposalNodesSchema,
   first_seen_at: InstantSchema,
   agreeing_runs: z.int().positive(),
 }).meta(meta("Declare merge and split proposals.", STORED));
@@ -230,7 +233,7 @@ export const WriteGraphProposalsRequestSchema = z.strictObject({
   version: Version,
   run_id: RunIdentitySchema,
   proposals: z.array(z.strictObject({
-    kind: z.enum(PROPOSAL_KINDS), node_ids: z.array(GraphIdSchema).min(1).max(1000),
+    kind: z.enum(PROPOSAL_KINDS), node_ids: ProposalNodesSchema,
   })),
   // The nodes this run checked again: a held proposal naming one of them that the run did not send is dropped.
   checked_ids: z.array(GraphIdSchema),

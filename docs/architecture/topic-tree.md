@@ -167,9 +167,10 @@ again the events and topics that hold a story of its window; a placement run
 checks none. It only proposes a change; the graph store holds the proposal, and
 the change is applied once `tree.merge_split_agreeing_runs` (2) workflow runs
 have proposed it. A run that checks the same events and does not propose it again
-drops it.
+drops it. A split's proposal names every story cluster or event that would leave,
+so runs agree only on the same split.
 
-**Events.** Average-link clustering (`ml-hclust`) of story clusters, whatever
+**Events.** Average-link clustering (`@gmod/hclust`) of story clusters, whatever
 order they arrived in. While a
 [join scorer](topic-tree-judging.md#the-join-scorer) is in force, two clusters
 score its probability that they report one happening, measured as the linker
@@ -184,14 +185,16 @@ own. Otherwise they score their meaning cosine.
 A pair is compared for a merge when the two share at least
 `tree.merge_shared_names` (1) name that at most `tree.merge_name_max_events` (5)
 events use, or a [link](#links-between-story-clusters) joins their story
-clusters.
+clusters. Agreed pairs can chain three or more events together. The one with the
+most reports keeps its ID and takes only the events that would merge with it on
+their own; the others stay as they are.
 
 **Topics**, on runs that keep the saved topics:
 
 | Change | Proposed when | What happens |
 | --- | --- | --- |
 | Merge | Each is the other's nearest centre, and they share at least `tree.topic_shared_terms` (5) of their `tree.topic_term_count` (10) heaviest names, weighed by class TF-IDF | The topic with more events keeps its ID; the other becomes its alias |
-| Split | The judge found the odd one out in under `tree.intruder_accuracy_floor` (0.5) of at least `tree.intruder_min_readings` (4) trusted readings, and HDBSCAN with the fit's settings finds two or more groups among its events | The largest group keeps the topic; each other group becomes a new one |
+| Split | The judge found the odd one out in under `tree.intruder_accuracy_floor` (0.5) of at least `tree.intruder_min_readings` (4) trusted readings, and HDBSCAN with the fit's settings finds two or more groups among its events | The largest group keeps the topic; each other group becomes a new one, except one the merge rule would put straight back into the topic or into another leaving group, which stays |
 
 A changed topic gets a new centre and cut-off; a new one, or one that keeps too
 few of the events it was named for, is named from its heaviest names until the
@@ -294,6 +297,16 @@ while it joins, it can veto a merge or a split.
 
 **A fit does not undo a topic merge.** The weekly fit clusters the events again,
 so parts of one topic that the merge rule would rejoin stay together.
+
+**A pass never splits what it would merge.** A part that rejoins would be split
+off again, without end, leaving a new ID and alias each time.
+
+**Chains do not merge.** An alias is never taken back, and agreed pairs can link
+events that began far apart through one between them.
+
+**Average link comes from a library that stays fast.** `@gmod/hclust` caches
+nearest neighbours in WebAssembly, so an event with a thousand story clusters
+groups in well under a second, and each pair is scored once a run.
 
 ## See also
 

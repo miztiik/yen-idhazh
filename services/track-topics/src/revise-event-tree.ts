@@ -1,13 +1,13 @@
 /** Which events does one run merge or split, once enough runs agree, and what does it keep about each change? */
 import type { GraphAlias, GraphProposal } from "@idhazh/store-graph/contracts";
-import { mergeEvents, splitEvent, type EventMoves } from "./apply-event-revisions";
+import { mergeEvents, orderByHeir, splitEvent, type EventMoves } from "./apply-event-revisions";
 import type { GraphClient } from "./call-graph-api";
 import { mergeNames, type Name } from "./count-shared-names";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { byObservation, storiesOfEvent, type TopicTree } from "./declare-topic-tree";
 import type { TreeRevision } from "./declare-tree-stage-contracts";
 import {
-  findEventMerge, findEventSplits, mayMerge,
+  cacheScores, findEventMerge, findEventSplits, liftedMeaning, mayMerge, plainMeaning,
   type ClusterPoint, type EventMerge, type EventPoints, type EventSplit, type JoinScore, type RevisionRule,
 } from "./find-event-revisions";
 import { renameMovedEvents } from "./grow-topic-tree";
@@ -173,12 +173,23 @@ async function applySplits(input: EventRevisionInput, splits: readonly EventSpli
   return revisions;
 }
 
-async function applyMerges(input: EventRevisionInput, merges: readonly EventMerge[], agreeing: number) {
+/**
+ * Agreed pairs chain events together, but an alias lasts for ever, so of each chain only the events that would merge
+ * with the heir on their own move into it; the rest stay as they are.
+ */
+async function applyMerges(
+  input: EventRevisionInput, merges: readonly EventMerge[], agreeing: number,
+  mergesWith: (heirId: string, otherId: string) => Promise<boolean>,
+) {
   const { tree } = input;
   const aliases: GraphAlias[] = [];
   const revisions: TreeRevision[] = [];
   const sets = connectedSets(merges.map(merge => ({ a: merge.event_ids[0], b: merge.event_ids[1] })));
-  for (const ids of sets.map(set => set.sort()).sort((a, b) => a[0]!.localeCompare(b[0]!))) {
+  for (const set of sets.map(held => held.sort()).sort((a, b) => a[0]!.localeCompare(b[0]!))) {
+    const [heirId, ...others] = orderByHeir(tree, set);
+    const ids = [heirId!];
+    for (const other of others) if (await mergesWith(heirId!, other)) ids.push(other);
+    if (ids.length < 2) continue;
     const before = new Map(ids.map(id => {
       const event = tree.events.get(id)!;
       const report = shownReport(tree, anchorClusterOf(tree, id), event.founder_story_id);
@@ -215,13 +226,22 @@ export async function reviseEventTree(input: EventRevisionInput): Promise<EventR
   const grouped = new Set([
     ...checked.filter(id => points.get(id)!.clusters.length > 1), ...comparable.flat().map(event => event.id),
   ]);
-  const joins = grouped.size === 0 ? undefined : await input.scoreJoins?.(points, grouped);
+  const scored = grouped.size === 0 ? undefined : await input.scoreJoins?.(points, grouped);
+  const splitJoins = cacheScores(scored ?? plainMeaning(rule));
+  const mergeJoins = scored === undefined ? cacheScores(liftedMeaning(rule)) : splitJoins;
 
-  const found = checked.map(id => findEventSplits(points.get(id)!, rule, joins));
+  const found: Awaited<ReturnType<typeof findEventSplits>>[] = [];
+  for (const id of checked) found.push(await findEventSplits(points.get(id)!, rule, splitJoins));
   const splits = found.flatMap(result => result.splits);
-  const merges = comparable.flatMap(([a, b]) => findEventMerge(a, b, rule, joins) ?? []);
+  const merges: EventMerge[] = [];
+  for (const [a, b] of comparable) {
+    const merge = await findEventMerge(a, b, rule, mergeJoins);
+    if (merge !== null) merges.push(merge);
+  }
+  // A split is named by every cluster that leaves, so runs agree only on the same split.
+  const splitNodes = (split: EventSplit) => [split.event_id, ...split.cluster_ids];
   const proposed = await graph.writeProposals(runId, [
-    ...splits.map(split => ({ kind: "split" as const, node_ids: [split.event_id, split.anchor_id] })),
+    ...splits.map(split => ({ kind: "split" as const, node_ids: splitNodes(split) })),
     ...merges.map(merge => ({ kind: "merge" as const, node_ids: merge.event_ids })),
   ], checked);
   const needed = settings.tree.merge_split_agreeing_runs;
@@ -230,8 +250,13 @@ export async function reviseEventTree(input: EventRevisionInput): Promise<EventR
 
   // Splits first, so a part that leaves does not travel with a merge of the event it left.
   const split = await applySplits(input,
-    splits.filter(one => agreed.has(keyOf("split", [one.event_id, one.anchor_id]))), needed);
-  const merged = await applyMerges(input, merges.filter(one => agreed.has(keyOf("merge", one.event_ids))), needed);
+    splits.filter(one => agreed.has(keyOf("split", splitNodes(one)))), needed);
+  const afterSplits = (id: string): EventPoints => {
+    const held = tree.events.get(id)!.cluster_ids;
+    return { ...points.get(id)!, clusters: points.get(id)!.clusters.filter(c => held.has(c.id)), ...spanOf(tree, id) };
+  };
+  const merged = await applyMerges(input, merges.filter(one => agreed.has(keyOf("merge", one.event_ids))), needed,
+    async (heir, other) => await findEventMerge(afterSplits(heir), afterSplits(other), rule, mergeJoins) !== null);
   return {
     aliases: merged.aliases,
     revisions: [...split, ...merged.revisions],
