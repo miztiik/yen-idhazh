@@ -14,11 +14,17 @@
 <style>
 	.dots {
 		--cycle: calc(var(--dur-shimmer) * 1.5);
+		/* Two columns of four: about as tall as a line of the small text beside them. */
+		--dot: 0.15625rem;
+		--column-gap: var(--dot);
+		--row-gap: 0.0625rem;
+		--width: calc(2 * var(--dot) + var(--column-gap));
+		--height: calc(4 * var(--dot) + 3 * var(--row-gap));
 		display: grid;
 		flex: none;
-		grid-template-columns: repeat(2, 0.25rem);
-		grid-auto-rows: 0.25rem;
-		gap: 0.125rem 0.25rem;
+		grid-template-columns: repeat(2, var(--dot));
+		grid-auto-rows: var(--dot);
+		gap: var(--row-gap) var(--column-gap);
 		/* Centred on the capitals rather than on the line box. */
 		position: relative;
 		inset-block-start: 0.0625rem;
@@ -26,11 +32,11 @@
 	/* Each dot grows in, holds, then shrinks away, a twenty-fourth of a cycle after the one before. */
 	.dots span {
 		/* This dot's place in the mark, so each shows its own patch of one gradient. */
-		--x: calc(var(--col) * -0.5rem);
-		--y: calc(var(--row) * -0.375rem);
+		--x: calc(var(--col) * -1 * (var(--dot) + var(--column-gap)));
+		--y: calc(var(--row) * -1 * (var(--dot) + var(--row-gap)));
 		border-radius: var(--radius-full);
 		/* The logo's gradient. With motion reduced it lies still across the whole mark. */
-		background: var(--gradient-wordmark) var(--x) var(--y) / 0.75rem 1.375rem no-repeat;
+		background: var(--gradient-wordmark) var(--x) var(--y) / var(--width) var(--height) no-repeat;
 		/* What shows when motion is reduced: every dot in place, evenly lit. */
 		opacity: 0.5;
 		animation:
@@ -42,12 +48,12 @@
 	   larger than the mark, so the dots show most of its colours at once. */
 	@keyframes dot-flow {
 		from {
-			background-size: 0.9375rem 1.71875rem;
+			background-size: calc(1.25 * var(--width)) calc(1.25 * var(--height));
 			background-position: var(--x) var(--y);
 		}
 		to {
-			background-size: 0.9375rem 1.71875rem;
-			background-position: calc(var(--x) - 0.1875rem) calc(var(--y) - 0.34375rem);
+			background-size: calc(1.25 * var(--width)) calc(1.25 * var(--height));
+			background-position: calc(var(--x) - 0.25 * var(--width)) calc(var(--y) - 0.25 * var(--height));
 		}
 	}
 	@keyframes dot-breathe {

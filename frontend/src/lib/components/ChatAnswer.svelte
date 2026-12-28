@@ -24,7 +24,8 @@
 		canAsk,
 		onrate,
 		onwiden,
-		onretry
+		onretry,
+		onsave
 	}: {
 		turn: ShownTurn;
 		helperPercent: number | null;
@@ -35,6 +36,7 @@
 		onrate: (thumb: Feedback['thumb'], reason: Feedback['reason']) => void;
 		onwiden: () => void;
 		onretry: () => void;
+		onsave?: () => void;
 	} = $props();
 
 	const supported = $derived(decideOutcome(turn.sentences).shown);
@@ -184,7 +186,7 @@
 	</div>
 
 	{#if turn.phase === 'done'}
-		<ChatTurnActions {turn} {canAsk} {copyText} {onrate} {onwiden} {onretry}>
+		<ChatTurnActions {turn} {canAsk} {copyText} {onrate} {onwiden} {onretry} {onsave}>
 			{#if turn.count !== null || turn.record.model}
 				<ChatRunLine
 					model={turn.count === null ? turn.writtenBy : null}

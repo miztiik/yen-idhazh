@@ -65,7 +65,9 @@
 	{#each done as line (line)}
 		<p><span class="mark"><Icon id="check" size={12} /></span>{line}</p>
 	{/each}
-	<p class="current"><ChatDots />{current}<span class="elapsed" aria-hidden="true">{elapsed} s</span></p>
+	<p class="current">
+		<span class="mark"><ChatDots /></span>{current}<span class="elapsed" aria-hidden="true">{elapsed} s</span>
+	</p>
 	{#if download && download.percent !== null}
 		<span class="bar" aria-hidden="true"><span style:inline-size="{download.percent}%"></span></span>
 	{/if}
@@ -85,7 +87,7 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
-	/* As wide as the dots, so every line's words start in one column. */
+	/* One slot for a tick or the dots, so every line's words start in one column. */
 	.mark {
 		display: inline-flex;
 		justify-content: center;

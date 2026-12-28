@@ -442,8 +442,10 @@ right, the answer straight on the page at the reading measure, one reading font,
 and each citation a small quiet number, so the words come first. An overview
 reads as a list, one story a line, and a count leads with its number. The
 wordmark gradient marks the chat itself - its spark, the send button, the
-waiting dots and download bar - and never anything on a story, so decoration
-stays apart from anything a reader judges.
+waiting dots, the download bar and the question box's outline while the reader
+is in it, with a glint running round that stops under reduced motion - and never
+anything on a story, so decoration stays apart from anything a reader judges.
+Icon buttons under an answer are bare marks, with no ring.
 
 ## See also
 

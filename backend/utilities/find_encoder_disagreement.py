@@ -33,7 +33,8 @@ def ranked(values: np.ndarray) -> np.ndarray:
     identically agree completely here, whatever cosine numbers they printed.
     """
     order = values.argsort().argsort().astype(np.float64)
-    return order / max(len(values) - 1, 1)
+    ranks: np.ndarray = order / max(len(values) - 1, 1)
+    return ranks
 
 
 def main() -> None:
