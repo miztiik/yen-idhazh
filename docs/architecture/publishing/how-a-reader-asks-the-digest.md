@@ -23,11 +23,14 @@ implements with its own loaders and search encoder.
 is embedded by the site's search encoder, and the answer is written by a model in
 a worker.
 
-It is laid out as a chat app that fills the window with a thin margin: its own
-slim bar (the menu, the way home and saving), where alone on the site the
-wordmark's gradient drifts slowly, no site footer, and a question box that stays
-at the bottom. On a wide screen each answer's stories sit beside its text and
-take the room left. Before the first question it offers `browser.suggestions`.
+It is laid out as a chat app: its own slim bar (the menu, the way home and
+saving), where alone on the site the wordmark's gradient drifts slowly, no site
+footer, and a question box that stays at the bottom - docked to the screen's
+edge on a phone. The bar, the conversation and the box share one column as wide
+as `frame.reading_max_px`. The reader's words sit in a tinted bubble and the
+answer is read straight off the page. On a wide screen each answer's stories sit
+in a quiet list beside its text. Before the first question it offers
+`browser.suggestions`.
 
 A story's Ask link on a reading page arrives as `?story=<date>/<item id>`. The
 page reads that published day and puts "What happened: " and the story's headline
@@ -41,11 +44,11 @@ crafted link cannot put its own text in front of the model.
   list of models with their sizes and licences. While a download is still to
   come, a suggestion fills the box instead of sending, so a tap never starts one.
   The chip turns into the download's progress, and Stop cancels it.
-- While it works, the page names each stage under the question: getting the
-  checking tools, the search query it used, the stories found and kept, the
-  draft's word count, and the check, with the seconds since the question was
-  asked. The stories being read are listed meanwhile. The draft itself is never
-  shown.
+- While it works, the page names each stage under the question, ticking each one
+  off: getting the checking tools, the search query it used, the stories found
+  and kept, the draft's word count, and the check, with the seconds since the
+  question was asked. The stories being read are listed meanwhile. The draft
+  itself is never shown.
 - The answer shows only [claims a story supports](how-a-digest-answer-is-written-and-checked.md#respond),
   each with the numbers of the stories it cites, numbered in the order the answer
   first cites them, with the stories listed below. A note says when claims were
@@ -59,9 +62,10 @@ crafted link cannot put its own text in front of the model.
   to the checked answer. A count says "No model needed". Only what was measured
   is shown, and a draft that used all of `output_tokens` says it was cut off.
   Then a thumb, with a reason on a thumb down.
-- "How this answer was made", closed until opened, gives the search used, the
-  stories found and read, the draft's claims by verdict, each stage's time and
-  the turn's [measures](how-a-digest-answer-is-written-and-checked.md#measures-of-each-turn).
+- A "Read N stories" line above the answer, closed until opened ("How this
+  answer was made" when it read none), gives the search used, the stories found
+  and read, the draft's claims by verdict, each stage's time and the turn's
+  [measures](how-a-digest-answer-is-written-and-checked.md#measures-of-each-turn).
 - When a question with no dates was not confirmed or found nothing, a button
   asks it again over the whole `max_window_days`. A failed question offers "Try
   again".

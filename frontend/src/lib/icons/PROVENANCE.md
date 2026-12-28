@@ -1,11 +1,11 @@
 # Icon provenance
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-28
 
 ## Source
 
 [Lucide](https://lucide.dev), version `0.544.0` of `lucide-static`, downloaded 2026-08-29.
-The four filled marks listed below follow Material Symbols shapes.
+The filled marks listed below follow Material Symbols shapes.
 
 ## Licence
 
@@ -31,7 +31,7 @@ The explorer's three further chart choices use unmodified Lucide 0.544.0 sources
 `shape-days` from Lucide `calendar-check`, SHA-256 is `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`;
 `shape-flow` from Lucide `split`, SHA-256 is `ff1bca7cff2e92d35251d641fe1e36eb5c0393f5a96e0878bfd8d633ba4cdd84`.
 
-Only icons in use are committed under `svg/`. Data explorer added `query-run` from Lucide `play`, `copy` from `copy`, `saved` from `bookmark`, `forget` from `x`, `history` from `history`, `share-link` from `link`, `shape-series` from `chart-line`, `shape-ranked` from `chart-bar`, `shape-distribution` from `chart-column`, `shape-scatter` from `chart-scatter` and `docs` from `book-open`. The upstream
+Only icons in use are committed under `svg/`. Data explorer added `query-run` from Lucide `play`, `saved` from `bookmark`, `forget` from `x`, `history` from `history`, `share-link` from `link`, `shape-series` from `chart-line`, `shape-ranked` from `chart-bar`, `shape-distribution` from `chart-column`, `shape-scatter` from `chart-scatter` and `docs` from `book-open`. The upstream
 package is NOT a dependency: it was installed once to extract these files and
 removed. Data explorer density added `ledgers` from Lucide `database`,
 `query-editor` from `square-terminal` and `column-list` from `columns-3`.
@@ -56,13 +56,12 @@ The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 and `source-code` from `code-xml` in the same version.
 The story share button uses `share` from Lucide `share`, unmodified from the same version; the file's
 SHA-256 is `fd90ad02e644444f91764f5c80452488a09dc29b43cbe7b8c207a3706a425c5b`.
-An answer's verdict buttons use `thumbs-up` and `thumbs-down`, unmodified from the same version.
-The chat page uses `send` from `arrow-up`, `stop` from `square`, `sparkle` from `sparkles` (the model's
-own words) and `download` from `download`, unmodified from the same version.
+The chat page uses `stop` from Lucide `square`, `sparkle` from `sparkles` (the model's own words) and
+`check` from `check`, unmodified from the same version.
 The site menu uses `lab` from `flask-conical`, unmodified from the same version.
 The home page's hot-topic pill uses `flame` from Lucide `flame`, unmodified from the same version.
-`curious-chat` is original project artwork with no upstream source: a speech bubble (the outline
-of Lucide `message-circle`) around a filled four-point spark.
+`curious-chat` is original project artwork with no upstream source: a filled four-point spark with
+a small one to its north-east and another to its south-west.
 Its model picker's chip uses `choice-list-up` from `chevron-up`, because the list opens upward.
 The Operations destination uses `activity` from Lucide `activity` (ISC / Feather MIT, unmodified from v0.544.0). Operations sub-tabs use `zap` from Lucide `zap` (Pages & Live, unmodified from v0.544.0), `layers` from Lucide `layers` (Corpus, unmodified from v0.544.0), `council`, and `gardener-compact`.
 The Judgement page's Guardrails tab uses `shield` from Lucide `shield` (unmodified from v0.544.0).
@@ -75,8 +74,10 @@ The `council` glyph is original project artwork with no upstream source. Its
 three figures identify the Council panel and use the same box and stroke as the
 rest of the set.
 Filled marks, drawn with `fill="currentColor"` in the same 24-unit box:
-`runners`, `resource-use` and `model-performance` (the Hardware tabs) and
-`panel-refresh` (the panel refresh button) follow Material Symbols shapes.
+`runners`, `resource-use` and `model-performance` (the Hardware tabs),
+`panel-refresh` (the panel refresh button), `copy` (the copy buttons),
+`download` (saving a conversation and the model picker chip) and `thumbs-up` and
+`thumbs-down` (an answer's verdict buttons) follow Material Symbols shapes.
 `panel-query` (the panel query button) is original project artwork, a stroked
 terminal window.
 The `gardener-compact` glyph is original project artwork with no upstream
