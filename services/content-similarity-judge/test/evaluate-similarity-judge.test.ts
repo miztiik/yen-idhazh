@@ -19,7 +19,7 @@ import {
   type ContentSimilarityEvaluationConfig,
   type EvaluationLabels,
   type EvaluationSet,
-  type SameStoryVerdict,
+  type SameEventVerdict,
 } from "@idhazh/common-contracts";
 import {
   captureEvaluationRunPath,
@@ -86,7 +86,7 @@ function buildDay(date: string, offset: number, count = 2) {
 
 function buildLabels(
   frozen: EvaluationSet,
-  verdicts?: readonly SameStoryVerdict[],
+  verdicts?: readonly SameEventVerdict[],
   options: { independent?: boolean; origin?: "human" | "model" | "unverified" } = {},
 ): EvaluationLabels {
   const independent = options.independent ?? true;
@@ -398,7 +398,7 @@ test("two-day freeze, recorded capture and scoring preserve hashes, blinding, an
       expect(cliOut.join("")).toContain("blockers=missing_labels\n");
 
       // 4. Score with qualified human primary + independent labels -> exit code 0 (measured).
-      const caseVerdicts = onDiskSet.cases.map((_entry, idx): SameStoryVerdict => (idx === 2 ? "NO" : "YES"));
+      const caseVerdicts = onDiskSet.cases.map((_entry, idx): SameEventVerdict => (idx === 2 ? "NO" : "YES"));
       const labels = buildLabels(onDiskSet, caseVerdicts);
       const labelsPath = join(scratch, "labels.json");
       await writeFile(labelsPath, formatEvaluationCanonicalJson(labels));
