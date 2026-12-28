@@ -16,8 +16,7 @@ reader what happened in the world. This page owns the routes and panel placement
 
 Private inputs remain build-time exceptions: Pipelines reads manifests, published
 item facts and day metrics; Summaries keeps its retained cards, daily model-work
-figures and bounded publication dates; Voices keeps the source census, source decisions and feed
-inputs. Those inputs
+figures and bounded publication dates. Those inputs
 are not newly published by removing the chart engine. Hardware's page carries
 configuration and words, then asks its three native ledgers in the browser.
 Existing route shells remain prerendered; Operations uses a static app shell and Data explorer uses the fallback
@@ -81,7 +80,7 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
 | `/console/model/` | **Summaries** | What was written, what did it cost, how did the digest group articles, and how were Top stories selected? |
 | `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide, and did any planted attack succeed? Two tabs, `similarity/` and `guardrails/` |
-| `/console/voices/` | **Voices** | Who supplied the day and what failed; on its Classification tab (`classification/`), what did the model say the articles are; and on its Ranking tab (`ranking/`), where do sources stand and how are feeds discounted? |
+| `/console/voices/` | **Voices** | Who supplied the published articles? Classification (`classification/`) shows what the model said they are. Content Curation (`ranking/`) shows feed checks, recovery, selection and publication outcomes. |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
 
 **Operations and Data explorer draw in the browser.** Operations has its own

@@ -73,14 +73,15 @@ export async function loadChatModel(
   commit ??= await readKeptHeader(env, `${repoUrl}config.json`, "x-repo-commit");
 
   const template = { ...step.chat_template_kwargs, chat_template, add_generation_prompt: true };
-  const encode = (messages: ChatMessage[]) =>
-    tokenizer.apply_chat_template(messages, { ...template, return_dict: true }) as { input_ids: { dims: number[] } };
+  const suffixed = (messages: ChatMessage[]) => appendSystemSuffix(messages, step.system_suffix);
+  const encode = (messages: ChatMessage[]) => tokenizer.apply_chat_template(
+    suffixed(messages), { ...template, return_dict: true }) as { input_ids: { dims: number[] } };
   const countTokens = (messages: ChatMessage[]) => encode(messages).input_ids.dims.at(-1) ?? 0;
 
   async function reply(
     messages: ChatMessage[], { maxNewTokens, onText, signal }: ReplyOptions,
   ): Promise<ChatReply> {
-    const prompt = tokenizer.apply_chat_template(messages, { ...template, tokenize: false }) as string;
+    const prompt = tokenizer.apply_chat_template(suffixed(messages), { ...template, tokenize: false }) as string;
     const inputs = encode(messages);
     const opened = promptOpensReasoning(prompt);
     let written = "";
@@ -147,6 +148,14 @@ export async function loadChatModel(
 
   if (step.device === "webgpu") await reply([{ role: "user", content: "Say hello." }], { maxNewTokens: 4 });
   return { revision: commit, maxOutputTokens: step.max_output_tokens, reply, countTokens };
+}
+
+/** The system message with a model's own switch at its end. */
+export function appendSystemSuffix(messages: ChatMessage[], suffix: string | undefined): ChatMessage[] {
+  if (suffix === undefined) return messages;
+  return messages.map(message => (message.role === "system"
+    ? { ...message, content: `${message.content}\n${suffix}` }
+    : message));
 }
 
 const round = (value: number) => Math.round(value * 10) / 10;

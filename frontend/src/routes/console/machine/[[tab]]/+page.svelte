@@ -118,9 +118,10 @@
 			{#if visible.length > 0}
 				<PanelGroup id={group.id} title={group.title} panels={visible.length} heading={false}>
 					{#if activeTab === 'model-performance'}
-						<PromptSlotPanels answer={reads.answer(queries.promptSlotsQuery)} {calendar} {chart}
+						<PromptSlotPanels answer={reads.answer(queries.promptSlotsQuery)}
+							peaks={reads.answer(queries.peakContextQuery)} {calendar} {chart}
 							panels={visible.filter((id) => id === 'context-headroom' || id === 'prompt-length-extremes')}
-							notes={reads.notes('context-headroom')} rule={modelRule} {polarity} />
+							notes={(id) => reads.notes(id)} rule={modelRule} {polarity} />
 						<LinkedModelPanels cache={reads.answer(queries.promptReuseBySlotQuery)} tokens={reads.answer(readAgainstWrittenQuery)}
 							{calendar} {chart} panels={visible.filter((id) => id === 'prompt-reuse' || id === 'read-against-written')}
 							cacheNotes={reads.notes('prompt-reuse')} tokenNotes={reads.notes('read-against-written')}

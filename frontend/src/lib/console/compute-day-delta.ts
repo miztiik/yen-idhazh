@@ -51,7 +51,7 @@ export function computeDayDelta(
 	const currentDay = current.day;
 	const previousDay = prior === null ? null : prior.day;
 
-	if (value === null || previous === null || previous === 0) {
+	if (value === null || previous === null) {
 		return {
 			value,
 			previous,
@@ -64,7 +64,7 @@ export function computeDayDelta(
 	}
 
 	const diff = value - previous;
-	const rawPct = (diff / Math.abs(previous)) * 100;
+	const rawPct = previous === 0 ? null : (diff / Math.abs(previous)) * 100;
 	const deltaPct = Object.is(rawPct, -0) ? 0 : rawPct;
 	const direction: DeltaDirection = diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat';
 	const verdict = movementVerdict(diff, polarity);

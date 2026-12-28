@@ -57,6 +57,7 @@
 		markInspectedPoints = false,
 		markPickedPoints = false,
 		sharedReadout = false,
+		showDateAxis = true,
 		footnote = true,
 		onInspect,
 		onPick,
@@ -104,6 +105,8 @@
 		/** Also mark the day supplied by the caller, as in synchronized plots. */
 		markPickedPoints?: boolean;
 		sharedReadout?: boolean;
+		/** Omit the labels when another aligned plot renders the shared dates. */
+		showDateAxis?: boolean;
 		/** False drops the tooltip's "Also shown on the page" line. */
 		footnote?: boolean;
 		onInspect?: (column: number | null) => void;
@@ -159,23 +162,32 @@
 	const marks = $derived(supplied === null ? [] : readoutMarks(geometry?.columns ?? []));
 	const showing = $derived(shown ?? supplied?.resting ?? null);
 	const pattern = $derived(`${name}-hatch`);
+	const stackClip = $derived(`${name}-stack-tops`);
 	const selectionBandWidth = $derived(
 		geometry === null ? 0
 			: geometry.stacked || geometry.overlaid ? geometry.step
 			: Math.min(28, Math.max(10, geometry.step * 0.5))
 	);
-	const roundedTopBars = $derived.by(() => {
-		const tops = new Map<string, { bar: SeriesBar; y: number }>();
-		if (roundStackTops && geometry?.stacked) {
-			for (const bar of geometry.bars) {
-				if (bar.outline || bar.value <= 0) continue;
-				const colKey = bar.slotKey ?? bar.date;
-				const prev = tops.get(colKey);
-				if (prev === undefined || bar.y < prev.y) tops.set(colKey, { bar, y: bar.y });
-			}
+	const stackOutlines = $derived.by(() => {
+		if (!roundStackTops || !geometry?.stacked) return [];
+		const bounds = new Map<string, { top: SeriesBar; bottom: number }>();
+		for (const bar of geometry.bars) {
+			if (bar.outline || bar.height <= 0) continue;
+			const key = bar.slotKey ?? bar.date;
+			const prior = bounds.get(key);
+			bounds.set(key, {
+				top: prior === undefined || bar.y < prior.top.y ? bar : prior.top,
+				bottom: Math.max(bar.y + bar.height, prior?.bottom ?? -Infinity)
+			});
 		}
-		return new Set([...tops.values()].map((entry) => entry.bar));
+		// The total stack, not its last segment, determines whether a corner fits.
+		return [...bounds].map(([key, { top, bottom }]) => {
+			const height = bottom - top.y;
+			return { key, date: top.date, rounded: roundBarTopRadius(top.width, height) > 0,
+				path: roundBarTopPath(top.x, top.y, top.width, height) };
+		});
 	});
+	const roundedStackClip = $derived(stackOutlines.some(({ rounded }) => rounded) ? `url(#${stackClip})` : undefined);
 	const declaration = $derived(geometry === null ? null : ruleDeclaration(geometry.rule));
 	const guides = $derived.by(() => {
 		if (geometry === null) return [];
@@ -346,6 +358,16 @@
 					</pattern>
 				</defs>
 			{/if}
+			{#if roundedStackClip}
+				<defs>
+					<clipPath id={stackClip}>
+						{#each stackOutlines as stack (stack.key)}
+							<path d={stack.path} class:round-stack-top={stack.rounded} data-series-stack-outline={stack.date}
+								data-series-stack-slot={stack.key} />
+						{/each}
+					</clipPath>
+				</defs>
+			{/if}
 			{@render plotBackground?.(geometry)}
 			{#snippet heldColumn(layer: 'band' | 'pin')}
 				{#if held !== null}
@@ -376,7 +398,8 @@
 				/>
 			{/if}
 			{#each geometry.axis.ticks as tick (tick.value)}
-				<line x1={box.left} x2={box.right} y1={tick.at} y2={tick.at} stroke="var(--chart-grid)" />
+				<line x1={box.left} x2={box.right} y1={tick.at} y2={tick.at} stroke="var(--chart-grid)"
+					stroke-dasharray={geometry.logarithmic && tick.value === 0 ? '2 3' : undefined} />
 				{#if tick.text}
 					<text
 						x={box.left - TICK}
@@ -388,8 +411,9 @@
 					>
 				{/if}
 			{/each}
-			<line x1={box.left} x2={box.right} y1={box.bottom} y2={box.bottom} stroke="var(--chart-axis)" />
-			{#each geometry.ticks as tick (tick.index)}
+			<line x1={box.left} x2={box.right} y1={box.bottom} y2={box.bottom} stroke="var(--chart-axis)"
+				stroke-dasharray={geometry.logarithmic && geometry.axis.ticks.some((tick) => tick.value === 0) ? '2 3' : undefined} />
+			{#each showDateAxis ? geometry.ticks : [] as tick (tick.index)}
 				<line
 					x1={geometry.columns[tick.index]}
 					x2={geometry.columns[tick.index]}
@@ -456,22 +480,13 @@
 							{/if}
 						{/if}
 					{/each}
-					{#each geometry.bars.filter((bar) => !bar.outline) as bar (`solid:${bar.label} ${bar.slotKey ?? bar.date}`)}
-						{#if bar.value === 0}
-							<line x1={bar.x} x2={bar.x + bar.width} y1={bar.y} y2={bar.y}
-								stroke={bar.fill} stroke-width={LINE} stroke-linecap="butt"
-								data-series-zero={bar.date} data-readout-key={bar.label} />
-						{:else if roundedTopBars.has(bar) && roundBarTopRadius(bar.width, bar.height) > 0}
-							<path
-								d={roundBarTopPath(bar.x, bar.y, bar.width, bar.height)}
-								style:fill={bar.hatched && hatch !== null ? `url(#${pattern})` : bar.fill}
-								class="round-stack-top"
-								data-series-bar={bar.label}
-								data-series-day={bar.date}
-								data-series-slot={bar.slotKey}
-								data-readout-key={bar.label}
-							/>
-						{:else}
+					{#each geometry.bars.filter((bar) => !bar.outline && bar.value === 0) as bar (`zero:${bar.label} ${bar.slotKey ?? bar.date}`)}
+						<line x1={bar.x} x2={bar.x + bar.width} y1={bar.y} y2={bar.y}
+							stroke={bar.fill} stroke-width={LINE} stroke-linecap="butt"
+							data-series-zero={bar.date} data-readout-key={bar.label} />
+					{/each}
+					<g clip-path={roundedStackClip}>
+						{#each geometry.bars.filter((bar) => !bar.outline && bar.value !== 0) as bar (`solid:${bar.label} ${bar.slotKey ?? bar.date}`)}
 							<rect
 								x={bar.x}
 								y={bar.y}
@@ -483,8 +498,8 @@
 								data-series-slot={bar.slotKey}
 								data-readout-key={bar.label}
 							/>
-						{/if}
-					{/each}
+						{/each}
+					</g>
 					{#each geometry.bars.filter((bar) => bar.outline && bar.capBreak?.mode === 'halo') as bar (`halo:${bar.label} ${bar.slotKey ?? bar.date}`)}
 						{@const s = bar.strokeWidth ?? 1}
 						<line
@@ -511,17 +526,21 @@
 							data-readout-key={bar.label}
 						/>
 					{/each}
-					{#each geometry.joins as join, at (at)}
-						<line
-							x1={join.x}
-							x2={join.x + join.width}
-							y1={join.y}
-							y2={join.y}
-							stroke="var(--color-surface)"
-							stroke-width={JOIN}
-							pointer-events="none"
-						/>
-					{/each}
+					{#if geometry.joins.length}
+						<g clip-path={roundedStackClip}>
+							{#each geometry.joins as join, at (at)}
+								<line
+									x1={join.x}
+									x2={join.x + join.width}
+									y1={join.y}
+									y2={join.y}
+									stroke="var(--color-surface)"
+									stroke-width={JOIN}
+									pointer-events="none"
+								/>
+							{/each}
+						</g>
+					{/if}
 				{/if}
 			</g>
 			{#if geometry.reconciliation !== undefined}
@@ -683,6 +702,7 @@
 		max-inline-size: 100%;
 		block-size: auto;
 		cursor: crosshair;
+		overflow: visible;
 	}
 
 	.date-series:focus:not(:focus-visible) { outline: none; }

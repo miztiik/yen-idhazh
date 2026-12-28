@@ -20,7 +20,7 @@ const MESSAGES = [
   { role: "system", content: "Answer with one word: YES, NO or UNCLEAR." },
   { role: "user", content: "A: Example Lab publishes a smaller inference model.\n"
     + "B: Example Lab releases a compact model under a permissive licence.\n"
-    + "Are these the same story?" },
+    + "Are these the same event?" },
 ] satisfies GenerateModelCompletionRequest["messages"];
 const REPLY_TOKENS = 4;
 const PRINTED_ALTERNATIVES = 5;

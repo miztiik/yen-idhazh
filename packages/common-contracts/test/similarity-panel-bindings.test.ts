@@ -7,7 +7,7 @@ import {
 import {
   BucketSchema, DrawAttemptSchema, DrawSamplingSchema, DrawSliceSchema,
 } from "../src/story-draw/declare-story-draw";
-import { SameStoryVerdictSchema } from "../src/schemas/similarity-judge-evaluation.schema";
+import { SameEventVerdictSchema } from "../src/schemas/similarity-judge-evaluation.schema";
 
 const observations = readFileSync(
   new URL("../../../frontend/src/lib/console/judge-observations.ts", import.meta.url), "utf8",
@@ -70,6 +70,6 @@ test("judgement names the producer's diagnostic statuses and verdicts", () => {
     const body = capture(observations, new RegExp(`export const ${name} = \\{(.*?)\\n\\} as const;`, "s"));
     expect(new Set(names(body, /^\s*(\w+):/gm))).toEqual(new Set(schema.options));
   }
-  expect(new Set(literals(observations, "VERDICTS"))).toEqual(new Set(SameStoryVerdictSchema.options));
+  expect(new Set(literals(observations, "VERDICTS"))).toEqual(new Set(SameEventVerdictSchema.options));
   expect(literals(observations, "PAIR_BUCKETS")).toEqual(BucketSchema.options);
 });

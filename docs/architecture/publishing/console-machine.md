@@ -1,6 +1,6 @@
 # What the Hardware route draws
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-28
 
 Hardware answers which runners handled the work, what it cost, and what the
 model read and wrote. Runners, CPU/RAM Use and Model performance have static
@@ -97,8 +97,12 @@ The native `item-health` rows supply summary prompt samples and the context
 size divided by recorded parallel slots. The two prompt panels share a run/day
 selection. Each size retains its own actual samples, P90 use and room,
 min-to-max whiskers, P90-to-P99 body, P95 line and ceiling. The use panel draws
-P90 and the longest prompt against the slot ceilings on a logarithmic token
-axis, and its bar shows the largest prompt's share of its slot. The
+P90, the longest prompt and the peak prompt plus reply against the slot
+ceilings on a logarithmic token axis, and its bar shows the largest prompt's
+share of its slot. The peak prompt plus reply is the largest
+`llamacpp:n_tokens_max` among a run's or day's Digest `serve-summarizer` rows
+in `task-performance`. The model server counts it over every call, visual
+planning included, and a run or day without a reading leaves a gap. The
 longest prompt and its remaining room are separate headlines from the same
 tightest slot; movement stays neutral when the capacity set or the tightest
 capacity changes. The plot does not fill the gap above the maximum. No run

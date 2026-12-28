@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { buildMemoryMessages, fitAnswerPrompt, writeStoryText, type PromptStory } from "../src/build-answer-prompt";
 import { ChatConfigSchema } from "../src/declare-chat-config";
-import type { ChatMessage } from "../src/load-chat-model";
+import { appendSystemSuffix, type ChatMessage } from "../src/load-chat-model";
 
 const { browser: settings } = ChatConfigSchema.parse(
   await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
@@ -62,4 +62,11 @@ test("the memory call reads no story", () => {
     { role: "system", content: settings.prompts.memory_system },
     { role: "user", content: "Who won the 1998 World Cup?" },
   ]);
+});
+
+test("a model's switch ends the system message and leaves the others", () => {
+  const messages: ChatMessage[] = [{ role: "system", content: "Rules." }, { role: "user", content: "Question?" }];
+  expect(appendSystemSuffix(messages, "/system_override"))
+    .toEqual([{ role: "system", content: "Rules.\n/system_override" }, { role: "user", content: "Question?" }]);
+  expect(appendSystemSuffix(messages, undefined)).toBe(messages);
 });

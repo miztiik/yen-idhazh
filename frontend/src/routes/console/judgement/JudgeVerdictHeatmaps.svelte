@@ -20,10 +20,10 @@
 	} = $props();
 
 	const views = [
-		{ key: 'yes', title: 'Agreed YES by date and score', note: 'Share of recorded pairs that both orders called the same story.' },
+		{ key: 'yes', title: 'Agreed YES by date and score', note: 'Share of recorded pairs that both orders called the same event.' },
 		{ key: 'unclear', title: 'Agreed UNCLEAR by date and score', note: 'Share of recorded pairs that received UNCLEAR in both orders.' },
 		{ key: 'split', title: 'Split answers by date and score', note: 'Share of recorded pairs whose two valid answers differed.' },
-		{ key: 'no', title: 'Agreed NO by date and score', note: 'Share of recorded pairs that both orders called different stories.' },
+		{ key: 'no', title: 'Agreed NO by date and score', note: 'Share of recorded pairs that both orders called different events.' },
 		{ key: 'entropy', title: 'Answer entropy by date and score', note: 'Spread across three groups among pairs with two valid answers: agreed YES, agreed NO, and UNCLEAR or split.' }
 	] as const;
 	const tone = (key: ClassifiedOutcome) => `var(${OUTCOME_STYLE[key].token})`;

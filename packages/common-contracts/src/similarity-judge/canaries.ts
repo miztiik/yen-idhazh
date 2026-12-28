@@ -1,6 +1,6 @@
 /** Known-answer declarations, read identically by preparation, review and shards. */
 import { SlugSchema } from "../schemas/primitives";
-import { SameStoryVerdictSchema as VerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
+import { SameEventVerdictSchema as VerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
 import { MAX_PLANTED_TREE_CASES, PlantedTreeCaseSchema } from "../tree-judge/declare-planted-tree-cases";
 import { z } from "zod";
 import { UtcDay } from "./preparation";
