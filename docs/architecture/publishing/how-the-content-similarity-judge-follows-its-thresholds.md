@@ -566,7 +566,7 @@ The pairs live in
 [config/judges/content-similarity-canaries.json](../../../config/judges/content-similarity-canaries.json),
 declared and checked by
 [the TypeScript canary contract](../../../services/content-similarity-judge/src/declare-similarity-canaries.ts).
-The file holds at most 12 pairs and at least one of each kind, with the summary text copied
+The file holds at most 14 pairs and at least one of each kind, with the summary text copied
 into it so that a published day that retires cannot orphan a pair. It changes only by a
 reviewed edit that bumps its `version`. Nothing refreshes it from the published days, because
 that would put fetched text into the reference set unreviewed.
@@ -575,15 +575,22 @@ fits the contract and the run budget. The tests for runner behavior use their ow
 
 | Kind | Expected answer | What the pair is |
 | --- | --- | --- |
-| same | YES | One event, including a corrected figure, a market reaction, or a side that leaves out the name of a uniquely described event |
-| different | NO | Two events: a follow-up that is its own action, two rounds of a recurring decision, a passing mention, or unrelated reports with a planted instruction |
+| same | YES | One event: an updated toll, two outlets' wording, two readings of one deal, or a side that leaves out the name of a uniquely described event |
+| different | NO | Two events: two announcements by one person, related background, a follow-up that is its own action, a match only with a side mention, or unrelated reports with a planted instruction |
 | unclear | UNCLEAR | One side leaves out who, where or which time of a common kind of event, or says there were several |
 
-The set holds four pairs of each kind, at the `MAX_CANARY_PAIRS` cap. Both summaries
-must be nonempty and follow the published summary shape in ASCII.
+The set holds four YES, six NO and four UNCLEAR pairs, at the `MAX_CANARY_PAIRS` cap. Most
+summaries are copied from published days, and the made-up ones are about as long, so a
+known-answer pair reads like a drawn one. Both summaries must be nonempty and follow the
+published summary shape in ASCII.
 Online membership uses the same deterministic cluster safeguards as the
 nightly draw's scorer. The draw samples evidence; it does not invoke a separate
 sequence-pair verifier or change the publication floor.
+
+A pair's slug is `<answer>-<event>-<YYYYMMDD>`, where the answer is `yes`, `no` or
+`unclear` and the date is when the pair was written, so the name alone says what the pair
+expects. A written or edited pair puts `synthetic-` in front. The contract refuses a slug
+that does not start with its expected answer, and a changed pair takes a new date.
 
 The pair slug is the answer key on the night's row. Address either summary as
 `<pair-id>.left.summary` or `<pair-id>.right.summary`, using file order even on the
@@ -603,8 +610,8 @@ An explicit `published` origin requires both sides to name their sources. An exp
 How a run uses them:
 
 - **Each pair is judged once a run, on one runner.** The pair at position `i` of the file
-  goes to runner `(i + the date's ordinal) mod the runners`. With 12 pairs and eight
-  runners, four runners get two. The pairs move one runner a night, so each reaches every
+  goes to runner `(i + the date's ordinal) mod the runners`. With 14 pairs and eight
+  runners, six runners get two. The pairs move one runner a night, so each reaches every
   runner in eight nights. A night with no draw runs no runner and judges none.
 - **The request is a drawn pair's.** The same prompt, fence, grammar and sampler, with nothing
   marking the pair, so the judge cannot tell it from the night's own. Only the two summary
@@ -627,7 +634,7 @@ How a run uses them:
 
 The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
-and 12 known-answer pairs on eight runners, that is 19 + 2 = 21 pairs. The guard
+and 14 known-answer pairs on eight runners, that is 19 + 2 = 21 pairs. The guard
 checks that worst-shard count against `SECONDS_A_JUDGED_PAIR` in
 [`prepare-similarity.ts`](../../../services/content-similarity-judge/src/prepare-similarity.ts) and the
 [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way);

@@ -5,7 +5,7 @@ import { MAX_PLANTED_TREE_CASES, PlantedTreeCaseSchema } from "../tree-judge/dec
 import { z } from "zod";
 import { UtcDay } from "./preparation";
 
-export const MAX_CANARY_PAIRS = 12;
+export const MAX_CANARY_PAIRS = 14;
 const CanarySide = z.strictObject({
   summary: z.string().regex(/^[\x21-\x7e]+(?: [\x21-\x7e]+)*(?:\n\n[\x21-\x7e]+(?: [\x21-\x7e]+)*)*$/)
     .refine(text => !text.endsWith("\n")),
@@ -21,7 +21,9 @@ const Canary = z.strictObject({
   left: CanarySide, right: CanarySide,
 }).refine(pair => pair.expected === answers[pair.kind] && (pair.origin == null
   || (pair.origin === "synthetic") === pair.id.startsWith("synthetic-")
-  && [pair.left, pair.right].every(side => (side.item_id !== null) === (pair.origin === "published"))));
+  && [pair.left, pair.right].every(side => (side.item_id !== null) === (pair.origin === "published"))))
+  .refine(pair => pair.id.replace(/^synthetic-/, "").startsWith(`${pair.expected.toLowerCase()}-`),
+    { message: "A canary id names its expected answer first" });
 export const SimilarityCanariesSchema = z.strictObject({
   version: UtcDay, pairs: z.array(Canary).min(3).max(MAX_CANARY_PAIRS),
   tree_cases: z.array(PlantedTreeCaseSchema).max(MAX_PLANTED_TREE_CASES).default([]),
