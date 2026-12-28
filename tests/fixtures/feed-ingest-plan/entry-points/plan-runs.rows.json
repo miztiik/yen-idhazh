@@ -9,7 +9,7 @@
     "selection_metrics": {
       "selected_website_groups": 1,
       "selected_feeds": 1,
-      "mean_substance_score": 0.15933333333333333
+      "mean_substance_score": 0.1593
     },
     "strategy": "bin-pack",
     "dispatch_count": 4,

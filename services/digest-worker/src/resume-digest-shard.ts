@@ -1,7 +1,7 @@
 /** Validate sealed members before a trusted same-launch shard resumes. */
 import { join } from "node:path";
 import type { WriterIdentity } from "@idhazh/common-contracts";
-import { readDigestSelection } from "@idhazh/common-contracts";
+import { readDigestSelection, roundScore } from "@idhazh/common-contracts";
 import { validateDigestWorkerMembers } from "@idhazh/common-contracts/validate-digest-worker-members";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
@@ -98,7 +98,7 @@ export async function resumeDigestShard(input: {
     const expectedTimeSource = {
       published_at: "feed", first_seen: "first_seen", unavailable: "unknown",
     } as const;
-    if (saved.health.selection_score !== item.selected.ratings.base_article_score + input.selection.rank_offset
+    if (saved.health.selection_score !== roundScore(item.selected.ratings.base_article_score + input.selection.rank_offset)
       || saved.health.tier !== item.selected.tier
       || saved.health.published_at !== (item.selected.timing_at?.replace(/\.\d+Z$/u, "Z") ?? null)
       || saved.health.time_source !== expectedTimeSource[item.selected.timing_basis]) {

@@ -1,6 +1,6 @@
 /** Which saved score parts add up to the planner's base and selection scores? */
 import { z } from "zod";
-import { SELECTION_SCORE_PARTS, toSelectionScore } from "../scale-selection-score";
+import { roundScore, SELECTION_SCORE_PARTS, toSelectionScore } from "../scale-selection-score";
 
 const finiteScore = z.number().finite();
 export const SelectedArticleAdjustmentSchema = z.strictObject({
@@ -25,11 +25,14 @@ export const SelectedArticleRatingsSchema = z.strictObject({
     ctx.addIssue({ code: "custom", message: "score ceiling must be positive", path: ["adjustments"] });
     return;
   }
-  const base = ((value.feed_authority_score + value.recency_score) + pass!.value) + substance!.value;
+  const sum = ((value.feed_authority_score + value.recency_score) + pass!.value) + substance!.value;
   const points = ((value.base_article_score + domain!.value) + feed!.value) + novelty!.value;
-  const marginal = ceiling === undefined ? points : toSelectionScore(points, ceiling.value);
-  if (base !== value.base_article_score) ctx.addIssue({ code: "custom", message: "base score must match its cached components", path: ["base_article_score"] });
-  if (marginal !== value.marginal_score) ctx.addIssue({ code: "custom", message: "marginal score must match its ordered adjustments", path: ["marginal_score"] });
+  // Rows saved with a ceiling before four decimals keep an exact base and a three-decimal score.
+  const bases = ceiling === undefined ? [sum] : [sum, roundScore(sum)];
+  const marginals = ceiling === undefined ? [points]
+    : [toSelectionScore(points, ceiling.value), toSelectionScore(points, ceiling.value, 3)];
+  if (!bases.includes(value.base_article_score)) ctx.addIssue({ code: "custom", message: "base score must match its cached components", path: ["base_article_score"] });
+  if (!marginals.includes(value.marginal_score)) ctx.addIssue({ code: "custom", message: "marginal score must match its ordered adjustments", path: ["marginal_score"] });
 });
 
 export type SelectedArticleRatings = z.infer<typeof SelectedArticleRatingsSchema>;
