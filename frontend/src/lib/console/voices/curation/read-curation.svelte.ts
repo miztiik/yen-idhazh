@@ -22,6 +22,7 @@ const owners: Readonly<Record<string, readonly Key[]>> = {
 	'publisher-selections': ['selection'], 'selection-scores': ['selection'], 'why-chosen': ['selection'],
 	'article-failure-reasons': ['rejected'], 'article-requests': ['feeds'],
 	'zero-publications': ['feeds', 'published'],
+	'article-loss-publishers': ['feeds', 'published', 'rejected'],
 	'article-publication': ['feeds', 'selection', 'published', 'rejected']
 };
 type Reading = { readonly answer: Answer; readonly range: Range | null };
