@@ -336,6 +336,9 @@
 	--judge-psi-significant: #392924;
 	--judge-unclear: #ffe252;
 	--judge-split: #78cbee;
+	--judge-entropy-low: #3c3f8f;
+	--judge-entropy-middle: #8a5cd6;
+	--judge-entropy-high: #f285d0;
 	--operation-written: #48c99b;
 	--operation-partial: #f7ce46;
 	--operation-deferred: #f2b54b;
@@ -502,6 +505,9 @@
 	--judge-psi-significant: #fceee8;
 	--judge-unclear: #e8ce24;
 	--judge-split: #78cbee;
+	--judge-entropy-low: #cfcbef;
+	--judge-entropy-middle: #9561c9;
+	--judge-entropy-high: #8b1b7b;
 	--operation-written: #258e64;
 	--operation-partial: #e2b019;
 	--operation-deferred: #d97f14;

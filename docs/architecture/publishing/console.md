@@ -375,10 +375,11 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   color at 100%. A score band no pair reached in the shown dates is left out.
   Entropy instead uses only two valid orders per pair and groups split with
   agreed UNCLEAR. One populated group gives zero bits; equal thirds give
-  `log2(3)` bits. Its scale runs red (0 bits) through yellow to green (an even
-  mix). The colors repeat the answer colors but here mean only how mixed the
-  answers were, not which answer or how accurate, so the scale keeps its own
-  key. Show support and distinguish zero from no evidence.
+  `log2(3)` bits. Its scale runs through three colors no answer uses, from
+  `judge_entropy_low` (0 bits) through `judge_entropy_middle` to
+  `judge_entropy_high` (an even mix), so a cell never reads as an answer: the
+  scale measures how mixed the answers were, not which answer or how accurate.
+  Show support and distinguish zero from no evidence.
   Changes in the mix or in recorded settings are not proof of judge drift.
   Negative scores occupy an underflow band in these heatmaps.
 - **Score zone matrix and precision vs recall:** The matrix crosses agreed
