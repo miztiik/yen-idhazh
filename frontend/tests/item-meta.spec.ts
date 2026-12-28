@@ -129,7 +129,10 @@ test('all folded outlets and repeat-outlet pieces stay reachable via native deta
         ['./ReadAloud.svelte', './ReadAloud.server.mjs'],
         ['./SourceLink.svelte', './SourceLink.server.mjs']
     ];
-    await compiled('src/lib/components/ReadAloud.svelte', 'ReadAloud', []);
+    await compiled('src/lib/components/ReadAloud.svelte', 'ReadAloud', [
+        ['$lib/speech/describe-story', lib('speech/describe-story')],
+        ['$lib/speech/listening-context', lib('speech/listening-context')]
+    ]);
     await compiled('src/lib/components/SourceLink.svelte', 'SourceLink', []);
     const modPath = await compiled('src/lib/components/ItemMeta.svelte', 'ItemMeta', metaRewrites);
     void rewrite;

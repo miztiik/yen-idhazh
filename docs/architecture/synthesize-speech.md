@@ -7,9 +7,8 @@ service report?
 
 `services/synthesize-speech` turns a piece of text into a WAV file with one of
 the registered voice models, on the job's own CPU, and answers on loopback. No
-text leaves the runner. The published site keeps using the browser's own speech
-voices; the separate local page below is the trial for a downloaded on-device
-model.
+text leaves the runner. The published site does not call it: its Listen buttons
+run a smaller model in the reader's browser ([below](#on-the-published-site)).
 
 ```mermaid
 flowchart LR
@@ -149,9 +148,22 @@ The voices, Mix run, speeds, prefetch, cache name and download address live in
 [browser.json](../../config/synthesize-speech/browser.json). The shared schema
 refuses insecure addresses and unsafe paths before the page can start.
 
-This trial does not replace the published `Listen` control. That replacement is
-a separate trust-boundary decision, because the published page would need a
-content-security policy that allows the voice host and locally made audio.
+## On the published site
+
+Each card's **Listen** button, and **Listen to N stories** above the list, open
+the same player, which reads the page's stories in the order it shows them.
+Nothing loads until a press: the player is its own chunk, and the voice downloads
+on the first one. Reading carries on while the reader moves between the home page,
+a day and its sections for the same day, and stops on any other page. A story the
+pager has not drawn yet is drawn when the voice reaches it.
+
+Where the voices cannot run or download, the browser's own voice reads in the same
+player, and if the player itself cannot load, it reads that one story. With no
+voice at all, the buttons do not appear. `"enabled": false` leaves only the
+browser's voice.
+
+The page's content-security policy admits the voice hosts named in `browser.json`
+and locally made audio.
 
 ## Design rationale
 
@@ -171,7 +183,7 @@ Revisions follow each publisher's branch instead of pinning a commit. The commit
 is recorded with every response, so a change in a voice is traceable to the
 files that made it.
 
-The browser trial runs no JavaScript it did not commit: the publisher's small
+The browser player runs no JavaScript it did not commit: the publisher's small
 drivers are copied into `frontend/src/lib/speech/vendor/` by
 `frontend/scripts/vendor-speech-runtime.ts`, so a change in them arrives as a
 diff. Voices, dictionaries and WebAssembly stay on the publisher's host and follow

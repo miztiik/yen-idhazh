@@ -117,7 +117,7 @@ export default defineConfig({
 		// the three layers, the defaults and the build-only keys it strips all stay
 		// in the one module that owns them (Guardrail #6).
 		__UI_CONFIG__: JSON.stringify(uiConfig()),
-		// The local, dev-only speech page. No published route imports this value.
+		// The reading player's voices and knobs, and the local speech lab's.
 		__BROWSER_SPEECH__: JSON.stringify(browserSpeech),
 		// What on-device search reads, keeps and shows.
 		//
