@@ -23,7 +23,7 @@
 	import DigestList from '$lib/components/DigestList.svelte';
 	import EmptyDay from '$lib/components/EmptyDay.svelte';
 	import PayloadState from '$lib/components/PayloadState.svelte';
-	import { loadHotPills, type HotPill } from '$lib/data/load-hot-stories';
+	import { loadHotPills, type HotPills } from '$lib/data/load-hot-stories';
 	import { olderEdition, publishedStoryCount } from '$lib/day-shape';
 	import { longDate } from '$lib/format';
 	import type { DayForPage } from '$lib/payload/types';
@@ -91,14 +91,13 @@
 		};
 	});
 
-	/** Which of the day's stories the committed hot list marks, once read. */
-	let hot = $state.raw<ReadonlyMap<string, HotPill>>(new Map());
+	/** Every story the committed hot list marks, once read. */
+	let hot = $state.raw<HotPills>(new Map());
 
 	$effect(() => {
-		const date = data.day?.date;
-		if (!date) return;
+		if (!data.day) return;
 		const controller = new AbortController();
-		void loadHotPills(date, controller.signal).then((pills) => {
+		void loadHotPills(controller.signal).then((pills) => {
 			if (!controller.signal.aborted) hot = pills;
 		});
 		return () => controller.abort();

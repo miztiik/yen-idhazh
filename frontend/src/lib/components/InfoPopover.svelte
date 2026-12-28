@@ -19,15 +19,12 @@
 
 	let {
 		triggers,
-		content,
-		tooltipAttributes = () => ({})
+		content
 	}: {
 		/** The buttons; each spreads `trigger(key)` with a key of its own. */
 		triggers: Snippet<[(key: string) => PopoverTrigger]>;
 		/** The tooltip's words for the open trigger. */
 		content: Snippet<[string]>;
-		/** Extra attributes on the open tooltip. */
-		tooltipAttributes?: (key: string) => Record<string, string>;
 	} = $props();
 
 	interface OpenTooltip {
@@ -56,6 +53,7 @@
 
 	const clear = () => {
 		active = null;
+		pressed = null;
 	};
 
 	const show = (key: string, element: HTMLElement) => {
@@ -72,8 +70,11 @@
 	};
 
 	// A tap focuses its button, which opens the tooltip, before the click arrives. So a
-	// click goes by what was open when its press began, not by what is open now.
+	// click goes by what was open when its press began, not by what is open now. A key
+	// press has no such moment, as focus opened the tooltip long before it, so it
+	// closes only what an earlier press opened.
 	let openAtPress: boolean | null = null;
+	let pressed: string | null = null;
 	/** A trigger a pen opened just by arriving, which its own tap must not close. */
 	let penArrived: string | null = null;
 
@@ -83,10 +84,14 @@
 	};
 
 	const toggle = (key: string, element: HTMLElement, byKeyboard: boolean) => {
-		const open = byKeyboard ? active?.key === key : (openAtPress ?? active?.key === key);
+		const open = byKeyboard ? active?.key === key && pressed === key : (openAtPress ?? active?.key === key);
 		openAtPress = null;
-		if (open) clear();
-		else show(key, element);
+		if (open) {
+			clear();
+			return;
+		}
+		show(key, element);
+		pressed = key;
 	};
 
 	const trigger = (key: string): PopoverTrigger => ({
@@ -107,7 +112,10 @@
 
 	onMount(() => {
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') clear();
+			if (event.key !== 'Escape' || active === null) return;
+			// Used here, so a card behind the tooltip stays open.
+			event.preventDefault();
+			clear();
 		};
 		document.addEventListener('keydown', onKey);
 		window.addEventListener('scroll', clear, true);
@@ -146,7 +154,6 @@
 		class="info-popover"
 		role="tooltip"
 		popover="manual"
-		{...tooltipAttributes(active.key)}
 		bind:this={tooltip}
 		style:left="{position.left}px"
 		style:top="{position.top}px"

@@ -1,11 +1,10 @@
 <script lang="ts">
-	/** The pills at the trailing edge of one story's card: hot topic, outcome sentiment and live stances.
+	/** The pills on one story's card: hot topic, outcome sentiment and live stances.
 	 *
-	 * Inspectable pills rendered in the card eyebrow with a viewport-clamped hover,
-	 * focus, and tap tooltip. Sentiment and stance words come from
-	 * config/taxonomy.json; the hot-topic pill comes first and only the home page
-	 * passes one. Older stories with no recorded classification render nothing and
-	 * reserve no space.
+	 * Inspectable pills with a viewport-clamped hover, focus, and tap tooltip.
+	 * Sentiment and stance words come from config/taxonomy.json; the hot-topic pill
+	 * comes first and only the home page passes one. Older stories with no recorded
+	 * classification render nothing and reserve no space.
 	 */
 	import type { HotPill } from '$lib/data/load-hot-stories';
 	import Icon from '$lib/icons/Icon.svelte';
@@ -33,12 +32,7 @@
 </script>
 
 {#if pills.length || hot}
-	<InfoPopover
-		tooltipAttributes={(key): Record<string, string> =>
-			key === HOT_KEY
-				? { 'data-hot-tooltip': '' }
-				: { 'data-classifier-tooltip': pillOf(key).id, 'data-classifier-tooltip-group': pillOf(key).group }}
-	>
+	<InfoPopover>
 		{#snippet triggers(trigger)}
 			<div class="classifiers" data-item-classifiers>
 				{#if hot}
@@ -69,11 +63,13 @@
 				{#if hot}<HotTopicDetail pill={hot} />{/if}
 			{:else}
 				{@const pill = pillOf(key)}
-				{#if pill.group === 'stance' && pill.groupLabel}
-					<span class="tooltip-axis">{pill.groupLabel}</span>
-				{/if}
-				<strong class="tooltip-label">{pill.label}</strong>
-				<p class="tooltip-definition">{pill.definition ?? pill.detail}</p>
+				<div class="tooltip-body" data-classifier-tooltip={pill.id} data-classifier-tooltip-group={pill.group}>
+					{#if pill.group === 'stance' && pill.groupLabel}
+						<span class="tooltip-axis">{pill.groupLabel}</span>
+					{/if}
+					<strong class="tooltip-label">{pill.label}</strong>
+					<p class="tooltip-definition">{pill.definition ?? pill.detail}</p>
+				</div>
 			{/if}
 		{/snippet}
 	</InfoPopover>
@@ -126,6 +122,10 @@
 		align-items: center;
 		gap: var(--space-1);
 		font-weight: 600;
+	}
+
+	.tooltip-body {
+		display: contents;
 	}
 
 	.tooltip-axis {

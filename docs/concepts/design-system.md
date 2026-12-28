@@ -136,13 +136,16 @@ and never borrow pipeline confidence hues (`--band-*`).
 ### The hot-topic pill
 
 The home page marks a story in a hot topic or event with a solid "Hot topic" pill
-and a flame glyph, first in the card's trailing pill group: at most one a card,
-wrapping with the group on a phone. It is filled where sentiment and stance pills
-are tinted, because it reports what is busy today rather than classifying the
-story. `--pill-hot-bg` and `--pill-hot-text` in tokens.css give it one flame
-orange a theme, off the confidence hues. Its tooltip states the rule's inputs:
-the topic's name or the event's headline, the reports and outlets in the window
-against the window before, and the counting time in UTC.
+and a flame glyph wherever it draws the story as a card, at most one a card. On
+a list or related-search card it comes first in the trailing pill group and
+wraps with it on a phone; on a top or developing story card it sits above the
+headline. Pressing it shows its tooltip and never opens or closes the card. It
+is filled where sentiment and stance pills are tinted, because it reports what
+is busy today rather than classifying the story. `--pill-hot-bg` and
+`--pill-hot-text` in tokens.css give it one flame orange a theme, off the
+confidence hues. Its tooltip states the rule's inputs: the topic's name or the
+event's headline, the reports and outlets in the window against the window
+before, and the counting time in UTC.
 [Hot topics](../architecture/track-topics.md#hot-topics) says when it shows.
 
 Primary controls use tap-height targets. Secondary publisher links in a compact item footer currently use the footer's line height; this is a smaller phone target, not the standard for a new control bar.
