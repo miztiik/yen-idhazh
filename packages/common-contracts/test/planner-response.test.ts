@@ -7,7 +7,11 @@ import {
 
 async function recording() {
   const root = new URL("../../../tests/fixtures/feed-ingest-plan/entry-points/", import.meta.url);
-  const response = PlannerRunResponseSchema.parse(await Bun.file(new URL("response.json", root)).json());
+  const saved = await Bun.file(new URL("response.json", root)).json();
+  saved.health.rows = saved.health.rows.map((row: Record<string, unknown>) => ({
+    publisher_id: null, article_request_outcomes: null, ...row,
+  }));
+  const response = PlannerRunResponseSchema.parse(saved);
   const rows = SelectedArticleRowSchema.array().parse(await Bun.file(new URL("selected-articles.rows.json", root)).json());
   return { response, rows };
 }

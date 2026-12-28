@@ -4,8 +4,24 @@ import { FEED_HEALTH_STATE_VERSION } from "../version";
 import { CountSchema, DateStampSchema, FiniteSchema, NonEmptySchema, PositiveCountSchema, RunIdSchema, Sha256Schema, SlugSchema, reject } from "./primitives";
 import { RecordedInstantSchema } from "./recorded-instant.schema";
 import { OperationLinkSchema } from "./operation-metadata.schema";
+import { FetchFailureSchema } from "./harvest-diagnostics.schema";
 
 const Ratio = FiniteSchema.min(0).max(1);
+export const ArticleRequestOutcomeSchema = z.strictObject({
+  http_status: z.int().min(100).max(599).nullable(),
+  failure_code: FetchFailureSchema.nullable(),
+  count: PositiveCountSchema,
+});
+export const ArticleRequestOutcomesSchema = z.array(ArticleRequestOutcomeSchema).superRefine((groups, ctx) => {
+  const keys = new Set<string>();
+  for (const group of groups) {
+    const key = JSON.stringify([group.http_status, group.failure_code]);
+    if (keys.has(key)) reject(ctx, "article request outcomes must have distinct status and failure groups");
+    keys.add(key);
+  }
+});
+export type ArticleRequestOutcome = z.infer<typeof ArticleRequestOutcomeSchema>;
+export type ArticleRequestOutcomes = z.infer<typeof ArticleRequestOutcomesSchema>;
 export const FeedCheckResultSchema = z.enum([
   "valid-feed", "confirmed-http-failure", "other-http-failure", "timeout",
   "transport-unknown", "local-failure", "interrupted",
@@ -28,7 +44,8 @@ export const FeedHealthRejectionCountSchema = z.strictObject({
   stage: NonEmptySchema, attribution: z.enum(["feed", "pipeline", "unknown"]).nullable(),
 });
 export const FeedHealthStateRowSchema = z.strictObject({
-  feed_id: SlugSchema, endpoint_key: Sha256Schema, checked_at: RecordedInstantSchema.nullable(),
+  feed_id: SlugSchema, publisher_id: SlugSchema.nullable(),
+  endpoint_key: Sha256Schema, checked_at: RecordedInstantSchema.nullable(),
   availability: z.enum(["eligible", "resting", "retired", "unknown"]),
   strikes: CountSchema.nullable().describe("Observed consecutive logical failures; partial history keeps this a supported lower bound, not an exact historical total."),
   links: z.array(OperationLinkSchema).max(1),
@@ -46,10 +63,15 @@ export const FeedHealthStateRowSchema = z.strictObject({
   failed_reads: CountSchema.nullable(), article_candidates: CountSchema.nullable(),
   articles_selected: CountSchema.nullable(), feed_requests: CountSchema.nullable(),
   article_requests: CountSchema.nullable(),
+  article_request_outcomes: ArticleRequestOutcomesSchema.nullable().describe("Grouped dispatched article request results; null means unavailable or incomplete, and an empty list means measured zero requests."),
   counts_complete: z.boolean(), rejection_counts: z.array(FeedHealthRejectionCountSchema),
   run_id: RunIdSchema, attempt: PositiveCountSchema, items: CountSchema.nullable(),
   outcome: z.enum(["ok", "blocked", "permanent", "transient", "skipped"]).nullable(),
 }).superRefine((value, ctx) => {
+  if (value.article_request_outcomes !== null && (value.article_requests === null
+    || value.article_request_outcomes.reduce((total, group) => total + group.count, 0) !== value.article_requests)) {
+    reject(ctx, "known article request outcomes must sum to the known article request count", ["article_request_outcomes"]);
+  }
   if (value.checked_at !== null && value.date !== value.checked_at.slice(0, 10)) reject(ctx, "health date must name the actual UTC work day");
   if (value.check_result !== null && (value.links.length === 0 || value.checked_at === null)) {
     reject(ctx, "a check result requires its actual request identity and UTC check instant");
@@ -67,7 +89,8 @@ export const FeedHealthStateRowSchema = z.strictObject({
 }).meta({
   version: FEED_HEALTH_STATE_VERSION,
   changelog: [
-    { version: FEED_HEALTH_STATE_VERSION, change: "Link each logical feed check unchanged across health projections." },
+    { version: FEED_HEALTH_STATE_VERSION, change: "Record the source publisher and bounded dispatched article request outcome counts without reconstructing historical measurements." },
+    { version: "2026-11-03", change: "Link each logical feed check unchanged across health projections." },
     { version: "2026-11-02", change: "Remove permission and robots requests from native health accounting." },
     { version: "2026-10-31", change: "Keep observed failure and recovery counts usable when earlier history is partial." },
     { version: "2026-10-31", change: "Save logical checks and supported timed lifecycle calculations without availability sidecars." },
