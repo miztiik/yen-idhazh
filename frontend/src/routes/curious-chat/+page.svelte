@@ -2,6 +2,7 @@
 	/** How does a reader ask the digest, and read the answers? */
 	import { onMount, tick } from 'svelte';
 	import { version } from '$app/environment';
+	import { loadDay } from '$lib/assist/day';
 	import { DOWNLOAD_MB } from '$lib/assist/loader';
 	import { HeldChatJudges } from '$lib/chat/hold-chat-judges.svelte';
 	import { HeldChatModel } from '$lib/chat/hold-chat-model.svelte';
@@ -40,6 +41,7 @@
 		talk = new Conversation(data.settings,
 			readPublishedDigest(data.months, data.settings.retrieve.similarity_floor), judges, record);
 		void held.read();
+		void fillFromStoryLink();
 		return () => {
 			held?.close();
 			judges?.close();
@@ -94,6 +96,17 @@
 			return;
 		}
 		question = text;
+		input?.focus();
+	}
+
+	/** A story's Ask link names it by address only; the words come from our published day. */
+	async function fillFromStoryLink() {
+		const [date = '', itemId = ''] = (new URLSearchParams(location.search).get('story') ?? '').split('/');
+		if (!itemId) return;
+		const title = (await loadDay(date))?.items.find((item) => item.item_id === itemId)?.title;
+		if (!title || question !== '') return;
+		question = `What happened: ${title}`;
+		await tick();
 		input?.focus();
 	}
 

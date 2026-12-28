@@ -29,6 +29,11 @@ wordmark's gradient drifts slowly, no site footer, and a question box that stays
 at the bottom. On a wide screen each answer's stories sit beside its text and
 take the room left. Before the first question it offers `browser.suggestions`.
 
+A story's Ask link on a reading page arrives as `?story=<date>/<item id>`. The
+page reads that published day and puts "What happened: " and the story's headline
+in the box, without sending it. The link carries an address and no words, so a
+crafted link cannot put its own text in front of the model.
+
 - Sending the first question loads the model. A chip above the box names the
   model that will answer - Automatic, or the reader's
   [choice](how-a-readers-browser-loads-a-chat-model.md#choosing-a-model) - with
