@@ -84,7 +84,7 @@ article once in memory, then serialize two representations:
 | B16 | `estimated_work` | Article | Yes | Work estimate used for bin packing |
 | B17 | `worker_assignment` | Article | Yes | Zero-based partition assignment; null before partitioning |
 | B18 | `ratings.base_article_score` | Article | Yes | Cached authority plus recency plus technical pass adjustment plus substance; includes both fixed adjustments |
-| B19 | `ratings.marginal_score` | Article | Yes | Selection score from 0 to 1; rows without `score_ceiling` hold raw points |
+| B19 | `ratings.marginal_score` | Article | Yes | Selection score from 0 to 1, to three decimals; rows without `score_ceiling` hold raw points |
 | B20 | `ratings.adjustments[].term` | Article | Yes | Identify each evaluated adjustment |
 | B21 | `ratings.adjustments[].value` | Article | Yes | Required finite value for each term in Table N; never null |
 | B22 | `ratings.recency_score` | Article | Yes | Actual recency contribution to the base score |
@@ -123,7 +123,7 @@ stop at N5. The score is reconstructed in the stored order:
 ```text
 base_article_score = ((feed_authority_score + recency_score) + article_pass_rate) + substance_quality_score
 points = ((base_article_score + domain_diversity_penalty) + feed_diversity_penalty) + novelty_bonus
-marginal_score = min(1, max(0, points) / score_ceiling)
+marginal_score = min(1, max(0, points) / score_ceiling), to three decimals
 ```
 
 Static adjustments are part of the base score and are not added twice. The

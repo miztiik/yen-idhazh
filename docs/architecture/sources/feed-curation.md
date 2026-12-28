@@ -161,16 +161,20 @@ All three coefficients are finite and nonnegative. The positive integer
 article limit `K` defaults to 100. [Policy settings](feed-ingest-policies.md)
 name the configuration paths; none is a fixed source-share guarantee.
 
-The saved selection score runs from 0 to 1. It is `marginal` divided by the
-most an article can earn, called `score_ceiling`, and 0 when `marginal` is
-below zero:
+The saved selection score runs from 0 to 1, to three decimals. It is `marginal`
+divided by the most an article can earn, called `score_ceiling`, and 0 when
+`marginal` is below zero:
 
 ```text
 score_ceiling = source_authority_weight + recency_weight + length_scores.full + entity_density_weight + novelty_bonus
 marginal_score = max(0, marginal) / score_ceiling
 ```
 
-The pick loop compares `marginal` itself, so this scale changes no choice.
+`score_ceiling` adds up the most each score part can give, declared once beside
+the parts in
+[`scale-selection-score.ts`](../../../packages/common-contracts/src/scale-selection-score.ts);
+a part added without its maximum fails the type check. The pick loop compares
+`marginal` itself, so this scale changes no choice.
 
 Table A - Pre-choice count effects
 
@@ -278,7 +282,7 @@ Reconstruct the saved scores in this exact order:
 ```text
 base_article_score = ((feed_authority_score + recency_score) + article_pass_rate) + substance_quality_score
 marginal = ((base_article_score + domain_diversity_penalty) + feed_diversity_penalty) + novelty_bonus
-marginal_score = min(1, max(0, marginal) / score_ceiling)
+marginal_score = min(1, max(0, marginal) / score_ceiling), to three decimals
 ```
 
 Rows saved without `score_ceiling` keep `marginal_score = marginal`.

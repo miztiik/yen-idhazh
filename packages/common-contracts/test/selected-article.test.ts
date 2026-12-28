@@ -121,7 +121,7 @@ test("score components use exact native arithmetic and survive JSON round trips 
 test("a score saved with its ceiling is the points over that ceiling, floored at 0", () => {
   const { ratings } = selectedArticle();
   const ceiling = { term: "score_ceiling" as const, value: 3.05 };
-  const scaled = { ...ratings, marginal_score: ratings.marginal_score / ceiling.value, adjustments: [...ratings.adjustments, ceiling] };
+  const scaled = { ...ratings, marginal_score: 0.751, adjustments: [...ratings.adjustments, ceiling] };
   expect(SelectedArticleRatingsSchema.parse(scaled)).toEqual(scaled);
   expect(SelectedArticleRatingsSchema.safeParse({ ...scaled, marginal_score: ratings.marginal_score }).success).toBe(false);
   const floored = { ...ratings, marginal_score: 0, adjustments: [...ratings.adjustments.map(entry =>

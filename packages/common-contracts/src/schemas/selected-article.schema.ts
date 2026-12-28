@@ -9,7 +9,7 @@ import {
 import { RecordedInstantSchema } from "./recorded-instant.schema";
 import { SelectedArticleRatingsSchema } from "./selected-article-ratings.schema";
 
-export { SELECTION_SCORE_PARTS, SelectedArticleAdjustmentSchema, SelectedArticleRatingsSchema } from "./selected-article-ratings.schema";
+export { SelectedArticleAdjustmentSchema, SelectedArticleRatingsSchema } from "./selected-article-ratings.schema";
 const MetadataFields = {
   url_key: Sha256Schema, feed_id: SlugSchema, publisher_id: SlugSchema.nullable(),
   canonical_url: UrlSchema, title: NonEmptySchema, categories: z.array(z.string()),
