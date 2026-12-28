@@ -12,6 +12,7 @@ import { EvalRowContract } from '../../packages/common-contracts/src/schemas/eva
 import { LedgerFaultSchema } from '../../packages/common-contracts/src/schemas/gardener-event-vocabulary.schema';
 import { corpusReceiptContract } from '../../packages/common-contracts/src/schemas/harvest-corpus-run-row.schema';
 import { HostHardwareRowSchema, WATCHED_FLAGS } from '../../packages/common-contracts/src/schemas/host-fingerprint.schema';
+import { HOT_STORIES_PATH, HOT_STORIES_VERSION } from '../../packages/common-contracts/src/schemas/hot-stories.schema';
 import { ItemHealthCallKindSchema, ItemHealthRowContract } from '../../packages/common-contracts/src/schemas/item-health-row.schema';
 import {
 	COMPACT_INDEX_VERSION, CompactCoverageSchema, CompactEntrySchema, CompactIndexSchema,
@@ -158,6 +159,12 @@ test('every score column names its panel or why it is not drawn', () => {
 
 test('every recorded pipeline input has words, and every word an input', () => {
 	expect(Object.keys(SETTING_WORDS).sort()).toEqual(keysOf(PipelineInputsSchema).sort());
+});
+
+test('the home page copies the hot list path and version', () => {
+	const loader = source('../src/lib/data/load-hot-stories.ts');
+	expect(/HOT_STORIES_PATH = '([^']+)'/.exec(loader)?.[1]).toBe(HOT_STORIES_PATH);
+	expect(/HOT_STORIES_VERSION = '([^']+)'/.exec(loader)?.[1]).toBe(HOT_STORIES_VERSION);
 });
 
 test('the build-time leading-block fallbacks are what the config rules assume', () => {

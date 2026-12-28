@@ -105,19 +105,21 @@ claim, it says how likely the story entails the claim and how likely it
 contradicts it. It reads every claim against the stories it cites, and against
 every other story text and evidence sentence near it in meaning
 (`verify.premise_similarity_min`). A story disputes a claim when it contradicts
-it (`contradict_min`) without entailing it and reports every figure the claim
-states; a story silent on a date cannot contradict it. A figure written as money
-("$96.65", "400 crore rupees") must be money in the story too, so an exchange
-rate cannot support a sum sold.
+it (`contradict_min`) more strongly than it entails it and reports every figure
+the claim states; a story silent on a date cannot contradict it. A figure written
+as money ("$96.65", "400 crore rupees") must be money in the story too, so an
+exchange rate cannot support a sum sold.
 
 | Verdict | When |
 | --- | --- |
-| `supported` | Stories entail it (`entail_min`) and hold its figures, and they outnumber the disputing stories, or equal them with one entailing it at `tie_entail_min` or more |
+| `supported` | Stories entail it (`entail_min`) and hold its figures, and none disputes it or one entails it at `strong_entail_min` or more |
 | `contradicted` | Not supported, and a story disputes it |
 | `unconfirmed` | Neither, or no verifier |
 
 A supported claim cites the story the model wrote when that story entails it,
-and otherwise the story that entails it most, marked `assigned`. The flags
+and otherwise the story that entails it most, marked `assigned`. A claim naming
+a web address or a domain is never supported, so a link a story plants cannot
+reach the reader. The flags
 `uncited_sentence`, `unsupported_sentence`, `unsupported_number` and
 `contradicted_sentence` go to the log and the export.
 
@@ -157,7 +159,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.nothing_found_logit` | true, -5 | Reranking, and the score below which nothing was found |
 | `reason.evidence_sentences`, `reason.sentence_logit_floor` | desktop 8, phone 6, cpu 6; -8 | Sentences the model reads |
-| `verify` | entail 0.5, tie entail 0.9, contradict 0.7, similarity 0.15 | The verifier's thresholds |
+| `verify` | entail 0.5, strong entail 0.9, contradict 0.7, similarity 0.35 | The verifier's thresholds |
 | `quotes_max` | 2 | Sentences quoted when no claim is supported |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
 | `prompts` | - | The answer rules, the refusal and overview instructions, and the memory call's rules |
@@ -170,7 +172,10 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
   against "1,400,000" fails).
 - The verifier can miss a fair paraphrase, so a true claim is left out, and it
   checks that the stories say a claim, not that the claim answers the question.
-- The thresholds are estimates until the evaluation tunes them.
+- It can pass a claim that swaps who did what, such as "prosecutors accuse" for
+  a former official's accusation.
+- The `verify` thresholds are tuned on claims from the case set; the other
+  thresholds are estimates.
 
 ## Design rationale
 
@@ -187,6 +192,15 @@ Similarity says a sentence is about the same thing as a story, not that the
 story says it: a reversed fact scores as high as a true one. A natural language
 inference model reads both and says whether one follows from the other, or
 contradicts it.
+
+### One strong entailment decides a dispute
+
+Counting the stories that entail a claim against those that contradict it went
+wrong both ways: unrelated stories read as contradicting hid true claims, and two
+weak entailments outvoted one clear contradiction. The rules were compared on 186
+claims from case-set answers on which they disagreed, each labelled by hand. This
+one shows 123 of the 139 true claims and 13 of the 47 false ones; counting, with
+unrelated text read from a similarity of 0.15, showed 74 and 41.
 
 ### A query beside the question
 

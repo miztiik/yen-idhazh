@@ -92,6 +92,7 @@ export function createMemoryRelease(repository = "owner/repo", pageSize = 100) {
     interruptUploads(match: (name: string) => boolean) {
       interrupted = match;
     },
+    /** Rewrites a stored JSON asset and its listed digest, as an earlier writer would have published it. */
     rewriteJson(name: string, edit: (value: Record<string, unknown>) => unknown) {
       const asset = byName(name)!;
       const value = JSON.parse(new TextDecoder().decode(asset.bytes)) as Record<string, unknown>;

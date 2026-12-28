@@ -1,6 +1,7 @@
 {
-  "version": "2026-12-27T22:00",
+  "version": "2026-12-28",
   "changelog": [
+    {"version": "2026-12-28", "change": "Name the eSpeak NG module that reads words the dictionaries lack."},
     {"version": "2026-12-27T22:00", "change": "Let the published page use the voices: download hosts for its security policy, and a cache the offline worker keeps."},
     {"version": "2026-12-27T20:00", "change": "Add the read-along scroll band and the say-again restart delay."},
     {"version": "2026-12-27T19:00", "change": "Four selectable voices on a self-hosted runtime, voice mixing and the reading player's knobs."},
@@ -17,6 +18,7 @@
     "https://eu-west-3.aws.cdn.hf.co",
     "https://ap-southeast-1.aws.cdn.hf.co"
   ],
+  "espeak_module_url": "https://cdn.jsdelivr.net/npm/phonemizer@1.2.1/dist/phonemizer.js",
   "voices": [
     {"id": "maeve", "label": "Maeve", "hint": "British, bright"},
     {"id": "edwin", "label": "Edwin", "hint": "British, crisp"},

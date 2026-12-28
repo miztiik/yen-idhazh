@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Which stories are still developing, and how fast is each one moving? */
+	import { findHotPill, type HotPills } from '$lib/data/load-hot-stories';
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { StoryBoardConfig } from '$lib/server/config';
 	import type { Developing } from '$lib/stories/describe-developing';
@@ -12,13 +13,15 @@
 		stories,
 		live,
 		room,
-		knobs
+		knobs,
+		hot
 	}: {
 		stories: Developing[];
 		live: boolean;
 		/** The height the top stories' cards take, which a wide screen fills. Null while one is open. */
 		room: number | null;
 		knobs: StoryBoardConfig;
+		hot?: HotPills;
 	} = $props();
 
 	let openId = $state<string | null>(null);
@@ -67,6 +70,8 @@
 		const height = room;
 		const beside = wide && !showAll;
 		void stories;
+		// A pill adds a line to its card.
+		void hot;
 		untrack(() => {
 			// The columns stay put while a story is open.
 			if (openId !== null) return;
@@ -138,6 +143,7 @@
 			<div class="slot {entry.pace}" class:extra={index >= visible}>
 				<StoryCard
 					story={entry.story}
+					hot={findHotPill(hot, entry.story.date, entry.story.item_id)}
 					open={openId === entry.story.item_id}
 					linkClosed={false}
 					onToggle={() => toggle(entry.story.item_id)}

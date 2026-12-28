@@ -5,6 +5,7 @@ import { countSharedNames } from "../src/count-shared-names";
 import { joinStoryCluster, type CandidateEvent, type JoinPolicy } from "../src/join-story-cluster";
 import { listStoryNames } from "../src/list-story-names";
 import { resolveClusterMembership } from "../src/resolve-cluster-membership";
+import { storyFacts } from "./state-story-facts";
 
 const policy: JoinPolicy = {
   founder_floor: 0.75, link_similarity: 0.88, anchored_similarity: 0.85, anchored_shared: 2,
@@ -51,6 +52,22 @@ describe("names", () => {
 
   test("a large country never counts as a shared name", () => {
     expect(shared("China and Russia sign a gas pact", "China and Russia hold naval drills")).toBe(0);
+  });
+
+  test("facts add the names that take part in the main action, never background, broad or publisher ones", () => {
+    const facts = {
+      ...storyFacts("wire-01"),
+      who: ["Governor Pramila Rao of India"], whom: ["the Wire newsroom"], where: ["Nagpur"],
+      entities: [["Pramila Rao", "PERSON"], ["India", "GPE"], ["Wire", "ORG"], ["Nagpur", "GPE"],
+        ["Kiran Mehta", "PERSON"], ["12", "CARDINAL"]].map(([text, label]) => ({ text: text!, label: label! })),
+    };
+    const rule = {
+      name_labels: ["PERSON", "ORG", "GPE"], name_words: 8, name_fields: ["who", "whom"] as ("who" | "whom")[],
+    };
+    expect(listStoryNames(story("Budget passes"), facts, rule)).toEqual([["pramila rao"]]);
+    expect(listStoryNames(story("Budget passes"), facts, { ...rule, name_fields: ["who", "whom", "where"] }))
+      .toEqual([["pramila rao"], ["nagpur"]]);
+    expect(listStoryNames(story("Budget passes"), facts, null)).toEqual([]);
   });
 });
 

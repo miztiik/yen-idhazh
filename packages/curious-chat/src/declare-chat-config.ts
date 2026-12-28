@@ -37,6 +37,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-28",
   change: "Add verify.tie_entail_min.",
   why: "One strong entailment can outweigh an equal number of disputing stories; a weak one must not.",
+}, {
+  version: "2026-12-28",
+  change: "Rename verify.tie_entail_min to verify.strong_entail_min.",
+  why: "Counting entailing against disputing stories hid true claims and passed false ones; one strong "
+    + "entailment now decides a dispute.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -98,8 +103,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
   }),
   verify: z.strictObject({
     entail_min: Share.describe("A claim is supported when a story entails it at least this strongly."),
-    tie_entail_min: Share.describe("When as many stories dispute a claim as entail it, one must entail it this strongly."),
-    contradict_min: Share.describe("A story contradicts a claim at least this strongly."),
+    strong_entail_min: Share.describe("A disputed claim is supported only when a story entails it this strongly."),
+    contradict_min: Share.describe("A story disputes a claim at least this contradicted, and more than entailed."),
     premise_similarity_min: Share.describe("The verifier reads a cited story, and other text at least this similar."),
   }),
   quotes_max: Positive.describe("Sentences quoted when no written claim passed the check."),

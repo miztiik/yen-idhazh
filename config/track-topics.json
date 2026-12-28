@@ -1,11 +1,11 @@
 {
   "version": "2026-12-27",
   "changelog": [
+    {"version": "2026-12-27", "change": "Ask why and how each multi-report event happened."},
+    {"version": "2026-12-27", "change": "Declare the hot-topic pill: when a topic or event is hot, which stories wear the pill, and its gate."},
+    {"version": "2026-12-27", "change": "Name topics from noun phrases: declare the name checks, the held-out share and the namer's evidence."},
     {"version": "2026-12-27", "change": "Declare how much of the tree the console's topic view lists."},
-    {"version": "2026-12-27", "change": "Merge and split events and topics once two runs agree."},
-    {"version": "2026-12-27", "change": "Link story clusters that share names, and join by a fitted scorer once one clears its gates."},
-    {"version": "2026-12-27", "change": "Let events fade and come back: declare the activity, state, signature and cold-memory settings."},
-    {"version": "2026-12-27", "change": "Grow the strict topic tree: declare its joining and memory settings, and drop the anchor-veto ceiling."}
+    {"version": "2026-12-27", "change": "Merge and split events and topics once two runs agree."}
   ],
   "window_days": 14,
   "published_root": "frontend/public/digest",
@@ -35,7 +35,7 @@
   },
   "events": {
     "join_window_hours": 72,
-    "link_similarity": 0.88,
+    "link_similarity": 0.9,
     "anchored_similarity": 0.85,
     "anchored_shared": 2
   },
@@ -82,6 +82,22 @@
     "view_row_reports": 30,
     "view_thread_clusters": 30
   },
+  "hot": {
+    "activity_ratio": 1.5,
+    "exit_ratio": 1.2,
+    "baseline_days": 14,
+    "min_outlets": 5,
+    "outlet_hours": 48,
+    "event_outlets": 8,
+    "event_hours": 24,
+    "max_topics": 3,
+    "max_home_share": 0.1,
+    "min_placement_precision": 0.9,
+    "clean_days": 14,
+    "min_precision_cases": 30,
+    "pill_days": 3,
+    "stale_after_hours": 12
+  },
   "labels": {
     "prompt_file": "config/prompts/track-topics/label-topic.txt",
     "max_topics": 120,
@@ -91,7 +107,14 @@
     "max_tokens": 65,
     "temperature": 0.1,
     "title_chars": 40,
-    "summary_chars": 180
+    "summary_chars": 180,
+    "name_words": 4,
+    "word_support": 2,
+    "audit_share": 0.25,
+    "headlines": 8,
+    "phrases": 12,
+    "neighbours": 2,
+    "neighbour_headlines": 4
   },
   "digests": {
     "prompt_file": "config/prompts/track-topics/digest-event.txt",
@@ -105,6 +128,17 @@
     "summary_chars": 1200,
     "name_chars": 60,
     "detail_chars": 300
+  },
+  "explanations": {
+    "prompt_file": "config/prompts/track-topics/explain-event.txt",
+    "max_events": 25,
+    "max_reports": 6,
+    "report_chars": 600,
+    "max_tokens": 200,
+    "temperature": 0.1,
+    "faithfulness_floor": 0.5,
+    "answer_chars": 200,
+    "copied_words": 12
   },
   "briefing": {
     "prompt_file": "config/prompts/track-topics/write-briefing.txt",

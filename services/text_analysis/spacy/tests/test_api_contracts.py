@@ -130,58 +130,19 @@ class LanguageSettingsTests(unittest.TestCase):
             all(item.important_terms_limit is None for item in _health_capabilities(reread))
         )
 
-    def test_retired_linguistic_feature_migrates_only_historical_settings(self) -> None:
-        current = _settings().model_dump(mode="json")
-        with self.assertRaises(ValidationError):
-            ServiceSettings.model_validate(
-                {
-                    **current,
-                    "allowed_features": [
-                        *current["allowed_features"],
-                        "linguistic_tokens",
-                    ],
-                }
-            )
-
-        historical = {
-            **current,
-            "version": "2026-12-25",
-            "changelog": [
-                {
-                    "version": "2026-12-25",
-                    "change": "Accept a minimum spaCy version.",
-                }
-            ],
-            "allowed_features": [
-                *current["allowed_features"],
-                "linguistic_tokens",
-            ],
-            "default_features": [
-                *current["default_features"],
-                "linguistic_tokens",
-            ],
-        }
-        for language in historical["languages"].values():
-            language["supported_features"].append("linguistic_tokens")
-            if language.get("default_features") is not None:
-                language["default_features"].append("linguistic_tokens")
-        migrated = ServiceSettings.model_validate(historical)
-        self.assertNotIn("linguistic_tokens", migrated.allowed_features)
-        self.assertNotIn("linguistic_tokens", migrated.default_features)
-        self.assertTrue(
-            all(
-                "linguistic_tokens" not in language.supported_features
-                for language in (
-                    migrated.languages.en,
-                    migrated.languages.zh,
-                    migrated.languages.ta,
-                )
-            )
-        )
-        self.assertNotIn(
-            "linguistic_tokens",
-            migrated.resolve_default_features("en"),
-        )
+    def test_settings_written_without_linguistic_tokens_stay_readable(self) -> None:
+        earlier = _settings().model_dump(mode="json")
+        earlier["version"] = "2026-12-27"
+        earlier["changelog"] = [{"version": "2026-12-27", "change": "Declare test settings."}]
+        lists = [earlier["default_features"], earlier["allowed_features"]]
+        lists += [language["supported_features"] for language in earlier["languages"].values()]
+        for features in lists:
+            while "linguistic_tokens" in features:
+                features.remove("linguistic_tokens")
+        reread = ServiceSettings.model_validate_json(json.dumps(earlier))
+        self.assertEqual(reread.version, "2026-12-27")
+        self.assertNotIn("linguistic_tokens", reread.allowed_features)
+        self.assertIn("linguistic_tokens", _settings().allowed_features)
 
     def test_feature_settings_reject_coercion_and_invalid_ranges(self) -> None:
         for field, value in (

@@ -54,6 +54,7 @@ function mapStoryEvent(event: WindowEvent, topicIndex: number): StoryEvent {
     first_published_at: times[0] ?? null,
     last_published_at: times.at(-1) ?? null,
     digest: null,
+    explanation: null,
   };
 }
 
@@ -78,6 +79,7 @@ function mapTopic(
     label: node.name ?? keywordTitle(node.keywords.map(keyword => keyword.term)),
     summary: node.summary,
     label_reason: node.label_reason,
+    label_check: "not_checked",
     label_faithfulness: null,
     keywords: node.keywords,
     topic_sentences: sentences,
