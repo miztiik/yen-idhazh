@@ -9,8 +9,9 @@ import { canonicalSimilarityJson } from "@idhazh/common-contracts/similarity-jud
 import { createUuidV5 } from "@idhazh/ledger-file-writer";
 import { buildMetricRows } from "./build-metric-rows";
 import {
-  applyTreeSetting, decideEventTrial, encodeTreeSetting, isScorerSetting, listEventCandidates, listLatestTrials,
-  parseTreeSetting, readScorerInForce, readSettingInForce, type AppliedSettings, type TreeSetting,
+  applyReferenceFloors, applyTreeSetting, decideEventTrial, encodeTreeSetting, isScorerSetting, listEventCandidates,
+  listLatestTrials, parseTreeSetting, readScorerInForce, readSettingInForce, type AdoptionLimits,
+  type AppliedSettings, type TreeSetting,
 } from "./decide-tree-trial";
 import type { CaseTree } from "./declare-case-tree";
 import type { JoinScorerSettings } from "./declare-join-scorer";
@@ -143,6 +144,9 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
   }));
 
   const frozen: FrozenWindow[] = [];
+  // Missed joins are capped from these floors, which no trial moves.
+  const referenceSettings = applyReferenceFloors(input.settings, judged.missed_join_ceiling.reference_floors);
+  const reference = new Map<"tune" | "holdout", TreeLabels>();
   for (const window of ["tune", "holdout"] as const) {
     const set = await freezeReplaySet({
       window, days: judged[window], readStories: input.readStories, encode, prefixes, cases: history.cases, answers,
@@ -150,6 +154,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     if (set.groups.length === 0) continue;
     const replayed = await replayTreeSetting(set, settings);
     frozen.push({ set, tree: replayed });
+    reference.set(window, labelsOfTree(await replayTreeSetting(set, referenceSettings)));
     result.cases.push(...drawTreeCases({
       strata: [...listJoinStrata(replayed, floor, judged), ...listBlockStrata(replayed, related, judged)],
       quotas: frozenQuotas(registry, judged, judged.frozen_nightly[`${window}_joins`], judged.frozen_nightly[`${window}_blocks`]),
@@ -190,10 +195,12 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     const latest = listLatestTrials(history.trials).filter(row => row.level === "event");
     const expired = utcDayBefore(date, judged.trial_expiry_days);
     const waiting = latest.find(row => row.status === "tried");
+    const limits = { reference: reference.get("holdout")!, maxMissedRise: judged.missed_join_ceiling.max_rise,
+      minDifferentCases: judged.min_different_event_cases };
     const version = fitScorerVersion({
       history: { cases: history.cases, answers, trials: history.trials }, settings: input.scorerSettings,
-      holdout: judged.holdout, founderFloor: settings.tree.founder_floor, fitRun: map.fit_reason !== null,
-      fitEveryDays: settings.cadence.fit_every_days, date, bootstrap,
+      holdout: judged.holdout, founderFloor: settings.tree.founder_floor, limits,
+      fitRun: map.fit_reason !== null, fitEveryDays: settings.cadence.fit_every_days, date, bootstrap,
     });
     if (version !== null) {
       const candidate = { join_scorer: version.scorer };
@@ -207,7 +214,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
       result.trials.push(fileRow(candidate, "held", why));
     }
     if (waiting !== undefined) {
-      await decideTrial(waiting, waiting.date <= expired);
+      await decideTrial(waiting, waiting.date <= expired, limits);
       return 0;
     }
     const recent = new Set(latest.filter(row => row.date > expired).map(row => row.setting_digest));
@@ -257,18 +264,25 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     return asked;
   }
 
-  async function decideTrial(trial: TreeSettingTrialsRow, expired: boolean) {
+  async function decideTrial(trial: TreeSettingTrialsRow, expired: boolean, limits: AdoptionLimits) {
     const setting = parseTreeSetting(trial.setting);
     const trees = await candidateTrees(setting);
     const judgedEvents = (answered: readonly AnsweredCase[]) =>
       answered.filter(held => !isTopicQuestion(held.judged.task));
-    const judgedCount = judgedEvents(trees.find(held => held.set.window === "tune")!.set.answered).length;
+    const tune = trees.find(held => held.set.window === "tune")!;
+    const tuneCases = judgedEvents(tune.set.answered);
+    const tuneLabels = labelsOfTree(tune.current);
+    // Only a join judged to another event moves the wrong-join share.
+    const different = tuneCases.filter(held => tallyCase(held.judged, tuneLabels).event_wrong !== undefined).length;
+    const shortfall = tuneCases.length < judged.min_trial_cases
+      ? `${tuneCases.length} of ${judged.min_trial_cases} judged tune cases`
+      : different < limits.minDifferentCases
+        ? `${different} of ${limits.minDifferentCases} judged tune cases of two events` : null;
     const changed = new Set(trees.flatMap(held => differingJoins(held.current, held.candidate)).map(treeCaseId));
     const pending = history.cases.some(row =>
       row.run_id === trial.run_id && changed.has(row.case_id) && !answers.has(row.case_id));
-    const tooFew = judgedCount < judged.min_trial_cases;
     // Until the trial expires, wait for enough judged cases and for the joins it changes to be answered.
-    if (!expired && (tooFew || pending)) return;
+    if (!expired && (shortfall !== null || pending)) return;
     const compared = new Map<string, ReturnType<typeof compareTallies>>();
     const weakest = { current: [] as number[], candidate: [] as number[] };
     for (const { set, current, candidate } of trees) {
@@ -281,22 +295,27 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
       weakest.current.push(...await listWeakestLinks(current, encode, prefixes.topic));
       weakest.candidate.push(...await listWeakestLinks(candidate, encode, prefixes.topic));
     }
+    const tuneAgainstReference = compareTallies(
+      tuneCases.map(held => tallyCase(held.judged, reference.get("tune")!)),
+      tuneCases.map(held => tallyCase(held.judged, labelsOfTree(tune.candidate))), bootstrap);
     let decision = decideEventTrial({
-      tune: compared.get("tune")!, holdout: compared.get("holdout")!,
+      tune: compared.get("tune")!, tuneAgainstReference, holdout: compared.get("holdout")!,
       weakest: { current: measureMean(weakest.current, bootstrap), candidate: measureMean(weakest.candidate, bootstrap) },
+      maxMissedJoinRise: limits.maxMissedRise, tuneDifferentCases: different,
+      minDifferentCases: limits.minDifferentCases,
     });
     // A scorer must still clear its held-out gates on the joins judged since it was filed.
     if (decision.status === "active" && isScorerSetting(setting)) {
       const held = listScorerExamples(
         { cases: history.cases, answers, trials: history.trials }, input.scorerSettings, judged.holdout).holdout;
       const gate = checkJoinScorer(
-        setting.join_scorer, held, input.scorerSettings, bootstrap, settings.tree.founder_floor);
+        setting.join_scorer, held, input.scorerSettings, bootstrap, settings.tree.founder_floor, limits);
       decision = { ...decision, status: gate.passes ? "active" : "held", reason: gate.reason };
     }
     result.trials.push(TreeSettingTrialsRowContract.schema.parse({
       date, run_id: runId, trial_id: trial.trial_id, level: "event", setting: trial.setting,
-      setting_digest: trial.setting_digest, ...decision, ...(tooFew
-        ? { status: "held", reason: `expired with ${judgedCount} of ${judged.min_trial_cases} judged tune cases` } : {}),
+      setting_digest: trial.setting_digest, ...decision,
+      ...(shortfall === null ? {} : { status: "held", reason: `expired with ${shortfall}` }),
     }));
   }
 

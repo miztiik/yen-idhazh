@@ -110,7 +110,7 @@
       "evidence_sentences": { "desktop": 8, "phone": 6, "cpu": 6 },
       "sentence_logit_floor": -8
     },
-    "verify": { "entail_min": 0.5, "tie_entail_min": 0.9, "contradict_min": 0.7, "premise_similarity_min": 0.15 },
+    "verify": { "entail_min": 0.5, "strong_entail_min": 0.9, "contradict_min": 0.7, "premise_similarity_min": 0.35 },
     "quotes_max": 2,
     "metrics": {
       "answer_relevancy": true,
