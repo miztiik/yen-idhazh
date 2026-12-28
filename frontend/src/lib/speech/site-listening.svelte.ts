@@ -28,6 +28,8 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 	}
 
 	function sync(state: ReadingState): void {
+		// The reader reports its idle state on subscribe, before the story it loaded for is read.
+		if (waiting) return;
 		story = state.story === null ? null : (session!.reader.stories()[state.story]?.id ?? null);
 		if (story === null) list = null;
 		playing = story !== null && state.wantsPlay;
