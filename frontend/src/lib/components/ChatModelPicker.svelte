@@ -20,11 +20,11 @@
 
 	const size = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`);
 	const download = (step: LadderStep) =>
-		held.keptSteps.has(step.id) ? 'Downloaded' : `${size(held.sizeMb(step))} download`;
+		held.isKept(step) ? 'Downloaded' : `${size(held.sizeMb(step))} download`;
 	const describe = (choice: ModelChoice) =>
 		!choice.usable
 			? 'Closed this tab last time'
-			: download(choice.step) + (choice.slower && !held.keptSteps.has(choice.step.id) ? ' \u00b7 slower' : '');
+			: download(choice.step) + (choice.slower && !held.isKept(choice.step) ? ' \u00b7 slower' : '');
 
 	function focusChoice(event: ToggleEvent) {
 		if (event.newState === 'open') sheet?.querySelector<HTMLInputElement>('input:checked')?.focus();
@@ -80,7 +80,7 @@
 	{/if}
 {:else if status.kind !== 'reading' && held.target}
 	{@const target = held.target}
-	{@const kept = status.kind === 'ready' || held.keptSteps.has(target.id)}
+	{@const kept = status.kind === 'ready' || held.isKept(target)}
 	{#if !(single && kept && !choices[0].crashed)}
 		<button type="button" class="chip" popovertarget="chat-model-picker">
 			{#if !kept}<Icon id="download" size={14} />{/if}

@@ -3,7 +3,6 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { error } from '@sveltejs/kit';
 import { ONNX_RUNTIME_FILES, ONNX_RUNTIME_GPU_FILES } from '$lib/assist/onnx-runtime';
-import { assistConfig } from '$lib/server/config';
 import { curiousChatConfig } from '$lib/server/curious-chat-config';
 import { indexMonths } from '$lib/server/payload';
 import type { PageServerLoad } from './$types';
@@ -20,7 +19,6 @@ export const load: PageServerLoad = () => {
 	return {
 		settings,
 		months: indexMonths(undefined, -1),
-		similarityFloor: assistConfig().similarity_floor,
 		// The model runtime this site serves beside each download, by the device that runs it.
 		runtimeMb: { webgpu: megabytes(ONNX_RUNTIME_GPU_FILES), wasm: megabytes(ONNX_RUNTIME_FILES) }
 	};

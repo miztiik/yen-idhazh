@@ -5,7 +5,7 @@ import type { z } from "zod";
 
 export const ANSWERS_FILE = "answers.json";
 export const FAITHFULNESS_FILE = "faithfulness.json";
-export const RELEVANCE_FILE = "relevance.json";
+export const JUDGEMENT_FILE = "judgement.json";
 
 /** A path inside the workspace, as a relative POSIX path. */
 export function insideWorkspace(root: string, path: string): string {
