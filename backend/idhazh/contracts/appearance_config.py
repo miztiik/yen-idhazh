@@ -616,6 +616,7 @@ class AppearanceConfig(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent digest multi-outlet lead knobs use declared defaults; "
+                "absent digest.story_board and its knobs use declared defaults; "
                 "absent console.show_panel_query shows the panel query button; "
                 "absent archive controls and console_style blocks/leaves use "
                 "declared defaults, including measurement, published count, chart-type proposal, "
@@ -635,6 +636,11 @@ class AppearanceConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-28",
+            change="Add digest.story_board, the top-story card and Developing column knobs.",
+            why="Older appearance files inherit the declared story board defaults.",
+        ),
+        ChangelogEntry(
             version="2026-12-27",
             change="Add console_style.colors judge_entropy_low, _middle and _high.",
             why="Older appearance files inherit an entropy ramp that uses no answer colour.",
@@ -653,11 +659,6 @@ class AppearanceConfig(Contract):
             version="2026-12-15",
             change="Add Console chart_crosshair color for green guides and side-outlined bands.",
             why="Older appearance files inherit theme-tuned botanical green crosshair defaults.",
-        ),
-        ChangelogEntry(
-            version="2026-12-14",
-            change="Add Operations partial, limit, and no-run colors and refine deferred/failed.",
-            why="Older appearance files inherit distinct Gardener and Operations status defaults.",
         ),
         ChangelogEntry(
             version="2026-09-30",
