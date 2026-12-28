@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { RejectedArticleRowContract, SourcesFileSchema } from "@idhazh/common-contracts";
-import { isSourceRefusal } from "../../feed-ingest-plan/src/article-source-outcome";
+import { isSourceRefusal } from "../../../packages/common-contracts/src/attribute-ingest-outcomes";
 import { mapPool } from "../../feed-ingest-plan/src/map-pool";
 import { endpointKey, readFeedHistory } from "../../feed-ingest-plan/src/read-ledger-history/read-feed-history";
 import { readPlannerDay } from "../../feed-ingest-plan/src/read-ledger-history/read-planner-history";

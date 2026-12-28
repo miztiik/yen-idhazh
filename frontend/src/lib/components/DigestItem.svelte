@@ -148,6 +148,7 @@
 	data-read={read}
 	data-visual={item.visual?.state ?? 'absent'}
 	data-lenses={lenses.length ? lenses.join(' ') : undefined}
+	data-story-id={item.item_id}
 >
 	<div class="item-body">
 		<!-- The eyebrow sits flush with the headline and prose below: source mark,
@@ -204,11 +205,17 @@
 			>
 				<!-- The ring and the weight say this to a reader looking at the page and
 				     to nobody else. The word is what a screen reader gets. -->
-				{#if read}<span class="sr-only">Read. </span>{/if}{@render marked(item.title)}
+				{#if read}<span class="sr-only">Read. </span>{/if}<span data-read-text="0"
+					>{@render marked(item.title)}</span
+				>
 			</svelte:element>
 
 			{#each summaryParagraphs as paragraph, index (index)}
-				<p class="summary text-text" class:mt-3={index > 0} data-item-summary
+				<p
+					class="summary text-text"
+					class:mt-3={index > 0}
+					data-item-summary
+					data-read-text={index + 1}
 					>{@render marked(paragraph)}</p
 				>
 			{/each}
@@ -352,5 +359,12 @@
 	.item:focus-within {
 		border-color: var(--color-accent);
 		box-shadow: var(--shadow-md);
+	}
+
+	/* The story being read aloud, found at a glance from across a long page. */
+	.item:has(:global([data-listen-state]:not([data-listen-state='idle']))) {
+		border-color: var(--color-accent);
+		background: color-mix(in oklab, var(--color-accent) 5%, var(--color-surface));
+		box-shadow: inset 3px 0 0 var(--color-accent);
 	}
 </style>

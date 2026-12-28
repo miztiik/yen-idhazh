@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Vote share (%)",
+    "y": "Election"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-pcxntv8pfedd3p8p",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Presidential turnout 33.2%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Parliamentary turnout 69%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Sai\u010di\u0107 vote share 83.7%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Sai\u010di\u0107 vote share 83.7%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1198-1203","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "33.2"},
+    {"derived": null,"element_id": "quantity-1238-1241","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "69"},
+    {"derived": null,"element_id": "quantity-383-388","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "83.7"},
+    {"derived": null,"element_id": "quantity-833-838","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "83.7"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Serbia presidential turnout vs parliamentary",
+  "type": "bar",
+  "version": "2026-11-25"
+}

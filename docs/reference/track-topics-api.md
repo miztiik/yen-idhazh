@@ -22,7 +22,9 @@ stages in `declare-tree-stage-contracts.ts` and the hot ranking's in
 | POST | `/api/2026-12-27/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
 | POST | `/api/2026-12-27/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
 | POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories and their story clusters: each new story cluster joins an event, brings a dormant one back or starts one, and faded events leave the hot state |
+| POST | `/api/2026-12-27/revise-event-tree` | encoder; stores | The window and the workflow run: merges and splits of the window's events, applied once enough runs agree |
 | POST | `/api/2026-12-27/assign-event-topics` | stores | Window events without a topic join the saved topic whose centre is closest, above its cut-off |
+| POST | `/api/2026-12-27/revise-topic-tree` | encoder; stores | The saved map, the mode and the judge's odd-one-out answers: merges and splits of saved topics, unless a full fit is due |
 | POST | `/api/2026-12-27/place-new-stories` | encoder; stores | A `link-story-events` request, linked and then placed in one call, with the new story clusters no saved topic covers |
 | POST | `/api/2026-12-27/rank-hot-topics` | stores | The grown tree and the window's stories to the [hot topics and events](../architecture/track-topics.md#hot-topics), their pilled stories and the newest day's pilled share |
 
@@ -34,19 +36,22 @@ instead.
 both the labelled replay and each event's weakest link; it reads no saved map and
 writes nothing.
 
-The tree stages (`link-story-events`, `assign-event-topics`,
-`place-new-stories` and `build-topic-map`) write into the job's open
-[vector](store-vectors-api.md) and [graph](store-graph-api.md) stores and publish
-nothing; only [persist-state](persist-state-api.md) publishes a snapshot, after
-the stores are checkpointed. `link-story-events` and `place-new-stories` open the
-stores on the loaded directory and download the cold months they need through
-persist-state, and the others use the stores as they left them. Their answer lists
-what they weighed for each new story cluster and the story cluster links they
-made, which the score stage asks the judge about, and counts the events they
-brought back and retired.
+The tree stages (`link-story-events`, `revise-event-tree`,
+`assign-event-topics`, `revise-topic-tree`, `place-new-stories` and
+`build-topic-map`) write into the job's open [vector](store-vectors-api.md) and
+[graph](store-graph-api.md) stores and publish nothing; only
+[persist-state](persist-state-api.md) publishes a snapshot, after the stores are
+checkpointed. `link-story-events` and `place-new-stories` open the stores on the
+loaded directory and download the cold months they need through persist-state,
+and the others use the stores as they left them. Their answer lists what they
+weighed for each new story cluster and the story cluster links they made, which
+the score stage asks the judge about, and counts the events they brought back and
+retired; `revise-event-tree` answers with the merges and splits it applied, which
+the judge is asked about too.
 
 `place-new-stories` refuses a snapshot made with another encoder recipe (event
-code `RECIPE_CHANGED`): only a map run embeds the whole tree again.
+code `RECIPE_CHANGED`): only a map run embeds the whole tree again. It merges and
+splits nothing, which only the daily map run does.
 
 ## Errors
 
@@ -112,8 +117,9 @@ same access, and writes `tree-decisions.json`, `telemetry/topic-metrics.json`
 and the [hot list](../architecture/track-topics.md#hot-topics) under `hot/`.
 `score` takes the same `--previous` map to measure which IDs it kept. Outputs go
 to `backend/var/track-topics/run` unless `--out` says otherwise:
-`topic-map.json`, `tree-decisions.json`, `topic-report.html`, `summary.md` and
-`telemetry/topic-metrics.json`.
+`topic-map.json`, `tree-decisions.json`, `tree-revisions.json` (the merges and
+splits `score` counts and asks the judge about), `topic-report.html`,
+`summary.md` and `telemetry/topic-metrics.json`.
 
 The workflow wraps each command in
 `measure-topic-stage.ts --stage <name> -- <command>`, which files the runner's

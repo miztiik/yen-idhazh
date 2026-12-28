@@ -152,6 +152,19 @@ function selectionFor(
 	};
 }
 
+/** The same bounded selection over the ledger alias used by Data Explorer. */
+export function panelSliceQuery(
+	ledger: LedgerName,
+	present: ReadonlySet<string>,
+	request: Required<SliceOptions>,
+	until: DateStamp,
+	jsonColumns: readonly string[],
+	owned: boolean
+): PanelReadQuery {
+	const select = selectionFor(present, request, until, jsonColumns, owned ? filedDayColumn(present) : dayColumn(present));
+	return { ledger, from: request.from, to: until, sql: select(quoted(ledger), literal) };
+}
+
 function bindSelection(relation: string, inputs: readonly Bound[], select: ReturnType<typeof selectionFor>) {
 	const params = [...inputs];
 	const sql = select(relation, (value) => { params.push(value); return '?'; });
@@ -287,6 +300,7 @@ export function cellOf(column: string, value: unknown): Row[string] {
 
 /** Columns that store a list or a struct, which a row holds as JSON text. */
 const JSON_COLUMNS: Partial<Record<LedgerName, readonly string[]>> = {
+	'feed-health-state': ['links'],
 	'item-health': ['section_ids', 'tags'],
 	'selected-articles': ['ratings'],
 	'task-performance': ['task_cgroup', 'process_measurements']
@@ -342,7 +356,7 @@ export async function rowsFor(
 	if (reportQuery !== undefined && ledger !== undefined && tokenHistory === undefined &&
 		!(ledger === 'host-fingerprint' && named.has('job_seconds')) &&
 		!params.some((value) => typeof value === 'string' && value.includes('\0'))) {
-		reportQuery({ ledger, from: request.from, to: until, sql: select(quoted(ledger), literal) });
+		reportQuery(panelSliceQuery(ledger, present, request, until, jsonColumns, owned));
 	}
 	return rows;
 }

@@ -34,9 +34,9 @@
 		flex: none;
 		block-size: 1.35rem;
 		padding: 0 0.42rem;
-		border: 1px solid var(--color-accent);
+		border: 1px solid var(--pin-band-side, var(--color-accent));
 		border-radius: var(--radius-full);
-		background: var(--console-selected-bg, color-mix(in srgb, var(--console-selected) 52%, transparent));
+		background: var(--pin-band-fill, var(--color-surface-sunken));
 		color: var(--color-text);
 		font-family: var(--font-data);
 		font-size: var(--console-small-size, var(--text-xs));
@@ -48,7 +48,7 @@
 		transition: background var(--dur-fast, 120ms) var(--ease-standard, ease);
 	}
 	.pin-chip:hover {
-		background: var(--console-selected);
+		background: var(--console-selected, var(--color-surface-sunken));
 	}
 	.pin-chip:focus-visible {
 		outline: 2px solid var(--color-focus);
@@ -61,7 +61,7 @@
 		line-height: 0;
 	}
 	.chip-ico {
-		color: var(--color-accent);
+		color: var(--pin-band-color, var(--color-accent));
 	}
 	.chip-x {
 		color: var(--color-text-secondary);

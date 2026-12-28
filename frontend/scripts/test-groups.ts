@@ -47,7 +47,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'span-sentences', 'span-words', 'speech-lab', 'statement', 'story-grouping',
 		'telemetry-hold', 'throughput-window', 'time-split', 'tokens',
 		'top-stories-console',
-		'topics', 'vocabulary', 'weights'
+		'topics', 'vocabulary', 'weights', 'word-sounds'
 	],
 	reader: ['hot-topic-pill', 'payload-state', 'reading-page', 'visual-legibility'],
 	offline: ['service-worker'],

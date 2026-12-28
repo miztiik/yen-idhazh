@@ -15,6 +15,11 @@ export const CHAT_MODELS_CHANGELOG = [{
   version: "2026-12-27",
   change: "Add each model's repetition_penalty.",
   why: "A small model can write one sentence over and over until its limit.",
+}, {
+  version: "2026-12-27",
+  change: "Add each model's note, shown in the picker, and system_suffix, added to the system message.",
+  why: "A reader choosing a model needs its measured weakness, and SmolLM3's template closes the system turn "
+    + "only when the system message carries its override switch.",
 }] as const;
 
 export const ModelIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -38,6 +43,9 @@ export const ChatModelSchema = z.strictObject({
     "The most tokens this model may write, reasoning included; without it, settings.output_tokens decides."),
   repetition_penalty: z.number().min(1).max(2).optional().describe(
     "Above 1, a token already in the prompt or the answer is less likely; without it, the model repo's default."),
+  system_suffix: z.string().min(1).max(40).optional()
+    .describe("Text added at the end of every system message, such as a chat template's own switch."),
+  note: z.string().min(1).max(60).optional().describe("A measured weakness the model picker shows with the model."),
 }).refine(model => model.device === "webgpu" || model.gpu_block_bytes === 0, "a CPU build cannot ask anything of a GPU");
 export type ChatModel = z.infer<typeof ChatModelSchema>;
 

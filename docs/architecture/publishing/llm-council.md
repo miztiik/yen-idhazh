@@ -19,7 +19,7 @@ model-guardrails judge reads, self-checks, and decides is
 
 ## It is a separate workflow because of the budget, not the schedule
 
-At the same-story draw's cap of 150 pairs, judging both orders takes 300
+At the same-event draw's cap of 150 pairs, judging both orders takes 300
 model calls. Running a full nightly draw serially inside a single job risks
 exhausting a worker window, so judging runs as its own sharded workflow.
 
@@ -1046,7 +1046,7 @@ not.
 
 | Case | Decides | Status |
 | --- | --- | --- |
-| Same-story pairs | which pairs the judge reads, and where its two thresholds belong, read by score slice | ships today, [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) |
+| Same-event pairs | which pairs the judge reads, and where its two thresholds belong, read by score slice | ships today, [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) |
 | Topic-tree cases | whether reports belong together, so the topic tree can be scored and its join floors moved; the content-similarity judge answers them after its pairs | ships today, [judging the topic tree](../topic-tree-judging.md) |
 | Summary fluency | a 1-5 readability score, summary only, sampled | design of record, [autotune-summary-quality.md](autotune-summary-quality.md) |
 

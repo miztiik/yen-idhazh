@@ -16,6 +16,8 @@ export type JudgedCase = {
   answer: string | null;
   answer_swapped: string | null;
   agreed: boolean;
+  /** Set for a question about a merge or split the tree made, which scores only its precision. */
+  revision?: "merge" | "split";
 };
 /** Which story cluster and which event a tree puts a story in. */
 export type TreeLabels = { cluster: (key: string) => string | undefined; event: (key: string) => string | undefined };
@@ -33,8 +35,14 @@ function addPartition(tally: Tally, level: "cluster" | "event", weight: number, 
 }
 
 export function tallyCase(judged: JudgedCase, labels: TreeLabels): Tally {
-  const { task, weight, answer } = judged;
+  const { task, weight, answer, revision } = judged;
   const of = (role: TreeSubjectRole) => judged.subjects.find(subject => subject.role === role)!.story_key;
+  if (revision !== undefined) {
+    if (!judged.agreed || answer === null || answer === "UNCLEAR") return {};
+    // A merge is right when the moved report belongs to the event that took it; a split when it did not belong.
+    const right = answer === (revision === "merge" ? "YES" : "NO");
+    return { [revision === "merge" ? "event_merge" : "event_split"]: [right ? weight : 0, weight] };
+  }
   if (isOddTask(task)) {
     const right = [answer, judged.answer_swapped].filter(held => held === of("intruder")).length / 2;
     return { [task === "odd_story" ? "event_intruder" : "topic_intruder"]: [weight * right, weight] };
@@ -89,6 +97,7 @@ const SHARES: Record<string, string> = {
   ])),
   event_intruder_accuracy: "event_intruder", topic_intruder_accuracy: "topic_intruder", topic_duplicate_share: "duplicate",
   topic_name_coverage: "name_cover", topic_name_foil_share: "name_foil",
+  event_merge_precision: "event_merge", event_split_precision: "event_split",
   event_edge_precision: "edge", pill_precision: "pill",
 };
 const F_SCORES: Record<string, { precision: string; recall: string; beta: number }> = {

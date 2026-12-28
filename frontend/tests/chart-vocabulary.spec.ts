@@ -904,15 +904,17 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 		expect(lineOnly).not.toContain('data-trend-dot');
 		const stacked = dateSeries(
 			[
-				{ label: 'one', token: '--chart-1', points: [{ date: '2026-09-01', value: 1 }] },
-				{ label: 'two', token: '--chart-2', points: [{ date: '2026-09-01', value: 2 }] }
+				{ label: 'one', token: '--chart-1', points: [{ date: '2026-09-01', value: 1000 }] },
+				{ label: 'two', token: '--chart-2', points: [{ date: '2026-09-01', value: 1 }] }
 			],
-			{ frame: box, stacked: true, density: 6, valueTicks: 4, padding: 0.2 }
+			{ frame: box, stacked: true, stackOrder: 'series', density: 6, valueTicks: 4, padding: 0.2 }
 		);
+		expect(stacked?.bars.find((bar) => bar.label === 'two')?.height).toBeLessThan(2);
 		const stackedHtml = draw.DateSeries({ ...sized, geometry: stacked, empty });
 		expect(stackedHtml.match(/data-series-bar=/g)).toHaveLength(2);
-		expect(stackedHtml.match(/<rect\b[^>]*data-series-bar=/g)).toHaveLength(1);
-		expect(stackedHtml.match(/<path\b[^>]*class="round-stack-top"[^>]*data-series-bar=/g)).toHaveLength(1);
+		expect(stackedHtml.match(/<rect\b[^>]*data-series-bar=/g)).toHaveLength(2);
+		expect(stackedHtml.match(/<path\b(?=[^>]*d="[^"]*Q[^"]*")(?=[^>]*class="round-stack-top")(?=[^>]*data-series-stack-outline=)/g)).toHaveLength(1);
+		expect(stackedHtml).toContain('clip-path="url(#');
 
 		// No tooltip on a mark: the strip it is handed is the hover, under the plot.
 		const hover = readoutOf({

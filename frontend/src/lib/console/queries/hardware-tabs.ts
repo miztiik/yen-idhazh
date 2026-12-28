@@ -1,4 +1,5 @@
 /** Extend the existing bounded Hardware readings only where the tab needs another fact. */
+import { DIGEST_PIPELINE, SERVE_SUMMARIZER } from '../machine/serving-speed';
 import { contextHeadroomQuery, promptReuseQuery, servingSpeedQuery } from './machine';
 import type { DeclaredPanelQuery } from './declared-query';
 
@@ -9,6 +10,16 @@ export const servingCohortsQuery = {
 
 export const promptSlotsQuery = {
 	...contextHeadroomQuery, name: 'promptSlotsQuery', columns: ['date', 'run_id', 'summary_input_tokens', 'n_ctx_configured', 'n_parallel']
+} as const satisfies DeclaredPanelQuery;
+
+export const peakContextQuery = {
+	name: 'peakContextQuery', ledger: 'task-performance',
+	columns: ['date', 'run_id', 'llamacpp:n_tokens_max'],
+	where: [
+		{ column: 'pipeline_name', op: '=', value: DIGEST_PIPELINE },
+		{ column: 'task_name', op: '=', value: SERVE_SUMMARIZER }
+	],
+	span: 'window'
 } as const satisfies DeclaredPanelQuery;
 
 export const promptReuseBySlotQuery = {

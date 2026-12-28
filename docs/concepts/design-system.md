@@ -156,7 +156,10 @@ Wrap variable-width labels and use a configured disclosure count for overflow. D
 
 Reading topic and search controls flow with the page at every width. Their
 variable-height topics and query actions must not obscure the stories. Other
-sticky controls occupy one band at the width where they stick. Console
+sticky controls occupy one band at the width where they stick. The listening
+player is one floating card at the foot of the page, two rows deep on a phone,
+shown only while a story is read, and the page keeps that much room below its
+last line. Console
 navigation uses a persistent collapsible left rail on desktop (`>=1024px`),
 and a thumb-zone route bottom sheet (`<1024px`, with a `<noscript>` native
 `<details>` fallback) opened from the sticky bar. Its wordmark, route identity
@@ -185,8 +188,8 @@ chroma) paired with one GPU-composited sliding thumb
 `CorpusThermalMeter` keeps its own crisp light-stone circular knob over the
 six-stop `THERMAL_STRIP` so it remains high-contrast over colored thermal fills
 in both themes. Dismissible selection chips (`PinChip`, marked `data-pin-chip`)
-keep full pillbox ends (`--radius-full`) and a 45-degree outline-only pushpin
-with a lighter handle and visibly heavier needle.
+keep full pillbox ends (`--radius-full`) and a 45-degree pushpin
+with an outlined handle and a solid pointed needle.
 
 Loading and partial-read progress reuse **`HorizonBeam.svelte`**: a
 GPU-composited `@keyframes horizon-sweep` (`translate3d(-100%, 0, 0)` ->
@@ -221,13 +224,12 @@ root font size changes.
 Console histogram bins (continuous intervals) and compact single-series count
 bars keep square corners, flat tops and straight baselines. Stacked daily
 columns (`DateSeries` with `roundStackTops = true` by default and
-`CorpusBarPlot`) round only the upper corners of the topmost non-zero segment
-per column through `roundBarTopPath` in `frontend/src/lib/charts/round-bar-top.ts`
-(default `6px` radius clamped to `min(radiusPx, barWidth / 2, segHeight)`,
-returning `0` below `4px` bar width or `2px` segment height so thin 30d/90d
-columns stay sharp). Baselines remain flat and square, and joins between
-positive stacked segments remain straight with surface-coloured separators.
-Zero parts stay in the readout; they never cap a positive stack. A named
+`CorpusBarPlot`) clip the stack to one rounded upper outline. The total height
+determines the radius, so a thin top segment does not square the whole stack.
+The helper clamps the default `6px` radius to half the column width and the
+column height, with no rounding below a `4px` width or `2px` height.
+Baselines stay square and joins stay straight inside the outline. Zero parts
+stay in the readout; they never cap a positive stack. A named
 baseline-zero mark is opt-in and appears only once on a wholly zero stack.
 Legends sit strictly below their chart and are never duplicated above a
 readout strip. A compact key centres its swatches, labels and values on one
@@ -362,7 +364,7 @@ Do not use spinners. Keep existing reading content available while more arrives;
 
 State cost before a download, progress while it is measurable, readiness when complete, and a useful failure with retry. Every cancellable wait offers a stop without disabling unrelated content. Use the configured download size rather than a copied number. Do not imply that initialization progress is measured when the runtime reports none.
 
-The one exception to this rule, and to "Do not use spinners", is Curious chat: while an answer has no words yet, eight dots may fill and drain beside its sentence, as decoration only, never in place of the sentence, still under reduced motion, and on no other surface.
+The one exception to this rule, and to "Do not use spinners", is Curious chat: while an answer has no words yet, eight dots in the wordmark's gradient may fill and drain beside its sentence, as decoration only, never in place of the sentence, still under reduced motion, and on no other surface.
 
 ## Icons
 
@@ -371,7 +373,7 @@ Use the existing Lucide-derived icon system by id. Keep glyphs monochrome and in
 The Voices glyph uses paired speech bubbles to represent multiple publication
 sources, not a radio signal or a network connection.
 
-Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations in the left navigation rail select generated `IconId` values (`workflow` for Pipelines, `activity` for Operations, `console` for Hardware, `summaries` for Summaries, `judgement` for Judgement, `voices` for Voices, `ledgers` for Data explorer), while Operations and Runners sub-tabs pair labels with `14px` icons (`zap`, `layers`, `council`, `gardener-compact`; `runners`, `resource-use`, `model-performance`). `icons.spec.ts` checks that each destination and tab glyph renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels (`1.5 px`), and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size (`14 px` for inline info, compact controls, panel header buttons and route tabs, `16 px` for rail and standard buttons). The `pin` glyph applies per-path viewBox stroke weights (`1.5` handle, `2.8` needle, zero fill) inside its rotated 45-degree group so the needle stays visibly heavier than the outline handle. Pass the target `size` prop to `Icon` instead of CSS-stretching a `16 px` SVG so stroke thickness stays constant across all sizes. Inline help triggers (`ChartMethod`) use `<Icon id="info" size={14} />` inside an `inline-flex` button so the mark sits vertically centered beside panel titles. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
+Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations in the left navigation rail select generated `IconId` values (`workflow` for Pipelines, `activity` for Operations, `console` for Hardware, `summaries` for Summaries, `judgement` for Judgement, `voices` for Voices, `ledgers` for Data explorer), while Operations and Runners sub-tabs pair labels with `14px` icons (`zap`, `layers`, `council`, `gardener-compact`; `runners`, `resource-use`, `model-performance`). `icons.spec.ts` checks that each destination and tab glyph renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels (`1.5 px`), and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size (`14 px` for inline info, compact controls, panel header buttons and route tabs, `16 px` for rail and standard buttons). The `pin` glyph uses a filled needle to keep its point legible inside the circle. Pass the target `size` prop to `Icon` instead of CSS-stretching a `16 px` SVG so stroke thickness stays constant across all sizes. Inline help triggers (`ChartMethod`) use `<Icon id="info" size={14} />` inside an `inline-flex` button so the mark sits vertically centered beside panel titles. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
 
 ## Charts render in the browser
 

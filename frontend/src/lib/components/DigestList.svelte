@@ -15,6 +15,7 @@
 	import FilterBar from '$lib/components/FilterBar.svelte';
 	import FoundStories from '$lib/components/FoundStories.svelte';
 	import LeadingStories from '$lib/components/LeadingStories.svelte';
+	import ListenAll from '$lib/components/ListenAll.svelte';
 	import SearchState from '$lib/components/SearchState.svelte';
 	import { restoreAnchor, type DayStatus } from '$lib/assist/day';
 	import { loadIndex, loadVectors } from '$lib/assist/index';
@@ -57,8 +58,10 @@
 	import type { DayForPage, DigestViewItem } from '$lib/payload/types';
 	import { trackUtcDay } from '$lib/track-utc-day';
 	import type { HotPill } from '$lib/data/load-hot-stories';
+	import { describeStory } from '$lib/speech/describe-story';
+	import { LISTENING, type Listening } from '$lib/speech/listening-context';
 	import { forgetAll, loadHideRead, loadRead, markRead, setHideRead } from '$lib/readstate';
-	import { onMount, tick } from 'svelte';
+	import { getContext, onMount, tick, untrack } from 'svelte';
 
 	let {
 		day,
@@ -359,6 +362,10 @@
 	);
 	const shown = $derived(Math.max(shownCount || PAGE, reach));
 	const paged = $derived(revealed(visible, list.pinnedRows, leading, shown, PAGE));
+	// The read-aloud queue is every story this list can draw, in the order it draws them.
+	const queue = $derived(
+		revealed(visible, list.pinnedRows, leading, visible.length, PAGE).map(describeStory)
+	);
 	// Counted against the day rather than the list in hand, because on a reading
 	// route the list in hand is a seed. The progress total must not grow when
 	// the fetch lands. `total` reads desk counts, so it is already
@@ -463,6 +470,23 @@
 			restoreAnchor(`#${first.item_id}`);
 		}
 	}
+
+	// The voice reached a story the pager has not drawn; draw up to it without moving focus.
+	async function reveal(id: string) {
+		const drawn = (count: number) =>
+			revealed(visible, list.pinnedRows, leading, count, PAGE).some((item) => item.item_id === id);
+		let count = shown;
+		while (count < visible.length && !drawn(count)) count += PAGE;
+		if (count === shown) return;
+		shownCount = count;
+		await tick();
+	}
+
+	const listening = getContext<Listening | undefined>(LISTENING);
+	$effect(() => {
+		const view = { date: editionDate, stories: queue, reveal };
+		return untrack(() => listening?.show(view));
+	});
 
 	function clearRead() {
 		if (read.size === 0) return;
@@ -570,6 +594,7 @@
 					{complete ? 'No unread stories in this view.' : 'No unread stories among those loaded so far.'}
 				</p>
 			{:else}
+				<ListenAll count={queue.length} />
 				{#each paged as item (item.item_id)}
 					{@const section = deskOf(item)}
 					<DigestItemView
