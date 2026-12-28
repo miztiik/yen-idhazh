@@ -1,5 +1,5 @@
 /** Which digest selected-articles artifact do pages that were read but never ranked make? */
-import { createCandidateId, SelectedArticleAdjustmentSchema } from "@idhazh/common-contracts";
+import { createCandidateId, SELECTION_SCORE_PARTS } from "@idhazh/common-contracts";
 import type { DigestExtraction, DigestSelectedArticlesArtifact, SelectedArtifactArticle } from "@idhazh/common-contracts";
 import { buildDigestSelectedArtifact } from "./build-digest-selected-artifact";
 import type { GivenPageRead } from "./read-given-page";
@@ -27,7 +27,7 @@ export function buildUnrankedSelection(input: {
     worker_assignment: position % input.shardCount,
     ratings: {
       base_article_score: 0, marginal_score: 0, recency_score: 0, feed_authority_score: 0,
-      adjustments: SelectedArticleAdjustmentSchema.shape.term.options.map(term => ({ term, value: 0 })),
+      adjustments: SELECTION_SCORE_PARTS.map(term => ({ term, value: 0 })),
     },
     timing_at: null, timing_basis: "unavailable", age_hours: null, freshness_cutoff_at: evaluatedAt,
     article_text: page.article_text,
