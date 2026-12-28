@@ -12,8 +12,9 @@ export interface EvidenceStory {
 const OPENING = 2;
 
 /** The summary's opening sentences within `charsMax`, each whole, so none is quoted cut short. */
-function wholeSentences(summary: string, charsMax: number): string[] {
-  let used = 0;
+export function wholeSentences(summary: string, charsMax: number): string[] {
+  // A space joins each sentence to the one before it, so the first brings none.
+  let used = -1;
   return splitSentences(summary).filter((text, at) => (used += text.length + 1) <= charsMax || at === 0);
 }
 
