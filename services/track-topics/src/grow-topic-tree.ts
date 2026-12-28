@@ -16,6 +16,7 @@ import { markText } from "./find-story-copy";
 import { createJoinEvidence, weighStoryTerms } from "./gather-join-evidence";
 import { holdRunVectors, type RunVectors } from "./hold-run-vectors";
 import { nameJoinRule, type JoinPolicy } from "./join-story-cluster";
+import { createEditionCheck, type HoldsEdition } from "./keep-editions-apart";
 import { keepsName } from "./keep-node-name";
 import { keepStoryFacts, type KeptStoryFacts } from "./keep-story-facts";
 import { linkClusterEvents, type ArrivingStory, type LinkContext, type LinkDecision } from "./link-cluster-events";
@@ -57,7 +58,9 @@ export type GrowthInput = {
   baseSnapshotId: string | null;
   now: string;
   /** Builds how a dormant event comes back, over this run's vectors and changes. */
-  recovery?: ((held: { run: RunVectors; changes: ChangeLog; policy: JoinPolicy }) => RecoverEvent) | undefined;
+  recovery?: ((held: {
+    run: RunVectors; changes: ChangeLog; policy: JoinPolicy; holdsEdition: HoldsEdition;
+  }) => RecoverEvent) | undefined;
 };
 
 export type Growth = {
@@ -125,7 +128,7 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
   const fixedRuleVersion = nameJoinRule({
     founder_floor: policy.founder_floor, link_similarity: policy.link_similarity,
     anchored_similarity: policy.anchored_similarity, anchored_shared: policy.anchored_shared,
-    recent_members: policy.recent_members,
+    recent_members: policy.recent_members, series: settings.events.series,
   });
   const ruleVersion = settings.scorer === null ? fixedRuleVersion : nameJoinScorer(settings.scorer);
   const changes = createChangeLog({ baseSnapshotId: input.baseSnapshotId, decidedAt: input.now, ruleVersion });
@@ -203,11 +206,14 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
   const byFixedRule: ChangeLog = {
     ...changes, record: entry => changes.record({ ...entry, rule_version: fixedRuleVersion }),
   };
+  const holdsEdition = createEditionCheck({
+    rule: settings.events.series, tree, stories: input.stories, readDays: input.readDays,
+  });
   const linking: LinkContext = {
     tree, vectors, run, changes, policy, ruleVersion, fixedRuleVersion, baseSnapshotId: input.baseSnapshotId,
-    scorer: settings.scorer, evidence,
+    scorer: settings.scorer, evidence, holdsEdition,
     tauDays: event => rhythm.get(event.id)?.tau_days ?? measureOwnTauDays(tree, event, settings.tree),
-    recover: input.recovery?.({ run, changes: byFixedRule, policy }),
+    recover: input.recovery?.({ run, changes: byFixedRule, policy, holdsEdition }),
   };
   await linkClusterEvents(linking, arrivals.filter(story => losing.has(story.cluster_id)));
   const moves = await applyClusterMoves({

@@ -9,6 +9,7 @@ import { markText } from "./find-story-copy";
 import { createJoinEvidence, weighStoryTerms, type TermWeigher } from "./gather-join-evidence";
 import { holdRunVectors } from "./hold-run-vectors";
 import { nameJoinRule } from "./join-story-cluster";
+import { createEditionCheck } from "./keep-editions-apart";
 import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
 import { measureOwnTauDays } from "./measure-join-tau";
@@ -58,6 +59,7 @@ export async function replayEventLinking(input: {
   const { tree: held, topics } = input.settings;
   const { recent_members, retrieval_candidates } = held;
   const rule = { ...fixedRuleOf(input.settings), recent_members };
+  const ruleName = nameJoinRule({ ...rule, series: input.settings.events.series });
   const scorer = input.settings.scorer ?? null;
   const arrivals: ArrivingStory[] = input.clusters.flatMap(cluster => cluster.stories.map(story => {
     const text = documentText(story);
@@ -76,10 +78,13 @@ export async function replayEventLinking(input: {
   });
   const decisions = await linkClusterEvents({
     tree, vectors: NOTHING_STORED, policy: { ...rule, retrieval_candidates },
-    ruleVersion: scorer === null ? nameJoinRule(rule) : nameJoinScorer(scorer), fixedRuleVersion: nameJoinRule(rule),
+    ruleVersion: scorer === null ? ruleName : nameJoinScorer(scorer), fixedRuleVersion: ruleName,
     baseSnapshotId: null, scorer, evidence, tauDays: event => measureOwnTauDays(tree, event, held),
     run: holdRunVectors(NOTHING_STORED), changes: { record: () => {}, changes: () => [] },
     ruleInForce: input.inForce === undefined ? undefined : fixedRuleOf(input.inForce),
+    holdsEdition: createEditionCheck({
+      rule: input.settings.events.series, tree, stories: input.clusters.flatMap(cluster => cluster.stories),
+    }),
   }, arrivals);
   const events = [...tree.events.values()].map(event => {
     const stories = storiesOfEvent(tree, event.id);

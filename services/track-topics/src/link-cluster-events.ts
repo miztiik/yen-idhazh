@@ -15,6 +15,7 @@ import {
   joinStoryCluster, type CandidateEvent, type CandidateScore, type JoinPolicy,
 } from "./join-story-cluster";
 import { addContributions, extendMean, startEventMemory, type Contribution } from "./keep-event-vectors";
+import type { HoldsEdition } from "./keep-editions-apart";
 import { measureJoinFeatures, type ArrivingSide } from "./measure-join-features";
 import type { ChangeLog } from "./record-graph-changes";
 import type { RecoverEvent } from "./recover-cold-events";
@@ -59,6 +60,8 @@ export type LinkContext = {
   recover?: RecoverEvent | undefined;
   /** The fixed rule in force, for a replay joining by other floors: a measured pair records its verdict. */
   ruleInForce?: JoinPolicy | undefined;
+  /** A cluster never joins an event that holds another edition of one of its series. */
+  holdsEdition: HoldsEdition;
 };
 
 const contribution = (story: ArrivingStory): Contribution =>
@@ -191,7 +194,11 @@ async function linkNewCluster(
     cluster: { centroid, text: central.text, story_ids: stories.map(story => story.id) },
   });
   const names = mergeNames(stories.flatMap(story => story.names));
-  const events = await listCandidates(context, found);
+  const storyIds = stories.map(story => story.id);
+  const events: CandidateEvent[] = [];
+  for (const candidate of await listCandidates(context, found)) {
+    if (!await context.holdsEdition(storyIds, tree.events.get(candidate.event_id)!)) events.push(candidate);
+  }
   const rule = joinStoryCluster({ centroid, names }, events, policy);
   const measured = context.ruleInForce === undefined
     ? rule : joinStoryCluster({ centroid, names }, events, context.ruleInForce);
@@ -202,7 +209,8 @@ async function linkNewCluster(
   let candidates = rule.candidates;
   // Only joins into hot events are judged, so nothing fits or gates the scorer for a dormant one.
   const recovered = choice.joined !== null || context.recover === undefined ? null : await context.recover({
-    id: clusterId, centroid, names, text: central.text, topic: meanVector(own.map(story => story.topic)),
+    id: clusterId, story_ids: storyIds, centroid, names, text: central.text,
+    topic: meanVector(own.map(story => story.topic)),
   });
   if (recovered !== null) {
     choice = {

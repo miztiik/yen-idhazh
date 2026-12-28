@@ -1,6 +1,7 @@
 /** What does the console view and the lifecycle measures need from the grown tree? */
 import type { GraphClient } from "./call-graph-api";
 import type { VectorClient } from "./call-vector-api";
+import { holdsName } from "./check-topic-name";
 import { VIEW_FACTS_VERSION, ViewFactsSchema, type ViewFacts } from "./declare-view-facts";
 import type { TreeSettings } from "./declare-tree-settings";
 import { readTopicTree } from "./map-tree-records";
@@ -36,10 +37,14 @@ export async function readViewFacts(input: {
     version: VIEW_FACTS_VERSION,
     window,
     read_at: now.toISOString(),
-    topics: [...tree.topics.values()].map(topic => ({ topic_id: topic.id, name: topic.name })),
+    topics: [...tree.topics.values()].map(topic => ({
+      topic_id: topic.id, name: topic.name,
+      named: topic.name !== null
+        && holdsName({ label: topic.name, label_reason: topic.label_reason, keywords: topic.keywords }),
+    })),
     events: events.map(event => ({
-      event_id: event.id, topic_id: event.topic_id, name: event.name, state: event.state,
-      tau_days: activity.get(event.id)!.tau_days,
+      event_id: event.id, topic_id: event.topic_id, also_topic_id: event.also_in ?? null, name: event.name,
+      state: event.state, tau_days: activity.get(event.id)!.tau_days,
     })),
     clusters: [...tree.clusters.values()].map(cluster => ({
       cluster_id: cluster.id, event_id: cluster.event_id, name: cluster.name,

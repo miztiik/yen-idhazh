@@ -84,9 +84,9 @@ article once in memory, then serialize two representations:
 | B16 | `estimated_work` | Article | Yes | Work estimate used for bin packing |
 | B17 | `worker_assignment` | Article | Yes | Zero-based partition assignment; null before partitioning |
 | B18 | `ratings.base_article_score` | Article | Yes | Cached authority plus recency plus technical pass adjustment plus substance; includes both fixed adjustments |
-| B19 | `ratings.marginal_score` | Article | Yes | Actual score when chosen |
+| B19 | `ratings.marginal_score` | Article | Yes | Selection score from 0 to 1, to three decimals; rows without `score_ceiling` hold raw points |
 | B20 | `ratings.adjustments[].term` | Article | Yes | Identify each evaluated adjustment |
-| B21 | `ratings.adjustments[].value` | Article | Yes | Required finite signed contribution for each of the five terms; never null |
+| B21 | `ratings.adjustments[].value` | Article | Yes | Required finite value for each term in Table N; never null |
 | B22 | `ratings.recency_score` | Article | Yes | Actual recency contribution to the base score |
 | B23 | `ratings.feed_authority_score` | Article | Yes | Actual weighted feed-authority contribution to the base score |
 | B27 | `timing_at` | Article | Yes | UTC publication/first-sight instant actually used for age; null only for unavailable timing |
@@ -115,13 +115,15 @@ penalty.
 | N3 | `domain_diversity_penalty` | Negative configured coefficient times squared pre-choice count for the canonical website key; numeric zero for its first winner |
 | N4 | `feed_diversity_penalty` | Negative configured coefficient times squared pre-choice feed count; numeric zero for its first winner |
 | N5 | `novelty_bonus` | Configured first-use feed bonus when that feed has no prior winner; otherwise zero; not historical or story novelty |
+| N6 | `score_ceiling` | The most points an article can earn under the run's config; the chosen score is divided by it |
 
-Every selected row requires these five terms once in this order. The score is
-reconstructed in the stored order:
+Every new selected row holds these six entries once in this order; earlier rows
+stop at N5. The score is reconstructed in the stored order:
 
 ```text
 base_article_score = ((feed_authority_score + recency_score) + article_pass_rate) + substance_quality_score
-marginal_score = ((base_article_score + domain_diversity_penalty) + feed_diversity_penalty) + novelty_bonus
+points = ((base_article_score + domain_diversity_penalty) + feed_diversity_penalty) + novelty_bonus
+marginal_score = min(1, max(0, points) / score_ceiling), to three decimals
 ```
 
 Static adjustments are part of the base score and are not added twice. The

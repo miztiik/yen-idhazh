@@ -6,6 +6,7 @@ import type { TreeRevision } from "./declare-tree-stage-contracts";
 import type { TreeSettings } from "./declare-tree-settings";
 import type { EventPoints } from "./find-event-revisions";
 import { holdRunVectors } from "./hold-run-vectors";
+import { createEditionCheck } from "./keep-editions-apart";
 import { readTopicTree } from "./map-tree-records";
 import { measureEventActivity } from "./measure-event-activity";
 import { nameRevisionRule } from "./name-revision-rule";
@@ -70,6 +71,7 @@ export async function reviseStoredEvents(input: {
   const outcome = await reviseEventTree({
     tree, run, changes, graph, readVectors, recentMembers: settings.tree.recent_members, baseSnapshotId, now,
     ruleVersion, window: input.window, runId: input.runId, settings, scoreJoins,
+    holdsEdition: createEditionCheck({ rule: settings.events.series, tree, stories: [], readDays: input.readDays }),
   });
   restateRevisedEvents(tree, outcome.revisions, now, settings.tree);
   await run.write(tree);

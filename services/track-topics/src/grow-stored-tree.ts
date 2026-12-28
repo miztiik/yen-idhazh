@@ -57,9 +57,10 @@ export async function growStoredTree(
   const growth = await growTopicTree({
     ...rest, tree, recipeChanged, graph, vectors, storedFacts,
     prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },
-    recovery: ({ run, changes, policy }) => createEventRecovery({
+    recovery: ({ run, changes, policy, holdsEdition }) => createEventRecovery({
       tree, run, changes, policy, vectors, graph, state, directory, encode: rest.encode, eventPrefix: recipe.event_prefix,
       readDays: rest.readDays, split, settings: rest.settings.tree, now: rest.now, memberships: recoveredMemberships,
+      holdsEdition,
     }),
   });
   const activity = measureEventActivity(tree, Date.parse(rest.now), rest.settings.tree);

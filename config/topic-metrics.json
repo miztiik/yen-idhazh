@@ -1,21 +1,21 @@
 {
   "version": "2026-12-28",
   "changelog": [
+    {"version": "2026-12-28", "change": "Declare the share of events also in a second topic."},
     {"version": "2026-12-28", "change": "Declare how often the reports support an event's facts and its why and how."},
     {"version": "2026-12-28", "change": "Declare the hot-topic pill's share of home stories and its judged precision."},
     {"version": "2026-12-28", "change": "Score the labelled replay on event labels; event joins climb on wrong joins, with missed joins a veto."},
-    {"version": "2026-12-27", "change": "Declare the event lifecycle counts and the chance score of the odd-one-out measures."},
-    {"version": "2026-12-27", "change": "Declare the merge and split counts, their reversals and judged precision."}
+    {"version": "2026-12-27", "change": "Declare the event lifecycle counts and the chance score of the odd-one-out measures."}
   ],
   "metrics": [
     {"id": "events_across_topics", "level": "tree", "name": "Events split across topics",
-     "meaning": "Share of events with two or more story clusters whose clusters sit in two or more topics.",
+     "meaning": "Share of events with two or more story clusters whose clusters sit in two or more main topics.",
      "unit": "share", "direction": "lower", "target": {"at_most": 0}, "role": "veto",
-     "informs": "The tree rule that an event has one topic", "cost": "code", "version": "2026-12-27"},
+     "informs": "The tree rule that an event has one main topic", "cost": "code", "version": "2026-12-27"},
     {"id": "events_partly_unplaced", "level": "tree", "name": "Events partly unplaced",
      "meaning": "Share of events with two or more story clusters that have some clusters in a topic and some in none.",
      "unit": "share", "direction": "lower", "target": {"at_most": 0}, "role": "veto",
-     "informs": "The tree rule that an event has one topic", "cost": "code", "version": "2026-12-27"},
+     "informs": "The tree rule that an event has one main topic", "cost": "code", "version": "2026-12-27"},
 
     {"id": "cluster_size_p95", "level": "story_cluster", "name": "Story cluster size, 95th percentile",
      "meaning": "Reports in the live story cluster at the 95th percentile of size, from the story-clusters ledger.",
@@ -298,6 +298,10 @@
      "meaning": "On a fit run, share of the last run's topics, with enough stories still in the window to match, whose key stays with more than half of them.",
      "unit": "share", "direction": "higher", "target": null, "role": "veto",
      "informs": "Topic matching and the rename rule", "cost": "code", "version": "2026-12-27"},
+    {"id": "event_second_topic_share", "level": "topic", "name": "Events also in a second topic",
+     "meaning": "Share of the hot events in a topic that also clearly fit a second one.",
+     "unit": "share", "direction": "band", "target": null, "role": "watch",
+     "informs": "The second-topic bar, and how narrow topic names are", "cost": "code", "version": "2026-12-28"},
     {"id": "topic_intruder_accuracy", "level": "topic", "name": "Topic odd-one-out accuracy",
      "meaning": "Share of judged headline sets where the judge picks the event from the nearest topic; chance is 1 in 6.",
      "unit": "share", "direction": "higher", "target": null, "role": "climb", "chance": 0.16666666666666666,

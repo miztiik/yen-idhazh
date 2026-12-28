@@ -934,6 +934,153 @@ FORM: Established visual-world extension for a local Read-mode artifact; no seed
       to { opacity: 1; transform: scale(1); }
     }
 
+    .url-state.is-followed {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .follow-letter {
+      position: absolute;
+      z-index: 2;
+      top: -0.6rem;
+      left: -0.55rem;
+      width: 0.85rem;
+      height: 0.85rem;
+      border-radius: 50%;
+      background: var(--ink);
+      color: var(--page);
+      font-size: 0.58rem;
+      font-style: normal;
+      font-weight: 800;
+      line-height: 0.85rem;
+      text-align: center;
+    }
+
+    .journeys {
+      flex-basis: 100%;
+      padding-top: var(--space-4);
+      border-top: 1px solid var(--rule);
+    }
+
+    .journeys-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: var(--space-2) var(--space-4);
+      font-size: 0.86rem;
+    }
+
+    .journeys-head span {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .journey-list {
+      display: grid;
+      gap: var(--space-3);
+      margin: var(--space-4) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .journey {
+      display: grid;
+      grid-template-columns: 1.2rem repeat(7, 1rem) minmax(0, 1fr);
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+    }
+
+    .journey .url-state.is-current {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .url-state[data-state="future"] {
+      border: 1px dotted var(--rule-strong);
+    }
+
+    .journey-caption {
+      padding-left: var(--space-2);
+      color: var(--muted);
+    }
+
+    .real-runs {
+      margin-top: var(--space-6);
+      padding: var(--space-6);
+      border: 1px solid var(--rule);
+      background: var(--surface);
+    }
+
+    .real-runs p {
+      max-width: var(--measure);
+      margin-bottom: 0;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .real-run-bars {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(3rem, 1fr));
+      gap: var(--space-3);
+      margin: var(--space-5) 0 var(--space-3);
+      padding: 0;
+      list-style: none;
+    }
+
+    .real-run {
+      display: grid;
+      justify-items: center;
+      gap: var(--space-2);
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+
+    .real-run strong {
+      color: var(--ink);
+      font-size: 0.95rem;
+    }
+
+    .real-run-stack {
+      display: flex;
+      flex-direction: column;
+      width: min(100%, 2.75rem);
+      height: 9rem;
+    }
+
+    .real-run-part.is-new,
+    .real-run-swatch.is-new {
+      background: var(--publish);
+    }
+
+    .real-run-part.is-returning,
+    .real-run-swatch.is-returning {
+      background: radial-gradient(var(--danger) 38%, transparent 42%) 0 0 / 0.45rem 0.45rem, var(--publish);
+    }
+
+    .real-run-key {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-4);
+      margin-bottom: var(--space-3);
+      color: var(--muted);
+      font-size: 0.76rem;
+    }
+
+    .real-run-key span {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .real-run-swatch {
+      width: 0.75rem;
+      height: 0.75rem;
+      border-radius: 0.18rem;
+    }
+
     .run-legend {
       padding: var(--space-5);
       border-left: 1px solid var(--rule);
@@ -2603,8 +2750,14 @@ FORM: Established visual-world extension for a local Read-mode artifact; no seed
       .run-readout,
       .equation,
       .rank-story,
-      .url-field {
+      .url-field,
+      .real-runs {
         padding: var(--space-5);
+      }
+
+      .journey-caption {
+        grid-column: 2 / -1;
+        padding-left: 0;
       }
 
       .run-stage {
@@ -3106,9 +3259,10 @@ FORM: Established visual-world extension for a local Read-mode artifact; no seed
       <div class="run-replay-heading">
         <h2 id="runs-title">Run 2 starts from a new feed snapshot</h2>
         <p>
-          Every planner invocation polls eligible feeds again. A Run 1 loser may
-          appear again, but no saved queue of "900 remaining articles" passes to
-          Run 2. The next run builds and ranks a fresh pool.
+          Every planner run polls eligible feeds again. Nobody keeps a queue of
+          losers, but a loser that is still offered competes again. Soon after a
+          morning run most picks are new; later in the day, most can be earlier
+          losers.
         </p>
       </div>
 
@@ -3148,6 +3302,13 @@ FORM: Established visual-world extension for a local Read-mode artifact; no seed
               <div class="url-grid is-narrow" id="url-grid-new" aria-hidden="true"></div>
             </div>
             <p class="url-unit" id="url-unit">1 square = 10 URLs</p>
+            <div class="journeys">
+              <div class="journeys-head">
+                <strong>Follow three URLs</strong>
+                <span>Ringed in the grid. One box for each step.</span>
+              </div>
+              <ol class="journey-list" id="journey-list" aria-live="polite"></ol>
+            </div>
           </div>
           <div class="run-legend">
             <ul class="legend-list" id="run-legend"></ul>
@@ -3161,6 +3322,21 @@ FORM: Established visual-world extension for a local Read-mode artifact; no seed
             </div>
           </div>
         </div>
+      </div>
+
+      <div class="real-runs">
+        <h3>What real runs did on 27Dec 2026</h3>
+        <p>
+          How many of each run's 100 picks had already lost an earlier run, for
+          lack of space, in the previous 36 hours. From the planner's
+          selected-articles and rejected-articles records.
+        </p>
+        <ol class="real-run-bars" id="real-run-bars"></ol>
+        <div class="real-run-key" aria-hidden="true">
+          <span><i class="real-run-swatch is-new"></i>New pick</span>
+          <span><i class="real-run-swatch is-returning"></i>Lost an earlier run</span>
+        </div>
+        <p id="real-run-note"></p>
       </div>
 
       <div class="run-rule">
@@ -3617,6 +3793,10 @@ FORM: Established visual-world extension for a local Read-mode artifact; no seed
       </details>
     </footer>
   </main>
+
+  <script id="run-history-data" type="application/json">
+    {"day":"2026-12-27","runs":[{"start":"08:50","fresh":100,"returning":0},{"start":"13:37","fresh":76,"returning":24},{"start":"15:25","fresh":49,"returning":51},{"start":"18:05","fresh":54,"returning":46},{"start":"18:55","fresh":27,"returning":73},{"start":"20:48","fresh":43,"returning":57},{"start":"22:17","fresh":38,"returning":62},{"start":"23:59","fresh":37,"returning":63}],"median_words":{"fresh":834.5,"returning":458.5}}
+  </script>
 
   <script id="plan-snapshot-data" type="application/json">
     {"snapshot":{"captured_day":"2026-12-23","run_id":"2026-12-23-51307427871","started_at":"2026-12-23T10:17:46.126Z","selection_started_at":"2026-12-23T10:40:01Z","evaluated_at":"2026-12-23T10:17:46Z","status":"completed","selected_count":8,"selected_website_groups":7,"selected_feeds":8,"mean_substance_score":1.3,"duration_ms":1352849,"select_duration_ms":19069,"dispatch_count":2,"rejected_count":1646,"feed_rows":199,"provenance":["state/raw/feed-ingest-plan/plan-runs/2026/12/23","state/raw/feed-ingest-plan/selected-articles/2026/12/23","state/raw/feed-ingest-plan/rejected-articles/2026/12/23","state/raw/feed-ingest-plan/feed-health-state/2026/12/23"],"producer":"services/feed-ingest-plan"},"selected":[{"rank":1,"feed_id":"guardian-world","title":"Labour defends police cuts plan, amid reports number of forces will be halved \u2013 UK politics live","host":"www.theguardian.com","worker":1,"source_weight":1.0,"age_hours":0.2356,"timing_basis":"published_at","word_count":1221,"substance_word_count":1009,"authority":1.0,"recency":0.594582,"article_pass_adjustment":0.0,"substance":1.3,"base_score":2.894582,"domain_penalty":0.0,"feed_penalty":0.0,"novelty":0.15,"marginal_score":3.044582,"prior_website_winners":0,"prior_feed_winners":0},{"rank":2,"feed_id":"inside-climate-news","title":"The Year in Climate: The Planet Kept Warming. The UN Stalled. Voters Revolted.","host":"insideclimatenews.org","worker":0,"source_weight":1.0,"age_hours":0.2961,"timing_basis":"published_at","word_count":2621,"substance_word_count":2408,"authority":1.0,"recency":0.593197,"article_pass_adjustment":0.0,"substance":1.3,"base_score":2.893197,"domain_penalty":0.0,"feed_penalty":0.0,"novelty":0.15,"marginal_score":3.043197,"prior_website_winners":0,"prior_feed_winners":0},{"rank":3,"feed_id":"elpais-en","title":"Clint Eastwood, Hollywood hero and tough guy, dies at 96","host":"english.elpais.com","worker":0,"source_weight":0.95,"age_hours":0.7625,"timing_basis":"published_at","word_count":970,"substance_word_count":921,"authority":0.95,"recency":0.582639,"article_pass_adjustment":-0.001202,"substance":1.3,"base_score":2.831437,"domain_penalty":0.0,"feed_penalty":0.0,"novelty":0.15,"marginal_score":2.981437,"prior_website_winners":0,"prior_feed_winners":0},{"rank":4,"feed_id":"guardian-business","title":"\u2018A unique, safe place\u2019: community mourns loss of rail ticket office in digital era","host":"www.theguardian.com","worker":0,"source_weight":1.0,"age_hours":1.2883,"timing_basis":"published_at","word_count":1328,"substance_word_count":1230,"authority":1.0,"recency":0.57096,"article_pass_adjustment":0.0,"substance":1.3,"base_score":2.87096,"domain_penalty":-0.04,"feed_penalty":0.0,"novelty":0.15,"marginal_score":2.98096,"prior_website_winners":1,"prior_feed_winners":0},{"rank":5,"feed_id":"canary-media","title":"What to read, watch, and play this holiday if you\u2019re into clean energy","host":"www.canarymedia.com","worker":0,"source_weight":0.95,"age_hours":1.7961,"timing_basis":"published_at","word_count":1623,"substance_word_count":1516,"authority":0.95,"recency":0.559904,"article_pass_adjustment":0.0,"substance":1.3,"base_score":2.809904,"domain_penalty":0.0,"feed_penalty":0.0,"novelty":0.15,"marginal_score":2.959904,"prior_website_winners":0,"prior_feed_winners":0},{"rank":6,"feed_id":"economic-times","title":"Bahrain welcomes investments from India","host":"economictimes.indiatimes.com","worker":1,"source_weight":0.95,"age_hours":0.6981,"timing_basis":"published_at","word_count":914,"substance_word_count":873,"authority":0.95,"recency":0.584086,"article_pass_adjustment":-0.032131,"substance":1.3,"base_score":2.801955,"domain_penalty":0.0,"feed_penalty":0.0,"novelty":0.15,"marginal_score":2.951955,"prior_website_winners":0,"prior_feed_winners":0},{"rank":7,"feed_id":"kr-asia","title":"China\u2019s AI talent race shifts to engineers who can cut computing costs","host":"kr-asia.com","worker":1,"source_weight":0.9,"age_hours":0.2875,"timing_basis":"published_at","word_count":2470,"substance_word_count":2367,"authority":0.9,"recency":0.593394,"article_pass_adjustment":0.0,"substance":1.3,"base_score":2.793394,"domain_penalty":0.0,"feed_penalty":0.0,"novelty":0.15,"marginal_score":2.943394,"prior_website_winners":0,"prior_feed_winners":0},{"rank":8,"feed_id":"grist","title":"California Governor Gavin Newsom\u2019s complicated climate legacy","host":"grist.org","worker":1,"source_weight":0.9,"age_hours":0.5461,"timing_basis":"published_at","word_count":2048,"substance_word_count":1829,"authority":0.9,"recency":0.587514,"article_pass_adjustment":0.0,"substance":1.3,"base_score":2.787514,"domain_penalty":0.0,"feed_penalty":0.0,"novelty":0.15,"marginal_score":2.937514,"prior_website_winners":0,"prior_feed_winners":0}],"score_term_averages":{"authority":0.95625,"recency":0.583284,"article_pass_adjustment":-0.004167,"substance":1.3,"domain_penalty":-0.005,"feed_penalty":0.0,"novelty":0.15},"rejection_reasons":[{"reason":"REJECTED_GLOBAL_CAPACITY_REACHED","count":1042},{"reason":"PAYWALL_OR_BLOCKED","count":200},{"reason":"FETCH_FAILED_HTTP","count":195},{"reason":"REJECTED_SCREENING_MIN_WORDS","count":143},{"reason":"REJECTED_SCREENING_AGE_CEILING","count":52},{"reason":"EXTRACT_EMPTY","count":6},{"reason":"CONCEALED_TEXT","count":3},{"reason":"CATEGORY_EXCLUDED","count":2},{"reason":"EXTRACT_FAILED","count":2},{"reason":"LINK_HEAVY","count":1}],"rejection_stages":[{"stage":"curate-article-portfolio","count":1042},{"stage":"screen-article-candidates","count":401},{"stage":"harvest-feeds","count":203}],"feed_totals":{"feed_reads":191,"productive_reads":189,"failed_reads":2,"feed_requests":239,"article_requests":2086,"offered_items":8814,"article_candidates":1107,"articles_selected":8},"availability_counts":[{"availability":"eligible","count":191},{"availability":"resting","count":7},{"availability":"retired","count":1}],"top_opportunity_feeds":[{"feed_id":"deccan-chronicle","availability":"eligible","items":607,"article_candidates":308,"articles_selected":0,"feed_requests":2,"article_requests":352},{"feed_id":"free-press-journal","availability":"eligible","items":133,"article_candidates":124,"articles_selected":0,"feed_requests":1,"article_requests":128},{"feed_id":"hindustan-times","availability":"eligible","items":100,"article_candidates":79,"articles_selected":0,"feed_requests":1,"article_requests":81},{"feed_id":"business-today-in","availability":"eligible","items":94,"article_candidates":69,"articles_selected":0,"feed_requests":2,"article_requests":88},{"feed_id":"ecns","availability":"eligible","items":100,"article_candidates":60,"articles_selected":0,"feed_requests":1,"article_requests":65},{"feed_id":"independent-world","availability":"eligible","items":70,"article_candidates":39,"articles_selected":0,"feed_requests":1,"article_requests":44},{"feed_id":"the-federal","availability":"eligible","items":103,"article_candidates":38,"articles_selected":0,"feed_requests":1,"article_requests":44},{"feed_id":"economic-times","availability":"eligible","items":51,"article_candidates":37,"articles_selected":1,"feed_requests":1,"article_requests":37},{"feed_id":"euronews","availability":"eligible","items":50,"article_candidates":31,"articles_selected":0,"feed_requests":1,"article_requests":32},{"feed_id":"thehindu-business","availability":"eligible","items":60,"article_candidates":25,"articles_selected":0,"feed_requests":1,"article_requests":51},{"feed_id":"japan-times","availability":"eligible","items":30,"article_candidates":25,"articles_selected":0,"feed_requests":1,"article_requests":26},{"feed_id":"guardian-world","availability":"eligible","items":45,"article_candidates":22,"articles_selected":1,"feed_requests":1,"article_requests":23}],"selected_feed_opportunity":[{"feed_id":"guardian-world","availability":"eligible","items":45,"article_candidates":22,"articles_selected":1,"feed_requests":1,"article_requests":23,"rank":1,"marginal_score":3.044582},{"feed_id":"inside-climate-news","availability":"eligible","items":10,"article_candidates":3,"articles_selected":1,"feed_requests":1,"article_requests":3,"rank":2,"marginal_score":3.043197},{"feed_id":"elpais-en","availability":"eligible","items":59,"article_candidates":1,"articles_selected":1,"feed_requests":1,"article_requests":1,"rank":3,"marginal_score":2.981437},{"feed_id":"guardian-business","availability":"eligible","items":40,"article_candidates":14,"articles_selected":1,"feed_requests":1,"article_requests":15,"rank":4,"marginal_score":2.98096},{"feed_id":"canary-media","availability":"eligible","items":100,"article_candidates":2,"articles_selected":1,"feed_requests":2,"article_requests":2,"rank":5,"marginal_score":2.959904},{"feed_id":"economic-times","availability":"eligible","items":51,"article_candidates":37,"articles_selected":1,"feed_requests":1,"article_requests":37,"rank":6,"marginal_score":2.951955},{"feed_id":"kr-asia","availability":"eligible","items":10,"article_candidates":2,"articles_selected":1,"feed_requests":1,"article_requests":2,"rank":7,"marginal_score":2.943394},{"feed_id":"grist","availability":"eligible","items":20,"article_candidates":4,"articles_selected":1,"feed_requests":1,"article_requests":4,"rank":8,"marginal_score":2.937514}],"rejection_feeds":[{"feed_id":"deccan-chronicle","count":352},{"feed_id":"free-press-journal","count":128},{"feed_id":"business-today-in","count":83},{"feed_id":"hindustan-times","count":81},{"feed_id":"ecns","count":65},{"feed_id":"the-hindu-national","count":60},{"feed_id":"thehindu-business","count":51},{"feed_id":"the-federal","count":43},{"feed_id":"toi-top","count":42},{"feed_id":"thehindu-intl","count":41},{"feed_id":"independent-world","count":39},{"feed_id":"nature","count":37}]}
@@ -4177,15 +4357,21 @@ FORM: Established visual-world extension for a local Read-mode artifact; no seed
           run: "Run 2",
           label: () => `Rank and select ${countFormatter.format(rules.articleLimit)}`,
           title: "Run 2 ranks from scratch",
-          copy: () => `${urlCount(6)} new URLs and ${urlCount(4)} Run 1 losers win this time (green with a red dot). Older articles earn less freshness, so new ones often win.`
+          copy: () => `${urlCount(8)} new URLs and ${urlCount(2)} Run 1 losers win this time (green with a red dot). That is typical soon after a morning run. Later in the day earlier losers can take most of the batch: see the real runs below.`
         }
       ]);
       const run1Rank = (position) => (position * 37) % 100;
       const run1Outcome = (position) =>
         run1Rank(position) < 10 ? "selected" : run1Rank(position) < 40 ? "failed" : "notpicked";
       const leftTheFeeds = (position) => run1Rank(position) >= 10 && run1Rank(position) < 20;
-      const RUN2_RETURNING_WINNERS = new Set([16, 34, 39, 83]);
-      const RUN2_NEW_WINNERS = new Set([0, 4, 9, 13, 18, 22]);
+      const RUN2_RETURNING_WINNERS = new Set([16, 45]);
+      const RUN2_NEW_WINNERS = new Set([0, 4, 9, 13, 18, 22, 25, 28]);
+      // Three squares of the first grid whose whole journey is spelled out, one caption per step.
+      const JOURNEYS = Object.freeze([
+        { letter: "A", position: 0, captions: ["Offered", "Passed the gates", "Picked in Run 1", "Published, so its key is saved", "Still in the feed", "Blocked: already published", "Cannot come back"] },
+        { letter: "B", position: 45, captions: ["Offered", "Passed the gates", "Lost in Run 1", "Not saved as a to-do", "Offered again", "Passed the gates again", "Picked in Run 2"] },
+        { letter: "C", position: 72, captions: ["Offered", "Passed the gates", "Lost in Run 1", "Not saved as a to-do", "Offered again", "Passed the gates again", "Lost again; Run 3 may still pick it"] }
+      ]);
 
       function squareState(step, group, position) {
         if (group === "new") {
@@ -4232,6 +4418,71 @@ FORM: Established visual-world extension for a local Read-mode artifact; no seed
         document.querySelector("#run-legend").append(row);
         return { state, row, value };
       });
+      const journeys = JOURNEYS.map((journey) => {
+        const followed = runSquares[journey.position].node;
+        followed.classList.add("is-followed");
+        const letter = document.createElement("i");
+        letter.className = "follow-letter";
+        letter.textContent = journey.letter;
+        followed.append(letter);
+        const row = document.createElement("li");
+        row.className = "journey";
+        const name = document.createElement("strong");
+        name.textContent = journey.letter;
+        const cells = RUN_STEPS.map(() => {
+          const cell = document.createElement("span");
+          cell.className = "url-state";
+          cell.setAttribute("aria-hidden", "true");
+          return cell;
+        });
+        const caption = document.createElement("span");
+        caption.className = "journey-caption";
+        row.append(name, ...cells, caption);
+        document.querySelector("#journey-list").append(row);
+        return { ...journey, cells, caption };
+      });
+
+      function renderJourneys(index) {
+        for (const { position, captions, cells, caption } of journeys) {
+          cells.forEach((cell, step) => {
+            cell.dataset.state = step <= index ? squareState(step, "first", position) : "future";
+            cell.classList.toggle("is-current", step === index);
+            cell.classList.toggle("lost-before",
+              step >= 4 && step <= index && run1Outcome(position) === "notpicked");
+          });
+          caption.textContent = captions[index];
+        }
+      }
+
+      const RUN_HISTORY = JSON.parse(document.querySelector("#run-history-data").textContent);
+      function renderRunHistory() {
+        document.querySelector("#real-run-bars").replaceChildren(...RUN_HISTORY.runs.map(({ start, fresh, returning }) => {
+          const total = fresh + returning;
+          const item = document.createElement("li");
+          item.className = "real-run";
+          item.setAttribute("aria-label", `${start} UTC: ${returning} of ${total} picks had lost an earlier run`);
+          const value = document.createElement("strong");
+          value.textContent = String(returning);
+          const stack = document.createElement("span");
+          stack.className = "real-run-stack";
+          for (const [kind, count] of [["is-returning", returning], ["is-new", fresh]]) {
+            const part = document.createElement("span");
+            part.className = `real-run-part ${kind}`;
+            part.style.height = `${count / total * 100}%`;
+            stack.append(part);
+          }
+          const time = document.createElement("span");
+          time.textContent = `${start} UTC`;
+          item.append(value, stack, time);
+          return item;
+        }));
+        const returning = RUN_HISTORY.runs.reduce((sum, run) => sum + run.returning, 0);
+        const picks = RUN_HISTORY.runs.reduce((sum, run) => sum + run.fresh + run.returning, 0);
+        const words = RUN_HISTORY.median_words;
+        document.querySelector("#real-run-note").textContent =
+          `Over the day, ${returning} of ${picks} picks had lost before. They were shorter: a median of ${Math.round(words.returning)} words against ${Math.round(words.fresh)} for new picks. Summaries shrink through the day partly because these leftovers take more slots.`;
+      }
+      renderRunHistory();
 
       function renderRunStep(index, animate) {
         const step = RUN_STEPS[index];
@@ -4269,6 +4520,7 @@ FORM: Established visual-world extension for a local Read-mode artifact; no seed
         document.querySelector("#run-replay-count").textContent = `Step ${index + 1} of ${RUN_STEPS.length} / ${step.run}`;
         document.querySelector("#run-step-title").textContent = step.title;
         document.querySelector("#run-step-copy").textContent = step.copy();
+        renderJourneys(index);
         document.querySelector("#run-example-note").textContent =
           `Illustrative counts with a batch limit of ${countFormatter.format(rules.articleLimit)}. Real feeds, failures and new articles differ.`;
         runProgressButtons.forEach((button, buttonIndex) => {

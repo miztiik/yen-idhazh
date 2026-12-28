@@ -15,7 +15,7 @@ stages in `declare-tree-stage-contracts.ts` and the hot ranking's in
 | --- | --- | --- | --- |
 | GET | `/api/2026-12-27/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available, and which model and prompts write text |
 | GET | `/api/2026-12-27/get-track-topics-schema` | - | OpenAPI document |
-| POST | `/api/2026-12-27/build-topic-map` | encoder; stores | The window's stories, a mode and the saved map, after the link and placement stages: topics over the tree's events, story clusters, events and measures |
+| POST | `/api/2026-12-27/build-topic-map` | encoder; stores | The window's stories, a mode and the saved map, after the link and placement stages: topics over the tree's events, story clusters, events and measures. It also chooses every event's [second topic](../architecture/topic-tree.md#a-second-topic) again |
 | POST | `/api/2026-12-27/suggest-topic-names` | llama | A topic's story clusters, keywords, neighbours and the names taken to a [checked name](../architecture/track-topics.md#how-a-topic-is-named) and one sentence |
 | POST | `/api/2026-12-27/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
 | POST | `/api/2026-12-27/explain-event` | llama when two reports differ; scorer optional | 1 to 10 dated reports to the checked [why and how](../architecture/track-topics.md#what-happened-in-each-event), each null when the reports give none |
@@ -26,7 +26,7 @@ stages in `declare-tree-stage-contracts.ts` and the hot ranking's in
 | POST | `/api/2026-12-27/revise-event-tree` | encoder; stores | The window and the workflow run: merges and splits of the window's events, applied once enough runs agree |
 | POST | `/api/2026-12-27/assign-event-topics` | stores | Window events without a topic join the saved topic whose centre is closest, above its cut-off |
 | POST | `/api/2026-12-27/revise-topic-tree` | encoder; stores | The saved map, the mode and the judge's odd-one-out answers: merges and splits of saved topics, unless a full fit is due |
-| POST | `/api/2026-12-27/place-new-stories` | encoder; stores | A `link-story-events` request, linked and then placed in one call, with the new story clusters no saved topic covers |
+| POST | `/api/2026-12-27/place-new-stories` | encoder; stores | A `link-story-events` request, linked and then placed in one call, with the new story clusters no saved topic covers. The events it changes get their [second topic](../architecture/topic-tree.md#a-second-topic) again |
 | POST | `/api/2026-12-27/rank-hot-topics` | stores | The grown tree and the window's stories to the [hot topics and events](../architecture/track-topics.md#hot-topics), their pilled stories and the newest day's pilled share |
 
 `score-topic-map` refuses another encoder's vectors (`preset_sha256`), because a
