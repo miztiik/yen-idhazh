@@ -38,19 +38,28 @@ take the room left. Before the first question it offers `browser.suggestions`.
   The chip turns into the download's progress, and Stop cancels it.
 - While it works, the page names each stage under the question: getting the
   checking tools, the search query it used, the stories found and kept, the
-  draft's word count, and the check. The draft itself is never shown.
+  draft's word count, and the check, with the seconds since the question was
+  asked. The stories being read are listed meanwhile. The draft itself is never
+  shown.
 - The answer shows only [claims a story supports](how-a-digest-answer-is-written-and-checked.md#respond),
   each with the numbers of the stories it cites, numbered in the order the answer
   first cites them, with the stories listed below. A note says when claims were
   left out. When none is supported, the page says it could not confirm an answer
   and quotes the closest sentences; when nothing is near the question, it says
-  which days it searched.
+  so. Both name the days searched. A source opens in a new tab, since leaving the
+  page would end the chat.
 - Under each answer, two lines say how it was made: the model by its `name`
   ("on processor" for a CPU build) with the tokens it read and wrote, then the
   time to its first word, its writing speed and the total time from the question
   to the checked answer. A count says "No model needed". Only what was measured
   is shown, and a draft that used all of `output_tokens` says it was cut off.
   Then a thumb, with a reason on a thumb down.
+- "How this answer was made", closed until opened, gives the search used, the
+  stories found and read, the draft's claims by verdict, each stage's time and
+  the turn's [measures](how-a-digest-answer-is-written-and-checked.md#measures-of-each-turn).
+- When a question with no dates was not confirmed or found nothing, a button
+  asks it again over the whole `max_window_days`. A failed question offers "Try
+  again".
 - A follow-up keeps the last answer's cited stories, and the model rewrites it
   to stand on its own. Each question gets a fresh prompt, so the model's context
   never fills.

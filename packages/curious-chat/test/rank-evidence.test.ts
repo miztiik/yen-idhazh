@@ -16,6 +16,9 @@ test("a rewrite must keep the question's subject and add little", () => {
   expect(accept("clint eastwood death 2026").reason).toBe("adds a number");
   expect(accept("harbour bridge closure").reason).toBe("drops the question's subject");
   expect(accept(EASTWOOD).reason).toBe("the question, unchanged");
+  // An answer is no search, and a name the reader never gave is a guess.
+  expect(accept("clint eastwood is dead.").reason).toBe("a statement");
+  expect(accept("clint eastwood died in Carmel").reason).toBe("adds a name");
   // A follow-up may take its names from the earlier question and story title.
   expect(acceptRewrite("when does the Harbour Bridge reopen", "when does it reopen",
     "what did the council decide about the harbour bridge", settings).reason).toBeNull();

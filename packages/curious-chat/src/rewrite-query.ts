@@ -20,10 +20,10 @@ export function buildRewriteMessages(
   question: string, earlier: EarlierQuestion | null, settings: BrowserChatSettings,
 ): ChatMessage[] {
   const { rewrite } = settings;
-  const turn = (asked: string, before: EarlierQuestion | null) => (before === null
-    ? `Question: ${oneLine(asked)}\n${rewrite.cue}`
+  const turn = (asked: string, before: EarlierQuestion | null) => before === null
+    ? `Question: ${oneLine(asked)}`
     : `Earlier question: ${oneLine(before.question)}\nStory title: ${untrustedBlock(oneLine(before.title ?? ""))}\n`
-      + `Last question: ${oneLine(asked)}\n${rewrite.follow_up_cue}`);
+      + `Last question: ${oneLine(asked)}`;
   const examples = earlier === null
     ? rewrite.examples.map(({ question: asked, query }) => ({ asked, before: null, query }))
     : rewrite.follow_up_examples.map(({ question: asked, earlier: before, title, query }) =>
@@ -54,6 +54,8 @@ export function acceptRewrite(
   const { max_words, max_chars, keep_topic_share, max_new_words } = settings.rewrite;
   if (words.length === 0) return reject("empty");
   if (words.length > max_words || query.length > max_chars) return reject("too long");
+  // A statement is the model answering from memory, not a search.
+  if (query.endsWith(".")) return reject("a statement");
   if (query.toLowerCase() === oneLine(question).toLowerCase()) return reject("the question, unchanged");
   const kept = new Set(stemsOf(query));
   const required = splitWords(question).filter(word => word.acronym || /\p{N}/u.test(word.text));
@@ -67,5 +69,7 @@ export function acceptRewrite(
   const added = words.filter(word => !stop.has(word.text) && !known.has(stemWord(word.text)));
   if (added.length > max_new_words) return reject("adds new words");
   if (added.some(word => /\p{N}/u.test(word.text))) return reject("adds a number");
+  // A name the reader never gave is a guess at the answer. The first word is capitalised anyway.
+  if (added.some(word => word !== words[0] && /^\p{Lu}/u.test(word.written))) return reject("adds a name");
   return { query, reason: null };
 }
