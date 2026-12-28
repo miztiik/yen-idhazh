@@ -194,6 +194,15 @@
 	/* The wordmark gradient's ends, for Curious chat's glyph. */
 	--chat-glyph-from: #6ea8ff;
 	--chat-glyph-to: #ff96c2;
+	/* Chrome and topic glyphs, slotted by desk order; every glyph sits beside its word. */
+	--glyph-tone-0: #6ea8ff;
+	--glyph-tone-1: #c084fc;
+	--glyph-tone-2: #a5b4d4;
+	--glyph-tone-3: #38bdf8;
+	--glyph-tone-4: #ff9d5c;
+	--glyph-tone-5: #e879f9;
+	--glyph-tone-6: #2dd4bf;
+	--glyph-tone-7: #f472b6;
 	--gradient-wash: linear-gradient(168deg, #141a27 0%, #17141f 100%);
 	--gradient-panel: linear-gradient(180deg, #171d28 0%, #131820 100%);
 
@@ -362,6 +371,14 @@
 	);
 	--chat-glyph-from: #2f5bd0;
 	--chat-glyph-to: #b32573;
+	--glyph-tone-0: #2f5bd0;
+	--glyph-tone-1: #7e22ce;
+	--glyph-tone-2: #475a8a;
+	--glyph-tone-3: #0369a1;
+	--glyph-tone-4: #c2410c;
+	--glyph-tone-5: #a21caf;
+	--glyph-tone-6: #0f766e;
+	--glyph-tone-7: #be185d;
 	--gradient-wash: linear-gradient(168deg, #f2f5ff 0%, #faf7fd 100%);
 	--gradient-panel: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
 
@@ -447,6 +464,9 @@
 	--wordmark-leading: 1.1;
 	--wordmark-tracking: 0.06em;
 
+	/* The reading bar's height; the sticky topic row sits just under it. */
+	--header-height: 3.75rem;
+
 	/* --- Frame -----------------------------------------------------------
 	   Defaults only. `config/appearance.json` overrides these at build time
 	   through the style block the layout emits, so a frame width never arrives
@@ -480,5 +500,12 @@
 		--workbench-control: 2rem;
 		--workbench-field-text: var(--text-sm);
 		--workbench-field-leading: var(--leading-sm);
+	}
+}
+
+/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
+@media (min-width: 640px) {
+	:root {
+		--header-height: 4.75rem;
 	}
 }

@@ -79,6 +79,7 @@ retain their own roles.
 | `--chart-8` | Neutral absence, not failure |
 | `--movement-*` | Whether a change improved or worsened a measure |
 | `--source-swatch-*` | Source identity fill and paired ink (`-text`), plus the unread/read ring |
+| `--glyph-tone-*` | Chrome and topic glyph colours, slotted by desk order; never a verdict |
 | `--label-tone-*` | Perceptual OKLCH soft fills and paired inks for desks and lenses |
 | `--pill-sentiment-*` | Outcome polarity fills, inks, and borders (`positive`, `negative`, `neutral`) |
 | `--pill-stance-*` | Contrasting opposing-pole fills, inks, and borders for live stance axes |
@@ -150,21 +151,22 @@ Use native disclosure for content already present but hidden. Use a button when 
 
 ### No reader-facing surface scrolls sideways
 
-Wrap variable-width labels and use a configured disclosure count for overflow. Do not hide a horizontal scrollbar and leave the hidden contents behind it. Grids must allow their minimum track width to fit the available container.
+Wrap variable-width labels and use a configured disclosure count for overflow. Do not hide a horizontal scrollbar and leave the hidden contents behind it. Grids must allow their minimum track width to fit the available container. The one exception is the topic row: wrapped, its pills took three lines of a phone before the first story, so it is one row that scrolls, fades at the edge it runs past and keeps every pill reachable by keyboard.
 
 ### A control only sticks where it is one band
 
-Reading topic and search controls flow with the page at every width. Their
-variable-height topics and query actions must not obscure the stories. Other
-sticky controls occupy one band at the width where they stick. The listening
-player is one floating card at the foot of the page, two rows deep on a phone,
-shown only while a story is read, and the page keeps that much room below its
-last line. Console
+The reading header and the topic row each take one band and stick. The header
+steps away while the reader scrolls down and returns on the way up, and the topic
+row takes its place; the search field is a second band only while the reader asks
+for it. Other sticky controls occupy one band at the width where they stick. The
+listening player is one floating card at the foot of the page, two rows deep on a
+phone, shown only while a story is read, and the page keeps that much room below
+its last line. Console
 navigation uses a persistent collapsible left rail on desktop (`>=1024px`),
 and a thumb-zone route bottom sheet (`<1024px`, with a `<noscript>` native
-`<details>` fallback) opened from the sticky bar. Its wordmark, route identity
-or pill trigger, `StoneGroove` window control (inline `>=640px`, or `[<N>D v]`
-pill opening a floating popover below `640px`), and theme toggle share one
+`<details>` fallback) opened from the sticky bar. Its menu button, wordmark,
+route identity or pill trigger and `StoneGroove` window control (inline
+`>=640px`, or `[<N>D v]` pill opening a floating popover below `640px`) share one
 measured single-row sticky bar (`52px` desktop, `48px` mobile) with zero second
 sticky row and zero horizontal overflow. This does not permit sideways
 scrolling on reading pages.
@@ -368,7 +370,7 @@ The one exception to this rule, and to "Do not use spinners", is Curious chat: w
 
 ## Icons
 
-Use the existing Lucide-derived icon system by id. Keep glyphs monochrome and inherit `currentColor`; do not add a handwritten inline path or a second theme-specific artwork set. [Icon provenance](../../frontend/src/lib/icons/PROVENANCE.md) owns source and update details.
+Use the existing icon system by id. Most glyphs are Lucide strokes; the topic pills, site menu and footer use Phosphor duotone fills. Every glyph is one `currentColor` and takes a `--glyph-tone-*` token where colour helps find it, always beside its word; do not add a handwritten inline path or a second theme-specific artwork set. [Icon provenance](../../frontend/src/lib/icons/PROVENANCE.md) owns source and update details.
 
 The Voices glyph uses paired speech bubbles to represent multiple publication
 sources, not a radio signal or a network connection.
@@ -420,10 +422,10 @@ bin edges and counts, so a reader sees one distribution rather than two
 independently calculated versions. Range labels keep the configured precision
 unless distinct recorded edges would otherwise display as the same value.
 
-The [shared footer](ui-shell.md#what-the-shell-provides-once) is one centred line
-of links under a neutral rule, so it takes little of a phone screen; only the
-console footer keeps a filled band. Keep secondary links quieter than the action
-that continues the current task.
+The [shared footer](ui-shell.md#what-the-shell-provides-once) is its links under
+a thin gradient rule, equal columns of glyph over word on a phone and one
+centred line elsewhere; only the console footer keeps a filled band. Keep
+secondary links quieter than the action that continues the current task.
 
 The chat page reads as a conversation: the question in an accent bubble on the
 right, the answer in a surface bubble on the left, one reading font, and each

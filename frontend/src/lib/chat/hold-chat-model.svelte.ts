@@ -12,6 +12,7 @@ import {
 } from '../../../../packages/curious-chat/src/plan-model-ladder';
 import { readDeviceReport } from '../../../../packages/curious-chat/src/read-device-report';
 import { holdsModel } from './find-kept-model';
+import type { HeldChatJudges } from './hold-chat-judges.svelte';
 import { browserStorage, crashedSteps, forgetCrashedSteps } from './mark-model-loads';
 import type { ChatModelWorker } from './start-chat-model';
 
@@ -72,7 +73,7 @@ export class HeldChatModel {
 	attempts = $derived(listLoadAttempts(this.plan, this.tried));
 	status = $derived.by((): ModelStatus => {
 		if (this.loading) {
-			const mb = this.sizeMb(this.loading);
+			const mb = this.loadMb(this.loading);
 			const fetching = !this.keptSteps.has(this.loading.id) && this.bytes < this.loading.download_mb * 1e6;
 			const percent = fetching ? Math.floor(this.bytes / (mb * 1e4)) : null;
 			return { kind: 'loading', name: this.loading.name, percent, mb };
@@ -80,7 +81,7 @@ export class HeldChatModel {
 		if (!this.device) return { kind: 'reading' };
 		if (!this.target) return { kind: 'none' };
 		if (this.ready?.step.id === this.target.id) return { kind: 'ready' };
-		return { kind: 'offer', kept: this.keptSteps.has(this.target.id) };
+		return { kind: 'offer', kept: this.isKept(this.target) };
 	});
 	notice = $derived.by((): ModelNotice | null => {
 		if (!this.device || this.loading) return null;
@@ -101,23 +102,49 @@ export class HeldChatModel {
 	private readonly settings: ChatPageSettings;
 	private readonly record: ChatRecorder;
 	private readonly besideModelMb: Record<LadderStep['device'], number>;
+	private readonly judges: HeldChatJudges;
 	private readonly leaving = new AbortController();
 	private cancelling: AbortController | null = null;
+	private keptJudges = $state(false);
 
-	/** `besideModelMb` is what a first answer downloads besides the model: its runtime and search's encoder. */
-	constructor(settings: ChatPageSettings, record: ChatRecorder, besideModelMb: Record<LadderStep['device'], number>) {
+	/** `besideModelMb` is what a first answer downloads besides the models: its runtime and search's encoder. */
+	constructor(
+		settings: ChatPageSettings, record: ChatRecorder, besideModelMb: Record<LadderStep['device'], number>,
+		judges: HeldChatJudges
+	) {
 		this.settings = settings;
 		this.record = record;
 		this.besideModelMb = besideModelMb;
+		this.judges = judges;
+	}
+
+	private get deviceClass(): 'desktop' | 'phone' | 'cpu' {
+		if (this.ready?.step.device === 'wasm') return 'cpu';
+		return this.device?.mobile ? 'phone' : 'desktop';
 	}
 
 	get storiesPerAnswer(): number {
-		const per = this.settings.stories_per_answer;
-		if (this.ready?.step.device === 'wasm') return per.cpu;
-		return this.device?.mobile ? per.phone : per.desktop;
+		return this.settings.stories_per_answer[this.deviceClass];
 	}
 
+	get evidenceSentences(): number {
+		return this.settings.reason.evidence_sentences[this.deviceClass];
+	}
+
+	/** Whether a first answer with this step downloads no model file. */
+	isKept(step: LadderStep): boolean {
+		return this.keptSteps.has(step.id) && this.keptJudges;
+	}
+
+	/** What a first answer downloads: the model and what runs beside it, and the helpers, where not held. */
 	sizeMb(step: LadderStep): number {
+		const model = this.keptSteps.has(step.id) ? 0 : this.loadMb(step);
+		const helpers = this.keptJudges ? 0 : this.judges.downloadMb(this.device?.mobile ?? false);
+		return model + helpers;
+	}
+
+	/** What loading a step fetches: its model, and the runtime and search encoder beside it. */
+	private loadMb(step: LadderStep): number {
 		return step.download_mb + this.besideModelMb[step.device];
 	}
 
@@ -160,9 +187,14 @@ export class HeldChatModel {
 		this.ready?.worker.close();
 	}
 
+	/** Looks again at what this browser holds, since a turn may have downloaded the helpers. */
+	async refreshKept(): Promise<void> {
+		await this.findKept(this.device?.mobile ?? false);
+	}
+
 	private async replan(device: DeviceReport): Promise<void> {
 		this.plan = planModelLadder(this.settings, device, await crashedSteps(this.settings.ladder));
-		await this.findKept();
+		await this.findKept(device.mobile);
 	}
 
 	/** Never two models at once: the held one is closed before the next loads. */
@@ -203,15 +235,16 @@ export class HeldChatModel {
 			}
 			return false;
 		} finally {
-			await this.findKept();
+			await this.refreshKept();
 			this.loading = null;
 		}
 	}
 
-	private async findKept(): Promise<void> {
+	private async findKept(mobile: boolean): Promise<void> {
 		const kept = await Promise.all(
 			this.plan.map(async ({ step }) => ((await holdsModel(step, this.settings.model_host)) ? step.id : null))
 		);
 		this.keptSteps = new Set(kept.filter((id) => id !== null));
+		this.keptJudges = await this.judges.isKept(mobile);
 	}
 }
