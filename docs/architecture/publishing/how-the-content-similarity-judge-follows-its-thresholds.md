@@ -1251,13 +1251,21 @@ baseline, so no threshold ever gathered its evidence. Hashing only the named inp
 that history through such edits. The cost is that a new input to the score has to be added
 to `identifyClusterScore`, or evidence scored differently is pooled.
 
-### The UNCLEAR rule and the worked examples
+### What counts as the same event, and the worked examples
 
-A small model answers YES when one side leaves out a name and every other detail matches.
-The prompt therefore says that a missing who, where or which time, for a common kind of
-event, is UNCLEAR, and shows one worked example of each answer, none taken from the
-known-answer set. It answered the most known pairs right at both thought budgets tested
-([readings](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)).
+A reaction, a later update, or another moment of the same match or race is the same event,
+because a reader takes it as one story. A new action such as an arrest or a lawsuit is a
+different event, because it is fresh news. Two summaries that share only something one of
+them mentions in passing, such as after "Separately" or in a round-up, are different
+events, or a multi-story summary would pull unrelated stories together. A small model
+answers YES when one side leaves out a name and every other detail matches, so a missing
+who, where or which time, for a common kind of event, is UNCLEAR.
+
+The prompt shows worked examples of these rules, none taken from the known-answer set.
+The rejected wording said the main event is what a summary opens with: it read two reports
+of one Test match, and two of one yacht race, as different events. The judge still often
+answers YES to a side mention in one order or both, and the known-answer pairs keep that
+visible ([readings](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)).
 Changing the prompt restarts the verdict history, because its digest is part of what makes
 verdicts comparable.
 
