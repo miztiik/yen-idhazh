@@ -66,7 +66,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'StoryDetail.svelte', 'StoryTimeline.svelte', 'TopStories.svelte'
 	],
 	'src/lib/stories': [
-		'describe-developing.ts', 'describe-signals.ts', 'lay-out-day-line.ts', 'newsrooms.ts', 'outline-open-card.ts',
+		'describe-developing.ts', 'describe-newsroom-count.ts', 'describe-signals.ts', 'lay-out-day-line.ts', 'newsrooms.ts', 'outline-open-card.ts',
 		'read-earlier-reports.ts', 'read-stories.ts', 'stack-squares.ts'
 	],
 	'src/lib/console': [

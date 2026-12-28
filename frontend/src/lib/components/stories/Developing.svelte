@@ -165,6 +165,8 @@
 							<NewsroomLine
 								reports={entry.story.reports}
 								newsrooms={entry.story.newsrooms}
+								total={entry.story.storyNewsrooms}
+								{live}
 								date={entry.story.date}
 								slotHours={knobs.chart_slot_hours}
 								columnMax={knobs.chart_column_max}
