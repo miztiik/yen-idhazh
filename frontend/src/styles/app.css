@@ -28,6 +28,7 @@
 	--color-on-accent: var(--color-on-accent);
 	--color-mark: var(--color-mark);
 	--color-spoken: var(--color-spoken);
+	--color-done: var(--color-done);
 	--color-code-ground: var(--code-ground);
 	--color-code-text: var(--code-text);
 	--color-code-keyword: var(--code-keyword);
@@ -222,19 +223,8 @@ body {
    A descendant `:has()` re-searches the whole page after a DOM change, and a
    chart hover changes the DOM on every pointer move. */
 .frame:has(> .frame-content > [data-surface='reading']),
-.frame:has(> .frame-content > [data-surface='archive']),
-.frame:has(> .frame-content > [data-surface='chat']) {
+.frame:has(> .frame-content > [data-surface='archive']) {
 	--frame-content-width: none;
-}
-
-/* The chat is a screen of its own, so it keeps only a thin margin. */
-.frame:has(> .frame-content > [data-surface='chat']) {
-	--gutter: var(--space-2);
-}
-@media (min-width: 640px) {
-	.frame:has(> .frame-content > [data-surface='chat']) {
-		--gutter: var(--space-3);
-	}
 }
 
 /* An instrument has tables and charts where a digest has sentences, so it is
@@ -524,21 +514,25 @@ html:has(> body > div > .frame > .frame-content > [data-surface='operator']) { s
 	}
 }
 
-/* A citation's number, in its publication's colour. */
+/* A citation's number: small and quiet, so the answer's words come first. */
 .cite-mark {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	min-inline-size: 1.25rem;
-	block-size: 1.25rem;
-	border-radius: var(--radius-full);
-	background: var(--cite-fill, var(--color-surface-sunken));
-	color: var(--cite-text, var(--color-text));
-	font-size: var(--text-xs);
+	min-inline-size: 1rem;
+	block-size: 1rem;
+	border-radius: var(--radius-sm);
+	background: var(--color-rule);
+	color: var(--color-text-secondary);
+	font-size: 0.6875rem;
 	font-weight: 600;
 	line-height: 1;
 	text-decoration: none;
+}
+a.cite-mark:hover {
+	background: var(--color-tint-accent);
+	color: var(--color-text);
 }
 
 /* --- Console chrome ------------------------------------------------------

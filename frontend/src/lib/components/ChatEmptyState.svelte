@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** What does the chat offer before the first question? */
+	import ChatGlyph from '$lib/components/ChatGlyph.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 
 	let {
@@ -9,9 +10,9 @@
 </script>
 
 <div class="empty">
-	<span class="mark" aria-hidden="true"><Icon id="sparkle" size={24} /></span>
-	<h2>Ask the digest</h2>
-	<p>Answers cite their stories. What you type stays on this device.</p>
+	<span aria-hidden="true"><ChatGlyph size={56} /></span>
+	<h2>What would you like to know?</h2>
+	<p>Answers cite their sources.</p>
 	<ul>
 		{#each suggestions as suggestion (suggestion.text)}
 			<li>
@@ -32,21 +33,12 @@
 		margin-block: auto;
 		text-align: center;
 	}
-	.mark {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		inline-size: 3rem;
-		block-size: 3rem;
-		border-radius: var(--radius-full);
-		background: var(--gradient-wordmark);
-		color: var(--color-bg);
-	}
 	h2 {
 		font-family: var(--font-reading);
 		font-size: var(--text-2xl);
 		line-height: var(--leading-2xl);
 		font-weight: 700;
+		text-wrap: balance;
 	}
 	p {
 		color: var(--color-text-secondary);

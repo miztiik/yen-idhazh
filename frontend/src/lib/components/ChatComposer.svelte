@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** How does a reader send a question, or stop the answer to it? */
 	import type { Snippet } from 'svelte';
+	import ChatGlyph from '$lib/components/ChatGlyph.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 
 	let {
@@ -48,12 +49,12 @@
 			disabled={unavailable}
 		/>
 		{#if working}
-			<button type="button" class="send" aria-label="Stop" onclick={onstop}>
+			<button type="button" class="send stop" aria-label="Stop" onclick={onstop}>
 				<Icon id="stop" size={14} />
 			</button>
 		{:else}
 			<button type="submit" class="send" aria-label="Send" disabled={blocked || !value.trim()}>
-				<Icon id="send" size={18} />
+				<ChatGlyph size={26} />
 			</button>
 		{/if}
 	</form>
@@ -104,13 +105,29 @@
 		block-size: 2.25rem;
 		border: 0;
 		border-radius: var(--radius-full);
-		background: var(--color-accent);
-		color: var(--color-on-accent);
+		background: transparent;
 		cursor: pointer;
 	}
+	.send:hover:not(:disabled) {
+		background: var(--color-tint-accent);
+	}
 	.send:disabled {
-		background: var(--color-surface-sunken);
-		color: var(--color-text-tertiary);
+		filter: grayscale(1);
+		opacity: 0.45;
 		cursor: default;
+	}
+	.stop,
+	.stop:hover:not(:disabled) {
+		background: var(--color-accent);
+		color: var(--color-on-accent);
+	}
+	/* A phone docks the box to the bottom edge, so it reads as a bar rather than a floating pill. */
+	@media (max-width: 639px) {
+		.dock {
+			margin-inline: calc(-1 * var(--gutter));
+			border-block-start: 1px solid var(--color-rule);
+			background: var(--color-bg);
+			padding: var(--space-2) var(--gutter) max(var(--space-2), env(safe-area-inset-bottom));
+		}
 	}
 </style>
