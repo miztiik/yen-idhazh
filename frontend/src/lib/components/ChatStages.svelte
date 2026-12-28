@@ -1,0 +1,62 @@
+<script lang="ts">
+	/** What is the chat doing with a question that has no answer yet, stage by stage? */
+	import type { ShownTurn, TurnPhase } from '$lib/chat/hold-conversation.svelte';
+	import ChatDots from '$lib/components/ChatDots.svelte';
+
+	/** `helperPercent` is the share of the checking models' download that has arrived; null when not loading. */
+	let { turn, helperPercent }: { turn: ShownTurn; helperPercent: number | null } = $props();
+
+	const ORDER: TurnPhase[] = [
+		'waiting', 'measuring', 'helpers', 'query', 'searching', 'ranking', 'writing', 'checking'
+	];
+	const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+	// What each finished stage found, oldest first, then the stage under way.
+	const done = $derived.by(() => {
+		const at = ORDER.indexOf(turn.phase);
+		return [
+			at > ORDER.indexOf('query') && turn.rewrite ? `Searched for "${turn.rewrite}"` : null,
+			at > ORDER.indexOf('searching') && turn.found !== null
+				? `Found ${counted(turn.found, 'story', 'stories')}`
+				: null,
+			at > ORDER.indexOf('ranking') && turn.sources.length > 0 ? `Kept the closest ${turn.sources.length}` : null,
+			at > ORDER.indexOf('writing') ? `Wrote a draft of ${counted(turn.words, 'word', 'words')}` : null
+		].filter((line) => line !== null);
+	});
+	const current = $derived(
+		{
+			waiting: 'Getting the model',
+			measuring: 'Finishing the last answer',
+			helpers: helperPercent === null ? 'Getting the checking tools' : `Getting the checking tools - ${helperPercent}%`,
+			query: 'Understanding your question',
+			searching: 'Searching the digest',
+			ranking: 'Choosing the closest stories',
+			writing: turn.words > 0 ? `Writing a draft - ${counted(turn.words, 'word', 'words')}` : 'Reading the stories',
+			checking: 'Checking it against the stories',
+			done: '',
+			failed: ''
+		}[turn.phase]
+	);
+</script>
+
+<div role="status" class="stages">
+	{#each done as line (line)}<p>{line}</p>{/each}
+	<p class="current"><ChatDots />{current}</p>
+</div>
+
+<style>
+	.stages {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		color: var(--color-text-tertiary);
+		font-size: var(--text-sm);
+		font-variant-numeric: tabular-nums;
+	}
+	.current {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		color: var(--color-text-secondary);
+	}
+</style>

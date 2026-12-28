@@ -58,7 +58,9 @@ export interface StorySelection {
 
 export function planStories(
   question: string,
-  { earlier, today, settings }: { earlier: ChatTurn | null; today: string; settings: BrowserChatSettings },
+  { earlier, today, settings, rewrite }: {
+    earlier: ChatTurn | null; today: string; settings: BrowserChatSettings; rewrite?: string;
+  },
 ): StoryPlan {
   const { kind, topic, pointsBack } = classifyQuestion(question, earlier !== null, settings);
   const asked = readDateWords(question);
@@ -74,11 +76,14 @@ export function planStories(
     const counted = topic.length === 0 && followed ? topicWords(followed.question, settings) : topic;
     return { ...plan, queries: [], topics: [counted] };
   }
-  if (!before) return { ...plan, queries: [asked.rest], topics: [topic] };
-  // The new question alone, then with the one before it, so "what about India?" keeps its subject.
-  const joined = `${before.rest} ${asked.rest}`;
-  const searches = [{ text: asked.rest, topic }, { text: joined, topic: topicWords(joined, settings) }]
-    .filter((search, index) => index > 0 || search.topic.length > 0);
+  // A follow-up searches the new question alone, then with the one before it, so "what about India?"
+  // keeps its subject. The model's query is ranked beside the question's own words, never instead.
+  const joined = before ? `${before.rest} ${asked.rest}` : null;
+  const searches = [
+    ...(joined !== null && topic.length === 0 ? [] : [{ text: asked.rest, topic }]),
+    ...(joined === null ? [] : [{ text: joined, topic: topicWords(joined, settings) }]),
+    ...(rewrite === undefined ? [] : [{ text: rewrite, topic: topicWords(rewrite, settings) }]),
+  ];
   return { ...plan, queries: searches.map(search => search.text), topics: searches.map(search => search.topic) };
 }
 

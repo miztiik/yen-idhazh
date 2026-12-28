@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-28
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -49,25 +49,29 @@ for panel titles and "the visual planner" for that actor.
 
 ## What the shell provides, once
 
-- **Page frame:** shared header, navigation, footer and spacing. On reading
-  pages the header holds a menu button at the left (Console, the Lab's pages and
-  the light or dark switch, each a row with its glyph), the wordmark, and a link
-  to Curious chat with its glyph. The footer is one line of links: the previous
-  published edition by its day (home page only), the archive, the Console and
-  the source code. The console footer offers Back to digest and Source code,
-  not reader search, a link to itself, or a duplicate theme toggle. The archive
+- **Page frame:** shared header, navigation, footer and spacing. Every page's
+  header holds a menu button at the left (Curious chat, Console, the Lab's pages
+  and the light or dark switch, each a row with its glyph), the wordmark, and
+  then what the reader is on: the day and when it was last updated, or the
+  page's name. Reading pages also offer Curious chat at the right. The header
+  steps away while the reader scrolls down and returns when they scroll up or
+  tab into it; the Data explorer's stays put, and the Lab report, which runs no
+  script, lets its header scroll away. The footer links the previous published
+  edition as Day before (home page only), the archive, the Console and the
+  source code, each with its glyph: equal columns on a phone, one centred line
+  elsewhere. The console footer offers Back to digest and Source code, not
+  reader search, a link to itself, or a duplicate theme switch. The archive
   omits the footer so its single search surface ends with its stories. Every
   page shares one small floating Back to top button at the lower right. Once
-  the header has left the window it shows only while the reader scrolls back
-  up, and no page or section adds its own. The chat page is a full-screen app
-  instead: the header becomes a slim bar that stays put, with the same menu, and
-  the question box stays at the bottom. It has no footer and no Back to top
-  button.
-- **Story continuation:** Show more stories and the displayed count belong to
-  the list before the footer. Only a fully shown, unfiltered edition gets an
-  end marker; narrowed views name their own endpoint and unfinished loads keep
-  their wait or retry. Unread only and this edition's read-mark reset sit
-  under Reading options at the end of the list.
+  the top of the page has left the window it shows only while the reader
+  scrolls back up, and no page or section adds its own. The chat page is a
+  full-screen app: the same header carries the page's own actions, and the
+  question box stays at the bottom. It has no footer and no Back to top button.
+- **Story continuation:** Show more stories, the share of the list shown and
+  the displayed count belong to the list before the footer. Only a fully shown,
+  unfiltered edition gets an end marker; narrowed views name their own endpoint
+  and unfinished loads keep their wait or retry. Unread only and this edition's
+  read-mark reset sit under Reading options at the end of the list.
 - **Data loading:** validate fetched and cached payloads at the same boundary. A malformed payload must not leave a blank page. Publication checks still run before publishing; a successful static build is not proof that every day is valid.
 - **Page states:** shared loading, empty, missing and degraded behavior. Console routes compose their window slot, optional horizontal full-path tabs (`RouteTabs.svelte`), and route status through `ConsoleRouteFrame.svelte`, and render ready and degraded panel states through one unified `Panel.svelte`.
 - **Local logging:** the browser console records which payload failed and why. No remote log collector or reader tracking.
@@ -76,14 +80,14 @@ for panel titles and "the visual planner" for that actor.
 The operator layout keeps the window choice in memory across console routes.
 A new mount opens on the configured default. The
 [console shell](../architecture/publishing/what-sits-above-every-console-route.md)
-owns its unified opaque single-row sticky top bar (homepage wordmark, text-only
-route title on desktop or `[<Route> v]` bottom-sheet trigger below `1024px`,
-desktop tab breadcrumb (omitted when the tab has the route's own name),
-`StoneGroove` inline window selector on
-desktop/tablet or `[<N>D v]` popover trigger below `640px`, compact Sun/Moon
-theme switch, and bottom-edge `HorizonBeam`), collapsible desktop glyph rail
-with click-safe scroll-spy, `<noscript>` mobile `<details>` fallback, and
-neutral circular back-to-top behavior.
+owns its unified opaque single-row sticky top bar (the shared menu button,
+homepage wordmark, text-only route title on desktop or `[<Route> v]`
+bottom-sheet trigger below `1024px`, desktop tab breadcrumb (omitted when the
+tab has the route's own name), `StoneGroove` inline window selector on
+desktop/tablet or `[<N>D v]` popover trigger below `640px`, a Curious chat link
+on desktop, and bottom-edge `HorizonBeam`; the theme switch is in the menu),
+collapsible desktop glyph rail with click-safe scroll-spy, `<noscript>` mobile
+`<details>` fallback, and neutral circular back-to-top behavior.
 
 A storage permission or quota refusal must not stop page hydration, the theme
 control, or the desktop rail toggle. Keep the current choice usable for this

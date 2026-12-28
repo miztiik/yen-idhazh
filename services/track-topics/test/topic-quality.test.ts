@@ -311,6 +311,12 @@ describe("replaying story sets", () => {
     const map = mapOf([story("x", "2026-12-20", "flood"), story("y", "2026-12-21", "flood")], [["x", "y"]]);
     const measure = (verdicts_file: string) => measureRunQuality({
       root: home, map, previous: null, settings, registry, date: "2026-12-26", runId: "42",
+      // One split that undid a recent merge.
+      revisions: [{
+        kind: "split", event_id: "e", other_event_id: "f", cluster_ids: ["x"], reverses_merge: true,
+        report: { cluster_id: "x", story_id: "x", day: "2026-12-20" },
+        members: [{ cluster_id: "y", story_id: "y", day: "2026-12-21" }],
+      }],
       quality: { ...quality, labelled_pairs: { pairs_file: "pairs.json", verdicts_file } },
       linkSets, signal: new AbortController().signal,
     });
@@ -318,6 +324,7 @@ describe("replaying story sets", () => {
     const values = byId(rows);
     expect(values).toMatchObject({
       event_weakest_link: [1, 1], labelled_b_cubed_f1: [1, 1], labelled_missed_join_share: [0, 1],
+      event_merges: [0, 1], event_splits: [1, 1], event_merge_reversals: [1, 1],
     });
     expect(values.labelled_wrong_join_share).toBeUndefined();
     expect(rows.every(row => row.run_id === "2026-12-26-42" && row.population === "live")).toBe(true);

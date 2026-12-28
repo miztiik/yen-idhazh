@@ -1,16 +1,14 @@
-/** Which published stories, with their text and vectors, does one question's answer read? */
-import type { HeadlineCount, HeadlineEntry, StoryRef } from "./count-headline-matches";
+/** Which published stories, with their text, does one question's answer choose from? */
+import type { PromptStory } from "./build-answer-prompt";
+import type { HeadlineCount, HeadlineEntry } from "./count-headline-matches";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import { inWindow, type TimeWindow } from "./parse-time-window";
-import type { TurnStory } from "./run-chat-turn";
-import {
-  planStories, selectStories, type ChatTurn, type DayStories, type MeaningHit, type StoryPlan,
-} from "./select-stories";
+import { selectStories, type DayStories, type MeaningHit, type StoryPlan } from "./select-stories";
 
 /** A published day, as far as an answer reads it. */
 export interface PublishedDay extends DayStories {
   items: readonly (DayStories["items"][number]
-    & Pick<TurnStory, "title" | "summary" | "source_name" | "published_at"> & { source_id: string })[];
+    & Pick<PromptStory, "title" | "summary" | "source_name" | "published_at"> & { source_id: string })[];
 }
 
 /** The indexed stories of the months a window touches. */
@@ -18,8 +16,6 @@ export interface DigestWindow {
   entries: readonly HeadlineEntry[];
   /** The window's stories ranked by meaning against one query, best first, above the similarity floor. */
   rankByMeaning(query: string): Promise<readonly MeaningHit[]>;
-  /** The story's committed search vector; null when the index holds none this build reads. */
-  vectorOf(story: StoryRef): readonly number[] | null;
 }
 
 export interface DigestReader {
@@ -29,39 +25,39 @@ export interface DigestReader {
 }
 
 /** `source_id` names the publisher, which the page colours as the digest does. */
-export type GatheredStory = TurnStory & { score: number; source_id: string };
+export type GatheredStory = PromptStory & { score: number; source_id: string; same_story_as: string | null };
 
 export interface GatheredStories {
-  plan: StoryPlan;
   count: HeadlineCount | null;
   stories: GatheredStory[];
 }
 
-const NOTHING: DigestWindow = { entries: [], rankByMeaning: async () => [], vectorOf: () => null };
+const NOTHING: DigestWindow = { entries: [], rankByMeaning: async () => [] };
 
 export async function gatherStories(
-  question: string,
-  { earlier, today, limit, settings }: {
-    earlier: ChatTurn | null; today: string; limit: number; settings: BrowserChatSettings;
-  },
-  reader: DigestReader,
+  plan: StoryPlan, { limit, settings }: { limit: number; settings: BrowserChatSettings }, reader: DigestReader,
 ): Promise<GatheredStories> {
-  const plan = planStories(question, { earlier, today, settings });
+  const read = new Map<string, Promise<PublishedDay | null>>();
+  // Candidates share days, so each day is read once.
+  const readDay = (date: string) => {
+    const day = read.get(date) ?? reader.readDay(date);
+    read.set(date, day);
+    return day;
+  };
   const digest = plan.window ? await reader.readWindow(plan.window) : NOTHING;
   const meaning: (readonly MeaningHit[])[] = [];
   for (const query of plan.queries) meaning.push(await digest.rankByMeaning(query));
-  const days = plan.kind === "overview" ? await readNewestDays(digest.entries, plan.window, limit, reader) : [];
+  const days = plan.kind === "overview" ? await readNewestDays(digest.entries, plan.window, limit, readDay) : [];
   const selection = selectStories(plan, { meaning, entries: digest.entries, days }, { limit, settings });
   const stories: GatheredStory[] = [];
   for (const { date, item_id, score } of selection.stories) {
-    const item = (await reader.readDay(date))?.items.find(one => one.item_id === item_id);
+    const item = (await readDay(date))?.items.find(one => one.item_id === item_id);
     // A story its day no longer holds is left out.
     if (!item) continue;
-    const { title, summary, source_name, source_id, published_at } = item;
-    const vector = digest.vectorOf({ date, item_id });
-    stories.push({ date, item_id, score, title, summary, source_name, source_id, published_at, vector });
+    const { title, summary, source_name, source_id, published_at, same_story_as = null } = item;
+    stories.push({ date, item_id, score, title, summary, source_name, source_id, published_at, same_story_as });
   }
-  return { plan, count: selection.count, stories };
+  return { count: selection.count, stories };
 }
 
 /**
@@ -69,14 +65,15 @@ export async function gatherStories(
  * day can change the choice.
  */
 async function readNewestDays(
-  entries: readonly HeadlineEntry[], window: TimeWindow | null, limit: number, reader: DigestReader,
+  entries: readonly HeadlineEntry[], window: TimeWindow | null, limit: number,
+  readDay: (date: string) => Promise<PublishedDay | null>,
 ): Promise<PublishedDay[]> {
   const dates = [...new Set(entries.filter(entry => inWindow(entry.date, window)).map(entry => entry.date))];
   const days: PublishedDay[] = [];
   let leads = 0;
   for (const date of dates.sort().reverse()) {
     if (leads >= limit) break;
-    const day = await reader.readDay(date);
+    const day = await readDay(date);
     if (!day) continue;
     days.push(day);
     leads += day.leads?.length ?? 0;
