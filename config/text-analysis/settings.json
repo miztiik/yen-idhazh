@@ -1,6 +1,10 @@
 {
-  "version": "2026-12-27",
+  "version": "2026-12-28",
   "changelog": [
+    {
+      "version": "2026-12-28",
+      "change": "Restore linguistic-token extraction for the story facts."
+    },
     {
       "version": "2026-12-27",
       "change": "Retire orphan linguistic-token extraction."
@@ -39,6 +43,7 @@
     "sentences",
     "relations",
     "noun_phrases",
+    "linguistic_tokens",
     "document_metrics",
     "named_entities",
     "important_terms"
@@ -57,6 +62,7 @@
         "sentences",
         "relations",
         "noun_phrases",
+        "linguistic_tokens",
         "document_metrics",
         "named_entities",
         "important_terms"
@@ -86,6 +92,7 @@
         "entities",
         "sentences",
         "relations",
+        "linguistic_tokens",
         "document_metrics"
       ],
       "profiles": {

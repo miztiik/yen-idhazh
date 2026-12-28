@@ -31,6 +31,11 @@ export const PALETTE = [
 
 export type ChartPaletteToken = (typeof PALETTE)[number];
 
+/** The same categorical fills used for Voices and Classification. */
+export const SEGMENT_PALETTE = [
+	'--chart-segment-1', '--chart-segment-2', '--chart-segment-3', '--chart-segment-4', '--chart-segment-5'
+] as const;
+
 export const PUBLISHED_TOKEN = '--chart-published';
 export const PIPELINE_PUBLISHED_TOKEN = '--chart-run-published';
 
@@ -72,15 +77,16 @@ const STRUCTURE = [
 	'--chart-hardware-read',
 	'--chart-hardware-written',
 	'--operation-failed',
-	PUBLISHED_TOKEN
+	PUBLISHED_TOKEN,
+	'--operation-deferred'
 ] as const;
 
 type ConsolePaintToken = keyof typeof CONSOLE_PAINT_SLOTS.chart;
 
-export type ChartToken = ChartPaletteToken | (typeof STRUCTURE)[number] | ConsolePaintToken;
+export type ChartToken = ChartPaletteToken | (typeof SEGMENT_PALETTE)[number] | (typeof STRUCTURE)[number] | ConsolePaintToken;
 
 const TOKENS: readonly ChartToken[] = [
-	...PALETTE, ...STRUCTURE, ...Object.keys(CONSOLE_PAINT_SLOTS.chart) as ConsolePaintToken[]
+	...PALETTE, ...STRUCTURE, ...Object.keys(CONSOLE_PAINT_SLOTS.chart) as ConsolePaintToken[], ...SEGMENT_PALETTE
 ];
 
 /** `#ff00NN`. A reserved-looking magenta ramp no palette would choose, so a

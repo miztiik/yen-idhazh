@@ -1,5 +1,25 @@
 {
-  "version": "2026-12-27",
+  "version": "2026-12-28",
   "automatic": ["gemma-4-e2b", "gemma-3-1b-gpu", "gemma-3-1b-cpu"],
-  "also_offered": ["lfm3-1-7b"]
+  "also_offered": ["lfm3-1-7b", "smollm3-3b", "smollm2-1-7b", "smollm2-360m-gpu", "smollm2-360m-cpu"],
+  "helpers": {
+    "reranker": {
+      "repo": "Xenova/ms-marco-MiniLM-L-6-v2",
+      "dtype": "q8",
+      "download_mb": 24,
+      "licence_url": "https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2"
+    },
+    "verifier": {
+      "repo": "Xenova/DeBERTa-v3-base-mnli-fever-anli",
+      "dtype": "q8",
+      "download_mb": 253,
+      "licence_url": "https://huggingface.co/MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
+    },
+    "phone_verifier": {
+      "repo": "Xenova/nli-deberta-v3-xsmall",
+      "dtype": "q8",
+      "download_mb": 96,
+      "licence_url": "https://huggingface.co/cross-encoder/nli-deberta-v3-xsmall"
+    }
+  }
 }

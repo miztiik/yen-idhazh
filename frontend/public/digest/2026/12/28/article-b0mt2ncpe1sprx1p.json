@@ -1,0 +1,58 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Measure after second planting season (2022)",
+    "y": "Improvement over un-inoculated control"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-b0mt2ncpe1sprx1p",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Heaviest tuber weight gain","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Tuber nutrient content range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Soil organic matter increase","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Phosphorus and nitrogen rise","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3984-3987","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "80"},
+    {"derived": null,"element_id": "quantity-4104-4107","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "70"},
+    {"derived": null,"element_id": "quantity-4384-4387","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "21"},
+    {"derived": null,"element_id": "quantity-4426-4429","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "42"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Fungus-treated tigernut tubers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m9","source_text": null,"text": "Fungus-treated tigernut tubers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "Paleudult soil in treated plots","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "Paleudult soil in treated plots","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Fungus-treated vs untreated tigernut plots in Ebonyi",
+  "type": "bar",
+  "version": "2026-11-25"
+}

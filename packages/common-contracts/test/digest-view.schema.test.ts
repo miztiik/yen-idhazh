@@ -47,7 +47,7 @@ function currentView() {
 }
 
 test("the named historical served view remains readable with omitted day facts", async () => {
-  const recorded: { version: string; items: Record<string, unknown>[] } = await Bun.file(new URL(
+  const recorded: { version: string; items: Record<string, unknown>[]; leads: Record<string, unknown>[] | null } = await Bun.file(new URL(
     "../../../tests/fixtures/contracts/digest-view/one-day.json",
     import.meta.url,
   )).json();
@@ -55,8 +55,10 @@ test("the named historical served view remains readable with omitted day facts",
 
   expect(parsed.version).toBe("2026-09-09");
   expect(parsed as unknown).toEqual({
+    earlier_leads: null,
     ...recorded,
-    items: recorded.items.map(item => ({ article_kind: null, sentiment: null, stances: null, ...item })),
+    items: recorded.items.map(item => ({ article_kind: null, sentiment: null, stances: null, newsrooms_previous_day: null, ...item })),
+    leads: recorded.leads?.map(lead => ({ reason_kind: null, reason_subject: null, first_led_at: null, ...lead })) ?? null,
   });
   expect(DigestViewSchema.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
   expect(parsed.items.length).toBeGreaterThan(0);

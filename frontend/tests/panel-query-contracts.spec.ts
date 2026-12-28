@@ -132,7 +132,7 @@ test('every panel query keeps its export name and reads distinct, claimed column
 test('only the declared queries read all history, one day, or fetch failures alone', () => {
 	const spanning = (span: PanelQuery['span']) =>
 		queries.filter((each) => each.query.span === span).map((each) => each.name).sort();
-	expect(spanning('widest')).toEqual(['platformMixQuery', 'runShardsQuery', 'servingSpeedQuery']);
+	expect(spanning('widest')).toEqual(['platformMixQuery', 'runShardsQuery', 'servingSpeedQuery', 'treeTrialsQuery']);
 	expect(spanning('newest-day')).toEqual(['runTimelineQuery', 'slowestArticlesQuery', 'whyChosenQuery']);
 	expect(voices.feedsFailedQuery.where).toEqual([{ column: 'stage', op: '=', value: 'fetch' }]);
 });

@@ -58,15 +58,20 @@ export interface StorySelection {
 
 export function planStories(
   question: string,
-  { earlier, today, settings }: { earlier: ChatTurn | null; today: string; settings: BrowserChatSettings },
+  { earlier, today, settings, rewrite }: {
+    earlier: ChatTurn | null; today: string; settings: BrowserChatSettings; rewrite?: string;
+  },
 ): StoryPlan {
   const { kind, topic, pointsBack } = classifyQuestion(question, earlier !== null, settings);
   const asked = readDateWords(question);
   const followed = pointsBack ? earlier : null;
   const before = followed ? readDateWords(followed.question) : null;
   // A question that points back and names no date keeps the previous question's dates.
-  const periods = asked.periods.length === 0 && before ? before.periods : asked.periods;
-  const window = resolveTimeWindow(periods, today, settings);
+  const dated = asked.periods.length === 0 && before ? before : asked;
+  const named = resolveTimeWindow(dated.periods, today, settings);
+  // What happened in a period is often reported after it, so a search for it reads up to today.
+  const searched = kind === "question" || kind === "follow_up";
+  const window = named && searched && dated.happened ? { from: named.from, to: today } : named;
   const plan = { kind, window, cited: kind === "follow_up" ? (followed?.cited ?? []) : [] };
   if (kind === "overview") return { ...plan, queries: [], topics: [] };
   if (kind === "count") {
@@ -74,11 +79,14 @@ export function planStories(
     const counted = topic.length === 0 && followed ? topicWords(followed.question, settings) : topic;
     return { ...plan, queries: [], topics: [counted] };
   }
-  if (!before) return { ...plan, queries: [asked.rest], topics: [topic] };
-  // The new question alone, then with the one before it, so "what about India?" keeps its subject.
-  const joined = `${before.rest} ${asked.rest}`;
-  const searches = [{ text: asked.rest, topic }, { text: joined, topic: topicWords(joined, settings) }]
-    .filter((search, index) => index > 0 || search.topic.length > 0);
+  // A follow-up searches the new question alone, then with the one before it, so "what about India?"
+  // keeps its subject. The model's query is ranked beside the question's own words, never instead.
+  const joined = before ? `${before.rest} ${asked.rest}` : null;
+  const searches = [
+    ...(joined !== null && topic.length === 0 ? [] : [{ text: asked.rest, topic }]),
+    ...(joined === null ? [] : [{ text: joined, topic: topicWords(joined, settings) }]),
+    ...(rewrite === undefined ? [] : [{ text: rewrite, topic: topicWords(rewrite, settings) }]),
+  ];
   return { ...plan, queries: searches.map(search => search.text), topics: searches.map(search => search.topic) };
 }
 

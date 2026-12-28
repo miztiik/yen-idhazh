@@ -3,20 +3,23 @@ import { join } from "node:path";
 import { completeLine } from "../src/clean-model-line";
 import { createTopicApp } from "../src/create-topic-app";
 import {
-  HEALTH_PATH, LABEL_TOPIC_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, type EventReport, type Story, type TopicMap,
+  HEALTH_PATH, PreviousTopicMapSchema, SUGGEST_TOPIC_NAMES_PATH, TopicMapSchema, TRACK_TOPICS_VERSION,
+  type EventReport, type Story, type SuggestTopicNamesRequest, type Topic, type TopicMap,
 } from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { digestStoryEvent } from "../src/digest-story-event";
 import type { Generate } from "../src/generate-text";
-import { distinctKeywords, labelStoryTopic } from "../src/label-story-topic";
+import { distinctKeywords } from "../src/label-story-topic";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { assessTopicQuality, readMeasureTargets } from "../src/measure-topic-quality";
 import { renderReportPage } from "../src/report/render-report-page";
 import { renderRunSummary } from "../src/report/render-run-summary";
 import { chooseReports, describeTopicMap } from "../src/describe-topic-map";
 import { stripPublisherName } from "../src/strip-publisher-name";
+import { suggestTopicName } from "../src/suggest-topic-names";
 import { writeBriefing } from "../src/write-briefing";
-import { clipAtWord } from "../src/check-generated-text";
+import { clipAtWord, findsUnsupportedWords } from "../src/check-generated-text";
+import { checkStoredNames } from "../src/check-topic-name";
 
 const root = join(import.meta.dir, "../../..");
 const settings = await loadTrackTopicsSettings(root);
@@ -194,33 +197,140 @@ test("a keyword that only repeats a higher-ranked one is dropped, and a story st
 
 test("the API reports its capabilities and refuses a method whose model it lacks", async () => {
   const app = createTopicApp({
-    settings, targets, prompts: { label: "", digest: "", briefing: "" }, encoder: null, generate: null,
+    settings, targets, prompts: { label: "", digest: "", briefing: "", explain: "" }, encoder: null, generate: null,
     generation: null, score: null, writeEvent: () => {},
   });
   const health = await app.fetch(new Request(`http://127.0.0.1${HEALTH_PATH}`));
   expect((await health.json() as { capabilities: object }).capabilities)
     .toEqual({ embedding: false, generation: false, faithfulness: false });
-  const refused = await app.fetch(new Request(`http://127.0.0.1${LABEL_TOPIC_PATH}`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ version: TRACK_TOPICS_VERSION, keywords: ["dam"], sentences: ["A dam failed."] }),
+  const refused = await app.fetch(new Request(`http://127.0.0.1${SUGGEST_TOPIC_NAMES_PATH}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(dams),
   }));
   expect(refused.status).toBe(503);
   await app.close();
 });
 
-test("a topic is named from its keywords and topic sentences, and a bad reply says why", async () => {
+// No cluster is held out, so the namer reads all the evidence these tests check names against.
+const naming = { ...settings.labels, audit_share: 0 };
+const cluster = (key: string, title: string) => ({ key, stories: [{ title, summary: `${title}.`, source_name: "Wire" }] });
+const dams: SuggestTopicNamesRequest = {
+  version: TRACK_TOPICS_VERSION, keywords: ["dam", "kerala"], sentences: [{ key: "a", sentence: "A dam failed." }],
+  clusters: [
+    cluster("a", "Dam failure floods Kerala villages"),
+    cluster("b", "Kerala dam failure displaces thousands"),
+    cluster("c", "Dam failure inquiry opens in Kerala"),
+  ],
+  neighbours: [{ name: "Delhi Heatwave", headlines: [{ key: "d", title: "Delhi heatwave breaks records", source_name: "Wire" }] }],
+  taken: ["Delhi Heatwave"],
+};
+const reply = (title: string) => JSON.stringify({ title, summary: "Dams are failing." });
+const suggest = (content: string, request = dams, labels = naming, prompts: string[] = []) => suggestTopicName({
+  request, settings: labels, system: "system", signal,
+  generate: async input => { prompts.push(input.user); return content; },
+});
+
+test("a name made of words the stories use is kept, and the namer reads phrases and neighbouring headlines", async () => {
   const prompts: string[] = [];
-  const name = (reply: string) => labelStoryTopic({
-    request: { version: TRACK_TOPICS_VERSION, keywords: ["dam", "flood"], sentences: ["A dam failed.", "Homes flooded."] },
-    settings: settings.labels, system: "system", signal,
-    generate: async input => { prompts.push(input.user); return reply; },
+  expect(await suggest(reply("Kerala Dam Failure."), dams, naming, prompts))
+    .toEqual({ title: "Kerala Dam Failure", summary: "Dams are failing.", reason: null, check: "passed" });
+  expect(prompts[0]).toContain("Phrases: Dam Failure | Kerala");
+  expect(prompts[0]).toContain("Delhi Heatwave: Delhi heatwave breaks records");
+});
+
+test("a refused name falls back to the top phrase and says why", async () => {
+  const fallback = async (content: string, request = dams) => {
+    const { title, reason, check } = await suggest(content, request);
+    return [title, reason, check];
+  };
+  // A proper noun no story mentions, a word only one story cluster uses, and a neighbour's name.
+  expect(await fallback(reply("Assam Dam Failure"))).toEqual(["Dam Failure", "unsupported_word", "passed"]);
+  expect(await fallback(reply("Kerala Dam Inquiry"))).toEqual(["Dam Failure", "unsupported_word", "passed"]);
+  expect(await fallback(reply("Failure of the Dam"), { ...dams, taken: ["Dam Failure"] }))
+    .toEqual(["Kerala", "duplicate_name", "passed"]);
+  expect(await fallback(reply("Dam <b>Failure</b>"))).toEqual(["Dam Failure", "refused_title", "passed"]);
+  expect(await fallback(reply("Villages flooded as Kerala dam fails"))).toEqual(["Dam Failure", "refused_title", "passed"]);
+  expect(await fallback("not json")).toEqual(["Dam Failure", "unusable_reply", "passed"]);
+});
+
+test("an acronym counts only where stories capitalize it", () => {
+  const unsupported = findsUnsupportedWords([["The US hit back."], ["They told us."]], 2);
+  expect([unsupported("US"), unsupported("Told")]).toEqual([true, true]);
+  expect(findsUnsupportedWords([["The US hit back."], ["US troops hit."]], 2)("US Hits")).toBe(false);
+});
+
+test("the namer never reads a held-out story cluster", async () => {
+  // At one half, c1, c2 and c5 are read; c3, c4 and c6 are held out under every run.
+  const request: SuggestTopicNamesRequest = {
+    ...dams,
+    sentences: [{ key: "c3", sentence: "Held sentence." }, { key: "c1", sentence: "Read sentence." }],
+    clusters: ["Dam opens", "Dam inspected", "Secret spillway", "Secret reservoir"]
+      .map((title, index) => cluster(`c${index + 1}`, title)),
+    neighbours: [{ name: null, headlines: [
+      { key: "c5", title: "Heatwave builds", source_name: "Wire" },
+      { key: "c6", title: "Secret drought", source_name: "Wire" },
+    ] }],
+  };
+  const prompts: string[] = [];
+  await suggest(reply("Dam"), request, { ...naming, audit_share: 0.5 }, prompts);
+  expect(prompts[0]).toContain("Headlines: Dam opens | Dam inspected");
+  expect(prompts[0]).toContain("Heatwave builds");
+  expect(prompts[0]).toContain("Read sentence.");
+  expect(prompts[0]).not.toMatch(/Secret|Held sentence/u);
+});
+
+test("the describe step names each topic in turn and records why a name is not the model's", async () => {
+  const headlines = [["a", "Dam failure floods Kerala villages", 0], ["b", "Kerala dam failure displaces thousands", 0],
+    ["c", "Dam failure inquiry opens in Kerala", 0], ["d", "Delhi heatwave breaks records", 1],
+    ["e", "Delhi heatwave shuts schools", 1]] as const;
+  const unit = (at: number) => Array.from({ length: 768 }, (_, index) => index === at ? 1 : 0);
+  const unnamed = TopicMapSchema.parse({
+    ...map,
+    stories: headlines.map(([id, title]) => ({ ...map.stories[0]!, story_id: id, title, summary: `${title}.` })),
+    story_groups: headlines.map(([id, , topic_id]) => (
+      { group_id: id, story_ids: [id], central_story_id: id, topic_id, probability: 1 })),
+    topics: [0, 1].map(topic_id => ({ ...map.topics[0]!, topic_id, topic_key: `t-${topic_id}`, label: "dam",
+      label_reason: "not_labelled", keywords: [{ term: "dam", score: 1 }], topic_sentences: [],
+      story_count: topic_id === 0 ? 3 : 2, central_story_ids: [], centroid: unit(topic_id) })),
+    events: [],
   });
-  expect(await name('{"title":"Dam Failures","summary":"Dams are failing."}'))
-    .toEqual({ title: "Dam Failures", summary: "Dams are failing.", reason: null });
-  expect(prompts[0]).toContain("Topic sentences: A dam failed. | Homes flooded.");
-  expect((await name("not json")).reason).toBe("unusable_reply");
-  expect(await name('{"title":"A very long name that is really a sentence","summary":"s"}'))
-    .toEqual({ title: "dam, flood", summary: null, reason: "refused_title" });
+  const asked: SuggestTopicNamesRequest[] = [];
+  await describeTopicMap({
+    map: unnamed, settings, save: async () => {},
+    generation: {
+      model_id: "m", preset_sha256: "p", files_sha256: "f", label_prompt_sha256: "l", digest_prompt_sha256: "d",
+      explain_prompt_sha256: "e",
+    },
+    suggest: async request => {
+      asked.push(request);
+      return { version: TRACK_TOPICS_VERSION, ...await suggest(reply("Assam Dam Failure"), request) };
+    },
+    digest: async () => { throw new Error("no event has two reports"); },
+    explain: async () => { throw new Error("no event has two reports"); },
+    brief: async () => { throw new Error("no event has a digest"); },
+  });
+  // The second topic is asked with the first one's name taken, and reads it beside that topic's headlines.
+  expect([asked[1]!.taken, asked[1]!.neighbours[0]!.name]).toEqual([["Dam Failure"], "Dam Failure"]);
+  expect(unnamed.topics.map(topic => [topic.label, topic.label_reason, topic.label_check])).toEqual([
+    ["Dam Failure", "unsupported_word", "passed"], ["Delhi Heatwave", "unsupported_word", "passed"],
+  ]);
+});
+
+test("of two topics with one name the larger keeps it, and a keyword title is no name", () => {
+  const topic = (topic_id: number, story_count: number, label: string, label_reason: Topic["label_reason"] = null): Topic => ({
+    ...map.topics[0]!, topic_id, story_count, label, label_reason, keywords: [{ term: "dam", score: 1 }],
+  });
+  const topics = [topic(0, 2, "Dam Failure"), topic(1, 9, "Failure of Dams"), topic(2, 1, "dam", "unusable_reply")];
+  checkStoredNames(topics, new Map(topics.map(row => [row.topic_id, dams.clusters])), naming);
+  expect(topics.map(row => row.label_check)).toEqual(["duplicate_name", "passed", "keywords_only"]);
+});
+
+test("a map saved before names were checked is still read", () => {
+  const saved = PreviousTopicMapSchema.parse({
+    version: "2026-12-25", recipe: map.recipe, generation: null, fitted_on: map.fitted_on, refit_due: false,
+    topics: map.topics.map(({ label_check: _unchecked, ...row }) => row), story_groups: map.story_groups,
+    events: map.events, metrics: map.metrics, sweep: map.sweep,
+  });
+  expect(saved.topics[0]!.label_check).toBe("not_checked");
 });
 
 test("each measure is judged against its own target, and a missing value is not a pass", async () => {
@@ -238,23 +348,58 @@ test("each measure is judged against its own target, and a missing value is not 
 test("a carried name is kept until the model or a prompt changes, and the new text is recorded", async () => {
   const generation = {
     model_id: "m", preset_sha256: "p", files_sha256: "f", label_prompt_sha256: "l", digest_prompt_sha256: "d",
+    explain_prompt_sha256: "e",
   };
   const carried = structuredClone(map);
   carried.generation = generation;
   const asked: string[] = [];
   const describe = (next: typeof generation) => describeTopicMap({
     map: carried, settings, generation: next, save: async () => {},
-    label: async request => {
+    suggest: async request => {
       asked.push(request.keywords.join(" "));
-      return { version: TRACK_TOPICS_VERSION, title: "Renamed", summary: "s", reason: null };
+      return { version: TRACK_TOPICS_VERSION, title: "Renamed", summary: "s", reason: null, check: "passed" };
     },
     digest: async () => { throw new Error("no event has two reports"); },
+    explain: async () => { throw new Error("no event has two reports"); },
     brief: async () => { throw new Error("no event has a digest"); },
   });
   await describe(generation);
   expect([asked.length, carried.topics[0]!.label]).toEqual([0, hostile]);
   await describe({ ...generation, label_prompt_sha256: "new" });
-  expect([asked.length, carried.topics[0]!.label, carried.generation.label_prompt_sha256])
+  expect([asked.length, carried.topics[0]!.label, carried.generation!.label_prompt_sha256])
     .toEqual([1, "Renamed", "new"]);
-  expect(carried.stages.map(stage => [stage.stage, stage.items])).toEqual([["label", 1], ["digest", 0], ["briefing", 0]]);
+  expect(carried.stages.map(stage => [stage.stage, stage.items]))
+    .toEqual([["label", 1], ["digest", 0], ["explain", 0], ["briefing", 0]]);
+});
+
+test("each multi-report event is asked why and how once, and a new explain prompt asks again without renaming", async () => {
+  const generation = {
+    model_id: "m", preset_sha256: "p", files_sha256: "f", label_prompt_sha256: "l", digest_prompt_sha256: "d",
+    explain_prompt_sha256: "e",
+  };
+  const flood = structuredClone(map);
+  flood.generation = generation;
+  flood.stories = reports.map(report => ({ ...map.stories[0]!, ...report }));
+  flood.events = [{ ...flood.events[0]!, story_ids: reports.map(report => report.story_id), digest: {
+    headline: "h", summary: "s.", who: [], where: "", when: "", why_how: "", updates: [], conflicts: [],
+    report_story_ids: ["a", "b"], faithfulness: null, fallback: false, reasons: [], rejected_summary: null,
+  } }];
+  const asked: string[][] = [];
+  const describe = (next: typeof generation) => describeTopicMap({
+    map: flood, settings, generation: next, save: async () => {},
+    suggest: async () => { throw new Error("every topic is named"); },
+    digest: async () => { throw new Error("the event has a digest"); },
+    explain: async request => {
+      asked.push(request.reports.map(report => report.story_id));
+      return { version: TRACK_TOPICS_VERSION,
+        explanation: { why: `Reply ${asked.length}`, how: null, report_story_ids: ["a", "b"], reasons: [] } };
+    },
+    brief: async () => ({ version: TRACK_TOPICS_VERSION, briefing: { text: "b", faithfulness: null, reasons: [] } }),
+  });
+  await describe(generation);
+  await describe(generation);
+  expect([asked, flood.events[0]!.explanation!.why]).toEqual([[["a", "b"]], "Reply 1"]);
+  await describe({ ...generation, explain_prompt_sha256: "new" });
+  expect([asked.length, flood.events[0]!.explanation!.why, flood.events[0]!.digest!.headline, flood.topics[0]!.label])
+    .toEqual([2, "Reply 2", "h", hostile]);
 });

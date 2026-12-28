@@ -256,7 +256,7 @@
     {
       "name": "content-similarity-judge",
       "lifecycle_status": "active",
-      "description": "Model verdicts on whether two items tell the same story, the two thresholds that follow from them, and the hand marks beside them.",
+      "description": "Model verdicts on whether two items report the same event, the two thresholds that follow from them, and the hand marks beside them.",
       "onboarded": "2026-09-21",
       "ledgers": [
         {
@@ -473,6 +473,21 @@
           "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["tree-setting-trials"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-tree-view",
+      "lifecycle_status": "active",
+      "description": "The console's Topics view: lineage, event threads and the newest days' judged story clusters, replaced each night.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-tree-view",
+          "publish_to_data_explorer": false,
+          "grain": "tree",
+          "prefix": ["topic-tree-view"],
           "suffix": null
         }
       ]

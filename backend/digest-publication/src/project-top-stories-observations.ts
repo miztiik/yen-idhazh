@@ -43,8 +43,11 @@ export function projectTopStoriesObservations(input: {
   }
   if (chosen !== null && (chosen.date !== day.date || chosen.stats.items_in !== day.items.length
     || chosen.stats.selected_count !== day.leads.length
-    || chosen.leads.some((lead, index) => lead.item_id !== day.leads[index]?.item_id
-      || lead.reason !== day.leads[index]?.reason))) {
+    || chosen.leads.some((lead, index) => {
+      const published = day.leads[index];
+      return lead.item_id !== published?.item_id || lead.reason !== published.reason
+        || lead.reason_kind !== published.reason_kind || lead.reason_subject !== published.reason_subject;
+    }))) {
     throw new Error("Top stories selection differs from the candidate");
   }
   const provenance = {
@@ -56,7 +59,7 @@ export function projectTopStoriesObservations(input: {
   const selected = chosen === null ? [] : chosen.leads.map(lead => {
     const item = byId.get(lead.item_id);
     if (item === undefined) throw new Error("Top story does not belong to the candidate");
-    const { reason: _reason, section_id, matched_subjects: _subjects, ...fields } = lead;
+    const { reason: _reason, reason_subject: _reasonSubject, section_id, matched_subjects: _subjects, ...fields } = lead;
     return SelectedTopStoryRowSchema.parse({
       version: SELECTED_TOP_STORY_ROW_VERSION, ...provenance,
       algorithm: chosen.algorithm, algorithm_version: chosen.algorithm_version,

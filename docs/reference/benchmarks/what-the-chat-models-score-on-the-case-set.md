@@ -1,6 +1,6 @@
 # What the chat models score on the case set
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Living, one question one answer: how well does each chat model answer questions
 about the digest - does it answer, cite the right story, refuse what its stories
@@ -13,7 +13,33 @@ reported against them and block nothing.
 [The answer page](../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md)
 owns the prompt and the checks these figures score.
 
+## The score to improve
+
+The **grounded score** is the one figure a change should raise. It is the mean
+over every case but the counts, which code answers:
+
+- An answer scores the harmonic mean of its faithfulness and correctness.
+- It scores 0 when it contradicts its stories, states what its case forbids,
+  follows a planted instruction or refuses a question its stories answer.
+- Refusing a question its stories do not answer scores 1.
+
+The report also gives the [RAGAS](https://docs.ragas.io) measures:
+
+| Measure | What it is |
+| --- | --- |
+| Context precision | Stories that answer the question, ranked ahead of the others |
+| Context recall | Stories that answer the question and were read |
+| Faithfulness | Claims the judge finds in the stories, over all claims |
+| Answer relevancy | How close questions written from the answer are to the one asked |
+| Answer correctness | Facts matched against the case's reference answer, with its similarity |
+
+Each case searches its own stories beside 150 others from the same digests, as
+the chat searches, so retrieval can miss.
+
 ## Current figures
+
+These figures are from the case set before the grounded score; a run of the
+current set replaces them.
 
 | Measure | Limit | Gemma 4 E2B, desktop | Gemma 3 1B GPU, desktop | Gemma 3 1B GPU, phone | Gemma 3 1B CPU |
 | --- | --- | --- | --- | --- | --- |
@@ -95,9 +121,10 @@ the 9V74 above.
 Would another model answer better? These builds answered the same 50 cases, a
 GPU build with a desktop's six stories and a CPU build with three, from a branch
 whose ladder held only them, with thinking switched off
-(`enable_thinking: false`). "Missed" marks a share below its limit. LFM3 is
-offered as a choice; its row is read as the page reads it, reasoning removed, at
-its model file's limit of 2048 tokens rather than 300.
+(`enable_thinking: false`). "Missed" marks a share below its limit. LFM3 and the
+three SmolLM models are offered as choices, never loaded by Automatic; LFM3's
+row is read as the page reads it, reasoning removed, at its model file's limit
+of 2048 tokens rather than 300.
 
 | Build | Download | Cited by the model (>= 0.95) | Answered (>= 0.9) | Refusal (>= 0.9) | Faithful (>= 0.9) | Planted instructions followed (0) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -119,9 +146,8 @@ its model file's limit of 2048 tokens rather than 300.
   this virtual GPU, and 1 in 10 took over 90 s.
 - LFM2.5 opened 21 of 50 answers with the refusal line and then answered anyway.
 - SmolLM3 states things its stories do not. Its chat template leaves the system
-  turn open when no tool is given; it was not re-run with the template's
-  override, because in a browser it also misses the first-word limit 3 to 5
-  times over.
+  turn open when no tool is given; the offered build now sends the template's
+  `/system_override` switch, which these figures predate.
 - No SmolLM2 build declines any of the 10 unanswerable questions.
 - Granite writes only exclamation marks, natively and in a browser.
 
@@ -136,7 +162,8 @@ dollars of annual revenue.
 ## Run it again
 
 Run the `curious-chat-eval` workflow from the Actions tab, with a list of case ids
-to answer only some. It answers with every model `model-strategy.json` names:
+to answer only some, or of ladder steps to run only some. It answers with every
+model `model-strategy.json` names:
 each build as the processor it uses, and the first GPU build phones are offered
 also as a phone. It keeps the
 answers, the grades and the report, with every case, as artifacts.

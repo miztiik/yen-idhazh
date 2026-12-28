@@ -2,12 +2,17 @@
 import { z } from "zod";
 import { SchemaVersionSchema } from "../primitives";
 
-export const BROWSER_SPEECH_CONFIG_VERSION = "2026-12-27T22:00";
+export const BROWSER_SPEECH_CONFIG_VERSION = "2026-12-28";
 
 const HttpsDirectorySchema = z.url().refine(
   (value) => new URL(value).protocol === "https:" && value.endsWith("/"),
   "must use https and end with /",
 );
+// A script the browser runs, so only its exact https address may name it.
+const HttpsModuleSchema = z.url().refine((value) => {
+  const url = new URL(value);
+  return url.protocol === "https:" && url.pathname.endsWith(".js") && !url.search && !url.hash;
+}, "must be the https address of one .js file");
 const HttpsOriginSchema = z.url().refine(
   (value) => new URL(value).protocol === "https:" && new URL(value).origin === value,
   "must be an https origin with no path",
@@ -34,6 +39,7 @@ export const BrowserSpeechConfigSchema = z.strictObject({
   license: z.string().min(1).max(40),
   voice_base_url: HttpsDirectorySchema,
   voice_cdn_origins: z.array(HttpsOriginSchema).max(12),
+  espeak_module_url: HttpsModuleSchema,
   voices: z.array(VoiceSchema).min(1).max(8),
   default_voice: VoiceIdSchema,
   mix: z.strictObject({
@@ -80,7 +86,8 @@ export const BrowserSpeechConfigSchema = z.strictObject({
   version: BROWSER_SPEECH_CONFIG_VERSION,
   readCompatibility: "A missing file removes the listening control; all present fields use the current shape.",
   changelog: [
-    { version: BROWSER_SPEECH_CONFIG_VERSION, change: "Let the published page use the voices: download hosts for its security policy, and a cache the offline worker keeps." },
+    { version: BROWSER_SPEECH_CONFIG_VERSION, change: "Name the eSpeak NG module that reads words the dictionaries lack." },
+    { version: "2026-12-27T22:00", change: "Let the published page use the voices: download hosts for its security policy, and a cache the offline worker keeps." },
     { version: "2026-12-27T20:00", change: "Add the read-along scroll band and the say-again restart delay." },
     { version: "2026-12-27T19:00", change: "Four selectable voices on a self-hosted runtime, voice mixing and the reading player's knobs." },
     { version: "2026-12-27", change: "Declare the local browser speech runtime and cache." },

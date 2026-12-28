@@ -4,6 +4,23 @@ import { reject } from "../primitives";
 
 const Count = z.int().min(1);
 const Weight = z.number().min(0);
+const Hours = z.int().min(1).max(24);
+
+/** The reading page's top-story cards, their newsroom chart and timeline, and its Developing column. */
+export const StoryBoardKnobs = {
+  just_in_hours: Hours,
+  unfolding_hours: Hours,
+  growing_newsrooms: Count,
+  fresh_hours: Hours,
+  fresh_newsrooms: Count,
+  developing_newsrooms: Count,
+  developing_max: Count,
+  developing_folded_shown: Count,
+  chart_slot_hours: Hours.refine(hours => 24 % hours === 0, "chart_slot_hours must divide 24"),
+  chart_column_max: z.int().min(2),
+  timeline_rows_first: Count,
+  earlier_max: z.int().min(0),
+};
 
 /** The knobs only config/idhazh.json writes: the pipeline reads them while it picks the leads. */
 export const PipelineUiKnobs = {
@@ -27,6 +44,7 @@ export const SurfaceUiKnobs = {
   leading_stories: Count,
   leading_per_desk: Count,
   leading_min: Count,
+  story_board: z.strictObject(StoryBoardKnobs),
   lead_cluster_floor: z.int().min(2),
   lead_shared_subject_weight: Weight,
   lead_max_yesterday: z.int().min(0),

@@ -472,10 +472,10 @@ test('work reconciliation leaves stage heights intact and draws overlap beside, 
 	const columnBars = geometry!.bars.filter((bar) => bar.date === '2026-09-01');
 	const drawnBars = [...html.matchAll(/<(?:rect|path)\b[^>]*data-series-bar=[^>]*>/g)].map((match) => match[0]);
 	expect(drawnBars).toHaveLength(geometry!.bars.length);
-	const roundedTops = drawnBars.filter((bar) => bar.includes('class="round-stack-top"'));
+	const roundedTops = html.match(/<path\b(?=[^>]*class="round-stack-top")(?=[^>]*data-series-stack-outline=)[^>]*>/g) ?? [];
 	expect(roundedTops).toHaveLength(1);
 	expect(roundedTops[0]).toMatch(/^<path\b[^>]*d="[^"]*Q[^"]*"/);
-	for (const bar of drawnBars.filter((entry) => !entry.includes('class="round-stack-top"'))) {
+	for (const bar of drawnBars) {
 		expect(bar).toMatch(/^<rect\b/);
 		expect(bar).not.toMatch(/chart-bar|\b(?:rx|ry|clip-path)\s*[:=]/);
 	}
@@ -531,6 +531,22 @@ test('integer value axes keep whole-number ticks on zero and small count ranges'
 	const small = valueAxis([0, 3], box, { along: 'y', ticks: 6, integer: true });
 	expect(small.ticks.every((tick) => Number.isInteger(tick.value))).toBe(true);
 	expect(small.ticks.map((tick) => tick.value)).toEqual([0, 1, 2, 3]);
+});
+
+test('zero stack segments keep their readings without creating bars or separators', () => {
+	const dates = ['2026-09-01', '2026-09-02', '2026-09-03'];
+	const parts: SeriesInput[] = [
+		{ label: 'Admitted', token: '--chart-1', points: dates.map((date, index) => ({ date, value: [4, 0, null][index] })) },
+		{ label: 'Refused', token: '--chart-2', points: dates.map((date, index) => ({ date, value: [0, 0, null][index] })) }
+	];
+	const opts = { ...options, stacked: true, rule: declined };
+	const geometry = dateSeries(parts, opts)!;
+	expect(geometry.readout.series.find((part) => part.label === 'Refused')?.values).toEqual(['0', '0', null]);
+	expect(geometry.bars.map(({ date, label }) => ({ date, label }))).toEqual([{ date: dates[0], label: 'Admitted' }]);
+	expect(geometry.joins).toEqual([]);
+	const explicit = dateSeries(parts, { ...opts, markBarZeros: true })!;
+	expect(explicit.bars.filter(({ value }) => value === 0).map(({ date }) => date)).toEqual([dates[1]]);
+	expect(explicit.joins).toEqual([]);
 });
 
 test('overlaid outline and solid bars keep non-additive scales, nested geometry and cap breaks across all pairings', async () => {

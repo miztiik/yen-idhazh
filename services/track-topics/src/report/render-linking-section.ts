@@ -22,7 +22,7 @@ export function renderLinking({ registry, current, history }: QualityFacts): str
   const runs = [current, ...[...history].reverse()].map((run, index) => `<tr><td>${shortDay(run.date)}${index === 0 ? " (this run)" : ""}</td>
     ${linking.map(metric => `<td>${metricValue(metric, run.rows.get(metric.id))}</td>`).join("")}</tr>`).join("");
   const previous = history.at(-1);
-  return `<section class="card"><h2>Event linking</h2><p class="small muted">Wrong and missed joins replay the linker on report pairs a model labelled; no person has confirmed them.</p>
+  return `<section class="card"><h2>Event linking</h2><p class="small muted">Wrong and missed joins replay the linker on report pairs a model labelled as one event or two, a later development counting as the same event; no person has confirmed them.</p>
     <table><tr><th>Run</th>${head}</tr>${runs}</table></section>
     <section class="card"><h2>Recorded measures</h2><p class="small muted">Every measure filed in the topic-metrics ledger, with its target from config/topic-metrics.json.</p>
     <table><tr><th>Measure</th><th>This run</th><th>${previous ? shortDay(previous.date) : "Last run"}</th><th>Target</th></tr>
