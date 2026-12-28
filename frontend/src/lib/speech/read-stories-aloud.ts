@@ -24,6 +24,9 @@ export type ReadingStory = {
 
 export type StorySentence = Sentence & { part: number };
 
+/** The downloaded voice's sentence and how far into it; meters read this every frame. */
+export type Heard = { loudness: Float32Array; seconds: number };
+
 export type ReadingState = {
 	status: 'idle' | 'loading' | 'playing' | 'paused' | 'between' | 'ended' | 'error';
 	wantsPlay: boolean;
@@ -351,6 +354,8 @@ export function createStoryReader(options: ReaderOptions) {
 	const reader = {
 		stories: () => stories,
 		sentences: (story: number): readonly StorySentence[] => sentencesOf(stories[story]!),
+		/** Null while nothing measurable sounds: loading, between stories, or the browser's voice. */
+		heard: (): Heard | null => (clip && !aloud ? { loudness: clip.loudness, seconds: audio.currentTime } : null),
 		subscribe(listener: (state: ReadingState) => void): () => void {
 			listeners.add(listener);
 			listener(state);
