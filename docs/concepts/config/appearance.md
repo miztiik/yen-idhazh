@@ -203,6 +203,9 @@ the PSI thresholds, or the colors assigned to judge answers.
 The judge outcome charts use the existing green and red status fills for YES
 and NO, `judge_unclear` for warm amber, and `judge_split` for slate. These
 roles do not change the generic status or category colors.
+`judge_entropy_low`, `judge_entropy_middle` and `judge_entropy_high` shade the
+answer entropy heatmap from agreement to an even mix, in indigo, violet and
+pink so no cell reads as an answer.
 Hardware's Thermal Ramp uses evenly spaced stops: `chart_thermal_ice`,
 `chart_thermal_blue`, `chart_thermal_violet`, `chart_thermal_yellow`,
 `chart_run_warning`, and `chart_run_failed`, in that order in each theme.

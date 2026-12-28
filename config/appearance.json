@@ -231,6 +231,9 @@
         "judge_psi_significant": "#fceee8",
         "judge_unclear": "#e8ce24",
         "judge_split": "#78cbee",
+        "judge_entropy_low": "#cfcbef",
+        "judge_entropy_middle": "#9561c9",
+        "judge_entropy_high": "#8b1b7b",
         "operation_written": "#258e64",
         "operation_partial": "#e2b019",
         "operation_deferred": "#d97f14",
@@ -300,6 +303,9 @@
         "judge_psi_significant": "#392924",
         "judge_unclear": "#ffe252",
         "judge_split": "#78cbee",
+        "judge_entropy_low": "#3c3f8f",
+        "judge_entropy_middle": "#8a5cd6",
+        "judge_entropy_high": "#f285d0",
         "operation_written": "#48c99b",
         "operation_partial": "#f7ce46",
         "operation_deferred": "#f2b54b",
@@ -748,5 +754,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-26"
+  "version": "2026-12-27"
 }
