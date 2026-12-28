@@ -6,28 +6,22 @@
 	import type { Range } from '$lib/console/queries/window';
 	import type { ChartConfig } from '$lib/server/config';
 	import { datesOf, evidenceOf, rowsOf, type Answer } from '../record';
-	import { articleFailure } from './article-evidence';
+	import type { FeedChoice } from './active-feeds';
 	import ArticlePublicationPanel from './ArticlePublicationPanel.svelte';
 	import { useCurationGrain } from './curation-grain.svelte';
 	import CurationTrend from './CurationTrend.svelte';
 	import { orderedFeedRows, recordedRun } from './feed-evidence';
-	import { failureTrend } from './trend';
 	import { summarizeArticleRequests } from './request-evidence';
 	import { requestOutcomeTrend } from './request-trend';
 	import PublisherRequestFailures from './PublisherRequestFailures.svelte';
 
-	export type FeedChoice = { id: string; title: string; publisher_id: string | null; weight: number };
 	type Reading = { answer: Answer; range: Range | null };
 	let { feeds, selection, published, rejected, chart, catalog, publishers, reasons }: {
 		feeds: Reading; selection: Reading; published: Reading; rejected: Reading; chart: ChartConfig;
 		catalog: readonly FeedChoice[]; publishers: Readonly<Record<string, string>>; reasons: number;
 	} = $props();
-	const failureGrain = useCurationGrain();
-	const requestGrain = useCurationGrain();
-	const rejectedSlots = $derived(hardwareSlots(rowsOf(rejected.answer), rejected.range ? datesOf(rejected.range) : [],
-		failureGrain.value, (row) => ({ date: row.date, runId: recordedRun(row) })));
-	const failures = $derived(rejectedSlots.map(({ rows }) => rows.length ? rows.flatMap((row) => articleFailure(row) ?? []) : null));
 	const count = (value: number) => grouped(value, chart.number_format);
+	const requestGrain = useCurationGrain();
 	const feedRows = $derived(orderedFeedRows(rowsOf(feeds.answer)));
 	const requestSlots = $derived(hardwareSlots(feedRows, feeds.range ? datesOf(feeds.range) : [],
 		requestGrain.value, (row) => ({ date: row.date, runId: recordedRun(row) })));
@@ -35,12 +29,6 @@
 	const amounts = $derived(summaries.map((row) => row.total));
 	const requestParts = $derived(requestOutcomeTrend(summaries, reasons));
 </script>
-
-<CurationTrend id="article-failure-reasons" title="Article failure reasons" answer={rejected.answer}
-	notes={evidenceOf(rejected.answer, rejected.range)} slots={rejectedSlots} parts={failureTrend(failures, reasons, 'Recorded failures')}
-	{chart} grain={failureGrain}
-	facts={failures.map((rows) => rows === null ? [] : [{ label: 'Final article failures', value: count(rows.length) }])}
-	help={[`The top ${reasons} final article failure reasons are named; any remaining failures are included as Other reasons.`, 'An article has one final outcome per processing attempt, after retries and alternate profiles finish. Individual failed requests belong in Article request attempts, not this chart.', 'Age, capacity and duplicate URLs are exclusions, not article failures. HTTP 403 and 429 are different reasons.']} />
 
 <CurationTrend id="article-requests" title="Article request attempts" answer={feeds.answer}
 	notes={evidenceOf(feeds.answer, feeds.range)} slots={requestSlots} parts={requestParts} {chart} grain={requestGrain}

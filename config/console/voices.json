@@ -13,7 +13,7 @@
     {
       "id": "what-the-ranking-did",
       "title": "",
-      "panels": ["publisher-selections", "selection-scores", "why-chosen", "article-failure-reasons", "article-requests", "publisher-request-failures", "article-publication", "zero-publications"]
+      "panels": ["publisher-selections", "selection-scores", "why-chosen", "article-requests", "publisher-request-failures", "article-publication", "article-failure-reasons", "article-loss-publishers", "zero-publications"]
     },
     {
       "id": "what-the-classifier-said",
@@ -22,7 +22,7 @@
     }
   ],
   "judged": ["top-voices", "feed-health", "feeds-failed", "feed-recovery", "feed-recovery-failures", "publisher-selections", "selection-scores", "why-chosen",
-    "article-failure-reasons", "article-requests", "publisher-request-failures", "article-publication", "zero-publications",
+    "article-requests", "publisher-request-failures", "article-publication", "article-failure-reasons", "article-loss-publishers", "zero-publications",
     "article-kinds", "article-sentiment", "article-stances", "article-sections", "article-tags"],
   "polarity": {
     "top-voices": "no-agreed-direction",

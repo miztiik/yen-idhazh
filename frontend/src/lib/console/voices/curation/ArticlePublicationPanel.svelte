@@ -11,10 +11,11 @@
 	import type { Range } from '$lib/console/queries/window';
 	import type { ChartConfig } from '$lib/server/config';
 	import { datesOf, evidenceOf, numberOf, rowsOf, stateOf, unavailableDaysOf, type Answer } from '../record';
-	import { sourceOffers } from './article-evidence';
-	import type { FeedChoice } from './ArticleCurationPanels.svelte';
+	import { activeFeeds, type FeedChoice } from './active-feeds';
+	import { sourceLoss, sourceOffers } from './article-evidence';
+	import ArticleFailureReasons from './ArticleFailureReasons.svelte';
+	import ArticleLossPublishers from './ArticleLossPublishers.svelte';
 	import CurationTrend from './CurationTrend.svelte';
-	import { orderedFeedRows } from './feed-evidence';
 	import { reasonTrend, type TrendPart } from './trend';
 
 	type Reading = { answer: Answer; range: Range | null };
@@ -24,9 +25,8 @@
 	} = $props();
 	let filter = $state('');
 	let requestedFeed = $state('');
-	const latest = $derived(new Map(orderedFeedRows(rowsOf(feeds.answer)).map((row) => [row.feed_id, row])));
-	const available = $derived(catalog.filter((feed) => latest.get(feed.id)?.availability !== 'retired')
-		.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)));
+	let feedControl = $state<HTMLSelectElement | null>(null);
+	const available = $derived(feeds.answer === 'pending' ? [] : activeFeeds(catalog, rowsOf(feeds.answer)));
 	const availableIds = $derived(new Set(available.map(({ id }) => id)));
 	const feed = $derived(available.find(({ id }) => id === requestedFeed));
 	const shown = $derived(available.filter(({ id, title, publisher_id }) =>
@@ -48,21 +48,30 @@
 	const unusable = $derived(new Set([...unavailableDaysOf(published.answer, dates), ...unavailableDaysOf(rejected.answer, dates)]));
 	const covered = $derived(new Set(dates.filter((day) => !unusable.has(day) && rejected.range !== null &&
 		day >= (rejected.range.readFrom ?? rejected.range.from) && day <= rejected.range.to)));
-	const answer = $derived(published.answer === 'pending' || rejected.answer === 'pending' ? 'pending'
+	const answer = $derived(published.answer === 'pending' || rejected.answer === 'pending' || feeds.answer === 'pending' ? 'pending'
 		: rejected.answer.state === 'missing' || rejected.answer.state === 'unreachable' ? rejected.answer : published.answer);
-	const note = $derived([...evidenceOf(published.answer, published.range), ...evidenceOf(rejected.answer, rejected.range)]);
+	const note = $derived([
+		...evidenceOf(published.answer, published.range), ...evidenceOf(rejected.answer, rejected.range),
+		...(feeds.answer !== 'pending' && feeds.answer.state !== 'ok' ? ['Feed status is unavailable; the active source list is used without recent retirement evidence.'] : [])
+	]);
 	const outcomes = $derived(sourceOffers(rowsOf(published.answer), rowsOf(rejected.answer), covered, availableIds));
 	const visible = $derived(feed === undefined ? outcomes : outcomes.filter((row) => row.feed === feed.id));
 	const slots = $derived(hardwareSlots(visible, dates, 'day', (row) => row));
-	const losses = $derived(slots.map((slot) => slot.rows.length ? slot.rows.flatMap((row) => row.published ? [] : row.loss ?? []) : null));
+	const losses = $derived(slots.map((slot) => slot.rows.length ? slot.rows.flatMap((row) => sourceLoss(row) ?? []) : null));
 	const ranked = $derived(reasonTrend(losses, reasons, SEGMENT_PALETTE, 'Other source losses'));
 	const parts: TrendPart[] = $derived([
 		{ label: 'Published', token: '--chart-published', values: slots.map((slot) => slot.rows.length ? slot.rows.filter((row) => row.published).length : null) },
 		{ label: 'Other unpublished', token: '--color-text-tertiary', values: slots.map((slot) => slot.rows.length
-			? slot.rows.filter((row) => !row.published && row.loss === null).length : null) },
+			? slot.rows.filter((row) => !row.published && row.losses.length === 0).length : null) },
 		...ranked
 	]);
 	const count = (value: number) => grouped(value, chart.number_format);
+	function inspectFeed(id: string) {
+		requestedFeed = id;
+		filter = '';
+		feedControl?.focus({ preventScroll: true });
+		feedControl?.scrollIntoView({ block: 'center' });
+	}
 	const coveredPublication = $derived(published.answer !== 'pending' && published.answer.state === 'ok'
 		&& 'rows' in published.answer
 		&& dates.length > 0 && unavailableDaysOf(published.answer, dates).length === 0
@@ -91,21 +100,25 @@
 		<label><span>Find a feed or publisher</span><span class="search"><Icon id="search" size={14} />
 			<input type="search" bind:value={filter} placeholder="Name or feed ID" /></span></label>
 		<label><span>Active feed</span>
-			<select value={feed?.id ?? ''} onchange={(event) => { requestedFeed = event.currentTarget.value; }}>
+			<select data-console-select bind:this={feedControl} value={feed?.id ?? ''} disabled={available.length === 0}
+				onchange={(event) => { requestedFeed = event.currentTarget.value; }}>
 				<option value="">All active feeds</option>
-				{#if feed && !shown.includes(feed)}<option value={feed.id}>{feed.title}</option>{/if}
-				{#each shown as entry (entry.id)}<option value={entry.id}>{entry.title}</option>{/each}
+				{#if feed && !shown.includes(feed)}<option value={feed.id}>{feed.label}</option>{/if}
+				{#each shown as entry (entry.id)}<option value={entry.id}>{entry.label}</option>{/each}
 			</select>
 		</label>
 	</div>
 {/snippet}
 
-<CurationTrend id="article-publication" title="Article losses and publication" {answer} notes={note} {slots} {parts} {chart}
+<CurationTrend id="article-publication" anchor="article-publication" title="Publication by feed" {answer} notes={note} {slots} {parts} {chart}
+	note="Published articles and source losses per closed UTC day, not all errors."
 	actions={chooseFeed}
 	facts={slots.map(({ rows }) => rows.length ? [{ label: 'Offers', value: count(rows.length) }] : [])}
-	help={['One address per feed and closed UTC day. If any attempt published, the address counts as published. Source losses use the producer’s attribution rules; they do not include ordinary ranking exclusions.', 'The picker excludes feeds removed from the source list or last recorded as retired. Configured weights are current inputs, while recorded weights apply only to saved selections.']}>
+	help={['One address per feed and closed UTC day. If any attempt published, the address counts as published. Source losses follow the producer’s attribution rules. Other unpublished is not a total of errors.',
+		'The feed picker also scopes Article failures by reason below. It lists active source entries, excluding recorded retirements for their current endpoints. Resting feeds are marked. Configured weights are current inputs; recorded weights apply only to saved selections.']}>
 	{#snippet footer()}
 		{#if feed}
+			<a class="failure-link" href="#article-failure-reasons">See recorded failures for this feed</a>
 			<dl class="weights">
 				<dt>{feed.publisher_id === null ? feed.title : publishers[feed.publisher_id] ?? feed.title} weights</dt>
 				{#each weightFeeds as entry (entry.id)}
@@ -119,20 +132,26 @@
 	{/snippet}
 </CurationTrend>
 
+<ArticleFailureReasons answer={rejected.answer} range={rejected.range} {chart} {feed} {reasons} />
+
+<ArticleLossPublishers {answer} notes={note} {chart} {dates} {outcomes} feeds={available} {publishers} limit={reasons}
+	onFeedSelect={inspectFeed} />
+
 <Panel id="zero-publications" title="Top feeds with nothing published" heading="h3" question="what happened" wide
 	state={stateOf(published.answer)} partialNotes={evidenceOf(published.answer, published.range)}
 	help={['Active feeds with recorded article requests and zero publications on the covered closed dates, ranked by requests. Select a feed to inspect its losses and recorded weights above.']}>
 	<RankedList caption="Zero publications, by recorded requests" geometry={zeroPublished} maxText={`${count(zeroPublished.max)} requests`}
 		measured={coveredPublication} unmeasuredNote="No zero-publication verdict: the closed record is incomplete."
 		emptyNote="No active feed with recorded requests went unpublished in this window."
-		selectedKey={feed?.id} onSelect={(id) => { requestedFeed = id; filter = ''; document.querySelector('[data-console-panel-id="article-publication"]')?.scrollIntoView(); }} />
+		selectedKey={feed?.id} onSelect={inspectFeed} />
 </Panel>
 
 <style>
 	.feed-picker { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
 	label { display: grid; gap: var(--space-1); min-width: 0; color: var(--color-text-secondary); font-size: var(--console-small-size); }
-	input, select { min-width: 0; max-width: 100%; min-height: var(--console-control-min-height); color: var(--color-text); background: var(--color-surface); padding-inline: var(--space-2); border: 1px solid var(--color-rule-strong); border-radius: var(--console-control-radius); }
+	input { min-width: 0; max-width: 100%; min-height: var(--console-control-min-height); color: var(--color-text); background: var(--color-surface); padding-inline: var(--space-2); border: 1px solid var(--color-rule-strong); border-radius: var(--console-control-radius); }
 	.search { display: inline-flex; align-items: center; gap: var(--space-1); }
+	.failure-link { display: inline-block; margin-top: var(--space-2); font-size: var(--console-small-size); text-decoration: underline; }
 	.weights { margin: var(--space-3) 0 0; font-size: var(--console-body-size); }
 	dt { font-weight: var(--console-panel-title-weight); }
 	dd { margin: 0; color: var(--color-text-secondary); }

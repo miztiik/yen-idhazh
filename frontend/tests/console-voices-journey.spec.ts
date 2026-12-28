@@ -17,7 +17,10 @@ test('Voices leaves coverage on its first tab and moves feed work into Content C
 	await page.getByRole('tab', { name: 'Content Curation' }).click();
 	await expect(page).toHaveURL(/\/console\/voices\/ranking\/$/);
 	await expect(page.getByRole('heading', { name: 'Feed recovery' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Article failure reasons' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Publication by feed' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Article failures by reason' })).toBeVisible();
+	await expect(page.locator('#article-failure-reasons + #article-loss-publishers')
+		.getByRole('heading', { name: 'Source losses by publisher' })).toBeVisible();
 	await expect(page.locator('[data-console-panel-id="source-health"], [data-console-panel-id="top-voices"]')).toHaveCount(0);
 });
 
@@ -89,6 +92,7 @@ test('Content Curation can see live selections and keeps the packed record if a 
 			filePresent ? route.fulfill({ body: bytes }) : route.fulfill({ status: 404 }));
 	}
 
+	await page.clock.setFixedTime(`${live}T13:00:00Z`);
 	await page.goto('/console/voices/ranking/');
 	const panel = (id: string) => page.locator(`[data-console-panel-id="${id}"]`);
 	await panel('why-chosen').scrollIntoViewIfNeeded();
@@ -103,6 +107,18 @@ test('Content Curation can see live selections and keeps the packed record if a 
 	await panel('publisher-request-failures').scrollIntoViewIfNeeded();
 	await expect(panel('publisher-request-failures').getByText('0.1%', { exact: true })).toBeVisible();
 	await expect(panel('publisher-request-failures').getByText('1 of 1,000 requests failed', { exact: true })).toBeVisible();
+
+	await page.clock.setFixedTime(`${live}T14:00:00Z`);
+	const resumedLoading = await panel('why-chosen').evaluate(async (host) => {
+		let changed = false;
+		const observer = new MutationObserver(() => { changed = true; });
+		observer.observe(host, { attributes: true, attributeFilter: ['data-panel-record-state'] });
+		document.dispatchEvent(new Event('visibilitychange'));
+		await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+		observer.disconnect();
+		return changed;
+	});
+	expect(resumedLoading).toBe(false);
 
 	const dates = page.locator('[data-console-data-dates]');
 	await dates.locator('summary').press('Enter');

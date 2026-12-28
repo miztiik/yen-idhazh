@@ -30,12 +30,8 @@ number of leaders shown.
   recent affected feeds. Resting feed hover describes just one feed and day.
   The next eligible UTC date is not a dispatched check or a retirement
   estimate. New retirements are saved planner decisions, not manual
-  source-list removals.
-- **Article failure reasons** draws the most common terminal failures and an
-  Other reasons segment when there are more. HTTP 403 and 429 are distinct
-  causes. Age, capacity and duplicate URLs are exclusions, not article
-  failures. One candidate has one final outcome per processing attempt,
-  even when more than one request failed.
+  source-list removals. [Feed availability](../sources/feed-availability.md)
+  owns which feed checks advance retirement; article failures do not.
 - **Article request attempts** stacks dispatched requests by their HTTP or
   transport outcome, including retries, redirects and alternate profiles.
   Window leaders are named; remaining failures stay in Other request failures.
@@ -53,15 +49,32 @@ number of leaders shown.
   The producer writes these facts to
   [feed-health-state](../../reference/feed-planner-ledgers.md); compaction keeps
   the grouped outcomes without introducing a second per-request ledger.
-- **Article losses and publication** compares distinct address-days on closed
+- **Publication by feed** compares distinct address-days on closed
   UTC dates covered by both relevant ledgers. Publication on any attempt
   outranks a loss on that day. Source attribution uses the same rule as the
   publisher; competing reasons on one address are not counted twice. The
-  searchable picker excludes feeds removed from the source list and feeds
-  last recorded retired by the planner. It names the publisher's active feed
+  searchable picker lists active source entries and excludes retirement
+  recorded for their current endpoint. Resting feeds stay listed and are
+  marked. It names the publisher's active feed
   weights separately from weights used on recorded selections. The zero-output
   list ranks active feeds with recorded requests and no publication, only when
   the publication record covers the window.
+- **Article failures by reason** follows the feed selected in Publication by
+  feed. It counts terminal planner rejection records, not distinct addresses
+  or recovered request attempts. The chart combines reasons outside the
+  leaders as Other reasons; the full window list shows them separately.
+  HTTP 429 stays distinct from other status codes and paywalls. Age,
+  capacity and duplicate URLs are exclusions, not failures. One candidate has
+  one final outcome per processing attempt, even when several requests failed.
+- **Source losses by publisher**, next to the failure chart, lets an operator
+  filter the closed-day losses from Publication by feed. Its timeline and
+  table rank the configured number of publishers by matching losses over the window; expanding a publisher lists
+  its affected feeds and links back to the feed comparison. A loss can match
+  several reasons but counts only once per filter, including All source
+  losses. Publisher names come from the current source list. Unmapped losses
+  remain visible apart from the named publishers. The share denominator is all
+  matching losses, not a publisher's article output or request count.
+  A rate-limited download is failure evidence, not an attributed source loss.
 
 ## Selection
 
