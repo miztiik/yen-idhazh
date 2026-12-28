@@ -54,6 +54,8 @@ The reading page's return control uses `go-top` from Lucide
 The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 `calendar-check` (SHA-256 `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`)
 and `source-code` from `code-xml` in the same version.
+The story share button uses `share` from Lucide `share-2`, unmodified from the same version; the file's
+SHA-256 is `c64c125648c8a23a6c7e3f6787fcf6fbbb8b0feacfd24fb1dd11a1da34feca30`.
 An answer's verdict buttons use `thumbs-up` and `thumbs-down`, unmodified from the same version.
 The chat page uses `send` from `arrow-up`, `stop` from `square`, `sparkle` from `sparkles` (the model's
 own words) and `download` from `download`, unmodified from the same version.

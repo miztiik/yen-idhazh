@@ -135,12 +135,22 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      # enablement turns Pages on for a repo that has never published. Without
+      # it the first ever deploy fails with a bare "Not Found", which reads like
+      # a broken workflow rather than an unset repository switch. It runs before
+      # the build because it names the origin share previews link to.
+      - id: pages
+        uses: actions/configure-pages@v6
+        with:
+          enablement: true
+
       - name: Build
         working-directory: frontend
         env:
           # The repository name is the Pages sub-path, so every asset URL needs
           # it. Getting this wrong is the single most common Pages failure.
           BASE_PATH: /${{ github.event.repository.name }}
+          SITE_ORIGIN: ${{ steps.pages.outputs.origin }}
         run: npm run build
 
       - id: size
@@ -154,12 +164,6 @@ jobs:
           echo "site_bytes=${site_bytes}" >> "$GITHUB_OUTPUT"
           echo "site_files=${site_files}" >> "$GITHUB_OUTPUT"
 
-      # enablement turns Pages on for a repo that has never published. Without
-      # it the first ever deploy fails with a bare "Not Found", which reads like
-      # a broken workflow rather than an unset repository switch.
-      - uses: actions/configure-pages@v6
-        with:
-          enablement: true
       - uses: actions/upload-pages-artifact@v5
         with:
           path: frontend/build

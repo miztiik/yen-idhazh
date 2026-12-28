@@ -43,6 +43,7 @@
     "./config-files/appearance-config": "./src/schemas/config-files/appearance-config.schema.ts",
     "./config-files/browser-speech-config": "./src/schemas/config-files/browser-speech-config.schema.ts",
     "./config-files/sources-catalog": "./src/schemas/config-files/sources-catalog.schema.ts",
+    "./config-files/share-previews-config": "./src/schemas/config-files/share-previews-config.schema.ts",
     "./config-files/watchlist": "./src/schemas/config-files/watchlist.schema.ts",
     "./config-files/story-dataset": "./src/schemas/config-files/story-dataset.schema.ts",
     "./config-files/encoder-comparison": "./src/schemas/config-files/encoder-comparison.schema.ts",

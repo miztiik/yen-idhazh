@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -107,6 +107,7 @@ These exist on a developer machine and in CI. None is ever committed.
 | `frontend/static/assist/wasm/` | The ONNX Runtime files on-device search loads, copied from the installed library's package by `frontend/scripts/stage-onnx-runtime.ts`. A copy is not a source |
 | `frontend/static/digest/` | Staged from `frontend/public/digest/` at build time. A copy is not a source |
 | `frontend/static/lab/` | Staged at build time from the committed report pages under `frontend/public/lab/` and the design tokens and frame styles they link. A copy is not a source |
+| `frontend/static/s/` | Share pages and card images written at build time from the named day files by `frontend/scripts/build-share-pages.ts` ([what they are](../architecture/publishing/how-a-shared-story-gets-a-preview.md)). Output is not a source |
 | `frontend/static/state/` | Copied at build time from compact indexes and their named files for ledgers enabled in `config/ledgers.json`. A copy is not a source |
 
 Deleting any of them costs a re-download or a rebuild and nothing else. That is
