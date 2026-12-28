@@ -453,7 +453,7 @@ the defaults of the rest.
 | `growing_newsrooms` | 2 | 1 or more | How many more newsrooms than on the last earlier day it ran mark a story as growing |
 | `fresh_hours` | 6 | 1 to 24 | How many hours back a newsroom's first report still counts as new |
 | `fresh_newsrooms` | 3 | 1 or more | This many new newsrooms put a story in the Developing column and mark it growing |
-| `developing_newsrooms` | 3 | 1 or more | The fewest newsrooms that keep a story that ran before in the Developing column |
+| `developing_newsrooms` | 3 | 1 or more | The fewest newsrooms, on the current or the earlier day, that keep a story that ran before in the Developing column |
 | `developing_max` | 10 | 1 or more | The most stories the Developing column lists |
 | `developing_folded_shown` | 3 | 1 or more | How many Developing stories show before the reader asks for more |
 | `chart_slot_hours` | 3 | 1 to 24, divides 24 | How many hours one column of a card's newsroom chart covers |
