@@ -366,7 +366,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   TopicTreeCasesRowContract: {
     fieldOrder: [
       "version", "date", "run_id", "case_id", "task", "subject_ids", "features", "day_gap", "sampling_probability",
-      "planted_expected", "window", "topic_name",
+      "planted_expected", "window", "topic_name", "claim",
     ],
     cases: [
       treeCaseCases.accept("two drawn reports"),
@@ -376,7 +376,20 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       treeCaseCases.accept("a name check names its topic and asks about one report", {
         task: "name_coverage", subject_ids: [{ ...subject, role: "held_out" }], topic_name: "River Flooding",
       }),
+      treeCaseCases.accept("a row written before the claim column", { version: "2026-12-28" }),
+      treeCaseCases.accept("a pill check names the hot subject and asks a pilled report against others", {
+        task: "pill_check", topic_name: "River Flooding",
+        subject_ids: [{ ...subject, role: "new_report" }, { ...subject, story_key: "b".repeat(64), role: "member" }],
+      }),
+      treeCaseCases.refuse("a pill check without its hot name", { task: "pill_check" }),
       treeCaseCases.accept("a row written before the topic name column", { version: "2026-12-27" }),
+      treeCaseCases.accept("a fact check claims an answer about its reports", {
+        task: "fact_check", subject_ids: [{ ...subject, role: "member" }], claim: "Who: Anita Desai",
+      }),
+      treeCaseCases.refuse("a fact check without its answer", {
+        task: "fact_check", subject_ids: [{ ...subject, role: "member" }],
+      }),
+      treeCaseCases.refuse("an answer on another question", { claim: "Who: Anita Desai" }),
       treeCaseCases.accept("an unstamped row takes the current stamp", { version: undefined }),
       treeCaseCases.refuse("a real case with a known answer", { planted_expected: "YES" }),
       treeCaseCases.refuse("a planted case with published stories", {

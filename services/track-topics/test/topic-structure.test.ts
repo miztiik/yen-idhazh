@@ -59,16 +59,22 @@ test("a refitted topic keeps its key only when most of the stories both runs hel
   expect(matches).toEqual([{ saved: 1, overlap: 1 }, null, null]);
 });
 
-test("a saved digest is kept until its event gains a report or loses one it read", () => {
-  const event = (story_ids: string[], digest: StoryEvent["digest"] = null): StoryEvent => ({
+test("a saved digest or explanation is kept until its event gains a report or loses one it read", () => {
+  const event = (
+    story_ids: string[], digest: StoryEvent["digest"] = null, explanation: StoryEvent["explanation"] = null,
+  ): StoryEvent => ({
     event_id: `event-${story_ids[0]}`, topic_id: -1, group_ids: story_ids, central_group_id: story_ids[0]!, story_ids,
-    source_count: 1, first_published_at: null, last_published_at: null, digest,
+    source_count: 1, first_published_at: null, last_published_at: null, digest, explanation,
   });
   const digest = { report_story_ids: ["a", "b"] } as NonNullable<StoryEvent["digest"]>;
-  const saved = [event(["a", "b", "c"], digest)];
-  const kept = (ids: string[]) => carryEventDigests([event(ids)], saved)[0]!.digest !== null;
+  const explanation = { why: "A storm hit.", how: null, report_story_ids: ["a", "c"], reasons: [] };
+  const saved = [event(["a", "b", "c"], digest, explanation)];
+  const kept = (ids: string[]) => {
+    const [held] = carryEventDigests([event(ids)], saved);
+    return [held!.digest !== null, held!.explanation !== null];
+  };
   expect([kept(["a", "b", "c"]), kept(["a", "b"]), kept(["a", "b", "d"]), kept(["a", "c"])])
-    .toEqual([true, true, false, false]);
+    .toEqual([[true, true], [true, false], [false, false], [false, true]]);
 });
 
 const TAU = { tau_median_multiple: 3, tau_prior_gaps: 3, tau_min_days: 1, tau_max_days: 30 };

@@ -1,7 +1,7 @@
 /** What does one topic run score, draw and try on the topic tree from the judge's answers? */
 import { createHash } from "node:crypto";
 import type {
-  PlantedTreeCase, TopicMetricsRow, TopicTreeCasesRow, TreeSettingTrialsRow,
+  HotStories, PlantedTreeCase, TopicMetricsRow, TopicTreeCasesRow, TreeSettingTrialsRow,
 } from "@idhazh/common-contracts";
 import { TreeSettingTrialsRowContract } from "@idhazh/common-contracts";
 import type { MetricLevel, TopicMetricsRegistry } from "@idhazh/common-contracts/config-files/topic-metrics";
@@ -19,11 +19,14 @@ import type { JudgedSettings } from "./declare-quality-settings";
 import type { Story, TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TreeDecision, TreeRelation, TreeRevision } from "./declare-tree-stage-contracts";
+import type { EventFacts } from "./declare-view-facts";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { drawTreeCases, listPlantedRows, treeCaseId } from "./draw-tree-cases";
 import { checkJoinScorer } from "./fit-join-scorer";
 import { freezeReplaySet, labelsOfTree } from "./freeze-replay-set";
+import { listFactStrata } from "./list-fact-cases";
 import { listNameStrata } from "./list-name-cases";
+import { listPillStrata } from "./list-pill-cases";
 import { listRevisionStrata } from "./judge-tree-revisions";
 import {
   holdsMeasures, listBlockStrata, listJoinStrata, listPairStrata, listRelationStrata, listTopicStrata, replayedJoinCase,
@@ -65,6 +68,10 @@ export type TreeJudgingInput = {
   registry: TopicMetricsRegistry;
   planted: readonly PlantedTreeCase[];
   history: Awaited<ReturnType<typeof readTreeHistory>>;
+  /** What each multi-report event's reports state, which the judge checks beside its why and how. */
+  eventFacts?: readonly EventFacts[];
+  /** The committed hot list, whose pilled stories the judge checks; null when there is none. */
+  hotList: HotStories | null;
   date: string;
   runId: string;
   encode: Encode;
@@ -130,7 +137,8 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
     strata: [
       ...listJoinStrata(tree, floor, judged), ...listPairStrata(tree, related, judged),
       ...listBlockStrata(tree, related, judged, contradictions), ...listTopicStrata(map, tree, date),
-      ...listNameStrata(map, date, settings.labels.audit_share),
+      ...listNameStrata(map, date, settings.labels.audit_share), ...listPillStrata(input.hotList, map),
+      ...listFactStrata(input.eventFacts ?? [], map, date),
       ...await listRevisionStrata(input.revisions ?? [], readDays),
       ...listRelationStrata(tree, input.relations.map(({ kind, weight, ends }) =>
         ({ kind, weight, source_id: ends[0]!.cluster_id, target_id: ends[1]!.cluster_id }))),

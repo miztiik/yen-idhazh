@@ -3,8 +3,9 @@
 **Last Updated**: 2026-12-28
 
 How does a window of published stories become topics, events across days and one
-consolidated summary per event? The `track-topics` service builds that map; it
-publishes nothing on the site.
+consolidated summary per event? The `track-topics` service builds that map. On
+the site it feeds the console's [Topics tab](publishing/what-the-topics-tab-draws.md)
+and the home page's [hot-topic pill](#hot-topics).
 
 ## The hierarchy
 
@@ -37,9 +38,10 @@ one digest, which also says what each report adds and where reports disagree.
 5. **Fit or update topics** over events ([which run does which](#running-every-day))
    and build the window's map.
 6. **Publish** the tree, its vectors and changes as the next snapshot.
-7. **Name** new topics (below) and **digest** new or changed multi-report events
-   with the local summary model, and score digests with the
-   [faithfulness scorer](evaluation/digest-faithfulness.md). The model then
+7. **Name** new topics (below), **digest** new or changed multi-report events
+   with the local summary model and ask it
+   [why and how](#what-happened-in-each-event) they happened, scoring both with
+   the [faithfulness scorer](evaluation/digest-faithfulness.md). The model then
    writes a **briefing** of 3 to 5 sentences from the biggest events.
 8. **Score** the map: each name against its topic's centre, then every map check
    against its target, then the [topic metrics](#the-topic-metrics).
@@ -51,7 +53,7 @@ run ([judging the topic tree](topic-tree-judging.md)).
 
 Steps 1-6 and 8 need the encoder; step 7 needs llama serving. A
 [placement run](#after-each-digest-run) takes steps 1 to 4 and 6 only, without
-merging or splitting.
+merging or splitting, and ranks [what is hot](#hot-topics).
 
 ## Running every day
 
@@ -68,8 +70,9 @@ Drift means at least 50 new story clusters of which more than 40% fit no topic;
 the next run then fits. All four values are in `config/track-topics.json`.
 
 Topic IDs [follow their events](topic-tree.md#ids), never a model's words. A
-saved digest is reused until its event gains a report or loses one it read. A new
-model or prompt writes every name and digest again.
+saved digest or explanation is reused until its event gains a report or loses one
+it read. A new model or prompt writes every name, digest and explanation again; a
+new explain prompt writes only the explanations.
 
 ## After each digest run
 
@@ -82,7 +85,7 @@ snapshot. Of the models, only the text encoder runs.
 
 | Left to Track topics | Why |
 | --- | --- |
-| Topic fits, names, event digests, the briefing and judging | They ask the local model or cluster the whole window |
+| Topic fits, names, event digests, why and how, the briefing and judging | They ask the local model or cluster the whole window |
 | [Merges and splits](topic-tree.md#merging-and-splitting) | Each waits for two agreeing runs, counted a day apart |
 | A changed encoder recipe | It embeds the whole tree again and needs a fit, so a placement run refuses and publishes nothing |
 
@@ -95,6 +98,30 @@ Each placement files `new_unassigned_share`, the share of its new story clusters
 no saved topic covers, and uploads the joins it weighed and the story cluster
 links it made; the next topic map asks the judge about them beside its own.
 
+## Hot topics
+
+Each placement run ranks what is hot in the grown tree and lands
+`frontend/public/topics/hot-stories.json`
+([contract](../../packages/common-contracts/src/schemas/hot-stories.schema.ts)),
+which the home page reads for its
+[hot-topic pill](../concepts/design-system.md#the-hot-topic-pill). The `hot`
+block of `config/track-topics.json` holds every number below.
+
+| What | Rule |
+| --- | --- |
+| Hot topic | Its [activity](topic-tree.md#how-events-fade-and-come-back), summed over its events, is `activity_ratio` times the median of its last `baseline_days` days, and `min_outlets` publishers reported it within `outlet_hours`. It stays hot down to `exit_ratio` while a report is within `outlet_hours`; at most `max_topics` |
+| Hot event | `event_outlets` publishers report it within `event_hours` |
+| Copies | Reports with the same text or headline count once; a publisher is the source name before " - " |
+| Shown name | A topic name that [passes the name checks](#how-a-topic-is-named) today and whose held-out headlines the judge did not miss at least as often as they fit; an event's headline |
+| Pilled stories | Stories of the last `pill_days` published days in a hot event, or in a hot topic whose cut-off their event reaches, hot events' first and then the most active, at most `max_home_share` of each day's shown stories |
+| Gate | Open once `clean_days` measured days broke no tree rule and at least `min_precision_cases` [judged pilled stories](topic-tree-judging.md) were confirmed at `min_placement_precision` or more. Until then the list is written and judged, and no pill shows |
+| Freshness | The page shows nothing from a list older than `stale_after_hours` |
+
+Each placement files `home_pilled_share`, the share of the newest day's shown
+stories the list pills; a topic run files `pill_precision`. A ranking that fails
+keeps the last list and publishes the snapshot anyway, and a re-run never
+replaces a list counted later than its own.
+
 ## What a run keeps
 
 | What | Where | For |
@@ -102,6 +129,7 @@ links it made; the next topic map asks the judge about them beside its own.
 | The tree, its vectors and changes | The `topic-state` release ([what it holds](topic-tree.md#the-state)) | The next run |
 | The map | `topic-state` artifact, 90 days | Reading, and carrying names and digests into the tree |
 | The joins placement runs weighed and the links they made | `placement-decisions` artifact, 7 days | The next map's judge cases |
+| The hot list | `frontend/public/topics/hot-stories.json` on `main`, replaced by each placement | The home page's pill and the judge's `pill_check` cases |
 | Report and run summary | `topic-report` artifact, 90 days | Reading |
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
@@ -120,15 +148,16 @@ the rows back.
 
 After scoring, the `view` step draws the committed tree as the console shows it:
 each event's activity and state over `view_days`, the topics that hold them, the
-story clusters of the largest events with the links between them, the merges and
-splits, and the last `view_cluster_days` days of story clusters with the judge's
-marks. It reads the tree it just published, the map, the judge's answers and the
-view already on `main`, whose lineage keeps the events that have since left the
-tree. It asks no model, and it runs even when an earlier step failed, so long as
-the map exists. Its own failure stops nothing else: the run still keeps the map
-and the story vectors. Judge history it cannot read leaves every report
-unmarked. A topic run restricted to fewer days writes no view. The caps
-are the `view_*` keys of `config/track-topics.json`.
+[answers about what happened](#what-happened-in-each-event) and story clusters of
+the largest events with the links between them, the merges and splits, and the
+last `view_cluster_days` days of story clusters with the judge's marks. It reads
+the tree it just published, the map, the judge's answers and the view already on
+`main`, whose lineage keeps the events that have since left the tree. It asks no
+model, and it runs even when an earlier step failed, so long as the map exists.
+Its own failure stops nothing else: the run still keeps the map and the story
+vectors. Judge history it cannot read leaves every report unmarked. A topic run
+restricted to fewer days writes no view. The caps are the `view_*` keys of
+`config/track-topics.json`.
 
 ## How a topic is named
 
@@ -161,6 +190,28 @@ A fit keeps a model's name while the topic keeps enough of the events it was
 named for, and asks again for a fallback name.
 [The judge](topic-tree-judging.md) asks of each passed name whether it covers a
 held-out headline, and whether it also covers one of the nearest topic's.
+
+## What happened in each event
+
+Every event with two or more reports carries who, what, whom, where, when, why
+and how, which its thread on the console's Topics tab shows. What nothing states
+reads `unknown`, as most answers do until the event's stories come from digest
+runs that stated their facts.
+
+| Answer | From | How it is read |
+| --- | --- | --- |
+| Who, whom, where | Each contribution's [story facts](#story-facts-from-the-digest-job): the entity names in the main action | Names compare exactly, so `Sudan` and `South Sudan` stay two. A person's short name counts with a full one, as `Trump` with `Donald Trump`, only when one full name in the event ends with it. The most reported leads; every other stays, each with the publishers that state it |
+| What | The main verb's base form, `not` when denied, `(planned)` when still to come | Values written the same count as one. The most reported leads; every other stays with its publishers |
+| When | The action's date in UTC days, no finer than stated: a day, `week of`, a month or a year | The same as what |
+| Why, how | `explain-event`, asked of the local model for the largest `explanations.max_events` events | Only when two or more reports differ. It reads up to `max_reports` of them in a fenced block and answers in a schema |
+
+The facts are read from the story rows the open store holds, so no article text
+is read, and only distinct contributions count: a syndicated copy is one report.
+An answer to why or how is dropped when it states a figure no report states,
+repeats `copied_words` words of a report in a row or fails the faithfulness
+scorer. An event that has left the window's map keeps the why and how the last
+view had. [The judge's `fact_check`](topic-tree-judging.md#the-questions) asks
+whether the reports support one answer.
 
 ## The report
 
@@ -382,6 +433,11 @@ run alone would ask the judge only about stories published after the last one.
 They travel as artifacts rather than in the snapshot, whose contract they would
 change for data only the next judge draw reads; a lost file only thins that draw.
 
+**The hot list is its own file.** Topic fields on the published day would rewrite
+days after they shipped. One small list, replaced by each placement, leaves every
+day as published, carries its own gate so no one switches the pill on by hand,
+and goes quiet on its own when placements stop.
+
 **EmbeddingGemma-2 instead of MiniLM.** It separates themes and events better,
 reads 8,192 tokens against 256, and Assembly already embeds stories with it.
 The cost is time: roughly ten times slower per story on a runner.
@@ -399,7 +455,7 @@ become a topic of its own.
 - An event joins a saved topic by cosine to its centre. The cut-off is the
   topic's own 5th percentile, never under 0.5.
 - No fixed duplicate band: the story-cluster service already groups repeats, and
-  event links need shared names below 0.88 similarity. Words that belong to one
+  event links need shared names below 0.9 similarity. Words that belong to one
   written name, such as a given name and surname, a place and its short form, or
   a name and its initials, count as one shared name.
 - A keyword whose words all appear in a higher-ranked keyword is dropped.
@@ -429,9 +485,18 @@ labelled reports together would score every join between two unlabelled pairs as
 wrong. Each connected set of pairs is linked alone instead, at the cost of not
 seeing chains, which the map measures report.
 
-**The join floors move by trial.** 0.88, and 0.85 with shared names, were set on
-37 hand-labelled report pairs; [judged trials](topic-tree-judging.md) move them.
-Templated daily reports, such as city gold prices, still join into one series.
+**Who, what, where and when from the parser; why and how from the model.** Asking
+a model for all of them for every story would cost about 170 minutes of runner
+time a day (estimate). The digest job already states who did what, where and when,
+so only why and how need a call, and only where two reports can say more than one
+summary does. The record is read again from the story rows each run rather than
+kept, so it cannot drift from the facts.
+
+**The join floors move by trial.** 0.9, and 0.85 with shared names: a replay over
+labelled report pairs found this the floor with the fewest wrong joins while
+missed joins stay within five points of those at 0.88.
+[Judged trials](topic-tree-judging.md) move them from there. Templated daily
+reports, such as city gold prices, still join into one series.
 
 **Clusters hold at least 15 events.** On 20 labelled story pairs from one window,
 `min_cluster_size` 30 with `min_samples` 4 put 6 of 9 unrelated pairs in one

@@ -30,7 +30,7 @@ both:
 1. **The founder floor.** Cosine to the event's founding story is at least
    `tree.founder_floor` (0.75), so a chain cannot drift away from its start.
 2. **Most recent members.** More than half of the newest `tree.recent_members`
-   (5) contributions are at `events.link_similarity` (0.88) or above, or at
+   (5) contributions are at `events.link_similarity` (0.9) or above, or at
    `events.anchored_similarity` (0.85) with `events.anchored_shared` (2) names in
    common.
 
@@ -186,7 +186,7 @@ own. Otherwise they score their meaning cosine.
 | Change | Proposed when | What happens |
 | --- | --- | --- |
 | Split | Average link keeps a part of the event apart from its founding cluster, at the scorer's cut, or else at `tree.founder_floor` (0.75), and the part's centre is below that floor against the founder | The part becomes a new event, founded by its earliest report; the old event keeps its ID. While a leaving part holds more reports than the founder's part, the whole split waits, since the ID would have to follow it |
-| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, and whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.88, with the join rule's lift for shared names) | The event with more reports keeps its ID and founder; the other becomes its alias |
+| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, and whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.9, with the join rule's lift for shared names) | The event with more reports keeps its ID and founder; the other becomes its alias |
 
 A pair is compared for a merge when the two share at least
 `tree.merge_shared_names` (1) name that at most `tree.merge_name_max_events` (5)
@@ -281,7 +281,7 @@ any it was fitted on.
 
 **The recent centroid reads as a mean cosine.** A centre scores above the average
 of its members: five reports 0.85 alike make a report that averages 0.83 with them
-read 0.885 against their centre, past the 0.88 floor. A plain mean of unit
+read 0.885 against their centre, past a 0.88 floor. A plain mean of unit
 vectors gives the average itself at the same size.
 
 **A shared name gates recovery.** Reports of different places can read alike, so a

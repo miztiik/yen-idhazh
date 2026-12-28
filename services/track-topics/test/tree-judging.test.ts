@@ -4,8 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
-  listPlantedTreeCases, TopicTreeCasesRowContract, TopicTreeCasesRowReadContracts, TreeSettingTrialsRowContract,
-  TreeSettingTrialsRowReadContracts, type TopicTreeCasesRow,
+  deriveUrlKey, listPlantedTreeCases, TopicTreeCasesRowContract, TopicTreeCasesRowReadContracts,
+  TreeSettingTrialsRowContract, TreeSettingTrialsRowReadContracts, type HotStories, type TopicTreeCasesRow,
 } from "@idhazh/common-contracts";
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { auditJudgedCases } from "../src/audit-judged-cases";
@@ -22,7 +22,9 @@ import { listRevisionStrata } from "../src/judge-tree-revisions";
 import {
   mergeTreeDecisions, readCarriedDecisions, TREE_DECISIONS_FILE, writeTreeDecisions, type TreeDecisions,
 } from "../src/hold-tree-decisions";
+import { listFactStrata } from "../src/list-fact-cases";
 import { listNameStrata } from "../src/list-name-cases";
+import { listPillStrata } from "../src/list-pill-cases";
 import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { liveQuotas } from "../src/plan-tree-draw";
@@ -35,7 +37,9 @@ import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from
 import { viewRunTree } from "../src/view-run-tree";
 
 const root = join(import.meta.dir, "../../..");
-const settings = await loadTrackTopicsSettings(root);
+const committedSettings = await loadTrackTopicsSettings(root);
+// The join scenarios here are built around a 0.88 floor, whatever floor config commits.
+const settings = { ...committedSettings, events: { ...committedSettings.events, link_similarity: 0.88 } };
 const scorerSettings = await loadJoinScorerSettings(root);
 const registry = await loadMetricRegistry(root);
 const committed = (await loadQualitySettings(root)).judged!;
@@ -70,6 +74,17 @@ describe("scoring a replay", () => {
     for (const held of compareTallies(tallies(tree), tallies(renamed), bootstrap).values()) {
       expect([held.gain, held.low, held.high]).toEqual([0, 0, 0]);
     }
+  });
+
+  test("an unstated answer counts against a why or how, and says nothing about a parsed fact", () => {
+    const asked = (explained: boolean, answer: string): JudgedCase => ({
+      case_id: `${explained}-${answer}`, task: "fact_check", weight: 2, day_gap: 0, agreed: true, answer,
+      answer_swapped: answer, subjects: [{ story_key: key("a"), role: "member" }], ...explained ? { explained } : {},
+    });
+    const tallies = [false, true].flatMap(explained => ["YES", "NO", "UNCLEAR"].map(answer =>
+      tallyCase(asked(explained, answer), labels(tree))));
+    expect(measureWithIntervals(tallies, bootstrap).map(value => [value.metric_id, value.numerator, value.denominator]))
+      .toEqual([["event_fact_precision", 2, 4], ["event_explanation_support", 2, 6]]);
   });
 
   test("a held-out headline scores coverage, a neighbour's the names that cover it too", () => {
@@ -284,6 +299,33 @@ test("a topic's repeated odd-one-out draws are asked once, and another topic mak
   expect(new Set(rows.map(row => row.case_id)).size).toBe(4);
 });
 
+test("each event asks one stated answer and one why or how, its own reports shown first", () => {
+  const stories = ["a", "b", "c"].map(id => ({ ...story("2026-12-26", id), story_id: id }));
+  const map = {
+    stories,
+    story_groups: [{ group_id: "g", story_ids: ["a", "b", "c"], central_story_id: "a", topic_id: -1, probability: 1 }],
+    events: [{
+      event_id: "e", story_ids: ["a", "b", "c"],
+      explanation: { why: "A storm", how: null, report_story_ids: ["b"], reasons: [] },
+    }],
+  } as unknown as TopicMap;
+  // "gone" left the window, so the value only it states cannot be shown to the judge.
+  const records = [{ event_id: "e", who: [{ value: "Anita Desai", story_ids: ["c"] }],
+    what: [{ value: "resign", story_ids: ["gone"] }], whom: [], where: [], when: [] }];
+  const rows = drawTreeCases({
+    strata: listFactStrata(records, map, "2026-12-27"), quotas: liveQuotas(registry, judged, 0), window: "live",
+    date: "2026-12-27", runId: "2026-12-27-1", exclude: new Set(),
+  });
+  expect(rows.map(row => [row.task, row.claim, row.subject_ids.map(subject => subject.story_cluster_id),
+    row.features]).sort()).toEqual([
+    ["fact_check", "Who: Anita Desai", ["g", "g", "g"], [{ name: "explanation", value: 0 }]],
+    ["fact_check", "Why: A storm", ["g", "g", "g"], [{ name: "explanation", value: 1 }]],
+  ]);
+  const first = (claim: string) => rows.find(row => row.claim === claim)!.subject_ids[0]!.story_key;
+  expect([first("Who: Anita Desai"), first("Why: A storm")])
+    .toEqual([deriveUrlKey(stories[2]!.url), deriveUrlKey(stories[1]!.url)]);
+});
+
 test("a name is tested on a held-out headline of its topic and one of the nearest topic's", () => {
   // At one half, c1, c2 and c5 are read by the namer; c3, c4 and c6 are held out.
   const group = (id: string, topic_id: number) =>
@@ -307,7 +349,7 @@ test("a name is tested on a held-out headline of its topic and one of the neares
       ["Name 1", "held_out", "c4"]]);
 });
 
-test("a day holding cases filed before and after the topic name column reads both", async () => {
+test("a day holding cases filed before and after the topic name and claim columns reads them all", async () => {
   const scratch = join(root, `backend/var/track-topics/test-cases-${randomUUID()}`);
   try {
     for (const path of ["config/ledgers.json", "config/idhazh.json"]) {
@@ -320,18 +362,66 @@ test("a day holding cases filed before and after the topic name column reads bot
       window: "live" as const };
     const filing = { root: scratch, outputRoot: join(scratch, "state"), ledger: "topic-tree-cases" as const, attempt: 1,
       revision: "a".repeat(40) };
-    await persistRunRows({ ...filing, contract: TopicTreeCasesRowReadContracts[1]!, rows: [{ ...row,
+    await persistRunRows({ ...filing, contract: TopicTreeCasesRowReadContracts[2]!, rows: [{ ...row,
       version: "2026-12-27", run_id: "2026-12-26-1", case_id: "pair-1", task: "same_occurrence" as const,
       subject_ids: [report("first"), report("second")] }] });
+    await persistRunRows({ ...filing, contract: TopicTreeCasesRowReadContracts[1]!, rows: [{ ...row,
+      version: "2026-12-28", run_id: "2026-12-26-2", case_id: "name-1", task: "name_coverage" as const,
+      subject_ids: [report("held_out")], topic_name: "River Flooding" }] });
     await persistRunRows({ ...filing, contract: TopicTreeCasesRowContract, rows: [TopicTreeCasesRowContract.schema.parse(
-      { ...row, run_id: "2026-12-26-2", case_id: "name-1", task: "name_coverage", subject_ids: [report("held_out")],
-        topic_name: "River Flooding" })] });
+      { ...row, run_id: "2026-12-26-3", case_id: "fact-1", task: "fact_check", subject_ids: [report("held_out")],
+        claim: "Who: Anita Desai" })] });
     const { cases } = await readTreeHistory(scratch, "2026-12-26", 0);
-    expect(cases.map(held => [held.case_id, held.topic_name]).sort())
-      .toEqual([["name-1", "River Flooding"], ["pair-1", null]]);
+    expect(cases.map(held => [held.case_id, held.topic_name, held.claim]).sort()).toEqual(
+      [["fact-1", null, "Who: Anita Desai"], ["name-1", "River Flooding", null], ["pair-1", null, null]]);
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
+});
+
+test("a pilled story is checked under its hot name against other reports, and asked once", () => {
+  const group = (id: string, topic_id: number) =>
+    ({ group_id: id, story_ids: [id], central_story_id: id, topic_id, probability: 1 });
+  const stories = ["c1", "c2", "c3", "c4"].map(id => ({ ...story("2026-12-26", id), story_id: id }));
+  const event = { event_id: "e-1", group_ids: ["c2"], central_group_id: "c2" };
+  const mapOf = (ids: string[]) => ({
+    stories, events: [event], story_groups: ids.map(id => group(id, id === "c2" ? -1 : 0)),
+    topics: [{ topic_id: 0, topic_key: "t-0", central_story_ids: ["c3"] }],
+  } as unknown as TopicMap);
+  // The event holds one report, so its pilled story has nothing to be compared with.
+  const list = {
+    entries: [{ entry_id: "t-0", kind: "topic", name: "Flood Defences" }, { entry_id: "e-1", kind: "event", name: "Talks" }],
+    stories: [{ item_id: "c1", date: "2026-12-26", entry_id: "t-0" }, { item_id: "c2", date: "2026-12-26", entry_id: "e-1" }],
+  } as unknown as HotStories;
+  const exclude = new Set<string>();
+  const draw = (ids: string[]) => drawTreeCases({
+    strata: listPillStrata(list, mapOf(ids)), quotas: [{ pool: "pill", name: "pill", quota: 10 }], window: "live",
+    date: "2026-12-27", runId: "2026-12-27-1", exclude,
+  });
+  const rows = draw(["c1", "c2", "c3"]);
+  expect(rows.map(row => [row.task, row.topic_name,
+    row.subject_ids.map(subject => [subject.role, subject.story_cluster_id])]))
+    .toEqual([["pill_check", "Flood Defences", [["new_report", "c1"], ["member", "c3"]]]]);
+  expect(draw(["c1", "c2", "c3", "c4"])).toEqual([]);
+});
+
+test("a pilled story of a hot event no topic holds is checked against its other story clusters", () => {
+  const group = (id: string) => ({ group_id: id, story_ids: [id], central_story_id: id, topic_id: -1, probability: 1 });
+  const map = {
+    stories: ["u1", "u2"].map(id => ({ ...story("2026-12-26", id), story_id: id })),
+    events: [{ event_id: "e-2", group_ids: ["u1", "u2"], central_group_id: "u1" }],
+    story_groups: ["u1", "u2"].map(group), topics: [],
+  } as unknown as TopicMap;
+  const list = {
+    entries: [{ entry_id: "e-2", kind: "event", name: "Dam bursts near Alba" }],
+    stories: [{ item_id: "u1", date: "2026-12-26", entry_id: "e-2" }],
+  } as unknown as HotStories;
+  const rows = drawTreeCases({
+    strata: listPillStrata(list, map), quotas: [{ pool: "pill", name: "pill", quota: 10 }], window: "live",
+    date: "2026-12-27", runId: "2026-12-27-1", exclude: new Set(),
+  });
+  expect(rows.map(row => [row.topic_name, row.subject_ids.map(subject => [subject.role, subject.story_cluster_id])]))
+    .toEqual([["Dam bursts near Alba", [["new_report", "u1"], ["member", "u2"]]]]);
 });
 
 test("trials filed before the gain read as improvement are still read, and their adopted setting applies", async () => {
@@ -425,7 +515,7 @@ const published = [...windowStories(firstDay(judged.tune)), ...windowStories(fir
 function night(date: string, history: TreeJudgingInput["history"], changed: Partial<TreeJudgingInput> = {}) {
   return runTreeJudging({
     map: liveMap(), decisions: liveDecisions(), relations: [], settings, judged, scorerSettings, audit: null,
-    pastRows: [], registry, planted, history, date, runId: `${date}-1`,
+    pastRows: [], registry, planted, history, date, runId: `${date}-1`, hotList: null,
     signal: new AbortController().signal, encode: async texts => texts.map(vectorOf),
     readStories: async ({ from, to }) => published.filter(held => held.date >= from && held.date <= to),
     ...changed,

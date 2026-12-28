@@ -178,7 +178,7 @@ export async function runTreeBuild(
       });
       build.log(`Published snapshot ${run.manifest.snapshot_id}`);
       const facts = await readViewFacts({
-        graph: clients.graph, window, now, settings: settings.tree, lifecycle,
+        graph: clients.graph, vectors: clients.vectors, window, now, settings: settings.tree, lifecycle,
       }).catch((error: unknown) => {
         signal.throwIfAborted();
         // Only the error's name: a message could quote a story.

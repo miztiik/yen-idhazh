@@ -9,12 +9,14 @@ import type { QualitySettings } from "./declare-quality-settings";
 import type { TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TreeDecision, TreeRelation, TreeRevision } from "./declare-tree-stage-contracts";
+import type { EventFacts } from "./declare-view-facts";
 import type { StoryEncoder } from "./encode-story-texts";
 import { readMetricHistory } from "./file-metric-rows";
 import { readTreeHistory } from "./read-judged-cases";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import type { ScorerAudit } from "./run-scorer-versions";
 import { runTreeJudging, type TreeJudging } from "./run-tree-judging";
+import { publishedHotStoriesPath, readHotStories } from "./write-hot-stories";
 
 export const PLANTED_CASES_FILE = "config/judges/content-similarity-canaries.json";
 const DAY_MS = 86_400_000;
@@ -38,21 +40,25 @@ export async function scoreJudgedTree(input: {
   runId: string;
   encoder: StoryEncoder;
   signal: AbortSignal;
+  /** The multi-report events' facts, whose answers the judge checks; none when the run kept none. */
+  eventFacts?: readonly EventFacts[];
 }): Promise<TreeJudging | null> {
   const { root, settings, quality, encoder, signal } = input;
   const judged = quality.judged;
   if (judged === null) return null;
-  const [canaries, history, pastRows, scorerSettings] = await Promise.all([
+  const [canaries, history, pastRows, scorerSettings, hotList] = await Promise.all([
     readFile(join(root, PLANTED_CASES_FILE), "utf8").then(text => SimilarityCanariesSchema.parse(JSON.parse(text))),
     readTreeHistory(root, input.date, judged.lookback_days),
     readMetricHistory(root, input.date, judged.lookback_days),
     loadJoinScorerSettings(root),
+    readHotStories(root, publishedHotStoriesPath(settings)),
   ]);
   const operation = createRootContext();
   return runTreeJudging({
     map: input.map, decisions: input.decisions, relations: input.relations, revisions: input.revisions ?? [],
-    audit: input.audit, pastRows, settings, judged, scorerSettings, registry: input.registry,
+    audit: input.audit, pastRows, settings, judged, scorerSettings, registry: input.registry, hotList,
     planted: listPlantedTreeCases(canaries.tree_cases), history, date: input.date, runId: input.runId, signal,
+    eventFacts: input.eventFacts ?? [],
     encode: texts => encoder.encode([...texts], operation, signal),
     readStories: ({ from, to }) => readPublishedStories(root, settings.published_root,
       windowDates(to, (Date.parse(to) - Date.parse(from)) / DAY_MS + 1)),

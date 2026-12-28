@@ -558,4 +558,4 @@ jobs:
           IDHAZH_TEST_BUILD: real
         run: |
           npx playwright install --with-deps chromium
-          npm run test:browser -- --project=reader --no-deps tests/reading-page.spec.ts
+          npm run test:browser -- --project=reader --no-deps tests/reading-page.spec.ts tests/hot-topic-pill.spec.ts

@@ -18,6 +18,8 @@ export type JudgedCase = {
   agreed: boolean;
   /** Set for a question about a merge or split the tree made, which scores only its precision. */
   revision?: "merge" | "split";
+  /** Set for a fact_check of a why or how, which a model wrote rather than the parser read. */
+  explained?: boolean;
 };
 /** Which story cluster and which event a tree puts a story in. */
 export type TreeLabels = { cluster: (key: string) => string | undefined; event: (key: string) => string | undefined };
@@ -48,6 +50,13 @@ export function tallyCase(judged: JudgedCase, labels: TreeLabels): Tally {
     return { [task === "odd_story" ? "event_intruder" : "topic_intruder"]: [weight * right, weight] };
   }
   const keys = judged.subjects.map(subject => subject.story_key);
+  if (task === "fact_check") {
+    if (!judged.agreed || answer === null) return {};
+    // A why or how is written from the reports, so one they do not state is unsupported; a parsed fact comes from the
+    // full article, so reports that neither state nor deny it decide nothing.
+    if (judged.explained) return { explanation: [answer === "YES" ? weight : 0, weight] };
+    return answer === "UNCLEAR" ? {} : { fact: [answer === "YES" ? weight : 0, weight] };
+  }
   if (!judged.agreed || answer === null || answer === "UNCLEAR") return {};
   if (task === "duplicate_topic") return { duplicate: [answer === "YES" ? weight : 0, weight] };
   // Held-out headlines of the topic count toward coverage; the nearest topic's count toward the names that cover both.
@@ -56,6 +65,7 @@ export function tallyCase(judged: JudgedCase, labels: TreeLabels): Tally {
     return { [share]: [answer === "YES" ? weight : 0, weight] };
   }
   if (task === "relation") return { edge: [answer === "YES" ? weight : 0, weight] };
+  if (task === "pill_check") return { pill: [answer === "YES" ? weight : 0, weight] };
   // A story the tree no longer holds says nothing about the tree.
   if (keys.some(key => labels.cluster(key) === undefined || labels.event(key) === undefined)) return {};
   const together = (level: keyof TreeLabels, a: string, b: string) => labels[level](a) === labels[level](b);
@@ -97,7 +107,8 @@ const SHARES: Record<string, string> = {
   event_intruder_accuracy: "event_intruder", topic_intruder_accuracy: "topic_intruder", topic_duplicate_share: "duplicate",
   topic_name_coverage: "name_cover", topic_name_foil_share: "name_foil",
   event_merge_precision: "event_merge", event_split_precision: "event_split",
-  event_edge_precision: "edge",
+  event_edge_precision: "edge", pill_precision: "pill", event_fact_precision: "fact",
+  event_explanation_support: "explanation",
 };
 const F_SCORES: Record<string, { precision: string; recall: string; beta: number }> = {
   cluster_b_cubed_f05: { precision: "cluster_bcp", recall: "cluster_bcr", beta: 0.5 },

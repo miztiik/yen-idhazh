@@ -3,15 +3,19 @@ import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import { checkStoredNames } from "./check-topic-name";
 import {
-  DigestEventRequestSchema, TRACK_TOPICS_VERSION, WriteBriefingRequestSchema,
-  type DigestEventResponseSchema, type GenerationRecipe, type Story, type StoryEvent, type SuggestTopicNamesRequest,
-  type SuggestTopicNamesResponse, type TopicMap, type WriteBriefingResponseSchema,
+  DigestEventRequestSchema, ExplainEventRequestSchema, TRACK_TOPICS_VERSION, WriteBriefingRequestSchema,
+  type DigestEventResponseSchema, type ExplainEventRequest, type ExplainEventResponse, type GenerationRecipe,
+  type Story, type StoryEvent, type SuggestTopicNamesRequest, type SuggestTopicNamesResponse, type TopicMap,
+  type WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { keywordTitle } from "./label-story-topic";
 import { listTopicClusters } from "./list-topic-clusters";
 import { recordStage } from "./record-stage-time";
 import { requestTopicName } from "./request-topic-name";
+
+const toReport = ({ story_id, date, source_name, title, summary }: Story) =>
+  ({ story_id, date, source_name, title, summary });
 
 /** The central report, the newest one, and one from each earlier stretch, preferring a source not yet heard. */
 export function chooseReports(event: StoryEvent, stories: Map<string, Story>, limit: number): Story[] {
@@ -41,7 +45,21 @@ function forgetModelText(map: TopicMap) {
     });
   }
   for (const event of map.events) event.digest = null;
+  forgetExplanations(map);
   map.briefing = null;
+}
+
+function forgetExplanations(map: TopicMap) {
+  for (const event of map.events) event.explanation = null;
+}
+
+/** A new explain prompt writes only why and how again, so it renames no topic. */
+function forgetStaleText(map: TopicMap, generation: GenerationRecipe) {
+  if (map.generation === null) return;
+  const { explain_prompt_sha256: explained, ...written } = map.generation;
+  const { explain_prompt_sha256: explaining, ...writing } = generation;
+  if (!isDeepStrictEqual(written, writing)) forgetModelText(map);
+  else if (explained !== explaining) forgetExplanations(map);
 }
 
 export async function describeTopicMap(input: {
@@ -50,11 +68,12 @@ export async function describeTopicMap(input: {
   generation: GenerationRecipe;
   suggest: (request: SuggestTopicNamesRequest) => Promise<SuggestTopicNamesResponse>;
   digest: (request: z.infer<typeof DigestEventRequestSchema>) => Promise<z.infer<typeof DigestEventResponseSchema>>;
+  explain: (request: ExplainEventRequest) => Promise<ExplainEventResponse>;
   brief: (request: z.infer<typeof WriteBriefingRequestSchema>) => Promise<z.infer<typeof WriteBriefingResponseSchema>>;
   save: (map: TopicMap) => Promise<void>;
 }): Promise<void> {
   const { map, settings } = input;
-  if (map.generation !== null && !isDeepStrictEqual(map.generation, input.generation)) forgetModelText(map);
+  forgetStaleText(map, input.generation);
   map.generation = input.generation;
   const stories = new Map(map.stories.map(story => [story.story_id, story]));
   const timed = async <T>(stage: string, work: readonly T[], run: (item: T) => Promise<void>) => {
@@ -80,12 +99,21 @@ export async function describeTopicMap(input: {
     const reports = chooseReports(event, stories, settings.digests.max_reports);
     const { digest } = await input.digest(DigestEventRequestSchema.parse({
       version: TRACK_TOPICS_VERSION,
-      reports: reports.map(story => ({
-        story_id: story.story_id, date: story.date, source_name: story.source_name, title: story.title,
-        summary: story.summary,
-      })),
+      reports: reports.map(toReport),
     }));
     event.digest = digest;
+    await input.save(map);
+  });
+
+  const unexplained = map.events.filter(event => event.story_ids.length >= 2)
+    .slice(0, settings.explanations.max_events).filter(event => event.explanation === null);
+  await timed("explain", unexplained, async event => {
+    const reports = chooseReports(event, stories, settings.explanations.max_reports);
+    const { explanation } = await input.explain(ExplainEventRequestSchema.parse({
+      version: TRACK_TOPICS_VERSION,
+      reports: reports.map(toReport),
+    }));
+    event.explanation = explanation;
     await input.save(map);
   });
 

@@ -49,7 +49,7 @@ export const holdsName = (topic: Pick<Topic, "label" | "label_reason" | "keyword
 
 /** Records whether each stored name passes; of two topics with one name, the larger keeps it. */
 export function checkStoredNames(
-  topics: readonly Topic[],
+  topics: readonly Pick<Topic, "topic_id" | "label" | "label_reason" | "keywords" | "story_count" | "label_check">[],
   clusters: ReadonlyMap<number, readonly ClusterStories[]>,
   settings: Pick<TrackTopicsSettings["labels"], "name_words" | "word_support">,
 ): void {

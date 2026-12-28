@@ -117,7 +117,9 @@ exchange rate cannot support a sum sold.
 | `unconfirmed` | Neither, or no verifier |
 
 A supported claim cites the story the model wrote when that story entails it,
-and otherwise the story that entails it most, marked `assigned`. The flags
+and otherwise the story that entails it most, marked `assigned`. A claim naming
+a web address or a domain is never supported, so a link a story plants cannot
+reach the reader. The flags
 `uncited_sentence`, `unsupported_sentence`, `unsupported_number` and
 `contradicted_sentence` go to the log and the export.
 
