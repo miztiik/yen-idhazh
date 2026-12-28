@@ -570,6 +570,14 @@ class DigestItem(Model):
             "Recorded on the NEWER story only, so a published day is never rewritten."
         ),
     )
+    newsrooms_previous_day: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Newsrooms that ran this story on the last earlier day it ran. Only the "
+            "kept story carries it. Null is unknown, or it did not run before."
+        ),
+    )
     introduced_by_run: int = Field(
         ge=1, description="A global fact, true for every reader, asserted without any storage."
     )
@@ -648,6 +656,8 @@ class DigestItem(Model):
             raise ValueError("an item cannot be the same story as itself")
         if self.same_story_as is not None and self.also_covered_by is None:
             raise ValueError("an item the view collapses knows how many sources covered it")
+        if self.same_story_as is not None and self.newsrooms_previous_day is not None:
+            raise ValueError("only the kept story counts the previous day's newsrooms")
         seen = {entry.item_id for entry in self.also_ran_earlier}
         if self.item_id in seen:
             raise ValueError("an item cannot have run earlier as itself")
@@ -688,6 +698,7 @@ class DigestDay(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent article_kind, sentiment, and stances default to null; "
+                "absent newsrooms_previous_day defaults to null; "
                 "historical visual metadata remains readable; absent/null kinds are charts; "
                 "retired actor pointers project to no visual without rewriting stored days; "
                 "historical confidence decisions remain readable without regrading items; "
@@ -702,10 +713,13 @@ class DigestDay(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-28",
-            change="Record when each lead first led and which of the day's leads dropped out.",
+            change=(
+                "Record when each lead first led, which leads dropped out and how many "
+                "newsrooms ran a story the previous day."
+            ),
             why=(
-                "The page can mark a story that just arrived and list earlier leads "
-                "without reading history."
+                "The page can mark a new story, list earlier leads and say whether a "
+                "story is growing without reading history."
             ),
         ),
         ChangelogEntry(

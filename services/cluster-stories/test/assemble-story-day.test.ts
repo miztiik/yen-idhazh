@@ -1,4 +1,4 @@
-/** Does POST /api/2026-12-10/assemble-story-day enforce base confinement, accepted ledgers, and Top stories? */
+/** Does POST /api/2026-12-28/assemble-story-day enforce base confinement, accepted ledgers, and Top stories? */
 import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -435,6 +435,7 @@ describe("assemble-story-day route and ownership checks", () => {
         same_story_as: null,
         also_covered_by: 2,
         also_ran_earlier: [{ date: YESTERDAY, item_id: "world-90", source_name: "Yesterday Chronicle" }],
+        newsrooms_previous_day: 1,
       });
       expect(projectedById.get("world-12")?.same_story_as).toBe(modernId);
       expect(projectedById.get("world-13")?.same_story_as).toBe(modernId);
@@ -444,6 +445,7 @@ describe("assemble-story-day route and ownership checks", () => {
         same_story_as: null,
         also_covered_by: null,
         also_ran_earlier: [],
+        newsrooms_previous_day: null,
       });
 
       expect(prepared.leads.map(lead => lead.item_id)).toEqual([modernId, "ai-20", "energy-30"]);
