@@ -497,8 +497,9 @@ kept, so it cannot drift from the facts.
 **The join floors move by trial.** 0.9, and 0.85 with shared names: a replay over
 labelled report pairs found this the floor with the fewest wrong joins while
 missed joins stay within five points of those at 0.88.
-[Judged trials](topic-tree-judging.md) move them from there. Templated daily
-reports, such as city gold prices, still join into one series.
+[Judged trials](topic-tree-judging.md) move them from there. Editions of one
+recurring series, such as city gold prices, read above any floor, so a
+[headline rule](topic-tree.md#editions-of-a-recurring-series) keeps them apart.
 
 **Clusters hold at least 15 events.** On 20 labelled story pairs from one window,
 `min_cluster_size` 30 with `min_samples` 4 put 6 of 9 unrelated pairs in one
