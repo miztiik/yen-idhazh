@@ -51,7 +51,7 @@ export function createHoverReadout(node: Element, initial: HoverReadout | undefi
 		if (shown) publish({ source: node, reading: null });
 		shown = false;
 	};
-	const declare = () => {
+	const syncHoverTarget = () => {
 		if (source?.readout !== null && source !== undefined) node.setAttribute('data-chart-hover', source.name);
 		else node.removeAttribute('data-chart-hover');
 	};
@@ -64,7 +64,7 @@ export function createHoverReadout(node: Element, initial: HoverReadout | undefi
 		shown = true;
 		publish({ source: node, reading, name: source.name, ...point, footnote: source.footnote, selection });
 	};
-	declare();
+	syncHoverTarget();
 	return {
 		show(event: PointerEvent, index: number | null) {
 			if (source === undefined || index === null || event.type !== 'pointermove' ||
@@ -86,7 +86,7 @@ export function createHoverReadout(node: Element, initial: HoverReadout | undefi
 				next?.byMark !== source?.byMark || next?.footnote !== source?.footnote ||
 				next?.showOnSelection !== source?.showOnSelection) hide();
 			source = next;
-			declare();
+			syncHoverTarget();
 		},
 		hide,
 		destroy() { hide(); node.removeAttribute('data-chart-hover'); }
