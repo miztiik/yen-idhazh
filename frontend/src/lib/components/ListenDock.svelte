@@ -7,6 +7,7 @@
 	import type { ReadingState, StoryReader } from '$lib/speech/read-stories-aloud';
 	import type { BrowserSpeechConfig } from '@idhazh/common-contracts/config-files/browser-speech-config';
 	import Notice from './Notice.svelte';
+	import SentenceWave from './SentenceWave.svelte';
 	import SourceMark from './SourceMark.svelte';
 	import VoiceMenu from './VoiceMenu.svelte';
 
@@ -60,8 +61,11 @@
 		if (held) return { label: 'Next story', run: reader.nextStory };
 		return null;
 	});
-	const sentences = $derived(reading?.sentences.length ?? 0);
-	const arc = $derived(sentences > 1 ? 100 / sentences - 2 : 100);
+	const sentence = $derived(reading?.sentences[reading.sentence]);
+	// How far the line fills when there is no wave to measure.
+	const reached = $derived(
+		waiting ? (percent ?? 0) / 100 : reading?.word && sentence ? reading.word.to / sentence.text.length : 0
+	);
 
 	const unavailable = $derived(reading?.unavailable ?? null);
 	// Only a new failure raises the toast; later updates must not reopen a closed one.
@@ -131,6 +135,14 @@
 {#if reading && story}
 	<div class="dock-frame">
 		<section class="dock" aria-label="Listening player" data-listen-dock bind:this={dock}>
+			<div class="wave-row">
+				<SentenceWave
+					heard={reader.heard}
+					moment="{reading.story}:{reading.sentence}:{reading.status}"
+					running={reading.status === 'playing'}
+					{reached}
+				/>
+			</div>
 			<div class="now">
 				<SourceMark name={story.byline ?? story.title} sourceId={story.sourceId ?? story.byline ?? story.id} />
 				<div class="text">
@@ -159,24 +171,6 @@
 						<Icon id="rotate-ccw" size={20} />
 					</button>
 					<button type="button" class="play" aria-label={reading.wantsPlay ? 'Pause' : 'Play'} disabled={waiting} onclick={reader.toggle}>
-						<svg class="arcs" viewBox="0 0 48 48" aria-hidden="true">
-							{#if waiting && percent !== null}
-								<circle class="arc rest" cx="24" cy="24" r="22" />
-								<circle class="arc done" cx="24" cy="24" r="22" pathLength="100" stroke-dasharray="{percent} 100" />
-							{:else}
-								{#each reading.sentences as _, index (index)}
-									<circle
-										class={['arc', index <= reading.sentence ? 'done' : 'rest']}
-										cx="24"
-										cy="24"
-										r="22"
-										pathLength="100"
-										stroke-dasharray="{arc} 100"
-										stroke-dashoffset={-index * (100 / sentences)}
-									/>
-								{/each}
-							{/if}
-						</svg>
 						<Icon id={reading.wantsPlay ? 'pause' : 'play'} size={20} />
 					</button>
 					<button type="button" class="round" aria-label="Next story" disabled={waiting} onclick={reader.nextStory}>
@@ -238,7 +232,7 @@
 	.dock {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
-		grid-template-areas: 'now now end' 'transport extras extras';
+		grid-template-areas: 'wave wave wave' 'now now end' 'transport extras extras';
 		gap: var(--space-2);
 		align-items: center;
 		inline-size: 100%;
@@ -257,6 +251,11 @@
 			opacity: 0;
 			transform: translateY(1rem);
 		}
+	}
+	.wave-row {
+		grid-area: wave;
+		min-inline-size: 0;
+		padding-inline: var(--space-2);
 	}
 	.now {
 		grid-area: now;
@@ -366,31 +365,11 @@
 		display: none;
 	}
 	.play {
-		position: relative;
 		inline-size: 3rem;
 		block-size: 3rem;
 		margin-inline: var(--space-1);
 		background: var(--color-accent);
 		color: var(--color-on-accent);
-	}
-	.arcs {
-		position: absolute;
-		inset: -0.25rem;
-		inline-size: 3.5rem;
-		block-size: 3.5rem;
-		transform: rotate(-90deg);
-		pointer-events: none;
-	}
-	.arc {
-		fill: none;
-		stroke-width: 2;
-		stroke-linecap: round;
-	}
-	.arc.done {
-		stroke: var(--color-accent);
-	}
-	.arc.rest {
-		stroke: var(--color-rule-strong);
 	}
 	.action {
 		min-block-size: 2.75rem;
@@ -482,10 +461,9 @@
 	@container (min-width: 48rem) {
 		.dock {
 			grid-template-columns: minmax(0, 1fr) auto auto auto;
-			grid-template-areas: 'now transport extras end';
-			gap: var(--space-3);
+			grid-template-areas: 'wave wave wave wave' 'now transport extras end';
+			column-gap: var(--space-3);
 			padding-inline: var(--space-3);
-			border-radius: var(--radius-full);
 		}
 		.wide {
 			display: inline-flex;

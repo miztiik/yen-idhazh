@@ -15,6 +15,7 @@ import type { BrowserVoice, SpokenEvents } from '../src/lib/speech/speak-with-br
 import { createVoiceMix } from '../src/lib/speech/rotate-voices';
 import { readingKey } from '../src/lib/speech/name-reading-key';
 import { sentenceAtOffset } from '../src/lib/speech/find-pointed-sentence';
+import { barHeights, loudnessAt, measureLoudness } from '../src/lib/speech/measure-loudness';
 import { scrollFor } from '../src/lib/speech/follow-reading';
 import { splitSentences } from '../src/lib/speech/split-sentences';
 
@@ -299,6 +300,30 @@ test('pointing picks the sentence under the pointer, and following scrolls only 
 	expect([sentenceAtOffset(sentences, 1, 6), sentenceAtOffset(sentences, 1, 4)]).toEqual([2, -1]);
 	const band = { top: 0.15, bottom: 0.65, aim: 0.3 };
 	expect([scrollFor(300, 800, band), scrollFor(700, 800, band), scrollFor(40, 800, band)]).toEqual([null, 460, -200]);
+});
+
+test('the meters read how loud the sentence is at each moment', () => {
+	// 0.1 s of quiet then loud speech at 24 kHz: ten 10 ms steps.
+	const levels = measureLoudness(new Float32Array(2400).fill(0.1, 0, 1200).fill(0.5, 1200), 24_000);
+	expect(loudnessAt(levels, 0.02)).toBeCloseTo(0.2);
+	expect(loudnessAt(levels, 0.07)).toBeCloseTo(1);
+	expect(loudnessAt(levels, 9)).toBe(0);
+	expect(barHeights(levels, 2).map((height) => height.toFixed(2))).toEqual(['0.32', '1.00']);
+});
+
+test('the meters can measure only the downloaded voice while it has audio', async () => {
+	const { reader, audio, playing } = open([story('a', 'One.')], fakeVoices(true), {
+		speak: () => {},
+		stop: () => {}
+	});
+	expect(reader.heard()).toBeNull();
+	reader.play(0);
+	await playing(0, 0);
+	expect(reader.heard()).toBeNull();
+	reader.chooseVoice('maeve');
+	await expect.poll(() => reader.heard()?.loudness.length).toBe(1);
+	audio.currentTime = 0.005;
+	expect(reader.heard()?.seconds).toBe(0.005);
 });
 
 test('Mix gives every other voice a turn before repeating one', () => {

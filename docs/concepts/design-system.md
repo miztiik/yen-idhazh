@@ -165,9 +165,9 @@ The reading header and the topic row each take one band and stick. The header
 steps away while the reader scrolls down and returns on the way up, and the topic
 row takes its place; the search field is a second band only while the reader asks
 for it. Other sticky controls occupy one band at the width where they stick. The
-listening player is one floating card at the foot of the page, two rows deep on a
-phone, shown only while a story is read, and the page keeps that much room below
-its last line. Console
+listening player is one floating card at the foot of the page, three rows deep on
+a phone (the sentence's sound wave, what is being read, the controls), shown only
+while a story is read, and the page keeps that much room below its last line. Console
 navigation uses a persistent collapsible left rail on desktop (`>=1024px`),
 and a thumb-zone route bottom sheet (`<1024px`, with a `<noscript>` native
 `<details>` fallback) opened from the sticky bar. Its menu button, wordmark,
