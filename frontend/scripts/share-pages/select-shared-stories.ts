@@ -16,6 +16,8 @@ export interface SharedStory {
 	summary: string;
 	/** One per newsroom, its first report, as the reading page's chart draws them. */
 	reports: Report[];
+	/** Newsrooms over the story's two days; never fewer than the reports drawn. */
+	storyNewsrooms: number;
 }
 
 /** Every lead of the day, and every story group head that enough distinct newsrooms reported. */
@@ -46,6 +48,9 @@ export function selectSharedStories(
 			}))
 		);
 		if (!leads.has(item.item_id) && !(head === item.item_id && reports.length >= minNewsrooms)) return [];
-		return [{ item_id: item.item_id, title: item.title, summary: item.summary, reports }];
+		return [{
+			item_id: item.item_id, title: item.title, summary: item.summary, reports,
+			storyNewsrooms: Math.max(reports.length, item.story_newsrooms ?? 0)
+		}];
 	});
 }
