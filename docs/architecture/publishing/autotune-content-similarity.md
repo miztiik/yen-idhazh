@@ -1,6 +1,6 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-28
 
 Which reports share a card, and which are only linked across days? The
 [cluster API](../cluster-stories.md) compares complete headlines and published
@@ -181,6 +181,51 @@ reuse. Historical `2026-12-07` rows read back with `null` on those rollup
 columns rather than fake zeros, and both the Console merge-floor guide and the
 nightly Judge's `draw` allocation read the single-sourced cluster recipe under
 `config/cluster-stories/`.
+
+## Replaying a finished day at other fold lines
+
+Choosing `policy.floor_min` needs publishing's own score, the rescaled one, and
+the judge ledger keeps the plain one. The replay recomputes that score for
+judged pairs and shows what each value would fold. The days, line values and
+trust bounds are named in
+[`config/cluster-stories/line-replay.json`](../../../config/cluster-stories/line-replay.json),
+and each day's answer is declared in
+[`declare-line-replay.ts`](../../../services/cluster-stories/src/declare-line-replay.ts).
+
+`list-judged-pairs-cli.ts` writes the configured days' `pair-verdicts` rows into
+one named file, keeping each pair's row from the newest run. For one day,
+`replay-story-lines-cli.ts` reads that file and the published day with the
+earlier day the window reaches, at the cutoff the draw uses (the day's last
+second, UTC), encodes them with the recipe's encoder, and runs the grouping once
+per line value in each of two arms:
+
+| Arm | What moves |
+| --- | --- |
+| `rules` | The committed recipe with `floor_min` at the line; `veto_full_ceiling` rises with it where the recipe checks require |
+| `one_line` | Every pair in a card must clear the line on plain cosine: no rescaling and no name, number, date or title check |
+
+Each pair records its plain and rescaled scores, its judge readings and whether
+each arm puts both articles in one story at each value. `folded_items` counts the
+day's items filed under another item of that day; a match with the day before
+joins the story but folds nothing. A day is `trusted` only while at most
+`max_differing_share` of its pairs differ from the stored cosine by more than
+`similarity_tolerance`, and a pair that can no longer be scored counts as
+differing. Leave an untrusted day out.
+
+A replay sees the finished day. Each publishing run rescaled over only the items
+present when it ran, so a published card can differ from the replayed one.
+
+It needs the pinned encoder assets
+([install and prepare](../text-encoder.md#install-and-prepare)), and each day is
+one command:
+
+```bash
+bun run --no-install services/content-similarity-judge/src/list-judged-pairs-cli.ts --out backend/var/line-replay/judged-pairs.json
+preset="$(bun run --no-install services/cluster-stories/src/select-encoder-preset.ts)"
+bun run --no-install services/text-encoder/src/run-text-encoder-task.ts --preset "$preset" -- \
+  bun run --no-install services/cluster-stories/src/replay-story-lines-cli.ts \
+  --pairs backend/var/line-replay/judged-pairs.json --day 2026-12-10 --out backend/var/line-replay/days
+```
 
 ## Design rationale
 

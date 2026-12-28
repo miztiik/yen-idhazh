@@ -104,6 +104,31 @@ export async function resolveConfinedBaseDir(root: string, baseDirRelPath: strin
   return { realRoot, baseDir: current };
 }
 
+export async function readDigestDay(digestRoot: string, stem: string): Promise<EarlierDigestDay | undefined> {
+  const [year, month, day] = stem.split("-");
+  const filePath = join(digestRoot, year!, month!, day!, "digest.json");
+  let rawBytes: Uint8Array;
+  try {
+    const info = await lstat(filePath);
+    if (!info.isFile()) throw new ClusterInputError("Digest day payload must be a regular file");
+    rawBytes = await readFile(filePath);
+  } catch (error) {
+    if (isMissing(error)) return undefined;
+    if (error instanceof ClusterInputError) throw error;
+    throw new ClusterInputError("Cannot read digest day payload", { cause: error });
+  }
+  let parsed: EarlierDigestDay;
+  try {
+    parsed = EarlierDigestDaySchema.parse(JSON.parse(utf8.decode(rawBytes)));
+  } catch (error) {
+    throw new ClusterInputError("Digest day payload failed contract validation", { cause: error });
+  }
+  if (parsed.date !== stem) {
+    throw new ClusterInputError("Digest day payload date disagrees with its path");
+  }
+  return parsed;
+}
+
 export async function readEarlierDigestDays(
   digestRoot: string,
   date: string,
@@ -117,29 +142,8 @@ export async function readEarlierDigestDays(
   const reach = Math.max(0, Math.round((todayMs - floorMs) / DAY_MS));
   const found: EarlierDigestDay[] = [];
   for (let back = 1; back <= reach; back++) {
-    const stem = new Date(todayMs - back * DAY_MS).toISOString().slice(0, 10);
-    const [year, month, day] = stem.split("-");
-    const filePath = join(digestRoot, year!, month!, day!, "digest.json");
-    let rawBytes: Uint8Array;
-    try {
-      const info = await lstat(filePath);
-      if (!info.isFile()) throw new ClusterInputError("Earlier digest payload must be a regular file");
-      rawBytes = await readFile(filePath);
-    } catch (error) {
-      if (isMissing(error)) continue;
-      if (error instanceof ClusterInputError) throw error;
-      throw new ClusterInputError("Cannot read earlier digest payload", { cause: error });
-    }
-    let parsed: z.infer<typeof EarlierDigestDaySchema>;
-    try {
-      parsed = EarlierDigestDaySchema.parse(JSON.parse(utf8.decode(rawBytes)));
-    } catch (error) {
-      throw new ClusterInputError("Earlier digest payload failed contract validation", { cause: error });
-    }
-    if (parsed.date !== stem) {
-      throw new ClusterInputError("Earlier digest payload date disagrees with its path");
-    }
-    found.push(parsed);
+    const held = await readDigestDay(digestRoot, new Date(todayMs - back * DAY_MS).toISOString().slice(0, 10));
+    if (held !== undefined) found.push(held);
   }
   return found;
 }
