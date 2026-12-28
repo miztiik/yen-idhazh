@@ -23,6 +23,7 @@
 	import DigestList from '$lib/components/DigestList.svelte';
 	import EmptyDay from '$lib/components/EmptyDay.svelte';
 	import PayloadState from '$lib/components/PayloadState.svelte';
+	import { loadHotPills, type HotPill } from '$lib/data/load-hot-stories';
 	import { olderEdition, publishedStoryCount } from '$lib/day-shape';
 	import { longDate } from '$lib/format';
 	import type { DayForPage } from '$lib/payload/types';
@@ -89,6 +90,19 @@
 			watcher = null;
 		};
 	});
+
+	/** Which of the day's stories the committed hot list marks, once read. */
+	let hot = $state.raw<ReadonlyMap<string, HotPill>>(new Map());
+
+	$effect(() => {
+		const date = data.day?.date;
+		if (!date) return;
+		const controller = new AbortController();
+		void loadHotPills(date, controller.signal).then((pills) => {
+			if (!controller.signal.aborted) hot = pills;
+		});
+		return () => controller.abort();
+	});
 </script>
 
 <svelte:head>
@@ -98,7 +112,7 @@
 
 <div data-surface="reading">
 	{#if day}
-		<DigestList {day} {fallbackTotal} datePrefix="{day.date}/" settled={reported === 'ready'} status={reported} ui={data.ui} />
+		<DigestList {day} {fallbackTotal} datePrefix="{day.date}/" settled={reported === 'ready'} status={reported} ui={data.ui} {hot} />
 		<PayloadState
 			status={reported}
 			holding={true}

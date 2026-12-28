@@ -561,6 +561,54 @@
           "summary": "The central bank kept its main interest rate unchanged on Wednesday."
         }
       ]
+    },
+    {
+      "id": "pill-report-under-its-subject",
+      "task": "pill_check",
+      "expected": "YES",
+      "basis": "A ban on shipping AI processors abroad belongs under Chip Export Controls",
+      "topic_name": "Chip Export Controls",
+      "reports": [
+        {
+          "role": "member",
+          "day": "2026-12-15",
+          "headline": "Government tightens rules on exporting advanced chips",
+          "summary": "New rules require a licence to ship the most advanced chips abroad."
+        },
+        {
+          "role": "member",
+          "day": "2026-12-16",
+          "headline": "Chip makers warn export limits will cut sales",
+          "summary": "Two chip makers said the new export limits would reduce their revenue."
+        },
+        {
+          "role": "new_report",
+          "day": "2026-12-17",
+          "headline": "Chip maker barred from shipping AI processors abroad",
+          "summary": "The government on Thursday stopped a chip maker from exporting its most advanced AI processors."
+        }
+      ]
+    },
+    {
+      "id": "pill-report-off-its-subject",
+      "task": "pill_check",
+      "expected": "NO",
+      "basis": "A library reopening is no part of a footbridge collapse; they share only the town",
+      "topic_name": "Footbridge over the Aller collapses in Brenwick",
+      "reports": [
+        {
+          "role": "member",
+          "day": "2026-12-09",
+          "headline": "Brenwick orders footbridge checks after collapse",
+          "summary": "Brenwick council said engineers will inspect every footbridge in the town after the Aller footbridge fell."
+        },
+        {
+          "role": "new_report",
+          "day": "2026-12-09",
+          "headline": "Brenwick central library reopens after refit",
+          "summary": "Brenwick's central library reopened on Wednesday after a year of work that added a reading room for children."
+        }
+      ]
     }
   ]
 }

@@ -377,6 +377,12 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
         task: "name_coverage", subject_ids: [{ ...subject, role: "held_out" }],
         features: [{ name: "topic_name_0", value: 65 }, { name: "topic_name_1", value: 73 }],
       }),
+      treeCaseCases.accept("a pill check spells the hot name and asks a pilled report against others", {
+        task: "pill_check",
+        subject_ids: [{ ...subject, role: "new_report" }, { ...subject, story_key: "b".repeat(64), role: "member" }],
+        features: [{ name: "topic_name_0", value: 65 }],
+      }),
+      treeCaseCases.refuse("a pill check without its hot name", { task: "pill_check" }),
       treeCaseCases.accept("an unstamped row takes the current stamp", { version: undefined }),
       treeCaseCases.refuse("a real case with a known answer", { planted_expected: "YES" }),
       treeCaseCases.refuse("a planted case with published stories", {

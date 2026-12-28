@@ -12,12 +12,18 @@ export type MetricValue = {
   interval?: { low: number; high: number };
 };
 
-/** The only metric a placement run files: how many of its new story clusters the saved topics miss. */
+/** A placement run files how many of its new story clusters the saved topics miss, and how much of home is pilled. */
 export const PLACEMENT_METRIC_ID = "new_unassigned_share";
+const HOME_PILLED_METRIC_ID = "home_pilled_share";
+export const PLACEMENT_METRIC_IDS: ReadonlySet<string> = new Set([PLACEMENT_METRIC_ID, HOME_PILLED_METRIC_ID]);
 
 export const listPlacementValues = (coverage: { new_clusters: number; uncovered: number } | null): MetricValue[] =>
   coverage === null ? []
     : [{ metric_id: PLACEMENT_METRIC_ID, numerator: coverage.uncovered, denominator: coverage.new_clusters }];
+
+/** The share of the newest published day's shown stories that wear a hot-topic pill. */
+export const listHotValues = (home: { stories: number; pilled: number } | null): MetricValue[] =>
+  home === null ? [] : [{ metric_id: HOME_PILLED_METRIC_ID, numerator: home.pilled, denominator: home.stories }];
 
 export function buildMetricRows(input: {
   registry: TopicMetricsRegistry;

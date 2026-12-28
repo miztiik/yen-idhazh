@@ -6,7 +6,7 @@ import { CountSchema, NonEmptySchema, RunIdSchema, SchemaVersionSchema, Sha256Sc
 import { AccountingDaySchema } from "./recorded-instant.schema";
 import { MetricPopulationSchema } from "./topic-metrics-row.schema";
 
-export const TOPIC_TREE_CASES_ROW_VERSION = "2026-12-27" as const;
+export const TOPIC_TREE_CASES_ROW_VERSION = "2026-12-28" as const;
 
 export const TreeSubjectSchema = z.strictObject({
   story_key: Sha256Schema.describe("SHA-256 of the story's source URL."),
@@ -31,7 +31,7 @@ export const TopicTreeCasesRowSchema = z.strictObject({
   task: TreeJudgeTaskSchema,
   subject_ids: z.array(TreeSubjectSchema).describe("The stories asked about, empty for a planted case."),
   features: z.array(TreeFeatureSchema).describe(
-    "What the linker knew when it made the decision; a drawn name_coverage case spells its topic name here."),
+    "What the linker knew when it made the decision; a drawn name_coverage or pill_check case spells its name here."),
   day_gap: CountSchema.describe("UTC days between the stories the question compares."),
   sampling_probability: z.number().gt(0).max(1).describe("The chance this case had of being drawn from its stratum."),
   planted_expected: NonEmptySchema.nullable().describe("The known answer of a planted case; null for a real one."),
@@ -40,17 +40,24 @@ export const TopicTreeCasesRowSchema = z.strictObject({
   const planted = row.planted_expected !== null;
   if (planted !== row.case_id.startsWith("planted-")) reject(ctx, "only a planted case carries a known answer", ["planted_expected"]);
   if (planted !== (row.subject_ids.length === 0)) reject(ctx, "a planted case names no published story; a real one does", ["subject_ids"]);
-  const named = row.task === "name_coverage" && !planted;
+  const named = (row.task === "name_coverage" || row.task === "pill_check") && !planted;
   if (named ? readTopicName(row.features) === null : holdsNameFeature(row.features)) {
-    reject(ctx, "only a drawn name_coverage case spells a topic name, one code point a feature", ["features"]);
+    reject(ctx, "only a drawn name_coverage or pill_check case spells a name, one code point a feature", ["features"]);
   }
 }).meta({
   version: TOPIC_TREE_CASES_ROW_VERSION,
-  changelog: [{
-    version: TOPIC_TREE_CASES_ROW_VERSION,
-    change: "Initial shape: one judge question per row, with its stories, features, draw and any topic name it asks about.",
-    why: "Judged answers score any setting by replaying it.",
-  }],
+  changelog: [
+    {
+      version: TOPIC_TREE_CASES_ROW_VERSION,
+      change: "A pill_check case spells the hot topic's or event's name as a name check does.",
+      why: "The judge checks that a pilled story belongs under the name a reader is shown.",
+    },
+    {
+      version: "2026-12-27",
+      change: "Initial shape: one judge question per row, with its stories, features, draw and any topic name it asks about.",
+      why: "Judged answers score any setting by replaying it.",
+    },
+  ],
 });
 export type TopicTreeCasesRow = z.infer<typeof TopicTreeCasesRowSchema>;
 export const TopicTreeCasesRowContract = {

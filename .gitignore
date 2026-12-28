@@ -89,6 +89,7 @@ frontend/static/config/
 frontend/static/scores/
 frontend/static/state/
 frontend/static/lab/
+frontend/static/topics/
 
 # Copied by frontend/scripts/stage-onnx-runtime.ts from the installed onnxruntime-web.
 frontend/static/assist/wasm/

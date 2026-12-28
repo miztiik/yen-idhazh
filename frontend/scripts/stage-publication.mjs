@@ -33,7 +33,7 @@ const stateRoot = process.env.STATE_ROOT
 	? resolve(process.env.STATE_ROOT)
 	: resolve('..', 'state');
 const servedElsewhere = assetBaseUrl() !== '';
-const stagedTrees = ['digest', 'index', 'console', 'state', 'lab'];
+const stagedTrees = ['digest', 'index', 'console', 'state', 'lab', 'topics'];
 
 // These are this build's generated output directories, not the committed input.
 // Replacing them also removes files the producer no longer names, with no
@@ -110,6 +110,10 @@ const registrySource = REGISTRY;
 const registryTarget = join('static', 'config', 'ledgers.json');
 if (existsSync(registrySource)) stage(readFileSync(registrySource), registryTarget);
 else rmSync(registryTarget, { force: true });
+
+// The home page always asks for the hot list, so one with no pills stands in until a run commits one.
+const hotList = join(publicRoot, 'topics', 'hot-stories.json');
+stage(existsSync(hotList) ? readFileSync(hotList) : '{}', join('static', 'topics', 'hot-stories.json'));
 
 // Operator pages a workflow commits whole under public/, served at the same path. Small-model
 // reports are numbered per day and found by name over the configured days; the publisher writes

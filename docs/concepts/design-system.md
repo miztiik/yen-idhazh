@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -82,6 +82,7 @@ retain their own roles.
 | `--label-tone-*` | Perceptual OKLCH soft fills and paired inks for desks and lenses |
 | `--pill-sentiment-*` | Outcome polarity fills, inks, and borders (`positive`, `negative`, `neutral`) |
 | `--pill-stance-*` | Contrasting opposing-pole fills, inks, and borders for live stance axes |
+| `--pill-hot-*` | The home page's [hot-topic pill](#the-hot-topic-pill): a solid fill and its ink |
 | `--tint-*` | Restrained surface treatments |
 | `--type-*` | The family of a column's data type, as readable text |
 
@@ -128,6 +129,18 @@ tinted fill with a matching `1px` border to signal their hover/focus/tap
 taxonomy tooltip. All reader pill, label, and source-mark colors come from
 `config/appearance.json` (`reader_palette`), pair color with words and shape,
 and never borrow pipeline confidence hues (`--band-*`).
+
+### The hot-topic pill
+
+The home page marks a story in a hot topic or event with a solid "Hot topic" pill
+and a flame glyph, first in the card's trailing pill group: at most one a card,
+wrapping with the group on a phone. It is filled where sentiment and stance pills
+are tinted, because it reports what is busy today rather than classifying the
+story. `--pill-hot-bg` and `--pill-hot-text` in tokens.css give it one flame
+orange a theme, off the confidence hues. Its tooltip states the rule's inputs:
+the topic's name or the event's headline, the reports and outlets in the window
+against the window before, and the counting time in UTC.
+[Hot topics](../architecture/track-topics.md#hot-topics) says when it shows.
 
 Primary controls use tap-height targets. Secondary publisher links in a compact item footer currently use the footer's line height; this is a smaller phone target, not the standard for a new control bar.
 

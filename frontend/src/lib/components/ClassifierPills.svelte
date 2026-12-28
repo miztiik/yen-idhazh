@@ -1,38 +1,51 @@
 <script lang="ts">
-	/** Editorial classification pills for one story: outcome sentiment and live stances.
+	/** The pills at the trailing edge of one story's card: hot topic, outcome sentiment and live stances.
 	 *
-	 * Tinted inspectable pills rendered in the card eyebrow with a viewport-clamped
-	 * hover, focus, and tap tooltip sourced from config/taxonomy.json. Older stories
-	 * with no recorded classification render nothing and reserve no space.
+	 * Inspectable pills rendered in the card eyebrow with a viewport-clamped hover,
+	 * focus, and tap tooltip. Sentiment and stance words come from
+	 * config/taxonomy.json; the hot-topic pill comes first and only the home page
+	 * passes one. Older stories with no recorded classification render nothing and
+	 * reserve no space.
 	 */
+	import type { HotPill } from '$lib/data/load-hot-stories';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { classifierPills, type ClassifierPill } from '$lib/payload/classifiers';
 	import { classifierTone } from '$lib/reader-tones';
 	import type { DigestStance } from '$lib/payload/types';
+	import HotTopicDetail from './HotTopicDetail.svelte';
 	import InfoPopover from './InfoPopover.svelte';
 
 	let {
 		sentiment = null,
-		stances = null
+		stances = null,
+		hot = null
 	}: {
 		sentiment?: string | null;
 		stances?: readonly DigestStance[] | null;
+		hot?: HotPill | null;
 	} = $props();
 
+	const HOT_KEY = 'hot';
 	const pills = $derived(classifierPills({ sentiment, stances }));
 
 	const pillKey = (pill: ClassifierPill): string => `${pill.group}:${pill.axis ?? ''}:${pill.id}`;
 	const pillOf = (key: string) => pills.find((pill) => pillKey(pill) === key)!;
 </script>
 
-{#if pills.length}
+{#if pills.length || hot}
 	<InfoPopover
-		tooltipAttributes={(key) => ({
-			'data-classifier-tooltip': pillOf(key).id,
-			'data-classifier-tooltip-group': pillOf(key).group
-		})}
+		tooltipAttributes={(key): Record<string, string> =>
+			key === HOT_KEY
+				? { 'data-hot-tooltip': '' }
+				: { 'data-classifier-tooltip': pillOf(key).id, 'data-classifier-tooltip-group': pillOf(key).group }}
 	>
 		{#snippet triggers(trigger)}
 			<div class="classifiers" data-item-classifiers>
+				{#if hot}
+					<button type="button" class="classifier-pill hot-pill" data-hot-pill {...trigger(HOT_KEY)}>
+						<Icon id="flame" size={14} /> Hot topic
+					</button>
+				{/if}
 				{#each pills as pill (pillKey(pill))}
 					{@const tone = classifierTone(pill)}
 					<button
@@ -52,12 +65,16 @@
 			</div>
 		{/snippet}
 		{#snippet content(key)}
-			{@const pill = pillOf(key)}
-			{#if pill.group === 'stance' && pill.groupLabel}
-				<span class="tooltip-axis">{pill.groupLabel}</span>
+			{#if key === HOT_KEY}
+				{#if hot}<HotTopicDetail pill={hot} />{/if}
+			{:else}
+				{@const pill = pillOf(key)}
+				{#if pill.group === 'stance' && pill.groupLabel}
+					<span class="tooltip-axis">{pill.groupLabel}</span>
+				{/if}
+				<strong class="tooltip-label">{pill.label}</strong>
+				<p class="tooltip-definition">{pill.definition ?? pill.detail}</p>
 			{/if}
-			<strong class="tooltip-label">{pill.label}</strong>
-			<p class="tooltip-definition">{pill.definition ?? pill.detail}</p>
 		{/snippet}
 	</InfoPopover>
 {/if}
@@ -99,6 +116,16 @@
 	.classifier-pill:focus-visible {
 		outline: none;
 		box-shadow: var(--shadow-focus);
+	}
+
+	.hot-pill {
+		--pill-bg: var(--pill-hot-bg);
+		--pill-text: var(--pill-hot-text);
+		--pill-border: var(--pill-hot-bg);
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		font-weight: 600;
 	}
 
 	.tooltip-axis {

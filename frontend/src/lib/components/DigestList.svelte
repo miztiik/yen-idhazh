@@ -56,6 +56,7 @@
 	import type { ReaderUiConfig } from '$lib/server/config';
 	import type { DayForPage, DigestViewItem } from '$lib/payload/types';
 	import { trackUtcDay } from '$lib/track-utc-day';
+	import type { HotPill } from '$lib/data/load-hot-stories';
 	import { forgetAll, loadHideRead, loadRead, markRead, setHideRead } from '$lib/readstate';
 	import { onMount, tick } from 'svelte';
 
@@ -66,7 +67,8 @@
 		datePrefix = '',
 		settled = true,
 		status = 'ready',
-		ui
+		ui,
+		hot
 	}: {
 		day: DayForPage;
 		fallbackTotal?: number | null;
@@ -79,6 +81,8 @@
 		settled?: boolean;
 		status?: DayStatus;
 		ui: ReaderUiConfig;
+		/** Which stories are marked hot, by item id. Only the home page passes one. */
+		hot?: ReadonlyMap<string, HotPill>;
 	} = $props();
 
 	let query = $state('');
@@ -581,6 +585,7 @@
 						{needle}
 						read={read.has(item.item_id)}
 						onRead={() => (read = markRead(item.item_id, read, day.date))}
+						hot={hot?.get(item.item_id) ?? null}
 					/>
 				{/each}
 			{/if}

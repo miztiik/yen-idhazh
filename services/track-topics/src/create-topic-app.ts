@@ -22,6 +22,9 @@ import {
   LINK_STORY_EVENTS_PATH, LinkStoryEventsRequestSchema, LinkStoryEventsResponseSchema, PLACE_NEW_STORIES_PATH,
   PlaceNewStoriesResponseSchema, type LinkStoryEventsRequest,
 } from "./declare-tree-stage-contracts";
+import {
+  describeHotRoutes, RANK_HOT_TOPICS_PATH, RankHotTopicsRequestSchema, RankHotTopicsResponseSchema,
+} from "./declare-hot-contracts";
 import { digestStoryEvent } from "./digest-story-event";
 import { digestTreeSetting } from "./digest-tree-setting";
 import { describeLinkDecisions, describeNewRelations } from "./describe-link-decisions";
@@ -29,6 +32,7 @@ import type { StoryEncoder } from "./encode-story-texts";
 import type { Generate } from "./generate-text";
 import { growStoredTree } from "./grow-stored-tree";
 import { linkStorySets } from "./link-story-sets";
+import { readTopicTree } from "./map-tree-records";
 import type { MeasureTargets } from "./measure-topic-quality";
 import { nameMapRecipe } from "./name-map-recipe";
 import { nameTopicRule } from "./name-topic-rule";
@@ -36,6 +40,7 @@ import { nameVectorRecipe, sameRecipe } from "./name-vector-recipe";
 import type { StoreAccess } from "./open-store-clients";
 import { placeNewStories } from "./place-new-stories";
 import { placeStoredEvents } from "./place-stored-events";
+import { rankHotTopics } from "./rank-hot-topics";
 import { requireVectors } from "./require-vectors";
 import { decodeMembership } from "./resolve-cluster-membership";
 import type { Score } from "./score-faithfulness";
@@ -148,10 +153,11 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
   app.get(SCHEMA_PATH, c => {
     const described = describeTrackTopicsRoutes();
     const stages = describeTreeStageRoutes();
+    const hot = describeHotRoutes();
     return c.json({
       ...described,
-      paths: { ...described.paths, ...stages.paths },
-      components: { schemas: { ...described.components.schemas, ...stages.schemas } },
+      paths: { ...described.paths, ...stages.paths, ...hot.paths },
+      components: { schemas: { ...described.components.schemas, ...stages.schemas, ...hot.schemas } },
     }, 200, headers);
   });
 
@@ -232,6 +238,18 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
         setting_digest: digestTreeSetting(nameMapRecipe(settings, encoder.identity), settings),
       }),
       items: request.stories.length,
+    };
+  });
+
+  route(RANK_HOT_TOPICS_PATH, "rank-hot-topics", RankHotTopicsRequestSchema, async (request, _context, signal) => {
+    const tree = await readTopicTree(need(input.tree ?? null).clients(signal).graph);
+    const ranking = rankHotTopics({
+      tree, stories: request.stories, to: request.window.to, countedAt: new Date(request.counted_at), settings,
+      hotTopics: new Set(request.hot_topics), refusedNames: request.refused_names,
+    });
+    return {
+      body: RankHotTopicsResponseSchema.parse({ version: TRACK_TOPICS_VERSION, ...ranking }),
+      items: ranking.entries.length,
     };
   });
 

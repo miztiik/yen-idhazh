@@ -28,6 +28,7 @@
 	 */
 	import { deskOf, markParts, type FoldedCoverage } from '$lib/day-shape';
 	import { itemTime, paragraphsOf, shortDate } from '$lib/format';
+	import type { HotPill } from '$lib/data/load-hot-stories';
 	import type { DigestViewItem } from '$lib/payload/types';
 	import type { NumberFormatConfig } from '$lib/number-format';
 	import type { StoryChartGeometryConfig } from '$lib/server/config';
@@ -57,6 +58,7 @@
 		onDate = '',
 		todayUtc = null,
 		needle = null,
+		hot = null,
 		onRead
 	}: {
 		item: DigestViewItem;
@@ -96,6 +98,8 @@
 		 * Null is every other page and every other list, and it draws exactly what
 		 * was always drawn: `markParts` hands back one unmarked part. */
 		needle?: string | null;
+		/** The hot topic or event this story wears, on the home page only. */
+		hot?: HotPill | null;
 		onRead?: () => void;
 	} = $props();
 
@@ -186,7 +190,7 @@
 				{/if}
 			</div>
 
-			<ClassifierPills sentiment={item.sentiment} stances={item.stances} />
+			<ClassifierPills sentiment={item.sentiment} stances={item.stances} {hot} />
 		</div>
 
 		<div class="prose">

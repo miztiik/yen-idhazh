@@ -106,6 +106,9 @@ export * from "./schemas/topic-tree-cases-row.schema";
 export * from "./schemas/topic-tree-verdicts-row.schema";
 export * from "./schemas/tree-setting-trials-row.schema";
 
+// The published list behind the home page's hot-topic pill.
+export * from "./schemas/hot-stories.schema";
+
 // The topic tree's judge questions and planted cases.
 export * from "./tree-judge/declare-tree-judge";
 export * from "./tree-judge/carry-topic-name";
