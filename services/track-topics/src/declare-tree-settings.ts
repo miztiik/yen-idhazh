@@ -35,10 +35,8 @@ export const TreeSettingsSchema = z.strictObject({
   intruder_accuracy_floor: ratio,
   /** A split undoes a merge when it moves out clusters a merge of the last this many days moved in. */
   reversal_days: positive.max(3660),
-  /** An event's second topic must hold it at least as close as this percentile of that topic's own events... */
-  second_topic_percentile: z.number().min(0).max(100),
-  /** ...and no further below its similarity to its primary topic than this. */
-  second_topic_margin: ratio,
+  /** An event's second topic is one whose name a single headline of it says: this share of the name's words. */
+  second_topic_name_share: z.number().positive().max(1),
   /** An event's fading time, tau, is this many of its gaps between report days. */
   tau_median_multiple: z.number().positive().max(100),
   /** How many of an event's own gaps weigh as much as the median gap of the whole tree. */

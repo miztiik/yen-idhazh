@@ -278,22 +278,24 @@ test("a merged event's recorded days are not added again to the topic that alrea
   expect(merged.topics[0]!.activity).toEqual(alone.topics[0]!.activity);
 });
 
-test("the lineage names an event's second topic, follows its merges and drops it once it is the primary", () => {
+test("the lineage keeps an event's second topic until that topic merges away or becomes the primary", () => {
   const days = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"];
-  const held = (event_id: string, topic_id: string): TopicTreeView["events"][number] => ({
-    event_id, topic_id, also_in: { id: "topic-b", name: "Tremors" }, name: event_id, state: "active",
+  const held = (event_id: string, topic_id: string, second: string): TopicTreeView["events"][number] => ({
+    event_id, topic_id, also_in: { id: second, name: second }, name: event_id, state: "active",
     half_life_days: 2, reports: 2, activity: [1, 0.8, 0.6], states: [], five_w1h: [], clusters: [],
     clusters_left_out: 0, links: [],
   });
   const previous = {
     generated_at: "2026-12-23T12:00:00.000Z", days: days.slice(0, 3), topics: [],
-    events: [held("event-own", "topic-a"), held("event-other", "topic-c")],
+    events: [held("event-merged", "topic-c", "topic-b"), held("event-swallowed", "topic-d", "topic-c"),
+      held("event-moved", "topic-b", "topic-c")],
   } as unknown as TopicTreeView;
-  const facts = factsOf(["2026-12-22", "2026-12-23"], [{
-    change_id: "change-1", op: "merge", level: "topic", subject_id: "topic-a", from_ids: ["topic-b"],
-    to_ids: ["topic-a"], weight: null, evidence: {}, reason: "they tell one thing", rule_version: "merge-test",
+  const merge = (from: string, into: string) => ({
+    change_id: `merge-${from}`, op: "merge" as const, level: "topic" as const, subject_id: into, from_ids: [from],
+    to_ids: [into], weight: null, evidence: {}, reason: "they tell one thing", rule_version: "merge-test",
     decided_at: "2026-12-24T11:00:00.000Z",
-  }]);
+  });
+  const facts = factsOf(["2026-12-22", "2026-12-23"], [merge("topic-b", "topic-a"), merge("topic-d", "topic-c")]);
   facts.topics.push({ topic_id: "topic-c", name: "Trade" });
   facts.events[0]!.also_topic_id = "topic-c";
   const names = nameViewRecords(facts, mapOf([]), previous);
@@ -301,8 +303,8 @@ test("the lineage names an event's second topic, follows its merges and drops it
     facts, map: mapOf([]), previous, names, changes: draftViewChanges(facts, names, days), days,
     settings: TREE, window_days: 14,
   });
-  expect(Object.fromEntries(events.map(event => [event.event_id, event.also_in]))).toEqual({
-    "event-a": { id: "topic-c", name: "Trade" }, "event-own": null, "event-other": { id: "topic-a", name: "Quakes" },
+  expect(Object.fromEntries(events.map(event => [event.event_id, event.also_in?.id ?? null]))).toEqual({
+    "event-a": "topic-c", "event-merged": null, "event-swallowed": null, "event-moved": "topic-c",
   });
 });
 

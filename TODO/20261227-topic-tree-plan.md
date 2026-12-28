@@ -872,7 +872,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 
 ### Row #18 - A second topic for an event that clearly fits two
 
-- **Scope:** An event in a topic may also be in one other topic that it clearly fits. Its stories take both, the console names the second, a watch metric counts them, and the hot-topic pill treats either topic as hot.
+- **Scope:** An event in a topic may also be in one other topic that its own headlines name. Its stories take both, the console names the second and a watch metric counts them. The hot-topic pill reads the primary topic only.
 - **Files touched:**
   - services/track-topics/src/mark-second-topics.ts (new)
   - services/track-topics/src/measure-second-topics.ts (new)
@@ -884,7 +884,6 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
   - services/track-topics/src/create-topic-app.ts
   - services/track-topics/src/place-new-stories.ts
   - services/track-topics/src/place-stored-events.ts
-  - services/track-topics/src/rank-hot-topics.ts
   - services/track-topics/src/declare-view-facts.ts
   - services/track-topics/src/read-view-facts.ts
   - services/track-topics/src/draft-view-lineage.ts
@@ -908,20 +907,23 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
   - docs/architecture/publishing/what-the-topics-tab-draws.md
   - docs/reference/track-topics-api.md
 - **Acceptance gates:** Local: type checks and the topic tests. CI: full suite. Browser smoke and design review per [CLAUDE.md](../CLAUDE.md) sections 8 and 11.
-- **Oracle:** In memory, an event close to two named topics gets the second only when it sits as deep as the bar and within the margin; a keyword-named topic, the primary's name or a topic with no events never counts; a placement run publishes it; an older view still reads; the pill rides the second topic without changing that topic's counts. It cannot settle whether the second topic is right; the judged pill precision and the share watch it.
+- **Oracle:** In memory, an event whose headline says every word of another topic's name, at or above that topic's cut-off, gets it as second; words split across headlines, a keyword-named topic, the primary's name or a topic with no events never count; a placement run publishes it; an older view still reads; a second topic earns no pill. It cannot settle how often headlines name a topic; the share watches it.
 
 | # | Decision | Authority |
 | --- | --- | --- |
 | 1 | The tree stays strict: `member_of` is the one primary topic. The second is `also_in` on the event node, not an edge; navigation and tree metrics read the primary | 2.2: one active `member_of` per source |
-| 2 | A second topic has a real name and events of its own, differs in name from the primary, holds the event at or above the larger of its cut-off and `tree.second_topic_percentile` (75) of its members' similarity, and within `tree.second_topic_margin` (0.01) of the primary; the closest wins | Production tree 2026-12-28: 72 of 4,463 events in a topic (1.6%); cut-off alone reached 85% |
+| 2 | A second topic has a real name and events of its own, differs in name from the primary, has every word of its name in one headline of the event (`tree.second_topic_name_share`, 1) and holds the event at or above its cut-off; the closest wins | Production tree 2026-12-28, judged by headline: 4 of 4 links right, and 27 of 30 sampled events passing the same test on their own topic |
 | 3 | The map run chooses every event's second topic again after fits, merges and splits; a placement run only for the events it changed | Fowler, row 16 |
-| 4 | A topic's activity counts only the events it is the primary topic of; a story is pilled when either of its event's topics is hot, under the same cap and gate | Row 17 |
+| 4 | A topic's activity counts only the events it is the primary topic of, and the pill reads the primary topic only | Row 17 |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
 | 1 | A second `member_of` edge | Breaks the one-parent rule the graph store enforces | A graph schema migration of every stored snapshot | Fowler |
 | 2 | Cut-off and margin only | A cut-off is a topic's loosest 5%, so 1 in 5 events would get one | No new setting | Andre |
-| 3 | Derive it wherever it is read | Every reader needs event vectors, and the pill and console could disagree | No new node prop | Fowler |
+| 3 | Derive it wherever it is read | Every reader needs event vectors, and the console and the metric could disagree | No new node prop | Fowler |
+| 4 | Similarity alone: a percentile of the topic's own events and a margin below the primary | Judged by headline, clearly right for 4 of 72 links at the 75th percentile and 0.01, and none of 20 at the 90th: names are narrower than what their events hold | Two settings, no headline test | Production tree 2026-12-28 |
+| 5 | Two words of the name in a headline | 153 links, 7 of 40 sampled clearly right | `second_topic_name_share` below 1 | Production tree 2026-12-28 |
+| 6 | Pill a story for either of its event's topics | A wrong second link would put a hot badge on the wrong story | A fallback in the pill | Row 17 |
 
 ## 4. Research coverage (review checklist)
 

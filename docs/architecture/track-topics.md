@@ -115,7 +115,7 @@ block of `config/track-topics.json` holds every number below.
 | Hot event | `event_outlets` publishers report it within `event_hours` |
 | Copies | Reports with the same text or headline count once; a publisher is the source name before " - " |
 | Shown name | A topic name that [passes the name checks](#how-a-topic-is-named) today and whose held-out headlines the judge did not miss at least as often as they fit; an event's headline |
-| Pilled stories | Stories of the last `pill_days` published days in a hot event, in a hot topic whose cut-off their event reaches, or in a hot topic that is their event's [second one](topic-tree.md#a-second-topic); hot events' first and then the most active, at most `max_home_share` of each day's shown stories |
+| Pilled stories | Stories of the last `pill_days` published days in a hot event, or in a hot topic whose cut-off their event reaches, hot events' first and then the most active, at most `max_home_share` of each day's shown stories |
 | Gate | Open once `clean_days` measured days broke no tree rule and at least `min_precision_cases` [judged pilled stories](topic-tree-judging.md) were confirmed at `min_placement_precision` or more. Until then the list is written and judged, and no pill shows |
 | Freshness | The page shows nothing from a list older than `stale_after_hours` |
 

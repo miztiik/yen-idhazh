@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { idOfNewTopic } from "../src/allocate-tree-ids";
 import { assignTopicHeirs } from "../src/assign-topic-heirs";
 import { countSharedNames } from "../src/count-shared-names";
-import { emptyTree, type TreeTopic } from "../src/declare-topic-tree";
+import { addCluster, emptyTree, type TreeTopic } from "../src/declare-topic-tree";
 import { joinStoryCluster, type CandidateEvent, type JoinPolicy } from "../src/join-story-cluster";
 import { listStoryNames } from "../src/list-story-names";
 import { markSecondTopics } from "../src/mark-second-topics";
@@ -20,7 +20,7 @@ const event = (recent: number[], names: string[][][] = []): CandidateEvent => ({
 const joins = (angle: number, candidate: CandidateEvent, names: string[][] = []) =>
   joinStoryCluster({ centroid: degrees(angle), names }, [candidate], policy).joined !== null;
 
-/** Topics at angles on a circle, and events at angles, each placed in the topic named for it. */
+/** Topics at angles on a circle, and events placed in the topic named for them, with their headlines. */
 function secondTopicWorld() {
   const tree = emptyTree();
   const at = "2026-12-20T00:00:00.000Z";
@@ -28,11 +28,18 @@ function secondTopicWorld() {
     id, name, created_at: at, centroid: degrees(angle), assign_threshold: 0.9, first_seen: "2026-12-20",
     keywords: [], summary: null, label_reason: null, named_after: [], runs_seen: 1, fitted_on: "2026-12-20", ...extra,
   });
-  const event = (id: string, topic_id: string | null, weight = 0.99) => tree.events.set(id, {
-    id, topic_id, topic_weight: topic_id === null ? null : { value: weight, version: "v" }, name: id, created_at: at,
-    last_report_at: at, state: "active", founder_story_id: id, founder_cluster_id: id, recent: [], names: [],
-    named_after: [], digest_named: false, weighed: true, cluster_ids: new Set(),
-  });
+  /** The first headline names the event, and each other one a story cluster of it. */
+  const event = (id: string, topic_id: string | null, [name, ...others]: string[]) => {
+    tree.events.set(id, {
+      id, topic_id, topic_weight: topic_id === null ? null : { value: 0.99, version: "v" }, name: name!, created_at: at,
+      last_report_at: at, state: "active", founder_story_id: id, founder_cluster_id: id, recent: [], names: [],
+      named_after: [], digest_named: false, weighed: true, cluster_ids: new Set(),
+    });
+    for (const [index, headline] of others.entries()) {
+      addCluster(tree, { id: `${id}-${index}`, event_id: id, name: headline, created_at: at, last_report_at: at,
+        contributions: 1, weight: null });
+    }
+  };
   topic("chips", "Chip Exports", 0);
   topic("tariffs", "Trade Tariffs", 16);
   // Each is as close as tariffs or closer, and none may be a second topic.
@@ -40,30 +47,35 @@ function secondTopicWorld() {
     { label_reason: "not_labelled", keywords: [{ term: "chip", score: 1 }, { term: "tariff", score: 1 }] });
   topic("echo", "Chip export", 8);
   topic("vacant", "Port Strikes", 8);
-  for (const [at, weight] of [0.9, 0.95, 0.98, 0.99].entries()) event(`tariff-${at}`, "tariffs", weight);
-  event("unnamed-0", "unnamed", 0.9);
-  event("echo-0", "echo", 0.9);
+  for (const id of ["tariffs", "unnamed", "echo"]) event(`${id}-own`, id, [id]);
   return { tree, event };
 }
 
-test("an event's second topic must hold it as deep as most of its own events and nearly as close as its primary", async () => {
+test("an event's second topic is one whose name a single headline says, at or above its cut-off", async () => {
   const { tree, event } = secondTopicWorld();
-  const angles = { both: 8, "far-from-primary": 5, "shallow-in-second": 30, unplaced: 8, "no-vector": 8 };
-  for (const id of Object.keys(angles)) event(id, id === "unplaced" ? null : "chips");
-  for (const id of ["unplaced", "no-vector"]) tree.events.get(id)!.also_in = "tariffs";
-  const known = new Map(Object.entries(angles).filter(([id]) => id !== "no-vector")
-    .map(([id, angle]) => [id, degrees(angle)]));
-  const mark = async (second_topic_percentile: number) => {
-    await markSecondTopics({
-      tree, eventIds: Object.keys(angles), known, vectors: { read: async () => [] },
-      rule: { second_topic_percentile, second_topic_margin: 0.01 },
-    });
-    return Object.keys(angles).flatMap(id => tree.events.get(id)!.also_in === undefined
-      ? [] : [[id, tree.events.get(id)!.also_in]]);
+  const events: Record<string, [angle: number, ...headlines: string[]]> = {
+    said: [8, "Port strikes end as a trade tariff cut lifts chip exports"],
+    "said-by-a-cluster": [8, "Chip makers react", "New trade tariffs on chips"],
+    "split-across-headlines": [8, "Chip trade slows", "Tariff talks stall"],
+    "one-word": [8, "Tariffs hit chip makers"],
+    "below-the-cut-off": [45, "Trade tariffs on chips widen"],
+    unplaced: [8, "Trade tariffs return"],
+    "no-vector": [8, "Trade tariffs on hold"],
   };
-  // Tariffs' 75th-percentile member sits at 0.98, so an event at 0.97 to it is not deep enough.
-  expect(await mark(75)).toEqual([["both", "tariffs"]]);
-  expect(await mark(25)).toEqual([["both", "tariffs"], ["shallow-in-second", "tariffs"]]);
+  for (const [id, [, ...headlines]] of Object.entries(events)) event(id, id === "unplaced" ? null : "chips", headlines);
+  for (const id of ["unplaced", "no-vector"]) tree.events.get(id)!.also_in = "tariffs";
+  const known = new Map(Object.entries(events).filter(([id]) => id !== "no-vector")
+    .map(([id, [angle]]) => [id, degrees(angle)]));
+  const mark = async (second_topic_name_share: number) => {
+    await markSecondTopics({
+      tree, eventIds: Object.keys(events), known, vectors: { read: async () => [] },
+      rule: { second_topic_name_share },
+    });
+    return Object.keys(events).filter(id => tree.events.get(id)!.also_in === "tariffs");
+  };
+  expect(await mark(1)).toEqual(["said", "said-by-a-cluster"]);
+  expect(await mark(0.5)).toEqual(["said", "said-by-a-cluster", "split-across-headlines", "one-word"]);
+  expect([...tree.events.values()].filter(one => one.also_in !== undefined && one.also_in !== "tariffs")).toEqual([]);
 });
 
 test("a story cluster must pass most recent members and also reach the founder", () => {

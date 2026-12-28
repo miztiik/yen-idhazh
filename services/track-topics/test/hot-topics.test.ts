@@ -25,7 +25,7 @@ const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const at = (hoursAgo: number) => new Date(NOW.getTime() - hoursAgo * HOUR_MS).toISOString();
 
 type Report = { hoursAgo: number; outlet: string; text?: string | undefined };
-type EventOf = { reports: Report[]; name?: string; topic?: null | "other"; also?: true | undefined; weight?: number };
+type EventOf = { reports: Report[]; name?: string; topic?: null | "other"; also?: true; weight?: number };
 
 /** A tree of one topic, "Chip Exports", with each event's reports in one story cluster, and their published stories. */
 function world(events: EventOf[], name = "Chip Exports") {
@@ -124,13 +124,9 @@ test("a hot event's stories take a day's pills before routine stories of its own
   expect(ranked.stories.map(story => story.entry_id)).toEqual(["event-0", "event-0"]);
 });
 
-test("a story wears the pill of its event's second topic, whose own counts stay those of its primary events", () => {
+test("a story wears no pill for its event's second topic", () => {
   const second: EventOf = { topic: "other", also: true, reports: [{ hoursAgo: 2, outlet: "Eta" }] };
-  const ranked = rank(world([...surge(), second]));
-  expect(ranked.entries).toEqual(rank(world(surge())).entries);
-  expect(ranked.stories.find(story => story.item_id === "6-0")?.entry_id).toBe(TOPIC);
-  expect(rank(world([...surge(), { ...second, also: undefined }])).stories.map(story => story.item_id))
-    .not.toContain("6-0");
+  expect(rank(world([...surge(), second])).stories.map(story => story.item_id)).not.toContain("6-0");
 });
 
 test("a young topic, whose usual activity is zero, stays hot only while a report is in the window", () => {

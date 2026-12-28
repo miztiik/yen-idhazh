@@ -384,7 +384,8 @@ test("a placement run marks a new event's second topic in the published tree, wh
   await run({ recipe, stories: founders, placed });
 
   await place(
-    [...founders, story("news-22", "Shipping fees reviewed", 3), story("news-23", "Shipping fees reviewed", 4, "More.")],
+    [...founders, story("news-22", "Canal works: Shipping fees reviewed", 3),
+      story("news-23", "Canal works: Shipping fees reviewed", 4, "More.")],
     { ...placed, "news-22": cluster(22), "news-23": cluster(22) },
   );
   const { tree } = await published(recipe);

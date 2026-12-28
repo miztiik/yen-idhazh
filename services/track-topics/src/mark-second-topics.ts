@@ -1,50 +1,48 @@
 /** Which second topic, if any, does each named event also clearly belong to beside its primary one? */
-import { assignThreshold } from "./assign-story-topics";
 import type { VectorClient } from "./call-vector-api";
+import { findsUnsupportedWords, FUNCTION_WORDS, wordsIn } from "./check-generated-text";
 import { holdsName, nameKey } from "./check-topic-name";
 import { cosine } from "./compare-vectors";
-import type { TopicTree, TreeTopic } from "./declare-topic-tree";
+import type { TopicTree, TreeEvent, TreeTopic } from "./declare-topic-tree";
 import { EventRowSchema } from "./declare-tree-records";
 import type { TreeSettings } from "./declare-tree-settings";
 
-export type SecondTopicRule = Pick<TreeSettings, "second_topic_percentile" | "second_topic_margin">;
+export type SecondTopicRule = Pick<TreeSettings, "second_topic_name_share">;
 
-/** A topic that may be an event's second one, and the similarity an event must reach for it. */
-type Candidate = { id: string; key: string; centroid: readonly number[]; bar: number };
+/** A topic that may be an event's second one: the words of its name, and the cut-off an event must reach. */
+type Candidate = { id: string; key: string; words: readonly string[]; centroid: readonly number[]; cutoff: number };
 
-/**
- * Only a topic with a real name and events of its own qualifies. Its bar is the configured percentile of those events'
- * similarity to it, and never below its cut-off.
- */
-function listCandidates(tree: TopicTree, percentile: number): Candidate[] {
-  const own = new Map<string, number[]>();
-  for (const { topic_id, topic_weight } of tree.events.values()) {
-    if (topic_id === null || topic_weight === null) continue;
-    const weights = own.get(topic_id) ?? [];
-    own.set(topic_id, weights);
-    weights.push(topic_weight.value);
-  }
+/** Only a topic with a real name and events of its own qualifies. */
+function listCandidates(tree: TopicTree): Candidate[] {
+  const held = new Set([...tree.events.values()].map(event => event.topic_id));
   return [...tree.topics.values()].sort((a, b) => a.id.localeCompare(b.id)).flatMap(topic => {
-    const { id, name, label_reason, keywords, centroid, assign_threshold } = topic;
-    const weights = own.get(id);
-    return weights === undefined || name === null || !holdsName({ label: name, label_reason, keywords }) ? []
-      : [{ id, key: nameKey(name), centroid, bar: assignThreshold(weights, percentile, assign_threshold) }];
+    const { id, name, label_reason, keywords, centroid, assign_threshold: cutoff } = topic;
+    if (!held.has(id) || name === null || !holdsName({ label: name, label_reason, keywords })) return [];
+    const words = wordsIn(name).filter(word => !FUNCTION_WORDS.has(word.toLowerCase()));
+    return words.length === 0 ? [] : [{ id, key: nameKey(name), words, centroid, cutoff }];
   });
 }
 
-/** The closest other topic the event reaches that is no more than `margin` further off than its primary one. */
+/** Each of the event's headlines, its own and its story clusters', as a check for a word it does not use. */
+const readHeadlines = (tree: TopicTree, event: TreeEvent) =>
+  [event.name, ...[...event.cluster_ids].map(id => tree.clusters.get(id)!.name)]
+    // The forms the name check accepts, so a plural or an acronym reads as it does there.
+    .flatMap(headline => headline === null ? [] : [findsUnsupportedWords([[headline]], 1)]);
+
+/** The closest other topic the event reaches whose name one of those headlines says. */
 function pickSecondTopic(
-  vector: readonly number[], primary: TreeTopic, candidates: readonly Candidate[], margin: number,
+  vector: readonly number[], primary: TreeTopic, headlines: ReturnType<typeof readHeadlines>,
+  candidates: readonly Candidate[], share: number,
 ): string | undefined {
-  const near = cosine(vector, primary.centroid) - margin;
   const primaryKey = primary.name === null ? null : nameKey(primary.name);
   let best: { id: string; similarity: number } | undefined;
-  for (const candidate of candidates) {
+  for (const { id, key, words, centroid, cutoff } of candidates) {
     // Two topics can hold one name for a while, and "also in" its own topic's name would say nothing.
-    if (candidate.id === primary.id || candidate.key === primaryKey) continue;
-    const similarity = cosine(vector, candidate.centroid);
-    if (similarity >= candidate.bar && similarity >= near && (best === undefined || similarity > best.similarity)) {
-      best = { id: candidate.id, similarity };
+    if (id === primary.id || key === primaryKey) continue;
+    const similarity = cosine(vector, centroid);
+    if (similarity < cutoff || (best !== undefined && similarity <= best.similarity)) continue;
+    if (headlines.some(lacks => words.filter(word => !lacks(word)).length >= share * words.length)) {
+      best = { id, similarity };
     }
   }
   return best?.id;
@@ -66,12 +64,12 @@ export async function markSecondTopics(input: {
     const { event_id, topic } = EventRowSchema.parse(row);
     return [event_id, topic];
   }));
-  const candidates = listCandidates(tree, rule.second_topic_percentile);
+  const candidates = listCandidates(tree);
   for (const event of events) {
     const primary = event.topic_id === null ? undefined : tree.topics.get(event.topic_id);
     const vector = known?.get(event.id) ?? read.get(event.id);
     const second = primary === undefined || vector === undefined ? undefined
-      : pickSecondTopic(vector, primary, candidates, rule.second_topic_margin);
+      : pickSecondTopic(vector, primary, readHeadlines(tree, event), candidates, rule.second_topic_name_share);
     if (second === undefined) delete event.also_in;
     else event.also_in = second;
   }

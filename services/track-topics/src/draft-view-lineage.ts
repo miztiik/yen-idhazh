@@ -73,9 +73,8 @@ function storiesByEvent(facts: ViewFacts): Map<string, TracedStory[]> {
     state = "dormant";
   }
   topic_id = topicMergeOf(topic_id)?.id ?? topic_id;
-  // A second topic follows its own merges, and goes once it is the primary.
-  also_in = also_in === null ? null : topicMergeOf(also_in.id) ?? also_in;
-  if (also_in?.id === topic_id) also_in = null;
+  // A second topic rests on its own name, so it goes once that topic merges away, or once it is the primary.
+  if (also_in !== null && (topicMergeOf(also_in.id) !== undefined || also_in.id === topic_id)) also_in = null;
   return { ...held, activity, states, state, topic_id, also_in };
 }
 
