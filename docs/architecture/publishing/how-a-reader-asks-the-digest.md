@@ -142,7 +142,7 @@ today. A count and an overview keep the named days.
 | `window_days`, `max_window_days` | 14, 92 | The default window, and the oldest day date words reach |
 | `stories_per_answer` | desktop 6, phone 4, cpu 4 | Stories the model reads on a desktop GPU, a phone GPU and a CPU, after [reranking](how-a-digest-answer-is-written-and-checked.md#rerank) |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Candidates handed to the reranker, and the least similar one by meaning |
-| `story_chars_max` | 800 | Characters of one story a model reads |
+| `story_chars_max` | 800 | Characters of a story's summary, in whole sentences, that the model and the checker read |
 | `headline_words` | `fuse` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
 | `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
 | `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases` | English lists; `why` and `how` alone follow up | The words the rules read |

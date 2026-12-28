@@ -27,6 +27,8 @@
 	const END_ROOM = 60;
 	const AXIS = 18;
 	const CHAR = 7;
+	// A second topic takes at most this share of a row's label, so the event's own name stays readable.
+	const ALSO_SHARE = 0.4;
 
 	let measured = $state<number | null>(null);
 	let pick = $state<GridPick | null>(null);
@@ -76,7 +78,8 @@
 			{ label: 'Day', value: `${longDate(day)} (UTC)` },
 			{ label: 'Activity', value: activity, format: (value) => value.toFixed(1) },
 			{ label: 'State', value: activity === null ? null : stateOn(pickedEvent, day) },
-			{ label: 'Reports', value: pickedEvent.reports, format: String }
+			{ label: 'Reports', value: pickedEvent.reports, format: String },
+			{ label: 'Also in', value: pickedEvent.also_in?.name ?? 'none' }
 		], 'not yet reported');
 	});
 
@@ -93,6 +96,13 @@
 		const most = Math.max(8, Math.floor(room / CHAR));
 		return text.length <= most ? text : `${text.slice(0, most - 3)}...`;
 	};
+
+	/** An event's name and second topic, cut to share one row. */
+	function labelOf(name: string, second: string | undefined, room: number) {
+		if (second === undefined) return { name: clip(name, room), also: '' };
+		const also = clip(`also in ${second}`, Math.max(room * ALSO_SHARE, room - (name.length + 1) * CHAR));
+		return { name: clip(name, room - (also.length + 1) * CHAR), also };
+	}
 
 	function toggleThread(at: number) {
 		const id = eventKeys[at];
@@ -154,8 +164,9 @@
 	comparison="each day's activity against the days before it">
 	{#if view !== null && rows.length > 0}
 		<p class="intro" data-panel-question="Which stories are growing, and which have faded?">
-			Events with two or more reports, under their topics. Thickness is that day's activity: a report weighs less as
-			it ages. These {countDays(days.length)} end on {longDate(days.at(-1)!)} (UTC); the window control does not move them.
+			Events with two or more reports, under their main topics; "also in" names a second topic an event clearly fits.
+			Thickness is that day's activity: a report weighs less as it ages. These {countDays(days.length)} end on
+			{longDate(days.at(-1)!)} (UTC); the window control does not move them.
 		</p>
 		<ul class="key" aria-label="Key">
 			<li><svg width="22" height="10" aria-hidden="true"><circle cx="5" cy="5" r="3.5" class="ring" /></svg> emerging</li>
@@ -171,10 +182,12 @@
 				use:tooltip>
 				{#each geometry.rows as shape (shape.key)}
 					{@const event = eventsById.get(shape.key)}
+					{@const label = labelOf(names.get(shape.key) ?? '', event?.also_in?.name, geometry.width - 10)}
 					<g data-row={shape.kind} data-event={event?.event_id} class:opened={event !== undefined && event.event_id === opened}>
 						<rect class="hit" x="0" y={shape.top} width={geometry.width} height={shape.height} />
 						<text class={shape.kind} x={shape.kind === 'topic' ? 0 : 10} y={shape.top + 13}>
-							{clip(names.get(shape.key) ?? '', geometry.width - 10)}<title>{names.get(shape.key)}</title>
+							{label.name}{#if label.also}<tspan class="also" dx="6">{label.also}</tspan>{/if}
+							<title>{names.get(shape.key)}{event?.also_in ? `, also in ${event.also_in.name}` : ''}</title>
 						</text>
 						{#each shape.segments as segment, at (at)}
 							<path d={segment.path} class={shape.kind === 'topic' ? 'total' : segment.hairline ? 'hairline' : `band ${segment.state}`}
@@ -235,6 +248,7 @@
 	text.topic { fill: var(--color-text); font-weight: 600; }
 	text.event { fill: var(--color-text-secondary); }
 	.word { fill: var(--color-text-tertiary); }
+	.also { fill: var(--color-text-tertiary); }
 	.tick { fill: var(--color-text-tertiary); }
 	.band { fill: var(--chart-measure); }
 	.band.fading { fill: color-mix(in oklab, var(--chart-measure) 40%, var(--color-surface)); }

@@ -66,9 +66,14 @@ export const EventPropsSchema = z.strictObject({
   digest_named: z.boolean(),
   /** True once a topic fit or a nightly pass has clustered it. */
   weighed: z.boolean(),
+  /** A second topic the event also clearly belongs to; absent when it has none. */
+  also_in: TreeIdSchema.optional(),
 }).meta({
   ...meta("Declare the props of an event node."),
+  version: "2026-12-28",
+  readCompatibility: "A 2026-12-27 node holds no also_in and reads as an event with one topic.",
   changelog: [
+    { version: "2026-12-28", change: "Keep an event's second topic, when it clearly fits one." },
     { version: TREE_RECORD_VERSION, change: "Keep the founding story's day for an event that comes back from dormancy." },
     { version: TREE_RECORD_VERSION, change: "Declare the props of an event node." },
   ],

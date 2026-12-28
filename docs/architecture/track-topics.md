@@ -36,7 +36,8 @@ one digest, which also says what each report adds and where reports disagree.
    events that [two runs agree on](topic-tree.md#merging-and-splitting).
 4. **Place** new events into saved topics, then merge or split saved topics.
 5. **Fit or update topics** over events ([which run does which](#running-every-day))
-   and build the window's map.
+   and build the window's map. Then choose each event's
+   [second topic](topic-tree.md#a-second-topic).
 6. **Publish** the tree, its vectors and changes as the next snapshot.
 7. **Name** new topics (below), **digest** new or changed multi-report events
    with the local summary model and ask it
@@ -80,8 +81,9 @@ The `Place new stories` workflow
 ([place-stories.yml](../../.github/workflows/place-stories.yml)) starts when a
 `Content refresh` run finishes, so a new story reaches its event and topic the
 same day. It loads the newest snapshot, links the new stories into events, places
-new events into the saved topics, updates event states and publishes the next
-snapshot. Of the models, only the text encoder runs.
+new events into the saved topics, chooses the changed events'
+[second topics](topic-tree.md#a-second-topic), updates event states and publishes
+the next snapshot. Of the models, only the text encoder runs.
 
 | Left to Track topics | Why |
 | --- | --- |
@@ -109,7 +111,7 @@ block of `config/track-topics.json` holds every number below.
 
 | What | Rule |
 | --- | --- |
-| Hot topic | Its [activity](topic-tree.md#how-events-fade-and-come-back), summed over its events, is `activity_ratio` times the median of its last `baseline_days` days, and `min_outlets` publishers reported it within `outlet_hours`. It stays hot down to `exit_ratio` while a report is within `outlet_hours`; at most `max_topics` |
+| Hot topic | Its [activity](topic-tree.md#how-events-fade-and-come-back), summed over the events it is the parent of, is `activity_ratio` times the median of its last `baseline_days` days, and `min_outlets` publishers reported it within `outlet_hours`. It stays hot down to `exit_ratio` while a report is within `outlet_hours`; at most `max_topics` |
 | Hot event | `event_outlets` publishers report it within `event_hours` |
 | Copies | Reports with the same text or headline count once; a publisher is the source name before " - " |
 | Shown name | A topic name that [passes the name checks](#how-a-topic-is-named) today and whose held-out headlines the judge did not miss at least as often as they fit; an event's headline |

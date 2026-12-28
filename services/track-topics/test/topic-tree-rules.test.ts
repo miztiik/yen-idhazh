@@ -5,10 +5,11 @@ import { assignTopicHeirs } from "../src/assign-topic-heirs";
 import { areSeriesEditions, readHeadline, type SeriesRule } from "../src/compare-series-headlines";
 import { countSharedNames } from "../src/count-shared-names";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
-import { emptyTree, type TreeEvent } from "../src/declare-topic-tree";
+import { addCluster, emptyTree, type TreeEvent, type TreeTopic } from "../src/declare-topic-tree";
 import { joinStoryCluster, type CandidateEvent, type JoinPolicy } from "../src/join-story-cluster";
 import { createEditionCheck } from "../src/keep-editions-apart";
 import { listStoryNames } from "../src/list-story-names";
+import { markSecondTopics } from "../src/mark-second-topics";
 import { replayEventLinking } from "../src/replay-event-linking";
 import { resolveClusterMembership } from "../src/resolve-cluster-membership";
 import { storyFacts } from "./state-story-facts";
@@ -25,6 +26,64 @@ const event = (recent: number[], names: string[][][] = []): CandidateEvent => ({
 });
 const joins = (angle: number, candidate: CandidateEvent, names: string[][] = []) =>
   joinStoryCluster({ centroid: degrees(angle), names }, [candidate], policy).joined !== null;
+
+/** Topics at angles on a circle, and events placed in the topic named for them, with their headlines. */
+function secondTopicWorld() {
+  const tree = emptyTree();
+  const at = "2026-12-20T00:00:00.000Z";
+  const topic = (id: string, name: string, angle: number, extra: Partial<TreeTopic> = {}) => tree.topics.set(id, {
+    id, name, created_at: at, centroid: degrees(angle), assign_threshold: 0.9, first_seen: "2026-12-20",
+    keywords: [], summary: null, label_reason: null, named_after: [], runs_seen: 1, fitted_on: "2026-12-20", ...extra,
+  });
+  /** The first headline names the event, and each other one a story cluster of it. */
+  const event = (id: string, topic_id: string | null, [name, ...others]: string[]) => {
+    tree.events.set(id, {
+      id, topic_id, topic_weight: topic_id === null ? null : { value: 0.99, version: "v" }, name: name!, created_at: at,
+      last_report_at: at, state: "active", founder_story_id: id, founder_cluster_id: id, recent: [], names: [],
+      named_after: [], digest_named: false, weighed: true, cluster_ids: new Set(),
+    });
+    for (const [index, headline] of others.entries()) {
+      addCluster(tree, { id: `${id}-${index}`, event_id: id, name: headline, created_at: at, last_report_at: at,
+        contributions: 1, weight: null });
+    }
+  };
+  topic("chips", "Chip Exports", 0);
+  topic("tariffs", "Trade Tariffs", 16);
+  // Each is as close as tariffs or closer, and none may be a second topic.
+  topic("unnamed", "chip, tariff", 8,
+    { label_reason: "not_labelled", keywords: [{ term: "chip", score: 1 }, { term: "tariff", score: 1 }] });
+  topic("echo", "Chip export", 8);
+  topic("vacant", "Port Strikes", 8);
+  for (const id of ["tariffs", "unnamed", "echo"]) event(`${id}-own`, id, [id]);
+  return { tree, event };
+}
+
+test("an event's second topic is one whose name a single headline says, at or above its cut-off", async () => {
+  const { tree, event } = secondTopicWorld();
+  const events: Record<string, [angle: number, ...headlines: string[]]> = {
+    said: [8, "Port strikes end as a trade tariff cut lifts chip exports"],
+    "said-by-a-cluster": [8, "Chip makers react", "New trade tariffs on chips"],
+    "split-across-headlines": [8, "Chip trade slows", "Tariff talks stall"],
+    "one-word": [8, "Tariffs hit chip makers"],
+    "below-the-cut-off": [45, "Trade tariffs on chips widen"],
+    unplaced: [8, "Trade tariffs return"],
+    "no-vector": [8, "Trade tariffs on hold"],
+  };
+  for (const [id, [, ...headlines]] of Object.entries(events)) event(id, id === "unplaced" ? null : "chips", headlines);
+  for (const id of ["unplaced", "no-vector"]) tree.events.get(id)!.also_in = "tariffs";
+  const known = new Map(Object.entries(events).filter(([id]) => id !== "no-vector")
+    .map(([id, [angle]]) => [id, degrees(angle)]));
+  const mark = async (second_topic_name_share: number) => {
+    await markSecondTopics({
+      tree, eventIds: Object.keys(events), known, vectors: { read: async () => [] },
+      rule: { second_topic_name_share },
+    });
+    return Object.keys(events).filter(id => tree.events.get(id)!.also_in === "tariffs");
+  };
+  expect(await mark(1)).toEqual(["said", "said-by-a-cluster"]);
+  expect(await mark(0.5)).toEqual(["said", "said-by-a-cluster", "split-across-headlines", "one-word"]);
+  expect([...tree.events.values()].filter(one => one.also_in !== undefined && one.also_in !== "tariffs")).toEqual([]);
+});
 
 test("a story cluster must pass most recent members and also reach the founder", () => {
   // 42 degrees passes both newest members but falls under the founder floor: a chain cannot drift away.
