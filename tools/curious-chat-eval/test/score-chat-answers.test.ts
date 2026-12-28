@@ -41,7 +41,7 @@ function record(case_id: string, over: Partial<AnswerRecord> = {}): AnswerRecord
     outcome: "answered", rewrite: null, candidates: [candidate("gold", 4), candidate("other", -2)],
     story_ids: ["gold", "other"], gold_item_ids: ["gold"], reference: "It did.", must_not_state: [],
     matched_ids: [], premise: "Gold story.", prompt: "p", answer: "It did [1].", refused: false,
-    sentences: [sentence("It did.", [1])], turn_metrics: null, stage_ms: {}, timings: null, memory_answer: null,
+    sentences: [sentence("It did.", [1])], turn_metrics: null, stage_ms: {}, timings: null,
     error: null, ...over,
   };
 }

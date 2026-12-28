@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildMemoryMessages, fitAnswerPrompt, writeStoryText, type PromptStory, type PromptTurn } from "../src/build-answer-prompt";
+import { fitAnswerPrompt, writeStoryText, type PromptStory, type PromptTurn } from "../src/build-answer-prompt";
 import { ChatConfigSchema } from "../src/declare-chat-config";
 import { appendSystemSuffix, type ChatMessage } from "../src/load-chat-model";
 
@@ -61,14 +61,6 @@ test("a prompt is cut to the budget: the weakest spare sentence, then the last s
   const bare = await fit(cut.tokens - 1);
   expect([bare.stories, bare.evidence.map(one => one.score)]).toEqual([1, [5]]);
   await expect(fit(20)).rejects.toThrow("does not fit");
-});
-
-test("the memory call reads no story", () => {
-  const messages = buildMemoryMessages("Who won the 1998 World Cup?", settings);
-  expect(messages).toEqual([
-    { role: "system", content: settings.prompts.memory_system },
-    { role: "user", content: "Who won the 1998 World Cup?" },
-  ]);
 });
 
 test("a model's switch ends the system message and leaves the others", () => {

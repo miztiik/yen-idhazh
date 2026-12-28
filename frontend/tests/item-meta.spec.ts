@@ -138,9 +138,14 @@ test('all folded outlets and repeat-outlet pieces stay reachable via native deta
         ['$app/state', './state.mjs'],
         ['./ChatGlyph.svelte', './ChatGlyph.server.mjs']
     ]);
+    await compiled('src/lib/components/SoundMeter.svelte', 'SoundMeter', [
+        ['$lib/speech/listening-context', lib('speech/listening-context')],
+        ['$lib/speech/measure-loudness', lib('speech/measure-loudness')]
+    ]);
     await compiled('src/lib/components/ReadAloud.svelte', 'ReadAloud', [
         ['$lib/speech/describe-story', lib('speech/describe-story')],
-        ['$lib/speech/listening-context', lib('speech/listening-context')]
+        ['$lib/speech/listening-context', lib('speech/listening-context')],
+        ['./SoundMeter.svelte', './SoundMeter.server.mjs']
     ]);
     await compiled('src/lib/components/SourceLink.svelte', 'SourceLink', []);
     const modPath = await compiled('src/lib/components/ItemMeta.svelte', 'ItemMeta', metaRewrites);

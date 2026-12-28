@@ -133,13 +133,18 @@ Where a voice cannot be downloaded or run, the browser's own voice reads the sam
 sentences, with the same player. Picking a voice in the player tries the
 downloaded voices again.
 
-While a story plays, a player docked to the bottom of the screen offers say
-again, play or pause, next story, speed, voice and autoplay. The keyboard works
-too: Space or K, the left and right arrows for sentences, P and N for stories,
-minus and equals for speed, and Escape to close. Keys never act while the reader
-is typing, choosing in a menu or pressing a focused button.
+While a story plays, a player docked to the bottom of the screen draws the sound
+wave of the sentence being read, filling as it plays, above say again, play or
+pause, next story, speed, voice and autoplay. The button that started the story
+shows five bars that move with the voice, and a pause glyph under the pointer.
+Each sentence's loudness is measured once from its samples, so drawing costs
+under a millisecond a frame. The browser's own voice cannot be measured: the bars
+breathe and the line fills word by word. The keyboard works too: Space or K, the
+left and right arrows for sentences, P and N for stories, minus and equals for
+speed, and Escape to close. Keys never act while the reader is typing, choosing
+in a menu or pressing a focused button.
 
-The sentence being read is highlighted and its current word underlined. The
+The sentence being read is highlighted and its current word boxed. The
 page scrolls to keep the sentence in view until the reader scrolls by hand;
 **Back to reading** in the player returns. Clicking or tapping a sentence while
 the player is open reads from there.

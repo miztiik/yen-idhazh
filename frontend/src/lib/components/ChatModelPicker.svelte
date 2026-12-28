@@ -2,6 +2,7 @@
 	/** Which model will answer, and what does it still need? */
 	import { base } from '$app/paths';
 	import type { HeldChatModel } from '$lib/chat/hold-chat-model.svelte';
+	import { downloadSize } from '$lib/format';
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 	import type { ModelChoice } from '../../../../packages/curious-chat/src/list-model-choices';
@@ -18,9 +19,8 @@
 	// A model that closed the tab has no build left to try, so only forgetting that brings it back.
 	const stuck = $derived(status.kind === 'none' ? choices.find((choice) => choice.crashed) : undefined);
 
-	const size = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`);
 	const download = (step: LadderStep) =>
-		held.isKept(step) ? 'Downloaded' : `${size(held.sizeMb(step))} download`;
+		held.isKept(step) ? 'Downloaded' : `${downloadSize(held.sizeMb(step))} download`;
 	const describe = (choice: ModelChoice) =>
 		!choice.usable
 			? 'Closed this tab last time'
@@ -68,7 +68,7 @@
 	>
 		{status.percent === null
 			? `Starting ${status.name}`
-			: `Downloading ${status.name} \u00b7 ${status.percent}% of ${size(status.mb)}`}
+			: `Downloading ${status.name} \u00b7 ${status.percent}% of ${downloadSize(status.mb)}`}
 	</p>
 	<p class="sr-only" role="status">
 		{status.percent === null ? `Starting ${status.name}` : `Downloading ${status.name}`}
@@ -85,7 +85,7 @@
 		<button type="button" class="chip" popovertarget="chat-model-picker">
 			{#if !kept}<Icon id="download" size={14} />{/if}
 			<span>
-				Model: {single || held.choice ? '' : 'Automatic \u00b7 '}{target.name}{#if !kept}{` \u00b7 ${size(held.sizeMb(target))}`}<span
+				Model: {single || held.choice ? '' : 'Automatic \u00b7 '}{target.name}{#if !kept}{` \u00b7 ${downloadSize(held.sizeMb(target))}`}<span
 						class="sr-only"
 					>
 						download</span

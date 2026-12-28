@@ -26,6 +26,12 @@ export type Mark = 'listen-sentence' | 'listen-word' | 'listen-hover';
 /** Marks text without changing the page's markup; a browser without highlights reads on unmarked. */
 export function mark(name: Mark, range: Range | null): void {
 	if (!('highlights' in CSS)) return;
-	if (range) CSS.highlights.set(name, new Highlight(range));
-	else CSS.highlights.delete(name);
+	if (!range) {
+		CSS.highlights.delete(name);
+		return;
+	}
+	const highlight = new Highlight(range);
+	// The word's box sits on top of its sentence's.
+	if (name === 'listen-word') highlight.priority = 1;
+	CSS.highlights.set(name, highlight);
 }

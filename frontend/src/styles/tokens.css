@@ -39,6 +39,8 @@
 	--color-mark: #1f354e;
 	/* The sentence being read aloud; not the search match, which means something else. */
 	--color-spoken: #123238;
+	/* The word being read, boxed on top of its sentence. */
+	--color-spoken-word: #235270;
 	/* A finished step in Curious chat. Never a verdict, which the band colours are. */
 	--color-done: #5cb98b;
 	--code-ground: #0f131b;
@@ -256,6 +258,7 @@
 	   same fifth that reads as a whisper on #141922 reads as a block here. */
 	--color-mark: #cce0f5;
 	--color-spoken: #cdedf0;
+	--color-spoken-word: #94c7e6;
 	--color-done: #1f7a4d;
 	--code-ground: #ffffff;
 	--code-text: #101828;
