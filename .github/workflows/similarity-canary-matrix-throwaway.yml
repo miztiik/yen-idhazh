@@ -1,0 +1,120 @@
+name: Similarity judge comparison
+
+# Disposable: runs the five-judge comparison on this branch only and is never merged. A push asks the three proof
+# cases; with the selected cases file committed at CASES_FILE, a push runs the full matrix.
+on:
+  push:
+    branches: [compare-judges-ci]
+
+permissions:
+  contents: read
+
+env:
+  MATRIX_ROOT: backend/var/similarity-canary-matrix
+  IDHAZH_RUN_LOG: backend/var/similarity-run-log.jsonl
+  CASES_FILE: .github/similarity-judge-cases.json
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      models: ${{ steps.freeze.outputs.models }}
+      slices: ${{ steps.freeze.outputs.slices }}
+      llama_cpp_build: ${{ steps.release.outputs.llama_cpp_build }}
+      llama_cpp_release: ${{ steps.release.outputs.llama_cpp_release }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/council-runtime
+      - name: Freeze the cases, prompt and settings
+        id: freeze
+        run: |
+          set -euo pipefail
+          if [ -f "$CASES_FILE" ]; then args=(--cases "$CASES_FILE"); else args=(--proof); fi
+          bun run --no-install services/content-similarity-judge/src/stage-canary-matrix-cli.ts \
+            freeze "${args[@]}" --output "$MATRIX_ROOT" >> "$GITHUB_OUTPUT"
+          jq -r '"cases=\(.cases | length) known=\([.cases[] | select(.cohort == "known")] | length) slices=\(.slices)"' \
+            "$MATRIX_ROOT/input.json"
+      - id: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --cwd tools/select-runtime-release
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: matrix-input
+          path: ${{ env.MATRIX_ROOT }}/input.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  measure:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        model: ${{ fromJSON(needs.plan.outputs.models) }}
+        slice: ${{ fromJSON(needs.plan.outputs.slices) }}
+    env:
+      MODEL: ${{ matrix.model }}
+      SLICE: ${{ matrix.slice }}
+      LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
+      LLAMA_CPP_RELEASE: ${{ needs.plan.outputs.llama_cpp_release }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/council-runtime
+      - uses: actions/download-artifact@v8
+        with:
+          name: matrix-input
+          path: ${{ env.MATRIX_ROOT }}
+      - name: Stage the model and record this host
+        run: |
+          set -euo pipefail
+          bun run --no-install services/content-similarity-judge/src/stage-canary-matrix-cli.ts stage \
+            --input "$MATRIX_ROOT/input.json" --model "$MODEL" --output "$MATRIX_ROOT/config"
+          day="$(date -u +%F)"
+          jq -n --arg day "$day" --arg run "$day-$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" \
+            --arg job "$GITHUB_JOB" --argjson attempt "$GITHUB_RUN_ATTEMPT" --argjson shard "$SLICE" \
+            '{date:$day,ask_placement:false,writer:{run_id:$run,attempt:$attempt,job:$job,
+            pipeline_name:"similarity-matrix",task_name:"compare-judges",shard:$shard,producer:"telemetry.silicon",git_sha:$sha}}' \
+            > "$MATRIX_ROOT/host-context.json"
+          bun run --no-install services/host-fingerprints/src/index.ts --fingerprint \
+            --context "$MATRIX_ROOT/host-context.json" --state-root "$MATRIX_ROOT/host-state" \
+            | jq -e '.row' > "$MATRIX_ROOT/host.json"
+      - id: serving
+        timeout-minutes: 45
+        uses: ./.github/actions/llama-serving
+        with:
+          llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.plan.outputs.llama_cpp_release }}
+          config_root: ${{ env.MATRIX_ROOT }}/config
+      - name: Prove bounded thinking, then stream every case
+        timeout-minutes: 300
+        env:
+          LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
+        run: |
+          set -euo pipefail
+          exec bun run --no-install services/llama-serving/src/run-serving-job.ts run \
+            --config-root "$MATRIX_ROOT/config" -- \
+            bun run --no-install services/content-similarity-judge/src/measure-canary-matrix-cli.ts \
+            --input "$MATRIX_ROOT/input.json" --model "$MODEL" --slice "$SLICE" \
+            --host "$MATRIX_ROOT/host.json" --config "$MATRIX_ROOT/config" --output "$MATRIX_ROOT/results"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: matrix-results-${{ matrix.model }}-${{ matrix.slice }}
+          path: ${{ env.MATRIX_ROOT }}/results/*.json
+          if-no-files-found: warn
+          retention-days: 7
+          overwrite: true
+      - uses: ./.github/actions/upload-run-log
+        if: always()
