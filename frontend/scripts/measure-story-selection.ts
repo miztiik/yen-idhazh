@@ -84,7 +84,7 @@ for (const query of queries) {
 	if (plan.kind !== 'question') otherKinds.push(`${query.id} (${plan.kind})`);
 	const meaning: ReturnType<typeof rank>[] = [];
 	for (const text of plan.queries) {
-		meaning.push(rank(loaded, await embed(text), { minScore: assist.similarity_floor, range: plan.window! }));
+		meaning.push(rank(loaded, await embed(text), { minScore: settings.retrieve.similarity_floor, range: plan.window! }));
 	}
 	const relevant = new Set(query.relevant.map(keyOf));
 	for (const slots of SLOTS) {
@@ -104,7 +104,7 @@ for (const query of queries) {
 
 const vectors = entries.filter((entry) => entry.vector !== null).length;
 console.log(`Story selection over ${months.join(', ')}: ${queries.length} labelled queries, ${entries.length} headlines, ${vectors} with a vector.`);
-console.log(`Similarity floor ${assist.similarity_floor}, fusion_k ${settings.fusion_k}, configured headline_words ${settings.headline_words}.`);
+console.log(`Similarity floor ${settings.retrieve.similarity_floor}, fusion_k ${settings.fusion_k}, configured headline_words ${settings.headline_words}.`);
 console.log(`Machine: ${cpus()[0]?.model.trim()} x ${cpus().length}, ${Math.round(totalmem() / 2 ** 30)} GiB, ${platform()} ${arch()}; bun ${process.versions.bun}; transformers.js ${env.version}.`);
 if (otherKinds.length > 0) console.log(`Not read as a question: ${otherKinds.join(', ')}.`);
 console.log(`\n| slots | ${ARMS.join(' | ')} | fused minus meaning | fused better / same / worse |`);

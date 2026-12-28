@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { cleanStreamedText } from "../src/clean-streamed-text";
 import { cutRepetition } from "../src/cut-repetition";
 import { describeAnswerRun } from "../src/describe-answer-run";
 import { orderCitedStories } from "../src/order-cited-stories";
@@ -8,10 +7,6 @@ import { promptOpensReasoning, readAnswer } from "../src/read-answer";
 test("stories number by first citation, not by their place in the prompt", () => {
   const sentences = [{ cites: [2] }, { cites: [] }, { cites: [1, 2] }, { cites: [3] }];
   expect(orderCitedStories(sentences)).toEqual([2, 1, 3]);
-});
-
-test("a streamed answer shows no citation mark, even a half-written one", () => {
-  expect(cleanStreamedText("Rates rose [2]. **Banks** expect more [1")).toBe("Rates rose. Banks expect more");
 });
 
 test("a reply is cut where it repeats a sentence, as a small model looping on the refusal does", () => {

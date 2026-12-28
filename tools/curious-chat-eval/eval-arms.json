@@ -1,0 +1,5 @@
+{
+  "full": {},
+  "no_rewrite": { "rewrite": { "enabled": false } },
+  "no_rerank": { "rerank": { "enabled": false } }
+}

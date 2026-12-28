@@ -3,6 +3,7 @@
 	import { onMount, tick } from 'svelte';
 	import { version } from '$app/environment';
 	import { DOWNLOAD_MB } from '$lib/assist/loader';
+	import { HeldChatJudges } from '$lib/chat/hold-chat-judges.svelte';
 	import { HeldChatModel } from '$lib/chat/hold-chat-model.svelte';
 	import { Conversation } from '$lib/chat/hold-conversation.svelte';
 	import { readPublishedDigest } from '$lib/chat/read-published-digest';
@@ -18,6 +19,7 @@
 	let { data } = $props();
 
 	let held = $state.raw<HeldChatModel | null>(null);
+	let judges = $state.raw<HeldChatJudges | null>(null);
 	let talk = $state.raw<Conversation | null>(null);
 	let question = $state('');
 	let input: HTMLInputElement | undefined = $state();
@@ -30,18 +32,23 @@
 	onMount(() => {
 		// Events stay in this tab; the console is the only place they are written.
 		const record = createChatRecorder((event) => console.info(JSON.stringify(event)));
+		judges = new HeldChatJudges(data.settings, record);
 		held = new HeldChatModel(data.settings, record, {
 			webgpu: data.runtimeMb.webgpu + DOWNLOAD_MB,
 			wasm: data.runtimeMb.wasm + DOWNLOAD_MB
-		});
-		talk = new Conversation(data.settings, readPublishedDigest(data.months, data.similarityFloor), record);
+		}, judges);
+		talk = new Conversation(data.settings,
+			readPublishedDigest(data.months, data.settings.retrieve.similarity_floor), judges, record);
 		void held.read();
-		return () => held?.close();
+		return () => {
+			held?.close();
+			judges?.close();
+		};
 	});
 
 	// Follows an answer as it grows, but not once the reader has scrolled up to read.
 	let following = true;
-	const growth = () => [turns.length, latest?.phase, latest?.streamed, latest?.sentences, latest?.memory];
+	const growth = () => [turns.length, latest?.phase, latest?.words, latest?.sentences, latest?.memory];
 	$effect.pre(() => {
 		growth();
 		following = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 96;
@@ -65,7 +72,16 @@
 			question = text;
 			return;
 		}
-		await talk.answer(turn, model, held.storiesPerAnswer);
+		const answered = await talk.answer(turn, model, {
+			limit: held.storiesPerAnswer,
+			sentences: held.evidenceSentences,
+			mobile: held.device?.mobile ?? false
+		});
+		if (!answered) {
+			talk.drop(turn);
+			question = text;
+		}
+		await held.refreshKept();
 	}
 
 	function pick(text: string) {
@@ -119,6 +135,7 @@
 			{#each turns as turn (turn.id)}
 				<ChatAnswer
 					{turn}
+					helperPercent={judges?.percent ?? null}
 					canRecall={!talk?.busy && status.kind === 'ready' && held?.ready?.step.id === turn.writtenBy?.id}
 					onrecall={() => held?.ready && talk?.recall(turn, held.ready)}
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
