@@ -12,6 +12,8 @@ export type CaseCandidate = {
   task: TreeJudgeTask; subjects: CaseSubject[]; features: TreeFeature[]; day_gap: number;
   /** The name a name_coverage or pill_check question asks about. */
   topic_name?: string;
+  /** The event answer a fact_check question asks about. */
+  claim?: string;
 };
 /** What may be drawn from a stratum; `build` gives its questions, or none when it turns out to hold none. */
 export type CaseUnit = { key: string; build: () => CaseCandidate[] };

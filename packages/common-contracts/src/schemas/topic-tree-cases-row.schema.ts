@@ -5,7 +5,9 @@ import { CountSchema, NonEmptySchema, RunIdSchema, SchemaVersionSchema, Sha256Sc
 import { AccountingDaySchema } from "./recorded-instant.schema";
 import { MetricPopulationSchema } from "./topic-metrics-row.schema";
 
-export const TOPIC_TREE_CASES_ROW_VERSION = "2026-12-28" as const;
+export const TOPIC_TREE_CASES_ROW_VERSION = "2026-12-29" as const;
+/** The layout written before claim. */
+export const TOPIC_TREE_CASES_VERSION_WITHOUT_CLAIM = "2026-12-28" as const;
 /** The layout written before topic_name. */
 export const TOPIC_TREE_CASES_VERSION_WITHOUT_NAME = "2026-12-27" as const;
 
@@ -38,10 +40,13 @@ const treeCaseCells = z.strictObject({
   window: MetricPopulationSchema.describe("The live tree, or a frozen tune or holdout window."),
   topic_name: NonEmptySchema.nullable().default(null).describe(
     "The topic name a drawn name_coverage case asks about, or the hot name a drawn pill_check does; null for others."),
+  claim: NonEmptySchema.nullable().default(null)
+    .describe("The event answer a drawn fact_check case asks about, such as Who: Acme; null for every other case."),
 });
 type TreeCaseCells = z.infer<typeof treeCaseCells>;
-/** A row as stored: one written before topic_name lacks it. */
-export type StoredTopicTreeCasesRow = Omit<TreeCaseCells, "topic_name"> & Partial<Pick<TreeCaseCells, "topic_name">>;
+/** A row as stored: one written before topic_name or claim lacks it. */
+export type StoredTopicTreeCasesRow = Omit<TreeCaseCells, "topic_name" | "claim">
+  & Partial<Pick<TreeCaseCells, "topic_name" | "claim">>;
 
 function checkTreeCase(row: StoredTopicTreeCasesRow, ctx: z.RefinementCtx): void {
   const planted = row.planted_expected !== null;
@@ -51,6 +56,9 @@ function checkTreeCase(row: StoredTopicTreeCasesRow, ctx: z.RefinementCtx): void
   if (((row.topic_name ?? null) !== null) !== named) {
     reject(ctx, "only a drawn name_coverage or pill_check case names a subject", ["topic_name"]);
   }
+  if (((row.claim ?? null) !== null) !== (row.task === "fact_check" && !planted)) {
+    reject(ctx, "only a drawn fact_check case claims an answer", ["claim"]);
+  }
 }
 
 export const TopicTreeCasesRowSchema = treeCaseCells.superRefine(checkTreeCase).meta({
@@ -58,11 +66,16 @@ export const TopicTreeCasesRowSchema = treeCaseCells.superRefine(checkTreeCase).
   changelog: [
     {
       version: TOPIC_TREE_CASES_ROW_VERSION,
+      change: "Add claim, the event answer a drawn fact_check case asks about.",
+      why: "The judge asks whether an event's reports support it, so the case keeps the answer; older rows read as null.",
+    },
+    {
+      version: TOPIC_TREE_CASES_VERSION_WITHOUT_CLAIM,
       change: "A pill_check case names its hot topic or event in topic_name.",
       why: "The judge checks that a pilled story belongs under the name a reader is shown.",
     },
     {
-      version: TOPIC_TREE_CASES_ROW_VERSION,
+      version: TOPIC_TREE_CASES_VERSION_WITHOUT_CLAIM,
       change: "Add topic_name, the topic name a drawn name_coverage case asks about.",
       why: "The judge asks whether the name covers a headline, so the case keeps the name; older rows read as null.",
     },
@@ -77,9 +90,11 @@ export type TopicTreeCasesRow = TreeCaseCells;
 export const TopicTreeCasesRowContract = {
   schemaVersion: TOPIC_TREE_CASES_ROW_VERSION, schema: TopicTreeCasesRowSchema,
 } as const;
-const RowBeforeTopicNameSchema = treeCaseCells.omit({ topic_name: true }).superRefine(checkTreeCase);
+const RowBeforeClaimSchema = treeCaseCells.omit({ claim: true }).superRefine(checkTreeCase);
+const RowBeforeTopicNameSchema = treeCaseCells.omit({ topic_name: true, claim: true }).superRefine(checkTreeCase);
 /** Every stored layout a reader opens, current first; writers use only the current contract. */
 export const TopicTreeCasesRowReadContracts: { schema: z.ZodType<StoredTopicTreeCasesRow>; schemaVersion: string }[] = [
   TopicTreeCasesRowContract,
+  { schema: RowBeforeClaimSchema, schemaVersion: TOPIC_TREE_CASES_VERSION_WITHOUT_CLAIM },
   { schema: RowBeforeTopicNameSchema, schemaVersion: TOPIC_TREE_CASES_VERSION_WITHOUT_NAME },
 ];

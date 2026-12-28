@@ -88,6 +88,14 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     report_chars: positive, max_tokens: positive, temperature: z.number().min(0), faithfulness_floor: ratio,
     headline_chars: positive, summary_chars: positive, name_chars: positive, detail_chars: positive,
   }),
+  /** Why and how of multi-report events. */
+  explanations: z.strictObject({
+    prompt_file: relativePath, max_events: z.int().nonnegative(), max_reports: z.int().min(2).max(10),
+    report_chars: positive, max_tokens: positive, temperature: z.number().min(0), faithfulness_floor: ratio,
+    answer_chars: positive.max(1000),
+    /** A why or how repeating this many words of a report in a row is a copied sentence. */
+    copied_words: z.int().min(2),
+  }),
   briefing: z.strictObject({
     prompt_file: relativePath, events: z.int().min(1).max(12), event_chars: positive, max_tokens: positive,
     temperature: z.number().min(0), text_chars: positive, faithfulness_floor: ratio,
