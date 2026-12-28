@@ -8,7 +8,7 @@ import { loadJoinScorerSettings } from "./declare-join-scorer";
 import type { QualitySettings } from "./declare-quality-settings";
 import type { TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
-import type { TreeDecision, TreeRelation } from "./declare-tree-stage-contracts";
+import type { TreeDecision, TreeRelation, TreeRevision } from "./declare-tree-stage-contracts";
 import type { StoryEncoder } from "./encode-story-texts";
 import { readMetricHistory } from "./file-metric-rows";
 import { readTreeHistory } from "./read-judged-cases";
@@ -26,6 +26,8 @@ export async function scoreJudgedTree(input: {
   decisions: readonly TreeDecision[];
   /** Story cluster pairs this run linked for the first time. */
   relations: readonly TreeRelation[];
+  /** This run's merges and splits. */
+  revisions?: readonly TreeRevision[];
   /** The second model family's answers on the join scorer's joins tonight. */
   audit: ScorerAudit | null;
   /** The committed settings; the run applies the adopted trial setting itself. */
@@ -48,8 +50,8 @@ export async function scoreJudgedTree(input: {
   ]);
   const operation = createRootContext();
   return runTreeJudging({
-    map: input.map, decisions: input.decisions, relations: input.relations, audit: input.audit, pastRows, settings,
-    judged, scorerSettings, registry: input.registry,
+    map: input.map, decisions: input.decisions, relations: input.relations, revisions: input.revisions ?? [],
+    audit: input.audit, pastRows, settings, judged, scorerSettings, registry: input.registry,
     planted: listPlantedTreeCases(canaries.tree_cases), history, date: input.date, runId: input.runId, signal,
     encode: texts => encoder.encode([...texts], operation, signal),
     readStories: ({ from, to }) => readPublishedStories(root, settings.published_root,

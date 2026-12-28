@@ -6,6 +6,15 @@ import type { ChangeLog } from "./record-graph-changes";
 // The graph store holds no longer a name.
 const MAX_NAME_CHARS = 1024;
 
+/** A topic a merge or split renamed takes no saved words, so it is named again from what it holds now. */
+export const forgetRenamedTopics = (
+  previous: PreviousTopicMap | null, renamed: ReadonlySet<string>,
+): PreviousTopicMap | null => previous === null || renamed.size === 0 ? previous : {
+  ...previous,
+  topics: previous.topics.map(topic => renamed.has(topic.topic_key)
+    ? { ...topic, label_reason: "not_labelled", topic_sentences: [] } : topic),
+};
+
 /**
  * A topic takes the saved words of its own ID: the model may have named it after the last run stored it. An event
  * takes a digest headline once, then keeps it until it is renamed for losing too many of the stories it covered.
