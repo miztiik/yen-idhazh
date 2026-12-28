@@ -2,10 +2,10 @@
 
 **Last Updated**: 2026-12-27
 
-How do judged cases score the topic tree, move its event join floors and try its
-topic clustering? The topic run asks questions about [its own tree](topic-tree.md),
-the nightly content-similarity judge answers them, and the answers score any
-setting by replaying it. No step waits for a person.
+How do judged cases score the topic tree, fit its join scorer, move its join
+floors and try its topic clustering? The topic run asks questions about
+[its own tree](topic-tree.md), the nightly content-similarity judge answers them,
+and the answers score any setting by replaying it. No step waits for a person.
 
 ## The loop
 
@@ -28,9 +28,15 @@ setting by replaying it. No step waits for a person.
 | `block_grouping` | How do up to six related reports group into events and occurrences? | A cluster with a copy and its neighbours; reports whose pair answers contradict each other |
 | `odd_story`, `odd_event` | Which of six reports or headlines does not belong? Chance is 1 in 6 | Five from an event or topic and one from the nearest; a topic gets up to three different draws |
 | `duplicate_topic` | Are two groups of headlines one subject? | Each topic beside its nearest one |
+| `relation` | Are two linked story clusters linked developments of one happening? | The new [follows and related links](topic-tree.md#links-between-story-clusters) of the run and of the placements before it, the central report of each end |
 
 Each join case keeps what the linker weighed: both floors, the recent members
-passed, shared names, the publication gap and the candidate's rank and margin.
+passed, shared names, the publication gap, the candidate's rank and margin, the
+[scorer's measures](topic-tree.md#how-a-new-story-cluster-finds-its-event), the
+fixed rule's verdict and, when a scorer joins, its probability. A trial's join
+questions keep what its replay weighed, with the verdict of the rule in force,
+not the candidate's. A rare-name question is not weighed, so a later draw that
+has the measures may ask it again.
 
 A question never shows a score, the current grouping or a role. Both readings
 swap the sides or reshuffle the items. A case's id comes from its task and its
@@ -63,8 +69,9 @@ one out, which counts each reading.
 | Topic | Odd-one-out accuracy | Unplaced share, duplicate topics, IDs kept |
 
 The [registry](../../config/topic-metrics.json) names every metric, including
-precision, recall, wrong and missed joins by day gap, and the judge's own health
-(planted caught, same answer both ways, unresolved share, minutes). Intervals
+precision, recall, wrong and missed joins by day gap, link precision, and the
+judge's own health (planted caught, same answer both ways, unresolved share,
+minutes). Intervals
 are 95 percent over 1,000 resamples of the cases, drawn from a seeded stream, so
 a re-run gives the same numbers. `population` says whether a row scored the live
 tree or a frozen window.
@@ -77,10 +84,11 @@ text and links them from an empty tree. Their story vectors stay in the
 [state snapshot](topic-tree.md#the-state), so each is encoded once. A level runs
 one trial at a time, and the two share up to 20 new questions a night.
 
-**Event join floors.** A candidate moves `link_similarity` or
-`anchored_similarity` by 0.02. The run asks only where the candidate tree
-differs, and decides once 30 tune cases and every changed join are answered, or
-after 14 days. It is adopted only when:
+**Event join floors.** A candidate moves `link_similarity`, `anchored_similarity`
+or the founder floor by 0.02; while a [join scorer](#the-join-scorer) joins, only
+the founder floor still decides a join, so only it moves. The run asks only where
+the candidate tree differs, and decides once 30 tune cases and every changed join
+are answered, or after 14 days. It is adopted only when:
 
 - the interval of its paired B-Cubed F1 gain on `tune` is wholly above zero;
 - neither CEAF-e nor events per judged event is surely worse, and the weakest
@@ -101,15 +109,38 @@ Otherwise it is held. An adopted setting is filed again every day, so it stays
 inside the days the run reads. Setting `judged` to null turns the judged cases,
 scores and trials off; the rows already filed stay.
 
+## The join scorer
+
+A logistic model over the
+[ten measures](topic-tree.md#how-a-new-story-cluster-finds-its-event) of a story
+cluster and a hot candidate event, joining above the founder floor; a
+[dormant event comes back](topic-tree.md#how-events-fade-and-come-back) by the
+fixed rule. `config/topic-join-scorer.json` holds its settings.
+
+| Step | Rule |
+| --- | --- |
+| Fit | On a run that fitted topics, at most once in `cadence.fit_every_days`, `ml-logistic-regression` learns from the agreed YES or NO `event_join` answers the linker measured, leaving out the `holdout` window and every story published in its days; it needs `min_cases` (200) |
+| Cut | The probability with the best F1 whose precision on those answers reaches `precision_floor` (0.90), at most `max_cut_step` (0.05) from the cut in force |
+| Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, the lower 95% bound of its precision reaches `precision_floor`, and its event B-Cubed F1 is surely above the fixed rule's |
+| Trial | A version that clears the gates is tried like a floor step, ahead of any step, and must clear them again when decided; one that fails them is filed `held` with why |
+| Rollback | A second model family judges up to `judged.audit_cases` (10) of the live joins the version in force made, a night, and the counts add up over every night it was in force; once `min_audit_joins` (30) are settled, a version whose upper bound of the confirmed share is below `precision_floor` is filed `rolled_back` and the one before it, or the fixed rule, joins again |
+
+The fit, the cut and the gates weigh each case by the inverse of its sampling
+chance, measure joins under the founder floor as the linker decides them, and
+bound a share by the cases' effective number. Every version is filed in
+`tree-setting-trials` with the whole model, so any run can apply or restore it.
+
 ## Settings
 
 | File | Holds |
 | --- | --- |
 | `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, expiry, sizes and topic vetoes, bootstrap |
 | `config/topic-metrics.json` `nightly_sample` | How many live cases each kind draws a night |
+| `config/topic-join-scorer.json` | The scorer's measures, fit and gates |
+| `config/track-topics.json` `tree.scorer_enforced` | Whether a scorer that cleared its gates joins; false keeps the fixed rule |
 | `config/judges/content-similarity-judge.json` `tree_cases` | Cases a night, lookback, reasoning budgets, repeat penalty, one prompt file a task |
 
-A night draws about 105 live and 35 frozen cases, plus up to 20 for the trials.
+A night draws about 115 live and 35 frozen cases, plus up to 20 for the trials.
 Tree cases run after the pair draw and stop at the shard's deadline; what is
 left is asked on a later night.
 
@@ -132,6 +163,11 @@ of one level would split the same nightly budget.
 duplicate its shard, settle and report code. Its model was compared with two
 others on these questions and kept
 ([readings](../reference/benchmarks/what-candidate-judges-answer-on-tree-questions.md)).
+
+**A second family rolls a scorer back.** The scorer learned from the judge's
+answers, so only a model that did not teach it can catch a mistake both repeat.
+A night settles ten joins at most, so testing each alone would soon roll back a
+version at 90% true precision; the counts add up instead.
 
 ## See also
 

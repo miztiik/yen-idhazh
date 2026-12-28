@@ -29,7 +29,9 @@
 	const tone = (key: ClassifiedOutcome) => `var(${OUTCOME_STYLE[key].token})`;
 	const blank = 'var(--color-surface)';
 	const mix = (from: string, to: string, share: number) => `color-mix(in oklab, ${to} ${100 * share}%, ${from})`;
-	const [entropyLow, entropyMiddle, entropyHigh] = ['var(--fill-low)', 'var(--judge-unclear)', 'var(--fill-high)'];
+	// Colours no answer uses, so a cell's mix never reads as YES, UNCLEAR, split or NO.
+	const [entropyLow, entropyMiddle, entropyHigh] = ['var(--judge-entropy-low)', 'var(--judge-entropy-middle)',
+		'var(--judge-entropy-high)'];
 	function entropyPaint(bits: number): string {
 		const position = Math.min(1, bits / MAX_ENTROPY_BITS);
 		return position <= 0.5

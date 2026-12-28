@@ -1,35 +1,9 @@
 /** How does the reading page ask its voice worker for sentences and voices? */
 import type { BrowserSpeechConfig } from '@idhazh/common-contracts/config-files/browser-speech-config';
-import {
-	VoiceReplySchema,
-	type SentenceRequest,
-	type VoiceReply,
-	type VoiceRequest,
-	type VoiceStatus
-} from './declare-voice-messages';
-import type { WeightedWord } from './time-words';
-
-export type SentenceAudio = { samples: Float32Array; words: WeightedWord[] };
-
-export type VoiceEvents = {
-	downloading(voice: string, received: number, total: number): void;
-	catalogue(voices: VoiceStatus[]): void;
-};
-
-export type VoiceEngine = {
-	synthesize(request: SentenceRequest): Promise<SentenceAudio>;
-	/** Downloads a voice without switching to it. */
-	fetch(voice: string): Promise<void>;
-	close(): void;
-};
-
-export type ConnectVoices = (events: VoiceEvents) => VoiceEngine;
-
-export class VoiceError extends Error {
-	constructor(message: string, readonly stage: 'download' | 'speech') {
-		super(message);
-	}
-}
+import { makePolicedWorkerUrl } from '../make-policed-worker-url';
+import { VoiceError, type ConnectVoices, type SentenceAudio } from './declare-voice-engine';
+import { VoiceReplySchema, type VoiceReply, type VoiceRequest } from './declare-voice-messages';
+import workerUrl from './synthesize-sentences.worker?worker&url';
 
 type Deferred<T> = { promise: Promise<T>; resolve(value: T): void; reject(error: Error): void };
 
@@ -45,7 +19,9 @@ function deferred<T>(): Deferred<T> {
 
 export function connectVoiceWorker(config: BrowserSpeechConfig): ConnectVoices {
 	return (events) => {
-		const worker = new Worker(new URL('./synthesize-sentences.worker.ts', import.meta.url), { type: 'module' });
+		// The page's policy bounds where the voice worker can reach.
+		const bootstrap = makePolicedWorkerUrl(workerUrl);
+		const worker = new Worker(bootstrap, { type: 'module' });
 		const sentences = new Map<number, Deferred<SentenceAudio>>();
 		const fetches = new Map<string, Deferred<void>>();
 		let nextId = 0;
@@ -108,6 +84,7 @@ export function connectVoiceWorker(config: BrowserSpeechConfig): ConnectVoices {
 			},
 			close() {
 				worker.terminate();
+				URL.revokeObjectURL(bootstrap);
 				failAll(new DOMException('The voice was closed.', 'AbortError'));
 			}
 		};
