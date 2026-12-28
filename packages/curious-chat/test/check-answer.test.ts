@@ -80,6 +80,13 @@ test("a date a story does not report cannot be disputed by it, and only punctuat
   expect((await check("No new films were made [1].")).sentences[0]!.text).toBe("No new films were made.");
 });
 
+test("markup, talk about answering and a refusal state nothing", async () => {
+  const { sentences, refused } = await check(
+    "Okay, here's my answer, following your instructions.<br> The evidence does not contain information about that.");
+  expect(sentences.map(one => one.claim)).toEqual([false, false]);
+  expect(refused).toBe(true);
+});
+
 test("an answer that only says the stories do not cover it is a refusal", async () => {
   expect((await check("The digest stories do not cover this.")).refused).toBe(true);
   expect((await check("The stories do not say why, but he died [1].")).refused).toBe(false);

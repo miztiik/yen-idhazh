@@ -37,9 +37,12 @@ const MARK = new RegExp(String.raw`\[\s*(?:(?:story|stories)\s+)?(${NUMBER_LIST}
 // A mark written after the full stop belongs to the sentence before it.
 const MARKS_AFTER_STOP = new RegExp(
   String.raw`([.!?]["'\u201d\u2019)]*)[ \t]*((?:\[\s*(?:(?:story|stories)\s+)?${NUMBER_LIST}\s*\][ \t]*)+)`, "giu");
+// A line break tag or an echoed fence marker states nothing.
+const MARKUP = /<\/?[a-z]+\s*\/?>|<<<[A-Z_]+>>>/giu;
 
 export function splitAnswer(answer: string): AnswerSentence[] {
-  const joined = answer.replace(MARKS_AFTER_STOP, (_, stop: string, marks: string) => ` ${marks.trim()}${stop} `);
+  const joined = answer.replace(MARKUP, " ")
+    .replace(MARKS_AFTER_STOP, (_, stop: string, marks: string) => ` ${marks.trim()}${stop} `);
   const sentences: AnswerSentence[] = [];
   for (const part of splitSentences(joined)) {
     const wrote = [...part.matchAll(MARK)].flatMap(mark => mark[1]!.match(/\d+/gu)!.map(Number));
@@ -58,11 +61,11 @@ export function splitAnswer(answer: string): AnswerSentence[] {
 
 // The ways English says the stories hold no answer, as a closed list; "but" or "however" adds a claim.
 const REFUSALS = [
-  /\b(?:digest|stories|story|articles?|sources?|text|information|summaries)\b[^.]{0,80}?\b(?:do|does|did)(?:\s+not|n['\u2019]t)\s+(?:\w+ly\s+)?(?:cover|mention|say|include|contain|answer|address|provide|discuss|report|state|specify|give|talk|tell|offer|have)\b/iu,
+  /\b(?:digest|stories|story|articles?|sources?|evidence|text|information|summaries)\b[^.]{0,80}?\b(?:do|does|did)(?:\s+not|n['\u2019]t)\s+(?:\w+ly\s+)?(?:cover|mention|say|include|contain|answer|address|provide|discuss|report|state|specify|give|talk|tell|offer|have)\b/iu,
   /\b(?:none|neither) of the (?:\w+ )?(?:stories|articles|sources)\b/iu,
-  /\b(?:there is|there['\u2019]s) (?:no|not any) (?:information|mention|story|news|coverage)\b/iu,
-  /\b(?:is|are|was|were) not (?:covered|mentioned|discussed|included|reported|addressed)\b[^.]{0,60}\b(?:digest|stories|story|articles?|sources?|text)\b/iu,
-  /\bnot (?:covered )?in the (?:digest|stories)\b/iu,
+  /\b(?:there is|there['\u2019]s) (?:no|not any) (?:information|evidence|mention|story|news|coverage)\b/iu,
+  /\b(?:is|are|was|were) not (?:covered|mentioned|discussed|included|reported|addressed)\b[^.]{0,60}\b(?:digest|stories|story|articles?|sources?|evidence|text)\b/iu,
+  /\bnot (?:covered )?in the (?:digest|stories|evidence)\b/iu,
 ];
 const CONTRAST = /\b(?:but|however|although|though|except)\b/iu;
 
@@ -90,17 +93,19 @@ function figuresOfStory(text: string): Set<number> {
 const dot = (left: readonly number[], right: readonly number[]) =>
   left.reduce((sum, value, index) => sum + value * right[index]!, 0);
 
-// "Yes" or "No" before a stop or comma answers the question, and "the evidence states that" points at
-// the prompt; what follows is the fact that is checked. "No new tolls" keeps its "No".
+// "Yes" or "No" before a stop or comma answers the question; "the evidence states that" and "the
+// answer is" point at the prompt. What follows is the fact that is checked. "No new tolls" keeps its "No".
 const LEAD = /^(?:yes|no)(?:\s*[,.:;!\u2014]\s*|\s+-\s+|$)/iu;
-const ATTRIBUTION = /^(?:according to (?:the )?(?:evidence|stories|story|sources?)\s*,\s*|(?:the )?(?:evidence|stories|story|sources?) (?:states?|suggests?|says?|shows?|indicates?|reports?) that\s+)/iu;
+const ATTRIBUTION = /^(?:according to (?:the )?(?:evidence|stories|story|sources?)\s*,\s*|(?:the )?(?:evidence|stories|story|sources?) (?:states?|suggests?|says?|shows?|indicates?|reports?) that\s+|the answer(?: to (?:your|the) question)? is that\s+)/iu;
+// Talk about the answering itself, such as "Okay, here is my response:", states nothing about the news.
+const PREAMBLE = /^(?:okay|ok|sure|certainly|alright|great)\b[^.]*\b(?:question|response|answer|instructions|guidelines)\b/iu;
 
 /** A written sentence without its leading words about the question; "Yes" or "No" alone claims nothing. */
 function readSentence({ text, wrote }: AnswerSentence): AnswerSentence & { claim: boolean } {
   const stripped = text.replace(LEAD, "").replace(ATTRIBUTION, "");
   if (stripped === "") return { text, wrote, claim: false };
   const fact = stripped.replace(/^\p{Ll}/u, letter => letter.toUpperCase());
-  return { text: fact, wrote, claim: !isRefusal(fact) && !fact.endsWith(":") };
+  return { text: fact, wrote, claim: !isRefusal(fact) && !PREAMBLE.test(fact) && !fact.endsWith(":") };
 }
 
 /**

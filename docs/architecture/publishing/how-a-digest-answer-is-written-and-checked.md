@@ -90,8 +90,8 @@ The draft is split into sentences with
 abbreviations such as "Mr." and "U.S." inside their sentence, and a citation
 written after the full stop counts for the sentence before it. A leading "Yes,"
 or "No," and openers such as "The evidence states that" are dropped, so what is
-checked is the fact after them. A refusal, or a line ending in a colon, claims
-nothing.
+checked is the fact after them. A refusal, talk about answering ("Okay, here is
+my response"), or a line ending in a colon claims nothing.
 
 The verifier is a natural language inference model: for a story's text and a
 claim, it says how likely the story entails the claim and how likely it

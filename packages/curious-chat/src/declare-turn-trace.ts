@@ -61,6 +61,7 @@ export const MetricsSchema = z.strictObject({
   context_precision: Unit.nullable().describe("RAGAS: useful stories ranked first; useful entails a claim."),
   answer_relevancy: Unit.nullable().describe("RAGAS: similarity of the question to one written from the answer."),
   generated_question: z.string().nullable(),
+  question_reply: z.string().nullable().describe("The model's whole reply when asked for that question."),
   contradicted: z.boolean().describe("A claim the model wrote that its stories contradict."),
   score: Unit.nullable().describe(
     "The hill-climbing score of this turn: the harmonic mean of faithfulness and answer relevancy, 0 when a claim "

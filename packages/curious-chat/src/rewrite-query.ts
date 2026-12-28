@@ -20,10 +20,10 @@ export function buildRewriteMessages(
   question: string, earlier: EarlierQuestion | null, settings: BrowserChatSettings,
 ): ChatMessage[] {
   const { rewrite } = settings;
-  const turn = (asked: string, before: EarlierQuestion | null) => before === null
-    ? `Question: ${oneLine(asked)}`
+  const turn = (asked: string, before: EarlierQuestion | null) => (before === null
+    ? `Question: ${oneLine(asked)}\n${rewrite.cue}`
     : `Earlier question: ${oneLine(before.question)}\nStory title: ${untrustedBlock(oneLine(before.title ?? ""))}\n`
-      + `Last question: ${oneLine(asked)}`;
+      + `Last question: ${oneLine(asked)}\n${rewrite.follow_up_cue}`);
   const examples = earlier === null
     ? rewrite.examples.map(({ question: asked, query }) => ({ asked, before: null, query }))
     : rewrite.follow_up_examples.map(({ question: asked, earlier: before, title, query }) =>
@@ -52,7 +52,8 @@ export function acceptRewrite(
   const query = oneLine(line.replace(LABEL, "").replace(/^["'\u201c]+|["'\u201d]+$/gu, ""));
   const words = splitWords(query);
   const { max_words, max_chars, keep_topic_share, max_new_words } = settings.rewrite;
-  if (words.length === 0 || words.length > max_words || query.length > max_chars) return reject("too long or empty");
+  if (words.length === 0) return reject("empty");
+  if (words.length > max_words || query.length > max_chars) return reject("too long");
   if (query.toLowerCase() === oneLine(question).toLowerCase()) return reject("the question, unchanged");
   const kept = new Set(stemsOf(query));
   const required = splitWords(question).filter(word => word.acronym || /\p{N}/u.test(word.text));

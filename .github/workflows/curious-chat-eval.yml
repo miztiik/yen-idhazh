@@ -207,7 +207,13 @@ jobs:
           root=backend/var/curious-chat-eval/graded
           args=()
           for profile in $(jq -r '.include[] | "\(.step)-\(.device)"' <<< "$PROFILES"); do
-            args+=(--out "$root/curious-chat-graded-$profile")
+            out="$root/curious-chat-graded-$profile"
+            # A run that failed or was cancelled is left out, not allowed to sink the others.
+            if [ -f "$out/answers.json" ] && [ -f "$out/faithfulness.json" ] && [ -f "$out/judgement.json" ]; then
+              args+=(--out "$out")
+            else
+              echo "::warning::no graded answers for $profile"
+            fi
           done
           bun run --no-install tools/curious-chat-eval/src/score-chat-answers.ts "${args[@]}" \
             --report backend/var/curious-chat-eval/report.md
