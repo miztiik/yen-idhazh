@@ -38,6 +38,17 @@ test("sentences keep their own citations, wherever the model writes them", () =>
     { text: "It cost Rs. 400 crore.", wrote: [1] },
     { text: "His film was Juror No. 2.", wrote: [2] },
   ]);
+  // The story credit a model copies from the prompt is not part of the fact.
+  expect(splitAnswer("Mint, 25 December 2026 \u2013 He was 96 [1]. Skyroot broke ground (Business Today, 25 December 2026) [2]."))
+    .toEqual([{ text: "He was 96.", wrote: [1] }, { text: "Skyroot broke ground.", wrote: [2] }]);
+});
+
+test("a figure written as money must be money in a story", async () => {
+  const rate = { ...stories[0]!, text: "The rupee rose to 96.65 against the US dollar on a \u20b9400-crore deal." };
+  const entailed: Judges = { ...judges, entailment: async pairs => pairs.map(() => ({ entail: 0.9, contradict: 0 })) };
+  const { sentences } = await checkAnswer("The bank sold $96.65 [1]. The deal is 400 crore rupees [1].", [rate], [],
+    { judges: entailed, embed, settings: settings.verify });
+  expect(sentences.map(one => one.verdict)).toEqual(["unconfirmed", "supported"]);
 });
 
 test("a claim its stories contradict is never supported, however close in meaning", async () => {
@@ -109,5 +120,6 @@ test("an answer that only says the stories do not cover it is a refusal", async 
   expect((await check("The digest stories do not cover this.")).refused).toBe(true);
   expect((await check("The stories do not say why, but he died [1].")).refused).toBe(false);
   expect(isRefusal("The bridge is not mentioned in any story.")).toBe(true);
+  expect(isRefusal("I don't know if he is alive.")).toBe(true);
   expect(isRefusal("The mayor did not say when the bridge opens.")).toBe(false);
 });

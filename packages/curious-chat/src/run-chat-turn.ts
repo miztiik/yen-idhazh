@@ -122,36 +122,15 @@ export async function runChatTurn(
   async function timed<T>(stage: Stage, work: () => Promise<T>): Promise<T> {
     const started = performance.now();
     const done = await work();
-    stage_ms[stage] = (stage_ms[stage] ?? 0) + Math.round(performance.now() - started);
+    stage_ms[stage] = Math.round(performance.now() - started);
     return done;
   }
 
-  const { plan: planned, query } = await timed("query", () => writeQuery(request, services, settings));
+  const { plan, query } = await timed("query", () => writeQuery(request, services, settings));
   if (query) onStage?.({ stage: "query", query });
-
-  // An overview takes the days' leads in order; a question is ranked by the reranker.
-  async function findStories(plan: StoryPlan) {
-    const gathered = await timed("retrieve", () => gatherStories(
-      plan, { limit: ranksText(plan.kind) ? settings.retrieve.candidates : limit, settings }, reader));
-    onStage?.({ stage: "retrieve", candidates: gathered.stories.length });
-    // A count reads headlines and ranks no text.
-    if (gathered.count) return { plan, gathered, ranked: { kept: gathered.stories, followed: 0, logits: null } };
-    const ranked = await timed("rerank", () => rankCandidates(
-      query?.standalone ?? question, gathered.stories,
-      ranksText(plan.kind) && settings.rerank.enabled ? judges : null,
-      { keep: limit, charsMax: settings.story_chars_max, cited: plan.cited }));
-    return { plan, gathered, ranked };
-  }
-
-  let found = await findStories(planned);
-  // A month a question names may be when things happened, not when they were reported, so when
-  // nothing those days published is near the question, the days up to today are searched too.
-  const { window } = planned;
-  if (ranksText(planned.kind) && window && window.to < today
-    && nothingNear(found.ranked, settings.rerank.nothing_found_logit)) {
-    found = await findStories({ ...planned, window: { from: window.from, to: today } });
-  }
-  const { plan, gathered, ranked } = found;
+  const gathered = await timed("retrieve", () => gatherStories(
+    plan, { limit: ranksText(plan.kind) ? settings.retrieve.candidates : limit, settings }, reader));
+  onStage?.({ stage: "retrieve", candidates: gathered.stories.length });
   const base = {
     kind: plan.kind, window: plan.window, count: gathered.count, prompt: null, answer: "", timings: null,
   };
@@ -164,6 +143,11 @@ export async function runChatTurn(
       checked: unchecked(false), trace: trace({ outcome: "count" }) };
   }
 
+  // An overview takes the days' leads in order; a question is ranked by the reranker.
+  const ranked = await timed("rerank", () => rankCandidates(
+    query?.standalone ?? question, gathered.stories,
+    ranksText(plan.kind) && settings.rerank.enabled ? judges : null,
+    { keep: limit, charsMax: settings.story_chars_max, cited: plan.cited }));
   const kept = new Set(ranked.kept.map(storyKey));
   const candidates = gathered.stories.map((story): CandidateTrace => ({
     date: story.date, item_id: story.item_id, score: story.score,

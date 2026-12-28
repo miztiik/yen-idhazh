@@ -67,8 +67,11 @@ export function planStories(
   const followed = pointsBack ? earlier : null;
   const before = followed ? readDateWords(followed.question) : null;
   // A question that points back and names no date keeps the previous question's dates.
-  const periods = asked.periods.length === 0 && before ? before.periods : asked.periods;
-  const window = resolveTimeWindow(periods, today, settings);
+  const dated = asked.periods.length === 0 && before ? before : asked;
+  const named = resolveTimeWindow(dated.periods, today, settings);
+  // What happened in a period is often reported after it, so a search for it reads up to today.
+  const searched = kind === "question" || kind === "follow_up";
+  const window = named && searched && dated.happened ? { from: named.from, to: today } : named;
   const plan = { kind, window, cited: kind === "follow_up" ? (followed?.cited ?? []) : [] };
   if (kind === "overview") return { ...plan, queries: [], topics: [] };
   if (kind === "count") {

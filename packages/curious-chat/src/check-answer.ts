@@ -39,6 +39,10 @@ const MARKS_AFTER_STOP = new RegExp(
   String.raw`([.!?]["'\u201d\u2019)]*)[ \t]*((?:\[\s*(?:(?:story|stories)\s+)?${NUMBER_LIST}\s*\][ \t]*)+)`, "giu");
 // A line break tag or an echoed fence marker states nothing.
 const MARKUP = /<\/?[a-z]+\s*\/?>|<<<[A-Z_]+>>>/giu;
+// A story's credit as the prompt writes it, "Mint, 25 December 2026", which a model copies.
+const CREDIT_DAY = String.raw`,\s*\d{1,2} \p{Lu}\p{Ll}+ \d{4}`;
+const CREDIT = new RegExp(
+  String.raw`\s*\([^()]*${CREDIT_DAY}\)|^[^.!?()]{1,60}${CREDIT_DAY}\s+[\u2013\u2014-]\s+`, "gu");
 
 export function splitAnswer(answer: string): AnswerSentence[] {
   const joined = answer.replace(MARKUP, " ")
@@ -50,6 +54,7 @@ export function splitAnswer(answer: string): AnswerSentence[] {
       .replace(MARK, " ")
       .replace(/^\s*(?:[-*\u2022#]+|\d{1,2}[.)])\s+/u, "")
       .replace(/\*\*|__|`/gu, "")
+      .replace(CREDIT, "")
       .replace(/\s+/gu, " ")
       .replace(/ ([.,;:!?])/gu, "$1")
       // What a removed mark leaves hanging: "as indicated in." and ",.".
@@ -69,6 +74,7 @@ const REFUSALS = [
   /\b(?:there is|there['\u2019]s) (?:no|not any) (?:information|evidence|mention|story|news|coverage)\b/iu,
   /\b(?:is|are|was|were) not (?:covered|mentioned|discussed|included|reported|addressed)\b[^.]{0,60}\b(?:digest|stories|story|articles?|sources?|evidence|text)\b/iu,
   /\bnot (?:covered )?in the (?:digest|stories|evidence)\b/iu,
+  /^I (?:do not|don['\u2019]t|cannot|can['\u2019]t) (?:know|tell|say|confirm|determine|answer)\b/iu,
 ];
 const CONTRAST = /\b(?:but|however|although|though|except)\b/iu;
 
@@ -82,10 +88,27 @@ const UNITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "e
 const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const SPELLED = new RegExp(`\\b(?:(${TENS.join("|")})(?:[- ](${UNITS.slice(1, 10).join("|")}))?|(${UNITS.join("|")})|(dozen))\\b`, "giu");
 
-const figuresIn = (text: string) =>
-  (text.match(/\d+(?:,\d{3})*(?:\.\d+)?/gu) ?? []).map(figure => Number(figure.replaceAll(",", "")));
+const NUMBER = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
+// Money is a figure with a currency written before it, "$96.65", or after it, "400 crore rupees".
+const MONEY = new RegExp(
+  String.raw`(?<mark>\$|\u20b9|\u20ac|\u00a3|\b(?:USD|INR|Rs\.?|EUR|GBP))\s?(?<after>${NUMBER})`
+  + String.raw`|(?<before>${NUMBER})(?:[\s-]*(?:thousand|lakh|million|crore|billion|trillion|bn))*[\s-]*`
+  + String.raw`(?<word>dollar|rupee|euro|pound)s?\b`, "giu");
+const CURRENCIES: Record<string, string> = {
+  "$": "usd", usd: "usd", dollar: "usd", "\u20b9": "inr", rs: "inr", "rs.": "inr", inr: "inr", rupee: "inr",
+  "\u20ac": "eur", eur: "eur", euro: "eur", "\u00a3": "gbp", gbp: "gbp", pound: "gbp",
+};
+const toNumber = (figure: string) => Number(figure.replaceAll(",", ""));
 
-function figuresOfStory(text: string): Set<number> {
+/** Each number a text states, and each written as money, so an exchange rate is not dollars sold. */
+function figuresIn(text: string): (number | string)[] {
+  const numbers = (text.match(new RegExp(NUMBER, "gu")) ?? []).map(toNumber);
+  const money = [...text.matchAll(MONEY)].map(({ groups }) =>
+    `${CURRENCIES[(groups!.mark ?? groups!.word)!.toLowerCase()]} ${toNumber((groups!.after ?? groups!.before)!)}`);
+  return [...numbers, ...money];
+}
+
+function figuresOfStory(text: string): Set<number | string> {
   const spelled = [...text.matchAll(SPELLED)].map(([, tens, unit, small, dozen]) => {
     if (tens) return 20 + 10 * TENS.indexOf(tens.toLowerCase()) + (unit ? UNITS.indexOf(unit.toLowerCase()) : 0);
     return dozen ? 12 : UNITS.indexOf(small!.toLowerCase());

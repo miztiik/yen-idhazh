@@ -89,7 +89,7 @@ test("a contradicted claim scores 0 even when relevancy cannot be measured", asy
   expect([metrics.contradicted, metrics.answer_relevancy, metrics.score]).toEqual([true, null, 0]);
 });
 
-test("a month with nothing near the question is searched up to today, as reports come later", async () => {
+test("a question about a past month also reads later reports of it", async () => {
   const { model } = recorded("", "He died at 96 [1].");
   const result = await runChatTurn(request("did eastwood die in October"), { model, embed, judges: judges(5), reader }, settings);
   expect([result.window, result.trace.outcome]).toEqual([{ from: "2026-10-01", to: DATE }, "answered"]);

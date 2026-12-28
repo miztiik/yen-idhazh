@@ -95,9 +95,10 @@ The draft is split into sentences with
 abbreviations such as "Mr." and "U.S." inside their sentence, and a citation
 written after the full stop counts for the sentence before it. A leading "Yes,"
 or "No,", openers such as "The evidence states that" or "Based on the news
-reports,", and words a removed citation leaves hanging ("as stated in.") are
-dropped, so what is checked is the fact. A refusal, talk about answering ("Okay,
-here is my response"), or a line ending in a colon claims nothing.
+reports,", a copied story credit ("Mint, 25 December 2026"), and words a removed
+citation leaves hanging ("as stated in.") are dropped, so what is checked is the
+fact. A refusal ("I don't know if ..."), talk about answering ("Okay, here is my
+response"), or a line ending in a colon claims nothing.
 
 The verifier is a natural language inference model: for a story's text and a
 claim, it says how likely the story entails the claim and how likely it
@@ -105,7 +106,9 @@ contradicts it. It reads every claim against the stories it cites, and against
 every other story text and evidence sentence near it in meaning
 (`verify.premise_similarity_min`). A story disputes a claim when it contradicts
 it (`contradict_min`) without entailing it and reports every figure the claim
-states; a story silent on a date cannot contradict it.
+states; a story silent on a date cannot contradict it. A figure written as money
+("$96.65", "400 crore rupees") must be money in the story too, so an exchange
+rate cannot support a sum sold.
 
 | Verdict | When |
 | --- | --- |

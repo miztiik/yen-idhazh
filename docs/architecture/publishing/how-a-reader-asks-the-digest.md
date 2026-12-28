@@ -118,10 +118,9 @@ Several dates span from the first to the last. Dates wholly outside reach read
 nothing. A follow-up that names no date keeps the previous question's. Date words
 leave the text that is ranked. Weekday names are not read as dates.
 
-A story is dated when it was reported, which can be after the event. So when a
-named window ends before today and nothing in it is near the question, a question
-or a follow-up also reads from the window's first day up to today. A count keeps
-the named days.
+What happened in a period is often reported after it, so a question or a
+follow-up that says "in" or "during" reads from the period's first day up to
+today. A count and an overview keep the named days.
 
 ## Settings
 
