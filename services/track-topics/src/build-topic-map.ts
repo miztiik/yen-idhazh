@@ -78,6 +78,7 @@ function mapTopic(
     label: node.name ?? keywordTitle(node.keywords.map(keyword => keyword.term)),
     summary: node.summary,
     label_reason: node.label_reason,
+    label_check: "not_checked",
     label_faithfulness: null,
     keywords: node.keywords,
     topic_sentences: sentences,

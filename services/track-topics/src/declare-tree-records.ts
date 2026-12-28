@@ -87,7 +87,13 @@ export const TopicPropsSchema = z.strictObject({
   runs_seen: z.int().nonnegative(),
   /** The UTC day of the full fit that made or last kept it; a nightly pass inherits the last one. */
   fitted_on: z.iso.date(),
-}).meta(meta("Declare the props of a topic node."));
+}).meta({
+  ...meta("Declare the props of a topic node."),
+  changelog: [
+    { version: TREE_RECORD_VERSION, change: "Allow the unsupported_word and duplicate_name label reasons." },
+    { version: TREE_RECORD_VERSION, change: "Declare the props of a topic node." },
+  ],
+});
 
 const { evidence_sentence: _copied, ...keptFactFields } = StoryFactsSchema.shape;
 /** A story's facts as the public snapshot keeps them: without the sentence copied from its article. */
