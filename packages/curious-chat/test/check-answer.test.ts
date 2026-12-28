@@ -91,6 +91,10 @@ test("a date a story does not report cannot be disputed by it, and only punctuat
   };
   const { sentences } = await check("Based on the news reports, he died on December 22 [2].", weekday);
   expect(sentences.map(one => [one.text, one.verdict])).toEqual([["He died on December 22.", "supported"]]);
+  // Alone, the weekday report cannot contradict a date it never states.
+  const alone = await checkAnswer("He died on December 22 [1].", [stories[0]!], [],
+    { judges: weekday, embed, settings: settings.verify });
+  expect(alone.sentences[0]!.verdict).toBe("unconfirmed");
   expect((await check("No new films were made [1].")).sentences[0]!.text).toBe("No new films were made.");
 });
 
