@@ -300,7 +300,7 @@ export function cellOf(column: string, value: unknown): Row[string] {
 
 /** Columns that store a list or a struct, which a row holds as JSON text. */
 const JSON_COLUMNS: Partial<Record<LedgerName, readonly string[]>> = {
-	'feed-health-state': ['links'],
+	'feed-health-state': ['links', 'article_request_outcomes'],
 	'item-health': ['section_ids', 'tags'],
 	'selected-articles': ['ratings'],
 	'task-performance': ['task_cgroup', 'process_measurements']

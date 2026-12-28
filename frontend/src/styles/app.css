@@ -74,6 +74,7 @@
 
 	--color-chat-glyph-from: var(--chat-glyph-from);
 	--color-chat-glyph-to: var(--chat-glyph-to);
+	--color-chat-star: var(--chat-star);
 	--color-glyph-tone-0: var(--glyph-tone-0);
 	--color-glyph-tone-1: var(--glyph-tone-1);
 	--color-glyph-tone-2: var(--glyph-tone-2);

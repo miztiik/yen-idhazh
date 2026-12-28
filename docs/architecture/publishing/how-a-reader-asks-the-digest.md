@@ -24,21 +24,24 @@ is embedded by the site's search encoder, and the answer is written by a model i
 a worker.
 
 It is laid out as a chat app: its own slim bar (the menu, the way home and
-saving), where alone on the site the wordmark's gradient drifts slowly, no site
-footer, and a question box that stays at the bottom - docked to the screen's
-edge on a phone. The bar, the conversation and the box share one column as wide
-as `frame.reading_max_px`. The reader's words sit in a tinted bubble and the
-answer is read straight off the page. On a wide screen each answer's stories sit
-in a quiet list beside its text. Before the first question it offers
-`browser.suggestions`.
+"New chat"), where alone on the site the wordmark's gradient drifts slowly, no
+site footer, and a question box that stays at the bottom - docked to the
+screen's edge on a phone. The bar, the conversation and the box share one column
+as wide as `frame.reading_max_px`. The box grows with the question and holds the
+model and the send button; Enter sends and Shift+Enter starts a line. It invites
+with `browser.placeholder`, and while the reader is in it its outline takes the
+wordmark's gradient with a glint running round it. The reader's words sit in a
+tinted bubble and the answer is read straight off the page. On a wide screen
+each answer's stories sit in a quiet list beside its text. Before the first
+question it offers `browser.suggestions`.
 
 A story's Ask link on a reading page arrives as `?story=<date>/<item id>`. The
 page reads that published day and puts "What happened: " and the story's headline
 in the box, without sending it. The link carries an address and no words, so a
 crafted link cannot put its own text in front of the model.
 
-- Sending the first question loads the model. A chip above the box names the
-  model that will answer - Automatic, or the reader's
+- Sending the first question loads the model. A chip in the box names the model
+  that will answer - Automatic, or the reader's
   [choice](how-a-readers-browser-loads-a-chat-model.md#choosing-a-model) - with
   everything a first answer downloads until this browser holds it, and opens the
   list of models with their sizes and licences. While a download is still to
@@ -68,13 +71,13 @@ crafted link cannot put its own text in front of the model.
   answer was made" when it read none), gives the search used, the stories found
   and read, the draft's claims by verdict, each stage's time and the turn's
   [measures](how-a-digest-answer-is-written-and-checked.md#measures-of-each-turn).
-- When a question with no dates was not confirmed or found nothing, a button
-  asks it again over the whole `max_window_days`. A failed question offers "Try
-  again".
+- When a question with no dates was not confirmed or found nothing, "Search
+  further back" asks it again over the whole `max_window_days`. A failed question
+  offers "Try again".
 - A follow-up keeps the last answer's cited stories, and the model rewrites it
   to stand on its own. Each question gets a fresh prompt, so the model's context
   never fills. "New chat" clears the conversation and what a follow-up reads.
-- "Save this conversation" downloads the
+- "Save this conversation", in the newest answer's row, downloads the
   [chat export](../../../packages/curious-chat/src/declare-chat-export.ts).
 - Stop ends a reply early; the words written until then are still checked and
   cited. On the CPU it ends the model's worker, which loads again from the

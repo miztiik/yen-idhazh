@@ -3,8 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import {
-  DiscoveredArticleRowContract, FeedHealthStateRowContract, PlanRunRowContract,
+  DiscoveredArticleRowContract, FeedHealthStateRowContract, FeedHealthStateRowSchema, PlanRunRowContract,
   RejectedArticleRowContract, SelectedArticleRowContract, SelectedArticlesArtifactSchema,
 } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
@@ -16,11 +17,19 @@ import type { PlanInputs } from "../src/load-plan-inputs";
 import { createExecutionOutputs } from "../scripts/feed-ingest-plan-outputs";
 
 const recordings = new URL("../../../tests/fixtures/feed-ingest-plan/entry-points/", import.meta.url);
+const recordedHealthRow = z.object(FeedHealthStateRowSchema.shape).extend({
+  publisher_id: FeedHealthStateRowSchema.shape.publisher_id.default(null),
+  article_request_outcomes: FeedHealthStateRowSchema.shape.article_request_outcomes.default(null),
+});
 
 export async function readPlannerOutputRecording() {
+  const response = await Bun.file(new URL("response.json", recordings)).json();
+  const health = await Bun.file(new URL("health.json", recordings)).json();
+  response.health.rows = response.health.rows.map((row: unknown) => recordedHealthRow.parse(row));
+  health.rows = health.rows.map((row: unknown) => recordedHealthRow.parse(row));
   return {
-    response: PlanResponseSchema.parse(await Bun.file(new URL("response.json", recordings)).json()),
-    health: FeedHealthStateUpdateResponseSchema.parse(await Bun.file(new URL("health.json", recordings)).json()),
+    response: PlanResponseSchema.parse(response),
+    health: FeedHealthStateUpdateResponseSchema.parse(health),
     artifact: SelectedArticlesArtifactSchema.parse(await Bun.file(new URL("selected-articles.json", recordings)).json()),
   };
 }
@@ -30,7 +39,9 @@ export async function writePlannerOutputRecording(inputs: PlanInputs, partial = 
   async function write<T extends { date: string }>(
     ledger: keyof PlanInputs["registrations"], name: string, contract: LedgerRowContract<T>,
   ): Promise<PersistLedgerResult> {
-    const rows = contract.schema.array().parse(await Bun.file(new URL(`${name}.rows.json`, recordings)).json())
+    const raw = await Bun.file(new URL(`${name}.rows.json`, recordings)).json();
+    const rows = contract.schema.array().parse(name === "feed-health-state"
+      ? raw.map((row: unknown) => recordedHealthRow.parse(row)) : raw)
       .map(row => name === "plan-runs" && partial ? contract.schema.parse({
         ...row, status: "partial", failure_code: "PERSIST_FAILED", selected_articles_artifact: null,
       }) : row);

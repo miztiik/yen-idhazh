@@ -51,7 +51,8 @@ export function plannerRecordings(day = "2026-10-20", attempt = 1, execution = 1
     {
       name: "feed-health-state", contract: FeedHealthStateRowContract,
       row: FeedHealthStateRowSchema.parse({
-        feed_id: "fixture-feed", endpoint_key: deriveUrlKey("https://example.org/feed"),
+        feed_id: "fixture-feed", publisher_id: null, article_request_outcomes: null,
+        endpoint_key: deriveUrlKey("https://example.org/feed"),
         checked_at: at, availability: "eligible", strikes: 0,
         links: [], check_result: null, rest_until: null,
         first_confirmed_failure_at: null, failed_recovery_checks: 0,
