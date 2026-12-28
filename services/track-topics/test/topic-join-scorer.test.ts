@@ -74,11 +74,16 @@ describe("a fitted scorer", () => {
     for (const one of holdout) {
       expect(scoreEventJoin(scorer, one.features) >= scorer.cut).toBe(one.judged.answer === "YES");
     }
-    const check = (held: JoinExample[], reference = referenceOf(held, one => one.rule_joins)) =>
-      checkJoinScorer(scorer, held, settings, bootstrap, FLOOR, { reference, maxRise: 0.05 });
+    const check = (held: JoinExample[], reference = referenceOf(held, one => one.rule_joins)) => checkJoinScorer(
+      scorer, held, settings, bootstrap, FLOOR, { reference, maxMissedRise: 0.05, minDifferentCases: 10 });
     expect(check(holdout).passes).toBe(true);
 
     expect(check(holdout.slice(0, 79))).toEqual({ passes: false, reason: "79 of 80 held-out judged joins" });
+    // Too few joins of two events to trust a fall in wrong joins, however sure it looks.
+    const rarelyDifferent = holdout.map((one, index) => one.judged.answer !== "NO" || index < 10 ? one
+      : { ...one, judged: { ...one.judged, answer: "YES", answer_swapped: "YES" } });
+    expect(check(rarelyDifferent))
+      .toEqual({ passes: false, reason: "5 of 10 held-out judged joins of two events" });
     // Every join right, but too few joins to be sure of 90%.
     const fewJoins = holdout.map((one, index) => index < 20 || one.judged.answer === "NO" ? one
       : { ...one, features: { ...one.features, term_similarity: 0.1 } });

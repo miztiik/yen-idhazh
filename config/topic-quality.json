@@ -1,7 +1,7 @@
 {
   "version": "2026-12-28",
   "changelog": [
-    {"version": "2026-12-28", "change": "Score the labelled replay on event labels, and cap the joins an event setting may miss above fixed reference floors."},
+    {"version": "2026-12-28", "change": "Score the labelled replay on event labels; cap missed joins from fixed floors, and need different-event cases to adopt."},
     {"version": "2026-12-27", "change": "Declare how a topic setting trial is judged."},
     {"version": "2026-12-27", "change": "Declare the judged cases drawn each night, the frozen tune and holdout windows and the setting trials."},
     {"version": "2026-12-26", "change": "Declare the labelled pairs replayed for event linking and the report's trend length."}
@@ -32,6 +32,7 @@
     "trial_expiry_days": 14,
     "trial_new_cases": 20,
     "min_trial_cases": 30,
+    "min_different_event_cases": 10,
     "topic_trial_duplicate_cases": 10,
     "topic_trial_min_retention": 0.5,
     "audit_cases": 10,

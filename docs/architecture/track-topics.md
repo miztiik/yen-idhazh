@@ -179,7 +179,8 @@ method.
 
 The workflow's run page shows a Markdown summary: health, briefing, biggest
 events, a chart of minutes per stage, the checks and event linking against the
-last run.
+last run. Like the console, both read a value measured under an older version of
+its metric as not measured.
 
 ## Story facts from the digest job
 
@@ -419,7 +420,7 @@ targets only for measures the registry does not hold.
 
 **Joins are scored on event labels.** An occurrence label calls a ferry sinking
 and its later death toll two things, but they are one event, so joins scored on
-those labels counted correct joins as wrong: 223 of the 547 pairs they call
+those labels counted correct joins as wrong: 214 of the 547 pairs they call
 different are one event.
 
 **The replay links each set of pairs on its own.** B-Cubed and CEAF-e need a

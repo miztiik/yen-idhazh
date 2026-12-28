@@ -119,8 +119,14 @@ export function applyReferenceFloors(
 
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 
-/** A window replayed at the reference floors, and how far above the joins it misses a setting or scorer may go. */
-export type MissedJoinCeiling = { reference: TreeLabels; maxRise: number };
+/** What a fall in wrong joins must meet before it adopts a setting or scorer. */
+export type AdoptionLimits = {
+  /** A window replayed at the reference floors, whose missed joins the ceiling starts from. */
+  reference: TreeLabels;
+  maxMissedRise: number;
+  /** Judged joins to another event the fall must be measured on. */
+  minDifferentCases: number;
+};
 
 /**
  * Why a setting or scorer misses too many judged joins, or null: it may miss at most `maxRise` more than the reference
@@ -134,9 +140,9 @@ export function findMissedJoinBreach(againstReference: ReadonlyMap<string, Compa
 }
 
 /**
- * Adopt a candidate only when it surely joins fewer different events on tune, stays under the missed-join ceiling, no
- * veto is surely worse and the holdout window no trial replays joins no more different events. The gain is the fall in
- * the wrong-join share, so above zero is better.
+ * Adopt a candidate only when enough judged joins to another event show it surely joins fewer of them on tune, it
+ * stays under the missed-join ceiling, no veto is surely worse and the holdout window no trial replays joins no more
+ * different events. The gain is the fall in the wrong-join share, so above zero is better.
  */
 export function decideEventTrial(input: {
   tune: ReadonlyMap<string, Comparison>;
@@ -145,6 +151,9 @@ export function decideEventTrial(input: {
   holdout: ReadonlyMap<string, Comparison>;
   weakest: { current: Interval | null; candidate: Interval | null };
   maxMissedJoinRise: number;
+  /** Tune cases judged to be joins to another event, which the wrong-join share is measured on. */
+  tuneDifferentCases: number;
+  minDifferentCases: number;
 }): { status: "active" | "held"; reason: string; gain: number | null; gain_low: number | null; gain_high: number | null } {
   const wrong = input.tune.get("event_wrong_join_share");
   // `0 -` keeps a setting that changes nothing at 0 rather than -0.
@@ -152,6 +161,11 @@ export function decideEventTrial(input: {
     status, reason, gain: wrong === undefined ? null : 0 - wrong.gain,
     gain_low: wrong === undefined ? null : 0 - wrong.high, gain_high: wrong === undefined ? null : 0 - wrong.low,
   });
+  // A resample with no join to another event has no share, so a few cases make a gain look certain: file none.
+  if (input.tuneDifferentCases < input.minDifferentCases) {
+    const reason = `${input.tuneDifferentCases} of ${input.minDifferentCases} judged tune cases of two events`;
+    return { status: "held", reason, gain: null, gain_low: null, gain_high: null };
+  }
   if (wrong === undefined) return decided("held", "no judged tune case to score");
   if (wrong.high >= 0) return decided("held", "the interval of the gain reaches zero");
   const breach = findMissedJoinBreach(input.tuneAgainstReference, input.maxMissedJoinRise);

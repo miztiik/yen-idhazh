@@ -293,10 +293,12 @@ later developments, reactions and results? The definition is the judge's, in
 [event-join.txt](../../config/prompts/judge-topic-tree/event-join.txt). A pair
 labelled `same` above is one event by definition. The other 570 (547
 `different`, 23 `cannot_tell`) were judged again from day, title and summary
-only, giving 242 `same`, 324 `different` and 4 `cannot_tell`: 223 of the 547
-`different` pairs are one event. Each row names its model; no person has
-confirmed them. A second reading of 30 random pairs agreed on all 30, but the
-same session read both, so it is not an independent check.
+only, giving 232 `same`, 334 `different` and 4 `cannot_tell`: 214 of the 547
+`different` pairs are one event. Two editions of one recurring series, such as
+listicles, daily price reports or news briefings, are two events. Each row
+names its model; no person has confirmed them. A second reading of 30 random
+pairs agreed on all 30, but the same session read both, so it is not an
+independent check.
 
 ### Judging, audit and fixed-split flow
 

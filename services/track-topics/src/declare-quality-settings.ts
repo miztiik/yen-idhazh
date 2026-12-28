@@ -49,6 +49,11 @@ const JudgedSettingsSchema = z.strictObject({
   trial_new_cases: count,
   /** Judged tune cases a trial needs before it is decided. */
   min_trial_cases: z.int().positive(),
+  /**
+   * Judged joins to another event a fall in wrong joins needs before it may adopt, in a trial's tune cases and a
+   * scorer's held-out joins: with one, every resample that draws it agrees and the interval collapses.
+   */
+  min_different_event_cases: z.int().positive(),
   /** Duplicate-topic pairs a topic setting trial asks of each side in each window. */
   topic_trial_duplicate_cases: count,
   /** A topic setting is held when fewer than this share of the current topics would keep their ID under it. */

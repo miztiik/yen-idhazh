@@ -7,7 +7,7 @@
 {"pair_id": "p0011", "verdict": "different", "reason": "Google publisher payments and a tribunal judge's commute are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0018", "verdict": "different", "reason": "A model release being scrapped and a separate agent launch by the same firm.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0019", "verdict": "different", "reason": "A battery dispatch record and a lawsuit against OpenAI are unrelated.", "labeller": "claude-sonnet-5.6"}
-{"pair_id": "p0020", "verdict": "same", "reason": "Both roundups lead with the same US sanctions push on Iran, outlined then announced.", "labeller": "claude-sonnet-5.6"}
+{"pair_id": "p0020", "verdict": "different", "reason": "Two editions of a daily news briefing that both lead on Iran sanctions.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0022", "verdict": "same", "reason": "India's Ukraine peace effort: Kyiv's reaction, then India's minister on it.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0023", "verdict": "different", "reason": "A solar power deal and a stock exchange revival are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0026", "verdict": "different", "reason": "Samsung tablet launch and Samsung budget phone launch are separate products.", "labeller": "claude-sonnet-5.6"}
@@ -74,7 +74,7 @@
 {"pair_id": "p0121", "verdict": "same", "reason": "Apple's CEO handover to Ternus.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0124", "verdict": "different", "reason": "A research study and NVIDIA's local AI releases are separate.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0127", "verdict": "same", "reason": "Follow-ups to the one Flydubai cockpit attack.", "labeller": "claude-sonnet-5.6"}
-{"pair_id": "p0130", "verdict": "same", "reason": "Two write-ups of the one viral 1980s AI photo trend.", "labeller": "claude-sonnet-5.6"}
+{"pair_id": "p0130", "verdict": "different", "reason": "Two separate ChatGPT-prompt listicles on one viral trend.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0132", "verdict": "different", "reason": "Romanian battery projects and a US materials plant are separate.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0133", "verdict": "different", "reason": "Canada's counter-tariffs and a WTO trade reading are separate.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0134", "verdict": "same", "reason": "Apple's foldable launch and Samsung's reaction to it.", "labeller": "claude-sonnet-5.6"}
@@ -115,7 +115,7 @@
 {"pair_id": "p0204", "verdict": "same", "reason": "Both are happenings at the one BRICS summit in Delhi.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0205", "verdict": "same", "reason": "Apple's leadership handover and Cook's new pay as chair.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0206", "verdict": "same", "reason": "Leaders' reactions to the one Flydubai cockpit attack.", "labeller": "claude-sonnet-5.6"}
-{"pair_id": "p0209", "verdict": "same", "reason": "Both roundups lead with the same US sanctions push on Iran, outlined then announced.", "labeller": "claude-sonnet-5.6"}
+{"pair_id": "p0209", "verdict": "different", "reason": "Two editions of a daily news briefing that both lead on Iran sanctions.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0210", "verdict": "different", "reason": "A Mistral agent release and an NVIDIA partnership are separate.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0211", "verdict": "same", "reason": "Apple's foldable iPhone: preview and launch.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0214", "verdict": "different", "reason": "A cabinet member's oil holdings and ChatGPT ads are unrelated.", "labeller": "claude-sonnet-5.6"}
@@ -152,7 +152,7 @@
 {"pair_id": "p0266", "verdict": "different", "reason": "Two separate nuclear power agreements.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0267", "verdict": "different", "reason": "Iran sanctions and a rocket technology transfer are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0268", "verdict": "same", "reason": "The US diesel export ban debate.", "labeller": "claude-sonnet-5.6"}
-{"pair_id": "p0272", "verdict": "same", "reason": "Analyst views on the same eighth weekly Nifty fall.", "labeller": "claude-sonnet-5.6"}
+{"pair_id": "p0272", "verdict": "different", "reason": "Two analysts' market columns on separate days.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0273", "verdict": "same", "reason": "Australia's fallout from the OpenAI Medicare breach.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0274", "verdict": "different", "reason": "Greek solar figures and a Tamil Nadu corruption claim are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0276", "verdict": "different", "reason": "Two separate Amazon investments in different countries.", "labeller": "claude-sonnet-5.6"}
@@ -179,7 +179,7 @@
 {"pair_id": "p0308", "verdict": "different", "reason": "A retail partnership and an AI agent launch are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0309", "verdict": "different", "reason": "A lab discovery and tree planting are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0311", "verdict": "same", "reason": "India's Ukraine peace effort: Kyiv's reaction, then India's minister on it.", "labeller": "claude-sonnet-5.6"}
-{"pair_id": "p0312", "verdict": "same", "reason": "One US-Iran escalation: a strike threat, then the strikes and oil's move.", "labeller": "claude-sonnet-5.6"}
+{"pair_id": "p0312", "verdict": "different", "reason": "Two daily oil price reports, each on its own day's move.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0315", "verdict": "same", "reason": "Iceland's EU referendum: voting day and the result.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0316", "verdict": "different", "reason": "A math claim and iPhone launch prices are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0317", "verdict": "same", "reason": "The record US diesel price and its push on oil.", "labeller": "claude-sonnet-5.6"}
@@ -236,7 +236,7 @@
 {"pair_id": "p0400", "verdict": "different", "reason": "Two different Asian Games gold medals.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0401", "verdict": "different", "reason": "An Adani investment plan and a festival initiative are separate.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0406", "verdict": "different", "reason": "A Hugging Face takeover and an OpenAI security report are separate.", "labeller": "claude-sonnet-5.6"}
-{"pair_id": "p0407", "verdict": "same", "reason": "China pressing Japan over Taiwan in the same days.", "labeller": "claude-sonnet-5.6"}
+{"pair_id": "p0407", "verdict": "different", "reason": "Two separate Chinese statements on Japan on separate days.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0410", "verdict": "same", "reason": "Apple's September event: preview and launch.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0411", "verdict": "same", "reason": "The new US sanctions drive on Iran: an analysis and its effects.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0412", "verdict": "different", "reason": "AI risk warnings and a gold leasing warning in Iran are unrelated.", "labeller": "claude-sonnet-5.6"}
@@ -278,7 +278,7 @@
 {"pair_id": "p0468", "verdict": "same", "reason": "Apple's CEO succession: the naming, then the handover.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0469", "verdict": "same", "reason": "Apple's September launch: shares before it and the India prices.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0470", "verdict": "different", "reason": "Russian comments on Israel and Japan's firefighting are unrelated.", "labeller": "claude-sonnet-5.6"}
-{"pair_id": "p0471", "verdict": "same", "reason": "Two write-ups of the one viral 1980s AI photo trend.", "labeller": "claude-sonnet-5.6"}
+{"pair_id": "p0471", "verdict": "different", "reason": "Two separate ChatGPT-prompt listicles on one viral trend.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0472", "verdict": "different", "reason": "A training speed-up and a deepfake investigation are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0473", "verdict": "different", "reason": "Stock and crypto market reports are separate.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0474", "verdict": "same", "reason": "One dispute over the Tata Sons listing mandate.", "labeller": "claude-sonnet-5.6"}
@@ -325,9 +325,9 @@
 {"pair_id": "p0532", "verdict": "different", "reason": "Crypto price reports on different days.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0535", "verdict": "different", "reason": "An IndyCar race and robot research are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0537", "verdict": "same", "reason": "The edible oil duty cut and farmers' opposition to it.", "labeller": "claude-sonnet-5.6"}
-{"pair_id": "p0538", "verdict": "same", "reason": "Two write-ups of the one viral 1980s AI photo trend.", "labeller": "claude-sonnet-5.6"}
+{"pair_id": "p0538", "verdict": "different", "reason": "Two separate ChatGPT-prompt listicles on one viral trend.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0540", "verdict": "same", "reason": "The Delhi BRICS summit and Xi's arrival for it.", "labeller": "claude-sonnet-5.6"}
-{"pair_id": "p0541", "verdict": "same", "reason": "The new US sanctions on Iran and oil's moves around them.", "labeller": "claude-sonnet-5.6"}
+{"pair_id": "p0541", "verdict": "different", "reason": "Two daily oil price reports, each on its own day's move.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0542", "verdict": "same", "reason": "The Delhi BRICS summit and a gift exchanged around it.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0544", "verdict": "different", "reason": "A UN drone labour report and a USAID study are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0545", "verdict": "same", "reason": "Apple's CEO handover to Ternus.", "labeller": "claude-sonnet-5.6"}
@@ -436,7 +436,7 @@
 {"pair_id": "p0701", "verdict": "same", "reason": "Apple's CEO change and the pay set for it.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0703", "verdict": "different", "reason": "An AI regulation call and a trade essay are unrelated.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0706", "verdict": "different", "reason": "A US ballroom ruling and an Indian protest ruling are separate.", "labeller": "claude-sonnet-5.6"}
-{"pair_id": "p0707", "verdict": "same", "reason": "IFCI's rally on the NSE listing hopes.", "labeller": "claude-sonnet-5.6"}
+{"pair_id": "p0707", "verdict": "different", "reason": "Two daily share price reports, each on its own day's move.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0708", "verdict": "same", "reason": "Apple's September event: expectations and launch.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0709", "verdict": "same", "reason": "One Miami cargo jet crash: victims identified, then the pilot warning.", "labeller": "claude-sonnet-5.6"}
 {"pair_id": "p0710", "verdict": "different", "reason": "A Swiss shooting and Apple's CEO are unrelated.", "labeller": "claude-sonnet-5.6"}

@@ -6,7 +6,7 @@ import {
 import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { boundShare } from "./bound-share";
 import {
-  isScorerSetting, listLatestTrials, parseScorer, parseTreeSetting, readScorerInForce, type MissedJoinCeiling,
+  isScorerSetting, listLatestTrials, parseScorer, parseTreeSetting, readScorerInForce, type AdoptionLimits,
 } from "./decide-tree-trial";
 import { SCORER_AUDIT_METRIC, type JoinScorer, type JoinScorerSettings } from "./declare-join-scorer";
 import {
@@ -53,8 +53,8 @@ export function fitScorerVersion(input: {
   holdout: { from: string; to: string };
   /** The founder floor every join, the scorer's too, must clear. */
   founderFloor: number;
-  /** The holdout window at the reference floors, and how far above its missed joins the scorer's may go. */
-  missedJoinCeiling: MissedJoinCeiling;
+  /** What the scorer's fall in wrong joins must meet before it joins, its missed joins capped on the holdout window. */
+  limits: AdoptionLimits;
   /** A full topic fit ran tonight. */
   fitRun: boolean;
   fitEveryDays: number;
@@ -72,7 +72,7 @@ export function fitScorerVersion(input: {
   const inForce = readScorerInForce(history.trials);
   const scorer = limitCutStep(fitted.scorer, inForce === null ? null : parseScorer(inForce), settings.max_cut_step);
   return { scorer, ...checkJoinScorer(
-    scorer, examples.holdout, settings, input.bootstrap, input.founderFloor, input.missedJoinCeiling) };
+    scorer, examples.holdout, settings, input.bootstrap, input.founderFloor, input.limits) };
 }
 
 /**

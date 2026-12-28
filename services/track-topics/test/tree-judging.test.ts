@@ -39,7 +39,8 @@ const settings = await loadTrackTopicsSettings(root);
 const scorerSettings = await loadJoinScorerSettings(root);
 const registry = await loadMetricRegistry(root);
 const committed = (await loadQualitySettings(root)).judged!;
-const judged = { ...committed, min_trial_cases: 1, bootstrap: { resamples: 200, confidence: 0.95 } };
+const judged = { ...committed, min_trial_cases: 1, min_different_event_cases: 1,
+  bootstrap: { resamples: 200, confidence: 0.95 } };
 const planted = listPlantedTreeCases(SimilarityCanariesSchema.parse(JSON.parse(
   await readFile(join(root, "config/judges/content-similarity-canaries.json"), "utf8"))).tree_cases);
 const bootstrap = { ...judged.bootstrap, seed: "2026-12-27" };
@@ -105,7 +106,7 @@ describe("scoring a replay", () => {
         tune: new Map(tune), tuneAgainstReference: againstReference(missed),
         holdout: new Map([["event_wrong_join_share", comparison(holdoutGain, holdoutGain - 0.1)]]),
         weakest: { current: { low: 0.88, high: 0.91 }, candidate: { low: weakest - 0.02, high: weakest } },
-        maxMissedJoinRise: 0.05,
+        maxMissedJoinRise: 0.05, tuneDifferentCases: 10, minDifferentCases: 10,
       });
     const decide = (...args: Parameters<typeof trial>) => trial(...args).status;
     const fewer: [string, ReturnType<typeof comparison>] = ["event_wrong_join_share", comparison(-0.1, -0.2, -0.02)];
@@ -120,6 +121,24 @@ describe("scoring a replay", () => {
     expect(decide([fewer], 0, 0.87)).toBe("held");
     // A veto that only might be worse, and a weakest link whose intervals overlap, do not block.
     expect(decide([fewer, ["event_ceaf_e_f1", comparison(-0.02, -0.1, 0.05)]], 0, 0.89)).toBe("active");
+  });
+
+  test("one judged join to another event cannot adopt, though every resample that draws it agrees", () => {
+    const cases = Array.from({ length: 30 }, (_, n): JudgedCase => ({
+      case_id: `join-${n}`, task: "event_join", weight: 1, day_gap: 1, agreed: true,
+      answer: n === 0 ? "NO" : "YES", answer_swapped: n === 0 ? "NO" : "YES",
+      subjects: [{ story_key: key(`new-${n}`), role: "new_report" }, { story_key: key(`old-${n}`), role: "founder" }],
+    }));
+    // The setting in force makes all thirty joins; the candidate drops the one join to another event.
+    const tallies = (dropped: string | null) => cases.map(one =>
+      tallyCase(one, { cluster: () => "", event: story => story === dropped ? "apart" : "joined" }));
+    const tune = compareTallies(tallies(null), tallies(key("new-0")), bootstrap);
+    expect([tune.get("event_wrong_join_share")!.low, tune.get("event_wrong_join_share")!.high]).toEqual([-1, -1]);
+    const decision = decideEventTrial({
+      tune, tuneAgainstReference: tune, holdout: tune, weakest: { current: null, candidate: null },
+      maxMissedJoinRise: 0.05, tuneDifferentCases: 1, minDifferentCases: 10,
+    });
+    expect(decision).toMatchObject({ status: "held", reason: "1 of 10 judged tune cases of two events", gain: null });
   });
 });
 
@@ -318,7 +337,8 @@ test("a day holding cases filed before and after the topic name column reads bot
 test("trials filed before the gain read as improvement are still read, and their adopted setting applies", async () => {
   const scratch = join(root, `backend/var/track-topics/test-trials-${randomUUID()}`);
   try {
-    for (const path of ["config/ledgers.json", "config/idhazh.json", "config/topic-quality.json"]) {
+    for (const path of ["config/ledgers.json", "config/idhazh.json", "config/topic-quality.json",
+      "config/topic-story-facts.json"]) {
       await mkdir(dirname(join(scratch, path)), { recursive: true });
       await copyFile(join(root, path), join(scratch, path));
     }
@@ -521,6 +541,11 @@ test("a trial that joins fewer different events is filed, judged and adopted, th
     readings_agree: !unanswered(row), decode_seconds: 1,
   }));
   const trials = [held, ...first.trials];
+  // Short of two judged joins to another event, the trial waits, and once it expires is held.
+  const short = { ...changed, judged: { ...judged, min_different_event_cases: 2 } };
+  expect((await night("2026-12-27", { cases: first.cases, verdicts, trials }, short)).trials).toEqual([]);
+  expect((await night("2027-01-10", { cases: first.cases, verdicts, trials }, short)).trials)
+    .toMatchObject([{ status: "held", reason: "expired with 1 of 2 judged tune cases of two events", gain: null }]);
   const second = await night("2026-12-27", { cases: first.cases, verdicts, trials }, changed);
   expect(second.trials).toMatchObject([{ status: "active", trial_id: first.trials[0]!.trial_id }]);
   expect(second.trials[0]!.gain).toBeGreaterThan(0);

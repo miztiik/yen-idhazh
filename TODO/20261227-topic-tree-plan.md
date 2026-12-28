@@ -211,7 +211,7 @@ A signature match older than `anchor_months` is verified by embedding its founde
 - One climb number per level, never a composite: with two, every change wins something. Precision and recall are shown beside it.
 - Only items with a candidate neighbour are scored, because single-report items (88% of story clusters today) would inflate every level.
 - Candidate settings are the HDBSCAN sweep, join thresholds stepped by `join_trial_step`, the founder/centroid blend and each new scorer version. A trial replays the `tune` window with its new joins judged first; a topic trial needs its own intruder verdicts, so at most one runs a night.
-- A setting is kept only when the bootstrap interval of its gain excludes zero (paired for story clusters and events, unpaired for topics, whose judged items differ per setting), no veto worsens, and it does not worsen on the `holdout` window that no trial replays. Every trial is filed in L4; the next run uses the newest active setting, with no human step.
+- A setting is kept only when the bootstrap interval of its gain excludes zero (paired for story clusters and events, unpaired for topics, whose judged items differ per setting), no veto worsens, and it does not worsen on the `holdout` window that no trial replays. An event setting or join scorer also needs `judged.min_different_event_cases` (10) judged joins to another event: a gain measured on fewer looks sure when it is not. Every trial is filed in L4; the next run uses the newest active setting, with no human step.
 
 ### 2.11 Metrics
 

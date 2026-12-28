@@ -98,9 +98,11 @@ one trial at a time, and the two share up to 20 new questions a night.
 **Event join floors.** A candidate moves `link_similarity`, `anchored_similarity`
 or the founder floor by 0.02; while a [join scorer](#the-join-scorer) joins, only
 the founder floor still decides a join, so only it moves. The run asks only where
-the candidate tree differs, and decides once 30 tune cases and every changed join
-are answered, or after 14 days. It is adopted only when:
+the candidate tree differs, and decides once 30 tune cases, 10 of them judged
+joins to another event (`min_different_event_cases`), and every changed join are
+answered, or after 14 days. It is adopted only when:
 
+- at least those 10 `tune` cases are joins to another event;
 - the interval of its paired fall in wrong joins on `tune` is wholly above zero;
 - it stays under the missed-join ceiling: of the `tune` cases judged one event,
   it misses at most `max_rise` (0.05) more than the reference floors miss on the
@@ -137,7 +139,7 @@ fixed rule. While in force, it also groups story clusters for
 | --- | --- |
 | Fit | On a run that fitted topics, at most once in `cadence.fit_every_days`, `ml-logistic-regression` learns from the agreed YES or NO `event_join` answers the linker measured, leaving out the `holdout` window and every story published in its days; it needs `min_cases` (200) |
 | Cut | The probability with the best F1 whose precision on those answers reaches `precision_floor` (0.90), at most `max_cut_step` (0.05) from the cut in force |
-| Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, the lower 95% bound of its precision reaches `precision_floor`, it surely makes fewer wrong joins than the fixed rule in force and it stays under the [missed-join ceiling](#frozen-windows-and-trials) |
+| Gates | On at least `min_holdout_joins` (400) judged `holdout` joins, `judged.min_different_event_cases` (10) of them to another event, the lower 95% bound of its precision reaches `precision_floor`, it surely makes fewer wrong joins than the fixed rule in force and it stays under the [missed-join ceiling](#frozen-windows-and-trials) |
 | Trial | A version that clears the gates is tried like a floor step, ahead of any step, and must clear them again when decided; one that fails them is filed `held` with why |
 | Rollback | A second model family judges up to `judged.audit_cases` (10) of the live joins the version in force made, a night, and the counts add up over every night it was in force; once `min_audit_joins` (30) are settled, a version whose upper bound of the confirmed share is below `precision_floor` is filed `rolled_back` and the one before it, or the fixed rule, joins again |
 
@@ -150,7 +152,7 @@ bound a share by the cases' effective number. Every version is filed in
 
 | File | Holds |
 | --- | --- |
-| `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, missed-join ceiling, expiry, sizes and topic vetoes, bootstrap |
+| `config/topic-quality.json` `judged` | Windows, frozen draws a night, lookback, verdict lag, miss split, margins, trial step, missed-join ceiling, different-event minimum, expiry, sizes and topic vetoes, bootstrap |
 | `config/topic-metrics.json` `nightly_sample` | How many live cases each kind draws a night |
 | `config/topic-join-scorer.json` | The scorer's measures, fit and gates |
 | `config/track-topics.json` `tree.scorer_enforced` | Whether a scorer that cleared its gates joins; false keeps the fixed rule |
@@ -183,6 +185,11 @@ of one level would split the same nightly budget.
 **Event joins climb on wrong joins.** A wrong join puts two happenings under one
 event; a missed one only shows a happening twice. B-Cubed F1 can rise while wrong
 joins rise.
+
+**A fall in wrong joins needs cases to fall on.** A resample without a join to
+another event has no share and is left out, so with one such case every resample
+left agrees and the interval looks certain. Below the minimum the trial files no
+gain.
 
 **The missed-join ceiling starts from fixed reference floors.** It stops a
 setting from winning by joining almost nothing. A ceiling measured from the

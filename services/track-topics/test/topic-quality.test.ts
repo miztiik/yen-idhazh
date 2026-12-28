@@ -21,6 +21,7 @@ import { parseLabelledPairs } from "../src/read-labelled-pairs";
 import { readLiveStoryClusters } from "../src/read-story-clusters";
 import { groupRuns } from "../src/report/read-quality-facts";
 import { renderLinking } from "../src/report/render-linking-section";
+import { renderRunSummary } from "../src/report/render-run-summary";
 import { scoreLabelledPairs } from "../src/score-labelled-pairs";
 
 const root = join(import.meta.dir, "../../..");
@@ -291,6 +292,25 @@ test("a council night's judge measures and a placement run's drift are not topic
   expect(placementRun.map(row => row.metric_id)).toEqual(["new_unassigned_share", "events_recovered", "events_retired"]);
   expect(groupRuns([...topicRun, ...councilNight, ...placementRun]).map(run => [run.run_id, run.rows.size]))
     .toEqual([["2026-12-26-1", 2]]);
+});
+
+test("the report and run summary leave out a score measured under an older definition", () => {
+  const rows = buildMetricRows({
+    registry, date: "2026-12-28", runId: "2026-12-28-1", population: "live", settingDigest: "e".repeat(64),
+    judgeFingerprint: null, values: [
+      { metric_id: "labelled_wrong_join_share", numerator: 201, denominator: 493 },
+      { metric_id: "labelled_missed_join_share", numerator: 81, denominator: 561 },
+    ],
+  });
+  // The wrong joins as scored before, on occurrence labels.
+  const [run] = groupRuns(rows.map(row => row.metric_id !== "labelled_wrong_join_share" ? row
+    : { ...row, metric_version: "2026-12-27" }));
+  const quality = { registry, current: run!, history: [run!] };
+  const map = mapOf([story("x", "2026-12-20")], [["x"]]);
+  for (const text of [renderLinking(quality), renderRunSummary(map, null, quality)]) {
+    expect(text).toContain("81 of 561");
+    expect(text).not.toContain("201 of 493");
+  }
 });
 
 describe("replaying story sets", () => {
