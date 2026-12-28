@@ -67,7 +67,9 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     anchored_shared: positive,
     /** Which reports are editions of one recurring series, never one event; null joins them as any others. */
     series: z.strictObject({
-      /** Words that two dated headlines of a series open with alike. */
+      /** Words or phrases that name a recurring series; only headlines naming one are editions of it. */
+      series_words: z.array(z.string().regex(/^\p{Ll}+(?: \p{Ll}+)*$/u)).min(1),
+      /** The fewest words two dated headlines of a series open with alike. */
       lead_words: positive,
       /** The share of words two headlines must have in common when each states new counts or readings. */
       headline_overlap: ratio,

@@ -11,7 +11,7 @@ import {
   type ClusterPoint, type EventMerge, type EventPoints, type EventSplit, type JoinScore, type RevisionRule,
 } from "./find-event-revisions";
 import { renameMovedEvents } from "./grow-topic-tree";
-import { listSpeakingStories, type HoldsEdition } from "./keep-editions-apart";
+import type { HoldsEdition } from "./keep-editions-apart";
 import { listMergeCandidates } from "./list-merge-candidates";
 import { connectedSets } from "./read-labelled-pairs";
 
@@ -217,8 +217,7 @@ export async function reviseEventTree(input: EventRevisionInput): Promise<EventR
   const rule: RevisionRule = {
     ...settings.events, founder_floor: settings.tree.founder_floor, merge_gap_days: settings.tree.merge_gap_days,
   };
-  const inOneSeries = (a: string, b: string) =>
-    input.holdsEdition(listSpeakingStories(tree.events.get(a)!), tree.events.get(b)!);
+  const inOneSeries = (a: string, b: string) => input.holdsEdition(tree.events.get(a)!, tree.events.get(b)!);
   const shown = listShownEvents(tree, input.window);
   const pairs = await listPairs(input, shown, rule);
   const points = await listEventPoints(input, [...new Set([...shown, ...pairs.flat()])].sort());

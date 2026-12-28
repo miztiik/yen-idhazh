@@ -210,8 +210,8 @@ describe("events", () => {
 
   test("two editions of one recurring series never merge, however near their later reports", async () => {
     const editions = [
-      report("news-01", "Zorvex Labs sales report 100", 0, 1),
-      { ...report("news-02", "Zorvex Labs sales report 200", 35, 2), date: "2026-12-21", published_at: "2026-12-21T02:00:00Z" },
+      report("news-01", "Zorvex Labs shares close at 100", 0, 1),
+      { ...report("news-02", "Zorvex Labs shares close at 200", 35, 2), date: "2026-12-21", published_at: "2026-12-21T02:00:00Z" },
     ];
     const grown = [...editions,
       report("news-03", "Zorvex Labs widens recall", 5, 3), report("news-04", "Zorvex Labs expands recall", 8, 4)];

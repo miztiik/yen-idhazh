@@ -39,9 +39,17 @@
     "anchored_similarity": 0.85,
     "anchored_shared": 2,
     "series": {
+      "series_words": [
+        "price", "prices", "rate", "rates", "water level", "water levels", "paise", "shares", "stocks", "stock market",
+        "chatgpt prompts", "ai prompts", "photo prompts", "assorted links", "briefing", "news brief", "morning brief",
+        "evening brief", "news bulletin", "roundup"
+      ],
       "lead_words": 3,
       "headline_overlap": 0.4,
-      "casualty_words": ["dead", "death", "deaths", "die", "dies", "died", "toll", "killed", "kills", "missing", "injured", "trapped"]
+      "casualty_words": [
+        "dead", "death", "deaths", "die", "dies", "died", "toll", "killed", "kills", "missing", "injured", "wounded",
+        "trapped", "casualties", "fatalities", "victims", "bodies"
+      ]
     }
   },
   "tree": {

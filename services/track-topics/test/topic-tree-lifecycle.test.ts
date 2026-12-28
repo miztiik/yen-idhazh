@@ -27,7 +27,7 @@ const VECTORS: [string, number[]][] = [
   ["Port Azure reopens after quake", degrees(10)], ["Quake shakes Lorimer Bay", degrees(3)],
   ["Cup final at Arena North", [0, 0, 1, 0]], ["Cup rematch planned at Arena North", [0, 0, 1, 0.1]],
   ["Rate decision due", [0, 0, 0, 1]], ["Rates held again", [0, 0, 0.05, 1]], ["Chip plant opens", [0, -1, 0, 0]],
-  ["Port Azure dam level at 10 feet", degrees(0)], ["Port Azure dam level at 12 feet", degrees(2)],
+  ["Port Azure dam water level at 10 feet", degrees(0)], ["Port Azure dam water level at 12 feet", degrees(2)],
 ];
 const encode = async (texts: readonly string[]) =>
   texts.map(text => VECTORS.find(([title]) => text.includes(title))?.[1] ?? null);
@@ -215,11 +215,11 @@ test("a dormant event comes back by the fixed rule, whatever the scorer in force
 }, 120_000);
 
 test("a new edition of a recurring series does not bring an earlier one back", async () => {
-  const level = on("2026-12-20", "news-09", "Port Azure dam level at 10 feet", 1);
+  const level = on("2026-12-20", "news-09", "Port Azure dam water level at 10 feet", 1);
   await run("2026-12-24", [level, rescue], { placed: { "news-09": C1, "news-02": C1 } });
   const dam = eventOf((await readPublished(harness, RECIPE)).tree, "news-09");
   await run("2027-01-20", [on("2027-01-19", "news-05", "Chip plant opens")]);
-  const third = await run("2027-04-20", [on("2027-04-19", "news-10", "Port Azure dam level at 12 feet")], {
+  const third = await run("2027-04-20", [on("2027-04-19", "news-10", "Port Azure dam water level at 12 feet")], {
     published: [level],
   });
   expect(third.lifecycle.recovered).toBe(0);

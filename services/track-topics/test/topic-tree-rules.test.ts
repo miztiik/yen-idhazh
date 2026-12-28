@@ -5,7 +5,9 @@ import { assignTopicHeirs } from "../src/assign-topic-heirs";
 import { areSeriesEditions, readHeadline, type SeriesRule } from "../src/compare-series-headlines";
 import { countSharedNames } from "../src/count-shared-names";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
+import { emptyTree, type TreeEvent } from "../src/declare-topic-tree";
 import { joinStoryCluster, type CandidateEvent, type JoinPolicy } from "../src/join-story-cluster";
+import { createEditionCheck } from "../src/keep-editions-apart";
 import { listStoryNames } from "../src/list-story-names";
 import { replayEventLinking } from "../src/replay-event-linking";
 import { resolveClusterMembership } from "../src/resolve-cluster-membership";
@@ -78,15 +80,27 @@ describe("names", () => {
 });
 
 describe("editions of a recurring series", () => {
-  const series: SeriesRule = { lead_words: 3, headline_overlap: 0.4, casualty_words: ["death", "toll"] };
+  const series: SeriesRule = {
+    series_words: ["price", "prices", "rates", "water level", "shares", "chatgpt prompts", "briefing"],
+    lead_words: 3, headline_overlap: 0.4, casualty_words: ["death", "toll", "casualties"],
+  };
   const headline = (title: string, date: string, source_name = "Wire") => readHeadline({ title, date, source_name });
   const editions = (first: string, second: string, later = "2026-12-27", publisher = "Wire") =>
     areSeriesEditions(headline(first, "2026-12-26"), headline(second, later, publisher), series);
+  const report = (id: string, date: string, title: string) => ({
+    story_id: id, date, published_at: null, source_id: "wire", source_name: "Wire", summary: "The dam level.",
+    title, url: `https://example.test/${id}`, same_story_as: null, ran_earlier: [],
+  });
+  const level = [
+    "Mettur Dam water level at 92.01 feet", "Mettur Dam water level at 92.14 feet",
+  ] as const;
 
-  test("new figures or dates in the same words, the same opening or the same count slots make a new edition", () => {
+  test("new dates, counts or readings in a series headline make a new edition", () => {
     for (const [first, second] of [
       ["Morning Briefing: Nov. 13", "Morning Briefing: Nov. 14, 2026"],
-      ["Gold prices steady across Indian cities on December 26", "Gold prices steady across Indian metro cities on December 27"],
+      ["Gold price today: Rs 72,000 per 10 grams", "Gold price today: Rs 72,500 per 10 grams"],
+      ["Petrol and diesel prices stayed flat on November 12", "Petrol and diesel prices remained steady on November 21"],
+      ["Best CD rates today: lock in 4.30% APY", "Best CD rates today: Marcus offers 4.35% APY on a long term"],
       ["Mettur Dam water level recorded at 92.01 feet on Wednesday", "Mettur Dam water level stands at 92.14 feet"],
       ["Wire shares 15 ChatGPT prompts for 1990s photo edits", "Wire lists ten ChatGPT prompts for 1980s photo edits"],
     ]) {
@@ -94,29 +108,51 @@ describe("editions of a recurring series", () => {
     }
   });
 
-  test("a developing story, a revised sum, a repost, one day or another publisher is no new edition", () => {
+  test("a developing story, a sum of money, a rewritten number or a repost is no new edition", () => {
     for (const [first, second] of [
-      ["Death toll rises to 12 after ferry sinks", "Death toll rises to 13 after ferry sinks"],
-      ["Nvidia agrees to buy Hugging Face for US$13 billion", "Nvidia agrees to acquire Hugging Face for US$12.93 billion"],
+      // Alike openings on two dated days that name no series.
+      ["Bank of England expected to cut rates on Thursday", "Bank of England cuts rates today"],
+      ["Iran war live updates today: Tehran says talks possible", "Iran war live updates today: US rejects Tehran offer"],
+      ["Zorvex shares sale worth US$13 billion", "Zorvex shares sale worth US$12.93 billion"],
+      ["Zorvex shares sale crosses 500 crores", "Zorvex shares sale crosses 600 crores"],
+      ["Zorvex shares up 5.50%", "Zorvex shares up 5.5%"],
+      ["Zorvex shares in a 4.25-4.50% band", "Zorvex shares in a 4.25%-4.5% band"],
+      ["Zorvex sells 12,000 shares", "Zorvex sells 12000 shares"],
+      // Running counts of one developing story.
+      ["Measles cases rise to 120", "Measles cases rise to 150"],
+      ["Wildfire burns 5,000 acres", "Wildfire burns 12,000 acres"],
+      ["Fuel price protest toll rises to 5", "Fuel price protest toll rises to 7"],
+      ["Fuel price protest casualties rise to 5", "Fuel price protest casualties rise to 7"],
       ["Gold price today", "Gold price today"],
     ]) {
       expect([first, editions(first!, second!)]).toEqual([first, false]);
     }
-    const level = ["Mettur Dam water level at 92.01 feet", "Mettur Dam water level at 92.14 feet"] as const;
     expect(editions(...level)).toBe(true);
     expect(editions(...level, "2026-12-26")).toBe(false);
     expect(editions(...level, "2026-12-27", "Daily")).toBe(false);
   });
 
+  test("two events compare alike whichever founding story has left the tree", async () => {
+    const published = [report("a", "2026-12-26", level[0]), report("b", "2026-12-27", level[1])];
+    const holds = () => createEditionCheck({
+      rule: series, tree: emptyTree(), stories: [],
+      readDays: async days => published.filter(story => days.includes(story.date)),
+    });
+    const founded = (id: string, day: string): TreeEvent => ({
+      id, topic_id: null, topic_weight: null, name: null, created_at: day, last_report_at: day, state: null,
+      founder_story_id: id, founder_cluster_id: id, founder_day: day, recent: [], names: [], named_after: [],
+      digest_named: false, weighed: false, cluster_ids: new Set(),
+    });
+    const [first, second] = [founded("a", "2026-12-26"), founded("b", "2026-12-27")];
+    expect(await holds()(first, second)).toBe(true);
+    expect(await holds()(second, first)).toBe(true);
+  });
+
   test("the linker keeps editions apart however alike they read, and joins them without a series rule", async () => {
     const settings = await loadTrackTopicsSettings(repository);
-    const report = (id: string, date: string, feet: string) => ({ id, stories: [{
-      story_id: id, date, published_at: null, source_id: "wire", source_name: "Wire", summary: "The dam level.",
-      title: `Mettur Dam water level at ${feet} feet`, url: `https://example.test/${id}`, same_story_as: null,
-      ran_earlier: [],
-    }] });
     const events = async (rule: SeriesRule | null) => (await replayEventLinking({
-      clusters: [report("a", "2026-12-26", "92.01"), report("b", "2026-12-27", "92.14")],
+      clusters: [report("a", "2026-12-26", level[0]), report("b", "2026-12-27", level[1])]
+        .map(story => ({ id: story.story_id, stories: [story] })),
       vectorsOf: () => ({ meaning: [1, 0], topic: [1, 0] }),
       settings: { ...settings, events: { ...settings.events, series: rule } },
     })).events.map(event => event.story_ids);

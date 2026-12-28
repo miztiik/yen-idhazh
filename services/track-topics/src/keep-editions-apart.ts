@@ -1,13 +1,10 @@
-/** Does an event already hold another edition of one of a story cluster's recurring series? */
+/** Does an event already hold another edition of one of the recurring series arriving stories belong to? */
 import { areSeriesEditions, readHeadline, type Headline, type SeriesRule } from "./compare-series-headlines";
 import type { Story } from "./declare-topic-contracts";
 import type { TopicTree, TreeEvent } from "./declare-topic-tree";
 
-export type HoldsEdition = (storyIds: readonly string[], event: TreeEvent) => Promise<boolean>;
-
-/** The stories that speak for an event: its founding one and its newest contributions. */
-export const listSpeakingStories = (event: TreeEvent) =>
-  [...new Set([event.founder_story_id, ...event.recent.map(entry => entry.story_id)])];
+/** The arriving stories are a story cluster's ids, or another event whose speaking stories are compared. */
+export type HoldsEdition = (arriving: readonly string[] | TreeEvent, event: TreeEvent) => Promise<boolean>;
 
 export function createEditionCheck(input: {
   /** Null keeps nothing apart. */
@@ -23,20 +20,26 @@ export function createEditionCheck(input: {
   const headlines = new Map<string, Headline>(input.stories.map(story => [story.story_id, readHeadline(story)]));
   const read = new Set<string>();
   const headlinesOf = (ids: readonly string[]) => ids.flatMap(id => headlines.get(id) ?? []);
+  const dayOf = (id: string) => tree.stories.get(id)?.day;
+  /** An event speaks by its founding story and its newest contributions; the founder may have left the tree. */
+  const speaking = (event: TreeEvent) =>
+    [...new Set([event.founder_story_id, ...event.recent.map(entry => entry.story_id)])]
+      .map(id => ({ id, day: dayOf(id) ?? (id === event.founder_story_id ? event.founder_day : undefined) }));
 
-  return async (storyIds, event) => {
-    const speaking = listSpeakingStories(event);
-    const days = [...storyIds, ...speaking].flatMap(id => {
-      if (headlines.has(id)) return [];
-      const day = tree.stories.get(id)?.day ?? (id === event.founder_story_id ? event.founder_day : undefined);
-      return day === undefined || read.has(day) ? [] : [day];
-    });
+  return async (arriving, event) => {
+    const [theirs, held] = [
+      "founder_story_id" in arriving ? speaking(arriving) : arriving.map(id => ({ id, day: dayOf(id) })),
+      speaking(event),
+    ];
+    const days = [...theirs, ...held].flatMap(({ id, day }) =>
+      headlines.has(id) || day === undefined || read.has(day) ? [] : [day]);
     if (readDays !== undefined && days.length > 0) {
       const wanted = [...new Set(days)].sort();
       for (const story of await readDays(wanted)) headlines.set(story.story_id, readHeadline(story));
       for (const day of wanted) read.add(day);
     }
-    const held = headlinesOf(speaking);
-    return headlinesOf(storyIds).some(story => held.some(other => areSeriesEditions(story, other, rule)));
+    const others = headlinesOf(held.map(one => one.id));
+    return headlinesOf(theirs.map(one => one.id))
+      .some(story => others.some(other => areSeriesEditions(story, other, rule)));
   };
 }
