@@ -69,6 +69,35 @@ took 100 to 193 minutes a shard and 13 of 171 were not judged in time.
 It does not measure accuracy on real pairs beyond the changes read, and 14
 known-answer pairs cannot separate prompts one pair apart with confidence.
 
+## Three models with visible reasons enabled
+
+The private canary matrix in hosted run `52371185201` wrote one `p0.json`
+per model under its named `matrix-baseline` artifact. It used the committed
+wording, the same 14 canaries in both orders, and llama.cpp `b13759`. All
+three proved bounded thinking on the loaded weights: 128 thinking tokens,
+140 characters for visible NO and UNCLEAR reasons, 16,384 context tokens and
+no RAM prompt cache. Whole-reply `max_tokens` was 1,022 for Ornith and Qwen
+and 1,021 for Gemma. There were no missing orders. Invalid replies count as
+misses, not disagreements.
+
+Table C - Correct pairs require both orders to match the key. Wall time excludes startup.
+
+| ID | Model | Correct pairs | Correct orders | Wrong YES orders | Invalid orders | Median / slowest pair |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| C1 | Ornith 1.5 9B Q4_K_M | 8/14 | 17/28 | 1/28 | 4/28 | 68.5 / 87.4 s |
+| C2 | Qwen3.8 9B Q5_K_M Distill | 8/14 | 17/28 | 4/28 | 0/28 | 71.2 / 90.1 s |
+| C3 | Gemma 4 12B IT QAT UD Q4_K_XL | 9/14 | 22/28 | 6/28 | 0/28 | 342.6 / 430.0 s |
+
+Ornith and Qwen ran on separate EPYC 9V45 hosts; Gemma ran on a Xeon
+Platinum 8573C. These readings describe the jobs, not a controlled speed ratio.
+Gemma matched every YES pair, including the revised avalanche toll, and got
+2/4 UNCLEAR pairs right in both orders. Neither smaller model got an UNCLEAR
+pair right in both orders; both cited the different casualty count or coverage
+when rejecting the avalanche match. Qwen got all 6 NO pairs right in both
+orders, versus 5 for Ornith and 3 for Gemma. Gemma led by one correct pair
+overall but gave the most wrong YES answers. This screen selects a model for
+prompt tests, not for production.
+
 ## See also
 
 - [How the content similarity judge follows its thresholds](../../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md) - the judge these readings belong to.

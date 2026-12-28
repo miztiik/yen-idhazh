@@ -1,0 +1,52 @@
+{
+  "summarizer": {
+    "arch": "qwen35",
+    "chat_template_kwargs": {},
+    "file": "Ornith-1.5-9B-Q4_K_M.gguf",
+    "hf_base_repo": "ornith-ai/Ornith-1.5-9B",
+    "id": "ornith-1-5-9b-q4-k-m-thinking",
+    "quantisation": "Q4_K_M",
+    "reasoning_delimiters": ["<think>", "</think>"],
+    "repo": "ornith-ai/Ornith-1.5-9B-GGUF",
+    "request_timeout_minutes": 22.1,
+    "sampling": {
+      "temperature": 0.2,
+      "top_p": 0.95,
+      "top_k": 40,
+      "min_p": 0.05,
+      "max_tokens": 8192,
+      "typical_p": 1.0,
+      "repeat_penalty": 1.15,
+      "repeat_last_n": 64,
+      "presence_penalty": 0.0,
+      "frequency_penalty": 0.0,
+      "dry_multiplier": 0.0,
+      "xtc_probability": 0.0,
+      "mirostat": 0,
+      "seed": 0
+    },
+    "server": {
+      "--batch-size": 2048,
+      "--cache-prompt": null,
+      "--cache-ram": 4096,
+      "--cache-type-k": "f16",
+      "--cache-type-v": "f16",
+      "--checkpoint-min-step": 512,
+      "--ctx-checkpoints": 64,
+      "--ctx-size": 32768,
+      "--flash-attn": "on",
+      "--jinja": null,
+      "--load-mode": "none",
+      "--log-verbosity": 4,
+      "--metrics": null,
+      "--parallel": 1,
+      "--reasoning-preserve": null,
+      "--slot-prompt-similarity": 0.1,
+      "--threads": 2,
+      "--threads-batch": 4,
+      "--ubatch-size": 512
+    },
+    "thinking_close": "\n</think>\n\n"
+  },
+  "version": "2026-12-22"
+}

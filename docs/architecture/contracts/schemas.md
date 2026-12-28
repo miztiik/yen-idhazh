@@ -173,6 +173,16 @@ transport. This also keeps every newly filed row's stamp equal to its footer.
 
 ## Private judge evaluation documents
 
+The canary model comparison's current-only input, shard result and analyst
+review are declared in
+[`declare-canary-matrix.ts`](../../../services/content-similarity-judge/src/declare-canary-matrix.ts).
+The hosted capture and local report verify the frozen input identity and the
+exact ordered slots, including unstarted ones. The renderer recomputes
+counts from those slots and only reads an analyst review bound to every
+displayed result. Only visible reasons are kept, never the thinking text.
+These are private artifacts; no Council ledger or published reader consumes
+them.
+
 `packages/common-contracts/src/schemas/similarity-judge-evaluation.schema.ts` declares
 `EvaluationSetSchema`, `EvaluationLabelsSchema`, `EvaluationRunSchema` and `EvaluationReportSchema`,
 initially versioned `2026-11-05`. They are private documents, not production
