@@ -65,7 +65,7 @@
 
 	function draw() {
 		const card = host?.querySelector('.story.open');
-		const panel = host?.querySelector('.panel');
+		const panel = host?.querySelector('.story-panel');
 		if (!host || !card || !panel) {
 			outline = '';
 			return;
@@ -106,7 +106,7 @@
 		openId = id;
 		await tick();
 		const card = host?.querySelector(`[data-story="${CSS.escape(id)}"]`);
-		const panel = host?.querySelector('.panel');
+		const panel = host?.querySelector('.story-panel');
 		if (!card || !panel) return;
 		const top = card.getBoundingClientRect().top;
 		const stuck = document.querySelector('[data-filter-bar]')?.getBoundingClientRect().bottom ?? 0;
@@ -168,7 +168,7 @@
 	{#key view}
 		<div class="cards" class:slide={view === 'earlier'} bind:this={host}>
 			{#if outline}
-				<svg class="outline" aria-hidden="true"><path d={outline} /></svg>
+				<svg class="joined" aria-hidden="true"><path d={outline} /></svg>
 			{/if}
 			{#each cards as story, index (story.item_id)}
 				{@const lead = leadOf(story.item_id)}
@@ -220,7 +220,7 @@
 					{/snippet}
 				</StoryCard>
 				{#if index === panelAt}
-					<div class="panel">
+					<div class="story-panel">
 						{#key openId}
 							{#if openAt >= 0}
 								<StoryDetail
@@ -315,7 +315,8 @@
 		box-shadow: none;
 		transition: none;
 	}
-	.outline {
+	/* Not named `outline`, which the utility stylesheet draws as a box of its own. */
+	.joined {
 		position: absolute;
 		inset: 0;
 		inline-size: 100%;
@@ -325,12 +326,12 @@
 		filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.12));
 		animation: appear var(--dur-base) var(--ease-standard);
 	}
-	.outline path {
+	.joined path {
 		fill: var(--color-surface);
 		stroke: var(--color-accent);
 		stroke-width: 1.5;
 	}
-	.panel {
+	.story-panel {
 		position: relative;
 		grid-column: 1 / -1;
 		min-inline-size: 0;
@@ -388,8 +389,8 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.outline,
-		.panel,
+		.joined,
+		.story-panel,
 		.slide {
 			animation: none;
 		}
@@ -402,7 +403,7 @@
 		h2 {
 			font-size: var(--text-2xl);
 		}
-		.panel {
+		.story-panel {
 			padding: var(--space-5);
 		}
 	}
