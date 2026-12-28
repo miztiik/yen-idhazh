@@ -47,7 +47,8 @@ export interface AssembleDigestDayInput {
   retentionWindowMonths: number;
   embeddings?: DigestEmbeddings | null;
   projectedStoryFields?: Readonly<Record<string, PreparedStoryFields>>;
-  leads?: readonly z.infer<typeof DigestLeadSchema>[];
+  /** Today's leads as the selection returns them; assembly adds their history. */
+  leads?: readonly z.input<typeof DigestLeadSchema>[];
 }
 
 export interface AssembleDigestDayResult {
