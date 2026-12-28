@@ -1,0 +1,70 @@
+/** Which search query does the model add to a question? */
+import { untrustedBlock } from "@idhazh/common-contracts/source-text/fence-untrusted-text";
+import { sanitizeText } from "@idhazh/common-contracts/source-text/sanitize-text";
+import { topicWords } from "./classify-question";
+import type { BrowserChatSettings } from "./declare-chat-config";
+import type { ChatMessage } from "./load-chat-model";
+import { splitWords, stemWord } from "./split-words";
+
+export interface EarlierQuestion {
+  question: string;
+  /** The title of the first story its answer cited. */
+  title: string | null;
+}
+
+const oneLine = (text: string) => sanitizeText(text).replace(/\s+/gu, " ").trim();
+const stemsOf = (text: string) => splitWords(text).map(word => stemWord(word.text));
+
+/** Without an earlier question, a search query; with one, the question made to stand on its own. */
+export function buildRewriteMessages(
+  question: string, earlier: EarlierQuestion | null, settings: BrowserChatSettings,
+): ChatMessage[] {
+  const { rewrite } = settings;
+  const turn = (asked: string, before: EarlierQuestion | null) => before === null
+    ? `Question: ${oneLine(asked)}`
+    : `Earlier question: ${oneLine(before.question)}\nStory title: ${untrustedBlock(oneLine(before.title ?? ""))}\n`
+      + `Last question: ${oneLine(asked)}`;
+  const examples = earlier === null
+    ? rewrite.examples.map(({ question: asked, query }) => ({ asked, before: null, query }))
+    : rewrite.follow_up_examples.map(({ question: asked, earlier: before, title, query }) =>
+      ({ asked, before: { question: before, title }, query }));
+  return [
+    { role: "system", content: earlier === null ? rewrite.system : rewrite.follow_up_system },
+    ...examples.flatMap((example): ChatMessage[] => [
+      { role: "user", content: turn(example.asked, example.before) },
+      { role: "assistant", content: example.query },
+    ]),
+    { role: "user", content: turn(question, earlier) },
+  ];
+}
+
+const LABEL = /^\s*(?:search query|query|rewritten question|question)\s*:\s*/iu;
+
+/**
+ * The model's line when it keeps the question's subject and adds little: every number and acronym,
+ * a share of its topic words, and at most a few new words with no digits. Otherwise why not.
+ */
+export function acceptRewrite(
+  reply: string, question: string, context: string, settings: BrowserChatSettings,
+): { query: string; reason: null } | { query: null; reason: string } {
+  const reject = (reason: string) => ({ query: null, reason });
+  const line = reply.split("\n").map(part => part.trim()).find(Boolean) ?? "";
+  const query = oneLine(line.replace(LABEL, "").replace(/^["'\u201c]+|["'\u201d]+$/gu, ""));
+  const words = splitWords(query);
+  const { max_words, max_chars, keep_topic_share, max_new_words } = settings.rewrite;
+  if (words.length === 0 || words.length > max_words || query.length > max_chars) return reject("too long or empty");
+  if (query.toLowerCase() === oneLine(question).toLowerCase()) return reject("the question, unchanged");
+  const kept = new Set(stemsOf(query));
+  const required = splitWords(question).filter(word => word.acronym || /\p{N}/u.test(word.text));
+  if (required.some(word => !kept.has(stemWord(word.text)))) return reject("drops a number or a name");
+  const topic = topicWords(question, settings).map(word => stemWord(word.text));
+  if (topic.length > 0 && topic.filter(stem => kept.has(stem)).length / topic.length < keep_topic_share) {
+    return reject("drops the question's subject");
+  }
+  const known = new Set([...stemsOf(question), ...stemsOf(context)]);
+  const stop = new Set(settings.stop_words);
+  const added = words.filter(word => !stop.has(word.text) && !known.has(stemWord(word.text)));
+  if (added.length > max_new_words) return reject("adds new words");
+  if (added.some(word => /\p{N}/u.test(word.text))) return reject("adds a number");
+  return { query, reason: null };
+}

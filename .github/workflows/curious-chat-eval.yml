@@ -20,6 +20,11 @@ on:
         required: false
         type: string
         default: ''
+      arm:
+        description: 'The pipeline variant of tools/curious-chat-eval/eval-arms.json to answer with'
+        required: false
+        type: string
+        default: 'full'
 
 permissions:
   contents: read
@@ -81,8 +86,9 @@ jobs:
           STEP: ${{ matrix.step }}
           DEVICE: ${{ matrix.device }}
           CASES: ${{ inputs.cases }}
+          ARM: ${{ inputs.arm }}
         run: |
-          args=(--step "$STEP" --device "$DEVICE" --out "backend/var/curious-chat-eval/$STEP-$DEVICE")
+          args=(--step "$STEP" --device "$DEVICE" --arm "$ARM" --out "backend/var/curious-chat-eval/$STEP-$DEVICE")
           if [ -n "$CASES" ]; then args+=(--only "$CASES"); fi
           bun run --no-install tools/curious-chat-eval/src/run-chat-eval.ts "${args[@]}"
       - name: Keep the answers

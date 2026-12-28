@@ -1,6 +1,6 @@
 # Which model answers on a reader's device
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 Which model writes an answer about the digest in this reader's browser, and what
 happens when it cannot load? A worker loads the reader's choice, or else the
@@ -22,7 +22,7 @@ Each file under `models/` describes one build of one model, as
 [`declare-chat-models.ts`](../../../packages/curious-chat/src/declare-chat-models.ts)
 declares it: the repository, the weight format, the device, whether phones get
 it, the download size, the licence and, for a GPU, the largest buffer it binds.
-Five optional fields tune how it writes and what the picker says:
+Six optional fields tune how it writes and what the picker says:
 
 - `chat_template_kwargs` are switches the model's chat template reads, such as
   `enable_thinking`.
@@ -36,6 +36,8 @@ Five optional fields tune how it writes and what the picker says:
   answer less likely, story words and citation marks included. Without it, the
   model repository's own default applies.
 - `note` is a measured weakness the picker shows under the model.
+- `may_refuse` tells the model it may reply that the stories do not cover the
+  question. Only a model measured to refuse well takes it.
 
 - A phone or tablet is offered only the builds whose `on_phones` is true.
 - A device skips a GPU build when it has no WebGPU, binds less than
@@ -111,6 +113,24 @@ gives way to Automatic with a note. Trying again forgets the marks and keeps the
 conversation. Closing or leaving the page during a load clears the mark, and a
 mark another tab holds the lock for is left alone.
 
+## The helper models
+
+Two small models sit beside the chat model, named under `helpers` in
+`model-strategy.json` with their weight format, download size and licence:
+
+| Helper | Model | Download | What it does |
+| --- | --- | --- | --- |
+| `reranker` | MiniLM L6 cross-encoder | 24 MB | [Ranks candidate stories and picks evidence](how-a-digest-answer-is-written-and-checked.md#rerank) |
+| `verifier` | DeBERTa v3 base, trained for inference | 253 MB | [Checks each claim against the stories](how-a-digest-answer-is-written-and-checked.md#respond) |
+| `phone_verifier` | DeBERTa v3 extra small | 96 MB | The verifier a phone or tablet takes |
+
+They run on the CPU (WASM) in a worker of their own, load once a visit before
+the first answer, and are kept in the same browser cache as the chat model. The
+picker's download size includes them until this browser holds them. The page
+reads each verifier's label order from its model file. When they cannot load,
+the turn shows no draft, only the closest stories, and the next question tries
+again.
+
 ## Where the files come from
 
 | Files | From | Kept in |
@@ -127,13 +147,12 @@ host sends on the small files it serves itself; nothing is pinned.
 
 The page talks to the worker as `runChatTurn` needs: it answers messages and
 counts their tokens, one request at a time. Words reach the page as the model
-writes them.
+writes them; the page shows their count, and the draft only once it is checked.
 
-A model may write its reasoning first, between `<think>` tags. The page shows
-"Thinking" until the answer starts, and keeps only what follows the reasoning,
-for the screen, the citation check and the export. A model still thinking when it
-reaches its limit leaves no answer, and the page says so. The token count includes
-the reasoning.
+A model may write its reasoning first, between `<think>` tags. The page keeps
+only what follows the reasoning, for the word count, the check and the export. A
+model still thinking when it reaches its limit leaves no draft, so the page shows
+the closest stories. The token count includes the reasoning.
 
 A small model can loop, writing one sentence until its limit. A reply that
 repeats a finished sentence stops there, and the repeat is dropped.
@@ -151,10 +170,13 @@ A stop given during an answer ends it with the words written so far:
 
 The chat page saves a [chat export](../../../packages/curious-chat/src/declare-chat-export.ts)
 when the reader asks for one: the app build, the model held, the device, every
-load attempt, and each question with its stories, prompt, answer, the model that
-wrote it, memory answer, flags, timings and the reader's verdict. The
-[events](../../../packages/curious-chat/src/declare-chat-events.ts) for the same
-facts are CloudEvents written to the browser console. Neither is sent anywhere.
+load attempt, and each question with its stories, prompt, draft, the model that
+wrote it, memory answer, flags, timings, the reader's verdict and a trace of
+each stage - the query and its rewrite, every candidate with its scores, the
+evidence, each sentence's verdict, stage times, helper models and the turn's
+measures. The [events](../../../packages/curious-chat/src/declare-chat-events.ts)
+for the same facts are CloudEvents written to the browser console. Neither is
+sent anywhere.
 
 ## Limits
 

@@ -1,0 +1,83 @@
+/** What does a turn record of each stage: query, retrieve, rerank, reason and respond? */
+import { z } from "zod";
+
+const Day = z.iso.date();
+const Count = z.int().nonnegative();
+const Unit = z.number().min(0).max(1);
+const Ms = z.number().nonnegative().nullable();
+
+export const SENTENCE_FLAGS = [
+  "uncited_sentence", "unsupported_sentence", "unsupported_number", "contradicted_sentence",
+] as const;
+export const VERDICTS = ["supported", "contradicted", "unconfirmed"] as const;
+/** What the reader gets: a checked answer, the closest reports, nothing, or a count code wrote. */
+export const OUTCOMES = ["answered", "related", "nothing_found", "count"] as const;
+export const STAGES = ["query", "retrieve", "rerank", "reason", "respond", "score"] as const;
+export type Stage = (typeof STAGES)[number];
+export type Outcome = (typeof OUTCOMES)[number];
+
+export const SentenceSchema = z.strictObject({
+  text: z.string().describe("Without citation marks, list bullets, emphasis marks or a leading Yes or No."),
+  wrote: z.array(z.int()).describe("The story numbers the model wrote on it."),
+  cites: z.array(z.int().positive()).describe("The stories it cites, by number in the prompt."),
+  supporting: z.array(z.int().positive()).describe("Every story the verifier found to entail it."),
+  assigned: z.boolean().describe("The model cited no story, and the verifier chose the one in cites."),
+  claim: z.boolean().describe("False for a refusal or a lead-in, which state nothing."),
+  verdict: z.enum(VERDICTS).nullable().describe("Null when it claims nothing."),
+  entail: Unit.nullable(),
+  contradict: Unit.nullable(),
+  flags: z.array(z.enum(SENTENCE_FLAGS)),
+});
+export type CheckedSentence = z.infer<typeof SentenceSchema>;
+
+export const QueryStageSchema = z.strictObject({
+  original: z.string(),
+  model_reply: z.string().nullable().describe("The model's whole reply to the rewrite call; null when not asked."),
+  rewrite: z.string().nullable().describe("The model's search query, when the guards accept it."),
+  rejected: z.string().nullable().describe("Why the model's query was not used; null when none was rejected."),
+  standalone: z.string().describe("The question the reranker and the answer prompt read."),
+  searched: z.array(z.string()).describe("The texts ranked against the stories."),
+});
+export type QueryStage = z.infer<typeof QueryStageSchema>;
+
+export const CandidateSchema = z.strictObject({
+  date: Day,
+  item_id: z.string(),
+  score: z.number().describe("The fused retrieval score."),
+  rerank: z.number().nullable().describe("The reranker's logit; null when it did not run."),
+  kept: z.boolean().describe("Whether the model read it."),
+});
+export type CandidateTrace = z.infer<typeof CandidateSchema>;
+
+export const EvidenceSchema = z.strictObject({
+  story: z.int().positive().describe("The story's number in the prompt."),
+  text: z.string(),
+  score: z.number().nullable().describe("The reranker's logit; null for an overview's opening sentences."),
+});
+export type Evidence = z.infer<typeof EvidenceSchema>;
+
+export const MetricsSchema = z.strictObject({
+  faithfulness: Unit.nullable().describe("RAGAS: claims the stories support, over all claims the model wrote."),
+  context_precision: Unit.nullable().describe("RAGAS: useful stories ranked first; useful entails a claim."),
+  answer_relevancy: Unit.nullable().describe("RAGAS: similarity of the question to one written from the answer."),
+  generated_question: z.string().nullable(),
+  contradicted: z.boolean().describe("A claim the model wrote that its stories contradict."),
+  score: Unit.nullable().describe(
+    "The hill-climbing score of this turn: the harmonic mean of faithfulness and answer relevancy, 0 when a claim "
+    + "is contradicted; null when the model wrote no claim or relevancy was not measured."),
+});
+export type Metrics = z.infer<typeof MetricsSchema>;
+
+export const TurnTraceSchema = z.strictObject({
+  outcome: z.enum(OUTCOMES),
+  query: QueryStageSchema.nullable().describe("Null for a count, which ranks no text."),
+  candidates: z.array(CandidateSchema),
+  evidence: z.array(EvidenceSchema),
+  sentences: z.array(SentenceSchema),
+  left_out: Count.describe("Claims the reader is not shown because no story supports them."),
+  stage_ms: z.partialRecord(z.enum(STAGES), Ms),
+  helpers: z.strictObject({ reranker: z.string().nullable(), verifier: z.string().nullable() })
+    .describe("The repositories of the helper models that ran; null when one did not."),
+  metrics: MetricsSchema.nullable(),
+});
+export type TurnTrace = z.infer<typeof TurnTraceSchema>;
