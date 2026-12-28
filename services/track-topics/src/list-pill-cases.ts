@@ -1,7 +1,7 @@
 /** Which pilled stories of the committed hot list can test that each one belongs under the name it wears? */
 import type { HotEntry, HotStories } from "@idhazh/common-contracts";
 import type { Story, TopicMap } from "./declare-topic-contracts";
-import { listTopicClusters, type TopicCluster } from "./list-topic-clusters";
+import { listTopicClusters, readStoryCluster, type TopicCluster } from "./list-topic-clusters";
 import type { CaseStratum, CaseSubject, CaseUnit } from "./list-tree-candidates";
 
 const CONTEXT_REPORTS = 3;
@@ -16,8 +16,9 @@ export function listPillStrata(
 ): CaseStratum[] {
   if (list === null) return [];
   const clustersOf = listTopicClusters(map);
-  const clusters = new Map([...clustersOf.values()].flat().map(cluster => [cluster.group_id, cluster]));
   const stories = new Map(map.stories.map(story => [story.story_id, story]));
+  // Every story cluster, those no topic holds included: a hot event need not sit in one.
+  const clusters = new Map(map.story_groups.map(group => [group.group_id, readStoryCluster(group, stories)]));
   const groupOfStory = new Map(map.story_groups.flatMap(group => group.story_ids.map(id => [id, group.group_id] as const)));
   const eventOfGroup = new Map(map.events.flatMap(event => event.group_ids.map(id => [id, event.event_id] as const)));
   const entries = new Map(list.entries.map(entry => [entry.entry_id, entry]));

@@ -156,6 +156,8 @@ jobs:
         if: steps.telemetry.outcome == 'success'
         run: bun run --no-install services/track-topics/src/record-topic-telemetry.ts
       - uses: actions/download-artifact@v8
+        # A failed telemetry landing must not cost the home page its hot list.
+        if: ${{ !cancelled() }}
         continue-on-error: true
         id: hot
         with:

@@ -107,17 +107,18 @@ block of `config/track-topics.json` holds every number below.
 
 | What | Rule |
 | --- | --- |
-| Hot topic | Its [activity](topic-tree.md#how-events-fade-and-come-back), summed over its events, is `activity_ratio` times the median of its last `baseline_days` days, and `min_outlets` publishers reported it within `outlet_hours`. It stays hot down to `exit_ratio`; at most `max_topics` |
+| Hot topic | Its [activity](topic-tree.md#how-events-fade-and-come-back), summed over its events, is `activity_ratio` times the median of its last `baseline_days` days, and `min_outlets` publishers reported it within `outlet_hours`. It stays hot down to `exit_ratio` while a report is within `outlet_hours`; at most `max_topics` |
 | Hot event | `event_outlets` publishers report it within `event_hours` |
 | Copies | Reports with the same text or headline count once; a publisher is the source name before " - " |
 | Shown name | A topic name that [passes the name checks](#how-a-topic-is-named) today and whose held-out headlines the judge did not miss at least as often as they fit; an event's headline |
-| Pilled stories | Stories of the last `pill_days` published days in a hot event, or in a hot topic whose cut-off their event reaches, most active first, at most `max_home_share` of each day's shown stories |
+| Pilled stories | Stories of the last `pill_days` published days in a hot event, or in a hot topic whose cut-off their event reaches, hot events' first and then the most active, at most `max_home_share` of each day's shown stories |
 | Gate | Open once `clean_days` measured days broke no tree rule and at least `min_precision_cases` [judged pilled stories](topic-tree-judging.md) were confirmed at `min_placement_precision` or more. Until then the list is written and judged, and no pill shows |
 | Freshness | The page shows nothing from a list older than `stale_after_hours` |
 
 Each placement files `home_pilled_share`, the share of the newest day's shown
 stories the list pills; a topic run files `pill_precision`. A ranking that fails
-keeps the last list and publishes the snapshot anyway.
+keeps the last list and publishes the snapshot anyway, and a re-run never
+replaces a list counted later than its own.
 
 ## What a run keeps
 

@@ -113,6 +113,24 @@ test("an event eight outlets report in a day is hot by itself, under its own hea
   expect(ranked.stories.map(story => story.entry_id)).toEqual(Array<string>(8).fill("event-0"));
 });
 
+test("a hot event's stories take a day's pills before routine stories of its own hot topic", () => {
+  const dam: EventOf = { name: "Dam bursts near Alba",
+    reports: OUTLETS.map((outlet, index) => ({ hoursAgo: 1 + index, outlet })) };
+  // The newest day shows the event's eight reports and three routine ones, so two pills fit.
+  const ranked = rank(world([dam, ...surge()]),
+    { settings: { hot: { ...hot, max_home_share: 0.2 }, tree: settings.tree, labels: settings.labels } });
+  expect(ranked.entries.map(entry => entry.kind).sort()).toEqual(["event", "topic"]);
+  expect(ranked.stories.map(story => story.entry_id)).toEqual(["event-0", "event-0"]);
+});
+
+test("a young topic, whose usual activity is zero, stays hot only while a report is in the window", () => {
+  const quiet = world([72, 84, 96, 108, 119].map((hoursAgo, index) =>
+    ({ reports: [{ hoursAgo, outlet: OUTLETS[index]! }] })));
+  const ranked = rank(quiet, { hotTopics: new Set([TOPIC]) });
+  expect(ranked.entries).toEqual([]);
+  expect(ranked.stories).toEqual([]);
+});
+
 test("only a checked name pills, and only on events that sit confidently in the topic", () => {
   expect(rank(world(surge()), { refusedNames: ["Export Chips"] }).entries).toEqual([]);
   expect(rank(world(surge(), "Chip Tariffs")).entries).toEqual([]);

@@ -117,9 +117,10 @@ export function rankHotTopics(input: RankInput): Ranking {
     const usual = median(Array.from({ length: hot.baseline_days }, (_, back) =>
       activityAt(contributions, now - (back + 1) * DAY_MS)));
     const reports = listReports(stories, published);
-    const enters = current >= hot.activity_ratio * usual
-      && countWindow(reports, now, hot.outlet_hours).outlets >= hot.min_outlets;
-    const stays = input.hotTopics.has(id) && current >= hot.exit_ratio * usual;
+    const inWindow = countWindow(reports, now, hot.outlet_hours);
+    const enters = current >= hot.activity_ratio * usual && inWindow.outlets >= hot.min_outlets;
+    // A young topic's usual activity is zero, so staying hot also needs a report in the window.
+    const stays = input.hotTopics.has(id) && current >= hot.exit_ratio * usual && inWindow.reports > 0;
     if (current <= 0 || !(enters || stays)) return [];
     return [{ entry: describeEntry("topic", id, name, reports, now, hot.outlet_hours), activity: current }];
   }).sort(byActivity).slice(0, hot.max_topics);
@@ -145,7 +146,7 @@ const byActivity = (a: Hot, b: Hot) => b.activity - a.activity || a.entry.entry_
 const sitsConfidently = (event: TreeEvent, topic: TreeTopic) =>
   event.topic_weight !== null && event.topic_weight.value >= topic.assign_threshold;
 
-/** Stories of the last pill days in a hot event or a hot topic, the most active first, capped per published day. */
+/** Stories of the last pill days in a hot event or a hot topic, hot events first, capped per published day. */
 function pillStories(
   input: RankInput, activity: ReadonlyMap<string, EventActivity>, hotEvents: readonly Hot[], hotTopics: readonly Hot[],
 ): Pick<Ranking, "stories" | "home"> {
@@ -168,7 +169,10 @@ function pillStories(
       ?? (topic !== undefined && sitsConfidently(event, topic) ? byTopic.get(topic.id) : undefined);
     return entry === undefined
       ? [] : [{ story, entry, eventActivity: activity.get(event.id)!.activity, at: Date.parse(held.created_at) }];
-  }).sort((a, b) => b.story.date.localeCompare(a.story.date) || b.entry.activity - a.entry.activity
+  }).sort((a, b) => b.story.date.localeCompare(a.story.date)
+    // A hot event is breaking news, so its stories go before the routine ones of its own hot topic.
+    || Number(b.entry.entry.kind === "event") - Number(a.entry.entry.kind === "event")
+    || b.entry.activity - a.entry.activity
     || b.eventActivity - a.eventActivity || b.at - a.at || a.story.story_id.localeCompare(b.story.story_id));
 
   const taken = new Map<string, number>();

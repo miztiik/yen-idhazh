@@ -363,6 +363,25 @@ test("a pilled story is checked under its hot name against other reports, and as
   expect(draw(["c1", "c2", "c3", "c4"])).toEqual([]);
 });
 
+test("a pilled story of a hot event no topic holds is checked against its other story clusters", () => {
+  const group = (id: string) => ({ group_id: id, story_ids: [id], central_story_id: id, topic_id: -1, probability: 1 });
+  const map = {
+    stories: ["u1", "u2"].map(id => ({ ...story("2026-12-26", id), story_id: id })),
+    events: [{ event_id: "e-2", group_ids: ["u1", "u2"], central_group_id: "u1" }],
+    story_groups: ["u1", "u2"].map(group), topics: [],
+  } as unknown as TopicMap;
+  const list = {
+    entries: [{ entry_id: "e-2", kind: "event", name: "Dam bursts near Alba" }],
+    stories: [{ item_id: "u1", date: "2026-12-26", entry_id: "e-2" }],
+  } as unknown as HotStories;
+  const rows = drawTreeCases({
+    strata: listPillStrata(list, map), quotas: [{ pool: "pill", name: "pill", quota: 10 }], window: "live",
+    date: "2026-12-27", runId: "2026-12-27-1", exclude: new Set(),
+  });
+  expect(rows.map(row => [row.topic_name, row.subject_ids.map(subject => [subject.role, subject.story_cluster_id])]))
+    .toEqual([["Dam bursts near Alba", [["new_report", "u1"], ["member", "u2"]]]]);
+});
+
 test("trials filed before the gain read as improvement are still read, and their adopted setting applies", async () => {
   const scratch = join(root, `backend/var/track-topics/test-trials-${randomUUID()}`);
   try {
