@@ -325,8 +325,8 @@ describe("replaying story sets", () => {
     const linked = await linkSets({
       version: TRACK_TOPICS_VERSION,
       sets: [
-        [story("a", "2026-10-01", "flood one"), story("b", "2026-10-02", "flood two")],
-        [story("c", "2026-10-01", "flood three"), story("d", "2026-10-01", "strike")],
+        [story("a", "2026-10-01", "flood warning"), story("b", "2026-10-02", "flood spreads")],
+        [story("c", "2026-10-01", "flood recedes"), story("d", "2026-10-01", "strike")],
       ],
       compare: [["a", "b"], ["c", "d"]],
     });
