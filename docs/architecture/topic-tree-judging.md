@@ -52,12 +52,11 @@ stories, so one question keeps one id. The judge reads each story's text from
 the published days by story key, inside the untrusted fence. A `name_coverage`
 question also shows the topic's name, fenced too because a model wrote it from
 strangers' headlines; its readings swap the name and the headline, and its id
-includes the name, so a renamed topic is asked again. Its case row spells the
-name in `features`, one code point each (`topic_name_0`, `topic_name_1`, and so
-on), so the published ledger keeps its columns. A `pill_check` question shows the
-hot name and the other reports' headlines, then the pilled story, and its
-readings swap the two. It carries the name the same way, and its id keys on the
-story and the name only, so a story is asked once under one name.
+includes the name, so a renamed topic is asked again. Its case row holds the
+name in `topic_name`, as a `pill_check` row does; every other row holds null. A
+`pill_check` question shows the hot name and the other reports' headlines, then
+the pilled story, and its readings swap the two. Its id keys on the story and
+the name only, so a story is asked once under one name.
 
 **Planted cases** with known answers live in
 `config/judges/content-similarity-canaries.json` (`tree_cases`). A council run

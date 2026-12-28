@@ -289,6 +289,8 @@ ${declarations({
 		'dur-fast': `${fast}ms`, 'dur-base': `${base}ms`,
 		'font-display': theme.display_face_enabled ? FACES.inter : 'var(--font-reading)',
 		'font-wordmark': theme.display_face_enabled ? FACES.inter : 'var(--font-reading)',
+		// The top stories and developing blocks' own face; the same switch turns it off.
+		'font-story': theme.display_face_enabled ? `'ManropeVariable', ${SANS}` : 'var(--font-reading)',
 		...readerPaletteCounts(readerPalette)
 	})}
 }

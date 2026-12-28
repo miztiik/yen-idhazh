@@ -1,6 +1,6 @@
 /** Has the hot-topic pill earned its place on the home page, and which topic names did the judge find too narrow? */
 import {
-  readTopicName, type HotPillGate, type TopicMetricsRow, type TopicTreeCasesRow, type TopicTreeVerdictsRow,
+  type HotPillGate, type TopicMetricsRow, type TopicTreeCasesRow, type TopicTreeVerdictsRow,
 } from "@idhazh/common-contracts";
 import type { TopicMetricsRegistry } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { nameKey } from "./check-topic-name";
@@ -53,8 +53,7 @@ export function decidePillGate(input: {
   // A name is too narrow once its own topic's held-out headlines miss it at least as often as they fit it.
   const coverage = new Map<string, { name: string; fits: number; misses: number }>();
   for (const { row, judged } of answered) {
-    const name = judged.task === "name_coverage" && judged.subjects[0]!.role === "held_out"
-      ? readTopicName(row.features) : null;
+    const name = judged.task === "name_coverage" && judged.subjects[0]!.role === "held_out" ? row.topic_name : null;
     if (name === null || !judged.agreed || (judged.answer !== "YES" && judged.answer !== "NO")) continue;
     const held = coverage.get(nameKey(name)) ?? { name, fits: 0, misses: 0 };
     held[judged.answer === "YES" ? "fits" : "misses"] += 1;

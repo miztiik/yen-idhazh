@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** How did the nightly judges do: merged stories on one tab, planted attacks on the other. */
+	/** How did the nightly judges do: merged stories, planted attacks and the topic tree, a tab each. */
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
@@ -8,6 +8,7 @@
 	import { useWindowChoice } from '$lib/console/window-slot';
 	import { consoleKnobs, judgeObservationRules, routeConsole } from '$lib/console/route-console';
 	import JudgeObservations from '../JudgeObservations.svelte';
+	import TopicObservations from '../TopicObservations.svelte';
 
 	let { data } = $props();
 	const console = consoleKnobs();
@@ -39,7 +40,10 @@
 {#if activeTab === 'guardrails'}
 	<GuardrailsObservations {windowDays} onWindowChange={choice.select} group={groupOf(groupId)} catalogue={data.canaries}
 		chart={data.chart} {tabs} onTabSelect={openTab} />
-{:else}
+{:else if activeTab === 'topics' && data.topics !== null}
+	<TopicObservations {windowDays} onWindowChange={choice.select} group={groupOf(groupId)} record={data.topics}
+		chart={data.chart} {tabs} onTabSelect={openTab} />
+{:else if activeTab === 'similarity'}
 	<JudgeObservations {windowDays} {presets} onWindowChange={choice.select} group={groupOf(groupId)} {rules}
 		knobs={console} chart={data.chart} assemblyFloor={data.assemblyFloor} {tabs} onTabSelect={openTab} />
 {/if}

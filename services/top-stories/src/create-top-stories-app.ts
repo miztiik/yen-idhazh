@@ -10,7 +10,7 @@ import { GET_TOP_STORIES_HEALTH_PATH, SELECT_TOP_STORIES_PATH } from "./declare-
 import {
   SelectTopStoriesRequestSchema,
   TOP_STORIES_ALGORITHM,
-  TOP_STORIES_CONTRACT_VERSION,
+  TOP_STORIES_ALGORITHM_VERSION,
   TOP_STORIES_HEALTH_VERSION,
   TopStoriesHealthResponseSchema,
 } from "./declare-selection-contracts";
@@ -85,7 +85,7 @@ export function createTopStoriesApp(input: TopStoriesAppInputs): ApiApplication 
       version: TOP_STORIES_HEALTH_VERSION,
       status: "ok",
       algorithm: TOP_STORIES_ALGORITHM,
-      algorithm_version: TOP_STORIES_CONTRACT_VERSION,
+      algorithm_version: TOP_STORIES_ALGORITHM_VERSION,
       limits: {
         max_request_bytes: config.max_request_bytes,
         max_items: config.max_items,

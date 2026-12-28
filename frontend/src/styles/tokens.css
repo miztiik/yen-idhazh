@@ -203,6 +203,14 @@
 	--glyph-tone-5: #e879f9;
 	--glyph-tone-6: #2dd4bf;
 	--glyph-tone-7: #f472b6;
+	/* Newsroom marks take the hue of their publication's swatch at this strength. */
+	--newsroom-lightness: 0.68;
+	--newsroom-chroma: 0.14;
+	/* How fast a story is moving, beside the word that says so. */
+	--story-hot: #ff6a45;
+	--story-warm: #cdb184;
+	--story-cool: #9fe2ff;
+	--story-ice: #c6f1ff;
 	--gradient-wash: linear-gradient(168deg, #141a27 0%, #17141f 100%);
 	--gradient-panel: linear-gradient(180deg, #171d28 0%, #131820 100%);
 
@@ -379,6 +387,12 @@
 	--glyph-tone-5: #a21caf;
 	--glyph-tone-6: #0f766e;
 	--glyph-tone-7: #be185d;
+	--newsroom-lightness: 0.6;
+	--newsroom-chroma: 0.16;
+	--story-hot: #d4380d;
+	--story-warm: #8c6a34;
+	--story-cool: #0a78a8;
+	--story-ice: #52c2f2;
 	--gradient-wash: linear-gradient(168deg, #f2f5ff 0%, #faf7fd 100%);
 	--gradient-panel: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
 

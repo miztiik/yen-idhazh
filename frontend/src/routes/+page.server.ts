@@ -1,4 +1,4 @@
-import { shellSeedItems } from '$lib/server/config';
+import { shellSeedItems, uiConfig } from '$lib/server/config';
 import { homeShell, publishedDates } from '$lib/server/payload';
 
 /** The flag is here rather than on the root layout, and it has to be.
@@ -36,9 +36,10 @@ export const prerender = true;
  */
 export function load() {
 	const [latest = null, previousEdition = null] = publishedDates();
-	const shell = latest ? homeShell(latest, shellSeedItems()) : null;
+	const shell = latest ? homeShell(latest, shellSeedItems(), uiConfig().story_board) : null;
 	return {
 		day: shell ? { ...shell.facts, items: shell.seed } : null,
+		topStories: shell?.topStories ?? null,
 		seedFallbackTotal: shell?.fallbackTotal ?? null,
 		today: latest,
 		previousEdition

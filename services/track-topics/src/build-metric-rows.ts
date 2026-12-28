@@ -14,8 +14,7 @@ export type MetricValue = {
 
 /** A placement run files how many of its new story clusters the saved topics miss, and how much of home is pilled. */
 export const PLACEMENT_METRIC_ID = "new_unassigned_share";
-const HOME_PILLED_METRIC_ID = "home_pilled_share";
-export const PLACEMENT_METRIC_IDS: ReadonlySet<string> = new Set([PLACEMENT_METRIC_ID, HOME_PILLED_METRIC_ID]);
+export const HOME_PILLED_METRIC_ID = "home_pilled_share";
 
 export const listPlacementValues = (coverage: { new_clusters: number; uncovered: number } | null): MetricValue[] =>
   coverage === null ? []

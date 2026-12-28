@@ -61,8 +61,8 @@ test("the named historical day remains readable, including pre-fragment defaults
   expect(parsed as unknown).toEqual({
     earlier_leads: [],
     ...recorded,
-    items: recorded.items.map(item => ({ article_kind: null, sentiment: null, stances: null, ...item })),
-    leads: recorded.leads.map(lead => ({ first_led_at: null, ...lead })),
+    items: recorded.items.map(item => ({ article_kind: null, sentiment: null, stances: null, newsrooms_previous_day: null, ...item })),
+    leads: recorded.leads.map(lead => ({ reason_kind: null, reason_subject: null, first_led_at: null, ...lead })),
   });
   expect(DigestDaySchema.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
   expect(parsed.runs.length).toBeGreaterThan(0);
@@ -148,9 +148,22 @@ test("stored day checks counts, lead targets and one-hop collapse targets", () =
   };
   expect(DigestDaySchema.safeParse(grouped).success).toBe(true);
   expect(DigestDaySchema.safeParse({
+    ...grouped,
+    items: [{ ...day.items[0], newsrooms_previous_day: 2 }, grouped.items[1]],
+  }).success).toBe(true);
+  expect(DigestDaySchema.safeParse({
+    ...grouped,
+    items: [day.items[0], { ...grouped.items[1], newsrooms_previous_day: 2 }],
+  }).success).toBe(false);
+  expect(DigestDaySchema.safeParse({
     ...day,
     leads: [{ item_id: "ai-99", reason: "Not present." }],
   }).success).toBe(false);
+  const lead = (reason_kind: string, reason_subject: string) =>
+    ({ ...day, leads: [{ item_id: "ai-01", reason: "Grid is watched.", reason_kind, reason_subject }] });
+  expect(DigestDaySchema.safeParse(lead("watchlist", "Grid")).success).toBe(true);
+  expect(DigestDaySchema.safeParse(lead("shared-subject", "Grid")).success).toBe(true);
+  expect(DigestDaySchema.safeParse(lead("desk-fallback", "Grid")).success).toBe(false);
   expect(DigestDaySchema.safeParse({
     ...day,
     runs: day.runs.map(run => ({ ...run, items_added: 0 })),

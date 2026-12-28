@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import {
-  nameFeatures, type TopicMetricsRow, type TopicTreeCasesRow, type TopicTreeVerdictsRow, type TreeJudgeTask,
+  type TopicMetricsRow, type TopicTreeCasesRow, type TopicTreeVerdictsRow, type TreeJudgeTask,
   type TreeSubjectRole,
 } from "@idhazh/common-contracts";
 import type { Story } from "../src/declare-topic-contracts";
@@ -135,7 +135,7 @@ const treeRow = (back: number, broken = 0) => ({
 const caseRow = (case_id: string, task: TreeJudgeTask, roles: TreeSubjectRole[], name: string | null,
   expected: string | null = null) => ({
   date: day(1), run_id: `${day(1)}-1`, case_id, task, day_gap: 0, sampling_probability: 1, window: "live",
-  planted_expected: expected, features: name === null ? [] : nameFeatures(name),
+  planted_expected: expected, features: [], topic_name: name,
   subject_ids: roles.map(role => ({ story_key: sha(`${case_id}${role}`), day: day(1), role, story_cluster_id: "c", event_id: "e" })),
 }) as unknown as TopicTreeCasesRow;
 const verdict = (run_id: string, case_id: string, answer: string) => ({

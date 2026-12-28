@@ -4,6 +4,7 @@ import {
   SelectTopStoriesRequestSchema,
   SelectTopStoriesResponseSchema,
   TOP_STORIES_ALGORITHM,
+  TOP_STORIES_ALGORITHM_VERSION,
   TOP_STORIES_CONTRACT_VERSION,
 } from "./declare-selection-contracts";
 import type {
@@ -82,6 +83,7 @@ type LeadCandidate = {
   readonly score: number;
   readonly reason: string;
   readonly reasonKind: LeadReasonKind;
+  readonly reasonSubject: string | null;
   readonly fromDeskFallback: boolean;
   readonly fromYesterday: boolean;
 };
@@ -193,12 +195,13 @@ function resolveReason(input: {
   deskLeads: ReadonlyMap<string, string>;
   deskNames: Readonly<Record<string, string>>;
   policy: TopStoriesPolicy;
-}): { reason: string; reasonKind: LeadReasonKind; fromDeskFallback: boolean } | null {
+}): { reason: string; reasonKind: LeadReasonKind; reasonSubject: string | null; fromDeskFallback: boolean } | null {
   const { item, faithfulOutletsToday, matchedClusters, qualifyingClusters, deskLeads, deskNames, policy } = input;
   if (faithfulOutletsToday >= policy.lead_multi_outlet_floor) {
     return {
       reason: `${capitalise(spelled(faithfulOutletsToday))} of our sources covered this story today.`,
       reasonKind: "multi-outlet-cluster",
+      reasonSubject: null,
       fromDeskFallback: false,
     };
   }
@@ -207,6 +210,7 @@ function resolveReason(input: {
     return {
       reason: `${capitalise(spelled(best.itemIds.length))} of today's stories are about ${best.displayName}.`,
       reasonKind: "shared-subject",
+      reasonSubject: best.displayName,
       fromDeskFallback: false,
     };
   }
@@ -215,6 +219,7 @@ function resolveReason(input: {
     return {
       reason: `${best.displayName} is on our watchlist.`,
       reasonKind: "watchlist",
+      reasonSubject: best.displayName,
       fromDeskFallback: false,
     };
   }
@@ -222,6 +227,7 @@ function resolveReason(input: {
     return {
       reason: `The same report reached us through ${spelled(item.carried_by!)} of our feeds.`,
       reasonKind: "carried-by",
+      reasonSubject: null,
       fromDeskFallback: false,
     };
   }
@@ -231,6 +237,7 @@ function resolveReason(input: {
     return {
       reason: `The lead story on our ${deskLabel} desk.`,
       reasonKind: "desk-fallback",
+      reasonSubject: null,
       fromDeskFallback: true,
     };
   }
@@ -506,6 +513,7 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
       score: rawScore === 0 ? 0 : rawScore,
       reason: resolvedReason.reason,
       reasonKind: resolvedReason.reasonKind,
+      reasonSubject: resolvedReason.reasonSubject,
       fromDeskFallback: resolvedReason.fromDeskFallback,
       fromYesterday: datedToUtcDay(item.published_at, yesterday),
     });
@@ -546,7 +554,7 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
     return SelectTopStoriesResponseSchema.parse({
       version: TOP_STORIES_CONTRACT_VERSION,
       algorithm: TOP_STORIES_ALGORITHM,
-      algorithm_version: TOP_STORIES_CONTRACT_VERSION,
+      algorithm_version: TOP_STORIES_ALGORITHM_VERSION,
       date: request.date,
       leads: [],
       omitted: buildOmittedList(omitted),
@@ -571,6 +579,7 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
     item_id: candidate.item.item_id,
     reason: candidate.reason,
     reason_kind: candidate.reasonKind,
+    reason_subject: candidate.reasonSubject,
     section_id: candidate.item.section_id,
     source_id: candidate.item.source_id,
     score: candidate.score,
@@ -604,7 +613,7 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
   return SelectTopStoriesResponseSchema.parse({
     version: TOP_STORIES_CONTRACT_VERSION,
     algorithm: TOP_STORIES_ALGORITHM,
-    algorithm_version: TOP_STORIES_CONTRACT_VERSION,
+    algorithm_version: TOP_STORIES_ALGORITHM_VERSION,
     date: request.date,
     leads,
     omitted: buildOmittedList(omitted),

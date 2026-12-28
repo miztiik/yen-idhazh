@@ -1,6 +1,6 @@
 # Published Frontend
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 What a build writes, what a reader's browser fetches, and where each part of the
 reader's surface is written up. This page holds the shell: the documents a build
@@ -13,7 +13,7 @@ Concept-level *why* lives in [../../concepts/digest.md](../../concepts/digest.md
 
 ## Where the reader's surface is written up
 
-Six pages, one question each. Arrive at the one holding your question and stop.
+Seven pages, one question each. Arrive at the one holding your question and stop.
 
 | Page | The question it answers |
 | --- | --- |
@@ -23,6 +23,7 @@ Six pages, one question each. Arrive at the one holding your question and stop.
 | [how-a-day-page-is-arranged.md](how-a-day-page-is-arranged.md) | How is a day laid out from header to footer, and where does the leading block go on a wide screen |
 | [how-a-reader-finds-a-story.md](how-a-reader-finds-a-story.md) | How does a reader filter a day, browse the archive, and search across months |
 | [the-on-device-encoder-and-its-vectors.md](the-on-device-encoder-and-its-vectors.md) | Which encoder wrote these vectors, where does a browser get it, and what makes two vectors comparable |
+| [how-a-shared-story-gets-a-preview.md](how-a-shared-story-gets-a-preview.md) | What does a shared story link show in a chat app, and how does it open the story |
 
 The operator's surface is a different reader with a different budget, and it is
 [console.md](console.md). Operator routes share one opaque sticky top bar, a
@@ -48,6 +49,9 @@ uses `adapter-static` with no `entries` reading the digest tree. Published-ledge
 panels fetch native Parquet at view time; private build-time exceptions are
 named in [console.md](console.md#rendering-direction). `/archive/` and `/404`
 inline their content; `/` inlines a seed of the newest day and fetches the rest.
+The [share pages](how-a-shared-story-gets-a-preview.md) are not among these
+documents: they are static files written before the build, one per shareable
+story of the newest days.
 
 **Until 2026-09-09 every route was prerendered, and that cost six documents a published day.** 20 dated pages and 96 topic pages, each with a `__data.json` twin, all rebuilt on every run because a document holding a seed of a day changes when the day does. Measured on a real build, a developer machine, 2026-09-09, `BUILD_VERSION` pinned across both cases: 796 files and 116,050,183 bytes before, **572 files and 101,880,352 after** - 224 files and 14,169,831 bytes, 12.2 percent of the built site. On that build 123 documents became 7 and 121 `__data.json` files became 5; the documents are 8 today and the twins are 7, because each of the two console tabs added on 2026-09-12 has since grown a server load of its own - `/console/voices/` on 2026-09-14 and `/console/judgement/` on 2026-09-17. **The document count no longer moves when a day is added**, which is the whole of it - it moves when somebody adds a route, which is a line in a commit rather than a run of the pipeline.
 

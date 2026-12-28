@@ -115,6 +115,12 @@ else rmSync(registryTarget, { force: true });
 const hotList = join(publicRoot, 'topics', 'hot-stories.json');
 stage(existsSync(hotList) ? readFileSync(hotList) : '{}', join('static', 'topics', 'hot-stories.json'));
 
+// One committed file the Judgement page's Topics tab fetches; the nightly topic run replaces it.
+const topicView = join(stateRoot, 'topic-tree-view', 'view.json');
+if (!servedElsewhere && existsSync(topicView)) {
+	stage(readFileSync(topicView), join('static', 'state', 'topic-tree-view', 'view.json'));
+}
+
 // Operator pages a workflow commits whole under public/, served at the same path. Small-model
 // reports are numbered per day and found by name over the configured days; the publisher writes
 // the newest one beside them, so without it there are none to look for.

@@ -53,6 +53,10 @@ a listed type with no module both fail the build.
 | 15 | `drawSliceDistribution` | where one attempt actually drew its pairs | unequal score widths are given unadjusted count heights, or selected-attempt counts have not been verified | Saved draw geometry | `frontend/src/routes/console/judgement/JudgeDrawHistogram.svelte` |
 | 16 | `cutoffBubbles` | which timed article records share a reported summary cutoff and how their work and length compare | sizes or endings are inferred, or a selected sample is presented as a threshold or a cause | Susan, 2026-12-05 | `CutoffBubbles.svelte` |
 | 17 | `timingBubbles` | which days depart most from typical timing in the same word band | bubble size compares raw timings between bands, or small samples are coloured as comparable | Susan | `TimingBubbles.svelte` |
+| 18 | `eventBands` | which topics and events are growing, fading, merging or splitting | a day's thickness is read as a count of reports - it is activity, in which a report weighs less as it ages | Susan and Jony | `frontend/src/routes/console/judgement/TopicLineage.svelte` |
+| 19 | `eventThread` | how one event's story clusters follow each other in time | arc height or length is read as strength - strength is arc width, and only weights of one relation version compare | Susan and Jony | `frontend/src/routes/console/judgement/TopicEventThread.svelte` |
+| 20 | `clusterSquares` | which reports in one day's story cluster belong there | the reader wants a share over many days - that is `dateSeries` | Susan and Jony | `frontend/src/routes/console/judgement/TopicClusters.svelte` |
+| 21 | `trialGains` | did each tried setting gain, and is the gain clear of no change | the gains come from different measures - one axis holds one measure's difference | Susan and Jony | `frontend/src/routes/console/judgement/TopicTrials.svelte` |
 
 A drawn-score histogram uses saved interval widths for each share per 0.01 of
 score. A coarse interval has the same area as a fine one with the same count

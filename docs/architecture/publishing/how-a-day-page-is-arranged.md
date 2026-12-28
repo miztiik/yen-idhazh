@@ -19,11 +19,19 @@ accident, not an edit.
 
 **From 2026-09-01 the page opens on `DigestDay.leads`** - at most
 `ui.leading_stories` stories, chosen across the whole day by the pipeline, each
-carrying one sentence saying why it leads. Below `ui.leading_min` the block does
-not render and the day goes straight to the stream. What the block is for a
-reader is [../../concepts/digest.md](../../concepts/digest.md#the-days-leading-stories);
+carrying why it leads. Below `ui.leading_min` the block does not render and the
+day goes straight to the stream. What the block shows a reader is
+[../../concepts/digest.md](../../concepts/digest.md#the-days-leading-stories);
 how a lead is chosen is
 [../sources/discovery.md](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories).
+Its cards, their newsroom squares and the panel that opens under a row are
+`frontend/src/lib/components/stories/`, tuned by `digest.story_board`. A card's
+reports come from the day file itself; only opening a story that ran before reads
+that earlier day's file. Beside the block, the
+[Developing column](../../concepts/digest.md#developing-stories) is chosen in the
+browser over every story of the day, so it needs no field the day does not carry.
+The home page's prerendered document carries what each top and developing story
+needs, because its seed holds those stories but not every report of them.
 
 Three rules make this hierarchy rather than truncation:
 

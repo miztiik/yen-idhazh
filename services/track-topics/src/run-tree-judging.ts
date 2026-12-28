@@ -22,9 +22,9 @@ import { digestTreeSetting } from "./digest-tree-setting";
 import { drawTreeCases, listPlantedRows, treeCaseId } from "./draw-tree-cases";
 import { checkJoinScorer } from "./fit-join-scorer";
 import { freezeReplaySet, labelsOfTree } from "./freeze-replay-set";
-import { listRevisionStrata } from "./judge-tree-revisions";
 import { listNameStrata } from "./list-name-cases";
 import { listPillStrata } from "./list-pill-cases";
+import { listRevisionStrata } from "./judge-tree-revisions";
 import {
   holdsMeasures, listBlockStrata, listJoinStrata, listPairStrata, listRelationStrata, listTopicStrata, replayedJoinCase,
   type CaseCandidate,

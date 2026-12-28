@@ -3,9 +3,9 @@
 **Last Updated**: 2026-12-28
 
 How does a window of published stories become topics, events across days and one
-consolidated summary per event? The `track-topics` service builds that map. The
-one thing it publishes on the site is the [hot list](#hot-topics) behind the home
-page's hot-topic pill.
+consolidated summary per event? The `track-topics` service builds that map. On
+the site it feeds the console's [Topics tab](publishing/what-the-topics-tab-draws.md)
+and the home page's [hot-topic pill](#hot-topics).
 
 ## The hierarchy
 
@@ -51,7 +51,7 @@ the event join floor or topic clustering a trial adopted applies to every later
 run ([judging the topic tree](topic-tree-judging.md)).
 
 Steps 1-6 and 8 need the encoder; step 7 needs llama serving. A
-[placement run](#after-each-digest-run) takes steps 1 to 4 and 6, without
+[placement run](#after-each-digest-run) takes steps 1 to 4 and 6 only, without
 merging or splitting, and ranks [what is hot](#hot-topics).
 
 ## Running every day
@@ -131,12 +131,29 @@ keeps the last list and publishes the snapshot anyway.
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
 | One row per metric | The [`topic-metrics` ledger](contracts/state-ledgers.md#what-each-ledger-answers) on `main` | Comparing runs after the artifacts expire |
+| The console's view | `state/topic-tree-view/view.json` on `main`, replaced each night | The console's [Topics tab](publishing/what-the-topics-tab-draws.md) |
 | Judge cases and setting trials | The `topic-tree-cases` and `tree-setting-trials` ledgers on `main` | [Judging the topic tree](topic-tree-judging.md) |
 
 Each stage runs as a measured task: the first captures the runner's
 fingerprint, and each files its duration and outcome. A measurement that fails
 never stops the stage. The `record` job files the metric rows with the other
-rows, so one commit holds a run's measurements.
+rows, so one commit holds a run's measurements; the view lands in a commit of
+its own after them, so a view another run replaced since checkout never holds
+the rows back.
+
+## The console's view
+
+After scoring, the `view` step draws the committed tree as the console shows it:
+each event's activity and state over `view_days`, the topics that hold them, the
+story clusters of the largest events with the links between them, the merges and
+splits, and the last `view_cluster_days` days of story clusters with the judge's
+marks. It reads the tree it just published, the map, the judge's answers and the
+view already on `main`, whose lineage keeps the events that have since left the
+tree. It asks no model, and it runs even when an earlier step failed, so long as
+the map exists. Its own failure stops nothing else: the run still keeps the map
+and the story vectors. Judge history it cannot read leaves every report
+unmarked. A topic run restricted to fewer days writes no view. The caps
+are the `view_*` keys of `config/track-topics.json`.
 
 ## How a topic is named
 

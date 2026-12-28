@@ -61,7 +61,9 @@ the best `stories_per_answer` are kept, one telling of each story. A follow-up
 keeps the last answer's cited stories in at most half the places, however they
 score. When every kept story scores below `rerank.nothing_found_logit`, and none
 was cited before, the turn ends as nothing found and no draft is written. When
-the helper models cannot load, the retrieval order stands.
+the helper models cannot load, the retrieval order stands. On the case set the
+best story of an answerable question scored -2.7 or more, and most unanswerable
+ones -6.6 or less, so the floor sits between them.
 
 ## Reason
 
@@ -92,21 +94,26 @@ The draft is split into sentences with
 [compromise](https://github.com/spencermountain/compromise), which keeps
 abbreviations such as "Mr." and "U.S." inside their sentence, and a citation
 written after the full stop counts for the sentence before it. A leading "Yes,"
-or "No," and openers such as "The evidence states that" are dropped, so what is
-checked is the fact after them. A refusal, talk about answering ("Okay, here is
-my response"), or a line ending in a colon claims nothing.
+or "No,", openers such as "The evidence states that" or "Based on the news
+reports,", a copied story credit ("Mint, 25 December 2026"), and words a removed
+citation leaves hanging ("as stated in.") are dropped, so what is checked is the
+fact. A refusal ("I don't know if ..."), talk about answering ("Okay, here is my
+response"), or a line ending in a colon claims nothing.
 
 The verifier is a natural language inference model: for a story's text and a
 claim, it says how likely the story entails the claim and how likely it
-contradicts it. It reads every claim against each story's text and evidence
-sentences whose meaning is near it (`verify.premise_similarity_min`). A story
-disputes a claim when it contradicts it without entailing it and reports every
-figure the claim states; a story silent on a date cannot contradict it.
+contradicts it. It reads every claim against the stories it cites, and against
+every other story text and evidence sentence near it in meaning
+(`verify.premise_similarity_min`). A story disputes a claim when it contradicts
+it (`contradict_min`) without entailing it and reports every figure the claim
+states; a story silent on a date cannot contradict it. A figure written as money
+("$96.65", "400 crore rupees") must be money in the story too, so an exchange
+rate cannot support a sum sold.
 
 | Verdict | When |
 | --- | --- |
-| `supported` | Some story entails it (`entail_min`), no more stories dispute it than entail it, and the entailing stories hold its figures |
-| `contradicted` | Not supported, and a story contradicts it (`contradict_min`) |
+| `supported` | Stories entail it (`entail_min`) and hold its figures, and they outnumber the disputing stories, or equal them with one entailing it at `tie_entail_min` or more |
+| `contradicted` | Not supported, and a story disputes it |
 | `unconfirmed` | Neither, or no verifier |
 
 A supported claim cites the story the model wrote when that story entails it,
@@ -148,9 +155,9 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `output_tokens` | answer 300, memory 300 | The most tokens each call writes |
 | `rewrite` | on; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | The search query, its guards, its rules and examples |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
-| `rerank.enabled`, `rerank.nothing_found_logit` | true, -8 | Reranking, and the score below which nothing was found |
+| `rerank.enabled`, `rerank.nothing_found_logit` | true, -5 | Reranking, and the score below which nothing was found |
 | `reason.evidence_sentences`, `reason.sentence_logit_floor` | desktop 8, phone 6, cpu 6; -8 | Sentences the model reads |
-| `verify` | entail 0.5, contradict 0.7, similarity 0.3 | The verifier's thresholds |
+| `verify` | entail 0.5, tie entail 0.9, contradict 0.7, similarity 0.15 | The verifier's thresholds |
 | `quotes_max` | 2 | Sentences quoted when no claim is supported |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
 | `prompts` | - | The answer rules, the refusal and overview instructions, and the memory call's rules |
@@ -192,7 +199,8 @@ are always searched.
 The built-in `Intl.Segmenter` breaks after "Mr." and before "U.S. President",
 and a broken sentence is checked and cited on its own. compromise's tokenizer
 entry (`compromise/one`, MIT, about 90 KB minified, loaded with the chat) keeps
-those abbreviations whole.
+those abbreviations whole. It still breaks after "No.", "Rs." and "Art." before
+a number, so those two parts are joined again.
 
 ### A fresh prompt, not compressed history
 

@@ -216,13 +216,20 @@
 			display: none;
 		}
 	}
-	@media (max-width: 389px) {
+	/* The date and its update time, "UTC" included, need the label's room. */
+	@media (max-width: 411px) {
 		.narrow {
 			position: absolute;
 			inline-size: 1px;
 			block-size: 1px;
 			overflow: hidden;
 			clip-path: inset(50%);
+		}
+	}
+	@media (max-width: 374px) {
+		.site-header,
+		.identity {
+			gap: var(--space-1);
 		}
 	}
 </style>

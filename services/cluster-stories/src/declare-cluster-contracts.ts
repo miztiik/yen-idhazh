@@ -6,6 +6,7 @@ import {
   TimestampSchema, WriterIdentitySchema,
 } from "@idhazh/common-contracts";
 import type { StoryClustersRollup, StoryClustersRow } from "@idhazh/common-contracts";
+import { DigestLeadReasonKindSchema } from "@idhazh/common-contracts/schemas/digest-day";
 import {
   DrawSamplingSchema,
   DrawSliceSchema,
@@ -167,6 +168,7 @@ export const ProjectedStoryItem = z.strictObject({
   same_story_as: DigestItemIdSchema.nullable(),
   also_covered_by: Count.nullable(),
   also_ran_earlier: z.array(EarlierStoryProjection).max(EARLIER_OUTLETS_MAX),
+  newsrooms_previous_day: Positive.nullable(),
 });
 export type ProjectedStoryItem = z.infer<typeof ProjectedStoryItem>;
 
@@ -191,6 +193,7 @@ export const AssembleStoryItem = z.strictObject({
   same_story_as: DigestItemIdSchema.nullable().default(null),
   also_covered_by: Count.nullable().default(null),
   also_ran_earlier: z.array(EarlierStoryProjection).max(EARLIER_OUTLETS_MAX).default([]),
+  newsrooms_previous_day: Positive.nullable().default(null),
 }).refine(hasClusterPlacementAddress);
 export type AssembleStoryItem = z.infer<typeof AssembleStoryItem>;
 
@@ -260,6 +263,8 @@ export type SettledStoryClusterState = z.infer<typeof SettledStoryClusterState>;
 export const PreparedDigestLead = z.strictObject({
   item_id: DigestItemIdSchema,
   reason: NonEmptySchema,
+  reason_kind: DigestLeadReasonKindSchema,
+  reason_subject: NonEmptySchema.nullable(),
 });
 export type PreparedDigestLead = z.infer<typeof PreparedDigestLead>;
 

@@ -5,8 +5,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { stringify } from "csv-stringify/sync";
 import {
-  listPlantedTreeCases, listTrustedRuns, nameFeatures, parseGrouping, TreeJudgeTaskSchema,
-  type TreeFeature, type TreeJudgeTask,
+  listPlantedTreeCases, listTrustedRuns, parseGrouping, TreeJudgeTaskSchema,
+  type TreeJudgeTask,
 } from "@idhazh/common-contracts";
 import { GenerateModelCompletionResponseSchema } from "@idhazh/llama-serving/contracts";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
@@ -216,18 +216,18 @@ test("a night draws only unjudged cases, with the latest draw run's planted ones
 
 test("a name or pill check carries its name to the shard, planted or drawn", async () => {
   const known = planted.find(held => held.task === "name_coverage")!;
-  const row = (case_id: string, expected: string | null, features: TreeFeature[], task: TreeJudgeTask = "name_coverage",
+  const row = (case_id: string, expected: string | null, topic_name: string | null, task: TreeJudgeTask = "name_coverage",
     roles = ["held_out"]) => ({
-    version: "2026-12-27", date: day, run_id: `${day}-1`, case_id, task, features, day_gap: 0,
-    sampling_probability: 1, planted_expected: expected, window: "live",
+    version: "2026-12-28", date: day, run_id: `${day}-1`, case_id, task, features: [], day_gap: 0,
+    sampling_probability: 1, planted_expected: expected, window: "live", topic_name,
     subject_ids: expected === null
       ? roles.map(role => ({ story_key: key(`${case_id}-${role}`), day, role, story_cluster_id: "c", event_id: null })) : [],
   });
   const cases = await prepareTreeCases({
     date: day, shards: 1, knobs: judge.tree_cases, planted,
     readLedger: async ledger => ({ complete: true, rows: (ledger === "topic-tree-cases"
-      ? [row(known.case_id, known.expected, []), row("drawn-name", null, nameFeatures("River Flooding")),
-        row("drawn-pill", null, nameFeatures("River Flooding"), "pill_check", ["new_report", "member"])] : [])
+      ? [row(known.case_id, known.expected, null), row("drawn-name", null, "River Flooding"),
+        row("drawn-pill", null, "River Flooding", "pill_check", ["new_report", "member"])] : [])
       .map(held => ({ date: day, run_id: `${day}-1`, attempt: 1, row: held })) }),
   });
   expect(cases.map(held => [held.case_id, held.topic_name, held.subjects.length]))
