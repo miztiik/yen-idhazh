@@ -36,7 +36,9 @@ import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from
 import { viewRunTree } from "../src/view-run-tree";
 
 const root = join(import.meta.dir, "../../..");
-const settings = await loadTrackTopicsSettings(root);
+const committedSettings = await loadTrackTopicsSettings(root);
+// The join scenarios here are built around a 0.88 floor, whatever floor config commits.
+const settings = { ...committedSettings, events: { ...committedSettings.events, link_similarity: 0.88 } };
 const scorerSettings = await loadJoinScorerSettings(root);
 const registry = await loadMetricRegistry(root);
 const committed = (await loadQualitySettings(root)).judged!;

@@ -35,7 +35,7 @@
   },
   "events": {
     "join_window_hours": 72,
-    "link_similarity": 0.88,
+    "link_similarity": 0.9,
     "anchored_similarity": 0.85,
     "anchored_shared": 2
   },

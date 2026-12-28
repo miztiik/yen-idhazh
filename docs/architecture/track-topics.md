@@ -424,7 +424,7 @@ become a topic of its own.
 - An event joins a saved topic by cosine to its centre. The cut-off is the
   topic's own 5th percentile, never under 0.5.
 - No fixed duplicate band: the story-cluster service already groups repeats, and
-  event links need shared names below 0.88 similarity. Words that belong to one
+  event links need shared names below 0.9 similarity. Words that belong to one
   written name, such as a given name and surname, a place and its short form, or
   a name and its initials, count as one shared name.
 - A keyword whose words all appear in a higher-ranked keyword is dropped.
@@ -461,9 +461,11 @@ so only why and how need a call, and only where two reports can say more than on
 summary does. The record is read again from the story rows each run rather than
 kept, so it cannot drift from the facts.
 
-**The join floors move by trial.** 0.88, and 0.85 with shared names, were set on
-37 hand-labelled report pairs; [judged trials](topic-tree-judging.md) move them.
-Templated daily reports, such as city gold prices, still join into one series.
+**The join floors move by trial.** 0.9, and 0.85 with shared names: a replay over
+labelled report pairs found this the floor with the fewest wrong joins while
+missed joins stay within five points of those at 0.88.
+[Judged trials](topic-tree-judging.md) move them from there. Templated daily
+reports, such as city gold prices, still join into one series.
 
 **Clusters hold at least 15 events.** On 20 labelled story pairs from one window,
 `min_cluster_size` 30 with `min_samples` 4 put 6 of 9 unrelated pairs in one
