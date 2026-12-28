@@ -155,6 +155,7 @@
 						<span class="text">
 							<span class="name">{choice.name}</span>
 							<span class="meta">{describe(choice)}</span>
+							{#if choice.step.note}<span class="meta">{choice.step.note}</span>{/if}
 						</span>
 					</label>
 					{#if choice.crashed}

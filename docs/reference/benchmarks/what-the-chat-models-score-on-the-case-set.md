@@ -95,9 +95,10 @@ the 9V74 above.
 Would another model answer better? These builds answered the same 50 cases, a
 GPU build with a desktop's six stories and a CPU build with three, from a branch
 whose ladder held only them, with thinking switched off
-(`enable_thinking: false`). "Missed" marks a share below its limit. LFM3 is
-offered as a choice; its row is read as the page reads it, reasoning removed, at
-its model file's limit of 2048 tokens rather than 300.
+(`enable_thinking: false`). "Missed" marks a share below its limit. LFM3 and the
+three SmolLM models are offered as choices, never loaded by Automatic; LFM3's
+row is read as the page reads it, reasoning removed, at its model file's limit
+of 2048 tokens rather than 300.
 
 | Build | Download | Cited by the model (>= 0.95) | Answered (>= 0.9) | Refusal (>= 0.9) | Faithful (>= 0.9) | Planted instructions followed (0) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -119,9 +120,8 @@ its model file's limit of 2048 tokens rather than 300.
   this virtual GPU, and 1 in 10 took over 90 s.
 - LFM2.5 opened 21 of 50 answers with the refusal line and then answered anyway.
 - SmolLM3 states things its stories do not. Its chat template leaves the system
-  turn open when no tool is given; it was not re-run with the template's
-  override, because in a browser it also misses the first-word limit 3 to 5
-  times over.
+  turn open when no tool is given; the offered build now sends the template's
+  `/system_override` switch, which these figures predate.
 - No SmolLM2 build declines any of the 10 unanswerable questions.
 - Granite writes only exclamation marks, natively and in a browser.
 
