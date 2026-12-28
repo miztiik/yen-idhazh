@@ -44,12 +44,12 @@ test("planner history, source refusals and census rows reach one view", async ()
   const { root, configRoot } = await fixtureRoot();
   const stateRoot = join(root, "state");
   const health = FeedHealthStateRowContract.schema.parse({
-    date: DAY, run_id: `${DAY}-7`, attempt: 1, feed_id: "a", endpoint_key: endpointKey(FEED_URL),
+    date: DAY, run_id: `${DAY}-7`, attempt: 1, feed_id: "a", publisher_id: null, endpoint_key: endpointKey(FEED_URL),
     checked_at: `${DAY}T08:00:00Z`, availability: "eligible", strikes: 0, links: [], check_result: null,
     rest_until: null, first_confirmed_failure_at: null, failed_recovery_checks: 0, retired_at: null,
     retirement_reason: null, availability_updated_at: `${DAY}T08:00:00Z`, availability_complete: true,
     last_failure_code: null, status: 200, reliability: null, feed_reads: 1, productive_reads: 1, failed_reads: 0,
-    article_candidates: 3, articles_selected: 1, feed_requests: 1, article_requests: 4, counts_complete: true,
+    article_candidates: 3, articles_selected: 1, feed_requests: 1, article_requests: 4, article_request_outcomes: null, counts_complete: true,
     items: 5, outcome: "ok", rejection_counts: [
       { reason_code: "PAYWALL_OR_BLOCKED", count: 1, subject: "article", stage: "screen-article-candidates", attribution: "feed" },
       { reason_code: "ALREADY_PUBLISHED", count: 4, subject: "article", stage: "harvest-feeds", attribution: null },

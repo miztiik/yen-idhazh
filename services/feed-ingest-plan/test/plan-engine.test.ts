@@ -4,10 +4,10 @@ import { mkdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   DiscoveredArticleRowContract, FeedHealthStateRowContract, PlanRunRowContract, RejectedArticleRowContract,
-  SelectedArticleRowContract, SelectedFeedBatchSchema, SelectedArticlesArtifactSchema, selectedArticleMetadata,
+  SelectedArticleRowContract, SelectedFeedBatchSchema, selectedArticleMetadata,
   ArticleFailureDiagnosticSchema, PlannerRunResponseSchema, createChildContext, createRootContext, readFeedIngestEvent, readTraceContext, PLANNER_API_PATHS, PLANNER_API_PREFIX, writeTraceContext,
 } from "@idhazh/common-contracts";
-import { FeedHealthStateUpdateResponseSchema } from "../src/api/feed-health-state.schema";
+import { readPlannerOutputRecording } from "./planner-output-recordings";
 import { ServiceSettingsSchema } from "../src/config/service-settings";
 import { resolveRunContext } from "../src/resolve-run-context";
 import { runFeedPlan, summarizePlan } from "../src/run-feed-plan";
@@ -28,13 +28,11 @@ import { projectSelectedArticle, restoreSelectedArticle } from "../src/api/artic
 const recordings = new URL("../../../tests/fixtures/feed-ingest-plan/entry-points/", import.meta.url);
 
 async function recordedResult() {
-  const [response, artifact, rows, settings, health, discovered, selectedRows, rejected, healthRows, events] = await Promise.all([
-    Bun.file(new URL("response.json", recordings)).json().then(value => PlannerRunResponseSchema.parse(value)),
-    Bun.file(new URL("selected-articles.json", recordings)).json().then(value => SelectedArticlesArtifactSchema.parse(value)),
+  const { response, artifact, health } = await readPlannerOutputRecording();
+  const [rows, settings, discovered, selectedRows, rejected, healthRows, events] = await Promise.all([
     Bun.file(new URL("plan-runs.rows.json", recordings)).json().then(value => PlanRunRowContract.schema.array().parse(value)),
     Bun.file(new URL("../../../config/feed-ingest-plan-service.json", import.meta.url)).json()
       .then(value => ServiceSettingsSchema.parse(value)),
-    Bun.file(new URL("health.json", recordings)).json().then(value => FeedHealthStateUpdateResponseSchema.parse(value)),
     Bun.file(new URL("discovered-articles.rows.json", recordings)).json()
       .then(value => DiscoveredArticleRowContract.schema.array().parse(value)),
     Bun.file(new URL("selected-articles.rows.json", recordings)).json()
@@ -42,7 +40,9 @@ async function recordedResult() {
     Bun.file(new URL("rejected-articles.rows.json", recordings)).json()
       .then(value => RejectedArticleRowContract.schema.array().parse(value)),
     Bun.file(new URL("feed-health-state.rows.json", recordings)).json()
-      .then(value => FeedHealthStateRowContract.schema.array().parse(value)),
+      .then(value => FeedHealthStateRowContract.schema.array().parse(value.map((row: Record<string, unknown>) => ({
+        publisher_id: null, article_request_outcomes: null, ...row,
+      })))),
     Bun.file(new URL("../report-events.json", recordings)).json()
       .then((value: unknown[]) => value.map(readFeedIngestEvent)),
   ]);

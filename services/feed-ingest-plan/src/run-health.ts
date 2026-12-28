@@ -1,5 +1,5 @@
 /** Accumulate this run's actual feed work by UTC work day without saving operation histories. */
-import { FeedHealthStateRowSchema } from "@idhazh/common-contracts";
+import { FeedHealthStateRowSchema, FetchFailureSchema } from "@idhazh/common-contracts";
 import type {
   CandidateRejectionRecord, DocumentWorkFact, FeedHealthStateRow,
   FeedOutcomePayload, OperationLink, PlannerRejectionCount, SourceSnapshot, SourceArticleOutcome,
@@ -136,12 +136,23 @@ export function createRunHealth(context: RunContext, sources: readonly SourceSna
     observe(fact: DocumentWorkFact) {
       if (fact.run_id !== context.run_id || fact.attempt !== context.writer.attempt) throw new Error("Work fact belongs to another run attempt");
       if (fact.feed_id === null || fact.operation !== "attempt") return;
+      const failureCode = FetchFailureSchema.nullable().parse(fact.failure_code);
       const target = row(fact.feed_id, fact.occurred_at);
       const field = fact.document_kind === "feed" ? "feed_requests" : "article_requests";
       if (fact.request_coverage !== "complete" || fact.dispatched_request_count === null) {
         target.counts_complete = false;
         target[field] = null;
+        if (fact.document_kind === "article") target.article_request_outcomes = null;
       } else if (target[field] !== null) target[field] += fact.dispatched_request_count;
+      if (fact.document_kind === "article" && fact.dispatched_request_count !== null
+        && fact.dispatched_request_count > 0 && target.article_request_outcomes !== null) {
+        const held = target.article_request_outcomes.find(group =>
+          group.http_status === fact.http_status && group.failure_code === failureCode);
+        if (held === undefined) target.article_request_outcomes.push({
+          http_status: fact.http_status, failure_code: failureCode, count: fact.dispatched_request_count,
+        });
+        else held.count += fact.dispatched_request_count;
+      }
     },
     pendingFeed(feedId: string, fetched: FetchResult, checkedAt: string, check: OperationLink) {
       const target = row(feedId, checkedAt);
@@ -166,6 +177,7 @@ export function createRunHealth(context: RunContext, sources: readonly SourceSna
       const target = row(feedId, instant);
       target.feed_requests = null;
       target.article_requests = null;
+      target.article_request_outcomes = null;
       target.counts_complete = false;
     },
     feed(outcome: FeedOutcomePayload, entries: readonly FeedEntry[], checkedAt: string, fetched?: FetchResult, check?: OperationLink) {
