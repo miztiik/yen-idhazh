@@ -19,7 +19,7 @@
  * **What opening it widens, stated rather than implied.** `connect-src` gains
  * one origin for the drawings valve, since 2026-09-10 the origins the encoder's
  * failover leg reaches, since 2026-09-28 the one the query engine downloads
- * its add-ons from, and the origins the chat models download from - every one
+ * its add-ons from, the origins the chat models download from, and those of the listening voices - every one
  * of them computed here from our own config at build time. No payload field, no model output and no fetched text
  * can reach any of them (Guardrail #11), and `'self'` stays first in the list, so
  * every request the page already makes is unaffected.
@@ -48,6 +48,27 @@ const CONFIG_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'config'
 
 /** Asking the digest's own settings, declared in `packages/curious-chat`. */
 const CHAT_CONFIG_FILE = join(dirname(CONFIG_FILE), 'curious-chat', 'settings.json');
+
+/** The listening voices a page may download. */
+const SPEECH_CONFIG_FILE = join(dirname(CONFIG_FILE), 'synthesize-speech', 'browser.json');
+
+/**
+ * The origins the listening voices download from, for `connect-src`; none while
+ * they are off. `voice_base_url` is where the files are asked for, and
+ * `voice_cdn_origins` is where it redirects them.
+ *
+ * @returns {string[]}
+ */
+export function voiceOrigins() {
+	if (!existsSync(SPEECH_CONFIG_FILE)) return [];
+	try {
+		const speech = JSON.parse(readFileSync(SPEECH_CONFIG_FILE, 'utf8'));
+		if (!speech?.enabled) return [];
+		return [speech.voice_base_url, ...(speech.voice_cdn_origins ?? [])].map((value) => new URL(value).origin);
+	} catch {
+		return [];
+	}
+}
 
 /**
  * The origins the chat models download from, for `connect-src`; none while the

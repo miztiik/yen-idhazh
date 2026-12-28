@@ -9,6 +9,8 @@ export type PageText = {
 	textFor(story: number, part: number): HTMLElement | null;
 	/** Which story and text part an element on the page shows, if any. */
 	whereIs(element: Element): { story: number; part: number } | null;
+	/** Draws the story if the page is able to and has not yet. */
+	reveal?(story: number): Promise<void>;
 };
 
 export type ReadAlong = ReturnType<typeof readAlong>;
@@ -40,6 +42,13 @@ export function readAlong(reader: StoryReader, page: PageText, band: FollowBand)
 		if (by !== null) window.scrollBy({ top: by, behavior: still ? 'auto' : 'smooth' });
 	}
 
+	function markSentence(story: number, sentence: StorySentence | undefined): Range | null {
+		const range = sentence ? rangeFor(story, sentence) : null;
+		mark('listen-sentence', range);
+		if (range && !away) follow(range);
+		return range;
+	}
+
 	function show(next: ReadingState): void {
 		state = next;
 		const speaking = next.story !== null && ['loading', 'playing', 'paused'].includes(next.status);
@@ -47,9 +56,12 @@ export function readAlong(reader: StoryReader, page: PageText, band: FollowBand)
 		const key = sentence ? `${next.story}:${next.sentence}` : '';
 		if (key !== marked) {
 			marked = key;
-			const range = sentence ? rangeFor(next.story!, sentence) : null;
-			mark('listen-sentence', range);
-			if (range && !away) follow(range);
+			// A story the pager has not reached is drawn, then marked.
+			if (!markSentence(next.story!, sentence) && sentence && page.reveal) {
+				void page.reveal(next.story!).then(() => {
+					if (marked === key) markSentence(next.story!, sentence);
+				});
+			}
 		}
 		mark('listen-word', sentence && next.word ? rangeFor(next.story!, sentence, next.word.from, next.word.to) : null);
 		if (next.story === null) {
