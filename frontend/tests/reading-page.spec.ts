@@ -508,7 +508,7 @@ test('Listen reads with the browser voice when the downloaded voice cannot be fe
 	await dayReady(page);
 	await page.locator('article.item').first().getByRole('button', { name: 'Read this summary aloud' }).click();
 	await expect(page.locator('[data-listen-dock]')).toBeVisible();
-	await expect(page.getByText("browser's voice")).toBeVisible();
+	await expect(page.locator('[data-notice]')).toContainText("browser's voice");
 	expect(asked).not.toEqual([]);
 	expect(blocked).toEqual([]);
 });
