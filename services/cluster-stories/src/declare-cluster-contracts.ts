@@ -169,6 +169,7 @@ export const ProjectedStoryItem = z.strictObject({
   also_covered_by: Count.nullable(),
   also_ran_earlier: z.array(EarlierStoryProjection).max(EARLIER_OUTLETS_MAX),
   newsrooms_previous_day: Positive.nullable(),
+  story_newsrooms: Positive.nullable(),
 });
 export type ProjectedStoryItem = z.infer<typeof ProjectedStoryItem>;
 
@@ -194,6 +195,7 @@ export const AssembleStoryItem = z.strictObject({
   also_covered_by: Count.nullable().default(null),
   also_ran_earlier: z.array(EarlierStoryProjection).max(EARLIER_OUTLETS_MAX).default([]),
   newsrooms_previous_day: Positive.nullable().default(null),
+  story_newsrooms: Positive.nullable().default(null),
 }).refine(hasClusterPlacementAddress);
 export type AssembleStoryItem = z.infer<typeof AssembleStoryItem>;
 

@@ -111,7 +111,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
         monthDays: [], chartPaths: new Set<string>(), scoreRows: observations.scoreRows.rows,
         healthRows: observations.healthRows.rows },
       assembly: { ...settings, retainedFragment: fragment, leads: [],
-        projectedStoryFields: { [article.item_id]: { same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null } } },
+        projectedStoryFields: { [article.item_id]: { same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null, story_newsrooms: null } } },
       search: { root: project, run: { run_id: admission.workers.selection.run_id, attempt: 1, started_at: AT, context: operation },
         operation, encoder: { model_id: modelId } },
       manifest: { ...manifestSettings, inventory: await readDigestRunInventory({ snapshot, date: DATE }) },

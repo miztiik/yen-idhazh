@@ -22,7 +22,7 @@ function apiRun(overrides: Record<string, unknown> = {}) {
 		digest_revision: 1,
 		selection_mode: 'api',
 		algorithm: 'centroid-cluster-and-watchlist',
-		algorithm_version: '2026-12-05',
+		algorithm_version: '2026-12-28',
 		selection_config_sha256: CONFIG_A,
 		items_in: 12,
 		eligible_items: 8,
@@ -132,13 +132,16 @@ function leadRow(overrides: Record<string, unknown> = {}) {
 		date: '2026-12-05',
 		run_id: '2026-12-05-1',
 		digest_revision: 1,
+		algorithm_version: '2026-12-28',
 		position: 1,
 		leads_selected: 3,
-		score: 1.8,
+		score: 0.6,
 		rank_score: 1.5,
-		rank_term: 1.5,
-		shared_subject_term: 0.0,
-		multi_outlet_term: 0.3,
+		reach_term: 0.2,
+		today_term: 0.1,
+		freshness_term: 0.15,
+		article_term: 0.15,
+		watched_term: 0,
 		also_covered_by: 3,
 		faithful_outlets_today: 3,
 		freshness: 1.0,
@@ -219,9 +222,9 @@ test('Panel 2 treats 0-lead blackouts as measured zero, catches cross-ledger gap
 		fallbackRun({ date: '2026-12-08', run_id: '2026-12-08-1' })
 	])!;
 	const leads = selectedTopStoryReadings([
-		leadRow({ position: 1, reason_kind: 'multi-outlet-cluster', score: 1.8, rank_term: 1.5, shared_subject_term: 0, multi_outlet_term: 0.3, freshness: 1.0, age_hours: 2.0 }),
-		leadRow({ position: 2, desk: null, reason_kind: 'shared-subject', score: 1.4, rank_term: 1.2, shared_subject_term: 0.2, multi_outlet_term: 0, freshness: 0.9, age_hours: 4.0, from_yesterday: true }),
-		leadRow({ position: 3, reason_kind: 'desk-fallback', score: 1.1, rank_term: 1.1, shared_subject_term: 0, multi_outlet_term: 0, freshness: 0.8, age_hours: 6.0, from_desk_fallback: true }),
+		leadRow({ position: 1, reason_kind: 'multi-outlet-cluster', score: 0.6, freshness: 1.0, age_hours: 2.0 }),
+		leadRow({ position: 2, desk: null, reason_kind: 'shared-subject', score: 0.35, reach_term: 0, today_term: 0, freshness_term: 0.135, article_term: 0.115, watched_term: 0.1, freshness: 0.9, age_hours: 4.0, from_yesterday: true }),
+		leadRow({ position: 3, reason_kind: 'desk-fallback', score: 0.2, reach_term: 0, today_term: 0, freshness_term: 0.12, article_term: 0.08, freshness: 0.8, age_hours: 6.0, from_desk_fallback: true }),
 		// 2026-12-07 is deliberately short (1 of 3 leads) to exercise cross-ledger gap detection.
 		leadRow({ date: '2026-12-07', run_id: '2026-12-07-1', position: 1, leads_selected: 3 })
 	])!;
@@ -267,8 +270,8 @@ test('Panel 2 treats 0-lead blackouts as measured zero, catches cross-ledger gap
 		'multi-outlet-cluster', 'shared-subject', 'desk-fallback'
 	]);
 	expect(REASON_SPECS.at(-1)).toEqual({ kind: 'desk-fallback', label: 'Desk fallback', token: '--chart-8' });
-	expect(result.summary.medianScore).toBe(1.4);
-	expect(result.summary.medianRankTerm).toBe(1.2);
+	expect(result.summary.medianScore).toBe(0.35);
+	expect(result.summary.medianArticleTerm).toBe(0.115);
 	expect(result.summary.medianAgeHours).toBe(4.0);
 	expect(result.summary.fromYesterdayLeads).toBe(1);
 
@@ -333,6 +336,26 @@ test('Panel 3 pools closed omission rules, builds zero-cut tail, computes cap ta
 	expect(blackoutOnly.measured).toBe(true);
 	expect(blackoutOnly.allBlackout).toBe(true);
 	expect(blackoutOnly.medianCutoffScore).toBeNull();
+});
+
+test('score medians and cutoff figures never mix the unbounded scale with the 0-to-1 scale', () => {
+	const runs = selectionRunReadings([
+		apiRun({ algorithm_version: '2026-12-08' }),
+		apiRun({ date: '2026-12-06', run_id: '2026-12-06-1', cutoff_score: 0.3, best_uncapped_omitted_score: 0.2, best_capped_score: 0.5 })
+	])!;
+	const before = { algorithm_version: '2026-12-08', score: 1.8, reach_term: null, today_term: null, freshness_term: null, article_term: null, watched_term: null };
+	const leads = selectedTopStoryReadings([1, 2, 3].flatMap((position) => [
+		leadRow({ ...before, position }),
+		leadRow({ date: '2026-12-06', run_id: '2026-12-06-1', position, score: 0.4 })
+	]))!;
+
+	const settled = settleSelectionDays(runs);
+	const reasons = topStoriesReasonDays(settled, leads, ['2026-12-05', '2026-12-06']);
+	expect(reasons.days[0]).toMatchObject({ status: 'measured', medianScore: null, medianReachTerm: null });
+	expect(reasons.summary).toMatchObject({ totalLeads: 6, scoredLeads: 3, medianScore: 0.4 });
+	expect(summarizeOmissions(settled)).toMatchObject({
+		cappedAboveCutoffTotal: 2, peakBlockedScore: 0.5, medianCutoffScore: 0.3, medianRunnerUpScore: 0.2
+	});
 });
 
 test('strict row validation rejects malformed, duplicate, or conservation-breaking records', () => {

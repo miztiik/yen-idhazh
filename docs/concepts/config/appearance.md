@@ -424,20 +424,26 @@ at the bottom, and keep one colour per capacity
 
 ## Reader surface
 
-Six knobs decide the day's leading block, and every one of them is a number the
-pipeline reads at assemble rather than a literal in a stage.
+These knobs decide the day's leading block, and the pipeline reads every one of
+them at assemble from `config/idhazh.json` rather than a literal in a stage.
 `ui.leading_stories` (5) is the most stories it may hold, `ui.leading_per_desk`
 (2) the most from one desk, and `ui.leading_min` (3) the fewest worth drawing a
 block for - under it nothing renders and the day goes straight to the stream.
+A story's score runs from 0 to 1 as a weighted sum of five parts, weighted by
+`ui.lead_reach_weight` (0.35), `ui.lead_today_weight` (0.25),
+`ui.lead_freshness_weight` (0.15), `ui.lead_article_weight` (0.15) and
+`ui.lead_watched_weight` (0.10); the five must add to 1.
+`ui.lead_full_newsrooms` (20) is the newsroom count at which the two newsroom
+parts reach 1, and `ui.lead_multi_outlet_floor` (3) how many newsrooms earn a
+story the reason that says so.
 `ui.lead_cluster_floor` (3) is how many distinct sources must name one registry
-entity in their published titles before that shared subject counts,
-`ui.lead_shared_subject_weight` (0.2) is what it then adds, and
+entity in their published titles before that watched subject counts, and
 `ui.lead_max_yesterday` (1) is how many seats stories the feed dated to the
 previous day may take ahead of today's; past it they only fill a seat nothing
 dated today could. None of them is handed to a browser: the block is decided before
 the page sees it, and the page draws what it is handed.
 
-Where the weight came from, and why a shared subject is worth less than a second
+How the score is built, and why a shared subject is worth less than a second
 carrier, is
 [../../architecture/sources/discovery.md](../../architecture/sources/discovery.md#why-a-shared-subject-is-worth-less-than-a-second-carrier).
 

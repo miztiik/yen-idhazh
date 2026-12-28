@@ -46,7 +46,7 @@ export const AppearanceConfigSchema = z.strictObject({
   version: APPEARANCE_CONFIG_CHECK_VERSION,
   readCompatibility: "Holds the committed config/appearance.json; a retired key is refused rather than migrated.",
   changelog: [
-    { version: APPEARANCE_CONFIG_CHECK_VERSION, change: "Add digest.story_board, the top-story card and Developing column knobs." },
+    { version: APPEARANCE_CONFIG_CHECK_VERSION, change: "Add digest.story_board, the top-story card and Developing column knobs, and remove the lead weights only the pipeline could use." },
     { version: "2026-12-27", change: "Add the three judge entropy colours to each console theme." },
     { version: "2026-12-26", change: "Declare every knob the committed file names." },
   ],

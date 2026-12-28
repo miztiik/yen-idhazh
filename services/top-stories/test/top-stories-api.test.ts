@@ -83,6 +83,8 @@ const validPayload = {
       member_item_ids: ["story-1", "story-1-b", "story-1-c"],
       faithful_outlets_today: 4,
       total_outlets_today: 4,
+      newsrooms_today: 4,
+      story_newsrooms: 4,
       earlier_outlets_36h: 1,
       centroid_mean_cosine: 0.94,
       centroid_min_cosine: 0.89,

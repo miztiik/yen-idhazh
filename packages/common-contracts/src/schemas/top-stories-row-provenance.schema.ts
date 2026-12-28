@@ -18,3 +18,6 @@ export const topStoriesRowSelection = {
   algorithm_version: DateStampSchema,
   selection_config_sha256: Sha256Schema,
 };
+
+/** From this algorithm version on, lead scores and their terms run from 0 to 1; earlier ones had no ceiling. */
+export const UNIT_SCORE_ALGORITHM_VERSION = "2026-12-28";

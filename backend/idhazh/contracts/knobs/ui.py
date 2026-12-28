@@ -2,12 +2,22 @@
 
 from __future__ import annotations
 
+import math
 from enum import StrEnum
-from typing import Self
+from typing import Final, Self
 
 from pydantic import Field, field_validator, model_validator
 
 from idhazh.contracts.base import Model
+
+#: The lead score's earlier weights, which older config files still spell.
+RETIRED_LEAD_WEIGHTS: Final = (
+    "lead_also_covered_weight",
+    "lead_multi_outlet_cap",
+    "lead_multi_outlet_weight",
+    "lead_rank_weight",
+    "lead_shared_subject_weight",
+)
 
 
 class ThemeChoice(StrEnum):
@@ -259,24 +269,9 @@ class UiConfig(Model):
         ge=2,
         description=(
             "How many distinct sources must name one entity in their published titles "
-            "before that shared subject counts for anything. Under it the term is zero. "
-            "Three rather than two is the stronger claim, and it costs a small number "
-            "of stories their cluster."
-        ),
-    )
-    lead_shared_subject_weight: float = Field(
-        default=0.2,
-        ge=0.0,
-        description=(
-            "What a qualifying shared subject adds to a story's rank inside the leading "
-            "block. It is a step and not a ramp: no measurement supports a shape, and a "
-            "shape nobody measured may not justify a design (Guardrail #10). It must stay "
-            "below what one more feed carrying the same address is worth, so a recurring "
-            "subject cannot outrank a story two independent feeds carried today. A "
-            "shared subject fires several times as often as a second carrier, so this "
-            "weight is the smaller of the two. Re-deriving it against the step would "
-            "move the leading block's order, so it belongs to a loop that re-derives "
-            "both together each run."
+            "before that shared subject counts for anything. Under it a watched subject "
+            "adds nothing to the score. Three rather than two is the stronger claim, and "
+            "it costs a small number of stories their cluster."
         ),
     )
     lead_max_yesterday: int = Field(
@@ -291,59 +286,61 @@ class UiConfig(Model):
             "dated yesterday, do not lose the whole block."
         ),
     )
-    lead_rank_weight: float = Field(
-        default=1.0,
+    lead_reach_weight: float = Field(
+        default=0.35,
         ge=0.0,
+        le=1.0,
         description=(
-            "How much of a lead's score is the number the planning step gave the story. "
-            "1.0 ships, which is what the block scored before it was a weighted sum at "
-            "all, so the composite landed changing no published block. It is the only "
-            "term measured over every story the day carries: every other signal here "
-            "fires on a minority of them, so a weight on this is what stops the block "
-            "being chosen by whichever minority signal happened to fire."
+            "Share of a lead's 0 to 1 score for the newsrooms that covered the story, "
+            "counted over today's group and the whole group on the last earlier day it "
+            "ran. The five lead weights sum to 1."
         ),
     )
-    lead_also_covered_weight: float = Field(
-        default=0.0,
+    lead_today_weight: float = Field(
+        default=0.25,
         ge=0.0,
+        le=1.0,
+        description="Share of a lead's score for the newsrooms that covered the story today.",
+    )
+    lead_freshness_weight: float = Field(
+        default=0.15,
+        ge=0.0,
+        le=1.0,
         description=(
-            "What each OTHER source that carried the same story adds to a lead's score. "
-            "0.0 ships, so the term is computed and logged and carries no weight yet: "
-            "at today's recall the count is 0 on most genuinely multi-source stories, "
-            "so a weight on it would reward the pass for finding a group rather than "
-            "the story for being carried. Turn it on when the same-story pass has a "
-            "measured recall that is good enough - that measurement is the labelling "
-            "study, and until it exists this knob has no number a person could defend. "
-            "Removal condition (Guardrail #6): it stops being a placeholder the day "
-            "that study sets it above zero."
+            "Share of a lead's score for how recent the newest report in today's group "
+            "is, on the placement.freshness_* curve."
+        ),
+    )
+    lead_article_weight: float = Field(
+        default=0.15,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Share of a lead's score for the head article's rank_score, read as the "
+            "share of the other candidates it beats."
+        ),
+    )
+    lead_watched_weight: float = Field(
+        default=0.1,
+        ge=0.0,
+        le=1.0,
+        description="Share of a lead's score for a watched subject that qualifies.",
+    )
+    lead_full_newsrooms: int = Field(
+        default=20,
+        ge=2,
+        description=(
+            "How many newsrooms fill the reach and today parts. Fewer earn "
+            "ln(newsrooms) / ln(this), so one newsroom earns nothing."
         ),
     )
     lead_multi_outlet_floor: int = Field(
         default=3,
         ge=2,
         description=(
-            "Minimum distinct faithful outlets covering a clustered story today "
-            "before multi-outlet prominence applies and emits the multi-outlet "
-            "reason. Three filters out routine two-outlet wire syndication while "
-            "promoting genuine broad breaking coverage."
-        ),
-    )
-    lead_multi_outlet_weight: float = Field(
-        default=0.0,
-        ge=0.0,
-        description=(
-            "Coefficient on log1p(faithful_outlets_today - floor + 1) for stories "
-            "clearing lead_multi_outlet_floor. Defaults to 0.0 for backward-compatible "
-            "scoring; committed config sets the calibrated value."
-        ),
-    )
-    lead_multi_outlet_cap: float = Field(
-        default=1.5,
-        ge=0.0,
-        description=(
-            "Maximum additive multi-outlet prominence bonus before freshness "
-            "multiplication, preventing very large wire clusters from swamping "
-            "rank and freshness signals."
+            "Minimum newsrooms, counted as the reach part counts them, before a lead "
+            "says how many of our sources covered the story. Three filters out routine "
+            "two-outlet wire syndication while naming genuine broad coverage."
         ),
     )
     lead_cluster_min_summary_words: int = Field(
@@ -590,4 +587,18 @@ class UiConfig(Model):
             raise ValueError("leading_min cannot exceed leading_stories")
         if self.leading_per_desk > self.leading_stories:
             raise ValueError("leading_per_desk cannot exceed leading_stories")
+        return self
+
+    @model_validator(mode="after")
+    def _the_lead_weights_make_one_whole(self) -> Self:
+        """A lead's score runs from 0 to 1 only while its five weights sum to 1."""
+        total = (
+            self.lead_reach_weight
+            + self.lead_today_weight
+            + self.lead_freshness_weight
+            + self.lead_article_weight
+            + self.lead_watched_weight
+        )
+        if not math.isclose(total, 1.0, rel_tol=0.0, abs_tol=1e-9):
+            raise ValueError("lead_reach_weight and the other four lead weights must sum to 1")
         return self
