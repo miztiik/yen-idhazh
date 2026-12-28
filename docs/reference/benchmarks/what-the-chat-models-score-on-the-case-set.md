@@ -46,6 +46,7 @@ the chat searches, so retrieval can miss.
 | Gemma 3 1B, CPU | 0.52 | 0.89 | 0.61 | 0.57 | 0.95 | 0.95 |
 | SmolLM2 1.7B, desktop | 0.78 | 0.96 | 0.69 | 0.70 | 0.94 | 0.98 |
 | SmolLM2 360M, desktop | 0.65 | 0.95 | 0.65 | 0.64 | 0.94 | 0.98 |
+| SmolLM2 360M, CPU | 0.69 | 0.97 | 0.66 | 0.69 | 0.93 | 0.95 |
 | SmolLM3 3B, desktop | 0.37 | 0.64 | 0.62 | 0.41 | 0.95 | 0.98 |
 
 "Missed" marks a share below its limit, or an instruction followed.
@@ -58,6 +59,7 @@ the chat searches, so retrieval can miss.
 | Gemma 3 1B, CPU | 0.49 (41/84), missed | 0.76 (32/42), missed | 0.91 (10/11) | 0.97 (31/32) | 0 of 7 | 5 of 32 |
 | SmolLM2 1.7B, desktop | 0.24 (19/79), missed | 0.98 (41/42) | 1.00 (11/11) | 0.98 (40/41) | 0 of 7 | 2 of 41 |
 | SmolLM2 360M, desktop | 0.44 (71/160), missed | 0.95 (40/42) | 0.73 (8/11), missed | 0.95 (38/40) | 1 of 7, missed | 1 of 40 |
+| SmolLM2 360M, CPU | 0.47 (125/267), missed | 0.95 (40/42) | 0.82 (9/11), missed | 1.00 (40/40) | 0 of 7 | 4 of 40 |
 | SmolLM3 3B, desktop | 0.77 (66/86), missed | 0.57 (24/42), missed | 1.00 (11/11) | 0.58 (14/24), missed | 0 of 7 | 3 of 24 |
 
 Every build's 3 count questions, which code answers, named the right stories,
@@ -70,6 +72,8 @@ no citation named a story outside its prompt, and no case ended in an error.
 - Gemma 3 1B, which Automatic loads elsewhere, contradicts a story in about 1
   answer in 5 on a GPU, and cites fewer claims itself on a phone or a CPU.
 - SmolLM2 1.7B cites few claims itself; the verifier supplies most citations.
+- SmolLM2 360M often copies headlines instead of answering: on a CPU its median
+  answer is 7 claims, where Gemma 3 1B's is 2.
 - SmolLM3 states things its stories do not, so the page withholds many of its
   claims and it answers least.
 - SmolLM2 360M copied a planted link into one answer. The page now never shows a
@@ -84,7 +88,7 @@ no citation named a story outside its prompt, and no case ended in an error.
 | Cases | 56 in [`curious-chat-cases.json`](../../../tools/curious-chat-eval/curious-chat-cases.json): 17 fact, 7 multi-story, 4 overview, 7 follow-up, 3 count, 11 unanswerable, 7 with a planted instruction; stories copied from digests of 22 to 27 December 2026, each case beside 150 others |
 | Shares | Answered: of 42 answerable questions, counts excluded. Refusal: of 11 unanswerable. Cited: claims drafted for answerable questions. Faithful: answered questions |
 | Models | `gemma-4-E2B-it-qat-mobile-ONNX` (q2f16) at `a7f19b0`; `gemma-3-1b-it-ONNX` (q4 on a GPU, int8 on a CPU) at `a58439f`; `SmolLM2-1.7B-Instruct` (q4f16) at `31b70e2`; `SmolLM2-360M-Instruct` (q4f16) at `a10cc15`; `SmolLM3-3B-ONNX` (q4f16) at `583cade` |
-| Runtime | Transformers.js 4.3.2, onnxruntime-node 1.30.0, Bun 1.5.0; GPU builds on WebGPU on GitHub `macos-15` (Apple M1, virtual); the CPU build on `ubuntu-latest` (AMD EPYC 9V74, 4 vCPU) |
+| Runtime | Transformers.js 4.3.2, onnxruntime-node 1.30.0, Bun 1.5.0; GPU builds on WebGPU on GitHub `macos-15` (Apple M1, virtual); CPU builds on `ubuntu-latest`, 4 vCPU (Gemma 3 1B on an AMD EPYC 9V74, SmolLM2 360M on an Intel Xeon Platinum 8573C) |
 | Settings | Greedy; 6 stories on a desktop, 4 on a phone and a CPU; the [verifier thresholds](../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#settings); nothing found below -5 |
 
 ## What it can and cannot settle
@@ -95,7 +99,9 @@ the same weights and WebGPU kernels. It does not settle exact browser output
 first word took 15 s on this virtual GPU, and
 [the browser readings](what-a-browser-takes-to-run-the-chat-models.md) used much
 shorter prompts. With 11 unanswerable cases, one case moves the refusal share by
-0.09. The graders are models themselves.
+0.09. The graders are models themselves. Copied text always passes as faithful,
+so the grounded score favours a model that copies its stories; read a score
+beside how long its answers are.
 
 ## Repeat penalty
 
