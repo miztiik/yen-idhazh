@@ -339,6 +339,10 @@ class DigestLead(Model):
             "(Guardrail #11). A lead that cannot say something true is not a lead."
         ),
     )
+    first_led_at: Timestamp | None = Field(
+        default=None,
+        description="UTC instant the story first led this day. Null is unknown.",
+    )
 
 
 #: How many earlier tellings one story may name. A shape rather than a tuning,
@@ -697,6 +701,14 @@ class DigestDay(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-28",
+            change="Record when each lead first led and which of the day's leads dropped out.",
+            why=(
+                "The page can mark a story that just arrived and list earlier leads "
+                "without reading history."
+            ),
+        ),
+        ChangelogEntry(
             version="2026-12-08",
             change="Read current content labels alongside historical digest items.",
             why="Item membership can change without rekeying an already shared address.",
@@ -755,13 +767,17 @@ class DigestDay(Contract):
             "entry names an item this same day holds."
         ),
     )
+    earlier_leads: list[DigestLead] = Field(
+        default_factory=list,
+        description="Stories that led earlier this day and no longer do, newest drop-out first.",
+    )
     embeddings: DigestEmbeddings | None = None
 
     def to_json(self) -> str:
         """Keep each story and short day reference on one line."""
         return records_json(
             self.model_dump(mode="json"),
-            record_lists=frozenset({"items", "leads", "runs", "verticals"}),
+            record_lists=frozenset({"items", "leads", "earlier_leads", "runs", "verticals"}),
         )
 
     @model_validator(mode="after")
@@ -837,6 +853,13 @@ class DigestDay(Contract):
         for item_id in led:
             if item_id not in held:
                 raise ValueError(f"lead {item_id} names a story this day does not hold")
+        earlier = [lead.item_id for lead in self.earlier_leads]
+        if len(set(earlier)) != len(earlier):
+            raise ValueError("one story is listed once among earlier leads")
+        if not held.issuperset(earlier):
+            raise ValueError("an earlier lead names a story this day does not hold")
+        if set(earlier) & set(led):
+            raise ValueError("a story leads now or led earlier, not both")
         return self
 
     @model_validator(mode="after")

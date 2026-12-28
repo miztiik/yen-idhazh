@@ -258,6 +258,8 @@ export interface DigestVerticalRef {
 export interface DigestLead {
 	item_id: string;
 	reason: string;
+	/** UTC instant the story first led this day. Absent or null is unknown. */
+	first_led_at?: string | null;
 }
 
 export interface DigestEmbeddings {
@@ -282,6 +284,8 @@ export interface DigestDay {
 	 * Absent and empty both mean the block does not render, which is the
 	 * ordinary state of a day with too few stories worth leading. */
 	leads?: DigestLead[];
+	/** Stories that led earlier this day and no longer do, newest drop-out first. */
+	earlier_leads?: DigestLead[];
 	embeddings: DigestEmbeddings | null;
 }
 
@@ -379,6 +383,7 @@ export interface DayForPage {
 	verticals?: DigestVerticalRef[] | null;
 	sections?: DigestSectionList | null;
 	leads?: DigestLead[] | null;
+	earlier_leads?: DigestLead[] | null;
 	items: DigestViewItem[];
 }
 
