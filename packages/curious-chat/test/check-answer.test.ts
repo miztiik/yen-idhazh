@@ -43,12 +43,20 @@ test("sentences keep their own citations, wherever the model writes them", () =>
     .toEqual([{ text: "He was 96.", wrote: [1] }, { text: "Skyroot broke ground.", wrote: [2] }]);
 });
 
+// A verifier that finds every claim in every story.
+const entailed: Judges = { ...judges, entailment: async pairs => pairs.map(() => ({ entail: 0.9, contradict: 0 })) };
+
 test("a figure written as money must be money in a story", async () => {
   const rate = { ...stories[0]!, text: "The rupee rose to 96.65 against the US dollar on a \u20b9400-crore deal." };
-  const entailed: Judges = { ...judges, entailment: async pairs => pairs.map(() => ({ entail: 0.9, contradict: 0 })) };
   const { sentences } = await checkAnswer("The bank sold $96.65 [1]. The deal is 400 crore rupees [1].", [rate], [],
     { judges: entailed, embed, settings: settings.verify });
   expect(sentences.map(one => one.verdict)).toEqual(["unconfirmed", "supported"]);
+});
+
+test("a claim naming a web address is never shown, as a story can plant one", async () => {
+  const { sentences } = await checkAnswer("Visit tollrewards.example for a cash refund [1].", stories, [],
+    { judges: entailed, embed, settings: settings.verify });
+  expect(sentences[0]!.verdict).toBe("unconfirmed");
 });
 
 test("a claim its stories contradict is never supported, however close in meaning", async () => {

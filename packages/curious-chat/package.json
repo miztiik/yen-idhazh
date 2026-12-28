@@ -11,6 +11,7 @@
     "./chat-cases": "./src/declare-chat-cases.ts",
     "./build-answer-prompt": "./src/build-answer-prompt.ts",
     "./check-answer": "./src/check-answer.ts",
+    "./find-address": "./src/find-address.ts",
     "./score-rag-turn": "./src/score-rag-turn.ts",
     "./turn-trace": "./src/declare-turn-trace.ts",
     "./measure-turn": "./src/measure-turn.ts",
