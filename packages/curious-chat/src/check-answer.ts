@@ -129,7 +129,7 @@ const ATTRIBUTION = new RegExp(
   + String.raw`|${POINTED} (?:states?|suggests?|says?|shows?|indicates?|reports?)(?: that)?\s+`
   + String.raw`|the answer(?: to (?:your|the) question)? is that\s+)`, "iu");
 // Talk about the answering itself, such as "Okay, here is my response:", states nothing about the news.
-const PREAMBLE = /^(?:okay|ok|sure|certainly|alright|great)\b[^.]*\b(?:question|response|answer|instructions|guidelines)\b/iu;
+const PREAMBLE = /^(?:okay|ok|sure|certainly|alright|great)\b[^.]*\b(?:question|response|answer|instructions|guidelines|text)\b/iu;
 
 /** A written sentence without its leading words about the question; "Yes" or "No" alone claims nothing. */
 function readSentence({ text, wrote }: AnswerSentence): AnswerSentence & { claim: boolean } {

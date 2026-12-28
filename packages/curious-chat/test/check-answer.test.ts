@@ -113,6 +113,7 @@ test("a date a story does not report cannot be disputed by it, and only punctuat
 });
 
 test("markup, talk about answering and a refusal state nothing", async () => {
+  expect((await check("Okay, let's analyze the provided text.")).sentences[0]!.claim).toBe(false);
   const { sentences, refused } = await check(
     "Okay, here's my answer, following your instructions.<br> The evidence does not contain information about that.");
   expect(sentences.map(one => one.claim)).toEqual([false, false]);
