@@ -2,16 +2,31 @@
 	/** Which newsrooms reported a story, and when in the day? */
 	import { clockUtc, dayMonth } from '$lib/format';
 	import { sourceTone } from '$lib/reader-tones';
+	import { describeNewsroomCount } from '$lib/stories/describe-newsroom-count';
 	import type { Report } from '$lib/stories/read-stories';
 	import { stackSquares } from '$lib/stories/stack-squares';
 
 	let {
 		reports,
 		newsrooms,
+		total,
+		live,
 		date,
 		slotHours,
 		columnMax
-	}: { reports: Report[]; newsrooms: number; date: string; slotHours: number; columnMax: number } = $props();
+	}: {
+		reports: Report[];
+		/** Newsrooms on this day; the squares are theirs. */
+		newsrooms: number;
+		/** Newsrooms over the story's two days, the figure the card leads with. */
+		total: number;
+		live: boolean;
+		date: string;
+		slotHours: number;
+		columnMax: number;
+	} = $props();
+
+	const count = $derived(describeNewsroomCount(newsrooms, total, live ? 'today' : `on ${dayMonth(date)}`));
 
 	/** One square and the gaps between squares, in px: the drawing's own units. */
 	const SIZE = 7;
@@ -35,7 +50,7 @@
 			: ` \u00b7 ${report.time.startsWith(date) ? '' : `${dayMonth(report.time.slice(0, 10))} `}${clockUtc(report.time)}`;
 </script>
 
-{#if newsrooms < 2}
+{#if total < 2}
 	{@const only = reports[0]!}
 	<span class="line solo">
 		<i class="newsroom dot" style:--swatch={sourceTone(only.source_id).bg} aria-hidden="true"></i>
@@ -78,7 +93,7 @@
 				</span>
 			{/if}
 		</span>
-		<span>{newsrooms} newsrooms</span>
+		<span>{count}</span>
 	</span>
 {/if}
 

@@ -106,7 +106,10 @@ kept out still publishes there too, marked exactly as it was. The block holds
 ids and sentences; the day holds the stories.
 
 Each card shows the headline (the first with its summary), one small square per
-newsroom stacked on the day's time line, and how many newsrooms reported it.
+newsroom on the current day stacked on the day's time line, and how many
+newsrooms reported it, counting the day together with the last earlier day the
+story ran: "16 newsrooms - 8 today", or "16 newsrooms - 8 on 28 Dec" on a past
+day. The same figure heads the story's preview image.
 Where the reason is a watched subject, a subject in focus or a desk, a short tag
 says so and keeps the full sentence on hover; a reason that is only coverage is
 the count and squares themselves. On the current edition a story that joined

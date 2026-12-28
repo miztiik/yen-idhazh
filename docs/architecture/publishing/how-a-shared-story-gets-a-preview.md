@@ -47,7 +47,9 @@ from the site's stylesheets:
 
 - the site's name in the wordmark gradient, and the UTC date;
 - the headline, at most `headline_max_lines` lines;
-- "N newsrooms", and the reading page's newsroom chart drawn large with its
+- "N newsrooms", counted as the reading page's cards count them (the day with
+  the last earlier day the story ran, then the day's share), and the reading
+  page's newsroom chart drawn large with its
   hours: one square per newsroom, its first report, stacked in columns.
 
 The layout and colours are the page's own: the columns come from
