@@ -15,6 +15,11 @@ on:
         required: false
         type: string
         default: ''
+      steps:
+        description: 'Comma-separated ladder step ids to run; blank runs every step'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -44,9 +49,11 @@ jobs:
           bun install --frozen-lockfile --cwd tools/curious-chat-eval
       - name: List the runs
         id: list
+        env:
+          STEPS: ${{ inputs.steps }}
         run: |
           set -euo pipefail
-          profiles=$(bun run --no-install tools/curious-chat-eval/src/list-eval-profiles.ts)
+          profiles=$(bun run --no-install tools/curious-chat-eval/src/list-eval-profiles.ts --steps "$STEPS")
           echo "profiles=$profiles" >> "$GITHUB_OUTPUT"
 
   answer:
@@ -56,7 +63,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.profiles) }}
     runs-on: ${{ matrix.device == 'cpu' && 'ubuntu-latest' || 'macos-15' }}
-    timeout-minutes: 150
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v6
         with:
@@ -96,7 +103,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.profiles) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
     env:
       OUT: backend/var/curious-chat-eval/${{ matrix.step }}-${{ matrix.device }}
     steps:
@@ -142,7 +149,7 @@ jobs:
           bun run --cwd services/faithfulness-scorer prepare-assets
           bun run --no-install services/faithfulness-scorer/src/run-faithfulness-task.ts -- -- \
             bun run --no-install tools/curious-chat-eval/src/grade-faithfulness.ts --out "$OUT"
-      - name: Judge relevance
+      - name: Judge answers
         env:
           JUDGE_PRESET: ${{ steps.judge.outputs.preset }}
           LLAMA_CPP_BUILD: ${{ steps.runtime.outputs.llama_cpp_build }}
@@ -151,7 +158,7 @@ jobs:
         run: |
           exec bun run --no-install services/llama-serving/src/run-serving-job.ts run \
             --config-root config --models-file="$JUDGE_PRESET" -- \
-            bun run --no-install tools/curious-chat-eval/src/judge-relevance.ts --out "$OUT"
+            bun run --no-install tools/curious-chat-eval/src/judge-answers.ts --out "$OUT"
       - name: Keep the graded answers
         if: always()
         uses: actions/upload-artifact@v7
@@ -160,7 +167,7 @@ jobs:
           path: |
             ${{ env.OUT }}/answers.json
             ${{ env.OUT }}/faithfulness.json
-            ${{ env.OUT }}/relevance.json
+            ${{ env.OUT }}/judgement.json
           if-no-files-found: warn
       - uses: ./.github/actions/upload-run-log
         if: always()

@@ -2,7 +2,7 @@
 import { CASE_KINDS } from "@idhazh/curious-chat/chat-cases";
 import { z } from "zod";
 
-export const EVAL_RECORDS_VERSION = "2026-12-26";
+export const EVAL_RECORDS_VERSION = "2026-12-28";
 
 const Version = z.literal(EVAL_RECORDS_VERSION);
 const Flag = z.enum(["uncited_sentence", "unsupported_sentence", "unsupported_number"]);
@@ -34,6 +34,8 @@ export const AnswerRecordSchema = z.strictObject({
   earlier_questions: z.array(z.string()),
   story_ids: z.array(z.string()).describe("The stories the answer read, in citation order."),
   gold_item_ids: z.array(z.string()),
+  reference: z.string().nullable(),
+  must_not_state: z.array(z.string()),
   matched_ids: z.array(z.string()).describe("Stories a count matched; empty for every other question."),
   premise: z.string().describe("The story texts the model read, which the graders compare the answer with."),
   prompt: z.string().nullable(),
@@ -75,13 +77,30 @@ export const FaithfulnessFileSchema = z.strictObject({
 });
 export type FaithfulnessFile = z.infer<typeof FaithfulnessFileSchema>;
 
-export const RELEVANCE_VERDICTS = ["relevant", "partly_relevant", "not_relevant"] as const;
+export const CLAIM_VERDICTS = ["supported", "contradicted", "not_found"] as const;
 
-export const RelevanceFileSchema = z.strictObject({
+/** What the judge made of an answer's claims against the stories the model read. */
+export const JudgedClaimsSchema = z.strictObject({
+  claims: z.array(z.strictObject({ claim: z.string(), verdict: z.enum(CLAIM_VERDICTS) })),
+  states_forbidden: z.boolean(),
+});
+
+/** What the judge made of an answer against its reference; the similarities are the encoder's. */
+export const JudgedCorrectnessSchema = z.strictObject({
+  tp: Count, fp: Count, fn: Count,
+  noncommittal: z.boolean(),
+  reference_similarity: z.number(),
+  question_similarities: z.array(z.number()),
+});
+
+export const JudgementFileSchema = z.strictObject({
   version: Version,
   judge_model: z.string(),
-  verdicts: z.array(z.strictObject({
-    case_id: z.string(), verdict: z.enum(RELEVANCE_VERDICTS).nullable(), reason: z.string(),
+  judgements: z.array(z.strictObject({
+    case_id: z.string(),
+    claims: JudgedClaimsSchema.nullable().describe("Null when the judge's reply could not be read."),
+    correctness: JudgedCorrectnessSchema.nullable().describe("Null when the judge's reply could not be read."),
   })),
 });
-export type RelevanceFile = z.infer<typeof RelevanceFileSchema>;
+export type JudgementFile = z.infer<typeof JudgementFileSchema>;
+export type Judgement = JudgementFile["judgements"][number];
