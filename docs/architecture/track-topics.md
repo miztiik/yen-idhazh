@@ -174,9 +174,9 @@ runs that stated their facts.
 
 | Answer | From | How it is read |
 | --- | --- | --- |
-| Who, whom, where | Each contribution's [story facts](#story-facts-from-the-digest-job): the entity names in the main action | Ways of writing one name count as one. The most reported leads; every other stays, each with the publishers that state it |
-| What | The main verb's base form, `not` when denied, `(planned)` when still to come | The same |
-| When | The action's date in UTC days, no finer than stated: a day, `week of`, a month or a year | The same |
+| Who, whom, where | Each contribution's [story facts](#story-facts-from-the-digest-job): the entity names in the main action | Names compare exactly, so `Sudan` and `South Sudan` stay two. A person's short name counts with a full one, as `Trump` with `Donald Trump`, only when one full name in the event ends with it. The most reported leads; every other stays, each with the publishers that state it |
+| What | The main verb's base form, `not` when denied, `(planned)` when still to come | Values written the same count as one. The most reported leads; every other stays with its publishers |
+| When | The action's date in UTC days, no finer than stated: a day, `week of`, a month or a year | The same as what |
 | Why, how | `explain-event`, asked of the local model for the largest `explanations.max_events` events | Only when two or more reports differ. It reads up to `max_reports` of them in a fenced block and answers in a schema |
 
 The facts are read from the story rows the open store holds, so no article text
