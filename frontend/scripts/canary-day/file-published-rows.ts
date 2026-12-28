@@ -5,7 +5,7 @@ import { PUBLISHED_ROW_SCHEMA_VERSION } from '../../../packages/common-contracts
 import { SEEN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/seen-row.schema';
 import { SELECTED_TOP_STORY_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selected-top-story-row.schema';
 import { SELECTION_RUN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selection-run-row.schema';
-import { UNIT_SCORE_ALGORITHM_VERSION } from '../../../packages/common-contracts/src/schemas/top-stories-row-provenance.schema';
+import { UNIT_SCORE_ALGORITHM_VERSION } from '../../../packages/common-contracts/src/unit-score-algorithm-version';
 import { DATE, FIXTURE_SHA, fixtureWriter, SCORE_RUN_ID } from './declare-canary-day';
 import { readRepoJson } from './read-canary-settings';
 import { topicLedgerRows } from './file-topic-tree';

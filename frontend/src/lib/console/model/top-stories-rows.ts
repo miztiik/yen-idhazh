@@ -1,5 +1,5 @@
 /** Validate Top stories ledger rows and settle each UTC date to its newest revision. */
-import { UNIT_SCORE_ALGORITHM_VERSION } from '../../../../../packages/common-contracts/src/schemas/top-stories-row-provenance.schema';
+import { UNIT_SCORE_ALGORITHM_VERSION } from '../../../../../packages/common-contracts/src/unit-score-algorithm-version';
 import type { Row } from '../../data/ledger';
 import { isDay } from '../../data/slice-shapes';
 
