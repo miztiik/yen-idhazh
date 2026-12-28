@@ -1,12 +1,14 @@
 /** Which model presets under config/models/ can a run select, and does every file naming one name one of them? */
 import { LlamaModelPresetSchema } from "@idhazh/common-contracts/schemas/llama-serving";
 import { z } from "zod";
+import { CanaryMatrixSettingsSchema, MATRIX_FILE } from "../../../../services/content-similarity-judge/src/declare-canary-matrix";
 import { ModelPresetSchema as LitertPresetSchema } from "../../../../services/serve-litert/src/declare-serving-contracts";
 import { type ConfigCheck, hold, refuse, requireThat } from "../declare-config-check";
 
 export const LLAMA_PRESETS = [
   "models/deepseek-v4-pro-qwen3.5-9b-q4km.json", "models/gemma-4-12b-it-qat-ud-q4-k-xl.json",
   "models/gemma-4-e4b-qat-no-draft.json", "models/gemma-4-e4b-qat.json", "models/ornith-1.5-9b-q4km.json",
+  "models/ornith-1.5-9b-q4km-thinking.json",
   "models/ornith-1.5-9b-q5km.json", "models/qwen3.5-9b-kimi-k3-distilled-q4km.json",
   "models/qwen3.5-9b-q4km-thinking.json", "models/qwen3.5-9b-q4km.json",
   "models/qwen3.8-2b-bf16-distill.json", "models/qwen3.8-2b-q4km-distill.json",
@@ -40,6 +42,7 @@ const PRESET_REFERENCES: Record<string, z.ZodType<string[]>> = {
   "curious-chat/settings.json": z.object({ evaluation: z.object({ judge_preset: z.string() }) })
     .transform((chat) => [chat.evaluation.judge_preset]),
   "small-model-tests.json": z.object({ presets: z.array(z.string()) }).transform((tests) => tests.presets),
+  [MATRIX_FILE]: CanaryMatrixSettingsSchema.transform(study => study.models.map(model => model.models_file)),
 };
 
 export const modelPresetCheck: ConfigCheck = {
