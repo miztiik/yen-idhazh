@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Suspects arrested (count)",
+    "y": "Cases registered under Arms Act (count)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-rb8vgtax2hce9gy5",
+  "marks": [
+    {"derived": null,"element_id": "quantity-407-416","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "case","value": "229"},
+    {"derived": null,"element_id": "quantity-2107-2116","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "case","value": "110"},
+    {"derived": null,"element_id": "quantity-377-389","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "suspect","value": "370"},
+    {"derived": null,"element_id": "quantity-2079-2091","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "suspect","value": "176"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "This year Jan 1\u2013Dec 20","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "2024 same period","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Arms arrests in Gurugram",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

@@ -3,10 +3,11 @@ import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
+import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { createClusterApp } from "./create-cluster-app";
 import { LoopbackOriginSchema } from "./declare-cluster-contracts";
 import { emitClusterEvent } from "./emit-cluster-event";
-import { identifyClusterRecipe, loadClusterRecipe, loadClusterSettings } from "./load-cluster-settings";
+import { loadClusterRecipe, loadClusterSettings, readRecipeIdentity } from "./load-cluster-settings";
 import { readEncoderBinding, verifyClusterEncoder } from "./read-cluster-encoder";
 import { resolveOwnedConfigDir } from "./resolve-owned-config-dir";
 
@@ -47,7 +48,7 @@ async function serveClusterApi() {
     emitClusterEvent(operation, { phase: "started" }, true);
     const encoder = await verifyClusterEncoder(values.root, binding, signal);
     signal.throwIfAborted();
-    const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: binding.encoder };
+    const identity = await readRecipeIdentity(values.root, recipe, binding.encoder);
     const realRoot = await realpath(values.root);
     const configDir = values["config-dir"] === undefined
       ? undefined : await resolveOwnedConfigDir(realRoot, values["config-dir"]);
@@ -57,14 +58,19 @@ async function serveClusterApi() {
       cacheDir, root: realRoot, configDir, topStoriesOrigin,
     });
     const { host, port } = settings.host.listener;
-    const server = Bun.serve({
-      hostname: host, port, idleTimeout: 0,
-      // The streaming application limit emits the dated JSON refusal, not Bun's bare 413.
-      maxRequestBodySize: Number.MAX_SAFE_INTEGER,
-      fetch: app.fetch,
-    });
+    // Idle timeout 0: a clustering request answers once its own deadline passes.
+    const server = await serveApiApp({ hostname: host, port, idle_timeout_seconds: 0 }, createApiApp({
+      name: "cluster-stories",
+      create: () => ({
+        // The streaming application limit emits the dated JSON refusal, not Bun's bare 413.
+        maxRequestBodyBytes: Number.MAX_SAFE_INTEGER,
+        idleTimeoutMode: "bounded",
+        fetch: app.fetch,
+        close: app.close,
+      }),
+    }));
     stop = async () => {
-      await Promise.all([server.stop(), app.close()]);
+      await server.stop();
       emitClusterEvent(operation, { phase: "stopped" }, true);
     };
     await new Promise<void>(resolve => {

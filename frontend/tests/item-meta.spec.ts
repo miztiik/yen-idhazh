@@ -126,10 +126,27 @@ test('all folded outlets and repeat-outlet pieces stay reachable via native deta
         ['$app/paths', './paths.mjs'],
         ['$lib/links', lib('links')],
         ['$lib/payload/project', lib('payload/project')],
+        ['./AskAboutStory.svelte', './AskAboutStory.server.mjs'],
         ['./ReadAloud.svelte', './ReadAloud.server.mjs'],
         ['./SourceLink.svelte', './SourceLink.server.mjs']
     ];
-    await compiled('src/lib/components/ReadAloud.svelte', 'ReadAloud', []);
+    // A page with no chat draws no Ask link; this card's links are what is under test.
+    writeFileSync(resolve(outDir, 'state.mjs'), 'export const page = { data: {} };\n', 'utf8');
+    await compiled('src/lib/components/ChatGlyph.svelte', 'ChatGlyph', []);
+    await compiled('src/lib/components/AskAboutStory.svelte', 'AskAboutStory', [
+        ['$app/paths', './paths.mjs'],
+        ['$app/state', './state.mjs'],
+        ['./ChatGlyph.svelte', './ChatGlyph.server.mjs']
+    ]);
+    await compiled('src/lib/components/SoundMeter.svelte', 'SoundMeter', [
+        ['$lib/speech/listening-context', lib('speech/listening-context')],
+        ['$lib/speech/measure-loudness', lib('speech/measure-loudness')]
+    ]);
+    await compiled('src/lib/components/ReadAloud.svelte', 'ReadAloud', [
+        ['$lib/speech/describe-story', lib('speech/describe-story')],
+        ['$lib/speech/listening-context', lib('speech/listening-context')],
+        ['./SoundMeter.svelte', './SoundMeter.server.mjs']
+    ]);
     await compiled('src/lib/components/SourceLink.svelte', 'SourceLink', []);
     const modPath = await compiled('src/lib/components/ItemMeta.svelte', 'ItemMeta', metaRewrites);
     void rewrite;

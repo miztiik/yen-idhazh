@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-27
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -16,8 +16,7 @@ reader what happened in the world. This page owns the routes and panel placement
 
 Private inputs remain build-time exceptions: Pipelines reads manifests, published
 item facts and day metrics; Summaries keeps its retained cards, daily model-work
-figures and bounded publication dates; Voices keeps the source census, source decisions and feed
-inputs. Those inputs
+figures and bounded publication dates. Those inputs
 are not newly published by removing the chart engine. Hardware's page carries
 configuration and words, then asks its three native ledgers in the browser.
 Existing route shells remain prerendered; Operations uses a static app shell and Data explorer uses the fallback
@@ -39,6 +38,8 @@ does not require a runtime backend.
 | [how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md](how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md) | Chart-drawing outcomes and their retirement rule |
 | [why-a-summary-was-doubted-and-what-the-checker-measures.md](why-a-summary-was-doubted-and-what-the-checker-measures.md) | Retained summary measurements and their data boundaries |
 | [who-supplied-the-day-and-which-feeds-failed.md](who-supplied-the-day-and-which-feeds-failed.md) | Sources and feed failures |
+| [what-the-guardrails-tab-draws.md](what-the-guardrails-tab-draws.md) | Canary coverage and whether planted attacks succeeded |
+| [what-the-topics-tab-draws.md](what-the-topics-tab-draws.md) | How well the topic tree groups the news, and what became of each event |
 | [console-machine.md](console-machine.md) | Hardware and whether performance figures are comparable |
 | [console-truncation.md](console-truncation.md) | The effect of the article truncation cap across routes |
 | [console-site-size.md](console-site-size.md) | Published-site growth and deploy limits |
@@ -79,8 +80,8 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/operations/` | **Operations** | When did Pages publish, how many ledgers did Live telemetry pack, what did Council report, and what did Gardener write, defer or repair? |
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
 | `/console/model/` | **Summaries** | What was written, what did it cost, how did the digest group articles, and how were Top stories selected? |
-| `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide? |
-| `/console/voices/` | **Voices** | Who supplied the day, and how are feeds discounted? |
+| `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide, did any planted attack succeed, and how well does the topic tree group the news? Three tabs, `similarity/`, `guardrails/` and `topics/` |
+| `/console/voices/` | **Voices** | Who supplied the published articles? Classification (`classification/`) shows what the model said they are. Content Curation (`ranking/`) shows feed checks, recovery, selection and publication outcomes. |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
 
 **Operations and Data explorer draw in the browser.** Operations has its own
@@ -229,6 +230,10 @@ browser-drawn panels backed by `selection-runs` and `selected-top-stories`:
 
 ## Judgement draws the nightly Judge record
 
+The **Guardrails** tab is described on [its own page](what-the-guardrails-tab-draws.md)
+and the **Topics** tab on [its own](what-the-topics-tab-draws.md); this section
+covers the **Content similarity** tab.
+
 Optional trial charts keep their own reserved waiting frames after their read
 starts. A deferred chart does not make the route busy. The saved eligible-pair
 histogram stays visible while its independently checked reference is pending;
@@ -303,9 +308,11 @@ intervals. A missing, zero-draw or incomparable prior attempt names the reason
 and leaves today's bars usable. A shift describes the sampled draw, not a change
 in the scoring rule or in the eligible score pool.
 
-The declared lower band is teal, the coarse middle is muted periwinkle, the
-upper band is pink and high-score checks are striped. These colors identify
-sampling bands, not judge verdicts. Brackets anchor the saved band extents.
+The lower tail and lower band are red (NO), the coarse middle is yellow
+(UNCLEAR), the upper band shades from red to green with score, and high-score
+checks are striped green (YES). These colors show the answer each band is
+expected to give, not what the judge said. Brackets anchor the saved band
+extents.
 The solid guide marks the current **Assembly merge floor**, read from committed
 config rather than the selected digest. If the floor falls inside the lower
 tail, the plot draws the guide on that part of the axis. The dotted lower
@@ -341,51 +348,56 @@ Turning it off restores the standard views and skips the trial's queries.
 Remove trial-only views and reads after the usage review unless chosen to stay.
 
 - **Pairs drawn and returned:** The daily coverage bars distinguish agreed YES
-  (green), agreed NO (red) and agreed UNCLEAR (warm amber). These name answers,
+  (green), agreed UNCLEAR (warm amber) and agreed NO (red). These name answers,
   not success or failure, and hold across the judge charts and plot presets.
   Split answers are slate because neither answer was agreed; refused,
   unclassified and missing returns keep their neutral
-  fills. The coverage stack places agreed YES at the base, then agreed
-  UNCLEAR and split answers, then agreed NO. Refused, unclassified and no
-  return remain separate above the verdicts. The coverage and interval
+  fills. Every judge chart, legend and table reads in one order: agreed YES,
+  agreed UNCLEAR, split, agreed NO, refused, then unclassified and no return.
+  The coverage stack reads that order from the top. The coverage and interval
   charts share one exact-attempt draw projection. The panel explains the [judge's three
   answers and two story orders](how-the-content-similarity-judge-follows-its-thresholds.md#how-the-judge-reads-a-pair).
 - **Answers by score range:** Each horizontal stack is 100% of the original
-  draw in that band, with its exact draw count beside it. Agreed YES, NO,
-  UNCLEAR, split, refused and unreturned are disjoint. An unsampled gap has
-  no stack. The **draw ranges and bounds by date** plot uses actual saved
-  intervals and count-scaled composition ticks in the verdict colors. The
+  draw in that band, with its exact draw count beside it. Agreed YES,
+  UNCLEAR, split, NO, refused and unreturned are disjoint. An unsampled gap has
+  no stack. The **draw ranges and bounds by date** plot draws each actual saved
+  interval as a filled bar in the verdict colors. Its height is the interval
+  and its width is pairs per 0.01 of score, so equal counts keep equal area
+  within one scale; a sparse interval keeps a visible sliver. The
   stepped lines show sampling references; open diamonds mark changes to the learned bounds after
   review, even when the applied sampling references are different. The
-  signed scale keeps every interval, compressing scores below the lowest
-  shown lower bound into the configured `judge_visual_trial_context_share`
+  signed scale keeps every interval, compressing only the lower tail, below
+  every sampled band and bound, into the configured `judge_visual_trial_context_share`
   of the plot when that expands the range of interest. A scale mark labels
   that transition. Exact slice counts and fit support are compact tables.
 - **Verdict and entropy heatmaps:** Date and fixed score band locate
-  separate agreed YES, NO, UNCLEAR and split percentages over all recorded
-  pair rows. Each percentage scale runs from 0% to 100% in its outcome hue.
+  separate agreed YES, UNCLEAR, split and NO percentages over all recorded
+  pair rows. Each percentage scale runs from blank at 0% to the full outcome
+  color at 100%. A score band no pair reached in the shown dates is left out.
   Entropy instead uses only two valid orders per pair and groups split with
   agreed UNCLEAR. One populated group gives zero bits; equal thirds give
-  `log2(3)` bits. The scale goes from muted red for one group through yellow
-  to light green for an even mix. The midpoint and Agreed UNCLEAR share
-  paint, not meaning: the scale measures entropy, not verdict identity
-  or accuracy. Show support and distinguish zero from no evidence. Changes in
-  the mix or in recorded settings are not proof of judge drift. Negative
-  scores occupy an underflow band in these heatmaps.
+  `log2(3)` bits. Its scale runs through three colors no answer uses, from
+  `judge_entropy_low` (0 bits) through `judge_entropy_middle` to
+  `judge_entropy_high` (an even mix), so a cell never reads as an answer: the
+  scale measures how mixed the answers were, not which answer or how accurate.
+  Show support and distinguish zero from no evidence.
+  Changes in the mix or in recorded settings are not proof of judge drift.
+  Negative scores occupy an underflow band in these heatmaps.
 - **Score zone matrix and precision vs recall:** The matrix crosses agreed
   judge outcomes and split answers with the three pipeline score zones from
   the saved draw bounds. It excludes refusals and prints counts
-  and row shares. The scatter is for one selected digest, not a time trend.
+  and row shares. A cell's fill is its share of the row at full strength, and
+  the count keeps its own ground so it stays readable. The scatter is for one selected digest, not a time trend.
   It uses equally scored agreed YES/NO pairs together, and marks the lower
   and upper draw bounds, reporting cutoff and saved 90% recall point with
   filled shapes. Neither view measures accuracy against human labels.
 - **Canaries:** Three timelines, one per saved expected answer (YES, UNCLEAR,
   NO), align a blue 0%-100% match line above daily blocks in the verdict colors.
-  Each block uses that digest attempt's saved expected pairs as its denominator. Agreed YES is
-  above UNCLEAR and NO is at the bottom; changed, invalid and missing replies
-  have separate bands. Both replies must match the saved answer to count as a
-  match. Invalid or missing replies yield open points outside the connected
-  line, not ordinary zeroes. A missing saved key leaves a gap. The line
+  Each block uses that digest attempt's saved expected pairs as its denominator
+  and stacks agreed YES, UNCLEAR and NO from the top, then changed, invalid and
+  missing replies in separate bands. Both replies must match the saved answer to
+  count as a match. Invalid or missing replies yield open points outside the
+  connected line, not ordinary zeroes. A missing saved key leaves a gap. The line
   connects only adjacent complete digests with the same recorded canary-set
   version; dashed dividers mark version changes. Selected-day details show
   the counts and each pair's expected, original and reversed answers. Counts
@@ -415,8 +427,8 @@ defines. This changes neither native ledger shapes nor private publication.
 
 The host registry distinguishes recorded metadata from cells selected by a live
 console query. The daily shard rate uses `shard_item_count` to exclude
-incomplete workers. Item `cpu_busy_max`, `cpu_busy_min` and `load_1m` remain
-in `UNREAD_CELLS`. A column list, normalization or unused counter field is not
+incomplete workers. Item columns no query reads are listed in
+`UNREAD_ITEM_HEALTH_COLUMNS`. A column list, normalization or unused counter field is not
 an answer that reads a cell. Schema versions,
 writers and historical normalizers do not change for an ownership-only edit.
 

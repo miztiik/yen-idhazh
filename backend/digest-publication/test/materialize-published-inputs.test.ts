@@ -1,10 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PublicationInventoryDefaults } from "../../../packages/common-contracts/src/schemas/publication-inventory.schema";
-import { WriterIdentitySchema } from "../../../packages/common-contracts/src/schemas/envelope.schema";
 import { materializePublishedInputs } from "../src/materialize-published-inputs";
 
 const scratchRoots: string[] = [];
@@ -253,53 +251,6 @@ test("rejects broad caller-supplied state scopes", async () => {
     observedTip,
     stateInputs: ["state/raw/ledger"],
   })).rejects.toThrow("State input is too broad");
-});
-
-test("accepts only receipt bytes from the independently identified invocation", async () => {
-  const repository = await createRepository();
-  await writeNamed(repository, "frontend/public/publication.json", inventoryFor(["visible.json"]));
-  await writeNamed(repository, "frontend/public/visible.json", "published\n");
-  const observedTip = commit(repository, "published");
-  const identity = WriterIdentitySchema.parse({
-    run_id: "2026-12-19-700",
-    attempt: 2,
-    job: "assemble",
-    shard: 0,
-    producer: "utilities.digest_publish",
-    git_sha: observedTip,
-  });
-  const localBytes = "completed local output\n";
-  const targetPath = "frontend/public/visible.json";
-  const receiptPath = "backend/var/publication/assemble/assemble-0.json";
-  await writeNamed(repository, targetPath, localBytes);
-  const writeReceipt = async (attempt: number) => {
-    await writeNamed(repository, receiptPath, `${JSON.stringify({
-      version: "2026-10-09",
-      identity: { ...identity, attempt },
-      writes: {
-        [targetPath]: createHash("sha256").update(localBytes).digest("hex"),
-      },
-    })}\n`);
-  };
-  await writeReceipt(identity.attempt);
-
-  await materializePublishedInputs({
-    repositoryRoot: repository,
-    observedTip,
-    stateInputs: [],
-    receipt: { job: "assemble", identity },
-  });
-  expect(await readFile(join(repository, "frontend", "public", "visible.json"), "utf8"))
-    .toBe("published\n");
-
-  await writeNamed(repository, targetPath, localBytes);
-  await writeReceipt(identity.attempt - 1);
-  await expect(materializePublishedInputs({
-    repositoryRoot: repository,
-    observedTip,
-    stateInputs: [],
-    receipt: { job: "assemble", identity },
-  })).rejects.toThrow("another invocation");
 });
 
 test("rejects source symlinks, local symlinks, and non-file targets", async () => {

@@ -1,10 +1,13 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { plural, shortDate } from '../../format';
-	import type { feedFailurePreview } from './feed-failure-preview';
+	import { failedDaysText, failedReadsText, type feedFailurePreview } from './feed-failure-preview';
 
 	type Preview = ReturnType<typeof feedFailurePreview>;
-	type Failure = Extract<Preview, { state: 'read' }>['preview'][number];
-	let { view }: { view: Preview } = $props();
+	type Read = Extract<Preview, { state: 'read' }>;
+	type Failure = Read['preview'][number] | Read['more'][number];
+	/** The top feeds draw as `grid` where the page can read them day by day, and as a list otherwise. */
+	let { view, grid = undefined }: { view: Preview; grid?: Snippet<[Read]> } = $props();
 </script>
 
 {#snippet failures(rows: readonly Failure[])}
@@ -13,10 +16,10 @@
 			<li data-feed-row={row.id}>
 				<p class="failure-heading">
 					<strong>{row.id}</strong>
-					<span>{row.failedDays} of {plural(row.observedDays, 'day', 'days')} checked had failures</span>
+					<span>{failedDaysText(row)}</span>
 				</p>
 				<p class="detail">
-					{row.failedReads} of {plural(row.reads, 'recorded read', 'recorded reads')} failed.
+					{failedReadsText(row)}
 					Last failing day: <time datetime={row.last}>{shortDate(row.last)}</time> UTC ({row.reasons.join('; ')}).
 				</p>
 			</li>
@@ -46,9 +49,11 @@
 			</p>
 		{/if}
 		<p class="detail">
-			Only days with a recorded read count as checked. Robots refusals and rests are not reads.
+			Only days with a recorded read count as checked. A rested feed is not read.
 		</p>
-		{#if view.preview.length > 0}{@render failures(view.preview)}{/if}
+		{#if view.preview.length > 0}
+			{#if grid}{@render grid(view)}{:else}{@render failures(view.preview)}{/if}
+		{/if}
 		{#if view.more.length > 0}
 			<details data-feed-preview-more>
 				<summary>
@@ -59,9 +64,9 @@
 			</details>
 		{/if}
 	{:else if view.state === 'not-packed'}
-		<p class="finding" data-lede>Not published yet. No packed feed record was included in this build.</p>
+		<p class="finding" data-lede>Not published yet. No feed record has been packed.</p>
 	{:else}
-		<p class="finding" data-lede>Did not arrive. The build could not read the packed feed record.</p>
+		<p class="finding" data-lede>Did not arrive. The feed record could not be read.</p>
 	{/if}
 </div>
 

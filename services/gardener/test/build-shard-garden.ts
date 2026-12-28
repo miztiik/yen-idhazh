@@ -1,7 +1,6 @@
 /** Which garden does a shard test run over: a checkout holding the committed registry and app config, files planted, a pinned run identity and clocks? */
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { CollectionPruneRowSchema, createRootContext } from "@idhazh/common-contracts";
 import type { CollectionPruneRow, GardenerCloudEvent } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
@@ -13,13 +12,12 @@ import type { GardenerDeclarations } from "../src/read-gardener-declarations";
 import { readGardenerEventLine } from "../src/read-gardener-event";
 import { runShardTasks } from "../src/run-shard-tasks";
 import type { RunShardTasksInput } from "../src/run-shard-tasks";
-import { buildGarden } from "./build-gardener-config";
+import { buildGarden, CHECKED_KNOB_FILES, COMMITTED_CONFIG } from "./build-gardener-config";
 import type { Declaration } from "./build-gardener-config";
 import { FIXTURE_TASKS } from "./build-fixture-tasks";
 import { makeFolder, plantFiles } from "./make-checkout";
 
-/** The committed config of this repository, which a shard's checkout holds a copy of. */
-export const COMMITTED_CONFIG = fileURLToPath(new URL("../../../config", import.meta.url));
+export { COMMITTED_CONFIG };
 
 export const WAKE_DAY = "2026-09-27";
 /** 00:40 UTC on the wake's day, the instant every row of a pinned run says its work ended at. */
@@ -36,11 +34,11 @@ export function pinClock(): ShardClock {
 /** A day file of a folder, the way the fixture tasks name one: `<folder>/YYYY/MM/DD/YYYY-MM-DD.txt`. */
 export const dayFile = (folder: string, day: string): string => `${folder}/${day.slice(0, 4)}/${day.slice(5, 7)}/${day.slice(8, 10)}/${day}.txt`;
 
-/** A fresh checkout holding the committed ledger registry and app config under `config/`, and these files. */
+/** A fresh checkout holding the committed registry and knob files under `config/`, and these files. */
 export async function plantGarden(files: Readonly<Record<string, string>> = {}): Promise<string> {
   const root = await makeFolder("gardener-shard-");
   await mkdir(join(root, "config"), { recursive: true });
-  for (const name of ["ledgers.json", "idhazh.json"]) await copyFile(join(COMMITTED_CONFIG, name), join(root, "config", name));
+  for (const name of CHECKED_KNOB_FILES) await copyFile(join(COMMITTED_CONFIG, name), join(root, "config", name));
   await plantFiles(root, files);
   return root;
 }

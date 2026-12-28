@@ -1,4 +1,4 @@
-/** Which fault does a word the ledger writer refuses a door period with mean, for the file it refused? */
+/** Which fault does a word the ledger writer refuses a period with mean, for a door ledger or a planner ledger? */
 import type { GardenerFault } from "@idhazh/common-contracts";
 import type { PeriodRefusal } from "@idhazh/ledger-file-writer";
 
@@ -21,6 +21,29 @@ const FAULT_OF = {
   "write-refused": "raised",
   "read-back": "raised",
 } as const satisfies Record<PeriodRefusal, GardenerFault>;
+
+// A planner file is never set aside and never adopted, so a source the maintainer cannot use is kept for a person and
+// its period waits. A read-back that differs is a defect.
+const PLANNER_FAULT_OF = {
+  "missing-local-member": "packed-file-unreadable",
+  "changed-member": "packed-file-unreadable",
+  "malformed-member": "packed-file-unreadable",
+  "unsupported-member": "packed-file-unreadable",
+  "unreadable-member": "packed-file-unreadable",
+  "overlapping-members": "packed-file-unreadable",
+  "target-conflict": "manual-action",
+  "settle-refused": "packed-file-unreadable",
+  "unpackable-rows": "packed-file-unreadable",
+  "file-too-large": "manual-action",
+  "write-too-large": "manual-action",
+  "write-refused": "packed-file-unreadable",
+  "read-back": "raised",
+} as const satisfies Record<PeriodRefusal, GardenerFault>;
+
+/** The fault a planner period's refusal records. */
+export function faultOfPlannerRefusal(reason: PeriodRefusal): GardenerFault {
+  return PLANNER_FAULT_OF[reason];
+}
 
 /** The fault a refusal records. `kept` says the refused file is unreadable and stays where it is. */
 export function faultOfRefusal(reason: PeriodRefusal, kept: KeptUnreadable | null): GardenerFault {

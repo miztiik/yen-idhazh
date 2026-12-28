@@ -2,18 +2,33 @@
 	/** Which shared destinations finish a page? */
 	import Icon from '$lib/icons/Icon.svelte';
 	import { base } from '$app/paths';
+	import { dayMonth } from '$lib/format';
 
 	let {
 		repoUrl,
-		operator,
-		home,
+		operator = false,
+		home = false,
 		previousEdition = null
-	}: { repoUrl: string; operator: boolean; home: boolean; previousEdition?: string | null } = $props();
+	}: {
+		repoUrl: string;
+		operator?: boolean;
+		home?: boolean;
+		previousEdition?: string | null;
+	} = $props();
+
+	const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+	// The previous edition is named by its day, which a built page can print without going stale.
+	const previousDay = $derived(
+		previousEdition === null
+			? ''
+			: `${WEEKDAYS[new Date(`${previousEdition}T00:00:00Z`).getUTCDay()]} ${dayMonth(previousEdition)}`
+	);
 </script>
 
-{#snippet sourceCode()}
+{#snippet sourceCode(iconed: boolean)}
 	<a href={repoUrl} target="_blank" rel="noopener noreferrer">
-		<Icon id="source-code" size={14} /> <span>Source code</span>
+		{#if iconed}<span class="glyph code"><Icon id="source-code" size={16} /></span>{/if}
+		<span>Source code</span>
 	</a>
 {/snippet}
 
@@ -22,32 +37,33 @@
 		<nav class="footer-nav" aria-label="Site">
 			{#if operator}
 				<div class="footer-links">
-					<a href="{base}/"><Icon id="previous-edition" size={14} /> <span>Back to digest</span></a>
-					{@render sourceCode()}
+					<a href="{base}/"><Icon id="go-back" size={14} /> <span>Back to digest</span></a>
+					{@render sourceCode(true)}
 				</div>
 			{:else}
-				<div class="footer-group">
-					<h2>More editions</h2>
-					<div class="footer-links edition-links">
-						{#if previousEdition !== null}
-							<a href="{base}/{previousEdition}/">
-								<Icon id="previous-edition" size={14} /> <span>Previous edition</span>
+				<ul class="footer-line">
+					{#if previousEdition !== null}
+						<li>
+							<a href="{base}/{previousEdition}/" aria-label="Day before, {previousDay}" title={previousDay}>
+								<span class="glyph before"><Icon id="previous-edition" size={16} /></span>
+								<span>Day before</span>
 							</a>
-						{/if}
-						<a href="{base}/archive/">
-							<Icon id="archive" size={14} /> <span>{home ? 'Archive & search' : 'Archive'}</span>
+						</li>
+					{/if}
+					<li>
+						<a href="{base}/archive/" aria-label={home ? 'Archive & search' : undefined}>
+							<span class="glyph archive"><Icon id="archive" size={16} /></span>
+							<span>Archive</span>
 						</a>
-					</div>
-				</div>
-				<div class="footer-group">
-					<h2>Project</h2>
-					<div class="footer-links">
+					</li>
+					<li>
 						<a href="{base}/console/">
-							<Icon id="console" size={14} /> <span>Console</span>
+							<span class="glyph console"><Icon id="console" size={16} /></span>
+							<span>Console</span>
 						</a>
-						{@render sourceCode()}
-					</div>
-				</div>
+					</li>
+					<li>{@render sourceCode(true)}</li>
+				</ul>
 			{/if}
 		</nav>
 	</div>
@@ -55,63 +71,111 @@
 
 <style>
 	.site-footer {
+		position: relative;
 		margin-block-start: var(--space-6);
-		border-block-start: 1px solid var(--color-rule-strong);
-		background: var(--color-surface-sunken);
+		border-block-start: 1px solid var(--color-rule);
 		font-size: var(--text-sm);
 		line-height: var(--leading-sm);
+	}
+	.site-footer:not(.operator)::before {
+		content: '';
+		position: absolute;
+		inset: -1px 0 auto;
+		block-size: 1px;
+		background: var(--gradient-wordmark);
+		opacity: 0.5;
 	}
 	.site-footer.operator {
 		flex: none;
 		margin-block-start: var(--console-group-gap);
+		border-block-start-color: var(--color-rule-strong);
+		background: var(--color-surface-sunken);
 	}
 	.footer-content {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--space-5);
-		padding-block: var(--space-4);
-		padding-inline: calc(var(--gutter) + var(--story-text-inset)) calc(var(--gutter) + var(--story-card-padding));
+		justify-content: center;
+		padding-block: var(--space-1);
 	}
 	.operator .footer-content {
+		justify-content: flex-start;
 		padding-block: var(--console-panel-gap);
 		padding-inline: calc(var(--gutter) + var(--space-4));
 	}
 	.footer-nav {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
 		min-inline-size: 0;
 	}
-	.footer-group h2 {
-		font-family: var(--font-display);
-		font-size: var(--text-base);
-		line-height: var(--leading-base);
-		font-weight: 600;
+	/* A phone shows equal columns, glyph over word; a wider screen one centred line. */
+	.footer-line {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+	}
+	.site-footer:not(.operator) .footer-nav {
+		inline-size: 100%;
 	}
 	.footer-links {
 		display: flex;
 		flex-wrap: wrap;
+		justify-content: center;
 		column-gap: var(--space-4);
 	}
 	.footer-nav a {
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
 		gap: var(--space-2);
-		min-block-size: var(--space-7);
+		min-block-size: 2.25rem;
+		border-radius: var(--radius-lg);
 		color: var(--color-text-secondary);
+		white-space: nowrap;
 	}
-	.edition-links a { color: var(--color-accent); }
-	.footer-nav a:hover {
+	.footer-line a {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		min-block-size: 2.75rem;
+		font-size: var(--text-xs);
+		font-weight: 600;
+	}
+	.footer-line a:hover {
+		background: var(--tint-accent);
+		color: var(--color-text);
+	}
+	.footer-links a:hover {
 		color: var(--color-accent-strong);
 		text-decoration: underline;
 	}
+	.glyph {
+		display: inline-flex;
+	}
+	.before {
+		color: var(--glyph-tone-3);
+	}
+	.archive {
+		color: var(--glyph-tone-1);
+	}
+	.console {
+		color: var(--glyph-tone-2);
+	}
+	.code {
+		color: var(--glyph-tone-7);
+	}
 	/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
 	@media (min-width: 640px) {
-		.footer-nav {
+		.site-footer:not(.operator) .footer-nav {
+			inline-size: auto;
+		}
+		.footer-line {
+			display: flex;
+			justify-content: center;
+			gap: var(--space-1);
+		}
+		.footer-line a {
 			flex-direction: row;
-			flex-wrap: wrap;
-			gap: var(--space-3) var(--space-8);
+			gap: var(--space-2);
+			min-block-size: 2.25rem;
+			padding-inline: var(--space-4);
+			font-size: var(--text-sm);
 		}
 	}
 </style>

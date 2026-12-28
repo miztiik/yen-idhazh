@@ -59,11 +59,12 @@ const HarvestDiagnosticsBaseSchema = z.strictObject({
   pacing_time_ms: CountSchema.nullable().default(null),
   pacing_settings: RequestPacingSettingsSchema.nullable().default(null),
   extract_ms: CountSchema.nullable().default(null),
-  warnings: z.array(z.enum(["malformed-json-ld", "semantic-dom-fallback"])).max(2).default([]),
+  warnings: z.array(z.enum(["malformed-json-ld", "semantic-dom-fallback", "styled-hidden-text"])).max(3).default([]),
   quality: ExtractionQualitySchema.nullable().default(null),
 }).meta({
-  version: "2026-11-02",
+  version: "2026-12-26",
   changelog: [
+    { version: "2026-12-26", change: "Warn when styles the extractor keeps hide text from readers." },
     { version: "2026-11-02", change: "Remove robots evidence and restrict native failures to applicable item outcomes." },
     { version: "2026-11-01", change: "Retain measured request pacing and effective settings." },
     { version: "2026-11-01", change: "Retain bounded native response evidence; missing historical evidence stays null." },

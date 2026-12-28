@@ -1,10 +1,10 @@
 # Feed and article failure diagnostics
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-25
 
 Which operation failed, what evidence survives it, and which durations were
 actually measured? This is the isolated TypeScript planner's diagnostic
-contract, not a claim of complete parity with production Python extraction.
+contract.
 [Harvesting](feed-harvesting.md) owns the request and extraction controls.
 
 ## One observation through every boundary
@@ -136,9 +136,9 @@ measurements. Later decisions do not claim to have timed harvesting again.
 The existing JSON-LD parser removes malformed script nodes from its parsed
 document before Defuddle runs, and records a malformed-metadata warning without
 copying publisher input. Valid JSON-LD remains available to the project parser
-and Defuddle. A completed article emits
-`ARTICLE_EXTRACTION_WARNING` at `WARN` with source and candidate identity,
-and retains the warning in its diagnostic object even if extraction succeeds.
+and Defuddle. Each parsed article with warnings logs one `quality` `completed`
+progress event naming them, with feed and candidate identity, and keeps them in
+its diagnostic object even if extraction succeeds.
 Defuddle 0.19.5 has no supported logger callback. This change neither replaces
 its parser nor patches or suppresses the global console; removing malformed
 scripts prevents its parser from retrying and logging them. Its debug option
@@ -245,8 +245,8 @@ or make the source responsible.
 
 ## Design rationale
 
-Maintainer direction (2026-10-22): improve failure detail and remove
-technical debt rather than preserve an inferior consumer interface.
+Better failure detail matters more than keeping an inferior consumer interface
+and its technical debt.
 One typed diagnostic object replaces loss-prone partial mappings. Separate
 extraction rejection reasons remove the false claim that a successful HTTP
 fetch failed. Native validation adapts existing cases and recordings only;

@@ -61,8 +61,7 @@ Examples of each shape, not every input:
  file path, so the step resolves it and proves it sits inside `config/` rather
  than matching its spelling, then asserts every field it republishes is one
  bare word.
-- **Matched** - `model-guardrails-canaries.date`,
- `drift.recent_days`, `drift.baseline_days`.
+- **Matched** - `model-guardrails-canaries.date`.
 
 **`digest.article_limit` makes a short test run of the full pipeline.** Blank,
 which is what every scheduled run passes, plans the full day exactly as before.
@@ -103,14 +102,6 @@ It is a checkbox, off by default, and random mode alone reads it: the scorer is 
 second model download per runner and these runs check execution. The one value
 feeds both the preparation action and the work command's flag, so the two cannot
 disagree.
-
-`drift.yml` was the other one worth fixing. Its two window sizes were pasted
-into a Python program inside the step, so a value that is not a number was a
-value the program was built from. They now arrive through `env` and the program
-reads them with `os.environ`. That step also gained the `set -euo pipefail`
-every other step in the repository starts with, so a crash inside the comparison
-now turns the step red instead of passing through `tee` as a success and
-skipping the issue step on `if: success`.
 
 ### Inline shell is not linted
 

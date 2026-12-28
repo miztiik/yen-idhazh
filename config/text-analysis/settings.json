@@ -1,6 +1,18 @@
 {
-  "version": "2026-11-09",
+  "version": "2026-12-28",
   "changelog": [
+    {
+      "version": "2026-12-28",
+      "change": "Restore linguistic-token extraction for the story facts."
+    },
+    {
+      "version": "2026-12-27",
+      "change": "Retire orphan linguistic-token extraction."
+    },
+    {
+      "version": "2026-12-25",
+      "change": "Accept this spaCy release or newer."
+    },
     {
       "version": "2026-11-09",
       "change": "Add compact English settings and include relations in English defaults."
@@ -19,7 +31,7 @@
     "shutdown_timeout_ms": 15000
   },
   "max_concurrent_requests": 2,
-  "spacy_version": "3.8.18",
+  "spacy_version": ">=3.8.18",
   "default_features": [
     "relations",
     "entities",

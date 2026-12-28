@@ -287,8 +287,11 @@ export async function restoreDigestInputs(input: {
         throw new Error("Worker payload identifies another item");
       }
       if (expected && (kind === "article" || kind === "health")
-        && (!("source_id" in payload) || !("canonical_url" in payload)
-          || payload.source_id !== expected.sourceId || payload.canonical_url !== expected.canonicalUrl)) {
+        && (!("source_id" in payload) || payload.source_id !== expected.sourceId)) {
+        throw new Error("Worker payload identifies another source or URL");
+      }
+      if (expected && kind === "article"
+        && (!("canonical_url" in payload) || payload.canonical_url !== expected.canonicalUrl)) {
         throw new Error("Worker payload identifies another source or URL");
       }
       if (expected && kind === "eval"

@@ -1,6 +1,6 @@
 # Test Selection
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-27
 
 Why a pull request runs only some of the tests, what that choice gives up, and
 what was rejected on the way to it. The commands, the groups and the current
@@ -16,38 +16,19 @@ tooling checks. The local selector names the affected browser groups.
 **A test whose cost rises because a run appended data.** This is the one that
 compounds. The test re-reads a collection that grows every four hours while its
 coverage stays the same, so nobody watches the bill arrive and no diff shows it
-growing. It became [CLAUDE.md](../../CLAUDE.md) Guardrail #12 and section 13,
+growing. It became [CLAUDE.md](../../CLAUDE.md) Guardrail #12 and section 12,
 and it is why a per-item rule is driven from a fixture rather than from a loop
 over whatever the archive happens to hold.
 
-Gardener integration fixtures copy the declarations named in
-`backend/tests/gardener/_garden.py`, and import its named task modules.
-Adding an unrelated declaration or source module does not expand those inputs.
-Full shard and fold-landing fixtures copy those named real task sources into a
-temporary package, so discovery reads only the package the test built.
-The producer's preflight still checks its live registry. Council command-line
-fixtures copy the five config inputs and the active model file, not `config/`.
-Their static import check reads the named inputs in `council/_imports.py` and
-refuses an unlisted dependency before opening it.
+Council fixtures copy only the config files a case names, not all of `config/`.
 Visual-retention fixtures use sparse boundary days and a two-file deletion cap,
-so month and year skipping and an unfinished deletion run need no large archive.
-Ledger import-order tests start a fresh interpreter for each order; they do not
-parse every package module to infer whether imports work. Budget-test config
-copies include only the model file selected by `idhazh.json`, not every model
-config stored beside it.
-Published-ledger tests check the answer and the named months requested by the
-real reader. They do not gate a merge on Python allocation peaks: two unchanged
-CI runs exceeded the old 10 percent margin without proving retained history.
-The repeated-address case uses two addresses across two months, not a memory
-benchmark with repeated reads.
+so an unfinished deletion run needs no large archive.
+Budget-test config copies include only the model file selected by `idhazh.json`,
+not every model config stored beside it.
 
-**A fixed fixture can still do needless work.** Per-item pipeline record and
-run-metadata tests limit the recorded plan to one item. Continuing after a
-failure, ordering and sibling totals need two. The
-timeout test keeps a real socket timeout of 60 ms; the stopwatch test keeps a
-real server wait of 50 ms. Both exercise the production path without changing
-production timeouts. Longer waits and unrelated items add cost, not coverage.
-Browser coverage follows [CLAUDE.md section 13](../../CLAUDE.md#13-test-coverage-policy):
+**A fixed fixture can still do needless work.** Longer waits and unrelated
+items add cost, not coverage: the smallest input and the shortest real wait that
+still reach the production path are enough. Browser coverage follows [CLAUDE.md section 12](../../CLAUDE.md#12-test-coverage-policy):
 a very narrow representative set of real journeys and independent runtime
 boundaries. A shared component does not gain coverage by being checked at every
 caller. Do not multiply cases by width, theme, chart or state, or move incidental
@@ -91,7 +72,7 @@ the feed, source and retirement rules remain deterministic logic tests.
 
 **A path filter is not a dependency map.** Shared styles, layouts and frontend
 dependencies reach the console without naming it, and the boundary is crossed in
-the other direction too - a browser spec that shells out to a Python command is
+the other direction too - a spec that runs a program from another package is
 checking both halves. A directory split cannot decide which tests a change
 needs, so a new dependency between areas owes a selector regression test rather
 than only a new group label.
@@ -103,20 +84,26 @@ the reader, offline, archive and model-search groups for a data-only change.
 A new consumer outside those groups needs a mapping update and a regression
 test. Mixed edits still select the union of their groups.
 
+**A native service selects no local group.** `NATIVE_SERVICE_INPUTS` in
+`frontend/scripts/test-scope.ts` lists the services with their own Bun checks,
+`services/label-items/` among them, and CI runs those checks.
+
 **An unclassified path falls to broad local coverage on purpose.** A selector that
 guesses narrow on a path nobody listed fails silently, and it fails in the
 direction that loses coverage.
 
-**A backend module with no mapped tests selects the whole backend suite
-locally.** Contracts select both backend and frontend groups since both
-read those shapes.
+**A backend module selects the whole backend suite locally.** The encoder study's
+modules import each other and the config loader, so a narrower guess would miss
+some. A contract package, `config/` or any other path nobody listed selects
+every group.
 
-**A utility that nothing else runs selects only its own test module.** No
-stage, build or workflow imports or runs `backend/utilities/doc_load.py`, so a
-change to it selects `backend/tests/test_doc_load.py` and no browser. The list
-is closed and lives in `UTILITY_TESTS` in `frontend/scripts/test-scope.ts`. A
-utility that something else reaches, such as the canary day's builder, stays
-off it and falls to full coverage.
+**A tool that nothing else runs selects only its own tooling test.** No stage,
+build or workflow imports or runs `frontend/scripts/check-doc-load.ts`, so a
+change to it or to its test selects no suite and no browser, only the tooling
+checks. The list is closed and lives in `TOOLING_ONLY` in
+`frontend/scripts/test-scope.ts`. A tool that something else reaches, such as
+the check runner's `lock-heavy-gates.ts`, stays off it and falls to full
+frontend coverage.
 
 **A workflow or action file also selects the workflow-file lint.** `ciAnswer`
 answers `workflow_files` from the changed path alone: true for a path under
@@ -168,7 +155,7 @@ configured gzip limits for routes and fetched payloads; no test requires
 | Rejected | Why |
 | --- | --- |
 | Moving the full browser suite to a nightly job | It still needs a second build, all fixture preparation, and a separate runner. Run the relevant cases on demand. |
-| A guard listing the paths a test may not read | Written and deleted the same day; the rule is now stated directly in [../../CLAUDE.md](../../CLAUDE.md) Guardrail #12 and section 13. What that costs: a regression can still merge if no check catches it. |
+| A guard listing the paths a test may not read | Written and deleted the same day; the rule is now stated directly in [../../CLAUDE.md](../../CLAUDE.md) Guardrail #12 and section 12. What that costs: a regression can still merge if no check catches it. |
 | Treating the shared gate lock as a result cache | It only caps how many callers run at once across worktrees and knows nothing about what ran. Two workers can still do identical work. |
 | Trusting a cached green step without its executed-test count | Collected output is not executed-test evidence, and a run that collected nothing has the same shape as a suite that passed. |
 | Deleting backend tests to make CI faster | It buys close to zero wall clock, and it pays for that with coverage of the half that is cheap to check. |
@@ -177,8 +164,6 @@ configured gzip limits for routes and fetched payloads; no test requires
 ## See also
 
 - [../how-to/run-the-gates.md](../how-to/run-the-gates.md) - the commands, the groups, and what each CI answer decides.
-- [../../CLAUDE.md](../../CLAUDE.md) - section 13 on the four test tiers and what a test may read, and Guardrail #12.
-- [../../CLAUDE.md](../../CLAUDE.md) Guardrail #12 - every read must have a fixed-size input.
-- [benchmarks/what-the-suite-costs.md](benchmarks/what-the-suite-costs.md) - where the suite spends its time.
+- [../../CLAUDE.md](../../CLAUDE.md) - section 12 on the test tiers and what a test may read, and Guardrail #12: every read has a fixed-size input.
 - [benchmarks/what-the-suite-paid-to-re-read-the-archive.md](benchmarks/what-the-suite-paid-to-re-read-the-archive.md) - what the growing reads cost, and what removing them returned.
 - [agent-notes.md](agent-notes.md) - the traps that make a test command lie about its result.

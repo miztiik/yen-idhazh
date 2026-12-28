@@ -4,7 +4,7 @@ import { SHARD_JOB } from "./declare-shard-run";
 import { CONTROL_PIPELINE, CONTROL_TASK_PRODUCER, nameExpectedFile } from "./name-control-evidence";
 import type { ControlRun, ExpectedControlFile } from "./name-control-evidence";
 
-// These are the writers `idhazh.gardener.performance` makes. The UTC day is the one the wake's run id names.
+// The UTC day is the one the wake's run id names.
 
 /** The opening fingerprint of a shard's runner, filed under the shard job's own name. */
 export function nameShardOpening(run: ControlRun, shard: number): ExpectedControlFile {

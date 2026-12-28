@@ -12,8 +12,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
-	assistConfig, chartConfig, consoleConfig, consoleStyleConfig, explorerConfig, frameConfig, mergeLayers,
-	motionConfig, readerPaletteConfig, routeConsoles, routeConsolesFrom, storyComparisonColorsConfig, themeConfig
+	assistConfig, chartConfig, COLLECT_DEFAULTS, CONSOLE_DEFAULTS, consoleConfig, consoleStyleConfig, explorerConfig,
+	frameConfig, mergeLayers, motionConfig, readerPaletteConfig, routeConsoles, routeConsolesFrom,
+	storyComparisonColorsConfig, themeConfig
 } from '../src/lib/server/config';
 import ts from 'typescript';
 import { runInNewContext } from 'node:vm';
@@ -21,12 +22,24 @@ import type { RouteId } from '../src/lib/console/band';
 import { consoleDestinationIds } from '../src/lib/console/console-destinations';
 import { resolveConsoleStyle, type ConsoleStyleConfig } from '../src/lib/console/console-style';
 import { SERIES_TOKENS } from '../src/lib/console/series-tokens';
-import { renderFrameCss } from '../scripts/build-frame-css.mjs';
+import { CONSOLE_SCOPE, renderFrameCss } from '../scripts/build-frame-css.mjs';
 import { consolePalette } from '../scripts/console-palette';
 import { frameCssInputSchema } from '../scripts/validate-frame-css';
 import { READER_PALETTE_DEFAULTS } from '../scripts/reader-palette';
+import { z } from 'zod';
+import { AppearanceConfigSchema } from '../../packages/common-contracts/src/schemas/config-files/appearance-config.schema';
+import { ConsoleStyleSchema } from '../../packages/common-contracts/src/schemas/config-files/console-style.schema';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+/** The comment `renderFrameCss` writes between the reader tokens and the console tokens. */
+const OPERATOR = '/* The selector includes the outer canvas';
+
+function overlay(base: unknown, change: unknown): unknown {
+	const plain = (value: unknown): value is Record<string, unknown> =>
+		typeof value === 'object' && value !== null && !Array.isArray(value);
+	if (!plain(base) || !plain(change)) return change;
+	return { ...base, ...Object.fromEntries(Object.entries(change).map(([key, value]) => [key, overlay(base[key], value)])) };
+}
 
 test('the explorer receives the configured positive file limit', () => {
 	const appearance = JSON.parse(readFileSync(join(REPO, 'config', 'appearance.json'), 'utf8'));
@@ -47,17 +60,23 @@ test.describe('route-owned console configuration', () => {
 		expect(Object.keys(routes).sort()).toEqual([...consoleDestinationIds].sort());
 		expect(routes.machine.judged).toEqual([
 			'platform-mix', 'serving-throughput', 'task-cpu', 'shard-elapsed', 'processor-use', 'article-cost',
-			'slower-on-same-work', 'shard-memory', 'context-headroom', 'prompt-length-extremes', 'prompt-reuse', 'read-against-written'
+			'shard-memory', 'context-headroom', 'prompt-length-extremes', 'prompt-reuse', 'read-against-written'
 		]);
 		expect(routes.pipelines.judged).toContain('slowest-articles');
 		expect(routes['data-explorer'].judged).toEqual(['data-explorer-rows', 'data-explorer-shape']);
 		const observations = [
 			'judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift'
 		];
+		const guardrails = [
+			'canary-runs', 'canary-judge', 'canary-article', 'canary-web', 'canary-filter', 'canary-problems'
+		];
+		const topics = ['topic-health', 'topic-quality', 'topic-trials', 'topic-lineage', 'topic-clusters'];
 		expect(routes.judgement.panel_groups).toEqual([
-			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations }
+			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations },
+			{ id: 'judge-guardrails', title: 'Judge: Guardrails', panels: guardrails },
+			{ id: 'judge-topics', title: 'Judge: Topic tree', panels: topics }
 		]);
-		expect(routes.judgement.judged).toEqual(observations);
+		expect(routes.judgement.judged).toEqual([...observations, ...guardrails, ...topics]);
 		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity']);
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
@@ -84,13 +103,17 @@ test.describe('route-owned console configuration', () => {
 			'item-time-split', 'stage-timings', 'write-cost', 'tail-trend', 'queue-wait', 'run-timeline', 'slowest-articles',
 			'chart-drawing', 'visual-refusals', 'article-age'
 		]);
-		const sources = ['source-health', 'feeds-failed', 'fetch-time', 'retiring', 'source-cuts'];
-		const ranking = ['ranking-discount', 'why-chosen'];
+		const supplied = ['top-voices'];
+		const standing = ['feed-health', 'feeds-failed', 'feed-recovery', 'feed-recovery-failures'];
+		const ranking = ['publisher-selections', 'selection-scores', 'why-chosen', 'article-requests', 'article-publication', 'article-failure-reasons', 'article-loss-publishers', 'zero-publications'];
+		const classified = ['article-kinds', 'article-sentiment', 'article-stances', 'article-sections', 'article-tags'];
 		expect(routes.voices.panel_groups).toEqual([
-			{ id: 'what-the-sources-supplied', title: 'What the sources supplied', panels: sources },
-			{ id: 'what-the-ranking-did', title: 'What the ranking did', panels: ranking }
+			{ id: 'what-the-sources-supplied', title: '', panels: supplied },
+			{ id: 'where-the-sources-stand', title: '', panels: standing },
+			{ id: 'what-the-ranking-did', title: '', panels: ranking },
+			{ id: 'what-the-classifier-said', title: '', panels: classified }
 		]);
-		expect(routes.voices.judged).toEqual([...sources, ...ranking]);
+		expect(routes.voices.judged).toEqual([...supplied, ...standing, ...ranking, ...classified]);
 		expect(consoleConfig()).not.toHaveProperty('panel_groups');
 		expect(consoleConfig()).not.toHaveProperty('judged_panel_ids');
 	});
@@ -122,6 +145,19 @@ test.describe('route-owned console configuration', () => {
 
 	test('refuses an unknown route file', () => {
 		expect(() => routeConsolesFrom({ ...routeFiles(), unknown: {} })).toThrow(/config\/console.*unknown/);
+	});
+
+	test('refuses more named voices or sections than the chart has segment fills, and no tags', () => {
+		for (const [panel, knob, value, message] of [
+			['top-voices', 'top_voices', 6, 'top_voices must be a whole number from 1 to 5'],
+			['article-sections', 'top_sections', 6, 'top_sections must be a whole number from 1 to 5'],
+			['article-tags', 'top_tags', 0, 'top_tags must be a positive whole number']
+		] as const) {
+			const files = routeFiles();
+			files.voices.panel_groups[0].panels.push(panel);
+			files.voices.knobs = { [knob]: value };
+			expect(() => routeConsolesFrom(files)).toThrow(message);
+		}
 	});
 
 	for (const key of ['panel_groups', 'judged', 'knobs'] as const) {
@@ -269,6 +305,20 @@ test.describe('the appearance config migration', () => {
 });
 
 test.describe('the committed appearance file', () => {
+	test('agrees with the fallbacks a checkout with no config/ draws the console with', () => {
+		const committed = (file: string) => JSON.parse(readFileSync(join(REPO, 'config', file), 'utf8'));
+		const drawn = committed('appearance.json').console;
+		// The console is prerendered at these numbers, so a fallback that differs draws another picture.
+		for (const knob of [
+			'chart_width', 'chart_height', 'window_presets', 'completeness_grace_days', 'machine_colour_stops',
+			'machine_colour_floor_share', 'absent_hatch_degrees', 'fleet_dot_max_px', 'processor_lost_pct_marked',
+			'processor_lost_pct_named', 'model_disk_reads_marked', 'model_disk_reads_named'
+		] as const) {
+			expect(drawn[knob], `console.${knob}`).toEqual(CONSOLE_DEFAULTS[knob]);
+		}
+		expect(committed('idhazh.json').collect.availability_strikes_before_rest)
+			.toBe(COLLECT_DEFAULTS.availability_strikes_before_rest);
+	});
 	test('refuses invalid supplied and resolved CSS inputs before rendering', async () => {
 		expect(() => frameCssInputSchema.parse({ frame: null })).toThrow();
 		expect(() => frameCssInputSchema.parse({ console_style: { layout: { rail_width_rem: null } } })).toThrow();
@@ -278,6 +328,85 @@ test.describe('the committed appearance file', () => {
 		await expect(renderFrameCss({
 			reader_palette: { light: { label_ramp: { ...READER_PALETTE_DEFAULTS.light.label_ramp, bg_lightness: 0.36 } } }
 		})).rejects.toThrow();
+	});
+
+	test('the CSS producer accepts exactly the changes the appearance contract accepts', async () => {
+		const committed: unknown = JSON.parse(readFileSync(join(REPO, 'config', 'appearance.json'), 'utf8'));
+		const cases: unknown[] = [
+			{},
+			{ story_comparison_colors: {} },
+			{ story_comparison_colors: { light: { measure: '#000000' } } },
+			{ frame: { reading_max_px: 1500, console_max_px: 1200 } },
+			{ frame: { gutter_min_px: 32, gutter_max_px: 16 } },
+			{ frame: { zone_rail_rem: 24, zone_aside_rem: 12 } },
+			{ frame: null },
+			{ theme: { surface_tint_alpha: 0.16 } },
+			{ theme: { movement_good_light: '#96453a' } },
+			{ motion: { duration_fast_ms: 250 } },
+			{ chart: { palette: 'unknown' } },
+			{ console_style: { layout: { rail_width_rem: 7 } } },
+			{ console_style: { layout: { rail_width_rem: null } } },
+			{ console_style: { typography: { ui_face: 'unknown' } } },
+			{ console_style: { typography: { body: { size_rem: 2 } } } },
+			{ console_style: { colors: { light: { categorical: Array(8).fill('#000000') } } } },
+			{ reader_palette: { light: { sentiment: { positive: { bg: '#1a7f4b', text: '#000000', border: '#ffffff' } } } } },
+			{ reader_palette: { light: { label_ramp: { count: 5 } } } },
+			{ reader_palette: { light: { label_ramp: { bg_lightness: 0.36 } } } },
+			{ story_comparison_colors: { light: { above_zero: '#a02b43' } } }
+		];
+		for (const change of cases) {
+			const rendered = await Promise.resolve().then(() => {
+				frameCssInputSchema.parse(change);
+				return renderFrameCss(change as Parameters<typeof renderFrameCss>[0]);
+			}).then(() => true, () => false);
+			expect(rendered, JSON.stringify(change))
+				.toBe(AppearanceConfigSchema.safeParse(overlay(committed, change)).success);
+		}
+	});
+
+	test('the CSS producer bounds each value it reads as the appearance contract does', () => {
+		const limits = ['type', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'minItems', 'maxItems',
+			'pattern', 'enum'] as const;
+		type Node = { [key: string]: unknown; anyOf?: Node[]; properties?: Record<string, Node>; items?: Node };
+		const same = (read: Node, owned: Node, path: string): void => {
+			if (read.anyOf) {
+				expect(owned.anyOf, path).toHaveLength(read.anyOf.length);
+				read.anyOf.forEach((branch, at) => same(branch, owned.anyOf![at]!, path));
+				return;
+			}
+			for (const limit of limits) expect(read[limit], `${path} ${limit}`).toEqual(owned[limit]);
+			for (const [name, child] of Object.entries(read.properties ?? {})) {
+				expect(owned.properties, `${path}.${name}`).toHaveProperty(name);
+				same(child, owned.properties![name]!, `${path}.${name}`);
+			}
+			if (read.items && owned.items) same(read.items, owned.items, `${path}[]`);
+		};
+		same(z.toJSONSchema(frameCssInputSchema, { io: 'input' }) as Node,
+			z.toJSONSchema(AppearanceConfigSchema, { io: 'input' }) as Node, 'appearance');
+	});
+
+	test('a story comparison override repaints only the reader fill it names', async () => {
+		const committed = storyComparisonColorsConfig()!;
+		const changed = { ...committed, dark: { ...committed.dark, below_zero: '#984955' } };
+		const [before, beforeOperator] = (await renderFrameCss({ story_comparison_colors: committed })).split(OPERATOR);
+		const [after, afterOperator] = (await renderFrameCss({ story_comparison_colors: changed })).split(OPERATOR);
+		expect(after).toContain('--story-chart-below-zero: #984955;');
+		expect(after).toBe(before!.replaceAll(committed.dark.below_zero, '#984955'));
+		expect(afterOperator).toBe(beforeOperator);
+	});
+
+	test('a reader palette override repaints reader tokens and leaves the console alone', async () => {
+		const committed = READER_PALETTE_DEFAULTS;
+		const changed = structuredClone(committed);
+		changed.dark.sentiment.positive.text = '#77f2c4';
+		changed.dark.label_ramp.count = 6;
+		changed.light.label_ramp.count = 6;
+		const [, beforeOperator] = (await renderFrameCss({ reader_palette: committed })).split(OPERATOR);
+		const [reader, operator] = (await renderFrameCss({ reader_palette: changed })).split(OPERATOR);
+		expect(reader).toContain('--reader-label-tone-count: 6;');
+		expect(reader).toContain('--pill-sentiment-positive-text: #77f2c4;');
+		expect(operator).not.toContain('--pill-sentiment-');
+		expect(operator).toBe(beforeOperator);
 	});
 	test('native config readers preserve the committed frame CSS', async () => {
 		const actual = await renderFrameCss({
@@ -313,6 +442,8 @@ test.describe('the committed appearance file', () => {
 		expect(changed.colors.dark).toEqual(defaults.colors.dark);
 		expect(changed.typography.small).toEqual({ ...defaults.typography.small, weight: 500 });
 		expect(changed.elevation.light.panel).toEqual({ ...defaults.elevation.light.panel, y_px: 2 });
+		ConsoleStyleSchema.parse(defaults);
+		ConsoleStyleSchema.parse(changed);
 	});
 
 	test('the real CSS renderer substitutes a legal nondefault style and is deterministic', async () => {
@@ -331,6 +462,12 @@ test.describe('the committed appearance file', () => {
 		expect(reader).not.toContain('--chart-l3-');
 		expect(operator).toContain('--chart-l3-33554432: #ad277a;');
 		expect(operator).toContain('--chart-l3-33554432: #e477c2;');
+		for (const token of ['--chart-thermal-', '--chart-context-', '--judge-', '--operation-', '--pin-band-', '--headline-delta-']) {
+			expect(reader, token).not.toContain(token);
+		}
+		for (const token of ['--judge-', '--operation-', '--pin-band-side:', '--headline-delta-good:']) {
+			expect(operator).toContain(token);
+		}
 	});
 
 	test('all plot presets change only positional colors in both Console themes', async () => {
@@ -345,7 +482,6 @@ test.describe('the committed appearance file', () => {
 		const original = await renderFrameCss({ console_style: style });
 		const originalWithoutPositions = withoutPositions(original);
 		const before = structuredClone(style);
-		const scope = ":root:has([data-surface='operator'])";
 		const bindings = [
 			[SERIES_TOKENS.fetch, 0], [SERIES_TOKENS.summarize, 2],
 			[SERIES_TOKENS.analyze, 3], [SERIES_TOKENS.checking, 6],
@@ -359,6 +495,7 @@ test.describe('the committed appearance file', () => {
 			'chart_measure', 'chart_published', 'chart_parked_wait', 'chart_stage_extract', 'chart_type_proposed',
 			'chart_run_planned', 'chart_run_published', 'chart_run_failed', 'chart_run_share', 'chart_run_warning',
 			'chart_failure_fetch', 'chart_failure_extract', 'judge_split', 'judge_unclear',
+			'judge_entropy_low', 'judge_entropy_middle', 'judge_entropy_high',
 			'chart_hardware_read', 'chart_hardware_written', 'chart_timing_faster', 'chart_timing_slower',
 			'operation_written', 'operation_partial', 'operation_deferred', 'operation_limit', 'operation_failed', 'operation_no_run'
 		] as const;
@@ -366,7 +503,7 @@ test.describe('the committed appearance file', () => {
 			const generated = await renderFrameCss({ chart: { palette }, console_style: style });
 			expect(withoutPositions(generated), palette).toBe(originalWithoutPositions);
 			expect(generated).not.toContain('--gradient-wordmark:');
-			const [reader, dark, light] = generated.split(scope);
+			const [reader, dark, light] = generated.split(CONSOLE_SCOPE);
 			for (const role of namedRoles) expect(reader).not.toContain(`--${role.replaceAll('_', '-')}:`);
 			for (const [mode, css] of [['light', light], ['dark', dark]] as const) {
 				const colors = style.colors[mode];
@@ -378,7 +515,6 @@ test.describe('the committed appearance file', () => {
 				expect(new Set(slots).size).toBe(8);
 				for (const [token, slot] of bindings) expect(css).toContain(`${token}: ${colors.categorical[slot]};`);
 				for (const role of namedRoles) expect(css).toContain(`--${role.replaceAll('_', '-')}: ${colors[role]};`);
-				expect(css).toContain('--judge-entropy-middle: var(--judge-unclear);');
 				expect(css).toContain('--tint-info: color-mix(in srgb, var(--console-info)');
 			}
 		}
@@ -386,7 +522,7 @@ test.describe('the committed appearance file', () => {
 		expect(original).toContain('--color-focus: #7d2359;');
 		expect(original).toContain('--console-selected: #e5eee7;');
 		const solid = await renderFrameCss({ chart: { palette: 'sequential' }, console_style: style, theme: { gradient_enabled: false } });
-		const [reader, dark, light] = solid.split(scope);
+		const [reader, dark, light] = solid.split(CONSOLE_SCOPE);
 		expect(reader).not.toContain('--gradient-wordmark:');
 		for (const [mode, css] of [['light', light], ['dark', dark]] as const) {
 			const accent = style.colors[mode].accent;
@@ -400,6 +536,10 @@ test.describe('the committed appearance file', () => {
 		expect(operator).not.toContain('InterVariable');
 		expect(operator).not.toContain('rgba(0, 0, 0,');
 		expect(operator).toContain('--shadow-sm: none;');
+		expect(operator).toContain('--shadow-panel: none;');
+		expect(operator).toContain('--console-topbar-shadow: none;');
+		expect(operator).not.toContain('inset 0 1px 0');
+		expect((await renderFrameCss()).split(OPERATOR)[1]).toContain('inset 0 1px 0');
 		expect(operator).toContain('--console-groove-bg: #11110f;');
 		expect(operator).toContain('--console-groove-border: #2c2c27;');
 		expect(operator).toContain('--console-groove-bg: #e2dfd6;');

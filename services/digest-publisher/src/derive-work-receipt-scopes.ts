@@ -82,6 +82,8 @@ export type DerivedWorkReceipt = {
   scope: WorkWriteScope;
   /** The file's flat name inside the sealed receipts archive; it never contains a separator. */
   member: string;
+  /** The ledger whose row contract the file answers to. */
+  ledger: string;
 };
 
 /** Everything but the SHA-256 of one receipt, recomputed from config, the day and the shard identity. */
@@ -94,7 +96,8 @@ export function deriveWorkReceipt(input: {
   const work = WriterIdentitySchema.parse(input.writer);
   const { scope, fileId } = input.entry;
   const finish = (
-    root: keyof typeof WORK_RECEIPT_ROOTS, path: string, writer: WriterIdentity, paths: string[], member: string,
+    ledger: string, root: keyof typeof WORK_RECEIPT_ROOTS, path: string, writer: WriterIdentity, paths: string[],
+    member: string,
   ): DerivedWorkReceipt => ({
     receipt: {
       sourcePath: `${WORK_RECEIPT_ROOTS[root]}/${path}`, targetPath: `state/${path}`,
@@ -102,11 +105,12 @@ export function deriveWorkReceipt(input: {
     },
     scope: { name: scope, paths, writer },
     member,
+    ledger,
   });
   if (scope === WORK_TRACE_SCOPE) {
     if (fileId !== null) throw new Error("The trace file has no file id");
     const { source_path, target_path } = digestTracePaths(work);
-    return finish("performance", source_path, work, [target_path], TRACE_MEMBER);
+    return finish(TRACE_LEDGER, "performance", source_path, work, [target_path], TRACE_MEMBER);
   }
   const member = `${FileIdSchema.parse(fileId)}.parquet`;
   const ledgerFile = (ledger: string) => {
@@ -116,19 +120,20 @@ export function deriveWorkReceipt(input: {
   const visual = VISUAL_SCOPE.exec(scope);
   if (visual !== null) {
     const { path } = ledgerFile(VISUAL_ATTEMPT_LEDGER);
-    return finish("state", path, digestVisualAttemptWriter(work, visual[1]!), [`state/${path}`], member);
+    return finish(VISUAL_ATTEMPT_LEDGER, "state", path, digestVisualAttemptWriter(work, visual[1]!),
+      [`state/${path}`], member);
   }
   if ((RECORD_LEDGER_NAMES as readonly string[]).includes(scope)) {
     const { directory, path } = ledgerFile(scope);
-    return finish("state", path, recordLedgerWriter(work), [`state/${directory}`], member);
+    return finish(scope, "state", path, recordLedgerWriter(work), [`state/${directory}`], member);
   }
   if (scope === HOST_FINGERPRINT_LEDGER) {
     const { directory, path } = ledgerFile(HOST_FINGERPRINT_LEDGER);
-    return finish("performance", path, hostFingerprintWriter(work), [`state/${directory}`], member);
+    return finish(HOST_FINGERPRINT_LEDGER, "performance", path, hostFingerprintWriter(work), [`state/${directory}`], member);
   }
   if ((WORK_TASK_NAMES as readonly string[]).includes(scope)) {
     const { path } = ledgerFile(TASK_PERFORMANCE_LEDGER);
-    return finish("performance", path, taskPerformanceWriter(work, scope), [`state/${path}`], member);
+    return finish(TASK_PERFORMANCE_LEDGER, "performance", path, taskPerformanceWriter(work, scope), [`state/${path}`], member);
   }
   throw new Error(`Unregistered Work receipt scope: ${scope}`);
 }

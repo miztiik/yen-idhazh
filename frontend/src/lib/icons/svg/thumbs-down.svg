@@ -1,0 +1,14 @@
+<!-- Material Symbols shape - Apache-2.0 -->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path fill="currentColor" stroke="none" d="M6,3H17V16l-7,7L8.75,21.75q-0.17-0.18-0.29-0.48T8.35,20.7V20.35L9.45,16H3q-0.8,0-1.4-0.6T1,14V12q0-0.18 0.05-0.38t0.1-0.38l3-7.05Q4.38,3.7 4.9,3.35T6,3Zm9,2H6L3,12v2h9l-1.35,5.5L15,15.15V5Zm0,10.15V14V12V5V15.15ZM17,16V14h3V5H17V3h5V16H17Z" />
+</svg>

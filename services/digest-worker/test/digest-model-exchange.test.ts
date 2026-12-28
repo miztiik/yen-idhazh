@@ -266,15 +266,25 @@ test("summary request keeps article text untrusted and constrains current classi
   expect(payload.cache_prompt).toBe(exchange.runtime.cachePrompt);
 });
 
-test("the length line asks for a share of the source, as the Python copy does", async () => {
+test("the length line asks for a share that tapers toward the ceiling", async () => {
   const exchange = await recordedDigestExchange(root);
-  for (const [sourceWords, words, paragraphs] of [[100, 15, 1], [1000, 150, 3], [9500, 1425, 24]] as const) {
+  for (const [sourceWords, words, paragraphs] of [[200, 36, 1], [800, 110, 2], [1500, 155, 3], [9500, 200, 3]] as const) {
     const text = Array(sourceWords).fill("wind").join(" ");
     const payload = buildDigestSummaryRequest({ exchange, article: { title: "Wind output rises", text } });
     expect(payload.messages[1]!.content).toContain(
       `\n\nWrite the summary in about ${words} words: ${paragraphs} paragraph(s)`,
     );
   }
+});
+
+test("every length setting changes the stamped summary prompt", async () => {
+  const exchange = await recordedDigestExchange(root);
+  const stamp = (summarize: typeof exchange.summarize) =>
+    JSON.stringify(buildDigestStaticRequestDefinitions({ ...exchange, summarize }).promptVariants[0]);
+  const committed = stamp(exchange.summarize);
+  for (const change of [
+    { summary_share_of_source: 0.25 }, { summary_words_ceiling: 250 }, { words_per_paragraph: 65 },
+  ]) expect(stamp({ ...exchange.summarize, ...change }), JSON.stringify(change)).not.toBe(committed);
 });
 
 test("static request definitions describe both configured turns without article evidence", async () => {

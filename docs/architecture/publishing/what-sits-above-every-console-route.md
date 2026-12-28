@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-28
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -16,30 +16,33 @@ Every operator route renders one compact, 100% opaque single-row sticky top bar
 the page scrolls (`data-scrolled="true"`) so content never bleeds behind the
 bar, and a `2px` bottom-edge **`HorizonBeam`** (`HorizonBeam.svelte`,
 `placement="bottom"`) sweeps whenever `windowSource.busy` is active so mid-scroll
-window changes give immediate `0px`-height feedback. Reading routes (`/`,
-`/[date]/`, `/archive/`) keep their existing `SiteHeader` untouched.
+window changes give immediate `0px`-height feedback. Like the reading header,
+the bar steps away while the reader scrolls down and returns on the way up; the
+Data explorer's stays put.
 
-- **Desktop (`>=1024px`):** Leading identity shows the `--font-wordmark`
-  (`Yen Idhazh`, linking to `/`), `/`, `<h1 id="console-route-title">`
-  (text-only, no icon), and optional `/ <Tab label>` on tabbed routes. Trailing
-  controls hold `N days (UTC)`, the inline neutral `StoneGroove`
-  `WindowControl` (`SlidingGroove.svelte`, omitted on Data explorer), and the
-  compact circular Sun/Moon `ThemeToggle`.
+- **Desktop (`>=1024px`):** Leading identity shows the shared menu button, the
+  `--font-wordmark` (`Yen Idhazh`, linking to `/`), a hairline,
+  `<h1 id="console-route-title">` (text-only, no icon), and optional
+  `/ <Tab label>` on tabbed routes. Trailing controls hold `N days (UTC)`, the
+  inline neutral `StoneGroove` `WindowControl` (`SlidingGroove.svelte`, omitted
+  on Data explorer), and a Curious chat link when the chat page is offered. The
+  theme switch is a row in the menu.
 - **Tablet (`640px` to `1023px`):** Replaces the inline heading with the
   `[<Route> v]` pill trigger (`32px` visual height, `44px` hit area) opening
   the Route + `On this page` bottom sheet, while keeping the inline neutral
-  `StoneGroove` `WindowControl` and `ThemeToggle` on one row.
+  `StoneGroove` `WindowControl` on one row.
 - **Phone (`<640px`, Option A1 compact chrome):** Single `48px` sticky row only
-  with zero second row and zero horizontal overflow down to `360px`: compact
-  `Yen Idhazh` wordmark (`0.97rem`, weight 300) + `/` + `[<Route> v]` pill on
-  the left; `[<N>D v]` pill (when not on Data explorer, tabular numerals) +
-  `32px` circular `ThemeToggle` (`44px` hit areas via `::after`) on the right.
-  The console footer keeps only `Back to digest` and `Source code`.
+  with zero second row and zero horizontal overflow down to `360px`: menu
+  button, compact `Yen Idhazh` wordmark (`0.97rem`, weight 300) and the
+  `[<Route> v]` pill on the left; `[<N>D v]` pill (when not on Data explorer,
+  tabular numerals) on the right. The console footer keeps only
+  `Back to digest` and `Source code`.
 
-The sticky bar's measured height sets `--console-toolbar-height` and supplies
-the document's `scroll-padding-block-start` and anchor scroll margin, so
-in-page `#group-id` jumps and Back-to-Top never tuck the first heading beneath
-the bar.
+The sticky bar's measured height sets `--console-toolbar-height`, which drops to
+zero while the bar is away so the rail takes its place, and
+`--console-bar-height`, which always supplies the document's
+`scroll-padding-block-start` and anchor scroll margin, so in-page `#group-id`
+jumps and Back-to-Top never tuck the first heading beneath the bar.
 
 ## Collapsible desktop rail, scroll-spy, mobile bottom sheet, and window popover
 
@@ -47,8 +50,9 @@ From `frame.breakpoints_px[1]` (`1024px`), a sticky left rail lists every
 Console destination plus the active route's named `panel_groups` anchors. It
 runs from the top bar to the bottom of the window against the left edge, with a
 rule on its right side only. Its height does not depend on the page, so it
-keeps one size while panels load. The Data explorer workbench is the exception:
-there the rail takes the workbench row's height, so the footer stays on screen.
+keeps one size while panels load. The footer sits in the same grid, under the
+content column only, so the rail stays in place to the end of the page,
+including on the Data explorer when its workbench is taller than the window.
 `content_gap_rem` (default `1rem`) sets the space between the rail and the first
 panel. Links pair existing `16px` glyphs with readable route labels, not
 metadata prose or health colors, and the current destination is a filled row
@@ -89,11 +93,13 @@ URLs.
   under reduced motion); `Escape` or outside tap dismisses immediately and
   restores focus to the trigger.
 
-Group headings carry a neutral monochrome circular Back-to-Top link (`go-top`)
-pointing to `#console-top`. A matching floating Back-to-Top button appears once
-the top scroll sentinel leaves the viewport, lifts above the measured footer
-when it enters view, focuses `#console-route-title`, and scrolls to `y = 0`
-without smooth motion when motion is disabled or reduced motion is requested.
+Every page, console or not, has one `32px` floating Back-to-Top button at the
+lower right (`BackToTop.svelte`), and no page or section adds its own. Once the
+top marker has left the window (the console's scroll sentinel, or the reading
+header's), it shows only while the reader scrolls back up, so it does
+not sit over what they are reading; Tab reaches it at any time. It focuses the
+page heading and scrolls to `y = 0`, without smooth motion when motion is
+disabled or reduced motion is requested.
 
 ## Shared route frame, horizontal tabs, and unified panel elevation
 
@@ -105,7 +111,9 @@ tabs, and `RouteStatus` through `ConsoleRouteFrame.svelte`.
   `role="tablist"` horizontal underline strip of full-path links with `14px`
   icons (`/console/operations/<tab>/`, backed by static client-entry
   HTML files on GitHub Pages so direct navigation and reloads return HTTP `200`,
-  with a graceful redirect for legacy `?tab=<id>` bookmarks). Only the active
+  with a graceful redirect for legacy `?tab=<id>` bookmarks). Voices uses the
+  same strip for its three prerendered pages, `/console/voices/`,
+  `/console/voices/classification/` and `/console/voices/ranking/`. Only the active
   tab's panel(s) mount and query. Below `640px`, a 4-tab bar switches to a
   zero-clip fit grid (`auto repeat(3, minmax(0, 1fr))`, `12.5px` labels,
   `40px` tap height) so all four Operations tabs remain 100% visible inside
@@ -189,6 +197,8 @@ compares its `generated_at` in `console/band.json` against UTC days using
 `console.completeness_grace_days`, rechecks at UTC midnight and on visibility,
 and leaves a late or unread report warning outside the disclosure.
 `covers_through` and zero compaction lag cannot establish freshness.
+Returning to a visible tab on the same UTC day checks freshness without
+restarting panel reads. A new UTC day moves the query window.
 
 ## Useful panels lead, not repeated summaries
 
@@ -226,9 +236,9 @@ document.
 
 ## Design rationale
 
-Consolidating the wordmark, route title, window selector, and theme switch into
-one opaque single-row sticky top bar eliminates two-row header clutter and keeps
-theme and window controls reachable without scrolling to the footer. On phones
+Consolidating the menu, wordmark, route title and window selector into one
+opaque single-row sticky top bar eliminates two-row header clutter and keeps
+the window control reachable without scrolling to the footer. On phones
 (`<640px`), moving the 5-preset window selector into a floating popover behind
 `[<N>D v]` and moving `<1024px` route navigation into a thumb-zone bottom sheet
 behind `[<Route> v]` (with a `<noscript>` native `<details>` fallback) reclaims
@@ -241,6 +251,10 @@ clean URLs so unselected panels never mount or fetch, and fit all four tabs on
 a `390px` phone without clipping. Unifying `Panel.svelte` (with built-in
 `HorizonBeam`) and `ConsoleRouteFrame.svelte` removes parallel wrapper frames
 while giving both light and dark themes clear surface elevation.
+
+Group headings carry no return arrow of their own. The first heading sits at
+the top of the page, so its arrow did nothing, and further down an arrow landed
+on top of the floating button.
 
 Neutral surfaces separate grouping from status; typography, shared hover
 tooltips and non-hover readings carry the comparison. The operator-only generated style

@@ -3,13 +3,14 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
+import { CORPUS_ACTIVE_DIRECTORY, CORPUS_MANIFEST_NAME } from "@idhazh/common-contracts/corpus-layout";
 import { CorpusFault, CorpusRowSchema, CorpusSnapshotSchema } from "./declare-corpus-contracts";
 import type { CorpusRow, CorpusSnapshot } from "./declare-corpus-contracts";
 import type { CorpusSettings } from "./load-corpus-settings";
 
+export { CORPUS_MANIFEST_NAME };
 export const hashBytes = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
-export const CORPUS_MANIFEST_NAME = "corpus.meta.json";
-export const corpusPartPath = (sha256: string): string => `active/${sha256}.jsonl`;
+export const corpusPartPath = (sha256: string): string => `${CORPUS_ACTIVE_DIRECTORY}/${sha256}.jsonl`;
 export type VerifiedPart = { sha256: string; rows: CorpusRow[]; bytes: Uint8Array };
 export type VerifiedCorpus = { snapshot: CorpusSnapshot; manifestSha256: string; parts: VerifiedPart[] };
 

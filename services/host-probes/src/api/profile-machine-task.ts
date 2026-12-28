@@ -5,12 +5,13 @@ import type { OperationMetadata } from "@idhazh/common-contracts";
 import type { ProbeConfig } from "../config";
 import { readProcessIdentity } from "../task-profile/process-stat";
 import type { TaskIdentity, TaskOutcome } from "../task-profile/profile-schema";
-import { summarizeClosedTaskProfile } from "../task-profile/summarize-closed-profile";
-import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "./server";
-import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "./task-command-schema";
+import { summarizeProfileCells } from "../task-profile/summarize-closed-profile";
+import { closeTaskProfile } from "./close-task-profile";
+import { START_TASK_PROFILE_PATH } from "./server";
+import { StartTaskProfileResponseSchema } from "./task-command-schema";
 
 /** The CPU and memory cells of a closed profile. The caller keeps its own timing and outcome. */
-export type ProfileCells = Omit<ReturnType<typeof summarizeClosedTaskProfile>, "outcome" | "started_at" | "finished_at" | "elapsed_ms">;
+export type ProfileCells = ReturnType<typeof summarizeProfileCells>;
 
 export type CloseTaskProfile = (outcome: TaskOutcome, signal: AbortSignal) => Promise<ProfileCells>;
 
@@ -47,15 +48,9 @@ export async function openTaskProfile(input: {
   if (started.status === "disabled") return undefined;
   if (!isDeepStrictEqual(started.target, target)) throw new Error("The task profile targets another process");
   return async (outcome, signal) => {
-    const stopped = StopTaskProfileResponseSchema.parse(await post(STOP_TASK_PROFILE_PATH, { handle: started.handle, outcome }, signal));
-    if (stopped.status !== "stopped" || stopped.handle !== started.handle || stopped.end_reason !== "explicit_stop"
-      || !isDeepStrictEqual(stopped.profile.identity, identity) || stopped.profile.outcome !== outcome
-      || stopped.profile.processes.worker.closing.pid !== pid
-      || stopped.profile.processes.worker.closing.start_ticks !== target.start_ticks) {
-      throw new Error("The closed task profile is not of the task and process it was opened for");
-    }
-    const { outcome: _outcome, started_at: _started, finished_at: _finished, elapsed_ms: _elapsed, ...cells }
-      = summarizeClosedTaskProfile(stopped.profile);
-    return cells;
+    const stopped = await closeTaskProfile((path, body) => post(path, body, signal),
+      { handle: started.handle, identity, target }, outcome);
+    if (stopped === null) throw new Error("The closed task profile is not of the task and process it was opened for");
+    return summarizeProfileCells(stopped.profile);
   };
 }

@@ -27,10 +27,11 @@ import {
   type EvaluationSplit,
   type HostFingerprintRow,
   type ReadingRefusalReason,
-  type SameStoryVerdict,
+  type SameEventVerdict,
 } from "@idhazh/common-contracts";
 import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import type { ModelObservation } from "@idhazh/common-contracts/schemas/llama-serving";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { createBoundServingClient } from "@idhazh/llama-serving/binding";
 import { GenerateModelCompletionRequestSchema } from "@idhazh/llama-serving/contracts";
@@ -373,7 +374,7 @@ export function pairSimilarityEvaluationConfig(
 
 export type EvaluationEventSink = (line: string) => void;
 
-const defaultStderrSink: EvaluationEventSink = line => process.stderr.write(`${line}\n`);
+const defaultStderrSink: EvaluationEventSink = line => writeEventLine(JSON.parse(line), line);
 
 export function emitEvaluationEvent(
   payload: Record<string, unknown>,
@@ -393,7 +394,7 @@ function nonNegativeInt(value: unknown): number | null {
 }
 
 export type ClassifiedChatReply = {
-  verdict: SameStoryVerdict | null;
+  verdict: SameEventVerdict | null;
   refusalReason: ReadingRefusalReason | null;
   promptTokens: number;
   completionTokens: number;

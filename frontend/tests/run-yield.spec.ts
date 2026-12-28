@@ -214,7 +214,7 @@ test('a day with no record is an uncovered day, which is what marks the gap', ()
 	// - turn a false run into the span the page tints. Asserted end to end here,
 	// against a fixture, because the committed tree may hold no gap at all in any
 	// window the console offers and a test that needed one would be a test a run
-	// can redden (`CLAUDE.md` section 13).
+	// can redden (`CLAUDE.md` section 12).
 	const load = runYield(fixture(), { start: '2026-09-01', end: '2026-09-04' });
 	expect(plannedDays(load.columns)).toEqual([true, false, false, true]);
 

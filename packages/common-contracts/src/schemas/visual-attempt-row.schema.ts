@@ -1,4 +1,4 @@
-/** What one settled visual decision contributes to the Python-owned attempts ledger. */
+/** What one settled visual decision contributes to the attempts ledger. */
 import { z } from "zod";
 import {
   CountSchema, DateStampSchema, DigestItemIdSchema, RunIdSchema, SchemaVersionSchema,

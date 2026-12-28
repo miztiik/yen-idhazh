@@ -4,7 +4,7 @@ import { createCandidateId, FeedUrlExclusionSchema, PlannerWorkflowFailureDataSc
 import { isPublicAddress, validateTargetName } from "../src/harvest-feeds/safe-target";
 import { createSourceFetcher } from "../src/harvest-feeds/fetch-source";
 import type { FetchAttemptMeasurement } from "../src/harvest-feeds/fetch-source";
-import { mapPool } from "../src/harvest-feeds/harvest-pool";
+import { mapPool } from "../src/map-pool";
 import { matchUrlExclusion } from "../src/harvest-feeds/url-exclusions";
 import { fetchDiagnostics } from "../src/harvest-feeds/fetch-diagnostics";
 import { RecordedTransport, context, inputs, readHeaderRecovery, readRecordings, readSafety, readUrlProtocol, source } from "./harvest-recordings";

@@ -1,6 +1,6 @@
 # What the pipeline records about the machine it ran on
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-27
 
 Every host-fingerprint field, what it means and which readings are optional.
 The hardware fingerprint is reusable by any pipeline. Callers name their
@@ -30,11 +30,11 @@ operator console, not on the news-reading pages.
 
 | | |
 | --- | --- |
-| Contract | [`backend/idhazh/contracts/host_fingerprint.py`](../../backend/idhazh/contracts/host_fingerprint.py) |
+| Contract | [`host-fingerprint.schema.ts`](../../packages/common-contracts/src/schemas/host-fingerprint.schema.ts) |
 | Schema | `HostHardwareRow` for captures; `HostFingerprintRow` for supported retained hardware and model readings |
 | Ledger | The caller's state root, then `raw/host-fingerprint/<YYYY>/<MM>/<DD>/`; compaction uses the matching `compact/host-fingerprint/` path |
 | Files | one immutable `<file_id>.parquet` per completed write in the day directory. The reader settles the later whole row of the same work unit; neither file is edited. |
-| Producer | [`host-fingerprints`](../../services/host-fingerprints/src/index.ts) API/CLI. Python callers request captures and retain verified original files rather than collecting or rewriting them. |
+| Producer | [`host-fingerprints`](../../services/host-fingerprints/src/index.ts) API/CLI. |
 | Read by | `/console/machine/`, through the browser questions in `frontend/src/lib/console/queries/machine.ts` and shared helpers in `frontend/src/lib/console/machine/records.ts` |
 | Key | `date`, `run_id`, `pipeline_name`, `task_name`, `shard`; legacy rows use `job` instead. The current `job` is the actual workflow job, not a substitute for a pipeline task. |
 | Switches | `host_fingerprint` for host-row writes; `host_fingerprint_placement_enabled` for placement metadata; `memory_profiling_enabled` for memory/page-fault observations only |
@@ -80,7 +80,7 @@ hardware hash do not change. The independent copy/cache proof remains in CI and
 its temporary host files are removed rather than published as real-run
 observations. See the
 [commit policy](../architecture/publishing/committing.md#design-rationale)
-for validation, retries and the four planner-only day indexes.
+for validation and retries.
 
 Whole-instrument off and memory-only off are different controls. Their exact
 configuration, overrides and effects are in [Controls and precedence](#controls-and-precedence).
@@ -89,21 +89,20 @@ configuration, overrides and effects are in [Controls and precedence](#controls-
 
 The fingerprint groups hardware characteristics; it is not a unique machine
 serial number. Its pipeline/task/run/shard identity says which execution produced the row.
-Per-item resource readings live on the item-health row, not in a second copy of
-the job fingerprint.
+Item swap readings live on the item-health row and process readings in
+[Task Performance](task-performance-api.md), not in a second copy of the job
+fingerprint.
 
 The native writer uses fingerprint algorithm 2. Logical counts come from the online
 CPU list, physical counts require complete package/core topology, and target
 capacity uses a verified target process, not the listener. Missing or contradictory
 inputs stay null. A missing frequency entry does not reduce the CPU count.
-Item CPU shares are unknown when the aggregate line lacks its four required
-counters, any counter resets, or the resulting shares are impossible.
 
 The work stage receives the owned server's PID and kernel start ticks from
 the serving task, without looking up a process by name or reading a PID
 file. See
-[Digest item windows](#digest-item-windows-and-shard-memory) for the item and
-shard readings and how the collector handles an exited or reused PID.
+[Digest item windows](#digest-item-windows-and-shard-memory) for the shard
+readings and how the collector handles an exited or reused PID.
 
 Table A - collected measurements
 
@@ -113,10 +112,9 @@ Table A - collected measurements
 | A2 | CPU topology | Core | Visible logical processors and fully validated physical cores. Unknown or contradictory source data stays null. See [CPU capability fields](#what-the-processor-can-do). |
 | A3 | CPU capacity and frequency | Optional | Affinity/cpuset, quota and frequency observations. Frequency reads are off by default. |
 | A4 | Task timing and model counters | Optional, separate ledger | Task Performance keeps task duration, model load, and server prompt and generation counters where observed. |
-| A5 | CPU and load over an item window | Optional | Whole-window busy/steal share, busy extrema and closing one-minute load. |
-| A6 | Memory and page faults | Optional | Selected process RAM, machine RAM/swap, available-memory minimum and major page-fault delta. |
-| A7 | Memory artifacts and copy speed | Optional | Process/sample files, server RSS and an opt-in copy benchmark. The copy probe allocates two buffers and competes for memory bandwidth. |
-| A8 | Ledger writing | Optional | Immutable files through the native writer. A pipeline chooses whether and how to publish its writes. |
+| A5 | Memory and page faults | Optional | Task process RAM and major page faults, shard machine RAM samples, and free and total swap per item. |
+| A6 | Memory artifacts and copy speed | Optional | Process/sample files, server RSS and an opt-in copy benchmark. The copy probe allocates two buffers and competes for memory bandwidth. |
+| A7 | Ledger writing | Optional | Immutable files through the native writer. A pipeline chooses whether and how to publish its writes. |
 
 The live runtime is Linux with `/proc` and `/sys`, as on the Ubuntu runner.
 Windows development or recorded-fixture success does not certify live Linux
@@ -181,8 +179,6 @@ bun run src/index.ts --serve --state-root generated-state
 `pipeline_name` and `task_name` identify the work independently. Producer
 `telemetry.silicon` preserves the existing host work-unit identity; attempts
 remain separate immutable writes and normal settlement chooses the later whole row.
-For `idhazh fingerprint`, an explicit `--job` names the runner; without it the
-native caller uses `GITHUB_JOB` if present.
 Dates and timestamps are UTC. Integer inputs must be exactly representable
 JavaScript safe integers; values outside that range fail rather than round.
 
@@ -245,14 +241,10 @@ Windows and macOS return unavailable hardware, never invented measurements.
 
 The named Bun checks cover authored Linux-format input transcripts, the
 independently recorded full schema/types/nullability and hardware hash bytes,
-real API-handler/CLI writes, and real Parquet WASM/Arrow readback. They run no
-Python, read no backend source, install no Python package, and do not claim
-that a Python reader ran. Backend code is not a TS test/runtime prerequisite.
-The schema fixture records the shared row's columns, types, nullability and a
-complete value. The named backend contract check
-`backend/tests/contracts/test_host_fingerprint_snapshot.py` binds that
-snapshot to the actual Pydantic model in CI. The Bun checks use the recorded
-snapshot without a Python prerequisite; they do not claim that Python ran.
+real API-handler/CLI writes, and real Parquet WASM/Arrow readback. The schema
+fixture records the shared row's columns, types, nullability and a complete
+value, and `packages/common-contracts/test/host-fingerprint.test.ts` holds the
+row schema to it.
 No test contacts an external service: loopback checks use the real HTTP listener,
 placement replays bounded native response bodies
 and transport failures; the CLI placement read is explicitly off. The live-Linux
@@ -268,8 +260,6 @@ From `services/host-probes`, run
 The single-interval command does not create hardware identities or write state files.
 
 `config/host-probes.json` owns the sampling interval, listener and read limit.
-Its `source_text` block holds the bounds of the [source-text API](source-text-api.md)
-that the same machine listener serves; sampling never reads it.
 The defaults wait 1000 milliseconds between CPU snapshots, bind loopback
 `127.0.0.1` on port 3005, and read at most 1048576 bytes (1 MiB) per proc file.
 Missing or invalid controls fail startup by field name. No environment setting
@@ -346,8 +336,7 @@ the report callback runs. A callback that does not settle fails closing at
 that deadline; it cannot keep the collector or HTTP shutdown waiting forever.
 An actual-work failure and a reporting failure remain separate errors.
 
-Digest profiles the Python `assemble` command on its own
-runner. For Digest shard `work` and the two Council judges, profiling instead
+For Digest shard `work` and the two Council judges, profiling
 brackets [admitted work through local output](task-performance-api.md#time-a-task),
 not the enclosing command. The closed profile is recorded with its declared
 accounting day, run, attempt, shard and revision. Checkout, dependency
@@ -458,10 +447,10 @@ Copying measures median read-plus-write throughput with two cache-sized
 buffers; it does not measure L3 hit or miss counts and runs outside fetch/parse
 CPU windows.
 
-The HHEM workflow helper keeps Python's startup UUIDs and `startup_id` handshake
-unchanged. It passes only pipeline, task and run into the native host identity,
+The HHEM workflow helper identifies each start by a `startup_id` UUID in its
+handshake. It passes only pipeline, task and run into the native host identity,
 then starts a local profile operation. Its existing machine projection contains
-measurements, not a tracing link to uninstrumented Python work. The evaluator's
+measurements, not a tracing link to uninstrumented work. The evaluator's
 separate UUID correlation field and server telemetry response remain unchanged.
 
 The separate default-off [cache probes](host-cache-probes.md) measure exact
@@ -496,41 +485,27 @@ The item watch opens immediately before model work and closes when the work
 stage has finished that item's model and optional scoring work. Fetch,
 extraction and time in the queue are not in this window. The
 [versioned item command](host-probe-api.md#item-windows) uses the already
-configured heartbeat interval for interior polls. Whole-item CPU busy and steal come from opening
-and closing `/proc/stat` counters. Idle and I/O wait are not busy; steal is
-separate and stays null if either endpoint lacks it. Guest time is not counted
-twice and a reset invalidates that comparison. Busy minimum and maximum include
-opening-to-first-poll,
-adjacent polls and the whole-item share, not the last poll-to-close slice.
-An item with no periodic polls still takes both endpoints.
-
-The closing observation supplies one-minute load, worker and model RSS and
-anonymous RSS, and available, total, cached and swap memory. Available RAM
-minimum includes both endpoints and periodic samples. The model's reported
-lifetime high-water mark takes the largest available endpoint, not a
-per-item peak. Major faults are the difference between the pinned server's
-endpoint counters; an absent or reset counter stays null. Linux start ticks
-are checked around status reads, so a different process cannot supply
-closing data. Item-health retains its byte units and existing null cells.
-The legacy `python_rss_*` columns still carry the worker's process readings,
-now from the native Work process. CPU and load remain active when memory
-profiling is off.
+configured heartbeat interval to check the pinned worker between those two
+ends. As the window closes it reads free and total swap from `/proc/meminfo`;
+memory profiling off leaves both cells empty. Linux start ticks are checked
+around status reads, so a different process cannot supply closing data.
 
 The private shard sampler starts after model readiness and runs independently
 of individual items. Work passes the model's verified process identity and
 stops its sampler in process before closing the serving task. An early model
 exit also closes the sampler. It reads available, total and committed RAM and records
 the visible Python process count and resident memory from the same census.
-`rss-samples.jsonl` keeps the aggregates and `python-procs.jsonl` the private
-per-process census without executable paths or arguments. Job logs report
-aggregates only. The same shard artifact and two-day retention apply; raw
-model counters remain a separate measurement in the artifact. None of these
-sample or census rows enters a ledger or an HTTP response. The sampler does
-not read runner-group charge or its lifetime peak.
+`rss-samples.jsonl` keeps only the aggregate census. Named process measurements
+for Task Performance stay with the verified work receipt; the sampler does not
+retain a private PID journal. Job logs report aggregate summaries. The same
+shard artifact and two-day retention apply; raw model counters remain a
+separate measurement in the artifact. None of the aggregate samples enters a
+ledger or an HTTP response. The sampler does not read runner-group charge or
+its lifetime peak.
 
 `config/host-probes.json` controls `shard_memory`: the 15-second interval
 cannot observe shorter RSS spikes; the 8,192-entry scan limit makes a
-census unknown rather than partial; the 16 MiB combined JSONL limit stops
+census unknown rather than partial; the 16 MiB aggregate JSONL limit stops
 the sampler before the next row group would cross it. The existing proc
 byte bound and safety expiry also apply. Missing inputs
 stay unavailable. An owned closing receipt seals the output without
@@ -552,7 +527,7 @@ Table C - separate collection controls
 | ID | Setting | Enables or stops | Does not control |
 | --- | --- | --- | --- |
 | C1 | `observability.memory_profiling_enabled` | Collect OS memory, major page faults and memory artifacts when true, the committed default | CPU/load, timing, identity, heartbeat, item health or memory copying |
-| C2 | `observability.host_fingerprint: false` | Stop raw job fingerprint writes/probes | The complete resource monitor or per-item memory/CPU observations |
+| C2 | `observability.host_fingerprint: false` | Stop raw job fingerprint writes/probes | The complete resource monitor or per-item swap observations |
 | C3 | Empty `host_fingerprint_bandwidth_jobs`, or zero `host_fingerprint_bandwidth_floor_mib` | Stop the copy benchmark | Other host observations |
 | C4 | `observability.host_fingerprint_placement_enabled: false` | Stop placement metadata reads and leave those cells empty | Local host readings, the fingerprint row or task observations |
 
@@ -589,9 +564,8 @@ for its own fields. An older file can lack the added writer columns without a
 rewrite; a current file cannot.
 
 The Hardware page keeps generic host identity separate from the legacy job
-field. Its fleet list combines pipeline and task only for display. A generic
-host row covers a reported shard only when an item row matches its date, run,
-pipeline, task and shard; otherwise the item-backed placement remains visible.
+field. Its runner panel counts host rows alone, so a shard with no host row
+adds no placement.
 
 **It files by day, and that is the shape the read wants.** A host record only
 earns its keep when somebody counts across many days, and a day tree is the
@@ -615,13 +589,12 @@ JOIN host_fingerprint hf
  )
 ```
 
-**What a machine WAS is here; what it HAD at the moment is on the item row.**
-This table is taken once a job and holds the parts - the processor, its cache,
-its flags. Memory moves inside a job, so it is sampled per item instead: six
-`os_` columns on the item-health ledger carry what `/proc/meminfo` said, including
-the lowest headroom seen while the model worked on that one item
-([../architecture/sources/item-health.md](../architecture/sources/item-health.md#what-the-machine-had-against-what-a-process-held)).
-Neither table repeats the other's cells.
+**What a machine WAS is here; what it HAD at the moment is sampled around the
+work.** This table is taken once a job and holds the parts - the processor, its
+cache, its flags. Memory moves inside a job, so the item row carries free and
+total swap ([item health](../architecture/sources/item-health.md#what-the-machine-had))
+and Task Performance carries process memory. Neither table repeats the other's
+cells.
 
 Set `observability.memory_profiling_enabled` to false to disable OS process and
 machine memory, major-fault, job-rollcall and runtime-memory artifact collection.
@@ -764,58 +737,14 @@ read, so the next person can tell whether they are asking the same machine.
 Three draws across two vendors answering identically is the reason it is written
 down once rather than retaken per draw.
 
-## Why the model server's memory mark reads lower than it did
+## A memory high-water mark can read lower later
 
-`llama_rss_peak_bytes` on the item row is `VmHWM` for the model server, and one
-server serves a whole shard - so a figure that goes down from one item to the
-next says something is wrong. It goes down in every shard. **Almost all of that
-is the rows being read in an order the mark was never taken in, and the small
-remainder is the kernel's own rule for what `VmHWM` prints.**
-
-Measured 2026-09-20 over the whole committed `state/item-health/` tree by
-[`backend/utilities/server_memory_mark.py`](../../backend/utilities/server_memory_mark.py)
-- 1,250 rows carrying the mark, over 28 day files and 68 jobs. Exact counts over
-committed files, so no spread.
-
-| Rows read in this order | Pairs | Falls | Jobs with a fall |
-| --- | --- | --- | --- |
-| `item_started_at` - where the fetch loop reached the item | 1,182 | 277 | 68 of 68 |
-| `item_ended_at` - where the mark was read | 1,182 | 15 | 13 of 68 |
-
-**The row carries two clocks and they are two different orders.** The work stage
-fetches every item and then runs the model over them sorted by source length, so
-`item_started_at` is the fetch loop's order and the mark is read one statement
-before `item_ended_at` is stamped. 1,144 of the 1,250 rows sit at a different
-position under the two. Read on the fetch clock, 95 percent of the falls are an
-item's mark compared against an item whose mark was taken later.
-
-**The 15 that survive are the kernel, not a restart.** Every one of them has the
-server holding within 0.75 percent of the resident set it held on the row
-before - a restarted server has given the weights back and reads a fraction of
-12 GB - and every drop is a whole number of 4 KiB pages, between 136 KiB and
-620 KiB. Meanwhile the server's current resident set falls in 324 of the same
-1,182 pairs, worst drop 566 MB, so the machine is taking pages back from it all
-the time.
-
-`VmHWM` is the larger of the current resident set and a stored mark the kernel
-refreshes only when the process itself gives memory back. It never reclaims
-into that stored mark. So a resident set that climbs, gets read, and is then
-reclaimed before any unmap records it leaves the next read lower than the last
-one. The archive shows the outside of that rule directly: the mark reads below
-the current set on 0 of 1,250 rows, and equals it exactly on 298.
-
-**What this reading cannot settle:** the row does not store the server's process
-id or start-time counter, so old rows cannot be checked again for process
-identity. New reads validate both while collecting; a restart or reused PID
-leaves the affected cells unknown. This still says nothing about how much of
-the mark is weights against working memory - there is no per-region reading
-here.
-
-**The committed rows are not wrong; the column's description was.** Every value
-is what `/proc/<pid>/status` printed at that item's two boundaries, highest of
-the two. What was wrong was the sentence beside it, which said "peak resident
-memory of the model server over the item" - it is not scoped to the item, and it
-is not a peak that only rises.
+`VmHWM` is the larger of a process's current resident set and a stored mark the
+kernel refreshes only when the process itself gives memory back. It never
+reclaims into that stored mark. So a resident set that climbs, is read, and is
+then reclaimed before any unmap records it leaves the next read lower than the
+last one. A falling high-water mark between two reads of one process is
+therefore not, by itself, a restart.
 
 ## What the machine was doing when we asked
 
@@ -902,7 +831,7 @@ worker shard in one attempt. The producer uses the verified closing loopback
 | `llamacpp:prompt_seconds_total` | float? | Seconds llama-server counted reading prompts | Denominator for measured prompt throughput |
 | `llamacpp:tokens_predicted_total` | int? | Number of tokens llama-server counted generating | Numerator for measured generation throughput |
 | `llamacpp:tokens_predicted_seconds_total` | float? | Seconds llama-server counted generating tokens | Generation time, not the elapsed lifetime or a request stopwatch |
-| `llamacpp:n_tokens_max` | int? | Council's closing context high-water mark | Largest observed prompt-plus-generation sequence in a single slot, not the configured context window |
+| `llamacpp:n_tokens_max` | int? | Closing context high-water mark of one Digest `work` shard or Council judge server | Largest observed prompt-plus-generation sequence in a single slot, not the configured context window |
 
 Task Performance stores the series names exactly as the server exports them.
 Quote them as SQL identifiers, for example `"llamacpp:prompt_tokens_total"`.
@@ -925,9 +854,7 @@ seconds. For a selected run, attempt and model, sum the tokens and seconds
 over the usable shards and divide total tokens by total seconds. Do not
 average shard rates, take cells from different captures, or add retries.
 
-The [Hardware publication contract](../architecture/publishing/console-machine.md#what-may-not-be-pooled)
-defines when a prompt pair with positive seconds can supply Speed. The old
-broad startup interval is not an exact weights-load value; see the
+The old broad startup interval is not an exact weights-load value; see the
 [model boundary](../architecture/summarize/model-boundary.md#what-proves-the-two-sides-agree).
 
 ### Council judging throughput and throttling

@@ -7,7 +7,9 @@
  * fresh, but reuse its body if the host confirms it has not changed. The page
  * keeper (`page-keeper.ts`) then holds the answer for the page's life. A data file is asked for
  * with `?v=<rows>-<bytes>` from its entry: a compact file is written once, so a
- * cache may keep it for as long as that version names it.
+ * cache may keep it for as long as that version names it. It is asked for at low
+ * priority: a page can want many of them at once, and they share a connection
+ * with the engine's own code, which no query can run without.
  *
  * A 404 is an absent file; any other failure is thrown, and the reader turns it
  * into `unreachable`. The length the reader checks is the length of the bytes
@@ -55,7 +57,7 @@ export function fetchedBytes(prefix: string, fetcher: Fetcher): ByteSource {
 
 	return {
 		index: (path) => bytesAt(`${root}${path}`, { cache: 'no-cache' }),
-		data: (path, version) => bytesAt(dataAddress(path, version), {}),
+		data: (path, version) => bytesAt(dataAddress(path, version), { priority: 'low' }),
 		address: (path, version) => `${dataAddress(path, version)}&read=${readMark()}`
 	};
 }

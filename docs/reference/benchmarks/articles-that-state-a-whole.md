@@ -1,6 +1,6 @@
 # How often an article states a whole its parts add up to, 2026-09-13
 
-**Last Updated**: 2026-11-15
+**Last Updated**: 2026-12-25
 Living, one question one answer. The reading below was taken on one day and
 the date is in the title; a re-run of this measurement REPLACES this page and
 moves **Last Updated**, and git history holds what it said.
@@ -11,8 +11,7 @@ planner summed
 [`../../architecture/publishing/what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md`](../../architecture/publishing/what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md)).
 Nobody had counted how often an article declares one, so the template
 was about to be sized against a guess. This is that count. It **sizes** the
-template and does not gate it: the maintainer has already ruled that `pie` ships
-whichever way the number falls.
+template and does not gate it: `pie` ships whichever way the number falls.
 
 **The definition is the artefact here, not the number.** A count with no
 definition is a figure a later reader can neither reproduce nor argue with, so
@@ -51,7 +50,7 @@ screen, which is the finding below rather than an aside.
 
 | | |
 | --- | --- |
-| Instrument | `backend/utilities/measure_declared_wholes.py`, `--sweep` |
+| Instrument | A one-off script, since removed; git history holds it |
 | Runtime | CPython 3.14.2, Windows 11 (26200) |
 | Box | A developer machine, not a runner, with four other agents working on it |
 | Population | `corpus/corpus.jsonl` - 1,444 articles, 14,544,738 bytes, harvested 2026-08-23 to 2026-09-10 |
@@ -192,8 +191,8 @@ numbers for the same seed.
 ## What would settle it, and what it costs
 
 **One person marks all 72 hits genuine or not against the definition above.** The
-instrument already emits them - `--window 600 --examples 72 --json` - so it needs
-no new code, costs one to two hours of one person's attention, and converts the
+hits are the sweep's window-600 output, so it needs the removed script back from
+git history, costs one to two hours of one person's attention, and converts the
 headline directly: the true rate is 4.99 percent times the precision it measures.
 Record the count with a Wilson interval. Until somebody takes it, this record's
 three figures are quoted side by side and never one alone: **4.99 percent as the
@@ -208,9 +207,8 @@ that violates the fixed-size input rule in Guardrail #12. It opens
 14,544,738 bytes**, reads every one of them, and its cost rises with every
 harvest. A bounded input cannot answer it: the question is the rate over the
 whole window, so a sample would answer a different question and carry a spread
-nobody asked for. It is run by hand, it is not on the daily path, and **no test
-repeats it** - `backend/utilities/` is outside `testpaths`, so pytest never
-collects it ([`../../../CLAUDE.md`](../../../CLAUDE.md) section 13).
+nobody asked for. It was run by hand, never on the daily path, and no test
+repeated it ([`../../../CLAUDE.md`](../../../CLAUDE.md) section 12).
 
 Parsing the 1,444 articles took **0.43 s at best and 3.21 s at worst over six
 separate invocations**, spread 2.78 s, and a whole sweep of five windows and four
@@ -221,11 +219,9 @@ with four other agents working on the box**, which is most of why the worst
 reading is seven times the best. The point they support is only that this is a
 thing a person runs while waiting, not a thing that needs a job.
 
-The Python training corpus was retired on 2026-12-06. The figures and examples
+That training corpus was retired on 2026-12-06. The figures and examples
 above remain historical results for that named population, not current
-instructions. The measurement utility reads the configured corpus manifest by default
-and reads only its verified manifest-named clean article parts under the
-dedicated harvester byte bounds. It does not reconstruct the old population.
+instructions, and the old population cannot be rebuilt.
 
 ## See also
 

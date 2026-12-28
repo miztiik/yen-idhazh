@@ -214,7 +214,7 @@ def register_candidate_units(
     incoming: list[CandidateVectorUnit],
     previous: CandidateVectorState | None = None,
 ) -> CandidateVectorState:
-    """Validate retained evidence once and atomically register a complete result's units."""
+    """Validate retained evidence once and atomically register every incoming unit."""
     if not incoming:
         raise ValueError("candidate registration needs at least one complete unit")
     units = list(previous.units) if previous else []

@@ -1,6 +1,7 @@
 /** Which visible preparation, generation, or evaluation task does the manual summary-eval CLI dispatch? */
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { WorkflowError } from "./contracts/summary-eval-artifacts.schema";
 import { prepareEvaluationAssets } from "./prepare-evaluation-run";
 import { collectWorkflowPhase } from "./run-workflow-phase";
@@ -44,19 +45,19 @@ async function main(): Promise<void> {
       phase,
       signal: controller.signal,
     });
-    console.log(JSON.stringify({
+    process.stdout.write(`${recordEventLine({
       event: "summary_phase_finished",
       phase,
       status: evidence.status,
-    }));
+    })}\n`);
     if (evidence.status !== "complete") {
       process.exitCode = 1;
     }
   } catch (error) {
     if (error instanceof WorkflowError) {
-      console.log(JSON.stringify(error.error));
+      process.stdout.write(`${recordEventLine(error.error)}\n`);
     } else {
-      console.log(JSON.stringify({ event: "summary_phase_failed", reason: "invalid_run_setup" }));
+      process.stdout.write(`${recordEventLine({ event: "summary_phase_failed", reason: "invalid_run_setup" })}\n`);
     }
     process.exitCode = 1;
   } finally {

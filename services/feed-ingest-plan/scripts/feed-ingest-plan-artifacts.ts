@@ -3,6 +3,7 @@ import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { CommitShaSchema, WriterIdentitySchema, PlannerSavedResponseSchema } from "../../../packages/common-contracts/src/index";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { collectWorkflowFiles, readWorkflowDeliveryContext } from "./feed-ingest-plan-current-files";
 import type { ExecutionIdentity, MetadataRegistrations } from "./feed-ingest-plan-metadata";
 import { isMetadataDeliveryConfirmed, MetadataDeliveryResultSchema } from "./feed-ingest-plan-delivery-result";
@@ -84,8 +85,8 @@ export async function prepareWorkflowArtifacts(input: {
       });
       await writeFile(join(directory, "current-run-files.json"), JSON.stringify(paths));
       await writeOutput("metadata_recovery", recovery);
-      console.error(JSON.stringify({ event: "planner_uncommitted_metadata_retained", files: paths.length,
-        delivery_status: delivery?.status ?? "not_recorded" }));
+      writeEventLine({ event: "planner_uncommitted_metadata_retained", files: paths.length,
+        delivery_status: delivery?.status ?? "not_recorded" });
     }
     return response;
   }
@@ -118,28 +119,28 @@ export async function prepareWorkflowArtifacts(input: {
         try {
           const path = await preparePrivateDiagnostic({ ...input, ...diagnostic });
           if (path === undefined) {
-            console.error(JSON.stringify({ event: "planner_diagnostic_unavailable", artifact: diagnostic.key }));
+            writeEventLine({ event: "planner_diagnostic_unavailable", artifact: diagnostic.key });
             continue;
           }
           outputs[diagnostic.key] = path;
           if (input.outputPath !== undefined) await writeGitHubOutputs(input.outputPath, { [diagnostic.key]: path });
         } catch (error) {
           failures.push(error);
-          console.error(JSON.stringify({ event: "planner_diagnostic_artifact_failed", artifact: diagnostic.key,
-            ...describePlanError(error, input.root, { operation: "prepare-artifacts", limits: settings.diagnostics.failure }) }));
+          writeEventLine({ event: "planner_diagnostic_artifact_failed", artifact: diagnostic.key,
+            ...describePlanError(error, input.root, { operation: "prepare-artifacts", limits: settings.diagnostics.failure }) });
         }
       }
     } catch (error) {
       failures.push(error);
-      console.error(JSON.stringify({ event: "planner_diagnostic_settings_failed",
-        ...describePlanError(error, input.root, { operation: "prepare-artifacts" }) }));
+      writeEventLine({ event: "planner_diagnostic_settings_failed",
+        ...describePlanError(error, input.root, { operation: "prepare-artifacts" }) });
     }
   } else {
-    console.error(JSON.stringify({ event: "planner_diagnostic_unavailable", reason: "execution_identity_unavailable" }));
+    writeEventLine({ event: "planner_diagnostic_unavailable", reason: "execution_identity_unavailable" });
   }
   async function retain(key: string, source: string, filename: string, exactFilename = false) {
     if (!await Bun.file(source).exists()) {
-      console.error(JSON.stringify({ event: "planner_evidence_unavailable", file: filename }));
+      writeEventLine({ event: "planner_evidence_unavailable", file: filename });
       return;
     }
     const path = `artifacts/${exactFilename ? filename : `${run}-${attempt}-${filename}`}`;

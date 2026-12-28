@@ -1,4 +1,4 @@
-/** Does a size read to one decimal place the way the Python summary reads it, an exact tie going to the even digit? */
+/** Does a size read to one decimal place, an exact tie going to the even digit? */
 import { describe, expect, test } from "bun:test";
 import { formatOneDecimal } from "../src/format-one-decimal";
 

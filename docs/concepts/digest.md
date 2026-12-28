@@ -1,6 +1,6 @@
 # Digest
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-24
 
 What a reader actually gets: the published surface, the item, and the rule that decides whether an item gets a picture. This page fixes the vocabulary and the invariants; the concrete layout and typography are Jony's territory and live in [ui-shell.md](ui-shell.md) and [design-system.md](design-system.md).
 
@@ -92,21 +92,31 @@ Surfacing this without turning every item into a disclaimer is a typography and 
 ## The day's leading stories
 
 The day opens on at most five stories, chosen across the whole day, each
-carrying **one sentence saying why it is there**. Below three it does not
-render at all and the day goes straight to the stream: four real leads beat
-five with one filler.
+carrying **why it is there**. Below three it does not render at all and the day
+goes straight to the stream: four real leads beat five with one filler.
 
 Stories dated to today come first. A story the feed dated to yesterday takes at
 most one seat ahead of them and otherwise only fills a seat no story dated today
 could, so the first hours of a UTC day, when nearly everything is still dated
 yesterday, open on a block rather than none.
 
-The `Top stories` index is a **way into the day and never a version of it**. Every lead is
-still in the stream below, in the published order, and every story a rule kept
-out still publishes there too, marked exactly as it was. The block holds ids and
-sentences; the day holds the stories. It keeps every title and reason visible,
-using the compact index treatment in [design-system.md](design-system.md#typography-is-the-interface).
+The `Top stories` block is a **way into the day and never a version of it**. Every
+lead is still in the stream below, in the published order, and every story a rule
+kept out still publishes there too, marked exactly as it was. The block holds
+ids and sentences; the day holds the stories.
 
+Each card shows the headline (the first with its summary), one small square per
+newsroom stacked on the day's time line, and how many newsrooms reported it.
+Where the reason is a watched subject, a subject in focus or a desk, a short tag
+says so and keeps the full sentence on hover; a reason that is only coverage is
+the count and squares themselves. On the current edition a story that joined
+after the day's first set says "Just in", and one a newsroom joined recently says
+"Still unfolding". Opening a card shows the reports on a time line across the days
+and each newsroom's headline; "Listen" reads the five; and the stories that led
+earlier in the day are one press back. While Curious chat is on, every story and
+every opened panel also has an Ask link that
+[opens the chat with its headline](../architecture/publishing/how-a-reader-asks-the-digest.md#the-chat-page)
+in the box.
 It replaced the topic sections on 2026-09-01. Those drew three stories under
 each desk heading and put the rest behind five links, which on the 431-story day
 of 2026-08-30 meant 15 stories shown and 416 one click away. The stream now
@@ -140,6 +150,32 @@ about the news.
 
 How a lead is chosen, what a cap costs and where the weight came from is
 [../architecture/sources/discovery.md](../architecture/sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories).
+
+## Developing stories
+
+Beside the top stories on a wide screen, and folded to one bar above the stream on
+a phone, a column lists stories that are not top stories and are still moving: one
+that ran on an earlier day and had several newsrooms then or has them now, or one
+several newsrooms have picked up in the last few hours. The fastest movers come
+first, then the widest, up to a limit.
+
+Each card says which way its story is going against the last earlier day it ran:
+
+| Word | When it is true |
+| --- | --- |
+| Growing | Several newsrooms joined recently, or it has at least two more newsrooms than before |
+| Holding | Neither growing nor cooling: one more newsroom or the same number, or fewer so far today |
+| Cooling | Fewer newsrooms than before, and on the current day none has joined for a few hours |
+
+The current day is still filling, so a story that was wide the day before stays
+listed, and is not called cooling while newsrooms may still pick it up.
+
+The thresholds are `digest.story_board`
+([config/appearance.md](config/appearance.md)). A card opens in place with the
+same reports, day line and timeline as a top story. On a wide screen the column
+shows as many cards as end level with the top stories, with a button for the
+rest; when nothing qualifies it says "Nothing developing yet". Holding carries no
+day number, because the day file does not record how many days a story has run.
 
 ## A thin desk says what did not run
 
@@ -190,7 +226,7 @@ first, and a day that runs long is a scroll rather than a truncation.
 
 **A long day gets its hierarchy from its leading stories.** 586 items in one queue had no usable first screen - its opening items were whichever vertical id sorted first, which is an accident rather than an edit. The day now opens on at most five stories chosen across the whole day, and the stream below them carries every story in the published order. Nothing is removed, hidden or re-ranked. Until 2026-09-01 that hierarchy came from topic sections instead, and they bought it by hiding: three stories a desk on the page and 416 of 431 behind five links.
 
-The page must also render when its data file is absent or empty. That is a normal state, designed on purpose, not an error discovered as a white screen ([../../CLAUDE.md](../../CLAUDE.md) section 12).
+The page must also render when its data file is absent or empty. That is a normal state, designed on purpose, not an error discovered as a white screen ([../../CLAUDE.md](../../CLAUDE.md) section 11).
 
 ## Design rationale
 
@@ -204,7 +240,7 @@ The idea the measurement was taken against was that length is the discriminator:
 
 **Read the 18.2 percent as a hazard rather than a rate.** 20 of the 110 eligible items were shorter than their own band's floor on the day of the draw. It is one draw on one day, and the numbers underneath it move whenever the prompt does. It is quoted here because it was the reason the key-points question came up at all, and not as a measurement anything may be tuned against (Guardrail #10).
 
-**The field stayed in the payload for one reader, and on 2026-09-24 it went** (maintainer, 2026-09-19). The in-page filter was that reader; it matches the title and the summary now, and the entity tagger already read the title and the body. So the points were the only thing on the item nothing consumed, and the decode that wrote them cost about 21 seconds an item - roughly 1.75 hours off a 300-item day.
+**The field stayed in the payload for one reader, and on 2026-09-24 it went.** The in-page filter was that reader; it matches the title and the summary now, and the entity tagger already read the title and the body. So the points were the only thing on the item nothing consumed, and the decode that wrote them cost about 21 seconds an item - roughly 1.75 hours off a 300-item day.
 
 **What a reader loses** (guardrails: a veto names the loss). On four items in twenty they lose one fact each, and on one item in twenty they lose three. What they keep is an item they can skim in one pass instead of two, a summary that is still the only thing on the item claiming to be complete, and a day that finishes.
 

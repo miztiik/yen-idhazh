@@ -3,7 +3,7 @@ import { RunIdSchema, Sha256Schema, SlugSchema } from "../schemas/primitives";
 import { z } from "zod";
 import { parseCompactDiagnostic } from "./canonical-json";
 import { BucketSchema, DRAW_VERSION, JudgeDecisionStratumSchema, Score, UtcDay } from "./preparation";
-import { SameStoryVerdictSchema as VerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
+import { SameEventVerdictSchema as VerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
 import { shaText } from "./digests";
 import { ReasonText } from "./reasons";
 

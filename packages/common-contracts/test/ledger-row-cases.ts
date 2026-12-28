@@ -1,4 +1,4 @@
-/** Which rows must every copy of a Python-owned ledger row accept or refuse, whichever language checks them? */
+/** Which rows must each ledger row contract accept or refuse? */
 
 export type RowCase = {
   readonly name: string;
@@ -6,8 +6,8 @@ export type RowCase = {
   readonly accepted: boolean;
 };
 export type LedgerRowCases = {
-  /** The Python model's own field order, which is the physical column order. */
-  readonly pythonFieldOrder: readonly string[];
+  /** The persisted field order, which is the physical column order. */
+  readonly fieldOrder: readonly string[];
   readonly cases: readonly RowCase[];
 };
 
@@ -40,15 +40,8 @@ const retirement = {
 const retirementCases = casesFor(retirement);
 const lowYield = { cause: "low_yield", evidence_run_ids: [], evidence_dates: ["2026-11-17", "2026-11-18"] };
 
-const summary = {
-  version: "2026-09-27", date: "2026-11-02", stage: "fetch", items: 10, failed: 2, timed: 8,
-  p50_ms: 120, p90_ms: 900, max_ms: 1500, sum_ms: 2400,
-};
-const summaryCases = casesFor(summary);
-const untimed = { timed: 0, p50_ms: null, p90_ms: null, max_ms: null, sum_ms: null };
-
 const prune = {
-  version: "2026-10-03T16:19", date: "2026-11-02", run_id: "2026-11-02-7", policy_months: 13,
+  version: "2026-12-24", date: "2026-11-02", run_id: "2026-11-02-7", policy_months: 13,
   max_deletes_per_run: 200, dry_run: false, cutoff_date: "2025-10-02", window_start: "2025-09-01",
   window_end: "2025-09-30", candidates_found: 250, deleted: 200, skipped_by_fuse: 50, fuse_tripped: true,
   bytes_reclaimed: 4096, oldest_kept: "2025-10-01", payload_bytes_before: 10000, payload_bytes_after: 5904,
@@ -93,10 +86,55 @@ const published = {
 };
 const publishedCases = casesFor(published);
 
-/** One entry per contract object the Python parity test names; the key is the contract's export name. */
+const quality = {
+  version: "2026-12-26", date: "2026-12-26", run_id: "2026-12-26-42", window_from: "2026-12-12", window_to: "2026-12-25",
+  fit_reason: null, fitted_on: "2026-12-20", settings_version: "2026-12-25", encoder_preset_sha256: SHA,
+  stories: 100, story_groups: 90, topics: 4, events: 80, multi_report_events: 8, outlier_share: 0.2,
+  silhouette: 0.4, dbcv: 0.3, coherence_cv: 0.6, keyword_diversity: 0.8, largest_topic_share: 0.1,
+  label_faithfulness: 0.7, label_parse_rate: 1, digest_pass_rate: 0.9, new_unassigned_share: 0.1,
+  near_copy_pairs: 3, related_pairs: 20, multi_day_events: 5, events_longer_than_join_window: 1,
+  longest_event_days: 6, repeated_headline_events: 1, labelled_reports: 10, labelled_same_pairs: 4,
+  labelled_different_pairs: 5, b_cubed_precision: 0.9, b_cubed_recall: 0.8, b_cubed_f1: 0.85, ceaf_e_f1: 0.8,
+  wrong_join_share: 0.1, missed_join_share: 0.2, next_day_wrong_join_share: 0.1, next_day_missed_join_share: null,
+  near_copy_precision: null, near_copy_labelled_pairs: 0,
+};
+const qualityCases = casesFor(quality);
+
+const metric = {
+  version: "2026-12-27", date: "2026-12-27", run_id: "2026-12-27-42", metric_id: "events_across_topics",
+  metric_version: "2026-12-27", level: "tree", population: "live", numerator: 42, denominator: 647,
+  interval_low: null, interval_high: null, setting_digest: SHA, judge_fingerprint: null,
+};
+const metricCases = casesFor(metric);
+
+const subject = { story_key: SHA, day: "2026-12-26", role: "first", story_cluster_id: "cluster-1", event_id: "event-1" };
+const treeCase = {
+  version: "2026-12-28", date: "2026-12-27", run_id: "2026-12-27-42",
+  case_id: "0b1c2d3e-4f50-5a6b-8c7d-9e0f1a2b3c4d", task: "same_occurrence",
+  subject_ids: [subject, { ...subject, story_key: "b".repeat(64), role: "second" }],
+  features: [{ name: "joined", value: 1 }], day_gap: 0, sampling_probability: 0.25, planted_expected: null,
+  window: "live",
+};
+const treeCaseCases = casesFor(treeCase);
+
+const treeVerdict = {
+  version: "2026-12-27", date: "2026-12-27", run_id: "2026-12-27-7", case_id: "planted-syndicated-copy",
+  judge_model: "qwen3-8-9b", prompt_digest: SHA, answer: "YES", answer_swapped: "YES", readings_agree: true,
+  decode_seconds: 120.5,
+};
+const treeVerdictCases = casesFor(treeVerdict);
+
+const trial = {
+  version: "2026-12-27", date: "2026-12-27", run_id: "2026-12-27-42",
+  trial_id: "0b1c2d3e-4f50-5a6b-8c7d-9e0f1a2b3c4d", level: "event", setting: '{"events":{"link_similarity":0.86}}',
+  setting_digest: SHA, gain: 0.02, gain_low: 0.01, gain_high: 0.03, status: "active", reason: "gain shown",
+};
+const trialCases = casesFor(trial);
+
+/** One entry per contract object; the key is the contract's export name. */
 export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   SeenRowContract: {
-    pythonFieldOrder: ["version", "url_key", "first_seen_at", "first_seen_run"],
+    fieldOrder: ["version", "url_key", "first_seen_at", "first_seen_run"],
     cases: [
       seenCases.accept("a complete row"),
       seenCases.accept("an unstamped row takes the current stamp", { version: undefined }),
@@ -111,7 +149,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   FeedRetirementRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "feed_id", "endpoint_key", "retired_on", "decided_by_run", "cause",
       "evidence_run_ids", "evidence_dates",
     ],
@@ -132,31 +170,8 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       retirementCases.refuse("an unknown cell", { reason: "gone" }),
     ],
   },
-  ItemHealthSummaryRowContract: {
-    pythonFieldOrder: [
-      "version", "date", "stage", "items", "failed", "timed", "p50_ms", "p90_ms", "max_ms", "sum_ms",
-    ],
-    cases: [
-      summaryCases.accept("a timed group"),
-      summaryCases.accept("a group that timed nothing", untimed),
-      summaryCases.accept("the visual stage", { stage: "visual" }),
-      summaryCases.accept("every figure equal", { timed: 1, p50_ms: 100, p90_ms: 100, max_ms: 100, sum_ms: 100 }),
-      summaryCases.accept("an unstamped row takes the current stamp", { version: undefined }),
-      summaryCases.refuse("no rows", { items: 0, failed: 0, ...untimed }),
-      summaryCases.refuse("more failures than rows", { failed: 11 }),
-      summaryCases.refuse("more timed rows than rows", { timed: 11 }),
-      summaryCases.refuse("figures for a group that timed nothing", { timed: 0 }),
-      summaryCases.refuse("a timed group missing one figure", { p50_ms: null }),
-      summaryCases.refuse("a median past the 90th percentile", { p50_ms: 901 }),
-      summaryCases.refuse("a 90th percentile past the maximum", { p90_ms: 1501 }),
-      summaryCases.refuse("a total below its largest part", { sum_ms: 1499 }),
-      summaryCases.refuse("a stage outside the vocabulary", { stage: "render" }),
-      summaryCases.refuse("a negative count", { failed: -1 }),
-      summaryCases.refuse("an unknown cell", { p99_ms: 1600 }),
-    ],
-  },
   VisualPruneRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "date", "run_id", "policy_months", "max_deletes_per_run", "dry_run", "cutoff_date",
       "window_start", "window_end", "candidates_found", "deleted", "skipped_by_fuse", "fuse_tripped",
       "bytes_reclaimed", "oldest_kept", "payload_bytes_before", "payload_bytes_after",
@@ -170,6 +185,9 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       }),
       pruneCases.accept("a window that is one day", { window_start: "2025-09-01", window_end: "2025-09-01" }),
       pruneCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      pruneCases.accept("a row written before the window cells", {
+        version: "2026-09-06T13:00", window_start: undefined, window_end: undefined,
+      }),
       pruneCases.refuse("a fuse flag that disagrees with the skipped count", { fuse_tripped: false }),
       pruneCases.refuse("a switched-off policy that names a cutoff", { ...switchedOff, cutoff_date: "2025-10-02" }),
       pruneCases.refuse("a live policy with no cutoff", { cutoff_date: null }),
@@ -187,7 +205,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   CounterfactualScoreRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "date", "run_id", "vertical", "url_key", "taken", "lens_id", "lens_bonus",
       "lens_multiplier", "score_committed", "score_counterfactual",
     ],
@@ -216,7 +234,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   PagesPublicationRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "date", "workflow_run_id", "workflow_run_attempt", "trigger_event", "target_sha",
       "recorded_at_utc", "publish_decided", "decision_reason", "outcome", "decide_conclusion",
       "build_conclusion", "deploy_conclusion", "site_bytes", "site_files",
@@ -256,7 +274,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   LiveTelemetryRunRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "date", "workflow_run_id", "workflow_run_attempt", "trigger_event", "source_git_sha",
       "recorded_at_utc", "duration_ms", "status", "consented_ledger_count", "ledgers_packed",
       "ledgers_changed", "files_packed", "rows_packed", "bytes_packed", "set_aside_count",
@@ -289,7 +307,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   StrictPublishedRowContract: {
-    pythonFieldOrder: ["version", "url_key", "published_on", "item_id"],
+    fieldOrder: ["version", "url_key", "published_on", "item_id"],
     cases: [
       publishedCases.accept("a published item"),
       publishedCases.accept("an unstamped row takes the current stamp", { version: undefined }),
@@ -299,6 +317,127 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       publishedCases.refuse("an item id with no suffix", { item_id: "tech" }),
       publishedCases.refuse("a short address", { url_key: "a".repeat(63) }),
       publishedCases.refuse("a day with a time", { published_on: "2026-11-29T00:00:00Z" }),
+    ],
+  },
+  TopicQualityRowContract: {
+    fieldOrder: [
+      "version", "date", "run_id", "window_from", "window_to", "fit_reason", "fitted_on", "settings_version",
+      "encoder_preset_sha256", "stories", "story_groups", "topics", "events", "multi_report_events",
+      "outlier_share", "silhouette", "dbcv", "coherence_cv", "keyword_diversity", "largest_topic_share",
+      "label_faithfulness", "label_parse_rate", "digest_pass_rate", "new_unassigned_share", "near_copy_pairs",
+      "related_pairs", "multi_day_events", "events_longer_than_join_window", "longest_event_days",
+      "repeated_headline_events", "labelled_reports", "labelled_same_pairs", "labelled_different_pairs",
+      "b_cubed_precision", "b_cubed_recall", "b_cubed_f1", "ceaf_e_f1", "wrong_join_share", "missed_join_share",
+      "next_day_wrong_join_share", "next_day_missed_join_share", "near_copy_precision", "near_copy_labelled_pairs",
+    ],
+    cases: [
+      qualityCases.accept("a measured run"),
+      qualityCases.accept("a fit whose new-story share is unmeasured", { fit_reason: "drift", new_unassigned_share: null }),
+      qualityCases.accept("a run whose replay did not happen", {
+        labelled_reports: null, labelled_same_pairs: null, labelled_different_pairs: null, b_cubed_f1: null,
+      }),
+      qualityCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      qualityCases.refuse("a share above one", { b_cubed_f1: 1.5 }),
+      qualityCases.refuse("an unknown fit reason", { fit_reason: "manual" }),
+      qualityCases.refuse("a negative count", { longest_event_days: -1 }),
+      qualityCases.refuse("an unknown cell", { nmi: 0.5 }),
+    ],
+  },
+  TopicMetricsRowContract: {
+    fieldOrder: [
+      "version", "date", "run_id", "metric_id", "metric_version", "level", "population", "numerator", "denominator",
+      "interval_low", "interval_high", "setting_digest", "judge_fingerprint",
+    ],
+    cases: [
+      metricCases.accept("a code measure of the live tree"),
+      metricCases.accept("a judged replay with its interval", {
+        metric_id: "event_b_cubed_f1", level: "event", population: "holdout", numerator: 0.8, denominator: 1,
+        interval_low: 0.7, interval_high: 0.9, judge_fingerprint: "model prompt",
+      }),
+      metricCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      metricCases.refuse("nothing to average over", { numerator: 0, denominator: 0 }),
+      metricCases.refuse("one bound of an interval", { interval_low: 0.1 }),
+      metricCases.refuse("an interval the wrong way round", { interval_low: 0.9, interval_high: 0.1 }),
+      metricCases.refuse("an unknown population", { population: "test" }),
+      metricCases.refuse("an id that is not a metric name", { metric_id: "Events across topics" }),
+      metricCases.refuse("an unknown cell", { story_count: 1 }),
+    ],
+  },
+  TopicTreeCasesRowContract: {
+    fieldOrder: [
+      "version", "date", "run_id", "case_id", "task", "subject_ids", "features", "day_gap", "sampling_probability",
+      "planted_expected", "window", "topic_name", "claim",
+    ],
+    cases: [
+      treeCaseCases.accept("two drawn reports"),
+      treeCaseCases.accept("a planted case names its answer and no published story", {
+        case_id: "planted-syndicated-copy", subject_ids: [], features: [], planted_expected: "YES",
+      }),
+      treeCaseCases.accept("a name check names its topic and asks about one report", {
+        task: "name_coverage", subject_ids: [{ ...subject, role: "held_out" }], topic_name: "River Flooding",
+      }),
+      treeCaseCases.accept("a row written before the claim column", { version: "2026-12-28" }),
+      treeCaseCases.accept("a pill check names the hot subject and asks a pilled report against others", {
+        task: "pill_check", topic_name: "River Flooding",
+        subject_ids: [{ ...subject, role: "new_report" }, { ...subject, story_key: "b".repeat(64), role: "member" }],
+      }),
+      treeCaseCases.refuse("a pill check without its hot name", { task: "pill_check" }),
+      treeCaseCases.accept("a row written before the topic name column", { version: "2026-12-27" }),
+      treeCaseCases.accept("a fact check claims an answer about its reports", {
+        task: "fact_check", subject_ids: [{ ...subject, role: "member" }], claim: "Who: Anita Desai",
+      }),
+      treeCaseCases.refuse("a fact check without its answer", {
+        task: "fact_check", subject_ids: [{ ...subject, role: "member" }],
+      }),
+      treeCaseCases.refuse("an answer on another question", { claim: "Who: Anita Desai" }),
+      treeCaseCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      treeCaseCases.refuse("a real case with a known answer", { planted_expected: "YES" }),
+      treeCaseCases.refuse("a planted case with published stories", {
+        case_id: "planted-syndicated-copy", planted_expected: "YES",
+      }),
+      treeCaseCases.refuse("a name check without its topic name", {
+        task: "name_coverage", subject_ids: [{ ...subject, role: "held_out" }],
+      }),
+      treeCaseCases.refuse("a topic name on another question", { topic_name: "River Flooding" }),
+      treeCaseCases.accept("two linked story clusters", { task: "relation" }),
+      treeCaseCases.refuse("a case that could not have been drawn", { sampling_probability: 0 }),
+      treeCaseCases.refuse("an unknown task", { task: "same_topic" }),
+      treeCaseCases.refuse("an unknown window", { window: "test" }),
+      treeCaseCases.refuse("an unknown cell", { score: 0.9 }),
+    ],
+  },
+  TopicTreeVerdictsRowContract: {
+    fieldOrder: [
+      "version", "date", "run_id", "case_id", "judge_model", "prompt_digest", "answer", "answer_swapped",
+      "readings_agree", "decode_seconds",
+    ],
+    cases: [
+      treeVerdictCases.accept("two readings that agree"),
+      treeVerdictCases.accept("two readings that differ", { answer_swapped: "NO", readings_agree: false }),
+      treeVerdictCases.accept("an unreadable reply", { answer: null, readings_agree: false, decode_seconds: null }),
+      treeVerdictCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      treeVerdictCases.refuse("an agreement the answers do not show", { answer_swapped: "NO" }),
+      treeVerdictCases.refuse("two missing answers called agreement", { answer: null, answer_swapped: null }),
+      treeVerdictCases.refuse("an empty answer", { answer: "", answer_swapped: "" }),
+      treeVerdictCases.refuse("an unknown cell", { expected: "YES" }),
+    ],
+  },
+  TreeSettingTrialsRowContract: {
+    fieldOrder: [
+      "version", "date", "run_id", "trial_id", "level", "setting", "setting_digest", "gain", "gain_low", "gain_high",
+      "status", "reason",
+    ],
+    cases: [
+      trialCases.accept("an adopted setting"),
+      trialCases.accept("a trial waiting for verdicts", {
+        status: "tried", gain: null, gain_low: null, gain_high: null,
+      }),
+      trialCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      trialCases.refuse("a gain without its interval", { gain_low: null }),
+      trialCases.refuse("an interval the wrong way round", { gain_low: 0.05 }),
+      trialCases.refuse("an unknown status", { status: "kept" }),
+      trialCases.refuse("an id that is not a uuid", { trial_id: "trial-1" }),
+      trialCases.refuse("an unknown cell", { gain_p: 0.04 }),
     ],
   },
 };

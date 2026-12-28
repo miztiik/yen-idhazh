@@ -5,6 +5,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { CouncilReadyReceiptSchema, deriveUrlKey } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { applyJudgeServerOverrides } from "@idhazh/model-guardrails/judge-server-overrides";
@@ -208,7 +209,7 @@ if (import.meta.main) {
       await stageReasonSource(repoRoot, resolve(values["artifact-root"]), outputRoot);
     } else throw new Error("source requires --artifact-root; command must be configs or source");
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    writeLogLine(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
   }
 }

@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-28
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -10,15 +10,15 @@ New designs, charts and visuals render in the browser. Do not add prerendered da
 
 - Home, dated, topic and archive pages share one full-window reading shell with configured gutters. Story prose fills the card's content width, including search results and fragment-linked stories.
 - The console alone releases the outer reading-frame gutters so its desktop rail meets the viewport edge. The sticky bar and chart content retain their configured gutters. A configured numeric console maximum still caps the rail-and-content grid; collapsing the rail returns its space to the plots, which redraw at their measured widths.
-- The site footer's background and top rule reach both viewport edges. Its links and controls stay aligned to the same content frame as the rest of the page.
+- The site footer's top rule reaches both viewport edges and its one line of links is centred. The console footer keeps a filled band aligned to its frame.
 - Keep an item's hierarchy to title, summary and provenance. Use the configured display face for titles and the reading face for prose; data uses tabular numerals.
 - Keep article type readable on phones. Reduce columns before reducing prose size. Pair each size token with its leading token.
-- Edition headers, topic controls and the leading-story index are unboxed. Story cards retain their surfaces and edges.
-- Use the configured display-face toggle and type scale. Do not add a font for a single decorative treatment.
+- Edition headers and topic controls are unboxed. Story cards, the top stories' included, keep their surfaces and edges.
+- Use the configured display-face toggle and type scale. The top stories block reads in the story face (`--font-story`), chosen for headlines read side by side, which the display-face toggle turns off with the others. Do not add a font for a single decorative treatment.
 
 ## The state-driven styling pattern
 
-Reflect state through classes and `data-` attributes; let CSS render it. Loading, empty, degraded and truncated states must be explicit. Summary-confidence diagnostics belong to the operator console, not reader-facing warnings or coloured glyphs. Use payload metadata rather than a bespoke layout for each item.
+Reflect state through classes and `data-` attributes; let CSS render it. Loading, empty, degraded and truncated states must be explicit. Summary-confidence diagnostics belong to the operator console, not reader-facing warnings or coloured glyphs; the one exception is Curious chat, which may show a turn's own measures as plain text inside its closed "Read N stories" panel. Use payload metadata rather than a bespoke layout for each item.
 
 Inline styles are for genuinely dynamic values such as coordinates or computed widths. Fixed appearance belongs in tokens and classes.
 
@@ -35,9 +35,9 @@ Console heading settings never alter the brand face. Console headings use
 self-hosted `InterVariable` at weight `400` in a strict monotonic scale with no
 Georgia serif fallback: `page_title` H1 (`1.75rem` / `2.15rem`), `group_title`
 H2 (`1.25rem` / `1.6rem`), `panel_title` and `chart_title` H3 (`1.0625rem` /
-`1.4rem`), and `subpanel_title` H4 (`0.9375rem` / `1.3rem`). Utility return
-controls (`BackToTop` and group anchors) use neutral monochrome circular
-`go-top` chevron controls rather than accent green, and the theme switch swaps
+`1.4rem`), and `subpanel_title` H4 (`0.9375rem` / `1.3rem`). The one return control,
+`BackToTop`, is a neutral monochrome circular `go-top` chevron rather than
+accent green, and the theme switch swaps
 between `theme-light` (sun) in dark mode and `theme-dark` (moon) in light mode
 to name the destination theme. Ordinary single-measure charts use clear blue
 for their marks and readings, not the first category colour. Named quantities
@@ -59,8 +59,9 @@ and the At a glance cards share a clear blue publication role, distinct from
 both run verdicts and Chart drawing. Chart-type Proposed outlines have their
 own blue rather than using the ordinary measurement role.
 The [Hardware RAM chart](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory)
-uses solid measurement blue and leaves available RAM unfilled. The
-[summary prompt meter](../architecture/publishing/console-machine.md#model-performance)
+draws RAM left in measurement blue, shaded from the tightest shard to the
+roomiest. The
+[largest-call bar](../architecture/publishing/console-machine.md#model-performance)
 uses a configured blue-to-red gradient for its measured share, not a verdict.
 Parked wait uses copper in both timing
 panels, not the ordinary measurement role. Confidence and movement
@@ -78,9 +79,14 @@ retain their own roles.
 | `--chart-8` | Neutral absence, not failure |
 | `--movement-*` | Whether a change improved or worsened a measure |
 | `--source-swatch-*` | Source identity fill and paired ink (`-text`), plus the unread/read ring |
+| `--glyph-tone-*` | Chrome and topic glyph colours, slotted by desk order; never a verdict |
+| `--newsroom-lightness`, `--newsroom-chroma` | How strongly a newsroom's mark takes its publication swatch's hue |
+| `--story-*` | How fast a story is moving (hot, warm, cool, ice), always beside its word |
 | `--label-tone-*` | Perceptual OKLCH soft fills and paired inks for desks and lenses |
 | `--pill-sentiment-*` | Outcome polarity fills, inks, and borders (`positive`, `negative`, `neutral`) |
 | `--pill-stance-*` | Contrasting opposing-pole fills, inks, and borders for live stance axes |
+| `--pill-hot-*` | The home page's [hot-topic pill](#the-hot-topic-pill): a solid fill and its ink |
+| `--color-done` | A finished step in Curious chat; never a verdict |
 | `--tint-*` | Restrained surface treatments |
 | `--type-*` | The family of a column's data type, as readable text |
 
@@ -114,7 +120,7 @@ Do not use arbitrary bracketed utility values or authored pixel sizes on reading
 
 Pair semantic colour with words, shape or position. Keep labelled controls, semantic landmarks, visible focus and keyboard access. Follow `CLAUDE.md` section 0a for audit-tool scope.
 
-Decoration may use colour without encoding a fact. A decorative wordmark still has to be readable: every gradient stop clears 4.5:1 against the page background in both themes. The wordmark does not animate.
+Decoration may use colour without encoding a fact. A decorative wordmark still has to be readable: every gradient stop clears 4.5:1 against the page background in both themes. The wordmark holds still on reading pages; in the chat's bar its gradient drifts slowly, and stops under reduced motion.
 
 ### A label's shape says whether it can be tapped
 
@@ -128,6 +134,21 @@ taxonomy tooltip. All reader pill, label, and source-mark colors come from
 `config/appearance.json` (`reader_palette`), pair color with words and shape,
 and never borrow pipeline confidence hues (`--band-*`).
 
+### The hot-topic pill
+
+The home page marks a story in a hot topic or event with a solid "Hot topic" pill
+and a flame glyph wherever it draws the story as a card, at most one a card. On
+a list or related-search card it comes first in the trailing pill group and
+wraps with it on a phone; on a top or developing story card it sits above the
+headline. Pressing it shows its tooltip and never opens or closes the card. It
+is filled where sentiment and stance pills are tinted, because it reports what
+is busy today rather than classifying the story. `--pill-hot-bg` and
+`--pill-hot-text` in tokens.css give it one flame orange a theme, off the
+confidence hues. Its tooltip states the rule's inputs: the topic's name or the
+event's headline, the reports and outlets in the window against the window
+before, and the counting time in UTC.
+[Hot topics](../architecture/track-topics.md#hot-topics) says when it shows.
+
 Primary controls use tap-height targets. Secondary publisher links in a compact item footer currently use the footer's line height; this is a smaller phone target, not the standard for a new control bar.
 
 ### Content on demand is a `<details>`, not a button
@@ -136,18 +157,22 @@ Use native disclosure for content already present but hidden. Use a button when 
 
 ### No reader-facing surface scrolls sideways
 
-Wrap variable-width labels and use a configured disclosure count for overflow. Do not hide a horizontal scrollbar and leave the hidden contents behind it. Grids must allow their minimum track width to fit the available container.
+Wrap variable-width labels and use a configured disclosure count for overflow. Do not hide a horizontal scrollbar and leave the hidden contents behind it. Grids must allow their minimum track width to fit the available container. The one exception is the topic row: wrapped, its pills took three lines of a phone before the first story, so it is one row that scrolls, fades at the edge it runs past and keeps every pill reachable by keyboard.
 
 ### A control only sticks where it is one band
 
-Reading topic and search controls flow with the page at every width. Their
-variable-height topics and query actions must not obscure the stories. Other
-sticky controls occupy one band at the width where they stick. Console
+The reading header and the topic row each take one band and stick. The header
+steps away while the reader scrolls down and returns on the way up, and the topic
+row takes its place; the search field is a second band only while the reader asks
+for it. Other sticky controls occupy one band at the width where they stick. The
+listening player is one floating card at the foot of the page, three rows deep on
+a phone (the sentence's sound wave, what is being read, the controls), shown only
+while a story is read, and the page keeps that much room below its last line. Console
 navigation uses a persistent collapsible left rail on desktop (`>=1024px`),
 and a thumb-zone route bottom sheet (`<1024px`, with a `<noscript>` native
-`<details>` fallback) opened from the sticky bar. Its wordmark, route identity
-or pill trigger, `StoneGroove` window control (inline `>=640px`, or `[<N>D v]`
-pill opening a floating popover below `640px`), and theme toggle share one
+`<details>` fallback) opened from the sticky bar. Its menu button, wordmark,
+route identity or pill trigger and `StoneGroove` window control (inline
+`>=640px`, or `[<N>D v]` pill opening a floating popover below `640px`) share one
 measured single-row sticky bar (`52px` desktop, `48px` mobile) with zero second
 sticky row and zero horizontal overflow. This does not permit sideways
 scrolling on reading pages.
@@ -171,8 +196,8 @@ chroma) paired with one GPU-composited sliding thumb
 `CorpusThermalMeter` keeps its own crisp light-stone circular knob over the
 six-stop `THERMAL_STRIP` so it remains high-contrast over colored thermal fills
 in both themes. Dismissible selection chips (`PinChip`, marked `data-pin-chip`)
-keep full pillbox ends (`--radius-full`) and a 45-degree outline-only pushpin
-with a lighter handle and visibly heavier needle.
+keep full pillbox ends (`--radius-full`) and a 45-degree pushpin
+with an outlined handle and a solid pointed needle.
 
 Loading and partial-read progress reuse **`HorizonBeam.svelte`**: a
 GPU-composited `@keyframes horizon-sweep` (`translate3d(-100%, 0, 0)` ->
@@ -191,6 +216,10 @@ reserved whether empty or populated) paired with `lockReadoutHeight` on the
 readout strip beneath it so container-width-locked high-water height prevents
 subsequent bands from shifting.
 
+Console selects follow the active site theme, not the operating system theme.
+Where the browser supports a styled native picker, the selected and hovered
+options keep readable text on the Console selection tint.
+
 ### The reading page spends its width in four named zones
 
 Use the source mark, prose and item footer. Zone widths are configured relative units, not pixel substitutes. The source mark sits inline at the leading edge of the card eyebrow so the monogram, headline, summary prose and item footer share one left edge across the full card width. Every digest route places leading stories above the stream. All reading routes, including archive results, place the item footer beneath the prose, leaving the full card width for stories.
@@ -207,20 +236,27 @@ root font size changes.
 Console histogram bins (continuous intervals) and compact single-series count
 bars keep square corners, flat tops and straight baselines. Stacked daily
 columns (`DateSeries` with `roundStackTops = true` by default and
-`CorpusBarPlot`) round only the upper corners of the topmost non-zero segment
-per column through `roundBarTopPath` in `frontend/src/lib/charts/round-bar-top.ts`
-(default `6px` radius clamped to `min(radiusPx, barWidth / 2, segHeight)`,
-returning `0` below `4px` bar width or `2px` segment height so thin 30d/90d
-columns stay sharp). Baselines remain flat and square, and joins between
-stacked segments remain straight with surface-coloured separators. Legends sit
-strictly below their chart and are never duplicated above a readout strip.
+`CorpusBarPlot`) clip the stack to one rounded upper outline. The total height
+determines the radius, so a thin top segment does not square the whole stack.
+The helper clamps the default `6px` radius to half the column width and the
+column height, with no rounding below a `4px` width or `2px` height.
+Baselines stay square and joins stay straight inside the outline. Zero parts
+stay in the readout; they never cap a positive stack. A named
+baseline-zero mark is opt-in and appears only once on a wholly zero stack.
+Legends sit strictly below their chart and are never duplicated above a
+readout strip. A compact key centres its swatches, labels and values on one
+row when there is room.
+
+The filled date chip and plot pin use the same pin paint. The chart fits the
+pointed glyph inside the pin circle and keeps the circle above the plot's top
+rule. When a key owns the reading, the selected date and its clear action sit
+in that key, not on a separate line.
 
 Horizontal comparison bars keep pill ends using the configured `--radius-full`.
 Shared `chart-bar` and `chart-bar-stack` styles round each complete filled
 outline; additive joins stay flush, including when an end segment is narrower
 than the radius. Rounding never changes measured lengths, scales, markers or
-overflow. Range bands, job squares, background regions and icons are not
-comparison bars.
+overflow. Range bands, background regions and icons are not comparison bars.
 
 Draw against the actual content width in CSS pixels. Do not shrink a wide drawing until its labels are unreadable. Reserve the figure's dimensions to avoid layout shifts; choose a simpler layout when the available width cannot hold its labels.
 The [chart contract](../architecture/publishing/where-a-drawing-becomes-pixels.md#design-rationale)
@@ -282,7 +318,7 @@ Histograms show every recorded range from low to high, with a count bar and its
 number at the bar's end. The heading says "Number of values", and the accessible
 name repeats all ranges and counts; no bin or count is carried by colour alone.
 The [chart contract](../architecture/publishing/where-a-drawing-becomes-pixels.md#design-rationale)
-owns the dated maintainer rulings and the cost of refusing old or ambiguous charts.
+explains why old or ambiguous charts are refused and what that costs.
 
 ### A control that needs a script is not left on the page without one
 
@@ -340,14 +376,16 @@ Do not use spinners. Keep existing reading content available while more arrives;
 
 State cost before a download, progress while it is measurable, readiness when complete, and a useful failure with retry. Every cancellable wait offers a stop without disabling unrelated content. Use the configured download size rather than a copied number. Do not imply that initialization progress is measured when the runtime reports none.
 
+The one exception to this rule, and to "Do not use spinners", is Curious chat: while an answer has no words yet, eight dots in the wordmark's gradient may grow in and fade beside its sentence, as decoration only, never in place of the sentence, still under reduced motion, and on no other surface. A finished stage may carry a small check in `--color-done`, beside its words; it says done, never that an answer is right.
+
 ## Icons
 
-Use the existing Lucide-derived icon system by id. Keep glyphs monochrome and inherit `currentColor`; do not add a handwritten inline path or a second theme-specific artwork set. [Icon provenance](../../frontend/src/lib/icons/PROVENANCE.md) owns source and update details.
+Use the existing icon system by id. Most glyphs are Lucide strokes; the topic pills, site menu and footer use Phosphor duotone fills. Every glyph is one `currentColor` and takes a `--glyph-tone-*` token where colour helps find it, always beside its word; do not add a handwritten inline path or a second theme-specific artwork set. [Icon provenance](../../frontend/src/lib/icons/PROVENANCE.md) owns source and update details.
 
 The Voices glyph uses paired speech bubbles to represent multiple publication
 sources, not a radio signal or a network connection.
 
-Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations in the left navigation rail select generated `IconId` values (`workflow` for Pipelines, `activity` for Operations, `console` for Hardware, `summaries` for Summaries, `judgement` for Judgement, `voices` for Voices, `ledgers` for Data explorer), while Operations and Runners sub-tabs pair labels with `14px` icons (`zap`, `layers`, `council`, `gardener-compact`; `runners`, `resource-use`, `model-performance`). `icons.spec.ts` checks that each destination and tab glyph renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels (`1.5 px`), and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size (`14 px` for inline info, compact controls, panel header buttons and route tabs, `16 px` for rail and standard buttons). The `pin` glyph applies per-path viewBox stroke weights (`1.5` handle, `2.8` needle, zero fill) inside its rotated 45-degree group so the needle stays visibly heavier than the outline handle. Pass the target `size` prop to `Icon` instead of CSS-stretching a `16 px` SVG so stroke thickness stays constant across all sizes. Inline help triggers (`ChartMethod`) use `<Icon id="info" size={14} />` inside an `inline-flex` button so the mark sits vertically centered beside panel titles. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
+Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations in the left navigation rail select generated `IconId` values (`workflow` for Pipelines, `activity` for Operations, `console` for Hardware, `summaries` for Summaries, `judgement` for Judgement, `voices` for Voices, `ledgers` for Data explorer), while Operations and Runners sub-tabs pair labels with `14px` icons (`zap`, `layers`, `council`, `gardener-compact`; `runners`, `resource-use`, `model-performance`). `icons.spec.ts` checks that each destination and tab glyph renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels (`1.5 px`), and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size (`14 px` for inline info, compact controls, panel header buttons and route tabs, `16 px` for rail and standard buttons). The `pin` glyph uses a filled needle to keep its point legible inside the circle. Pass the target `size` prop to `Icon` instead of CSS-stretching a `16 px` SVG so stroke thickness stays constant across all sizes. Inline help triggers (`ChartMethod`) use `<Icon id="info" size={14} />` inside an `inline-flex` button so the mark sits vertically centered beside panel titles. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
 
 ## Charts render in the browser
 
@@ -394,10 +432,18 @@ bin edges and counts, so a reader sees one distribution rather than two
 independently calculated versions. Range labels keep the configured precision
 unless distinct recorded edges would otherwise display as the same value.
 
-The [shared footer band](ui-shell.md#what-the-shell-provides-once) uses a quiet
-surface, one neutral edge and visible link groups in both themes. The digest
-aligns the band and its story controls with the story text, not the source mark.
-Keep secondary links quieter than the action that continues the current task.
+The [shared footer](ui-shell.md#what-the-shell-provides-once) is its links under
+a thin gradient rule, equal columns of glyph over word on a phone and one
+centred line elsewhere; only the console footer keeps a filled band. Keep
+secondary links quieter than the action that continues the current task.
+
+The chat page reads as a conversation: the question in a tinted bubble on the
+right, the answer straight on the page at the reading measure, one reading font,
+and each citation a small quiet number, so the words come first. An overview
+reads as a list, one story a line, and a count leads with its number. The
+wordmark gradient marks the chat itself - its spark, the send button, the
+waiting dots and download bar - and never anything on a story, so decoration
+stays apart from anything a reader judges.
 
 ## See also
 

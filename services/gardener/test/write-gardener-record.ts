@@ -23,10 +23,10 @@ export const NO_MARK = {
 
 export type RecordCells = Readonly<Record<string, unknown>>;
 
-/** One task's row of a wake, the way a dry walk of the runs ends at its ceiling, with these cells changed. */
+/** One task's row of a wake, the way a dry walk of a collection ends at its ceiling, with these cells changed. */
 export function buildRecordRow(on: string, cells: RecordCells = {}, run = 1): CollectionPruneRow {
   return CollectionPruneRowSchema.parse({
-    version: "2026-10-09", date: on, task: "workflow-runs", run_id: `${on}-${run}`, attempt: 1, job: "run-tasks", shard: 0,
+    version: "2026-10-09", date: on, task: "workflow-artifacts", run_id: `${on}-${run}`, attempt: 1, job: "run-tasks", shard: 0,
     since: null, until: addUtcDays(on, -90), max_deletes_per_run: 50, dry_run: true, candidates_seen: 121, selected: 121, deleted: 50,
     bytes_freed: 0, stopped_because: "ceiling", fault: null, recovered: [], resume_from: "32869125768", handled_through: addUtcDays(on, -100),
     duration_ms: 6120, work_ended_at: `${on}T00:46:31Z`, cone_bytes: 0, downloaded_bytes: 352914,
@@ -42,14 +42,18 @@ function writerOf(row: CollectionPruneRow) {
 }
 
 /**
- * File one row as the runner files a shard's record: one raw file, under `<root>/state/raw/gardener/`. `run` is the
- * number after the day in the run's id, and `writtenAtMs` pins the instant the file says it was written at. Returns
- * its repository-relative path.
+ * File one row as the runner files a shard's record: one raw file, under `<root>/state/raw/gardener/`, or under
+ * `<root>/state/raw/<trial>/gardener/` for a trial root's `trial` segments. `run` is the number after the day in the
+ * run's id, and `writtenAtMs` pins the instant the file says it was written at. Returns its repository-relative path.
  */
-export async function fileRecord(root: string, on: string, cells: RecordCells = {}, options: { run?: number; writtenAtMs?: number } = {}): Promise<string> {
+export async function fileRecord(
+  root: string, on: string, cells: RecordCells = {}, options: { run?: number; writtenAtMs?: number; trial?: string } = {},
+): Promise<string> {
   const row = buildRecordRow(on, cells, options.run ?? 1);
+  const registryEntry = options.trial === undefined ? REGISTRATION
+    : { ...REGISTRATION, prefix: [...options.trial.split("/"), ...REGISTRATION.prefix] };
   const result = await persistLedger({
-    ledger: "gardener", rowContract: CollectionPruneRowContract, outputRoot: join(root, "state"), registryEntry: REGISTRATION,
+    ledger: "gardener", rowContract: CollectionPruneRowContract, outputRoot: join(root, "state"), registryEntry,
     ledgerSettings: SETTINGS, writerContext: writerOf(row), period: { tier: "raw", covers: on }, rows: [row],
     ...(options.writtenAtMs === undefined ? {} : { writtenAtMs: options.writtenAtMs }),
   });

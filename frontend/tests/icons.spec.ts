@@ -18,7 +18,7 @@ import ts from 'typescript';
 const FRONTEND = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ICON_DIRECTORY = join(FRONTEND, 'src', 'lib', 'icons');
 const SVG_DIRECTORY = join(ICON_DIRECTORY, 'svg');
-const ICON_BYTE_BUDGET = 40 * 1024;
+const ICON_BYTE_BUDGET = 41 * 1024;
 test('the three explorer chart icons are pinned unmodified Lucide sources', () => {
     const provenance = readFileSync(join(ICON_DIRECTORY, 'PROVENANCE.md'), 'utf8').replace(/\s+/g, ' ');
     for (const [id, source] of [['shape-side-by-side', 'align-start-vertical'], ['shape-days', 'calendar-check'], ['shape-flow', 'split']]) {
@@ -144,7 +144,7 @@ test.describe('the icon set', () => {
             ['pin', 14],
             ['panel-left-close', 16],
             ['panel-left-open', 16],
-            ['go-top', 18],
+            ['go-top', 16],
             ['pipelines', 16],
             ['hardware', 16],
             ['activity', 16],

@@ -4,9 +4,9 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  HOST_FINGERPRINT_VERSION, HOST_HARDWARE_VERSION,
-  HostFingerprintRowSchema, HostHardwareRowSchema,
-  PLANNER_ROW_SCHEMA_VERSIONS, ServerJobSchema,
+  HOST_FINGERPRINT_READ_VERSIONS, HOST_FINGERPRINT_VERSION, HOST_HARDWARE_VERSION,
+  HostFingerprintRowSchema, HostHardwareRowSchema, LEGACY_HOST_FINGERPRINT_VERSIONS,
+  PLANNER_ROW_SCHEMA_VERSIONS, RETIRED_HOST_CLOCK, ServerJobSchema,
   RowIdentitySchema,
 } from "@idhazh/common-contracts";
 import {
@@ -16,18 +16,18 @@ import {
 import {
   PublicationInventoryDefaults, PublicationInventorySchema,
 } from "@idhazh/common-contracts/schemas/publication-inventory";
+import { writeLogLine, writeLogText } from "@idhazh/common-contracts/write-log-line";
 import {
   createFileId, createUnitId, decodeParquetTable, initializeParquetWasm, parquetFieldMismatch, parquetHistoricalFieldMismatch,
   readLedgerParquetEnvelope, readVerifiedParquetRows, validatePlannerFiles, writeAtomically,
-  readLedgerParquet, similarityJudgeLedgerContract,
+  readLedgerParquet, similarityJudgeLedgerContract, HOST_MODEL_FIELDS, LEGACY_CPU_FIELDS,
   type LogicalField,
 } from "@idhazh/ledger-file-writer";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import {
   fieldsForEnvelope, fieldsFromSchema, fieldsToLogical, publishedContractForLedger,
-  taskPerformanceLayout, typeToLogical,
+  taskPerformanceLayout, typeToLogical, type PublishedField,
 } from "./published-ledger-contracts";
-import type { PublishedField } from "./python-owned-ledger-projections";
 import { z } from "zod";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -67,28 +67,10 @@ type LedgerCatalogEntry = ReturnType<typeof parseLedgerCatalog>["entries"][numbe
 
 const compareText = (left: string, right: string): number => left < right ? -1 : left > right ? 1 : 0;
 
-export const LEGACY_HOST_VERSIONS = [
-  "2026-09-16", "2026-09-17", "2026-09-18", "2026-09-19", "2026-09-20",
-] as const;
-export const HOST_READ_VERSIONS = [
-  "2026-10-10", "2026-10-12", "2026-10-14", "2026-10-26", HOST_FINGERPRINT_VERSION,
-] as const;
-export const LEGACY_CPU_FIELDS = ["cores", "threads", "mhz_max", "mhz_at_probe"] as const;
-export const HOST_MODEL_FIELDS = ["model_load_ms", "server_prompt_tokens", "server_prompt_seconds"] as const;
-export const RETIRED_HOST_CLOCK = "job_seconds";
 const WORK_JOB = ServerJobSchema.enum.work;
 const HOST_STAMPS = new Set<string>([
-  ...LEGACY_HOST_VERSIONS, ...HOST_READ_VERSIONS, HOST_HARDWARE_VERSION,
+  ...LEGACY_HOST_FINGERPRINT_VERSIONS, ...HOST_FINGERPRINT_READ_VERSIONS, HOST_HARDWARE_VERSION,
 ]);
-export const hostCompatibilityBindings = {
-  fingerprintVersion: HOST_FINGERPRINT_VERSION,
-  hardwareVersion: HOST_HARDWARE_VERSION,
-  legacyVersions: LEGACY_HOST_VERSIONS,
-  fingerprintReadVersions: HOST_READ_VERSIONS,
-  legacyCpuFields: [...LEGACY_CPU_FIELDS].sort(),
-  modelFields: [...HOST_MODEL_FIELDS].sort(),
-  retiredClock: RETIRED_HOST_CLOCK,
-} as const;
 const HOST_KNOWN_CELLS = new Set<string>([
   ...Object.keys(RowIdentitySchema.shape),
   ...Object.keys(HostFingerprintRowSchema.shape),
@@ -96,7 +78,7 @@ const HOST_KNOWN_CELLS = new Set<string>([
   ...LEGACY_CPU_FIELDS, RETIRED_HOST_CLOCK,
 ]);
 const LEGACY_HOST_ROW_SCHEMA = z.strictObject({
-  version: z.enum(LEGACY_HOST_VERSIONS),
+  version: z.enum(LEGACY_HOST_FINGERPRINT_VERSIONS),
   date: HostFingerprintRowSchema.shape.date,
   run_id: HostFingerprintRowSchema.shape.run_id,
   job: ServerJobSchema.default(WORK_JOB),
@@ -368,7 +350,7 @@ function hostLayoutForFooter(
   envelope: ReturnType<typeof readLedgerParquetEnvelope>,
   names: ReadonlySet<string>,
 ): HostLayout {
-  const legacyCpu = LEGACY_CPU_FIELDS.some((name) => names.has(name));
+  const legacyCpu = [...LEGACY_CPU_FIELDS].some((name) => names.has(name));
   const retiredClock = names.has(RETIRED_HOST_CLOCK);
   if (envelope.row_schema_version === HOST_HARDWARE_VERSION && envelope.tier === "raw") {
     return { historical: false, legacyCpu: false, retiredClock: false };
@@ -377,7 +359,7 @@ function hostLayoutForFooter(
     envelope.row_schema_version === HOST_HARDWARE_VERSION
     || envelope.row_schema_version === HOST_FINGERPRINT_VERSION
   ) {
-    const historical = legacyCpu || HOST_MODEL_FIELDS.some((name) => names.has(name));
+    const historical = legacyCpu || [...HOST_MODEL_FIELDS].some((name) => names.has(name));
     return {
       historical,
       legacyCpu,
@@ -425,7 +407,7 @@ function projectRetiredHostClock(row: JsonRecord, file: FileInfo, rowIndex: numb
   if (
     value !== null
     && (
-      LEGACY_HOST_VERSIONS.slice(0, 2).includes(version as (typeof LEGACY_HOST_VERSIONS)[number])
+      LEGACY_HOST_FINGERPRINT_VERSIONS.slice(0, 2).includes(version as (typeof LEGACY_HOST_FINGERPRINT_VERSIONS)[number])
       || version === HOST_HARDWARE_VERSION
       || typeof value !== "number"
       || !Number.isSafeInteger(value)
@@ -451,7 +433,7 @@ function validateHostPayload(
   if (version > envelope.row_schema_version) {
     throw hostRowFailure(file, rowIndex, "has a row stamp newer than its file");
   }
-  const legacy = LEGACY_HOST_VERSIONS.includes(version as (typeof LEGACY_HOST_VERSIONS)[number]);
+  const legacy = LEGACY_HOST_FINGERPRINT_VERSIONS.includes(version as (typeof LEGACY_HOST_FINGERPRINT_VERSIONS)[number]);
   const hardware = version === HOST_HARDWARE_VERSION;
   if (
     envelope.tier === "raw"
@@ -741,8 +723,8 @@ async function checkPublishedParquet(siteTree: string, repositoryRoot: string): 
   if (checked.length === 0 && plannerInputs.length === 0) {
     throw fail("Published site contains no registered Parquet ledgers");
   }
-  console.log(`published-columns checked ${checked.length + plannerInputs.length} registered Parquet file(s)`);
-  console.log(`host-evidence verified ${hostRowsVerified} host row(s)`);
+  process.stdout.write(`published-columns checked ${checked.length + plannerInputs.length} registered Parquet file(s)\n`);
+  process.stdout.write(`host-evidence verified ${hostRowsVerified} host row(s)\n`);
 }
 
 function reportSiteWeight(
@@ -766,12 +748,12 @@ function reportSiteWeight(
     .map(([name, bytes]) => `${name} ${(bytes / BYTES_PER_MEGABYTE).toFixed(1)} MB`)
     .join(", ");
 
-  console.log(
+  process.stdout.write(
     `site-weight ${inventory.total_bytes} bytes (${sizeMb.toFixed(1)} MB) in ${files.length} files; ` +
     `${headroomMb.toFixed(0)} MB left to the ${capMb} MB Pages cap; ` +
-    `${inventory.total_items} published items across ${inventory.dates.length} UTC day(s)`,
+    `${inventory.total_items} published items across ${inventory.dates.length} UTC day(s)\n`,
   );
-  if (largestDirectories) console.log(`site-weight by directory: ${largestDirectories}`);
+  if (largestDirectories) process.stdout.write(`site-weight by directory: ${largestDirectories}\n`);
   if (sizeMb > capMb) {
     throw fail(
       `Published site is ${sizeMb.toFixed(2)} MB, exceeding the ${capMb} MB Pages cap by ` +
@@ -779,10 +761,11 @@ function reportSiteWeight(
     );
   }
   if (sizeMb > budgetMb) {
-    console.warn(
+    // The publisher matches this line exactly, and Bun colours what console.error prints on a colour terminal.
+    writeLogText(
       `::warning title=Published site approaching the Pages cap::published site is ` +
       `${sizeMb.toFixed(0)} MB, past the ${budgetMb} MB alarm point, with ` +
-      `${headroomMb.toFixed(0)} MB left to the ${capMb} MB Pages cap`,
+      `${headroomMb.toFixed(0)} MB left to the ${capMb} MB Pages cap\n`,
     );
   }
 }
@@ -828,7 +811,7 @@ if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
   try {
     await runCli();
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    writeLogLine(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
   }
 }

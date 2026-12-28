@@ -26,9 +26,9 @@ name: Idhazh Gardener
 #
 # Why the squash exists, said out loud rather than implied: `corpus/` commits
 # article text, and git history is append-only - deleting a row from the window
-# does not delete its bytes from the repository. Left alone the history grows
-# was estimated at 2.96 MB per old training harvest commit, or 154 MB a year
-# at the retired weekly cadence. That is historical, not a clean-article
+# does not delete its bytes from the repository. Left alone the history grows:
+# the growth was estimated at 2.96 MB per old training harvest commit, or 154 MB
+# a year at the retired weekly cadence. That is historical, not a clean-article
 # storage estimate. The only way to bound accumulated history is to rewrite the
 # range those bytes are in. What it costs: a squash boundary is per-commit and
 # not per-path, so the range it collapses carries `backend/`, `docs/` and
@@ -85,6 +85,10 @@ concurrency:
   group: idhazh-gardener
   cancel-in-progress: false
 
+env:
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -111,6 +115,7 @@ jobs:
           sparse-checkout: |
             config
             .github/actions/machine-apis
+            .github/actions/upload-run-log
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
@@ -128,11 +133,11 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.13'
+          bun-version: '>=1.5.0'
 
       # Required: a plan that cannot import its own packages is a failed wake.
-      # `bun install` of the Gardener package copies every `file:` package it
-      # names, so each one has to be in the sparse checkout above.
+      # The Gardener package links every `link:` package it names to its source,
+      # so each one has to be in the sparse checkout above.
       - name: Install what planning imports
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
@@ -180,6 +185,9 @@ jobs:
           path: backend/var/gardener/plan/control
           if-no-files-found: error
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   run-tasks:
     # A run's page lists what every shard ran without opening a job. The names
     # come from the plan's matrix, so this file holds the format and never a
@@ -193,9 +201,9 @@ jobs:
       GIT_CONFIG_COUNT: '1'
       GIT_CONFIG_KEY_0: index.sparse
       GIT_CONFIG_VALUE_0: 'true'
-    # `contents: write` pushes the shard's record. `actions: write` lets the two
-    # collection tasks list this repository's workflow artifacts and runs, and
-    # delete them once a person turns their dry run off.
+    # `contents: write` pushes the shard's record. `actions: write` lets the
+    # collection task list this repository's workflow artifacts, and delete them
+    # once a person turns its dry run off.
     permissions:
       contents: write
       actions: write
@@ -205,20 +213,21 @@ jobs:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.shard_count) }}
     steps:
-      # Planner data arrives with code at this ref. Planner tasks read only
-      # named local periods; other families retain their named commit listing
-      # and content acquisition.
+      # The shard checks out config, its packages and the planner ledger's
+      # folders. Every task reads its file names from the commit and fetches only
+      # the folders it reads that are not already here.
       - uses: actions/checkout@v6
         with:
           fetch-depth: 1
           filter: blob:none
           sparse-checkout: |
             config
-            backend
-            .github
+            .github/actions/machine-apis
+            .github/actions/upload-run-log
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
+            services/gardener
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
@@ -226,17 +235,21 @@ jobs:
             state/raw/feed-ingest-plan
             state/compact/feed-ingest-plan
 
-      - uses: actions/setup-python@v7
+      - uses: oven-sh/setup-bun@v2
         with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
+          bun-version: '>=1.5.0'
 
-      - name: Install
-        run: pip install -e .
+      # Required: a shard that cannot import its own packages is a failed wake.
+      - name: Install what the shard imports
+        run: |
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd packages/ledger-file-writer
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/gardener
 
-      - uses: ./.github/actions/publication-runtime
-
+      # Optional: when it fails the shard still runs, without timing its tasks,
+      # and it says so.
       - name: Prepare machine APIs
         continue-on-error: true
         uses: ./.github/actions/machine-apis
@@ -247,10 +260,10 @@ jobs:
 
       # Runs the shard's tasks, writes its one record and pushes it, trying again
       # on a newer tip when another shard pushed first. It exits with the worst
-      # code it earned: 2 ownership or integrity, 3 main refused the push, 1 a
-      # task failed, the shard downloaded more than max_downloaded_mb, or the
-      # files under its folders could not be listed. A shard whose work is out
-      # of date lands nothing, warns and exits 0: main changed one of its paths
+      # code it earned: 2 an ownership or integrity check refused, 3 main refused
+      # the push, 1 a task failed, the shard downloaded more than
+      # max_downloaded_mb, or the run itself failed. A shard whose work is out of
+      # date lands nothing, warns and exits 0: main changed one of its paths
       # after its commit, or main kept moving through every try. The token also
       # reads the size of each file the clone never downloaded, from GitHub's
       # trees API.
@@ -258,12 +271,11 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           RUN_ID: ${{ needs.plan.outputs.run_id }}
-          ATTEMPT: ${{ github.run_attempt }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python backend/utilities/machine_task.py --run-id "$RUN_ID" -- \
-            python backend/utilities/gardener_publish.py \
-            --shard "$SHARD" --run-id "$RUN_ID" --attempt "$ATTEMPT"
+        run: bun run services/gardener/src/run-gardener-shard.ts
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   history:
     # After every shard has ended, so history is rewritten last, and whatever
@@ -284,8 +296,8 @@ jobs:
     steps:
       # The Gardener service comes from the workflow revision, never from the
       # newer tip this job reads and rewrites, and its checkout keeps no
-      # credential. The list is the plan job's: `bun install` of the Gardener
-      # package copies every `file:` package it names.
+      # credential. The list is the plan job's: the Gardener package links every
+      # `link:` package it names.
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
@@ -296,6 +308,7 @@ jobs:
           sparse-checkout: |
             config
             .github/actions/machine-apis
+            .github/actions/upload-run-log
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
@@ -307,7 +320,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.13'
+          bun-version: '>=1.5.0'
 
       # Required: a job that cannot import its own packages is a failed wake,
       # and the next daily wake tries again.
@@ -425,6 +438,9 @@ jobs:
           path: gardener-instrument/backend/var/gardener/history/rewrite/git-diagnostics.log
           if-no-files-found: ignore
 
+      - uses: ./gardener-instrument/.github/actions/upload-run-log
+        if: always()
+
   publish-fingerprints:
     needs: [plan, history]
     if: always() && !cancelled()
@@ -439,7 +455,7 @@ jobs:
       HISTORY_ATTEMPT: ${{ needs.history.outputs.control_attempt }}
     steps:
       # The append reads only config and what the Gardener service imports. The
-      # named native packages are that service's `file:` dependencies and theirs,
+      # named native packages are that service's `link:` dependencies and theirs,
       # and what the machine listener it starts to time itself runs on; nothing
       # else of the repository is checked out.
       - uses: actions/checkout@v6
@@ -451,6 +467,7 @@ jobs:
             config
             .github/actions/machine-apis
             .github/actions/publication-runtime
+            .github/actions/upload-run-log
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
@@ -468,10 +485,8 @@ jobs:
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/gardener
 
-      # Optional: when it fails the evidence is still appended, without timing
-      # the append, and the owner says so.
+      # Required: the verifier reads the evidence with the machine packages.
       - name: Prepare machine APIs
-        continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
           pipeline: gardener
@@ -505,3 +520,6 @@ jobs:
       - name: Verify and append the named control evidence
         shell: bash
         run: bun run services/gardener/src/run-gardener-publish.ts
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

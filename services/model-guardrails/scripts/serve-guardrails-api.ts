@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 import { LlamaRuntimeReleaseSchema, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { createBoundServingClient, SERVING_BINDING_ENV, ServingBindingSchema } from "@idhazh/llama-serving/binding";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { ApiHostStartupSchema, ApiReadySchema, enabledModules, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
@@ -156,11 +157,12 @@ export function runGuardrailsApiServer() {
                   task_name: startup.canary_results.task_name,
                   plannerRoot: resolve(root, startup.canary_results.planner_root),
                   workerItemsRoot: resolve(root, startup.canary_results.worker_items_root),
+                  workerCapturesRoot: resolve(root, startup.canary_results.worker_captures_root),
                 },
               }),
               judgeDiagnostics: {
                 heartbeatMs: await readJudgeHeartbeatMs(config.configRoot),
-                emit: (event: unknown) => process.stderr.write(`${JSON.stringify(event)}\n`),
+                emit: writeEventLine,
               },
             };
         const identity = ApiReadySchema.parse({

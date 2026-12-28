@@ -4,12 +4,12 @@ import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { writeTraceContext } from "@idhazh/common-contracts";
-import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
+import { START_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { loadConfig as loadProbeConfig } from "@idhazh/host-probes/config";
 import { superviseMachineApiTask } from "@idhazh/host-probes/machine-supervisor";
 import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
-import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "@idhazh/host-probes/profile-commands";
-import { summarizeClosedTaskProfile } from "@idhazh/host-probes";
+import { StartTaskProfileResponseSchema } from "@idhazh/host-probes/profile-commands";
+import { closeTaskProfile, summarizeProfileCells } from "@idhazh/host-probes";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
@@ -29,7 +29,6 @@ import { checkoutPath } from "./load-encoder-config";
 export const ENCODER_RECEIPT = "encode-texts-task-performance.json";
 export type TaskOutcome = "success" | "error" | "cancelled";
 type Timing = ReturnType<ReturnType<typeof startTaskTimer>>;
-type ResourceCells = Omit<ReturnType<typeof summarizeClosedTaskProfile>, keyof Timing | "outcome">;
 export type EncoderRecorder = {
   profile: (pid: number, signal: AbortSignal) => Promise<(outcome: TaskOutcome) => Promise<void>>;
   record: (outcome: TaskOutcome, timing: Timing, work: EncoderWork | undefined) => Promise<void>;
@@ -70,7 +69,7 @@ export async function withEncoderRecording<T>(input: {
   const deadline = probes.task_profile.lifecycle_timeout_ms;
   const bound = probes.max_request_body_bytes * (probes.task_profile.max_retained_samples + 1);
   async function invoke(origin: string) {
-    let resources: ResourceCells | undefined;
+    let resources: ReturnType<typeof summarizeProfileCells> | undefined;
     async function post(path: string, body: unknown, signal?: AbortSignal) {
       const timeout = AbortSignal.timeout(deadline);
       const response = await fetch(new URL(path, origin), {
@@ -97,17 +96,9 @@ export async function withEncoderRecording<T>(input: {
           if (!isDeepStrictEqual(started.target, target)) throw new Error("Profile does not target the encoder");
           return async outcome => {
             try {
-              const reply = StopTaskProfileResponseSchema.parse(await post(STOP_TASK_PROFILE_PATH,
-                { handle: started.handle, outcome }));
-              if (reply.status !== "stopped" || reply.handle !== started.handle || reply.end_reason !== "explicit_stop"
-                || !isDeepStrictEqual(reply.profile.identity, identity) || reply.profile.outcome !== outcome
-                || reply.profile.processes.worker.closing.pid !== pid
-                || reply.profile.processes.worker.closing.start_ticks !== target.start_ticks) {
-                throw new Error("Closed profile differs from the owned encoder process");
-              }
-              const { elapsed_ms: _elapsed, started_at: _start, finished_at: _end, outcome: _outcome, ...cells }
-                = summarizeClosedTaskProfile(reply.profile);
-              resources = cells;
+              const reply = await closeTaskProfile(post, { handle: started.handle, identity, target }, outcome);
+              if (reply === null) throw new Error("Closed profile differs from the owned encoder process");
+              resources = summarizeProfileCells(reply.profile);
             } catch { warn(); }
           };
         } catch {

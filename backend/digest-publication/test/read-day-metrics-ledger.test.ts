@@ -13,8 +13,11 @@ import { serializeParquet } from "../../../packages/ledger-file-writer/src/parqu
 import type { LogicalField, ScalarKind } from "../../../packages/ledger-file-writer/src/parquet/row-digest";
 import { buildIdentityCells } from "../../../packages/ledger-file-writer/src/row-identity";
 import { readDayMetricsLedger } from "@idhazh/digest-publication/day-metrics-ledger";
+import { prepare } from "../src/operator-ledger-layout";
 import { prepareDayMetrics } from "../src/prepare-day-metrics";
 import { readConsoleCheckerHistory } from "../src/read-console-checker-history";
+import { readOperatorLedgerDays, readOperatorLedgerHistory } from "../src/read-operator-ledger";
+import { readCompactPeriodOnce } from "../src/read-operator-ledger-days";
 
 const root = resolve(import.meta.dir, "../../..");
 const day = "2026-08-21";
@@ -92,19 +95,6 @@ async function index(state: string, ledger: Name, period: Period, entries: Row[]
   await put(join(state, "compact", ledger, "index", `${period}.json`), JSON.stringify({
     version: COMPACT_INDEX_VERSION, ledger, period, entries, coverage,
   }));
-}
-
-function pythonRows(state: string, method: "read_score_rows" | "read_health_rows"): Row[] | undefined {
-  const python = process.env.IDHAZH_PARITY_PYTHON;
-  if (!python) return undefined;
-  const result = Bun.spawnSync({
-    cmd: [python, "-c",
-      `import json,sys; from pathlib import Path; from idhazh.telemetry.publish.day_metrics import ${method}; print(json.dumps(${method}(Path(sys.argv[1]),sys.argv[2])))`,
-      state, day],
-    cwd: root, env: { ...process.env, PYTHONPATH: join(root, "backend") },
-  });
-  if (result.exitCode !== 0) throw new Error(`Python comparison failed: ${result.stderr.toString()}`);
-  return JSON.parse(result.stdout.toString()) as Row[];
 }
 
 test("checker history uses its own nearest predecessor within one bounded span", async () => {
@@ -191,8 +181,6 @@ test("settles real raw files by attempt, measurement key and machine evidence", 
     expect(scores.rows).toHaveLength(1);
     expect(scores.rows[0]).toMatchObject({ model_id: "retry", source_words: sourceWords });
     expect(scores.rows[0]).not.toHaveProperty("unsupported_numbers");
-    const pythonScores = pythonRows(state, "read_score_rows");
-    if (pythonScores) expect(pythonScores.map(row => [row.model_id, row.source_words])).toEqual([["retry", String(sourceWords)]]);
 
     const health = { ...await fixture("item-health-row/published.json"), date: day, run_id: `${day}-1` };
     await file(state, "item-health", [health], writer(1), 4, undefined, true);
@@ -201,8 +189,6 @@ test("settles real raw files by attempt, measurement key and machine evidence", 
     expect(result.complete).toBe(true);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toMatchObject({ machine_job: "work", machine_shard: 0 });
-    const pythonHealth = pythonRows(state, "read_health_rows");
-    if (pythonHealth) expect(pythonHealth.map(row => [row.machine_job, row.machine_shard])).toEqual([["work", "0"]]);
   });
 });
 
@@ -242,8 +228,6 @@ test("chooses the coarsest indexed period, ignores late raw and reports missing 
     const read = () => readDayMetricsLedger({ stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals" });
     const fromYear = await read();
     expect(fromYear.rows.map(held => held.model_id)).toEqual(["year"]);
-    const pythonScores = pythonRows(state, "read_score_rows");
-    if (pythonScores) expect(pythonScores.map(held => held.model_id)).toEqual(["year"]);
     await index(state, "summary-quality-evals", "yearly", []);
     expect((await read()).rows[0]?.model_id).toBe("month");
     await index(state, "summary-quality-evals", "monthly", []);
@@ -260,6 +244,44 @@ test("chooses the coarsest indexed period, ignores late raw and reports missing 
   });
 });
 
+test("one bounded read admits a shared compact month once and filters each requested day", async () => {
+  await withState(async state => {
+    const secondDay = "2026-08-22";
+    const template = await fixture("eval-row/high.json");
+    const first = { ...template, date: day, run_id: `${day}-1` };
+    const second = {
+      ...template, date: secondDay,
+      item_id: "ai-02", output_digest: "b".repeat(64),
+    };
+    const monthly = await file(
+      state, "summary-quality-evals", [first, second], writer(1), 1, "monthly",
+    );
+    await index(state, "summary-quality-evals", "yearly", []);
+    await index(state, "summary-quality-evals", "monthly", [monthly]);
+    await index(state, "summary-quality-evals", "daily", []);
+
+    const cache = new Map();
+    const declared = await prepare({
+      stateRoot: state, configRoot: join(root, "config"), ledger: "summary-quality-evals",
+    });
+    const firstRead = await readCompactPeriodOnce(
+      state, declared.registration, declared.declaration, "monthly", "2026-08", cache,
+    );
+    const secondRead = await readCompactPeriodOnce(
+      state, declared.registration, declared.declaration, "monthly", "2026-08", cache,
+    );
+    expect(secondRead).toBe(firstRead);
+
+    const result = await readOperatorLedgerDays({
+      stateRoot: state, configRoot: join(root, "config"), ledger: "summary-quality-evals",
+      dates: [day, secondDay], packedOnly: true,
+    });
+    expect(result.rows.map(row => (row as Row).date)).toEqual([day, secondDay]);
+    expect(result.complete).toBe(true);
+    expect(result.warnings).toEqual([]);
+  });
+});
+
 test("warns and continues when an index or one raw file cannot be read", async () => {
   await withState(async state => {
     const row: Row = { ...await fixture("eval-row/high.json"), date: day, run_id: `${day}-1` };
@@ -271,6 +293,142 @@ test("warns and continues when an index or one raw file cannot be read", async (
     });
     expect(result.rows.map(held => held.model_id)).toEqual([String(row.model_id)]);
     expect(result.complete).toBe(false);
-    expect(result.warnings.map(warning => warning.kind)).toEqual(["index", "raw"]);
+    expect(result.warnings.map(warning => warning.kind)).toEqual([
+      "index", "index-missing", "index-missing", "raw",
+    ]);
+  });
+});
+
+test("a missing daily index makes a partially indexed ledger incomplete", async () => {
+  await withState(async state => {
+    const row: Row = { ...await fixture("eval-row/high.json"), date: day, run_id: `${day}-1` };
+    await file(state, "summary-quality-evals", [row], writer(1), 1);
+    await index(state, "summary-quality-evals", "yearly", []);
+    await index(state, "summary-quality-evals", "monthly", []);
+
+    const result = await readDayMetricsLedger({
+      stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals",
+    });
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.complete).toBe(false);
+    expect(result.warnings).toEqual([{
+      ledger: "summary-quality-evals",
+      date: day,
+      path: "compact/summary-quality-evals/index/daily.json",
+      kind: "index-missing",
+    }]);
+  });
+});
+
+test("degrades when named raw and compact paths are not regular entries", async () => {
+  await withState(async state => {
+    const row: Row = { ...await fixture("eval-row/high.json"), date: day, run_id: `${day}-1` };
+    const rawDay = join(state, "raw", "summary-quality-evals", ...day.split("-"));
+    await put(rawDay, "not a directory");
+    const raw = await readDayMetricsLedger({
+      stateRoot: state, configRoot: join(root, "config"), date: day,
+      ledger: "summary-quality-evals",
+    });
+    expect(raw.rows).toEqual([]);
+    expect(raw.warnings.map(warning => warning.kind)).toEqual(["raw"]);
+
+    await rm(rawDay);
+    const compact = await file(
+      state, "summary-quality-evals", [row], writer(1), 1, "daily",
+    );
+    await index(state, "summary-quality-evals", "yearly", []);
+    await index(state, "summary-quality-evals", "monthly", []);
+    await index(state, "summary-quality-evals", "daily", [compact]);
+    const candidate = join(
+      state, "compact", "summary-quality-evals", "daily", "2026", "08", "21.parquet",
+    );
+    await rm(candidate);
+    await mkdir(candidate, { recursive: true });
+    const named = await readDayMetricsLedger({
+      stateRoot: state, configRoot: join(root, "config"), date: day,
+      ledger: "summary-quality-evals",
+    });
+    expect(named.rows).toEqual([]);
+    expect(named.warnings.map(warning => warning.kind)).toEqual(["compact"]);
+    const history = await readOperatorLedgerHistory({
+      stateRoot: state, configRoot: join(root, "config"), ledger: "summary-quality-evals",
+    });
+    expect(history.rows).toEqual([]);
+    expect(history.warnings.map(warning => warning.kind)).toEqual(["compact"]);
+  });
+});
+
+test("history orders an earlier raw day before a later compact period", async () => {
+  await withState(async state => {
+    const fixtureRow = await fixture("eval-row/high.json");
+    const earlyDate = "2026-08-20";
+    const laterDate = "2026-09-01";
+    const early = {
+      ...fixtureRow,
+      date: earlyDate,
+      run_id: `${earlyDate}-1`,
+      model_id: "earlier-raw",
+    };
+    const later = {
+      ...fixtureRow,
+      date: laterDate,
+      run_id: `${laterDate}-1`,
+      model_id: "later-compact",
+    };
+    await file(state, "summary-quality-evals", [early], writer(1), 1, undefined, false, earlyDate);
+    const monthly = await file(
+      state, "summary-quality-evals", [later], writer(2), 2, "monthly", false, laterDate,
+    );
+    await index(state, "summary-quality-evals", "yearly", []);
+    await index(state, "summary-quality-evals", "monthly", [monthly]);
+    await index(state, "summary-quality-evals", "daily", []);
+
+    const result = await readOperatorLedgerHistory({
+      stateRoot: state, configRoot: join(root, "config"), ledger: "summary-quality-evals",
+    });
+
+    expect(result.complete).toBe(true);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({ date: earlyDate, model_id: "earlier-raw" });
+  });
+});
+
+test("history reports a compact gap even when its raw day is still readable", async () => {
+  await withState(async state => {
+    const template = await fixture("eval-row/high.json");
+    const dates = ["2026-08-21", "2026-08-22", "2026-08-23"];
+    const rows = dates.map((date, index) => ({
+      ...template, date, run_id: `${date}-1`, model_id: `day-${index}`,
+      output_digest: `${index + 1}`.repeat(64),
+    }));
+    const first = await file(
+      state, "summary-quality-evals", [rows[0]!], writer(1), 1, "daily",
+      false, dates[0]!,
+    );
+    const last = await file(
+      state, "summary-quality-evals", [rows[2]!], writer(3), 3, "daily",
+      false, dates[2]!,
+    );
+    await file(
+      state, "summary-quality-evals", [rows[1]!], writer(2), 2,
+      undefined, false, dates[1]!,
+    );
+    await index(state, "summary-quality-evals", "yearly", []);
+    await index(state, "summary-quality-evals", "monthly", []);
+    await index(state, "summary-quality-evals", "daily", [first, last]);
+
+    const result = await readOperatorLedgerHistory({
+      stateRoot: state, configRoot: join(root, "config"), ledger: "summary-quality-evals",
+    });
+
+    expect(result.rows.map(row => (row as Row).date)).toEqual(dates);
+    expect(result.complete).toBe(false);
+    expect(result.warnings).toEqual([{
+      ledger: "summary-quality-evals",
+      date: dates[1]!,
+      path: "compact/summary-quality-evals/index/daily.json",
+      kind: "index",
+    }]);
   });
 });

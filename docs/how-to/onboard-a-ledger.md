@@ -1,0 +1,422 @@
+# Onboard a Ledger That TypeScript Writes and Reads
+
+**Last Updated**: 2026-12-27
+
+Which edits does a new ledger need before a TypeScript job can write it and
+TypeScript code can read it, and which check refuses each one left out? A
+**ledger** is committed data under `state/` that one run writes and a later run
+reads. Rows go through the **ledger door**, the shared code that files and reads
+ledger rows: a writer adds files under `state/raw/`, and the gardener (the
+scheduled maintenance job) packs them under `state/compact/`.
+
+Make every edit in one change. TypeScript declares, writes and reads the rows.
+One step edits Python: the encoder study's config loader reads the ledger
+registry, so a new name joins the Python copy too (step 2). This procedure is
+project-specific because it uses this repository's ledger registry, ledger door
+and gardener compaction. The registry itself is described in
+[ledger-registry.md](../architecture/contracts/ledger-registry.md), and how the
+door files rows in
+[persistence.md](../architecture/contracts/persistence.md#the-door).
+
+The examples add `example-notes`, a ledger holding one dated note per run.
+
+## Decide these first
+
+| Decide | Rule |
+| --- | --- |
+| Name | Lowercase words joined by hyphens that name what the ledger holds, never its kind: [one typed name for one ledger](../architecture/contracts/ledger-registry.md#one-typed-name-for-one-ledger) |
+| Folder | Its own family (`<name>/`), or a folder inside an existing family (`<family>/<name>/`). No ledger folder sits inside another's |
+| Row | The fields, and whether one of them is `date`. A row without `date` files under the day the writer names |
+| Key and settle rule | The row fields that identify a row, and which row wins when two hold the same key |
+| Writer | The job, its pipeline and task names, run number, attempt and commit |
+
+The door writes `ledger`, `covers`, `run_id`, `attempt`, `job`,
+`pipeline_name`, `task_name`, `shard` and `unit_id` on every row. A row field
+with one of those names takes that cell, so it must hold the writer's value.
+The write refuses a different `attempt`, `unit_id`, `pipeline_name` or
+`task_name`. It writes a different `run_id`, `job` or `shard`, and the
+TypeScript readers then refuse the file. A ledger whose rows name another run in
+`run_id` joins `SOURCE_RUN_LEDGERS` in
+`packages/ledger-file-writer/src/row-identity.ts`.
+
+Two things are not choices: every production ledger packs under the standard
+retention policy, and every raw-and-compact ledger is offered to the Data
+explorer. The planner ledgers and two similarity-judge ledgers take routes
+through the door that the code names for exactly those ledgers; these steps do
+not add to them.
+
+## Steps
+
+### 1. Declare the row in TypeScript
+
+Create `packages/common-contracts/src/schemas/example-note-row.schema.ts`:
+
+```ts
+/** What note did one example run record? */
+import { z } from "zod";
+import { RunIdSchema, SchemaVersionSchema } from "./primitives";
+import { AccountingDaySchema } from "./recorded-instant.schema";
+
+export const EXAMPLE_NOTE_ROW_VERSION = "2026-12-24" as const;
+
+export const ExampleNoteRowSchema = z.strictObject({
+  version: SchemaVersionSchema.default(EXAMPLE_NOTE_ROW_VERSION),
+  date: AccountingDaySchema.describe("UTC day of the run."),
+  run_id: RunIdSchema.describe("The run that recorded the note."),
+  note: z.string().min(1).max(200).describe("What the run noted."),
+}).meta({
+  version: EXAMPLE_NOTE_ROW_VERSION,
+  changelog: [{ version: EXAMPLE_NOTE_ROW_VERSION, change: "Initial shape.", why: "Records the note." }],
+});
+export type ExampleNoteRow = z.infer<typeof ExampleNoteRowSchema>;
+export const ExampleNoteRowContract = { schemaVersion: EXAMPLE_NOTE_ROW_VERSION, schema: ExampleNoteRowSchema } as const;
+```
+
+- This is the only declaration of the row
+  ([CLAUDE.md](../../CLAUDE.md) Guardrail #3). It is a strict object with
+  `version` first and defaulted, so a row without a stamp takes the current one.
+  Describe every other field, and say UTC for a date or an instant.
+- Field order is the column order of the file. `z.int()` files an int64 column,
+  and `z.number()` a float64 column.
+- A rule that spans two fields goes in `.superRefine` with `reject(ctx, "...")`
+  from `primitives.ts`.
+- The changelog is newest first, at most five `{ version, change, why }` lines
+  of one line each ([CLAUDE.md](../../CLAUDE.md) section 10).
+- Export the file from `packages/common-contracts/src/index.ts`.
+
+Then test what the row refuses. Add `ExampleNoteRowContract: "2026-12-24",` to
+`STAMPS` in `packages/common-contracts/test/ledger-row-contracts.test.ts`, and a
+table to `LEDGER_ROW_CASES` in `ledger-row-cases.ts`, with at least one row it
+accepts and one it refuses. `fieldOrder` is the row's field order:
+
+```ts
+const exampleNote = { version: "2026-12-24", date: "2026-12-24", run_id: "2026-12-24-1", note: "one note" };
+const exampleNoteCases = casesFor(exampleNote);
+
+// Inside LEDGER_ROW_CASES:
+ExampleNoteRowContract: {
+  fieldOrder: ["version", "date", "run_id", "note"],
+  cases: [
+    exampleNoteCases.accept("a complete row"),
+    exampleNoteCases.refuse("an empty note", { note: "" }),
+    exampleNoteCases.refuse("a date that does not exist", { date: "2026-02-30" }),
+  ],
+},
+```
+
+These tests check the stamp, the changelog, the field order and each case. No
+check requires the table, so without one nothing tests what the row refuses.
+
+### 2. Register the name
+
+Add a family to `config/ledgers.json`:
+
+```json
+{
+  "name": "example-notes",
+  "lifecycle_status": "active",
+  "description": "One note per example run.",
+  "onboarded": "2026-12-24",
+  "ledgers": [
+    {
+      "name": "example-notes",
+      "publish_to_data_explorer": true,
+      "grain": "raw-and-compact",
+      "prefix": ["example-notes"],
+      "suffix": null
+    }
+  ]
+}
+```
+
+A ledger inside an existing family adds only the inner entry to that family's
+`ledgers`, with `"prefix": ["<family>", "<name>"]`.
+
+- Add `EXAMPLE_NOTES = "example-notes"` to `LedgerName` in
+  `backend/idhazh/contracts/ledger_name.py`. Inside a family, the member name
+  starts with the family: `CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS`.
+- Add `"example-notes"` to `LedgerNameSchema` in
+  `packages/common-contracts/src/schemas/envelope.schema.ts`. The TypeScript
+  writer refuses a name that is not there.
+
+The config check refuses a name that the TypeScript list and the registry do not
+both hold, and `backend/tests/test_load_committed_config.py` refuses one the
+Python copy and the registry do not both hold. Add no other list of ledger names
+or folders: the site reads the catalog.
+
+### 3. Declare how rows with one key settle
+
+To **settle** is to keep one row where several files hold rows with the same
+key. Add the ledger to `LEDGER_DECLARATIONS` in
+`packages/ledger-file-writer/src/declare-ledger-settlement.ts`, importing the
+contract from `@idhazh/common-contracts`:
+
+```ts
+"example-notes": declareDoorLedger("example-notes", {
+  key: ["date", "run_id"], rule: firstWins, admission: admitCurrentContract(ExampleNoteRowContract),
+}),
+```
+
+Once the name is in `LedgerNameSchema`, a missing entry does not compile, and
+neither does a key that names anything but row fields. `firstWins` keeps the
+first row; `preferring(...)` ranks rows with your own function (both in
+`settle/settle-units-then-key.ts`). `admitCurrentContract` reads every recorded
+row through the current contract. A row without `date` also sets
+`dateless: true` and joins the dateless list in
+`packages/ledger-file-writer/test/ledger-declarations.test.ts`.
+
+### 4. Bind the native ownership
+
+Add the row to `LEDGER_DECLARATIONS` in step 3 and run
+`packages/ledger-file-writer/test/ledger-declarations.test.ts` plus the
+registry binding test. The exhaustive registry type refuses a row with no
+ledger declaration.
+
+### 5. Name the writer
+
+Add its row to [the ledgers on the door](../architecture/contracts/persistence.md#the-ledgers-on-the-door):
+the service and workflow that write it, who reads it and the day it files under.
+No check requires it.
+
+### 6. Declare compaction
+
+Compaction packs raw files into one file per day, month and year, and deletes
+what has passed its retention. Create
+`config/gardener/compact-example-notes.json`. The file name is `compact-` plus
+the ledger's folder, with each `/` written as `-`:
+
+```json
+{
+  "compact_after_days": 1,
+  "daily_keep_days": 45,
+  "dry_run": false,
+  "kind": "compaction",
+  "ledger": "example-notes",
+  "lifecycle_status": "active",
+  "max_deletes_per_run": null,
+  "max_periods_per_run": 8,
+  "max_raw_files_per_period": 2000,
+  "month_deletes_dry_run": false,
+  "monthly_keep_days": 93,
+  "monthly_window": { "unit": "forever" },
+  "owns": ["state/raw/example-notes", "state/compact/example-notes"],
+  "prune_refusal": null,
+  "window": { "unit": "forever" },
+  "yearly_keep_months": 36,
+  "yearly_prune_enable": true
+}
+```
+
+Then add `"compact-example-notes"` to `task_names` in
+`config/gardener/config/idhazh_gardener.json`. A declaration that is not listed
+there is not loaded.
+`services/gardener/test/bind-committed-declarations.test.ts` refuses a
+raw-and-compact ledger without a loaded compaction, or one that departs from the
+standard
+[retention values](../concepts/config/idhazh-gardener.md#the-compaction-declarations-that-ship).
+
+With `prune_refusal` set to `null`, an operator may take days out of this ledger
+with [`prune-ledger-days`](prune-a-collection.md#prune-a-range-of-days-out-of-a-ledger),
+which rebuilds its packed files through the declaration of step 3. A sentence
+makes the command refuse the ledger and print the sentence as the reason.
+
+### 7. Offer the ledger to the Data explorer
+
+- In `config/idhazh.json`, add a size limit for the ledger's compact indexes to
+  `page_weight.payload_ceilings_bytes`:
+
+```json
+"state/compact/example-notes/index/": 2200,
+```
+
+  Most ledgers use 2200 bytes. The config check requires at least twice the
+  heaviest index the retention periods can produce. It also requires the
+  `config/ledgers.json` limit to be at least twice that file's compressed size.
+- In `tools/check-publication/src/published-ledger-contracts.ts`, import the
+  contract from `@idhazh/common-contracts` and add
+  `"example-notes": ExampleNoteRowContract,` to `ledgerContracts`. Without it
+  the check of the built site fails in CI with `No native published-column
+  contract is declared for catalog ledger example-notes`, even before the ledger
+  has a file.
+
+The `ledger-catalog.spec.ts` browser test refuses a raw-and-compact ledger that
+sets `publish_to_data_explorer` to `false`.
+
+A Data explorer example query (`appearance.console.explorer_examples`) that
+names this ledger must bind against the columns you just declared;
+`frontend/tests/console-data-explorer-examples.spec.ts` holds that. A console
+panel query over the ledger also needs its row type in
+`StoredRows` in `frontend/src/lib/console/queries/declared-query.ts`, with
+`Writer<...>` for any identity column the writer adds, such as `attempt`. Each
+query is written with `satisfies DeclaredPanelQuery`, so the frontend type check
+refuses a column the row does not have.
+
+### 8. Write rows
+
+A producer passes `persistLedger` the catalog entry, the ledger settings from
+`config/idhazh.json` and its own identity:
+
+```ts
+import { join, resolve } from "node:path";
+import { CompressionSchema, ExampleNoteRowContract } from "@idhazh/common-contracts";
+import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import { persistLedger } from "@idhazh/ledger-file-writer";
+import { z } from "zod";
+
+const LEDGER = "example-notes";
+const SettingsSchema = z.object({
+  ledger: z.object({ format: z.literal("parquet"), compression_raw: CompressionSchema, compression_compact: CompressionSchema }),
+});
+
+export async function recordExampleNote(
+  root: string, day: string, note: string, runNumber: number, attempt: number, headSha: string,
+) {
+  const readConfig = (name: string): Promise<unknown> => Bun.file(join(root, "config", name)).json();
+  const catalog = parseLedgerCatalog(await readConfig("ledgers.json"));
+  const family = catalog.families.find((held) => held.ledgers.some((entry) => entry.name === LEDGER));
+  const entry = family?.ledgers.find((held) => held.name === LEDGER);
+  if (family === undefined || entry === undefined || entry.grain !== "raw-and-compact") {
+    throw new Error(`${LEDGER} is not a registered raw-and-compact ledger`);
+  }
+  const row = ExampleNoteRowContract.schema.parse({ date: day, run_id: `${day}-${runNumber}`, note });
+  return persistLedger({
+    ledger: LEDGER,
+    rowContract: ExampleNoteRowContract,
+    outputRoot: resolve(root, "state"),
+    registryEntry: {
+      name: entry.name, family: family.name, grain: "raw-and-compact",
+      lifecycle_status: family.lifecycle_status, prefix: entry.prefix.split("/"),
+    },
+    ledgerSettings: SettingsSchema.parse(await readConfig("idhazh.json")).ledger,
+    writerContext: {
+      job: null, pipeline_name: "example", task_name: "record", shard: 0,
+      run_id: row.run_id, attempt, producer: "example.record", git_sha: headSha,
+    },
+    period: { tier: "raw", covers: row.date },
+    rows: [row],
+  });
+}
+```
+
+- The result's `status` is `written`, `empty` (no rows) or `skipped` (the
+  family is paused or retired, with one warning on stderr). `files` lists each
+  written file's `path`, relative to `state/`.
+- Files land at `state/raw/<folder>/YYYY/MM/DD/<file id>.parquet`, under the
+  row's `date`, or under `covers` for a row without one. Never build a file
+  name yourself.
+- `run_id` is `YYYY-MM-DD-N`, `attempt` is 1 or more, `git_sha` is 40 hex
+  characters, `pipeline_name` and `task_name` are both set or both null, and
+  `job` is null or equal to `task_name`.
+
+### 9. Commit and push the files
+
+A write only changes the job's checkout. Deliver the files with
+`@idhazh/data-delivery`, as
+`services/pages-publication/src/record-publication.ts` does. In the function of
+step 8, replace `return persistLedger({...})` with
+`const written = await persistLedger({...});` and continue:
+
+```ts
+// Add these imports to the file from step 8.
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { landCompletedMainBatch, PushRetrySchema, SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
+
+const writes = await Promise.all(written.files.map(async (file) => ({
+  path: `state/${file.path}`,
+  sha256: createHash("sha256").update(await readFile(join(root, "state", file.path))).digest("hex"),
+  immutable: true,
+  baseline: null,
+})));
+const delivery = await landCompletedMainBatch({
+  authority: {
+    write_permissions: ["state/raw/example-notes"],
+    delete_permissions: [],
+    committer: SafePersistDataCommitterSchema.parse(await readConfig("data-delivery.json")),
+    retry: PushRetrySchema.parse(await readConfig("push-retry.json")),
+    task_key: "example-record",
+  },
+  request: { source_tip: headSha, writes, deletions: [], message: `example: record ${day}` },
+}, { repository: root, sourceRoot: root });
+return { written, delivery };
+```
+
+`headSha` is the checked-out commit. A `delivery.status` of `landed`,
+`already-on-main` or `no-changes` means success.
+
+- Give the workflow job `permissions: contents: write`, a checkout of the
+  default branch and the packages: the `record` job in
+  `.github/workflows/pages.yml` is the pattern.
+- A sparse checkout that reads the ledger includes `/state/raw/<folder>/` and
+  `/state/compact/<folder>/`.
+- Add a new package under `services/` to `other_services` in
+  `.github/workflows/ci.yml`.
+
+### 10. Read rows
+
+`readLedgerDay` reads one UTC day from the compact file that covers it, or else
+from the raw files. Raw rows come unsettled, so settle them with the ledger's
+declaration:
+
+```ts
+import { resolve } from "node:path";
+import { ExampleNoteRowContract } from "@idhazh/common-contracts";
+import { LEDGER_DECLARATIONS, readLedgerDay } from "@idhazh/ledger-file-writer";
+
+export async function readExampleNotes(root: string, day: string) {
+  const index = (period: "daily" | "monthly" | "yearly") =>
+    resolve(root, `state/compact/example-notes/index/${period}.json`);
+  const held = await readLedgerDay({
+    ledger: "example-notes",
+    day,
+    contract: ExampleNoteRowContract,
+    indexes: { daily: index("daily"), monthly: index("monthly"), yearly: index("yearly") },
+    rawDirectory: { root, path: `state/raw/example-notes/${day.replaceAll("-", "/")}` },
+  });
+  const rows = held.tier === "raw"
+    ? LEDGER_DECLARATIONS["example-notes"].settle(held.files.map((file) => file.rows)).rows
+    : held.rows;
+  return { status: held.status, notices: held.notices, rows };
+}
+```
+
+- `status` is `rows`, `empty`, `missing` or `lost`. Read it, and `notices`,
+  before treating an empty answer as no data.
+- Each element of `rows` is `{ identity, row }`: the writer's identity beside
+  the row.
+- `services/feed-ingest-plan/src/read-ledger-history/read-exclusion-evidence.ts`
+  reads several days this way.
+
+### 11. List the ledger in the reference pages
+
+Add it to [what each ledger answers](../architecture/contracts/state-ledgers.md#what-each-ledger-answers).
+No check requires it.
+
+## Check your work
+
+Use the [shared local selector](run-the-gates.md#select-local-checks-and-let-ci-verify-the-change).
+These commands run the checks named above:
+
+```powershell
+pytest backend/tests/test_load_committed_config.py
+bun run --no-install tools/check-config/src/check-config.ts
+bun run --cwd packages/common-contracts check
+bun run --cwd packages/common-contracts test
+bun run --cwd packages/ledger-file-writer check
+bun run --cwd packages/ledger-file-writer test
+bun run --cwd tools/check-publication check
+bun run --cwd services/gardener test test/bind-committed-declarations.test.ts test/check-declaration-set.test.ts
+```
+
+Run `check` and `test` for your service too. The panel specs need `bun` and the
+installed packages. The check of the built site,
+`ledger-catalog.spec.ts` and the specs that build the canary day, which packs
+every published ledger, run in CI.
+
+## See also
+
+- [ledger-registry.md](../architecture/contracts/ledger-registry.md) - the registry, its fields and the lifecycle statuses.
+- [persistence.md](../architecture/contracts/persistence.md) - the door, the file layout and compaction.
+- [state-ledgers.md](../architecture/contracts/state-ledgers.md) - what each ledger answers.
+- [run-the-gates.md](run-the-gates.md) - the environment and the commands.
+- [CLAUDE.md](../../CLAUDE.md) - Guardrail #3 and section 10, contracts and versions.

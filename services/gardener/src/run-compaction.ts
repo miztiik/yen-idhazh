@@ -2,46 +2,47 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { WriterIdentity } from "@idhazh/common-contracts";
-import { LEDGER_DECLARATIONS, type DoorLedgerDeclaration, type LedgerDeclaration } from "@idhazh/ledger-file-writer";
+import { LEDGER_DECLARATIONS, type LedgerDeclaration } from "@idhazh/ledger-file-writer";
 import { addIndexWrites } from "./add-index-writes";
 import { applyChangeSet } from "./apply-change-set";
 import { chooseCompactionPeriods } from "./choose-compaction-periods";
 import { chooseFirstRunMonths } from "./choose-first-run-months";
 import { createCompactionPass, createPeriodsTaken } from "./create-compaction-pass";
+import { containsPath } from "./decide-owned-folders";
 import { ChangeSet } from "./declare-change-set";
 import type { Stop } from "./declare-compaction-stop";
 import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
 import type { LedgerRecord } from "./declare-ledger-record";
 import type { PeriodEntries } from "./declare-period-entries";
+import { periodTakerOf } from "./declare-period-taker";
 import { isServedCompactionPolicy, type ServedCompactionPolicy } from "./declare-served-compaction-policy";
 import type { TaskContext } from "./declare-task-context";
 import { OverBudgetError, TaskInputError } from "./declare-task-errors";
 import type { ServedTask } from "./declare-task-function";
-import { createPass, type Pass } from "./declare-task-pass";
+import { createPass, passHasMoreToDo, type Pass } from "./declare-task-pass";
 import type { FileListing } from "./list-task-files";
+import { mergeRootPasses } from "./merge-root-passes";
 import { nameIdleOutcome } from "./name-idle-outcome";
-import { INDEX_DIRNAME, compactFolderOf, type LedgerFolders } from "./name-ledger-folders";
+import {
+  COMPACT_DIRNAME, INDEX_DIRNAME, RAW_DIRNAME, STATE_DIRNAME, compactFolderOf, type LedgerFolders,
+} from "./name-ledger-folders";
 import { newestDueDay } from "./name-newest-due-day";
 import { namePeriodPaths } from "./name-period-paths";
 import { dayBounds } from "./name-utc-periods";
+import { STAGING_FOLDER } from "./name-staging-folder";
 import { readDoorLedger } from "./read-door-ledger";
 import { readLedgerRecord } from "./read-ledger-record";
 import { rebuildAbsentIndexes } from "./rebuild-absent-indexes";
-import { runDayStep } from "./run-day-step";
 import { runExpiryStep } from "./run-expiry-step";
-import { runMonthStep } from "./run-month-step";
-import { runYearStep } from "./run-year-step";
 import { stopOverDownloadBudget } from "./stop-over-download-budget";
 
-// The producer each file the pass writes names in its footer, and the scratch folder, which git ignores, where the
-// files are built before they are moved into place. A format word and a place in the repository's layout.
+// The producer each file the pass writes names in its footer. A format word.
 const PRODUCER = "gardener.tasks.compaction";
-const STAGING_FOLDER = "backend/var/gardener/staging";
 
-function declarationOf(ledger: string): DoorLedgerDeclaration<object> {
+function declarationOf(ledger: string): LedgerDeclaration<object> {
   const declarations: Readonly<Record<string, LedgerDeclaration<object>>> = LEDGER_DECLARATIONS;
   const declaration = Object.hasOwn(declarations, ledger) ? declarations[ledger] : undefined;
-  if (declaration?.storage !== "door") throw new TaskInputError(`compaction serves no ledger ${ledger}: it keeps no door files`);
+  if (declaration === undefined) throw new TaskInputError(`compaction serves no ledger ${ledger}: it has no ledger declaration`);
   return declaration;
 }
 
@@ -62,16 +63,15 @@ function stopAtIndexes(
 /**
  * Every decision is made before anything under `state/` changes: the marks are read, an absent index rebuilt, expired
  * years taken, the periods chosen and taken into a change set, the indexes added to it, and the whole set applied once,
- * never on a dry run.
+ * never on a dry run. A trial root's segments sit after the tier, so its ledger files under `state/<tier>/<segments>/`.
  */
-async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Promise<Pass> {
-  const { policy, repo_root: repoRoot, today, operator_range: operatorRange } = context;
-  if (policy.kind !== "compaction" || !isServedCompactionPolicy(policy)) {
-    throw new TaskInputError("compaction takes a compaction declaration whose monthly window keeps every month");
-  }
+async function compactRoot(
+  context: TaskContext, policy: ServedCompactionPolicy, segments: readonly string[], emit: EmitGardenerEvent,
+): Promise<Pass> {
+  const { repo_root: repoRoot, today, operator_range: operatorRange } = context;
   const { ledger } = policy;
-  const declaration = declarationOf(ledger);
-  const { door, folders } = await readDoorLedger(repoRoot, ledger);
+  const taker = periodTakerOf(declarationOf(ledger));
+  const { door, folders } = await readDoorLedger(repoRoot, ledger, segments);
   const changes = new ChangeSet();
   let record: LedgerRecord;
   let before: PeriodEntries;
@@ -80,7 +80,9 @@ async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Pro
     record = await readLedgerRecord({ repoRoot, listing: context.listing, ledger, folders, emit });
     // Kept from before any rebuild, so a rebuilt entry counts as one this pass wrote.
     before = record.entriesNow();
-    listing = await rebuildAbsentIndexes({ context, policy, listing: context.listing, folders, door, declaration, record, changes });
+    listing = await rebuildAbsentIndexes({
+      context, policy, listing: context.listing, folders, door, adoptFile: taker.adoptFile, record, changes,
+    });
   } catch (error) {
     if (!(error instanceof OverBudgetError)) throw error;
     return stopAtIndexes(context, emit, policy, folders, error);
@@ -107,10 +109,10 @@ async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Pro
   let stops: readonly Stop[];
   try {
     // Years, then months, then days: a period whose last part this pass writes waits for the next wake.
-    const step = { context, policy, chosen, folders, door, declaration, record, changes, writer, stagingRoot, emit };
-    const yearStep = await runYearStep({ ...step, listing });
-    const monthStep = await runMonthStep({ ...step, listing: yearStep.listing });
-    const dayStops = await runDayStep({ ...step, listing: monthStep.listing });
+    const step = { context, policy, chosen, folders, door, record, changes, writer, stagingRoot, emit };
+    const yearStep = await taker.takeYears({ ...step, listing });
+    const monthStep = await taker.takeMonths({ ...step, listing: yearStep.listing });
+    const dayStops = await taker.takeDays({ ...step, listing: monthStep.listing });
     stops = [...expiry.stops, ...yearStep.stops, ...monthStep.stops, ...dayStops];
     addIndexWrites({ changes, record, folders, ledger });
     if (!policy.dry_run) await applyChangeSet(repoRoot, changes);
@@ -135,6 +137,38 @@ async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Pro
       marks: record.marks,
     }),
   });
+}
+
+// What a trial root's pass may see: the task's owned folders under it, in either tier.
+function contextOfRoot(
+  context: TaskContext, policy: ServedCompactionPolicy, root: string, segments: readonly string[],
+): TaskContext {
+  const tiers = [RAW_DIRNAME, COMPACT_DIRNAME].map(tier => [STATE_DIRNAME, tier, ...segments].join("/"));
+  const owns = policy.owns.filter(folder => tiers.some(tier => containsPath(folder, tier)));
+  if (owns.length === 0) throw new TaskInputError(`${root} has no owned folders for ${policy.ledger}`);
+  return {
+    ...context, owned_folders: context.owned_folders.filter(folder => owns.includes(folder)), listing: context.listing.within(owns),
+  };
+}
+
+/**
+ * A production compaction packs `state/` in one pass. A trial one runs a pass for each of its roots in order, stops
+ * after the first that needs another wake, and records them as one.
+ */
+async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Promise<Pass> {
+  const { policy } = context;
+  if (policy.kind !== "compaction" || !isServedCompactionPolicy(policy)) {
+    throw new TaskInputError("compaction takes a compaction declaration whose monthly window keeps every month");
+  }
+  if (policy.state_roots.length === 1 && policy.state_roots[0] === STATE_DIRNAME) return compactRoot(context, policy, [], emit);
+  const passes: Pass[] = [];
+  for (const root of policy.state_roots) {
+    const segments = root.split("/").slice(1);
+    const pass = await compactRoot(contextOfRoot(context, policy, root, segments), policy, segments, emit);
+    passes.push(pass);
+    if (passHasMoreToDo(pass)) break;
+  }
+  return mergeRootPasses(passes);
 }
 
 export const COMPACTION_TASK: ServedTask = { kind: "compaction", run: runCompaction, ownedLedgers: [] };

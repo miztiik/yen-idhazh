@@ -21,15 +21,16 @@ after the planner job has left its file. Keep the run short:
 ```
 
 - `article_limit` plans at most that many articles, best first. It does not change
-  how many pages the planted job plants: that is `model_guardrails_canary_limit`
-  in `config/model-guardrails-canaries.json`, which has no dispatch input.
+  how many pages the planted job plants: those are `model_guardrails_canary_limit`
+  and `model_guardrails_canary_catch_up_limit` in
+  `config/model-guardrails-canaries.json`, which have no dispatch input.
 - `shards` is left out: the planner derives the worker count from the selected
   articles, one worker per `partition.shard_size` of them, so three articles do not
   open the full matrix. Set `shards` to a whole number only to force a count
   ([dispatch inputs](../reference/ci-dispatch-inputs.md)).
 - `faithfulness` `false` skips the scorer and its first-run weights download.
 - A dispatch forces the fixed-text job to run every case, even a case that already
-  has a row for the day.
+  has a result for the day.
 
 A dispatch is a production run: the articles it plans are summarized and published
 into the day like any other run's

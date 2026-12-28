@@ -1,0 +1,12 @@
+{
+  "version": "2026-12-27",
+  "changelog": [
+    {"version": "2026-12-27", "change": "First digest narration settings."}
+  ],
+  "digest_root": "frontend/public/digest",
+  "taxonomy_file": "config/taxonomy.json",
+  "news_reading_file": "config/narrate-digest/news-reading-cases.json",
+  "lookback_days": 3,
+  "clip_gap_s": 1,
+  "speed": 1
+}

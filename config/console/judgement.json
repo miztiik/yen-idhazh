@@ -10,6 +10,16 @@
         "judge-score-ranges",
         "pair-score-drift"
       ]
+    },
+    {
+      "id": "judge-guardrails",
+      "title": "Judge: Guardrails",
+      "panels": ["canary-runs", "canary-judge", "canary-article", "canary-web", "canary-filter", "canary-problems"]
+    },
+    {
+      "id": "judge-topics",
+      "title": "Judge: Topic tree",
+      "panels": ["topic-health", "topic-quality", "topic-trials", "topic-lineage", "topic-clusters"]
     }
   ],
   "judged": [
@@ -17,7 +27,18 @@
     "judge-cutoff-trend",
     "judge-calibration-trend",
     "judge-score-ranges",
-    "pair-score-drift"
+    "pair-score-drift",
+    "canary-runs",
+    "canary-judge",
+    "canary-article",
+    "canary-web",
+    "canary-filter",
+    "canary-problems",
+    "topic-health",
+    "topic-quality",
+    "topic-trials",
+    "topic-lineage",
+    "topic-clusters"
   ],
   "knobs": {
     "psi_moderate_min": 0.10,
@@ -26,6 +47,15 @@
     "judge_draw_tail_share": 0.14,
     "judge_visual_trial_enabled": 1,
     "judge_visual_trial_score_bins": 10,
-    "judge_visual_trial_context_share": 0.2
+    "judge_visual_trial_context_share": 0.2,
+    "canary_box_max_px": 14,
+    "canary_max_sub_cols": 5,
+    "canary_plot_height_px": 84,
+    "topic_trials_shown": 10,
+    "topic_table_days": 30,
+    "topic_trend_height_px": 130,
+    "topic_band_max_px": 26,
+    "topic_thread_height_px": 140,
+    "topic_square_px": 14
   }
 }

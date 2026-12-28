@@ -7,8 +7,6 @@ import { SERIES_TOKENS } from './series-tokens';
 
 /** The stages an item's clock is tiled by, in the order the work happens. */
 export const DURATION_STAGES = [
-	['fetch_ms', 'Fetch', SERIES_TOKENS.fetch],
-	['extract_ms', 'Extract', SERIES_TOKENS.extract],
 	['analyze_ms', 'Analyze', SERIES_TOKENS.analyze],
 	['summarize_ms', 'Summarize', SERIES_TOKENS.summarize],
 	['faithfulness_ms', 'Checking', SERIES_TOKENS.checking]
@@ -16,10 +14,7 @@ export const DURATION_STAGES = [
 export const DURATION_DETAILS = [
 	['label_ms', 'Label call', (row: Row) => row.label_kind === 'label' ? row.label_ms : null],
 	['summary_ms', 'Summary call', (row: Row) => row.summary_ms],
-	['visual_plan_ms', 'Visual planning', (row: Row) => row.visual_plan_ms_is_estimate === false ? row.visual_plan_ms : null],
-	['visual_plan_estimate', 'Visual planning (estimated)', (row: Row) => row.visual_plan_ms_is_estimate === true ? row.visual_plan_ms : null],
-	['visual_plan_unclassified', 'Visual planning (attribution not recorded)', (row: Row) =>
-		typeof row.visual_plan_ms_is_estimate !== 'boolean' ? row.visual_plan_ms : null]
+	['visual_plan_ms', 'Visual planning', (row: Row) => row.visual_plan_ms]
 ] as const;
 
 function callClock(value: Row[string] | undefined): number | null {
@@ -67,16 +62,18 @@ export function durationCohort(rows: readonly Row[], calendar: readonly string[]
 			const known = values.filter((value): value is number => value !== null);
 			const stages = known.slice(0, DURATION_STAGES.length);
 			const work = known[DURATION_STAGES.length];
-			const gap = known[DURATION_STAGES.length + 1];
+			const recordedGap = known[DURATION_STAGES.length + 1];
 			if (work < 0 || stages.some((value) => value < 0)) {
 				invalid += 1;
 				return [];
 			}
-			if (stages.reduce((sum, value) => sum + value, 0) + gap !== work) {
+			const staged = stages.reduce((sum, value) => sum + value, 0);
+			if (staged + recordedGap > work) {
 				inconsistent += 1;
 				return [];
 			}
-			return [{ row, stages, work, gap }];
+			// Older rows kept a gap that left out stages no longer recorded, so the rest is taken from the whole.
+			return [{ row, stages, work, gap: work - staged }];
 		});
 		const mean = (values: readonly number[]) => values.length === 0 ? null
 			: values.reduce((sum, value) => sum + value, 0) / values.length;

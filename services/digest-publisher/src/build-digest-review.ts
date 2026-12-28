@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DateStampSchema, readDigestSelection } from "@idhazh/common-contracts";
 import { DigestDaySchema } from "@idhazh/common-contracts/schemas/digest-day";
 import { VisualDataSchema } from "@idhazh/common-contracts/schemas/visual-data";
-import { deriveVisualId, VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
+import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
 import type { VisualDecision } from "@idhazh/common-contracts/schemas/visual-decision";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { expectedDigestChartPath } from "../../../backend/digest-publication/src/digest-chart-path";
@@ -41,7 +41,6 @@ function populationOf(visual: VisualDecision): ReviewPopulation {
 function selectReview(candidates: ReadonlyMap<ReviewPopulation, Candidate[]>, date: string, budget: number) {
   const count = (population: ReviewPopulation) => candidates.get(population)?.length ?? 0;
   const largest = Math.max(1, ...populations.map(count));
-  const openedAt = `${new Date().toISOString().slice(0, 19)}Z`;
   const select = (scale: number) => {
     const census = populations.map(population => {
       const seen = count(population);
@@ -50,11 +49,10 @@ function selectReview(candidates: ReadonlyMap<ReviewPopulation, Candidate[]>, da
     const rows = census.flatMap(({ population, kept }) => candidates.get(population)?.slice(0, kept) ?? []);
     const sheet = Buffer.from(renderDigestReview({ date, census, rows }));
     const queue = DigestReviewQueueSchema.parse({
-      date, built_at: openedAt, budget_bytes: budget, census, rows: rows.map(({ row }) => row),
+      date, budget_bytes: budget, census, rows: rows.map(({ row }) => row),
       bytes_written: sheet.byteLength + rows.reduce((bytes, { asset }) => bytes + (asset?.byteLength ?? 0), 0),
     });
-    const bytes = Buffer.from(`${JSON.stringify(queue)}\n`);
-    return { queue, bytes, sheet, rows, total: queue.bytes_written + bytes.byteLength };
+    return { queue, sheet, rows, total: queue.bytes_written };
   };
   const full = select(largest);
   if (full.total <= budget) return full;
@@ -139,7 +137,7 @@ export async function buildDigestReview(input: {
       item_id: itemId, url_key: decision.url_key, population, title: item.title, source_url: item.source_url,
       visual_state: decision.visual_state, none_reason: decision.none_reason, rationale: decision.rationale,
       alt_text: decision.alt_text, asset_relpath: asset === null ? null : `assets/${itemId}.json`,
-      visual_id: deriveVisualId(decision), planned_type: decision.planned_type, rendered_type: decision.rendered_type,
+      planned_type: decision.planned_type, rendered_type: decision.rendered_type,
     };
     const list = candidates.get(population) ?? [];
     list.push({ row, bars, asset });
@@ -188,6 +186,5 @@ export async function buildDigestReview(input: {
   }
   signal.throwIfAborted();
   await writeAtomically(join(output, "index.html"), artifact.sheet);
-  await writeAtomically(join(output, "queue.json"), artifact.bytes);
   return artifact.queue;
 }

@@ -2,10 +2,11 @@
 import { isDeepStrictEqual } from "node:util";
 import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH, REGISTER_TASK_PROCESS_PATH } from "@idhazh/host-probes/api";
 import {
-  StartTaskProfileResponseSchema, StopTaskProfileResponseSchema, RegisterTaskProcessResponseSchema,
+  StartTaskProfileResponseSchema, RegisterTaskProcessResponseSchema,
   StartTaskProfileSchema, RegisterTaskProcessSchema, OwnedProcessInventorySchema,
 } from "@idhazh/host-probes/profile-commands";
-import { summarizeClosedTaskProfile } from "@idhazh/host-probes";
+import { closeTaskProfile, summarizeClosedTaskProfile } from "@idhazh/host-probes";
+import type { ClosedTaskProfile } from "@idhazh/host-probes";
 import { TaskPerformanceMeasurementSchema, taskProcessSlotKey } from "@idhazh/common-contracts";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
 import { z } from "zod";
@@ -124,22 +125,17 @@ export async function beginDigestWork(input: {
       }
       let profileEvidence: {
         opened: NonNullable<typeof opened>;
-        closed: Extract<ReturnType<typeof StopTaskProfileResponseSchema.parse>, { status: "stopped" }>;
+        closed: ClosedTaskProfile;
       } | undefined;
       if (opened !== undefined) {
         try {
-          const result = StopTaskProfileResponseSchema.parse(
-            await input.machine.post(STOP_TASK_PROFILE_PATH, { handle: opened.handle, outcome: observedOutcome }),
-          );
-          if (!accepted || result.status !== "stopped" || result.handle !== opened.handle || result.end_reason !== "explicit_stop"
-            || result.profile.end_reason !== "explicit_stop" || result.profile.outcome !== observedOutcome
-            || !isDeepStrictEqual(result.profile.identity, input.machine.identity)
+          const result = await closeTaskProfile(input.machine.post,
+            { handle: opened.handle, identity: input.machine.identity, target: input.target }, observedOutcome);
+          if (!accepted || result === null || result.profile.end_reason !== "explicit_stop"
             || result.profile.traceId !== opened.traceId || result.profile.spanId !== opened.spanId
             || result.profile.process_measurements === null
             || [...inventory.processes, ...registered].some(entry => !result.profile.process_measurements?.some(
-              row => row.role === entry.role && row.slot === entry.slot))
-            || result.profile.processes.worker.closing.pid !== input.target?.pid
-            || result.profile.processes.worker.closing.start_ticks !== input.target?.start_ticks) {
+              row => row.role === entry.role && row.slot === entry.slot))) {
             throw new Error("Closed digest profile does not match the owned execution");
           }
           const missingText = [...(expectedText ?? [])].some(key => !result.profile.process_measurements?.some(

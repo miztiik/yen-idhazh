@@ -15,10 +15,11 @@ export const similarityUserTurn = (left: string, right: string) =>
 export function similarityBoundedReading(
   model: SimilarityConfig["model"], budget: number, explanation?: ExplanationKnobs,
 ) {
-  if (model.thinking_close === null || model.reasoning_delimiters === null) {
+  if (model.thinking_close === null) {
     throw new Error("Similarity requires the selected thinking preset");
   }
-  const [, close] = model.reasoning_delimiters;
+  // A preset without an inline delimiter pair closes thought with thinking_close itself.
+  const close = model.reasoning_delimiters?.[1] ?? model.thinking_close;
   const closer = model.thinking_close.indexOf(close);
   const framing = model.thinking_close.slice(closer + close.length);
   if (closer < 0 || model.thinking_close.slice(0, closer).trim() || framing.trim()

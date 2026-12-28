@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-28
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -35,9 +35,9 @@ which shape a panel reaches for is
     than from the limit it is measured against.
   - **A share or a cumulative percentage runs 0 to 100**, because a curve that
     stops short of its own top reads as a curve that has not finished. Shipped in
-    `TimeHistogram.svelte`, and in `PromptReusePanel.svelte` on
-    `/console/machine/`, whose stacked bars run 0 to 100 percent of each day's
-    prompt tokens. Native failure mix draws stage counts, not rate lines. Its
+    `TimeHistogram.svelte`, and in `CacheDistributionChart.svelte` on
+    `/console/machine/`, whose cached share of the prompt runs 0 to 100 percent.
+    Native failure mix draws stage counts, not rate lines. Its
     failed-row share stays in words with its recorded-row divisor.
   - **A ratio against a baseline is symmetric about that baseline and carries a
     minimum width**, or a two percent change fills the plot and reads as a rout.
@@ -88,8 +88,8 @@ which shape a panel reaches for is
   fill from the same zero baseline while under 20:1, falling back to two
   single-series rows on distinct axes past 20:1. Whole-number count plots keep
   integer axis bounds and ticks (`0, 1`, never fractional steps).
-  Summary prompt use, room and slot capacity keep one token scale even when
-  their ranges differ more: equality and zero room have meaning only on the
+  Model calls, summary inputs and the context limit keep one token scale even
+  when their ranges differ more: equality and zero room have meaning only on the
   shared axis. The inspection marks and exact readout keep small readings visible.
 - **A panel may carry a shape switch or a grain switch where ONE builder call
   returns every shape it offers.** Never two calls, never a second fetch. That is
@@ -161,10 +161,9 @@ and the bar it draws come from one place.
 - **Capped, with the tail in a sentence.** The sum is printed only where adding
  the hidden magnitudes means something: counts add, distances do not, and a list
  of distances says how many rows are missing and nothing else.
-- **The two empty states say different things.** `Nothing has recorded an article
- length yet.` means the ledger cannot answer. `No article was cut short in these
- 7 days.` means it answered no. Reading the first as the second is the same
- mistake as reading a null as a zero.
+- **The two empty states say different things.** A record that was never
+ published cannot answer, and a window with no matching row answers no. Reading
+ the first as the second is the same mistake as reading a null as a zero.
 - **No row is tinted.** The order is the ranking. A word beside the name carries
  a status where a row has one, because colour is one signal and never the only
  one.
@@ -215,7 +214,8 @@ A CSS-only font increase over unchanged geometry is not a valid substitution.
 
 **A dropped label keeps its tick mark.** A reader counting columns needs the grid
 even where the date is gone, so the marks come from the ceiling and only the
-dates thin.
+dates thin. Value and bin-edge axes thin the same way through `thinLabels`, which
+keeps both ends.
 
 **An endpoint label uses the room around its actual column.** At a plot edge it
 faces inward, because a centred label there would be clipped. Inset date columns
@@ -255,12 +255,6 @@ column - four series or one - and the rules are not negotiable per chart:
 - **Every series at the hovered column, at once.** Comparing four series must
  not cost four hovers. The strip is the legend as well, so the four numbers a
  reader compares are printed once rather than twice.
- Machine placement is the explicit compact projection: its actual mark key
- selects only that qualified machine's count out of the selected UTC day's
- recorded jobs. Day space shows the day and total only. The short standing
- summary is supplemented by complete per-machine counts, known zeros, speed
- context and job details on keyboard/touch day selection. Other charts keep
- their full-column defaults.
 - **As wide as the plot, with its entries side by side.** `chart.readout_max_share`
  is 1: the strip may take the whole width of the plot above it, and its entries
  lie along one line and wrap only when the next one does not fit. Each value
@@ -356,9 +350,9 @@ baseline without turning unavailable values into marks.
 The bounded renderer inventory is the native DateSeries, RunSeries,
 Distribution, PairedScatter, PartsOfOne, Flow and TileStrip components; shared
 Sparkline, RunYield/RunSquares, RunLengths, StageTimings, ThroughputTrend,
-TimeHistogram, SourceCutRange, RankedList and TargetBar;
+TimeHistogram, RankedList and TargetBar;
 FleetDots, TailTrend, AtAGlance, the memory/article-cost and
-source-yield/fetch-time presentations; and the retained timeline and Judgement
+source-yield presentations; and the retained timeline and Judgement
 drawings. New callers use these mechanisms rather than inventing another hover
 protocol. Tables are printed answers, not chart marks.
 
@@ -405,9 +399,11 @@ When a series is drawn as an open-bottom hollow outline bar, its key uses a
 matching outline swatch (`swatchStyle: 'outline'`) in both the standing readout
 and the hover tooltip so key and mark agree one to one.
 
-**A shaded band is keyed by the rows for its two edges.** A band has no mark of
-its own to name, so each edge is a row in the strip and the tooltip, wearing the
-band's tint, and no separate band key is drawn beside the strip.
+**A shaded band is keyed by the rows for its two edges, or by the range in its
+own row.** A band has no mark of its own to name, so each edge is a row in the
+strip and the tooltip, wearing the band's tint, and no separate band key is
+drawn beside the strip. A plot with many banded series, where two rows each
+would bury the readings, gives the range in the series' own row instead.
 
 **A chart of separate records reads one record at a time, in the same strip.** A
 square per run, a bar per shard, a tile per feed-day: these marks share no

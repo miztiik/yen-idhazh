@@ -1,10 +1,9 @@
-/** What does one planner period hold when its members are named, not listed, and the answer is the widened receipt? */
+/** What does maintaining one named planner period answer? */
 import { PlannerLedgerNameSchema } from "@idhazh/common-contracts";
-import type { PlannerMaintenanceFailure } from "@idhazh/common-contracts";
-import type { CapturedMembers } from "../capture-planner-members";
 import type { PlannerLedgerDeclaration } from "../ledger-declaration";
 import type { LedgerRegistration, LedgerSettings } from "../ledger-types";
 import { packPlannerPeriod } from "../pack-planner-period";
+import type { CapturedMembers } from "../pack-planner-period";
 import type { NamedPeriodSources } from "./name-period-sources";
 import type { CompactPeriodName, PeriodNotices, PeriodOutcome } from "./period-maintenance-result";
 import type { MaintenanceStage } from "./period-maintenance-failure";
@@ -24,18 +23,9 @@ export type NamedPlannerPeriodInput<Row extends object> = Readonly<{
 
 const NO_NOTICES: PeriodNotices = { droppedCells: [], unreadablePreferences: [] };
 
-/** The planner packer's steps mapped onto the maintenance stages; a new planner step does not compile until it is placed. */
-const STAGE_OF = {
-  "decode-request": "name-sources", "validate-request": "name-sources", "validate-result": "name-sources",
-  "capture-members": "inspect-sources", "read-sources": "read-sources", "verify-sources": "read-sources",
-  "settle-rows": "settle-rows", "validate-staging": "write-compact", "write-compact": "write-compact",
-  "verify-output": "verify-output", "verify-sources-after-write": "verify-sources-after-write",
-} as const satisfies Record<PlannerMaintenanceFailure["stage"], MaintenanceStage>;
-
 /**
  * The planner family keeps its own rules (a settlement across the period, a cap on the period's raw files, one row group
- * for a year, no writer identity), so this names the members for the same packer the planner scheduler's CLI uses and
- * widens its receipt. The CLI lists a period's folders; the caller here already did.
+ * for a year, no writer identity), so this groups the named members for the planner's packer and widens its answer.
  */
 export async function packNamedPlannerPeriod<Row extends object>(
   input: NamedPlannerPeriodInput<Row>, onStage: (stage: MaintenanceStage) => void,
@@ -55,8 +45,8 @@ export async function packNamedPlannerPeriod<Row extends object>(
       stagingRoot: input.stagingRoot,
     },
     declaration,
-    async () => members,
-    stage => onStage(STAGE_OF[stage]),
+    members,
+    onStage,
   );
   switch (outcome.status) {
     case "written":

@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric (percent or count)",
+    "y": "Value"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-5bk4zxn8x9a31xb8",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1628-1639","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "29"},
+    {"derived": null,"element_id": "quantity-4016-4027","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "95"},
+    {"derived": null,"element_id": "quantity-1605-1616","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "17"},
+    {"derived": null,"element_id": "quantity-2042-2053","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "61"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Monthly AI health use: 17% to 29%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "UK trial accuracy alone vs public use (95% vs under 35%)","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "AI health use and accuracy",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

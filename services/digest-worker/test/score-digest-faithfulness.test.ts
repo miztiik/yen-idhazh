@@ -187,6 +187,7 @@ test("evaluation records capped and full scores with the bound scorer identity",
       expect(row).toMatchObject({
         item_id: article.item_id, output_digest: summary.output_digest, hhem: 0.8,
         hhem_full: 0.9, hhem_delta: -0.1, band: "high", summary_words: 3,
+        source_words: 4, source_words_before_cap: 7, truncation_flagged: true,
         source_digest: createHash("sha256").update(article.text!).digest("hex"),
         scorer_version: identity,
       });

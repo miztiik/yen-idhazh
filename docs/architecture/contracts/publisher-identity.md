@@ -1,12 +1,12 @@
 # Publisher identity
 
-**Last Updated**: 2026-11-02
+**Last Updated**: 2026-12-27
 
 How is a publisher ID created once, then kept stable as names and feeds change?
 
-**Status**: Eight reviewed publisher IDs name 20 active and retired feeds in
-the catalog. Other feed mappings remain unknown until publisher-owned evidence
-confirms their editorial identity. Recorded publisher identity remains metadata
+**Status**: The source catalog carries the current reviewed publisher mappings.
+A feed remains unassigned until publisher-owned evidence confirms its editorial
+identity. Recorded publisher identity remains metadata
 in the isolated planner. Its [selection contract](../sources/feed-curation.md)
 counts current winners by feed and canonical website, not publisher ID.
 I Feed remains a design proposal, not a deployed engine.
@@ -23,24 +23,27 @@ despite common ownership.
 name is separate and can change. Several feeds can explicitly reference one
 publisher ID; their `source_id` values still identify separate feeds.
 
-The maintainer-maintained [source catalog](../../../config/sources.json) declares
+The hand-curated [source catalog](../../../config/sources.json) declares
 the publisher registry beside feed references. Feed entries reference only
 IDs with reviewed publication evidence; missing or uncertain evidence stays
 null.
-Existing story grouping uses the recorded `source_name` masthead through
-`outlet_of`, as the masthead rule describes. That text key is not an immutable
+Existing story grouping uses the recorded `source_name` masthead, casefolded and
+trimmed (`services/cluster-stories/src/draw-story-pairs.ts`), as the masthead
+rule describes. That text key is not an immutable
 publisher ID. This contract does not replace it or change story grouping.
 
 ## Creation and review
 
 Apply this procedure when adding a publisher or assigning a feed:
 
-1. Check the maintainer-controlled source catalog and its existing publisher IDs.
+1. Check the curated source catalog and its existing publisher IDs.
    Use feed metadata only to find possible matches; confirm the editorial
    publication from publisher-owned evidence before assigning an ID. AI may
    help find and compare that evidence, but a feed-ID prefix, domain, feed
    title or parsed article text alone is not proof. Leave uncertain matches
-   unknown.
+   unknown. For a relay, confirm the supplied publication, not the relay's
+   owner. A feed endpoint that now resolves to a parked page cannot supply
+   that confirmation.
 2. Reuse an existing ID when the publication is confirmed to be the same.
    If identity is uncertain, leave it unknown and obtain operator confirmation.
    Do not create a guessed publisher to complete a mapping.
@@ -110,7 +113,7 @@ it must never be reassigned to another publication.
 
 There is no separate alias or reconciliation list. A display-name change edits
 `display_name`; the stable ID does not change. A merger or split changes only
-the current feed-to-publisher assignments after maintainer review. Keep old IDs in
+the current feed-to-publisher assignments after review. Keep old IDs in
 the registry and leave historical observations unchanged; do not redirect or
 rewrite them.
 
@@ -139,16 +142,16 @@ change preserves identity, or that an old reservation was not reused. Catalog
 review establishes those facts; implementation must test the creation and
 historical-read meanings as well as the scalar spelling.
 
-Maintainer-authored catalog configuration uses reader-native validation of the
+Hand-written catalog configuration uses reader-native validation of the
 fields its readers compute on, under `CLAUDE.md` Guardrail #3. It does not need
 a second persisted-payload schema just because it is configuration.
-Publisher identity is carried by the Pydantic-owned shared snapshot and the
-TypeScript copy, with versioned compatible readers and the named binding tests.
+Publisher identity is carried by the TypeScript `SourceSnapshotSchema` and
+`FeedHealthRowSchema`, with versioned compatible readers and the named tests;
+the Python `Sources` copy serves the encoder study's config loader.
 Follow
-[the schema contract](schemas.md#what-holds-the-copy-in-step), including
-`backend/tests/contracts/test_native_typescript_bindings.py`.
-The planner-only TypeScript event exception stays narrow; approval of a
-publisher slug does not create another exception.
+[the schema contract](schemas.md#what-holds-the-copy-in-step).
+The planner-only TypeScript event exception stays narrow; a publisher slug
+does not create another exception.
 
 ## Publisher breadth boundary
 
@@ -163,7 +166,7 @@ It must not discover inputs through a growing repository scan or a new state
 index. The curated source registry remains the identity authority. Fetched text
 is data, never a control value, file path or outbound destination.
 
-Do not add content deduplication to fetch or parse under this approval.
+Do not add content deduplication to fetch or parse under this contract.
 There is no new semantic deduplication, qualitative assessment or story
 classification here. Factual verification and semantic claims of novelty or new
 developments are excluded; exact URL newness within a bounded seen window is
@@ -177,11 +180,11 @@ The isolated planner does not use that ID as a count key or score penalty.
 Its [current-run diversity calculation](../sources/feed-curation.md#current-score-and-exact-choice)
 uses independent feed and website counts. Missing publisher identity neither
 blocks selection nor removes either penalty. This does not add mappings,
-backfill historical identity or change production Python selection.
+backfill historical identity or change production selection.
 
 ## Manual acceptance checklist
 
-Review this contract before approving implementation; these are required
+Review this contract before implementing it; these are required
 acceptance cases, not claims of executed runtime checks:
 
 - [ ] Confirm the editorial unit and provenance before assigning an ID; uncertain
@@ -191,42 +194,41 @@ acceptance cases, not claims of executed runtime checks:
 - [ ] Check the positive and negative examples with the shared slug validator
   and the separate human identity review.
 - [ ] Keep the same ID through display-name and domain changes; prevent reuse
-  of an old ID and change current mappings only after maintainer review of a merger
+  of an old ID and change current mappings only after review of a merger
   or split.
 - [ ] Keep missing historical IDs unknown, without current-catalog backfill.
 - [ ] Review catalog storage, actual feed mappings, persisted-field compatibility
   and cross-language binding coverage before wiring runtime readers or writers.
-- [ ] Keep any `/select-articles` behavior within its separately approved
+- [ ] Keep any `/select-articles` behavior within its own separate
   contract; this identity contract does not authorize fetch/parse content
   deduplication, qualitative assessment, hard day caps or history blocking.
 
 ## Design rationale
 
-Maintainer decision, 2026-10-24 UTC, publisher option A1:
-adopt an immutable curated publisher slug and document its creation before
-implementation. A human-readable key makes catalog review practical; choosing
+**An immutable curated publisher slug, documented before implementation.** A
+human-readable key makes catalog review practical; choosing
 it once prevents a name or endpoint edit from changing the counted publisher.
 This adopts the existing editorial unit, not its mutable masthead text as the
-permanent identifier. Approval covers this contract only, not runtime wiring,
+permanent identifier. The contract covers identity only, not runtime wiring,
 shared persisted fields, feed assignments or the separate API implementation.
 
-Maintainer decision, 2026-10-24 UTC: keep the publisher
-registry in `config/sources.json`, beside the feed references it validates.
+**The publisher registry stays in `config/sources.json`**, beside the feed
+references it validates.
 Use `publishers[]` entries with `id` and `display_name`; each feed has nullable
 `publisher_id`. Do not add separate alias or reconciliation lists. Keep all
 publisher data in config so adding or changing an entry does not need a
 per-publisher code edit. A rename changes the display name; a merger or split
-changes current feed assignments after maintainer review; old IDs and historical
+changes current feed assignments after review; old IDs and historical
 observations remain unchanged. The reviewed catalog change and Git history
 are enough provenance; do not add an `identity_provenance` field.
 
-Maintainer ruling, 2026-10-24 UTC: AI may help identify
-publisher-owned evidence for feed mappings. It must leave a feed unknown when
-that evidence does not settle the publication identity.
+**AI may help identify publisher-owned evidence for feed mappings.** It must
+leave a feed unknown when that evidence does not settle the publication
+identity.
 
-Maintainer-approved catalog delivery, 2026-10-27 UTC: assign stable IDs only
-where official publication material confirms the editorial publication. The
-reviewed sources were the [BBC](https://www.bbc.com/aboutthebbc),
+**A stable ID is assigned only where official publication material confirms the
+editorial publication.** The sources read on 2026-10-27 UTC were the
+[BBC](https://www.bbc.com/aboutthebbc),
 [CGTN](https://www.cgtn.com/about-us.html),
 [CNA](https://www.channelnewsasia.com/about-us),
 [The Conversation Africa](https://theconversation.com/africa/who-we-are),
@@ -246,4 +248,4 @@ backfilled.
 - [Editorial selection](../sources/feed-curation.md) - current isolated planner behavior.
 - [Schema ownership](schemas.md) - shared payloads and the planner-only event exception.
 - [Feed concept](../../concepts/feed.md) - what a feed contributes.
-- [Verification gates](../../how-to/run-the-gates.md) - checks when implementation is approved.
+- [Verification gates](../../how-to/run-the-gates.md) - checks for an implementation.

@@ -1,31 +1,15 @@
 /** Keep one private-pipe HTTP child alive and close and reap only that owned process. */
 import type { HttpChildFailure, HttpChildFailurePolicy, HttpChildKind } from "./http-child-failure";
 import type { SupervisionSettings } from "./load-settings";
-import type { ApiReady, ApiReadiness } from "./api-startup";
-export type HttpChildObservation = {
+import type { ApiReady } from "./api-startup";
+import { tailChildDiagnostics } from "./tail-child-diagnostics";
+import { RUN_LOG_ENV, writeEventLine } from "@idhazh/common-contracts/write-event-line";
+export type HttpChildObservation<Identity = ApiReady> = {
   phase: "started" | "ready" | "startup_failed" | "stopping" | "stopped" | "forced" | "cleanup_failed";
   pid: number;
   exit_code?: number;
-  identity?: ApiReady;
+  identity?: Identity;
 };
-
-async function forwardDiagnostics(stream: ReadableStream<Uint8Array>, write: (line: string) => void) {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let pending = "";
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      pending += done ? decoder.decode() : decoder.decode(value, { stream: true });
-      let newline: number;
-      while ((newline = pending.indexOf("\n")) !== -1) {
-        write(pending.slice(0, newline));
-        pending = pending.slice(newline + 1);
-      }
-      if (done) { if (pending !== "") write(pending); return; }
-    }
-  } finally { reader.releaseLock(); }
-}
 
 async function beforeDeadline<T>(operation: Promise<T>, milliseconds: number, error: () => Error): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -61,27 +45,29 @@ async function readReady(
   } finally { signal.removeEventListener("abort", abort); reader.releaseLock(); }
 }
 
-export async function superviseHttpChild<T, Failure extends HttpChildFailure>(input: {
+export async function superviseHttpChild<T, Failure extends HttpChildFailure, Identity = ApiReady>(input: {
   root: string; serverEntry: string; startup: object; kind: HttpChildKind;
   supervision: SupervisionSettings; maxControlBytes: number;
   failure: HttpChildFailurePolicy<Failure>;
   signal?: AbortSignal;
   diagnostics?: (line: string) => void;
-  observe?: (event: HttpChildObservation) => void;
-  ready: (message: unknown, pid: number, signal: AbortSignal) => Promise<ApiReadiness>;
+  observe?: (event: HttpChildObservation<Identity>) => void;
+  // What the child said it is once ready: a listener identity, or its own ready line.
+  ready: (message: unknown, pid: number, signal: AbortSignal) => Promise<{ origin: string; identity: Identity }>;
   awaitRequestSettlement?: boolean;
-  request: (base: string, signal: AbortSignal, identity: ApiReady) => Promise<T>;
+  request: (base: string, signal: AbortSignal, identity: Identity) => Promise<T>;
 }) {
   const controls = input.supervision;
   const cancellation = new AbortController();
   const signal = AbortSignal.any([cancellation.signal, ...(input.signal === undefined ? [] : [input.signal])]);
   if (signal.aborted) throw input.failure.capture(signal.reason, true);
+  const diagnostics = input.diagnostics === undefined ? undefined : tailChildDiagnostics(input.diagnostics);
+  // A child whose lines are read here keeps no run log: this process records each line it relays.
+  const env = { ...process.env };
+  if (diagnostics !== undefined) delete env[RUN_LOG_ENV];
   const child = Bun.spawn([process.execPath, input.serverEntry], {
-    cwd: input.root, stdin: "pipe", stdout: "pipe", stderr: input.diagnostics === undefined ? "inherit" : "pipe",
+    cwd: input.root, stdin: "pipe", stdout: "pipe", stderr: diagnostics?.descriptor ?? "inherit", env,
   });
-  const diagnostics = input.diagnostics !== undefined && child.stderr !== undefined && child.stderr !== null && typeof child.stderr !== "number"
-    ? forwardDiagnostics(child.stderr, input.diagnostics) : Promise.resolve();
-  void diagnostics.catch(() => {});
   const unexpectedExit = child.exited.then(code => {
     throw input.failure.create(`${input.kind}_CHILD_EXIT`, `HTTP child exited unexpectedly with status ${code}`);
   });
@@ -148,7 +134,7 @@ export async function superviseHttpChild<T, Failure extends HttpChildFailure>(in
       } catch (error) {
         cleanupFailure = error;
         if (error instanceof Error && "code" in error && error.code === `${input.kind}_SHUTDOWN_TIMEOUT`) {
-          if (input.observe === undefined) console.error(JSON.stringify({ event: `${input.kind.toLowerCase()}_child_forced`, pid: child.pid }));
+          if (input.observe === undefined) writeEventLine({ event: `${input.kind.toLowerCase()}_child_forced`, pid: child.pid });
           input.observe?.({ phase: "forced", pid: child.pid });
           child.kill("SIGKILL");
           try {
@@ -158,7 +144,7 @@ export async function superviseHttpChild<T, Failure extends HttpChildFailure>(in
           catch (reapError) { cleanupFailure = new AggregateError([error, reapError], "HTTP child could not be reaped"); }
         }
       }
-      try { await beforeDeadline(diagnostics, controls.forced_exit_timeout_ms, deadlineError(`${input.kind}_DIAGNOSTICS_TIMEOUT`)); }
+      try { diagnostics?.finish(); }
       catch (error) {
         cleanupFailure = cleanupFailure === undefined ? error
           : new AggregateError([cleanupFailure, error], "HTTP child diagnostics and cleanup failed");

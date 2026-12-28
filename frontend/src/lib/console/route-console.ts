@@ -29,8 +29,6 @@ export interface ConsoleDefine {
 	readonly hover_readout: boolean;
 }
 
-export type ReadWriteMetric = 'total' | 'median';
-
 export function tokenDeviationRules(knobs: Readonly<Record<string, number>>): TokenDeviationRules {
 	return checkedTokenDeviationRules({
 		historyRuns: knobs.read_write_history_runs,
@@ -158,10 +156,6 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			(!Number.isSafeInteger(finite.memory_plot_limit_gib) || finite.memory_plot_limit_gib <= 0)) {
 			throw new Error(`${path} knobs.memory_plot_limit_gib must be a positive whole number`);
 		}
-		if (route === 'machine' && Object.hasOwn(finite, 'memory_bar_gap_share') &&
-			(finite.memory_bar_gap_share < 0 || finite.memory_bar_gap_share >= 1)) {
-			throw new Error(`${path} knobs.memory_bar_gap_share must be a share below one`);
-		}
 		if (route === 'machine') {
 			for (const [name, limit] of [['serving_processor_limit', 4], ['memory_tightest_shards', 3]] as const) {
 				if (Object.hasOwn(finite, name) && (!Number.isSafeInteger(finite[name]) || finite[name] < 1 || finite[name] > limit)) {
@@ -171,14 +165,38 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			if (Object.hasOwn(finite, 'memory_room_guide_gib') && finite.memory_room_guide_gib <= 0) {
 				throw new Error(`${path} knobs.memory_room_guide_gib must be positive`);
 			}
+			for (const name of ['panels_per_row', 'line_plot_height_px', 'line_plot_height_phone_px', 'memory_small_process_mib',
+				'processor_limit_cores', 'candle_min_slot_px']) {
+				if (Object.hasOwn(finite, name) && (!Number.isSafeInteger(finite[name]) || finite[name] < 1)) {
+					throw new Error(`${path} knobs.${name} must be a positive whole number`);
+				}
+			}
 		}
 		if (route === 'machine' && ['read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier']
 			.some((key) => Object.hasOwn(finite, key))) tokenDeviationRules(finite);
 		if (route === 'judgement' && ['judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift']
 			.some((id) => panels.has(id))) judgeObservationRules(finite);
+		if (route === 'judgement' && [...panels].some((id) => id.startsWith('topic-'))) {
+			for (const name of ['topic_trials_shown', 'topic_table_days', 'topic_trend_height_px', 'topic_band_max_px',
+				'topic_thread_height_px', 'topic_square_px']) {
+				if (!Number.isSafeInteger(finite[name]) || finite[name] < 1) {
+					throw new Error(`${path} knobs.${name} must be a positive whole number`);
+				}
+			}
+		}
 		if (route === 'voices' && Object.hasOwn(finite, 'feed_preview_rows') &&
 			(!Number.isSafeInteger(finite.feed_preview_rows) || finite.feed_preview_rows < 1)) {
 			throw new Error(`${path} knobs.feed_preview_rows must be a positive whole number`);
+		}
+		// One segment fill per named voice or section; there are five.
+		for (const [panel, knob] of [['top-voices', 'top_voices'], ['article-sections', 'top_sections']] as const) {
+			if (route === 'voices' && panels.has(panel) &&
+				(!Number.isSafeInteger(finite[knob]) || finite[knob] < 1 || finite[knob] > 5)) {
+				throw new Error(`${path} knobs.${knob} must be a whole number from 1 to 5`);
+			}
+		}
+		if (route === 'voices' && panels.has('article-tags') && (!Number.isSafeInteger(finite.top_tags) || finite.top_tags < 1)) {
+			throw new Error(`${path} knobs.top_tags must be a positive whole number`);
 		}
 		if (route === 'model' && panels.has('summary-input') &&
 			(!Number.isSafeInteger(finite.input_cut_example_limit) || finite.input_cut_example_limit < 1 ||

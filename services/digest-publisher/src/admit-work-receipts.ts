@@ -20,13 +20,54 @@ export type WorkEvidenceSource = {
   /** The commit the Work run executed: the writers' git_sha and the add-only baseline commit. */
   revision: string;
 };
-export type AdmittedWorkFile = { path: string; bytes: Uint8Array; sha256: string };
+export type AdmittedWorkFile = { path: string; bytes: Uint8Array; sha256: string; ledger: string; writer: WriterIdentity };
 export type AdmittedWorkShard = { shard: number; files: AdmittedWorkFile[]; scopes: WorkWriteScope[] };
 
 /**
- * Admits each shard on its own: a shard that fails any check lands nothing and is reported by number.
- * Directories, writers and member names are recomputed; the archive supplies only file ids and hashes.
+ * Admits one shard's sealed files, read by name: the manifest, then each file it names. It throws on any failed
+ * check; directories, writers and member names are recomputed, and the sealer supplies only file ids and hashes.
  */
+export async function admitWorkShard(input: {
+  shard: number;
+  catalog: LedgerCatalog;
+  date: string;
+  writer: WriterIdentity;
+  read: (member: string) => Promise<Uint8Array | undefined>;
+}): Promise<{ shard: AdmittedWorkShard; members: ReadonlySet<string> }> {
+  const { shard, writer } = input;
+  const manifestBytes = await input.read(WORK_RECEIPTS_MANIFEST_FILE);
+  if (manifestBytes === undefined) throw new Error("Work receipts archive has no manifest");
+  const manifest = WorkReceiptsManifestSchema.parse(
+    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifestBytes)),
+  );
+  if (manifest.date !== input.date || !isDeepStrictEqual(manifest.writer, writer)) {
+    throw new Error("Work receipts manifest names another run, shard or day");
+  }
+  const members = new Set<string>([WORK_RECEIPTS_MANIFEST_FILE]);
+  const files: AdmittedWorkFile[] = [];
+  const scopes: WorkWriteScope[] = [];
+  const receipts: WorkDeliveryReceipt[] = [];
+  for (const entry of manifest.files) {
+    const derived = deriveWorkReceipt({
+      catalog: input.catalog, date: input.date, writer, entry: { scope: entry.scope, fileId: entry.file_id },
+    });
+    const bytes = await input.read(derived.member);
+    if (bytes === undefined) throw new Error("Work receipts archive lacks a file its manifest names");
+    if (createHash("sha256").update(bytes).digest("hex") !== entry.sha256) {
+      throw new Error("Work receipt bytes disagree with their SHA-256");
+    }
+    members.add(derived.member);
+    scopes.push(derived.scope);
+    receipts.push({ ...derived.receipt, fileSha256: entry.sha256 });
+    files.push({ path: derived.receipt.targetPath, bytes, sha256: entry.sha256, ledger: derived.ledger,
+      writer: derived.scope.writer });
+  }
+  const checked = validateScopes(scopes, writer);
+  checkWorkScopes(validateReceipts(receipts, writer, input.date), checked);
+  return { shard: { shard, files, scopes: checked }, members };
+}
+
+/** Admits each shard on its own: a shard that fails any check lands nothing and is reported by number. */
 export async function admitWorkReceipts(input: {
   archives: ReadonlyMap<number, Uint8Array>;
   catalog: LedgerCatalog;
@@ -47,37 +88,14 @@ export async function admitWorkReceipts(input: {
       }, undefined, input.signal);
       remainingBytes -= read.expandedBytes;
       remainingMembers -= read.members;
-      const writer = input.writerFor(shard);
-      const manifestBytes = read.files.get(WORK_RECEIPTS_MANIFEST_FILE);
-      if (manifestBytes === undefined) throw new Error("Work receipts archive has no manifest");
-      const manifest = WorkReceiptsManifestSchema.parse(
-        JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifestBytes)),
-      );
-      if (manifest.date !== input.date || !isDeepStrictEqual(manifest.writer, writer)) {
-        throw new Error("Work receipts manifest names another run, shard or day");
+      const admitted = await admitWorkShard({
+        shard, catalog: input.catalog, date: input.date, writer: input.writerFor(shard),
+        read: async member => read.files.get(member),
+      });
+      if (read.files.size !== admitted.members.size) {
+        throw new Error("Work receipts archive holds a member its manifest does not name");
       }
-      const named = new Set<string>([WORK_RECEIPTS_MANIFEST_FILE]);
-      const files: AdmittedWorkFile[] = [];
-      const scopes: WorkWriteScope[] = [];
-      const receipts: WorkDeliveryReceipt[] = [];
-      for (const entry of manifest.files) {
-        const derived = deriveWorkReceipt({
-          catalog: input.catalog, date: input.date, writer, entry: { scope: entry.scope, fileId: entry.file_id },
-        });
-        const bytes = read.files.get(derived.member);
-        if (bytes === undefined) throw new Error("Work receipts archive lacks a file its manifest names");
-        if (createHash("sha256").update(bytes).digest("hex") !== entry.sha256) {
-          throw new Error("Work receipt bytes disagree with their SHA-256");
-        }
-        named.add(derived.member);
-        scopes.push(derived.scope);
-        receipts.push({ ...derived.receipt, fileSha256: entry.sha256 });
-        files.push({ path: derived.receipt.targetPath, bytes, sha256: entry.sha256 });
-      }
-      if (read.files.size !== named.size) throw new Error("Work receipts archive holds a member its manifest does not name");
-      const checked = validateScopes(scopes, writer);
-      checkWorkScopes(validateReceipts(receipts, writer, input.date), checked);
-      shards.push({ shard, files, scopes: checked });
+      shards.push(admitted.shard);
     } catch {
       input.signal.throwIfAborted();
       refused.push(shard);

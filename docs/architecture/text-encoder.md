@@ -1,11 +1,11 @@
 # How one job obtains verified text vectors
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-27
 
 The job-local text encoder turns ordered text into bounded vectors. It does
 not own article identity, clustering, publication, or saved vectors.
 It is separate from the [browser search encoder](publishing/the-on-device-encoder-and-its-vectors.md),
-whose model the package's second, optional process [serves to Python callers](#the-search-encoder).
+whose model the package's second, optional process [serves to other callers](#the-search-encoder).
 
 ## Install and prepare
 
@@ -19,8 +19,9 @@ installation and checks.
 
 `config/text-encoder/settings.json` selects the default preset. The
 [text-only FP32 preset](../../config/text-encoder/presets/embeddinggemma-2-onnx-fp32.json)
-pins the export revision, runtime versions, dimensions, context, thread count,
-prefix and SHA-256 of every file the loader needs. Preparation downloads
+fixes the export revision, dimensions, context, thread count, prefix and SHA-256
+of every file the loader needs, and states the oldest runtime versions it
+accepts. Preparation downloads
 only the FP32 graph, its separate weight file, and the named config and
 tokenizer files. It stages verified bytes atomically; the listener checks the
 manifest again and loads from disk only. The loader follows the
@@ -97,8 +98,9 @@ state or authorize a release.
 ## The search encoder
 
 The search encoder is a second process in this package. It serves 384-wide
-vectors from the int8 MiniLM the browser also loads, so a Python caller can write
-and measure search vectors from the weights a reader's tab queries them with. It is
+vectors from the int8 MiniLM the browser also loads, so the digest publisher and
+other callers write and measure search vectors with the weights a reader's tab
+queries them with. It is
 optional: the text encoder above stays required, and a failure here stops
 neither it nor a shard. It writes no vector; the caller publishes.
 
@@ -237,10 +239,10 @@ or mismatched response context is not counted as an observation.
 in `config/hono-server.json` and the lease, identity and limits from the binding in the
 environment; no environment value can name another address. Its `encode(texts)` is the
 `Encoder` protocol: one unit vector per text, in order, and a batch past the binding's
-`max_texts` goes in several requests. The cap is the caller's: `assist.max_tokens` for
-search vectors, the vector backfill and the retrieval tool, and
-`classification_encoding.max_tokens` for article tags. The work shard uses the
-client for [article tags](../concepts/classification.md#label-decisions-for-prepared-shards).
+`max_texts` goes in several requests. The cap is the caller's: the retrieval tool sends
+`assist.max_tokens`. TypeScript callers use the same route, with `assist.max_tokens` for
+search vectors and `classification_encoding.max_tokens` for
+[article tags](../concepts/classification.md#label-decisions-for-prepared-shards).
 
 Everything that goes wrong with the process raises `SearchEncoderError`, a `RuntimeError`,
 so a caller that treats a `ValueError` as bad input never takes a missing process for a bad
@@ -252,7 +254,7 @@ declared shape or holds another count than the texts. A step no summary needs ca
 and drops itself ([principles](../concepts/principles.md)).
 
 Strict callers use `require_binding()` before doing work that might not call
-`encode`, including a named repair of a complete day. An empty encode does not
+`encode`, as the retrieval evaluation does. An empty encode does not
 check a binding.
 
 Our own side fails differently. Building the client raises `ValueError`, outside any such
@@ -319,11 +321,9 @@ required one's recording, startup and health shape. A command is never run twice
 that has already produced output cannot be assumed safe to repeat.
 
 The Python client compares the process's weights digest with the committed digest when
-it is built, and not at the first request. The first request runs inside an optional
-step, which records whatever it raises once and drops the step, so a disagreement about
-which model is serving would read as "no vectors today" and stop nothing. A missing
-binding is the opposite case, an optional process that is not there, so it raises at the
-first request, inside the step. The copy of the binding is closed, because both sides must
+it is built, so a disagreement about which model is serving stops the run before any
+text is sent. A missing binding is the opposite case, an optional process that is not
+there, so it raises at the first request. The copy of the binding is closed, because both sides must
 agree on all of it; the copy of an answer holds only the fields Python reads, so the
 TypeScript owner can add one without breaking a caller.
 

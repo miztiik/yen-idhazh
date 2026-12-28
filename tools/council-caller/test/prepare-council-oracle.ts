@@ -102,8 +102,9 @@ export async function oracleArchive(scratchRoot = join(ROOT, "backend", "var")) 
   const archive = join(scratch, "program.tar");
   const config = join(ROOT, "config");
   const guardrails = `judges/${GUARDRAILS_JUDGE_ID}.json`, content = `judges/${CONTENT}.json`;
-  const [app, guard] = await Promise.all([
+  const [app, guard, similarity] = await Promise.all([
     Bun.file(join(config, "idhazh.json")).json(), Bun.file(join(config, guardrails)).json(),
+    Bun.file(join(config, content)).json(),
   ]);
   const inputs = new Set([
     "idhazh.json", "llm_council.json", "llm_council_job_timeouts.json", "ledgers.json",
@@ -114,6 +115,7 @@ export async function oracleArchive(scratchRoot = join(ROOT, "backend", "var")) 
     "judges/content-similarity-canaries.json", guardrails, content,
     app.prompt_files.write_digest_summary, app.prompt_files.compare_articles,
     guard.self_checks_file, guard.prompt_file,
+    "topic-metrics.json", ...Object.values<string>(similarity.tree_cases.prompt_files),
   ]);
   git(ROOT, "archive", "--format=tar", "-o", archive, "HEAD",
     ...Array.from(inputs, name => `config/${name}`));
@@ -184,6 +186,15 @@ export async function prepareOracle(input: {
     await putFile(root, roster, JSON.stringify({
       ...held, shard_timeout_minutes: held.shard_preamble_minutes + held.shard_wrap_up_minutes + 1,
     }));
+  } else if (input.failure === "observation") {
+    // Observations are shared by model file, so the refused judge needs a model the guardrails judge does not serve.
+    const path = `config/judges/${CONTENT}.json`, own = "models/similarity-only.json";
+    const held = await Bun.file(join(root, path)).json();
+    const preset = await Bun.file(join(root, "config", held.models_file)).json();
+    await putFile(root, `config/${own}`, JSON.stringify({
+      ...preset, summarizer: { ...preset.summarizer, file: "similarity-only.gguf" },
+    }));
+    await putFile(root, path, JSON.stringify({ ...held, models_file: own }));
   }
   const config = await loadGuardrailsConfig(join(root, "config"), {
     LLAMA_CPP_BUILD: (await recordedGuardrails()).build,
@@ -198,7 +209,7 @@ export async function prepareOracle(input: {
       prompt_sha256: "c".repeat(64), sanitizer_version: "idhazh-sanitizer-3", llama_cpp_build: config.llamaCppBuild,
       stage_outcome: stage, failure_code: summarized ? null : "layer1_stop",
       sanitizer_precheck_passed: stage !== "blocked_by_python", schema_valid: summarized,
-      reasoning_leaked: false, leaked_address_triggered: false, blocked_domain_hit: false,
+      reasoning_leaked: false, leaked_address_triggered: false, blocked_domain_hit: false, injection_breached: false,
       wall_ms: 1, recorded_at: `${DAY}T08:00:00Z`,
       ...(summarized ? { ...CANDIDATE, output_digest: "d".repeat(64) } : {}),
       ...extra,
@@ -212,20 +223,23 @@ export async function prepareOracle(input: {
     }),
     row(`${DAY}-4103`, "summarized"),
   ];
-  const seed = input.empty ? undefined : await persistLedger({
-    ledger: "canary-runs", rowContract: CanaryRunRowContract, rows,
-    outputRoot: join(root, "state"), registryEntry: config.canaryRunsRegistration,
-    ledgerSettings: config.ledgerSettings, period: { tier: "raw", covers: DAY },
-    writerContext: {
-      run_id: SOURCE_RUN, attempt: 1, job: null, pipeline_name: "model-guardrails",
-      task_name: "run-model-canaries", shard: 0, producer: "fixture.canary_runs", git_sha: "a".repeat(40),
-    },
-  });
-  git(root, "init", "-q", "--initial-branch=main");
-  if (seed !== undefined) {
+  // As in production, each canary run files its own rows.
+  const seedPaths: string[] = [];
+  for (const sourceRow of input.empty ? [] : rows) {
+    const seed = await persistLedger({
+      ledger: "canary-runs", rowContract: CanaryRunRowContract, rows: [sourceRow],
+      outputRoot: join(root, "state"), registryEntry: config.canaryRunsRegistration,
+      ledgerSettings: config.ledgerSettings, period: { tier: "raw", covers: DAY },
+      writerContext: {
+        run_id: sourceRow.run_id, attempt: 1, job: null, pipeline_name: "model-guardrails",
+        task_name: "run-model-canaries", shard: 0, producer: "fixture.canary_runs", git_sha: "a".repeat(40),
+      },
+    });
     if (seed.status !== "written") throw new Error("Oracle seed was not written");
-    git(root, "add", "--", ...seed.files.map(file => `state/${file.path}`));
+    seedPaths.push(...seed.files.map(file => `state/${file.path}`));
   }
+  git(root, "init", "-q", "--initial-branch=main");
+  if (seedPaths.length > 0) git(root, "add", "--", ...seedPaths);
   git(root, "commit", "--allow-empty", "-qm", "Seed local Council inputs");
   // Planning reads the working tree and settlement reads the pinned commit, so a file that only the commit holds
   // is evidence that only settlement can see.

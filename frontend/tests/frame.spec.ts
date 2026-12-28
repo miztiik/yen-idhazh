@@ -7,9 +7,12 @@ import {
 	dayColumns,
 	dayTicks,
 	frame,
+	labelGutter,
 	linearAxis,
 	logAxis,
 	MARGIN,
+	MAX_GUTTER_SHARE,
+	shareDomain,
 	SPARSE_COVERAGE
 } from '../src/lib/charts/frame';
 import { nearestColumn, type ReadoutMark } from '../src/lib/charts/readout';
@@ -36,6 +39,21 @@ test('the plot box is the frame less its margins', () => {
 	expect(box.bottom).toBe(200 - MARGIN.bottom);
 	expect(box.innerWidth).toBe(600 - MARGIN.left - MARGIN.right);
 	expect(box.innerHeight).toBe(200 - MARGIN.top - MARGIN.bottom);
+});
+
+test('a label gutter is measured, and refused where the frame cannot spare it', () => {
+	// `inside-climate-news` is the widest source id in the committed ledger.
+	const names = ['heatmap', 'inside-climate-news', 'aws-ml-blog'];
+	const wide = labelGutter(names, 11, 10, 1342);
+	expect(wide, 'a page-wide frame can hold the names beside the plot').not.toBeNull();
+	expect(wide ?? 0).toBeLessThanOrEqual(1342 * MAX_GUTTER_SHARE);
+	// The widest name decides, not the first or the last.
+	expect(wide).toBe(labelGutter(['inside-climate-news'], 11, 10, 1342));
+	// Null tells the caller to put the names above their marks, never to shrink
+	// the plot behind them or to shorten a name.
+	expect(labelGutter(names, 11, 10, 324), 'a phone frame cannot').toBeNull();
+	// An empty set needs only the gap, whatever the frame.
+	expect(labelGutter([], 11, 10, 324)).toBe(10);
 });
 
 test('a frame narrower than its own margins does not turn inside out', () => {
@@ -121,6 +139,23 @@ test('a log domain over one decade still spans a decade', () => {
 	const axis = logAxis([120, 140], [0, 100]);
 	expect(axis.domain[1]).toBeGreaterThan(axis.domain[0]);
 	expect(axis.ticks.length).toBeGreaterThanOrEqual(2);
+});
+
+test('a tight log top stops at the first 1, 2 or 5 step above the data', () => {
+	const axis = logAxis([1_200, 32_768], [0, 100], { tightTop: true });
+	expect(axis.domain).toEqual([1000, 50_000]);
+	expect(axis.ticks).toEqual([1000, 10_000]);
+	expect(axis.scale(50_000)).toBeCloseTo(100, 6);
+});
+
+test('a share scale fits close around its readings, inside 0 to 100', () => {
+	expect(shareDomain([19.6, 58.6, 41])).toEqual([15, 60]);
+	expect(shareDomain([0.4, 99.7])).toEqual([0, 100]);
+});
+
+test('a share scale with no range to fit is the whole scale', () => {
+	expect(shareDomain([])).toEqual([0, 100]);
+	expect(shareDomain([42, 42])).toEqual([0, 100]);
 });
 
 test('the drawn width is the measured one, and the knob until there is one', () => {
@@ -210,7 +245,7 @@ const BOX = frame(760, 220);
  * passes, so the even-spacing rule is tested on the arithmetic it will meet. */
 const MONTH = dayColumns(30, BOX);
 const WEEK_PADDED = dayColumns(7, BOX, 12);
-/** Article lengths on a log axis, which is what the source-cut range draws.
+/** Article lengths on a log axis.
  * Ascending and unevenly spaced, so it is the ordered search's own case. Powers
  * of two would not be: a doubling series on a log axis comes out evenly spaced,
  * and the first draft of this fixture was answered by the arithmetic rule. */

@@ -15,6 +15,7 @@ import {
   readVerifiedParquetRows, regularLedgerPath,
 } from "@idhazh/ledger-file-writer";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ConsoleBandHostReading } from "./console-band-machine";
 
 type EvidenceLedger = "host-fingerprint" | "task-performance";
@@ -395,7 +396,7 @@ export async function readConsoleBandHostEvidence(input: {
   const warnings: ConsoleBandHostEvidenceWarning[] = [];
   const warn = (warning: ConsoleBandHostEvidenceWarning) => {
     warnings.push(warning);
-    process.stderr.write(`${JSON.stringify({ event: "console-band-host-evidence", ...warning })}\n`);
+    writeEventLine({ event: "console-band-host-evidence", ...warning });
   };
   if (days.length === 0) return { hostReadings: [], warnings };
 

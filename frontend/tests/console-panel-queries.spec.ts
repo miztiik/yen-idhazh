@@ -3,8 +3,7 @@ import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { FLEET_COLUMNS } from '../src/lib/charts/fleet';
-import { platformMixQuery, runShardsQuery, slowerOnSameWorkQuery } from '../src/lib/console/queries/machine';
+import { platformMixQuery, runShardsQuery } from '../src/lib/console/queries/machine';
 import { summaryLengthQuery } from '../src/lib/console/queries/model';
 import { compareRuns, failedRuleQuery, hostKey, joinItemHosts, newestRunRows } from '../src/lib/console/queries/shared';
 import { feedsFailedQuery } from '../src/lib/console/queries/voices';
@@ -21,7 +20,7 @@ import {
 import {
 	coalesceLedgerQueries, planCoalescedGroups, projectSlice
 } from '../src/lib/console/coalesce-ledger-queries';
-import { finiteCell, itemRates, nearestRank, qualifyingWork, referenceWork, typicalSeconds } from '../src/lib/console/rates';
+import { finiteCell, itemRates, nearestRank, qualifyingWork } from '../src/lib/console/rates';
 import type { Row, SliceResult } from '../src/lib/data/ledger';
 import type { LedgerReach } from '../src/lib/data/ledger-reach';
 import { reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
@@ -40,13 +39,25 @@ import { numberFormat } from './support/number-format';
 import { councilActivity, councilJudges, councilHistory, councilPartCounts } from '../src/lib/console/council-runs';
 import { orderedMatrixLayout } from '../src/lib/charts/ordered-matrix';
 import { compactActivity, gardenerWait } from '../src/lib/console/operations/gardener-activity';
-import { describeGardenerTasks, gardenerHoverFacts, gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
+import {
+	describeGardenerTasks, GARDENER_RECOVERIES, GARDENER_STOPS, gardenerHoverFacts, gardenerOutcomes, gardenerReports
+} from '../src/lib/console/operations/gardener-reports';
+import { RecoveryNoteSchema, StopReasonSchema } from '../../packages/common-contracts/src/schemas/gardener-fault.schema';
+import { layoutGardenerAttempts } from '../src/lib/console/operations/layout-gardener-attempts';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 import { corpusProgress, nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
 import { deriveCorpusView, yieldPartsOf } from '../src/lib/console/operations/corpus-charts';
 import { parseDailyCronMinutes } from '../src/lib/server/config';
+import type { DeclaredPanelQuery } from '../src/lib/console/queries/declared-query';
 
 const PRESETS = [3, 7, 30] as const;
+
+/** A windowed item question whose answer tells the fixture's rows apart; no panel asks it. */
+const itemWindowQuery = {
+	name: 'itemWindowQuery', ledger: 'item-health',
+	columns: ['date', 'source_id', 'prefill_ms', 'input_tokens', 'cached_tokens', 'decode_ms', 'output_tokens'],
+	span: 'window'
+} as const satisfies DeclaredPanelQuery;
 
 test('corpus progress takes the greatest verified replacement count and keeps zero distinct from null', () => {
 	const run = {
@@ -248,20 +259,21 @@ test('Gardener reconciles shards, daily verdicts, no-run vs unavailable days, an
 		task: 'workflow-artifacts', dry_run: true, stopped_because: 'ceiling', selected: 25, deleted: 10,
 		work_ended_at: '2026-11-15T07:12:00Z', candidates_seen: 33, recovered: '[]'
 	};
-	const compact = { ...artifact, shard: 0, task: 'compact-gardener', dry_run: false,
+	const compact = { ...artifact, date: '2026-11-16', run_id: '2026-11-16-2', task: 'compact-gardener', dry_run: false,
 		stopped_because: 'deferred', fault: 'packed-file-unreadable', resume_from: '2026-11-08',
 		work_ended_at: '2026-11-16T00:01:00Z' };
+	const complete = { ...compact, date: '2026-11-19', run_id: '2026-11-19-4',
+		work_ended_at: '2026-11-19T00:01:00Z', duration_ms: 1079, stopped_because: 'exhausted',
+		fault: null, resume_from: null };
 	const { byDay } = gardenerReports([
 		artifact,
 		compact,
 		{ ...compact, shard: 1 },
-		{ ...compact, work_ended_at: '2026-11-17T00:01:00Z' },
+		{ ...compact, date: '2026-11-17', run_id: '2026-11-17-3', work_ended_at: '2026-11-17T00:01:00Z' },
 		{ ...compact, task: 'prune-reports', stopped_because: 'ceiling', fault: null },
 		{ ...compact, task: 'compact-articles', stopped_because: 'failed', fault: 'raised' },
-		{ ...compact, shard: 0, work_ended_at: '2026-11-19T00:01:00Z', stopped_because: 'exhausted',
-			fault: null, resume_from: null, recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' },
-		{ ...compact, shard: 1, work_ended_at: '2026-11-19T00:02:00Z', stopped_because: 'exhausted',
-			fault: null, resume_from: null, recovered: '[]' }
+		{ ...complete, recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' },
+		{ ...complete, shard: 1, work_ended_at: '2026-11-19T00:02:00Z', recovered: '[]' }
 	]);
 	const calendar = ['2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'];
 	const outcomes = gardenerOutcomes(calendar, byDay, {
@@ -277,21 +289,20 @@ test('Gardener reconciles shards, daily verdicts, no-run vs unavailable days, an
 	expect(outcomes.totals).toEqual({
 		cleanDays: 1, partialDays: 2, alertDays: 2, unreadDays: 1, awaitingDays: 0, readableDays: 5
 	});
-	expect(describeGardenerTasks(byDay.get('2026-11-19') ?? [])).toEqual([
+	expect(describeGardenerTasks(byDay.get('2026-11-19') ?? [])).toMatchObject([
 		{
-			shard: 0,
-			task: 'compact-gardener',
-			mark: 'recovered',
-			badgeKey: 'recovered',
-			badgeWord: 'Recovery',
-			explain: 'Self-healed inline: existing file restored to index (2026-09).'
-		}
+			mark: 'complete',
+			report: { shard: 0, task: 'compact-gardener', durationMs: 1079,
+				recovery: [{ label: 'Existing file restored to index', subject: '2026-09' }] }
+		},
+		{ mark: 'complete', report: { shard: 1, task: 'compact-gardener', recovery: [] } }
 	]);
 	const hover = gardenerHoverFacts(outcomes.summaries, new Map([
 		['2026-11-19', { monthlyCount: 2, monthlyLabel: 'September 2026', yearlyCount: 1, yearlyLabel: '2025' }]
 	]));
 	expect(hover[4]?.facts.map((fact) => ({ label: fact.label, swatchMark: fact.swatchMark }))).toEqual([
 		{ label: 'Tasks finished', swatchMark: 'complete' },
+		{ label: 'Attempts reported', swatchMark: undefined },
 		{ label: 'Shards reported', swatchMark: 'complete' },
 		{ label: 'Recovery', swatchMark: 'recovered' },
 		{ label: 'Monthly rollup', swatchMark: 'monthly' },
@@ -312,6 +323,45 @@ test('Gardener reconciles shards, daily verdicts, no-run vs unavailable days, an
 	expect(failed.cells[2].draw).toBe(false);
 	expect(byDay.get('2026-11-15')).toMatchObject([{ dryRun: true, checked: 33, selected: 25, deleted: 10 }]);
 	expect(recovery.cells[4].draw).toBe(true);
+});
+
+test('Gardener keeps runs and retries separate and leaves a cross-midnight shard on its wake day', () => {
+	const day = '2026-12-22';
+	const nextDay = '2026-12-23';
+	const task: Row = {
+		date: day, run_id: `${day}-1`, attempt: 1, job: 'run-tasks', shard: 0, task: 'compact-gardener',
+		work_ended_at: `${day}T20:00:00Z`, dry_run: false, stopped_because: 'exhausted', recovered: '[]'
+	};
+	const { byDay } = gardenerReports([
+		{ ...task, stopped_because: 'failed', fault: 'raised' },
+		{ ...task, attempt: 2, shard: 1, work_ended_at: `${day}T21:00:00Z` },
+		{ ...task, run_id: `${day}-2`, work_ended_at: `${day}T23:59:00Z` },
+		{ ...task, run_id: `${day}-2`, shard: 1, work_ended_at: `${nextDay}T00:01:00Z` }
+	]);
+	const [summary, next] = gardenerOutcomes([day, nextDay], byDay, { expectedShards: 2 }).summaries;
+	expect(summary).toMatchObject({ runs: 3, state: 'failed', shardsReported: 4, expectedReports: 6 });
+	expect(summary.attempts.map(({ key, state, shardStates }) => ({ key, state, shardStates }))).toEqual([
+		{ key: `${day}-2/1`, state: 'complete', shardStates: ['complete', 'complete'] },
+		{ key: `${day}-1/2`, state: 'partial', shardStates: ['missing', 'complete'] },
+		{ key: `${day}-1/1`, state: 'failed', shardStates: ['failed', 'missing'] }
+	]);
+	expect(next.runs).toBe(0);
+});
+
+test('the console names every stop and recovery word the Gardener writes', () => {
+	expect([...GARDENER_STOPS]).toEqual(StopReasonSchema.options);
+	expect([...GARDENER_RECOVERIES]).toEqual(RecoveryNoteSchema.options);
+});
+
+test('Gardener widens a busy day instead of shrinking away its attempt matrices', () => {
+	const attempts = Array.from({ length: 90 }, () => 1);
+	attempts[88] = 7;
+	const plot = layoutGardenerAttempts(1100, 24, attempts);
+	expect(plot.width).toBeGreaterThan(1100);
+	expect(plot.days[88].width).toBeGreaterThanOrEqual(7 * plot.pitch);
+	expect(plot.days[88].width).toBeGreaterThan(plot.days[89].width);
+	expect(plot.matrix.cols * plot.matrix.rows).toBeGreaterThanOrEqual(24);
+	expect(plot.matrix.widthPx).toBeLessThan(plot.pitch);
 });
 
 function activityNotesClean(lines: unknown) { return lines; }
@@ -453,13 +503,13 @@ test('build-time throughput keeps interpolated readings without changing its wei
 });
 
 /** A named, bounded day fixture; numeric and boolean cells really enter Parquet. */
-function item(day: string, cpu = 'machine-a'): Row {
+function item(day: string, source = 'fixture-source'): Row {
 	return {
 		date: day, run_id: `${day}-10`, machine_job: null, machine_shard: 0,
-		cpu_model: cpu, prefill_ms: 1000, input_tokens: 300, cached_tokens: 100,
+		prefill_ms: 1000, input_tokens: 300, cached_tokens: 100,
 		decode_ms: 2000, output_tokens: 80,
 		stage: 'fetch', outcome: 'failed', code: 'http_rate_limited', failed_rule: 'reply_shape',
-		source_id: 'fixture-source', http_status: 429, source_form: 'article', tier: 1
+		source_id: source, tier: 1
 	};
 }
 
@@ -470,7 +520,6 @@ function host(day: string): Row {
 		fingerprint: '0123456789abcdef', fingerprint_version: 2,
 		unit_id: 'e0d16ee0-85e9-54c9-8581-855fe862dc20', attempt: 1,
 		cpu_model: 'machine-a', l3_cache_bytes: 32 * 2 ** 20, cpu_logical_processors: 8,
-		server_prompt_tokens: 200, server_prompt_seconds: 1,
 		cores: null, threads: null, mhz_max: null, mhz_at_probe: null
 	};
 }
@@ -479,7 +528,7 @@ async function writeWindowLedgers(root: string): Promise<void> {
 	await buildRows(root, 'item-health', [
 		{ covers: '2026-09-24', rows: [item('2026-09-24')] },
 		{ covers: '2026-09-25', rows: [item('2026-09-25')] },
-		{ covers: '2026-09-26', rows: [item('2026-09-26', 'machine-b')] }
+		{ covers: '2026-09-26', rows: [item('2026-09-26', 'source-b')] }
 	]);
 	await buildRows(root, 'host-fingerprint', [
 		{ covers: '2026-09-24', rows: [host('2026-09-24')] },
@@ -561,10 +610,10 @@ test('each span uses the shared data end and widest takes the explicitly passed 
 			'summary-quality-evals': { state: 'ok', first: '2026-08-01', through: '2026-09-28', lastRows: null, fault: null }
 		}
 	};
-	expect(rangeFor(slowerOnSameWorkQuery, 3, reach, PRESETS)).toEqual({
+	expect(rangeFor(itemWindowQuery, 3, reach, PRESETS)).toEqual({
 		from: '2026-09-24', to: '2026-09-26', days: 3, asked: 3
 	});
-	expect(rangeFor({ ...slowerOnSameWorkQuery, span: 'newest-day' }, 3, reach, PRESETS)).toEqual({
+	expect(rangeFor({ ...itemWindowQuery, span: 'newest-day' }, 3, reach, PRESETS)).toEqual({
 		from: '2026-09-26', to: '2026-09-26', days: 1, asked: 1
 	});
 	expect(rangeFor(runShardsQuery, 3, reach, [7, 14])).toEqual({
@@ -585,16 +634,16 @@ test('the real three-ledger door anchors at the oldest end and asks each ledger 
 	const reader = createQueryWindow(diskDoor(root));
 	const reach = await reader.routeReach(['item-health', 'host-fingerprint', 'summary-quality-evals']);
 	expect(reach.through).toBe('2026-09-25');
-	const healthRange = asRange(rangeFor(slowerOnSameWorkQuery, 3, reach, PRESETS));
+	const healthRange = asRange(rangeFor(itemWindowQuery, 3, reach, PRESETS));
 	const scoreRange = asRange(rangeFor(summaryLengthQuery, 3, reach, PRESETS));
 	expect(healthRange).toEqual({ from: '2026-09-24', to: '2026-09-25', days: 2, asked: 3 });
 	expect(scoreRange).toEqual({ from: '2026-09-25', to: '2026-09-25', days: 1, asked: 3 });
-	const health = await reader.sliceOnce(slowerOnSameWorkQuery, healthRange);
+	const health = await reader.sliceOnce(itemWindowQuery, healthRange);
 	const score = await reader.sliceOnce(summaryLengthQuery, scoreRange);
 	const machines = await reader.sliceOnce(platformMixQuery, asRange(rangeFor(platformMixQuery, 3, reach, PRESETS)));
 	expect(health.state).toBe('ok');
 	expect(health.rows).toEqual(['2026-09-24', '2026-09-25'].map((date) => ({
-		date, cpu_model: 'machine-a', prefill_ms: 1000, input_tokens: 300,
+		date, source_id: 'fixture-source', prefill_ms: 1000, input_tokens: 300,
 		cached_tokens: 100, decode_ms: 2000, output_tokens: 80
 	})));
 	expect(score.rows).toEqual([{
@@ -605,10 +654,8 @@ test('the real three-ledger door anchors at the oldest end and asks each ledger 
 	expect(platformMixQuery.columns).toEqual([
 		'version', 'date', 'run_id', 'job', 'pipeline_name', 'task_name', 'shard', 'fingerprint', 'fingerprint_version',
 		'unit_id', 'attempt', 'cpu_model', 'l3_cache_bytes', 'cpu_logical_processors',
-		'server_prompt_tokens', 'server_prompt_seconds',
 		'cores', 'threads', 'mhz_max', 'mhz_at_probe'
 	]);
-	expect(platformMixQuery.columns).toEqual(expect.arrayContaining([...FLEET_COLUMNS]));
 });
 
 test('item-only timing panels share the newest article day despite lagging hardware records', async ({}, info) => {
@@ -616,7 +663,7 @@ test('item-only timing panels share the newest article day despite lagging hardw
 	const day = '2026-09-26';
 	const article = (run: string, item: string, shard: number, ms: number | null): Row => ({
 		date: day, run_id: `${day}-${run}`, item_id: item, source_id: 'source', machine_shard: shard, item_total_ms: ms,
-		fetch_ms: null, extract_ms: null, summarize_ms: null, faithfulness_ms: null, stage_gap_ms: null, queue_wait_ms: null
+		analyze_ms: null, summarize_ms: null, faithfulness_ms: null, stage_gap_ms: null, queue_wait_ms: null
 	});
 	await buildRows(root, 'item-health', [
 		{ covers: '2026-09-24', rows: [item('2026-09-24')] },
@@ -667,7 +714,7 @@ test('structured fetch predicates cross the real door rather than filtering the 
 	const answer = await reader.sliceOnce(feedsFailedQuery, asRange(rangeFor(feedsFailedQuery, 3, reach, PRESETS)));
 	expect(answer.rows).toEqual([{
 		date: '2026-09-25', source_id: 'fixture-source', stage: 'fetch', outcome: 'failed',
-		code: 'http_rate_limited', http_status: 429, source_form: 'article', tier: 1
+		code: 'http_rate_limited', tier: 1
 	}]);
 });
 
@@ -688,7 +735,7 @@ test('unavailable reaches have no day and lead to no slice; empty and missing le
 	expect(reach.ledgers['item-health']).toEqual({ state: 'unreachable' });
 	expect(reach.ledgers['host-fingerprint']).toEqual({ state: 'quiet' });
 	expect(reach.ledgers['summary-quality-evals']).toEqual({ state: 'missing', fault: 'not-packed' });
-	for (const query of [slowerOnSameWorkQuery, platformMixQuery, summaryLengthQuery]) {
+	for (const query of [itemWindowQuery, platformMixQuery, summaryLengthQuery]) {
 		const range = rangeFor(query, 3, reach, PRESETS);
 		if ('from' in range) await reader.sliceOnce(query, range);
 		expect(range).toEqual(reach.ledgers[query.ledger]);
@@ -702,7 +749,7 @@ test('a ledger starting after the common data end is quiet rather than an invert
 		through: '2026-09-24',
 		ledgers: { 'item-health': { state: 'ok', first: '2026-09-25', through: '2026-09-26', lastRows: null, fault: null } }
 	};
-	expect(rangeFor(slowerOnSameWorkQuery, 3, reach, PRESETS)).toEqual({ state: 'quiet' });
+	expect(rangeFor(itemWindowQuery, 3, reach, PRESETS)).toEqual({ state: 'quiet' });
 });
 
 test('recent windows survive tab and preset changes; eviction and explicit retry read again', async ({}, info) => {
@@ -716,33 +763,33 @@ test('recent windows survive tab and preset changes; eviction and explicit retry
 	}, 2);
 	const wide = windowRange(3, '2026-09-26', '2026-09-24');
 	const narrow = windowRange(1, '2026-09-26', '2026-09-24');
-	const first = reader.sliceOnce(slowerOnSameWorkQuery, wide);
-	expect(reader.sliceOnce(slowerOnSameWorkQuery, wide)).toBe(first);
+	const first = reader.sliceOnce(itemWindowQuery, wide);
+	expect(reader.sliceOnce(itemWindowQuery, wide)).toBe(first);
 	expect((await first).rows).toHaveLength(3);
-	const next = reader.sliceOnce(slowerOnSameWorkQuery, narrow);
+	const next = reader.sliceOnce(itemWindowQuery, narrow);
 	expect(next).not.toBe(first);
 	expect((await next).rows).toHaveLength(1);
-	const back = reader.sliceOnce(slowerOnSameWorkQuery, wide);
+	const back = reader.sliceOnce(itemWindowQuery, wide);
 	expect(back).toBe(first);
 	await back;
 	expect(calls).toBe(2);
-	const otherShape = { ...slowerOnSameWorkQuery, columns: ['cpu_model'] };
-	expect((await reader.sliceOnce(otherShape, wide)).rows[0]).toEqual({ cpu_model: 'machine-a' });
-	expect(reader.sliceOnce(slowerOnSameWorkQuery, wide)).toBe(first);
+	const otherShape = { ...itemWindowQuery, columns: ['source_id'] };
+	expect((await reader.sliceOnce(otherShape, wide)).rows[0]).toEqual({ source_id: 'fixture-source' });
+	expect(reader.sliceOnce(itemWindowQuery, wide)).toBe(first);
 	expect(calls).toBe(3);
 	const middle = windowRange(2, '2026-09-26', '2026-09-24');
-	await reader.sliceOnce(slowerOnSameWorkQuery, middle);
-	const evicted = reader.sliceOnce(slowerOnSameWorkQuery, narrow);
+	await reader.sliceOnce(itemWindowQuery, middle);
+	const evicted = reader.sliceOnce(itemWindowQuery, narrow);
 	expect(evicted).not.toBe(next);
 	await evicted;
 	expect(calls).toBe(5);
-	reader.retryAsks([slowerOnSameWorkQuery]);
-	const retried = reader.sliceOnce(slowerOnSameWorkQuery, wide);
+	reader.retryAsks([itemWindowQuery]);
+	const retried = reader.sliceOnce(itemWindowQuery, wide);
 	expect(retried).not.toBe(back);
 	await retried;
 	expect(calls).toBe(6);
 	reader.retryAsks();
-	await reader.sliceOnce(slowerOnSameWorkQuery, wide);
+	await reader.sliceOnce(itemWindowQuery, wide);
 	expect(calls).toBe(7);
 });
 
@@ -750,20 +797,20 @@ test('missing and unreachable slices are retried using real repaired files, not 
 	const root = info.outputPath('repair-ledger');
 	const reader = createQueryWindow(diskDoor(root));
 	const range = windowRange(1, '2026-09-25', '2026-09-25');
-	const missing = reader.sliceOnce(slowerOnSameWorkQuery, range);
+	const missing = reader.sliceOnce(itemWindowQuery, range);
 	expect(await missing).toEqual({ state: 'missing', rows: [], fault: 'not-packed' });
 	await buildRows(root, 'item-health', [{ covers: '2026-09-25', rows: [item('2026-09-25')] }]);
 	const file = path.join(root, 'compact', 'item-health', 'daily', '2026', '09', '25.parquet');
 	const bytes = readFileSync(file);
 	rmSync(file);
-	const unreachable = reader.sliceOnce(slowerOnSameWorkQuery, range);
+	const unreachable = reader.sliceOnce(itemWindowQuery, range);
 	expect(unreachable).not.toBe(missing);
 	expect(await unreachable).toEqual({ state: 'unreachable', rows: [], at: '2026-09-25', fault: 'file-missing' });
 	writeFileSync(file, bytes);
-	const repaired = reader.sliceOnce(slowerOnSameWorkQuery, range);
+	const repaired = reader.sliceOnce(itemWindowQuery, range);
 	expect(repaired).not.toBe(unreachable);
 	expect((await repaired).rows).toHaveLength(1);
-	expect(reader.sliceOnce(slowerOnSameWorkQuery, range)).toBe(repaired);
+	expect(reader.sliceOnce(itemWindowQuery, range)).toBe(repaired);
 	expect((await reader.routeReach(['item-health'])).through).toBe('2026-09-25');
 });
 
@@ -771,7 +818,7 @@ test('an explicit new read session invalidates same-endpoint answers and preserv
 	const root = info.outputPath('refreshed-rows');
 	const refreshedRoot = info.outputPath('new-session-rows');
 	await writeWindowLedgers(root);
-	await buildRows(refreshedRoot, 'item-health', [{ covers: '2026-09-26', rows: [item('2026-09-26', 'refreshed-machine')] }]);
+	await buildRows(refreshedRoot, 'item-health', [{ covers: '2026-09-26', rows: [item('2026-09-26', 'refreshed-source')] }]);
 	let currentRoot = root;
 	const door: PanelDoor = {
 		reach: (ledger) => reachFromDisk(currentRoot, ledger),
@@ -790,29 +837,29 @@ test('an explicit new read session invalidates same-endpoint answers and preserv
 			return rows;
 		}
 	});
-	const first = reader.sliceOnce(slowerOnSameWorkQuery, range);
-	expect(reader.heldSlice(slowerOnSameWorkQuery, range)).toBeNull();
-	expect((await first).rows[0].cpu_model).toBe('machine-b');
-	expect(reader.heldSlice(slowerOnSameWorkQuery, range)).toBe(await first);
+	const first = reader.sliceOnce(itemWindowQuery, range);
+	expect(reader.heldSlice(itemWindowQuery, range)).toBeNull();
+	expect((await first).rows[0].source_id).toBe('source-b');
+	expect(reader.heldSlice(itemWindowQuery, range)).toBe(await first);
 	currentRoot = refreshedRoot;
-	expect(reader.sliceOnce(slowerOnSameWorkQuery, range)).toBe(first);
+	expect(reader.sliceOnce(itemWindowQuery, range)).toBe(first);
 	renewReadSession();
-	expect(reader.heldSlice(slowerOnSameWorkQuery, range)).toBeNull();
-	const refreshed = reader.sliceOnce(slowerOnSameWorkQuery, range);
+	expect(reader.heldSlice(itemWindowQuery, range)).toBeNull();
+	const refreshed = reader.sliceOnce(itemWindowQuery, range);
 	expect(refreshed).not.toBe(first);
-	expect((await refreshed).rows[0].cpu_model).toBe('refreshed-machine');
+	expect((await refreshed).rows[0].source_id).toBe('refreshed-source');
 
 	reader.retryAsks();
 	hold = true;
-	const old = reader.sliceOnce(slowerOnSameWorkQuery, range);
+	const old = reader.sliceOnce(itemWindowQuery, range);
 	await expect.poll(() => waiting).toBe(true);
 	hold = false;
 	renewReadSession();
-	const newSession = reader.sliceOnce(slowerOnSameWorkQuery, range);
+	const newSession = reader.sliceOnce(itemWindowQuery, range);
 	await newSession;
 	release();
 	await old;
-	expect(reader.sliceOnce(slowerOnSameWorkQuery, range)).toBe(newSession);
+	expect(reader.sliceOnce(itemWindowQuery, range)).toBe(newSession);
 });
 
 test('rejected promises preserve the real I/O error and do not poison a later ask', async ({}, info) => {
@@ -825,11 +872,11 @@ test('rejected promises preserve the real I/O error and do not poison a later as
 		rows: async (ledger, options) => { await readFile(required); return door.rows(ledger, options); }
 	});
 	const range = windowRange(1, '2026-09-25', '2026-09-25');
-	const rejected = reader.sliceOnce(slowerOnSameWorkQuery, range);
+	const rejected = reader.sliceOnce(itemWindowQuery, range);
 	await expect(rejected).rejects.toThrow('ENOENT');
 	mkdirSync(path.dirname(required), { recursive: true });
 	writeFileSync(required, 'ready\n');
-	const repaired = reader.sliceOnce(slowerOnSameWorkQuery, range);
+	const repaired = reader.sliceOnce(itemWindowQuery, range);
 	expect(repaired).not.toBe(rejected);
 	expect((await repaired).rows).toHaveLength(1);
 });
@@ -856,17 +903,17 @@ for (const failOld of [false, true]) {
 		});
 		const wide = windowRange(3, '2026-09-26', '2026-09-24');
 		const narrow = windowRange(1, '2026-09-26', '2026-09-24');
-		const old = reader.sliceOnce(slowerOnSameWorkQuery, wide);
-		const current = reader.sliceOnce(slowerOnSameWorkQuery, narrow);
+		const old = reader.sliceOnce(itemWindowQuery, wide);
+		const current = reader.sliceOnce(itemWindowQuery, narrow);
 		expect((await current).rows).toEqual([{
-			date: '2026-09-26', cpu_model: 'machine-b', prefill_ms: 1000,
+			date: '2026-09-26', source_id: 'source-b', prefill_ms: 1000,
 			input_tokens: 300, cached_tokens: 100, decode_ms: 2000, output_tokens: 80
 		}]);
 		if (failOld) rmSync(required);
 		release();
 		if (failOld) await expect(old).rejects.toThrow('ENOENT');
 		else expect((await old).rows).toHaveLength(3);
-		expect(reader.sliceOnce(slowerOnSameWorkQuery, narrow)).toBe(current);
+		expect(reader.sliceOnce(itemWindowQuery, narrow)).toBe(current);
 		expect((await current).rows[0]?.date).toBe('2026-09-26');
 	});
 }
@@ -902,7 +949,7 @@ test('item-host joins use the execution keys, default only the empty legacy job,
 	const base = { ...item('2026-09-25'), attempt: 1 };
 	const hosts = [
 		host('2026-09-25'),
-		{ ...host('2026-09-25'), job: 'assemble', server_prompt_tokens: 999 }
+		{ ...host('2026-09-25'), job: 'assemble', cpu_model: 'machine-c' }
 	];
 	const items = [
 		base, { ...base, machine_job: '' },
@@ -913,7 +960,7 @@ test('item-host joins use the execution keys, default only the empty legacy job,
 	const joined = joinItemHosts(items, hosts);
 	expect(joined.rows).toHaveLength(7);
 	expect(joined.unmatched).toBe(4);
-	expect(joined.rows.slice(0, 3).map((row) => row.host?.server_prompt_tokens)).toEqual([200, 200, 999]);
+	expect(joined.rows.slice(0, 3).map((row) => row.host?.cpu_model)).toEqual(['machine-a', 'machine-a', 'machine-c']);
 	expect(hostKey(base, true)).toBe(hostKey(hosts[0]));
 	expect(() => hostKey({ ...base, machine_shard: false }, true)).toThrow('shard');
 });
@@ -963,32 +1010,7 @@ test('comparable rates require all five cells, finite evidence and positive fres
 	expect(nearestRank([], 0.5)).toBeNull();
 });
 
-test('the reference wins by qualifying count then name, and fixed median work is priced without interpolation', () => {
-	const base = item('2026-09-25');
-	const rows: Row[] = [
-		{ ...base, cpu_model: 'z-machine', input_tokens: 200, output_tokens: 20 },
-		{ ...base, cpu_model: 'a-machine', input_tokens: 300, output_tokens: 30 },
-		{ ...base, cpu_model: 'z-machine', input_tokens: 500, output_tokens: 50 },
-		{ ...base, cpu_model: 'a-machine', input_tokens: 900, output_tokens: 90 },
-		{ ...base, cpu_model: 'z-machine', cached_tokens: null },
-		{ ...base, cpu_model: null, input_tokens: 400, output_tokens: 40 }
-	];
-	const reference = referenceWork(rows);
-	expect(reference).toEqual({
-		cpuModel: 'a-machine', referenceRows: 2, qualifying: 5, unqualified: 1, unnamedMachine: 1,
-		freshInput: 300, output: 40
-	});
-	const priced = typicalSeconds(rows, reference);
-	expect(priced.from).toBe(2);
-	expect(priced.outOf).toBe(6);
-	expect(priced.read).toBe(1.5);
-	expect(priced.write).toBeCloseTo(8 / 3);
-	expect(typicalSeconds(rows.filter((row) => row.cpu_model === 'z-machine'), reference))
-		.toEqual({ read: null, write: null, from: 0, outOf: 3 });
-	expect(referenceWork([])).toEqual({
-		cpuModel: null, referenceRows: 0, qualifying: 0, unqualified: 0, unnamedMachine: 0,
-		freshInput: null, output: null
-	});
+test('the failed-rule ranking asks only for what it draws', () => {
 	expect(failedRuleQuery.columns).toEqual(['date', 'stage', 'outcome', 'code', 'failed_rule']);
 });
 test('completion-time questions read one extra filed day without widening the displayed window', () => {
@@ -1023,7 +1045,7 @@ test('coalesceLedgerQueries merges compatible asks into one explicit column unio
 	const shifted: Range = { from: '2026-11-11', to: '2026-11-11', readFrom: '2026-11-10', days: 1, asked: 1 };
 	const newest: Range = { from: '2026-11-11', to: '2026-11-11', days: 1, asked: 1 };
 	const qA: PanelQuery = { name: 'qA', ledger: 'item-health', columns: ['date', 'stage', 'outcome'], span: 'window' };
-	const qB: PanelQuery = { name: 'qB', ledger: 'item-health', columns: ['date', 'fetch_ms'], span: 'window', previousFiledDay: true };
+	const qB: PanelQuery = { name: 'qB', ledger: 'item-health', columns: ['date', 'analyze_ms'], span: 'window', previousFiledDay: true };
 	const qFiltered: PanelQuery = {
 		name: 'qFiltered', ledger: 'item-health', columns: ['date', 'source_id', 'stage'],
 		where: [{ column: 'stage', op: '=', value: 'fetch' }], span: 'window'
@@ -1040,7 +1062,7 @@ test('coalesceLedgerQueries merges compatible asks into one explicit column unio
 	]);
 	expect(planned).toHaveLength(4);
 	expect(planned[0]!.needsProjection).toBe(true);
-	expect(planned[0]!.query.columns).toEqual(['date', 'fetch_ms', 'outcome', 'stage']);
+	expect(planned[0]!.query.columns).toEqual(['analyze_ms', 'date', 'outcome', 'stage']);
 	expect(planned[0]!.asks.map((ask) => ask.id)).toEqual(['a', 'b']);
 	expect(planned[1]!.query).toBe(qFiltered);
 	expect(planned[2]!.query).toBe(qNewest);
@@ -1049,8 +1071,8 @@ test('coalesceLedgerQueries merges compatible asks into one explicit column unio
 	const calls: { ledger: string; columns: readonly string[]; from: string; to: string; whereCount: number }[] = [];
 	const rowsByLedger: Record<string, Row[]> = {
 		'item-health': [
-			{ date: '2026-11-10', stage: 'fetch', outcome: 'failed', fetch_ms: 120, source_id: 's1', run_id: '2026-11-10-1', item_total_ms: 200 },
-			{ date: '2026-11-11', stage: 'summarize', outcome: 'ok', fetch_ms: 80, source_id: 's2', run_id: '2026-11-11-1', item_total_ms: 350 }
+			{ date: '2026-11-10', stage: 'fetch', outcome: 'failed', analyze_ms: 120, source_id: 's1', run_id: '2026-11-10-1', item_total_ms: 200 },
+			{ date: '2026-11-11', stage: 'summarize', outcome: 'ok', analyze_ms: 80, source_id: 's2', run_id: '2026-11-11-1', item_total_ms: 350 }
 		],
 		'host-fingerprint': [{ date: '2026-11-11', cpu_model: 'epyc' }]
 	};
@@ -1086,8 +1108,8 @@ test('coalesceLedgerQueries merges compatible asks into one explicit column unio
 		{ date: '2026-11-11', stage: 'summarize', outcome: 'ok' }
 	]);
 	expect(bAnswer.rows).toEqual([
-		{ date: '2026-11-10', fetch_ms: 120 },
-		{ date: '2026-11-11', fetch_ms: 80 }
+		{ date: '2026-11-10', analyze_ms: 120 },
+		{ date: '2026-11-11', analyze_ms: 80 }
 	]);
 	expect(aAnswer).toMatchObject({ first: '2026-11-10', through: '2026-11-11', lostDays: ['2026-11-09'], setAside: { '2026-11': 1 } });
 	expect(filteredAnswer.rows).toEqual([{ date: '2026-11-10', source_id: 's1', stage: 'fetch' }]);

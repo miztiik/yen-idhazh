@@ -1,6 +1,5 @@
-/** Does native observation match the selected candidate and Python-owned ledger? */
+/** Does native observation match the selected candidate and its stored ledger rows? */
 import { expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,27 +15,22 @@ import { selectTopStories } from "../../../services/top-stories/src/select-top-s
 import { serializeDigestDay } from "../src/serialize-digest-artifacts";
 import { digestTopStoriesPolicy, projectTopStoriesObservations } from "../src/project-top-stories-observations";
 
-test("retains the Python config digest and zero-lead row in real Parquet", async () => {
+test("keeps the stored policy digest rule and a zero-lead row in real Parquet", async () => {
+  // Stored rows carry this digest, so its bytes may not move: sorted keys, two-space indent,
+  // a float spelled with its point (1.0) and one trailing newline.
+  expect(digestTopStoriesPolicy({
+    leading_stories: 6, leading_per_desk: 2, leading_min: 3, lead_cluster_floor: 3,
+    lead_shared_subject_weight: 0.25, lead_max_yesterday: 1, lead_rank_weight: 1,
+    lead_multi_outlet_floor: 3, lead_multi_outlet_weight: 0, lead_multi_outlet_cap: 1.5,
+    lead_cluster_min_summary_words: 10, freshness_offset_hours: 6, freshness_scale_hours: 24,
+    freshness_decay_at_scale: 0.5,
+  })).toBe("391ed4a81e8ab188fe403a1ad63fdff0124ea93056b6e513570ca85c453ba3a1");
   const config = JSON.parse(await readFile(resolve(import.meta.dir, "../../../config/idhazh.json"), "utf8"));
   const policy = TopStoriesPolicySchema.parse(Object.fromEntries(
     Object.keys(TopStoriesPolicySchema.shape)
       .filter(key => Object.hasOwn({ ...config.ui, ...config.placement }, key))
       .map(key => [key, { ...config.ui, ...config.placement }[key]]),
   ));
-  const pythonDigest = execFileSync("python", ["-c", [
-    "import json,sys",
-    "from idhazh.contracts.base import canonical_json, derive_text_digest",
-    "from idhazh.contracts.knobs.ui import UiConfig",
-    "from idhazh.contracts.knobs.placement import PlacementConfig",
-    "from idhazh.contracts.top_stories_selection import TopStoriesPolicyPayload",
-    "config=json.load(sys.stdin)",
-    "fields=set(TopStoriesPolicyPayload.model_fields)",
-    "ui=UiConfig.model_validate(config['ui']).model_dump(mode='json',include=fields)",
-    "placement=PlacementConfig.model_validate(config['placement']).model_dump(mode='json',include=fields)",
-    "assert (ui.keys() | placement.keys()) == fields",
-    "print(derive_text_digest(canonical_json(ui | placement)))",
-  ].join(";")], { encoding: "utf8", input: JSON.stringify(config) }).trim();
-  expect(digestTopStoriesPolicy(policy)).toBe(pythonDigest);
   const date = "2026-12-18";
   const at = `${date}T12:00:00Z`;
   const runId = `${date}-17`;
@@ -58,6 +52,8 @@ test("retains the Python config digest and zero-lead row in real Parquet", async
   });
   expect(projected.selected).toEqual([]);
   expect(projected.run?.selected_count).toBe(0);
+  const recordedRun = projected.run;
+  if (recordedRun === null) throw new Error("Expected a selection-run row");
   const root = await mkdtemp(join(tmpdir(), "top-stories-ledger-"));
   try {
     const result = await persistLedger({
@@ -66,19 +62,14 @@ test("retains the Python config digest and zero-lead row in real Parquet", async
       registryEntry: { name: "selection-runs", family: "top-stories", grain: "raw-and-compact",
         lifecycle_status: "active", prefix: ["top-stories", "selection-runs"] },
       ledgerSettings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
-      period: { tier: "raw", covers: date }, rows: [projected.run!],
+      period: { tier: "raw", covers: date }, rows: [recordedRun],
     });
     if (result.status !== "written") throw new Error("Expected a selection-run file");
     const file = join(root, ...result.files[0]!.path.split("/"));
-    const pythonResult = execFileSync("python", ["-c", [
-      "import json,sys",
-      "from pathlib import Path",
-      "from idhazh.contracts.selection_run_row import SelectionRunRow",
-      "from idhazh.ledger.persist import load",
-      "rows=load([Path(sys.argv[1])],model=SelectionRunRow)",
-      "print(json.dumps([row.model_dump(mode='json') for row in rows]))",
-    ].join(";"), file], { encoding: "utf8" });
-    expect(JSON.parse(pythonResult)).toEqual([projected.run]);
+    const stored = await readLedgerParquet(file, "selection-runs", {
+      schema: SelectionRunRowSchema, schemaVersion: SELECTION_RUN_ROW_VERSION,
+    });
+    expect(stored.rows.map(({ row }) => row)).toEqual([recordedRun]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -113,7 +104,8 @@ test("records an actual selected lead and reads both earlier selected-row layout
       source_id: "news-1", source_name: "News", summary: "A report about the agreement.",
       section_id: "world", tags: [], band: "high", introduced_by_run: 1,
     }],
-    leads: result.leads.map(({ item_id, reason }) => ({ item_id, reason })),
+    leads: result.leads.map(({ item_id, reason, reason_kind, reason_subject }) =>
+      ({ item_id, reason, reason_kind, reason_subject })),
   });
   const projected = projectTopStoriesObservations({
     digestJson: serializeDigestDay(day), selection: result, policy, writer,
@@ -149,14 +141,6 @@ test("records an actual selected lead and reads both earlier selected-row layout
         { schema: InitialSelectedTopStoryRowSchema, schemaVersion: "2026-12-05" },
       ]);
       expect(read.rows[0]!.row).toMatchObject({ item_id: "world-01" });
-      const parsed = execFileSync("python", ["-c", [
-        "import sys",
-        "from pathlib import Path",
-        "from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow",
-        "from idhazh.ledger.persist import load",
-        "print(load([Path(sys.argv[1])],model=SelectedTopStoryRow)[0].item_id)",
-      ].join(";"), file], { encoding: "utf8" }).trim();
-      expect(parsed).toBe("world-01");
     }
     const legacy = DigestDaySchema.parse({
       ...day, verticals: [{ id: "world", display_name: "World", count: 1 }],

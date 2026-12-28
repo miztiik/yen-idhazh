@@ -39,11 +39,13 @@ const THEME_INDEPENDENT = /^--(space|text|leading|frame|measure|gutter|radius|du
  * existing chart had to change in the row that widened the ramp - the stop they
  * point at is mirrored, and mirroring the alias too would be a second name for
  * one utility. The type colours are applied by one component from a column's
- * type family, never by a class. `--chart-spread-mix` is a fraction consumed
- * by `color-mix`, not a colour or a utility.
+ * type family, never by a class. `--chart-spread-mix`, `--chart-candle-mix` and
+ * `--chart-wash-opacity` are fractions consumed by `color-mix` and
+ * `fill-opacity`, not colours or utilities. `--newsroom-*` set how strong a
+ * newsroom mark is drawn in its publication's hue, read by one rule.
  */
 const NO_UTILITY =
-	/^--(gradient|dur|ease|series|type-|source-swatch|shadow-focus|color-focus|chart-readout|chart-spread-mix$|route-line-reserve$|color-surface-raised|color-surface-sunken|color-rule-strong|color-accent-strong|color-on-accent|radius-full)/;
+	/^--(gradient|dur|ease|series|type-|source-swatch|shadow-focus|color-focus|chart-readout|chart-spread-mix$|chart-candle-mix$|chart-wash-opacity$|newsroom-|route-line-reserve$|color-surface-raised|color-surface-sunken|color-rule-strong|color-accent-strong|color-on-accent|radius-full)/;
 
 function block(css: string, selector: string): string {
 	const start = css.indexOf(selector);
@@ -97,6 +99,22 @@ const DARK = declaredIn(block(TOKENS, BASE_SELECTOR));
 const LIGHT = declaredIn(block(TOKENS, OVERRIDE_SELECTOR));
 
 test.describe('the token layer', () => {
+	test('the shell, the theme reader and the committed default agree with the base theme', () => {
+		const theme = /^:root\s*,\s*\[data-theme=['"](\w+)['"]\]\s*\{/m.exec(TOKENS)?.[1];
+		const app = readFileSync(join(FRONTEND, 'src', 'app.html'), 'utf8');
+		const reader = readFileSync(join(FRONTEND, 'src', 'lib', 'theme.ts'), 'utf8');
+		const appearance = JSON.parse(readFileSync(join(FRONTEND, '..', 'config', 'appearance.json'), 'utf8'));
+		const fallbacks = {
+			'appearance.json digest.theme_default': appearance.digest.theme_default,
+			'app.html initial choice': /var\s+choice\s*=\s*'(\w+)'/.exec(app)?.[1],
+			'app.html storage refusal': /catch\s*\([^)]*\)\s*\{\s*choice\s*=\s*'(\w+)'/.exec(app)?.[1],
+			'theme.ts absent storage': /if\s*\(typeof localStorage[^;]+return\s*'(\w+)'/.exec(reader)?.[1],
+			'theme.ts absent choice': /return localStorage\.getItem[^;]+:\s*'(\w+)'/.exec(reader)?.[1],
+			'theme.ts storage refusal': /return typeof document[^;]+:\s*'(\w+)'/.exec(reader)?.[1]
+		};
+		expect(fallbacks).toEqual(Object.fromEntries(Object.keys(fallbacks).map((name) => [name, theme])));
+	});
+
 	test('the base theme is dark, and light only overrides it', () => {
 		// The whole of "dark by default". A document with no `data-theme` - no
 		// script yet, or no script at all - matches `:root` and nothing else, so
@@ -286,7 +304,7 @@ test.describe('the token layer', () => {
 		// blocks. Left inside one, it reads as something a theme could change and
 		// the next theme has to restate it or lose it.
 		//
-		// And a size is relative, never a hard pixel count (maintainer, 2026-08-31): a
+		// And a size is relative, never a hard pixel count: a
 		// px wordmark ignores a reader who set their browser text larger, and
 		// this is the first thing on every route.
 		const scale = ['--wordmark-size', '--wordmark-leading', '--wordmark-tracking'];

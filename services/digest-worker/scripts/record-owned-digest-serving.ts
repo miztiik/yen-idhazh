@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { SERVING_SERIES, type WriterIdentity } from "@idhazh/common-contracts";
 import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
 import { recordDigestServingLaunch } from "./record-digest-serving";
 import { readWorkHostReceipt } from "./read-work-receipts";
@@ -11,7 +12,7 @@ import { readWorkHostReceipt } from "./read-work-receipts";
 type Reading = Awaited<ReturnType<typeof runAdmittedServing>>["serving"];
 
 export function warnWork(stage: string) {
-  console.error(JSON.stringify({ event: "digest_work_evidence_unavailable", stage }));
+  writeEventLine({ event: "digest_work_evidence_unavailable", stage });
 }
 
 export async function recordOwnedDigestServing(input: {

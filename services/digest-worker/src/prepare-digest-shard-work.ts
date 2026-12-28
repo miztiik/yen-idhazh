@@ -2,12 +2,14 @@
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   analyzeDigestArticle,
   readDigestTextAnalysisSettings,
 } from "./analyze-digest-article";
 import type { DigestTextAnalysisResult, DigestTextAnalysisTransport } from "./analyze-digest-article";
 import { labelDigestArticles } from "./classify-digest-labels";
+import { openShardStoryFacts } from "./file-story-facts";
 import type { FittedDigestArticle } from "./fit-digest-summary-article";
 import { writeDigestPreparedArticle } from "./write-digest-item-members";
 import { measureDigestOperations } from "./measure-digest-operations";
@@ -45,6 +47,8 @@ export async function prepareDigestShardWork(input: {
   operation?: OperationMetadata;
   observations?: ReturnType<typeof measureDigestOperations>;
   trace?: ReturnType<typeof createDigestTrace>;
+  /** Where this shard keeps its story facts; none are read when the caller gives no directory. */
+  storyFactsDirectory?: string;
 }): Promise<PreparedDigestWork[]> {
   const prepared = input.prepared
     .map((item, index) => ({ ...item, index }))
@@ -98,11 +102,11 @@ export async function prepareDigestShardWork(input: {
       : await input.trace.run(operation => analyze(operation), input.signal, "analyze", article.item_id);
     input.events?.stageDone({ item_id: article.item_id, item_index: item.index }, "analyze", analysis.elapsed_ms);
     if (analysis.outcome !== "ok") {
-      console.error(JSON.stringify({
+      writeEventLine({
         event: "digest_text_analysis_degraded",
         item_id: article.item_id,
         outcome: analysis.outcome,
-      }));
+      });
     }
     await writeDigestPreparedArticle(input.itemsDirectory, article);
     work.push({
@@ -115,6 +119,17 @@ export async function prepareDigestShardWork(input: {
       started,
       ready: performance.now(),
       index: item.index,
+    });
+  }
+  // Facts are read once every article has its evidence, so their parse can cost the facts and nothing else.
+  const storyFacts = input.storyFactsDirectory === undefined ? undefined : await openShardStoryFacts({
+    root: input.root, itemsDirectory: input.itemsDirectory, directory: input.storyFactsDirectory, settings,
+    signal: input.signal, transport: input.textAnalysisTransport, operation: input.operation,
+  });
+  for (const { article, sourceText, analysis } of work) {
+    await storyFacts?.record({
+      item_id: article.item_id, title: article.title, text: article.text!, sourceText,
+      published_at: article.published_at, truncated: article.truncated, analysis,
     });
   }
   return work;

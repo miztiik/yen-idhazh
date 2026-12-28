@@ -6,6 +6,7 @@ import { ModelGuardrailsCanariesConfigSchema } from "@idhazh/model-guardrails/ca
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { DigestViewSchema } from "../../../packages/common-contracts/src/schemas/digest-view.schema";
 import { ConsoleBandSchema } from "../../../packages/common-contracts/src/schemas/console-band.schema";
+import { firstPictureDayKept } from "../../../packages/common-contracts/src/declare-picture-window";
 import { runDigestProjector } from "./run-digest-projector";
 
 const ITEM_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*-(?:[0-9]{2,}|[0-9a-hjkmnp-tv-z]{16})$/;
@@ -19,6 +20,8 @@ export interface DigestDayCheckOptions {
   configRoot?: string;
   digestRoot: string;
   date: string;
+  // The UTC day the retention window is counted back from; the current day when left out.
+  today?: string;
   maxFileBytes: number;
   control: { deadline: number; signal?: AbortSignal };
 }
@@ -89,8 +92,10 @@ function readNamedPayload(path: string, limit: number): Buffer {
   }
 }
 
-function checkPictures(publicRoot: string, parts: string[], items: Record<string, unknown>[]): string[] {
+// A picture older than the day's own retention window may be gone: the cleanup deletes it once no publication names it.
+function checkPictures(publicRoot: string, parts: string[], items: Record<string, unknown>[], keptFrom: string | null): string[] {
   const dayDirectory = join(publicRoot, "digest", ...parts);
+  const mayBeGone = keptFrom !== null && parts.join("-") < keptFrom;
   const declarations = items.flatMap((item) => {
     const visual = asObject(item.visual);
     return typeof visual?.data_path === "string" ? [visual.data_path] : [];
@@ -104,7 +109,7 @@ function checkPictures(publicRoot: string, parts: string[], items: Record<string
     const path = resolve(publicRoot, ...name.split("/"));
     const fromRoot = relative(publicRoot, path);
     if (name.includes("\\") || fromRoot === ".." || fromRoot.startsWith(`..${sep}`) ||
-        fromRoot === "" || !isFile(path)) {
+        fromRoot === "" || (!mayBeGone && !isFile(path))) {
       faults.push(`names a picture file that is not there: ${name}`);
     }
   }
@@ -206,7 +211,8 @@ export async function checkDigestDay(options: DigestDayCheckOptions): Promise<Di
       }
     }
     try {
-      faults.push(...checkPictures(publicRoot, parts, items).map((fault) => `${options.date} ${fault}`));
+      const keptFrom = firstPictureDayKept(day.data.retention_window_months, options.today ?? new Date().toISOString().slice(0, 10));
+      faults.push(...checkPictures(publicRoot, parts, items, keptFrom).map((fault) => `${options.date} ${fault}`));
     } catch (error) {
       faults.push(`${options.date} cannot inspect pictures: ${String(error)}`);
     }

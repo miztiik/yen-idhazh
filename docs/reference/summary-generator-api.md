@@ -1,15 +1,18 @@
 # Summary generator API
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-25
 
 Which prepared inputs, summary results and listener controls does the independent
 TypeScript generation API expose?
 
 ## Entry point and ownership
 
-`services/summary-generator/src/start-api-server.ts` starts the Bun listener.
+`services/summary-generator/src/start-api-server.ts` starts the listener on the
+[shared server code](serve-pipeline-apis.md#diagnostics-and-current-task-evidence),
+which logs every request it answers. The owned command writes those lines and the
+handler's diagnostics to the console and to `backend_ts_server_log.log`.
 The standard `Request`/`Response` handler and shared native transport also run
-under Node/tsx. Only the listener adapter calls Bun APIs.
+under Node/tsx. Only the shared server code calls Bun APIs.
 The API generates a summary from supplied text. It does not fetch a URL,
 shorten input, classify attitudes, sample the machine or write private reports.
 The [independent caller](summary-generator-caller.md) owns those workflow tasks.

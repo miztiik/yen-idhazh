@@ -1,5 +1,6 @@
 /** Give a workflow command one private machine listener without coupling its exit to telemetry. */
 import { join } from "node:path";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
 import type { TaskPerformanceExecution } from "@idhazh/task-performance/config";
 import { loadConfig } from "../config";
@@ -23,7 +24,7 @@ type OwnedRecording = {
 };
 
 function warn(stage: string, error: unknown) {
-  console.error(`::warning title=Task Performance::${stage}: ${readFailureCode(error, "MACHINE_RECORDING_UNAVAILABLE")}`);
+  writeLogLine(`::warning title=Task Performance::${stage}: ${readFailureCode(error, "MACHINE_RECORDING_UNAVAILABLE")}`);
 }
 
 export async function withMachineRecording<T>(input: {
@@ -107,26 +108,4 @@ export async function runRecordingTask(input: {
     }
     run.release();
   }
-}
-
-if (import.meta.main) {
-  const [days, runId, attempt, pipeline, shard, gitSha, memory, ...args] = Bun.argv.slice(2);
-  const digestWork = args[0] === "--digest-work-cgroup";
-  const command = digestWork ? args.slice(1) : args;
-  const env = process.env;
-  process.exitCode = await runRecordingTask({
-    root: process.cwd(), env, command,
-    configure: () => {
-      if (memory !== "on" && memory !== "off") throw new Error("Invalid resolved memory selection");
-      return {
-        execution: TaskPerformanceExecutionSchema.parse({
-          run_id: runId, attempt: Number(attempt), pipeline_name: pipeline, shard: Number(shard),
-          git_sha: gitSha, accounting_days: days?.split(","),
-          ...(env.GITHUB_JOB === undefined ? {} : { runner_job: env.GITHUB_JOB }),
-        }),
-        memoryEnabled: memory === "on",
-        ...(digestWork ? { taskCgroup: "digest-work" as const } : {}),
-      };
-    },
-  });
 }

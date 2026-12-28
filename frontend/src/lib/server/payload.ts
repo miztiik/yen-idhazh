@@ -21,11 +21,14 @@ import { publicFiles } from './publication';
 // where no Vite alias exists to resolve one.
 import { dayKey, monthsInWindow, toDay, type TimeWindow } from '../charts/viewport';
 import { deskOf, orderByTime, publishedStoryCount } from '../day-shape';
-import { settled } from '../feed-health';
 import { isVisualData, publishedVisualData } from '../payload/drawing';
 import { projectDayValue, isChartKind } from '../payload/project';
+import { developingStories, type DevelopingKnobs } from '../stories/describe-developing';
+import { readOtherStories, readStories, type Story } from '../stories/read-stories';
 import type { DayForPage, DigestDay, DigestItem, DigestViewItem } from '$lib/payload/types';
-import { feedHealthRows } from './ledger-rows';
+import type {
+	SourceDayYield, SourceHealthRow, SourceHealthView
+} from '@idhazh/common-contracts/schemas/source-health-view';
 import { isDay } from '../data/slice-shapes';
 
 /** The build runs from `frontend/`, so the repo root is one level up. */
@@ -349,20 +352,32 @@ function splitDay(day: DayForPage, seedItems: number, split: DayShellSplit): Day
 export function homeShell(
 	date: string,
 	seedItems: number,
+	storyBoard: DevelopingKnobs,
 	root: string = DIGEST_ROOT
-): DayShell | null {
+): (DayShell & { topStories: { stories: Story[]; earlier: Story[]; developing: Story[] } }) | null {
 	const day = loadDay(date, root);
 	if (!day) return null;
-	return splitDay(day, seedItems, { keep: (day.leads ?? []).map((lead) => lead.item_id) });
+	const top = (day.leads ?? []).map((lead) => lead.item_id);
+	const earlier = (day.earlier_leads ?? []).map((lead) => lead.item_id);
+	// The newest day, so it is read as current.
+	const developing = developingStories(readOtherStories(day, top), day.generated_at, true, storyBoard).map(
+		(entry) => entry.story
+	);
+	const keep = [...top, ...earlier, ...developing.map((story) => story.item_id)];
+	return {
+		...splitDay(day, seedItems, { keep }),
+		// Read here because the seed holds these stories but not every report of them.
+		topStories: { stories: readStories(day, top), earlier: readStories(day, earlier), developing }
+	};
 }
 
 /** The cells of a CSV, quoting and all.
  *
- * The backend writes these with `csv.DictWriter`, which quotes any field that
- * carries a comma, a quote or a newline - and the health ledger's `detail` is
- * free text from a host that just failed. Splitting on commas is right until it
- * is not, and a mangled cell reads like a real value, which is worse than an
- * empty one. Twenty lines beat a dependency for two build-time readers.
+ * The writers quote any field that carries a comma, a quote or a newline - and
+ * the health ledger's `detail` is free text from a host that just failed.
+ * Splitting on commas is right until it is not, and a mangled cell reads like a
+ * real value, which is worse than an empty one. Twenty lines beat a dependency
+ * for two build-time readers.
  */
 function parseCsv(text: string): string[][] {
 	const rows: string[][] = [];
@@ -450,7 +465,7 @@ export function readShards(dir: string, months: number = LEDGER_WINDOW_MONTHS): 
  * refer to the day's *distinct published* items, never
  * score-ledger rows: the ledger dedupes by
  * measurement, so one item re-scored under a new stamp keeps both rows, and a
- * run may score an item it then drops (`backend/idhazh/telemetry/publish/day_metrics.py`).
+ * run may score an item it then drops (`backend/digest-publication/src/build-day-metrics.ts`).
  * The measurement distributions the console draws still read every row - only
  * these per-item counts join the published set, so only these are read here. The
  * whole record shape is `DayMetrics`; this is the slice the
@@ -473,54 +488,6 @@ export interface DayMetrics {
 	/** Published items whose source extract the cap cut short, from the record's
 	 * `items_truncated`. Null where a record predates the field. */
 	itemsTruncated: number | null;
-	/** What the candidate pass found on the day and what the page drew from it,
-	 * or null on a record written before 2026-09-08. */
-	extraction: DayExtraction | null;
-}
-
-/** One day's extraction block, exactly as `DayMetrics`
- * holds it. Every count is additive across days, so a window is a sum.
- *
- * The two rates are not stored and are not read: a rate is not additive, so the
- * page derives both from these counts over whichever window is open. */
-export interface DayExtraction {
-	items: number;
-	spanIntegrityPass: number;
-	elementsFound: number;
-	chartable: number;
-	narrative: number;
-	unclassified: number;
-	chartablePublished: number;
-	chartableCharted: number;
-}
-
-const EXTRACTION_CELLS = [
-	['items', 'items'],
-	['spanIntegrityPass', 'span_integrity_pass'],
-	['elementsFound', 'elements_found'],
-	['chartable', 'chartable'],
-	['narrative', 'narrative'],
-	['unclassified', 'unclassified'],
-	['chartablePublished', 'chartable_published'],
-	['chartableCharted', 'chartable_charted']
-] as const;
-
-/** The extraction block, or null where the record predates it or is short a cell.
- *
- * Lenient in one direction only. A record with no block is a day that measured
- * nothing and reads null, which the page prints as such; a block missing a cell
- * is a record this build cannot reduce, and a zero substituted for it would say
- * the extractor found nothing. Both read null and neither takes the day down. */
-function extractionOf(parsed: Record<string, unknown>): DayExtraction | null {
-	const block = parsed.extraction as Record<string, unknown> | null | undefined;
-	if (block === null || block === undefined) return null;
-	const cells: Record<string, number> = {};
-	for (const [name, cell] of EXTRACTION_CELLS) {
-		const value = block[cell];
-		if (typeof value !== 'number') return null;
-		cells[name] = value;
-	}
-	return cells as unknown as DayExtraction;
 }
 
 /** The day-metrics record for each named date, read one file at a time.
@@ -577,8 +544,7 @@ export function dayMetrics(
 				itemsFailed: failed,
 				summariesScored: scored,
 				extractionSuspect: suspect,
-				itemsTruncated: typeof truncated === 'number' ? truncated : null,
-				extraction: extractionOf(parsed)
+				itemsTruncated: typeof truncated === 'number' ? truncated : null
 			});
 		} catch (cause) {
 			// Degrade, do not fail (`CLAUDE.md` section 1a): one unreadable record
@@ -661,121 +627,9 @@ export function telemetryRows(root: string = TELEMETRY_ROOT, window?: TimeWindow
 	return { rows, columns };
 }
 
-export interface FeedResult {
-	runId: string;
-	date: string;
-	feedId: string;
-	checkedAt: string;
-	outcome: string;
-	status: number | null;
-	items: number;
-	detail: string;
-}
-
-/** Feed results in `window`, one per feed per run, oldest first.
- *
- * Read from the feed record's packed files through `feedHealthRows`, so it
- * stops at the newest packed day as the console's other packed records do. A
- * record not packed yet is the ordinary state of a fresh clone, and no record
- * is exactly what an empty list says.
- *
- * Settled here, at the one read every console panel shares, rather than in each
- * panel. A packed day already holds one row per feed per run, settled under the
- * ledger's own preference, so on a packed read this keeps every row; it is the
- * same rule, and doing it here once is what stops two panels disagreeing about
- * the same feed.
- */
-export async function feedResults(window: TimeWindow, root: string = STATE_ROOT): Promise<FeedResult[]> {
-	const found: FeedResult[] = (await feedHealthRows(window, root)).rows.map((row) => ({
-		runId: row.run_id ?? '',
-		date: row.date ?? '',
-		feedId: row.feed_id ?? '',
-		checkedAt: row.checked_at ?? '',
-		outcome: row.outcome ?? '',
-		status: row.status ? Number(row.status) : null,
-		items: Number(row.items ?? 0) || 0,
-		detail: row.detail ?? ''
-	}));
-	return settled(found);
-}
-
-/** One source on one complete day, as the strip draws it. Mirrors `DayYield`.
- *
- * The two counts and not the share. A share with no denominator cannot tell a
- * bad day from a quiet one, and 0 of 0 is a day the source offered nothing. */
-export interface DayYield {
-	date: string;
-	opportunities: number;
-	publications: number;
-	source_failures: number;
-}
-
-/** What the pipeline published about one source. Mirrors `SourceHealthRow` in
- * `backend/idhazh/contracts/source_health_view.py`, which is the shape that
- * decides what may cross - there is no field here that could hold an address,
- * a key or a diagnostic, because there is none there. */
-export interface SourceHealthRow {
-	source_id: string;
-	title: string;
-	/** A historical source cohort; the current catalog does not assign one. */
-	vertical?: string | null;
-	permission: 'allowed' | 'denied' | 'unreachable' | 'unrecorded' | 'unavailable';
-	availability: 'answering' | 'failing' | 'resting' | 'never_asked' | 'unavailable';
-	retired: boolean;
-	retired_on: string | null;
-	opportunities: number;
-	publications: number;
-	source_failures: number;
-	/** The multiplier the former ranker applied to this feed's authority on the run that
-	 * wrote this view. Read, never recomputed: a page that reduced the feed-health
-	 * rows again would be a second verdict on a question the run already answered. */
-	reliability: number;
-	/** Evidence-bearing reads behind that factor. Zero means the 1.0 beside it is
-	 * the default a feed with no evidence scores rather than a perfect record, and
-	 * the page draws those two differently. */
-	reliability_reads: number;
-	/** This source's share a day at a time over `dwell_dates`, oldest first. Every
-	 * date on that axis is present, so a square in one column means one day on
-	 * every row. Empty on a view written before 2026-09-17. */
-	recent_days?: DayYield[];
-	/** The unbroken run of under-the-mark days at the newest end. Read, never
-	 * recomputed: a countdown the console derives again is a second verdict. */
-	days_under_the_mark?: number;
-	/** The day the dwell completes if nothing changes, derived by the run from the
-	 * newest date it holds. Null when no dwell is live or the floors are unmet. */
-	retires_on?: string | null;
-}
-
-/** The published source-health view, as the console reads it. */
-export interface SourceHealthView {
-	generated_at: string;
-	run_id: string;
-	/** The one line the page opens with. Never absent and never empty. */
-	headline_sentence: string;
-	/** The furthest down the ranker discounts a feed, and the mark on every bar. */
-	reliability_floor: number;
-	/** How far back the factor was reduced, in days. */
-	reliability_window_days: number;
-	min_complete_days: number;
-	complete_dates: number;
-	yield_readable: boolean;
-	first_date: string | null;
-	last_date: string | null;
-	/** The share a source has to stay at or above. Carried so the bound and the
-	 * figure come from one run. Absent on a view written before 2026-09-17. */
-	yield_alarm_point?: number;
-	/** Decisions a source needs before its share may be judged at all. */
-	yield_alarm_min_decisions?: number;
-	/** Running days under the mark that complete a retirement, and how many dates
-	 * `dwell_dates` carries. */
-	dwell_days?: number;
-	/** False means a completed dwell files nothing and the panel is watching only,
-	 * which the page says in words. */
-	auto_retire?: boolean;
-	/** The shared date axis every row's `recent_days` runs over, oldest first. */
-	dwell_dates?: string[];
-	sources: SourceHealthRow[];
-}
+/** One source on one complete day, as the strip draws it. */
+export type DayYield = SourceDayYield;
+export type { SourceHealthRow, SourceHealthView };
 
 /** The view, or null when the pipeline has not written one or it cannot be read.
  *
@@ -785,7 +639,8 @@ export interface SourceHealthView {
  *
  * The guard is the same one `loadDay` uses and for the same reason - `null`, a
  * list and an object with no source list all parse cleanly and all three reach
- * the page as a section rendering nothing.
+ * the page as a section rendering nothing. A view published before 2026-12-24
+ * counts feed reads behind the factor, so that count stands in for articles.
  */
 export function sourceHealthView(path: string = SOURCE_HEALTH_PATH): SourceHealthView | null {
 	if (!existsSync(path)) return null;
@@ -798,7 +653,14 @@ export function sourceHealthView(path: string = SOURCE_HEALTH_PATH): SourceHealt
 		) {
 			throw new TypeError('the view holds no source list');
 		}
-		return parsed as SourceHealthView;
+		const view = parsed as SourceHealthView;
+		return {
+			...view,
+			sources: view.sources.map((row: SourceHealthRow & { reliability_reads?: number }) => ({
+				...row,
+				reliability_articles: row.reliability_articles ?? row.reliability_reads
+			}))
+		};
 	} catch (cause) {
 		console.warn(`[source-health] view unreadable, section dropped - ${String(cause)}`);
 		return null;
@@ -807,24 +669,18 @@ export function sourceHealthView(path: string = SOURCE_HEALTH_PATH): SourceHealt
 
 /** Does this view carry the ranking factor, or was it written before it existed?
  *
- * The read-side migration for `reliability`, `reliability_reads`,
- * `reliability_floor`, `reliability_window_days` and `headline_sentence`, which
- * arrived together on 2026-09-14 (`CLAUDE.md` section 11). Every run before that
- * wrote a view with none of them, and one of those views is committed at
- * `frontend/public/source-health.json` right now - so a page that read
- * `row.reliability.toFixed(3)` without asking threw during prerender and took
- * the whole route out of the build, census and failure list included.
+ * The read-side migration for `reliability`, `reliability_floor`,
+ * `reliability_window_days` and `headline_sentence`, which arrived together on
+ * 2026-09-14 (`CLAUDE.md` section 10). A page that read
+ * `row.reliability.toFixed(3)` off an older view without asking threw during
+ * prerender and took the whole route out of the build, census and failure list
+ * included.
  *
- * One question rather than five, because the five arrived in one producer and no
+ * One question rather than four, because the four arrived in one producer and no
  * run can write a subset of them. The floor is the one asked about: it is a
  * number on the view itself, so it is answerable without looking at a row, and
  * a view with no sources would otherwise pass a per-row check by having nothing
  * to check.
- *
- * The census does not need this. Permission, reading, retirement and the
- * publishing record are all on the old shape, so an old view still draws that
- * panel in full - which is why this is a question the reliability panel asks
- * rather than a refusal `sourceHealthView` makes for everybody.
  */
 export function reliabilityPublished(view: SourceHealthView | null): boolean {
 	if (view === null) return false;
@@ -1018,8 +874,8 @@ function readPublishedChart(
  * That cost divides the bytes `site_bytes` measured under
  * `frontend/public/digest/` by articles counted off the same tree. A count off a
  * run manifest would divide one tree's bytes by somebody else's articles the
- * first time a run planned items it did not publish - the lesson
- * `backend/idhazh/site_weight.py` already wrote down about its own pairing.
+ * first time a run planned items it did not publish - the lesson the built-site
+ * check keeps for its own pairing.
  *
  * One day payload open a day inside `windowDays`, and none outside it: no
  * console panel can draw a day older than the widest preset. A day payload is

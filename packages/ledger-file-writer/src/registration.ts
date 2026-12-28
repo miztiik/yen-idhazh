@@ -2,7 +2,7 @@
 import {
   DateStampSchema, DiscoveredArticleRowContract, FeedHealthStateRowContract,
   LedgerNameSchema, PlanRunRowContract, PlannerLedgerNameSchema,
-  SelectedArticleRowContract, RejectedArticleRowContract, WriterIdentitySchema,
+  SelectedArticleRowContract, RejectedArticleRowContract, TRIAL_STATE_DIRNAME, WriterIdentitySchema,
 } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { resolve } from "node:path";
@@ -42,12 +42,12 @@ export function validateRegistration(ledger: string, entry: LedgerRegistration):
   }
   if (entry.name !== ledger) throw new Error(`registry entry ${entry.name} does not match ledger ${ledger}`);
   if (entry.grain !== "raw-and-compact") throw new Error(`${ledger} is not registered as a raw-and-compact ledger`);
-  const isFlatPrefix = entry.prefix.length === 1 && entry.prefix[0] === ledger;
-  const isNestedPrefix =
-    entry.prefix.length >= 2 &&
-    entry.prefix[0] === entry.family &&
-    entry.prefix.at(-1) === ledger;
-  if (!isFlatPrefix && !isNestedPrefix) {
+  // A trial root files a ledger's registered prefix behind the trial folder, or behind one test case directly under it.
+  const registered = entry.prefix[0] === TRIAL_STATE_DIRNAME ? [entry.prefix.slice(1), entry.prefix.slice(2)] : [entry.prefix];
+  const isRegisteredShape = (prefix: readonly string[]): boolean =>
+    (prefix.length === 1 && prefix[0] === ledger)
+    || (prefix.length >= 2 && prefix[0] === entry.family && prefix.at(-1) === ledger);
+  if (!registered.some(isRegisteredShape)) {
     throw new Error(`${ledger} has an invalid trusted registry prefix`);
   }
   for (const segment of entry.prefix) {

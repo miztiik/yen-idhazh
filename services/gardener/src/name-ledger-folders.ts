@@ -45,7 +45,9 @@ function checkTrialSegments(segments: readonly string[]): void {
  * after it (`state/<raw|compact>/<segments>/<ledger>`); `traces` goes under `raw/`; every other grain keeps its
  * own folder first and takes the segments right behind it.
  */
-export function foldersOf(entry: LedgerCatalogEntry, trialSegments: readonly string[] = []): LedgerFolders {
+export function foldersOf(
+  entry: Pick<LedgerCatalogEntry, "name" | "grain" | "prefix">, trialSegments: readonly string[] = [],
+): LedgerFolders {
   checkTrialSegments(trialSegments);
   const prefix = entry.prefix.split("/");
   if (trialSegments.length === 0) return { name: entry.name, grain: entry.grain, prefix };

@@ -4,7 +4,6 @@ import {
   DateStampSchema, RunIdSchema, SchemaVersionSchema, Sha256Schema, SlugSchema, STORED_ITEMS_NULLABLE_KEY, reject,
 } from "./primitives";
 
-// backend/idhazh/contracts/feed_retirement.py owns this row; this is its hand copy, held in step by test_ledger_column_parity.py.
 export const FEED_RETIREMENT_ROW_VERSION = "2026-09-17" as const;
 export const RetirementCauseSchema = z.enum(["http_410", "low_yield"]);
 
@@ -35,8 +34,16 @@ export const FeedRetirementRowSchema = z.strictObject({
 }).meta({
   version: FEED_RETIREMENT_ROW_VERSION,
   changelog: [
-    { version: FEED_RETIREMENT_ROW_VERSION, change: "RetirementCause gained low_yield, and evidence_dates beside evidence_run_ids." },
-    { version: "2026-09-02T20:00", change: "Initial shape: the feed, the endpoint, the day, the deciding run, the cause." },
+    {
+      version: FEED_RETIREMENT_ROW_VERSION,
+      change: "RetirementCause gained low_yield, and evidence_dates beside evidence_run_ids.",
+      why: "A source that answers and never reads had no way to stop being asked.",
+    },
+    {
+      version: "2026-09-02T20:00",
+      change: "Initial shape: the feed, the endpoint, the day, the deciding run, the cause.",
+      why: "Only a person could stop the pipeline asking a dead address.",
+    },
   ],
 });
 export type FeedRetirementRow = z.infer<typeof FeedRetirementRowSchema>;

@@ -10,6 +10,9 @@ declare global {
 	 * see the note beside the definition. */
 	const __UI_CONFIG__: import('$lib/server/config').ReaderUiConfig;
 
+	/** The validated config for the dev-only browser speech page. */
+	const __BROWSER_SPEECH__: import('@idhazh/common-contracts/config-files/browser-speech-config').BrowserSpeechConfig | null;
+
 	/** What `assistConfig()` resolved at build time, injected by `vite.config.ts`.
 	 *
 	 * The reading routes search on the reader's own device and have no server
@@ -61,6 +64,9 @@ declare global {
 
 	/** Configured reading-card palette slot counts, injected by `vite.config.ts`. */
 	const __READER_PALETTE_COUNTS__: import('$lib/server/config').ReaderPaletteCounts;
+
+	/** Feeds that share a publisher, injected by `vite.config.ts` from `config/sources.json`. */
+	const __FEED_NEWSROOMS__: Readonly<Record<string, string>>;
 
 	namespace App {}
 }

@@ -1,7 +1,7 @@
-/** Voices declares its windowed native surfaces; newest-day choice is explicitly exempt. */
+/** The first Voices tab draws published sources in the window. */
 import type { RouteExpect } from './index';
 
 export const EXPECT: RouteExpect | null = {
-	windowed: ['feeds-failed', 'fetch-time', 'source-cuts'],
+	windowed: ['top-voices'],
 	dailyTable: false
 };

@@ -1,4 +1,5 @@
 /** Which code-only lines may the Gardener child write for its owner, and how is one written? */
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import { GardenerRefusalCodeSchema } from "./declare-gardener-protocol";
 
@@ -27,5 +28,5 @@ export const GardenerDiagnosticSchema = z.strictObject({
 export type GardenerDiagnostic = z.infer<typeof GardenerDiagnosticSchema>;
 
 export function writeGardenerDiagnostic(code: GardenerDiagnostic["code"]): void {
-  console.error(JSON.stringify({ code }));
+  writeEventLine({ code });
 }

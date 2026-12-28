@@ -6,11 +6,15 @@ import { fileURLToPath } from 'node:url';
 import {
 	archiveOrigins,
 	assetBaseUrl,
+	chatModelOrigins,
 	connectSources,
 	encoderOrigins,
 	engineOrigins,
-	liveOrigins
+	liveOrigins,
+	voiceOrigins,
+	voiceScripts
 } from './asset-base.js';
+import { sharedPackagePaths } from './shared-packages.js';
 
 /** The CSP hash of every inline script `src/app.html` carries.
  *
@@ -70,17 +74,23 @@ const clientEntryAdapter = {
 	}
 };
 
-// Seven routes ship a prerendered document: `/`, `/archive/` and the
-// five `/console/` pages. The two dated routes ship none - they declare
-// `ssr = false`, so the `404.html` fallback set below answers every dated
-// address and the browser renders it. What a page fetches after that is a
-// reading-path decision and is written down once, in
-// docs/architecture/publishing/frontend.md, rather than restated here.
+// `/`, `/archive/`, `/curious-chat/` and every `/console/` page
+// except Operations and Data explorer ship a prerendered document. The two
+// dated routes ship none - they declare `ssr = false`, so the `404.html`
+// fallback set below answers every dated address and the browser renders it.
+// What a page fetches after that is a reading-path decision and is written down
+// once, in docs/architecture/publishing/frontend.md, rather than restated here.
 export default {
 	kit: {
 		adapter: clientEntryAdapter,
 		paths: { base: process.env.BASE_PATH ?? '' },
 		...(version ? { version } : {}),
+		typescript: {
+			/** @param {Record<string, any>} config */
+			config: (config) => {
+				Object.assign(config.compilerOptions.paths, sharedPackagePaths());
+			}
+		},
 		// `src/service-worker.ts` is built and shipped; registering it is ours.
 		// The framework's own snippet registers on load with no `catch`, so a
 		// browser that refuses - a private window, a policy, a test that blocks
@@ -124,7 +134,7 @@ export default {
 		// halves read the one config value, so the valve opens on a config edit and
 		// not on a second source edit nobody documented. At the shipped default the
 		// list is `['self']` and this meta tag is byte-identical to what it was.
-		// The query engine's add-on host rides the same list (maintainer ruling, 2026-09-28).
+		// The query engine's add-on host rides the same list.
 		csp: {
 			mode: 'auto',
 			directives: {
@@ -133,13 +143,17 @@ export default {
 					...encoderOrigins(),
 					...engineOrigins(),
 					...archiveOrigins(),
-					...liveOrigins()
+					...liveOrigins(),
+					...chatModelOrigins(),
+					...voiceOrigins()
 				]),
 				// The encoder is WebAssembly, which needs its own compile permission.
 				// It does NOT need 'unsafe-eval'.
-				'script-src': ['self', 'wasm-unsafe-eval', ...inlineScriptHashes()],
+				'script-src': ['self', 'wasm-unsafe-eval', ...voiceScripts(), ...inlineScriptHashes()],
 				'style-src': ['self', 'unsafe-inline'],
 				'img-src': ['self', 'data:'],
+				// The listening voices are made in the tab and played from `blob:` URLs.
+				'media-src': ['self', 'blob:'],
 				'worker-src': ['self', 'blob:'],
 				'object-src': ['none'],
 				'base-uri': ['self']

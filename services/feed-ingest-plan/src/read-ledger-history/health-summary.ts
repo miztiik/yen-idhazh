@@ -100,6 +100,7 @@ export function summarizePlanningHealth(input: {
       endpoint_key: inputEndpointKey(endpoint),
       ...lifecycle, lifecycle: source.status === "retired" ? "retired" : availability,
       article_pass_rate: articleKnown && admitted + refused > 0 ? admitted / (admitted + refused) : null,
+      article_captures: articleKnown ? admitted + refused : null,
       reliability,
     });
   }

@@ -1,4 +1,4 @@
-import { shellSeedItems } from '$lib/server/config';
+import { shellSeedItems, uiConfig } from '$lib/server/config';
 import { homeShell, publishedDates } from '$lib/server/payload';
 
 /** The flag is here rather than on the root layout, and it has to be.
@@ -13,8 +13,8 @@ export const prerender = true;
 
 /** The home page reads the day it renders, and carries a seed of it.
  *
- * **It inlined the whole day until 2026-09-10**, which ruling D2 of the
- * shell-and-fetch plan says it may not - shell plus fetch "admits no special
+ * **It inlined the whole day until 2026-09-10**, which shell plus fetch does not
+ * allow: it "admits no special
  * case, on the home page and the console alike". The case made for the
  * exception was that `/` stayed readable with no script at all. It did not.
  * Measured that day on a clean production build with the scripts stripped, on a
@@ -36,9 +36,10 @@ export const prerender = true;
  */
 export function load() {
 	const [latest = null, previousEdition = null] = publishedDates();
-	const shell = latest ? homeShell(latest, shellSeedItems()) : null;
+	const shell = latest ? homeShell(latest, shellSeedItems(), uiConfig().story_board) : null;
 	return {
 		day: shell ? { ...shell.facts, items: shell.seed } : null,
+		topStories: shell?.topStories ?? null,
 		seedFallbackTotal: shell?.fallbackTotal ?? null,
 		today: latest,
 		previousEdition

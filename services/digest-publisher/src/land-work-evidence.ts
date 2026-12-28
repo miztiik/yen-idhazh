@@ -1,19 +1,16 @@
 /** How do admitted Work files reach main before a candidate is built, and what is left unlanded? */
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
-import { landCompletedMainBatch, SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
-import type { MainDeliveryResult, PushRetry } from "@idhazh/data-delivery";
+import { SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
+import type { PushRetry } from "@idhazh/data-delivery";
 import { admitWorkReceipts } from "./admit-work-receipts";
 import type { AdmittedWorkShard, WorkEvidenceSource } from "./admit-work-receipts";
 import { workShardWriter } from "./derive-work-receipt-scopes";
+import { isDelivered, landAdmittedWorkShards } from "./land-admitted-work-shards";
 import { PublisherBaseGit } from "./publisher-base-git";
 import type { PublisherBaseControl, PublisherBaseLimits } from "./publisher-base-git";
-import { stageOutput } from "./verify-work-receipts";
 
 const LEDGERS_PATH = "config/ledgers.json";
 const COMMITTER_PATH = "config/data-delivery.json";
-const SUCCESS = new Set<MainDeliveryResult["status"]>(["landed", "already-on-main", "no-changes"]);
 
 export type WorkEvidenceOutcome = "none" | "landed" | "refused" | "not-landed";
 export type WorkEvidenceFile = { path: string; bytes: Uint8Array };
@@ -50,7 +47,6 @@ export async function landWorkEvidence(input: {
   if (receipts.archives.size === 0) {
     return { outcome: receipts.unavailable ? "not-landed" : "none", landed: {}, files: [], refused: [] };
   }
-  let sourceRoot: string | undefined;
   let files: WorkEvidenceFile[] = [];
   try {
     const baseLimits = { maxFiles: 2, maxFileBytes: input.limits.maxFileBytes, maxTotalBytes: input.limits.maxTotalBytes };
@@ -72,42 +68,22 @@ export async function landWorkEvidence(input: {
       writerFor: shard => workShardWriter({ runId: run.runId, attempt: run.attempt, revision, shard }),
     });
     const refused = [...admission.refused];
-    let shards: AdmittedWorkShard[] = admission.shards;
-    files = filesOf(shards);
-    if (shards.length === 0 || !input.land) {
+    files = filesOf(admission.shards);
+    if (admission.shards.length === 0 || !input.land) {
       return { outcome: refused.length === 0 ? "none" : "refused", landed: {}, files, refused };
     }
 
-    await mkdir(input.scratchParent, { recursive: true });
-    sourceRoot = await mkdtemp(join(input.scratchParent, "work-evidence-"));
-    for (const file of shards.flatMap(shard => shard.files)) await stageOutput(sourceRoot, file.path, Buffer.from(file.bytes));
-
-    let result: MainDeliveryResult | undefined;
-    for (let attempt = 0; attempt < 2 && shards.length > 0; attempt++) {
-      result = await landCompletedMainBatch({
-        authority: {
-          write_permissions: [...new Set(shards.flatMap(shard => shard.scopes.flatMap(scope => scope.paths)))],
-          delete_permissions: [], committer, retry: input.retry, task_key: "work",
-        },
-        request: {
-          source_tip: revision, message: `digest: record Work evidence ${run.date}`,
-          writes: shards.flatMap(shard => shard.files).map(file => ({
-            path: file.path, sha256: file.sha256, immutable: true, baseline: null,
-          })),
-          deletions: [],
-        },
-      }, { repository: input.repository, sourceRoot });
-      if (result.status !== "integrity-refused" || attempt === 1) break;
-      const rejected = new Set(result.refusal_paths);
-      const dropped = shards.filter(shard => shard.files.some(file => rejected.has(file.path)));
-      if (dropped.length === 0) break;
-      refused.push(...dropped.map(shard => shard.shard));
-      shards = shards.filter(shard => !dropped.includes(shard));
-    }
-    files = filesOf(shards);
-    if (result === undefined || !SUCCESS.has(result.status)) {
+    const delivery = await landAdmittedWorkShards<AdmittedWorkShard>({
+      repository: input.repository, scratchParent: input.scratchParent, sourceRevision: revision,
+      message: `digest: record Work evidence ${run.date}`, committer, retry: input.retry, taskKey: "work",
+      shards: admission.shards,
+    });
+    refused.push(...delivery.dropped.map(shard => shard.shard));
+    files = filesOf(delivery.shards);
+    if (!isDelivered(delivery.result)) {
       return {
-        outcome: shards.length === 0 && refused.length > 0 ? "refused" : "not-landed", landed: {}, files, refused,
+        outcome: delivery.shards.length === 0 && refused.length > 0 ? "refused" : "not-landed",
+        landed: {}, files, refused,
       };
     }
     const landed: Record<string, number> = {};
@@ -118,7 +94,5 @@ export async function landWorkEvidence(input: {
   } catch {
     input.control.signal.throwIfAborted();
     return { outcome: "not-landed", landed: {}, files, refused: [] };
-  } finally {
-    if (sourceRoot !== undefined) await rm(sourceRoot, { recursive: true, force: true });
   }
 }

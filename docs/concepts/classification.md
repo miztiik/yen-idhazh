@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-27
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -12,8 +12,8 @@ where the value came from and what happens to it.**
 
 The digest reads [current sections and tags](../architecture/contracts/schemas.md#one-source-of-truth-and-nothing-generated-from-it),
 which the worker assigns to its prepared shard. The register below keeps the
-legacy path (`vertical`, `desk`, `lenses`) that saved days carry; a current item
-carries no feed vertical.
+legacy fields (`vertical`, `desk`, `lenses`, `events`, `entities`) that saved
+days carry; a current item carries no feed vertical, events or entities.
 A current story without a section stays in All Stories with any tags it earned,
 but has no section pill or section count. There is no secondary section,
 implicit Other, or fallback to the carrying feed.
@@ -36,12 +36,11 @@ is a fact about the piece. It is one edit away from reading as a verdict on the
 publisher, and one false positive on real reporting would cost every other mark
 on the page its credibility.
 
-## The register: what an item carries today
+## The register: what an item carries
 
-The feed declares the article's source vertical. The work stage uses configured
-semantic comparison groups to assign the desk and supported taxonomy labels;
-the curated phrase tagger takes over for the rest of the work run if its
-encoding step fails.
+On a saved day the feed declared the article's source vertical, and the work
+stage used configured semantic comparison groups to assign the desk and taxonomy
+labels, with a curated phrase tagger when its encoding step failed.
 
 | Field | Vocabulary | Who decided it | What a reader sees |
 | --- | --- | --- | --- |
@@ -52,7 +51,7 @@ encoding step fails.
 | `entities` | active organisation entries in `config/watchlist.json` | the article classifier, requiring a configured name or alias as evidence | **nothing** |
 | `article_kind` | active entries in `config/taxonomy.json` | Turn 1 classifies the article itself, not the feed | configured format label for Announcement, Research and Opinion |
 | `sentiments` | active entries in `config/taxonomy.json` | Turn 1 digest model classification (`positive`, `negative`, `neutral`; `mixed` retired 2026-11-29) | tinted outcome pill on the card eyebrow with hover/focus/tap taxonomy tooltip, mapped via `display_name` |
-| `stance_axes` | active axes in `config/taxonomy.json` | Turn 1 digest model classification, gated by a recognized article kind | tinted stance pills on the card eyebrow for non-declined axes with hover/focus/tap taxonomy tooltips; raw and effective stances recorded in `item-health` for classified kinds |
+| `stance_axes` | active axes in `config/taxonomy.json` | Turn 1 digest model classification, gated by a recognized article kind | tinted stance pills on the card eyebrow for non-declined axes with hover/focus/tap taxonomy tooltips; the effective stances are recorded in `item-health` for classified kinds |
 
 The article classifier uses the [job-local search encoder](../architecture/text-encoder.md#the-search-encoder)
 and configured comparison text; it does not ask a prompt to name a lens or
@@ -62,8 +61,8 @@ source; semantic assignment never rewrites it. `entity` also names an
 element-table field, the slug of the organisation a figure describes, which
 nothing writes now. Different word, different job.
 
-`events` and `entities` reach no reader at all. They are matched,
-stored, versioned and schema-gated, and `FORBIDDEN_FIELDS` in
+`events` and `entities` reach no reader at all. Saved days store them under a
+versioned schema, and `FORBIDDEN_FIELDS` in
 `frontend/src/lib/payload/project.ts` strips both out of the published day
 payload. That is a cost carried knowingly rather than a defect: it is written
 down here so the next person meets it as a decision rather than as a surprise.
@@ -100,7 +99,7 @@ account" describes a presence. Same warning to the reader, and no blame.
 ## Recorded is not rendered
 
 A label can exist on the payload, be committed, be versioned and schema-gated,
-and render nowhere. `events` and `entities` are in that state today.
+and render nowhere. `events` and `entities` on saved days are in that state.
 
 That is the safe starting state for a label rather than a failure of one. A mark
 on the reading page is a claim we are making to a reader, and the evidence for
@@ -124,38 +123,50 @@ committed model bytes as search, but neither settings nor defaults are shared.
 Each comparison group names a JSON source, one entry list, the identity field,
 ordered text fields, exact-match filters and a destination. Text fields accept
 strings or string lists; lists are flattened in order and joined with `. `.
-Sources are fixed paths in config, not discovered directories. Active vertical
-definitions feed desk assignment, active lenses and events feed their own fields,
-and active organisation entries from the watchlist feed entity assignment. A
-`comparison_only` group may provide an additional comparison set without writing
-an article field. Adding a group requires configuration only when its source fits
-the declared descriptor shape and its destination is already supported.
+Sources are fixed paths in config, not discovered directories. The digest worker
+reads the one `desk` group and the one `lenses` group; the `events` and
+`entities` groups in the committed config are declared and not read, so current
+items carry no events or entities. Adding a group requires configuration only
+when its source fits the declared descriptor shape and its destination is already
+supported.
 
-At the start of a work run, the worker validates each configured source and
-asks the search encoder for one vector per selected target. After extraction
-sanitizes fetched text, each article is encoded and compared with all groups in
-memory. The desk destination may set `article.desk` and its unambiguous
-runner-up as `article.secondary_desk`;
-both must clear the group's score floor, and each must clear the configured
-ambiguity margin against the next candidate. It never changes `article.vertical`,
-which remains the feed's identity. Lens and event destinations assign configured
-ids above their own thresholds. Entity assignment also requires literal evidence
-from a configured name or alias; topical similarity alone cannot prove which
-named organisation appears in a story. The model's verified `config.json`
-supplies its maximum token capacity and hidden width; values beyond those known
-limits fail validation. A missing encoder binding or an encoding failure drops
-semantic comparison for the rest of the work run. One warning, also an
-annotation on the run page, names `article-tags`, the exception type and the
-place in our code, never the exception's message
-([principles](principles.md#7-degrade-do-not-fail)). The process reports its own
-runtime versions. Our configuration, asset digest, binding identity and vector
-dimension checks still fail the shard instead of looking like an empty
-classification.
+At the start of a work run, the worker validates both groups and asks the search
+encoder for one vector per selected target. After extraction sanitizes fetched
+text, each article is encoded and compared with both groups in memory. The desk
+group supplies the article's section when it clears the group's score floor and
+the configured ambiguity margin against the next candidate; it never changes
+`article.vertical`, which remains the feed's identity. The lens group supplies
+tags above its own threshold. The model's verified `config.json` supplies its
+maximum token capacity and hidden width; values beyond those known limits fail
+validation. A missing encoder binding or an encoding failure drops semantic
+comparison, as [below](#label-decisions-for-prepared-shards). Our configuration,
+asset digest, binding identity and vector dimension checks still fail the shard
+instead of looking like an empty classification.
 
-The similarity floors and ambiguity margins are tunable policy, not measured
-accuracy. The initial settings came from a small local comparison. The lens
-floor applies to all semantic lens tags, so raising it can also drop valid
-tags. It does not change desk assignment or the phrase fallback.
+`minimum_similarity` is a group's floor. `minimum_similarity_by_id`, allowed
+only for the lens group, gives one tag its own floor. The floors and ambiguity
+margins are tunable policy, not measured accuracy. Changing a tag floor does not
+change desk assignment or the phrase fallback.
+
+The tag floors were set on 2026-12-27 from each tag's highest-scoring articles of
+2026-12-17 to 2026-12-26 (7,285 articles, 2,141 with their full text), judged by
+headline and summary. Each floor sits where right answers thin out: at least 8 in
+10 articles scoring within 0.01 above it were right, and fewer than 8 in 10 of
+those within 0.01 below it.
+
+| Tag | Floor | Articles at or above it | Right among them |
+| --- | --- | --- | --- |
+| `china` | 0.33 | 86 | 93% |
+| `chips` | 0.34 | 83 | 92% |
+| `cyber` | 0.38 | 104 | 92% |
+| `markets` | 0.33 | 23 | 83% |
+| `trade` | 0.36 | 136 | 90% |
+
+`war` has no floor of its own. Book and film pieces scored as high as war
+stories, so no floor separates them, and it keeps the group floor of 0.84, which
+no article reached. A changed tag definition changes its scores, so its floor is
+then read again from a new table.
+
 The consumer stores no target vectors, article vectors, scores or comparison
 matrices. Vectors exist only in the consuming process. New day-metrics records
 omit the retired `label_similarity` diagnostic; the optional field remains in
@@ -166,15 +177,17 @@ rewritten or deleted.
 
 The worker uses the same verified encoder, tokenizer cap and comparison scores
 for prepared text. It sends the shard's verified item IDs, the configured label
-policy and scores to one local TypeScript command over stdin and stdout. Events
-and entities still use the same evidence in Python. Article text and vectors
+policy and scores to one local TypeScript command over stdin and stdout. The
+worker assigns no events or entities. Article text and vectors
 never go to the command.
 
 The command chooses at most one section. The winner must meet the configured
 desk floor and be clear of any other qualifying section by the configured margin.
-Each tag must meet the existing semantic lens floor, independently of section
-membership. When semantic comparison drops, the worker sends existing phrase
-matches for active tags instead. Those matches do not assign a section.
+Each tag must meet its own floor, independently of section membership. When
+semantic comparison drops, the worker sends existing phrase matches for active
+tags instead. Those matches do not assign a section. The worker records its
+choice on the [item-health row](../architecture/sources/item-health.md) as
+`section_ids` and `tags`.
 An encoder that does not answer, or one that skips a text, drops semantic comparison
 for the whole shard and logs one `digest_label_evidence_degraded` line naming the
 reason. The client cuts each article to the process's character cap first, so a long
@@ -204,20 +217,16 @@ profile says that a story is about a related industry, not that it names that
 organisation. A configured name or alias supplies the identity evidence; the
 similarity and ambiguity rules only help choose among evidenced candidates.
 
-**Why the score thresholds are estimates.** The initial floors and margins are
-conservative starting values from a bounded local comparison. No labelled
-reference set establishes their accuracy, so they are not reported as measured
-quality. A future change to them should follow the evidence gathered for the
-specific assignment decision.
+**Why the tag floors differ.** The score a right article reaches depends on the
+tag's definition text: the clearest cyber stories score 0.50 to 0.69, and the
+clearest China stories under 0.48, so one floor would drop most China tags or
+admit wrong cyber tags. No labelled reference set establishes their accuracy, so
+they are not reported as measured quality.
 
 **Why new day records omit comparison diagnostics.** Comparison scores are used
 to decide configured article fields during the consuming run. Persisting a
 separate daily aggregate adds no input to that decision and would retain a
 second, non-reader-facing measure with no demonstrated use.
-
-**Test scope for this change.** The maintainer directed that these two changes
-add no tests or tooling. Existing affected expectations may be updated; this
-ruling is limited to this work and does not change the general test policy.
 
 ## See also
 

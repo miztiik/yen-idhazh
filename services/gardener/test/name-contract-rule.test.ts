@@ -57,16 +57,7 @@ describe("a declaration's rule is its issue code at the keys the contract declar
   });
 });
 
-describe("a made-up key is shown as `*`, whatever it is spelt like", () => {
-  test.each<[string, string, Declaration, string]>([
-    ["a key that is not a slug", "Full Grain", { unit: "days", value: 1 }, "invalid_key@series.*"],
-    ["a key that is a slug", "traces", { unit: "days", value: 0 }, "too_small@series.*.value"],
-    ["a key the contract declares elsewhere", "kind", { unit: "days", value: 0 }, "too_small@series.*.value"],
-    ["a key the file made up", MARKER, { unit: "days", value: 0 }, "too_small@series.*.value"],
-  ])("a series keyed by %s", (_label, key, window, expected) => {
-    expect(nameRule(TaskPolicySchema, { ...retention, series: { [key]: window } })).toBe(expected);
-  });
-
+describe("a made-up key is shown as `*`, wherever the contract cannot place it", () => {
   test("a path the contract cannot place is shown as `*` too, and no key of the file is ever spelt", () => {
     const schema = z.object({ declared: z.intersection(z.object({ left: z.string() }), z.object({ right: z.string() })) });
 
@@ -92,7 +83,6 @@ describe("every rule it names is inside the closed grammar", () => {
   test("a rule from each contract is accepted by the grammar a refusal carries", () => {
     const rules = [
       nameRule(TaskPolicySchema, { ...retention, [MARKER]: 1 }),
-      nameRule(TaskPolicySchema, { ...retention, series: { [MARKER]: { unit: "days", value: 0 } } }),
       nameRule(GardenerConfigSchema, buildConfigFile(2, ["traces", "traces"])),
       nameRule(GardenerConfigSchema, null),
     ];

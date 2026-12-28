@@ -1,15 +1,19 @@
 # The model's own file
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-28
 
 What `config/` says about a set of weights: which model runs, what runtime
-settings are declared for that source, how a turn is written for it, and
-what sizes the corpus that trains the next one. Everything here is a fact about
+settings are declared for that source, and how a turn is written for it.
+Everything here is a fact about
 one model, so it lives in one file of its own. Digest and Council each name a
 preset in their own settings. What a knob is, and what is not one, is
 [../config.md](../config.md).
 
 ## `config/models/<name>.json` - one file per model, and a pointer
+
+A file with a `small_model` block is a preset for
+[serve-litert](../../architecture/serve-litert.md), not for
+`models_file`, which refuses it.
 
 One preset names the source repository and filename, the server flags, the request settings and the one turn marker the template cannot supply. It does not select a commit, digest or size. The run observes and verifies the bytes separately. `config/idhazh.json` selects the preset through `models_file`; it can also set the digest's [`summarizer_reasoning`](#a-stages-reasoning-setting).
 
@@ -59,9 +63,10 @@ inherit the overrides.
 The content-similarity judge uses a 16,384-token context instead of its
 preset's 32,768 tokens and disables its RAM cache (4,096 MiB in the preset).
 These overrides free memory on judging runners. A smaller context does not
-shorten a given prompt or establish a faster generation rate. The Digest and
-content-similarity presets use `f16` KV cache with
-`--flash-attn on` so CPU attention keeps split-KV decode and tiled prefill.
+shorten a given prompt or establish a faster generation rate. The Digest preset
+uses `f16` KV cache with `--flash-attn on` so CPU attention keeps split-KV decode
+and tiled prefill. The content-similarity judge runs the preset the guardrails
+judge also runs, which uses a `q8_0` KV cache.
 
 Existing presets call the served entry `summarizer`. That is the preset's
 format, not a fallback to Digest, and the older optional `judge` block does not
@@ -248,9 +253,9 @@ operator's block, file it under a key nothing reads, and raise nothing. Every
 one of the six is now refused with its own name and the sentence "is gone and
 nothing replaces it" - because nothing does, and pointing a lost operator at a
 successor that is also missing is the same defect one level down.
-The remaining training-only `finetune` block was retired with Python harvesting
-on 2026-12-06. Older app configurations discard it; current configurations
-refuse it. The independent summarizer model and reference dataset are unchanged.
+The training-only `finetune` block was retired on 2026-12-06. Older app
+configurations discard it; current configurations refuse it. The independent
+summarizer model and reference dataset are unchanged.
 
 Workflow steps select through the shared serving contract rather than
 extracting model fields from raw JSON.
@@ -322,24 +327,23 @@ the child, which inherits the effective limit. A refusal to raise it is
 reported; it is not evidence that the kernel locked the model's pages.
 
 `--metrics` is written into every committed file and makes llama-server
-publish its counters on `/metrics`. Two of them are what a run is read by:
-`llamacpp:n_tokens_max` is the highest context the server ever saw, so it says
-how close the day came to the window; `llamacpp:n_busy_slots_per_decode` is the
-average number of slots busy per decode, so it says whether batching happened at
-all. Without the second, a concurrency measurement that shows no gain cannot
-separate "more slots did not help" from "more slots were never used". The
-endpoint is llama-server's own loopback surface inside a CI job. No reader
-reaches it, so Guardrail #1 is untouched. `digest.yml` reads it once at the end of
-each `work` job, keeps the raw body in that shard's runtime artifact, and
-commits the counters that matter onto that shard's row of the host-fingerprint
-ledger -
-the artifact keeps them for two days and the row keeps them forever, which is
-what makes the read rate on
+publish its counters on `/metrics`. The endpoint is llama-server's own loopback
+surface inside a CI job. No reader reaches it, so Guardrail #1 is untouched.
+Each model server's owner reads it once, just before shutdown, and files the
+counters on that server's `model-serving` row in `task-performance`: one per
+Digest `work` shard and one per Council judge shard. The row is permanent, which
+is what makes the read rate on
 [../../architecture/summarize/throughput.md](../../architecture/summarize/throughput.md)
-checkable rather than merely reported.
+checkable rather than merely reported. `llamacpp:n_tokens_max` is the largest
+prompt plus reply any one slot held, so it says how close that server came to
+the window.
 
-Turning `metrics` off is therefore not free any more. It costs the log lines it
-always did, and it also leaves every later run's counter row empty, so the
+`llamacpp:n_busy_slots_per_decode`, the average number of slots busy per decode,
+is served but no ledger keeps it. A concurrency measurement needs it to
+separate "more slots did not help" from "more slots were never used".
+
+Turning `metrics` off is therefore not free. It costs the log lines it always
+did, and it also leaves every later run without a `model-serving` row, so the
 reconciliation has nothing to hold the ledger against.
 
 An omitted `--parallel` and an explicit `--parallel 1` are not the same runtime.
@@ -350,8 +354,8 @@ gets is unchanged at `n_parallel: 1`, because non-unified KV divides `n_ctx` by
 the `-kvu` help text, read 2026-08-25; both behaviours appear in the run logs
 recorded at [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md).
 
-A knob's presence is not evidence that it improves a run. Maintainer-selected
-settings remain labelled unmeasured until a runner measurement records their
+A knob's presence is not evidence that it improves a run. Settings chosen without
+a measurement remain labelled unmeasured until a runner measurement records their
 hardware, date and spread in
 [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md). Setting a value
 claims no speed, memory or quality gain on its own.
@@ -380,11 +384,11 @@ Two safe combinations keep weights at `1.0x` RAM on every CPU:
   maintaining safe memory headroom on AMX hosts. The mixed `UD-Q4_K_XL`
   Gemma presets also use `none` so tensors that can be repacked do not retain
   a second mapped copy.
-- **For `Q5_K` or `Q6_K` files:** `llama.cpp` has no general x86 `CPU_REPACK`
-  kernels for these formats (ARM NEON only), and Intel AMX `tinygemm` is slower
-  at single-token decode than standard x86 kernels. Keep `--no-repack` on
-  `Q5_K`/`Q6_K` presets so every host uses one weight buffer and consistent
-  decode paths.
+- **For `BF16`, `Q5_K` or `Q6_K` files:** `llama.cpp` has no general x86
+  `CPU_REPACK` kernels for these formats (ARM NEON only), and Intel AMX
+  `tinygemm` is slower at single-token decode than standard x86 kernels. Keep
+  `--no-repack` on these presets and use `--load-mode none` so every host uses
+  one weight buffer and a consistent decode path.
 
 **The context and prompt cache have separate limits.** The committed presets
 use `--ctx-size 32768` to limit the live context. `--cache-ram` caps saved
@@ -416,25 +420,27 @@ upstream bytes reproduce an earlier measurement.
 
 ### The turn envelope sits on the entry too, and obeys the same rule
 
-Seven strings decide where a turn opens and closes, how a reply begins, and how
+Eight values decide where a turn opens and closes, how a reply begins, and how
 this model is asked to reason. They
-lived in `backend/idhazh/prompts/turn_markers.json` until 2026-09-13 - one
-global file with no model key, in a package this project writes, holding a fact
-about somebody else's weights. A model whose turns differ was a source edit, and
-a swap that left them behind raised nothing. Six of them are now read off the
-running model's own template and typed nowhere, and the one that cannot
+lived in one global file with no model key until 2026-09-13, in a package this
+project writes, holding a fact about somebody else's weights. A model whose turns
+differ was a source edit, and
+a swap that left them behind raised nothing. Seven of them are now
+[read off the running model's own template](../../../services/digest-worker/src/derive-digest-turn-markers.ts)
+and typed nowhere, and the one that cannot
 be - `summarizer.thinking_close` - sits on the entry. The variable that switches reasoning is not one of
 them: it is llama-server's own `enable_thinking`, the same for every model.
 
 | Marker | What it is | Where it comes from |
 | --- | --- | --- |
-| `turn_opening` | opens a turn, with the role substituted into it | the template |
-| `turn_closing` | closes a turn | the template |
-| `reply_opening` | where the model starts writing, reasoning off | the template |
-| `reply_opening_thinking` | the same, reasoning on | the template |
-| `system_role` | whether this model gives the system block a turn of its own or folds it into the first user turn | the template |
-| `system_joiner` | what separates the two blocks where it folds | the template |
-| `thinking_close` | what the model writes when it stops reasoning | the entry |
+| `systemOpening` | opens the system turn | the template |
+| `userOpening` | opens a user turn | the template |
+| `closing` | closes a turn | the template |
+| `replyOpening` | where the model starts writing, reasoning off | the template |
+| `thinkingOpening` | the same, reasoning on | the template |
+| `systemPlacement` | whether this model gives the system block a turn of its own or folds it into the first user turn | the template |
+| `systemJoiner` | what separates the two blocks where it folds | the template |
+| `thinkingClose` | what the model writes when it stops reasoning | the entry's `thinking_close` |
 
 **A template the derivation cannot read refuses the run before item work**, and
 that is what replaced the rule that the four strings were required and had no
@@ -453,7 +459,7 @@ inside the swap that carried it, and would combine two changes in one result
 which is what a run recorded; the envelope sits on `ModelEntry`, which is what a
 person declares. No `model_ref` a run has ever written carries markers, and
 requiring them there would stop this build reading yesterday's day (`CLAUDE.md`
-section 11). What is given up is that `run.json` never says how the turns were
+section 10). What is given up is that `run.json` never says how the turns were
 written - `RunRecord.inputs.prompt_sha256` digests both turns rendered through
 them, so a marker that moved still moves the stamp. Ruled by Fowler,
 2026-09-13.

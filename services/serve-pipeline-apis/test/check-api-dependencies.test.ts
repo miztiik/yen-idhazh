@@ -10,7 +10,7 @@ const sharedTests = [
   "test/supervise-http-child.test.ts", "test/check-api-dependencies.test.ts",
 ];
 const nativeServices = ["content-similarity-judge", "feed-ingest-plan", "host-fingerprints", "host-probes", "top-stories",
-  "model-guardrails", "harvest-corpus", "data-delivery"];
+  "model-guardrails", "harvest-corpus", "data-delivery", "pages-publication", "live-telemetry"];
 const ManifestSchema = z.object({
   exports: z.record(z.string(), z.string()).refine(
     exports => Object.keys(exports).length > 0, "The shared server must declare at least one export",

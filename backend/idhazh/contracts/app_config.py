@@ -40,7 +40,7 @@ from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.classification_encoding import ClassificationEncodingConfig
 from idhazh.contracts.knobs.collect import RETIRED_PLAN_SETTINGS, CollectConfig
 from idhazh.contracts.knobs.console import ConsoleConfig
-from idhazh.contracts.knobs.evaluation import DriftConfig, EvaluationConfig
+from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.knobs.extract import ElementsConfig, ExtractConfig
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig
@@ -71,17 +71,15 @@ from idhazh.contracts.knobs.visuals import VisualsConfig
 #: names which one, so the old block is refused by name rather than lifted: a
 #: lift would read one model out of the shared file while `models_file` named
 #: another, and the run would stand a server up on whichever won. `prune` held
-#: the two GitHub collections' ages for a utility a person ran by hand; each
-#: collection is a gardener task now, and its age lives in its own declaration.
+#: two GitHub collections' ages for a utility a person ran by hand. The artifacts'
+#: age lives in their gardener task's declaration now, and GitHub expires old
+#: workflow runs itself.
 #: `council` lives in its workflow's own config file, beside its judge list.
 SUPERSEDED_APP_NAMES: Final[Mapping[str, str]] = MappingProxyType(
     {
         "council": "config/llm_council.json",
         "models": "models_file",
-        "prune": (
-            "window.value in config/gardener/workflow-artifacts.json and "
-            "config/gardener/workflow-runs.json"
-        ),
+        "prune": "window.value in config/gardener/workflow-artifacts.json",
     }
 )
 
@@ -132,11 +130,14 @@ class AppConfig(Contract):
                 "absent native Digest response byte bounds use the declared defaults; "
                 "absent summarizer_reasoning leaves thinking to the model preset; "
                 "absent console.show_panel_query shows the panel query button; "
+                "absent ui.story_board and its knobs use declared defaults; "
                 "retired summarize.asks_for_a_visual_plan and prompt_files.generate_labels "
                 "are refused by name; "
                 "retired visual type/kind "
                 "tokens remain readable but never enable production choices; "
-                "retired console.doubt_rows and drift.extractiveness_rise are discarded; "
+                "retired console.doubt_rows is discarded; "
+                "the retired drift block is discarded from configurations dated before "
+                "2026-12-26T21:30; "
                 "retired finetune and evaluation training-only settings are discarded "
                 "from configurations dated before 2026-12-06; "
                 "the retired collect.vertical_feed_floors is discarded from configurations "
@@ -152,33 +153,39 @@ class AppConfig(Contract):
                 "the retired run.safety_ceiling_per_run is discarded from explicitly "
                 "dated configurations through 2026-12-19, including the earlier same-day format; "
                 "the retired summarize.max_paragraphs and summarize.target_max_words are "
-                "discarded from configurations dated before 2026-12-23"
+                "discarded from configurations dated before 2026-12-23; "
+                "the retired run.trial_state_dirname and run.trial_case_dirname are "
+                "discarded from configurations dated before 2026-12-25T18:00; "
+                "the retired ledger.native_ledger_timeout_seconds is discarded from "
+                "configurations dated before 2026-12-27; "
+                "the retired evaluation.labellers, label_draw_per_decile and label_min_run_days "
+                "are discarded from configurations dated before 2026-12-27T15:40"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version="2026-12-23",
-            change="Replace max_paragraphs and target_max_words with summary_share_of_source.",
-            why="The source article decides how long its summary is.",
+            version="2026-12-28",
+            change="Add optional ui.story_board, the reading page's story card knobs.",
+            why="The surface knobs the appearance file shares gained the story board.",
         ),
         ChangelogEntry(
-            version="2026-12-22",
-            change="Add optional summarizer_reasoning and console.show_panel_query.",
-            why="The digest may override thinking; the console's query button can be left out.",
+            version="2026-12-27T15:40",
+            change="Remove evaluation.labellers, label_draw_per_decile and label_min_run_days.",
+            why="The human labelling tool that read them is gone.",
         ),
         ChangelogEntry(
-            version="2026-12-19",
-            change="Retire count ceilings and declare native Digest response byte limits.",
-            why="Planning owns batch size; native Workers bound service replies before parsing.",
+            version="2026-12-27",
+            change="Remove ledger.native_ledger_timeout_seconds.",
+            why="The Python ledger bridge it bounded is gone.",
         ),
         ChangelogEntry(
-            version="2026-12-15",
-            change="Remove retired prompt_files.verify_story_event.",
-            why="Stage-2 occurrence verification runs on the native ONNX cross-encoder.",
+            version="2026-12-26T21:30",
+            change="Remove the drift block.",
+            why="The weekly drift review is gone, so nothing reads its settings.",
         ),
         ChangelogEntry(
-            version="2026-12-13",
+            version="2026-12-25T21:01",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -216,7 +223,6 @@ class AppConfig(Contract):
     summarize: SummarizeConfig = Field(default_factory=SummarizeConfig)
     prompt_files: PromptFilesConfig = Field(default_factory=PromptFilesConfig)
     evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
-    drift: DriftConfig = Field(default_factory=DriftConfig)
     retention: RetentionConfig = Field(default_factory=RetentionConfig)
     visuals: VisualsConfig = Field(default_factory=VisualsConfig)
     assemble: AssembleConfig = Field(default_factory=AssembleConfig)
@@ -377,6 +383,60 @@ class AppConfig(Contract):
             return {
                 **data,
                 "summarize": without_retired_keys(summarize, "max_paragraphs", "target_max_words"),
+            }
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_drift_block(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-26T21:30"
+        ):
+            return without_retired_keys(data, "drift")
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_trial_folders(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-25T18:00"
+            and isinstance(run := data.get("run"), dict)
+        ):
+            return {
+                **data,
+                "run": without_retired_keys(run, "trial_state_dirname", "trial_case_dirname"),
+            }
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_ledger_timeout(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-27"
+            and isinstance(ledger := data.get("ledger"), dict)
+        ):
+            return {
+                **data,
+                "ledger": without_retired_keys(ledger, "native_ledger_timeout_seconds"),
+            }
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_labelling_knobs(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-27T15:40"
+            and isinstance(evaluation := data.get("evaluation"), dict)
+        ):
+            return {
+                **data,
+                "evaluation": without_retired_keys(
+                    evaluation, "labellers", "label_draw_per_decile", "label_min_run_days"
+                ),
             }
         return data
 

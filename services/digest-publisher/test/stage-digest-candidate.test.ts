@@ -76,7 +76,6 @@ test("stages the real candidate, preserving base projections and leaving duplica
       admission: admission.workers,
       writer: publisherWriter,
       settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
-      extraction: { max_per_article: 50, min_chart_points: 2 },
       healthRegistration: {
         name: "item-health", family: "item-health", grain: "raw-and-compact",
         lifecycle_status: "active", prefix: ["item-health"],
@@ -112,7 +111,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
         monthDays: [], chartPaths: new Set<string>(), scoreRows: observations.scoreRows.rows,
         healthRows: observations.healthRows.rows },
       assembly: { ...settings, retainedFragment: fragment, leads: [],
-        projectedStoryFields: { [article.item_id]: { same_story_as: null, also_covered_by: null, also_ran_earlier: [] } } },
+        projectedStoryFields: { [article.item_id]: { same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null } } },
       search: { root: project, run: { run_id: admission.workers.selection.run_id, attempt: 1, started_at: AT, context: operation },
         operation, encoder: { model_id: modelId } },
       manifest: { ...manifestSettings, inventory: await readDigestRunInventory({ snapshot, date: DATE }) },
@@ -196,7 +195,8 @@ test("stages the real candidate, preserving base projections and leaving duplica
       snapshot, candidate: stagedCandidate, observations, runShards, published,
       story: { baseCommit: snapshot.baseCommit, writes: [], permissions: { add: [], replace: [], delete: [] } },
       topStories,
-      console, writer: publisherWriter, signal, landedEvidence: { [landedEvidencePath]: 123 },
+      console, sourceHealth: { rows: [], writes: [], permissions: { add: [], replace: [], delete: [] } },
+      writer: publisherWriter, signal, landedEvidence: { [landedEvidencePath]: 123 },
     });
     const operations = new Map(batch.operations.map(entry => [entry.path, entry]));
     const prefix = "frontend/public/digest/2026/12/18";

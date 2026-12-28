@@ -2,6 +2,7 @@
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadSimilaritySettlement } from "@idhazh/content-similarity-judge/settle";
 import { CouncilLedgerSourceCorrupt } from "@idhazh/ledger-file-writer";
 import { settleCouncilGuardrails } from "@idhazh/model-guardrails/settlement";
@@ -160,7 +161,7 @@ if (import.meta.main) {
   const emit: CouncilEvents = async (event, level) => {
     try { await logger(event, level); }
     catch {
-      process.stderr.write("::warning title=Council reporting::The collector event file is unavailable\n");
+      writeLogLine("::warning title=Council reporting::The collector event file is unavailable");
       logger = councilEvents(root, undefined);
       await logger(event, level);
     }
@@ -174,7 +175,7 @@ if (import.meta.main) {
   await emit({ event: "program-finished", program: "publish", code, ...councilExit[code] }, code === 0 ? "info" : "error");
   if (env.GITHUB_OUTPUT) {
     try { await appendFile(env.GITHUB_OUTPUT, `exit_code=${code}\n`, "utf8"); }
-    catch { process.stderr.write("::warning title=Council reporting::Could not record the collector exit\n"); }
+    catch { writeLogLine("::warning title=Council reporting::Could not record the collector exit"); }
   }
   process.removeListener("SIGINT", stop);
   process.removeListener("SIGTERM", stop);

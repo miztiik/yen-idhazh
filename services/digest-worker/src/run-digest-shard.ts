@@ -4,6 +4,7 @@ import { WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { BINDING_ENV } from "@idhazh/faithfulness-scorer";
 import { StartItemWindowSchema } from "@idhazh/host-probes/profile-commands";
 import { createBoundServingClient } from "@idhazh/llama-serving/binding";
@@ -66,7 +67,7 @@ export async function runDigestShard(input: {
   itemsDirectory: string;
   performanceDirectory: string;
   captureDirectory?: string;
-  evidenceDirectory?: string;
+  storyFactsDirectory?: string;
   visualAttemptStateRoot?: string;
   onVisualAttempt?: (file: DigestRecordCompletedFile) => void | Promise<void>;
   visualHistoryPath?: string;
@@ -95,7 +96,7 @@ export async function runDigestShard(input: {
   if ((input.visualAttemptStateRoot === undefined) !== (input.onVisualAttempt === undefined)) {
     throw new Error("Digest visual attempt storage and completion reporting must be supplied together");
   }
-  const { performanceDirectory, captureDirectory, evidenceDirectory, visualAttemptStateRoot } =
+  const { performanceDirectory, captureDirectory, visualAttemptStateRoot } =
     await resolveDigestPrivateDirectories(input);
   const started = performance.now();
   const writer = WriterIdentitySchema.parse(input.writer);
@@ -113,7 +114,7 @@ export async function runDigestShard(input: {
       || execution.git_sha !== writer.git_sha || execution.runner_job !== writer.job
       || recording.machine.date !== selection.date) {
       try { await recording.report({ error: new Error("Digest recording execution differs from the selected shard") }); }
-      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      catch { writeEventLine({ event: "digest_performance_report_failed" }); }
       recording = undefined;
     }
   }
@@ -175,7 +176,7 @@ export async function runDigestShard(input: {
         if (input.resumeTrustedScope !== true) throw new Error("Retained Work receipt requires a trusted same-launch scope");
         reuseWorkReceipt = true;
         try { await recording.report({ reused }); }
-        catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+        catch { writeEventLine({ event: "digest_performance_report_failed" }); }
       }
       const operations: Awaited<ReturnType<typeof recordDigestOperationTotals>> = [];
       for (const taskName of ["encode-search-texts", "score-faithfulness-window", "run-ner-spacy"]) {
@@ -188,11 +189,11 @@ export async function runDigestShard(input: {
         try {
           await recording.report({ operations });
           for (const operation of operations) reportedOperations.add(operation.taskName);
-        } catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+        } catch { writeEventLine({ event: "digest_performance_report_failed" }); }
       }
     } catch (error) {
       try { await recording.report({ error }); }
-      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      catch { writeEventLine({ event: "digest_performance_report_failed" }); }
       recording = undefined;
     }
   }
@@ -204,7 +205,7 @@ export async function runDigestShard(input: {
     writer, parent: operation, directory: performanceDirectory,
     assignedItemIds: new Set(prepared.map(item => item.selected.item_id)),
     enabled: await readDigestTracingEnabled(join(input.root, "config"), settings.observability.tracing_enabled),
-    reportError: () => console.error(JSON.stringify({ event: "digest_trace_unavailable" })),
+    reportError: () => writeEventLine({ event: "digest_trace_unavailable" }),
   });
   const observations = recording === undefined ? undefined : measureDigestOperations(operation);
   const scoring = await prepareDigestScoring({
@@ -222,15 +223,14 @@ export async function runDigestShard(input: {
       });
     } catch {
       input.signal.throwIfAborted();
-      console.error(JSON.stringify({ event: "digest_visual_attempt_unavailable", stage: "setup" }));
+      writeEventLine({ event: "digest_visual_attempt_unavailable", stage: "setup" });
     }
   }
   let observed: Awaited<ReturnType<typeof beginDigestWork>> | undefined;
   const itemWindow = recording?.target == null ? undefined : observeDigestItemWindows({
     machine: recording.machine, target: recording.target,
-    server: recording.inventory.processes.find(entry => entry.role === "model-server" && entry.slot === 0)?.pin ?? null,
     waitingHeartbeatSeconds: settings.logging.waiting_heartbeat_seconds,
-    warn: stage => console.error(JSON.stringify({ event: "digest_item_measurement_unavailable", stage })),
+    warn: stage => writeEventLine({ event: "digest_item_measurement_unavailable", stage }),
   });
   let finalized = resumed.finalized;
   let result: Awaited<ReturnType<typeof processDigestShardWork>> | undefined;
@@ -243,10 +243,11 @@ export async function runDigestShard(input: {
       textAnalysisTransport: input.textAnalysisTransport,
       searchBinding: input.searchBinding,
       sealedItemIds: resumed.sealed,
+      storyFactsDirectory: input.storyFactsDirectory,
       operation, observations, trace, events,
       onItemStarted: settings.logging.item_lines ? (article, startedAt) => events.itemStarted({
         ...digestItemStartCells(selection, writer, article, plan), ...runtimeFacts,
-        model_id: exchange.runtime.modelId, cpu_model: recording?.machine.cpuModel,
+        model_id: exchange.runtime.modelId,
         item_started_at: startedAt,
       }) : undefined,
       onReady: async () => {
@@ -256,7 +257,7 @@ export async function runDigestShard(input: {
         } catch (error) {
           if (input.signal.aborted) throw error;
           try { await recording.report({ error }); }
-          catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+          catch { writeEventLine({ event: "digest_performance_report_failed" }); }
         }
       },
     });
@@ -264,8 +265,8 @@ export async function runDigestShard(input: {
       selection, writer, work, itemsDirectory: input.itemsDirectory,
       ...(plan === undefined ? {} : { plan }),
       exchange, contextTokens: exchange.contextWindowTokens!, scoring, publishedMarks, deadline,
-      signal: input.signal, evidenceDirectory, recordVisual,
-      openItemWindow: itemWindow, cpuModel: recording?.machine.cpuModel, runtimeFacts, events,
+      signal: input.signal, recordVisual,
+      openItemWindow: itemWindow, runtimeFacts, events,
       onModelCall: observation => observed?.observeModelCall(observation),
       onFinalized: () => { finalized += 1; },
     });
@@ -280,7 +281,7 @@ export async function runDigestShard(input: {
       await recording.report({ receipt });
     } catch (error) {
       try { await recording.report({ error }); }
-      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      catch { writeEventLine({ event: "digest_performance_report_failed" }); }
     }
   }
   if (observations !== undefined && recording !== undefined) {
@@ -292,11 +293,11 @@ export async function runDigestShard(input: {
       if (unreported.length > 0) await recording.report({ operations: unreported });
     } catch (error) {
       try { await recording.report({ error }); }
-      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      catch { writeEventLine({ event: "digest_performance_report_failed" }); }
     }
   }
   try { await trace.seal(); }
-  catch { console.error(JSON.stringify({ event: "digest_trace_seal_unavailable" })); }
+  catch { writeEventLine({ event: "digest_trace_seal_unavailable" }); }
   if (failure !== undefined) throw failure.cause;
   if (result === undefined) throw new Error("Digest work ended without a shard result");
   if (!input.signal.aborted) events.shardDone();

@@ -29,8 +29,6 @@ from utilities.measure_encoder_parity import main
 from utilities.named_inputs import day_files
 from utilities.read_parity_inputs import BOUNDARY_TEXTS, read_published_day
 
-pytestmark = pytest.mark.slow
-
 ASSIST = AssistConfig()
 CAP = ASSIST.max_tokens
 #: A day whose arithmetic was repaired once, and which is committed whole: ten items.

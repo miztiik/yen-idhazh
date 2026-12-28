@@ -101,7 +101,7 @@ export async function writeReceipt(bundleRoot: string, file: ExpectedControlFile
   await writeFile(join(bundleRoot, file.receipt), JSON.stringify(receipt));
 }
 
-/** Copy one native file into a bundle and write its receipt, as the Python `save_receipt` does. Returns the file's bundle path. */
+/** Copy one native file into a bundle and write its receipt. Returns the file's bundle path. */
 export async function addToBundle(
   bundleRoot: string, evidence: { stateRoot: string; file: PersistedLedgerFile }, expected: ExpectedControlFile,
 ): Promise<string> {

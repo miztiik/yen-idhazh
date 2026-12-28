@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Value (\u00a3m or %)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-8t1b1g2fpw0x38vn",
+  "marks": [
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2258-2262"],"source_unit": null,"unit": "\u00a3","unit_table_version": null,"value": "-40000000","version": "2026-11-25"},"element_id": null,"mark_id": "m0","source_text": "\u00a340m","text": null,"time": null,"unit": "\u00a3","value": "-40000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2379-2384"],"source_unit": null,"unit": "\u00a3","unit_table_version": null,"value": "-1700000","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "\u00a31.7m","text": null,"time": null,"unit": "\u00a3","value": "-1700000"},
+    {"derived": null,"element_id": "quantity-2238-2240","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "7"},
+    {"derived": null,"element_id": "quantity-2271-2273","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "1"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "2025 sales","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Profit 2024-2025","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Jarrolds sales and profit growth",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

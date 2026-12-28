@@ -17,7 +17,7 @@ const SourcesSchema = SourcesFileSchema.extend({
   publishers: z.array(PublisherDefinitionSchema).default([]),
 });
 const ExtractionSchema = z.object({
-  extract: ExtractionControlsSchema.omit({ semantic_fallback: true, press_release_filter: true }),
+  extract: ExtractionControlsSchema.omit({ semantic_fallback: true, press_release_filter: true, report_styled_hidden_words: true }),
 });
 export type ConfiguredSource = z.infer<typeof SourceConfigSchema>;
 export type HarvestInputs = ReturnType<typeof loadHarvestInputs>;
@@ -40,6 +40,7 @@ export function loadHarvestInputs(raw: {
   const extraction = ExtractionControlsSchema.parse({
     ...extraction_settings.extract, semantic_fallback: planning.config.harvest.semantic_fallback,
     press_release_filter: planning.config.content_filters.press_release,
+    report_styled_hidden_words: planning.config.concealed_text.report_styled_hidden_words,
   });
   validateSemanticSelectors(extraction.semantic_fallback);
   // This digest covers every validated input that can change harvested content or provenance.

@@ -29,7 +29,8 @@ import {
 const FRONTEND = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = join(FRONTEND, '..');
 const OUT = join(FRONTEND, 'src', 'styles', 'frame.generated.css');
-const SCOPE = ":root:has([data-surface='operator'])";
+/** A full child path: a descendant `:has()` re-searches the page after every DOM change. */
+export const CONSOLE_SCOPE = ":root:has(> body > div > .frame > .frame-content > [data-surface='operator'])";
 const SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const FACES = { inter: `'InterVariable', ${SANS}`, 'system-sans': SANS, 'system-mono': MONO, 'system-serif': "Georgia, 'Times New Roman', serif" };
@@ -136,7 +137,8 @@ async function consoleColors(style, mode, theme, choice) {
 		'judge-psi-quiet': colors.judge_psi_quiet, 'judge-psi-moderate': colors.judge_psi_moderate,
 		'judge-psi-significant': colors.judge_psi_significant,
 		'judge-unclear': colors.judge_unclear, 'judge-split': colors.judge_split,
-		'judge-entropy-middle': 'var(--judge-unclear)',
+		'judge-entropy-low': colors.judge_entropy_low, 'judge-entropy-middle': colors.judge_entropy_middle,
+		'judge-entropy-high': colors.judge_entropy_high,
 		'operation-written': colors.operation_written, 'operation-partial': colors.operation_partial,
 		'operation-deferred': colors.operation_deferred, 'operation-limit': colors.operation_limit,
 		'operation-failed': colors.operation_failed, 'operation-no-run': colors.operation_no_run,
@@ -203,6 +205,7 @@ async function consoleColors(style, mode, theme, choice) {
 	}
 	palette.forEach((value, index) => { values[`chart-${index + 1}`] = value; });
 	colors.chart_input_cut_feeds.forEach((value, index) => { values[`chart-input-cut-feed-${index + 1}`] = value; });
+	colors.chart_segment_fills.forEach((value, index) => { values[`chart-segment-${index + 1}`] = value; });
 	if (!theme.gradient_enabled) {
 		values['gradient-wordmark'] = `linear-gradient(${colors.accent}, ${colors.accent})`;
 	}
@@ -286,6 +289,8 @@ ${declarations({
 		'dur-fast': `${fast}ms`, 'dur-base': `${base}ms`,
 		'font-display': theme.display_face_enabled ? FACES.inter : 'var(--font-reading)',
 		'font-wordmark': theme.display_face_enabled ? FACES.inter : 'var(--font-reading)',
+		// The top stories and developing blocks' own face; the same switch turns it off.
+		'font-story': theme.display_face_enabled ? `'ManropeVariable', ${SANS}` : 'var(--font-reading)',
 		...readerPaletteCounts(readerPalette)
 	})}
 }
@@ -300,12 +305,12 @@ ${declarations({ 'movement-good': theme.movement_good_light, 'movement-bad': the
 }
 
 /* The selector includes the outer canvas and header, never a reading route. */
-${SCOPE} {
+${CONSOLE_SCOPE} {
 ${declarations(tokens)}
 ${await consoleColors(style, 'dark', theme, raw.chart?.palette ?? 'categorical')}
 }
 
-${SCOPE}[data-theme='light'] {
+${CONSOLE_SCOPE}[data-theme='light'] {
 ${await consoleColors(style, 'light', theme, raw.chart?.palette ?? 'categorical')}
 }
 `;

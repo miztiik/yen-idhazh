@@ -9,7 +9,7 @@ import { readCloudEvent } from "@idhazh/common-contracts/read-cloud-event";
 import { readTraceContext, writeTraceContext } from "@idhazh/common-contracts/propagate-trace-context";
 import { GenerateModelCompletionResponseSchema, servingPath } from "@idhazh/llama-serving/contracts";
 import { createSummaryHandler } from "../src/api/serve-http-api.js";
-import { createSummaryListener } from "../src/api/create-summary-listener.js";
+import { createSummaryApp } from "../src/api/create-summary-app.js";
 import { SUMMARY_GENERATOR_EVENT_SOURCE } from "../src/declare-event-source.js";
 import { GENERATE_SUMMARY_PATH, SUMMARY_GENERATOR_HEALTH_PATH } from "../src/api/api-paths.js";
 import { loadGeneratorConfig } from "../src/config/load-generator-config.js";
@@ -205,18 +205,15 @@ test("typed response size, usage fallback, and longer model time remain independ
     assert.match(JSON.stringify(events), /"kind":"timeout"/);
   }));
 
-test("the listener disables idle cutoff but bounds domain body reads before dispatch", () =>
+test("the listener's app bounds domain body reads before dispatch", () =>
   withConfig(async root => {
     const selected = loadGeneratorConfig(root);
-    const config = { ...selected.config, hostname: "::1" as const, body_read_timeout_ms: 10 };
+    const config = { ...selected.config, body_read_timeout_ms: 10 };
     let calls = 0;
-    const listener = createSummaryListener({
+    const app = createSummaryApp({
       ...selected, config, runtime, writeEvent: () => {},
       connectModel: replayServingReply(binding, async () => { calls++; return json(); }),
     });
-    assert.equal(listener.hostname, config.hostname);
-    assert.equal(listener.port, config.port);
-    assert.equal(listener.idleTimeout, 0);
     for (const [headers, expected] of [[{}, 408], [{ "Content-Length": String(config.max_request_bytes + 1) }, 413]] as const) {
       let cancelled = false;
       const stream = new ReadableStream<Uint8Array>({
@@ -224,7 +221,7 @@ test("the listener disables idle cutoff but bounds domain body reads before disp
         cancel() { cancelled = true; },
       });
       const init: RequestInit & { duplex: "half" } = { method: "POST", body: stream, headers, duplex: "half" };
-      const response = await listener.fetch(new Request(`http://localhost${GENERATE_SUMMARY_PATH}`, init));
+      const response = await app.fetch(new Request(`http://localhost${GENERATE_SUMMARY_PATH}`, init));
       assert.equal(response.status, expected);
       assert.equal(cancelled, true);
     }

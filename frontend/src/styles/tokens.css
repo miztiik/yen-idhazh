@@ -27,16 +27,22 @@
 	--color-text: #e6edf5;
 	--color-text-secondary: #a3aec0;
 	--color-text-tertiary: #78859a;
-	--color-accent: #8b8bf5;
-	--color-accent-strong: #a5a5ff;
-	--color-on-accent: #0b0e14;
-	--color-focus: #8b8bf5;
+	--color-accent: #4da3ff;
+	--color-accent-strong: #80bdff;
+	--color-on-accent: #06121f;
+	--color-focus: #4da3ff;
 	/* The ground under a word the reader's own field matched. The accent at about
 	   a fifth, mixed into --color-surface rather than laid over it, so a card and
 	   a mark are one paint. Tuned per theme and never one alpha over both: this
 	   ground is dark and the light theme's is white, so the same share reads as a
 	   whisper on one and a block on the other. --color-text stays the ink on top. */
-	--color-mark: #2e3250;
+	--color-mark: #1f354e;
+	/* The sentence being read aloud; not the search match, which means something else. */
+	--color-spoken: #123238;
+	/* The word being read, boxed on top of its sentence. */
+	--color-spoken-word: #235270;
+	/* A finished step in Curious chat. Never a verdict, which the band colours are. */
+	--color-done: #5cb98b;
 	--code-ground: #0f131b;
 	--code-text: #e6edf5;
 	--code-keyword: #a5a5ff;
@@ -92,6 +98,13 @@
 	--movement-good: #7fc9ae;
 	--movement-bad: #e3a396;
 
+	/* --- Hot topic -------------------------------------------------------
+	   The home page's "Hot topic" pill is solid, so it reads as news and not
+	   as one more tag. Flame orange, kept off the confidence hues: it says
+	   what is busy, not how far to trust it. */
+	--pill-hot-bg: #ff9142;
+	--pill-hot-text: #1b0c02;
+
 	/* --- Chart ramp ------------------------------------------------------
 	   Categorical, eight stops, and it holds no green, no amber and no red -
 	   a chart that borrowed the confidence ramp once told a reader the
@@ -105,6 +118,8 @@
 	--chart-7: #e07ce8;
 	--chart-8: #94a3b8;
 	--chart-spread-mix: 0.30;
+	--chart-candle-mix: 0.24;
+	--chart-wash-opacity: 0.085;
 	--route-line-reserve: 3;
 
 	--series-1: var(--chart-1);
@@ -130,7 +145,7 @@
 	   chart ramp above, which carries no word. The alphas are roughly twice
 	   the light theme's, because the same alpha over a dark ground is
 	   invisible. */
-	--tint-accent: rgba(139, 139, 245, 0.14);
+	--tint-accent: rgba(77, 163, 255, 0.14);
 	--tint-info: rgba(91, 149, 245, 0.13);
 	--tint-good: rgba(75, 189, 132, 0.14);
 	--tint-warn: rgba(214, 167, 67, 0.15);
@@ -174,12 +189,32 @@
 	   values, so the spread is zero by construction. */
 	--gradient-wordmark: linear-gradient(
 		135deg,
-		#6ea8ff 0%,
-		#8f93ff 25%,
-		#b98cf5 50%,
-		#e58ad4 75%,
-		#ff96c2 100%
+		#6aa8ff 0%,
+		#4db2ff 25%,
+		#3fc0f4 50%,
+		#3ecde6 75%,
+		#52dbd9 100%
 	);
+	/* The wordmark gradient's ends, for Curious chat's glyph. */
+	--chat-glyph-from: #6aa8ff;
+	--chat-glyph-to: #52dbd9;
+	/* Chrome and topic glyphs, slotted by desk order; every glyph sits beside its word. */
+	--glyph-tone-0: #6ea8ff;
+	--glyph-tone-1: #c084fc;
+	--glyph-tone-2: #a5b4d4;
+	--glyph-tone-3: #38bdf8;
+	--glyph-tone-4: #ff9d5c;
+	--glyph-tone-5: #e879f9;
+	--glyph-tone-6: #2dd4bf;
+	--glyph-tone-7: #f472b6;
+	/* Newsroom marks take the hue of their publication's swatch at this strength. */
+	--newsroom-lightness: 0.68;
+	--newsroom-chroma: 0.14;
+	/* How fast a story is moving, beside the word that says so. */
+	--story-hot: #ff6a45;
+	--story-warm: #cdb184;
+	--story-cool: #9fe2ff;
+	--story-ice: #c6f1ff;
 	--gradient-wash: linear-gradient(168deg, #141a27 0%, #17141f 100%);
 	--gradient-panel: linear-gradient(180deg, #171d28 0%, #131820 100%);
 
@@ -192,7 +227,8 @@
 	--shadow-md: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
 	--shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
 	--shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.07);
-	--shadow-focus: 0 0 0 3px rgba(139, 139, 245, 0.35);
+	--shadow-dock: 0 -8px 24px rgba(0, 0, 0, 0.5);
+	--shadow-focus: 0 0 0 3px rgba(77, 163, 255, 0.35);
 }
 
 /* The override. It comes after the base and matches at the same specificity,
@@ -214,13 +250,16 @@
 	--color-text: #101828;
 	--color-text-secondary: #475467;
 	--color-text-tertiary: #667085;
-	--color-accent: #4f46e5;
-	--color-accent-strong: #3f37c9;
+	--color-accent: #0066cc;
+	--color-accent-strong: #0052a3;
 	--color-on-accent: #ffffff;
-	--color-focus: #4f46e5;
+	--color-focus: #0066cc;
 	/* A smaller share than the dark theme's, because this ground is white: the
 	   same fifth that reads as a whisper on #141922 reads as a block here. */
-	--color-mark: #dfdefa;
+	--color-mark: #cce0f5;
+	--color-spoken: #cdedf0;
+	--color-spoken-word: #94c7e6;
+	--color-done: #1f7a4d;
 	--code-ground: #ffffff;
 	--code-text: #101828;
 	--code-keyword: #3f37c9;
@@ -259,6 +298,9 @@
 	--movement-good: #2f6f5e;
 	--movement-bad: #96453a;
 
+	--pill-hot-bg: #c2410c;
+	--pill-hot-text: #ffffff;
+
 	/* --- Chart ramp ------------------------------------------------------
 	   Categorical, eight stops, and it holds no green, no amber and no red -
 	   a chart that borrowed the confidence ramp once told a reader the
@@ -274,6 +316,8 @@
 	--chart-7: #c026d3;
 	--chart-8: #64748b;
 	--chart-spread-mix: 0.30;
+	--chart-candle-mix: 0.24;
+	--chart-wash-opacity: 0.085;
 	--route-line-reserve: 3;
 
 	--series-1: var(--chart-1);
@@ -294,7 +338,7 @@
 	   status card carries a word as well, so the second signal the colour
 	   rule asks for is already there. What may never borrow them is the
 	   chart ramp above, which carries no word. */
-	--tint-accent: rgba(79, 70, 229, 0.07);
+	--tint-accent: rgba(0, 102, 204, 0.08);
 	--tint-info: rgba(44, 95, 168, 0.07);
 	--tint-good: rgba(26, 127, 75, 0.08);
 	--tint-warn: rgba(138, 99, 0, 0.09);
@@ -333,12 +377,28 @@
 	   from the day it shipped. Every stop below clears 4.5:1. */
 	--gradient-wordmark: linear-gradient(
 		135deg,
-		#2f5bd0 0%,
-		#4b46c8 25%,
-		#7b3fb8 50%,
-		#a52f9e 75%,
-		#b32573 100%
+		#1d4fc4 0%,
+		#0061c9 25%,
+		#006bb3 50%,
+		#08708f 75%,
+		#0a6e74 100%
 	);
+	--chat-glyph-from: #1d4fc4;
+	--chat-glyph-to: #0a6e74;
+	--glyph-tone-0: #2f5bd0;
+	--glyph-tone-1: #7e22ce;
+	--glyph-tone-2: #475a8a;
+	--glyph-tone-3: #0369a1;
+	--glyph-tone-4: #c2410c;
+	--glyph-tone-5: #a21caf;
+	--glyph-tone-6: #0f766e;
+	--glyph-tone-7: #be185d;
+	--newsroom-lightness: 0.6;
+	--newsroom-chroma: 0.16;
+	--story-hot: #d4380d;
+	--story-warm: #8c6a34;
+	--story-cool: #0a78a8;
+	--story-ice: #52c2f2;
 	--gradient-wash: linear-gradient(168deg, #f2f5ff 0%, #faf7fd 100%);
 	--gradient-panel: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
 
@@ -350,7 +410,8 @@
 	--shadow-md: 0 4px 8px -2px rgba(16, 24, 40, 0.08), 0 2px 4px -2px rgba(16, 24, 40, 0.04);
 	--shadow-lg: 0 12px 24px -6px rgba(16, 24, 40, 0.1), 0 4px 8px -3px rgba(16, 24, 40, 0.05);
 	--shadow-panel: 0 1px 3px rgba(16, 24, 40, 0.06), 0 0 0 1px rgba(16, 24, 40, 0.05);
-	--shadow-focus: 0 0 0 3px rgba(79, 70, 229, 0.2);
+	--shadow-dock: 0 -6px 20px -6px rgba(16, 24, 40, 0.14), 0 -1px 4px rgba(16, 24, 40, 0.06);
+	--shadow-focus: 0 0 0 3px rgba(0, 102, 204, 0.2);
 }
 
 /* --- Scales that do not change with the theme ---------------------------
@@ -423,6 +484,9 @@
 	--wordmark-leading: 1.1;
 	--wordmark-tracking: 0.06em;
 
+	/* The reading bar's height; the sticky topic row sits just under it. */
+	--header-height: 3.75rem;
+
 	/* --- Frame -----------------------------------------------------------
 	   Defaults only. `config/appearance.json` overrides these at build time
 	   through the style block the layout emits, so a frame width never arrives
@@ -456,5 +520,12 @@
 		--workbench-control: 2rem;
 		--workbench-field-text: var(--text-sm);
 		--workbench-field-leading: var(--leading-sm);
+	}
+}
+
+/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
+@media (min-width: 640px) {
+	:root {
+		--header-height: 4.75rem;
 	}
 }

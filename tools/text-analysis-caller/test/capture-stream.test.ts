@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { closeSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { RUN_LOG_ENV } from "@idhazh/common-contracts/write-event-line";
 import { ProviderEventCapture } from "../src/capture-events";
-import { type ByteConsoleSink, EventFile, EventRecords, mirrorRecord } from "../src/capture-stream";
-import { GLINER_EVENT_SOURCE, GlinerCloudEventSchema } from "../src/contracts/gliner-wire.schema";
+import { type ByteConsoleSink, EventFile, EventRecords, mirrorRecord, stderrConsoleSink } from "../src/capture-stream";
 import { SPACY_EVENT_SOURCE, SpacyCloudEventSchema } from "../src/contracts/spacy-wire.schema";
 
 const encoder = new TextEncoder();
@@ -61,7 +61,7 @@ describe("EventRecords and EventFile", () => {
     const records: string[] = [];
     const errors = new Set<string>();
     const first = '{"source":"/services/text-analysis","time":"2026-11-09T19:00:00Z"}\n';
-    const second = '{"source":"/services/text-analysis/gliner","data":{"status":"stopped"}}\n';
+    const second = '{"source":"/services/text-analysis","data":{"status":"stopped"}}\n';
     const combined = encoder.encode(first + second);
     const reader = new EventRecords(
       Math.max(encoder.encode(first).byteLength, encoder.encode(second).byteLength),
@@ -127,8 +127,8 @@ describe("EventRecords and EventFile", () => {
       const consoleSink = new MemoryConsoleSink();
       consoleSink.closed = true;
       const line = '{"status":"failed"}\n';
-      const target = join(directory, "gliner", "events.jsonl");
-      const destination = new EventFile(target, "GLiNER", errors);
+      const target = join(directory, "spacy", "events.jsonl");
+      const destination = new EventFile(target, "spaCy", errors);
       mirrorRecord(encoder.encode(line), destination, consoleSink, errors);
       destination.finish();
       expect(readFileSync(target, "utf8")).toBe(line);
@@ -164,30 +164,50 @@ describe("EventRecords and EventFile", () => {
       const line = '{"status":"failed"}\n';
       const blocked = join(directory, "blocked");
       writeFileSync(blocked, "not a directory");
-      const destination = new EventFile(join(blocked, "events.jsonl"), "GLiNER", errors);
+      const destination = new EventFile(join(blocked, "events.jsonl"), "spaCy", errors);
       mirrorRecord(encoder.encode(line), destination, consoleSink, errors);
       destination.finish();
       expect(consoleSink.text()).toBe(line);
       expect([...errors].join(" ")).toContain("could not be opened");
     }));
 
+  test("the stderr relay passes the child's bytes and records the event in the run log", () =>
+    withTempDir(directory => {
+      const runLog = join(directory, "run-log.jsonl");
+      const record = encoder.encode('{"status":"ready"}\n');
+      process.env[RUN_LOG_ENV] = runLog;
+      try {
+        expect(stderrConsoleSink.write(record)).toBe(record.byteLength);
+      } finally {
+        delete process.env[RUN_LOG_ENV];
+      }
+      expect(readFileSync(runLog, "utf8")).toBe(decoder.decode(record));
+    }));
+
   test("ProviderEventCapture validates CloudEvents and rejects cross-source or malformed lines", () =>
     withTempDir(async directory => {
       const consoleSink = new MemoryConsoleSink();
-      const validGlinerLine = `${JSON.stringify({
+      const validSpacyLine = `${JSON.stringify({
         specversion: "1.0",
         id: "11111111-2222-4333-8444-555555555555",
-        source: GLINER_EVENT_SOURCE,
-        type: "gliner.service.ready",
+        source: SPACY_EVENT_SOURCE,
+        type: "text-analysis.service.ready",
         time: "2026-12-17T10:00:00.000Z",
         datacontenttype: "application/json",
         traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00",
-        data: { status: "ready", enabled: true },
+        data: {
+          level: "INFO",
+          enabled: true,
+          status: "ready",
+          active_requests: 0,
+          max_concurrent_requests: 2,
+          pool_ready: true,
+        },
       })}\n`;
       const crossSourceLine = `${JSON.stringify({
         specversion: "1.0",
         id: "11111111-2222-4333-8444-555555555556",
-        source: SPACY_EVENT_SOURCE,
+        source: "/services/other",
         type: "text-analysis.service.ready",
         time: "2026-12-17T10:00:01.000Z",
         datacontenttype: "application/json",
@@ -201,22 +221,22 @@ describe("EventRecords and EventFile", () => {
           pool_ready: true,
         },
       })}\n`;
-      expect(SpacyCloudEventSchema.safeParse(JSON.parse(crossSourceLine)).success).toBe(true);
+      expect(SpacyCloudEventSchema.safeParse(JSON.parse(crossSourceLine)).success).toBe(false);
 
-      const target = join(directory, "gliner", "events.jsonl");
+      const target = join(directory, "spacy", "events.jsonl");
       const capture = new ProviderEventCapture(
         {
-          providerLabel: "GLiNER",
-          expectedSource: GLINER_EVENT_SOURCE,
+          providerLabel: "spaCy",
+          expectedSource: SPACY_EVENT_SOURCE,
           maxEventBytes: 4096,
           eventFilePath: target,
-          schema: GlinerCloudEventSchema,
+          schema: SpacyCloudEventSchema,
         },
         consoleSink,
       );
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
-          controller.enqueue(encoder.encode(validGlinerLine));
+          controller.enqueue(encoder.encode(validSpacyLine));
           controller.enqueue(encoder.encode(crossSourceLine));
           controller.close();
         },
@@ -224,7 +244,7 @@ describe("EventRecords and EventFile", () => {
       capture.start(stream);
       const error = await capture.finish(1_000);
       expect(error).toContain("malformed or not a recognized native event");
-      expect(readFileSync(target, "utf8")).toBe(validGlinerLine);
-      expect(consoleSink.text()).toBe(validGlinerLine);
+      expect(readFileSync(target, "utf8")).toBe(validSpacyLine);
+      expect(consoleSink.text()).toBe(validSpacyLine);
     }));
 });

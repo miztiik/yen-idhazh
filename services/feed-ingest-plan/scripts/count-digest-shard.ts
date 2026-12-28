@@ -18,9 +18,9 @@ if (import.meta.main) {
     shard: { type: "string" }, "dispatch-count": { type: "string" },
   }, strict: true });
   if (!values["selected-articles"]) throw new Error("--selected-articles is required");
-  console.log(await countDigestShard(values["selected-articles"], {
+  process.stdout.write(`${await countDigestShard(values["selected-articles"], {
     date: DateStampSchema.parse(values.date),
     shard: values.shard === undefined ? NaN : Number(values.shard),
     dispatchCount: values["dispatch-count"] === undefined ? NaN : Number(values["dispatch-count"]),
-  }));
+  })}\n`);
 }

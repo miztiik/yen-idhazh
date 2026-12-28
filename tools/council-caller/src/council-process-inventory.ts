@@ -1,6 +1,7 @@
 /** Which already-owned processes stay alive through Council scoring and export? */
 import { join } from "node:path";
 import { z } from "zod";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { OwnedProcessSchema } from "@idhazh/host-probes/profile";
 import type { OwnedProcess } from "@idhazh/host-probes/profile";
@@ -17,7 +18,7 @@ export async function councilProcessPins(root: string, env: NodeJS.ProcessEnv) {
   const pins = (() => {
     try { return MachinePins.parse(JSON.parse(env.IDHAZH_MACHINE_PROCESS_PINS ?? "null")); }
     catch {
-      console.error("::warning title=Council judge telemetry::Missing owned machine process pins");
+      writeLogLine("::warning title=Council judge telemetry::Missing owned machine process pins");
       return { machine_api: null, command_supervisor: null };
     }
   })();
@@ -25,7 +26,7 @@ export async function councilProcessPins(root: string, env: NodeJS.ProcessEnv) {
     const config = await loadConfig(join(root, "config", "host-probes.json"));
     return { ...pins, capture: (pid: number) => captureProcessPin(pid, config.max_proc_bytes) };
   } catch {
-    console.error("::warning title=Council judge telemetry::Cannot pin Council-owned processes");
+    writeLogLine("::warning title=Council judge telemetry::Cannot pin Council-owned processes");
     return { ...pins, capture: (_pid: number): OwnedProcess | null => null };
   }
 }

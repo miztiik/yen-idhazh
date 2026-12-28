@@ -1,4 +1,4 @@
-/** Does POST /api/2026-12-10/assemble-story-day enforce base confinement, accepted ledgers, and Top stories? */
+/** Does POST /api/2026-12-28/assemble-story-day enforce base confinement, accepted ledgers, and Top stories? */
 import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -287,7 +287,7 @@ describe("assemble-story-day route and ownership checks", () => {
       const settings = await loadClusterSettings(SETTINGS_PATH);
       const recipe = await loadClusterRecipe(ROOT, settings);
       const encoder = createDeterministicEncoder();
-      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder };
       const app = createClusterApp({
         settings,
         recipe,
@@ -435,6 +435,7 @@ describe("assemble-story-day route and ownership checks", () => {
         same_story_as: null,
         also_covered_by: 2,
         also_ran_earlier: [{ date: YESTERDAY, item_id: "world-90", source_name: "Yesterday Chronicle" }],
+        newsrooms_previous_day: 1,
       });
       expect(projectedById.get("world-12")?.same_story_as).toBe(modernId);
       expect(projectedById.get("world-13")?.same_story_as).toBe(modernId);
@@ -444,9 +445,14 @@ describe("assemble-story-day route and ownership checks", () => {
         same_story_as: null,
         also_covered_by: null,
         also_ran_earlier: [],
+        newsrooms_previous_day: null,
       });
 
-      expect(prepared.leads.map(lead => lead.item_id)).toEqual([modernId, "ai-20", "energy-30"]);
+      expect(prepared.leads.map(lead => [lead.item_id, lead.reason_kind, lead.reason_subject])).toEqual([
+        [modernId, "multi-outlet-cluster", null],
+        ["ai-20", "watchlist", "Nvidia"],
+        ["energy-30", "carried-by", null],
+      ]);
       expect(prepared.top_stories_observations?.stats.selected_multi_outlet_clusters).toBe(1);
 
       const settled = prepared.candidate_cluster_state;
@@ -568,7 +574,7 @@ describe("assemble-story-day route and ownership checks", () => {
       const settings = await loadClusterSettings(SETTINGS_PATH);
       const recipe = await loadClusterRecipe(ROOT, settings);
       const encoder = createDeterministicEncoder();
-      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder };
 
       const makeObservation = (day: string, uuid: string, url: string) => {
         const cutoff = `${day}T18:00:00Z`;
@@ -970,7 +976,7 @@ describe("assemble-story-day route and ownership checks", () => {
       const settings = await loadClusterSettings(SETTINGS_PATH);
       const recipe = await loadClusterRecipe(ROOT, settings);
       const encoder = createDeterministicEncoder();
-      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder };
       const app = createClusterApp({
         settings,
         recipe,
@@ -1187,7 +1193,10 @@ describe("assemble-story-day route and ownership checks", () => {
       topPathsSource.SELECT_TOP_STORIES_PATH as typeof topStoriesClientContracts.SELECT_TOP_STORIES_PATH,
     );
     expect(topStoriesClientContracts.TOP_STORIES_CONTRACT_VERSION).toBe(
-      topSource.TOP_STORIES_CONTRACT_VERSION as "2026-12-08",
+      topSource.TOP_STORIES_CONTRACT_VERSION as "2026-12-28",
+    );
+    expect(topStoriesClientContracts.TOP_STORIES_ALGORITHM_VERSION).toBe(
+      topSource.TOP_STORIES_ALGORITHM_VERSION as "2026-12-08",
     );
     expect(topStoriesClientContracts.TOP_STORIES_ALGORITHM).toBe(
       topSource.TOP_STORIES_ALGORITHM as "centroid-cluster-and-watchlist",
@@ -1214,7 +1223,7 @@ describe("assemble-story-day route and ownership checks", () => {
       const settings = await loadClusterSettings(SETTINGS_PATH);
       const recipe = await loadClusterRecipe(ROOT, settings);
       const encoder = createDeterministicEncoder();
-      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder };
       const app = createClusterApp({
         settings,
         recipe,
@@ -1334,7 +1343,7 @@ describe("assemble-story-day route and ownership checks", () => {
       const settings = await loadClusterSettings(SETTINGS_PATH);
       const recipe = await loadClusterRecipe(ROOT, settings);
       const encoder = createDeterministicEncoder();
-      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: "d".repeat(64), encoder: encoder.binding.encoder };
 
       const rev1Uuid = "aaaaaaaa-1111-5111-8111-111111111111";
       const rev2Uuid = "bbbbbbbb-2222-5222-8222-222222222222";
@@ -1497,7 +1506,7 @@ describe("assemble-story-day route and ownership checks", () => {
           }),
         ];
         const validTopReply = {
-          version: "2026-12-08",
+          version: "2026-12-28",
           algorithm: "centroid-cluster-and-watchlist",
           algorithm_version: "2026-12-08",
           date: DAY,
@@ -1506,6 +1515,7 @@ describe("assemble-story-day route and ownership checks", () => {
             item_id: "world-51",
             reason: "The lead story on our World desk.",
             reason_kind: "desk-fallback",
+            reason_subject: null,
             section_id: "world",
             source_id: "feed-1",
             score: 1.0,

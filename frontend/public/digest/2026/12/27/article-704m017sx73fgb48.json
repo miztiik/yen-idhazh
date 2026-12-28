@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "State / project",
+    "y": "Amount"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-704m017sx73fgb48",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$24 billion Texas datacentre","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$18 billion tax cost","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$2.7 billion Alabama breaks","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1598-1609","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "24000000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2707-2718"],"source_unit": null,"unit": "$","unit_table_version": null,"value": "-18000000000","version": "2026-11-25"},"element_id": null,"mark_id": "m4","source_text": "$18 billion","text": null,"time": null,"unit": "$","value": "-18000000000"},
+    {"derived": null,"element_id": "quantity-4541-4553","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "2700000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Datacentre approvals amid election shift",
+  "type": "bar",
+  "version": "2026-11-25"
+}

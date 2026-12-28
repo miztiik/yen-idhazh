@@ -22,6 +22,7 @@ import { bandScale, linearScale, timeScale } from '../src/lib/charts/d3/scale';
 import { tileStrip } from '../src/lib/charts/d3/tileStrip';
 import { timingBubbles, timingDateStrips } from '../src/lib/charts/d3/timingBubbles';
 import { runSeries, type RunSeriesOptions } from '../src/lib/charts/d3/runSeries';
+import { measuredTrendArea, measuredTrendPath } from '../src/lib/charts/measured-trend';
 import { PALETTE } from '../src/lib/charts/theme';
 import { CHART_VOCABULARY_PAGE } from '../scripts/doc-test-inputs';
 import { inZone } from './support/in-zone';
@@ -247,7 +248,7 @@ function declaredPanelQuery(expression: ts.Expression, tree: ts.SourceFile): {
 	readonly tree: ts.SourceFile; readonly columns: ts.Expression;
 } | null {
 	const origin = symbolOrigin(expression, tree);
-	if (!origin?.imported || !/\/console\/queries\/(?:judgement|machine|model|operations|pipelines|queue-wait|shared|voices)\.ts$/.test(origin.tree.fileName.replaceAll('\\', '/')) ||
+	if (!origin?.imported || !/\/console\/queries\/(?:guardrails|judgement|machine|model|operations|pipelines|queue-wait|shared|voices)\.ts$/.test(origin.tree.fileName.replaceAll('\\', '/')) ||
 		!origin.value) return null;
 	const queryTree = origin.tree;
 	let satisfied = false;
@@ -258,10 +259,10 @@ function declaredPanelQuery(expression: ts.Expression, tree: ts.SourceFile): {
 				if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return false;
 				const bindings = statement.importClause?.namedBindings;
 				const module = resolveSource(statement.moduleSpecifier.text, queryTree);
-				return !!module && /\/console\/queries\/window\.ts$/.test(module.fileName.replaceAll('\\', '/')) &&
+				return !!module && /\/console\/queries\/declared-query\.ts$/.test(module.fileName.replaceAll('\\', '/')) &&
 					!!bindings && ts.isNamedImports(bindings) && bindings.elements.some((entry) =>
 						entry.name.text === typeName &&
-						(entry.propertyName ?? entry.name).text === 'PanelQuery');
+						(entry.propertyName ?? entry.name).text === 'DeclaredPanelQuery');
 			});
 		}
 		ts.forEachChild(node, visit);
@@ -292,7 +293,7 @@ function panelQueryErrors(file: string, source: string): string[] {
 			if (name === 'sliceOnce' || origin?.name === 'sliceOnce') {
 				const query = node.arguments[0] && declaredPanelQuery(node.arguments[0], tree);
 				const columns = query ? declaredColumns(query.columns, query.tree) : null;
-				if (columns === null || columns.includes('*')) errors.push(`${file}: sliceOnce needs an imported declared PanelQuery with explicit columns`);
+				if (columns === null || columns.includes('*')) errors.push(`${file}: sliceOnce needs an imported DeclaredPanelQuery with explicit columns`);
 			}
 		}
 		ts.forEachChild(node, visit);
@@ -333,7 +334,7 @@ test('gate 10 names every console slice and checks the declared query at each sl
 
 test('the query-column guard resolves static arrays and keeps wildcard and unknown expressions visible', () => {
 	const tree = ts.createSourceFile(path.join(frontend, 'guard.ts'), `
-		import { FLEET_COLUMNS as imported } from '$lib/charts/fleet';
+		import { CORRECTED_HOST_COLUMNS as imported } from '$lib/data/host-fingerprint';
 		const literal = ['date', 'job'] as const;
 		const wildcard = [...literal, '*'];
 		const dynamic = chooseColumns();
@@ -563,6 +564,14 @@ test.describe('the nine types', () => {
 			valueTicks: 4,
 			padding: 0.2
 		})).toBeNull();
+	});
+
+	test('a fill under a measured line follows the line through every unbroken run', () => {
+		const slots = [30, 10, 25, null, 5, 15].map((y, index) => (y === null ? null : { x: index * 10, y }));
+		const fill = measuredTrendArea(slots, 100);
+		const runs = measuredTrendPath(slots).split('M').filter(Boolean);
+		expect(runs).toHaveLength(2);
+		for (const run of runs) expect(fill).toContain(`M${run}`);
 	});
 
 	test('dateSeries stacks a day into one bar and draws no segment for a missing reading', () => {
@@ -895,15 +904,17 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 		expect(lineOnly).not.toContain('data-trend-dot');
 		const stacked = dateSeries(
 			[
-				{ label: 'one', token: '--chart-1', points: [{ date: '2026-09-01', value: 1 }] },
-				{ label: 'two', token: '--chart-2', points: [{ date: '2026-09-01', value: 2 }] }
+				{ label: 'one', token: '--chart-1', points: [{ date: '2026-09-01', value: 1000 }] },
+				{ label: 'two', token: '--chart-2', points: [{ date: '2026-09-01', value: 1 }] }
 			],
-			{ frame: box, stacked: true, density: 6, valueTicks: 4, padding: 0.2 }
+			{ frame: box, stacked: true, stackOrder: 'series', density: 6, valueTicks: 4, padding: 0.2 }
 		);
+		expect(stacked?.bars.find((bar) => bar.label === 'two')?.height).toBeLessThan(2);
 		const stackedHtml = draw.DateSeries({ ...sized, geometry: stacked, empty });
 		expect(stackedHtml.match(/data-series-bar=/g)).toHaveLength(2);
-		expect(stackedHtml.match(/<rect\b[^>]*data-series-bar=/g)).toHaveLength(1);
-		expect(stackedHtml.match(/<path\b[^>]*class="round-stack-top"[^>]*data-series-bar=/g)).toHaveLength(1);
+		expect(stackedHtml.match(/<rect\b[^>]*data-series-bar=/g)).toHaveLength(2);
+		expect(stackedHtml.match(/<path\b(?=[^>]*d="[^"]*Q[^"]*")(?=[^>]*class="round-stack-top")(?=[^>]*data-series-stack-outline=)/g)).toHaveLength(1);
+		expect(stackedHtml).toContain('clip-path="url(#');
 
 		// No tooltip on a mark: the strip it is handed is the hover, under the plot.
 		const hover = readoutOf({

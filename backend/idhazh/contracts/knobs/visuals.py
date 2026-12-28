@@ -10,9 +10,7 @@ from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from idhazh.contracts.base import Model
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
-from idhazh.contracts.visual import VisualType
-from idhazh.contracts.visual_decision import VisualKind
-from idhazh.contracts.visual_type import NUMERIC_TYPES
+from idhazh.contracts.visual_type import NUMERIC_TYPES, VisualKind, VisualType
 
 MAX_PIE_PARTS: Final = 5
 
@@ -70,7 +68,7 @@ class VisualsConfig(Model):
             "configuration but enable no producer or reader."
         ),
     )
-    type_selection_enabled: bool = Field(  # Remove after maintainer-approved permanent activation.
+    type_selection_enabled: bool = Field(  # Remove once permanently on.
         default=False,
         description="Apply enabled_types to the request grammar and parsed plans.",
     )
@@ -83,7 +81,7 @@ class VisualsConfig(Model):
             "but are never effective, including when type selection is switched off."
         ),
     )
-    downgrade_enabled: bool = Field(  # Remove after tested, maintainer-approved as permanent.
+    downgrade_enabled: bool = Field(  # Remove once tested and permanently on.
         default=False,
         description="Try supported purpose-preserving replacements using measured history.",
     )

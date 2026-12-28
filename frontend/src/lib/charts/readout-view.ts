@@ -1,4 +1,5 @@
 /** Resolve the same exact reading for the standing strip and the hover tooltip. */
+import type { DeviationSide } from './deviation-mark';
 import type { Readout, ReadoutFacts, ReadoutLine, SwatchMark, SwatchStyle } from './readout';
 
 export interface ReadoutEntry {
@@ -7,6 +8,7 @@ export interface ReadoutEntry {
 	swatch: string | null;
 	swatchStyle?: SwatchStyle;
 	swatchMark?: SwatchMark;
+	deviation?: DeviationSide;
 	reserve: number;
 	held?: boolean;
 }
@@ -47,8 +49,10 @@ export function readoutView(
 	const counted = readout.columns.map((_, index) =>
 		readout.series.some((series) => series.values[index] !== null));
 	const measured = counted[column] ?? false;
+	const shown = readout.omitMissing
+		? readout.series.filter((series) => series.values[column] !== null) : readout.series;
 	const series: ReadoutEntry[] = measured
-		? readout.series.map((series) => {
+		? shown.map((series) => {
 			const resolvedMark = series.swatchMarks === undefined ? series.swatchMark : (series.swatchMarks[column] ?? undefined);
 			return {
 				label: series.note === undefined ? series.label : `${series.label} (${series.note})`,

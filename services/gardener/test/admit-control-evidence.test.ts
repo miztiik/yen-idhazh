@@ -234,7 +234,7 @@ describe("the evidence of the appending job itself", () => {
     expect((await admitOwn(bundle)).map(file => file.path)).toEqual([path]);
   });
 
-  test("is its opening alone when the job kept an opening and no reading, as the Python appender lands it", async () => {
+  test("is its opening alone when the job kept an opening and no reading", async () => {
     const files = await admitOwn(await ownBundle(append, { tasks: [] }));
 
     expect(files.map(file => [file.job, file.path])).toEqual(pathsOf(append).slice(0, 1).map(path => ["publish-fingerprints", path]));

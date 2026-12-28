@@ -6,6 +6,8 @@ import { z } from "zod";
 import { createChildContext, createCloudEvent, writeTraceContext } from "@idhazh/common-contracts";
 import { readServingBinding } from "@idhazh/llama-serving/binding";
 import { serverLogFilename } from "@idhazh/serve-pipeline-apis/evidence";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { JUDGE_MODEL_CANARIES_PATH, RUN_MODEL_CANARIES_PATH } from "../src/api-paths";
 import { CanaryExchangeEventDataSchema, CanarySummaryExchangeSchema, STANDALONE_CANARY_PIPELINE } from "../src/declare-canary-exchange";
@@ -14,7 +16,7 @@ import { JudgeCanariesResponseSchema } from "../src/declare-judge-api";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { readJudgeProgress } from "../src/declare-judge-progress";
 import { loadGuardrailsConfig } from "../src/load-canaries";
-import { hasRecordedAllCanariesForDay } from "../src/run-canaries";
+import { readPendingCanaries } from "../src/run-canaries";
 import type { RunCanariesResponse } from "../src/run-canaries";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import type { GuardrailsMode } from "../src/verify-guardrails-outputs";
@@ -37,12 +39,12 @@ async function checkShouldRun(root: string, date: string, force: boolean): Promi
   if (force) {
     return true;
   }
-  const alreadyRecorded = await hasRecordedAllCanariesForDay({
+  const pending = await readPendingCanaries({
     stateRoot: join(root, STATE_ROOT),
     config,
     date,
   });
-  return !alreadyRecorded;
+  return pending.length > 0;
 }
 
 function deliveryCommitMessage(mode: GuardrailsMode, date: string, hasGuardrailsFiles: boolean): string {
@@ -73,7 +75,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     if (outPath) {
       await appendFile(outPath, `needed=${needed ? "true" : "false"}\n`, "utf8");
     }
-    console.log(JSON.stringify({ event: "model_guardrails_check", date, needed, force }));
+    process.stdout.write(`${recordEventLine({ event: "model_guardrails_check", date, needed, force })}\n`);
     return;
   }
 
@@ -176,9 +178,9 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
         parseData: value => CanaryExchangeEventDataSchema.parse(value),
       });
       // Keep legacy Actions workflow commands inert inside the JSON line.
-      const line = `${JSON.stringify(event).replaceAll("#", "\\u0023")}\n`;
-      process.stderr.write(line);
-      await appendFile(join(directory, serverLogFilename("guardrails", run)), line, "utf8");
+      const line = JSON.stringify(event).replaceAll("#", "\\u0023");
+      writeLogLine(recordEventLine(event, line).replaceAll("#", "\\u0023"));
+      await appendFile(join(directory, serverLogFilename("guardrails", run)), `${line}\n`, "utf8");
     }
   }
 
@@ -198,7 +200,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     message: deliveryCommitMessage(mode, date, guardrailsFiles.length > 0),
   });
 
-  console.log(JSON.stringify({
+  process.stdout.write(`${recordEventLine({
     event: "model_guardrails_finished",
     mode,
     status: apiResult?.status ?? "error",
@@ -207,7 +209,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     fingerprint_status: telemetry.fingerprintStatus,
     files: targets,
     delivery,
-  }));
+  })}\n`);
 }
 
 if (import.meta.main) {

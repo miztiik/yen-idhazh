@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { assertBuild, buildEnvironment, changedInputNote, inputFingerprint, REPO, writeRecord } from './build-state.ts';
-import { underTheListener } from './backend-listener.ts';
+import { underTheSearchEncoder } from './launch-under-search-encoder.ts';
 import type { BuildMode, BuildRecord } from './build-state.ts';
 import { FRONTEND_GROUPS, groupedSpecs, groupForSpec } from './test-groups.ts';
 import { selectionForChange } from './test-scope.ts';
@@ -77,12 +77,6 @@ export function selection(root: string, opts: Options): Selection {
 export function pythonModulesFor(selected: Selection): string[] {
 	const modules = selected.groups.includes('backend') ? ['pytest', 'xdist', 'ruff', 'mypy'] : [];
 	if (selected.tooling && !modules.includes('pytest')) modules.push('pytest');
-	if (selected.groups.some((group) => group !== 'logic')) {
-		// `vl_convert` was here until 2026-09-13. The reader's browser draws the chart
-		// and the pipeline renders nothing, so the package is not installed and probing
-		// for it fails every browser run on a correct environment.
-		modules.push('pydantic', 'feedparser', 'trafilatura');
-	}
 	return modules;
 }
 
@@ -213,7 +207,9 @@ async function main(args: string[]): Promise<number> {
 	console.log(`Build: ${selected.groups.some((group) => group !== 'backend' && group !== 'logic') ? opts.mode : 'none'}`);
 	console.log(`Test tooling: ${selected.tooling ? 'selected' : 'not selected'}`);
 	if (opts.list) return 0;
-	if (!selected.groups.length) return (await command('whitespace', 'git', ['diff', '--check'], root, process.env)).exitCode;
+	if (!selected.groups.length && !selected.tooling) {
+		return (await command('whitespace', 'git', ['diff', '--check'], root, process.env)).exitCode;
+	}
 	const python = pythonPath(root, opts.python);
 	const npm = npmPath();
 	const env: NodeJS.ProcessEnv = { ...process.env, PYTHONPATH: join(root, 'backend'), IDHAZH_PYTHON: python,
@@ -274,13 +270,13 @@ async function main(args: string[]): Promise<number> {
 		return cached.exitCode;
 	}
 	if (!opts.inside) {
-		const gateLock = join(root, 'backend/utilities/gate_lock.py');
+		const lockGates = join(root, 'frontend/scripts/lock-heavy-gates.ts');
 		const logicOnly = selected.groups.every((group) => group === 'logic');
 		// One run per checkout at a time, because its build and reports are shared;
 		// a browser run then also takes one of the machine-wide seats.
-		const checkoutSeat = [gateLock, '--seats', '1', '--lock-file', join(directory, logicOnly ? 'logic.lock' : 'build.lock'), '--'];
-		const machineSeat = logicOnly ? [] : [python, gateLock, '--'];
-		return (await command('waiting for the test slot', python,
+		const checkoutSeat = [lockGates, '--seats', '1', '--lock-file', join(directory, logicOnly ? 'logic.lock' : 'build.lock'), '--'];
+		const machineSeat = logicOnly ? [] : [process.execPath, lockGates, '--'];
+		return (await command('waiting for the test slot', process.execPath,
 			[...checkoutSeat, ...machineSeat, process.execPath,
 				join(frontend, 'scripts/run-checks.ts'), ...args, '--inside-lock'], root,
 			{ ...env, IDHAZH_CHECK_EXPECTED: id, IDHAZH_CHECK_REQUESTED: String(Date.now()) })).exitCode;
@@ -317,6 +313,7 @@ async function main(args: string[]): Promise<number> {
 			}
 			if (selected.tooling) {
 				await run('test tooling', process.execPath, [npm, 'run', 'test:tooling'], frontend);
+				await run('pytest report tooling', process.execPath, [npm, 'run', 'test:tooling:pytest'], frontend);
 			}
 			const filters = opts.specs.map((name) => `tests/${name}`);
 			if (selected.groups.includes('logic')) {
@@ -331,8 +328,8 @@ async function main(args: string[]): Promise<number> {
 				try { testedBuild = assertBuild(root, opts.mode, env); }
 				catch {
 					if (opts.mode === 'canary') {
-						const launch = underTheListener(
-							root, [python, 'backend/utilities/build_canary_day.py'], { searchEncoder: true }
+						const launch = underTheSearchEncoder(
+							root, ['bun', 'run', '--no-install', 'frontend/scripts/build-canary-day.ts']
 						);
 						await run('canary fixtures', launch.file, launch.args);
 					}

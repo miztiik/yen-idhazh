@@ -1,4 +1,5 @@
 /** Run one workflow plan while retaining completed diagnostics and closing its listener. */
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { describePlanError } from "../src/api/plan-request";
 import { writeGitHubOutputs } from "./feed-ingest-plan-outputs";
 import { collectWorkflowFiles } from "./feed-ingest-plan-current-files";
@@ -80,11 +81,11 @@ if (import.meta.main) {
           capture: { operation: "workflow" },
         });
       } catch (recordingError) {
-        console.error(JSON.stringify({ event: "planner_workflow_failure_write_failed",
-          ...describePlanError(new AggregateError([error, recordingError], "Workflow failure could not be retained")) }));
+        writeEventLine({ event: "planner_workflow_failure_write_failed",
+          ...describePlanError(new AggregateError([error, recordingError], "Workflow failure could not be retained")) });
       }
     }
-    console.error(JSON.stringify({ event: "planner_workflow_failed", code: failure.code, failure: failure.failure }));
+    writeEventLine({ event: "planner_workflow_failed", code: failure.code, failure: failure.failure });
     process.exitCode = 2;
   }
   finally {

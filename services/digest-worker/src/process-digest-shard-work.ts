@@ -6,6 +6,7 @@ import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contrac
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
 import type { VisualDecision } from "@idhazh/common-contracts/schemas/visual-decision";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { VisualType } from "@idhazh/visuals";
 import { buildDigestEvalRow } from "./build-digest-eval-row";
 import { buildDigestItemHealthRow } from "./build-digest-item-health-row";
@@ -20,7 +21,6 @@ import { digestItemMeasurements } from "./record-digest-item-timing";
 import type { createDigestWorkEvents } from "./record-digest-work-events";
 import type { DigestEvaluationSettings, DigestFaithfulnessScorer } from "./score-digest-faithfulness";
 import { writeDigestItemMembers, writeDigestItemProgress } from "./write-digest-item-members";
-import { writeDigestPrivateEvidence } from "./write-digest-private-evidence";
 
 type Selection = ReturnType<typeof readDigestSelection>;
 type Scoring = {
@@ -58,9 +58,7 @@ export async function processDigestShardWork(input: {
   plan?: DigestSelectionEvidence;
   work: PreparedDigestWork[];
   itemsDirectory: string;
-  evidenceDirectory?: string;
   openItemWindow?: OpenDigestItemWindow;
-  cpuModel?: string | null;
   runtimeFacts?: DigestItemHealthMeasurements;
   events?: ReturnType<typeof createDigestWorkEvents>;
   recordVisual?: (item: { article: Article; summary: Summary; visual: VisualDecision }) => Promise<void>;
@@ -140,7 +138,7 @@ export async function processDigestShardWork(input: {
             await input.recordVisual?.({ article: work.article, summary, visual });
           } catch {
             input.signal.throwIfAborted();
-            console.error(JSON.stringify({ event: "digest_visual_attempt_unavailable", stage: "write" }));
+            writeEventLine({ event: "digest_visual_attempt_unavailable", stage: "write" });
           }
           await writeProgress?.({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual });
           if (input.scoring !== undefined) {
@@ -152,18 +150,6 @@ export async function processDigestShardWork(input: {
             faithfulnessMs = evalRow?.score_ms ?? Math.trunc(performance.now() - scoreStarted);
             input.events?.stageDone(address, "publish", faithfulnessMs);
             if (evalRow !== undefined) {
-              if (input.evidenceDirectory !== undefined) {
-                if (summary.summary === null) throw new Error("Scored digest summary has no text");
-                try {
-                  await writeDigestPrivateEvidence({
-                    directory: input.evidenceDirectory, row: evalRow,
-                    premise: work.article.text ?? "", summary: summary.summary,
-                  });
-                } catch {
-                  input.signal.throwIfAborted();
-                  console.error(JSON.stringify({ event: "digest_private_evidence_unavailable" }));
-                }
-              }
               await writeProgress?.({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual, evalRow });
             }
           }
@@ -182,14 +168,9 @@ export async function processDigestShardWork(input: {
       selection: input.selection, writer: input.writer, article: work.article, summary, visual, evalRow,
       ...(input.plan === undefined ? {} : { plan: input.plan }),
       observedCalls: calls,
-      visualExtractionSettings: {
-        max_per_article: input.exchange.elements.max_per_article,
-        min_chart_points: input.exchange.visuals.min_chart_points,
-      },
       measurements: {
         ...input.runtimeFacts,
         ...measured,
-        cpu_model: input.cpuModel,
         item_started_at: work.startedAt, item_ended_at: utcNow(),
         queue_wait_ms: Math.trunc(parked),
         ...digestItemMeasurements({

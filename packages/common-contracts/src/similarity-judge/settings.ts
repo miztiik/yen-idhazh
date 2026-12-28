@@ -63,6 +63,35 @@ export type ExplanationKnobs = z.infer<typeof ExplanationSettings>;
 export const boundedReasoningBudget = (reasoning: ReasoningSetting): number | null =>
   reasoning.mode === "on" ? reasoning.budget_tokens ?? null : null;
 
+const promptFile = (name: string) => z.string().regex(/^prompts(?:\/[a-z0-9][a-z0-9-]*)+\.txt$/)
+  .default(`prompts/judge-topic-tree/${name}.txt`);
+
+/** How the judge answers the topic tree's questions after its pairs. */
+export const TreeCaseSettings = z.strictObject({
+  /** The most drawn cases one night judges, planted ones not counted; 0 switches tree judging off. */
+  nightly_limit: z.int().nonnegative().default(215),
+  /** UTC days of drawn cases a night may still judge, its own day included. */
+  lookback_days: z.int().min(1).max(31).default(7),
+  reasoning_budget_tokens: z.int().nonnegative().default(128),
+  /** A block question weighs every pair among its reports, so it thinks longer. */
+  block_reasoning_budget_tokens: z.int().nonnegative().default(256),
+  /** 1 turns the preset's repetition penalty off, which would punish repeating a number or a group label. */
+  repeat_penalty: z.number().positive().default(1),
+  prompt_files: z.strictObject({
+    same_occurrence: promptFile("same-occurrence"),
+    event_join: promptFile("event-join"),
+    odd_story: promptFile("odd-story"),
+    odd_event: promptFile("odd-event"),
+    duplicate_topic: promptFile("duplicate-topic"),
+    block_grouping: promptFile("block-grouping"),
+    name_coverage: promptFile("name-coverage"),
+    relation: promptFile("relation"),
+    pill_check: promptFile("pill-check"),
+    fact_check: promptFile("fact-check"),
+  }).prefault({}),
+});
+export type TreeCaseKnobs = z.infer<typeof TreeCaseSettings>;
+
 export const SimilarityJudgeSchema = z.strictObject({
   version: UtcDay,
   lifecycle_status: z.enum(["active", "paused"]),
@@ -76,6 +105,7 @@ export const SimilarityJudgeSchema = z.strictObject({
   reasoning: ReasoningSettingSchema.default({ mode: "off" }),
   explanation: ExplanationSettings.prefault({}),
   request_timeout_minutes: Positive.nullable().default(null),
+  tree_cases: TreeCaseSettings.prefault({}),
 }, {
   error: issue => issue.code === "unrecognized_keys" && issue.keys.includes("bounded_thinking")
     ? "content-similarity-judge.bounded_thinking is now content-similarity-judge.reasoning"

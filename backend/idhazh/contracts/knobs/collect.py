@@ -9,7 +9,7 @@ from typing import Any, Final, Self
 from pydantic import Field, model_validator
 
 from idhazh.contracts.base import Model
-from idhazh.contracts.item_health import FailureCode
+from idhazh.contracts.failure_code import FailureCode
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
 #: The settings the Python plan stage read and nothing reads now, each with the
@@ -94,7 +94,7 @@ class CollectConfig(Model):
         description=(
             "Addresses a source must have decided before its yield may raise the alarm. "
             "A low yield and a low volume are independent axes, and without this floor "
-            "the alarm's first run names a source the project already ruled it keeps. "
+            "the alarm's first run names a source the project keeps on purpose. "
             "Distinct from source_yield_min_complete_days, which counts days of record "
             "rather than decisions a source made, because a busy source clears this in "
             "a few days and a weekly one may never clear it - which is the correct "

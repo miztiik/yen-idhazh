@@ -1,5 +1,6 @@
 /** Validates, groups, renders, and writes new raw ledger rows. */
 import { DateStampSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { PersistLedgerInput, PersistLedgerResult } from "./ledger-types";
@@ -35,7 +36,7 @@ export async function persistRawLedger<T extends object>(
       lifecycle_status: registration.lifecycle_status,
       row_count: input.rows.length,
     };
-    process.stderr.write(`${JSON.stringify(warning)}\n`);
+    writeEventLine(warning);
     return { status: "skipped", reason: "ledger_not_active", files: [], warning };
   }
 

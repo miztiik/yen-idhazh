@@ -28,6 +28,7 @@ from text_analysis.declare_api_contracts import (
 )
 from text_analysis.declare_service_settings import (
     ALL_FEATURES,
+    SETTINGS_VERSION,
     ImportantTermsSettings,
     NamedEntitiesSettings,
     ServiceSettings,
@@ -35,12 +36,12 @@ from text_analysis.declare_service_settings import (
 )
 from text_analysis.extract_features import extract_feature_results
 from text_analysis.load_service_settings import load_service_settings
-from text_analysis.manage_models import LoadedModel, _unavailable_features
+from text_analysis.manage_models import LoadedModel, _unavailable_features, meets_requirement
 
 GLOBAL_DEFAULTS = ("relations", "entities", "sentences", "document_metrics")
 
 
-def _settings(version: SettingsVersion = "2026-11-09") -> ServiceSettings:
+def _settings(version: SettingsVersion = SETTINGS_VERSION) -> ServiceSettings:
     """Use the one named configuration contract, altering old-shape inputs in memory."""
     current = load_service_settings(Path(__file__).resolve().parents[4])
     if version == current.version:
@@ -129,6 +130,20 @@ class LanguageSettingsTests(unittest.TestCase):
             all(item.important_terms_limit is None for item in _health_capabilities(reread))
         )
 
+    def test_settings_written_without_linguistic_tokens_stay_readable(self) -> None:
+        earlier = _settings().model_dump(mode="json")
+        earlier["version"] = "2026-12-27"
+        earlier["changelog"] = [{"version": "2026-12-27", "change": "Declare test settings."}]
+        lists = [earlier["default_features"], earlier["allowed_features"]]
+        lists += [language["supported_features"] for language in earlier["languages"].values()]
+        for features in lists:
+            while "linguistic_tokens" in features:
+                features.remove("linguistic_tokens")
+        reread = ServiceSettings.model_validate_json(json.dumps(earlier))
+        self.assertEqual(reread.version, "2026-12-27")
+        self.assertNotIn("linguistic_tokens", reread.allowed_features)
+        self.assertIn("linguistic_tokens", _settings().allowed_features)
+
     def test_feature_settings_reject_coercion_and_invalid_ranges(self) -> None:
         for field, value in (
             ("max_results", -1),
@@ -147,6 +162,13 @@ class LanguageSettingsTests(unittest.TestCase):
             NamedEntitiesSettings(ignore_case=1)
         with self.assertRaises(ValidationError):
             NamedEntitiesSettings(label_map={"PERSON": " "})
+
+
+class SpacyRequirementTests(unittest.TestCase):
+    def test_a_minimum_accepts_newer_releases_and_a_bare_version_only_itself(self) -> None:
+        self.assertTrue(meets_requirement("3.9.0", ">=3.8.18"))
+        self.assertFalse(meets_requirement("3.8.17", ">=3.8.18"))
+        self.assertFalse(meets_requirement("3.8.19", "3.8.18"))
 
 
 class ApiBoundaryTests(unittest.TestCase):
@@ -179,6 +201,7 @@ class ApiBoundaryTests(unittest.TestCase):
                 self.assertIn(allowed, response.headers["allow"])
             health = client.get(HEALTH_PATH)
             self.assertEqual(health.status_code, 503)
+            self.assertEqual(health.json()["spacy_version"], spacy.__version__)
             self.assertIn("traceparent", health.headers)
             self.assertEqual(
                 client.post(

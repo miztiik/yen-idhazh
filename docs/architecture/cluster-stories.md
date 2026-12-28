@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-28
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -28,23 +28,29 @@ reverse startup order on normal or exceptional exits. All listeners bind
 loopback, reject browser origins and foreign hosts, disable redirects and cache
 nothing. Typed CloudEvents carry only counts, timings, refusal codes and trace
 relationships, never text, vectors, input identities or leases. Downstream
-encoder and Top stories requests inherit the cluster operation's trace.
+encoder and Top stories requests inherit the cluster operation's trace. The
+cluster listener runs on the [shared server code](../reference/serve-pipeline-apis.md#diagnostics-and-current-task-evidence),
+which logs every request it answers.
 Native callers can import the same owner and its request contracts from the
 cluster package; they do not need a separate story-service client.
 
 Council calls `/api/2026-12-06/draw-story-pairs` from its native encoder task.
 Digest assembly, conflict rebuilds and Recovery call
-`/api/2026-12-10/assemble-story-day`, which reads committed earlier digests and
+`/api/2026-12-28/assemble-story-day`, which reads committed earlier digests and
 accepted `published` and `story-clusters` state from a confined `backend/var/`
 base directory, computes fresh canonical-URL admissions with pinned Unicode
 15.0 `containsPublishedAlnum`, enforces monotonic UTC cutoffs and check-only or
 backfill clock suppression, runs `clusterWindow`, projects `same_story_as`,
-`also_covered_by` and `also_ran_earlier` (`project-story-groups.ts`, capped at
-`EARLIER_OUTLETS_MAX = 3`), calls `services/top-stories` over loopback
+`also_covered_by`, `also_ran_earlier` (`project-story-groups.ts`, capped at
+`EARLIER_OUTLETS_MAX = 3`) and
+[`newsrooms_previous_day`](#newsrooms-on-the-previous-day), calls
+`services/top-stories` over loopback
 (`request-top-stories.ts`), settles candidate UUID lifecycle changes
 (`settle-story-clusters-candidate.ts`) and returns a generic `PreparedStoryDay`
-payload. Once `digest.json` is written, `StoryServicesClient` calls
-`/api/2026-12-10/record-story-clusters` on the same warm cluster listener,
+payload. Once `digest.json` is written, the publisher
+([`stage-story-clusters-evidence.ts`](../../services/digest-publisher/src/stage-story-clusters-evidence.ts))
+calls
+`/api/2026-12-28/record-story-clusters` on the same warm cluster listener,
 which persists or reuses the verified `story-clusters` Parquet file through
 `@idhazh/ledger-file-writer` inside a confined `state/` or `backend/var/` path
 and returns its relative path and SHA-256 receipt with no subprocess spawns.
@@ -67,7 +73,10 @@ Item and potential-pair limits are checked before encoding. Text, encoder
 batch, response, request, startup, shutdown and candidate-state limits are
 committed settings. Normalized `recipe_sha256` hashes every clustering policy knob, draw setting
 and `allow_undated_same_day` so recipe identity moves whenever a membership or
-draw rule changes. The current recipe declares `draw_near_floor_min`
+draw rule changes. `score_sha256` hashes only what scores a pair or admits it (encoder
+model and prefix, representation, vector format, cosine weight, identical-title rule,
+time window and undated admission); the similarity judge names its scorer and drift
+pool with it. The current recipe declares `draw_near_floor_min`
 independently; older recipe inputs with `verification.candidate_floor` are
 read only to preserve the same Council draw stratum. Unusable summaries,
 undated earlier-day reports (or undated same-day reports when
@@ -133,6 +142,20 @@ row and are still read by older Console views and compaction. New ledger rollups
 write zero to those columns at the compatibility boundary; they are not live
 cluster diagnostics or evidence that a verifier ran.
 
+## Newsrooms on the previous day
+
+The kept story of each group (`same_story_as` null) records
+`newsrooms_previous_day` in the digest day, so a page can say whether a
+developing story has more or fewer newsrooms than before. When earlier reports
+within `window_hours` link into today's story, the latest earlier day holding
+one is taken. Its whole story counts: the linked reports and every report filed
+under the same `same_story_as` head in that day's file
+(`count-previous-day-newsrooms.ts`). A newsroom is a feed's `publisher_id` in
+`config/sources.json`, or the feed's own id where it has none
+(`read-feed-newsrooms.ts`), so two feeds of one publisher count once. The value
+is null when no earlier report links, or when the story was not assessed and
+had none recorded.
+
 ## Candidate UUID evidence
 
 The request carries the accepted base, delivery identity, admitted fresh
@@ -145,7 +168,12 @@ active evidence and lifecycle changes. Only fresh admissions extend clocks.
 Replay keeps clocks; expiry excludes an identity at its deadline.
 One-to-one shared-key matching preserves an identity across anchor changes
 and UTC rollover. Splits preserve inherited acceptance times; merges
-identify their surviving UUID. Unobserved live keys and untouched clocks
+identify their surviving UUID. A key that this run placed in no group stays
+only with its own cluster, and only while it was accepted less than
+`inactivity_hours` before the cutoff, so an absorbed cluster's unplaced keys
+leave the active slice. A cluster with no placed key and no recent key keeps
+what it has until it expires, because a live cluster must hold a key and a
+merge can leave its clock later than its newest member. Untouched clocks
 remain in the candidate.
 
 The reply binds all changes to the caller's base, cutoff and delivery. The
@@ -202,6 +230,19 @@ An ordinary refused startup is filed once as failed preparation; successful
 cleanup does not repeat it or prevent an independent judge from preparing.
 Cancellation, ownership-integrity and cleanup failures remain fatal.
 
+### Why the previous day's count is stored
+
+The digest day keeps at most three earlier outlet names (`also_ran_earlier`),
+and only for the reports that linked. A page cannot count the previous day's
+newsrooms from it, and grouping already holds every earlier file it needs.
+
+### Why unplaced keys do not travel
+
+Moving every unplaced key to the surviving cluster lets clusters chain: each
+merge carries the absorbed cluster's old keys forward, so one cluster keeps
+growing with reports no run grouped there. Moving them only when most of a
+cluster's members moved would not stop a slow chain.
+
 ### One draw request, one committed limit
 
 The Council asks for a day's draw in one request and waits for one reply, and
@@ -229,7 +270,9 @@ shortened for a test, so a draw call that skips `requestClusterDraw` would be
 cut at five minutes on a slow runner and no test would say so.
 
 The setting has other readers, so the limit moves for all of them together: the
-Digest's Python client uses it as its socket timeout, the helper as its own
+Digest's cluster client
+([`own-story-services.ts`](../../services/cluster-stories/src/own-story-services.ts))
+uses it as its default request limit, the helper as its own
 per-request deadline, and `requireClusterPlanningFit` adds it once per date to
 the Council planning bound (two dates at 15 minutes need 36.83 minutes of the
 45 allowed). The Digest's slowest measured first call was 505 s, 56 percent of

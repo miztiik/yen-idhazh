@@ -51,7 +51,12 @@
     {"bytes": 25049,"covers": "2026-12-18","rows": 397},
     {"bytes": 42777,"covers": "2026-12-19","rows": 772},
     {"bytes": 30310,"covers": "2026-12-20","rows": 510},
-    {"bytes": 39276,"covers": "2026-12-21","rows": 699}
+    {"bytes": 39276,"covers": "2026-12-21","rows": 699},
+    {"bytes": 47308,"covers": "2026-12-22","file_sha256": "50fa80b4058f9b0c584e0802deab9455cdff841b52c88c26ba4f09d601fa61ed","rows": 894},
+    {"bytes": 47943,"covers": "2026-12-23","file_sha256": "5d4b6634403d70f6026a33086a230d8a470c419f20b7e4929f203d755bb5627c","rows": 906},
+    {"bytes": 43155,"covers": "2026-12-24","file_sha256": "8d2a17ab1201cc77fa7bf37103762c4cf6f31d4274d9e4fb4e32ce1a0f27c75e","rows": 795},
+    {"bytes": 43192,"covers": "2026-12-25","file_sha256": "ef49c3141c612d954d3c9eebe7f40a9be0c370753484dc0b2b5bd318e5251a6f","rows": 800},
+    {"bytes": 47711,"covers": "2026-12-26","file_sha256": "e0aebb6e2de43e91703f608cc65f7d87cbca8a2e850f5ff9ce1ede2db0813218","rows": 902}
   ],
   "ledger": "published",
   "period": "daily",

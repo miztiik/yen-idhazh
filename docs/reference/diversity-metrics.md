@@ -1,8 +1,12 @@
 # Feed planning diversity readings
 
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-25
 
-Which population and denominator does each available feed planning reading use?
+**Status**: retired. No code records these readings; the planner stopped when
+its ledgers were replaced. Selection still applies the
+`curate_articles.diversity` penalties in `config/feed-ingest-plan.json`.
+
+Which population and denominator did each feed planning reading use?
 
 ## Identity and measurement basis
 
@@ -126,10 +130,8 @@ No matching policy, model call or new stored event identity is introduced.
 Model IDs use the saved pair contract's slug format, not a list of currently
 configured weights. A valid unfamiliar or retired ID alone cannot make a
 reading unavailable. IDs remain part of the complete matcher stamp, so two
-different recorded encoders or judges still cannot be combined.
-The [schema binding](../architecture/contracts/schemas.md#what-holds-the-copy-in-step)
-checks the actual Python and TypeScript identity formats and closed
-vocabularies; historical examples retain their recorded IDs.
+different recorded encoders or judges still cannot be combined. Historical
+examples retain their recorded IDs.
 
 ## Durable per-run and rolling readings
 
@@ -166,6 +168,4 @@ unavailable. Source and article readings do not require event evidence.
 
 - [../architecture/sources/feed-ingest-audit.md](../architecture/sources/feed-ingest-audit.md) -
   preflight refusal, durable files and the incomplete-attempt boundary.
-- [../../packages/common-contracts/src/schemas/diversity.schema.ts](../../packages/common-contracts/src/schemas/diversity.schema.ts) -
-  existing persisted fields and metric vocabulary.
 - [../how-to/run-the-gates.md](../how-to/run-the-gates.md) - validation commands.

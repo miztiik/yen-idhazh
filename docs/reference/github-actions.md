@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-28
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -13,10 +13,11 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `ci.yml` | `CI` | Pull request; push to `main` | Backend, native TypeScript, site and browser checks, the [Gardener planner's own job](../how-to/run-the-gates.md#independent-typescript-packages-and-services), and the [workflow-file lint](../how-to/run-the-gates.md#workflow-file-lint) when a workflow or action file changes |
 | `digest.yml` | `Content refresh` | Scheduled in UTC; see [workflow](../../.github/workflows/digest.yml) | Digest and production state |
 | `llm-council.yml` | `LLM-COUNCIL` | Scheduled in UTC; see [workflow](../../.github/workflows/llm-council.yml) | Model judges' verdicts |
-| `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh` or `CI` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
-| `drift.yml` | `Drift review` | Scheduled in UTC; see [workflow](../../.github/workflows/drift.yml) | Quality drift review |
+| `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh`, `Place new stories` or `CI` on `main`; finished `Small model tests` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
 | `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
+| `track-topics.yml` | `Track topics` | Daily `30 23 * * *` UTC; manual dispatch | Topic map and report artifacts; `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows |
+| `place-stories.yml` | `Place new stories` | `workflow_run` on `Content refresh` on `main`, unless cancelled or skipped; manual dispatch | The next topic state snapshot; `frontend/public/topics/hot-stories.json`; `placement-decisions` artifact; `state/raw/host-fingerprint/`, `state/raw/task-performance/` and `state/raw/topic-metrics/` rows |
 | `backfill.yml` | `Vector backfill` | none | Repair closed days' vectors |
 | `digest-plan.yml` | `Digest Plan` | none | Seal one selection and its Work controls without Git delivery |
 | `digest-work.yml` | `Digest Work` | none | Run one sealed Plan and index that Work attempt without Git delivery |
@@ -24,11 +25,14 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `idhazh-pipeline-tests.yaml` | `Pipeline tests` | none | Check a model with real articles |
 | `feed-ingest-plan-test.yml` | `Feed ingest plan test` | none | Run the real planner HTTP API and publish its completed planner and host metadata |
 | `summary-eval-tests.yml` | `summary-eval-tests` | none | Generate natively with one declared model, stop it, score the saved answer through independent HHEM and UniEval APIs with optional independent-reference relevance, and report applicable work and machine/server outcomes without Git delivery |
-| `ner-tests.yml` | `Text analysis results` | none | Report native spaCy and GLiNER results for one source at an immutable commit |
+| `ner-tests.yml` | `spaCy text analysis results` | none | Report native spaCy results for one source at an immutable commit |
+| `curious-chat-eval.yml` | `curious-chat-eval` | none | Answer [Curious chat's case set](../architecture/publishing/how-a-digest-answer-is-written-and-checked.md) with each ladder step (GPU steps on a Mac GPU, the CPU step on a CPU), grade with the faithfulness scorer and a judge model, and report each share beside its limit; a missed limit fails nothing; no Git delivery |
 | `yen-ai-pipeline.yml` | `Yen-AI-Pipeline` | none | Generate through the independent summary API, stop generation, and report native HHEM and UniEval scores |
 | `ai-pipeline-tests.yml` | `Yen-Summarizers` | none | Generate independent TypeScript summaries, stop generation, and report native HHEM and UniEval scores |
 | `article-illustrator.yml` | `Article illustrator` | none | Sample one reviewed headline prompt for separate model workers, show timing, and attach a direct [HTML comparison](../how-to/compare-digest-illustrations.md#run-on-hosted-workers); no digest write |
+| `narrate-digest.yml` | `Narrate digest` | none | Read one story per section aloud with each voice model, assess the audio and attach a listening file; from `main`, `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows; [how to](../how-to/narrate-the-digest.md) |
 | `model-guardrails-canaries.yml` | `Model guardrails canaries` | none | Run polluted-input canaries and cross-family Gemma 4 12B judging end-to-end over loopback HTTP APIs (`guardrails:8791`, `machine:8788`, `delivery:8789`) without running digest articles |
+| `small-model-tests.yml` | `Small model tests` | none | Run summaries, stances and tags on each configured small model, one task per runner; report speed and answers, and publish the [report page](../how-to/test-a-small-model.md#the-report-page) from `main`; [how to](../how-to/test-a-small-model.md) |
 
 Use filenames for dispatch and API calls. `workflow_run.workflows` matches display
 names instead: update its callers when renaming a label.
@@ -61,16 +65,6 @@ file. Only the digest's `run-model-guardrails-canaries` job sets it, to the file
 its pick step writes. The
 [planner runner](../architecture/sources/feed-plan-runner.md#entry-points-and-controls)
 owns the rules.
-
-## Drift review
-
-The [drift review workflow](../../.github/workflows/drift.yml) runs
-[`drift_report.py`](../../backend/utilities/drift_report.py) against the saved
-evaluation records. The command loads and validates config files from the
-committed `config/` directory by default. A direct invocation may pass
-`--config <directory>` to select another config root; the same loader validates
-it before the report runs. The workflow exposes no config-root input, so its
-scheduled and manually dispatched runs keep the committed default.
 
 ## Content refresh
 
@@ -121,11 +115,12 @@ Legacy acquisition has been removed: rolling back to it would require the
 compatible former workflow, code and catalog together, not a planner flag.
 
 The independent `run-model-canaries` job starts after `plan-feed-ingestion`, which
-gives it the date and the runtime build. It checks whether today's raw
-`state/raw/model-guardrails/canary-runs/` folder already holds a row for every
-configured `canary_id`; the model, prompt, llama.cpp build and canary-set values
-are not compared. When every id is recorded the job skips model startup; otherwise
-(the first slot of each UTC day, or manual dispatch) it starts `llama-server`,
+gives it the date and the runtime build. It reads today's raw
+`state/raw/model-guardrails/canary-runs/` folder and runs only the configured
+canaries that have no [result](../architecture/summarize/model-guardrails-canaries.md)
+today; the model, prompt, llama.cpp build and canary-set values are not compared.
+When every id has a result the job skips model startup; otherwise (normally the
+first slot of each UTC day, or manual dispatch) it starts `llama-server`,
 runs `services/model-guardrails` through `serve-pipeline-apis` (`guardrails:8791`),
 records elapsed time on `machine:8788`, and commits raw Parquet receipts without
 ever blocking digest publication (`continue-on-error: true`). See
@@ -133,8 +128,10 @@ ever blocking digest publication (`continue-on-error: true`). See
 
 The independent `run-model-guardrails-canaries` job also starts after
 `plan-feed-ingestion`, reads its date and runtime build, and runs on every digest
-run: `model_guardrails_canary_limit` says how many hostile pages a run plants and
-`include_model_guardrails_canaries` switches the job's work off. It picks the pages,
+run: `model_guardrails_canary_catch_up_limit` says how many hostile pages a run
+plants while a case has no result today, `model_guardrails_canary_limit` how many
+it plants once every case has one, and `include_model_guardrails_canaries` switches
+the job's work off. It picks the pages,
 runs the planner entry over them and the native Work command on the planner's
 file as the only worker, and files one `canary-runs` row per page. When it picks
 nothing it stops, and when the planner refused every page it skips the model
@@ -352,10 +349,9 @@ The host service uses committed telemetry, placement and task-selected copy
 controls. It returns one completed raw host Parquet file, or an explicit
 disabled result. The caller validates it and combines it with the current
 planner metadata for the [bounded commit adapter](../architecture/publishing/committing.md#design-rationale).
-Only the four planner ledgers maintain their existing raw-day indexes.
-There is no host index, remote host service or direct collector call. The
-workflow records a host fingerprint but does not profile live planner CPU or
-RAM.
+No raw-day or host index is written, and there is no remote host service or
+direct collector call. The workflow records a host fingerprint but does not
+profile live planner CPU or RAM.
 
 Three optional age-window controls cover institutional sources, trade press
 and community sources separately. Blank follows configuration; otherwise the
@@ -389,42 +385,29 @@ See [host metrics](host-metrics.md) for the fingerprint and its unavailable reas
 or tag; GitHub resolves it to `github.sha`. The workflow checks out that exact
 commit with credentials disabled and verifies the checkout before execution.
 
-The workflow syncs `services/text_analysis/spacy` and `services/text_analysis/gliner`
-in their own independent `uv` environments and installs `@idhazh/text-analysis-caller`
-with Bun. The TypeScript caller (`tools/text-analysis-caller/src/run-analysis.ts`)
-starts both standalone loopback API processes (`127.0.0.1:3020` and `127.0.0.1:3021`),
-waits for bounded readiness, sends one spaCy analysis POST and concurrently
-dispatches one GLiNER NER POST and one classification POST using the unchanged
-dispatch source. It awaits both GLiNER outcomes alongside spaCy before cleaning
-up both owned process groups. Native GLiNER operations remain serialized on the
-same loaded model. Dispatch text reaches the caller through the workflow event
-on stdin. Readiness and cleanup are operational work; no live-check suite, extra
-inference calls or automatic inference retries run in this workflow.
+The workflow syncs `services/text_analysis/spacy` in its own `uv` environment
+and installs `@idhazh/text-analysis-caller` with Bun. The TypeScript caller
+(`tools/text-analysis-caller/src/run-analysis.ts`) starts the standalone spaCy
+loopback API (`127.0.0.1:3020`), waits for bounded readiness, sends one analysis
+POST and cleans up the owned process group. Dispatch text reaches the caller
+through the workflow event on stdin. Readiness and cleanup are operational
+work; no live-check suite, extra inference calls or automatic retries run in
+this workflow.
 
-The job display name is `Text analysis`. Its Summary presents soft-wrapped
-escaped source once, spaCy configuration/results and GLiNER
-configuration/results, with expandable type-specific entity tables sorted by
-occurrence count descending. Empty, not-requested, partial and failed states
-remain distinct. The GLiNER configuration table records both operations and
-the classification task modes/offerings. A separate expandable classification
-table retains every selected ID, historical display name and native score;
-higher scores mean stronger model confidence, not correctness percentages.
+The job display name is `spaCy text analysis`. Its Summary presents
+soft-wrapped escaped source once, followed by spaCy configuration and results.
+Expandable type-specific entity tables sort by occurrence count descending.
+Empty, not-requested, partial and failed states remain distinct.
 
-Only `spacy-results-YYYYMMDD-<run_id>-<attempt>` and
-`gliner-results-YYYYMMDD-<run_id>-<attempt>` are uploaded. Their shared UTC date
-is captured once near job start. Each independent always-run upload contains
-available exact native `request.json`, `response.json`, validated `settings.json`
-and a complete standalone `report.md`. GLiNER keeps NER in its root native
-files and adds `classification/request.json` and `classification/response.json`.
-Task definitions come from active taxonomy entries validated by
-`TaxonomyConfigSchema` in `@idhazh/text-analysis-caller`, without installing the
-backend runtime. Independent operation failures do
-not hide successful siblings; missing native output stays missing and failures
-remain nonzero. Offline replay uses these saved files, never current taxonomy.
-The existing retention policy applies. A combined
+Only `spacy-results-YYYYMMDD-<run_id>-<attempt>` is uploaded. Its UTC date is
+captured once near job start. The always-run upload contains available exact
+native `request.json`, `response.json`, validated `settings.json`, complete
+standalone `report.md` and `events.jsonl`. Missing native output stays missing
+and failures remain nonzero. Offline replay uses these saved files, never a
+current repository configuration. The existing retention policy applies. A
 report above GitHub's 1 MiB per-step summary limit produces a notice pointing
-to both complete provider reports, never an unuploaded combined file.
-Source text is visible to run viewers.
+to the complete artifact report, never an unuploaded combined file. Source
+text is visible to run viewers.
 
 This manual result observation does not prove model quality or API correctness;
 ordinary required CI remains independent. See the
@@ -433,17 +416,21 @@ ordinary required CI remains independent. See the
 ## Pages publication
 
 - Build committed data only. Do not run the producer or a model during publication.
-- Frame CSS generation reads `config/appearance.json` through the frontend's
-  native config accessors. `npm run build` uses Node and Bun and starts no
-  Python process; other workflow gates may still install Python independently.
-- [`publish_decision.py`](../../backend/utilities/publish_decision.py) holds the
-  rule, one case per trigger, and every publish builds the run's main commit:
-  - Automatic publication runs every 30 minutes and when `Content refresh` or
-    `CI` completes successfully on `main`. The completed workflow starts a new
-    decision; the 30-minute schedule remains the fallback if a completion
-    trigger is delayed or dropped. Generated data and documentation can advance
-    beyond the last successful deployment or a full passing CI run without
-    requiring CI on the generated commit.
+- No `pages.yml` job installs or starts Python. Frame CSS generation reads
+  `config/appearance.json` through the frontend's native config accessors, and
+  `npm run build` uses Node and Bun.
+- [`services/pages-publication`](../../services/pages-publication/src/decide-publication.ts)
+  holds the rule behind the `decide-pages-publication`
+  [API](api-routing.md#current-pages-publication-family); the `decide` job starts
+  it, and every publish builds the run's main commit:
+  - Automatic publication runs when `Content refresh` or `CI` completes
+    successfully on `main`, when a `Small model tests` run on `main` finishes
+    without being cancelled, and on a 30-minute schedule that GitHub often runs
+    hours apart. The completed workflow starts a new decision; the schedule
+    remains the fallback if a completion trigger is delayed or dropped.
+    Generated data and documentation can advance beyond the last successful
+    deployment or a full passing CI run without requiring CI on the generated
+    commit.
   - A pending or failed push CI blocks automatic publication unless a later
     full CI run passes. Changed code must match a full passing CI run;
     documentation-only CI runs do not establish that proof. The lookup reads
@@ -451,33 +438,59 @@ ordinary required CI remains independent. See the
     If it finds no proof and the code differs from the last deployment,
     dispatch CI on `main` or publish manually. Comparisons inspect only named
     tree levels, not the contents of generated data or source directories.
+    `config/pages-publication.json` names the CI workflow, its gate job and the
+    paths that may change without new proof; everything else counts as code.
   - A manual publish from `main` always publishes.
 - PR checks and merges still run independently of site publication. Successful
   `Content refresh` and `CI` completions on `main` now request publication directly,
   subject to the same CI and deployment evidence used by the schedule.
 - Cancel superseded builds, but let an active deployment finish. Deploy requires
   a successful build and its complete artifact. These are separate job groups.
+- The `record` job runs after every run, including skips and failures. It calls
+  the `record-pages-publication`
+  [API](api-routing.md#current-pages-publication-family), which writes one
+  `pages-publications` row and lands that one new file on `main`. The job fails
+  when the file does not land.
 
 ## Live telemetry
 
-`live-telemetry.yml` runs [`publish_live_telemetry.py`](../../backend/utilities/publish_live_telemetry.py)
-with concurrency group `live-telemetry` (`cancel-in-progress: false`) and
-`contents: write` using the default `GITHUB_TOKEN`. It triggers after
-`Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, or `Pages publication`
+`live-telemetry.yml` runs the
+[live telemetry API](api-routing.md#current-live-telemetry-family)
+(`services/live-telemetry`) with concurrency group `live-telemetry`
+(`cancel-in-progress: false`) and `contents: write` using the default
+`GITHUB_TOKEN`. It installs Bun packages only; no step starts Python. It triggers
+after `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, or `Pages publication`
 completes on `main`, on an hourly UTC schedule (`50 * * * *`), or via manual
 dispatch on `main`. Automatic runs with confirmed matching inputs skip the
 build and record no publish attempt; manual runs always reconcile.
 
 The job reads `state/compact/` and bounded tail days under `state/raw/`
 (`ledger.live_max_tail_days`), builds settled daily Parquet snapshots and a
-validated `state/live/index.json` in a temporary directory, skips pushing when the
-remote snapshot payload is unchanged, and otherwise commits one parentless tree
-and pushes with `--no-thin --force-with-lease` to `ledger.live_branch`
+validated `state/live/index.json` in a temporary directory, skips pushing when
+the branch already holds the same rows, and otherwise commits one parentless
+tree and pushes with `--no-thin --force-with-lease` to `ledger.live_branch`
 (refusing `main` and the remote default branch). Pushes with the default
 `GITHUB_TOKEN` do not trigger CI or other workflows. See
 [live telemetry snapshots](../architecture/publishing/live-telemetry.md).
 After recording the first publish outcome, one final snapshot pass exposes the
 completed run without recording another outcome or overwriting the first result.
+
+## Track topics
+
+`track-topics.yml` places the last 14 days of published stories into topics and
+events once a day. The `map` job reads the repository, the previous run's map and
+the placement runs' joins, and writes only the state release. The `record` job has
+`contents: write` and lands the run's host fingerprint and task performance rows
+on `main`, unless a manual run sets `record` off. A dispatch takes `mode` (`auto`,
+`fit` or `update`) and `days`; a run with `days` set does not replace the saved
+map. See [running every day](../architecture/track-topics.md#running-every-day).
+
+`place-stories.yml` places each digest run's new stories into the tree without
+fitting or asking the local model. Its `place` job writes only the state release;
+its `record` job lands the rows. It shares the `track-topics` concurrency group,
+and both set `queue: max` so no waiting run is cancelled. A dispatch takes
+`days`, `empty_start` and `record`.
+See [after each digest run](../architecture/track-topics.md#after-each-digest-run).
 
 ## LLM council permissions
 
@@ -491,39 +504,36 @@ for the reason and its check.
 ## Pipeline tests
 
 By default, draw one replayable set of articles for all enabled cases in
-`config/pipeline-tests.json`. The `plan` job's Python draw writes the drawn pages as
+`config/pipeline-tests.json`. The `plan` job's draw
+(`services/digest-worker/scripts/draw-digest-trial-pages.ts`) writes the drawn pages as
 a request file, and the feed planner's page-planning script
 (`services/feed-ingest-plan/scripts/plan-given-pages.ts`) reads each page once with
 the planner's own fetch, parse and input-limit code and writes the planner's
 selected-articles file; every runner passes that one file to `work` and `record`, so
 all of them work the same text and record the same item ids. A page that cannot be
 read fails the `Plan the articles` step, naming the page's address, its feed and the
-cause, before any runner starts a model. The draw stays in Python because Python
-owns `config/pipeline-tests.json` and the runner matrix read from it. The script
-reads no test configuration: the two meet only in the request file, whose shape the
-planner's package declares and a Python test parses with that declaration.
+cause, before any runner starts a model. The planner script reads no test
+configuration: the draw and the planner meet only in the request file, whose shape
+the planner's package declares.
 Run the real production stages with a separate model server per runner. Let sibling
-runners finish after a failure. The report must fail for an enabled case with no
-summary or with an item outside the draw. This tests execution, not model quality
-or comparative speed across different runner machines.
+runners finish after a failure. The report reads each drawn article's files by
+name and fails an enabled case with no summary. This tests execution, not model
+quality or comparative speed across different runner machines.
 
 Give each case its own trial root named `<case>` to prevent filename
 collisions - ledgers land tier-first at `state/raw/pipeline-tests/<case>/` and
 `state/compact/pipeline-tests/<case>/`, traces at
-`state/raw/traces/pipeline-tests/<case>/`. The case slug is separate from the shared
-`run.trial_state_dirname` root. Only the commit job has write permission; validate
-downloaded rows and config-derived paths before staging them. Gather only the draw's
-named UTC day from each declared ledger, not a trial root's accumulated history.
-Every runner names the checked-out commit in its ledger identity, so the commit
-job rejects a result made from a different code version, unless that exact file
-is already committed at its path: the checkout holds the day's earlier
-dispatches, so a later dispatch's artifact carries their files too, and the
-commit job leaves those out. The Python collector checks that new files belong
-to this run and attempt, then passes only those files, their original Git
-evidence and the declared case roots to the
-[shared native Git writer](../architecture/publishing/committing.md#deliver-completed-python-output-to-main).
-Different bytes already at a target on `main` refuse the whole batch.
-A dispatch whose artifact holds only earlier files commits nothing and succeeds.
+`state/raw/traces/pipeline-tests/<case>/`. Only the commit job has write permission. Each
+shard seals its results the way a Digest Work shard does and uploads only that
+sealed folder. The commit job
+(`services/digest-worker/scripts/land-digest-trial-evidence.ts`) admits each shard
+with the [publisher's Work admission](../architecture/publishing/committing.md#land-work-evidence-from-assemble),
+which recomputes every path and writer from committed config and this run's
+identity, and reads every ledger row back before it pushes. A shard that fails a
+check, or whose path already holds different bytes on `main`, is refused alone:
+the other shards land as one add-only commit through the
+[shared Git writer](../architecture/publishing/committing.md#deliver-completed-files-to-main),
+and the job ends red. A dispatch that sealed nothing commits nothing and succeeds.
 The dispatch never writes production ledgers or digest/site payloads. Gardener
 packs its Parquet independently, and Explorer can query that compact data as
 separate trial tables.
@@ -665,5 +675,4 @@ and [weight rules](site-weight.md).
 - [../architecture/publishing/idhazh-gardener.md](../architecture/publishing/idhazh-gardener.md) - maintenance tasks and history rewrites.
 - [../architecture/publishing/live-telemetry.md](../architecture/publishing/live-telemetry.md) - intraday uncompacted live telemetry snapshots and orphan branch publisher.
 - [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md) - the nightly model judges.
-- [../how-to/analyze-a-pipeline-artifact.md](../how-to/analyze-a-pipeline-artifact.md) - inspect a run's artifacts.
 - [../how-to/run-the-pipeline.md](../how-to/run-the-pipeline.md) - production stages and where they run.

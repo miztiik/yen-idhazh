@@ -47,7 +47,7 @@ runs:
       if: inputs.mode == 'start'
       continue-on-error: true
       with:
-        version: '0.9.7'
+        version: '>=0.9.7'
         enable-cache: false
 
     # One model wheel: the language the pipeline asks for and that language's

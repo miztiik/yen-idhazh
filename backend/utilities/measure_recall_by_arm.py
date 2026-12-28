@@ -70,7 +70,6 @@ def _corpus(days: Sequence[PublishedDay], stored: Mapping[str, bytes | None]) ->
                 retrieval.CorpusItem(
                     date=day.date,
                     item_id=item.item_id,
-                    entities=(),
                     vector=None if raw is None else tuple(dequantise(raw)),
                 )
             )

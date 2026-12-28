@@ -1,5 +1,6 @@
 /** Shapes the published payload carries, mirroring `DigestDay`. */
 import type { DigestContentLabels, DigestSectionList } from '@idhazh/common-contracts/schemas/digest-content-labels';
+import type { DigestLeadReasonKind } from '@idhazh/common-contracts/schemas/digest-day';
 
 export type ConfidenceBand = 'high' | 'medium' | 'low';
 export type SourceForm = 'article' | 'abstract' | 'unknown';
@@ -159,6 +160,9 @@ export interface DigestItem extends Partial<DigestContentLabels> {
 	 * story keeps its own card, and each entry is one more name in the stack,
 	 * dated, pointing at that day's page. */
 	also_ran_earlier?: EarlierStory[] | null;
+	/** Newsrooms that ran this story on the last earlier day it ran. Only the kept
+	 * story carries it; absent and null mean unknown, or that it did not run before. */
+	newsrooms_previous_day?: number | null;
 	/** The topic the day publishes this story under, absent on every day published
 	 * before 2026-09-12. `vertical` is the word the carrying feed declares about
 	 * itself and is what `item_id` is addressed from; this is where the story is
@@ -194,8 +198,8 @@ export interface DigestStance {
  *
  * The link is to OUR page for that piece, never straight out to the publisher: a
  * reader who wanted the publisher's version is one more click away, and a reader
- * who wanted ours has not lost it. Mirrors `DigestCoverage` in
- * `backend/idhazh/contracts/digest_view.py`. */
+ * who wanted ours has not lost it. Mirrors `DigestCoverageSchema` in
+ * `packages/common-contracts/src/schemas/digest-view.schema.ts`. */
 export interface DigestCoverage {
 	source_name: string;
 	item_id: string;
@@ -258,6 +262,12 @@ export interface DigestVerticalRef {
 export interface DigestLead {
 	item_id: string;
 	reason: string;
+	/** Which claim the sentence makes. Absent or null is unrecorded. */
+	reason_kind?: DigestLeadReasonKind | null;
+	/** The watched subject the sentence names, only for shared-subject and watchlist. */
+	reason_subject?: string | null;
+	/** UTC instant the story first led this day. Absent or null is unknown. */
+	first_led_at?: string | null;
 }
 
 export interface DigestEmbeddings {
@@ -282,6 +292,8 @@ export interface DigestDay {
 	 * Absent and empty both mean the block does not render, which is the
 	 * ordinary state of a day with too few stories worth leading. */
 	leads?: DigestLead[];
+	/** Stories that led earlier this day and no longer do, newest drop-out first. */
+	earlier_leads?: DigestLead[];
 	embeddings: DigestEmbeddings | null;
 }
 
@@ -295,8 +307,8 @@ export type DigestViewVisual = Pick<DigestVisual, 'state' | 'data_path' | 'alt' 
  * Derived from `DigestItem` rather than restated, so a field cannot mean one
  * thing in the committed payload and another on the wire. The allow-list that
  * decides which names are here lives in `project.ts`, and the shape is a
- * contract: `DigestView`, from
- * `backend/idhazh/contracts/digest_view.py`.
+ * contract: `DigestViewSchema`, from
+ * `packages/common-contracts/src/schemas/digest-view.schema.ts`.
  *
  * `same_story_as` joined the list on 2026-09-16, when the page started folding a
  * group into one card. `covered_by` joined with it and is the one name here the
@@ -338,6 +350,7 @@ export type DigestViewItem = Pick<
 	| 'sentiment'
 	| 'stances'
 	| 'also_ran_earlier'
+	| 'newsrooms_previous_day'
 > & { visual: DigestViewVisual | null };
 
 /** `<base>/digest/<YYYY>/<MM>/<DD>/digest.json` - the day a browser fetches.
@@ -379,6 +392,7 @@ export interface DayForPage {
 	verticals?: DigestVerticalRef[] | null;
 	sections?: DigestSectionList | null;
 	leads?: DigestLead[] | null;
+	earlier_leads?: DigestLead[] | null;
 	items: DigestViewItem[];
 }
 

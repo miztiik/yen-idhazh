@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runningInCi } from './scripts/lock-heavy-gates.ts';
 import { FRONTEND_GROUPS, groupedSpecs } from './scripts/test-groups.ts';
 
 /**
@@ -36,16 +37,10 @@ export const CI_PREVIEW_PORT = 4173;
 export const DERIVED_PORT_FLOOR = 20000;
 export const DERIVED_PORT_SPAN = 10000;
 
-/** What an unset or switched-off `CI` looks like. GitHub Actions sets `CI=true`.
- *
- * The same set `backend/utilities/gate_lock.py` reads. Preview server reuse is
- * disabled in every environment; only the port and reporting differ in CI.
+/** A runner is told apart the way the heavy-gate lock tells it. Preview server
+ * reuse is disabled in every environment; only the port and reporting differ in CI.
  */
-const CI_OFF = new Set(['', '0', 'false', 'no', 'off']);
-
-export function runningInCi(env: Record<string, string | undefined>): boolean {
-	return !CI_OFF.has((env.CI ?? '').trim().toLowerCase());
-}
+export { runningInCi };
 
 /**
  * Which port this checkout's preview server listens on.
@@ -118,6 +113,9 @@ export default defineConfig({
 	projects: FRONTEND_GROUPS.filter((name) => name !== 'logic').map((name) => ({
 		name,
 		testMatch: GROUPS[name].map((filename) => `**/${filename}`),
+		// A console page answers only after the browser loads its query engine, which
+		// can take longer than the default deadline on a busy machine.
+		...(name === 'console' ? { expect: { timeout: 60_000 } } : {}),
 		// The reader and query-worker specs install the worker that obeys the
 		// shared kill switch, so neither runs beside the offline retirement test.
 		...(['reader', 'console'].includes(name) ? { dependencies: ['offline'] } : {}),

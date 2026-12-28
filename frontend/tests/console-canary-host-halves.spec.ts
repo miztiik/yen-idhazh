@@ -5,13 +5,11 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fleetJobs } from '../src/lib/charts/fleet';
 import { platformMixQuery, servingSpeedQuery } from '../src/lib/console/queries/machine';
 import { createOwnedView, dropOwnedViews } from '../src/lib/data/ask-reader';
 import { nodeEngine } from '../src/lib/data/engine';
 import { engineExtensionRepository, explorerConfig } from '../src/lib/server/config';
 import { sliceFromDisk } from '../src/lib/server/ledger-disk';
-import { backendPython } from './support/backend-python';
 import { buildCanaryDay } from './support/build-canary-day';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -22,13 +20,6 @@ const TODAY = '2026-08-20';
 let canary: string;
 let staged: string;
 
-function python(args: string[]): string {
-	return execFileSync(backendPython(REPO), args, {
-		cwd: REPO, encoding: 'utf8',
-		env: { ...process.env, PYTHONPATH: path.join(REPO, 'backend') }
-	});
-}
-
 test.beforeAll(() => {
 	test.setTimeout(300_000);
 	canary = test.info().outputPath('native-canary');
@@ -37,9 +28,7 @@ test.beforeAll(() => {
 	buildCanaryDay(REPO, digest, state);
 	execFileSync(process.execPath, [
 		path.join('scripts', 'build-canary.mjs'), '--fixtures-only', '--fixture-root', canary
-	], {
-		cwd: FRONTEND, env: { ...process.env, IDHAZH_PYTHON: backendPython(REPO) }
-	});
+	], { cwd: FRONTEND });
 
 	const build = test.info().outputPath('publication');
 	mkdirSync(build, { recursive: true });
@@ -49,7 +38,7 @@ test.beforeAll(() => {
 	staged = path.join(build, 'static');
 });
 
-test('Hardware and the audit prefer one paired observation and keep hosts without a match', async () => {
+test('the audit and the console band prefer one paired observation and keep hosts without a match', async () => {
 	const state = path.join(staged, 'state');
 	const hosts = await sliceFromDisk(state, platformMixQuery.ledger, {
 		...platformMixQuery, from: EARLIER, to: TODAY
@@ -59,47 +48,69 @@ test('Hardware and the audit prefer one paired observation and keep hosts withou
 	});
 	expect([hosts.state, serving.state]).toEqual(['ok', 'ok']);
 	expect(hosts.rows).toContainEqual(expect.objectContaining({
-		version: '2026-11-26', run_id: `${TODAY}-2`, task_name: 'work',
-		server_prompt_tokens: null, server_prompt_seconds: null,
+		version: '2026-11-26', run_id: `${TODAY}-2`, task_name: 'work'
 	}));
 	expect(serving.rows).toHaveLength(5);
-	const jobs = fleetJobs(hosts.rows, serving.rows);
-	expect(jobs).toHaveLength(16);
-	expect(fleetJobs(hosts.rows)).toHaveLength(jobs.length);
-	const work = (run: string) => jobs.filter((job) => job.runId === run &&
-		(job.taskName ?? job.job) === 'work').sort((a, b) => a.shard! - b.shard!);
-	expect(work(`${TODAY}-2`).map((job) => job.rate)).toEqual([30, 962 / 83.73]);
-	expect(work(`${YESTERDAY}-1`).map((job) => job.rate)).toEqual([1300 / 117.74, 860 / 78.18]);
-	expect(work(`${TODAY}-1`).map((job) => job.rate)).toEqual([null, null]);
-	expect(work(`${EARLIER}-1`).map((job) => job.rate)).toEqual([null, null]);
-	expect(jobs.find((job) => job.pipelineName === 'council')).toMatchObject({
-		rate: null, councilSpeed: { prefill: 40, generation: 4 }
-	});
 
-	const audit = [
-		'import json, sys',
-		'from pathlib import Path',
-		'from idhazh import ledger',
-		'from idhazh.contracts.ledger_name import LedgerName',
-		'from idhazh.contracts.task_performance import TaskPerformanceRow',
-		'from idhazh.telemetry.host_prompt_totals import read_host_prompt_totals',
-		'from idhazh.telemetry.publish.console_band import machine_facts',
-		'from utilities.reconcile_prefill import reconcile',
-		'roots = [Path(sys.argv[1]), Path(sys.argv[2])]',
-		'runs = [reconcile(root, run_id=run) for root in roots for run in sys.argv[3:]]',
-		'late = ledger.load_days(roots[1], LedgerName.TASK_PERFORMANCE, [sys.argv[6][:10]], model=TaskPerformanceRow)',
-		'assert len(late) == 1 and late[0].prompt_tokens_total == 5000',
-		'band = machine_facts(read_host_prompt_totals(roots[0], [sys.argv[3][:10]]))',
-		'print(json.dumps({',
-		'    "audit": [[r.server.tokens, r.server.seconds, r.server.parts] for r in runs],',
-		'    "band": [band.read_shards, band.read_spread],',
-		'}))'
-	].join('\n');
+	const auditInput = {
+		roots: [state, path.join(canary, 'state')],
+		runs: [`${TODAY}-2`, `${YESTERDAY}-1`, `${TODAY}-1`, `${EARLIER}-1`],
+		configRoot: path.join(REPO, 'config')
+	};
+	const audit = JSON.parse(execFileSync('bun', ['-e', [
+		'import { readConsoleBandHostEvidence } from "./src/read-console-band-host-evidence.ts";',
+		'const input = await Bun.stdin.json();',
+		'const proof = [];',
+		'for (const stateRoot of input.roots) for (const runId of input.runs) {',
+		'  const evidence = await readConsoleBandHostEvidence({ stateRoot, configRoot: input.configRoot, days: [runId.slice(0, 10)], runId });',
+		'  const totals = evidence.hostReadings.flatMap(reading => reading.totals === null ? [] : [reading.totals]);',
+		'  proof.push([totals.reduce((sum, row) => sum + row.tokens, 0), totals.reduce((sum, row) => sum + row.seconds, 0), totals.length]);',
+		'}',
+		'console.log(JSON.stringify(proof));'
+	].join('\n')], {
+		cwd: path.join(REPO, 'backend', 'digest-publication'),
+		input: JSON.stringify(auditInput),
+		encoding: 'utf8'
+	}));
 	const expected = [[3362, 80 + 83.73, 2], [2160, 117.74 + 78.18, 2], [0, 0, 0], [0, 0, 0]];
-	const proof = JSON.parse(python(['-c', audit, state, path.join(canary, 'state'),
-		`${TODAY}-2`, `${YESTERDAY}-1`, `${TODAY}-1`, `${EARLIER}-1`]));
-	expect(proof.audit).toEqual([...expected, ...expected]);
-	expect(proof.band).toEqual([2, 30 / (962 / 83.73)]);
+	expect(audit).toEqual([...expected, ...expected]);
+	const late = JSON.parse(execFileSync('bun', ['-e', [
+		'import { TaskPerformanceRawContracts } from "@idhazh/common-contracts";',
+		'import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";',
+		'import { readPrivateRawDay } from "@idhazh/ledger-file-writer";',
+		'const input = await Bun.stdin.json();',
+		'const catalog = parseLedgerCatalog(JSON.parse(await Bun.file(`${input.configRoot}/ledgers.json`).text()));',
+		'const entry = catalog.require("task-performance");',
+		'const family = catalog.families.find(candidate => candidate.ledgers.some(ledger => ledger.name === entry.name));',
+		'if (family === undefined) throw new Error("task-performance has no family");',
+		'const registration = { name: entry.name, family: family.name, grain: entry.grain, lifecycle_status: family.lifecycle_status, prefix: entry.prefix.split("/") };',
+		'const rows = [];',
+		'for await (const file of readPrivateRawDay(input.stateRoot, registration, input.day, TaskPerformanceRawContracts)) {',
+		'  rows.push(...file.rows.map(held => held.row));',
+		'}',
+		'console.log(JSON.stringify(rows));'
+	].join('\n')], {
+		cwd: path.join(REPO, 'backend', 'digest-publication'),
+		input: JSON.stringify({
+			stateRoot: path.join(canary, 'state'),
+			configRoot: path.join(REPO, 'config'),
+			day: EARLIER
+		}),
+		encoding: 'utf8'
+	}));
+	expect(late).toContainEqual(expect.objectContaining({ 'llamacpp:prompt_tokens_total': 5000 }));
+
+	const band = JSON.parse(execFileSync('bun', ['-e', [
+		'import { consoleBandMachineFacts } from "./src/console-band-machine.ts";',
+		'import { readConsoleBandHostEvidence } from "./src/read-console-band-host-evidence.ts";',
+		'const evidence = await readConsoleBandHostEvidence(await Bun.stdin.json());',
+		'console.log(JSON.stringify(consoleBandMachineFacts(evidence.hostReadings, {})));'
+	].join('\n')], {
+		cwd: path.join(REPO, 'backend', 'digest-publication'),
+		input: JSON.stringify({ stateRoot: state, configRoot: path.join(REPO, 'config'), days: [TODAY] }),
+		encoding: 'utf8'
+	}));
+	expect([band.read_shards, band.read_spread]).toEqual([2, 30 / (962 / 83.73)]);
 });
 
 test('the Explorer host view hides the retired timer and preserves saved throughput', async () => {
@@ -112,16 +123,13 @@ test('the Explorer host view hides the retired timer and preserves saved through
 	const retainedPath = test.info().outputPath('retained-host.parquet');
 	const hardwarePath = test.info().outputPath('hardware-only.parquet');
 	// Give the same staged facts both physical layouts without editing an archive.
-	python(['-c', [
-		'import sys',
-		'import pyarrow as pa',
-		'import pyarrow.parquet as pq',
-		'table = pq.read_table(sys.argv[1])',
-		'legacy = ["model_load_ms", "server_prompt_tokens", "server_prompt_seconds"]',
-		'clock = pa.array([45] * table.num_rows, type=pa.int64())',
-		'pq.write_table(table.append_column("job_seconds", clock), sys.argv[2])',
-		'pq.write_table(table.drop_columns(legacy), sys.argv[3])'
-	].join('\n'), hostPath, retainedPath, hardwarePath]);
+	execFileSync('bun', [
+		'run', path.join(REPO, 'packages', 'ledger-file-writer', 'test', 'write-host-halves-fixture.ts')
+	], {
+		cwd: REPO,
+		input: JSON.stringify({ source: hostPath, retained: retainedPath, hardware: hardwarePath }),
+		encoding: 'utf8'
+	});
 	const host = await engine.register(readFileSync(retainedPath));
 	const task = await engine.register(readFileSync(file('task-performance')));
 	const hardware = await engine.register(readFileSync(hardwarePath));

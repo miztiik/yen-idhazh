@@ -4,6 +4,7 @@ import {
   FeedProbeResultSchema,
   type FeedProbeResult,
 } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { createFeedProbePacing, probeFeed } from "./feed-probe";
 import type { FeedProbeOptions } from "./feed-probe";
 import {
@@ -45,10 +46,6 @@ function defaultStdout(line: string): void {
   process.stdout.write(line.endsWith("\n") ? line : `${line}\n`);
 }
 
-function defaultStderr(line: string): void {
-  console.error(line);
-}
-
 export async function runFeedProbeCli(
   argv: readonly string[],
   dependencies: FeedProbeCliDependencies = {},
@@ -59,13 +56,13 @@ export async function runFeedProbeCli(
     return 0;
   }
   if (parsed.kind === "error") {
-    (dependencies.stderr ?? defaultStderr)(`error: ${parsed.message}`);
+    (dependencies.stderr ?? writeLogLine)(`error: ${parsed.message}`);
     return 2;
   }
 
   const options = parsed.options;
   const stdout = dependencies.stdout ?? defaultStdout;
-  const stderr = dependencies.stderr ?? defaultStderr;
+  const stderr = dependencies.stderr ?? writeLogLine;
   const repoRoot = resolve(dependencies.repoRoot ?? getRepositoryRoot());
   const now = dependencies.now?.() ?? new Date();
 

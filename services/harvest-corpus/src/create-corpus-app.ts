@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { createChildContext, createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
 import { CORPUS_VERSION, CorpusSealSchema, HarvestCorpusRequestSchema } from "./declare-corpus-contracts";
@@ -26,7 +27,7 @@ export function createCorpusApp(input: {
   let consumed = false;
   let work: Promise<unknown> | undefined;
   const { settings } = input;
-  const sink = input.writeEvent ?? (event => { console.error(JSON.stringify(event)); });
+  const sink = input.writeEvent ?? writeEventLine;
   app.all(CORPUS_HEALTH_PATH, c => c.req.method === "GET"
     ? c.json({ version: CORPUS_VERSION, status: "ok", work_accepted: consumed, limits: settings }, 200, { "Cache-Control": "no-store" })
     : c.json({ code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" }));

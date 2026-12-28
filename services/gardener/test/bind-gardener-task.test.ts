@@ -9,9 +9,11 @@ import { GARDENER_TASKS } from "../src/declare-gardener-tasks";
 import type { GardenerTaskTables } from "../src/declare-gardener-tasks";
 import type { GardenerTask, ServedTask } from "../src/declare-task-function";
 import { foldersOf, stagedPathOf } from "../src/name-ledger-folders";
+import { readGardenerDeclarations } from "../src/read-gardener-declarations";
 import { COMMITTED_CONFIG, committedPolicy } from "./build-committed-task-run";
 
 const catalog = parseLedgerCatalog(JSON.parse(readFileSync(join(COMMITTED_CONFIG, "ledgers.json"), "utf8")));
+const declarations = await readGardenerDeclarations(COMMITTED_CONFIG);
 
 // A task that is never run here: binding hands one back, it does not call it.
 const never: GardenerTask = () => { throw new Error("binding hands a task back; it never runs one"); };
@@ -53,18 +55,17 @@ describe("a declaration the shard cannot serve stops it before anything runs", (
 });
 
 describe("the tasks this build serves", () => {
-  const NAMES = Object.keys(GARDENER_TASKS.named).sort();
+  const NAMED = Object.keys(GARDENER_TASKS.named).sort();
+  const COMPACTIONS = [...declarations.tasks].filter(([, policy]) => policy.kind === "compaction").map(([name]) => name).sort();
 
-  test("are the five retention tasks and the compaction declarations it serves by name, each bound by its own name", () => {
-    expect(NAMES.filter(name => !name.startsWith("compact-"))).toEqual(["digest-fragments", "telemetry-aggregate", "traces", "trials", "visual-prune"]);
-    for (const name of NAMES) {
-      const { kind } = committedPolicy(name);
-      expect(kind).toBe(name.startsWith("compact-") ? "compaction" : "retention");
-      expect(bindGardenerTask(name, kind)).toBe(GARDENER_TASKS.named[name as keyof typeof GARDENER_TASKS.named]);
-    }
+  test("are the four retention tasks by name, and one compaction task for every compaction declaration", () => {
+    expect(NAMED).toEqual(["digest-fragments", "traces", "trials", "visual-prune"]);
+    for (const name of NAMED) expect(bindGardenerTask(name, "retention")).toBe(GARDENER_TASKS.named[name as keyof typeof GARDENER_TASKS.named]);
+    expect(COMPACTIONS).not.toEqual([]);
+    for (const name of COMPACTIONS) expect(bindGardenerTask(name, "compaction")).toBe(GARDENER_TASKS.shared.compaction);
   });
 
-  test.each(NAMES)("%s serves a committed declaration of its own kind, and its folders pass the runner's ownership check", name => {
+  test.each([...NAMED, ...COMPACTIONS])("%s serves a committed declaration of its own kind, and its folders pass the runner's ownership check", name => {
     const policy = committedPolicy(name);
     const served = bindGardenerTask(name, policy.kind);
 
@@ -79,14 +80,6 @@ describe("the tasks this build serves", () => {
 
     expect(served.ownedLedgers).toHaveLength(1);
     expect(committedPolicy(name).owns).toEqual([stagedPathOf(foldersOf(catalog.require(ledger ?? "")))]);
-  });
-
-  test("telemetry-aggregate owns no folder, and the ledger it is bound to own is the one its declaration appends to", () => {
-    const served = bindGardenerTask("telemetry-aggregate", "retention");
-    const policy = committedPolicy("telemetry-aggregate");
-
-    expect(policy.owns).toEqual([]);
-    expect(served.ownedLedgers).toEqual(policy.appends_to);
   });
 
   test("the two picture-window tasks keep one window, a whole number of thirty-day months, so the report's months are exact", () => {

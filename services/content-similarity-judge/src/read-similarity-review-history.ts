@@ -1,4 +1,5 @@
 /** Read the declared fit, drift and retry windows, overlaying only the reviewed digest. */
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { PAIR_LEDGER, THRESHOLD_LEDGER } from "./declare-similarity-history";
 import { SimilarityPairRowSchema, type SimilarityPairRow } from "./declare-similarity-pair-row";
 import { DrawAttemptSchema, UtcDay, type DrawAttempt } from "./declare-similarity-preparation";
@@ -41,7 +42,7 @@ function typedRows<T>(source: Input, dates: readonly string[], ledger: string,
       rows.push({ key, row: parse(row, key) });
     } catch {
       complete = false;
-      console.warn(JSON.stringify({ stage: "review-thresholds", ledger, date, reason: "invalid_stored_row" }));
+      writeEventLine({ stage: "review-thresholds", ledger, date, reason: "invalid_stored_row" });
     }
   }
   return { rows, complete };

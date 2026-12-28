@@ -1,6 +1,7 @@
 /** Run the append job's one owned Gardener call, and leave the reply it printed and the exit status its landing earned. */
 import { realpath } from "node:fs/promises";
 import { createRootContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { GardenerTaskError } from "./capture-gardener-failure";
 import { decidePublishExitStatus } from "./decide-publish-exit-status";
@@ -17,9 +18,13 @@ import { findLandingDeadlineMs, readLandingAuthority } from "./read-landing-auth
 import { reportGardenerFailure, reportGardenerRefusal } from "./report-gardener-failure";
 import { superviseGardenerTask } from "./supervise-gardener-task";
 
+// The code of an append whose child did not answer within the landing's deadline and the machine listener's waits. A push
+// may already have landed, and a rerun of the job finds those files on main.
+const APPEND_TIMED_OUT = "APPEND_TIMED_OUT";
+
 function printRefusal(refusal: GardenerRefusal): number {
   const report = reportGardenerRefusal(refusal);
-  process.stderr.write(`${report.line}\n`);
+  writeLogLine(report.line);
   return report.exitCode;
 }
 
@@ -45,8 +50,8 @@ async function runGardenerPublish(root: string, signal: AbortSignal): Promise<nu
   if (prepared.kind === "refused") return printRefusal(prepared.refusal);
   const { server, settings, environment, timeoutMs } = prepared;
   if (environment.actions) {
-    for (const job of environment.unsupplied) process.stderr.write(`::warning title=Task Performance::Gardener ${job} supplied no control evidence\n`);
-    if (environment.unprepared) process.stderr.write(`${UNPREPARED_WARNING}\n`);
+    for (const job of environment.unsupplied) writeLogLine(`::warning title=Task Performance::Gardener ${job} supplied no control evidence`);
+    if (environment.unprepared) writeLogLine(UNPREPARED_WARNING);
   }
   const reply = await superviseGardenerTask({
     root, settings, signal,
@@ -55,7 +60,8 @@ async function runGardenerPublish(root: string, signal: AbortSignal): Promise<nu
       writesAllowed: true, run_id: environment.control_run_id, measure: environment.measure,
       run: { run_id: environment.run_id, attempt: environment.attempt, started_at, context: createRootContext() },
     },
-    route: "publish-gardener-fingerprints", body: environment.command, result: PublishGardenerFingerprintsResultSchema, timeoutMs,
+    route: "publish-gardener-fingerprints", body: environment.command, result: PublishGardenerFingerprintsResultSchema,
+    timeoutMs, timedOutCode: APPEND_TIMED_OUT,
   });
   if (reply.status === "refused") return printRefusal(reply);
   process.stdout.write(`${JSON.stringify(reply)}\n`);
@@ -72,7 +78,7 @@ if (import.meta.main) {
     process.exitCode = await runGardenerPublish(root, controller.signal);
   } catch (error) {
     const report = reportGardenerFailure(error, root, controller.signal.aborted);
-    process.stderr.write(`${report.line}\n`);
+    writeLogLine(report.line);
     process.exitCode = report.exitCode;
   } finally {
     process.off("SIGINT", stop);

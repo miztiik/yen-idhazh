@@ -13,6 +13,7 @@ import {
   SimilarityHoldoutPairContract,
   type SimilarityHoldoutPair,
 } from "@idhazh/common-contracts";
+import { writeLogLine, writeLogText } from "@idhazh/common-contracts/write-log-line";
 import {
   persistLedger,
   type LedgerRegistration,
@@ -298,7 +299,7 @@ export function renderHoldoutSheetJson(
   return JSON.stringify({
     line: options.line,
     corridor: options.corridor,
-    instructions: "Set same_story to true where both articles report the SAME news event, and false where they are different events. A shared topic is not a shared story.",
+    instructions: "Set same_story to true where both articles report the SAME news event, and false where they are different events. A shared topic is not a shared event.",
     pairs: pairs.map(pair => ({
       pair_key: pair.pair_key,
       date: pair.date,
@@ -406,7 +407,7 @@ export async function writeHoldoutSheet(input: {
   await writeFile(join(targetOut, "pairs.json"), renderHoldoutSheetJson(chosen, input), "utf8");
   await writeFile(join(targetOut, "pairs.md"), renderHoldoutSheetMarkdown(chosen, { line: input.line, refused }), "utf8");
   const relOut = relative(resolve(input.repoRoot ?? REPO_ROOT), targetOut).replaceAll("\\", "/") || ".";
-  (input.log ?? (msg => process.stderr.write(`${msg}\n`)))(
+  (input.log ?? writeLogLine)(
     `build-holdout-sheet resolved ${pairs.length} pairs, refused ${JSON.stringify(refused)}, wrote ${chosen.length} to ${relOut}`,
   );
   return { chosenCount: chosen.length, resolvedCount: pairs.length, refused };
@@ -465,7 +466,7 @@ export async function harvestHoldoutMarks(input: {
     labeller: input.labeller,
   });
   const missing = labels.size - marks.length;
-  const emit = input.log ?? (msg => process.stderr.write(`${msg}\n`));
+  const emit = input.log ?? writeLogLine;
 
   if (marks.length === 0) {
     emit(`build-holdout-sheet harvested 0 labelled pairs into no file, ${missing} labels matched no drawn pair`);
@@ -517,7 +518,7 @@ export async function runBuildHoldoutSheetCli(
   } = {},
 ): Promise<number> {
   const writeOut = io.stdout ?? (text => process.stdout.write(text));
-  const writeErr = io.stderr ?? (text => process.stderr.write(text));
+  const writeErr = io.stderr ?? writeLogText;
   const repoRoot = resolve(io.repoRoot ?? REPO_ROOT);
 
   if (argv.includes("--help") || argv.includes("-h")) {

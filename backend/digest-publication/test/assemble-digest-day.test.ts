@@ -10,7 +10,9 @@ import {
   DigestDaySchema,
   DigestItemSchema,
 } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
-import { DigestRunFragmentSchema } from "../../../packages/common-contracts/src/schemas/digest-run-fragment.schema";
+import {
+  DIGEST_RUN_FRAGMENT_VERSION, DigestRunFragmentSchema,
+} from "../../../packages/common-contracts/src/schemas/digest-run-fragment.schema";
 import { deriveDigestItemId } from "../../../packages/common-contracts/src/schemas/primitives";
 import { assembleDigestDay } from "../src/assemble-digest-day";
 import { projectDigestReaderNote } from "../src/project-digest-reader-note";
@@ -160,7 +162,7 @@ describe("digest run fragment contract", () => {
       }],
       items_planned: 4,
     });
-    expect(parsed.version).toBe("2026-12-08");
+    expect(parsed.version).toBe(DIGEST_RUN_FRAGMENT_VERSION);
     expect(parsed.verticals?.[0]?.eligible_feeds).toBe(3);
     expect(parsed.verticals?.[0]).not.toHaveProperty("live_feeds");
     expect(() => DigestRunFragmentSchema.parse({
@@ -350,7 +352,6 @@ describe("native day assembly", () => {
           lifecycle_status: "active", prefix: ["item-health"],
         },
         settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
-        extraction: { max_per_article: 50, min_chart_points: 2 },
       });
       if (result.status !== "written") throw new Error("Expected one census file");
       const held = await readLedgerParquet(join(root, ...result.files[0]!.path.split("/")), "item-health", {

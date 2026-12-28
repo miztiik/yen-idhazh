@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createRootContext } from "@idhazh/common-contracts/create-operation-context";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   DigestLabelBatchInputSchema,
   DigestLabelBatchReplySchema,
@@ -21,6 +22,7 @@ type Group = {
   ids: string[];
   targets: Target[];
   floor: number;
+  floors: Record<string, number>;
   margin: number | null;
 };
 type LabelInput = z.infer<typeof DigestLabelBatchInputSchema>;
@@ -42,6 +44,7 @@ const GroupConfigSchema = z.looseObject({
   text_fields: z.array(z.string().min(1)).min(1),
   match: z.record(z.string(), z.string()),
   minimum_similarity: z.number().finite().min(-1).max(1).nullable(),
+  minimum_similarity_by_id: z.record(z.string(), z.number().finite().min(-1).max(1)).nullable(),
   ambiguity_margin: z.number().finite().min(0).max(2).nullable(),
 });
 
@@ -126,10 +129,17 @@ function readGroup(
   if (requireMargin && config.ambiguity_margin === null) {
     throw new Error(`Digest label group ${config.id} requires an ambiguity margin`);
   }
+  const byId = config.minimum_similarity_by_id ?? {};
+  const unknown = Object.keys(byId).filter(id => !seen.has(id));
+  if (unknown.length > 0) {
+    throw new Error(`Digest label group ${config.id} sets a threshold for unknown ${unknown.join(", ")}`);
+  }
+  const floor = config.minimum_similarity;
   return {
     ids: targets.map(target => target.id),
     targets,
-    floor: config.minimum_similarity,
+    floor,
+    floors: Object.fromEntries(targets.map(target => [target.id, byId[target.id] ?? floor])),
     margin: config.ambiguity_margin,
   };
 }
@@ -258,7 +268,7 @@ export function buildDigestLabelInput(
       floor: settings.sections.floor,
       margin: settings.sections.margin,
     },
-    tags: { ids: settings.tags.ids, floor: settings.tags.floor },
+    tags: { ids: settings.tags.ids, floors: settings.tags.floors },
     items,
   });
 }
@@ -390,7 +400,7 @@ export async function labelDigestArticles(input: {
     } catch (error) {
       input.signal.throwIfAborted();
       if (!(error instanceof SearchVectorsUnavailable)) throw error;
-      console.error(JSON.stringify({ event: "digest_label_evidence_degraded", evidence: "phrases", reason: error.message }));
+      writeEventLine({ event: "digest_label_evidence_degraded", evidence: "phrases", reason: error.message });
     }
   }
   const batch = buildDigestLabelInput(settings, input.articles, vectors);

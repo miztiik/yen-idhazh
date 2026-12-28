@@ -1,7 +1,7 @@
 {
   "lifecycle_status": "active",
   "runs_model": true,
-  "models_file": "models/qwen3.8-9b-q5km-distill.json",
+  "models_file": "models/gemma-4-12b-it-qat-ud-q4-k-xl.json",
   "server_overrides": {
     "--ctx-size": 16384,
     "--cache-ram": 0
@@ -49,5 +49,24 @@
     "max_chars": 140
   },
   "request_timeout_minutes": 30,
-  "version": "2026-12-22"
+  "tree_cases": {
+    "nightly_limit": 215,
+    "lookback_days": 7,
+    "reasoning_budget_tokens": 128,
+    "block_reasoning_budget_tokens": 256,
+    "repeat_penalty": 1.0,
+    "prompt_files": {
+      "same_occurrence": "prompts/judge-topic-tree/same-occurrence.txt",
+      "event_join": "prompts/judge-topic-tree/event-join.txt",
+      "odd_story": "prompts/judge-topic-tree/odd-story.txt",
+      "odd_event": "prompts/judge-topic-tree/odd-event.txt",
+      "duplicate_topic": "prompts/judge-topic-tree/duplicate-topic.txt",
+      "block_grouping": "prompts/judge-topic-tree/block-grouping.txt",
+      "relation": "prompts/judge-topic-tree/relation.txt",
+      "name_coverage": "prompts/judge-topic-tree/name-coverage.txt",
+      "pill_check": "prompts/judge-topic-tree/pill-check.txt",
+      "fact_check": "prompts/judge-topic-tree/fact-check.txt"
+    }
+  },
+  "version": "2026-12-27"
 }

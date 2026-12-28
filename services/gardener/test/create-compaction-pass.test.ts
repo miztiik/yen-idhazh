@@ -200,7 +200,7 @@ describe("the pass a compaction hands the shard", () => {
       git_sha: "a".repeat(40), owned_folders: [], listing: await FileListing.fromPaths("unused", [], { folders: [] }), first_ledger_year: "2026",
       operator_range: null, period_range: null, time_left_ms: () => null,
     };
-    const input = { task: "compact-visual-prunes", context, durationMs: 10, workEndedAt: "2026-10-04T00:40:00Z", coneBytes: null, downloadedBytes: 0 } as const;
+    const input = { task: "compact-visual-prunes", context, durationMs: 10, workEndedAt: "2026-10-04T00:40:00Z", downloadedBytes: 0 } as const;
     const ended = [
       pass(),
       pass({ stops: [stopAtCeiling("2026-10-01")], deletes: [{ path: "a", weight: 1 }], writes: ["b"], looked: ["a"] }),

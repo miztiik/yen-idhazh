@@ -1,6 +1,6 @@
 # What prerendering weighs, on and off, 2026-09-12
 
-**Last Updated**: 2026-09-15
+**Last Updated**: 2026-12-25
 Living, one question one answer. The reading below was taken on one day and
 the date is in the title; a re-run of this measurement REPLACES this page and
 moves **Last Updated**, and git history holds what it said.
@@ -29,7 +29,7 @@ root document at all on the case without the declarations, because
 | The pin | `BUILD_VERSION=1788285804815`, one literal string across both cases and all six builds. **13 characters**, because a string of another length moves the bytes it was set to hold still ([`../agent-notes/gates-and-builds.md`](../agent-notes/gates-and-builds.md)) |
 | Build | `npm run build`, the whole chain. `vite build` alone is not the build - it skips four asset steps and measures whatever the last run left in `static/` |
 | Box | Intel Core i7-1265U, 10 cores and 12 logical processors, 31.8 GB, Windows 11 build 26200. node v24.12.0, npm 11.6.2 |
-| Load | A shared developer machine with three other agents building and testing in their own worktrees throughout. Every build ran under `backend/utilities/gate_lock.py`, which holds one heavy gate at a time across every worktree |
+| Load | A shared developer machine with three other agents building and testing in their own worktrees throughout. Every build ran under the heavy-gate lock with one seat, which holds one heavy gate at a time across every worktree |
 | Passes | Three a case, **interleaved** - A, B, A, B, A, B - in one session at one pin |
 
 **Every quantity here is a byte or a file count, so the box bears on none of
@@ -49,7 +49,7 @@ Remove-Item frontend/build, frontend/.svelte-kit -Recurse -Force   # retry until
 npm --prefix frontend run build
 Get-ChildItem frontend/build -Recurse -File | Measure-Object Length -Sum
 npm --prefix frontend run bundle-gate
-python -m idhazh site-weight --site-tree build                     # from frontend/
+bun run --cwd tools/check-publication src/check-built-site.ts --site-tree frontend/build
 ```
 
 **The cases are interleaved rather than run three-then-three** because the box

@@ -1,0 +1,3 @@
+Judge the dominant stance across the whole article, including attributed views. Use the decline value when the article does not address the axis:
+$stance_axes
+Reply with only the JSON object.

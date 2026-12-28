@@ -1,5 +1,10 @@
 /** Which bounded site and corpus facts may be sent to the supervisor? */
+import { DateStampSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
+import {
+  ConsoleBandHostWarningSchema, DayMetricsWarningSchema, IncompatibleEmbeddingsWarningSchema,
+  InvalidVectorWarningSchema, LedgerWriteSkippedSchema,
+} from "./declare-publisher-reader-warnings";
 
 export const PublisherSiteBudgetDiagnosticSchema = z.strictObject({
   code: z.literal("PUBLISHER_SITE_BUDGET_WARNING"),
@@ -16,3 +21,22 @@ export const PublisherCorpusDropDiagnosticSchema = z.strictObject({
   ]),
 });
 export type PublisherCorpusDropCode = z.infer<typeof PublisherCorpusDropDiagnosticSchema>["code"];
+
+export const PublisherSkippedHistoryDiagnosticSchema = z.strictObject({
+  event: z.literal("published-history-file-skipped"),
+  day: DateStampSchema,
+  path: z.string().min(1).max(512),
+  reason: z.literal("unreadable-ledger-file"),
+});
+
+export const PublisherPerformanceGapDiagnosticSchema = z.strictObject({
+  event: z.literal("publisher_task_performance_unavailable"),
+  run_id: z.string().min(1).max(64),
+  step: z.string().regex(/^[a-z0-9_-]{1,64}$/),
+});
+
+export const PublisherWarningDiagnosticSchema = z.discriminatedUnion("event", [
+  PublisherSkippedHistoryDiagnosticSchema, PublisherPerformanceGapDiagnosticSchema,
+  DayMetricsWarningSchema, ConsoleBandHostWarningSchema, IncompatibleEmbeddingsWarningSchema,
+  InvalidVectorWarningSchema, LedgerWriteSkippedSchema,
+]);

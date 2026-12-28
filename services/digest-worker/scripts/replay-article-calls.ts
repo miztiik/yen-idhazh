@@ -2,6 +2,7 @@
 import { appendFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { WriterIdentitySchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
 import { regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
@@ -57,7 +58,7 @@ async function run(phase: "prepare" | "run", stop: AbortSignal) {
       repository: root, hostname: source.hostname, sourceRepository: source.repository, sourceRunId,
       itemIds: ids, limits, signal: control.signal,
     });
-    console.error(JSON.stringify({ event: "digest_retained_source", ...staged.source }));
+    writeEventLine({ event: "digest_retained_source", ...staged.source });
     await appendFile(z.string().min(1).parse(env.GITHUB_OUTPUT), [
       `date=${staged.date}`, `selection_file=${DIGEST_REPLAY_SELECTION}`, `budget_minutes=${trial.budget_minutes}`, "",
     ].join("\n"));
@@ -85,7 +86,7 @@ async function run(phase: "prepare" | "run", stop: AbortSignal) {
   const outputs = await createDigestReplayDirectory(root, `${DIGEST_REPLAY_ROOT}/outputs`);
   const deadlineMs = trial.budget_minutes * MINUTE_MS;
   const deadline = performance.now() + deadlineMs;
-  console.error(JSON.stringify({ event: "digest_retained_writer", writer }));
+  writeEventLine({ event: "digest_retained_writer", writer });
   await runAdmittedServing({
     ...admitDigestServing(env), root, configRoot, signal: AbortSignal.any([stop, AbortSignal.timeout(deadlineMs)]),
     prove: task => proveDigestServing(root, configRoot, task),
@@ -107,7 +108,7 @@ if (import.meta.main) {
   catch (error) {
     const reason = error instanceof Error && error.message.startsWith("Retained Digest failed for selected items:")
       ? error.message : error instanceof Error ? error.name : "unknown";
-    console.error(JSON.stringify({ event: "digest_retained_failed", phase, reason }));
+    writeEventLine({ event: "digest_retained_failed", phase, reason });
     process.exitCode = 1;
   } finally {
     process.off("SIGTERM", stop);

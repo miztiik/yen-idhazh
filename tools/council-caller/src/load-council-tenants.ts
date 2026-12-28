@@ -24,7 +24,9 @@ export type LoadedTenant = {
   worker: CouncilWorker;
   failure?: undefined;
   schedule: (request: ScheduleRequest) => Promise<string[]>;
-  prepare: (input: { cell: CouncilCell; trial: boolean; signal: AbortSignal; encoderReady: boolean }) => Promise<PreparedUnit>;
+  prepare: (input: {
+    cell: CouncilCell; trial: boolean; signal: AbortSignal; encoderReady: boolean; anchor_date: string;
+  }) => Promise<PreparedUnit>;
   closePreparation?: () => Promise<void>;
   checkPlanningFit?: (dates: number, minutes: number) => void;
   paths: string[];
@@ -60,7 +62,7 @@ const RoutingSchema = z.strictObject({
   readCompatibility: "Previous maps admit only the original worker. Selected judges require their authorized compiled worker.",
 });
 
-async function readCouncilRouting(configRoot: string) {
+export async function readCouncilRouting(configRoot: string) {
   const routing = RoutingSchema.parse(await readCouncilJson(configRoot, "council-worker-routing.json"));
   for (const [judge, worker] of Object.entries(routing.workers)) {
     if (COUNCIL_WORKERS[worker] !== judge || worker === "similarity-api" && routing.version !== ROUTING_VERSION) {

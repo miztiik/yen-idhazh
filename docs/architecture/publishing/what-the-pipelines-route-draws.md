@@ -1,6 +1,6 @@
 # What the Pipelines route draws
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-27
 
 Moved plots use the shared width observer and redraw in the CSS-pixel frame
 their panel actually occupies. Private date axes retain missing days as null,
@@ -89,7 +89,7 @@ reach it. Refresh starts a new read at the same preset. The record notice uses
 the ledger's actual first day, not the first plotted day. Lost days, set-aside
 files, unknown cells, and recorded zero remain distinct.
 
-The approved A1 contracts are wired: FailureList accepts identity-free failure rows
+The contracts are wired: FailureList accepts identity-free failure rows
 with stage radios, StageTimings retains the complete settings/checker rule, and
 the writing-cost histogram uses the named summary-call token. The independent
 reading-prompt and writing-reply histograms belong to Summaries.
@@ -234,7 +234,7 @@ run does not fall back when its clocks are missing; measured zero still counts.
 A single measurement or no work above the median gets an explicit empty
 comparison, not a claim that work was unmeasured.
 
-Complete nonnegative fetch, extract, analyze, summarize and checking stages stack with a
+Complete nonnegative analyze, summarize and checking stages stack with a
 positive recorded gap as `Other`. A row written before the analysis stage existed
 has no clock for it, and that stage reads as zero rather than as a missing clock.
 Missing stages or gap and negative overlap keep the whole recorded-work bar.
@@ -408,10 +408,11 @@ over the declared item-health cells.
 [ItemTimeSplit.svelte](../../../frontend/src/lib/console/pipelines/ItemTimeSplit.svelte)
 draws daily means on one seconds scale from
 [nativeTimeSplit](../../../frontend/src/lib/console/pipelines/item-time-split.ts).
-Only complete, reconciling work clocks enter the stage stack. Fetch, extract,
-analyze, summarize and checking plus the signed stage gap must equal recorded
+Only complete, reconciling work clocks enter the stage stack. Analyze,
+summarize and checking plus the signed stage gap must equal recorded
 item work, not the time from start to finish. Older records from before Analyze
-use zero for that stage.
+use zero for that stage. A row whose recorded gap left out a stage that is no
+longer recorded takes the rest from the item's whole work.
 
 The stack and overlap deduction reconcile to the **Work** crossbar. Copper
 **Parked wait** and blue **Recorded elapsed** are separate measured lines.
@@ -424,8 +425,8 @@ subtract these means: they can describe different articles.
 
 Summarize is counted once. Label, summary and visual-plan clocks are part of
 that stage. The historical Label detail appears only when the recorded kind
-identifies that call. A separately timed visual plan uses its own clock;
-estimated and unknown attribution stay separate from measured planning.
+identifies that call. A visual plan uses its own clock; planning times from runs
+before 2026-11-28 may be estimates made within the summary call.
 `Clock exclusions and calls` keeps the daily used, missing, invalid,
 inconsistent and overlapping counts. Each call keeps its timed count and has
 no mean unless every clock in the cohort records it.
@@ -445,14 +446,14 @@ can answer "is it getting slower" even when the scorer did not run; the eval
 ledger owns faithfulness and scorer time for the scored subset, and never carried
 these columns.
 
-**The chart draws three stages, and `score_ms` is not one of them.** Every line
-on it is something an item waits on - and the scorer reads a summary the model
-has already finished, so nothing waits on it. A fourth line there would read as a
-fourth constraint on the run. It is on the Summaries route instead, under `What
-one summary cost`, beside the cost of writing the summary it checks. An empty
-cell is one fewer item timed, never a zero. A zero is a reading: the stage
-finished inside the clock's own resolution, so it counts as timed and draws as
-an open dot on the baseline.
+**The chart draws two stages, analyze and summarize, and `score_ms` is not one
+of them.** Every line on it is something an item waits on - and the scorer reads
+a summary the model has already finished, so nothing waits on it. A third line
+there would read as a third constraint on the run. It is on the Summaries route
+instead, under `What one summary cost`, beside the cost of writing the summary it
+checks. An empty cell is one fewer item timed, never a zero. A zero is a reading:
+the stage finished inside the clock's own resolution, so it counts as timed and
+draws as an open dot on the baseline.
 
 The axis, the three marks a missing number can take and the model-change rule
 are [console-charts.md](console-charts.md)'s, so timing and throughput callers
@@ -497,8 +498,9 @@ not published to the Data explorer, so the browser cannot ask for it. The route
 load reads it through `visualAttemptRows` over the widest window, groups the
 rows into small per-day counts, and the page filters those counts to the
 selected window. The view uses only the date and first refusal columns; the
-shared reader retains its day/run ordering columns. A backend test holds the
-view's column list to `VisualAttemptRow`. No ledger, column or producer is added.
+shared reader retains its day/run ordering columns.
+`frontend/tests/contract-copies.spec.ts` holds the view's column list to the
+visual attempt row schema. No ledger, column or producer is added.
 
 `visual-refusals` shows each recorded first validator refusal
 (`rejection_reason`) as a daily line, including requests that were later written.
@@ -549,8 +551,8 @@ flag and yield diagnostic, plus the visible comparison of planned and successful
 written visual types. Written means a file was created, not that it was published
 or kept by a person. The retained visual overview does not replace those
 questions. There is no hidden comparison or relocated panel. Producer records
-and persisted contracts remain unchanged; unread item extraction cells and the
-intentionally undrawn evaluator flag say so in their existing ownership declarations.
+and persisted contracts remain unchanged; the intentionally undrawn evaluator
+flag says so in its ownership declaration.
 
 Daily refusal lines retain a different question: the first failed plan check,
 even on an attempt later written. Separate named lines keep every recorded

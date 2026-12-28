@@ -34,6 +34,10 @@
 		data-chart-type="scoreIntervals" data-chart-name={name}
 		use:pointerReadout={{ marks, width: box.width, selected: at, onSelect: (next) => pointed = next, hover: { name, readout: facts } }}
 		use:columnPick={{ marks, width: box.width, showing: at, onPick: (index) => onPick(drawing.columns[index].date) }}>
+		{#if drawing.columns[at]}
+			<rect x={drawing.columns[at].x - drawing.pitch / 2} y={box.top} width={drawing.pitch} height={box.innerHeight}
+				fill="var(--pin-band-fill)" />
+		{/if}
 		{#each ticks as tick (tick.value)}
 			<line x1={box.left} x2={box.right} y1={tick.at} y2={tick.at} stroke="var(--chart-grid)" />
 			{#if tick.text}
@@ -44,35 +48,28 @@
 			{@const join = drawing.axis.scale(drawing.axis.focus)}
 			<path d="M{box.left - 4},{join + 3}l8,-3m-8,0l8,-3" stroke="var(--chart-marker)" fill="none" data-score-context />
 		{/if}
+		{#each drawing.columns as column (column.date)}
+			{#each column.marks as mark (mark.low)}
+				{#each mark.segments as part, index (index)}
+					{#if part.end > part.start}
+						<!-- A one pixel gap keeps neighbouring intervals countable. -->
+						<rect x={part.start} y={mark.y1} width={part.end - part.start}
+							height={Math.max(1, mark.y0 - mark.y1 - 1)} fill="var({tokens[index]})" />
+					{/if}
+				{/each}
+			{/each}
+		{/each}
 		{#each drawing.guides as guide, side (side)}
 			{#each guide as mark (mark.x)}
-				<path d="M{mark.x},{mark.y}H{mark.end}{mark.next === null ? '' : `V${mark.next}`}"
-					fill="none" stroke="var(--chart-marker)" stroke-dasharray={side === 0 ? '4 3' : undefined} />
+				{@const path = `M${mark.x},${mark.y}H${mark.end}${mark.next === null ? '' : `V${mark.next}`}`}
+				<path d={path} class="halo" />
+				<path d={path} fill="none" stroke="var(--chart-marker)" stroke-dasharray={side === 0 ? '4 3' : undefined} />
 				{#if mark.decision !== null}
 					<path d={diamond} transform="translate({(mark.x + mark.end) / 2},{mark.decision})"
 						fill="var(--color-surface)" stroke="var(--chart-change)" />
 				{/if}
 			{/each}
 		{/each}
-		{#each drawing.columns as column (column.date)}
-			{#each column.marks as mark (mark.low)}
-				<line x1={column.x} x2={column.x} y1={mark.y0} y2={mark.y1} stroke="var(--chart-marker)" />
-				{#each [mark.y0, mark.y1] as endpoint (endpoint)}
-					<line x1={column.x - box.labels.fontSize / 4} x2={column.x + box.labels.fontSize / 4}
-						y1={endpoint} y2={endpoint} stroke="var(--chart-marker)" />
-				{/each}
-				{#each mark.segments as part, index (index)}
-					{#if part.end > part.start}
-						<line x1={part.start} x2={part.end} y1={mark.y} y2={mark.y}
-							stroke="var({tokens[index]})" stroke-width="3" />
-					{/if}
-				{/each}
-			{/each}
-		{/each}
-		{#if drawing.columns[at]}
-			<line x1={drawing.columns[at].x} x2={drawing.columns[at].x} y1={box.top} y2={box.bottom}
-				stroke="var(--color-focus)" stroke-dasharray="2 4" />
-		{/if}
 		{#each drawing.dates as tick (tick.date)}
 			<text x={drawing.xs[tick.index]} y={box.bottom + box.labels.leading} text-anchor={tick.anchor}>{tick.text}</text>
 		{/each}
@@ -85,4 +82,5 @@
 <style>
 	svg { display: block; max-inline-size: 100%; font-size: var(--console-small-size); }
 	text { fill: var(--color-text-secondary); }
+	.halo { fill: none; stroke: var(--color-surface); stroke-width: var(--console-chart-line-width); }
 </style>

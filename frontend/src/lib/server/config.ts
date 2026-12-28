@@ -13,7 +13,7 @@
  * The appearance blocks moved on 2026-08-29 and the move is backwards
  * compatible: a reader prefers `appearance.json` and falls back to the legacy
  * `ui`, `console` and `assist` blocks in `idhazh.json`, so a checkout that has
- * not been migrated still resolves (CLAUDE.md section 11).
+ * not been migrated still resolves (CLAUDE.md section 10).
  *
  * Each reader mirrors one block and is named after it. A single reader
  * returning a mixture would hide which knob came from where, and the next
@@ -29,6 +29,10 @@ import type { NumberFormatConfig } from '../number-format';
 import { resolveConsoleStyle, type ConsoleStyleInput } from '../console/console-style';
 import type { StoryComparisonColors } from '../visual/comparison-colors';
 import type { ReaderPaletteInput } from '../../../scripts/reader-palette';
+import {
+	BrowserSpeechConfigSchema,
+	type BrowserSpeechConfig
+} from '../../../../packages/common-contracts/src/schemas/config-files/browser-speech-config.schema';
 export type { ConsoleStyleConfig, ConsoleType } from '../console/console-style';
 
 export { routeConsolesFrom } from '../console/route-console';
@@ -39,6 +43,33 @@ const NUMBER_FORMAT_DEFAULTS: NumberFormatConfig = {
 	si_prefix_from: 1000,
 	significant_digits: 3
 };
+
+export interface StoryBoardConfig {
+	/** A top story that first led within this many hours is marked as just in. */
+	just_in_hours: number;
+	/** A story a newsroom joined within this many hours is marked as still unfolding. */
+	unfolding_hours: number;
+	/** Growing means this many more newsrooms than on the last earlier day the story ran. */
+	growing_newsrooms: number;
+	/** How many hours back a newsroom's first report still counts as new. */
+	fresh_hours: number;
+	/** This many new newsrooms put a story in Developing and mark it growing. */
+	fresh_newsrooms: number;
+	/** The fewest newsrooms that keep a story that ran before in Developing. */
+	developing_newsrooms: number;
+	/** The most stories the Developing column lists. */
+	developing_max: number;
+	/** How many Developing stories show before the reader asks for more. */
+	developing_folded_shown: number;
+	/** How many hours one column of a card's newsroom chart covers. Divides 24. */
+	chart_slot_hours: number;
+	/** The most newsrooms one chart column stacks before it is cut short. */
+	chart_column_max: number;
+	/** How many rows of a card's timeline show before the reader opens the rest. */
+	timeline_rows_first: number;
+	/** The most earlier top stories the page lists. Zero lists none. */
+	earlier_max: number;
+}
 
 export interface UiConfig {
 	sections: string[];
@@ -84,11 +115,17 @@ export interface UiConfig {
 	tagline: string;
 	read_mark_days: number;
 	archive_page_size: number;
+	/** The top-story cards, their newsroom chart and timeline, and the Developing column. */
+	story_board: StoryBoardConfig;
 	number_format: NumberFormatConfig;
 	story_chart_geometry: StoryChartGeometryConfig;
 }
 
-export type ReaderUiConfig = UiConfig & { chart_tick_density: number };
+export type ReaderUiConfig = UiConfig & {
+	chart_tick_density: number;
+	/** `config/curious-chat/settings.json` `browser.enabled`: whether the site offers the chat page. */
+	chat_page: boolean;
+};
 
 /** What the console needs to say whether a run went well. */
 export interface RunConfig {
@@ -98,7 +135,7 @@ export interface RunConfig {
 /** What the console needs to say how much room the site has left. */
 export interface RetentionConfig {
 	/** Where the build starts warning, below the platform's own ceiling.
-	 * `backend/idhazh/site_weight.py` reads the same number. */
+	 * The built-site check (`tools/check-publication`) reads the same number. */
 	site_budget_mb: number;
 }
 
@@ -170,8 +207,9 @@ export interface EvaluationConfig {
  *
  * How many separate figures of one unit an article has to state before a chart
  * could be drawn from it. The extraction panel names it, and the same value
- * decides the `chartable` class in `backend/idhazh/elements.py`, so a reader of
- * the panel and the pass being reported cannot disagree about the floor.
+ * decides the `chartable` class in
+ * `backend/visuals/src/measure-digest-visual-extraction-health.ts`, so a reader
+ * of the panel and the pass being reported cannot disagree about the floor.
  */
 export interface VisualsConfig {
 	min_chart_points: number;
@@ -230,9 +268,8 @@ export interface ConsoleConfig {
 	chart_minutes_target: number;
 	/** The share of a day's published items that must carry a chart, in whole percent. */
 	chart_coverage_pct: number;
-	/** Recorded job placements needed before the machine counts are drawn as bars.
-	 * Under it the panel draws one square a job rather than a bar a small count
-	 * cannot support. A declared estimate - see `console.py`. */
+	/** The fewest readings a shape is drawn from: the Data explorer's Spread and
+	 * Paired tiles and the article-age shape. A declared estimate - see `console.py`. */
 	fleet_min_rows: number;
 	/** Machine kinds that keep a row of their own on the fleet panel, the most
 	 * placed first. The rest fold only with kinds on their own speed step, and a
@@ -464,6 +501,20 @@ const DEFAULTS: UiConfig = {
 	tagline: 'Daily news summaries, with links to their sources.',
 	read_mark_days: 14,
 	archive_page_size: 25,
+	story_board: {
+		just_in_hours: 3,
+		unfolding_hours: 3,
+		growing_newsrooms: 2,
+		fresh_hours: 6,
+		fresh_newsrooms: 3,
+		developing_newsrooms: 3,
+		developing_max: 10,
+		developing_folded_shown: 3,
+		chart_slot_hours: 3,
+		chart_column_max: 8,
+		timeline_rows_first: 3,
+		earlier_max: 5
+	},
 	number_format: NUMBER_FORMAT_DEFAULTS,
 	story_chart_geometry: {
 		row_height_px: 44,
@@ -530,9 +581,9 @@ const OBSERVABILITY_DEFAULTS: ObservabilityConfig = {
 	memory_profiling_enabled: true,
 	sample_rate: 1
 };
-const COLLECT_DEFAULTS: CollectConfig = { availability_strikes_before_rest: 5 };
+export const COLLECT_DEFAULTS: CollectConfig = { availability_strikes_before_rest: 5 };
 const EVALUATION_DEFAULTS: EvaluationConfig = { band_high_min: 0.8, band_medium_min: 0.5 };
-const CONSOLE_DEFAULTS: ConsoleConfig = {
+export const CONSOLE_DEFAULTS: ConsoleConfig = {
 	default_window_days: 14,
 	window_presets: [1, 7, 14, 30, 90],
 	today_anchor: 'right',
@@ -834,12 +885,25 @@ const raw = once<RawConfig>('config', 'idhazh.json');
  */
 const appearance = once<RawAppearance>('config', 'appearance.json');
 
+let browserSpeech: BrowserSpeechConfig | null | undefined;
+
+/** The browser-only speech lab, or null when a checkout has not enabled it. */
+export function browserSpeechConfig(): BrowserSpeechConfig | null {
+	if (browserSpeech === undefined) {
+		const rawConfig = readJson<unknown>('config', 'synthesize-speech', 'browser.json');
+		browserSpeech = rawConfig === null
+			? null
+			: frozen(BrowserSpeechConfigSchema.parse(rawConfig));
+	}
+	return browserSpeech;
+}
+
 /** Three layers, most specific last: defaults, the legacy block, the new file.
  *
  * The legacy block sits in the middle rather than being ignored, so a knob a
  * migrated file does not mention still resolves to whatever `idhazh.json` said
  * rather than snapping back to a default nobody chose. That is the whole of the
- * read-side migration (CLAUDE.md section 11), and it is exported so a test can
+ * read-side migration (CLAUDE.md section 10), and it is exported so a test can
  * drive it in both directions without touching the disk.
  */
 export function mergeLayers<T extends object>(
@@ -860,9 +924,12 @@ export function uiConfig(): ReaderUiConfig {
 	for (const key of BUILD_ONLY_KEYS) delete ui[key];
 	return {
 		...ui as UiConfig,
+		// Merged key by key, so a block naming one knob keeps the defaults of the rest.
+		story_board: mergeLayers(DEFAULTS.story_board, raw().ui?.story_board, appearance().digest?.story_board),
 		number_format: numberFormatConfig(),
 		story_chart_geometry: storyChartGeometryConfig(),
-		chart_tick_density: chartConfig().tick_density
+		chart_tick_density: chartConfig().tick_density,
+		chat_page: readJson<{ browser?: { enabled?: boolean } }>('config', 'curious-chat', 'settings.json')?.browser?.enabled === true
 	};
 }
 
@@ -880,8 +947,7 @@ export function storyChartGeometryConfig(): StoryChartGeometryConfig {
  * inlined into every prerendered document, so a build-only number put there
  * would ride to every reader on every page for ever.
  *
- * The fallback is the same number `UiConfig.shell_seed_items` defaults to, and
- * `backend/tests/contracts/` fails if the two copies drift.
+ * The fallback applies when neither config file names a seed size.
  */
 const SHELL_SEED_ITEMS = 15;
 
@@ -899,16 +965,12 @@ export function shellSeedItems(): number {
 /** How many stories the day's leading block draws.
  *
  * Read on its own for the same reason `shell_seed_items` is: the pipeline
- * decides the block at assemble and publishes the answer on the day, so no
- * browser is ever told the number.
+ * decides the block and publishes the answer on the day. The Summaries console
+ * reads it so its Top stories target line reads config instead of a literal.
  *
- * The day route's seed is the head of the day UNION its leads, because a lead
- * is chosen across the whole day and need not sit inside a prefix. So this is
- * the second term of what a dated document may carry, and
- * `frontend/tests/payload-weight.spec.ts` is the guard that reads it.
- *
- * The fallback is the same number `UiConfig.leading_stories` defaults to, and
- * `backend/tests/contracts/` fails if the two copies drift.
+ * The fallback is the same number the config rules assume for an absent
+ * `leading_stories`, and `frontend/tests/contract-copies.spec.ts` fails if the
+ * two copies drift.
  */
 const LEADING_STORIES = 5;
 
@@ -918,9 +980,10 @@ export function leadingStories(): number {
 
 /** The fewest leads worth drawing the Top stories block for.
  *
- * The fallback matches `UiConfig.leading_min`, held in step by a backend
- * contract test. Passed to the Summaries console so the Top stories threshold
- * line reads config instead of a literal.
+ * The fallback matches what the config rules assume for an absent `leading_min`,
+ * held in step by `frontend/tests/contract-copies.spec.ts`. Passed to the
+ * Summaries console so the Top stories threshold line reads config instead of a
+ * literal.
  */
 const LEADING_MIN = 3;
 
@@ -1164,6 +1227,22 @@ export function storyComparisonColorsConfig(): StoryComparisonColors | undefined
 
 export function readerPaletteConfig(): ReaderPaletteInput | undefined {
 	return appearance().reader_palette;
+}
+
+/** The feeds whose publisher runs more than one, so two of them count as one newsroom. */
+export function feedNewsrooms(): Record<string, string> {
+	type Feed = { id: string; publisher_id?: string | null };
+	const catalog = readJson<{ feeds?: Feed[]; retired?: Feed[] }>('config', 'sources.json');
+	const feeds = [...(catalog?.feeds ?? []), ...(catalog?.retired ?? [])];
+	const count = new Map<string, number>();
+	for (const feed of feeds) {
+		if (feed.publisher_id) count.set(feed.publisher_id, (count.get(feed.publisher_id) ?? 0) + 1);
+	}
+	return Object.fromEntries(
+		feeds.flatMap((feed) =>
+			feed.publisher_id && count.get(feed.publisher_id)! > 1 ? [[feed.id, feed.publisher_id]] : []
+		)
+	);
 }
 
 export interface ReaderPaletteCounts {

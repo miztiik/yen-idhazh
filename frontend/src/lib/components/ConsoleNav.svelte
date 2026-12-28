@@ -4,6 +4,7 @@
 	import { base } from '$app/paths';
 	import type { ConsoleDestination, ConsoleDestinationId } from '$lib/console/console-destinations';
 	import { ROUTE_GLYPHS } from '$lib/console/route-glyph';
+	import type { JudgementGroupHref } from '$lib/console/judgement/tabs';
 	import type { MachineGroupHref } from '$lib/console/machine/tabs';
 	import { computeActiveSection } from '$lib/console/track-active-section';
 	import Icon from '$lib/icons/Icon.svelte';
@@ -17,7 +18,7 @@
 	}: {
 		routes: ConsoleDestination[];
 		active: ConsoleDestinationId;
-		groups?: readonly { id: string; title: string; href?: MachineGroupHref }[];
+		groups?: readonly { id: string; title: string; href?: MachineGroupHref | JudgementGroupHref }[];
 		collapsed?: boolean;
 		onToggleCollapse?: () => void;
 	} = $props();
@@ -306,9 +307,6 @@
 			border-inline-end: 1px solid var(--color-rule);
 			background: var(--color-surface-sunken);
 		}
-		/* A workbench fills exactly the window, so its rail takes the row's
-		   height instead of adding its own and pushing the footer off. */
-		:global([data-console-chrome='workbench']) .console-rail { block-size: auto; }
 		.rail-menu {
 			padding: 0;
 			margin-block-end: 0.45rem;

@@ -1,5 +1,7 @@
 /** Expose registered ledger readers, writers and file identities. */
 export { persistLedger } from "./persist-ledger";
+export { recordDigestRunShards } from "./record-digest-run-shards";
+export type { DigestRunShardManifest } from "./record-digest-run-shards";
 export { writeAtomically } from "./atomic-file";
 export { persistRawLedger } from "./persist-raw";
 export { persistCompactLedger } from "./persist-compact";
@@ -29,6 +31,7 @@ export { initializeParquetWasm } from "./parquet/wasm-serializer";
 export { countParquetRows } from "./parquet/count-footer-rows";
 export { parseLedgerFilePath } from "./parse-ledger-file-path";
 export type { LedgerFileLocation } from "./parse-ledger-file-path";
+export { compactPathSegments } from "./ledger-paths";
 export { decodeLedgerEnvelope, readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
 export {
   checkParquetFields, decodeParquetRows, decodeParquetTable, parquetHistoricalFieldMismatch, parquetFieldMismatch,
@@ -37,13 +40,12 @@ export {
 export { decodeLedgerJson, readVerifiedLedgerJson } from "./read-verified-ledger-json";
 export { buildIdentityCells } from "./row-identity";
 export { readPrivateRawDay, verifyPrivateRawFile } from "./read-private-raw-day";
-export { regularLedgerPath } from "./regular-ledger-path";
+export { isMissingLedgerPath, regularLedgerPath } from "./regular-ledger-path";
 export { retainVerifiedLedgerFile } from "./retain-verified-ledger-file";
 export { openCouncilLedgerReader } from "./read-council-ledger";
 export type { CouncilLedgerReader, CouncilLedgerRow } from "./read-council-ledger";
 export { CouncilLedgerEvidenceRefused, CouncilLedgerSourceMissing, CouncilLedgerSourceCorrupt } from "./council-ledger-source";
 export type { CouncilLedgerSource } from "./council-ledger-source";
-export { maintainPlannerPeriod } from "./planner-maintenance";
 export {
   acceptedStoryClusterDays,
   compactLedgerStem,
@@ -97,6 +99,8 @@ export type { CompactIndexRefusal, ExpectedCompactIndex } from "./read-compact-i
 
 export { readStoredLedgerFile } from "./read-stored-ledger-file";
 export type { ReadStoredLedgerFileInput, StoredLedgerFile } from "./read-stored-ledger-file";
+export { admitStoredLedgerRow } from "./admit-stored-ledger-row";
+export type { StoredRowAdmission } from "./admit-stored-ledger-row";
 export { openStoredLedgerFile } from "./open-stored-ledger-file";
 export type { OpenedStoredLedgerFile } from "./open-stored-ledger-file";
 export { inspectStoredLedgerFile } from "./inspect-stored-ledger-file";
@@ -107,6 +111,7 @@ export type { LedgerAdmission, LedgerMigration, LedgerMigrationFile } from "./de
 export { COUNCIL_RUN_RECORD_WRITTEN_VERSIONS, councilRunRecordsAdmission } from "./admission/council-run-records";
 export { hostFingerprintAdmission } from "./admission/host-fingerprint";
 export type { StoredHostRow } from "./admission/host-fingerprint";
+export { HOST_MODEL_FIELDS, LEGACY_CPU_FIELDS } from "./settle/refuse-discarded-host-history";
 export { itemHealthAdmission } from "./admission/item-health";
 export { storyClustersAdmission } from "./admission/story-clusters";
 export { summaryQualityEvalsAdmission } from "./admission/summary-quality-evals";
@@ -134,6 +139,7 @@ export { maintainLedgerPeriod } from "./maintenance/maintain-ledger-period";
 export type { MaintainLedgerPeriodInput } from "./maintenance/maintain-ledger-period";
 export { newestStampOf } from "./maintenance/read-named-file";
 export { PERIOD_REFUSALS } from "./maintenance/period-maintenance-result";
+export { MaintenanceRefusal } from "./maintenance-refusal";
 export type {
   CompactPeriodName, MaintainedSource, PeriodMaintenanceResult, PeriodNotices, PeriodRefusal,
 } from "./maintenance/period-maintenance-result";
@@ -142,3 +148,7 @@ export type { MaintenanceFailureCode, MaintenanceStage } from "./maintenance/per
 export { GITHUB_LARGE_FILE_BYTES } from "./maintenance/github-large-file-bytes";
 export { compactTargetPath, STATE_DIRECTORY } from "./maintenance/name-period-sources";
 export type { PackedFileFacts, UnionLayout, UnreadablePolicy } from "./ledger-declaration";
+
+// --- One compact file written again without the rows of named days ---
+export { rebuildWithoutDays } from "./maintenance/rebuild-without-days";
+export type { RebuildWithoutDaysInput } from "./maintenance/rebuild-without-days";

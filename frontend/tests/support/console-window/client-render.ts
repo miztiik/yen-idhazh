@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { build } from 'esbuild';
-import { compile, preprocess } from 'svelte/compiler';
+import { compile, compileModule, preprocess } from 'svelte/compiler';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { numberFormatConfig } from '../../../src/lib/server/config';
 
@@ -58,6 +58,14 @@ export function draw(name, props) {
 				const pre = await preprocess(readFileSync(path, 'utf8'), vitePreprocess(), { filename: path });
 				return {
 					contents: compile(pre.code, { filename: path, generate: 'client', css: 'injected' }).js.code,
+					resolveDir: resolve(path, '..')
+				};
+			});
+			// A rune module is TypeScript, so its types come off before Svelte compiles the runes.
+			bundler.onLoad({ filter: /\.svelte\.ts$/ }, async ({ path }) => {
+				const { code } = await bundler.esbuild.transform(readFileSync(path, 'utf8'), { loader: 'ts' });
+				return {
+					contents: compileModule(code, { filename: path, generate: 'client' }).js.code,
 					resolveDir: resolve(path, '..')
 				};
 			});

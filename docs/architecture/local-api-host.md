@@ -131,7 +131,7 @@ accepted only when startup and shutdown both completed without a lifespan error.
 
 The evaluator already installed FastAPI, Pydantic and Uvicorn. Reusing the
 standard W3C codec adds one 60,256-byte pure-Python
-`opentelemetry-api==1.45.1` wheel to that existing environment; it benefits
+`opentelemetry-api` 1.45.1 wheel to that existing environment; it benefits
 trace parsing and canonical state propagation without adding a tracing provider
 or telemetry exporter. The package has its own frozen lock, and consuming
 services also lock the local path dependency.
@@ -156,8 +156,8 @@ cleanup without coupling independently evolving provider contracts.
 
 - [evaluation/summary-evaluator.md](evaluation/summary-evaluator.md) - how the
   evaluator adapts its scorer registrations to one host component.
-- [text-analysis/gliner-api.md](text-analysis/gliner-api.md) - independent
-  GLiNER2 provider hosted on its dedicated loopback listener.
+- [text-analysis/text-analysis-api.md](text-analysis/text-analysis-api.md) -
+  independent spaCy provider hosted on its dedicated loopback listener.
 - [../reference/summary-evaluator-api.md](../reference/summary-evaluator-api.md) -
   the evaluator's unchanged wire contract.
 - [../reference/repository-layout.md](../reference/repository-layout.md) -

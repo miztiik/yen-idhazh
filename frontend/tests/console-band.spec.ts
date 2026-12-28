@@ -18,10 +18,9 @@ import { BY_ROUTE } from './support/console-expect/console-band';
  * there is nothing left in it for a run rate to be wrong about. The band's
  * producer works the figure out and the page prints its sentence word for word,
  * so the printed figure is held where it is computed:
- * `test_the_band_prints_the_articles_the_headroom_buys` in
- * `backend/tests/test_console_payloads_producer.py`, over manifests that test
- * writes. This file holds that no number of runs a day can move the answer, and
- * where the band sits on the page.
+ * `backend/digest-publication/test/console-band-compose.test.ts`. This file
+ * holds that no number of runs a day can move the answer, and where the band
+ * sits on the page.
  *
  * `console-site-size.spec.ts` owns the per-article cost the runway divides by.
  */

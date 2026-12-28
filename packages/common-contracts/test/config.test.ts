@@ -59,7 +59,7 @@ if (Bun.argv.includes("--emit-schemas")) {
   test("concealed-text limits default to refusing the marks no honest page has and fail by key name", async () => {
     expect(configs.FeedConcealedTextFilterSchema.parse({})).toEqual({
       enabled: true, refuse_at_invisible_in_word_chars: 3, refuse_at_tag_chars_outside_flags: 1,
-      refuse_at_bidi_override_chars: 1, refuse_at_readable_base64_runs: 1,
+      refuse_at_bidi_override_chars: 1, refuse_at_readable_base64_runs: 1, report_styled_hidden_words: 5,
     });
     const config = await readConfig();
     const { concealed_text: _block, ...withoutBlock } = config;
@@ -68,7 +68,7 @@ if (Bun.argv.includes("--emit-schemas")) {
     expect(configs.FeedIngestConfigSchema.parse(changed({ enabled: false })).concealed_text.enabled).toBe(false);
     for (const key of [
       "refuse_at_invisible_in_word_chars", "refuse_at_tag_chars_outside_flags", "refuse_at_bidi_override_chars",
-      "refuse_at_readable_base64_runs",
+      "refuse_at_readable_base64_runs", "report_styled_hidden_words",
     ]) {
       expect(configs.FeedIngestConfigSchema.parse(changed({ [key]: 7 })).concealed_text).toHaveProperty(key, 7);
       for (const bad of [0, -1, 1.5, "3", null]) expect(() => configs.FeedIngestConfigSchema.parse(changed({ [key]: bad })), key).toThrow(key);

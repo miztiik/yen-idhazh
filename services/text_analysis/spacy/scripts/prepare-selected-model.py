@@ -15,6 +15,7 @@ from text_analysis.declare_service_settings import (
     ModelProfileSettings,
 )
 from text_analysis.load_service_settings import load_service_settings
+from text_analysis.manage_models import meets_requirement
 
 VERIFY_ENVIRONMENT_KEY = "TEXT_ANALYSIS_VERIFY_INSTALLED_MODEL"
 LANGUAGE_ENVIRONMENT_KEY = "TEXT_ANALYSIS_LANGUAGE"
@@ -45,8 +46,9 @@ def _verify_installed_model() -> None:
         spacy_version,
     )):
         raise ValueError("Invalid model verification input")
-    if importlib.metadata.version("spacy") != spacy_version:
-        raise ValueError("Installed spaCy version does not match configuration")
+    installed_spacy = importlib.metadata.version("spacy")
+    if not meets_requirement(installed_spacy, spacy_version):
+        raise ValueError("Installed spaCy version does not meet configuration")
     if importlib.metadata.version(package) != version:
         raise ValueError("Installed model package version does not match configuration")
     spec = importlib.util.find_spec(package)
@@ -64,15 +66,13 @@ def _verify_installed_model() -> None:
         or not metadata["pipeline"]
     ):
         raise ValueError("Installed model metadata does not match configuration")
-    if language == "zh" and importlib.metadata.version("spacy-pkuseg") != "1.0.2":
-        raise ValueError("Installed Chinese tokenizer version does not match configuration")
     print(
         json.dumps(
             {
                 "language": language,
                 "package": package,
                 "version": version,
-                "spacy_version": spacy_version,
+                "spacy_version": installed_spacy,
                 "pipeline": metadata["pipeline"],
             },
             separators=(",", ":"),

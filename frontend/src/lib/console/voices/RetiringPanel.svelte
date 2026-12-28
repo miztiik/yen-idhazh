@@ -12,12 +12,12 @@
 	const empty = $derived(strip !== null && strip.rows.length + strip.hidden + strip.unjudged.length + strip.unjudgedHidden + strip.clear === 0);
 	const panelState = $derived(strip === null ? 'missing' : empty ? 'quiet' : 'ready');
 </script>
-<Panel id="retiring" title="Saved source retirement evidence" heading="h3" question="what happened"
+<Panel id="retiring" title="Source retirement evidence" heading="h3" question="what happened"
 	comparison="distance against the former retirement rule"
-	note="Comparison: distance against the former retirement rule - saved legacy run."
+	note="Comparison: distance against the former retirement rule - as of the last publication."
 	modelRule={{ name: 'retiring', reason: "distance from the run's retirement rule, not a model trend" }}
 	state={panelState}
-	reserved={{ width, height, name: 'retiring', label: 'Source retirement evidence', kind: 'rankedList', emptyStyle: 'empty', missingNote: 'No saved source retirement evidence is available.' }}>
+	reserved={{ width, height, name: 'retiring', label: 'Source retirement evidence', kind: 'rankedList', emptyStyle: 'empty', missingNote: 'No source retirement evidence is available.' }}>
 	{#if strip !== null && !empty}
 		<p data-lede>{strip.rows.length + strip.hidden} sources were close to the former retirement threshold.</p>
 		<p class="notes" data-retiring-lead data-window-exempt="retiring">Run {strip.runId} counted this distance using a threshold of {Math.round(strip.alarmPoint * 100)}% over {strip.dwellDays} consecutive days. This record does not retire sources for the current planner.</p>
@@ -32,7 +32,7 @@
 				: "Every source's days, one square a day. Arrow keys read a square, Escape returns to the first source's newest day."}
 			use:markReadout={{ count: drawing.records.length, walk: Math.max(1, strip.dates.length), selected, hover: { name: 'source-yield', readout: drawing.records }, onSelect: (index) => selected = index }}>
 			{#if strip.rows.length === 0 && strip.unjudged.length === 0}
-				<p class="notes" data-retiring-empty>{#if strip.clear > 0}No source was close to the former threshold.{:else}The saved census records no yield to judge.{/if}</p>
+				<p class="notes" data-retiring-empty>{#if strip.clear > 0}No source was close to the former threshold.{:else}The census records no yield to judge.{/if}</p>
 			{/if}
 			<ol class="source-rows" data-retiring-rows>
 				{#each strip.rows as row (row.sourceId)}

@@ -1,5 +1,6 @@
 /** Keep the Summary Generator HTTP listener and its request inside one serving-owned command. */
 import { appendFileSync, writeFileSync } from "node:fs";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { startSummaryApi } from "../../services/summary-generator/src/start-api-server.js";
 import { SUMMARY_GENERATOR_TESTS_EVENT_SOURCE } from "./declare-event-source.js";
 import { runSummaryApi } from "./run-summary-api.js";
@@ -11,7 +12,11 @@ async function run(signal: AbortSignal) {
   writeFileSync(listenerLog, "", "utf8");
   const listener = await startSummaryApi({
     signal,
-    writeEvent: event => appendFileSync(listenerLog, `${JSON.stringify(event)}\n`, "utf8"),
+    writeEvent: event => {
+      const line = JSON.stringify(event);
+      appendFileSync(listenerLog, `${line}\n`, "utf8");
+      writeEventLine(event, line);
+    },
   });
   try {
     await waitSummaryApi(undefined, signal);
@@ -30,7 +35,7 @@ if (import.meta.main) {
   try {
     await run(cancellation.signal);
   } catch {
-    console.error(JSON.stringify({ code: "SUMMARY_API_FAILED", source: SUMMARY_GENERATOR_TESTS_EVENT_SOURCE }));
+    writeEventLine({ code: "SUMMARY_API_FAILED", source: SUMMARY_GENERATOR_TESTS_EVENT_SOURCE });
     process.exitCode = 1;
   } finally {
     process.off("SIGINT", cancel);

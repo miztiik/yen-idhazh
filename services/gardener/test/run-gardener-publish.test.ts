@@ -125,6 +125,24 @@ describe("a refused append", () => {
     expect(world.landing.tip(checkout.shard)).toBe(before);
   }, LANDING_TIMEOUT_MS);
 
+  test("a child that has not answered within the append's wait is closed, and the run ends with APPEND_TIMED_OUT and exit 2", async () => {
+    const checkout = await prepared();
+    // The wait is the landing's deadline plus the machine listener's waits, all made too short for any append to meet.
+    const retry = join(checkout.root, "config", "push-retry.json");
+    await writeFile(retry, JSON.stringify({ ...JSON.parse(await readFile(retry, "utf8")), deadline_seconds: { default: 0.001 } }));
+    const listeners = join(checkout.root, "config", "hono-server.json");
+    const settings = JSON.parse(await readFile(listeners, "utf8"));
+    settings.listeners.machine.supervision = { readiness_timeout_ms: 1, shutdown_timeout_ms: 1, forced_exit_timeout_ms: 1 };
+    await writeFile(listeners, JSON.stringify(settings));
+
+    const owner = await runOwner(checkout, {});
+
+    expect(owner.stdout).toBe("");
+    expect(owner.lines.filter(line => line !== "").at(-1)).toBe("APPEND_TIMED_OUT");
+    expect(owner.exitCode).toBe(2);
+    expect(JSON.parse(await readFile(join(directoryOf(checkout), serverEvidenceFilename("gardener")), "utf8"))).toMatchObject({ error_code: "APPEND_TIMED_OUT" });
+  }, LANDING_TIMEOUT_MS);
+
   test("a landing that could not be prepared prints the reply in the delivery's word and exits 1", async () => {
     const checkout = await prepared();
     world.git(checkout.root, "remote", "remove", "origin");

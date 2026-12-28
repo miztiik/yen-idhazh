@@ -1,0 +1,24 @@
+{
+  "name": "@idhazh/label-items",
+  "version": "2026.12.27",
+  "private": true,
+  "type": "module",
+  "description": "Hand-run tools for the classification reference sets. tldts reads registered domains and @noble/hashes keeps the near-duplicate sketch; no published-site bytes.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000",
+    "build-reference-set": "bun run src/build-reference-set.ts",
+    "label-reference-set": "bun run src/label-reference-set.ts",
+    "scan-reference-articles": "bun run src/scan-reference-articles.ts"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@noble/hashes": "^2.0.1",
+    "tldts": "^7.4.19",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

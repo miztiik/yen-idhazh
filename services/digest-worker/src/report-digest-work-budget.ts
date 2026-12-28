@@ -1,4 +1,5 @@
 /** Report the article-free token budget of the native model requests. */
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { digestModelReplyLimit } from "./digest-model-exchange";
 import type { DigestModelExchange } from "./digest-model-exchange";
 import { tokenizeDigestPrompt } from "./count-digest-prompt-tokens";
@@ -16,11 +17,11 @@ export async function reportDigestWorkBudget(input: {
     if (variant === undefined) throw new Error("Unknown Digest prompt budget variant");
     const tokens = await tokenizeDigestPrompt({ client, prompt, signal: input.signal });
     const remaining = n_ctx - tokens - replyLimit;
-    console.error(JSON.stringify({
+    writeEventLine({
       event: "digest_prompt_budget", variant, model: runtime.modelId,
       scaffold_input_tokens: tokens, reply_limit_tokens: replyLimit,
       context_window_tokens: n_ctx, remaining_article_tokens: remaining,
       nominal_article_tokens: input.articleTokens, nominal_article_fits: input.articleTokens <= remaining,
-    }));
+    });
   }
 }

@@ -31,7 +31,7 @@ from text_analysis.declare_service_settings import (
     RawFeatureName,
 )
 
-API_SCHEMA_VERSION = "2026-11-09"
+API_SCHEMA_VERSION = "2026-12-28"
 INITIAL_API_SCHEMA_VERSION = "2026-11-07"
 API_PREFIX = "/api/2026-11-08"
 ANALYZE_TEXT_PATH = f"{API_PREFIX}/run-ner-spacy"
@@ -44,6 +44,14 @@ COMPACT_FEATURE_SCHEMA = {
     "changelog": [
         {
             "version": API_SCHEMA_VERSION,
+            "change": "Restore linguistic-token extraction.",
+        },
+        {
+            "version": "2026-12-27",
+            "change": "Retire orphan linguistic-token extraction.",
+        },
+        {
+            "version": "2026-11-09",
             "change": "Add grouped English entities and ranked source-anchored terms.",
         },
         {
@@ -57,6 +65,14 @@ HEALTH_SCHEMA = {
     "changelog": [
         {
             "version": API_SCHEMA_VERSION,
+            "change": "Restore linguistic-token capabilities.",
+        },
+        {
+            "version": "2026-12-27",
+            "change": "Retire orphan linguistic-token capabilities.",
+        },
+        {
+            "version": "2026-11-09",
             "change": "Expose resolved language defaults and known English term limits.",
         },
         {

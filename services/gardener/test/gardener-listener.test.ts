@@ -11,7 +11,7 @@ import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { z } from "zod";
 import { captureGardenerFailure, GardenerTaskError } from "../src/capture-gardener-failure";
-import { decodeGardenerDiagnostic } from "../src/decode-gardener-diagnostic";
+import { loadGardenerDiagnosticDecoder } from "../src/decode-gardener-diagnostic";
 import {
   GARDENER_LEASE_BYTES, GARDENER_LEASE_HEADER, GARDENER_ROLE_ROUTES, GARDENER_ROUTES, GARDENER_SCHEMA_VERSION,
   GardenerHealthSchema, GardenerRefusalSchema,
@@ -27,6 +27,7 @@ import { findFreePort, makeCheckoutRoot, removeCheckoutRoots, REVISION, writeSer
 
 afterAll(removeCheckoutRoots);
 
+const decodeGardenerDiagnostic = await loadGardenerDiagnosticDecoder();
 const DIRECTORY = "backend/var/gardener/plan";
 const PLAN_PATH = GARDENER_ROUTES["plan-gardener-shards"].path;
 const HEALTH_PATH = GARDENER_ROUTES["get-gardener-health"].path;
@@ -38,7 +39,8 @@ test("a plan-role child serves its owner one command and nothing of another job,
   const { port } = await writeServiceConfig(root);
   const config = join(root, "config");
   await writeGarden(config, 2, {
-    traces: buildDeclaration("retention"), seen: buildDeclaration("retention"), "compact-gardener": buildDeclaration("compaction"),
+    traces: buildDeclaration("retention"), seen: buildDeclaration("retention", "active", { owns: ["state/other"] }),
+    "compact-gardener": buildDeclaration("compaction"),
   });
   const server = await loadHonoSettings(root, "gardener");
   const settings = await readGardenerServiceSettings(root);
@@ -149,8 +151,9 @@ test("a plan-role child serves its owner one command and nothing of another job,
     error_code: null, cleanup_error_code: null, listener: { hostname: "127.0.0.1", port },
   });
   // Every refusal the child wrote is in the owner's log as one lifecycle event, and the log holds the whole lifecycle.
-  const events = (await readFile(join(root, DIRECTORY, serverLogFilename("gardener", run)), "utf8")).trim().split("\n")
+  const logged = (await readFile(join(root, DIRECTORY, serverLogFilename("gardener", run)), "utf8")).trim().split("\n")
     .map(line => JSON.parse(line) as { type: string; data: { phase: string; severity: string; code: string | null } });
+  const events = logged.filter(event => event.type !== "api_request_completed");
   expect(events.every(event => event.type === "hono.server")).toBe(true);
   expect(events.map(event => event.data.phase)).toEqual(expect.arrayContaining(["starting", "ready", "stopping", "stopped", "module_failed"]));
   expect(events.filter(event => event.data.phase === "module_failed").every(event => event.data.code === "GARDENER_REFUSED_INPUT" && event.data.severity === "warning")).toBe(true);

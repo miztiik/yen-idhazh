@@ -22,10 +22,22 @@ const GRANDFATHERED: readonly ReviewedSink[] = [
 	{ file: 'src/routes/console/+layout.ts', attribute: 'fetch', value: '`${base}/console/band.json`',
 		origin: 'Fixed published console band under the SvelteKit base.' },
 	{ file: 'src/lib/components/ItemVisual.svelte', attribute: 'fetch', value: '`${__ASSET_BASE_URL__ || base}/${file}`',
-		origin: 'Public reader only; publishedVisualData(file) validates a visual manifest path before fetch; asset origin is a build define.' }
+		origin: 'Public reader only; publishedVisualData(file) validates a visual manifest path before fetch; asset origin is a build define.' },
+	{ file: 'src/lib/console/judgement/load-topic-records.ts', attribute: 'fetch', value: '`${__ASSET_BASE_URL__ || base}/${contract.TOPIC_TREE_VIEW_PATH}`',
+		origin: 'The one committed topic-tree view path, a constant of its contract, under the app base or the asset origin.' }
 ];
 
 const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
+	{ file: 'src/lib/components/AskAboutStory.svelte', attribute: 'href', value: 'href="{base}/curious-chat/?story={date}/{itemId}"',
+		origin: 'Public reader chat link carrying only the published date and recomputed item identity.' },
+	{ file: 'src/lib/components/ChatAnswer.svelte', attribute: 'href', value: 'href={storyHref(base, story.date, story.item_id)}',
+		origin: 'Chat citation: links.ts storyHref over the published date and recomputed item_id of a story the answer read.' },
+	{ file: 'src/lib/components/ChatSources.svelte', attribute: 'href', value: 'href={storyHref(base, story.date, story.item_id)}',
+		origin: 'Chat source card: the same published date and recomputed item_id as the citation.' },
+	{ file: 'src/lib/components/ChatModelPicker.svelte', attribute: 'href', value: 'href={choice.step.licence_url}',
+		origin: 'Authored ladder licence_url from config/curious-chat/models/, which the schema holds to https.' },
+	{ file: 'src/lib/components/ChatModelPicker.svelte', attribute: 'href', value: 'href={choices[0].step.licence_url}',
+		origin: 'The same licence_url, for the only model a device can run.' },
 	{ file: 'src/lib/components/ConsoleNav.svelte', attribute: 'href', value: 'href="{base}{route.href}"',
 		origin: 'The fixed browser destination inventory and published band routes.' },
 	{ file: 'src/lib/components/ConsoleRouteSheet.svelte', attribute: 'href', value: 'href="{base}{route.href}"',
@@ -46,16 +58,24 @@ const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 		origin: 'Public reader earlier edition date and recomputed coverage item identity, not source_url.' },
 	{ file: 'src/lib/components/ItemMeta.svelte', attribute: 'url', value: 'url={item.source_url}',
 		origin: 'Existing public reader verification exit through SourceLink, deliberately not allowed to console ledger callers.' },
-	{ file: 'src/lib/components/LeadingStories.svelte', attribute: 'href', value: 'href="#{story.item_id}"',
+	{ file: 'src/lib/components/stories/StoryCard.svelte', attribute: 'href', value: 'href="#{story.item_id}"',
 		origin: 'Public reader recomputed story identity, internal fragment only.' },
+	{ file: 'src/lib/components/stories/StoryDetail.svelte', attribute: 'href', value: 'href="#{story.item_id}"',
+		origin: 'Public reader recomputed story identity, internal fragment only.' },
+	{ file: 'src/lib/components/stories/StoryTimeline.svelte', attribute: 'href', value: 'href={storyHref(base, ours.date, ours.item_id)}',
+		origin: 'Public reader earlier edition date and recomputed coverage item identity, not source_url.' },
 	{ file: 'src/lib/components/SiteFooter.svelte', attribute: 'href', value: 'href="{base}/{previousEdition}/"',
 		origin: 'Public reader previous date from the published day index, internal day route.' },
 	{ file: 'src/lib/components/NotHere.svelte', attribute: 'href', value: 'href={base || \'/\'}',
 		origin: 'SvelteKit base or fixed site root.' },
+	{ file: 'src/lib/components/PanelQueryPopover.svelte', attribute: 'href', value: 'href={links.get(read.sql)}',
+		origin: 'panelQueryAddress: the fixed Data Explorer path under the app base, with the panel SQL encoded in its query string.' },
 	{ file: 'src/lib/components/PayloadState.svelte', attribute: 'href', value: 'href={other.href}',
 		origin: 'Public reader held days from archive-calendar internal day addresses.' },
 	{ file: 'src/lib/components/SiteFooter.svelte', attribute: 'href', value: 'href={repoUrl}',
-		origin: 'Authored ui.repo_url passed by the root layout.' },
+		origin: 'Authored ui.repo_url passed by the root and console layouts.' },
+	{ file: 'src/routes/console/+layout.svelte', attribute: 'repoUrl', value: 'repoUrl={data.ui.repo_url}',
+		origin: 'Authored ui.repo_url from the site config, passed to the shared footer beside the console menu.' },
 	{ file: 'src/lib/components/SiteHeader.svelte', attribute: 'href', value: 'href={base || \'/\'}',
 		origin: 'SvelteKit base or fixed site root.' },
 	{ file: 'src/lib/components/SourceLink.svelte', attribute: 'href', value: 'href={url}',
@@ -348,6 +368,7 @@ test('named console sources have only their narrowly reviewed standing sinks', (
 
 test('reviewed fetch and link origins retain their closed construction', () => {
 	expect(readSource('src/lib/components/ItemVisual.svelte')).toContain('if (!publishedVisualData(file))');
+	expect(readSource('src/lib/components/PanelQueryPopover.svelte')).toContain('`${base}/console/data-explorer/`');
 	expect(readSource('src/routes/console/data-explorer/+page.svelte')).toContain("? '#data-explorer-rows' : ''");
 	expect(readSource('src/routes/console/data-explorer/+page.ts')).toContain('docsBase:');
 	expect(readSource('src/lib/components/ChoiceTiles.svelte')).toContain('tileAttribute: `data-${string}`');

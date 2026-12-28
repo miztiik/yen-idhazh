@@ -54,17 +54,18 @@ what the story is about. Null is unknown, never "no second desk".
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Final, Literal, Self
+from enum import StrEnum
+from typing import Annotated, Any, ClassVar, Final, Literal, Self
 
 from pydantic import (
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    StringConstraints,
     model_serializer,
     model_validator,
 )
 
-from idhazh.contracts.article import UntrustedLine
 from idhazh.contracts.base import (
     ChangelogEntry,
     Contract,
@@ -80,10 +81,74 @@ from idhazh.contracts.base import (
     records_json,
     without_retired_keys,
 )
-from idhazh.contracts.eval_row import BandReason, ConfidenceBand
-from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.source_form import SourceForm
-from idhazh.contracts.visual_decision import VisualKind, VisualState
+from idhazh.contracts.visual_type import VisualKind, VisualState
+
+# Structural bounds on untrusted text that reaches a page or a log line. Not a
+# tunable: the extraction caps a reasonable operator would move live in config.
+UntrustedLine = Annotated[str, StringConstraints(min_length=1, max_length=500)]
+
+
+class TimeSource(StrEnum):
+    """Which clock the time on an item came from.
+
+    A usable feed date is the publisher's clock. First sight is ours. Keep the
+    label with the value so a reader never mistakes one for the other.
+    """
+
+    #: The feed's own publish date.
+    FEED = "feed"
+    #: When this project first saw the address. The feed gave no usable date.
+    FIRST_SEEN = "first_seen"
+    #: Neither clock gave a time, so the item carries none.
+    UNKNOWN = "unknown"
+
+    @property
+    def names_a_clock(self) -> bool:
+        """`unknown` is the one member that goes with no time at all."""
+        return self is not TimeSource.UNKNOWN
+
+
+class ConfidenceBand(StrEnum):
+    """The band, not the number, is what drives behaviour and what a reader sees."""
+
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class BandReason(StrEnum):
+    """Why an item did not reach the top band.
+
+    An identifier, never copy: the sentence a reader sees is owned by the site
+    and can be rewritten without a schema change. A `high` item has no reason,
+    because there is nothing to explain.
+    """
+
+    #: Retained for historical published items; no fresh verdict produces it.
+    UNSUPPORTED_NUMBER = "unsupported_number"
+    #: No faithfulness score exists, so the item cannot claim the top band.
+    NOT_SCORED = "not_scored"
+    #: The names and figures in the article's opening did not survive. Nothing
+    #: produces this any more: a slow opening is not a worse story, so the band
+    #: stopped reading it. The member stays because committed published days
+    #: carry it, and a reader of one of those days still has to name the reason.
+    LEAD_MISSING = "lead_missing"
+    #: Retained for historical published items; no fresh verdict produces it.
+    HEDGE_DROPPED = "hedge_dropped"
+    #: The faithfulness score itself put the item here.
+    FAITHFULNESS = "faithfulness"
+
+
+
+class LeadReasonKind(StrEnum):
+    """Which claim a lead's sentence makes."""
+
+    MULTI_OUTLET_CLUSTER = "multi-outlet-cluster"
+    SHARED_SUBJECT = "shared-subject"
+    WATCHLIST = "watchlist"
+    CARRIED_BY = "carried-by"
+    DESK_FALLBACK = "desk-fallback"
 
 
 class DigestVisual(Model):
@@ -92,13 +157,13 @@ class DigestVisual(Model):
     One pointer and no chart data, ever. The day payload is the record that a
     day happened and is never deleted, so anything held inside it could not age
     out and `retention.image_months` would have nothing to act on - which is why
-    the marks live in their own file and this says where (maintainer, 2026-09-13).
+    the marks live in their own file and this says where.
 
     **`path` retired on 2026-09-13 and the frozen days still carry it.** It
     named the committed drawing, the drawing is deleted, and the reader's browser
     draws from `data_path`. `Model` forbids a key it does not declare, so the 24
     days written before this are read through a named pop rather than by widening
-    the model (`CLAUDE.md` section 11).
+    the model (`CLAUDE.md` section 10).
     """
 
     kind: VisualKind = Field(
@@ -284,6 +349,30 @@ class DigestLead(Model):
             "(Guardrail #11). A lead that cannot say something true is not a lead."
         ),
     )
+    reason_kind: LeadReasonKind | None = Field(
+        default=None, description="Which claim the sentence makes. Null is unrecorded."
+    )
+    reason_subject: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "The watched subject the sentence names, so a page can tag the story without "
+            "parsing the sentence. Set only for shared-subject and watchlist."
+        ),
+    )
+    first_led_at: Timestamp | None = Field(
+        default=None,
+        description="UTC instant the story first led this day. Null is unknown.",
+    )
+
+    @model_validator(mode="after")
+    def _only_a_subject_claim_names_a_subject(self) -> Self:
+        if self.reason_subject is not None and self.reason_kind not in (
+            LeadReasonKind.SHARED_SUBJECT,
+            LeadReasonKind.WATCHLIST,
+        ):
+            raise ValueError("only a shared-subject or watchlist reason names a subject")
+        return self
 
 
 #: How many earlier tellings one story may name. A shape rather than a tuning,
@@ -511,6 +600,14 @@ class DigestItem(Model):
             "Recorded on the NEWER story only, so a published day is never rewritten."
         ),
     )
+    newsrooms_previous_day: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Newsrooms that ran this story on the last earlier day it ran. Only the "
+            "kept story carries it. Null is unknown, or it did not run before."
+        ),
+    )
     introduced_by_run: int = Field(
         ge=1, description="A global fact, true for every reader, asserted without any storage."
     )
@@ -589,6 +686,8 @@ class DigestItem(Model):
             raise ValueError("an item cannot be the same story as itself")
         if self.same_story_as is not None and self.also_covered_by is None:
             raise ValueError("an item the view collapses knows how many sources covered it")
+        if self.same_story_as is not None and self.newsrooms_previous_day is not None:
+            raise ValueError("only the kept story counts the previous day's newsrooms")
         seen = {entry.item_id for entry in self.also_ran_earlier}
         if self.item_id in seen:
             raise ValueError("an item cannot have run earlier as itself")
@@ -629,6 +728,9 @@ class DigestDay(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent article_kind, sentiment, and stances default to null; "
+                "absent reason_kind, reason_subject and first_led_at default to null "
+                "and absent earlier_leads to none; "
+                "absent newsrooms_previous_day defaults to null; "
                 "historical visual metadata remains readable; absent/null kinds are charts; "
                 "retired actor pointers project to no visual without rewriting stored days; "
                 "historical confidence decisions remain readable without regrading items; "
@@ -641,6 +743,19 @@ class DigestDay(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-28",
+            change=(
+                "Record which claim and watched subject each lead's reason names, when it "
+                "first led, which leads dropped out and how many newsrooms ran a story the "
+                "previous day."
+            ),
+            why=(
+                "The page can tag why a story leads without parsing the sentence, mark a "
+                "new story, list earlier leads and say whether a story is growing without "
+                "reading history."
+            ),
+        ),
         ChangelogEntry(
             version="2026-12-08",
             change="Read current content labels alongside historical digest items.",
@@ -700,13 +815,17 @@ class DigestDay(Contract):
             "entry names an item this same day holds."
         ),
     )
+    earlier_leads: list[DigestLead] = Field(
+        default_factory=list,
+        description="Stories that led earlier this day and no longer do, newest drop-out first.",
+    )
     embeddings: DigestEmbeddings | None = None
 
     def to_json(self) -> str:
         """Keep each story and short day reference on one line."""
         return records_json(
             self.model_dump(mode="json"),
-            record_lists=frozenset({"items", "leads", "runs", "verticals"}),
+            record_lists=frozenset({"items", "leads", "earlier_leads", "runs", "verticals"}),
         )
 
     @model_validator(mode="after")
@@ -782,6 +901,13 @@ class DigestDay(Contract):
         for item_id in led:
             if item_id not in held:
                 raise ValueError(f"lead {item_id} names a story this day does not hold")
+        earlier = [lead.item_id for lead in self.earlier_leads]
+        if len(set(earlier)) != len(earlier):
+            raise ValueError("one story is listed once among earlier leads")
+        if not held.issuperset(earlier):
+            raise ValueError("an earlier lead names a story this day does not hold")
+        if set(earlier) & set(led):
+            raise ValueError("a story leads now or led earlier, not both")
         return self
 
     @model_validator(mode="after")

@@ -1,8 +1,8 @@
 # The Recorded Input Manifest
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
-What a run records about its own inputs, where each value is read from, and the one alarm built on that record. This page owns the enumeration and what the record cannot see.
+What a run records about its own inputs, where each value is read from, and how a change between runs shows. This page owns the enumeration and what the record cannot see.
 
 **A change is recorded, never a gate.** A run whose verified inputs moved is
 counted, averaged and published exactly as one whose inputs held still. The
@@ -27,7 +27,7 @@ It is determinism *given identical logits*, which is weaker than it sounds. Ever
 
 **`seed` is what repeatability rests on.** Same inputs and the same seed is the same reply; same inputs and a different seed is a different one. It is never the *determinism* control, because there is no determinism to control - it is the reproducibility control, which is a different and honest claim.
 
-**What this costs, stated.** Two runs over one article can differ in wording with nothing changed and nothing wrong. The gate that would refuse that is retired, and there is no temperature at which it comes back: a summarizer does not need to say a thing the same way twice, and a gate that fires across runner CPU classes for reasons unrelated to a regression gets switched off within a month. What a run records instead is `wording_spread`, a count of how many distinct wordings each item drew, with its denominator, blocking nothing ([../../concepts/evaluation.md](../../concepts/evaluation.md)). Qualification has ten gates and every one of them is asked of every run.
+**What this costs, stated.** Two runs over one article can differ in wording with nothing changed and nothing wrong. No gate refuses that, at any temperature: a summarizer does not need to say a thing the same way twice, and a gate that fires across runner CPU classes for reasons unrelated to a regression gets switched off within a month.
 
 ## The record is the enumeration
 
@@ -55,24 +55,17 @@ The declared inputs are the weights digest and model observation, the quantisati
 
 **Prompts and templates are digested, never stored.** A prompt in a committed payload would put text into a permanent record that nothing downstream needs, and the digest answers the only question anyone asks of it: did it move?
 
-**There is one comparison and it is `changed_inputs`.** It names the input that moved, which is what a reader and the console's model-change boundary both need; a digest over the whole record could only say that one did. `PipelineInputs.fingerprint()` was that digest, and it went on 2026-09-21 with the decode stamp beside it - nothing called either, and both existed to answer "did two runs ask for the same thing?", which is a question about determinism and not a property this pipeline claims. Rows in the eval ledger written before the manifest replaced the digest still carry their own stamp; nothing rebuilds one, and expanding them was never possible in any case (see the rejected alternatives below).
+**A comparison names inputs, never one digest.** A reader and the console's model-change boundary both need the name of the input that moved; a digest over the whole record could only say that one did. `PipelineInputs.fingerprint()` was that digest, and it went on 2026-09-21 with the decode stamp beside it - nothing called either, and both existed to answer "did two runs ask for the same thing?", which is a question about determinism and not a property this pipeline claims. Rows in the eval ledger written before the manifest replaced the digest still carry their own stamp; nothing rebuilds one, and expanding them was never possible in any case (see the rejected alternatives below).
 
-## The one alarm
+## How a change shows
 
-`prose_changed_alone` compares this run's record against the newest earlier run
-in the same `RunManifest` and answers one question: **did the words we ask for
-move while the model and the binary held still?**
+The console band lists, for each UTC day, the recorded inputs that held a value
+the newest earlier day with a record did not
+([console-band-movement.ts](../../../backend/digest-publication/src/console-band-movement.ts)),
+and the console draws those days as dated rules on its charts, naming what
+moved.
 
-It is empty on a first run, on a run where nothing moved, and on a run where the
-weights or the build moved too - the last of those is a model change, which an
-operator already reads off the boundary the console draws. What is left is the
-case nothing else can see: the same weights, the same binary, and different
-words asked of them.
-
-**It reports and it never blocks.** The run publishes, every number is read, and
-the warning names which input moved. The comparison is against one earlier
-payload the caller already holds, so it costs the same on a repository of one
-published day and of a thousand (Guardrail #12).
+**It reports and it never blocks.** The run publishes and every number is read.
 
 ### Where each input comes from
 
@@ -117,10 +110,10 @@ stamp a build from a different host or treat a historical
 `build-not-recorded` value as evidence that the build stayed the same.
 
 **Fetch policy is outside the record, and that one is an omission rather than a
-decision.** The Python fetcher and its `FETCHER_VERSION` are retired. The planner
-that reads pages stamps `extractor_version` from its parsing and cleaning code and
-the libraries it runs, not from its transport code, and `PipelineInputs` records
-nothing else about which pages a run is allowed to read. Changing that leaves the
+decision.** The planner that reads pages stamps `extractor_version` from its
+parsing and cleaning code and the libraries it runs, not from its transport code,
+and `PipelineInputs` records nothing else about which pages a run is allowed to
+read. Changing that leaves the
 record where it was, so two runs under different fetch policies read as one
 ([../sources/trust-boundary.md](../sources/trust-boundary.md)). Adding it is one
 field and one changelog entry; it is unwritten because nothing has yet needed to
@@ -164,11 +157,11 @@ Both were one `a=1;b=2` string until 2026-09-22. Joined, the whole field moved w
 
 Plan 41 did both in one week. The model file took llama-server's own flag names on 2026-09-21, so `cache_type_k=q8_0` became `-ctk=q8_0` - the same switch, the same value, a different word. The same plan deleted two decode caps that bounded nothing. Joined, the console would have told an operator that **the sampling settings, the model server switches and the turn markers changed** on the first day plan 41 published: three of seventeen recorded inputs, all false, on a change whose whole intent was to emit the same flags verbatim. A published day is never rewritten, so the rule would have been permanent, and every reading either side of it marked uncomparable.
 
-Read key by key it is not a change at all. The console's rule already says a day that only STOPPED using one of yesterday's values changed nothing, so a deleted setting is a key that is absent. A renamed switch is read through `RENAMED_FLAGS` in `backend/idhazh/contracts/fingerprint.py` and compares against itself. The rule is computed when the page renders rather than stored, so it applies to the days already published as readily as to tomorrow's.
+Read key by key it is not a change at all. The console's rule already says a day that only STOPPED using one of yesterday's values changed nothing, so a deleted setting is a key that is absent. A renamed switch is read through `RENAMED_FLAGS` in `frontend/src/lib/console/settings-moved.ts` and compares against itself. The rule is computed when the page renders rather than stored, so it applies to the days already published as readily as to tomorrow's.
 
-The third field, `turn_markers_sha256`, could not be saved the same way: a published day carries the digest and not the markers, so there is nothing to recompute from. It moved once on 2026-09-22 for a reason worth naming - every one of the eight markers came back byte-identical when they stopped being typed and started being read off the model's own template, and the digest moved because it covered `string.Template`'s source, where `$role` and `${role}` differ and substitute the same. `turn_markers_digest` now digests what the markers write rather than what writes them, so a placeholder spelling can never move the record again.
+The third field, `turn_markers_sha256`, could not be saved the same way: a published day carries the digest and not the markers, so there is nothing to recompute from. It moved once on 2026-09-22 for a reason worth naming - every one of the eight markers came back byte-identical when they stopped being typed and started being read off the model's own template, and the digest moved because it covered `string.Template`'s source, where `$role` and `${role}` differ and substitute the same. The digest worker's `digestTurnMarkersSha256` digests what the markers write rather than what writes them, so a placeholder spelling can never move the record again.
 
-The migration is a read-side one, in the same commit as the shape (`CLAUDE.md` section 11). One old format is parsed and no chain of them: three historical spellings exist and all three split the same way, because a term the rename table does not name keeps its own name and compares against itself.
+The migration is a read-side one, in the same commit as the shape (`CLAUDE.md` section 10). One old format is parsed and no chain of them: three historical spellings exist and all three split the same way, because a term the rename table does not name keeps its own name and compares against itself.
 
 ## `host_cpu` is recorded and never digested
 
@@ -254,4 +247,4 @@ the record lie (Guardrail #10).
 - [../../concepts/evaluation.md](../../concepts/evaluation.md) - what an eval row measures, and why an empty re-run must not write one.
 - [../../concepts/config/model-file.md](../../concepts/config/model-file.md) - model identity and runtime settings.
 - [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md) - where a measured number carries its hardware and date.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #10, section 11.
+- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #10, section 10.

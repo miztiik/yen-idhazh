@@ -1,6 +1,6 @@
 # How the query door answers a written question
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-27
 
 The Data explorer runs one operator-written, read-only DuckDB statement over the tables that SQL names. Repository tables use selected UTC days; local Parquet tables do not. The statement sees views, not repository addresses.
 
@@ -73,7 +73,7 @@ The [compact index](../contracts/persistence.md#what-an-index-entry-says) carrie
 
 `filesFor()` chooses the coarsest packed file covering each UTC day, once: year, month, then day. It does not probe directories, list an API or discover raw writer files.
 
-When a live keeper is active and the query references at least one repository ledger, the planner fetches and validates `state/live/index.json` through `readLiveIndex()` (`live-index.ts`, bound to `LiveIndex` by `backend/tests/contracts/test_frontend_index_shapes.py`):
+When a live keeper is active and the query references at least one repository ledger, the planner fetches and validates `state/live/index.json` through `readLiveIndex()` (`live-index.ts`, bound to `LiveIndexSchema` by `frontend/tests/live-telemetry.spec.ts`):
 
 - HTTP `404` on `state/live/index.json` degrades cleanly to compact-only with zero warning (the live branch may not exist yet).
 - Malformed JSON, an unsupported or newer stamp, schema violations or non-404 fetch errors log a `[ledger]` warning and report `unreachable` rather than hiding corruption.
@@ -81,7 +81,7 @@ When a live keeper is active and the query references at least one repository le
 - A consented ledger with no compact folder yet (`compact_through === null`) answers queries and supplies its column schema from its live days instead of failing as `missing`.
 - Non-zero `set_aside` counts on in-range live entries merge into the ledger's `gaps.setAside` so operators see skipped raw files on live days as well.
 
-A wider month or year file is filtered on `covers`, the UTC day a row was filed under. Compact and live files join inside one view with `UNION ALL BY NAME`. This preserves date bounds even for ledgers without a `date` cell. A hole after the first named compact period is `day-missing`; an explicit empty or lost period is not a hole.
+A wider month or year file is filtered on the UTC day each row was filed under: its `covers` cell, which bounds even a ledger without a `date` cell, or its `date` cell in a file that carries no `covers`, as a planner ledger's files do. Compact and live files join inside one view with `UNION ALL BY NAME`. A hole after the first named compact period is `day-missing`; an explicit empty or lost period is not a hole.
 
 Days before a ledger's first available period (compact or live) are cut from that ledger's answer, not refused. A month starts on its first UTC day and a year on 1 January. The selected dates do not move. `cut` names each affected ledger and its first available day.
 
@@ -155,7 +155,7 @@ file's ledger identity or copying trial rows into the site. Adding a trial
 declaration requires a site build to offer the new name, not to read its next
 packed period.
 
-**One direct compact source makes existing pages see new records.** Maintainer-directed decision: 2026-10-22 UTC. A site's compiled publication list and staged files cannot reveal a newly consented ledger or newly packed data without rebuilding. The existing committed repository origin and three indexes already identify the required files. Using them directly removes that build dependency without a new manifest, directory API, raw discovery or runtime server. This is the approved section 4 exception in `CLAUDE.md`; static publication, sanitization and operator-controlled destinations remain boundaries. The trade-off is packing delay and explicit repository failures, not silent stale answers. HTTP no-store avoids local cache reuse but does not promise immediate propagation through every origin cache.
+**One direct compact source makes existing pages see new records.** A site's compiled publication list and staged files cannot reveal a newly consented ledger or newly packed data without rebuilding. The existing committed repository origin and three indexes already identify the required files. Using them directly removes that build dependency without a new manifest, directory API, raw discovery or runtime server. This is the section 4 exception in `CLAUDE.md`; static publication, sanitization and operator-controlled destinations remain boundaries. The trade-off is packing delay and explicit repository failures, not silent stale answers. HTTP no-store avoids local cache reuse but does not promise immediate propagation through every origin cache.
 
 **File limits cover automatic reads too.** The same preflight bounds Run and a browsed ledger's columns independently, including empty views. The newest column source may add a candidate outside the query dates. Counting it is conservative. Local files share the existing limits rather than adding another configuration or persisted shape.
 
@@ -167,7 +167,7 @@ import. The cost is reading a referenced local file again on each Run. These
 are completed capabilities, not two flag-selected implementations; no
 development flag or new persisted contract is needed.
 
-**Keep real fixtures and the existing browser journey.** The feed fixtures use Python contracts and the real Parquet writer; native DuckDB supplies an independent column reading. The existing journey changes only its generated repository after the site build, then proves that Refresh offers a new runtime name and an explicit Run returns its rows. Same-size replacement and removed-view cases stay in lower-tier tests. No new browser inventory is needed.
+**Keep real fixtures and the existing browser journey.** The feed fixtures use the TypeScript row contracts and the real Parquet writer; native DuckDB supplies an independent column reading. The existing journey changes only its generated repository after the site build, then proves that Refresh offers a new runtime name and an explicit Run returns its rows. Same-size replacement and removed-view cases stay in lower-tier tests. No new browser inventory is needed.
 
 **Calendar bounds belong to the answer.** A selected window can begin before a ledger or end after it stopped. One combined calendar span avoids counting overlapping dates once per ledger. Carrying actual bounds with the answer prevents later date edits from changing what the prior run claims to have read.
 

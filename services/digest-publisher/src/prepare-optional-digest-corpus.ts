@@ -1,6 +1,7 @@
 /** Keep corpus preparation optional and defer its verified telemetry until after publication. */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { CorpusObservation, CorpusSeal } from "@idhazh/harvest-corpus/contracts";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
 import { appendPublisherPerformance } from "./append-publisher-performance";
@@ -28,11 +29,11 @@ export async function prepareOptionalDigestCorpus(input: {
         return observation.fault_reason === "timeout" || observation.fault_reason === "interrupted" ? "cancelled" : "error";
       }),
     }));
-    console.error(JSON.stringify({ event: "optional_digest_corpus_preparation", ...identity,
-      status: observation.status, code: observation.fault_reason }));
+    writeEventLine({ event: "optional_digest_corpus_preparation", ...identity,
+      status: observation.status, code: observation.fault_reason });
   } catch {
-    console.error(JSON.stringify({ event: "optional_digest_corpus_preparation", ...identity,
-      status: signal.aborted ? "cancelled" : "refused" }));
+    writeEventLine({ event: "optional_digest_corpus_preparation", ...identity,
+      status: signal.aborted ? "cancelled" : "refused" });
   }
   return async () => {
     if (retained === undefined) return;
@@ -42,7 +43,7 @@ export async function prepareOptionalDigestCorpus(input: {
       await appendPublisherPerformance({ ...retained, root, directory: evidenceDirectory, revision, run, signal: appendSignal,
         allowWrites: true, captureOpening: false });
     } catch {
-      console.error(JSON.stringify({ event: "optional_digest_corpus_performance_unavailable", ...identity }));
+      writeEventLine({ event: "optional_digest_corpus_performance_unavailable", ...identity });
     }
   };
 }

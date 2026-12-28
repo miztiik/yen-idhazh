@@ -11,12 +11,12 @@ The shapes `UiConfig`, `ConsoleConfig` and `AssistConfig` are imported from
 moved; the contract did not fork. `AppConfig` keeps its `ui`, `console` and
 `assist` fields so a config an earlier run wrote still validates, and the
 frontend loader prefers this file and falls back to those (CLAUDE.md section
-11).
+10).
 
-Every knob here has bounds, and the bounds are the point. The 2026-08-28
-advisory ruling against putting the frame width in config argued that a frame
-set to 300px would need a code change to still look right. That is true of an
-unvalidated number and false of a validated one: `frame.reading_max_px` cannot
+Every knob here has bounds, and the bounds are the point. The objection to
+putting the frame width in config was that a frame set to 300px would need a
+code change to still look right. That is true of an unvalidated number and
+false of a validated one: `frame.reading_max_px` cannot
 be set below 960, so no reachable value breaks the design. The contract is the
 answer to the objection, not a refusal of the knob.
 """
@@ -616,11 +616,12 @@ class AppearanceConfig(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent digest multi-outlet lead knobs use declared defaults; "
+                "absent digest.story_board and its knobs use declared defaults; "
                 "absent console.show_panel_query shows the panel query button; "
                 "absent archive controls and console_style blocks/leaves use "
                 "declared defaults, including measurement, published count, chart-type proposal, "
                 "Extract, failure stages, Run health, Operations, Hardware L3, "
-                "judge draw, outcome, calibration and PSI, and the thermal ramp; "
+                "judge draw, outcome, entropy, calibration and PSI, and the thermal ramp; "
                 "retired Hardware-specific pressure palettes and room stops are discarded; "
                 "Hardware token flow, timing colors, and Summaries chart type and paint roles; "
                 "absent group_title and subpanel_title typography roles, rail_collapsed_width_rem, "
@@ -635,6 +636,21 @@ class AppearanceConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-28",
+            change="Add digest.story_board, the top-story card and Developing column knobs.",
+            why="Older appearance files inherit the declared story board defaults.",
+        ),
+        ChangelogEntry(
+            version="2026-12-27",
+            change="Add console_style.colors judge_entropy_low, _middle and _high.",
+            why="Older appearance files inherit an entropy ramp that uses no answer colour.",
+        ),
+        ChangelogEntry(
+            version="2026-12-26",
+            change="Add console_style.colors chart_segment_fills, five stacked-segment fills.",
+            why="Older appearance files inherit five fills; other charts keep their colours.",
+        ),
+        ChangelogEntry(
             version="2026-12-22",
             change="Add console.show_panel_query and console_style.layout panel action sizes.",
             why="Older appearance files show the query button and inherit the button sizes.",
@@ -643,16 +659,6 @@ class AppearanceConfig(Contract):
             version="2026-12-15",
             change="Add Console chart_crosshair color for green guides and side-outlined bands.",
             why="Older appearance files inherit theme-tuned botanical green crosshair defaults.",
-        ),
-        ChangelogEntry(
-            version="2026-12-14",
-            change="Add Operations partial, limit, and no-run colors and refine deferred/failed.",
-            why="Older appearance files inherit distinct Gardener and Operations status defaults.",
-        ),
-        ChangelogEntry(
-            version="2026-12-09",
-            change="Add Console headline delta good/bad colors for HeadlineMetric pills.",
-            why="Older appearance files inherit headline delta defaults without repainting charts.",
         ),
         ChangelogEntry(
             version="2026-09-30",

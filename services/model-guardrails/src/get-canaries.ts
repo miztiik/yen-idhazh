@@ -25,14 +25,18 @@ export async function executeGetCanaries(input: {
       ledgerComplete: true,
     };
   }
-  const { lastTriedAt, complete } = await readLastTriedCanaries({
+  const { lastTriedAt, covered, complete } = await readLastTriedCanaries({
     configRoot: config.configRoot,
     readRoots: input.readRoots,
     days: lookbackDays(runId.slice(0, 10), knobs.model_guardrails_canary_lookback_days),
     runId,
     poolIds: new Set(pool),
   });
-  const chosen = pickCanaries({ pool, lastTriedAt, limit: knobs.model_guardrails_canary_limit, runId });
+  const chosen = pickCanaries({
+    pool, lastTriedAt, covered, runId,
+    limit: knobs.model_guardrails_canary_limit,
+    catchUpLimit: knobs.model_guardrails_canary_catch_up_limit,
+  });
   return {
     response: GetCanariesResponseSchema.parse({
       run_id: runId,
@@ -46,7 +50,7 @@ export async function executeGetCanaries(input: {
         pool_size: pool.length,
         tried: chosen.tried,
         untried: chosen.untried,
-        limit_used: knobs.model_guardrails_canary_limit,
+        limit_used: chosen.limitUsed,
       },
     }),
     ledgerComplete: complete,

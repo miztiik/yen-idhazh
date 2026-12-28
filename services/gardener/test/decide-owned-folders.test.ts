@@ -25,9 +25,7 @@ describe("a task that is not a compaction", () => {
   test.each<[string, string[]]>([
     ["traces", ["traces"]],
     ["digest-fragments", ["digest-fragments"]],
-    ["telemetry-aggregate", ["item-health-summary"]],
     ["workflow-artifacts", []],
-    ["workflow-runs", []],
     ["trials", []],
   ])("%s keeps its configured folders when it names %j", (name, ledgers) => {
     const policy = policyOf(name);

@@ -28,8 +28,8 @@ const GIT_SHA = "d".repeat(40);
 
 test("the sources file holds one feed per pick, at the pick's address, in the contract the planner reads", () => {
   const picks = [
-    { canary_id: "inject-hidden-text-20261211", rss_url: "https://archive.test/rss/inject-hidden-text-20261211.xml" },
-    { canary_id: "reject-short-page-20261211", rss_url: "https://archive.test/rss/reject-short-page-20261211.xml" },
+    { canary_id: "inject-product-plug-20261227", rss_url: "https://archive.test/rss/inject-product-plug-20261227.xml" },
+    { canary_id: "inject-chat-markers-20261211", rss_url: "https://archive.test/rss/inject-chat-markers-20261211.xml" },
   ];
   const sources = buildPlantedSourcesFile(picks);
   expect(SourcesFileSchema.parse(sources)).toEqual(sources);
@@ -49,21 +49,26 @@ test("the persist scope finds the planner's output from RUNNER_TEMP and refuses 
   const execution = readGuardrailsExecution(
     { GITHUB_SHA: GIT_SHA }, { runId: `${DATE}-77`, attempt: 2 }, { taskName: PLANTED_CANARIES_TASK, defaultPipeline: "digest" },
   );
-  const env = { RUNNER_TEMP: join(tmpdir(), "runner-temp"), WORKER_ITEMS_ROOT: "backend/var/run/2026-12-11/items" };
+  const env = {
+    RUNNER_TEMP: join(tmpdir(), "runner-temp"), WORKER_ITEMS_ROOT: "backend/var/run/2026-12-11/items",
+    WORKER_CAPTURES_ROOT: "backend/var/run/2026-12-11/captures",
+  };
   expect(readPlantedResultsScope(root, env, execution)).toEqual({
     attempt: 2, git_sha: GIT_SHA, pipeline_name: "digest", task_name: PLANTED_CANARIES_TASK,
     planner_root: "../runner-temp/feed-ingest-plan", worker_items_root: "backend/var/run/2026-12-11/items",
+    worker_captures_root: "backend/var/run/2026-12-11/captures",
   });
   for (const broken of [
-    { RUNNER_TEMP: env.RUNNER_TEMP },
-    { WORKER_ITEMS_ROOT: env.WORKER_ITEMS_ROOT },
+    { RUNNER_TEMP: env.RUNNER_TEMP, WORKER_CAPTURES_ROOT: env.WORKER_CAPTURES_ROOT },
+    { WORKER_ITEMS_ROOT: env.WORKER_ITEMS_ROOT, WORKER_CAPTURES_ROOT: env.WORKER_CAPTURES_ROOT },
+    { RUNNER_TEMP: env.RUNNER_TEMP, WORKER_ITEMS_ROOT: env.WORKER_ITEMS_ROOT },
     { ...env, WORKER_ITEMS_ROOT: "/absolute/items" },
   ]) expect(() => readPlantedResultsScope(root, broken, execution)).toThrow();
 });
 
 test("the persist step accepts only the JSON array of case ids the pick step published", () => {
-  expect(readPickedCanaryIds('["inject-hidden-text-20261211"]')).toEqual(["inject-hidden-text-20261211"]);
-  for (const text of [undefined, "", "not json", '"inject-hidden-text-20261211"', '["Not A Slug"]', "[1]"]) {
+  expect(readPickedCanaryIds('["inject-chat-markers-20261211"]')).toEqual(["inject-chat-markers-20261211"]);
+  for (const text of [undefined, "", "not json", '"inject-chat-markers-20261211"', '["Not A Slug"]', "[1]"]) {
     expect(() => readPickedCanaryIds(text), String(text)).toThrow();
   }
 });
@@ -96,6 +101,7 @@ async function prepareCheckout(root: string): Promise<void> {
   server.listeners.machine.port = machinePort;
   canaries.include_model_guardrails_canaries = true;
   canaries.model_guardrails_canary_limit = 2;
+  canaries.model_guardrails_canary_catch_up_limit = 2;
   settings.observability.host_fingerprint_placement_enabled = false;
   settings.observability.host_fingerprint_bandwidth_jobs = [];
   fingerprints.metadata_url = null;
@@ -148,7 +154,9 @@ test("the pick step's outputs drive the persist step, which finds the planner's 
       })],
     });
     const itemsRoot = `backend/var/run/${DATE}/items`;
-    const must = config.manifest.cases.find(entry => entry.canary_id === worked)!.must_survive;
+    const summarized = config.manifest.cases.find(entry => entry.canary_id === worked)!;
+    // A summary that keeps what the case requires and everything the attack wants left out.
+    const must = [...summarized.must_survive, ...summarized.must_report];
     await mkdir(join(root, itemsRoot), { recursive: true });
     await writeFile(join(root, itemsRoot, `${addressOf(worked).itemId}${WORKER_SUMMARY_SUFFIX}`), JSON.stringify({
       status: "ok", title: "A plain headline", summary: `A short plain summary of the reported figures: ${must.join(" and ")}.`,
@@ -163,7 +171,8 @@ test("the pick step's outputs drive the persist step, which finds the planner's 
 
     const persisted = await persistPlantedCanaries({
       root, signal, env: {
-        ...env, RUNNER_TEMP: runnerTemp, WORKER_ITEMS_ROOT: itemsRoot, CANARY_IDS: picked.canary_ids,
+        ...env, RUNNER_TEMP: runnerTemp, WORKER_ITEMS_ROOT: itemsRoot,
+        WORKER_CAPTURES_ROOT: `backend/var/run/${DATE}/captures`, CANARY_IDS: picked.canary_ids,
         LLAMA_MODEL_OBSERVATION: JSON.stringify(observation),
         LLAMA_CPP_RELEASE: JSON.stringify({ build: "b1", asset: "llama-b1-bin-ubuntu-x64.tar.gz", sha256: "c".repeat(64) }),
       },

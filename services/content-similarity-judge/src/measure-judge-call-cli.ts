@@ -10,6 +10,7 @@ import {
   type EvaluationDigestDay,
   type EvaluationDigestItem,
 } from "@idhazh/common-contracts";
+import { writeLogLine, writeLogText } from "@idhazh/common-contracts/write-log-line";
 import {
   classifyChatReply,
   createEvaluationChatTransport,
@@ -398,7 +399,7 @@ export async function runMeasureJudgeCallCli(
   } = {},
 ): Promise<number> {
   const writeOut = io.stdout ?? (text => process.stdout.write(text));
-  const writeErr = io.stderr ?? (text => process.stderr.write(text));
+  const writeErr = io.stderr ?? writeLogText;
 
   if (argv.includes("--help") || argv.includes("-h")) {
     writeOut(
@@ -519,7 +520,7 @@ if (import.meta.main) {
   runMeasureJudgeCallCli(process.argv.slice(2)).then(
     code => process.exit(code),
     (error: unknown) => {
-      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      writeLogLine(error instanceof Error ? error.message : String(error));
       process.exit(1);
     },
   );

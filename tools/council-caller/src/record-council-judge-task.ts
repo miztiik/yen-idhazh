@@ -1,6 +1,7 @@
 /** Record the process doing one Council task, through its inherited machine listener. */
 import { HOST_FINGERPRINT_PRODUCER, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { COUNCIL_DIRECTORY, councilShardSlots } from "@idhazh/serve-pipeline-apis/council-files";
 import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { PLANNER_BUNDLE } from "./council-preparation-files";
@@ -9,7 +10,7 @@ import type { CouncilOwnedProcesses, CouncilTaskProgress, CouncilTaskReading } f
 import { COUNCIL_MACHINE_PIPELINE } from "./retain-council-machine-evidence";
 
 function warn(step: string): void {
-  console.error(`::warning title=Council judge telemetry::${step}`);
+  writeLogLine(`::warning title=Council judge telemetry::${step}`);
 }
 
 export type ReadyCouncilWorker<Reply extends PreparedCosts> = {

@@ -14,6 +14,7 @@ import { sanitizeDomText } from "./sanitize-dom";
 import { measureArticleContent } from "./content-evidence";
 import { assembleArticleConcealedText, measureNoConcealedText, measurePageConcealedText } from "./concealed-text-evidence";
 import { decodeHtmlText } from "./decode-html-text";
+import { countStyledHiddenWords } from "./measure-styled-hidden-words";
 import type { ArticleContentEvidence } from "@idhazh/common-contracts";
 
 export class ArticleExtractionError extends Error {
@@ -34,9 +35,10 @@ function declaresPaywall(value: unknown): boolean {
   return Object.values(value).some(declaresPaywall);
 }
 
-function publisherMetadata(document: Document): { metadata: unknown[]; malformed: boolean } {
+function publisherMetadata(document: Document): { metadata: unknown[]; scripts: Element[]; malformed: boolean } {
   let malformed = false;
   const metadata: unknown[] = [];
+  const scripts: Element[] = [];
   for (const script of document.querySelectorAll("script")) {
     if (script.getAttribute("type")?.toLowerCase() !== "application/ld+json") continue;
     let payload: unknown;
@@ -50,8 +52,21 @@ function publisherMetadata(document: Document): { metadata: unknown[]; malformed
       throw error;
     }
     metadata.push(payload);
+    scripts.push(script);
   }
-  return { metadata, malformed };
+  return { metadata, scripts, malformed };
+}
+
+// The structured-data keys that carry a whole article; schema.org's names, which cannot vary.
+const STRUCTURED_PROSE = new Set(["articleBody", "text"]);
+
+// Defuddle takes a structured-data article much longer than the page's own as the article, and no reader sees that
+// data. The paywall and length checks read it first, so only the extraction loses it.
+function removeStructuredProse(document: Document): void {
+  const { metadata, scripts } = publisherMetadata(document);
+  scripts.forEach((script, index) => {
+    script.textContent = JSON.stringify(metadata[index], (key, value: unknown) => STRUCTURED_PROSE.has(key) ? undefined : value);
+  });
 }
 
 type MetadataSources = ExtractionControls["semantic_fallback"]["title_sources"];
@@ -106,6 +121,7 @@ export async function extractArticle(html: string, configuredUrl: string, config
 
 function extractBody(document: Document, configuredUrl: string) {
   for (const node of document.querySelectorAll("script:not([type='application/ld+json']),style,template,noscript,iframe,object,embed")) node.remove();
+  removeStructuredProse(document);
   sanitizeDomText(document);
   return Defuddle(document, configuredUrl, {
     markdown: true, useAsync: false,
@@ -119,11 +135,14 @@ function extractBody(document: Document, configuredUrl: string) {
 async function extractDocument(html: string, configuredUrl: string, config: ExtractionControls) {
   const { document } = parseHTML(html);
   if (!document.documentElement) throw new ArticleExtractionError("missing-document-root");
+  // Read before the extractor removes the style sheets.
+  const styledHiddenWords = countStyledHiddenWords(document);
   const rawTitles = metadataValues(document, config.semantic_fallback.title_sources);
   const removable = new Set(config.semantic_fallback.remove_elements.length > 0
     ? document.querySelectorAll(config.semantic_fallback.remove_elements.join(",")) : []);
   const pageConcealedText = measurePageConcealedText(document, removable);
   const { metadata, ...paywall } = paywallEvidence(document, html, config.paywall_markers);
+  if (styledHiddenWords >= config.report_styled_hidden_words) paywall.warnings.push("styled-hidden-text");
   const recovered = {
     page_title: readMetadata(document, config.semantic_fallback.title_sources),
     author: readMetadata(document, config.semantic_fallback.author_sources),

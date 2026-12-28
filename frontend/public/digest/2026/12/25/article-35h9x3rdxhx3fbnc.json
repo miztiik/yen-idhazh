@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Company",
+    "y": "Percentage change"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-35h9x3rdxhx3fbnc",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "+4.9% gain (Kabra Extrusion)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "+4.34% gain on BSE (Inox Wind)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "+1.88% gain on BSE (Adani Green Energy)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "+1.34% gain on BSE (Exide Industries)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "+0.58% gain on BSE (Amara Raja Energy & Mobility)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "+0.48% gain on BSE (Indian Oil Corporation)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "-6.0% fall (Olectra Greentech)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-508-512","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "4.9"},
+    {"derived": null,"element_id": "quantity-604-609","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "4.34"},
+    {"derived": null,"element_id": "quantity-765-770","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "1.88"},
+    {"derived": null,"element_id": "quantity-1091-1096","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "1.34"},
+    {"derived": null,"element_id": "quantity-1205-1210","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "0.58"},
+    {"derived": null,"element_id": "quantity-1365-1370","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "0.48"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1563-1567"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-6","version": "2026-11-25"},"element_id": null,"mark_id": "m13","source_text": "6.0%","text": null,"time": null,"unit": "%","value": "-6"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Green Energy Stocks' Daily Moves",
+  "type": "bar",
+  "version": "2026-11-25"
+}

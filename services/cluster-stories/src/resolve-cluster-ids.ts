@@ -1,4 +1,5 @@
 /** How does accepted evidence deterministically become a candidate UUID slice? */
+import { assignHeirIds } from "@idhazh/assign-heir-ids";
 import { createHash } from "node:crypto";
 import { ClusterInputError } from "./cluster-errors";
 import { formatInstantMicros, hoursToMicros, instantMicros } from "./cluster-utc";
@@ -51,55 +52,17 @@ function mintClusterId(request: ResolveClusterIdsRequest, group: string[]): stri
   return ClusterUuid.parse(uuid.toString("hex"));
 }
 
-interface Overlap {
-  clusterId: string;
-  groupIndex: number;
-  shared: number;
-  earliest: bigint;
-}
-
 function allocateHeirs(
   live: ReadonlyMap<string, ActiveCluster>,
   groupByKey: ReadonlyMap<string, number>,
   times: ReadonlyMap<string, bigint>,
 ) {
-  const edges: Overlap[] = [];
-  for (const [clusterId, cluster] of live) {
-    const overlaps = new Map<number, Overlap>();
-    for (const key of cluster.keys) {
-      const groupIndex = groupByKey.get(key.canonical_key);
-      if (groupIndex === undefined) continue;
-      const at = times.get(key.canonical_key)!;
-      const edge = overlaps.get(groupIndex);
-      if (edge === undefined) {
-        overlaps.set(groupIndex, { clusterId, groupIndex, shared: 1, earliest: at });
-      } else {
-        edge.shared++;
-        if (at < edge.earliest) edge.earliest = at;
-      }
-    }
-    for (const edge of overlaps.values()) edges.push(edge);
-  }
-  edges.sort((left, right) =>
-    right.shared - left.shared
-    || (left.earliest < right.earliest ? -1 : left.earliest > right.earliest ? 1 : 0)
-    || compareIdentities(left.clusterId, right.clusterId)
-    || left.groupIndex - right.groupIndex
-  );
-
-  const heirs = new Map<string, number>();
-  const assigned = new Map<number, string>();
-  const strongestClaim = new Map<string, number>();
-  const claimed = new Set<number>();
-  for (const { clusterId, groupIndex } of edges) {
-    if (!strongestClaim.has(clusterId)) strongestClaim.set(clusterId, groupIndex);
-    claimed.add(groupIndex);
-    if (!heirs.has(clusterId) && !assigned.has(groupIndex)) {
-      heirs.set(clusterId, groupIndex);
-      assigned.set(groupIndex, clusterId);
-    }
-  }
-  return { heirs, assigned, strongestClaim, claimed };
+  return assignHeirIds({
+    earlier: [...live].map(([id, cluster]) => [id, cluster.keys.map(key => key.canonical_key)] as const),
+    groupOf: key => groupByKey.get(key),
+    firstSeenOf: key => times.get(key)!,
+    compareIds: compareIdentities,
+  });
 }
 
 function newestAcceptance(keys: Iterable<string>, times: ReadonlyMap<string, bigint>): bigint {
@@ -153,28 +116,31 @@ function settleMembership({
   const members = new Map([...assigned].map(([index, id]) => [id, new Set(canonicalGroups[index]!)]));
   const inherited = new Map([...live].map(([id, cluster]) => [id, instantMicros(cluster.last_report_at)]));
   for (const [id, cluster] of live) {
+    const keys = cluster.keys.map(key => key.canonical_key);
+    // Outside the window a cluster keeps only recent members, so old reports cannot chain forward.
+    const carried = keys.filter(key => !groupByKey.has(key) && times.get(key)! + inactivity > cutoff);
     const claim = strongestClaim.get(id);
     if (claim === undefined) {
-      members.set(id, new Set(cluster.keys.map(key => key.canonical_key)));
+      // A merged clock can outlive every member; the cluster then keeps them until it expires.
+      members.set(id, new Set(carried.length ? carried : keys));
       continue;
     }
-    const heir = heirs.get(id);
-    const target = assigned.get(heir ?? claim)!;
-    for (const key of cluster.keys) {
-      if (!groupByKey.has(key.canonical_key)) members.get(target)!.add(key.canonical_key);
+    if (heirs.has(id)) {
+      for (const key of carried) members.get(id)!.add(key);
+      continue;
     }
-    if (heir === undefined) {
-      const clock = inherited.get(id)!;
-      if (clock > inherited.get(target)!) inherited.set(target, clock);
-      changes.push({
-        cluster_id: id,
-        state: "merged",
-        changed_at: request.cutoff,
-        last_report_at: cluster.last_report_at,
-        expires_at: cluster.expires_at,
-        survivor_id: target,
-      });
-    }
+    // An absorbed cluster's unobserved members leave the slice; only its clock passes on.
+    const target = assigned.get(claim)!;
+    const clock = inherited.get(id)!;
+    if (clock > inherited.get(target)!) inherited.set(target, clock);
+    changes.push({
+      cluster_id: id,
+      state: "merged",
+      changed_at: request.cutoff,
+      last_report_at: cluster.last_report_at,
+      expires_at: cluster.expires_at,
+      survivor_id: target,
+    });
   }
 
   const active: ActiveCluster[] = [];

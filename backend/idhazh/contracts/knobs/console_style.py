@@ -58,6 +58,9 @@ class ConsoleColors(Model):
     chart_input_cut_feeds: tuple[Color, Color, Color, Color, Color] = (
         "#258eb4", "#086bd1", "#9f1853", "#c48349", "#cd4b59",
     )
+    chart_segment_fills: tuple[Color, Color, Color, Color, Color] = (
+        "#036bb9", "#794db6", "#018683", "#c78707", "#a0388f",
+    )
     chart_parked_wait: Color = "#a64f2a"
     chart_hardware_read: Color = "#23804a"
     chart_hardware_written: Color = "#9f1853"
@@ -68,15 +71,18 @@ class ConsoleColors(Model):
     chart_thermal_violet: Color = "#7858c5"
     chart_thermal_yellow: Color = "#e1b830"
     chart_context_limit: Color = "#c33442"
-    judge_draw_lower: Color = "#267d75"
-    judge_draw_middle: Color = "#777fad"
-    judge_draw_upper: Color = "#c35088"
+    judge_draw_lower: Color = "#e0523a"
+    judge_draw_middle: Color = "#e8ce24"
+    judge_draw_upper: Color = "#2e9e63"
     judge_baseline_brier: Color = "#a64f2a"
     judge_psi_quiet: Color = "#faf8f4"
     judge_psi_moderate: Color = "#f8f1e0"
     judge_psi_significant: Color = "#fceee8"
     judge_unclear: Color = "#e8ce24"
     judge_split: Color = "#78cbee"
+    judge_entropy_low: Color = "#cfcbef"
+    judge_entropy_middle: Color = "#9561c9"
+    judge_entropy_high: Color = "#8b1b7b"
     operation_written: Color = "#258e64"
     operation_partial: Color = "#e2b019"
     operation_deferred: Color = "#d97f14"
@@ -111,6 +117,8 @@ class ConsoleColors(Model):
             raise ValueError("categorical must contain eight distinct colors")
         if len(set(self.chart_input_cut_feeds)) != len(self.chart_input_cut_feeds):
             raise ValueError("chart_input_cut_feeds must contain five distinct colors")
+        if len(set(self.chart_segment_fills)) != len(self.chart_segment_fills):
+            raise ValueError("chart_segment_fills must contain five distinct colors")
         return self
 
 
@@ -144,6 +152,9 @@ class DarkConsoleColors(ConsoleColors):
     chart_run_failed: Color = "#e9697c"
     chart_run_share: Color = "#daebff"
     chart_run_warning: Color = "#e5b77f"
+    chart_segment_fills: tuple[Color, Color, Color, Color, Color] = (
+        "#3093ec", "#a278e4", "#1abcb8", "#efa30f", "#d66ac1",
+    )
     chart_parked_wait: Color = "#f3a579"
     chart_hardware_read: Color = "#54cf83"
     chart_hardware_written: Color = "#ff7eb6"
@@ -153,15 +164,18 @@ class DarkConsoleColors(ConsoleColors):
     chart_thermal_violet: Color = "#b098f2"
     chart_thermal_yellow: Color = "#f8d659"
     chart_context_limit: Color = "#fa6f7a"
-    judge_draw_lower: Color = "#5cc3b3"
-    judge_draw_middle: Color = "#8b97c9"
-    judge_draw_upper: Color = "#e986b8"
+    judge_draw_lower: Color = "#f0836c"
+    judge_draw_middle: Color = "#ffe252"
+    judge_draw_upper: Color = "#4bbd84"
     judge_baseline_brier: Color = "#f3a579"
     judge_psi_quiet: Color = "#262622"
     judge_psi_moderate: Color = "#392f20"
     judge_psi_significant: Color = "#392924"
     judge_unclear: Color = "#ffe252"
     judge_split: Color = "#78cbee"
+    judge_entropy_low: Color = "#3c3f8f"
+    judge_entropy_middle: Color = "#8a5cd6"
+    judge_entropy_high: Color = "#f285d0"
     operation_written: Color = "#48c99b"
     operation_partial: Color = "#f7ce46"
     operation_deferred: Color = "#f2b54b"

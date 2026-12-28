@@ -6,7 +6,6 @@ import { buildDeclaration } from "./build-gardener-config";
 
 const task = (...given: Parameters<typeof buildDeclaration>) => TaskPolicySchema.parse(buildDeclaration(...given));
 const DAY_RETENTION = task("retention");
-const MONTH_RETENTION = task("retention", "active", { window: { unit: "months", value: 3 } });
 const COMPACTION = task("compaction");
 const COLLECTION = task("collection");
 
@@ -15,10 +14,9 @@ describe("a range an operator names", () => {
     expect(readOperatorPeriodRange(undefined, undefined, DAY_RETENTION)).toBeNull();
   });
 
-  test("is days for a task that keeps days, and months for a compaction or a task that keeps months", () => {
+  test("is days for a retention task and months for a compaction task", () => {
     expect(readOperatorPeriodRange("2026-09-01", "2026-09-01", DAY_RETENTION)).toEqual(["2026-09-01", "2026-09-01"]);
     expect(readOperatorPeriodRange("2026-08", "2026-09", COMPACTION)).toEqual(["2026-08", "2026-09"]);
-    expect(readOperatorPeriodRange("2026-08", "2026-09", MONTH_RETENTION)).toEqual(["2026-08", "2026-09"]);
   });
 
   test.each([

@@ -194,21 +194,6 @@
       ]
     },
     {
-      "name": "item-health-summary",
-      "lifecycle_status": "active",
-      "description": "Daily totals of item health for each step, kept after the per-item rows are deleted.",
-      "onboarded": "2026-09-27",
-      "ledgers": [
-        {
-          "name": "item-health-summary",
-          "publish_to_data_explorer": true,
-          "grain": "raw-and-compact",
-          "prefix": ["item-health-summary"],
-          "suffix": null
-        }
-      ]
-    },
-    {
       "name": "published",
       "lifecycle_status": "active",
       "description": "Every article address already published, so a story does not run twice.",
@@ -271,7 +256,7 @@
     {
       "name": "content-similarity-judge",
       "lifecycle_status": "active",
-      "description": "Model verdicts on whether two items tell the same story, the two thresholds that follow from them, and the hand marks beside them.",
+      "description": "Model verdicts on whether two items report the same event, the two thresholds that follow from them, and the hand marks beside them.",
       "onboarded": "2026-09-21",
       "ledgers": [
         {
@@ -413,6 +398,96 @@
           "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["live-telemetry-runs"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-quality",
+      "lifecycle_status": "retired",
+      "description": "One row per Track topics run until topic-metrics took over: topic, event-chain and labelled linking measures.",
+      "onboarded": "2026-12-26",
+      "ledgers": [
+        {
+          "name": "topic-quality",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-quality"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-metrics",
+      "lifecycle_status": "active",
+      "description": "One row per metric each Track topics run measured, named by config/topic-metrics.json.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-metrics",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-metrics"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-tree-cases",
+      "lifecycle_status": "active",
+      "description": "The questions Track topics asks the similarity judge about its topics, events and story clusters.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-tree-cases",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-tree-cases"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-tree-verdicts",
+      "lifecycle_status": "active",
+      "description": "The similarity judge's two readings of each topic-tree question.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-tree-verdicts",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-tree-verdicts"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "tree-setting-trials",
+      "lifecycle_status": "active",
+      "description": "Every grouping setting tried on the topic tree, its gain and whether it is in force.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "tree-setting-trials",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["tree-setting-trials"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-tree-view",
+      "lifecycle_status": "active",
+      "description": "The console's Topics view: lineage, event threads and the newest days' judged story clusters, replaced each night.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-tree-view",
+          "publish_to_data_explorer": false,
+          "grain": "tree",
+          "prefix": ["topic-tree-view"],
           "suffix": null
         }
       ]

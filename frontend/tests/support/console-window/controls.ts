@@ -13,13 +13,15 @@ export function config() { return JSON.parse(
 		today_anchor?: 'right' | 'centre';
 	};
 }; }
-export function telemetry() { return JSON.parse(
+export function itemHealth() { return JSON.parse(
 	readFileSync(
-		resolve(process.cwd(), '..', 'config', 'gardener', 'telemetry-aggregate.json'),
+		resolve(process.cwd(), '..', 'config', 'gardener', 'compact-item-health.json'),
 		'utf8'
 	)
 ) as {
-	series?: Record<string, { unit: string; value?: number }>;
+	monthly_window?: { unit: string };
+	yearly_keep_months?: number;
+	yearly_prune_enable?: boolean;
 }; }
 export function presets() { return config().console?.window_presets ?? [1, 7, 14, 30, 90]; }
 export function defaultDays() { return config().console?.default_window_days ?? 14; }
@@ -39,6 +41,16 @@ export async function hydrated(page: Page) {
 	// Disabled in the prerendered document and enabled on mount, so waiting for
 	// it is waiting for the control to be able to do anything at all.
 	await expect(page.locator(`[data-window-preset="${defaultDays()}"] input`)).toBeEnabled();
+}
+
+/** Panel groups below the first draw only once they near the viewport, which nothing watches before mount. */
+export async function revealPanelGroups(page: Page) {
+	await hydrated(page);
+	for (const group of await page.locator('[data-console-group]').all()) {
+		await group.scrollIntoViewIfNeeded();
+		await expect(group).not.toHaveAttribute('data-console-group-deferred', 'true');
+	}
+	await expect(page.locator('[data-console-group-deferred]')).toHaveCount(0);
 }
 
 export async function setWindow(page: Page, days: number) {

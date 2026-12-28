@@ -1,6 +1,7 @@
 /** Which hardware row does an operator's run file before its first task, when the app config asks for one? */
 import { join } from "node:path";
 import { HOST_FINGERPRINT_PRODUCER } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadConfig, loadSettings, persistFingerprint } from "@idhazh/host-fingerprints";
 import { SHARD_JOB } from "./declare-shard-run";
 import type { ShardIdentity } from "./declare-shard-run";
@@ -20,7 +21,7 @@ export type OpeningCapture = Readonly<{
 }>;
 
 /**
- * File this machine's opening reading as the Python runner does, and hand back the files written, which a refused
+ * File this machine's opening reading, and hand back the files written, which a refused
  * shard removes again. The reading is an instrument: a failure to take it is said and never fails the run.
  */
 export async function captureOpeningFingerprint({ repoRoot, configDir, identity }: OpeningCapture): Promise<readonly string[]> {
@@ -41,9 +42,9 @@ export async function captureOpeningFingerprint({ repoRoot, configDir, identity 
     return captured.files.map(file => join(outputRoot, file.path));
   } catch (error) {
     const message = `opening fingerprint unavailable for ${SHARD_JOB}: ${nameErrorType(error)}`;
-    process.stderr.write(process.env.GITHUB_ACTIONS === "true"
-      ? `::warning title=Task Performance::${message}\n`
-      : `Task Performance: ${message}\n`);
+    writeLogLine(process.env.GITHUB_ACTIONS === "true"
+      ? `::warning title=Task Performance::${message}`
+      : `Task Performance: ${message}`);
     return [];
   }
 }

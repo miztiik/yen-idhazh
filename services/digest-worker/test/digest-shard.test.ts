@@ -13,7 +13,10 @@ import {
   createRootContext,
   readTraceContext,
   readDigestSelection,
+  STORY_FACTS_FILENAME,
+  StoryFactsSchema,
   writeTraceContext,
+  WorkerSummaryCaptureReadSchema,
 } from "@idhazh/common-contracts";
 import { createTaskPerformanceHandler, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
@@ -34,6 +37,7 @@ import { recordDigestShard } from "../src/record-digest-shard";
 import { requestDigestSummary, type DigestModelExchange } from "../src/digest-model-exchange";
 import { fitDigestSummaryArticle } from "../src/fit-digest-summary-article";
 import { prepareDigestShardArticles } from "../src/prepare-digest-shard-articles";
+import { prepareDigestShardWork } from "../src/prepare-digest-shard-work";
 import { processDigestShardWork } from "../src/process-digest-shard-work";
 import { runDigestShard } from "../src/run-digest-shard";
 import { createDigestMachine } from "../src/record-digest-performance";
@@ -176,25 +180,18 @@ function summaryOf(selected: ReturnType<typeof selectedArticle>) {
 }
 
 function healthOf(selected: ReturnType<typeof selectedArticle>) {
-  const visual = visualOf(selected);
-  const visualId = createHash("sha256")
-    .update(["visual-id-v1", visual.item_id, visual.url_key, visual.decided_at].join("\0")).digest("hex");
   return ItemHealthRowSchema.parse({
     date: "2026-12-18",
     run_id: "2026-12-18-1",
     item_id: selected.item_id,
     url_key: selected.url_key,
-    canonical_url: selected.canonical_url,
     source_id: selected.feed_id,
-    vertical: null,
     stage: "publish",
     outcome: "ok",
-    source_chars: selected.article_text.length,
     source_words: selected.word_count,
     source_words_before_cap: selected.word_count,
     machine_shard: 0,
     machine_job: "work",
-    visual_id: visualId,
   });
 }
 
@@ -411,13 +408,16 @@ test("native Work prepares and records a selected article using recorded service
   let analysisTrace = "";
   const result = await runDigestShard({
     root: repo, selectedArticlesPath, itemsDirectory, performanceDirectory,
-    captureDirectory,
+    captureDirectory, storyFactsDirectory: join(root, "story-facts"),
     visualAttemptStateRoot: stateRoot,
     onVisualAttempt: file => { completedVisuals.push(file); },
     dispatchCount, shard, writer,
     faithfulness: false, signal: new AbortController().signal, searchBinding: null,
     textAnalysisTransport: async (_url, init) => {
-      analysisTrace = new Headers(init.headers).get("traceparent") ?? "";
+      // The story facts ask for a parse after the analysis; only the analysis is traced.
+      if (!(init.body as string).includes("linguistic_tokens")) {
+        analysisTrace = new Headers(init.headers).get("traceparent") ?? "";
+      }
       return Response.json({
         features: [
           { feature: "entities", status: "complete", data: { mentions: [] } },
@@ -447,6 +447,9 @@ test("native Work prepares and records a selected article using recorded service
     }),
   });
   expect(result).toEqual({ planned: 1, completed: 1, abandoned: 0 });
+  // The recorded reply answers no parse, so the shard's facts hold the text's fingerprint and no action.
+  const facts = StoryFactsSchema.parse(JSON.parse((await readFile(join(root, "story-facts", STORY_FACTS_FILENAME), "utf8")).trim()));
+  expect(facts).toMatchObject({ story_key: selected.item_id, did: null, fingerprint_complete: true });
   const tracePath = join(performanceDirectory, ...digestTracePaths(writer).source_path.split("/"));
   const traceText = await readFile(tracePath, "utf8");
   const span = JSON.parse(traceText.trim());
@@ -469,6 +472,7 @@ test("native Work prepares and records a selected article using recorded service
   const inputs = await Bun.file(join(itemsDirectory, "inputs.json")).json();
   expect(inputs.turn_markers_sha256).toMatch(/^[a-f0-9]{64}$/u);
   const capture = await Bun.file(join(captureDirectory, `${selected.item_id}.summary.json`)).json();
+  expect(WorkerSummaryCaptureReadSchema.safeParse(capture).success).toBe(true);
   const expectedPrompt = summaryMessages.map(message =>
     `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
   ).join("") + "<|im_start|>assistant";
@@ -480,14 +484,12 @@ test("native Work prepares and records a selected article using recorded service
   const visual = VisualDecisionSchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.visual.json`)).json());
   expect(visual).toMatchObject({ kind: "none", none_reason: "not_reachable", asked_the_model: true });
   expect(health).toMatchObject({
-    summary_budget_tokens: summaryBudget, run_visual_decision: false, slot_id: 0, kv_tokens_at_start: 64,
-    prefix_shared_with_previous: true, summary_cache_pct: 20, summary_prefill_tokens_per_s: 72_000,
-    summary_decode_tokens_per_s: 21_000, summary_finish_reason: "stop", label_budget_tokens: null,
+    summary_budget_tokens: summaryBudget, summary_finish_reason: "stop",
     n_ctx_configured: inputs.n_ctx, n_threads: inputs.n_threads, n_batch: inputs.n_batch,
     model_quantisation: inputs.quantisation.toLowerCase(), temperature: Number(inputs.sampling.temperature),
+    section_ids: [], tags: ["chips"],
   });
   expect(health.summary_ms).toBeGreaterThanOrEqual(0);
-  expect(health.model_wait_ms).toBe(Math.max(health.summarize_ms! - 3, 0));
   expect(health.stage_gap_ms).toBe(health.item_total_ms! - health.analyze_ms! - health.summarize_ms!);
   expect(completedVisuals).toHaveLength(1);
   expect(completedVisuals[0]!.visual_id).toMatch(/^[a-f0-9]{64}$/u);
@@ -496,6 +498,60 @@ test("native Work prepares and records a selected article using recorded service
   });
   expect(persisted).toMatchObject({ status: "written", items_planned: 1, items_recorded: 1 });
 }, PLANNER_AND_WORK_TEST_TIMEOUT_MS);
+
+test("a parse too slow for its limit costs no article its entities or sentences, and no later one is asked", async () => {
+  const root = await temporaryRoot();
+  const selected = ["[Acme](/acme) bought Globex.", "Initech hired Hooli.", "Umbrella sold Wayne."]
+    .map((article_text, index) => ({ ...selectedArticle(index + 1), article_text }));
+  const prepared = prepareDigestShardArticles({
+    selection: { articles: selected, rank_offset: 0 } as unknown as
+      Parameters<typeof prepareDigestShardArticles>[0]["selection"],
+    shard: 0, dispatchCount: 1, truncationCapTokens: 1_000, minimumSourceWords: 0,
+  });
+  const token = (text: string, start_char: number, dependency: string, lemma = text) => ({
+    text, start_char, end_char: start_char + text.length, sentence_index: 0, lemma,
+    part_of_speech: dependency === "ROOT" ? "VERB" : dependency === "punct" ? "PUNCT" : "PROPN", dependency,
+    head_index: 1, morphology: null,
+  });
+  const complete = (feature: string, data: object) => ({ feature, status: "complete", data, error: null });
+  const requested: string[][] = [];
+  const work = await prepareDigestShardWork({
+    root: resolve(import.meta.dir, "../../../"), prepared, itemsDirectory: join(root, "items"),
+    signal: new AbortController().signal, searchBinding: null, storyFactsDirectory: join(root, "story-facts"),
+    textAnalysisTransport: async (_url, init) => {
+      const { text, features } = JSON.parse(init.body) as { text: string; features: string[] };
+      requested.push([features.join(), text]);
+      const parse = features.includes("linguistic_tokens");
+      if (parse && text.startsWith("Initech")) throw new DOMException("too slow", "TimeoutError");
+      const name = text.match(/[A-Za-z]+/u)![0];
+      const at = text.indexOf(name);
+      return Response.json({ features: [
+        complete("entities", { mentions: [{ text: name, label: "ORG", start_char: at, end_char: at + name.length }] }),
+        complete("sentences", { sentences: [{ text, start_char: 0, end_char: text.length, sentence_index: 0 }] }),
+        ...(parse && name === "Acme" ? [complete("linguistic_tokens", { tokens: [
+          token("Acme", 0, "nsubj"), token("bought", 5, "ROOT", "buy"), token("Globex", 12, "dobj"),
+          token(".", 18, "punct"),
+        ] })] : []),
+      ] });
+    },
+  });
+  expect(work.map(item => [item.analysis.outcome, item.analysis.mentions.length]))
+    .toEqual([["ok", 1], ["ok", 1], ["ok", 1]]);
+  // The analysis the job uses reads the article as it is; facts are asked about its prose, after every analysis.
+  expect(requested).toEqual([
+    ["entities,sentences", "[Acme](/acme) bought Globex."], ["entities,sentences", "Initech hired Hooli."],
+    ["entities,sentences", "Umbrella sold Wayne."],
+    ["entities,sentences,linguistic_tokens", "Acme bought Globex."],
+    ["entities,sentences,linguistic_tokens", "Initech hired Hooli."],
+  ]);
+  const facts = (await readFile(join(root, "story-facts", STORY_FACTS_FILENAME), "utf8")).trim().split("\n")
+    .map(line => StoryFactsSchema.parse(JSON.parse(line)));
+  // Without a parse, a name the analysis found stays where the prose keeps it word for word.
+  expect(facts.map(row => [row.story_key, row.did, row.entities.map(entity => entity.text)])).toEqual([
+    [selected[0]!.item_id, "buy", ["Acme"]], [selected[1]!.item_id, null, ["Initech"]],
+    [selected[2]!.item_id, null, ["Umbrella"]],
+  ]);
+});
 
 test("native Work skips a real empty planner HTTP artifact without opening services", async () => {
   const repo = resolve(import.meta.dir, "../../../");
@@ -662,7 +718,7 @@ test("model work takes the shortest sources first and keeps selection order for 
   const sealed = records.filter(record => record.name === "item.done");
   expect(sealed.map(record => record.item_id)).toEqual(modelOrder);
   const health = ItemHealthRowSchema.parse(await Bun.file(join(itemsDirectory, `${modelOrder[0]}.health.json`)).json());
-  expect(sealed[0]).toMatchObject({ code: health.code, stage_gap_ms: health.stage_gap_ms, model_wait_ms: null });
+  expect(sealed[0]).toMatchObject({ code: health.code, stage_gap_ms: health.stage_gap_ms });
   expect(records.some(record => record.name === "model.waiting")).toBe(false);
   expect(records.at(-1)).toMatchObject({ name: "shard.done", items: 3, failures: { model_refused: 3 } });
   expect(lines.join("")).not.toContain(work[0]!.article.canonical_url);
@@ -1039,17 +1095,15 @@ test("Work retains wind decisions before scoring and seals items without optiona
     const root = await temporaryRoot();
     const recording = await writeRecording(root);
     const itemsDirectory = join(root, "new-items");
-    const evidenceDirectory = join(root, "evidence");
     const captureDirectory = join(root, "captures");
     if (outcome === "telemetry-unavailable") {
       await mkdir(join(recording.stateRoot, "raw"));
       await Promise.all([
-        writeFile(evidenceDirectory, ""),
         writeFile(captureDirectory, ""),
         writeFile(join(recording.stateRoot, "raw", "visual-design-attempts"), ""),
       ]);
     } else {
-      await Promise.all([mkdir(evidenceDirectory), mkdir(captureDirectory)]);
+      await mkdir(captureDirectory);
     }
     const rawSelection = await Bun.file(recording.selectedArticlesPath).json();
     const text = "Wind output reached 1,000 MW in 2023.\n\nIt reached 1,200 MW in 2024.\n\nIt reached 900 MW in 2025.";
@@ -1142,7 +1196,7 @@ test("Work retains wind decisions before scoring and seals items without optiona
     await writeDigestPipelineInputs(itemsDirectory, inputs);
     await writeDigestPreparedArticle(itemsDirectory, article);
     const processing = processDigestShardWork({
-      selection, writer: recordInput(recording).writer, itemsDirectory, exchange, evidenceDirectory, recordVisual,
+      selection, writer: recordInput(recording).writer, itemsDirectory, exchange, recordVisual,
       contextTokens: inputs.n_ctx,
       work: [{
         selected, article, sourceText: fitted.sourceText, summaryAdmission: fitted.summaryAdmission, index: 0,
@@ -1174,9 +1228,9 @@ test("Work retains wind decisions before scoring and seals items without optiona
       text, version: ARTICLE_VERSION, context_cropped: true, truncated: true, truncated_at_tokens: 30,
       word_count: words, source_word_count: fullText.split(/\s+/u).length,
     });
-    expect(countedPrompts).toHaveLength(2);
+    expect(countedPrompts).toHaveLength(3);
     expect(countedPrompts[0]).toContain("The report also");
-    expect(countedPrompts[1]).toBe(recordedTemplate({ messages: summaryMessages }).prompt);
+    expect(countedPrompts.at(-1)).toBe(recordedTemplate({ messages: summaryMessages }).prompt);
     expect(summaryMessages[1]!.content).toContain(text);
     expect(summaryMessages[1]!.content).not.toContain("grid expansion");
     expect(await Bun.file(join(itemsDirectory, `${article.item_id}.summary.json`)).json())
@@ -1223,20 +1277,10 @@ test("Work retains wind decisions before scoring and seals items without optiona
       source_digest: createHash("sha256").update(text, "utf8").digest("hex"),
     });
     expect(evalRow).not.toHaveProperty("coherence");
-    const evidenceName = createHash("sha256")
-      .update([evalRow.url_key, evalRow.output_digest, evalRow.scorer_version].join("|")).digest("hex");
-    const evidence = await Bun.file(join(evidenceDirectory, `${evidenceName}.json`)).json();
-    expect(evidence).toMatchObject({
-      version: "2026-09-13T22:00", url_key: evalRow.url_key, output_digest: evalRow.output_digest,
-      scorer_version: evalRow.scorer_version, premise: text, source_digest: evalRow.source_digest,
-      summary: "Wind output increased over two years, with the largest reported figure reached in 2024.",
-    });
 
     const decision = await Bun.file(join(itemsDirectory, `${article.item_id}.visual.json`)).json();
     expect(decision.kind).toBe(outcome);
     if (outcome === "chart") {
-      const health = ItemHealthRowSchema.parse(await Bun.file(join(itemsDirectory, `${article.item_id}.health.json`)).json());
-      expect(health.run_visual_decision).toBe(true);
       expect(decision.model_reason).toBeNull();
       expect(visualCapture.finish_reason).toBe("length");
       expect(visualCapture.reply).toEndWith('"model_reason":"Unfinished');
@@ -1354,12 +1398,12 @@ test("private output directories cannot overlap uploaded item or performance pat
   })).rejects.toThrow("must not overlap");
   await expect(resolveDigestPrivateDirectories({
     itemsDirectory, performanceDirectory, captureDirectory: join(root, "private"),
-    evidenceDirectory: join(root, "private", "evidence"),
+    visualAttemptStateRoot: join(root, "private", "state"),
   })).rejects.toThrow("must not overlap");
   const alias = join(root, "items-alias");
   await symlink(itemsDirectory, alias, "junction");
   await expect(resolveDigestPrivateDirectories({
-    itemsDirectory, performanceDirectory, evidenceDirectory: join(alias, "evidence"),
+    itemsDirectory, performanceDirectory, captureDirectory: join(alias, "captures"),
   })).rejects.toThrow("must not overlap");
 });
 

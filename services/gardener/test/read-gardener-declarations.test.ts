@@ -21,7 +21,7 @@ async function captureRefusal(root: string): Promise<GardenerDeclarationRefusal>
 describe("which files a wake reads", () => {
   test("reads the config and the declarations it names, in sorted order", async () => {
     const root = await makeConfigRoot();
-    await writeGarden(root, 2, { traces: buildDeclaration("retention"), seen: buildDeclaration("retention", "paused") });
+    await writeGarden(root, 2, { traces: buildDeclaration("retention"), seen: buildDeclaration("retention", "paused", { owns: ["state/other"] }) });
 
     const { config, tasks } = await readGardenerDeclarations(root);
 
@@ -142,15 +142,6 @@ describe("a declaration the planner never read before", () => {
     expect(refusal.message).not.toContain("state/traces");
   });
 
-  test("a key a record holds is shown as `*`, though it is spelt like a slug", async () => {
-    const root = await makeConfigRoot();
-    await writeGarden(root, 2, { traces: buildDeclaration("retention", "active", { series: { [MARKER]: { unit: "days", value: 0 } } }) });
-
-    const refusal = await captureRefusal(root);
-
-    expect(refusal.rule).toBe("too_small@series.*.value");
-    expect(refusal.message).not.toContain(MARKER);
-  });
 });
 
 describe("text that is not JSON", () => {

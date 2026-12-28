@@ -1,0 +1,51 @@
+{
+  "axis_titles": {
+    "size": "Coles online share of sales (%)",
+    "x": "Sales impact per week (lost sales)",
+    "y": "Total fiscal-year loss estimate"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [
+      "m4",
+      "m5"
+    ],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-zf5ppz1zc0bfxky3",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1689-1701","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "$","value": "1600000000"},
+    {"derived": null,"element_id": "quantity-3652-3664","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "$","value": "100000000"},
+    {"derived": null,"element_id": "quantity-2514-2526","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "$","value": "200000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-3622-3633"],"source_unit": null,"unit": "$","unit_table_version": null,"value": "-50000000","version": "2026-11-25"},"element_id": null,"mark_id": "m3","source_text": "$50 million","text": null,"time": null,"unit": "$","value": "-50000000"},
+    {"derived": null,"element_id": "quantity-3231-3242","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "17"},
+    {"derived": null,"element_id": "quantity-2801-2812","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "15"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Woolworths weekly lost sales, fiscal-year loss estimate, online share of Woolwro","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Extra IT spend per retailer, Coles sales uplift estimate, online share of Woolw","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Woolworths cyber-attack fallout",
+  "type": "bubble",
+  "version": "2026-11-25"
+}

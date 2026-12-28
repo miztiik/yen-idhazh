@@ -40,8 +40,12 @@ export function dayMonth(date: string): string {
 	return `${day} ${MONTHS[month - 1]!.slice(0, 3)}`;
 }
 
+export function clockTime(timestamp: string): string {
+	return timestamp.slice(11, 16);
+}
+
 export function clockUtc(timestamp: string): string {
-	return timestamp.slice(11, 16) + ' UTC';
+	return clockTime(timestamp) + ' UTC';
 }
 
 /** Which shape a story printed its own time in.
@@ -129,4 +133,9 @@ export function swatchIndex(sourceId: string): number {
 
 export function plural(count: number, one: string, many: string): string {
 	return `${count} ${count === 1 ? one : many}`;
+}
+
+/** A download's size as a reader reads it. */
+export function downloadSize(mb: number): string {
+	return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`;
 }

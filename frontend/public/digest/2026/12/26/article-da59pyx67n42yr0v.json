@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Month / Period",
+    "y": "Net dollar position (billion USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-da59pyx67n42yr0v",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$23.84 billion net sales (Oct 2026)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$6.94 billion net purchases (Sep)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$24.96 billion purchased; $48.79 billion sold (Oct)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "$11.88 billion net sales (Oct 2025)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-237-251","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "23840000000"},
+    {"derived": null,"element_id": "quantity-299-312","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "6940000000"},
+    {"derived": null,"element_id": "quantity-447-461","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "48790000000"},
+    {"derived": null,"element_id": "quantity-559-573","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "11880000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "RBI's Net Dollar Position",
+  "type": "bar",
+  "version": "2026-11-25"
+}

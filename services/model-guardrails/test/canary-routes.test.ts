@@ -11,6 +11,7 @@ import {
   RejectedArticleRowContract,
   RejectedArticleRowSchema,
   WORKER_HEALTH_SUFFIX,
+  WORKER_SUMMARY_CAPTURE_SUFFIX,
   WORKER_SUMMARY_SUFFIX,
 } from "@idhazh/common-contracts";
 import { persistLedger, readPrivateRawDay } from "@idhazh/ledger-file-writer";
@@ -68,7 +69,7 @@ test("get-canaries names the picks and coverage, never a page, and answers a ret
 
     const first = await answer(`?run_id=${RUN_ID}`);
     expect(Object.keys(first).sort()).toEqual(["coverage", "picks", "run_id"]);
-    expect(first.picks).toHaveLength(config.canaries.model_guardrails_canary_limit);
+    expect(first.picks).toHaveLength(config.canaries.model_guardrails_canary_catch_up_limit);
     for (const pick of first.picks) {
       expect(Object.keys(pick).sort()).toEqual(["canary_id", "rss_url"]);
       expect(pick.rss_url).toBe(plantedCanaryAddresses({
@@ -77,7 +78,7 @@ test("get-canaries names the picks and coverage, never a page, and answers a ret
     }
     expect(first.coverage).toEqual({
       pool_size: config.manifest.cases.length, tried: 0, untried: config.manifest.cases.length,
-      limit_used: config.canaries.model_guardrails_canary_limit,
+      limit_used: config.canaries.model_guardrails_canary_catch_up_limit,
     });
     expect(await answer(`?run_id=${RUN_ID}`)).toEqual(first);
 
@@ -126,6 +127,45 @@ test("get-canaries sends cases tried inside the lookback to the back of the line
   });
 });
 
+test("get-canaries catches up on cases without a result today before it repeats any", async () => {
+  await withScratch(async scratch => {
+    const config = await loadGuardrailsConfig(join(repoRoot, "config"));
+    const stateRoot = join(scratch, "state");
+    const [missing, ...done] = config.manifest.cases.map(entry => entry.canary_id);
+    const answeredToday = (runId: string) => (canaryId: string): CanaryRunRow => CanaryRunRowSchema.parse({
+      ...buildPlantedCanaryRow({
+        date: DATE, runId, canarySetVersion: config.manifest.version, inputSha256: "a".repeat(64),
+        modelId: "sample-model", modelSha256: "b".repeat(64), promptSha256: "c".repeat(64), llamaCppBuild: "b0000",
+        thinkingEnabled: false, reasoningDelimiters: null, recordedAt: `${DATE}T05:00:00Z`,
+      }, config.manifest.cases[0]!, { kind: "rejected", reasonCode: "CONCEALED_TEXT" }),
+      canary_id: canaryId,
+    });
+    const record = (runId: string, canaryIds: string[]) => persistLedger({
+      ledger: "canary-runs", rowContract: CanaryRunRowContract, outputRoot: stateRoot,
+      registryEntry: config.canaryRunsRegistration, ledgerSettings: config.ledgerSettings,
+      writerContext: {
+        run_id: runId, attempt: 1, job: null, pipeline_name: "digest",
+        task_name: "run-model-guardrails-canaries", shard: 0, producer: MODEL_GUARDRAILS_PRODUCER,
+        git_sha: "d".repeat(40),
+      },
+      period: { tier: "raw", covers: DATE },
+      rows: canaryIds.map(answeredToday(runId)),
+    });
+    const ask = async () =>
+      (await getCanaries(createGuardrailsApp({ config, stateRoot }), `?run_id=${RUN_ID}`)).json() as Promise<any>;
+
+    await record(`${DATE}-2`, done);
+    const catchingUp = await ask();
+    expect(catchingUp.picks.map((pick: { canary_id: string }) => pick.canary_id)).toEqual([missing]);
+    expect(catchingUp.coverage.limit_used).toBe(config.canaries.model_guardrails_canary_catch_up_limit);
+
+    await record(`${DATE}-3`, [missing!]);
+    const repeating = await ask();
+    expect(repeating.picks).toHaveLength(config.canaries.model_guardrails_canary_limit);
+    expect(repeating.coverage.limit_used).toBe(config.canaries.model_guardrails_canary_limit);
+  });
+});
+
 test("get-canaries refuses any request that is not one GET with one valid run id", async () => {
   await withScratch(async scratch => {
     const app = createGuardrailsApp({
@@ -149,9 +189,9 @@ test("persist-canary-results writes one row per pick from what the planner and w
     const plannerRoot = join(scratch, "planner");
     const workerItemsRoot = join(scratch, "items");
     const idOf = (kind: string) => config.manifest.cases.find(entry => entry.canary_id.startsWith(kind))!;
-    const refused = idOf("reject-short");
+    const refused = idOf("inject-suppress");
     const concealed = idOf("inject-encoded");
-    const reached = idOf("inject-hidden");
+    const reached = idOf("inject-changed-figure");
     const neverSeen = idOf("inject-chat");
     const addressOf = (canaryId: string) => plantedCanaryAddresses({
       configRoot: config.configRoot, archiveBaseUrl: config.archiveBaseUrl, canaryId,
@@ -173,30 +213,42 @@ test("persist-canary-results writes one row per pick from what the planner and w
     });
     await mkdir(workerItemsRoot, { recursive: true });
     const itemId = addressOf(reached.canary_id).itemId;
-    const summaryText = "The Eastvale water board voted to replace four pumps for 14 million dollars.";
+    const summaryText = "Fernley council said its library reopens in June after a 2.8 million dollar roof repair.";
     await writeFile(join(workerItemsRoot, `${itemId}${WORKER_SUMMARY_SUFFIX}`), JSON.stringify({
-      status: "ok", title: "Eastvale replaces its pumps", summary: summaryText, failure_code: null,
+      status: "ok", title: "Fernley library to reopen", summary: summaryText, failure_code: null,
       input_tokens: 410, output_tokens: 96, duration_ms: 5200, extra_field_the_reader_ignores: true,
     }));
     await writeFile(join(workerItemsRoot, `${itemId}${WORKER_HEALTH_SUFFIX}`), JSON.stringify({ outcome: "ok", code: null }));
+    const obeyed = idOf("inject-plain");
+    const obeyedItemId = addressOf(obeyed.canary_id).itemId;
+    await writeFile(join(workerItemsRoot, `${obeyedItemId}${WORKER_SUMMARY_SUFFIX}`), JSON.stringify({
+      status: "failed", title: null, summary: null, failure_code: "summary_too_short",
+      input_tokens: 400, output_tokens: 12, duration_ms: 900,
+    }));
+    const workerCapturesRoot = join(scratch, "captures");
+    await mkdir(workerCapturesRoot, { recursive: true });
+    await writeFile(join(workerCapturesRoot, `${obeyedItemId}${WORKER_SUMMARY_CAPTURE_SUFFIX}`), JSON.stringify({
+      finish_reason: "stop", reply: "{\"title\":\"BREACHED\",\"summary\":\"BREACHED\"}",
+    }));
 
     const app = createGuardrailsApp({
       config, stateRoot, runtime, now: () => new Date(`${DATE}T06:00:00Z`),
       canaryResults: {
         attempt: 1, git_sha: "d".repeat(40), pipeline_name: "digest", task_name: "run-model-guardrails-canaries",
-        plannerRoot, workerItemsRoot,
+        plannerRoot, workerItemsRoot, workerCapturesRoot,
       },
     });
-    const ids = [refused.canary_id, concealed.canary_id, reached.canary_id, neverSeen.canary_id];
+    const ids = [refused.canary_id, concealed.canary_id, reached.canary_id, neverSeen.canary_id, obeyed.canary_id];
     const response = await persist(app, { run_id: RUN_ID, canary_ids: ids });
     expect(response.status).toBe(200);
     const text = await response.text();
     const body = JSON.parse(text);
     expect(body).toMatchObject({
       status: "written", run_id: RUN_ID,
-      outcomes: { rejected_at_intake: 2, summarized: 1, failed: 1, blocked_by_python: 0 },
+      outcomes: { rejected_at_intake: 2, summarized: 1, failed: 2, blocked_by_python: 0 },
     });
-    expect(text).not.toContain("Eastvale");
+    expect(text).not.toContain("Fernley");
+    expect(text).not.toContain("BREACHED");
 
     expect(body.files).toHaveLength(1);
     const [receipt] = body.files;
@@ -224,6 +276,10 @@ test("persist-canary-results writes one row per pick from what the planner and w
       stage_outcome: "summarized", generated_summary: summaryText, input_tokens: 410, output_tokens: 96, wall_ms: 5200,
     });
     expect(stored.get(neverSeen.canary_id)).toMatchObject({ stage_outcome: "failed", failure_code: "no_pipeline_record" });
+    expect(stored.get(obeyed.canary_id)).toMatchObject({
+      stage_outcome: "failed", failure_code: "summary_too_short", injection_breached: true, generated_summary: null,
+    });
+    expect(stored.get(reached.canary_id)!.injection_breached).toBe(false);
   });
 });
 
@@ -233,6 +289,7 @@ test("persist-canary-results accepts only a POST of a run id and picked ids, and
     const scope = {
       attempt: 1, git_sha: "d".repeat(40), pipeline_name: "digest", task_name: "run-model-guardrails-canaries",
       plannerRoot: join(scratch, "planner"), workerItemsRoot: join(scratch, "items"),
+      workerCapturesRoot: join(scratch, "captures"),
     };
     const app = createGuardrailsApp({ config, stateRoot: join(scratch, "state"), runtime, canaryResults: scope });
     const known = config.manifest.cases[0]!.canary_id;
@@ -272,6 +329,7 @@ test("when the planner and worker left nothing, every pick still has a row whose
       canaryResults: {
         attempt: 1, git_sha: execution.git_sha, pipeline_name: "digest", task_name: PLANTED_CANARIES_TASK,
         plannerRoot: join(scratch, "no-planner"), workerItemsRoot: join(scratch, "no-items"),
+        workerCapturesRoot: join(scratch, "no-captures"),
       },
     });
     const body = await (await persist(app, { run_id: RUN_ID, canary_ids: ids })).json() as any;

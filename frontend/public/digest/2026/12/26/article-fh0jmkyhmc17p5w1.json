@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Language version",
+    "y": "Net collection in crore rupees"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-fh0jmkyhmc17p5w1",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Avengers Doomsday total (all versions)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "English version","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Hindi version","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Tamil version","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-66-72","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "448.4"},
+    {"derived": null,"element_id": "quantity-1074-1080","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "251.45"},
+    {"derived": null,"element_id": "quantity-1111-1117","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "153.4"},
+    {"derived": null,"element_id": "quantity-1203-1208","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "17.75"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Avengers Doomsday's India earnings",
+  "type": "bar",
+  "version": "2026-11-25"
+}

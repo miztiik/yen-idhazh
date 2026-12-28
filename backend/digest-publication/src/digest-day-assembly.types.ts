@@ -25,6 +25,7 @@ export interface PreparedStoryFields {
   same_story_as: string | null;
   also_covered_by: number | null;
   also_ran_earlier: readonly { date: string; item_id: string; source_name: string }[];
+  newsrooms_previous_day: number | null;
 }
 
 export interface DigestChartWrite {
@@ -47,7 +48,8 @@ export interface AssembleDigestDayInput {
   retentionWindowMonths: number;
   embeddings?: DigestEmbeddings | null;
   projectedStoryFields?: Readonly<Record<string, PreparedStoryFields>>;
-  leads?: readonly z.infer<typeof DigestLeadSchema>[];
+  /** Today's leads as the selection returns them; assembly adds their history. */
+  leads?: readonly z.input<typeof DigestLeadSchema>[];
 }
 
 export interface AssembleDigestDayResult {

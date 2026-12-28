@@ -5,21 +5,20 @@ import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
 import type { TaskContext } from "./declare-task-context";
 import { TaskInputError } from "./declare-task-errors";
 import type { Pass } from "./declare-task-pass";
-import { findFirstArtifactsMark, findFirstRunsMark } from "./find-first-collection-mark";
-import { createRunsCollection } from "./list-github-runs";
+import { findFirstArtifactsMark } from "./find-first-collection-mark";
 import { readCollectionMark } from "./read-collection-mark";
 import { createAgeWindow, takeMembers } from "./take-collection-members";
 import { createArtifactsCollection } from "./walk-github-artifacts";
 
 // One function serves every `collection` declaration. The declaration names its collection in `collection`, a
 // closed word, and the loader refuses a declaration not named for it, so one collection has one task and one
-// window. What a member is, and how one is listed or deleted, is the two collection drivers'; the window, the
+// window. What a member is, and how one is listed or deleted, is the collection driver's; the window, the
 // ceiling and the resume point are `takeMembers`'s; where the task's last walk stopped is `readCollectionMark`'s.
 // This only joins them.
 //
-// Both collections are walked from the task's own mark: the day its last pass with the same `dry_run` handled
-// through. With no such pass in reach, GitHub's own answers say where a first walk starts. The runs are walked a
-// UTC day at a time; the artifacts from the oldest end, a page at a time.
+// The artifacts are walked from the task's own mark: the day its last pass with the same `dry_run` handled
+// through, from the oldest end, a page at a time. With no such pass in reach, GitHub's own answer says where a
+// first walk starts.
 //
 // Nothing a pass takes is in the repository. It takes GitHub ids, so it writes nothing: the record row is all a
 // pass leaves in the tree, on a dry run and a live one alike, and the shard holds a collection task to that.
@@ -42,10 +41,6 @@ export async function runCollectionPrune(context: TaskContext, dependencies: Col
     case "workflow-artifacts": {
       const mark = kept ?? await findFirstArtifactsMark(api, line);
       return takeMembers(createArtifactsCollection(api, { through: line, emit }), { ...taking, mark });
-    }
-    case "workflow-runs": {
-      const mark = kept ?? await findFirstRunsMark(api, line);
-      return takeMembers(createRunsCollection(api, { after: mark, through: line }), { ...taking, mark });
     }
     default: {
       const unserved: never = policy.collection;

@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { CountSchema, SchemaVersionSchema } from "./primitives";
 
-// These are read projections of Python-owned contracts, not a new persisted format.
+// These are read projections of other contracts, not a new persisted format.
 export const PUBLICATION_INVENTORY_VERSION = "2026-10-03T13:33";
 export const NativeRelativePathSchema = z.string().regex(
   /^[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/,

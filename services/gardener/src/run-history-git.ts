@@ -1,6 +1,7 @@
 /** How does one git command run for the history rewrite: no shell, an explicit minimal environment, and a failure that names only its subcommand? */
 import { resolve } from "node:path";
 import { CommitShaSchema } from "@idhazh/common-contracts";
+import { writeLogText } from "@idhazh/common-contracts/write-log-line";
 
 // The remote and the branch the history job rewrites. Protocol names and not knobs: the job's checkout
 // action names its remote `origin`, and the one branch the repository publishes from is `main`.
@@ -84,7 +85,7 @@ export type HistoryGitOptions = {
   // machine's own git configuration passes the variables that relocate it here.
   readonly environment?: Readonly<Record<string, string>>;
   // Where git's own words go when a command fails or a push ends. Never into an error. The default is the
-  // step log, where Python's push and its failures have always been read.
+  // step log.
   readonly writeDiagnostic?: (text: string) => void;
 };
 
@@ -133,7 +134,7 @@ export function createHistoryGit(options: HistoryGitOptions): HistoryGit {
   const forward = (stderr: Uint8Array): void => {
     if (stderr.byteLength === 0) return;
     const text = new TextDecoder().decode(stderr);
-    if (options.writeDiagnostic === undefined) process.stderr.write(text);
+    if (options.writeDiagnostic === undefined) writeLogText(text);
     else options.writeDiagnostic(text);
   };
 

@@ -9,7 +9,7 @@ import { measurementOff, recordingNotes, recordNotesByWindow } from '$lib/consol
 import { summaryInputSettings } from '$lib/server/summary-input-settings';
 
 export const prerender = true;
-export type { CapPoint, DayWindow, Distribution, ModelDay, ModelRow, RunLength, ScoreCost, WriteBin, WriteTimes } from '$lib/server/model-work';
+export type { DayWindow, Distribution, ModelDay, ModelRow, RunLength, ScoreCost, WriteBin, WriteTimes } from '$lib/server/model-work';
 
 /** Keep private cards and bounded publication dates build-time; chart settings carry no ledger rows. */
 export async function load() {

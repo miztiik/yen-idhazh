@@ -1,6 +1,7 @@
 /** Run the history job's rewrite as one owned Gardener call, once its gates pass, and print the one line that says how it ended. */
 import { realpath } from "node:fs/promises";
 import { createRootContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { GardenerTaskError } from "./capture-gardener-failure";
 import { RewriteCorpusHistoryResultSchema } from "./declare-rewrite-corpus-history";
@@ -34,7 +35,7 @@ async function runGardenerHistoryRewrite(root: string, args: readonly string[], 
       throw error instanceof GardenerTaskError ? error : new GardenerTaskError("INPUT", error);
     }
   })();
-  if (environment.unprepared) process.stderr.write(`${UNPREPARED_WARNING}\n`);
+  if (environment.unprepared) writeLogLine(UNPREPARED_WARNING);
   const reply = await superviseGardenerTask({
     root, settings, signal,
     startup: {
@@ -48,7 +49,7 @@ async function runGardenerHistoryRewrite(root: string, args: readonly string[], 
   });
   if (reply.status === "refused") {
     const report = reportGardenerRefusal(reply);
-    process.stderr.write(`${report.line}\n`);
+    writeLogLine(report.line);
     return report.exitCode;
   }
   const report = reportCorpusHistoryOutcome(reply.result);
@@ -66,7 +67,7 @@ if (import.meta.main) {
     process.exitCode = await runGardenerHistoryRewrite(root, Bun.argv.slice(2), controller.signal);
   } catch (error) {
     const report = reportGardenerFailure(error, root, controller.signal.aborted);
-    process.stderr.write(`${report.line}\n`);
+    writeLogLine(report.line);
     process.exitCode = report.exitCode;
   } finally {
     process.off("SIGINT", stop);

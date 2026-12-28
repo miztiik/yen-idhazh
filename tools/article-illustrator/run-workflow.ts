@@ -1,6 +1,7 @@
 /** Dispatch the finite prepare, worker and report operations for the manual image workflow. */
 import { appendFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { z } from "zod";
 import { collectPairs, compareBatch } from "./compare-batch";
 import { IllustratorError, modelIdSchema } from "./declare-batch";
@@ -56,7 +57,7 @@ async function prepare(identity: Identity, settings: LoadedSettings) {
     worker_timeout_minutes: settings.workflow.worker_timeout_minutes,
     models: JSON.stringify(Object.entries(settings.models).map(([id, model]) => ({ id, name: model.name }))),
   });
-  console.log(`Selected ${batch.tasks[0]?.prompt?.profile}: ${batch.requested} image(s) per model.`);
+  process.stdout.write(`Selected ${batch.tasks[0]?.prompt?.profile}: ${batch.requested} image(s) per model.\n`);
   return 0;
 }
 
@@ -70,11 +71,11 @@ async function renderModel(identity: Identity, settings: LoadedSettings, id: Mod
   const result = await compareBatch(batch, settings, { assetsRoot, runDir, model: id });
   await save(workerPath(id), encodeWorker(result, batch.runId, id, identity.revision));
   const generated = result.receipts.filter(slot => slot.state === "generated").length;
-  console.log(`${model.name} returned ${generated} of ${batch.requested} requested images.`);
+  process.stdout.write(`${model.name} returned ${generated} of ${batch.requested} requested images.\n`);
   const native = result.host.runtime;
-  if (native) console.log(JSON.stringify({ model: id, runtime: native }));
+  if (native) process.stdout.write(`${JSON.stringify({ model: id, runtime: native })}\n`);
   for (const { ordinal, started, ended, sampling, elapsedMs, progress, state } of result.receipts) {
-    console.log(JSON.stringify({ model: id, ordinal, state, started, ended, sampling, elapsedMs, progress }));
+    process.stdout.write(`${JSON.stringify({ model: id, ordinal, state, started, ended, sampling, elapsedMs, progress })}\n`);
   }
   return generated === batch.requested && result.notes.length === 0 ? 0 : 1;
 }
@@ -110,7 +111,7 @@ async function report(identity: Identity, settings: LoadedSettings) {
   await output({ path });
   const generated = receipts.filter(slot => slot.state === "generated").length;
   const requested = batch.requested * ids.length;
-  console.log(`Report contains ${generated} of ${requested} requested images (${Buffer.byteLength(html)} bytes).`);
+  process.stdout.write(`Report contains ${generated} of ${requested} requested images (${Buffer.byteLength(html)} bytes).\n`);
   return generated === requested && notes.length === 0 ? 0 : 1;
 }
 
@@ -124,6 +125,6 @@ try {
   else if (stage === "report") process.exitCode = await report(identity, settings);
   else throw new IllustratorError("Choose prepare, render or report.");
 } catch (error) {
-  process.stderr.write(`${error instanceof IllustratorError ? error.message : "Article illustrator workflow input or handoff failed."}\n`);
+  writeLogLine(error instanceof IllustratorError ? error.message : "Article illustrator workflow input or handoff failed.");
   process.exitCode = 2;
 }

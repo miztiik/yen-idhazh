@@ -18,9 +18,9 @@
  *
  * **What opening it widens, stated rather than implied.** `connect-src` gains
  * one origin for the drawings valve, since 2026-09-10 the origins the encoder's
- * failover leg reaches, and since 2026-09-28 the one the query engine downloads
- * its add-ons from - every one of them computed here from our own config at
- * build time. No payload field, no model output and no fetched text
+ * failover leg reaches, since 2026-09-28 the one the query engine downloads
+ * its add-ons from, the origins the chat models download from, and those of the listening voices - every one
+ * of them computed here from our own config at build time. No payload field, no model output and no fetched text
  * can reach any of them (Guardrail #11), and `'self'` stays first in the list, so
  * every request the page already makes is unaffected.
  *
@@ -45,6 +45,66 @@ import { fileURLToPath } from 'node:url';
 
 /** The tunable knobs. Same file `backend/idhazh/contracts/app_config.py` validates. */
 const CONFIG_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'config', 'idhazh.json');
+
+/** Asking the digest's own settings, declared in `packages/curious-chat`. */
+const CHAT_CONFIG_FILE = join(dirname(CONFIG_FILE), 'curious-chat', 'settings.json');
+
+/** The listening voices a page may download. */
+const SPEECH_CONFIG_FILE = join(dirname(CONFIG_FILE), 'synthesize-speech', 'browser.json');
+
+/** The listening voices' settings while they are on, or null. */
+function speechConfig() {
+	if (!existsSync(SPEECH_CONFIG_FILE)) return null;
+	try {
+		const speech = JSON.parse(readFileSync(SPEECH_CONFIG_FILE, 'utf8'));
+		return speech?.enabled ? speech : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The origins the listening voices download from, for `connect-src`; none while
+ * they are off. `voice_base_url` is where the files are asked for, and
+ * `voice_cdn_origins` is where it redirects them.
+ *
+ * @returns {string[]}
+ */
+export function voiceOrigins() {
+	const speech = speechConfig();
+	return speech ? [speech.voice_base_url, ...(speech.voice_cdn_origins ?? [])].map((value) => new URL(value).origin) : [];
+}
+
+/**
+ * The one script from another host that `script-src` admits: eSpeak NG, which reads
+ * the words the voices' dictionaries lack; none while the voices are off.
+ *
+ * @returns {string[]}
+ */
+export function voiceScripts() {
+	const speech = speechConfig();
+	return speech ? [speech.espeak_module_url] : [];
+}
+
+/**
+ * The origins the chat models download from, for `connect-src`; none while the
+ * build publishes no page that loads one.
+ *
+ * `browser.model_host` is where the files are asked for, and `browser.model_cdn_origins`
+ * is where it redirects the large ones: a browser checks a redirect target too.
+ *
+ * @returns {string[]}
+ */
+export function chatModelOrigins() {
+	if (!existsSync(CHAT_CONFIG_FILE)) return [];
+	try {
+		const browser = JSON.parse(readFileSync(CHAT_CONFIG_FILE, 'utf8'))?.browser;
+		if (!browser?.enabled) return [];
+		return [browser.model_host, ...(browser.model_cdn_origins ?? [])].map((value) => new URL(value).origin);
+	} catch {
+		return [];
+	}
+}
 
 /**
  * The prefix a drawing's committed path is joined onto, or `''` for this site.
@@ -159,7 +219,7 @@ export function encoderOrigins() {
  *
  * `ledger.engine_extension_repository`, the same key the engine is told. The
  * engine checks each add-on's signature before loading it, which is what makes
- * this origin safe to admit (maintainer ruling, 2026-09-28).
+ * this origin safe to admit.
  *
  * @returns {string[]}
  */

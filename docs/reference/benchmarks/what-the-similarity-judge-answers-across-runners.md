@@ -1,0 +1,75 @@
+# What the similarity judge answers across hosted runners
+
+**Last Updated**: 2026-12-28
+Living, one question one answer. A re-run of this measurement replaces this page.
+
+Does the
+[similarity judge](../../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md)
+answer its known-answer pairs and real pairs correctly with the committed prompt,
+the same way on every hosted runner, and how long does one pair take? This record
+backs the committed judge preset, prompt, known-answer set and the per-pair time in
+[`prepare-similarity.ts`](../../../services/content-similarity-judge/src/prepare-similarity.ts).
+
+## Conditions
+
+Taken 2026-12-27 and 2026-12-28 on `ubuntu-latest` runners (image `ubuntu26`
+20261214.36), llama.cpp builds `b13735` and `b13738`. Model
+`gemma-4-12b-it-qat-ud-q4-k-xl` served with the judge's effective flags
+(16,384-token context, no RAM cache), temperature 0, a 128-token thought budget.
+CPUs: AMD EPYC 7763 (no AVX-512), EPYC 9V74 and 9V45, Intel Xeon Platinum 8573C,
+Xeon 6975P-C and 6973P-C.
+
+The committed prompt is compared with the wording before it on the 14 known-answer
+pairs, the 150 pairs drawn for 2026-12-26 and the 150 drawn for 2026-12-27, both
+summary orders. The earlier wording's answers for 2026-12-27 are the night's own
+run, which served a 32,768-token context with a RAM cache.
+
+## Readings
+
+A pair's answer counts when both orders agree. A split is two different answers,
+and a split is not used to fit a threshold.
+
+Table A - Known answers, of 14
+
+| ID | Prompt | Right | Wrong in both orders | Split |
+| --- | --- | ---: | ---: | ---: |
+| A1 | Earlier | 8 | 4 | 2 |
+| A2 | Committed | 9 | 1 | 4 |
+
+Table B - Drawn pairs, of 150 a day
+
+| ID | Day | Prompt | YES | NO | Split | Same as the other prompt |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| B1 | 26Dec | Earlier | 24 | 122 | 4 | |
+| B2 | 26Dec | Committed | 21 | 121 | 8 | 146 |
+| B3 | 27Dec | Earlier | 23 | 116 | 11 | |
+| B4 | 27Dec | Committed | 21 | 121 | 8 | 139 |
+
+- No drawn pair was UNCLEAR in both orders under either prompt.
+- Read by hand (agent labels), the committed prompt's changes on 27Dec are clearly
+  right five times and never clearly wrong; one right answer became a split, and
+  the rest are debatable. On 26Dec all four changes became splits.
+- The committed prompt's one confident miss, and two of its splits, match a side
+  mention, such as an avalanche named only after "Separately".
+- A 512-token thought budget, measured on 18 known pairs with an interim wording
+  that was replaced before release, scored 13 of 18, the same as 128, and took
+  433 s a pair against 196 s on the same CPU. The thought was cut off in every
+  reply at 128 and in 58% at 512.
+- On those 18 pairs at 128 tokens, the earlier and interim wordings each gave
+  identical answers on two runners.
+- The slowest committed pair took 642 s, on the CPU without AVX-512.
+
+## What it settles
+
+A shard budgets 711 s a pair, the slowest measured on any wording at 128 tokens:
+the busiest shard's 21 pairs take 249 minutes of its 305-minute window. The
+topic-tree cases that share the shard are not in that budget: on 2026-12-28 they
+took 100 to 193 minutes a shard and 13 of 171 were not judged in time.
+
+It does not measure accuracy on real pairs beyond the changes read, and 14
+known-answer pairs cannot separate prompts one pair apart with confidence.
+
+## See also
+
+- [How the content similarity judge follows its thresholds](../../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md) - the judge these readings belong to.
+- [Model files](../../concepts/config/model-file.md) - what a serving preset holds and how a judge selects one.

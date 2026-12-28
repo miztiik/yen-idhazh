@@ -101,6 +101,15 @@ export function contractOfLayout(layout: HostLayout): LedgerRowContract<object> 
   };
 }
 
+/** The layout's contract, refused when a row holds a cell the layout lacks, which writing it would drop. */
+function contractKeeping(layout: HostLayout, rows: readonly StoredLedgerRow<StoredHostRow>[]): LedgerRowContract<object> {
+  const allowed = new Set([...columnsOfLayout(layout).map(({ name }) => name), ...IDENTITY_NAMES]);
+  for (const { row } of rows) {
+    if (Object.keys(row).some(name => !allowed.has(name))) throw unpackable();
+  }
+  return contractOfLayout(layout);
+}
+
 /**
  * Port of `render_period` and `render_grouped_period` for host rows: a day or a month takes the layout its rows need, a
  * year the layout its month files' footers show, and every original cell must survive.
@@ -109,10 +118,7 @@ export const hostUnionLayout: UnionLayout<StoredHostRow> = {
   choose({ period, rows, files }) {
     const layout = period === "yearly"
       ? files.map(layoutOfFile).reduce(mergeLayouts, NATIVE) : layoutOfRows(rows);
-    const allowed = new Set([...columnsOfLayout(layout).map(({ name }) => name), ...IDENTITY_NAMES]);
-    for (const { row } of rows) {
-      if (Object.keys(row).some(name => !allowed.has(name))) throw unpackable();
-    }
-    return contractOfLayout(layout);
+    return contractKeeping(layout, rows);
   },
+  chooseForRows: rows => contractKeeping(layoutOfRows(rows), rows),
 };

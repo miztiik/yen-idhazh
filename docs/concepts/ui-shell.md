@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-28
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -23,7 +23,7 @@ The console's data and chart rules are owned by
 [Telemetry Intent](telemetry-intent.md) and
 [how a console chart gets its data](console-design/how-a-console-chart-gets-its-data.md).
 The current console still prerenders its route shells. Published-ledger panels
-fetch and draw native answers in the browser; approved private build-time inputs
+fetch and draw native answers in the browser; private build-time inputs
 remain on Pipelines, Summaries, Voices and Judgement. Hardware carries only
 configuration and words before its native reads. Operations has a static entry
 shell without evidence, and Data explorer uses the fallback document.
@@ -49,18 +49,29 @@ for panel titles and "the visual planner" for that actor.
 
 ## What the shell provides, once
 
-- **Page frame:** shared header, navigation, footer and spacing. The same footer
-  band groups edition and project links on reading pages, in the same order
-  when stacked on phones. Only the home page links to the previous published
-  edition when known. The console footer offers Back to digest and Source code,
-  not reader search, a link to itself, or a duplicate theme toggle. The archive
-  omits the band so its single search surface ends with its stories.
-- **Story continuation:** Show more stories and the displayed count belong to
-  the list before the footer. Only a fully shown, unfiltered edition gets an
-  end marker; narrowed views name their own endpoint and unfinished loads keep
-  their wait or retry. Unread only and this edition's read-mark reset sit
-  under Reading options at the end of the list. The reader's icon-only Back
-  to top is available mid-scroll and docks with the list controls.
+- **Page frame:** shared header, navigation, footer and spacing. Every page's
+  header holds a menu button at the left (Curious chat, Console, the Lab's pages
+  and the light or dark switch, each a row with its glyph), the wordmark, and
+  then what the reader is on: the day and when it was last updated, or the
+  page's name. Reading pages also offer Curious chat at the right. The header
+  steps away while the reader scrolls down and returns when they scroll up or
+  tab into it; the Data explorer's stays put, and the Lab report, which runs no
+  script, lets its header scroll away. The footer links the previous published
+  edition as Day before (home page only), the archive, the Console and the
+  source code, each with its glyph: equal columns on a phone, one centred line
+  elsewhere. The console footer offers Back to digest and Source code, not
+  reader search, a link to itself, or a duplicate theme switch. The archive
+  omits the footer so its single search surface ends with its stories. Every
+  page shares one small floating Back to top button at the lower right. Once
+  the top of the page has left the window it shows only while the reader
+  scrolls back up, and no page or section adds its own. The chat page is a
+  full-screen app: the same header carries the page's own actions, and the
+  question box stays at the bottom. It has no footer and no Back to top button.
+- **Story continuation:** Show more stories, the share of the list shown and
+  the displayed count belong to the list before the footer. Only a fully shown,
+  unfiltered edition gets an end marker; narrowed views name their own endpoint
+  and unfinished loads keep their wait or retry. Unread only and this edition's
+  read-mark reset sit under Reading options at the end of the list.
 - **Data loading:** validate fetched and cached payloads at the same boundary. A malformed payload must not leave a blank page. Publication checks still run before publishing; a successful static build is not proof that every day is valid.
 - **Page states:** shared loading, empty, missing and degraded behavior. Console routes compose their window slot, optional horizontal full-path tabs (`RouteTabs.svelte`), and route status through `ConsoleRouteFrame.svelte`, and render ready and degraded panel states through one unified `Panel.svelte`.
 - **Local logging:** the browser console records which payload failed and why. No remote log collector or reader tracking.
@@ -69,13 +80,14 @@ for panel titles and "the visual planner" for that actor.
 The operator layout keeps the window choice in memory across console routes.
 A new mount opens on the configured default. The
 [console shell](../architecture/publishing/what-sits-above-every-console-route.md)
-owns its unified opaque single-row sticky top bar (homepage wordmark, text-only
-route title on desktop or `[<Route> v]` bottom-sheet trigger below `1024px`,
-optional desktop tab breadcrumb, `StoneGroove` inline window selector on
-desktop/tablet or `[<N>D v]` popover trigger below `640px`, compact Sun/Moon
-theme switch, and bottom-edge `HorizonBeam`), collapsible desktop glyph rail
-with click-safe scroll-spy, `<noscript>` mobile `<details>` fallback, and
-neutral circular back-to-top behavior.
+owns its unified opaque single-row sticky top bar (the shared menu button,
+homepage wordmark, text-only route title on desktop or `[<Route> v]`
+bottom-sheet trigger below `1024px`, desktop tab breadcrumb (omitted when the
+tab has the route's own name), `StoneGroove` inline window selector on
+desktop/tablet or `[<N>D v]` popover trigger below `640px`, a Curious chat link
+on desktop, and bottom-edge `HorizonBeam`; the theme switch is in the menu),
+collapsible desktop glyph rail with click-safe scroll-spy, `<noscript>` mobile
+`<details>` fallback, and neutral circular back-to-top behavior.
 
 A storage permission or quota refusal must not stop page hydration, the theme
 control, or the desktop rail toggle. Keep the current choice usable for this
@@ -154,7 +166,7 @@ See [deployment](../how-to/ship-to-github-pages.md).
 
 ## Design rationale
 
-- Browser rendering follows the maintainer's no-prerender direction (2026-09-29) and [Telemetry Intent](telemetry-intent.md). A shipped implementation cannot override it.
+- Browser rendering follows the no-prerender direction and [Telemetry Intent](telemetry-intent.md). A shipped implementation cannot override it.
 - Shared loading and validation keep error handling consistent across surfaces.
 - The list ends with reading actions, the footer with destinations. Native
   links work even if the digest fails to arrive or JavaScript is unavailable.
@@ -165,6 +177,7 @@ See [deployment](../how-to/ship-to-github-pages.md).
 - Cookies transmit reader state with requests. Local preferences need not leave the device. Offline caches retain requested content without fetching the archive.
 - A service worker can outlive a broken page, so retirement must work from both the worker and the page before registration.
 - Background cache refresh does not update a day already rendered. Network-first day reads prevent an older offline copy from replacing newly published content; a failed cache write must not discard a successful network response.
+- A floating corner button always sits on something: page content runs closer to the window edge than the button is wide. So Back to top shows only when the reader turns back up the page, never while they read down it, and stays in the tab order for keyboard readers.
 
 ## See also
 
@@ -176,4 +189,4 @@ See [deployment](../how-to/ship-to-github-pages.md).
 - [../architecture/publishing/frontend.md](../architecture/publishing/frontend.md) - the shape of each surface, the read mark, and the console.
 - [../architecture/publishing/layout.md](../architecture/publishing/layout.md) - the routes these surfaces sit on.
 - [../how-to/ship-to-github-pages.md](../how-to/ship-to-github-pages.md) - the deployment runbook and base-path handling.
-- [../../CLAUDE.md](../../CLAUDE.md) - section 12, the published-site verification gate.
+- [../../CLAUDE.md](../../CLAUDE.md) - section 11, the published-site verification gate.

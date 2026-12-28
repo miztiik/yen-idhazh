@@ -1,0 +1,6 @@
+# Findings actionlint reports on syntax GitHub accepts: docs/how-to/run-the-gates.md#workflow-file-lint.
+paths:
+  .github/workflows/*.{yml,yaml}:
+    ignore:
+      # GitHub documents concurrency `queue`; actionlint does not know it yet (rhysd/actionlint#654).
+      - 'unexpected key "queue" for "concurrency" section'

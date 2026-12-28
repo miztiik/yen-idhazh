@@ -1,4 +1,4 @@
-/** Does every raw-and-compact ledger declare what the committed registry and Python's door table say it must? */
+/** Does every raw-and-compact ledger declare what the committed registry requires? */
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -9,6 +9,7 @@ import {
 import type { PlannerLedgerName } from "@idhazh/common-contracts";
 import { RETIRED_THRESHOLD_COLUMNS } from "@idhazh/common-contracts/similarity-judge/threshold-row";
 import { z } from "zod";
+import { resolveCouncilLedger } from "../src/council-ledger-registration";
 import {
   councilRunRecordsAdmission, hostFingerprintAdmission, itemHealthAdmission, JUDGE_LEDGER_BRIDGE_VERSION,
   judgeLedgerContract, LEDGER_DECLARATIONS, OTHER_GRAIN_LEDGERS, storyClustersAdmission,
@@ -100,6 +101,14 @@ describe("the registry of declarations", () => {
       .toEqual(["feed-retirements", "holdout-pairs", "published", "seen"]);
   });
 
+  test("keeps one Gardener record row for each task of each run of a day", () => {
+    expect(door("gardener").key).toEqual(["date", "run_id", "task"]);
+  });
+
+  test("keeps one picture-cleanup row for each run of a day", () => {
+    expect(door("visual-prunes").key).toEqual(["date", "run_id"]);
+  });
+
   test("keys only cells its contract declares", () => {
     for (const declaration of declarations) {
       const contract = declaration.storage === "door" ? declaration.admission.contracts[0] : declaration.contract;
@@ -108,7 +117,7 @@ describe("the registry of declarations", () => {
     }
   });
 
-  test("takes the native judge ledgers' key and current stamp from the bridge Python reads", () => {
+  test("takes the native judge ledgers' key and current stamp from their shared declarations", () => {
     for (const ledger of ["pair-verdicts", "threshold-history"] as const) {
       const described = judgeLedgerContract({ version: JUDGE_LEDGER_BRIDGE_VERSION, operation: "describe", ledger });
       if (described.operation !== "describe") throw new Error("expected the bridge to describe the ledger");
@@ -128,6 +137,13 @@ describe("the registry of declarations", () => {
     expect(LEDGER_DECLARATIONS["summary-quality-evals"].admission).toBe(summaryQualityEvalsAdmission);
     expect(LEDGER_DECLARATIONS["task-performance"].admission).toBe(taskPerformanceAdmission);
     expect(LEDGER_DECLARATIONS["visual-design-attempts"].admission).toBe(visualDesignAttemptsAdmission);
+  });
+
+  test("the council reader opens the stamp each council ledger is written with", () => {
+    for (const ledger of ["canary-runs", "canary-verdicts", "pair-verdicts", "threshold-history"] as const) {
+      // Stamps are YYYY-MM-DD, so their string order is their date order.
+      expect(resolveCouncilLedger(ledger).version >= door(ledger).admission.contracts[0].schemaVersion, ledger).toBe(true);
+    }
   });
 
   test("reads a canary file under the stamp it was written with, current contract first", () => {

@@ -40,9 +40,12 @@ Hosted `ubuntu-latest` runners provide two physical CPU cores (four logical SMT 
 
 ### The ledger and the server agree about the read rate
 
-Use independent server counters to check per-request timing totals. Match the run, shard, attempt and request population first. Retries, warmups and interrupted requests can make the two populations differ.
-
-[reconcile_prefill.py](../../backend/utilities/reconcile_prefill.py) compares the recorded populations. The runtime captures under `tests/fixtures/runtime/` define the counter semantics the parser supports. A derived rate cannot independently validate the same inputs it was computed from.
+Use independent server counters to check per-request timing totals. Match the
+run, shard, attempt and request population first. Retries, warmups and
+interrupted requests can make the two populations differ. The console reader
+uses the serving counters filed in `task-performance` and retains the older
+host counters only as a historical fallback. A derived rate cannot
+independently validate the same inputs it was computed from.
 
 ## What a work shard costs
 

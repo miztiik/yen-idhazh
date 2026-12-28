@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-27
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -19,7 +19,7 @@ model-guardrails judge reads, self-checks, and decides is
 
 ## It is a separate workflow because of the budget, not the schedule
 
-At the same-story draw's cap of 150 pairs, judging both orders takes 300
+At the same-event draw's cap of 150 pairs, judging both orders takes 300
 model calls. Running a full nightly draw serially inside a single job risks
 exhausting a worker window, so judging runs as its own sharded workflow.
 
@@ -172,9 +172,9 @@ shutdown that fails after every draw finished, with nothing left running, is a
 diagnostic event and a red step; the days it had already prepared stay `ready`,
 because their bytes were verified before the shutdown began.
 
-The native versioned `PreparationReceipt` in
-`backend/idhazh/contracts/council_invocation.py` binds the run, attempt,
-revision, judge and date. Its state distinguishes:
+The versioned `CouncilPreparationReceiptSchema` in
+`packages/common-contracts/src/schemas/council-worker.schema.ts` binds the run,
+attempt, revision, judge and date. Its state distinguishes:
 
 - `ready`: the selected positive width and at least one validated task file.
   Only this state produces judging cells.
@@ -361,7 +361,7 @@ verification/shard exits or unrelated programs invalidate the report.
 Each worker exports only its own
 `backend/var/council/outgoing/shard-<judge>-<date>-<shard>` as the existing
 `council-metrics-<judge>-<date>-<shard>` artifact. No upload exclusions or
-whole-scratch worker uploads remain. `ShardFiles` declares the cell identity,
+whole-scratch worker uploads remain. `CouncilShardFilesSchema` declares the cell identity,
 part index, width and opaque file evidence, not the unit outcome. Each declared
 file carries a relative path, measured byte size and SHA-256 digest.
 
@@ -398,8 +398,7 @@ still a legal night - the venue runs every step it always runs and judges
 nothing.
 
 The Council caller's roster reader validates the clocks, width, repair window
-and date floor. The shared Python config loader still validates the file for
-its own consumers.
+and date floor. The encoder study's config loader validates the file as well.
 `config/idhazh.json` refuses a `council` block and names the council file.
 
 ### Design rationale: the council owns its settings file
@@ -529,7 +528,7 @@ repaired by judging its date again.
 ## The matrix is a flat list of cells
 
 After preparation finishes, the planning job asks
-[../../../backend/utilities/council_matrix.py](../../../backend/utilities/council_matrix.py)
+[../../../tools/council-caller/src/build-council-matrix.ts](../../../tools/council-caller/src/build-council-matrix.ts)
 which ready receipts authorize work, and publishes the answer as job outputs. A cell
 carries five values - `tenant`, `date`, `shard`, `shards` (that tenant's own
 width), and `runs_model` (whether this cell needs a model server).
@@ -592,11 +591,12 @@ Host compaction keeps the generic pipeline, task and shard identity separate
 from the actual workflow job label. The listener links only the exact
 admitted opening from that runner.
 
-**Writers declare their paths beside themselves.** Tenant paths come back from
-`committed_paths` on the protocol. The venue declares `COUNCIL_RUN_RECORDS` and
-`HOST_FINGERPRINT` beside its resolver; their staging paths come from the ledger
-registry. The collecting utility uses these independent declarations and returns
-without a production record or push when no selected judge is active.
+**Writers declare their paths beside themselves.** Each loaded judge carries its
+own `paths`, and the [tenant loader](../../../tools/council-caller/src/load-council-tenants.ts)
+names the venue's two ledgers, `council-run-records` and `host-fingerprint`; their
+staging paths come from the ledger registry. The collecting job uses these
+independent declarations and returns without a production record or push when
+no selected judge is active.
 Paused trial settlement remains downloadable and never grants publication
 permission.
 
@@ -619,9 +619,8 @@ There is one collecting job for any number of judges or shards. A tenant/date
 failure does not suppress earlier completed bytes or later tenants/dates.
 
 The collecting job starts with a shallow, blobless sparse checkout of `config`,
-`.github`, the Council caller and its named TypeScript dependencies, the native
-help snapshot's owning directory `backend/idhazh/llm`, and Git's root-level
-files. It keeps a sparse index. Collection rechecks the selected model
+`.github`, the Council caller and its named TypeScript dependencies, and Git's
+root-level files. It keeps a sparse index. Collection rechecks the selected model
 overrides against the named historical help snapshot, independently of release selection.
 After checkout, `GIT_NO_LAZY_FETCH=1` stops Git from downloading missing objects
 implicitly; the collector's pinned reader sets it too. Planning and judging cells
@@ -794,8 +793,8 @@ a second time.
 
 ## Design rationale: named for the room, not for this month's job
 
-Maintainer ruling, 2026-09-18. The shards split a list today and never confer, so
-`judges` is the more literal word for what is on disk right now.
+The shards split a list today and never confer, so `judges` is the more literal
+word for what is on disk right now.
 
 **What is coming is not one question.** This loop argues a case, and a case needs
 something to adjudicate it - a model, a panel, or a plain heuristic - and some of
@@ -888,10 +887,9 @@ ref, so each job reads the tree as it stood when the run was triggered. The
 collecting job decides whether every unit reported by counting what it
 downloaded, and it is reading a tree from 22:00; a row a unit pushed at 22:40
 is not in that tree, so the count would say a unit went missing while its rows
-sat on `main`. `test_no_shard_commits` is what holds this shut, and it reads the
-shell closure of the judging job rather than its `run:` bodies - the model block
-is a composite action now, and a commit call issued from there or from a script
-that action runs is a commit call all the same.
+sat on `main`. The judging job's permissions hold this shut: it has
+`contents: read`, so nothing it runs - a `run:` body, a composite action or a
+script that action calls - can push.
 
 **It is not about a merge conflict.** The council used to argue this as many
 writers racing into one union-merged day file. That premise died on 2026-09-19
@@ -912,9 +910,9 @@ the three nights these uploads keep.
 ## The venue keeps its own record of every unit it ran
 
 The council starts a clock and calls the tenant. On the way out, it ships a row
-for that step to the collector, which files the date's rows through
-`ledger.persist` under `state/raw/council-run-records/` and later compacts them
-under `state/compact/council-run-records/`. The row says which step ran, for
+for that step to the collector. `sealCouncilBatch` files the date's rows through
+`persistLedger` under `state/raw/council-run-records/`; the Gardener later
+compacts them under `state/compact/council-run-records/`. The row says which step ran, for
 which tenant, how it ended, how long it took, and what the work inside it cost
 the model. It says nothing that needs a name for the unit of work, so it reads
 the same whether the tenant made four hundred model calls or none.
@@ -969,8 +967,8 @@ An earlier draft had the judge's own stages write this row. That made the
 venue's record of a unit depend on a tenant's diligence: a judge that forgot the
 line, or died before reaching it, left nothing behind at the one moment the
 record mattered. The council owns the invocation, so it owns the outcome - the
-row is filed on the protected exit path, and it survives anything that goes wrong after the
-tenant handed its result back. Maintainer ruling, 2026-09-21.
+row is filed on the protected exit path, and it survives anything that goes
+wrong after the tenant handed its result back.
 
 **`judge_id` is in the settlement key**, beside the date, the run and the unit
 number. One council run has one run id, so on a night hosting two tenants,
@@ -1048,7 +1046,8 @@ not.
 
 | Case | Decides | Status |
 | --- | --- | --- |
-| Same-story pairs | which pairs the judge reads, and where its two thresholds belong, read by score slice | ships today, [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) |
+| Same-event pairs | which pairs the judge reads, and where its two thresholds belong, read by score slice | ships today, [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) |
+| Topic-tree cases | whether reports belong together, so the topic tree can be scored and its join floors moved; the content-similarity judge answers them after its pairs | ships today, [judging the topic tree](../topic-tree-judging.md) |
 | Summary fluency | a 1-5 readability score, summary only, sampled | design of record, [autotune-summary-quality.md](autotune-summary-quality.md) |
 
 Every page named in the See also below describes a knob a person sets by hand

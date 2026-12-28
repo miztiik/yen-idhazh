@@ -1,0 +1,196 @@
+# How a reader asks the digest
+
+**Last Updated**: 2026-12-28
+
+Which stories does an answer to a question about the digest read? A model in the
+reader's browser writes the answer from those stories and no others, so the
+choice bounds what the answer can say. [Which model that is, and how it
+loads](how-a-readers-browser-loads-a-chat-model.md) is its own page. The
+[chat page](#the-chat-page) is where a reader asks; the
+[measurement command](../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md)
+measures the choice.
+
+The code is [`packages/curious-chat`](../../../packages/curious-chat). The story
+choice reads no file and no network:
+[`gather-stories.ts`](../../../packages/curious-chat/src/gather-stories.ts) takes
+a reader of month indexes, day payloads and the meaning ranking, which the site
+implements with its own loaders and search encoder.
+
+## The chat page
+
+`/curious-chat/` is published, and linked from the reading pages' header, while
+`browser.enabled` is true. Nothing a reader types leaves the device: the question
+is embedded by the site's search encoder, and the answer is written by a model in
+a worker.
+
+It is laid out as a chat app: its own slim bar (the menu, the way home and
+saving), where alone on the site the wordmark's gradient drifts slowly, no site
+footer, and a question box that stays at the bottom - docked to the screen's
+edge on a phone. The bar, the conversation and the box share one column as wide
+as `frame.reading_max_px`. The reader's words sit in a tinted bubble and the
+answer is read straight off the page. On a wide screen each answer's stories sit
+in a quiet list beside its text. Before the first question it offers
+`browser.suggestions`.
+
+A story's Ask link on a reading page arrives as `?story=<date>/<item id>`. The
+page reads that published day and puts "What happened: " and the story's headline
+in the box, without sending it. The link carries an address and no words, so a
+crafted link cannot put its own text in front of the model.
+
+- Sending the first question loads the model. A chip above the box names the
+  model that will answer - Automatic, or the reader's
+  [choice](how-a-readers-browser-loads-a-chat-model.md#choosing-a-model) - with
+  everything a first answer downloads until this browser holds it, and opens the
+  list of models with their sizes and licences. While a download is still to
+  come, a suggestion fills the box instead of sending, so a tap never starts one.
+  The chip turns into the download's progress, and Stop cancels it.
+- While it works, the page names each stage under the question, ticking each one
+  off: the model's download with a bar, getting the checking tools, the search
+  query it used, the stories found and kept, the draft's word count, and the
+  check, with the seconds since the question was asked. The stories being read
+  are listed meanwhile. The draft itself is never shown.
+- The answer shows only [claims a story supports](how-a-digest-answer-is-written-and-checked.md#respond),
+  each with the numbers of the stories it cites, numbered in the order the answer
+  first cites them, with the stories listed below. An overview lists one claim a
+  line, and a count leads with its number. A note says when claims were left out.
+  When none is supported, the page says it could not confirm an answer and quotes
+  the closest sentences; when nothing is near the question, it says so. Both name
+  the days searched. A source opens in a new tab, since leaving the page would
+  end the chat.
+- Under each answer, a row holds Copy (the shown words, their numbers and each
+  story's address), the thumbs, with a reason on a thumb down, and how the answer
+  was made: the model by its `name` ("on processor" for a CPU build), the total
+  time from the question to the checked answer, the tokens in and out of the
+  search query and the answer together, the answer's writing speed and the time
+  to its first word. A count says "No model needed". Only what was measured is
+  shown, and a draft that used all of `output_tokens` says it was cut off.
+- A "Read N stories" line above the answer, closed until opened ("How this
+  answer was made" when it read none), gives the search used, the stories found
+  and read, the draft's claims by verdict, each stage's time and the turn's
+  [measures](how-a-digest-answer-is-written-and-checked.md#measures-of-each-turn).
+- When a question with no dates was not confirmed or found nothing, a button
+  asks it again over the whole `max_window_days`. A failed question offers "Try
+  again".
+- A follow-up keeps the last answer's cited stories, and the model rewrites it
+  to stand on its own. Each question gets a fresh prompt, so the model's context
+  never fills. "New chat" clears the conversation and what a follow-up reads.
+- "Save this conversation" downloads the
+  [chat export](../../../packages/curious-chat/src/declare-chat-export.ts).
+- Stop ends a reply early; the words written until then are still checked and
+  cited. On the CPU it ends the model's worker, which loads again from the
+  browser's cache before the next answer.
+- A conversation lasts while the page is open.
+
+An overview reads days newest first and stops once their leads fill the places,
+so a long window does not download every day in it.
+
+## Each kind of question reads differently
+
+Rules decide the kind, and the first that matches wins. No model is asked for
+the kind; for a question or a follow-up, the chat model then
+[adds a search query](how-a-digest-answer-is-written-and-checked.md#query).
+
+| Kind | When | What it reads |
+| --- | --- | --- |
+| `count` | A count phrase ("how many stories", "how often"). A topic may sit inside it: "how many Nvidia stories" | Every headline in the window holding every topic word. Code writes the sentence, so a model never states a count |
+| `follow_up` | An earlier turn, and a follow-up word ("it", "what about") - or "why" or "how" alone, with no topic word and no date | The new question, the previous plus the new, and the model's query. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
+| `overview` | An overview phrase ("front page"), or no topic word left | The window's day leads, newest day first, then the highest `rank_score`. Days with too few leads give their other stories, never a second telling of a kept one |
+| `question` | Everything else | Meaning ranking over the month index above `retrieve.similarity_floor`, fused with headline words, for the question and the model's query |
+
+**Topic words** are what remains after date words, stop words and the count
+phrase. Words written in capitals inside mixed-case text are never stop words, so
+"US tariffs" keeps "US" while "tell us" drops "us". Headline matching compares
+word stems, so "tariffs" finds "Tariff".
+
+A count that points back, such as "how many mention it?", counts the previous
+question's topic.
+
+A follow-up keeps cited stories to half the places so that "what about India?"
+after six citations still reads India stories. When new matches run short, more
+cited stories fill the places.
+
+## Which days it reads
+
+The window is the last `window_days` days ending today (UTC). Date words replace
+it, and can reach back `max_window_days` days:
+
+- `today`, `yesterday`; `this`, `last` or `past` `week` or `month`. Weeks run
+  Monday to Sunday.
+- Month names, a day and a month, and ISO dates. "may", "march" and "august" are
+  months only after a date preposition or beside a day or a year, so "may the
+  Fed cut?" stays a question.
+- "since" runs the named period to today.
+
+Several dates span from the first to the last. Dates wholly outside reach read
+nothing. A follow-up that names no date keeps the previous question's. Date words
+leave the text that is ranked. Weekday names are not read as dates.
+
+What happened in a period is often reported after it, so a question or a
+follow-up that says "in" or "during" reads from the period's first day up to
+today. A count and an overview keep the named days.
+
+## Settings
+
+[`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json), declared in
+[`declare-chat-config.ts`](../../../packages/curious-chat/src/declare-chat-config.ts).
+
+| Key under `browser` | Default | Meaning |
+| --- | --- | --- |
+| `window_days`, `max_window_days` | 14, 92 | The default window, and the oldest day date words reach |
+| `stories_per_answer` | desktop 6, phone 4, cpu 4 | Stories the model reads on a desktop GPU, a phone GPU and a CPU, after [reranking](how-a-digest-answer-is-written-and-checked.md#rerank) |
+| `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Candidates handed to the reranker, and the least similar one by meaning |
+| `story_chars_max` | 800 | Characters of one story a model reads |
+| `headline_words` | `fuse` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
+| `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
+| `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases` | English lists; `why` and `how` alone follow up | The words the rules read |
+
+## Limits
+
+- "who?" or "when?" alone, after an answer, names no topic and reads as an
+  overview.
+- Generic words such as "summary" and "headlines" are stop words, so naming a
+  topic with them keeps a question about that topic.
+- Questions are read with English word lists and English stemming.
+
+## Design rationale
+
+### Headline words fuse, since a reranker orders them
+
+Without a reranker, fusing headline word matches with the meaning ranking
+measured [0.574 recall at 6 against 0.589 for meaning alone](../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md)
+(paired difference -0.015 +/- 0.025, level at 3): common words pulled in other
+stories. The reranker now orders up to 30 candidates, so fusing only widens what
+it can choose from and lets a name or an acronym in; that gain is an estimate.
+The evaluation's candidate recall is the number to watch.
+
+### Rules classify, the model only rewrites
+
+Kind rules are testable word lists, and the word lists are configuration. The
+model's one short call adds a search query beside the question's own words, so a
+bad query cannot lose them.
+
+### The parts that are libraries, and the parts that are not
+
+Words are split by the built-in `Intl.Segmenter` and stemmed by
+[`stemmer`](https://github.com/words/stemmer) (Porter, MIT, a few kilobytes,
+for headline matching across word forms). Date words are a short closed list of
+English calendar words read in code: `chrono-node` returns points in time ("last
+week" is one day seven days ago), so the calendar ranges would still be written
+here, plus its bytes on the reader's page. A retrieval library or vector
+database is not used: a few thousand headlines in a bounded window rank
+directly.
+
+### Answers are plain text
+
+Model output is never rendered as markdown or HTML: a link or an image in it
+would be an injection path for a small gain in layout. The reader's verdicts stay
+on the device too, since sending them would need a recipient outside this site
+that holds the reader's words.
+
+## See also
+
+- [How a digest answer is written and checked](how-a-digest-answer-is-written-and-checked.md) - the reranking, the prompt and the checks.
+- [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the model that writes the answer.
+- [How a reader finds a story](how-a-reader-finds-a-story.md) - archive search, whose encoder and index this reads.
+- [Search quality](../../concepts/search-quality.md) - the labelled queries and the recall rule.
+- [Repository layout](../../reference/repository-layout.md) - where the package sits.

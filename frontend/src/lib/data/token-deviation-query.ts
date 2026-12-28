@@ -1,4 +1,4 @@
-/** Which measured runs differ from their earlier matching token readings? */
+/** Which measured runs and days differ from their earlier matching token readings? */
 import { isDay, SliceRequestError } from './slice-shapes';
 import type { Bound } from './slice-query';
 
@@ -12,12 +12,15 @@ export interface TokenDeviationOptions extends TokenDeviationRules {
 	settingsFrom: string | null;
 	settingsThrough: string | null;
 	changeDays: readonly string[];
+	/** The UTC day still being recorded: its day total is not compared yet. */
+	openDay: string;
 }
 
+/** Setup columns every article of a run shares: a per-article value here leaves every run unmatched. */
 export const TOKEN_HISTORY_COLUMNS = [
 	'date', 'run_id', 'input_tokens', 'output_tokens', 'model_id', 'model_quantisation',
 	'n_ctx_configured', 'n_parallel', 'n_threads', 'n_batch',
-	'temperature', 'label_budget_tokens', 'summary_budget_tokens', 'run_visual_decision'
+	'temperature', 'summary_budget_tokens'
 ] as const;
 
 /** Sample variance is undefined below two readings, regardless of configuration. */
@@ -36,7 +39,7 @@ export function checkedTokenDeviationRules(rules: TokenDeviationRules): TokenDev
 export function checkedTokenDeviationOptions(options: TokenDeviationOptions): TokenDeviationOptions {
 	checkedTokenDeviationRules(options);
 	if ([options.settingsFrom, options.settingsThrough].some((day) => day !== null && !isDay(day)) ||
-		options.changeDays.some((day) => !isDay(day)) ||
+		!isDay(options.openDay) || options.changeDays.some((day) => !isDay(day)) ||
 		new Set(options.changeDays).size !== options.changeDays.length) {
 		throw new SliceRequestError('token settings history needs distinct UTC change days and valid comparison bounds');
 	}
@@ -55,12 +58,13 @@ export function tokenDeviationStatement(
 		: 'SELECT NULL::VARCHAR WHERE FALSE';
 	return {
 		params: [...source.params, ...options.changeDays, options.historyRuns, options.minimumRuns, options.multiplier,
-			options.settingsFrom ?? '', options.settingsThrough ?? '', historyComplete ? 1 : 0],
+			options.settingsFrom ?? '', options.settingsThrough ?? '', historyComplete ? 1 : 0, options.openDay],
 		sql: `WITH raw AS (${source.sql}),
 		changes(date) AS (${changes}),
 		controls AS MATERIALIZED (
 			SELECT ?::BIGINT AS history_runs, ?::BIGINT AS minimum_runs, ?::DOUBLE AS multiplier,
-				?::VARCHAR AS settings_from, ?::VARCHAR AS settings_through, ?::BOOLEAN AS history_complete
+				?::VARCHAR AS settings_from, ?::VARCHAR AS settings_through, ?::BOOLEAN AS history_complete,
+				?::VARCHAR AS open_day
 		),
 		articles AS (
 			SELECT date, run_id, TRY_CAST(input_tokens AS DOUBLE) AS input,
@@ -68,12 +72,11 @@ export function tokenDeviationStatement(
 				model_id IS NOT NULL AND model_id <> '' AND model_quantisation IS NOT NULL AND model_quantisation <> ''
 				AND n_ctx_configured > 0 AND n_parallel > 0
 				AND n_threads > 0 AND n_batch > 0 AND temperature >= 0 AND isfinite(temperature)
-				AND label_budget_tokens > 0 AND summary_budget_tokens > 0 AND run_visual_decision IS NOT NULL AS known_setup,
+				AND summary_budget_tokens > 0 AS known_setup,
 				struct_pack(model_id := model_id, quantisation := model_quantisation,
 					context := n_ctx_configured, slots := n_parallel,
 					threads := n_threads, batch := n_batch, temperature := temperature,
-					label_budget := label_budget_tokens, summary_budget := summary_budget_tokens,
-					visual := run_visual_decision) AS setup
+					summary_budget := summary_budget_tokens) AS setup
 			FROM raw
 		),
 		paired AS (
@@ -82,23 +85,23 @@ export function tokenDeviationStatement(
 			FROM articles
 		),
 		runs AS (
-			SELECT date, run_id, count(*) AS recorded, count(*) FILTER (WHERE measured) AS measured,
+			SELECT date, coalesce(run_id, '') AS run_id, grouping(run_id) = 1 AS by_day,
+				count(*) AS recorded, count(*) FILTER (WHERE measured) AS measured,
 				sum(input) FILTER (WHERE measured) AS total_read,
 				sum(output) FILTER (WHERE measured) AS total_written,
-				median(input) FILTER (WHERE measured) AS median_read,
-				median(output) FILTER (WHERE measured) AS median_written,
 				CASE WHEN bool_and(coalesce(known_setup, FALSE)) FILTER (WHERE measured)
 					AND count(DISTINCT setup) FILTER (WHERE measured) = 1
 					THEN any_value(setup) FILTER (WHERE measured) END AS setup
-			FROM paired GROUP BY date, run_id
+			FROM paired GROUP BY GROUPING SETS ((date, run_id), (date))
 		),
 		tagged AS (
 			SELECT runs.*,
-				row_number() OVER (ORDER BY date, left(run_id, 10),
+				row_number() OVER (PARTITION BY by_day ORDER BY date, left(run_id, 10),
 					length(ltrim(substr(run_id, 12), '0')), ltrim(substr(run_id, 12), '0'), run_id) AS sequence,
 				coalesce((SELECT max(changes.date) FROM changes WHERE changes.date <= runs.date), settings_from) AS epoch,
 				CASE WHEN NOT history_complete THEN 'incomplete-history'
 					WHEN measured = 0 THEN 'no-reading'
+					WHEN by_day AND runs.date >= open_day THEN 'day-open'
 					WHEN settings_from = '' OR settings_through = '' OR runs.date < settings_from OR runs.date > settings_through
 						THEN 'settings-unavailable'
 					WHEN runs.date IN (SELECT date FROM changes) THEN 'change-day'
@@ -108,47 +111,38 @@ export function tokenDeviationStatement(
 		previous AS (
 			SELECT tagged.*, lag(setup) OVER ordered AS previous_setup,
 				lag(epoch) OVER ordered AS previous_epoch, lag(reason) OVER ordered AS previous_reason
-			FROM tagged WINDOW ordered AS (ORDER BY sequence)
+			FROM tagged WINDOW ordered AS (PARTITION BY by_day ORDER BY sequence)
 		),
 		segments AS (
 			SELECT previous.*, sum(CASE WHEN setup IS DISTINCT FROM previous_setup OR epoch IS DISTINCT FROM previous_epoch
 				OR reason IS NOT NULL OR previous_reason IS NOT NULL THEN 1 ELSE 0 END)
-				OVER (ORDER BY sequence ROWS UNBOUNDED PRECEDING) AS segment
+				OVER (PARTITION BY by_day ORDER BY sequence ROWS UNBOUNDED PRECEDING) AS segment
 			FROM previous
 		),
 		readings AS (
-			SELECT date, run_id, sequence, measured, recorded, segment, reason, metric, trace, value
-			FROM segments CROSS JOIN LATERAL (VALUES
-				('total', 'read', total_read), ('total', 'written', total_written),
-				('median', 'read', median_read), ('median', 'written', median_written)
-			) AS values(metric, trace, value)
+			SELECT date, run_id, by_day, sequence, measured, recorded, segment, reason, trace, value
+			FROM segments CROSS JOIN LATERAL (VALUES ('read', total_read), ('written', total_written)) AS values(trace, value)
 		),
 		baselines AS (
-			SELECT date, run_id, metric, trace,
+			SELECT date, run_id, by_day, trace,
 				count(*) OVER prior AS prior_count, avg(value) OVER prior AS prior_mean,
-				stddev_samp(value) OVER prior AS prior_stddev,
-				CAST(sum(measured) OVER prior AS BIGINT) AS prior_measured,
-				CAST(sum(recorded) OVER prior AS BIGINT) AS prior_recorded,
-				first_value(run_id) OVER prior AS prior_first, last_value(run_id) OVER prior AS prior_last
+				stddev_samp(value) OVER prior AS prior_stddev
 			FROM readings WHERE reason IS NULL AND isfinite(value)
-			WINDOW prior AS (PARTITION BY segment, metric, trace ORDER BY sequence
+			WINDOW prior AS (PARTITION BY by_day, segment, trace ORDER BY sequence
 				ROWS BETWEEN (SELECT history_runs FROM controls) PRECEDING AND 1 PRECEDING)
 		),
 		assessed AS (
-			SELECT readings.date, readings.run_id, readings.sequence, readings.metric, readings.trace,
+			SELECT readings.date, readings.run_id, readings.by_day, readings.sequence, readings.trace,
 				readings.value, readings.measured, readings.recorded, prior_count, prior_mean, prior_stddev,
-				prior_measured, prior_recorded, prior_first, prior_last, multiplier * prior_stddev AS threshold,
-				abs(value - prior_mean) AS distance,
+				abs(value - prior_mean) > multiplier * prior_stddev AS far,
 				coalesce(reason, CASE WHEN value IS NULL OR NOT isfinite(value) THEN 'no-reading'
 					WHEN coalesce(prior_count, 0) < minimum_runs THEN 'insufficient-history'
 					WHEN prior_mean IS NULL OR prior_stddev IS NULL OR NOT isfinite(prior_mean) OR NOT isfinite(prior_stddev)
 						THEN 'baseline-unavailable' END) AS reason
-			FROM readings LEFT JOIN baselines USING (date, run_id, metric, trace) CROSS JOIN controls
+			FROM readings LEFT JOIN baselines USING (date, run_id, by_day, trace) CROSS JOIN controls
 		)
-		SELECT date, run_id, metric, trace, value, measured, recorded,
-			prior_count, prior_mean, prior_stddev, prior_measured, prior_recorded, prior_first, prior_last,
-			distance, threshold, reason,
-			CASE WHEN reason IS NULL THEN distance > threshold END AS warning
-		FROM assessed ORDER BY sequence, metric, trace`
+		SELECT date, run_id, by_day, trace, value, measured, recorded, prior_count, prior_mean, prior_stddev,
+			reason, CASE WHEN reason IS NULL THEN far END AS warning
+		FROM assessed ORDER BY by_day, sequence, trace`
 	};
 }

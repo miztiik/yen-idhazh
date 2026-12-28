@@ -1,12 +1,12 @@
 # How a day page is arranged
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-28
 
-A day page from top to bottom: the header that states each publication fact
-once, the controls, the leading block, the story stream and the footer that is
-its links and nothing else. Home, dated and topic URLs use the same full-width
-shell, with the leading block above the stream. Every rule here is about the page rather
-than the story on it - what one item shows is
+A day page from top to bottom: the header that names the day, the topic row, the
+leading block, the story stream and the footer that is its links and nothing
+else. Home, dated and topic URLs use the same full-width shell, with the leading
+block above the stream. Every rule here is about the page rather than the story
+on it - what one item shows is
 [what-a-story-shows-and-where-each-fact-sits.md](what-a-story-shows-and-where-each-fact-sits.md).
 
 ## The all-topics page leads with the day's chosen stories, and nothing is dropped to do it
@@ -19,11 +19,19 @@ accident, not an edit.
 
 **From 2026-09-01 the page opens on `DigestDay.leads`** - at most
 `ui.leading_stories` stories, chosen across the whole day by the pipeline, each
-carrying one sentence saying why it leads. Below `ui.leading_min` the block does
-not render and the day goes straight to the stream. What the block is for a
-reader is [../../concepts/digest.md](../../concepts/digest.md#the-days-leading-stories);
+carrying why it leads. Below `ui.leading_min` the block does not render and the
+day goes straight to the stream. What the block shows a reader is
+[../../concepts/digest.md](../../concepts/digest.md#the-days-leading-stories);
 how a lead is chosen is
 [../sources/discovery.md](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories).
+Its cards, their newsroom squares and the panel that opens under a row are
+`frontend/src/lib/components/stories/`, tuned by `digest.story_board`. A card's
+reports come from the day file itself; only opening a story that ran before reads
+that earlier day's file. Beside the block, the
+[Developing column](../../concepts/digest.md#developing-stories) is chosen in the
+browser over every story of the day, so it needs no field the day does not carry.
+The home page's prerendered document carries what each top and developing story
+needs, because its seed holds those stories but not every report of them.
 
 Three rules make this hierarchy rather than truncation:
 
@@ -62,20 +70,24 @@ width. The item footer stays beneath the prose. A topic pill changes the story
 selection, a date link changes the edition and a fragment focuses its story;
 none changes the frame, prose width or number of columns.
 
-The controls precede the leads in `digest.sections`. Filtering can hide the
-leading block without moving the field above it. Section ownership follows the
-configured order even when no leads are visible: controls never transfer
-between render loops, so the input keeps its DOM identity, focus and caret.
-An absent leading block creates no reserved blank space.
+The controls precede the leads in `digest.sections`. The topic pills are one row
+with a glyph per desk, scrolling sideways on a narrow screen, and the row stays
+under the header while the list scrolls past. The search field opens from a
+button beside the row and closes again only by taking its query with it.
+Filtering can hide the leading block without moving the field above it. Section
+ownership follows the configured order even when no leads are visible: controls
+never transfer between render loops, so the input keeps its DOM identity, focus
+and caret. An absent leading block creates no reserved blank space.
 
 ### Continuation and reading controls
 
 The initial stream contains the head of the reading order and every visible
-lead. "Load more" appends the next portion of that order beneath
+lead. "Show more stories" appends the next portion of that order beneath
 the cards already drawn, without replacing their mounted elements or inserting
-labels between articles. The button and the displayed-versus-reachable story
-count are centered. Activation focuses and scrolls to the first appended
-article, and the pager's polite status also announces how many were added.
+labels between articles. The button, a bar showing the share of the list drawn
+and the displayed-versus-reachable story count are centered. Activation focuses
+and scrolls to the first appended article, and the pager's polite status also
+announces how many were added.
 
 While the day's payload is pending, the pager says "Loading more..."
 and cannot accept duplicate requests. A failed payload leaves the current
@@ -87,11 +99,13 @@ visible heading or read count. They remain reachable when all stories are
 hidden. Clearing marks affects this edition on this device, acknowledges
 completion and retains the control's focus.
 
-The homepage footer links directly to the previous published edition when one
-exists. "Archive & search" is the single entry for finding any other day.
-Console and source code links are grouped below those reader destinations.
+The homepage footer links the previous published edition as "Day before", with
+its date in the link's name, when one exists. "Archive" (named "Archive &
+search" on the home page) is the single entry for finding any other day. Console
+and source code follow. Each link carries its glyph: equal columns on a phone,
+one centred line on wider screens.
 
-A floating circular up-caret appears after the site header leaves view. It
+A floating circular up-caret appears after the top of the page leaves view. It
 returns to the edition heading, moves keyboard focus there and respects reduced
 motion and the configured motion switch. Its position clears the site footer
 and device safe area; it does not add another row inside the story stream.
@@ -110,16 +124,16 @@ layout no screenshot can check: `14rem` and `224px` are the same number at the
 default font size. Each zone's used width must scale by 22/16 when the root
 font size changes from 16px to 22px.
 
-## The day header states each publication fact once
+## The header states each publication fact once
 
-`DayNotice` starts with the edition date and the published count supplied by
-the caller. It never counts the seed or the currently visible items. The header
-is unboxed: date, count and `Updated HH:MM UTC` share a baseline when space
-permits; count and time move together below the date on a phone. An empty day
-says `No stories today`, and a single story uses the singular.
+The header names the day on screen and, under it, when it was last updated.
+`DayNotice` keeps the same facts for a screen reader and the page outline,
+with the published count supplied by the caller; it never counts the seed or
+the currently visible items. An empty day says `No stories today`, and a single
+story uses the singular. The count a sighted reader needs is on the All pill.
 
 The update time comes from `generated_at`, not a run-history entry or the site's
-deployment clock. A missing stamp omits the time and its separator.
+deployment clock. A missing stamp omits the time.
 
 ### Design rationale
 
@@ -157,7 +171,7 @@ It would also be three removes from the source - a summary of summaries of artic
 ## The footer is its links, and nothing else
 
 ```
-Archive Console Source code
+Day before  Archive  Console  Source code
 ```
 
 Links only, because they are the only thing in a footer anyone came to use.
@@ -167,7 +181,7 @@ six stated today's run - which run produced the day and at what time, and how
 many stories did not finish. The footer is on every page that has one, so both
 were printed under `/archive/` and `/console/`, which render no day at
 all, and printed a second time under `/`, where
-[the day notice](#the-day-header-states-each-publication-fact-once)
+[the day notice](#the-header-states-each-publication-fact-once)
 was already saying them. The current header keeps only the edition facts
 described above; pipeline failure counts no longer appear there.
 
@@ -213,7 +227,7 @@ change, and
 is what forced a second link rather than one - a screen with nothing to do on it
 reads as a dead site. **No replacement surface was built.** A manifest a page
 fetches to print a commit was considered and refused - the commit is not worth a
-file, a schema, a request and a cleanup story (maintainer, 2026-09-08).
+file, a schema, a request and a cleanup story.
 
 **`/404` never carried any of this, and that is worth writing down because the
 plan that made the first change assumed it did.** The document is the adapter's
@@ -236,8 +250,8 @@ Grouping the all-topics page by topic is hierarchy, not truncation, and the dist
 | Grouping a day that ran to a single topic | One heading over the whole page states what the page already says, and it puts items behind a link that leads back to the same list. | Jony |
 | One paragraph per later run in the day notice | Three runs printed three near-identical sentences saying one fact. One total says it once. | Jony |
 | A divider naming the run that added an item | A run is our schedule rather than the reader's, and nobody reading past it can do anything differently for knowing. | Editor |
-| Computing "today" in the browser or at build time | The browser would vary by reader timezone, and the build clock would let a stale deploy claim a date the payload does not carry. | maintainer |
-| A manifest a page fetches so the footer can print the commit | The commit is not worth a file, a schema, a request and a cleanup story. | maintainer, 2026-09-08 |
+| Computing "today" in the browser or at build time | The browser would vary by reader timezone, and the build clock would let a stale deploy claim a date the payload does not carry. | - |
+| A manifest a page fetches so the footer can print the commit | The commit is not worth a file, a schema, a request and a cleanup story. | - |
 
 ## See also
 

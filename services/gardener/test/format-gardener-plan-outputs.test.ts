@@ -10,17 +10,17 @@ const SEVEN_TASKS = {
   "compact-feed-health": buildDeclaration("compaction"),
   "compact-gardener": buildDeclaration("compaction"),
   seen: buildDeclaration("retention"),
-  "telemetry-aggregate": buildDeclaration("retention"),
+  "visual-prune": buildDeclaration("retention"),
   traces: buildDeclaration("retention"),
   trials: buildDeclaration("retention"),
   "workflow-artifacts": buildDeclaration("collection"),
 };
-const MATRIX = '{"include":[{"shard":0,"task_names":["compact-feed-health","trials"]},'
+const MATRIX = '{"include":[{"shard":0,"task_names":["compact-feed-health","visual-prune"]},'
   + '{"shard":1,"task_names":["compact-gardener","workflow-artifacts"]},{"shard":2,"task_names":["seen"]},'
-  + '{"shard":3,"task_names":["telemetry-aggregate"]},{"shard":4,"task_names":["traces"]}]}';
-const SHARDS = '[{"index":0,"task_names":["compact-feed-health","trials"]},'
+  + '{"shard":3,"task_names":["traces"]},{"shard":4,"task_names":["trials"]}]}';
+const SHARDS = '[{"index":0,"task_names":["compact-feed-health","visual-prune"]},'
   + '{"index":1,"task_names":["compact-gardener","workflow-artifacts"]},{"index":2,"task_names":["seen"]},'
-  + '{"index":3,"task_names":["telemetry-aggregate"]},{"index":4,"task_names":["traces"]}]';
+  + '{"index":3,"task_names":["traces"]},{"index":4,"task_names":["trials"]}]';
 const SCHEDULED = { event: "schedule", telemetry_proof: false, force: false };
 
 describe("a plan with tasks", () => {

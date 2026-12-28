@@ -5,13 +5,14 @@ import {
   ArticleFailureDiagnosticSchema, isArticleFailureDiagnostic, PLANNER_PROGRESS_DETAIL_LIMITS,
   PlannerFailureReadSchema, PLANNER_WORKFLOW_FAILURE_VERSION, PlannerWorkflowFailureDataSchema,
 } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import type { FeedIngestEvent, FeedIngestEventData, NetworkFailureDetails, OperationMetadata } from "@idhazh/common-contracts";
 import { diagnosticUrl } from "./diagnostic-url";
 import type { RunContext } from "../resolve-run-context";
 import { operationMetadata } from "../api/operation-context";
 
-export function writeJsonLine(record: unknown): void { console.error(JSON.stringify(record)); }
+export function writeJsonLine(record: unknown): void { writeEventLine(record); }
 const DETAIL_LIMITS = PLANNER_PROGRESS_DETAIL_LIMITS;
 const SENSITIVE_DETAIL_KEY = /^(?:article_text|body|policy|headers?|authorization|cookie|secret|token|url|.*_(?:body|text|policy|headers?|authorization|cookie|secret|token|url))$/i;
 const QualityRejectionSchema = z.strictObject({

@@ -8,7 +8,7 @@ import { inputEndpointKey } from "./read-ledger-history/health-summary";
 
 export function projectLifecycleFields(source?: SourceHistoryEvidence): FeedLifecycleFields {
   if (source === undefined) return createUnknownFeedLifecycle();
-  const { lifecycle, endpoint_key: _endpoint, reliability: _reliability, article_pass_rate: _pass, ...fields } = source;
+  const { lifecycle, endpoint_key: _endpoint, reliability: _reliability, article_pass_rate: _pass, article_captures: _captures, ...fields } = source;
   return FeedLifecycleFieldsSchema.parse({ ...fields, availability: lifecycle });
 }
 

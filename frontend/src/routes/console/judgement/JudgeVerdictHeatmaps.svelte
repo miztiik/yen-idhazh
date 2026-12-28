@@ -20,17 +20,18 @@
 	} = $props();
 
 	const views = [
-		{ key: 'yes', title: 'Agreed YES by date and score', note: 'Share of recorded pairs that both orders called the same story.' },
-		{ key: 'no', title: 'Agreed NO by date and score', note: 'Share of recorded pairs that both orders called different stories.' },
+		{ key: 'yes', title: 'Agreed YES by date and score', note: 'Share of recorded pairs that both orders called the same event.' },
 		{ key: 'unclear', title: 'Agreed UNCLEAR by date and score', note: 'Share of recorded pairs that received UNCLEAR in both orders.' },
 		{ key: 'split', title: 'Split answers by date and score', note: 'Share of recorded pairs whose two valid answers differed.' },
+		{ key: 'no', title: 'Agreed NO by date and score', note: 'Share of recorded pairs that both orders called different events.' },
 		{ key: 'entropy', title: 'Answer entropy by date and score', note: 'Spread across three groups among pairs with two valid answers: agreed YES, agreed NO, and UNCLEAR or split.' }
 	] as const;
 	const tone = (key: ClassifiedOutcome) => `var(${OUTCOME_STYLE[key].token})`;
-	const faint = (colour: string) =>
-		`color-mix(in oklab, ${colour} calc(100% * var(--chart-spread-mix)), var(--color-surface))`;
-	const [entropyLow, entropyMiddle, entropyHigh] = ['var(--fill-low)', 'var(--judge-entropy-middle)', 'var(--fill-high)'];
+	const blank = 'var(--color-surface)';
 	const mix = (from: string, to: string, share: number) => `color-mix(in oklab, ${to} ${100 * share}%, ${from})`;
+	// Colours no answer uses, so a cell's mix never reads as YES, UNCLEAR, split or NO.
+	const [entropyLow, entropyMiddle, entropyHigh] = ['var(--judge-entropy-low)', 'var(--judge-entropy-middle)',
+		'var(--judge-entropy-high)'];
 	function entropyPaint(bits: number): string {
 		const position = Math.min(1, bits / MAX_ENTROPY_BITS);
 		return position <= 0.5
@@ -41,7 +42,6 @@
 	const exact = (n: number) => number(n, { exact: true });
 	const bandText = (band: ScoreBand) =>
 		`${judgeDecimal(band.low, chart.number_format)} to ${judgeDecimal(band.high, chart.number_format)}`;
-	const rows = $derived(bands.map((band) => ({ label: bandText(band) })).reverse());
 	const columns = $derived(dates.map((date, index) => {
 		const day = days.get(date);
 		const previous = days.get(dates[index - 1]);
@@ -55,8 +55,15 @@
 		const day = days.get(date);
 		return day?.state === 'ready' ? countBandOutcomes(day.pairs, bands) : null;
 	}));
+	// A band no pair reached in these dates would only draw hatching, so it is left out.
+	const drawnBands = $derived.by(() => {
+		const all = bands.map((band, bin) => ({ band, bin }));
+		const held = all.filter(({ bin }) => counts.some((day) => day !== null && outcomeTotal(day[bin]!) > 0));
+		return held.length > 0 ? held : all;
+	});
+	const rows = $derived(drawnBands.map(({ band }) => ({ label: bandText(band) })).reverse());
 	const heatmaps = $derived(views.map((view) => {
-		const cells = bands.map((band, bin) => dates.map((date, at): GridDiagnostic => {
+		const cells = drawnBands.map(({ band, bin }) => dates.map((date, at): GridDiagnostic => {
 			const countsAt = counts[at]?.[bin];
 			const n = countsAt ? outcomeTotal(countsAt) : 0;
 			const heading = `${longDate(date)} (UTC), scores ${bandText(band)}`;
@@ -66,7 +73,7 @@
 			const entropy = view.key === 'entropy' ? judgeEntropy(countsAt) : null;
 			const paint = view.key === 'entropy'
 				? entropy === null ? null : entropyPaint(entropy)
-				: mix(faint(tone(view.key)), tone(view.key), countsAt[view.key] / n);
+				: mix(blank, tone(view.key), countsAt[view.key] / n);
 			const day = days.get(date);
 			return { paint, facts: factsOf(heading, [
 				{ label: 'Recorded pairs', value: `${exact(n)}${n < thin ? ' (thin sample)' : ''}` },
@@ -86,7 +93,7 @@
 <Panel title="Judge outcomes over time" heading="h3" wide>
 	<div data-panel-question="Which scores and dates had repeatable verdicts?" data-model-rule="no"
 		data-model-rule-name="judge-verdict-heatmaps" data-model-rule-none="The annotations describe recorded judge and scorer settings.">
-		<p data-lede>These heatmaps count recorded verdicts, not every pair drawn or the eligible pairs score pool. Hatched cells have no evidence for the plotted measure.</p>
+		<p data-lede>These heatmaps count recorded verdicts, not every pair drawn or the eligible pairs score pool. Blank cells are 0%, hatched cells have no evidence, and score bands no pair reached in these dates are left out.</p>
 		{#if waiting}
 			{@render waiting('judge-verdict-heatmaps', 'Judge outcomes over time')}
 		{:else if status}
@@ -108,11 +115,12 @@
 						{#if view.key === 'entropy'}
 							<div class="key">
 								<span>0 bits (one group)</span>
-								<span class="ramp entropy" style:--from={entropyLow} style:--middle={entropyMiddle} style:--to={entropyHigh} aria-hidden="true"></span>
+								<span class="ramp entropy" style:--from={entropyLow} style:--middle={entropyMiddle}
+									style:--to={entropyHigh} aria-hidden="true"></span>
 								<span>{number(MAX_ENTROPY_BITS, { si: false })} bits (even mix)</span>
 							</div>
 						{:else}
-							<div class="key"><span>0%</span><span class="ramp" style:--from={faint(tone(view.key))} style:--to={tone(view.key)} aria-hidden="true"></span><span>100%</span></div>
+							<div class="key"><span>0%</span><span class="ramp" style:--from={blank} style:--to={tone(view.key)} aria-hidden="true"></span><span>100%</span></div>
 						{/if}
 					</section>
 				{/if}
@@ -125,6 +133,6 @@
 	p, h4 { margin: 0 0 var(--space-2); }
 	section { margin-block-start: var(--console-panel-gap); }
 	.key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--console-small-size); }
-	.ramp { inline-size: var(--space-8); block-size: var(--space-2); background: linear-gradient(90deg in oklab, var(--from), var(--to)); }
+	.ramp { inline-size: var(--space-8); block-size: var(--space-2); border: 1px solid var(--color-rule); background: linear-gradient(90deg in oklab, var(--from), var(--to)); }
 	.ramp.entropy { background: linear-gradient(90deg in oklab, var(--from), var(--middle), var(--to)); }
 </style>

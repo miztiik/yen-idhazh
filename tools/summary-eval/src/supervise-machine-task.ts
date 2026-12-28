@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeLogText } from "@idhazh/common-contracts/write-log-line";
 import {
   HardwareSchema,
   HonoServerOutcomeSchema,
@@ -113,7 +114,7 @@ export class SupervisedMachineTask {
       throw new WorkflowError("STARTUP_FAILED", "startup", "host");
     }
     proc.stdin.on("error", () => { this.inputFailed = true; });
-    proc.stderr?.resume();
+    proc.stderr?.on("data", chunk => writeLogText(chunk));
     this.child = proc;
     this.packetIterator = readPackets(proc.stdout, this.settings.control_max_bytes);
     const startupPacket = {

@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { reserveLoopbackPorts } from "../../../tools/council-caller/test/reserve-loopback-ports";
 import { ApiReadySchema } from "../src/api-startup";
 import type { ApiReady } from "../src/api-startup";
 import { createApiApp, serveApiApp } from "../src/create-api-app";
@@ -29,6 +30,9 @@ const configuration = {
     gardener: { hostname: "127.0.0.1", port: 8800 },
     "llama-serving": { hostname: "127.0.0.1", port: 8801,
       supervision: { readiness_timeout_ms: 600000, shutdown_timeout_ms: 15000, forced_exit_timeout_ms: 5000 } },
+    "pages-publication": { hostname: "127.0.0.1", port: 8802 },
+    "live-telemetry": { hostname: "127.0.0.1", port: 8803 },
+    "track-topics": { hostname: "127.0.0.1", port: 8804 },
   },
   idle_timeout_seconds: 30,
   supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
@@ -72,7 +76,10 @@ test("collisions and incomplete listener maps fail before process startup", () =
 });
 
 test("every older map still serves its own groups and cannot name a group added later", () => {
-  const { "llama-serving": llama, ...gardenerListeners } = configuration.listeners;
+  const { "track-topics": trackTopics, ...liveListeners } = configuration.listeners;
+  const { "live-telemetry": live, ...pagesListeners } = liveListeners;
+  const { "pages-publication": pages, ...llamaListeners } = pagesListeners;
+  const { "llama-serving": llama, ...gardenerListeners } = llamaListeners;
   const { gardener, ...publisherListeners } = gardenerListeners;
   const { "similarity-judge": similarity, "text-encoder": encoder,
     "faithfulness-scorer": scorer, "search-encoder": search,
@@ -95,6 +102,9 @@ test("every older map still serves its own groups and cannot name a group added 
     listeners: { ...faithfulnessMap.listeners, "search-encoder": search } };
   const publisherMap = { ...configuration, version: "2026-12-19", listeners: publisherListeners };
   const gardenerMap = { ...configuration, version: "2026-12-21", listeners: gardenerListeners };
+  const llamaMap = { ...configuration, version: "2026-12-23", listeners: llamaListeners };
+  const pagesMap = { ...configuration, version: "2026-12-23T13:00", listeners: pagesListeners };
+  const liveMap = { ...configuration, version: "2026-12-23T15:30", listeners: liveListeners };
   for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap]) {
     expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
     for (const group of ["top-stories", "digest-publisher"] as const) {
@@ -111,7 +121,7 @@ test("every older map still serves its own groups and cannot name a group added 
       ...older, listeners: { ...older.listeners, "search-encoder": search },
     }).success, older.version).toBe(false);
   }
-  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap, publisherMap, gardenerMap]) {
+  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap, publisherMap, gardenerMap, llamaMap, pagesMap, liveMap]) {
     expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
     for (const group of ApiGroupSchema.options) {
       const label = `${older.version} ${group}`;
@@ -205,12 +215,9 @@ test("legacy evidence preserves its date and absent identity while current recor
 });
 
 test("serveApiApp exposes idle-timeout opt-out bindings only for per_request_opt_out applications", async () => {
-  const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-  const portA = probe.port!;
-  await probe.stop(true);
-  const probeB = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-  const portB = probeB.port!;
-  await probeB.stop(true);
+  const reserved = await reserveLoopbackPorts(2);
+  await reserved.release();
+  const [portA, portB] = reserved.ports as [number, number];
 
   const boundedIdentity: ApiReady = {
     event: "typescript_api_ready", nonce: crypto.randomUUID(), pid: process.pid, port: portA,

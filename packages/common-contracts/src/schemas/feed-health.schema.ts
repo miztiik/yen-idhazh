@@ -4,7 +4,6 @@ import { DateStampSchema, RunIdSchema, SchemaVersionSchema, Sha256Schema, SlugSc
 import { RecordedInstantSchema } from "./recorded-instant.schema";
 import { PUBLISHER_IDENTITY_VERSION } from "../version";
 
-// Native contracts/feed_health.py owns this wire shape.
 export const FeedHealthRowSchema = z.strictObject({
   version: SchemaVersionSchema.default(PUBLISHER_IDENTITY_VERSION), run_id: RunIdSchema, date: DateStampSchema,
   feed_id: SlugSchema, checked_at: RecordedInstantSchema,

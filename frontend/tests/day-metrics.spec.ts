@@ -11,7 +11,7 @@ import { modelWork } from '../src/lib/server/model-work';
  * counting score-ledger rows.
  *
  * Three things are checked here, all in plain Node against fixtures so nothing
- * depends on the committed archive (`CLAUDE.md` section 13). First, the reader
+ * depends on the committed archive (`CLAUDE.md` section 12). First, the reader
  * opens only the dates it is asked for - never a listing of the tree - so its
  * cost is the window and not the archive (Guardrail #12). Second, `modelWork`
  * takes the distinct-published counts from the record where a day has one, and
@@ -60,12 +60,7 @@ test('dayMetrics opens only the dates asked for, whatever else is in the tree', 
 			itemsFailed: 1,
 			summariesScored: 5,
 			extractionSuspect: 2,
-			itemsTruncated: null,
-			// And the extraction block, which a record written before 2026-09-08
-			// does not have. Null rather than a block of zeros: zero facts found is
-			// an extractor that stopped working, and this is a day that measured
-			// nothing.
-			extraction: null
+			itemsTruncated: null
 		});
 
 		// A date with no record is skipped, not walked to. The caller falls back
@@ -75,53 +70,6 @@ test('dayMetrics opens only the dates asked for, whatever else is in the tree', 
 
 		// No dates, no reads.
 		expect(dayMetrics([], root).size).toBe(0);
-	} finally {
-		rmSync(root, { recursive: true, force: true });
-	}
-});
-
-test('the extraction block is read whole, or not at all', () => {
-	const root = mkdtempSync(join(tmpdir(), 'day-metrics-'));
-	const block = {
-		items: 40,
-		span_integrity_pass: 39,
-		elements_found: 180,
-		chartable: 11,
-		narrative: 16,
-		unclassified: 12,
-		chartable_published: 9,
-		chartable_charted: 6
-	};
-	try {
-		writeRecord(
-			root,
-			'2026-09-08',
-			JSON.stringify({ ...JSON.parse(recordText(8)), extraction: block })
-		);
-		// A cell missing is a record this build cannot reduce. It reads null, the
-		// same as no block at all - a zero substituted for it would say the
-		// extractor found nothing on a day nobody can answer for.
-		const { chartable_charted: _dropped, ...short } = block;
-		writeRecord(
-			root,
-			'2026-09-07',
-			JSON.stringify({ ...JSON.parse(recordText(8)), extraction: short })
-		);
-
-		const found = dayMetrics(['2026-09-08', '2026-09-07'], root);
-		expect(found.get('2026-09-08')?.extraction).toEqual({
-			items: 40,
-			spanIntegrityPass: 39,
-			elementsFound: 180,
-			chartable: 11,
-			narrative: 16,
-			unclassified: 12,
-			chartablePublished: 9,
-			chartableCharted: 6
-		});
-		expect(found.get('2026-09-07')?.extraction).toBeNull();
-		// The day itself still loads: one unreadable block is not one lost day.
-		expect(found.get('2026-09-07')?.summariesScored).toBe(8);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

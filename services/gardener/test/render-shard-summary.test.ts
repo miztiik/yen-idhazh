@@ -1,4 +1,4 @@
-/** Does a shard's summary page say what the Python summary says, block for block, and hold no text a file or an exception said? */
+/** Does a shard's summary page say each block, and hold no text a file or an exception said? */
 import { describe, expect, test } from "bun:test";
 import { ShardPublishedDataSchema } from "@idhazh/common-contracts";
 import type { PeriodCounts, TaskSummary } from "../src/declare-run-gardener-shard";
@@ -43,11 +43,11 @@ describe("the summary of a shard", () => {
         periods: periods({ days_packed: 3, months_closed: 1 }), recovered: [{ note: "repacked-from-raw", first_subject: "2026-09-20", count: 2 }],
       }),
       task("traces", "not-due"),
-      task("workflow-runs", "deferred", { collection: "workflow-runs", taken_count: 3, stopped_because: "deferred", resume_from: "123457", fault: "api-unavailable" }),
+      task("workflow-artifacts", "deferred", { collection: "workflow-artifacts", taken_count: 3, stopped_because: "deferred", resume_from: "123457", fault: "api-unavailable" }),
     ];
 
     expect(renderShardSummary(shard(finished), finished)).toBe([
-      "### No task failed; deferred: `workflow-runs` (exit 0)",
+      "### No task failed; deferred: `workflow-artifacts` (exit 0)",
       "",
       `The shard's changes and its record landed on main on try 1 of up to 6: \`${RECORD}\`.`,
       "",
@@ -58,7 +58,7 @@ describe("the summary of a shard", () => {
       "| `compact-gardener` | dry-run | would pack 2 days |",
       "| `compact-visual-prunes` | done | packed 3 days, closed 1 month |",
       "| `traces` | not-due | nothing |",
-      "| `workflow-runs` | deferred (api-unavailable) | deleted 3 runs, then stopped while it worked on 123457 |",
+      "| `workflow-artifacts` | deferred (api-unavailable) | deleted 3 artifacts, then stopped while it worked on 123457 |",
       "",
       "What the words mean, and what happens next:",
       "",

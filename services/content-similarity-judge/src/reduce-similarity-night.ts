@@ -1,4 +1,5 @@
 /** Reduce runner funnels and known-answer pairs into the nightly ledger row. */
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { canonicalDiagnosticLexemes, canonicalSimilarityJson } from "./canonical-similarity-json";
 import { CanaryAnswers, CanaryExpectations, readDiagnostic } from "./declare-similarity-diagnostics";
 import type { SimilarityRunnerRow } from "./declare-similarity-runner-row";
@@ -13,8 +14,8 @@ function mergedCanaryAnswers(readings: readonly SimilarityRunnerRow[]) {
     const notes = reading.canary_reasons === null ? {} : canonicalDiagnosticLexemes(reading.canary_reasons) as Record<string, unknown>;
     for (const [key, answer] of Object.entries(entries)) {
       if (merged.has(key)) {
-        console.warn(JSON.stringify({ stage: "review-thresholds", reason: "repeated_canary",
-          canary: key, retained_runner: owners.get(key), later_runner: reading.work_part_index }));
+        writeEventLine({ stage: "review-thresholds", reason: "repeated_canary",
+          canary: key, retained_runner: owners.get(key), later_runner: reading.work_part_index });
         continue;
       }
       merged.set(key, answer);

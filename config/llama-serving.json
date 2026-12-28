@@ -1,11 +1,12 @@
 {
-  "version": "2026-12-23",
+  "version": "2026-12-25",
   "max_request_bytes": 1048576,
   "max_response_bytes": 1048576,
   "max_native_metadata_bytes": 2097152,
   "native_probe_timeout_ms": 2000,
   "native_poll_interval_ms": 200,
   "native_metrics_timeout_ms": 30000,
+  "completion_progress_interval_ms": 30000,
   "body_read_timeout_ms": 5000,
   "entry_proof_output_tokens": 32,
   "assets": {

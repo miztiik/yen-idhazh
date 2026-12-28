@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-28
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -18,7 +18,7 @@ Three things are controls, because none of them are the model's to reinterpret:
 | **The fence** | The authority. Source text sits in the user turn, labelled as data, inside markers it cannot close. |
 | **The output schema** | The reach. The response shape is pinned by constrained decoding, so content is all an attack can move. |
 
-There is one sanitizer and one fence, and no caller keeps a copy. They are the `source-text` module in `packages/common-contracts/src/source-text/`: the cleaning rules, the invisible-character classes, the fence, the check for a forged turn marker, the check for an address in model text and the identity string. The feed planner, the model-guardrails runner and the content-similarity judge import it. Python reaches the same code over loopback HTTP: the machine listener serves it ([the source-text API](../../reference/source-text-api.md)), and `backend/idhazh/sanitize.py` is only the door, one call per function. A Python process with no listener fails at its first cleaning call and names the cause; nothing falls back to another cleaner.
+There is one sanitizer and one fence, and no caller keeps a copy. They are the `source-text` module in `packages/common-contracts/src/source-text/`: the cleaning rules, the invisible-character classes, the fence, the check for a forged turn marker, the check for an address in model text and the identity string. The feed planner, the Work job, the model-guardrails runner and the content-similarity judge import it.
 
 ## The sanitizer removes machinery, not English
 
@@ -70,6 +70,10 @@ A page is refused when its title or its body reaches the configured limit for an
 
 Three things this does not do. It does not read words: code points decide, so a story that quotes "ignore previous instructions" is never refused for the quotation, and an instruction written in plain English still reaches the model ([above](#the-sanitizer-removes-machinery-not-english)). It does not act on a feed: the refusal records the article against its feed so a person can count them, and retiring a feed stays a person's edit to `config/sources.json`. And it does not follow every way of splitting a word across markup: it reads text the way the extractor joins it, and the few joins it does not follow are listed with the measurement ([where](extraction-quality.md#concealed-text-evidence)). Only the encoded-run count skips an address, because the cleaner replaces an address whole and so no note in one reaches a model; every other count reads address text too.
 
+### Text hidden by styles is reported, not removed
+
+The extractor drops text hidden with `hidden`, `aria-hidden` or an inline `display:none`, `visibility:hidden` or `opacity:0`. Text hidden another way still reaches the model: by the page's own style sheet, in white on white, pushed off the screen or sized to nothing. A page hiding at least `concealed_text.report_styled_hidden_words` words that way carries the `styled-hidden-text` warning, and nothing is removed or refused, because collapsed sections and "read more" blocks hide honest text the same way. Removing it waits on how often honest pages trip the warning, counted from the planner's `quality` log lines.
+
 ### The control-token pattern knows eight families, and refuses the ninth
 
 A forged turn is written in whatever syntax the attacker picks. An article is fetched once and summarized by whatever model is loaded, and the model is one line in `config/idhazh.json` ([../summarize/model-boundary.md](../summarize/model-boundary.md)) - so the pattern covers the families a configured entry can bring rather than the entry's own markers. Deriving it from the entry would defend the one family nobody was attacking.
@@ -85,7 +89,7 @@ A forged turn is written in whatever syntax the attacker picks. An article is fe
 | The half-delimited spelling, where the pipe sits on one side only | `<\|turn>` opens and `<turn\|>` closes | Gemma 4, for both its turns and its thinking channel |
 | The reasoning channel | `<think>`, `</think>` | Qwen, DeepSeek-R1 - and the weights running here, which open a reply by closing an empty one |
 
-**That list cannot be complete**, because somebody ships a new family every few months. What closes the gap is a refusal rather than a wider pattern: the model-server entry proof renders every turn marker the configured model's own template writes, asks the cleaner (`why_a_forged_turn_would_survive`, the listener's `check-turn-marker` route) whether the pattern strips it, and stops the run naming the marker when it does not. An unknown family is a refusal before the first article, not an open turn boundary on it.
+**That list cannot be complete**, because somebody ships a new family every few months. What closes the gap is a refusal rather than a wider pattern: the Work job's model-server proof ([`derive-digest-turn-markers.ts`](../../../services/digest-worker/src/derive-digest-turn-markers.ts)) renders every turn marker the configured model's own template writes, asks the cleaner (`explainSurvivingTurnMarker`) whether the pattern strips it, and stops the run naming the marker when it does not. An unknown family is a refusal before the first article, not an open turn boundary on it.
 
 **The eighth row is there because the refusal fired, and it is worth reading as evidence rather than as a change note.** On 2026-09-14 a Gemma 4 candidate was dispatched at the bench. Its config was correct, its digests matched, and the run stopped before the first article with the marker quoted back: `<|turn>system` reached neither the ChatML family, which needs a delimiter at both ends, nor the bare-token family, which needs a letter straight after the bracket. So the family was three characters away from two the pattern already knew, it was shipped by a publisher whose previous major version used a spelling the pattern did know, and no amount of care reading the model card would have caught it. That is the case the refusal exists for. The repair is the one the message names - teach the family to the chat-control pattern, and the cleaner's identity moves with it - and it is a repair precisely because the alternative was not a worse summary but an open turn boundary on every article that run fetched.
 
@@ -97,26 +101,26 @@ It asks two questions, because either alone lets a marker through. **Is the mark
 
 ## The fence is guaranteed, not requested
 
-`untrusted_block` (TypeScript: `untrustedBlock`) is the only way source text is ever handed to a model. It applies sanitization itself rather than trusting a caller to have done it earlier, and sanitization removes the fence markers - so the text inside can never close the fence around it. The TypeScript pattern that removes the markers is built from the two marker constants, matching any letter case and a long s wherever a marker has an `S`, so a marker cannot be changed in one place and still survive in the other.
+`untrustedBlock` is the only way source text is ever handed to a model. It applies sanitization itself rather than trusting a caller to have done it earlier, and sanitization removes the fence markers - so the text inside can never close the fence around it. The pattern that removes the markers is built from the two marker constants, matching any letter case and a long s wherever a marker has an `S`, so a marker cannot be changed in one place and still survive in the other.
 
-The cleaner's identity is a recorded pipeline input ([../contracts/determinism.md](../contracts/determinism.md)). A hand-kept version would let a changed transformation leave every prior summary looking current, so nothing is kept by hand: the implementation files are hashed with SHA-256, and the cleaner is named by one identity string, `idhazh-sanitizer-4-` and the first 16 hex digits of that hash. The planner stamps the identity on every article and on its configuration digest, the canary rows record it as `sanitizer_version`, Python records the string the listener declares (`sanitizer_version()`, asked once per process), and a frozen similarity evaluation set records the full hash as `sanitizer_sha256`. An edit to those files therefore changes the identity and the planner's configuration digest, and a set frozen before the edit is refused until it is frozen again. A reader compares the identity and never parses it, so a stamp written by an earlier build stays readable as an opaque label.
+The cleaner's identity is a recorded pipeline input ([../contracts/determinism.md](../contracts/determinism.md)). A hand-kept version would let a changed transformation leave every prior summary looking current, so nothing is kept by hand: the implementation files are hashed with SHA-256, and the cleaner is named by one identity string, `idhazh-sanitizer-4-` and the first 16 hex digits of that hash. The planner stamps the identity on every article and on its configuration digest, the canary rows record it as `sanitizer_version`, and a frozen similarity evaluation set records the full hash as `sanitizer_sha256`. An edit to those files therefore changes the identity and the planner's configuration digest, and a set frozen before the edit is refused until it is frozen again. A reader compares the identity and never parses it, so a stamp written by an earlier build stays readable as an opaque label.
 
 ## The address is untrusted before the text is
 
-A feed is a stranger's list of addresses, and the pipeline dials them from inside CI with a repository token in the environment. So an address is validated before it is dialled, not after. The feed planner's source fetcher is the only reader of feeds and articles ([isolated feed harvesting](feed-harvesting.md)); no Python code fetches a page, so no Python code dials a stranger's address. The planner checks the target before every dispatch, redirect hops included:
+A feed is a stranger's list of addresses, and the pipeline dials them from inside CI with a repository token in the environment. So an address is validated before it is dialled, not after. The feed planner's source fetcher is the only reader of feeds and articles ([isolated feed harvesting](feed-harvesting.md)). The planner checks the target before every dispatch, redirect hops included:
 
 - **Only `http` and `https`, and no credentials in the address.** A `file://` entry in a feed is not a fetch, it is a read of the build machine.
 - **Loopback, private, link-local and reserved addresses written as numbers are refused.** A cloud metadata endpoint is otherwise one feed entry away, and it is the single highest-value target on a build runner.
 - **Names that resolve inward are refused** - `localhost`, and the `.local` / `.internal` / `.localdomain` suffixes.
 
-**A name that resolves to a private address is not caught.** The planner does not look a name up, pin the address it dials or defend against DNS rebinding, because its HTTP client resolves names itself ([feed-harvesting.md](feed-harvesting.md#inputs-and-identity)). The Python fetcher also checked the address a name resolved to, and it left with its last caller, so no code checks that now. Closing the gap means resolving the name first and dialling that answer, which is a change to the planner's transport and not to this page.
+**A name that resolves to a private address is not caught.** The planner does not look a name up, pin the address it dials or defend against DNS rebinding, because its HTTP client resolves names itself ([feed-harvesting.md](feed-harvesting.md#inputs-and-identity)), and no code checks the address a name resolves to. Closing the gap means resolving the name first and dialling that answer, which is a change to the planner's transport and not to this page.
 
 An offered address can be an internationalized URL even though HTTP request
-targets are ASCII. Python's `discover.canonicalise` converts Unicode host labels
-to IDNA and UTF-8 encodes Unicode path, query and fragment characters as percent
-escapes, so a raw Unicode URL and its already escaped spelling have one
-identity. A link it cannot convert is dropped; it does not stop its feed or
-shard.
+targets are ASCII. The planner's URL parser converts Unicode host labels to IDNA
+and percent-encodes Unicode path, query and fragment characters, so a raw Unicode
+URL and its already escaped spelling have one identity
+([resource address rule](../contracts/identity.md#typescript-resource-addresses)).
+A link it cannot parse gets no address and does not stop its feed or shard.
 
 This is Guardrail #11 applied one step earlier than it is usually read. "Fetched text never becomes a URL to fetch" is the well-known half; the half that bites in CI is that a *feed entry* is fetched text too.
 
@@ -124,17 +128,14 @@ Retries, deadlines and body limits are the source fetcher's, and its page owns t
 
 ### No code reads robots files
 
-**No code in this repository reads a `robots.txt` file or asks a host for permission.** The Python reader left with the last Python page fetcher. It read each origin's file once a run, refused a target the file disallowed or one whose file nobody could read, and parsed the rules with `protego`. The planner stopped reading them on 2026-11-02, and its schemas record the removal ([feed-harvesting.md](feed-harvesting.md#request-and-extraction-controls)). Nothing writes a robots answer now, and the rows written while a reader ran keep theirs.
+**No code in this repository reads a `robots.txt` file or asks a host for permission.** The planner stopped reading them on 2026-11-02, and its schemas record the removal ([feed-harvesting.md](feed-harvesting.md#request-and-extraction-controls)). Nothing writes a robots answer now, and the rows written while a reader ran keep theirs.
 
 What stays is vocabulary, because those rows and traces are still read and the code that reads them must not lose a word it decodes:
 
 | Kept word | Where it lives | Who still reads it |
 | --- | --- | --- |
-| `RobotsOutcome` (`allowed`, `denied`, `unreachable`) and `FetchOutcome.ROBOTS_DENIED` | `backend/idhazh/contracts/feed_health.py` | The source-health view takes the newest robots answer on record, and the Voices failure panel counts `robots_denied` reads. |
-| `FailureCode.ROBOTS_DENIED` and `ROBOTS_UNREACHABLE`, and the two refusal sentences in `ROBOTS_REFUSALS` | `backend/idhazh/contracts/item_health.py`, `backend/idhazh/fetch.py` | The census types an old refusal by reading its sentence back, and the console names both codes. |
-| The `robots_ms` cell, and the `robots` span with its two attributes | `ItemHealthRow`, `backend/idhazh/telemetry/spans.py` | The run timeline and the fetch-time panel read the cell from older rows, and traces written earlier carry the span. |
-
-A refusal is a value and not a sentence. `RobotsOutcome` rides on the fetch result, so the item-health classifier reads a value, and the two refusal sentences are written once, in `fetch`, and read back by `telemetry`. They used to be a literal in each, where rewording one turned a refusal into `unknown` with a diagnostic sentence in the ledger, and every gate stayed green.
+| `robots_denied` feed-health outcome | `packages/common-contracts/src/schemas/feed-health.schema.ts` | The Voices failure panel counts `robots_denied` reads. |
+| `robots_denied` and `robots_unreachable` failure codes | `packages/common-contracts/src/schemas/item-health-failure.schema.ts` | The console names both codes on older rows. |
 
 ## Extraction records shape and access
 
@@ -153,38 +154,20 @@ day, on the measurement rather than on the risk: over a full run it moved the
 signal zero times. Anything that revives it records hashes rather than lines, so
 nothing in that file can carry an instruction a page tried to give us.
 
-**The extractor is trafilatura 2.2, held below 2.3 in `pyproject.toml`.**
-trafilatura 2.3.0, released 2026-10-02, changed what it keeps from link farms,
-forms and boilerplate widgets. On it the `contaminated` signal stops firing on
-the committed contaminated page and the element fixtures carry fewer
-quantities: seven extraction tests that pass on 2.2.0 failed in CI on 2.3.0. The
-signals, thresholds and fixtures on this page were measured on 2.2, and a new
-extractor release changes what a page yields without moving
-`EXTRACTOR_VERSION`, so the ceiling stays until a change re-measures them on
-2.3 and lifts it. What it costs: the extraction fixes 2.3 carries.
+The TypeScript planner removes embedded-player interface containers before
+main-body extraction: the class tokens `o-em-consent` and `o-em-adblock` mark
+consent prompts and blocked-player messages, not article paragraphs, and
+whole-token matching leaves similarly named prose intact. No video is loaded or
+consent bypassed. Its [signal rules](extraction-quality.md) and provenance name
+the libraries and sanitizer that ran; missing independent length or sibling-host
+evidence remains unmeasured, not a clean verdict.
 
-`extract_text` removes embedded-player interface containers through
-Trafilatura's `prune_xpath` hook before its existing sanitization pass. The
-matched class tokens are `o-em-consent` and `o-em-adblock`: consent prompts and
-blocked-player messages, not article paragraphs. Whole-token matching leaves
-similarly named prose containers intact. No video is loaded or consent bypassed.
-`EXTRACTOR_VERSION` was bumped for this change, so the pipeline identity records
-it. Historical article payloads are not rewritten.
-
-The isolated TypeScript planner applies the same class-token removal and
-[signal rules](extraction-quality.md) in its shared parse stage. Its provenance
-names the actual TypeScript libraries and sanitizer; it never claims that
-Trafilatura ran. Missing independent length or sibling-host evidence remains
-unmeasured, not a clean verdict.
-
-The bounded replay fixture
-[`france24-player.html`](../../../tests/fixtures/pages/france24-player.html)
-keeps the affected player wrappers, headline and short introduction from a
-2026-09-08 France24 capture. It omits unrelated layout and assets. The tests in
-[`test_extract.py`](../../../backend/tests/test_extract.py) require the notices
-to disappear, the article to survive and a short article to remain publishable.
-The test opens a fixed fixture, never the growing archive, and makes no network
-request.
+**Structured data is a witness, never the article.** Publisher JSON-LD can carry
+`articleBody` or `text` that no reader sees, and the extractor takes it as the
+article when it is much longer than the page's own prose. The planner removes
+those two keys before extraction; the paywall check and the length witness read
+them first. What it costs: a page whose only text is in structured data now
+fails the length check instead of publishing.
 
 The paywall discriminator is different. Publisher JSON-LD with
 `isAccessibleForFree = false`, or a configured marker such as "subscribe to
@@ -199,33 +182,29 @@ becoming a second channel for fetched prose.
 
 ### The page's own headline is the second untrusted string, and it is asked second
 
-`page_headline` supplies the source headline when the feed carries none.
+The planner uses the page's own headline when the feed carries none
+([`prepare-article.ts`](../../../services/feed-ingest-plan/src/harvest-feeds/prepare-article.ts)).
 Read the feed's headline first and the page's own second. If neither yields a
-usable headline, keep the source title and `title_source` absent. An acceptable
+usable headline, keep the source title absent. An acceptable
 body still reaches summarization, which generates its own title from the body.
 
 Three rules bound it. **Order is a control.** The page is the more
 attacker-controlled of the two strings, so it is read only when the source we
 chose said nothing - a page can never displace a headline we were given. **It
-passes `discover.clean_title`**, the same function a feed headline passes: the
-same sanitizer, the same whitespace rule. One cleaner, not two. **And it is held
+passes the same cleaner as a feed headline**: the shared `source-text`
+sanitizer and one whitespace rule. One cleaner, not two. **And it is held
 to a tighter bound.** A feed headline is written for a headline slot, so past
-`discover.TITLE_MAX_CHARS` - 500 characters - it is cut and the first 500 still
-name the story. Nothing bounds a page `<title>` but whoever wrote the page, so
-past `extract.PAGE_TITLE_MAX_CHARS` - 200 characters - the headline is **refused**,
-without rejecting an acceptable body. Cutting it would leave a nonsense headline rather than
-a safe one, and 200 characters of somebody's instruction is not a headline. A
-page headline the cleaner empties is refused the same way.
+500 characters it is cut and the first 500 still name the story. Nothing bounds a
+page `<title>` but whoever wrote the page, so past 200 characters the headline is
+**refused**, without rejecting an acceptable body. Cutting it would leave a
+nonsense headline rather than a safe one, and 200 characters of somebody's
+instruction is not a headline. A page headline the cleaner empties is refused the
+same way.
 
 The title stays a value on the payload; identity is recomputed from the address,
 so no filename can be steered by it, and **every prompt that carries a title
 puts it inside the untrusted fence** - the summarizer always did, and the
-digest's call does too (see below). `Article.title_source` records
-which of the two supplied the source headline, not the model-generated title.
-That is the outcome of a
-trust decision rather than provenance alone: the two paths are read in a fixed
-order and held to different bounds, so `page` says the more attacker-controlled
-of the two strings supplied the source headline.
+digest's call does too (see below).
 
 ### The title is fenced in every prompt that carries it
 
@@ -240,7 +219,7 @@ place, because it is written in the same channel the attack arrives in.
 It did not matter much while every title came from a feed somebody chose. The
 page-headline fallback above is what made it matter: the title of an item whose
 feed carried no headline is now whatever the fetched page's author put in
-`<title>`, and `clean_title` strips machinery rather than English, so an
+`<title>`, and the cleaner strips machinery rather than English, so an
 instruction written in ordinary prose arrives intact. The fence is the mechanism
 already used for the article body, applied to the title. The 200-character page
 bound is the second half: it caps how much of a payload can reach the fence at
@@ -251,31 +230,16 @@ check the constructed turns. The
 [source-text tests](../../../packages/common-contracts/test/source-text.test.ts)
 check that source text cannot close its own fence or supply recognized role markers.
 
-**The read passes `extensive=False`, and that is a boundary decision rather than
-a speed one.** trafilatura's default metadata read asks `htmldate` for a
-publication date, which hands the page's own text to `dateparser`, which walks
-205 locales compiling about 950 regular expressions. A title of one phrase
-repeated five times - 121 characters, chosen by whoever wrote the page - costs
-**8.9 to 36.7 s** that way and **5.9 ms** with the date search off, and returns
-the same string either way. On a 4 vCPU runner that is a stranger setting our
-bill (Guardrail #2). We never read the date, so the read does not look for one.
-Measured 2026-09-15 on a developer machine / Python 3.14.2, trafilatura 2.2.0,
-one cold call per process; the cost is a property of the input rather than of
-its length, so it has no spread to quote across sizes.
-[`test_the_headline_read_does_not_go_looking_for_a_date`](../../../backend/tests/test_extract.py)
-holds it, and is honest that it can only see a cold regression: once a locale is
-compiled in a process the same mistake reads about 109 ms.
-
 ## The text-analysis service is a second recipient of article text
 
 Article text leaves the process in exactly one more place: the work stage sends
-`Article.text` to the text-analysis service, once per item, before the model reads
-it. The service is a process the digest job starts on the same runner and
+it to the text-analysis service, before the model reads it: `Article.text` once
+per item, and its prose once more for the story facts. The service is a process the digest job starts on the same runner and
 `text_analysis.base_url` is a committed config value that the schema holds to this
 machine, so moving it is a diff a person reads. An environment value is not an
-acceptable control for a destination, so there is none: this client and the
-model-server client open their requests through `open_without_proxy`, which ignores any
-proxy the environment names, and this client never follows a redirect with the text. A
+acceptable control for a destination, so there is none: the analysis request names
+no proxy and refuses a redirect, and the model-server client opens a direct
+connection, so no proxy the environment names sees the text. A
 run that sent article text anywhere else is not a run this project publishes
 (Guardrail #11).
 
@@ -284,18 +248,29 @@ a promise from the service:
 
 | Control | What it removes |
 | --- | --- |
-| **Three fields read** | A mention is read as a label, a start and an end. Nothing else in the reply is kept or sent on. |
-| **Re-slice** | The words the reply carries are compared with what those offsets cut from `Article.text` and then thrown away. A mention that does not point at the words it names is dropped. |
+| **Named fields read** | A mention is read as a label, a start and an end, and a token as offsets, base form, part of speech, dependency, head and morphology. Nothing else in the reply is kept or sent on. |
+| **Re-slice** | The words the reply carries are compared with what those offsets cut from the text sent and then thrown away. A mention that does not point at the words it names is dropped, and one such token drops the whole parse. |
 | **A lookup key, not text** | The label selects an entry of `elements.label_kinds`. It reaches no prompt, path, URL or command. |
 
-`test_words_the_service_says_it_read_never_reach_the_model_unless_the_article_has_them`
-drives a service that answers with an instruction at offsets that cut other words, and
-asserts the instruction reaches neither the request to the model nor the published
-summary.
+The [story facts](../track-topics.md#story-facts-from-the-digest-job) keep words
+cut from the prose of `Article.text` by those offsets, and a verb's base form only
+when it is one plain word. They leave the run as a workflow artifact, kept 7 days,
+which holds the action's phrases and sentence; anyone signed in to GitHub can
+download it. The [topic job reads it back](../track-topics.md#how-a-topic-run-reads-them)
+and publishes in its state snapshot only entity names, the verb, dates, flags and
+a fingerprint. No fact reaches a system prompt, shell argument, path or URL. A
+fact's name can join a story's names, and so a new topic's keywords, which reach
+the naming model only inside the untrusted fence.
 
-A service that cannot answer costs the item its names and nothing else: no retry, one
-warning that carries the item's id and no text, and the item publishes on the figures
-and dates the patterns found.
+The [worker's analysis test](../../../services/digest-worker/test/analyze-digest-article.test.ts)
+returns words that their offsets do not cut, and asserts that mention is dropped
+while its valid sibling stays. For the model's side of the run only a label and two
+offsets of each mention survive, so the service's words reach neither the model nor
+the published summary.
+
+A service that cannot answer costs the item only its date and time filter and its
+story facts: no retry, one warning that carries the item's id and no text, and the
+item publishes on the figures and dates the patterns found.
 
 ## Chart readings cross as data
 
@@ -326,9 +301,9 @@ check the same address rule.
 
 Splitting the sanitizer into its own module rather than burying it in the extractor lets extraction and prompt assembly apply the same control. Its identity is a fingerprint input. The extractor imports it; it does not own it. Authority: Fowler ([../../../.github/agents/fowler.agent.md](../../../.github/agents/fowler.agent.md)).
 
-**Cleaning time grows in proportion to the text.** A page of unclosed comment openers made the comment pattern retry every opener from the start, so time grew with the square of the length (100 KB took 0.86 s and 200 KB took 7.4 s on a developer machine). The cleaner now finds each comment in one pass, and a differential test holds it to the spans the former pattern found. A page a stranger writes must not decide how long a shared listener is busy ([the source-text API](../../reference/source-text-api.md) serves every caller from one). The other patterns, swept with hostile shapes up to 16 MiB, grew in proportion to length.
+**Cleaning time grows in proportion to the text.** A page of unclosed comment openers made the comment pattern retry every opener from the start, so time grew with the square of the length (100 KB took 0.86 s and 200 KB took 7.4 s on a developer machine). The cleaner now finds each comment in one pass, and a differential test holds it to the spans the former pattern found. A page a stranger writes must not turn bounded text into unbounded cleaning work. The other patterns, swept with hostile shapes up to 16 MiB, grew in proportion to length.
 
-One sanitizer, and no copy in any language. Two copies of the rules drift, and a drift cleans one article two ways while both claim the same identity; a parity test sees only the inputs it was given, not every article (the two former copies differed on 6.1% of 30,000 random hostile strings and on none of 1,311 real articles). So Python calls the TypeScript module over loopback HTTP instead of keeping a copy, and the planner, the guardrails runner and the similarity judge import it. The marker pattern and the invisible-character classes are derived from one declaration rather than typed again. What it costs: a Python process needs the machine listener before it can clean anything, so each workflow command that cleans runs under `services/host-probes/src/api/run-listener-task.ts`, which does not start the command unless the listener answered, and a utility run by hand does the same. One call is a loopback POST: 0.8 ms on a reused connection and 15 ms on a new one on a Windows development machine, with cleaning itself about 140 ms per MiB. A worker makes an estimated ten to forty calls per item (counted from the call sites, not measured on a run), a small part of the minutes a model spends on one item. And the module is a shared dependency, so an edit to its implementation files moves the planner's stamp and invalidates every frozen similarity evaluation set together. Authority: Fowler.
+One sanitizer, and no second copy. Two copies of the rules drift, and a drift cleans one article two ways while both claim the same identity; a parity test sees only the inputs it was given, not every article (a former Python copy differed from the TypeScript one on 6.1% of 30,000 random hostile strings and on none of 1,311 real articles). So the planner, the Work job, the guardrails runner and the similarity judge import the one module. The marker pattern and the invisible-character classes are derived from one declaration rather than typed again. Because the module is a shared dependency, an edit to its implementation files moves the planner's stamp and invalidates every frozen similarity evaluation set together. Authority: Fowler.
 
 Accepting that prose instructions survive - and saying so - is the honest position. A sanitizer that tried to detect and remove instructions would be a classifier with no ground truth, would delete legitimate quoted text, and would create exactly the false confidence that makes the fence feel optional. Authority: Andre ([../../../.github/agents/andre.agent.md](../../../.github/agents/andre.agent.md)).
 
@@ -339,16 +314,16 @@ hashed, the prompt that contains it stays behind its own flag, and the source
 is a link.
 
 **No client of a server this run controls obeys a proxy from the environment.**
-`urllib` follows `http_proxy` for a loopback address too, so a machine that sets one
-would send an item to that proxy before the model server saw it. The model-server client
-and the text-analysis client both open their requests through `open_without_proxy`, which
-names no proxy. The source-text client opens its connection with `http.client` directly,
-which has no proxy to read. What this gives up is a model server on another machine that can be
-reached only through a proxy: `model_server.base_url` allows another host, though nothing
-committed uses one. If one ever does, the way back is a committed setting a person reads
-in a diff, as the address is, and not an environment one.
+A client library follows `http_proxy` for a loopback address too, so a machine that
+sets one would send an item to that proxy before the model server saw it. The
+text-analysis request passes an empty `proxy` and the model-server client opens a
+direct agent. What this gives up is a model server on
+another machine that can be reached only through a proxy: `model_server.base_url`
+allows another host, though nothing committed uses one. If one ever does, the way
+back is a committed setting a person reads in a diff, as the address is, and not an
+environment one.
 
-**No code reads robots files, and the words older rows carry stay.** The Python page fetcher, its robots reader and `protego` left once the planner was the only reader of pages and no Python caller fetched the open web, so they sat on no live path. The planner's own checks govern the address, and the sanitizer, the fence and the output schema govern the text; a robots file governed neither (Guardrail #11). What this leaves: nothing asks a publisher's robots file before a page is read, which has held since the planner stopped asking, and nothing checks the address a name resolves to, as the first section of this page says. The vocabulary stays because a committed row is not rewritten and its readers would lose the words they decode; deleting `RobotsOutcome`, the two failure codes or the `robots_ms` cell would move a persisted shape. A reader of robots files belongs in the planner's fetcher, where the page is read; a Python copy would read nothing. Authority: Fowler.
+**No code reads robots files, and the words older rows carry stay.** The planner is the only reader of pages, and it reads no robots file. The planner's own checks govern the address, and the sanitizer, the fence and the output schema govern the text; a robots file governed neither (Guardrail #11). What this leaves: nothing asks a publisher's robots file before a page is read, which has held since the planner stopped asking, and nothing checks the address a name resolves to, as the first section of this page says. The vocabulary stays because a committed row is not rewritten and its readers would lose the words they decode; deleting the `robots_denied` outcome or the two failure codes would move a persisted shape. A reader of robots files belongs in the planner's fetcher, where the page is read. Authority: Fowler.
 
 ## Rejected alternatives
 
@@ -359,8 +334,7 @@ in a diff, as the address is, and not an environment one.
 | Refuse any page with an invisible character | Indic and Arabic-script words need joiners, emoji need joiners and selectors, England, Scotland and Wales flags are tag characters, and German text carries soft hyphens: refusing them would silence honest sources. Only the marks with no honest reading are counted. | Guardrail #11 |
 | Add the canaries after the pipeline works | Reader-before-writer: the assertion must exist before the surface it guards. | Fowler |
 | Make the sanitization bounds config knobs | A knob that weakens the trust boundary is a knob that gets widened during an incident. | Carmack |
-| Keep a Python copy of the rules and hold it equal to the TypeScript one with a parity test | The two copies differed on 6.1% of 30,000 random hostile strings while agreeing on every committed canary: a parity test sees the inputs it is given, and a drift cleans an article two ways under one identity. | Fowler |
-| Start a TypeScript program for each Python cleaning call | A process start costs far more than the cleaning it wraps, and a Python process cleaning hundreds of strings would pay it each time. One listener, started once around a command, answers every call. | Carmack |
+| Keep a second copy of the rules in another language and hold it equal with a parity test | A former Python copy differed on 6.1% of 30,000 random hostile strings while agreeing on every committed canary: a parity test sees the inputs it is given, and a drift cleans an article two ways under one identity. | Fowler |
 | Keep source URLs in the body text | The item's link comes from the feed, not the page's prose, so a body address has no legitimate reader and one hostile use. | Andre |
 | Keep the prompt beside the summary | The prompt contains the article body, and that non-goal is the one still standing. It stays behind its own flag, default off. | Guardrail #11 |
 

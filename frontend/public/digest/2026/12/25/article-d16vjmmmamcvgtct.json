@@ -1,0 +1,59 @@
+{
+  "axis_titles": {
+    "size": "Cluster area (hectares)",
+    "x": "Water requirement (TMCs)",
+    "y": "Target farmers"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "quantity_x": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "series": [],
+    "size": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-d16vjmmmamcvgtct",
+  "marks": [
+    {"derived": null,"element_id": "quantity-4222-4223","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": null,"value": "1"},
+    {"derived": null,"element_id": "quantity-4266-4272","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "59100"},
+    {"derived": null,"element_id": "quantity-4308-4314","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "33060"},
+    {"derived": null,"element_id": "quantity-4215-4219","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "11.6"},
+    {"derived": null,"element_id": "quantity-4260-4263","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "8.6"},
+    {"derived": null,"element_id": "quantity-4293-4299","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "27156"},
+    {"derived": null,"element_id": "quantity-4206-4212","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "63957"},
+    {"derived": null,"element_id": "quantity-4251-4257","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "41147"},
+    {"derived": null,"element_id": "quantity-4288-4290","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "10"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m9","source_text": null,"text": "Chittoor: 11.6 TMCs, 1,24,200 farmers, 63,957 ha","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "Tirupati: 8.6 TMCs, 59,100 farmers, 41,147 ha","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "Prakasam: 5.8 TMCs, 33,060 farmers, 27,156 ha","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Chittoor Horticulture Cluster Targets",
+  "type": "bubble",
+  "version": "2026-11-25"
+}

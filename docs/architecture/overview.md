@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-28
 
 How the whole system fits together, in one page. Every box here has a deeper
 document behind it; this page exists so you can find the right one.
@@ -15,7 +15,7 @@ flowchart LR
  F1["The curated feeds<br/>config/sources.json"]
  end
 
- subgraph ci["backend/ - Content refresh, on the UTC schedule in digest.yml"]
+ subgraph ci["services/ and backend/ - Content refresh, on the UTC schedule in digest.yml"]
  direction TB
  P["planner<br/><i>fetch, extract, rank and dedupe</i>"]
  W["work shards<br/><i>summarize, score, decide a visual</i>"]
@@ -46,7 +46,7 @@ flowchart LR
  style repo fill:#fefce8,stroke:#ca8a04
 ```
 
-**`backend/` never runs at read time. `frontend/` never calls `backend/`.** The
+**Neither `services/` nor `backend/` runs at read time, and `frontend/` calls neither.** The
 repository is the interface. That is what makes the published site plain files
 and the pipeline replayable.
 
@@ -63,6 +63,54 @@ Every stage is invocable on its own with a file in and a file out. A stage that
 could only run inside the whole pipeline could not be tested. The job-by-job
 layout of one run, with the canary jobs that test it, is in
 [the pipeline loop](../concepts/pipeline-loop.md#one-digest-run-job-by-job).
+
+## Asking the digest
+
+The chat page answers questions about the digest in the reader's own browser. It
+reads the same committed files as the rest of the site, and its models come from
+the model host only when a reader asks; no server runs.
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "sans-serif", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f8fafc", "clusterBorder": "#94a3b8", "edgeLabelBackground": "#ffffff"}}}%%
+flowchart TD
+  HOST["Model host"] -->|"chat model and two helpers"| BROWSER
+
+  subgraph BROWSER["The reader's browser"]
+    ASKED["A question"] --> QUERY["Query: rules pick the kind,<br/>the chat model adds a search query"]
+    QUERY --> RETRIEVE["Retrieve: up to 30 stories<br/>by meaning and headline words"]
+    RETRIEVE --> RERANK["Rerank: the reranker keeps the best"]
+    RERANK --> REASON["Reason: the chat model writes a draft<br/>from the stories' closest sentences"]
+    REASON --> RESPOND["Respond: the verifier checks each claim"]
+    RESPOND --> SHOWN{"A claim supported?"}
+    SHOWN -->|"Yes"| ANSWER["Show the supported claims, cited"]
+    SHOWN -->|"No"| CLOSEST["Show the closest sentences and stories"]
+  end
+
+  FILES[("Committed digest files<br/>indexes, days, search vectors")] --> RETRIEVE
+
+  classDef stage fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#1f2937;
+  classDef decision fill:#ecfeff,stroke:#0e7490,stroke-width:1.5px,color:#164e63;
+  classDef yes fill:#f0fdf4,stroke:#166534,stroke-width:1.5px,color:#14532d;
+  classDef warn fill:#fffbeb,stroke:#92400e,stroke-width:1.5px,color:#78350f;
+  classDef ledger fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a;
+  classDef ext fill:#faf5ff,stroke:#7e22ce,stroke-width:1.5px,stroke-dasharray:5 3,color:#581c87;
+
+  class HOST ext;
+  class ASKED,QUERY,RETRIEVE,RERANK,REASON,RESPOND stage;
+  class SHOWN decision;
+  class ANSWER yes;
+  class CLOSEST warn;
+  class FILES ledger;
+
+  linkStyle 7 stroke:#15803d,stroke-width:1.5px;
+  linkStyle 8 stroke:#dc2626,stroke-width:1.5px;
+```
+
+A count question stops after retrieval, and code writes its sentence. More:
+[which stories it reads](publishing/how-a-reader-asks-the-digest.md),
+[how an answer is written and checked](publishing/how-a-digest-answer-is-written-and-checked.md),
+[which model loads](publishing/how-a-readers-browser-loads-a-chat-model.md) and
+[how well each model answers](../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md).
 
 ## The trust boundary
 
@@ -82,8 +130,11 @@ flowchart TD
 Text fetched from the open web is **data, never instruction**. It crosses the
 boundary once, at extraction, and is sanitised there. The controls are the
 sanitizer, the fence and the pinned output shape - not a prompt asking a model to
-behave. Backend tests check the sanitizer and reject address-bearing model
-output; the published canary day checks the reader-facing path.
+behave. The sanitizer lives in `packages/common-contracts/src/source-text/` with
+its tests; the digest worker rejects model output that carries an address, and
+the published canary day checks the reader-facing path. The chat page gives its
+model the same cleaned text, fenced and without tools, and shows only claims the
+stories support.
 
 See [`sources/trust-boundary.md`](sources/trust-boundary.md).
 
@@ -91,19 +142,20 @@ See [`sources/trust-boundary.md`](sources/trust-boundary.md).
 
 ```mermaid
 flowchart LR
- PY["backend/idhazh/contracts/*.py<br/><b>Pydantic models</b><br/><i>hand-written</i>"]
- JS["frontend/src/lib/server/*.ts<br/><i>six names, copied by hand</i>"]
- TS["frontend/src/lib/payload/types.ts<br/><i>the page reads these</i>"]
- PY -->|"copied, bound by three tests"| JS
- PY -.->|"mirrored by hand, bound by nothing"| TS
+ ZOD["packages/common-contracts/<br/><b>Zod schemas</b><br/><i>planner, digest and published shapes</i>"]
+ PY["backend/idhazh/contracts/*.py<br/><b>Pydantic copies</b><br/><i>what the encoder study reads</i>"]
+ FE["frontend/src/lib/<br/><i>imports, and small hand copies held by tests</i>"]
+ ZOD --> FE
+ ZOD -->|"copied by hand"| PY
 
+ style ZOD fill:#eef2ff,stroke:#4c6ef5
  style PY fill:#eef2ff,stroke:#4c6ef5
 ```
 
-Every persisted shape is a Pydantic model first, and nothing is generated from
-it. `Contract.json_schema()` computes a JSON Schema on demand. Where the
-frontend has to copy a shape, the copy is small, hand-written, and held in step
-by a named test.
+Every persisted shape is declared before the logic that reads it, as a Zod schema
+in `packages/common-contracts/` or beside the service that owns it,
+and no generated schema file is committed. Where one side has to copy a shape,
+the copy is small, hand-written, and held in step by a named test.
 
 Each shape carries a date-stamped `version` and a `changelog` explaining every
 change. A payload written by yesterday's run that today's build cannot read is a
@@ -121,7 +173,7 @@ hypothetical currency panel.
 
 | Fixed property | Value | Where |
 | --- | --- | --- |
-| On-device search download | 43 MB | encoder + tokenizer + WASM |
+| On-device search download | 36 MB | encoder + tokenizer + WASM |
 | One 512px CPU image, Z-Image-Turbo | ~79 min | `ubuntu-latest`, 2026-08-23 |
 
 Inference throughput and per-article wall clock depend on the active model,
@@ -129,10 +181,10 @@ quantisation, runtime settings and assigned runner CPU. Read current values
 from the item-health, host-fingerprint and task-performance ledgers using the
 methodology in [`../reference/pipeline-cost.md`](../reference/pipeline-cost.md).
 
-## Two features the measurements ruled out
+## A feature the measurements ruled out
 
-Both were planned, both were escalated on a measured fact, and both are recorded
-here rather than left as an unexplained gap in the roadmap.
+It was planned, escalated on a measured fact, and recorded here rather than left
+as an unexplained gap in the roadmap.
 
 **Generated images.** `Tongyi-MAI/Z-Image-Turbo` at bfloat16 needs 527 s per
 denoising step and 9.2 GB resident on a 4 vCPU runner, so one 512x512 image costs
@@ -141,15 +193,6 @@ candidate, `alpha-vllm/Anima-2.9B`, does not exist on the Hub. No step count or
 resolution reaches a usable number from 527 s per step. Narrative items publish
 with no visual, which is already the common answer
 ([`publishing/visuals.md`](publishing/visuals.md)).
-
-**A chat model in the reader's browser.** Every candidate's smallest single
-weight file is over GitHub's 100 MB hard limit: 347.7 MB for SmolLM2-360M, 470.9
-MB for Qwen1.5-0.5B, 488.4 MB for Qwen2.5-0.5B, 1179.4 MB for Llama-3.2-1B
-(measured against the Hugging Face API, 2026-08-22). Splitting a file to slip
-under the limit evades it rather than meeting it, and fetching weights from
-somebody else's origin makes a stranger's server part of the reading experience.
-The reader already pays 43 MB for search; the smallest chat model would take that
-past 390 MB before answering one question. On-device **search** ships and stays.
 
 ## Degrade, do not fail
 

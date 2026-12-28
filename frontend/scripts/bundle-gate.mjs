@@ -158,6 +158,7 @@ function routeClass(route) {
 	const parts = route.split('/').filter(Boolean);
 	if (parts.length === 0) return '/';
 	if (DATE.test(parts[0])) return parts.length === 1 ? '/<date>/' : '/<date>/<topic>/';
+	if (parts[0] === 's' && parts.length === 3 && DATE.test(parts[1])) return '/s/<date>/<item>/';
 	return `/${parts.join('/')}/`;
 }
 
@@ -228,10 +229,10 @@ let failed = false;
  * file.
  *
  * **A route is named here only if its weight does not move when a run
- * publishes** (maintainer, 2026-09-10). `/archive/` and the three `/console/` routes
- * were named until then and are not now: they grow when the pipeline appends a
- * day, so the gate fired on ordinary publishing and the only way past it was to
- * type a bigger number. `/404` moves only when a person edits source.
+ * publishes.** `/archive/` and the three `/console/` routes are not named: they
+ * grow when the pipeline appends a day, so a ceiling on them fires on ordinary
+ * publishing and the only way past it is to type a bigger number. `/404` moves
+ * only when a person edits source.
  *
  * config/idhazh.json decides what is guarded. A route it names is measured and
  * failed when it is over; a route it does not name is measured and printed

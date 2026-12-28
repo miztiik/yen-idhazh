@@ -13,7 +13,7 @@ import type { RunContext } from "../resolve-run-context";
 import type { StageLogger } from "../logging/structured-logger";
 import { readPlannerDay, createPlannerHistoryCache, readHistoryJson } from "./read-planner-history";
 import { readPlannerParquet } from "./read-planner-parquet";
-import { mapPool } from "../harvest-feeds/harvest-pool";
+import { mapPool } from "../map-pool";
 import { classifyPlannerHistoryGap } from "./planner-history-gap";
 import { LedgerHistoryReadError } from "@idhazh/ledger-file-writer";
 

@@ -9,7 +9,9 @@ import type { Row } from '../../data/ledger';
 import { isDay } from '../../data/slice-shapes';
 import { clockUtc, longDate, shortDate } from '../../format';
 import { formatNumber, type NumberFormatConfig } from '../../number-format';
-import { projectRunDaySeries, type RunDayGrain, type RunDaySeries } from '../project-run-day-series';
+import {
+	projectRunDaySeries, RUN_GRAIN_COLLAPSE_DAYS, type RunDayGrain, type RunDaySeries
+} from '../project-run-day-series';
 import { compareRuns } from '../queries/shared';
 import { groupedArticles, type GroupingReading } from './story-grouping';
 
@@ -228,7 +230,7 @@ export function deriveStoryClusterRunDayView(input: {
 		plotWidth,
 		daySlotGutterPx: narrowWindow && plotWidth < 400 ? 2 : 4,
 		minBarSlotPx: effectiveMinSlot,
-		collapseAtDays: 30,
+		collapseAtDays: RUN_GRAIN_COLLAPSE_DAYS,
 		projectRun: projectSingleRun,
 		summarizeDay: summarizeClusterDay
 	});

@@ -1,6 +1,7 @@
 /** Which versioned command samples or profiles host resources? */
 import { createChildContext, createRootContext, OperationMetadataSchema, readTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ProbeConfig } from "../config";
 import { sampleHost } from "../probe/sample-host";
 import type { ProbeContext } from "../probe/proc-reader";
@@ -26,12 +27,12 @@ export const STOP_ITEM_WINDOW_PATH = `/api/${ITEM_WINDOW_VERSION}/stop-item-prof
 export const CACHE_LATENCY_PATH = "/api/2026-11-05/measure-cache-latency";
 export function createSampleHandler(
   config: ProbeConfig, context: ProbeContext = {},
-  report: TaskProfiling["report"] = profile => { console.error(JSON.stringify({ event: "task_profile", profile })); },
+  report: TaskProfiling["report"] = profile => { writeEventLine({ event: "task_profile", profile }); },
   diagnostics: ProbeDiagnosticOptions = {},
   taskCgroup?: TaskCgroupScope,
 ) {
   const lifetime = OperationMetadataSchema.parse(diagnostics.lifetimeContext ?? createRootContext());
-  const writeEvent: ProbeEventOutput = diagnostics.writeEvent ?? (event => { console.error(JSON.stringify(event)); });
+  const writeEvent: ProbeEventOutput = diagnostics.writeEvent ?? writeEventLine;
   const cache = new CacheProbeController(config.cache_probe, config.max_proc_bytes, context);
   const profiles = new TaskProfileManager({
     config, context, report, cache, writeEvent, ...(taskCgroup === undefined ? {} : { taskCgroup }),

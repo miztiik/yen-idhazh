@@ -1,6 +1,6 @@
 # Placement
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-25
 
 How admitted stories are ordered and filed in a published day.
 
@@ -9,8 +9,8 @@ How admitted stories are ordered and filed in a published day.
 The [TypeScript planner](../architecture/sources/feed-curation.md#fixed-score-preparation)
 owns current selection. Placement does not admit or remove articles. It keeps
 the verified order for current items and applies the
-[legacy placement rules](../../backend/idhazh/placement.py) to old run blocks
-using their recorded scores.
+[legacy placement rules](../../backend/digest-publication/src/place-legacy-digest-items.ts)
+to old run blocks using their recorded scores.
 
 ### The numeric controls and where they live
 
@@ -38,10 +38,11 @@ The leading block is separate. Assemble chooses it across the finished day and m
 
 ### The leading score's Gaussian age multiplier
 
-`placement.freshness_multiplier` applies a Gaussian curve with a flat shoulder.
-Age is the hours from the item's `published_at` to the run's `generated_at`, both
-UTC. The leading block is chosen during backend assembly; a browser reads those
-stored leads and does not choose them again from its own clock.
+[`compute-freshness.ts`](../../services/top-stories/src/compute-freshness.ts) applies
+a Gaussian curve with a flat shoulder. Age is the hours from the item's
+`published_at` to the run's `generated_at`, both UTC. The leading block is chosen
+during backend assembly; a browser reads those stored leads and does not choose
+them again from its own clock.
 
 Inside `freshness_offset_hours` the multiplier is exactly 1.0. Past that offset,
 the calculation is:
@@ -61,11 +62,9 @@ Setting `freshness_decay_at_scale` to 1.0 disables the curve exactly.
 
 Age multiplies the weighted leading score; it is not an added bonus. It changes
 neither grouping nor the fixed story stream.
-[test_freshness_curve.py](../../backend/tests/placement/test_freshness_curve.py)
-checks the shoulder, the derived width and the disabled case;
 [select-top-stories.test.ts](../../services/top-stories/test/select-top-stories.test.ts)
-checks that later assembly can change the leads without changing the stored rank
-scores.
+checks the shoulder, a missing date and the point where the score halves, and that
+later assembly can change the leads without changing the stored rank scores.
 
 ## The frame, and the three things it may never do
 

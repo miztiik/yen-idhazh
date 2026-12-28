@@ -146,7 +146,7 @@ test("disabled output sections preserve the baseline wire bytes and digests, whi
   expect(JSON.stringify(baseline)).toBe(JSON.stringify(expected));
   const oldStamp = similarityReadingStamp(system, model.id, 0);
   expect(oldStamp).toMatchObject({
-    prompt_digest: "cb5f171b4025e3a1d215ca965f5a5efdc214c48132901e355de4d4400b8543f2",
+    prompt_digest: "84b79a959df1c561a676769731c0b5f27d1cf3f6c3d3548ccf9b9c034b10983b",
     grammar_digest: "7484b0dab3a4387ebeee340fa1fa4c699c45a2a18b67c4c69b5ed98be6f9b9c5",
     judge_policy_version: "2026-12-10",
   });

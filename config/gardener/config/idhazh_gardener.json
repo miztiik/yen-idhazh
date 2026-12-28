@@ -22,7 +22,6 @@
     "compact-harvest-corpus-runs",
     "compact-host-fingerprint",
     "compact-item-health",
-    "compact-item-health-summary",
     "compact-live-telemetry-runs",
     "compact-model-guardrails-canary-runs",
     "compact-model-guardrails-canary-verdicts",
@@ -36,6 +35,11 @@
     "compact-task-performance",
     "compact-top-stories-selected-top-stories",
     "compact-top-stories-selection-runs",
+    "compact-topic-quality",
+    "compact-topic-metrics",
+    "compact-topic-tree-cases",
+    "compact-topic-tree-verdicts",
+    "compact-tree-setting-trials",
     "compact-trial-host-fingerprint",
     "compact-trial-item-health",
     "compact-trial-summary-quality-evals",
@@ -44,12 +48,10 @@
     "compact-visual-design-attempts",
     "corpus-squash",
     "digest-fragments",
-    "telemetry-aggregate",
     "traces",
     "trials",
     "visual-prune",
-    "workflow-artifacts",
-    "workflow-runs"
+    "workflow-artifacts"
   ],
   "version": "2026-12-22"
 }

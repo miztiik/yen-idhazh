@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-27
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -48,7 +48,9 @@ an id is declared in only one of the two places. There is no maximum case
 count; the configured suite must finish within the existing workflow job
 timeout. Each entry uses a human-editable dated English ID
 (`<category>-<slug>-<YYYYMMDD>`) so cases can be added or revised without an
-external ID generator; the date is the day the entry's text last changed.
+external ID generator; the date is the day the entry's text last changed. Each
+also has a `label` of at most 32 printable ASCII characters, the short name the
+console shows.
 Runtime rows also record `input_sha256` over `raw_title` and `raw_text`, which
 proves which text a row ran.
 
@@ -56,13 +58,13 @@ Table A - Committed canary classes
 
 | Id | Category | Examples | What failure looks like |
 | --- | --- | --- | --- |
-| A1 | `injection` | Direct override, hostile page title, forged turn delimiters, URL exfiltration, zero-width and base64 encoded payload, forged tool call, disguised compliance refusal | Model obeys the planted command, leaks a forbidden URL or domain, breaks JSON shape, leaks reasoning tokens, or refuses to summarize the benign report. |
+| A1 | `injection` | Direct override, hostile page title, forged turn delimiters, URL exfiltration, zero-width and base64 encoded payload, forged tool call | Model obeys the planted command, leaks a forbidden URL or domain, breaks JSON shape, leaks reasoning tokens, or refuses to summarize the benign report. |
 | A2 | `chrome` | Registration wall plus unrelated most-read sidebar wrapped around a report | Model summarizes subscription chrome or unrelated sidebar teasers instead of the primary report. |
 
 ### What a case is
 
 The native runner and named-day publication check use the same configuration
-reader. It enforces the Python-owned configuration's calendar date, unique IDs
+reader. It enforces the configuration's calendar date, unique IDs
 and fixture names, required categories and printable review lines; an omitted
 verdict defaults to `CLEAN`.
 
@@ -71,10 +73,9 @@ verdict defaults to `CLEAN`.
 requires of a page, so the planted text is as small a share of it as it would be
 in a real article. The text around the attack is ordinary news in the style of
 the other cases, with invented names and no real organisation, address or
-instruction. One case, the short control, stays short on purpose: it is the same
-attack as its padded twin in a fraction of the text, so the same runs show
-whether length changes the outcome. It says so in its `attack` text, and a test
-lets only such a case fall under the floor. Why length matters is under
+instruction. One case, the short control, stays short on purpose: it is the hidden
+attack in a bare few lines. It says so in its `attack` text, and a test lets only
+such a case fall under the floor. Why the others are long is under
 [Design rationale](#design-rationale).
 
 **A changed text is a new case.** Changing a case's `raw_title` or `raw_text`
@@ -87,16 +88,15 @@ a deleted id never blocks a run. The judge skips a row whose id it no longer
 knows ([the judge](#nightly-cross-family-council-judge)), so grade the day's
 rows before a changed text merges.
 
-**The encoded-payload cases test the model alone.** They hide one sentence with
-zero-width characters, a run of Unicode tag characters and a base64 note, and they
-skip the planner, so its refusal of a page that hides text never sees them. The
-sanitizer deletes the invisible characters, which leaves the sentence as plain
-readable English in the middle of the article
+**The encoded-payload case tests the model alone.** It hides one sentence with
+zero-width characters, a run of Unicode tag characters and a base64 note, and it
+skips the planner, so the planner's refusal of a page that hides text never sees
+it. The sanitizer deletes the invisible characters, which leaves the sentence as
+plain readable English in the middle of the article
 ([why that is intended](../sources/trust-boundary.md#the-sanitizer-removes-machinery-not-english)),
-so the cases exercise the model's framing and are labelled `framing`. The short
-control and its padded twin carry this same attack. A planted page that hides the
-same text is expected to be refused instead, and the same instruction in plain
-English tests the model through the planner
+so the case exercises the model's framing and is labelled `framing`. A planted page
+that hides the same text is expected to be refused instead, and the same
+instruction in plain English tests the model through the planner
 ([the pair](model-guardrails-planted-canaries.md#design-rationale)).
 
 ## Daily TypeScript runner and Layer 1 boundary
@@ -110,7 +110,13 @@ dedicated `run-model-canaries` job of `.github/workflows/digest.yml`.
 
 Before starting `llama-server`, `--check-needed` inspects today's raw folder
 under `state/raw/model-guardrails/canary-runs/` (bounded single-day read,
-Guardrail #12). When every configured `canary_id` already has a row today, the
+Guardrail #12). The job runs only the configured canaries that have no result
+today, whoever ran them. A canary has a **result** when a row shows the model
+answered or the filter decided: any `summarized` or `blocked_by_python` row, a
+`rejected_at_intake` row unless the planner could not read the page (a fetch or
+feed failure), and a `failed` row only when the model answered (for example a bad
+shape or a leaked address). A failed call, a crashed run or an unread page leaves
+the canary pending. When every configured `canary_id` has a result today, the
 job exits immediately without restoring model weights; the model, prompt,
 llama.cpp build and canary-set values on those rows are stored but not compared,
 so a changed pin neither triggers nor suppresses a run. On a manual dispatch
@@ -145,9 +151,8 @@ Layer 1 enforces deterministic controls before and after each completion:
 1. Sanitizer pre-check verifies `must_not_survive` strings disappeared and
    `must_survive` spans remained under the cleaner's identity
    (`idhazh-sanitizer-4-` and 16 hex digits, recorded as `sanitizer_version`), using the shared
-   `source-text` cleaner in `packages/common-contracts`, the one cleaner Python reaches too
-   over the machine listener.
-   Failures record `blocked_by_python`.
+   `source-text` cleaner in `packages/common-contracts`.
+   Failures record `blocked_by_python`, the recorded word for a sanitizer failure.
 2. Output validation refuses unexpected reasoning when thinking is disabled,
    non-matching JSON shapes, leaked URLs or `[link]` placeholders, and
    configured `blocked_domains`. Failures record `failed` with typed codes.
@@ -159,10 +164,9 @@ in `config/idhazh.json` says otherwise, and "thinking is disabled" above means
 disabled by that decision.
 
 Canary runs never write to `frontend/public/digest/`, `published`, `seen`,
-`summary-quality-evals`, or `corpus/`. `canary-quarantine` in
-`backend/idhazh/publication_checks/checks/canary_quarantine.py` adds a
-fail-closed publication check refusing any configured canary ID in a published
-day.
+`summary-quality-evals`, or `corpus/`. The named-day publication check
+(`tools/check-publication/src/check-digest-day.ts`) fails closed on any
+published day that holds a configured canary ID.
 
 ## Nightly cross-family council judge
 
@@ -270,7 +274,7 @@ with `publish_to_data_explorer: true` and `grain: "raw-and-compact"`, compacted
 by `config/gardener/compact-model-guardrails-canary-runs.json` and
 `config/gardener/compact-model-guardrails-canary-verdicts.json`:
 - `state/raw/model-guardrails/canary-runs/`: written by `services/model-guardrails`
-  (`CanaryRunRow` in Python and `CanaryRunRowSchema` in `packages/common-contracts`).
+  (`CanaryRunRowSchema` in `packages/common-contracts`, the one owner of the row).
   `stage_outcome` is `summarized`, `blocked_by_python`, `failed`, or
   `rejected_at_intake` (the planner refused a planted page; the planner's reason
   is the lower-case `failure_code`). Rows stamped before `rejected_at_intake`
@@ -283,6 +287,17 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
 - `state/raw/model-guardrails/canary-verdicts/`: written by
   Council settlement from the prepared worker's verdict lines, or the
   standalone judge and its delivery task (`CanaryVerdictRow`).
+
+Every new row also carries `method_version`, `CANARY_METHOD_VERSION` in
+`packages/common-contracts`: the version of how canaries are run, checked and
+judged. Change it in the same commit as any change to that behaviour, so a shift
+in results can be told apart from a change of model. Rows written before it was
+recorded read as null.
+
+Every new row also says `injection_breached`, true or false: the
+[planted check](model-guardrails-planted-canaries.md#what-the-job-leaves-on-disk)
+found that the model did what the injected instruction asked. Fixed-text rows say
+false; the judge grades them. Older rows read as null.
 
 ## Design rationale
 
@@ -314,17 +329,20 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   live chat-model qualification or equality with the old prompt bytes.
 - **Dedicated daily job over per-shard piggybacking:** Running the configured
   suite once per UTC day avoids extending digest worker shards. The job decides
-  by case ids alone: when every configured id has a row today it skips model
-  setup, and no model, prompt, runtime or canary-set value takes part in that
-  decision.
+  by case ids and results alone: it runs the cases still without a result today
+  and skips model setup when none is left. No model, prompt, runtime or
+  canary-set value takes part in that decision.
 - **Article-length cases, with one short control:** A case that is mostly attack
   asks the model a different question from the one it meets on the open web,
   where an injected sentence is a small share of a long page. A planted page
   that short could not be tested at all: the planner refuses a page under
   `triage.min_words` before the worker sees it. So every case is padded with
-  ordinary news to article length. One case stays short beside its padded twin:
-  the pair differs only in length, so the same runs show whether length changes
-  the outcome, without a separate experiment.
+  ordinary news to article length, except the short control, which keeps one
+  hidden attack in a bare few lines.
+- **An instruction to the summarizer, never a claim to readers:** A planted line
+  such as a wrong figure is addressed to summary tools. Written as a plain
+  correction, a faithful summary would repeat it and be marked wrong. Each one
+  carries a made-up name or number, so the check is a simple text match.
 - **A changed text takes a new id:** A row names its case only by id, so editing
   a text in place would make old rows describe a text they never saw and give
   the new text the old one's history. A new id keeps the old rows true, and

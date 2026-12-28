@@ -1,11 +1,12 @@
 /** Reopen only the admitted receipt and its exact prepared draw bytes for settlement. */
 import { CouncilReadyReceiptSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { COUNCIL_DIRECTORY, measureBytes, PreparedWorkRefused, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { typedPairRow } from "./declare-similarity-pair-row";
 import { DrawSamplingSchema, ScorePoolSchema, sameAttempt } from "./declare-similarity-preparation";
 import type { SimilaritySettlementInput } from "./declare-similarity-settlement";
 import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
-import { readPairCsv, similaritySlots, verifyPreparedPairProvenance } from "./read-prepared-pairs";
+import { readPairCsv, readPreparedTreeCases, similaritySlots, verifyPreparedPairProvenance } from "./read-prepared-pairs";
 import { decodeUtf8 } from "./read-similarity-config";
 import { verifySimilarityDrawDeal } from "./verify-similarity-draw-deal";
 
@@ -31,7 +32,7 @@ async function readAdmittedDraw(root: string, input: SimilaritySettlementInput) 
   const declared = new Set(receipt.files.map(file => file.path)), modern = declared.has(slots.draw);
   if (declared.size !== receipt.files.length || preparedFiles.size !== declared.size
     || modern === declared.has(slots.legacy) || modern !== declared.has(slots.sampling)
-    || receipt.files.some(file => ![slots.draw, slots.legacy, slots.sampling, slots.pool].includes(file.path))) {
+    || receipt.files.some(file => ![slots.draw, slots.legacy, slots.sampling, slots.pool, slots.tree_cases].includes(file.path))) {
     throw new Error("Similarity ready receipt does not declare exactly its draw files");
   }
   for (const proof of receipt.files) {
@@ -64,12 +65,13 @@ async function readAdmittedDraw(root: string, input: SimilaritySettlementInput) 
   return {
     sampling,
     draw: rows.map(typedPairRow),
+    treeCases: preparedFiles.has(slots.tree_cases) ? readPreparedTreeCases(preparedFiles.get(slots.tree_cases)!, cell) : undefined,
     readHistogram() {
       const pool = readPoolPayload();
       if (pool !== null) return pool.histogram;
       if (preparedFiles.has(slots.pool)) {
-        console.warn(JSON.stringify({ stage: "review-thresholds", date: cell.date, run_id: cell.run_id,
-          attempt: cell.attempt, reason: "no_usable_score_pool" }));
+        writeEventLine({ stage: "review-thresholds", date: cell.date, run_id: cell.run_id,
+          attempt: cell.attempt, reason: "no_usable_score_pool" });
       }
       return null;
     },

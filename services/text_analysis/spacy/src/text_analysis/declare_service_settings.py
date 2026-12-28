@@ -16,8 +16,13 @@ from pydantic import (
 )
 from pydantic.json_schema import JsonSchemaValue, SkipJsonSchema
 
-SETTINGS_VERSION = "2026-11-09"
-SettingsVersion = Literal["2026-11-07", "2026-11-08", "2026-11-09"]
+SETTINGS_VERSION = "2026-12-28"
+SettingsVersion = Literal[
+    "2026-11-07", "2026-11-08", "2026-11-09", "2026-12-25", "2026-12-27", "2026-12-28"
+]
+# The revision that last changed the language and feature settings.
+_LANGUAGE_FEATURE_SETTINGS_VERSION = "2026-12-28"
+_FEATURE_SETTINGS_VERSION = "2026-11-09"
 RawFeatureName = Literal[
     "entities",
     "sentences",
@@ -124,12 +129,20 @@ class LanguageSettings(SettingsContract):
 
     model_config = ConfigDict(
         json_schema_extra={
-            "version": SETTINGS_VERSION,
+            "version": _LANGUAGE_FEATURE_SETTINGS_VERSION,
             "changelog": [
                 {
-                    "version": SETTINGS_VERSION,
+                    "version": _LANGUAGE_FEATURE_SETTINGS_VERSION,
+                    "change": "Restore linguistic-token extraction in language capabilities.",
+                },
+                {
+                    "version": "2026-12-27",
+                    "change": "Retire linguistic-token extraction from language capabilities.",
+                },
+                {
+                    "version": _FEATURE_SETTINGS_VERSION,
                     "change": "Add optional per-language feature defaults.",
-                }
+                },
             ],
         }
     )
@@ -275,10 +288,10 @@ class NamedEntitiesSettings(SettingsContract):
 
     model_config = ConfigDict(
         json_schema_extra={
-            "version": SETTINGS_VERSION,
+            "version": _FEATURE_SETTINGS_VERSION,
             "changelog": [
                 {
-                    "version": SETTINGS_VERSION,
+                    "version": _FEATURE_SETTINGS_VERSION,
                     "change": "Declare case normalization and named-entity label mapping.",
                 }
             ],
@@ -308,10 +321,10 @@ class ImportantTermsSettings(SettingsContract):
 
     model_config = ConfigDict(
         json_schema_extra={
-            "version": SETTINGS_VERSION,
+            "version": _FEATURE_SETTINGS_VERSION,
             "changelog": [
                 {
-                    "version": SETTINGS_VERSION,
+                    "version": _FEATURE_SETTINGS_VERSION,
                     "change": "Declare YAKE ranking, result limits and English stopwords.",
                 }
             ],
@@ -353,6 +366,18 @@ class ServiceSettings(SettingsContract):
             "changelog": [
                 {
                     "version": SETTINGS_VERSION,
+                    "change": "Restore the linguistic-token feature.",
+                },
+                {
+                    "version": "2026-12-27",
+                    "change": "Retire the orphan linguistic-token feature.",
+                },
+                {
+                    "version": "2026-12-25",
+                    "change": "Let the spaCy version state a minimum.",
+                },
+                {
+                    "version": _FEATURE_SETTINGS_VERSION,
                     "change": "Add compact English feature settings and language defaults.",
                 },
                 {
@@ -371,7 +396,8 @@ class ServiceSettings(SettingsContract):
     enabled: StrictBool = True
     listener: ListenerSettings
     max_concurrent_requests: int = Field(ge=1, le=2)
-    spacy_version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
+    # ">=x.y.z" accepts that release or newer; a bare "x.y.z" accepts only that release.
+    spacy_version: str = Field(pattern=r"^(>=)?\d+\.\d+\.\d+$")
     default_features: FeatureSequence
     allowed_features: FeatureSequence
     languages: LanguageCatalog

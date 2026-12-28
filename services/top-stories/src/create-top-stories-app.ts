@@ -3,13 +3,14 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { createChildContext, createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
 import { GET_TOP_STORIES_HEALTH_PATH, SELECT_TOP_STORIES_PATH } from "./declare-api-paths";
 import {
   SelectTopStoriesRequestSchema,
   TOP_STORIES_ALGORITHM,
-  TOP_STORIES_CONTRACT_VERSION,
+  TOP_STORIES_ALGORITHM_VERSION,
   TOP_STORIES_HEALTH_VERSION,
   TopStoriesHealthResponseSchema,
 } from "./declare-selection-contracts";
@@ -46,9 +47,7 @@ function safeValidationIssues(error: z.ZodError) {
 
 export function createTopStoriesApp(input: TopStoriesAppInputs): ApiApplication {
   const { config } = input;
-  const sink: TopStoriesEventOutput = input.diagnostics?.writeEvent ?? (event => {
-    console.error(JSON.stringify(event));
-  });
+  const sink: TopStoriesEventOutput = input.diagnostics?.writeEvent ?? writeEventLine;
   const emitEvent = (event: TopStoriesDiagnosticEvent): void => {
     if (!shouldEmitTopStoriesEvent(config.logging.level, event)) {
       return;
@@ -86,7 +85,7 @@ export function createTopStoriesApp(input: TopStoriesAppInputs): ApiApplication 
       version: TOP_STORIES_HEALTH_VERSION,
       status: "ok",
       algorithm: TOP_STORIES_ALGORITHM,
-      algorithm_version: TOP_STORIES_CONTRACT_VERSION,
+      algorithm_version: TOP_STORIES_ALGORITHM_VERSION,
       limits: {
         max_request_bytes: config.max_request_bytes,
         max_items: config.max_items,

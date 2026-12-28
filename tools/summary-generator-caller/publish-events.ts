@@ -1,12 +1,12 @@
 /** How are one request's validated events delivered and saved privately? */
 import fs from "node:fs";
 import { EventEmitter } from "node:events";
-import type { Writable } from "node:stream";
 import {
   GeneratorLoggingSchema, type GeneratorConfig,
 } from "../../services/summary-generator/src/config/load-generator-config.js";
 import { createCloudEvent } from "@idhazh/common-contracts/create-cloud-event";
 import type { OperationMetadata } from "@idhazh/common-contracts/schemas/operation-metadata";
+import { writeLogText } from "@idhazh/common-contracts/write-log-line";
 import {
   parsePipelineEventData,
   readPipelineEvent,
@@ -35,7 +35,7 @@ export class PipelineEventBus extends EventEmitter {
     private readonly source: string,
     private readonly jsonlFilePath = "pipeline-events.jsonl",
     private readonly logging?: GeneratorConfig["logging"],
-    private readonly diagnostic: Pick<Writable, "write"> = process.stderr,
+    private readonly diagnostic: { write(text: string): unknown } = { write: writeLogText },
   ) {
     super();
   }

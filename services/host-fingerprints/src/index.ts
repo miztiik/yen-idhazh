@@ -2,6 +2,7 @@
 import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { loadConfig, loadSettings } from "./config";
 import { serveFingerprints } from "./api/server";
 import { persistFingerprint } from "./persist-fingerprint";
@@ -30,11 +31,11 @@ async function main(context: OperationMetadata): Promise<void> {
     const result = await persistFingerprint(
       await Bun.file(values.context!).json(), config, settings, { ...options, cliSelf: true },
     );
-    console.error(JSON.stringify(createFingerprintCompletionEvent({ context, status: result.status })));
-    console.log(JSON.stringify(result));
+    writeEventLine(createFingerprintCompletionEvent({ context, status: result.status }));
+    process.stdout.write(`${JSON.stringify(result)}\n`);
   } else {
     const server = serveFingerprints(config, settings, options);
-    console.error(JSON.stringify({ listening: server.url.toString() }));
+    writeEventLine({ listening: server.url.toString() });
   }
 }
 if (import.meta.main) {
@@ -42,7 +43,7 @@ if (import.meta.main) {
   try {
     await main(context);
   } catch {
-    console.error(JSON.stringify(createFingerprintFailureEvent({ context })));
+    writeEventLine(createFingerprintFailureEvent({ context }));
     process.exitCode = 1;
   }
 }

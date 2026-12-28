@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Railway project / corridor",
+    "y": "Length in kilometres"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-pn0z3hw11q5gy0n1",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Vikarabad\u2013Krishna line","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Dornakal\u2013Gadwal line","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Hyderabad-Amaravati-Bandar Port Freight Corridor","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Regional Ring Rail","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Kalwakurthy-Macherla line","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1928-1934","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "km","value": "130"},
+    {"derived": null,"element_id": "quantity-2623-2629","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "km","value": "296"},
+    {"derived": null,"element_id": "quantity-2897-2903","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "km","value": "300"},
+    {"derived": null,"element_id": "quantity-2989-2995","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "km","value": "362"},
+    {"derived": null,"element_id": "quantity-3104-3110","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "km","value": "126"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Lengths of Telangana rail projects discussed",
+  "type": "dot",
+  "version": "2026-11-25"
+}

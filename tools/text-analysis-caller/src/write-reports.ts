@@ -1,10 +1,10 @@
-/** How are saved native files delivered as standalone artifacts and a bounded step summary? */
+/** How are saved spaCy files delivered as one artifact and a bounded step summary? */
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type ClassificationReport, renderClassifications } from "./render-classifications";
-import { composeReport, renderGlinerResults, renderSpacyResults } from "./render-report";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
+import { composeReport, renderSpacyResults } from "./render-report";
 import { readObject, readText, renderCell } from "./render-tables";
 import { writeAtomic } from "./write-atomic";
 
@@ -21,9 +21,7 @@ export interface NativeFiles {
 }
 
 export interface Reports {
-  readonly combined: string;
-  readonly spacy: string;
-  readonly gliner: string;
+  readonly report: string;
   readonly failed: boolean;
 }
 
@@ -52,21 +50,14 @@ export function readRepository(root = repoRootFromModule()): string {
 
 export function readNativeFiles(
   directory: string,
-  provider: string,
   error: string | null = null,
-  options?: { settings?: boolean },
 ): NativeFiles {
-  const includeSettings = options?.settings ?? true;
   const payloads: Record<string, Record<string, unknown> | null> = {};
   const errors = error !== null ? [error] : [];
-  const names = [
-    "request.json",
-    "response.json",
-    ...(includeSettings ? ["settings.json"] : []),
-  ] as const;
+  const names = ["request.json", "response.json", "settings.json"] as const;
 
   for (const name of names) {
-    const filePath = join(directory, provider, name);
+    const filePath = join(directory, "spacy", name);
     if (!existsSync(filePath)) {
       payloads[name] = null;
       continue;
@@ -75,7 +66,7 @@ export function readNativeFiles(
       payloads[name] = readObject(JSON.parse(readFileSync(filePath, "utf8")));
     } catch {
       payloads[name] = null;
-      errors.push(`The saved ${provider} ${name} could not be read as native JSON.`);
+      errors.push(`The saved spaCy ${name} could not be read as native JSON.`);
     }
   }
   return {
@@ -86,110 +77,57 @@ export function readNativeFiles(
   };
 }
 
-function isProviderFailed(files: NativeFiles, spacy = false): boolean {
+function isProviderFailed(files: NativeFiles): boolean {
   const response = files.response ?? null;
   return Boolean(
     (files.error !== undefined && files.error !== null && files.error.length > 0)
     || response === null
     || Object.hasOwn(response, "error")
-    || (spacy && response.status !== "complete"),
+    || response.status !== "complete",
   );
 }
 
 function providerSection(
   source: string,
   files: NativeFiles,
-  options: {
-    spacy: boolean;
-    repository: string | null;
-    classification?: ClassificationReport | null;
-  },
+  repository: string | null,
 ): string {
   const error = files.error ?? null;
   const response = error !== null ? null : (files.response ?? null);
-  if (options.spacy) {
-    return renderSpacyResults(source, response, {
-      spacyError: error,
-      spacyRequest: files.request ?? null,
-      spacySettings: files.settings ?? null,
-      repository: options.repository,
-    });
-  }
-  return renderGlinerResults(source, response, {
-    glinerError: error,
-    glinerRequest: files.request ?? null,
-    glinerSettings: files.settings ?? null,
-    classification: options.classification ?? null,
-    repository: options.repository,
+  return renderSpacyResults(source, response, {
+    spacyError: error,
+    spacyRequest: files.request ?? null,
+    spacySettings: files.settings ?? null,
+    repository,
   });
 }
 
 function safeSection(
   source: string,
   files: NativeFiles,
-  options: {
-    spacy: boolean;
-    repository: string | null;
-    classification?: ClassificationReport | null;
-  },
+  repository: string | null,
 ): [string, boolean] {
   try {
-    return [providerSection(source, files, options), false];
+    return [providerSection(source, files, repository), false];
   } catch {
     // Fall through to safe unavailable fallback rendering.
   }
-  const provider = options.spacy ? "spaCy" : "GLiNER";
-  const fallbackError = `The saved ${provider} evidence is invalid; inspect its native files.`;
+  const fallbackError = "The saved spaCy evidence is invalid; inspect its native files.";
   try {
     return [
       providerSection(
         source,
         { request: files.request ?? null, settings: files.settings ?? null, error: fallbackError },
-        options,
+        repository,
       ),
       true,
     ];
   } catch {
-    return [providerSection(source, { error: fallbackError }, options), true];
-  }
-}
-
-function safeClassifications(
-  source: string,
-  files: NativeFiles | null,
-): [ClassificationReport | null, boolean] {
-  if (files === null) {
-    return [null, false];
-  }
-  const error = files.error ?? null;
-  const response = error !== null ? null : (files.response ?? null);
-  try {
-    return [
-      renderClassifications(source, response, {
-        request: files.request ?? null,
-        error,
-      }),
-      false,
-    ];
-  } catch {
-    // Fall through to safe classification fallback rendering.
-  }
-  const fallbackError = "The saved classification evidence is invalid; inspect its native files.";
-  try {
-    return [
-      renderClassifications(source, null, {
-        request: files.request ?? null,
-        error: fallbackError,
-      }),
-      true,
-    ];
-  } catch {
-    return [renderClassifications(source, null, { error: fallbackError }), true];
+    return [providerSection(source, { error: fallbackError }, repository), true];
   }
 }
 
 export interface RenderSavedReportsOptions {
-  readonly classification?: NativeFiles | null;
   readonly processError?: string | null;
   readonly repository?: string | null;
 }
@@ -197,50 +135,22 @@ export interface RenderSavedReportsOptions {
 export function renderSavedReports(
   source: string,
   spacy: NativeFiles,
-  gliner: NativeFiles,
   options?: RenderSavedReportsOptions,
 ): Reports {
   readText(source);
-  const classification = options?.classification ?? null;
   const processError = options?.processError ?? null;
   const repository = options?.repository ?? null;
-
-  const [classificationSection, invalidClassification] = safeClassifications(
-    source,
-    classification,
-  );
-  const [spacySection, invalidSpacy] = safeSection(source, spacy, {
-    spacy: true,
-    repository,
-  });
-  const [glinerSection, invalidGliner] = safeSection(source, gliner, {
-    spacy: false,
-    repository,
-    classification: classificationSection,
-  });
-
-  const failed =
-    isProviderFailed(spacy, true)
-    || isProviderFailed(gliner, false)
-    || invalidSpacy
-    || invalidGliner
-    || invalidClassification
-    || (classification !== null && isProviderFailed(classification, false))
-    || processError !== null;
-
+  const [spacySection, invalidSpacy] = safeSection(source, spacy, repository);
+  const failed = isProviderFailed(spacy) || invalidSpacy || processError !== null;
   const footer = processError !== null ? `\n**Process error:** ${renderCell(processError)}\n` : "";
   return {
-    combined: composeReport(source, spacySection, glinerSection) + footer,
-    spacy: composeReport(source, spacySection) + footer,
-    gliner: composeReport(source, glinerSection) + footer,
+    report: composeReport(source, spacySection) + footer,
     failed,
   };
 }
 
 export interface ReadSavedReportsOptions {
   readonly spacyError?: string | null;
-  readonly glinerError?: string | null;
-  readonly classificationError?: string | null;
   readonly processError?: string | null;
   readonly repository?: string | null;
 }
@@ -250,84 +160,62 @@ export function readSavedReports(
   source: string | null = null,
   options?: ReadSavedReportsOptions,
 ): Reports {
-  const spacy = readNativeFiles(directory, "spacy", options?.spacyError ?? null);
-  const gliner = readNativeFiles(directory, "gliner", options?.glinerError ?? null);
-  const classification = readNativeFiles(
-    join(directory, "gliner"),
-    "classification",
-    options?.classificationError ?? null,
-    { settings: false },
-  );
-  const hasClassification =
-    classification.request !== null
-    || classification.response !== null
-    || classification.error !== null;
-
+  const spacy = readNativeFiles(directory, options?.spacyError ?? null);
   let resolvedSource = source;
   if (resolvedSource === null) {
-    const savedRequest = [spacy.request, gliner.request, classification.request].find(
-      item => item !== null && item !== undefined,
-    );
-    if (savedRequest === undefined || savedRequest === null) {
-      throw new Error("Source text is unavailable because no native request was saved.");
+    if (spacy.request === null || spacy.request === undefined) {
+      throw new Error("Source text is unavailable because no spaCy request was saved.");
     }
-    resolvedSource = readText(savedRequest.text, { nonblank: true });
+    resolvedSource = readText(spacy.request.text, { nonblank: true });
   }
   const repository = options?.repository !== undefined ? options.repository : readRepository();
-  return renderSavedReports(resolvedSource, spacy, gliner, {
-    classification: hasClassification ? classification : null,
+  return renderSavedReports(resolvedSource, spacy, {
     processError: options?.processError ?? null,
     repository,
   });
 }
 
 export function selectSummary(
-  combined: string,
-  artifactNames: readonly [string, string],
+  report: string,
+  artifactName: string,
 ): [string, boolean] {
-  if (Buffer.byteLength(combined, "utf8") <= SUMMARY_MAX_BYTES) {
-    return [combined, false];
+  if (Buffer.byteLength(report, "utf8") <= SUMMARY_MAX_BYTES) {
+    return [report, false];
   }
-  const spacy = renderCell(artifactNames[0]);
-  const gliner = renderCell(artifactNames[1]);
+  const artifact = renderCell(artifactName);
   return [
-    "**The combined report exceeds GitHub's 1 MiB per-step summary limit.**\n\n"
-      + `Download \`report.md\` from the <code>${spacy}</code> artifact for the complete `
-      + `spaCy report and from the <code>${gliner}</code> artifact for the complete `
-      + "GLiNER report. Each report contains the source and its full provider section; "
-      + "neither report is truncated.\n",
+    "**The spaCy report exceeds GitHub's 1 MiB per-step summary limit.**\n\n"
+      + `Download the complete \`report.md\` from the <code>${artifact}</code> artifact; `
+      + "the saved report is not truncated.\n",
     true,
   ];
 }
 
-export function writeProviderReports(directory: string, reports: Reports): boolean {
-  let failed = false;
-  for (const [provider, content] of [
-    ["spacy", reports.spacy],
-    ["gliner", reports.gliner],
-  ] as const) {
-    try {
-      writeAtomic(join(directory, provider, "report.md"), utf8Encoder.encode(content));
-    } catch {
-      process.stderr.write(`The ${provider} report could not be written.\n`);
-      failed = true;
-    }
+export function writeReport(directory: string, reports: Reports): boolean {
+  try {
+    writeAtomic(
+      join(directory, "spacy", "report.md"),
+      utf8Encoder.encode(reports.report),
+    );
+    return false;
+  } catch {
+    writeLogLine("The spaCy report could not be written.");
+    return true;
   }
-  return failed;
 }
 
 export function deliverReports(
   directory: string,
   summaryPath: string,
   source: string,
-  artifactNames: readonly [string, string],
+  artifactName: string,
   options?: ReadSavedReportsOptions,
 ): boolean {
   const reports = readSavedReports(directory, source, options);
-  const writeFailed = writeProviderReports(directory, reports);
-  let [content, oversized] = selectSummary(reports.combined, artifactNames);
+  const writeFailed = writeReport(directory, reports);
+  let [content, oversized] = selectSummary(reports.report, artifactName);
   if (writeFailed) {
-    content += "\n**Artifact error:** A provider report could not be written; inspect the logs.\n";
+    content += "\n**Artifact error:** The spaCy report could not be written; inspect the logs.\n";
   }
   appendFileSync(summaryPath, content, { encoding: "utf8" });
   return reports.failed || writeFailed || oversized;
@@ -339,7 +227,7 @@ function runCli(): number {
     throw new Error("Missing results directory argument.");
   }
   const reports = readSavedReports(directory);
-  const writeFailed = writeProviderReports(directory, reports);
+  const writeFailed = writeReport(directory, reports);
   return Number(reports.failed || writeFailed);
 }
 
@@ -347,7 +235,7 @@ if (import.meta.main) {
   try {
     process.exit(runCli());
   } catch {
-    process.stderr.write("Report regeneration failed; inspect the saved native files.\n");
+    writeLogLine("Report regeneration failed; inspect the saved native files.");
     process.exit(1);
   }
 }

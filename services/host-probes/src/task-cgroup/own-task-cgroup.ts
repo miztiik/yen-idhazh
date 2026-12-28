@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, rmdirSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadConfig } from "../config";
 import type { ProbeConfig } from "../config";
 import { cgroupStamp, cgroupView, locateTaskCgroup } from "./locate-task-cgroup";
@@ -58,7 +59,7 @@ function retireDirectory(config: Settings, directory: string, useHosted: boolean
   try { rmdirSync(directory); }
   catch (error) {
     if (!(denied(error) && useHosted && runHosted(config, "/usr/bin/rmdir", [directory]))) {
-      console.error("::warning title=Task cgroup::owned group could not be retired");
+      writeLogLine("::warning title=Task cgroup::owned group could not be retired");
     }
   }
 }
@@ -71,7 +72,7 @@ export function retireTaskCgroup(config: Settings, env: NodeJS.ProcessEnv, sourc
     if (target === null) throw new Error("Group identity changed");
     retireDirectory(config, target.group, token.hosted && hosted(env));
   } catch {
-    console.error("::warning title=Task cgroup::owned group could not be reverified for retirement");
+    writeLogLine("::warning title=Task cgroup::owned group could not be reverified for retirement");
   }
 }
 
@@ -86,8 +87,8 @@ if (import.meta.main) {
   const config = await loadConfig();
   if (operation === "prepare" && (memory === "on" || memory === "off")) {
     const source = prepareTaskCgroup(config, process.env, memory === "on");
-    if (readCgroupToken(source) === null) console.error(`::warning title=Task cgroup::${source}`);
-    console.log(`${TASK_CGROUP_ENV}=${source}`);
+    if (readCgroupToken(source) === null) writeLogLine(`::warning title=Task cgroup::${source}`);
+    process.stdout.write(`${TASK_CGROUP_ENV}=${source}\n`);
   } else if (operation === "retire" && memory === undefined) {
     retireTaskCgroup(config, process.env, readTaskCgroupSource(process.env[TASK_CGROUP_ENV]));
   } else throw new Error("Expected prepare on|off or retire");

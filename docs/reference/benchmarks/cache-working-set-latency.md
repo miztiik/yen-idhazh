@@ -1,6 +1,6 @@
 # What working-set latency the Linux runner measured
 
-**Last Updated**: 2026-10-24
+**Last Updated**: 2026-12-24
 
 Which cache numbers were obtained with the integrated API and Python-free
 native tools? The random pointer chain produced a real latency curve.
@@ -8,7 +8,7 @@ Linux refused hardware event access. Neither finding is direct L3-hit latency.
 
 ## Machine and method
 
-The existing resource proof wrote `resource-proof.json` in
+The resource proof, since retired, wrote `resource-proof.json` in
 [CI run 40093385329](https://github.com/miztiik/yen-idhazh/actions/runs/40093385329)
 at head `a5a67d4206b21cf35e67ac20755e501536dba908` and executed merge
 `4ac3c08a207f60b79e398de379803fb7a6d8fb61`.
@@ -93,4 +93,4 @@ not native latency, API routing or cleanup verification.
 
 - [../host-cache-probes.md](../host-cache-probes.md) - controls and interpretation.
 - [../host-metrics.md](../host-metrics.md) - the existing hardware collector.
-- [../../how-to/run-feed-ingest-plan-test.md#resource-proof](../../how-to/run-feed-ingest-plan-test.md#resource-proof) - isolated proof boundaries.
+- [../host-cache-probes.md#historical-linux-proof-and-installation](../host-cache-probes.md#historical-linux-proof-and-installation) - the retired proof's boundaries.

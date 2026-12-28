@@ -11,7 +11,8 @@
 	import Icon from '$lib/icons/Icon.svelte';
 	import { onMount } from 'svelte';
 
-	let { compact = false }: { compact?: boolean } = $props();
+	/** `row` draws the switch as a menu row that names the theme it moves to. */
+	let { row = false }: { row?: boolean } = $props();
 
 	// Dark until the stored choice is read, which matches what the document is
 	// already painting.
@@ -33,14 +34,13 @@
 <button
 	type="button"
 	onclick={toggle}
-	class={compact
-		? 'theme-toggle-compact'
-		: 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-rule text-text-tertiary transition-colors hover:text-accent'}
-	aria-label={choice === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
-	title={choice === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
+	class={row ? undefined : 'theme-toggle-compact'}
+	aria-label={row ? undefined : choice === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
+	title={row ? undefined : choice === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
 	data-theme-toggle
 >
-	<Icon id={choice === 'dark' ? 'theme-light' : 'theme-dark'} size={compact ? 16 : 16} />
+	<Icon id={choice === 'dark' ? 'theme-light' : 'theme-dark'} size={16} />
+	{#if row}{choice === 'dark' ? 'Light mode' : 'Dark mode'}{/if}
 </button>
 
 <style>

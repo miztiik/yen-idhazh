@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Measure",
+    "y": "Percentage or amount"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-93cct3ec32yznqee",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "GDP growth, Q1 FY27","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "GDP growth, Q2 FY27","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Tariff target under US framework","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Peak punitive tariff on Indian goods","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "US baseline tariff after court ruling","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Possible US cap with a deal","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Possible US rate without a deal","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Crude import dependence, FY26 (FY22: 85.5%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1074-1078","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "7.8"},
+    {"derived": null,"element_id": "quantity-1112-1116","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "7.9"},
+    {"derived": null,"element_id": "quantity-1975-1978","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "18"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2038-2041"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-50","version": "2026-11-25"},"element_id": null,"mark_id": "m11","source_text": "50%","text": null,"time": null,"unit": "%","value": "-50"},
+    {"derived": null,"element_id": "quantity-2192-2195","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "10"},
+    {"derived": null,"element_id": "quantity-2404-2407","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "17"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2486-2489"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-25","version": "2026-11-25"},"element_id": null,"mark_id": "m14","source_text": "25%","text": null,"time": null,"unit": "%","value": "-25"},
+    {"derived": null,"element_id": "quantity-3701-3706","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "%","value": "88.7"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India's economic pressures in 2026",
+  "type": "dot",
+  "version": "2026-11-25"
+}

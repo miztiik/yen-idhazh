@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Facility gap type",
+    "y": "Number of schools"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-40kq1dsn8rzspgsr",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "No functional gender-segregated toilets: 32,983 schools","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "No handwashing facilities: 42,358 schools","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "No covered dustbins: 51,546 schools","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1782-1796","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "school","value": "32983"},
+    {"derived": null,"element_id": "quantity-1827-1841","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "school","value": "42358"},
+    {"derived": null,"element_id": "quantity-1870-1884","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "school","value": "51546"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Schools lacking key facilities",
+  "type": "bar",
+  "version": "2026-11-25"
+}

@@ -51,6 +51,8 @@ const rules: [string, object, PropertyKey[]][] = [
   ["a deferred pass with no cause", { stopped_because: "deferred" }, ["fault"]],
   ["a window that ends before it starts", { since: "2026-08-29", until: "2026-08-28" }, ["since"]],
   ["a mark on the day the pass ran", { handled_through: "2026-09-27" }, ["handled_through"]],
+  ["a mark after the day the pass ran", { handled_through: "2026-09-28" }, ["handled_through"]],
+  ["a fold that does not say whether it deleted", { ...folding, fold_dry_run: null }, ["fold_dry_run"]],
   ["a fold with only some of its cells", { ...folding, folded_days: null }, ["fold_dry_run"]],
   ["a month count beside no fold", { folded_months: 0 }, ["fold_dry_run"]],
   ["a fold that replaced fewer files than days and months it settled", { ...folding, folded_files: 5, folded_months: 2 }, ["folded_files"]],
@@ -72,6 +74,17 @@ test("the boundaries of those rules stay open", () => {
   expect(issuesOf({ ...row, stopped_because: "failed", resume_from: null })).toEqual([]);
   expect(issuesOf({ ...folding, folded_files: 6 })).toEqual([]);
   expect(issuesOf({ ...folding, folded_months: 1, folded_files: 7 })).toEqual([]);
+});
+
+// Committed rows hold these words, so one that changes or goes stops an older file from reading.
+test("the fault, note and stop words are the ones committed rows hold", () => {
+  expect(GardenerFaultSchema.options).toEqual([
+    "raised", "manual-action", "api-unavailable", "range-starts-late", "no-month-to-reopen", "packed-file-unreadable",
+  ]);
+  expect(RecoveryNoteSchema.options).toEqual([
+    "repacked-from-raw", "recorded-lost", "reopened-month", "index-rebuilt", "set-aside", "carried-over", "not-deletable",
+  ]);
+  expect(StopReasonSchema.options).toEqual(["exhausted", "ceiling", "failed", "deferred"]);
 });
 
 test("a row stops for the stop its fault ends, and a pass that did not stop has no fault", () => {
@@ -101,6 +114,16 @@ test("a recovery names a period or a member, never a path out or text", () => {
   expect(issuesOf({ ...row, recovered: [{ note: "set-aside", subject: "2026-09-20", pid: 1 }] })).toEqual([{ code: "unrecognized_keys", path: ["recovered", 0] }]);
 });
 
+// The pattern admits dot segments and a doubled slash inside an id. The take engine refuses them where an id
+// becomes a deletion target (services/gardener/src/read-member-id.ts); a recorded subject or resume point is
+// printed and never read back as a path. Refusing them here changes the persisted contract.
+test("a member id with a dot segment or a doubled slash still reads", () => {
+  for (const spelling of ["a/../b", "a/./b", "a//b"]) {
+    expect(issuesOf({ ...row, recovered: [{ note: "not-deletable", subject: spelling }] }), spelling).toEqual([]);
+    expect(issuesOf({ ...row, resume_from: spelling }), spelling).toEqual([]);
+  }
+});
+
 test("a row written before an additive cell existed reads, and says the cell was not filled", () => {
   const older = withoutKeys(["cone_bytes", "downloaded_bytes", "fault", "recovered", "handled_through", "fold_dry_run", "folded_days", "folded_files", "folded_months", "since"]);
   expect(CollectionPruneRowSchema.parse({ ...older, version: "2026-09-27" }) as unknown).toEqual({
@@ -108,6 +131,8 @@ test("a row written before an additive cell existed reads, and says the cell was
     handled_through: null, fold_dry_run: null, folded_days: null, folded_files: null, folded_months: null, since: null,
   });
   expect(CollectionPruneRowSchema.parse(withoutKeys(["version"])).version).toBe(COLLECTION_PRUNE_ROW_VERSION);
+  // A stamp can carry a time, as one changelog line does.
+  expect(issuesOf({ ...row, version: "2026-10-03T18:00" })).toEqual([]);
   expect(issuesOf({ ...row, version: "last tuesday" })).toEqual([{ code: "invalid_format", path: ["version"] }]);
 });
 
@@ -119,6 +144,8 @@ test("the cells every row must write, and the grammar of each, are enforced", ()
   expect(issuesOf({ ...row, attempt: 0 })).toEqual([{ code: "too_small", path: ["attempt"] }]);
   expect(issuesOf({ ...row, cone_bytes: -1 })).toEqual([{ code: "too_small", path: ["cone_bytes"] }]);
   expect(issuesOf({ ...row, downloaded_bytes: -1 })).toEqual([{ code: "too_small", path: ["downloaded_bytes"] }]);
+  expect(issuesOf({ ...folding, folded_files: -1 })).toContainEqual({ code: "too_small", path: ["folded_files"] });
+  expect(issuesOf({ ...folding, folded_months: -1 })).toContainEqual({ code: "too_small", path: ["folded_months"] });
   expect(issuesOf({ ...row, work_ended_at: "2026-09-27T00:47:12+00:00" })).toEqual([{ code: "invalid_format", path: ["work_ended_at"] }]);
   expect(issuesOf({ ...row, work_ended_at: "2026-09-27T00:47:12.500Z" })).toEqual([{ code: "invalid_format", path: ["work_ended_at"] }]);
   // A cross-field rule can add its own issue beside the field's, so the cell's own refusal is what is pinned here.
@@ -132,6 +159,8 @@ test("the row keeps the physical column order and types the ledger file is writt
   const kindsOf = (node: Node): string[] =>
     node.anyOf !== undefined ? node.anyOf.flatMap(kindsOf) : [node.type ?? "enum"].flat();
   const json = z.toJSONSchema(CollectionPruneRowSchema, { io: "input" }) as { properties: Record<string, Node> };
+  const note = json.properties.recovered as Node & { items: { properties: object } };
+  expect(Object.keys(note.items.properties)).toEqual(["note", "subject"]);
   const columns = Object.entries(json.properties).map(([name, node]) => {
     const kinds = kindsOf(node);
     return `${name}:${kinds.filter(kind => kind !== "null").join("|")}${kinds.includes("null") ? "?" : ""}`;

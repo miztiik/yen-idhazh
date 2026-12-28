@@ -1,6 +1,6 @@
 # How the machine's work is drawn, and what may not be pooled
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 A run can get different processors on its different shards. Show jobs, tasks
 and serving measurements at the grain that recorded them. A run can have a
@@ -8,16 +8,15 @@ token total, but it does not have one processor. The
 [Hardware publication contract](../../architecture/publishing/console-machine.md)
 owns the calculations and source ledgers.
 
-## Runners use one capacity colour and keep the original receipts
+## Runners use one capacity colour per cache size
 
 - Use one rounded stack per UTC day and the same L3 colours in the run stacks
   beneath it. Order each stack by the recorded counts, largest at the bottom.
   Paint groups by exact bytes, even though their labels use MiB. Missing L3
   stays neutral; measured zero is not missing.
-- Keep the date selector in the header. The selected day or run keeps its job
-  receipts below the plot, with full processor names and attempt details.
-  Selecting a run does not shift the daily chart. On phones, names and
-  receipts wrap rather than scroll the whole page.
+- The key sits directly under the daily chart and counts the chosen day's
+  jobs. Run columns are named `Run N`. Selecting a run does not shift the
+  daily chart, and no job list is drawn under either plot.
 - Separate prefill and decode on their own scales, prefill first. Use separate
   workload/model traces and name them in the key. Colour can identify a
   processor and cache pair in the overlay, but only labels establish the
@@ -27,13 +26,20 @@ owns the calculations and source ledgers.
 ## Resource use separates time, cores and memory
 
 - Task CPU and elapsed shard time answer different questions. Show each sum
-  and unit separately. In Processor use, a change in average cores is neutral
-  because it does not by itself identify better or worse work.
-- Shard memory comes last. The solid blue portion is used RAM and the
-  unfilled portion reaches to that sample's capacity. The extra marks name
-  the lowest observed used RAM and the display guide; neither fills the gap.
-  The list names the tightest measured shards and lets the operator choose
-  which sampled process peaks to inspect.
+  and unit separately. In Processor use, fewer average cores reads as better,
+  and a dotted line marks the configured processor limit.
+- Time per article shows the middle shard of each run or UTC day, not one
+  point per shard: hundreds of shard points are unreadable. The band spans
+  the 10th to 90th percentile shard. Never pool article and verdict times.
+- Shard memory comes last and plots RAM left, not RAM used: used RAM filled
+  almost every column. The line is the least any measured shard had left, and
+  the shading reaches the shard with the most. The axis is logarithmic, so
+  gigabytes left on a tight run and on a roomy one both stay readable. Two
+  dashed lines mark the runner's capacity and the room guide; the guide is
+  neutral ink so it cannot read as an orange settings-change line. The list
+  names the tightest shards, with a bar for each one's share left, and lets the
+  operator choose which sampled process peaks to inspect. The key sits under
+  them.
 - An individual process's resident peak may overlap another sample in memory
   or occur at a different time. Do not stack or sum process peaks. No memory
   row or no process sample is an explicit absence, not a zero.

@@ -373,22 +373,22 @@ describe("a collection task", () => {
   const STAND_IN: ServedTask = {
     kind: "collection", ownedLedgers: [],
     run: async context => createPass({
-      collection: "workflow-runs", since: null, until: "2026-09-01", ceiling: 2, dry_run: context.policy.dry_run, seen: 5, selected: 3, taken: ["111", "112"],
+      collection: "workflow-artifacts", since: null, until: "2026-09-01", ceiling: 2, dry_run: context.policy.dry_run, seen: 5, selected: 3, taken: ["111", "112"],
       bytes_freed: 4096, stopped_because: "ceiling", resume_from: "113", pages_read: 4,
     }),
   };
 
   test("takes ids and not files: the shard holds none of them to a folder, lands none, and the event says which collection they are of", async () => {
     const root = await plantGarden();
-    const declarations = declare({ "workflow-runs": buildDeclaration("collection", "active", { collection: "workflow-runs", dry_run: false }) });
+    const declarations = declare({ "workflow-artifacts": buildDeclaration("collection", "active", { collection: "workflow-artifacts", dry_run: false }) });
 
-    const { run } = await runGarden(root, declarations, ["workflow-runs"], { tables: { named: {}, shared: { collection: STAND_IN } } });
+    const { run } = await runGarden(root, declarations, ["workflow-artifacts"], { tables: { named: {}, shared: { collection: STAND_IN } } });
 
     if (run.check !== null) throw new Error("refused");
     expect([run.deleted, run.written, run.appended]).toEqual([[], [], []]);
-    const row = (await rowsByTask(root, run.record))["workflow-runs"];
+    const row = (await rowsByTask(root, run.record))["workflow-artifacts"];
     expect([row?.deleted, row?.stopped_because, row?.resume_from, row?.bytes_freed]).toEqual([2, "ceiling", "113", 4096]);
-    expect(run.finished[0]).toMatchObject({ task: "workflow-runs", collection: "workflow-runs", taken: ["111", "112"], pages_read: 4, outcome: "ceiling" });
+    expect(run.finished[0]).toMatchObject({ task: "workflow-artifacts", collection: "workflow-artifacts", taken: ["111", "112"], pages_read: 4, outcome: "ceiling" });
   });
 });
 
@@ -492,7 +492,7 @@ describe("what a task is told about the run, and what the run says of each task"
     expect(new Set([...spans(planned), context.spanId]).size).toBe(3);
     expect(new Set(traced.map(event => event.traceparent.split("-")[1]))).toEqual(new Set([context.traceId]));
     // The planned event carries every knob of the declaration and none of what it owns, reads, appends to or says in prose.
-    expect(Object.keys(planned[0]?.data.declared ?? {}).sort()).toEqual(["dry_run", "lifecycle_status", "lookback", "max_deletes_per_run", "series", "window"]);
+    expect(Object.keys(planned[0]?.data.declared ?? {}).sort()).toEqual(["dry_run", "lifecycle_status", "lookback", "max_deletes_per_run", "window"]);
   });
 });
 
@@ -508,10 +508,6 @@ describe("a declaration the shard cannot serve stops it before anything runs", (
     ["a task whose kind is not the declaration's", "old-days", COMPACT_GARDENER],
     ["a history task, which only its own job runs", "history", buildDeclaration("history", "active", {})],
     ["a declaration that owns a folder the task's own ledgers do not", "traces", retention({ dry_run: true, owns: ["state/not-traces"] })],
-    ["a compaction of trial roots, whose pass for each root is not built yet", "trial-compaction", buildDeclaration("compaction", "active", {
-      owns: ["state/raw/pipeline-tests/a/gardener", "state/compact/pipeline-tests/a/gardener"], state_roots: ["state/pipeline-tests/a"],
-      monthly_window: { unit: "forever" },
-    })],
     ["a compaction whose monthly window drops months, which no code does here", "compact-window", buildDeclaration("compaction", "active", {
       owns: ["state/compact/gardener"], monthly_window: { unit: "months", value: 14 },
     })],

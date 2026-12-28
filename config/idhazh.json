@@ -40,6 +40,7 @@
           "status": "active"
         },
         "minimum_similarity": 0.2,
+        "minimum_similarity_by_id": null,
         "source": "config/taxonomy.json",
         "text_fields": [
           "display_name",
@@ -56,6 +57,13 @@
           "status": "active"
         },
         "minimum_similarity": 0.84,
+        "minimum_similarity_by_id": {
+          "china": 0.33,
+          "chips": 0.34,
+          "cyber": 0.38,
+          "markets": 0.33,
+          "trade": 0.36
+        },
         "source": "config/taxonomy.json",
         "text_fields": [
           "display_name",
@@ -72,6 +80,7 @@
           "status": "active"
         },
         "minimum_similarity": 0.25,
+        "minimum_similarity_by_id": null,
         "source": "config/taxonomy.json",
         "text_fields": [
           "display_name",
@@ -89,6 +98,7 @@
           "status": "active"
         },
         "minimum_similarity": 0.2,
+        "minimum_similarity_by_id": null,
         "source": "config/watchlist.json",
         "text_fields": [
           "display_name",
@@ -163,14 +173,6 @@
     "source_rows": 10,
     "today_anchor": "right"
   },
-  "drift": {
-    "min_domain_rows": 20,
-    "min_window_rows": 20,
-    "month_over_month_pct": 10.0,
-    "quarterly_refresh_fraction": 0.5,
-    "source_word_count_drop": 0.4,
-    "year_over_year_pct": 5.0
-  },
   "elements": {
     "label_kinds": {
       "DATE": "not_quantity",
@@ -192,11 +194,6 @@
     "band_medium_min": 0.5,
     "chunk_overlap_words": 150,
     "chunk_words": 900,
-    "label_draw_per_decile": 6,
-    "label_min_run_days": 10,
-    "labellers": [
-      "miztiik"
-    ],
     "max_window_response_bytes": 1024,
     "spot_checks_per_week": 10
   },
@@ -275,7 +272,7 @@
     },
     "cold_console_load_bytes": 2300000,
     "payload_ceilings_bytes": {
-      "config/ledgers.json": 4600,
+      "config/ledgers.json": 524288,
       "console/band.json": 2000,
       "state/compact/content-similarity-judge/holdout-pairs/index/": 2200,
       "state/compact/content-similarity-judge/pair-verdicts/index/": 2200,
@@ -292,7 +289,6 @@
       "state/compact/gardener/index/": 2064,
       "state/compact/harvest-corpus-runs/index/": 2200,
       "state/compact/host-fingerprint/index/": 2200,
-      "state/compact/item-health-summary/index/": 2200,
       "state/compact/item-health/index/": 2200,
       "state/compact/live-telemetry-runs/index/": 2200,
       "state/compact/model-guardrails/canary-runs/index/": 2200,
@@ -305,8 +301,13 @@
       "state/compact/story-grouping/index/": 2200,
       "state/compact/summary-quality-evals/index/": 2200,
       "state/compact/task-performance/index/": 2200,
+      "state/compact/topic-metrics/index/": 2200,
+      "state/compact/topic-quality/index/": 2200,
+      "state/compact/topic-tree-cases/index/": 2200,
+      "state/compact/topic-tree-verdicts/index/": 2200,
       "state/compact/top-stories/selected-top-stories/index/": 2200,
       "state/compact/top-stories/selection-runs/index/": 2200,
+      "state/compact/tree-setting-trials/index/": 2200,
       "state/compact/visual-design-attempts/index/": 2200,
       "state/compact/visual-prunes/index/": 2200
     }
@@ -342,20 +343,20 @@
   "run": {
     "shard_timeout_minutes": 200,
     "shard_wrap_up_minutes": 12,
-    "success_floor_pct": 70,
-    "trial_case_dirname": null,
-    "trial_state_dirname": null
+    "success_floor_pct": 70
   },
   "similarity": {
     "holdout_reach_days": 730
   },
   "summarize": {
+    "max_prompt_tokens": 10000,
     "max_sentences_per_paragraph": 3,
     "max_title_words": 15,
     "max_verbatim_words": 20,
     "min_sentences_per_paragraph": 2,
     "min_summary_chars": 60,
-    "summary_share_of_source": 0.15,
+    "summary_share_of_source": 0.2,
+    "summary_words_ceiling": 200,
     "words_per_paragraph": 60
   },
   "text_analysis": {
@@ -392,7 +393,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-23",
+  "version": "2026-12-27T15:40",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

@@ -24,12 +24,15 @@ import { dirname, join } from 'node:path';
 import {
 	archiveOrigins,
 	assetBaseUrl,
+	chatModelOrigins,
 	connectSources,
 	encoderOrigins,
 	encoderSource,
 	engineOrigins,
 	liveBaseUrl,
-	liveOrigins
+	liveOrigins,
+	voiceOrigins,
+	voiceScripts
 } from '../asset-base.js';
 import { engineExtensionRepository, ledgerLiveBaseUrl } from '../src/lib/server/config';
 
@@ -43,7 +46,7 @@ test.describe('the asset base URL ships shut', () => {
 		expect(assetBaseUrl()).toBe('');
 	});
 
-	test('the committed CSP admits this origin, the encoder origins and the engine add-on origin, and nothing else', () => {
+	test('the committed CSP admits this origin, the encoder, engine add-on, chat model and listening voice origins, and nothing else', () => {
 		// Read as source rather than through an import, because the config the
 		// module would read is the same one the test above just pinned - so an
 		// import would only prove the two agree, not that what is COMMITTED is the
@@ -53,17 +56,34 @@ test.describe('the asset base URL ships shut', () => {
 		// literal here would have to be edited every time an origin moved, and an
 		// expectation that is edited to match the code it checks checks nothing.
 		// What is pinned instead is the SHAPE: `'self'` first, the drawings valve
-		// shut, and exactly the origins `config/idhazh.json` names for the encoder.
+		// shut, and exactly the origins the config files name.
 		const config = readFileSync(join(FRONTEND, 'svelte.config.js'), 'utf8');
 		expect(config).toContain(
-			"'connect-src': connectSources(assetBaseUrl(), [\n\t\t\t\t\t...encoderOrigins(),\n\t\t\t\t\t...engineOrigins(),\n\t\t\t\t\t...archiveOrigins(),\n\t\t\t\t\t...liveOrigins()\n\t\t\t\t])"
+			"'connect-src': connectSources(assetBaseUrl(), [\n\t\t\t\t\t...encoderOrigins(),\n\t\t\t\t\t...engineOrigins(),\n\t\t\t\t\t...archiveOrigins(),\n\t\t\t\t\t...liveOrigins(),\n\t\t\t\t\t...chatModelOrigins(),\n\t\t\t\t\t...voiceOrigins()\n\t\t\t\t])"
 		);
-		expect(connectSources(assetBaseUrl(), [...encoderOrigins(), ...engineOrigins(), ...archiveOrigins(), ...liveOrigins()])).toEqual([
+		expect(connectSources(assetBaseUrl(), [...encoderOrigins(), ...engineOrigins(), ...archiveOrigins(), ...liveOrigins(), ...chatModelOrigins(), ...voiceOrigins()])).toEqual([
 			'self',
 			...encoderOrigins(),
 			...engineOrigins(),
-			...archiveOrigins()
+			...archiveOrigins(),
+			// The chat models' host and first CDN are the encoder's, so they are listed once,
+			// and the voices share their host and CDNs with the chat models.
+			...chatModelOrigins().filter((origin) => !encoderOrigins().includes(origin))
 		]);
+	});
+
+	test('the voice origins are the download host and the CDN names the voice config lists', () => {
+		const speech = JSON.parse(readFileSync(join(FRONTEND, '..', 'config', 'synthesize-speech', 'browser.json'), 'utf8'));
+		expect(voiceOrigins()).toEqual([new URL(speech.voice_base_url).origin, ...speech.voice_cdn_origins]);
+		// The one outside script the policy admits is that exact file, never its whole host.
+		expect(voiceScripts()).toEqual([speech.espeak_module_url]);
+		expect(new URL(speech.espeak_module_url).pathname).toMatch(/\.js$/);
+	});
+
+	test('the chat model origins are the model host and the CDN names the chat config lists', () => {
+		const { browser } = JSON.parse(readFileSync(join(FRONTEND, '..', 'config', 'curious-chat', 'settings.json'), 'utf8'));
+		expect(chatModelOrigins()).toEqual([browser.model_host, ...browser.model_cdn_origins]);
+		for (const origin of chatModelOrigins()) expect(new URL(origin).origin).toBe(origin);
 	});
 
 	test('the live telemetry origin matches config/idhazh.json and deduplicates in connect-src', () => {

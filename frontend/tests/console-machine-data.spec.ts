@@ -16,17 +16,39 @@ import { buildLedger, buildRows } from './support/ledger-lifecycle';
 import { ledgers, plan, type ShardReading } from './support/machine-rows';
 import { machineReadPlan } from '../src/lib/console/machine/machine-read-plan';
 import { machineGroupHref } from '../src/lib/console/machine/tabs';
-import { hardwareSlots } from '../src/lib/console/machine/hardware-slots';
+import { hardwareSlots, slotKey } from '../src/lib/console/machine/hardware-slots';
+import { peakContext } from '../src/lib/console/machine/peak-context';
 import { readyTaskQuery, servingProcessQuery, shardHostQuery, shardRamQuery } from '../src/lib/console/queries/hardware-tabs';
-import { readyWork, readyWorkHosts } from '../src/lib/console/machine/ready-work';
+import { readyWork, readyWorkHosts, type ReadyWork } from '../src/lib/console/machine/ready-work';
 import { ramEnvelope, shardRam } from '../src/lib/console/machine/shard-ram';
-import { processorUse, unitCost } from '../src/lib/console/machine/task-resource-series';
+import { processorUse, timePerUnit, unitWork } from '../src/lib/console/machine/task-resource-series';
+import { slotWindow } from '../src/lib/console/machine/slot-window';
 import { cacheDistribution, promptDistributions } from '../src/lib/console/machine/prompt-distributions';
 import { cohortCoreDays, servingCohorts, servingExtremes } from '../src/lib/console/machine/serving-cohorts';
 import { runnerSlots } from '../src/lib/console/machine/runner-placements';
-import type { FleetView } from '../src/lib/charts/fleet';
 import { hardwareReadingFault, settleHardwareReading } from '../src/lib/console/machine/retained-reading';
 import type { Answer } from '../src/lib/console/voices/record';
+
+test('Time per unit is the middle shard, and a shard that finished nothing is left out', () => {
+	const shard = (cpuSeconds: number, completed: number) =>
+		({ cpuSeconds, elapsedSeconds: cpuSeconds, modelSeconds: null, completed }) as ReadyWork;
+	expect(timePerUnit([shard(10, 10), shard(30, 10), shard(90, 10), shard(500, 0)]))
+		.toMatchObject({ cpu: 3, elapsed: 3, model: null });
+});
+
+test('Time per unit counts only one kind of work that called the model and finished something', () => {
+	const shard = (id: string, pipeline: string, completed: number | null, modelCalls: number | null) =>
+		({ id, pipeline, completed, modelCalls }) as ReadyWork;
+	const rows = [shard('worked', 'digest', 5, 5), shard('no-model-call', 'digest', 1, null),
+		shard('nothing-finished', 'digest', 0, 2), shard('other-work', 'council', 3, 3)];
+	expect(unitWork(rows, 'digest').map((row) => row.id)).toEqual(['worked']);
+});
+
+test('A candle chart draws the newest runs that fit, or the page holding the pinned run', () => {
+	expect(slotWindow(125, 455, 7, null)).toEqual({ start: 60, end: 125 });
+	expect(slotWindow(125, 455, 7, 0)).toEqual({ start: 0, end: 65 });
+	expect(slotWindow(40, 455, 7, null)).toEqual({ start: 0, end: 40 });
+});
 
 test('A same-window refresh retains good evidence, records the failure and clears it on recovery', () => {
 	const date = '2026-12-21';
@@ -58,9 +80,21 @@ test('Hardware tab read plans do not load another tab and keep the requested UTC
 		['host-fingerprint', widest.from, span.to], ['task-performance', span.from, span.to], ['task-performance', span.from, span.to]
 	]);
 	expect(machineReadPlan('resource-use', span, widest).map(({ query }) => query.name))
-		.toEqual(['readyTaskQuery', 'shardHostQuery', 'slowerOnSameWorkQuery', 'shardRamQuery']);
-	expect(machineReadPlan('model-performance', span, widest).every(({ query, range }) =>
-		query.ledger === 'item-health' && range.from === span.from && range.to === span.to)).toBe(true);
+		.toEqual(['readyTaskQuery', 'shardHostQuery', 'shardRamQuery']);
+	const model = machineReadPlan('model-performance', span, widest);
+	expect(model.map(({ query }) => [query.name, query.ledger])).toEqual([
+		['promptSlotsQuery', 'item-health'], ['peakContextQuery', 'task-performance'],
+		['promptReuseBySlotQuery', 'item-health'], ['readAgainstWrittenQuery', 'item-health']
+	]);
+	expect(model.every(({ range }) => range.from === span.from && range.to === span.to)).toBe(true);
+});
+
+test('The peak prompt plus reply is the largest any model server held in that run or day', () => {
+	const date = '2026-12-21';
+	const server = (run_id: string, peak: number | null) => ({ date, run_id, 'llamacpp:n_tokens_max': peak });
+	const rows = [server('one', 900), server('one', 1200), server('two', 700), server('three', null)];
+	expect([...peakContext(rows, [date], 'run')]).toEqual([[slotKey(date, 'one'), 1200], [slotKey(date, 'two'), 700]]);
+	expect([...peakContext(rows, [date], 'day')]).toEqual([[date, 1200]]);
 });
 
 test('Hardware section links use the app base and a closed tab path, never an unknown group address', () => {
@@ -69,21 +103,17 @@ test('Hardware section links use the app base and a closed tab path, never an un
 	expect(machineGroupHref('https://outside.invalid/', groups, '/project/')).toBeUndefined();
 });
 
-test('Runner run slots count unnumbered jobs and retries, but not jobs without a run ID', () => {
+test('Runner run slots count every job of a run, and leave out a job with no run ID', () => {
 	const date = '2026-12-21';
-	const job = { runId: 'run-a', row: 'same-cache', job: null, pipelineName: 'digest',
-		taskName: 'work', shard: null, machine: 'Test CPU', swatch: 'currentColor', rate: null };
-	const view: Pick<FleetView, 'days' | 'lines'> = { days: [date], lines: [[
-		{ ...job, attempt: 1 }, { ...job, attempt: 2 }, { ...job, runId: '' }
-	]] };
-	const [day] = runnerSlots(view, [date], 'day');
-	const [run] = runnerSlots(view, [date], 'run');
+	const job = { date, runId: 'run-a', row: 'same-cache' };
+	const jobs = [job, job, { ...job, runId: '' }];
+	const [day] = runnerSlots(jobs, [date], 'day');
+	const [run] = runnerSlots(jobs, [date], 'run');
 	expect(day.counts.get('same-cache')).toBe(3);
 	expect(run.counts.get('same-cache')).toBe(2);
-	expect(run.rows.map((row) => row.attempt)).toEqual([1, 2]);
 });
 
-test('Serving uses observed medians rather than sample counts and falls back when only one processor has decode', () => {
+test('Serving ranks processors by Digest medians, not sample counts, and falls back to prefill', () => {
 	const date = '2026-12-21';
 	const hosts: Row[] = [];
 	const tasks: Row[] = [];
@@ -102,9 +132,12 @@ test('Serving uses observed medians rather than sample counts and falls back whe
 		? { ...one, samples: Array.from({ length: 10 }, () => one.samples[0]) } : one);
 	const chosen = servingExtremes(heavier, 2);
 	expect(chosen.phase).toBe('prefill');
-	expect(chosen.processors).toEqual([cohorts[0].processor, cohorts[3].processor]);
-	expect(servingExtremes(cohorts, 4).processors).toHaveLength(4);
+	expect(chosen.shown).toEqual([cohorts[3].processor, cohorts[0].processor]);
+	expect(servingExtremes(cohorts, 4).shown).toHaveLength(4);
 	expect(servingExtremes(cohorts.slice(0, 1), 4).phase).toBeNull();
+	const judge = { ...cohorts[3], key: 'judge', work: 'judge', pipeline: 'council', task: 'serve-content-similarity-judge',
+		samples: [{ date, rates: { prefill: 0.1, decode: null }, cores: null }] };
+	expect(servingExtremes([...cohorts, judge], 2).shown).toEqual(chosen.shown);
 });
 
 test('Run prompt percentiles and pooled cache are derived independently of the day', () => {
@@ -115,10 +148,17 @@ test('Run prompt percentiles and pooled cache are derived independently of the d
 	].map((row) => ({ ...row, n_ctx_configured: 2000, n_parallel: 2, summary_kind: 'summarize' }));
 	const group = (grain: 'day' | 'run') => hardwareSlots(rows, [date], grain, (row) => ({ date, runId: row.run_id }));
 	expect(group('run').map((run) => promptDistributions(run.rows).slots[0].values.mid)).toEqual([100, 900]);
-	expect(promptDistributions(group('day')[0].rows).peak).toEqual({ capacity: 1000, used: 900, share: 0.9 });
+	const day = promptDistributions(group('day')[0].rows);
+	expect([day.p90, day.longest]).toEqual([900, 900]);
 	const pooled = cacheDistribution(group('day')[0].rows, 'summarize');
 	expect(pooled?.pooled).toBe(10);
 	expect(pooled?.values.mid).toBe(50);
+});
+
+test('The tightest slot has the least room, which need not be the largest share', () => {
+	const reading = promptDistributions([[1000, 900], [4000, 3700]].map(([capacity, used]) =>
+		({ n_ctx_configured: capacity, n_parallel: 1, summary_input_tokens: used })));
+	expect([reading.tightest?.capacity, reading.p90, reading.longest]).toEqual([1000, 3700, 3700]);
 });
 
 test('Native task Parquet keeps task CPU, process CPU and paired API RAM distinct', async ({}, info) => {
@@ -127,7 +167,7 @@ test('Native task Parquet keeps task CPU, process CPU and paired API RAM distinc
 	await buildRows(root, 'task-performance', [{ covers: date, rows: [{
 		date, run_id: 'run-a', attempt: 1, pipeline_name: 'digest', task_name: 'work', unit_id: 'task-a',
 		host_unit_id: 'host-a', shard: 0, task_kind: 'workflow-task', work_window: 'ready-work', elapsed_ms: 2000,
-		machine_cpu_busy_pct: 50, machine_cpu_steal_pct: 0, outcome: 'success', completed_count: 2,
+		model_seconds: 1.5, machine_cpu_busy_pct: 50, machine_cpu_steal_pct: 0, outcome: 'success', completed_count: 2,
 		task_cgroup: { reason: null, usage_usec: 3_000_000 },
 		machine_memory_total_kib: 8192, machine_memory_available_min_kib: 4096,
 		process_measurements: [
@@ -149,10 +189,11 @@ test('Native task Parquet keeps task CPU, process CPU and paired API RAM distinc
 	expect([task.state, ram.state, process.state, host.state]).toEqual(['ok', 'ok', 'ok', 'ok']);
 	const hostFor = readyWorkHosts(host.rows);
 	const ready = readyWork(task.rows, hostFor);
-	expect(unitCost(ready)).toEqual({ cpu: 1.5, elapsed: 1, completed: 2, measured: 1 });
+	expect(timePerUnit(ready)).toEqual({ cpu: 1.5, low: 1.5, high: 1.5, elapsed: 1, model: 0.75 });
 	expect(processorUse(ready)).toMatchObject({ task: 1.5, runner: 2, outside: 0.5, runnerShare: 37.5, allowed: [4] });
 	const measured = ramEnvelope(shardRam(ram.rows, hostFor), 3);
-	expect(measured.highest).toMatchObject({ cpu: 'Measured CPU', capacity: 8192, used: 4096, available: 4096, inventory: 'partial',
+	expect(measured.most).toBe(4096);
+	expect(measured.tight[0]).toMatchObject({ cpu: 'Measured CPU', capacity: 8192, available: 4096, inventory: 'partial',
 		processes: [{ role: 'model-server', slot: 0, kib: 6144 }] });
 	const serving: Row = { date, run_id: 'run-a', attempt: 1, pipeline_name: 'digest', task_name: 'serve-summarizer',
 		host_unit_id: 'host-a', task_kind: 'model-serving', subject_id: 'test-model',
@@ -317,7 +358,6 @@ test.describe('ledger readers respect the fixture root', () => {
             for (const query of queries) {
                 const span = rangeFor(query, 1, reaches[id], presets);
                 expect(span).toMatchObject({ to: ends[id] });
-                if (query.name === 'memoryHeldQuery') expect(span).toMatchObject({ from: items, days: 1 });
             }
         }
         const history = rangeFor(tokenHistoryQuery, 1, reaches.item, presets);

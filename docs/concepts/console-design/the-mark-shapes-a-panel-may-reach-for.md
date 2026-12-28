@@ -1,6 +1,6 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-27
 
 Chart types, the house style they draw with, five named mark shapes and
 three panel-level controls. **Each view in a panel uses one chart type, and a mark
@@ -53,6 +53,10 @@ a listed type with no module both fail the build.
 | 15 | `drawSliceDistribution` | where one attempt actually drew its pairs | unequal score widths are given unadjusted count heights, or selected-attempt counts have not been verified | Saved draw geometry | `frontend/src/routes/console/judgement/JudgeDrawHistogram.svelte` |
 | 16 | `cutoffBubbles` | which timed article records share a reported summary cutoff and how their work and length compare | sizes or endings are inferred, or a selected sample is presented as a threshold or a cause | Susan, 2026-12-05 | `CutoffBubbles.svelte` |
 | 17 | `timingBubbles` | which days depart most from typical timing in the same word band | bubble size compares raw timings between bands, or small samples are coloured as comparable | Susan | `TimingBubbles.svelte` |
+| 18 | `eventBands` | which topics and events are growing, fading, merging or splitting | a day's thickness is read as a count of reports - it is activity, in which a report weighs less as it ages | Susan and Jony | `frontend/src/routes/console/judgement/TopicLineage.svelte` |
+| 19 | `eventThread` | how one event's story clusters follow each other in time | arc height or length is read as strength - strength is arc width, and only weights of one relation version compare | Susan and Jony | `frontend/src/routes/console/judgement/TopicEventThread.svelte` |
+| 20 | `clusterSquares` | which reports in one day's story cluster belong there | the reader wants a share over many days - that is `dateSeries` | Susan and Jony | `frontend/src/routes/console/judgement/TopicClusters.svelte` |
+| 21 | `trialGains` | did each tried setting gain, and is the gain clear of no change | the gains come from different measures - one axis holds one measure's difference | Susan and Jony | `frontend/src/routes/console/judgement/TopicTrials.svelte` |
 
 A drawn-score histogram uses saved interval widths for each share per 0.01 of
 score. A coarse interval has the same area as a fine one with the same count
@@ -301,13 +305,7 @@ and the notch stands at the named upper reading. A maximum is the worst one; a
 percentile must name its rank instead. The distance between them is the spread,
 read by eye rather than by subtracting two sentences.
 
-**The native caller compares machine kinds, not retired shard-board cells.**
-`Time for the same work by CPU` has separate prefill and decode lists.
-`slowerMachines` in `frontend/src/lib/console/machine/records.ts` supplies each
-kind's middle time and 90th-percentile marker over its comparable article readings.
-`MachineCharts.svelte` passes those rows to `rankedList`, with the reference
-CPU's median for the same token workload as a named rule in seconds, and the
-configured article floor.
+**No console panel draws a range mark today.**
 
 **What the reader loses, named.** A range mark says nothing about the shape
 between its two ends. Different distributions can share the same median and
@@ -333,18 +331,15 @@ a ranked-list row, not a tenth chart type.
 `RankedList.svelte` takes `RankedGeometry`. `rankedGeometry` preserves a kept
 caller's keys, formatted values and tie order. Its `rangeTrack` and `endsTrack`
 snippets draw the native ranked rows. `rangeMark` lives in `d3/rankedList.ts`;
-the native record helper supplies the readings, not a second drawing rule.
+a caller supplies readings, never a second drawing rule.
 
 ## A mark with two named ends is not a range mark, and it says which end is which
 
 A range mark has a typical end and a named upper end, and the reader learns that shape
 once. **A mark whose two ends are two different measurements is a different
 mark**, and giving it the range mark's field names would have taught a reader to
-read a floor as a median. So it carries its own names.
-
-In the [Hardware RAM chart](how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory),
-used RAM and its paired recorded capacity are the two ends. The gap tells how much
-memory was available, not how long it stayed available or when it recovered.
+read a floor as a median. So it carries its own names: `rankedList` draws one as
+`ends: {end}`.
 
 ## A dated line declares which settings it can compare
 
@@ -378,9 +373,12 @@ high}`. `dateSeries` refuses one that does not, and refuses one drawn as a stack
 which draws no band. Its readout then holds the series' own row followed by one
 row for each edge, so the tooltip and the strip print the figures that bound the
 band, and the two edge rows take `spreadPaint` as their swatch, one colour with
-the band. An optional `unit` on the series is printed after each of those
-readings, so a share reads `92%`. Faithfulness is the one caller, with
-`Median (p50)`, `Lower quartile (p25)` and `Upper quartile (p75)`.
+the band. A plot where two rows per series would bury the reading passes
+`spreadLabels: 'in-reading'` instead, and every banded point's `shown` gives the
+range; the Hardware serving lanes do. An optional `unit` on the series is
+printed after each of those readings, so a share reads `92%`. Faithfulness names
+`Median (p50)`, `Lower quartile (p25)` and `Upper quartile (p75)`; Hardware's
+task CPU names the 10th and 90th percentile shard.
 
 The value axis says that unit too, so the axis and the strip cannot disagree
 about it. Where every series on the axis names one unit, each tick is the shared
@@ -414,8 +412,8 @@ receive the same domain so the same value has the same position. The kept
 `TimeHistogram` accepts an optional positive domain in seconds. A pooled window
 that crosses a setting change says so in the panel note rather than drawing a
 date on a value axis.
-Its optional `barToken` sets both the bars and their readout swatch. Omitting
-it keeps `--chart-1`; the cumulative line keeps its separate established colour.
+Its bars and their readout swatch take `--chart-measure`; the cumulative line
+keeps its separate colour.
 
 The kept `StageTimings` accepts an optional structured `rule` with the same
 declaration, boundary, note and readout-event meaning. A declined comparison
@@ -489,9 +487,7 @@ pieces of markup cannot disagree about the same reading.
 **What the reader loses, named.** A span track says nothing about the shape
 between its ends, and nothing about when in the window each end fell: a figure
 that drifted steadily and one that jumped once and held draw identically. That
-is a question for a series over runs, which is a different grain - `Whether the
-slowest articles are getting slower` on `/console/machine/` is the panel built
-for it, for a different figure.
+is a question for a series over runs, which is a different grain.
 
 **An absent span is said, never drawn.** Where no run in the window recorded the
 figure the panel says so in words and draws nothing, because a band of no length
@@ -566,9 +562,7 @@ not reflow on the morning something goes wrong.
 **Where the underlying figure changed meaning on a date, the strip prints the
 correction.** A reading that was collected differently before some date is two
 readings sharing one name, and a panel that draws both without saying so reports
-a clean past. The processor-lost strip carries that sentence because the busy
-figure counted stolen time as ours until 2026-09-20
-([../../architecture/sources/item-health.md](../../architecture/sources/item-health.md#what-the-processors-did-and-what-was-taken-from-them)).
+a clean past.
 
 ## A console panel reserves its room, and names which nothing it is holding
 
@@ -770,16 +764,15 @@ recorded" and a hatch on grey would read the same. Authority: Fowler, Susan and
 Carmack, 2026-09-27.
 
 **d3-sankey lays the flow out, and the funnel's own rules are put back on it.**
-Guardrail #8 prefers a library to arithmetic this project writes itself, and
-writing our own is a person's call; on 2026-09-28 the maintainer took the library.
+Guardrail #8 prefers a library to arithmetic this project writes itself.
 d3-sankey 0.12.3 is its newest release, from 2019. It depends on `d3-array` 1 to 2
 and `d3-shape` 1, so it installs a second, older copy of each beside the ones this
 console pins - measured 2026-09-27 in a scratch install, `d3-array` 2.12.1,
 `d3-shape` 1.3.7 and `d3-path` 1.0.9, 445,686 bytes of `node_modules`. The flow
 imports the layout and not the link generator, whose stroked lines the filled
-ribbons replace, so a route that draws a flow ships about 2 KB gzipped more - the
-maintainer's estimate, taken without a new measurement, beside the 2,825 bytes measured
-for both generators on 2026-09-27. **Two rules are the funnel's and not the
+ribbons replace, so a route that draws a flow ships about 2 KB gzipped more, an
+estimate taken without a new measurement, beside the 2,825 bytes measured for
+both generators on 2026-09-27. **Two rules are the funnel's and not the
 library's, and the flow applies them after the library runs.** Every node sits in
 the column of its own depth, because the library's default sends a node with
 nothing leaving it to the last column and would put every drop at the far edge.
@@ -789,9 +782,7 @@ off the edge the funnel is read along. `frontend/tests/chart-vocabulary.spec.ts`
 asserts both. The funnel's own cases - a drop of zero, a stage that lets more
 through than the next one counts, a narrow column, a short one - stay ours to
 handle before the library is called. The bundle gate weighs pages and data files
-and not scripts, so it cannot see a package either way. Authority: maintainer,
-2026-09-28, overturning Fowler, Susan and Carmack's ruling of 2026-09-27 that the
-layout be written here.
+and not scripts, so it cannot see a package either way.
 
 **A floor missed is "too few", never "refused".** `unreachable` means a fetch that did not come back, and `refused` means a question the page or the engine would not run, and a floor missed is not a failure:
 the rows are real and there are too few of them for the shape to mean anything.
@@ -817,8 +808,8 @@ module of one function, and a series that draws a band must also name its edges.
 
 ## Design rationale
 
-Maintainer, 2026-10-08: these three charts carry only the shared changes they need,
-through optional props. Existing callers retain their drawing. The explorer
+These three charts carry only the shared changes they need, through optional
+props. Existing callers retain their drawing. The explorer
 supplies the common readout API, so pointer, keyboard and touch read the same
 values. Native title tooltips are not a second readout; legacy callers without
 a supplied readout keep the explicit printed-facts exception stated above.

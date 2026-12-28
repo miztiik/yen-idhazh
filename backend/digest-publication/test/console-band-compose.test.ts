@@ -27,7 +27,7 @@ const metrics = DayMetricsSchema.parse({
   sources: [{ source_id: "source", published: 1, truncated: 1 }],
 });
 
-test("absent observations stay unknown as in the Python producer", () => {
+test("absent observations stay unknown", () => {
   const band = composeConsoleBand(empty);
   expect(band.verdict).toEqual({ date: null, sentence: "No run has recorded a manifest yet, so there is nothing to report on.", health: "amber", runs: [], more_runs: 0 });
   expect(band.worst).toBeNull();
@@ -42,7 +42,7 @@ test("absent observations stay unknown as in the Python producer", () => {
   ]);
 });
 
-test("Python parity: failed run wins a tie and runway uses the median daily growth", () => {
+test("a failed run wins a tie and runway uses the median daily growth", () => {
   const band = composeConsoleBand({
     ...empty,
     manifests: [manifest("2026-01-01", "completed", 2, 0, 1000000), manifest("2026-01-02", "partial", 1, 1, 1100000)],

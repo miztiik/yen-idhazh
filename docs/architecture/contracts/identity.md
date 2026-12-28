@@ -1,6 +1,6 @@
 # Identity contracts
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-26
 
 How files, work units, content, event occurrences and operations retain distinct identities.
 
@@ -35,7 +35,7 @@ scheme or identify new captures by the stable address hash.
 
 The `unit_id` answers: **which work unit does this record belong to?**
 
-- **Namespace UUID**: `de055294-e352-5d65-a1b7-d14b5e20844d`. The committed namespace seed in `backend/idhazh/ledger/filenames.py` and `packages/ledger-file-writer/src/uuid/unit-id.ts` remains unchanged. It is a protocol constant: changing it would break the identity of earlier work.
+- **Namespace UUID**: `de055294-e352-5d65-a1b7-d14b5e20844d`. The namespace seed in `packages/ledger-file-writer/src/uuid/unit-id.ts` remains unchanged. It is a protocol constant: changing it would break the identity of earlier work.
 - **Seeding string**:
   ```
   {ledger}|{covers}|{run_id}|{job}|{shard}|{producer}
@@ -58,8 +58,7 @@ state/raw/<ledger>/<YYYY>/<MM>/<DD>/<file_id>.parquet
 
 ### Generic writer UUIDv8 layout
 
-The Python ledger door and the matching generic TypeScript writer use this
-RFC 9562 layout:
+The native ledger writer uses this RFC 9562 layout:
 
 ```
  0                   1                   2                   3
@@ -82,7 +81,8 @@ RFC 9562 layout:
    - `variant` (2 bits): `0b10` (RFC 4122/9562 standard variant).
    - `rand_b` (62 bits): The low 62 bits of digest bytes 2 through 9.
 
-Python (`backend/idhazh/ledger/filenames.py`) is the identity authority. The reusable TypeScript writer implements the same bit packing in `packages/ledger-file-writer/src/uuid/`.
+`packages/ledger-file-writer/src/uuid/` is the identity authority. Contract
+tests preserve the bit packing against historical file IDs.
 
 The native planner's physical-file contract remains separate: ordinary planner
 files combine the UTC millisecond clock with random UUIDv8 suffix bits; rejected
@@ -172,6 +172,9 @@ Table B - verified API and producer bindings
 | B8 | Full-analysis CLI and summary-only workflow caller | `/workflows/summary-generator-tests`; `tools/summary-generator-caller/declare-event-source.ts` | `analysis-events.test.ts` retains private full-analysis events and historical source readback; `summary-workflow.test.ts` captures the real summary API response, prompt/input identity and distinct caller/API carriers. The API does not write either caller's report. |
 | B9 | Top stories assembly HTTP: selection and health | `/services/top-stories`; `services/top-stories/src/declare-event-source.ts` | Selection emits bounded count/timing CloudEvents and preserves incoming W3C trace context; read-only health emits no work event. `top-stories-api.test.ts` and `supervise-top-stories-api.test.ts` cover contracts, safe refusals and real supervised loopback calls. |
 | B10 | Job-local llama serving | `/services/llama-serving`; `services/llama-serving/src/declare-event-source.ts` | Requests and native child lifecycle events use validated data and explicit operation contexts. Prompts, replies, credentials and process identities do not enter these events. |
+| B11 | Pages publication HTTP: decision, run record, health and schema | `/services/pages-publication`; `services/pages-publication/src/declare-event-source.ts` | Decisions, run records, refusals and unusable evidence emit bounded events with the caller's trace; health and schema emit none. `publication-api.test.ts`, `record-publication.test.ts` and `run-decide-publication.test.ts` cover recorded GitHub replies, real Git delivery and a real supervised listener. |
+| B12 | Live telemetry HTTP: delivery key, snapshot, run record, health and schema | `/services/live-telemetry`; `services/live-telemetry/src/declare-event-source.ts` | Delivery keys, snapshots, skipped inputs, run records and refusals emit bounded events with the caller's trace; health and schema emit none. `publish-live-snapshot.test.ts`, `record-live-run.test.ts` and `live-telemetry-api.test.ts` cover real Git repositories, real ledger files and a real supervised listener. |
+| B13 | LiteRT serving HTTP: readiness, completion and schema | `/services/serve-litert`; `services/serve-litert/src/declare-event-source.ts` | Each request emits one `serve-litert.request` event with its operation, outcome, code and time, never its content, and echoes the caller's trace. `serving-api.test.ts` covers replies and refusals over recorded engine answers. |
 
 The listener and data delivery use distinct sources so log filters can tell
 lifecycle and request-boundary failures from delivery outcomes. The former
@@ -242,8 +245,8 @@ invented hash. Initial dispatch uses the same normalized URL that was hashed.
 Every actual redirect hop passes the existing target checks and preserves its
 query; its destination is evidence, not a replacement for the initial key.
 
-This rule belongs to the native TypeScript planner.
-[Python normalization](../sources/discovery.md#one-address-per-story),
+This rule belongs to the native TypeScript planner. The
+[labelling tools' address rule](../sources/discovery.md#one-address-per-story),
 public digest identifiers, configured feed slugs and health endpoint keys
 retain their separate rules. No cross-language normalization parity is claimed.
 The [native history contract](../sources/planner-feed-history.md#raw-and-compact-copies)

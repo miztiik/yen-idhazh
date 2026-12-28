@@ -1,6 +1,6 @@
 # How a day is ordered, and what each desk published
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-28
 
 Two orders run over one day and they answer different questions: the stream is
 every story in the order each run added it, and the leading block is the day's
@@ -71,14 +71,18 @@ multi-outlet recall, closed refusal, overflow, and cap-tax boundary metrics on
 API runs, or always-known counts with null API fields on historical `fallback-legacy`
 rows) under `state/raw/top-stories/selection-runs/`
 ([state-ledgers.md](../contracts/state-ledgers.md)). Both shapes are enforced by
-the TypeScript Zod schemas and Python contracts. Disabling `assemble.top_stories_api.enabled`
+their TypeScript Zod schemas. Disabling `assemble.top_stories_api.enabled`
 leaves the lead block empty. The score is a weighted
 sum of what the story is worth, multiplied by what its age has done to that.
 
 Assemble reads the multi-outlet floor, weight, cap, and minimum summary length
 only from `ui` in [`config/idhazh.json`](../../../config/idhazh.json).
 The digest renders the chosen leads without scoring them, so
-`config/appearance.json` does not set these four knobs.
+`config/appearance.json` does not set these four knobs. Each lead reaches the
+digest day with its sentence, the claim the sentence makes (`reason_kind`) and,
+for `shared-subject` and `watchlist` only, the watched subject it names
+(`reason_subject`), so a page can tag a story without parsing the sentence. A
+day published before these were recorded reads as unknown.
 
 | Term | Knob | Ships at | What it is |
 | --- | --- | ---: | --- |
@@ -111,14 +115,14 @@ boilerplate false positives, and zero boost on two-outlet wire pairs. Setting
 ## Legacy feed cohorts explain what ran
 
 Each entry of `verticals` on the committed day carries three more fields since
-2026-09-02. The Python planning step already computed all three, wrote them into its
-plan and published none of them, so the reading page could not say why a
+2026-09-02. The planning step of that time already computed all three and published
+none of them, so the reading page could not say why a
 topic was thin. A run recorded now plans no feed cohort, so it adds none of the three.
 
 | Field | What it says | What it is not |
 | --- | --- | --- |
 | `considered` | Distinct addresses our feeds offered that vertical, less what the day had already published or already failed on. | **Not an upper bound on `count`.** Each run counts its own pool and the day's stories accumulate across runs, so a five-run day can publish more than any one run considered. |
-| `too_old` | How many of those were past the age ceiling the Python plan applied. | Not a failure. The age gate working is what this counts. |
+| `too_old` | How many of those were past the age ceiling the plan applied. | Not a failure. The age gate working is what this counts. |
 | `below_feed_floor` | Some run today found fewer feeds it was allowed to ask than the vertical's floor, so that run planned nothing for it. | Not a reader-facing fact. It is published for the operator surfaces and no reading page draws a sentence from it. |
 
 **The three arrive together or not at all**, and the contract refuses an entry
@@ -127,7 +131,9 @@ reads as unknown rather than zero - a `0` for `considered` would say the feeds
 offered a topic nothing on a day that published 216 stories from it.
 
 **Each field is the strongest any run of the day recorded, never the sum.**
-`assemble.desk_ref` owns that rule. A later run drops what the day has already
+`mergeVerticalRef` in the
+[day fold](../../../backend/digest-publication/src/fold-digest-fragments-into-day.ts)
+owns that rule. A later run drops what the day has already
 published before it counts anything, so it sees a smaller pool of the same
 back-catalogue stories - and adding the runs would print a number the feeds
 never offered. A vertical this run did not plan keeps what an earlier run said

@@ -1,5 +1,6 @@
 /** Emit the existing body-free Work events from actual request lifetimes and sealed rows. */
 import type { ItemHealthRow } from "@idhazh/common-contracts/schemas/item-health-row";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { DigestCaptureFacts, DigestModelCall, DigestModelCallObservation } from "./measure-digest-model-calls";
 import { digestCallTiming } from "./record-digest-item-timing";
 
@@ -22,9 +23,7 @@ type Cells = Partial<Omit<ItemHealthRow, "stage"> & DigestCaptureFacts> & {
   };
 };
 
-function publicItemCells({
-  canonical_url: _url, detail: _detail, failed_field: _field, failed_rule: _rule, ...cells
-}: Partial<ItemHealthRow>) {
+function publicItemCells({ detail: _detail, failed_rule: _rule, ...cells }: Partial<ItemHealthRow>) {
   return cells;
 }
 
@@ -36,7 +35,7 @@ export function createDigestWorkEvents(input: {
   waiting_heartbeat_seconds: number;
   write?: (line: string) => void;
 }) {
-  const write = input.write ?? (line => console.error(line));
+  const write = input.write ?? ((line: string) => writeEventLine(JSON.parse(line), line));
   const failures = new Map<string, number>();
   const requestedTypes = new Map<string, number>();
   let items = 0;

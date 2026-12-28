@@ -1,6 +1,6 @@
 # What CI depends on outside its own files
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-27
 
 The settings this repository has to carry and the platform behaviour nobody here
 controls. Both decide how a workflow behaves, and neither is visible in a
@@ -59,7 +59,7 @@ next step rather than taken quietly.
 commits.** `squash_merge_commit_message` was `COMMIT_MESSAGES` until 2026-08-25.
 That value concatenates every branch commit body into the landed message, so a
 `Co-authored-by` attribution trailer written on a branch commit reaches `main`
-by itself. `CLAUDE.md` section 8 forbids that trailer, and PR #71 stayed clean
+by itself. `CLAUDE.md` section 7 forbids that trailer, and PR #71 stayed clean
 only because the message was passed by hand at merge time. `PR_BODY` removes the
 path instead of relying on the person merging to notice.
 
@@ -124,8 +124,8 @@ Verified 2026-08-20.
  `run.shard_timeout_minutes`, and 33 items their ledger steps had already
  recorded as published never reached `assemble`. **Fixing one step in a file is
  not fixing the file.**
-- **Every `digest.yml` artifact a re-render needs is gone within seven days, so "re-render the day from its decisions" is not a repair option for any day older than a week.** Read off `digest.yml` on 2026-12-11, it keeps seven: `runtime-log-<shard>` 2 days, `host-measurements-<shard>` 2, `items-<shard>`
- 7 - a rendered chart travels inside its decision there - `review` 7, `evidence-<shard>` 14, `planner-article-text-<run-id>-<attempt>` 14, and `captures-<shard>` 90. **The re-render window is set by the
+- **Every `digest.yml` artifact a re-render needs is gone within seven days, so "re-render the day from its decisions" is not a repair option for any day older than a week.** Read off `digest.yml` on 2026-12-27, it keeps these: `runtime-log-<shard>` 2 days, `host-measurements-<shard>` 2, `items-<shard>`
+ 7 - a rendered chart travels inside its decision there - `work-receipts-<shard>` 7, `review` 7, `planner-article-text-<run-id>-<attempt>` 14, and `captures-<shard>` 90. **The re-render window is set by the
  shortest of those and never by the longest**, which is the trap in reading the
  list: `assemble` downloads the planner archive and `items-*` and needs
  both, so a two-week-old planner archive repairs nothing once `items-*` has
@@ -139,7 +139,7 @@ Verified 2026-08-20.
  are the exception: they outlive every artifact here, which is why a question
  about what a past run did is asked with `gh run view --job <id> --log`. **`captures-<shard>` is the one artifact that outlives the day it describes**, and it is the odd one on purpose: a regression is found by comparing today with a run from weeks ago, so a window shorter than the comparison is a window that closes exactly when it is wanted. It holds each call's rendered prompt and raw reply behind `logging.capture_prompts` and `logging.capture_replies`; with both off the directory is empty and the upload is a green no-op. It is never committed and is named in no commit call, because a rendered prompt carries the article body inside it ([../../CLAUDE.md](../../CLAUDE.md) section 0a).
 
- **A capture is not read by hand.** One file is a single JSON object holding a 15,000-character prompt on one line. [../how-to/analyze-a-pipeline-artifact.md](../how-to/analyze-a-pipeline-artifact.md) is the procedure: what to download, what to run, and what the document it writes holds.
+ One capture file is a single JSON object holding a 15,000-character prompt on one line, so open it with a tool that formats JSON.
 - **A re-run is per job, never per step, and it reuses the original commit.**
  `gh run rerun <id> --failed` and `gh run rerun --job <id>` start the failed job
  again from its first step; there is no way to resume at the step that failed.
@@ -158,6 +158,5 @@ Verified 2026-08-20.
 
 - [github-actions.md](github-actions.md) - which workflows exist, when each runs, and what each does.
 - [../architecture/publishing/committing.md](../architecture/publishing/committing.md) - how the jobs that push to `main` win the race against each other.
-- [../how-to/analyze-a-pipeline-artifact.md](../how-to/analyze-a-pipeline-artifact.md) - how to read the one artifact that outlives the day it describes.
 - [../architecture/publishing/retention.md](../architecture/publishing/retention.md) - what the committed record keeps once the artifacts are gone.
 - [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #2, which states the ceilings this page explains the behaviour behind.

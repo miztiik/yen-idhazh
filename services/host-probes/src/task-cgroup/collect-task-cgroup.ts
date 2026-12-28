@@ -3,6 +3,7 @@ import { closeSync, readlinkSync } from "node:fs";
 import { posix } from "node:path";
 import { TaskCgroupReasonSchema } from "@idhazh/common-contracts";
 import type { TaskCgroupReading, TaskCgroupReason } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { readLinuxFile } from "../probe/proc-reader";
 import { readProcessIdentity } from "../task-profile/process-stat";
 import type { CollectorInput, OwnedProcess, TaskEndReason } from "../task-profile/profile-schema";
@@ -165,7 +166,7 @@ export class TaskCgroupCollector {
     } finally {
       if (this.peakFd !== null) {
         try { closeSync(this.peakFd); }
-        catch { console.warn('{"event":"task_cgroup_peak_descriptor_close_failed"}'); }
+        catch { writeEventLine({ event: "task_cgroup_peak_descriptor_close_failed" }); }
         this.peakFd = null;
       }
     }

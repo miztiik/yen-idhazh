@@ -82,8 +82,8 @@ test.describe('computeDayDelta', () => {
 			value: 15,
 			previous: 0,
 			deltaPct: null,
-			direction: 'flat',
-			verdict: 'neutral',
+			direction: 'up',
+			verdict: 'good',
 			currentDay: '2026-12-05',
 			previousDay: '2026-12-04'
 		});
@@ -290,7 +290,7 @@ test.describe('shared visual utility markup contracts', () => {
 		expect(chipHtml).toContain('data-pin-chip');
 		expect(chipHtml).toContain('aria-label="Unpin 03 Dec"');
 		expect(chipHtml).toContain('rotate(45 12 12)');
-		expect(chipHtml).toContain('stroke-width="2.8"');
+		expect(chipHtml).toContain('fill="currentColor" stroke="none"');
 		expect(chipHtml).toContain('stroke-width="1.5"');
 
 		const metricSeries: DailySeriesPoint[] = [
@@ -318,6 +318,17 @@ test.describe('shared visual utility markup contracts', () => {
 		}).body;
 		expect(startHtml).toContain('Start of window');
 		expect(startHtml).toContain('data-movement-verdict="neutral"');
+
+		// A change the caller cannot compare keeps the prior's name and drops its value and arrow.
+		const swappedHtml = renderConfigured(HeadlineMetric, {
+			props: { series: metricSeries, index: 1, polarity: 'higher-is-better', incomparable: 'Slot sizes changed', hideDay: true }
+		}).body;
+		expect(swappedHtml).toContain('Slot sizes changed');
+		expect(swappedHtml).toContain('data-movement-verdict="neutral"');
+		expect(swappedHtml).not.toContain('delta-arrow up');
+		expect(swappedHtml).toContain('vs 2 Dec');
+		expect(swappedHtml).not.toContain('(100)');
+		expect(swappedHtml).not.toContain('3 Dec');
 
 		const crosshairHtml = renderConfigured(ChartCrosshair, {
 			props: { x: 120, top: 10, bottom: 180, bandWidth: 24, pinned: true }

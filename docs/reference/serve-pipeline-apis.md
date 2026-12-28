@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-25
 
 Which independently owned local servers run pipeline work on this machine?
 `services/serve-pipeline-apis` hosts a native-built application through one
@@ -21,7 +21,7 @@ Table A - Listener settings
 
 | Id | Field | Default and meaning |
 | --- | --- | --- |
-| A1 | `version` | `2026-12-23` adds job-local llama serving. The Gardener map from `2026-12-21` and earlier maps retain their own groups; an older map cannot name a group it did not declare. `assembly` is not a runtime alias. |
+| A1 | `version` | `2026-12-23T23:00` adds the track-topics listener. The `2026-12-23T15:30` live telemetry map, the `2026-12-23T13:00` pages publication map and earlier maps retain their own groups; an older map cannot name a group it did not declare. `assembly` is not a runtime alias. |
 | A2 | `listeners.<group>.hostname` | `127.0.0.1`; only this loopback address and `::1` are accepted. |
 | A3 | `listeners.planning.port` | `8787`; retains the planning address. An occupied port fails startup without adopting or stopping its listener. |
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
@@ -40,6 +40,9 @@ Table A - Listener settings
 | A17 | `listeners.digest-publisher` | Port `8799`; the owned Publisher gets 60 seconds to close instead of the shared 10. The extra window lets it retain cancellation evidence and drain the machine listener, without extending the publication retry budget. |
 | A18 | `listeners.gardener.port` | `8800`; the Gardener's own job-local listener. It has no supervision override, so the shared waits apply. |
 | A19 | `listeners.llama-serving` | Port `8801`, separate from the native model socket. Retains the shared model startup probe's ten-minute allowance and Summary Eval's fifteen-second graceful stop before forced exit. |
+| A20 | `listeners.pages-publication.port` | `8802`; the Pages publication API's own job-local listener, with the shared waits. |
+| A21 | `listeners.live-telemetry.port` | `8803`; the live telemetry API's own job-local listener, with the shared waits. |
+| A22 | `listeners.track-topics.port` | `8804`; the [topic service](track-topics-api.md)'s own job-local listener, with the shared waits. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -68,7 +71,9 @@ package's `src/serve-top-stories-api.ts` receives Top stories startup;
 selects the routes it mounts;
 `services/model-guardrails/scripts/serve-guardrails-api.ts` receives guardrails
 startup; `services/harvest-corpus/src/serve-corpus-api.ts` receives corpus
-startup. Each native entry validates its complete private packet and builds
+startup; `services/pages-publication/src/serve-pages-publication.ts` receives Pages
+publication startup; `services/live-telemetry/src/serve-live-telemetry.ts` receives
+live telemetry startup. Each native entry validates its complete private packet and builds
 the application under the shared child lifetime. The caller selects the
 trusted entry and fixed group before startup, not through an API request.
 There is no shared native entry or request-selected import.
@@ -90,7 +95,7 @@ Table B - Route groups
 | Id | Group | Native modules and lifetime |
 | --- | --- | --- |
 | B1 | `planning` | Planning and its fetch/parse/collection/stage routes only; no machine inputs or controllers are initialized. |
-| B2 | `machine` | Fingerprint, sampling, task-profile, cache probe, [task recording](task-performance-api.md) and [source-text cleaning](source-text-api.md) share one listener; planning and delivery are absent. |
+| B2 | `machine` | Fingerprint, sampling, task-profile, cache probe and [task recording](task-performance-api.md) share one listener; planning and delivery are absent. |
 | B3 | `delivery` | Either the feed planner delivery handler (`services/feed-ingest-plan`) or the standardized data-delivery service (`services/data-delivery`); no collection inputs or model batches are loaded. |
 | B4 | `top-stories` | Native Top stories selection and its read-only health check only; no digest assembly or publishing handlers are mounted. |
 | B5 | `guardrails` | Native model-guardrails routes (`services/model-guardrails`): canary runs, planted-canary picking and result persistence, judging and a read-only health check. A listener mounts the routes its mode needs ([routing reference](api-routing.md#current-model-guardrails-family)). No planner, machine or delivery handlers. |
@@ -102,6 +107,9 @@ Table B - Route groups
 | B11 | `digest-publisher` | One leased [publication or check-only command](api-routing.md#current-digest-publisher-family) per owned child. HTTP disconnect does not interrupt the admitted operation; closing the owner's pipe cancels it and waits for its terminal evidence. |
 | B12 | `gardener` | The job-local [Gardener](gardener-api.md): its owner starts one child per workflow job, and the role it starts with decides which routes that child serves ([routing reference](api-routing.md#current-gardener-family)). All five roles are served: plan, run-tasks, publish-fingerprints, history-check and history-rewrite. When a role is asked to measure its work ([plan](gardener-api.md#measure-the-plan), [shard](gardener-api.md#measure-a-shard), [append](gardener-api.md#publish-the-control-evidence), [check](gardener-api.md#check-whether-the-squash-is-due), [rewrite](gardener-api.md#rewrite-the-history)) its child also starts the `machine` listener as a child of its own. A route that can outlast the idle timeout opts out of it request by request, as B11's does, and the shard owner asks the writer for the workflow commands a runner reads beside each relayed task event ([the seam](#diagnostics-and-current-task-evidence)). |
 | B13 | `llama-serving` | One leased [model inference API](api-routing.md#current-llama-serving-family) around one verified native child. The task owns both lifetimes; a trusted command receives the lease and admitted identity but no address. |
+| B14 | `pages-publication` | The [Pages publication family](api-routing.md#current-pages-publication-family): decides from CI and deployment evidence read through `gh` and Git trees, and records each finished run; its workflow entry starts one child per job. |
+| B15 | `live-telemetry` | The [live telemetry family](api-routing.md#current-live-telemetry-family): builds and pushes the intraday snapshot and records each run; each workflow step starts one child. |
+| B16 | `track-topics` | The [topic service](track-topics-api.md): topic maps, topic names, event digests and new-story assignment, with the encoder and llama bindings its job provides. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing
@@ -140,7 +148,7 @@ retain their own readiness and failure checks. Cancellation, stop signals and
 parent-pipe loss close the owned application. Shutdown aborts admitted requests, awaits module cleanup,
 closes profile workers and parser work, and reaps only the owned child.
 Original work failure and cleanup failure remain separate.
-The supervisor also drains the child diagnostic stream before closing its
+The supervisor also reads the child's remaining diagnostics before closing its
 mirror. A child already observed to exit, including by signal, keeps its
 original exit failure without a duplicate shutdown failure. A nonzero
 shutdown of a live ready child remains a cleanup failure even when the caller
@@ -151,6 +159,38 @@ and private pipe. A sibling retains its process identity and completed native
 results; explicit cancellation of their enclosing task can stop both.
 Profile requests still name the measured PID and kernel start ticks. The
 machine API process is not substituted for that subject.
+
+## Run log
+
+Every workflow that runs these APIs sets `IDHAZH_RUN_LOG` to a file that keeps
+events whole, one JSON object a line. Each job uploads it for 7 days as
+`run-log-<job>-<random>`
+([upload action](../../.github/actions/upload-run-log/action.yml)). The shared
+logger is optional. It is the functions in
+[`write-event-line.ts`](../../packages/common-contracts/src/write-event-line.ts)
+and [`write-log-line.ts`](../../packages/common-contracts/src/write-log-line.ts):
+`writeEventLine` appends the event to the run log and then prints it,
+`writeLogLine` and `writeLogText` print plain text. Code that logs another way
+works as before, and its lines stay out of the run log. A child whose lines its
+parent reads gets no run log: the parent records each line it relays, so each
+event is kept once. Without the variable, as in tests and local runs, no run log
+is written. The path is set by the job that uploads it, not by config, so a file
+nobody uploads is never written.
+
+Once the run log holds an event, the console shows the short form that
+`config/run-log.json` describes. `console` is `short` or `whole`;
+`short_omits` names the envelope fields, or `data.<name>` fields, to leave out.
+If the file is broken, the process warns once and prints whole lines.
+A short line holds the time, the type, the data and the rest of the envelope,
+without omitted or null fields:
+
+```text
+{"time":"2026-12-25T02:31:07.120Z","type":"hono.server","group":"gardener","severity":"info","phase":"ready","duration_ms":340.675027}
+```
+
+A line that is not a CloudEvent, or that the run log could not keep, is printed
+whole. Parents reading a child, per-group server logs and the run log always get
+the whole event.
 
 ## Diagnostics and current-task evidence
 
@@ -167,11 +207,22 @@ Local callers use their existing invocation identity and attempt one.
 Restarting a group in the same run appends a fresh start event. Different
 groups never share a current mirror.
 `src/declare-event-source.ts` supplies `/services/serve-pipeline-apis` for new
-listener lifecycle and request-failure events. Delivery has its own source.
+listener lifecycle, request and request-failure events. Delivery has its own source.
 The [identity contract](../architecture/contracts/identity.md#native-api-support)
 defines which historical sources the readers accept.
 The existing common-contracts helpers allocate and validate event and operation
 metadata without a tracing provider, exporter or global active context.
+
+A child writes its diagnostics to a temporary file that the supervisor reads
+while the child runs and once more after it exits. A pipe is not used: before
+1.3.14, Bun could end a child's stderr stream early while the parent read another
+stream, which dropped every later line without a word, and a file keeps every
+line however the runtime handles streams.
+
+A server that runs other servers relays their events too. The writer passes a
+nested server's lifecycle events on unchanged, and the host's decoder adds the
+events its own nested servers emit: the Publisher admits those of the story,
+machine and delivery servers it runs.
 
 Server diagnostics contain startup, readiness, stop, safe error codes and
 observed lifecycle facts, but no process IDs. Private readiness, supervision,
@@ -239,7 +290,11 @@ declared failure code, never article text, a host row, profile, measurement or
 path. A handled command does not claim that a measurement was available.
 
 Shared hosting validates its own `typescript_api_request_failed` subtype,
-with only `API_OPERATION_FAILED` in its data. It imports no native package.
+with only `API_OPERATION_FAILED` in its data, and writes one
+`api_request_completed` event for every request it answers, health checks
+included: the group, method, path, status and duration, on the caller's trace.
+A path that is not plain route text is recorded as null, and no query, header or
+body is recorded. Shared hosting imports no native package.
 Accepted native envelopes are mirrored unchanged, including source, occurrence
 ID, UTC time, carrier and data. Invalid or unknown types produce
 `CHILD_DIAGNOSTIC_INVALID`, not a replacement event. Every API in the

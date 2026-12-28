@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Testing method",
+    "y": "Price (INR)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-1a33aaz5s795c703",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "\u20b915 lakh to \u20b935 lakh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Upwards of \u20b91.05 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3671-3679","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1500000"},
+    {"derived": null,"element_id": "quantity-3787-3798","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "10500000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Conventional XRF machines","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Laser spectroscopy systems","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Gold-testing depth and price by method",
+  "type": "bar",
+  "version": "2026-11-25"
+}

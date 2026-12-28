@@ -15,13 +15,10 @@
 import { expect, test } from './support/browser';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { countersFrom, processors, textRows, shardCounts, slowerMachines } from '../src/lib/console/machine/records';
+import { countersFrom, shardCounts } from '../src/lib/console/machine/records';
 import { reuseDays } from '../src/lib/console/machine/prompt-reuse';
 import { slowestArticles } from '../src/lib/console/pipelines/slowest-articles';
 import { rankedList } from '../src/lib/charts/d3/rankedList';
-import { fleetJobs } from '../src/lib/charts/fleet';
-import { machineKeys } from '../src/lib/charts/machine-colour';
-import { machineRamp } from '../src/lib/charts/machine-colour';
 import { shardPhases } from '../src/lib/console/machine/shard-phases';
 import { machinePhases } from '../src/lib/console/machine/machine-phases';
 import {
@@ -36,7 +33,6 @@ import {
 import { machineCounters } from '../src/lib/console/machine/counters';
 import { dateSeries, numberFormat } from './support/number-format';
 import { frame } from '../src/lib/charts/frame';
-import { articleCost, runnerHourSeconds } from '../src/lib/console/machine/article-cost';
 import { describeRefusedRuns } from '../src/lib/console/machine/refused-runs';
 import { hostRow, plan } from './support/machine-rows';
 
@@ -56,7 +52,7 @@ const CHART_HEIGHT = (
 
 test('phase totals and weighted rates keep shards separate and exclude incomplete identities or timings', () => {
 	const row = { date: '2026-11-01', run_id: '2026-11-01-1', machine_job: 'work', machine_shard: 0,
-		cpu_model: 'cpu-a', input_tokens: 300, cached_tokens: 100, output_tokens: 100, prefill_ms: 1000, decode_ms: 2000 };
+		input_tokens: 300, cached_tokens: 100, output_tokens: 100, prefill_ms: 1000, decode_ms: 2000 };
 	const work = shardPhases([
 		row,
 		{ ...row, input_tokens: 500, output_tokens: 200, prefill_ms: 4000, decode_ms: 1000 },
@@ -79,7 +75,7 @@ test('phase totals and weighted rates keep shards separate and exclude incomplet
 
 test('shard hardware joins by date, run, task and shard; unknown and conflicting L3 never borrow a CPU peer reading', () => {
 	const item = { date: '2026-11-01', run_id: '2026-11-01-1', machine_job: 'work', machine_shard: 0,
-		machine_pipeline_name: 'digest', machine_task_name: 'summarize', cpu_model: 'same-cpu',
+		machine_pipeline_name: 'digest', machine_task_name: 'summarize',
 		input_tokens: 300, cached_tokens: 100, output_tokens: 100, prefill_ms: 1000, decode_ms: 2000 };
 	const host = { date: item.date, run_id: item.run_id, job: 'work', shard: 0,
 		pipeline_name: 'digest', task_name: 'summarize', cpu_model: 'Intel(R) Xeon(R) measured', l3_cache_bytes: 0 };
@@ -96,12 +92,12 @@ test('shard hardware joins by date, run, task and shard; unknown and conflicting
 	expect(work.shards.find((shard) => shard.label.includes('digest/judge')))
 		.toMatchObject({ cpuModels: ['AMD measured'], l3CacheBytes: [128, 256] });
 	expect(work.shards.find((shard) => shard.label.endsWith('shard 2')))
-		.toMatchObject({ cpuModels: ['same-cpu'], l3CacheBytes: [] });
+		.toMatchObject({ cpuModels: [], l3CacheBytes: [] });
 });
 
 test('hardware phase means weight articles, not shards or runs, and phase rates weight measured seconds', () => {
 	const item = { date: '2026-11-01', run_id: '2026-11-01-1', machine_job: 'work', machine_shard: 0,
-		cpu_model: 'cpu-a', input_tokens: 300, cached_tokens: 100, output_tokens: 100, prefill_ms: 1000, decode_ms: 2000 };
+		input_tokens: 300, cached_tokens: 100, output_tokens: 100, prefill_ms: 1000, decode_ms: 2000 };
 	const work = machinePhases([
 		item,
 		{ ...item, input_tokens: 500, output_tokens: 200, prefill_ms: 4000, decode_ms: 1000 },
@@ -112,7 +108,7 @@ test('hardware phase means weight articles, not shards or runs, and phase rates 
 	expect(work.excluded).toBe(1);
 	expect(work.machines).toHaveLength(1);
 	expect(work.machines[0]).toMatchObject({
-		cpuModels: ['cpu-a'], l3CacheBytes: [], articles: 4, shards: 3,
+		cpuModels: [], l3CacheBytes: [], articles: 4, shards: 3,
 		prefill: 2.5, decode: 2.25, total: 4.75, prefillTps: 100
 	});
 	expect(work.machines[0].decodeTps).toBeCloseTo(500 / 9);
@@ -122,11 +118,10 @@ test('hardware phase means weight articles, not shards or runs, and phase rates 
 
 test('hardware phase groups keep CPU models and distinct, zero, missing or conflicting L3 readings separate', () => {
 	const item = { date: '2026-11-01', run_id: '2026-11-01-1', machine_job: 'work',
-		cpu_model: 'cpu-a', input_tokens: 300, cached_tokens: 100, output_tokens: 100, prefill_ms: 1000, decode_ms: 2000 };
+		input_tokens: 300, cached_tokens: 100, output_tokens: 100, prefill_ms: 1000, decode_ms: 2000 };
 	const host = { date: item.date, run_id: item.run_id, job: 'work', cpu_model: 'cpu-a' };
 	const work = machinePhases([
-		...[0, 1, 2, 3, 4, 5].map((machine_shard) => ({ ...item, machine_shard })),
-		{ ...item, machine_shard: 6, cpu_model: 'cpu-b' }
+		...[0, 1, 2, 3, 4, 5, 6].map((machine_shard) => ({ ...item, machine_shard }))
 	], [
 		{ ...host, shard: 0, l3_cache_bytes: 128 },
 		{ ...host, shard: 1, l3_cache_bytes: 128 },
@@ -141,7 +136,7 @@ test('hardware phase groups keep CPU models and distinct, zero, missing or confl
 		machine.l3CacheBytes.length === 1 && machine.l3CacheBytes[0] === 128))
 		.toMatchObject({ articles: 2, shards: 2, total: 3 });
 	expect(work.machines.map((machine) => [machine.cpuModels, machine.l3CacheBytes])).toEqual(expect.arrayContaining([
-		[['cpu-a'], [256]], [['cpu-a'], [0]], [['cpu-a'], []], [['cpu-a'], [128, 256]], [['cpu-b'], [128]]
+		[['cpu-a'], [256]], [['cpu-a'], [0]], [[], []], [['cpu-a'], [128, 256]], [['cpu-b'], [128]]
 	]));
 });
 
@@ -380,13 +375,12 @@ test.describe('what a run reads against what it writes', () => {
 });
 
 test.describe('a run the counters refuse, handed to every figure built from article rows', () => {
-	// The route hands six figures every article row of the open window, chosen by
-	// date alone, and `machineCounters` refuses a run where one shard filed two
+	// The route hands its article figures every article row of the open window, chosen
+	// by date alone, and `machineCounters` refuses a run where one shard filed two
 	// machine records that disagree. So these cases build one refused run and one
 	// accepted run on one day, hand each figure the article rows of both runs and
 	// then of the accepted run alone, and record what the refused run moves. The
-	// last two check the refused-runs box's words against what these find. The
-	// thresholds are today's committed ones; no count below depends on them.
+	// last two check the refused-runs box's words against what these find.
 	const REFUSED = '2026-09-04-1';
 	const ACCEPTED = '2026-09-04-2';
 	const hosts = [
@@ -416,17 +410,8 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 			summary_kind: 'summarize',
 			summary_input_tokens: 4000,
 			summary_cached_tokens: 200,
-			summary_output_tokens: 300,
 			summary_finish_reason: 'length',
-			cpu_busy_pct: 50,
-			item_total_ms: 40_000,
-			llama_rss_bytes: 6_000_000_000,
-			cpu_steal_pct: 12,
-			llama_major_faults: 148_000,
-			os_mem_cached_bytes: 9_000_000_000,
-			weights_pinned: 'False',
-			summary_cache_pct: 5,
-			summary_prefill_tokens_per_s: 12
+			item_total_ms: 40_000
 		}),
 		article(REFUSED, 1, {
 			input_tokens: 6000,
@@ -436,17 +421,8 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 			summary_kind: 'summarize',
 			summary_input_tokens: 6000,
 			summary_cached_tokens: 0,
-			summary_output_tokens: 300,
 			summary_finish_reason: 'length',
-			cpu_busy_pct: 75,
-			item_total_ms: 40_000,
-			llama_rss_bytes: 6_400_000_000,
-			cpu_steal_pct: 3,
-			llama_major_faults: 4100,
-			os_mem_cached_bytes: 6_000_000_000,
-			weights_pinned: 'False',
-			summary_cache_pct: 0,
-			summary_prefill_tokens_per_s: 10
+			item_total_ms: 40_000
 		})
 	];
 	const acceptedRows = [
@@ -458,17 +434,8 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 			summary_kind: 'summarize',
 			summary_input_tokens: 1000,
 			summary_cached_tokens: 800,
-			summary_output_tokens: 200,
 			summary_finish_reason: 'stop',
-			cpu_busy_pct: 25,
-			item_total_ms: 40_000,
-			llama_rss_bytes: 5_000_000_000,
-			cpu_steal_pct: 0.25,
-			llama_major_faults: 148_000,
-			os_mem_cached_bytes: 10_000_000_000,
-			weights_pinned: 'True',
-			summary_cache_pct: 80,
-			summary_prefill_tokens_per_s: 40
+			item_total_ms: 40_000
 		}),
 		article(ACCEPTED, 1, {
 			input_tokens: 2000,
@@ -478,17 +445,8 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 			summary_kind: 'summarize',
 			summary_input_tokens: 2000,
 			summary_cached_tokens: 1800,
-			summary_output_tokens: 200,
 			summary_finish_reason: 'stop',
-			cpu_busy_pct: 25,
-			item_total_ms: 60_000,
-			llama_rss_bytes: 5_100_000_000,
-			cpu_steal_pct: 0.5,
-			llama_major_faults: 0,
-			os_mem_cached_bytes: 10_000_000_000,
-			weights_pinned: 'True',
-			summary_cache_pct: 90,
-			summary_prefill_tokens_per_s: 45
+			item_total_ms: 60_000
 		})
 	];
 	const bothRuns = [...refusedRows, ...acceptedRows];
@@ -506,27 +464,6 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 		expect(runs).toEqual([]);
 		expect(refused.map((run) => run.runId)).toEqual([REFUSED]);
 		expect(refused[0].why).toContain('shard 0 filed two machine records that disagree');
-	});
-
-	test('the cost of one article counts it', () => {
-		// The route joins the machine record's processor counts with no run left
-		// out, so the refused run's shard names its processors too.
-		const processors = [REFUSED, ACCEPTED].map((runId) => ({
-			date: '2026-09-04',
-			run_id: runId,
-			shard: 0,
-			cpu_logical_processors: 4
-		}));
-		const accepted = articleCost(acceptedRows, processors);
-		expect(accepted.rowsRead).toBe(2);
-		expect([accepted.processorSeconds.from, accepted.processorSeconds.high]).toEqual([2, 60]);
-		expect([accepted.modelSeconds.from, accepted.modelSeconds.high]).toEqual([2, 23]);
-		expect([accepted.addedBytes.from, accepted.addedBytes.high]).toEqual([1, 100_000_000]);
-		const both = articleCost(bothRuns, processors);
-		expect(both.rowsRead).toBe(4);
-		expect([both.processorSeconds.from, both.processorSeconds.high]).toEqual([4, 120]);
-		expect([both.modelSeconds.from, both.modelSeconds.high]).toEqual([4, 42]);
-		expect([both.addedBytes.from, both.addedBytes.high]).toEqual([2, 400_000_000]);
 	});
 
 	test('the prompt reuse counts it', () => {
@@ -588,24 +525,11 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 });
 
 test.describe('the Hardware browser redraws, from stated readings', () => {
-	test('same-work comparisons keep reading and writing separate and omit runs without the reference', () => {
-		const rows = [
-			...Array.from({ length: 20 }, () => ({ run_id: 'one', cpu_model: 'A', input_tokens: 100, cached_tokens: 0, output_tokens: 10, prefill_ms: 1000, decode_ms: 1000 })),
-			...Array.from({ length: 10 }, () => ({ run_id: 'one', cpu_model: 'B', input_tokens: 100, cached_tokens: 0, output_tokens: 10, prefill_ms: 2000, decode_ms: 500 })),
-			{ run_id: 'two', cpu_model: 'B', input_tokens: 100, cached_tokens: 0, output_tokens: 10, prefill_ms: 9000, decode_ms: 9000 }
-		];
-		const actual = slowerMachines(rows);
-		expect(actual.reference.cpuModel).toBe('A');
-		expect(actual.reading.find((row) => row.label === 'B')).toMatchObject({ value: 2, range: { high: 2, count: 10 } });
-		expect(actual.writing.find((row) => row.label === 'B')).toMatchObject({ value: 0.5, range: { high: 0.5, count: 10 } });
-		expect(actual.withoutReference).toBe(1);
-	});
-
 	test('the slowest list names the newest numeric run and never stacks a negative gap', () => {
 		const actual = slowestArticles([
 			{ run_id: '2026-09-01-9', item_id: 'old', item_total_ms: 99000 },
 			{ run_id: '2026-09-01-10', item_id: 'short', item_total_ms: 1000 },
-			{ run_id: '2026-09-01-10', item_id: 'new', item_total_ms: 4000, fetch_ms: 1000, extract_ms: 1000,
+			{ run_id: '2026-09-01-10', item_id: 'new', item_total_ms: 4000, analyze_ms: 2000,
 				summarize_ms: 1000, faithfulness_ms: 2000, stage_gap_ms: -1000, queue_wait_ms: 500 }
 		], numberFormat);
 		expect(actual.run).toBe('2026-09-01-10');
@@ -669,26 +593,16 @@ test.describe('the Hardware browser redraws, from stated readings', () => {
 	});
 
 	test('positive gaps close the work stack; queue wait stays outside it and missing stages stay absent', () => {
-		const row = { run_id: '2026-09-01-1', item_id: 'one', item_total_ms: 5000,
-			fetch_ms: 1000, extract_ms: 1000, summarize_ms: 1000, faithfulness_ms: 1000,
-			stage_gap_ms: 1000, queue_wait_ms: 2000 };
-		const baseline = { run_id: row.run_id, item_id: 'short', item_total_ms: 0 };
-		const measured = slowestArticles([row, baseline], numberFormat).rows[0];
-		expect(measured.value).toBe(5);
-		expect(measured.segments?.map((segment) => segment.value)).toEqual([1, 1, 0, 1, 1, 1]);
-		expect(measured.context).toBe('parked wait 2 s; recorded elapsed not measured');
-		expect(slowestArticles([{ ...row, extract_ms: null }, baseline], numberFormat).rows[0]).not.toHaveProperty('segments');
-	});
-
-	test('an analysis clock is a segment of the work stack, so the stack still closes on the item work', () => {
 		const row = { run_id: '2026-09-01-1', item_id: 'one', item_total_ms: 6000,
-			fetch_ms: 1000, extract_ms: 1000, analyze_ms: 1000, summarize_ms: 1000, faithfulness_ms: 1000,
+			analyze_ms: 3000, summarize_ms: 1000, faithfulness_ms: 1000,
 			stage_gap_ms: 1000, queue_wait_ms: 2000 };
 		const baseline = { run_id: row.run_id, item_id: 'short', item_total_ms: 0 };
 		const measured = slowestArticles([row, baseline], numberFormat).rows[0];
-		expect(measured.segments?.map((segment) => segment.label)).toEqual(
-			['Fetch', 'Extract', 'Analyze', 'Summarize', 'Checking', 'Other']);
-		expect(measured.segments?.reduce((sum, segment) => sum + segment.value, 0)).toBe(measured.value);
+		expect(measured.value).toBe(6);
+		expect(measured.segments?.map((segment) => [segment.label, segment.value])).toEqual(
+			[['Analyze', 3], ['Summarize', 1], ['Checking', 1], ['Other', 1]]);
+		expect(measured.context).toBe('parked wait 2 s; recorded elapsed not measured');
+		expect(slowestArticles([{ ...row, summarize_ms: null }, baseline], numberFormat).rows[0]).not.toHaveProperty('segments');
 	});
 
 	test('native host logical and algorithm conflicts preserve whole-run refusal in both orders', () => {
@@ -727,17 +641,10 @@ test.describe('the Hardware browser redraws, from stated readings', () => {
 			cpu_observed_mhz: 2800, cpu_reported_max_mhz: 3200, flags: 'avx2',
 			server_prompt_tokens: 0, server_prompt_seconds: 2
 		};
-		const busy = { date: modern.date, run_id: modern.run_id, machine_shard: 0,
-			cpu_busy_pct: 50, item_total_ms: 2000 };
-		test('physical, logical, allowed, quota and frozen readings stay separate from whole-host cost', () => {
+		test('physical, logical, allowed, quota and frozen readings are one accepted host', () => {
 			const held = countersFrom([modern], [], [{ run_id: 'one', shards: 1 }]);
 			expect(held.refused).toEqual([]);
 			expect(held.runs).toHaveLength(1);
-			const cost = articleCost(textRows([busy]), processors([modern]));
-			expect(cost.processorSeconds).toMatchObject({ from: 1, outOf: 1, mid: 8 });
-			expect(runnerHourSeconds(cost.processors)).toBe(28800);
-			const unknown = { ...modern, cpu_logical_processors: null };
-			expect(articleCost(textRows([busy]), processors([unknown])).processorSeconds).toMatchObject({ from: 0, outOf: 1, mid: null });
 		});
 		test('legacy measurements remain unknown and observed MHz migrates', () => {
 			const legacy = { ...modern, version: '2026-09-20', shard: 1, fingerprint_version: null,
@@ -748,19 +655,6 @@ test.describe('the Hardware browser redraws, from stated readings', () => {
 				expect(held.refused).toEqual([]);
 				expect(held.runs).toHaveLength(1);
 			}
-			expect(articleCost(textRows([{ ...busy, machine_shard: 1 }]), processors([legacy])).processorSeconds)
-				.toMatchObject({ from: 0, outOf: 1, mid: null });
-			const jobs = fleetJobs(textRows(rows));
-			const keys = machineKeys(jobs);
-			expect(keys(jobs[0]).key).not.toBe(keys(jobs[1]).key);
-		});
-		test('the retained read shape can supply Speed but hardware-only input cannot', () => {
-			const versions = ['2026-10-10', '2026-11-28', '2026-11-26'];
-			const rates = versions.map((version) => fleetJobs([{
-				...modern, version, pipeline_name: 'digest', task_name: 'work',
-				server_prompt_tokens: 100, server_prompt_seconds: 2
-			}])[0]?.rate);
-			expect(rates).toEqual([50, 50, null]);
 		});
 		test('unsupported or inconsistent host algorithms refuse the run rather than vanish; raw day and shard faults survive', () => {
 			for (const bad of [{ ...modern, version: '2099-01-01' }, { ...modern, fingerprint_version: 3 },
@@ -773,7 +667,6 @@ test.describe('the Hardware browser redraws, from stated readings', () => {
 				const held = countersFrom([{ ...unsupported, shard }], [], []);
 				expect(held.runs).toEqual([]);
 				expect(held.refused[0].why).toContain('shard');
-				expect(processors([{ ...modern, shard }])).toEqual([]);
 			}
 		});
 		test('complementary current half-rows and equal duplicates merge without a conflict in either order', () => {
@@ -785,12 +678,10 @@ test.describe('the Hardware browser redraws, from stated readings', () => {
 				expect(held.runs).toHaveLength(1);
 			}
 		});
-		test('conflicting logical coverage is not assigned processor cost', () => {
+		test('conflicting logical counts refuse the run', () => {
 			const badCount = { ...modern, cpu_logical_processors: 16 };
 			for (const rows of [[modern, badCount], [badCount, modern]]) {
 				expect(countersFrom(rows, [], [{ run_id: 'one', shards: 1 }]).refused).toHaveLength(1);
-				expect(articleCost(textRows([busy]), processors(rows)).processorSeconds)
-					.toMatchObject({ from: 0, outOf: 1, mid: null });
 			}
 		});
 	});

@@ -15,12 +15,33 @@ origin for that the page's `connect-src` admits.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Final
 
 from pydantic import Field, ValidationInfo, field_validator
 
 from idhazh.contracts.base import Model
-from idhazh.contracts.file_envelope import Compression, Format
+
+
+class Format(StrEnum):
+    """Which container a ledger file is: columnar parquet, or JSON lines a person can read."""
+
+    PARQUET = "parquet"
+    JSON = "json"
+
+
+class Compression(StrEnum):
+    """How a file's rows were compressed when it was written.
+
+    `none` is what a JSON-lines file records, because it is written as plain
+    text; it is also a legal parquet setting, which writes the rows uncompressed.
+    The key says what was done to the file, never what the config asked for.
+    """
+
+    SNAPPY = "snappy"
+    ZSTD = "zstd"
+    NONE = "none"
+
 
 #: Characters Git refuses inside any branch ref name (`git-check-ref-format`).
 _FORBIDDEN_BRANCH_CHARS: Final = "~^:?*[\\"

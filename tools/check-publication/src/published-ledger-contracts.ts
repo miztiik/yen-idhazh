@@ -1,44 +1,71 @@
-/** What native and Python-owned Parquet column shapes does the site publish? */
+/** What Parquet column shape does the site publish for each ledger? */
 import {
   CANARY_RUN_VERSION, CANARY_VERDICT_VERSION, COUNCIL_RUN_RECORD_VERSION,
   ROW_IDENTITY_COLUMN_VERSIONS, SIMILARITY_HOLDOUT_PAIR_VERSION,
   STORY_CLUSTERS_ROW_VERSION, STORY_GROUPING_ROW_VERSION, TASK_PERFORMANCE_VERSION,
-  CanaryRunRowSchema, CanaryVerdictRowSchema, CouncilRunRecordSchema,
-  SimilarityHoldoutPairSchema, StoryClustersRowSchema, StoryGroupingRowSchema,
-  TaskPerformanceRawContracts,
+  CanaryRunRowSchema, CanaryVerdictRowSchema, CollectionPruneRowContract, CouncilRunRecordSchema,
+  CounterfactualScoreRowContract, EvalRowContract, FeedHealthRowContract, FeedRetirementRowContract,
+  HostFingerprintRowContract, ItemHealthRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
+  SeenRowContract, SelectedTopStoryRowContract, SelectionRunRowContract,
+  SimilarityHoldoutPairSchema, StoryClustersRowSchema, StoryGroupingRowSchema, StrictPublishedRowContract,
+  TaskPerformanceRawContracts, TopicMetricsRowContract, TopicQualityRowContract, TopicTreeCasesRowContract,
+  TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract, VisualAttemptRowContract,
+  VisualPruneRowContract, corpusReceiptContract, runShardsContract,
 } from "@idhazh/common-contracts";
 import { appendIdentityColumns, describeObjectSchema, type LogicalField, type LogicalType } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
 import { SimilarityPairRowContract } from "@idhazh/common-contracts/similarity-judge/pair-row";
 import { SimilarityThresholdStoredRowContract } from "@idhazh/common-contracts/similarity-judge/threshold-row";
-import {
-  PythonOwnedLedgerProjections,
-  type PublishedContract, type PublishedField, type PublishedType,
-} from "./python-owned-ledger-projections";
 
+export type PublishedType = {
+  kind: "scalar" | "list" | "struct";
+  nullable: boolean;
+  columnType: boolean;
+  scalar?: "string" | "int64" | "float64" | "bool";
+  itemNullable?: boolean;
+  itemType?: PublishedType;
+  fields?: readonly PublishedField[];
+};
+export type PublishedField = { name: string; nullable: boolean; type: PublishedType };
+export type PublishedContract = { schemaVersion: string; fields: readonly PublishedField[] };
 type ContractSource = { schema: z.ZodType; schemaVersion: string };
 
-const nativeContracts: Readonly<Record<string, ContractSource>> = {
-  "pair-verdicts": SimilarityPairRowContract,
-  "threshold-history": SimilarityThresholdStoredRowContract,
-  "story-grouping": { schema: StoryGroupingRowSchema, schemaVersion: STORY_GROUPING_ROW_VERSION },
-  "story-clusters": { schema: StoryClustersRowSchema, schemaVersion: STORY_CLUSTERS_ROW_VERSION },
-  "holdout-pairs": { schema: SimilarityHoldoutPairSchema, schemaVersion: SIMILARITY_HOLDOUT_PAIR_VERSION },
-  "council-run-records": { schema: CouncilRunRecordSchema, schemaVersion: COUNCIL_RUN_RECORD_VERSION },
+const ledgerContracts: Readonly<Record<string, ContractSource>> = {
   "canary-runs": { schema: CanaryRunRowSchema, schemaVersion: CANARY_RUN_VERSION },
   "canary-verdicts": { schema: CanaryVerdictRowSchema, schemaVersion: CANARY_VERDICT_VERSION },
+  "council-run-records": { schema: CouncilRunRecordSchema, schemaVersion: COUNCIL_RUN_RECORD_VERSION },
+  "counterfactual-scores": CounterfactualScoreRowContract,
+  "feed-health": FeedHealthRowContract,
+  "feed-retirements": FeedRetirementRowContract,
+  gardener: CollectionPruneRowContract,
+  "harvest-corpus-runs": corpusReceiptContract,
+  "holdout-pairs": { schema: SimilarityHoldoutPairSchema, schemaVersion: SIMILARITY_HOLDOUT_PAIR_VERSION },
+  "host-fingerprint": HostFingerprintRowContract,
+  "item-health": ItemHealthRowContract,
+  "live-telemetry-runs": LiveTelemetryRunRowContract,
+  "pages-publications": PagesPublicationRowContract,
+  "pair-verdicts": SimilarityPairRowContract,
+  published: StrictPublishedRowContract,
+  "run-shards": runShardsContract,
+  seen: SeenRowContract,
+  "selected-top-stories": SelectedTopStoryRowContract,
+  "selection-runs": SelectionRunRowContract,
+  "story-clusters": { schema: StoryClustersRowSchema, schemaVersion: STORY_CLUSTERS_ROW_VERSION },
+  "story-grouping": { schema: StoryGroupingRowSchema, schemaVersion: STORY_GROUPING_ROW_VERSION },
+  "summary-quality-evals": EvalRowContract,
+  "threshold-history": SimilarityThresholdStoredRowContract,
+  "topic-metrics": TopicMetricsRowContract,
+  "topic-quality": TopicQualityRowContract,
+  "topic-tree-cases": TopicTreeCasesRowContract,
+  "topic-tree-verdicts": TopicTreeVerdictsRowContract,
+  "tree-setting-trials": TreeSettingTrialsRowContract,
+  "visual-design-attempts": VisualAttemptRowContract,
+  "visual-prunes": VisualPruneRowContract,
 };
 
 export function typeToLogical(type: PublishedType): LogicalType {
   if (type.kind === "scalar") {
     if (!type.scalar) throw new TypeError("Published ledger scalar type is missing its scalar kind");
-    if (type.scalar === "list<string>") {
-      // The Python flat-list column uses Arrow's nullable item field.
-      return {
-        kind: "list", nullable: type.nullable, itemNullable: true,
-        itemType: { kind: "scalar", scalar: "string", nullable: true },
-      };
-    }
     return { kind: "scalar", scalar: type.scalar, nullable: type.nullable };
   }
   if (type.kind === "list") {
@@ -103,10 +130,8 @@ export function fieldsFromSchema(schema: z.ZodType, envelopeVersion?: string): P
 }
 
 export function publishedContractForLedger(ledger: string): PublishedContract | undefined {
-  const native = nativeContracts[ledger];
-  if (native) return { schemaVersion: native.schemaVersion, fields: fieldsFromSchema(native.schema) };
-  const projection = PythonOwnedLedgerProjections[ledger];
-  if (projection) return projection;
+  const source = ledgerContracts[ledger];
+  if (source) return { schemaVersion: source.schemaVersion, fields: fieldsFromSchema(source.schema) };
   if (ledger === "task-performance") {
     const current = TaskPerformanceRawContracts.find(
       (contract) => contract.schemaVersion === TASK_PERFORMANCE_VERSION,

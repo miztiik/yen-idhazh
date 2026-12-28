@@ -7,7 +7,6 @@ import { ledgerCopy, publishedLedgers } from '../scripts/published-ledgers.mjs';
 import { siteKeepsFrom } from '../src/lib/data/site-window';
 import { COMPACT_INDEX_STAMP, compactPeriods, type CompactIndex } from '../src/lib/data/compact-index';
 import { daysBetween } from '../src/lib/data/slice';
-import { backendPython } from './support/backend-python';
 import { sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { buildFeedLedgers, FEED_LEDGERS, stageFeedLedgers } from './support/feed-ledgers';
 import { compactIndex } from './support/ledger-lifecycle';
@@ -15,6 +14,7 @@ import { ledgerFolders } from '../scripts/ledger-prefixes.mjs';
 import { ledgerFolder } from '../src/lib/data/slice-reader';
 import { configuredCatalog } from '../src/lib/data/configured-catalog';
 import { projectDay } from '../src/lib/payload/project';
+import { HOT_STORIES_PATH } from '../../packages/common-contracts/src/schemas/hot-stories.schema';
 
 /**
  * Which files of `state/` the build copies for a published ledger, and when it stops.
@@ -83,6 +83,9 @@ test('nested current planner Parquet is staged whole and flat host paths stay un
 	const payload = readFileSync(join(process.cwd(), '..', 'tests', 'fixtures', 'contracts', 'digest-day', 'two-runs.json'), 'utf8');
 	mkdirSync(dirname(join(publicRoot, day)), { recursive: true });
 	writeFileSync(join(publicRoot, day), payload);
+	const hotList = HOT_STORIES_PATH;
+	mkdirSync(dirname(join(publicRoot, hotList)), { recursive: true });
+	writeFileSync(join(publicRoot, hotList), '{"version":"2026-12-28"}\n');
 	writeFileSync(join(publicRoot, 'publication.json'), JSON.stringify({
 		version: '2026-10-20', changelog: [], dates: ['2026-10-20'],
 		entries: [{ root: 'public', path: day }]
@@ -96,6 +99,7 @@ test('nested current planner Parquet is staged whole and flat host paths stay un
 	const expected = new Map([
 		[day, Buffer.from(projectDay(payload))],
 		['config/ledgers.json', readFileSync(join(process.cwd(), '..', 'config', 'ledgers.json'))],
+		[hotList, readFileSync(join(publicRoot, hotList))],
 		...copy.files.map((file): [string, Buffer] => [
 			`state/${file}`, copy.indexes[file] === undefined
 				? readFileSync(join(source, file))
@@ -197,23 +201,22 @@ test('the real staging script names the nested ledger, not its family, when a da
 	expect(output).not.toContain('file-missing feed-ingest-plan ');
 	const retained = ['compact', 'feed-ingest-plan', 'selected-articles', 'daily', '2026', '10', '19.parquet'];
 	expect(readFileSync(join(frontend, 'static', 'state', ...retained))).toEqual(readFileSync(join(source, ...retained)));
+	// No run has committed a hot list, so an empty one stands in and the home page's request finds a file.
+	expect(readFileSync(join(frontend, 'static', 'topics', 'hot-stories.json'), 'utf8')).toBe('{}');
 });
 
 test('THE ORACLE: committed publication copies real council records and the query door reads their outcomes', async () => {
 	test.setTimeout(300_000);
-	const repo = join(process.cwd(), '..');
 	const source = test.info().outputPath('council-source');
 	const published = test.info().outputPath('council-site');
-	execFileSync(backendPython(repo), ['-c', [
-		'from pathlib import Path',
-		'import sys',
-		'from utilities import build_canary_day as canary',
-		'root = Path(sys.argv[1])',
-		'canary.file_published_fixture_rows(root / "state")',
-		'canary.pack_fixture_ledgers(root / "state", root)',
-	].join('\n'), source], {
-		cwd: repo, env: { ...process.env, PYTHONPATH: join(repo, 'backend') }, encoding: 'utf8'
-	});
+	execFileSync('bun', ['-e', [
+		"import { join } from 'node:path';",
+		"import { filePublishedRows } from './scripts/canary-day/file-published-rows';",
+		"import { packCanaryLedgers } from './scripts/canary-day/run-canary-programs';",
+		"const state = join(process.argv[1], 'state');",
+		'filePublishedRows(state);',
+		'packCanaryLedgers(state);'
+	].join('\n'), source], { encoding: 'utf8' });
 	const names = publishedLedgers();
 	expect(names).toContain('council-run-records');
 	const copy = ledgerCopy(join(source, 'state'), names);

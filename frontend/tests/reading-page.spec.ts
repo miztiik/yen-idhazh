@@ -45,10 +45,17 @@ test(journey, async ({ page }) => {
 	const footer = page.getByRole('contentinfo');
 	const archive = footer.getByRole('link', { name: 'Archive & search', exact: true });
 	const continuation = page.locator('[data-continuation]');
-	await expect(footer.getByRole('heading', { name: 'More editions' })).toBeVisible();
-	await expect(footer.getByRole('heading', { name: 'Project' })).toBeVisible();
+	await expect(footer.getByRole('link', { name: 'Console', exact: true })).toBeVisible();
+	await expect(footer.getByRole('link', { name: 'Source code', exact: true })).toBeVisible();
 	await expect(stories.first()).toBeVisible();
 	await expect(stories.first().locator('[data-item-summary]').first()).not.toBeEmpty();
+
+	// A story's Ask link puts its headline in the chat box; nothing is sent.
+	const headline = await stories.first().getByRole('heading').innerText();
+	await stories.first().getByRole('link', { name: 'Ask about this story', exact: true }).click();
+	await expect(page.getByRole('textbox', { name: 'Your question', exact: true })).toHaveValue(`What happened: ${headline}`);
+	await page.goto('/');
+	await dayReady(page);
 	if (build.mode === 'real') {
 		const status = await continuation.getByRole('status').innerText();
 		const progress = status.match(/^Showing (\d+) of (\d+) stor(?:y|ies)$/);
@@ -156,6 +163,8 @@ test(journey, async ({ page }) => {
 	const editionText = await edition.innerText();
 	await expect(page.locator('[data-site-tagline]')).toHaveCount(0);
 	await expect(page.locator('[data-filter-note]')).toHaveCount(0);
+	const openSearch = page.getByRole('button', { name: 'Search this page' });
+	await openSearch.click();
 	const searchEditions = page.getByRole('button', { name: 'Search editions' });
 	await expect(searchEditions).toHaveCSS('clip-path', 'inset(50%)');
 	const field = page.locator('#page-filter');
@@ -253,13 +262,16 @@ test(journey, async ({ page }) => {
 		window.scrollTo(0, scrollY + header.getBoundingClientRect().bottom + 1));
 	await expect(backToTop).toHaveCSS('position', 'fixed');
 	await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-	await expect(continuation.getByRole('button', { name: 'Back to top' })).toHaveCSS('position', 'static');
+	await expect(backToTop).toHaveCSS('position', 'fixed');
+	await expect(backToTop).toHaveCSS('opacity', '0');
+	await page.evaluate(() => window.scrollBy(0, -100));
+	await expect(backToTop).toHaveCSS('opacity', '1');
 	await expect(backToTop).toHaveText('');
 	await backToTop.focus();
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('region', { name: 'About today' }).getByRole('heading', { level: 1 })).toBeFocused();
 	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-	await expect(page.locator('[data-reader-top]')).toHaveCount(0);
+	await expect(page.locator('[data-back-to-top]')).toHaveCount(0);
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 
 	let chartCase: {
@@ -368,11 +380,16 @@ test(journey, async ({ page }) => {
 	}
 
 	await page.setViewportSize({ width: 390, height: 844 });
+	// The longest update time, a run after midnight, keeps its "UTC" on a phone.
+	const stamp = page.locator('[data-day-stamp]');
+	await stamp.locator('small').evaluate((small) => (small.textContent = 'Updated Wed 00:00 UTC'));
+	expect(await stamp.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+	await openSearch.click();
 	await expect(page.locator('#page-filter')).toBeVisible();
 	await expect.poll(() => page.evaluate(
 		() => document.documentElement.scrollWidth <= document.documentElement.clientWidth
 	)).toBe(true);
-	const previous = footer.getByRole('link', { name: 'Previous edition' });
+	const previous = footer.getByRole('link', { name: /^Day before/ });
 	const previousDate = publishedDates().at(-2);
 	if (!previousDate) throw new Error('the reader canary must publish a previous edition');
 	await previous.click();
@@ -478,6 +495,7 @@ test(journey, async ({ page }) => {
 		await expect(card).toBeFocused();
 		await expect(card.locator('.topic-chip')).toHaveCount(0);
 		await expect(page.locator('[data-topic-row]')).toHaveCount(0);
+		await openSearch.click();
 		await page.getByRole('searchbox', { name: /Filter this page/ }).fill(tag.display_name);
 		await expect(stories).toHaveCount(1);
 		await expect(card.locator('.lens-group')).toContainText(tag.display_name);
@@ -489,4 +507,23 @@ test(journey, async ({ page }) => {
 		expect(missingResponses).toEqual([assetUrl, dayAsset]);
 	}
 	expect(errors).toEqual([]);
+});
+
+test('Listen reads with the browser voice when the downloaded voice cannot be fetched', async ({ page, context }) => {
+	const blocked: string[] = [];
+	const asked: string[] = [];
+	page.on('console', (message) => {
+		if (message.text().includes('Content Security Policy')) blocked.push(message.text());
+	});
+	await context.route('https://huggingface.co/**', (route) => {
+		asked.push(route.request().url());
+		return route.fulfill({ status: 404, body: '' });
+	});
+	await page.goto('/');
+	await dayReady(page);
+	await page.locator('article.item').first().getByRole('button', { name: 'Read this summary aloud' }).click();
+	await expect(page.locator('[data-listen-dock]')).toBeVisible();
+	await expect(page.locator('[data-notice]')).toContainText("browser's voice");
+	expect(asked).not.toEqual([]);
+	expect(blocked).toEqual([]);
 });

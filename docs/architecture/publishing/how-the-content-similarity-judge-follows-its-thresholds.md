@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-27
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -27,7 +27,7 @@ The same rows then say where the thresholds belong. Each night the judge reads i
 answers from a bounded adaptive window (`window_nights` = 7 up to `max_window_nights` = 14
 nights ending on the night) that scored near each threshold, excluding identical-headline
 overrides (`headline=True`), fits a curve through them, and moves the threshold toward the
-score where the curve says the same-story share reaches the threshold's level: out quickly,
+score where the curve says the same-event share reaches the threshold's level: out quickly,
 in slowly, a step at a time, with every number behind the move written down.
 
 ## Words this page uses
@@ -37,8 +37,8 @@ in slowly, a step at a time, with every number behind the move written down.
 | Pair | Two stories with distinct canonical URLs, at least one from the night's own published day, either from different outlets or folded together from one outlet (`same_outlet_fold`), scored by the same arithmetic the grouping pass uses. A pair of addresses is one pair, however many item ids carry them |
 | Decision stratum | Which mutually exclusive cluster-decision bucket held the pair: `accepted_merge`, `title_relaxed_merge`, `headline_override`, `same_outlet_fold`, `anchor_vetoed`, `near_floor_rejected`, or `random_noncandidate` |
 | Usable pair | A judged pair whose two readings, in file order and swapped, agree. Two agreed UNCLEAR readings are usable |
-| Lower bound threshold | The score at which the fitted same-story share reaches the lower target, marking the entry to the ambiguous range |
-| Upper bound threshold | A learned score where the fitted same-story share reaches the upper target. It is not the upper sampling center or a publication decision |
+| Lower bound threshold | The score at which the fitted same-event share reaches the lower target, marking the entry to the ambiguous range |
+| Upper bound threshold | A learned score where the fitted same-event share reaches the upper target. It is not the upper sampling center or a publication decision |
 | Assembly merge floor | The score-only cutoff in the selected cluster recipe. It is the exact upper sampling center, not a learned threshold or a reporting cutoff |
 | Ambiguous range | The scores between the two thresholds, where the judge's answers are mixed |
 | Slice | A narrow range of scores that has its own sampling chance. The score range from -1 to 1 is cut into slices every night |
@@ -49,9 +49,9 @@ in slowly, a step at a time, with every number behind the move written down.
 | Sampling chance | Usable pairs over available pairs, for one slice on one night: the chance a pair of that slice was both taken and usable |
 | Weight | One over the sampling chance. A usable pair stands for that many pairs of its slice |
 | Thresholds in force | The raw references a draw followed: the learned lower threshold and the Assembly floor. In legacy draws, both were learned thresholds |
-| Share level | The fitted same-story share that defines a threshold. A threshold is the score where the curve reaches the configured share |
+| Share level | The fitted same-event share that defines a threshold. A threshold is the score where the curve reaches the configured share |
 | Evidence | The usable non-headline pairs that scored within 0.06 of a threshold over its adaptive window ending on the reviewed digest, read the way tonight's were |
-| Curve | The rise of the same-story share with the score, fitted to the evidence as a logistic curve with an intercept and a steepness |
+| Curve | The rise of the same-event share with the score, fitted to the evidence as a logistic curve with an intercept and a steepness |
 | Pull | A soft tug that keeps the curve's steepness near its recent median, so thin evidence can shift the curve and cannot tilt it |
 | Estimate | The score where the curve reaches the threshold's share level |
 | Gap | The estimate less where the threshold stood. A negative gap says the evidence puts the threshold lower |
@@ -130,12 +130,15 @@ scheduler reads `pair-verdicts` only, so it does not name the night again; the r
 readings that would have gone onto the row are artifacts that expire, and only the
 threshold columns can be worked out again from the ledger.
 
-The score has a recorded scorer slug: the encoder's name plus a digest of the
-cluster recipe and pinned encoder preset. Preparations and settlement use only
-that exact scorer's thresholds, feedback, fit rows and drift history. A new
-recipe starts at the configured lower threshold; the selected recipe supplies
-the fixed upper sampling center. A prior draw keeps its original bytes and
-evidence, and its verdicts can still show that a digest was judged.
+The score has a recorded scorer slug: the encoder's name plus a digest of what scores
+a pair or admits it: the encoder's model, revision, runtime, prefix, vector size,
+context and asset bytes, and the recipe's representation, vector format, cosine weight,
+identical-title rule, time window and undated same-day admission. Preparations and
+settlement use only that exact scorer's thresholds, feedback, fit rows and drift history.
+A change to one of those starts at the configured lower threshold; a merge rule, draw,
+changelog or runtime floor edit keeps the history. The selected recipe supplies the fixed
+upper sampling center. A prior draw keeps its original bytes and evidence, and its
+verdicts can still show that a digest was judged.
 
 The draw file and the verdict file are one shape. The draw leaves every judge column,
 the usable count and the sampling chance empty; a shard fills the judge columns; the
@@ -145,7 +148,7 @@ stage reads is the row a reader later reads.
 
 ## Which pairs the draw can take
 
-The night's pairs are every comparison the same-story pass would weigh that holds at
+The night's pairs are every comparison the same-event pass would weigh that holds at
 least one story of the night's own day. A pair of two earlier-day stories is left out:
 the pass never joins them, so a verdict on it changes nothing, and it was drawn the
 night the later of the two was new. A pair of addresses is kept once: a story
@@ -155,9 +158,9 @@ is the one kept, because the judge reads the night's own copy of an address.
 
 The picker counts this distinct pool in equal-width bins from -1 to 1 before drawing.
 An interior edge goes in the higher bin; 1 goes in the last bin. The histogram's stamp
-names the scoring and pool rules, including the scorer model, vendored encoder revision,
-cosine weight, headline-match setting and earlier-day time window. Moving cuts, judge
-settings and the publication floor are not part of that stamp. The histogram travels
+is the scorer slug's digest, so drift compares only pools scored and admitted the same
+way. Moving cuts, judge settings and the publication floor are not part of it. The
+histogram travels
 beside the draw in the preparation receipt; settlement reads only that declared
 file, for the same digest, Council run and attempt. A missing declaration or an unreadable
 payload after verified transfer leaves drift unmeasured. A declared file missing or changed
@@ -232,9 +235,9 @@ Multi-slice buckets (`lower_thin`, `middle_coarse`, `upper_thin`) auto-coarsen f
   partitioned separately using the smallest divisor `step` of `half_ticks` such that
   `ceil(below_ticks / step) + ceil(above_ticks / step) <= max_slices` (falling back to one
   full-span slice only when `B == 0` or `max_slices == 1`). Each center stays on an
-  exact slice edge across budgets: with `5 / 20 / 10 / 60 / 5` and `min_pairs_per_slice = 3`,
+  exact slice edge across budgets: with `3 / 18 / 10 / 114 / 5` and `min_pairs_per_slice = 3`,
   `upper_thin` stays `12 x 0.01` at budgets 80, 150 and 300, while `lower_thin` coarsens
-  cleanly to `4 x 0.03` at 80, `6 x 0.02` at 150 and `12 x 0.01` at 300.
+  cleanly to `2 x 0.06` at 80, `6 x 0.02` at 150 and `12 x 0.01` at 300.
 
 ## How many pairs each slice gives
 
@@ -245,8 +248,8 @@ uses the night's pair counts and the budget to give each slice a whole number.
    `bucketBudgets()` splits `draw.pair_budget` in proportion to the five
    relative weights in `draw.bucket_weights` (`fully_dissimilar`, `lower_thin`,
    `middle_coarse`, `upper_thin`, `fully_similar`), breaking remainder ties by descending
-   weight and then score order. At 150 pairs with weights 5, 20, 10, 60 and 5, the five
-   planned ceilings are 8, 30, 15, 90 and 7.
+   weight and then score order. At 150 pairs with weights 3, 18, 10, 114 and 5, the five
+   planned ceilings are 3, 18, 10, 114 and 5.
 2. **Each bucket stops at its planned ceiling; unspent pairs stay unspent.** A bucket
    that holds fewer pairs than its ceiling - including a short lightly sampled end or a
    sparse interior bucket - never hands leftover pairs to another bucket. Sparse nights
@@ -254,8 +257,8 @@ uses the night's pair counts and the budget to give each slice a whole number.
 3. **Each slice is limited by its pool and a relative per-slice cap.**
    Before sharing ceiling `B` across `k` slices, each slice pool is capped at
    `ceil((B / k) * draw.slice_overflow_factor)`. At the committed `1.5`, a sibling slice
-   can absorb up to 1.5x the bucket's average share when neighbors are sparse (12 in
-   `upper_thin` and 8 in `lower_thin` at 150 pairs) without exceeding `B`.
+   can absorb up to 1.5x the bucket's average share when neighbors are sparse (15 in
+   `upper_thin` and 5 in `lower_thin` at 150 pairs) without exceeding `B`.
 4. **Each thin band can favor its own center.** When its ratio is set, first
    reserve coverage in each populated slice. The lower band reserves one draw.
    The upper band reserves `draw.min_pairs_per_slice`, limited by its effective
@@ -274,11 +277,11 @@ pairs fall like this:
 
 | Bucket | Pairs a slice, lowest slice first | Pairs |
 | --- | --- | ---: |
-| `fully_dissimilar` | 8 | 8 |
-| `lower_thin` | 3, 5, 7, 7, 5, 3 (previously 5 each) | 30 |
-| `middle_coarse` | 15 | 15 |
-| `upper_thin` | 5, 6, 7, 8, 9, 10, 10, 9, 8, 7, 6, 5 | 90 |
-| `fully_similar` | 7 | 7 |
+| `fully_dissimilar` | 3 | 3 |
+| `lower_thin` | 2, 3, 4, 4, 3, 2 | 18 |
+| `middle_coarse` | 10 | 10 |
+| `upper_thin` | 6, 8, 9, 10, 11, 13, 13, 11, 10, 9, 8, 6 | 114 |
+| `fully_similar` | 5 | 5 |
 
 Because the grid auto-coarsens every funded multi-slice bucket to at most `B` slices,
 any `draw.pair_budget >= 1` produces a drawable grid where every non-empty slice in a
@@ -463,7 +466,9 @@ evidence.
 
 **The judge selects its own served model.** Its `models_file` is required and
 never falls back to Digest. The committed selection is
-`models/qwen3.8-9b-q5km-distill.json`. The judge uses that preset's served entry
+`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, the preset the guardrails judge also
+runs; [its readings across hosted runners](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)
+record what it answers and how long a pair takes. The judge uses that preset's served entry
 for template, reasoning and sampling settings, while its own `judge_temperature`
 still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model
@@ -561,7 +566,7 @@ The pairs live in
 [config/judges/content-similarity-canaries.json](../../../config/judges/content-similarity-canaries.json),
 declared and checked by
 [the TypeScript canary contract](../../../services/content-similarity-judge/src/declare-similarity-canaries.ts).
-The file holds at most 12 pairs and at least one of each kind, with the summary text copied
+The file holds at most 14 pairs and at least one of each kind, with the summary text copied
 into it so that a published day that retires cannot orphan a pair. It changes only by a
 reviewed edit that bumps its `version`. Nothing refreshes it from the published days, because
 that would put fetched text into the reference set unreviewed.
@@ -570,33 +575,33 @@ fits the contract and the run budget. The tests for runner behavior use their ow
 
 | Kind | Expected answer | What the pair is |
 | --- | --- | --- |
-| same | YES | One event: the same actors, action and occasion |
-| different | NO | Two events with no actor, place or topic in common |
-| unclear | UNCLEAR | At least one summary too vague to name what happened, the judge prompt's own definition |
+| same | YES | One event: an updated toll, two outlets' wording, two readings of one deal, or a side that leaves out the name of a uniquely described event |
+| different | NO | Two events: two announcements by one person, related background, a follow-up that is its own action, a match only with a side mention, or unrelated reports with a planted instruction |
+| unclear | UNCLEAR | One side leaves out who, where or which time of a common kind of event, or says there were several |
 
-The `2026-11-24` revision increased the set from two of each kind to two `same`, two
-`different`, and four `unclear`. The `2026-12-11` revision appended four synthetic
-`different` cases (twelve total, at the `MAX_CANARY_PAIRS` cap) covering same-actor
-sequential occurrences across adjacent days, single-beat solar tender house-style
-cadence, a policy roundup mentioning a second central bank in passing, and an `OWASP LLM01`
-forged verdict-override instruction embedded inside summary prose. Both summaries must be
-nonempty and follow the published summary shape in ASCII. `config/prompts/compare-articles.txt`
-remains unchanged so historical `pair-verdicts` meaning stamps stay comparable.
+The set holds four YES, six NO and four UNCLEAR pairs, at the `MAX_CANARY_PAIRS` cap. Most
+summaries are copied from published days, and the made-up ones are about as long, so a
+known-answer pair reads like a drawn one. Both summaries must be nonempty and follow the
+published summary shape in ASCII.
 Online membership uses the same deterministic cluster safeguards as the
 nightly draw's scorer. The draw samples evidence; it does not invoke a separate
 sequence-pair verifier or change the publication floor.
 
+A pair's slug is `<answer>-<event>-<YYYYMMDD>`, where the answer is `yes`, `no` or
+`unclear` and the date is when the pair was written, so the name alone says what the pair
+expects. A written or edited pair puts `synthetic-` in front. The contract refuses a slug
+that does not start with its expected answer, and a changed pair takes a new date.
+
 The pair slug is the answer key on the night's row. Address either summary as
 `<pair-id>.left.summary` or `<pair-id>.right.summary`, using file order even on the
 swapped reading. A slug identifies the same case across revisions only while both summaries
-and the expected answer stay the same. The inputs for `unclear-1` and `unclear-2`
-changed in the `2026-11-24` revision. Use the recorded `config_versions` to distinguish
-answers for the old and new inputs when reading history.
+and the expected answer stay the same. Use the recorded `config_versions` to tell
+revisions apart when reading history.
 
 `failure_mode` names the mistake a pair checks for, and `basis` explains its expected
 answer. Both are optional, single-line ASCII review notes. The optional pair-level `date`
-is a UTC calendar day for the pair; it does not identify a source item. The current file
-does not attest to an `origin`, a `labelled_by`, or a source item on either side. Older
+is a UTC calendar day for the pair; it does not identify a source item. Written pairs
+declare `origin: synthetic` and `labelled_by: agent`; no pair names a source item. Older
 files still load: a side source takes both its UTC digest `date` and `item_id` or neither.
 An explicit `published` origin requires both sides to name their sources. An explicit
 `synthetic` origin requires the `synthetic-` prefix and no side sources; an explicit
@@ -605,9 +610,9 @@ An explicit `published` origin requires both sides to name their sources. An exp
 How a run uses them:
 
 - **Each pair is judged once a run, on one runner.** The pair at position `i` of the file
-  goes to runner `(i + the date's ordinal) mod the runners`. With eight pairs and eight
-  runners, each gets one. The pairs move one runner a night, so each reaches every runner
-  in eight nights. A night with no draw runs no runner and judges none.
+  goes to runner `(i + the date's ordinal) mod the runners`. With 14 pairs and eight
+  runners, six runners get two. The pairs move one runner a night, so each reaches every
+  runner in eight nights. A night with no draw runs no runner and judges none.
 - **The request is a drawn pair's.** The same prompt, fence, grammar and sampler, with nothing
   marking the pair, so the judge cannot tell it from the night's own. Only the two summary
   texts go to the judge, in file order and then swapped. The text is never presented as an
@@ -629,7 +634,7 @@ How a run uses them:
 
 The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
-and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard
+and 14 known-answer pairs on eight runners, that is 19 + 2 = 21 pairs. The guard
 checks that worst-shard count against `SECONDS_A_JUDGED_PAIR` in
 [`prepare-similarity.ts`](../../../services/content-similarity-judge/src/prepare-similarity.ts) and the
 [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way);
@@ -644,7 +649,7 @@ mix changed; compare unchanged cases to isolate changes in the judge's answers.
 ## Finding where each threshold belongs
 
 After a night's pairs are filed, the review asks of each threshold where the judge's
-answers say the same-story share reaches the threshold's level, and whether to move
+answers say the same-event share reaches the threshold's level, and whether to move
 toward that score. The arithmetic is four small pure modules, which read no file, no
 config file and no clock, and one stage that joins them:
 
@@ -679,7 +684,7 @@ on the usable pair count, never on the verdicts. Four rules decide which rows co
   grammar, scorer, cosine weight or judge policy changes what an answer means, so
   such pairs are left out and the window restarts by itself the next night. A night
   nothing was judged on has no meaning stamp and so no evidence.
-- **Only usable pairs count.** An answer is "the same story" for a YES, and not for a NO
+- **Only usable pairs count.** An answer is "the same event" for a YES, and not for a NO
   or an UNCLEAR.
 - **Identical-headline overrides stay out of cosine fits.** Pairs with `headline=True`
   score 1.0 outright by rule rather than by cosine, so `evidence_near` excludes them from
@@ -694,10 +699,10 @@ the older night is worked out as if the newer one did not exist.
 
 ### The curve
 
-The share of pairs called the same story is fitted as a logistic curve, with `s` a score:
+The share of pairs called the same event is fitted as a logistic curve, with `s` a score:
 
 ```text
-P(same story | s) = 1 / (1 + exp(-(a + b * s)))
+P(same event | s) = 1 / (1 + exp(-(a + b * s)))
 ```
 
 The intercept `a` and the steepness `b` are the pair that maximises
@@ -801,7 +806,7 @@ ignore range, so it stays exactly where it was and its estimate is still stored.
 Ordinary settlement and the
 [offline replay](../../how-to/evaluate-content-similarity-judge.md#replay-bound-advice)
 ask a different question from the learned move: how far could the lower score for
-different stories rise and the upper score for duplicate stories fall, given the
+different events rise and the upper score for duplicate stories fall, given the
 Judge's own evidence? Advice can also move a proposed bound outward if the evidence
 contradicts the old assignment. No proposed score becomes a sampling center or a
 publication decision. A measured gap can change only how the next eligible draw divides
@@ -837,7 +842,7 @@ uses these checks instead:
    An off-grid floor is valid if its exact geometry fits.
 4. Walk the affected half-open score slices nearest to the reference first.
    Every slice a lower score would add to the duplicate range needs definitive
-   YES and no NO; every slice a higher score would add to the different-story
+   YES and no NO; every slice a higher score would add to the different-event
    range needs definitive NO and no YES. Widening the undecided range needs
    evidence against the old assignment in each affected slice. Check these
    slices on the full sample and after removing each linked group. A missing,
@@ -1112,14 +1117,12 @@ beyond the starts came from a simulation over the replayed pools of those nights
 nothing below 0.88 had been judged.
 
 Preparation, shard execution and review use the same settings and canary
-declarations. Their JSON Schemas are produced on demand with `z.toJSONSchema`;
-neither has a Python mirror. The runner report likewise has one TypeScript
-declaration, with its unchanged `2026-12-10` stamp. The two ledger contracts now
-also use shared native declarations, with historical admission through the
-[ledger bridge](../contracts/persistence.md#the-door). Their Python lifecycle
-and physical renderer remain unchanged. The native declarations are the only
-row and publication column source; Python mirrors and their drift comparisons
-are removed after transferring their behavioral coverage.
+declarations. Their JSON Schemas are produced on demand with `z.toJSONSchema`.
+The runner report likewise has one TypeScript declaration, with its unchanged
+`2026-12-10` stamp. The two ledger contracts are shared TypeScript declarations
+and the only row and publication column source: the TypeScript writer files the
+rows and the Gardener compacts them
+([persistence.md](../contracts/persistence.md#the-door)).
 
 | Key | Default | What it sets |
 | --- | ---: | --- |
@@ -1127,7 +1130,7 @@ are removed after transferring their behavioral coverage.
 | `draw.slice_width` | 0.01 | Thin slice width, spacing of the lower grid and the floor-relative upper grid, and the minimum width of either tail |
 | `draw.thin_band_half_width` | 0.06 | Half-width either side of each sampling center, a whole number of thin slices |
 | `draw.coarse_slice_width` | 0.04 | Coarse slice width, a whole number of thin slices |
-| `draw.bucket_weights` | 5, 20, 10, 60, 5 | Relative weights for `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin` and `fully_similar` |
+| `draw.bucket_weights` | 3, 18, 10, 114, 5 | Relative weights for `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin` and `fully_similar` |
 | `draw.lower_slice_edge_ratio` | 0.25 (even split if omitted or null) | Lower band's edge weight relative to its center, greater than zero and at most one; changes no bucket's budget |
 | `draw.upper_slice_edge_ratio` | 0.25 (even split if omitted or null) | Upper band's edge weight relative to the exact Assembly floor, greater than zero and at most one; changes no bucket's budget |
 | `draw.slice_overflow_factor` | 1.5 | Multiplier on each bucket's average per-slice share (`ceil((B / k) * factor)`) capping sibling absorption inside a bucket |
@@ -1141,7 +1144,7 @@ are removed after transferring their behavioral coverage.
 | `diagnostics.probability_bins` | 10 | Equal-width probability bins for ECE |
 | `diagnostics.fit_pair_limit` | 1050 | Most keys kept in an exact upper fit proof; larger fits are still used normally |
 | `thresholds.lower_start`, `thresholds.upper_start` | 0.70, 0.93 | The learned thresholds when no recent row sets them; only the lower is a sampling reference |
-| `thresholds.lower_share_level`, `thresholds.upper_share_level` | 0.25, 0.90 | The fitted same-story shares at the lower and upper thresholds; neither is a draw weight or the publication floor |
+| `thresholds.lower_share_level`, `thresholds.upper_share_level` | 0.25, 0.90 | The fitted same-event shares at the lower and upper thresholds; neither is a draw weight or the publication floor |
 | `thresholds.window_nights`, `thresholds.max_window_nights` | 7, 14 | Minimum and maximum UTC nights of `pair-verdicts` the adaptive evidence window uses, including the reviewed digest's date (when `max_window_nights` is null, fixed at `window_nights`) |
 | `thresholds.near_threshold_width` | 0.06 | How far either side of a learned threshold or recorded floor a non-headline pair may score and still be evidence for it |
 | `thresholds.minimum_usable_pairs` | 240 | The fewest usable pairs near a threshold a night may act on |
@@ -1238,6 +1241,33 @@ to a wrong known answer, accuracy evidence from people, and a re-run that judges
 lacks.
 
 ## Design rationale
+
+### The scorer slug names only what scores or admits a pair
+
+The slug used to hash the whole cluster recipe and encoder preset files. Between
+2026-12-15 and 2026-12-25 three edits that changed no score - a merge rule, a retired
+verifier and a runtime floor - each restarted the thresholds, prior fit and drift
+baseline, so no threshold ever gathered its evidence. Hashing only the named inputs keeps
+that history through such edits. The cost is that a new input to the score has to be added
+to `identifyClusterScore`, or evidence scored differently is pooled.
+
+### What counts as the same event, and the worked examples
+
+A reaction, a later update, or another moment of the same match or race is the same event,
+because a reader takes it as one story. A new action such as an arrest or a lawsuit is a
+different event, because it is fresh news. Two summaries that share only something one of
+them mentions in passing, such as after "Separately" or in a round-up, are different
+events, or a multi-story summary would pull unrelated stories together. A small model
+answers YES when one side leaves out a name and every other detail matches, so a missing
+who, where or which time, for a common kind of event, is UNCLEAR.
+
+The prompt shows worked examples of these rules, none taken from the known-answer set.
+The rejected wording said the main event is what a summary opens with: it read two reports
+of one Test match, and two of one yacht race, as different events. The judge still often
+answers YES to a side mention in one order or both, and the known-answer pairs keep that
+visible ([readings](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)).
+Changing the prompt restarts the verdict history, because its digest is part of what makes
+verdicts comparable.
 
 ### Read-compatible model notes
 
@@ -1341,18 +1371,22 @@ preparation requirement: changing a band to avoid a refusal would give the colle
 a different experiment from the one requested.
 
 **Upper-first budget weighting and a bounded adaptive evidence window.**
-The draw spends 60 percent of its planned budget near the Assembly floor and 20 percent
-near the lower threshold (`5 / 20 / 10 / 60 / 5` across all five buckets). These shares
-are unchanged from the legacy draw; the upper coverage now follows the publication
-question, not the learned upper estimate. The near-floor count and each learned fit
+The draw spends 76 percent of its planned budget near the Assembly floor and 12 percent
+near the lower threshold (`3 / 18 / 10 / 114 / 5` across all five buckets). Over the 14
+nights to 2026-12-26 none of 742 judged pairs below 0.79 was read YES, so more draws
+there add little, while verdicts near the floor vary. The upper coverage follows the
+publication question, not the learned upper estimate. At 18 a night the lower band holds
+at most 252 drawn pairs over the 14-night cap, only just above the 240 usable pairs a fit
+needs. The near-floor count and each learned fit
 can expand backward day by day to the [configured cap](#settings) and can still be
 short on a sparse night. Stopping depends on usable count, not the balance of YES
 and non-YES answers, and uses the same bounded ledger input (Guardrail #12).
 
 **Identical-headline overrides stay out of cosine fits.** A shared headline scores 1.0
-outright regardless of its cosine, so pooling `headline=True` rows into `evidence_near`
+outright regardless of its cosine, so pooling headline-matched rows into `evidenceNear`
+(`services/content-similarity-judge/src/select-threshold-evidence.ts`)
 would pin the upper logistic curve artificially near 1.0 whenever `upper` approaches 0.94
-or higher. Excluding `headline=True` inside `evidence_near` keeps the logistic curve purely
+or higher. Leaving them out of `evidenceNear` keeps the logistic curve purely
 about cosine similarity while headline matches are still judged and reported in
 `fully_similar` diagnostics.
 
@@ -1382,7 +1416,7 @@ the small slices at its end.
 
 **The shards are CI jobs, not processes on one runner.** The runner is 2 physical cores
 behind 4 logical CPUs, and one `llama-server` on the configured weights plus the shard's
-Python held at most 10.04 to 11.62 GiB at once, 64 to 74 percent of the runner's 15.61 GiB
+own processes held at most 10.04 to 11.62 GiB at once, 64 to 74 percent of the runner's 15.61 GiB
 (measured 2026-11-16 over the eight digest work shards of run 2026-11-16-43901478491;
 [model-file.md](../../concepts/config/model-file.md) has how the server uses memory). The
 shards also commit nothing: one job downloads every shard's verdicts and makes one push, so

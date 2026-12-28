@@ -1,5 +1,6 @@
 /** Retain the prepared shard's complete readings, costs and deadline partials. */
 import { stringify } from "csv-stringify/sync";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import {
   councilDestination, councilHostUptimeMs, measureBytes, PreparedWorkRefused,
@@ -14,6 +15,8 @@ import { readSimilaritySummaries } from "./read-similarity-summaries";
 import { RUNNER_COLUMNS, RUNNER_VERSION } from "./declare-similarity-runner-row";
 import { IncompletePair, meter, chatPairReader, ChatDeadline } from "./score-chat-pair";
 import type { Meter, SimilarityChatTransport } from "./score-chat-pair";
+import type { TreeTransport } from "./judge-tree-cases";
+import { openTreeShard } from "./open-tree-shard";
 
 const csv = (columns: string[], rows: object[]) => Buffer.from(stringify(rows, {
   header: true, columns, cast: { boolean: value => value ? "True" : "False" },
@@ -30,7 +33,12 @@ function addCost(total: Meter, slice: Meter) {
   total.longest = Math.max(total.longest, slice.longest);
 }
 
-export async function prepareSimilarityJudge(root: string, input: SimilarityStartup, transport: SimilarityChatTransport) {
+export async function prepareSimilarityJudge(
+  root: string, input: SimilarityStartup,
+  transport: (
+    request: Parameters<SimilarityChatTransport>[0] | Parameters<TreeTransport>[0], signal?: AbortSignal,
+  ) => ReturnType<SimilarityChatTransport>,
+) {
   const startup = SimilarityStartupSchema.parse(input);
   const { identity, trial } = startup;
   const admittedDeadline = performance.now() + Math.max(0, startup.deadline_uptime_ms - councilHostUptimeMs() - 1_000);
@@ -46,8 +54,10 @@ export async function prepareSimilarityJudge(root: string, input: SimilarityStar
   const { date, run_id, shard, shards } = identity;
   const keys = new Set(prep.rows.flatMap(row => [row.left_url_key, row.right_url_key]));
   const summaries = await readSimilaritySummaries(root, date, config.windowHours, keys);
+  const judgeTree = await openTreeShard({ root, startup, prep, config, transport, deadlineMs: admittedDeadline });
   return {
     identity,
+    judgeTree,
     async judge(remainingMs: number | undefined, signal: AbortSignal) {
       const deadline = remainingMs === undefined
         ? admittedDeadline : Math.min(admittedDeadline, performance.now() + remainingMs);
@@ -83,12 +93,12 @@ export async function prepareSimilarityJudge(root: string, input: SimilarityStar
               canaryReasons.set(pair.id, [forward.reason, swapped.reason]);
             }
             if (forward.verdict !== pair.expected || swapped.verdict !== pair.expected) {
-              console.warn(JSON.stringify({ event: "similarity_canary_disagreed" }));
+              writeEventLine({ event: "similarity_canary_disagreed" });
             }
           } catch (error) {
             signal.throwIfAborted();
             if (error instanceof ChatDeadline || error instanceof IncompletePair && error.deadline) throw new ChatDeadline();
-            console.warn(JSON.stringify({ event: "similarity_canary_failed" }));
+            writeEventLine({ event: "similarity_canary_failed" });
           }
         }
         for (const row of prep.rows) {

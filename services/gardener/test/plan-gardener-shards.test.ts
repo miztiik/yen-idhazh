@@ -11,7 +11,7 @@ import { buildDeclaration, buildGarden } from "./build-gardener-config";
 
 const SCHEDULED: GardenerDispatch = { event: "schedule", telemetry_proof: false, force: false };
 const COMMITTED_CONFIG = fileURLToPath(new URL("../../../config", import.meta.url));
-const RUNNING = ["compact-feed-health", "compact-gardener", "seen", "telemetry-aggregate", "traces", "trials", "workflow-artifacts"];
+const RUNNING = ["compact-feed-health", "compact-gardener", "seen", "traces", "trials", "visual-prune", "workflow-artifacts"];
 
 const buildProofDispatch = (force = false): GardenerDispatch => ({ event: "workflow_dispatch", telemetry_proof: true, force });
 const listTaskNames = (shards: readonly { task_names: readonly string[] }[]) => shards.map(shard => [...shard.task_names]);
@@ -26,7 +26,7 @@ function buildTheGarden(shards = 5) {
     history: buildDeclaration("history"),
     "host-fingerprint": buildDeclaration("retention", "paused"),
     seen: buildDeclaration("retention"),
-    "telemetry-aggregate": buildDeclaration("retention"),
+    "visual-prune": buildDeclaration("retention"),
     traces: buildDeclaration("retention"),
     trials: buildDeclaration("retention"),
     "workflow-artifacts": buildDeclaration("collection"),
@@ -60,11 +60,11 @@ describe("the shards of a wake", () => {
 
     expect(plan.shard_count).toBe(5);
     expect(listTaskNames(plan.shards)).toEqual([
-      ["compact-feed-health", "trials"],
+      ["compact-feed-health", "visual-prune"],
       ["compact-gardener", "workflow-artifacts"],
       ["seen"],
-      ["telemetry-aggregate"],
       ["traces"],
+      ["trials"],
     ]);
     expect(plan.matrix.include.map(leg => leg.shard)).toEqual([0, 1, 2, 3, 4]);
     expect(listTaskNames(plan.matrix.include)).toEqual(listTaskNames(plan.shards));

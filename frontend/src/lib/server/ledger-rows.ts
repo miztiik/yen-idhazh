@@ -1,7 +1,7 @@
-/** Which rows of the article, score and feed records does a console route read?
+/** Which rows of the article, score and visual records does a console route read?
  *
  * The rows of exactly the window the route hands over, which ends on the site's
- * newest published day, and no day before it. All three come from their packed
+ * newest published day, and no day before it. They come from their packed
  * files under `state/compact/`, through the
  * query door's build-time entry, `sliceFromDisk()` in `ledger-disk.ts`, so a
  * build and a browser panel asking for one span get one answer from one set of
@@ -10,9 +10,9 @@
  * the window runs on past it, and each table says which day that is.
  *
  * **The rows come back as text cells**, the way the day files used to hand them
- * over: a reading nobody took is '', a flag is 'True' or 'False' as Python
- * writes one, and a number is its decimal. Some forty panel functions read these
- * cells, and none of them had to change when the files did.
+ * over: a reading nobody took is '', a flag is 'True' or 'False', and a number
+ * is its decimal. Some forty panel functions read these cells, and none of them
+ * had to change when the files did.
  *
  * **One row per key is the packing's job, not this reader's.** A day is packed
  * by settling its rows under the ledger's own key and preference, so a packed
@@ -39,51 +39,33 @@ import { STATE_ROOT, type CsvTable } from './payload';
  * The door answers only the columns it is asked for and never offers every
  * column, so the article record's whole row is spelled here once. The console's
  * panels read nearly all of it, and a cell nobody asked for would reach a panel
- * as an empty reading rather than as an error. A backend contract test reads
- * this list and fails when the contract gains, loses or renames a column.
+ * as an empty reading rather than as an error. `frontend/tests/contract-copies.spec.ts`
+ * reads this list and fails when the contract gains, loses or renames a column.
  */
 export const ITEM_HEALTH_COLUMNS = [
-	'version', 'date', 'run_id', 'item_id', 'url_key', 'canonical_url', 'vertical', 'source_id',
-	'stage', 'outcome', 'code', 'http_status', 'source_chars', 'source_words', 'summary_words',
-	'detail', 'fetch_ms', 'extract_ms', 'summarize_ms', 'prefill_ms', 'decode_ms', 'input_tokens',
-	'output_tokens', 'cached_tokens', 'source_words_before_cap', 'machine_shard', 'machine_job',
-	'machine_pipeline_name', 'machine_task_name',
-	'span_integrity', 'elements_found', 'element_class', 'model_calls', 'label_kind',
-	'label_prefill_ms', 'label_decode_ms', 'label_input_tokens', 'label_output_tokens',
-	'label_cached_tokens', 'summary_kind', 'summary_prefill_ms', 'summary_decode_ms',
-	'summary_input_tokens', 'summary_output_tokens', 'summary_cached_tokens',
-	'truncation_cap_tokens', 'selection_score', 'authority_score', 'tier_score', 'feed_weight',
-	'feed_reliability', 'lens_bonus', 'recency_bonus', 'carriage_step', 'watchlist_bonus',
-	'carried_by', 'watchlist_hit', 'on_front_page', 'tier', 'source_form', 'published_at',
+	'version', 'date', 'run_id', 'item_id', 'url_key', 'source_id', 'stage', 'outcome', 'code',
+	'source_words', 'summary_words', 'detail', 'summarize_ms', 'prefill_ms', 'decode_ms',
+	'input_tokens', 'output_tokens', 'cached_tokens', 'source_words_before_cap', 'machine_shard',
+	'machine_job', 'machine_pipeline_name', 'machine_task_name', 'model_calls', 'label_kind',
+	'label_input_tokens', 'label_cached_tokens', 'summary_kind', 'summary_input_tokens',
+	'summary_cached_tokens', 'truncation_cap_tokens', 'selection_score', 'tier', 'published_at',
 	'time_source', 'item_started_at', 'item_ended_at', 'item_index', 'shard_item_count',
-	'queue_wait_ms', 'fetch_connect_ms', 'fetch_ttfb_ms', 'robots_ms', 'retry_count',
-	'retry_total_ms', 'label_ms', 'summary_ms', 'visual_plan_ms', 'visual_plan_ms_is_estimate',
-	'faithfulness_ms', 'model_wait_ms', 'item_total_ms', 'stage_gap_ms',
-	'visual_plan_tokens_written', 'label_cache_pct', 'summary_cache_pct', 'slot_id',
-	'kv_tokens_at_start', 'prefix_shared_with_previous', 'label_prefill_tokens_per_s',
-	'label_decode_tokens_per_s', 'summary_prefill_tokens_per_s', 'summary_decode_tokens_per_s',
-	'label_finish_reason', 'summary_finish_reason', 'recovered', 'cpu_model', 'cpu_busy_pct',
-	'cpu_busy_max', 'cpu_busy_min', 'cpu_steal_pct', 'load_1m', 'llama_rss_bytes',
-	'llama_rss_anon_bytes', 'llama_rss_peak_bytes', 'llama_major_faults', 'python_rss_bytes',
-	'python_rss_anon_bytes', 'model_id', 'model_quantisation', 'n_ctx_configured', 'n_parallel',
-	'n_threads', 'n_batch', 'weights_pinned', 'label_budget_tokens', 'summary_budget_tokens',
-	'run_visual_decision', 'temperature', 'failed_field', 'failed_rule', 'os_mem_available_bytes',
-	'os_mem_total_bytes', 'os_mem_cached_bytes', 'os_swap_free_bytes', 'os_swap_total_bytes',
-	'os_mem_available_min_bytes', 'planned_type', 'rendered_type', 'downgrade_depth', 'marks',
-	'visual_id', 'analyze_ms',
-	'article_kind', 'sentiment', 'stance_gate_open',
-	'stance_on_change', 'stance_on_economic_power', 'stance_on_state_power',
-	'stance_on_borders', 'stance_on_personal_sphere',
-	'raw_stance_on_change', 'raw_stance_on_economic_power', 'raw_stance_on_state_power',
-	'raw_stance_on_borders', 'raw_stance_on_personal_sphere'
+	'queue_wait_ms', 'label_ms', 'summary_ms', 'visual_plan_ms', 'faithfulness_ms',
+	'item_total_ms', 'stage_gap_ms', 'label_finish_reason', 'summary_finish_reason', 'model_id',
+	'model_quantisation', 'n_ctx_configured', 'n_parallel', 'n_threads', 'n_batch',
+	'summary_budget_tokens', 'temperature', 'failed_rule', 'os_swap_free_bytes',
+	'os_swap_total_bytes', 'planned_type', 'rendered_type', 'downgrade_depth', 'marks',
+	'analyze_ms', 'section_ids', 'tags', 'article_kind', 'sentiment', 'stance_on_change',
+	'stance_on_economic_power', 'stance_on_state_power', 'stance_on_borders',
+	'stance_on_personal_sphere'
 ] as const;
 
 /** Only the drawn measurements and row identities the console reads.
  *
  * Not a second copy: `eval-instruments.ts` already names each column once, as a
  * drawn measurement, deliberately omitted diagnostic or row identity, and
- * `backend/tests/contracts/test_frontend_console_lists.py` holds those maps
- * to the contract. Omitted diagnostics are never requested by this reader.
+ * `frontend/tests/contract-copies.spec.ts` holds those maps to the contract.
+ * Omitted diagnostics are never requested by this reader.
  */
 export const SCORE_COLUMNS: readonly string[] = [
 	...Object.keys(NOT_A_MEASUREMENT),
@@ -107,7 +89,7 @@ export function datedFirst(columns: readonly string[]): string[] {
 }
 
 /** One cell as the day files spelled it: nothing is '', a flag is 'True' or
- * 'False' as Python writes one, and a number is its decimal. */
+ * 'False', and a number is its decimal. */
 function cellText(value: Row[string] | undefined): string {
 	if (value === null || value === undefined) return '';
 	if (typeof value === 'boolean') return value ? 'True' : 'False';
@@ -189,32 +171,6 @@ export async function itemHealthRows(window: TimeWindow, root: string = STATE_RO
 	return windowRows(root, 'item-health', window, ITEM_HEALTH_COLUMNS, (start, end) =>
 		sliceFromDisk(root, 'item-health', {
 			columns: [...datedFirst(ITEM_HEALTH_COLUMNS)],
-			from: start,
-			to: end
-		})
-	);
-}
-
-/** The columns of `FeedHealthRow` a console route reads, in the contract's own order.
- *
- * Only these: the feed record carries the address it asked and what its robots
- * file said as well, and no console panel draws either. A backend contract test
- * fails when the contract renames or drops one of these, or when this order is
- * not the contract's.
- */
-export const FEED_HEALTH_COLUMNS = [
-	'run_id', 'date', 'feed_id', 'checked_at', 'outcome', 'status', 'items', 'detail'
-] as const;
-
-/** One row per feed per run in `window`, from the feed record.
- *
- * Read from `state/compact/feed-health/`, packed, so it stops at the newest
- * packed day as the article and score records do.
- */
-export async function feedHealthRows(window: TimeWindow, root: string = STATE_ROOT): Promise<LedgerTable> {
-	return windowRows(root, 'feed-health', window, FEED_HEALTH_COLUMNS, (start, end) =>
-		sliceFromDisk(root, 'feed-health', {
-			columns: [...datedFirst(FEED_HEALTH_COLUMNS)],
 			from: start,
 			to: end
 		})

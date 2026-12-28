@@ -1,15 +1,14 @@
-/** Do the recorded Python examples of the Python-owned ledger rows read through their TypeScript copies unchanged? */
+/** Do the recorded example ledger rows read through their contracts unchanged? */
 import { expect, test } from "bun:test";
 import { z } from "zod";
 import * as exported from "../src/index";
 
 type RowContract = { schemaVersion: string; schema: z.ZodType };
 
-// Named examples the Python tests record under tests/fixtures/contracts/<stem>/, several under an older stamp.
+// Named examples under tests/fixtures/contracts/<stem>/, several under an older stamp.
 const FIXTURES: Readonly<Record<string, readonly [contract: string, names: readonly string[]]>> = {
   "seen-row": ["SeenRowContract", ["first-sight.json"]],
   "feed-retirement-row": ["FeedRetirementRowContract", ["answered-and-never-read.json", "gone.json"]],
-  "item-health-summary-row": ["ItemHealthSummaryRowContract", ["nothing-was-timed.json", "published-day.json"]],
   "visual-prune-row": ["VisualPruneRowContract", ["fuse-tripped.json", "policy-off.json"]],
   "counterfactual-score-row": [
     "CounterfactualScoreRowContract",

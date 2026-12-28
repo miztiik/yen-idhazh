@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share price change over five years (%)",
+    "y": "Share price change in 2026 (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-3w7p9jqgj8rv6pr3",
+  "marks": [
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-793-796"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-33","version": "2026-11-25"},"element_id": null,"mark_id": "m0","source_text": "33%","text": null,"time": null,"unit": "%","value": "-33"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-963-966"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-10","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "10%","text": null,"time": null,"unit": "%","value": "-10"},
+    {"derived": null,"element_id": "quantity-1470-1476","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "1410"},
+    {"derived": null,"element_id": "quantity-871-874","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "23"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "-33% to -23%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "-10%+","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Shipyard shares fell sharply while defence index rose",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

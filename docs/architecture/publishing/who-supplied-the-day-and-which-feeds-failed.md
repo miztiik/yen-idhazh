@@ -1,193 +1,119 @@
 # Who supplied the day, and which feeds failed
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-28
 
-`/console/voices/` answers two questions in seven panels. The order, stable ids,
-judged inventory and route thresholds live in `config/console/voices.json`.
-The owning page reads the immutable console configuration; its server load
-does not serialize another console configuration or an article ledger.
+Voices separates published coverage from the work that supplied it. The main
+tab shows Top voices, counting published articles by source.
+[Classification](what-the-classification-tab-draws.md) describes published
+articles. Content Curation keeps the `/console/voices/ranking/` address and
+explains what the planner read, rejected, and selected. It does not change
+ranking or feed policy.
+`config/console/voices.json` names the shared navigation inventory and the
+number of leaders shown.
 
-## What the sources supplied
+## Source and article work
 
-1. **`source-health` - Saved source health and yield.** The saved source-health
-   view keeps permission, reading, retirement and yield separate, and the panel
-   says it holds no current planner requests: Data Explorer's `feed-health-state`
-   does. Every permission and reading state appears, including states containing
-   no sources. Held sources are named loudest-state first, with curated title,
-   stable id, what is withheld, offers and publications. A shared-scale
-   ranked yield list compares each source against the best source. The view's
-   complete-day floor decides whether it prints counts or rates; source-owned
-   failures are never subtracted from both denominator and numerator.
-2. **`feeds-failed` - Feeds and articles that failed.** The saved build-time feed
-   record (no job files feed reads now) and native `feedsFailedQuery` meet in
-   two tile rows per source: feed
-   above article. Filled means failure, outlined means recorded without a
-   failure, and dashed means no evidence-bearing ask was recorded. A feed that
-   answered with no entries failed; robots refusal and resting are not failed
-   asks. Article failures are client errors, rate limits, server errors and
-   network errors. The readout retains outcome, code words, HTTP status, source
-   form, tier and each code/status count out of recorded fetches. The selected
-   comparison span ends no later than the last observed feed ask, even if the
-   article ledger extends farther. Only UTC dates with both a feed ask and an
-   article fetch enter the failure comparison. Between the first and last such
-   date, gaps are dashed, never counted as clean. A separate bounded read of
-   the newer selected dates names the latest actual article fetch awaiting a
-   feed read; the index alone cannot establish that an article was fetched.
-   Feed-only counts still use the packed feed window, not the article sample.
-   Sources failing in either row rank by failed days, with failed and observed
-   clean sources counted in the tail. When the article answer is unavailable or
-   empty, or the document runs without scripts, **Feed failures** uses the
-   packed feed record alone. It ends on the newest packed feed day, no later
-   than the newest published day. Each feed has one settled result per run; each
-   UTC day with at least one failure counts once. The ranking shows failed days
-   out of days with a recorded read, failed reads out of recorded reads, and the
-   last failing day with its observed reasons. Equal failed-day counts sort by
-   feed ID. The first three failing feeds are visible (`feed_preview_rows` in
-   `config/console/voices.json`); the disclosure shows the full remainder, its
-   failed-read count and any ties at the cutoff. Non-failing feeds are never
-   named in this view. The window and coverage note distinguish a record with
-   no failures from no recorded reads, an unpacked or unreadable record, and
-   partial evidence.
-3. **`fetch-time` - Where a fetch spent its time.** Native `fetchTimeQuery`
-   ranks sources by mean whole `fetch_ms`. Rows without a whole or robots clock
-   cannot support this comparison. Robots, previous attempts/retries, connecting,
-   waiting for headers and the remaining fetch time split the whole only when
-   **every row in that source's mean** has the required clocks. A partial
-   population cannot supply parts of a different population's mean. The
-   producer's first-attempt retry count and retry time are recorded zeroes.
-   Null is an untaken reading, never zero. Headers exclude handshake time and
-   body download; retry time precedes the winning attempt. The residual is
-   derived only from a complete, non-overlapping reading. If its parts exceed
-   the whole, the breakdown is refused, not clamped. The whole can remain useful
-   with an explicitly unknown split. The retry-count statement requires recorded
-   retry evidence, not an empty list.
-4. **`retiring` - Saved source retirement evidence.** The saved view's target
-   bars (against the former threshold), recorded daily squares, evidence floors,
-   unjudged rows and dwell area remain. The producer counted
-   `days_under_the_mark` and named `retires_on`; the browser does not make a
-   second retirement decision, and nothing retires a source by this panel: it
-   says `This record does not retire sources for the current planner.`, and an
-   `auto_retire` of false adds `This run did not retire sources based on yield.`
-   Rows below either evidence floor retain their squares and counts but acquire
-   no countdown. Empty and missing snapshot readings have different sentences.
-5. **`source-cuts` - Sources cut short most often.** Native `sourceCutsQuery`
-   now supplies the existing `SourceCutRange` geometry at view time. Its log
-   axis and original-length range remain. Stable source/address keys collapse
-   reruns; the strongest recorded pre-cap reading wins. Unknown before/after
-   lengths are neither zeroes nor evidence for a cut-share denominator. The
-   typical removed words compare against the source's original-length range.
+- **Feed status** counts distinct productive feeds with at least one entry,
+  plus the last recorded resting and retired states in each run or UTC day.
+  These are different observations, not mutually exclusive parts of a total.
+  Every window uses one logarithmic count scale, explained in the panel's
+  help. A missing observation is not a zero, and an open UTC day's counts
+  show "So far" rather than a comparison against a closed day.
+- **Feed check failures** counts each recorded failed logical check or valid
+  empty check once, not carried rests or individual retries. The key reports
+  the inspected slot. Outside the window's named leaders, reasons are grouped
+  under Other reasons so the stack still reconciles to the count.
+- **Feed recovery** matches a later actual check to an earlier saved rest
+  deadline on the same endpoint. A return with entries, answer without
+  entries, or failed check stays separate. **Why recovery checks failed**
+  shows only failures after rest, by recorded cause, plus a short list of
+  recent affected feeds. Resting feed hover describes just one feed and day.
+  The next eligible UTC date is not a dispatched check or a retirement
+  estimate. New retirements are saved planner decisions, not manual
+  source-list removals. [Feed availability](../sources/feed-availability.md)
+  owns which feed checks advance retirement; article failures do not.
+- **Article request attempts** counts dispatched requests, including retries,
+  redirects and alternate profiles. The compacted feed-health ledger has no
+  separate retry count.
+- **Publication by feed** compares distinct address-days on closed
+  UTC dates covered by both relevant ledgers. Publication on any attempt
+  outranks a loss on that day. Source attribution uses the same rule as the
+  publisher; competing reasons on one address are not counted twice. The
+  searchable picker lists active source entries and excludes retirement
+  recorded for their current endpoint. Resting feeds stay listed and are
+  marked. It names the publisher's active feed
+  weights separately from weights used on recorded selections. The zero-output
+  list ranks active feeds with recorded requests and no publication, only when
+  the publication record covers the window.
+- **Article failures by reason** follows the feed selected in Publication by
+  feed. It counts terminal planner rejection records, not distinct addresses
+  or recovered request attempts. The chart combines reasons outside the
+  leaders as Other reasons; the full window list shows them separately.
+  HTTP 429 stays distinct from other status codes and paywalls. Age,
+  capacity and duplicate URLs are exclusions, not failures.
+- **Source losses by publisher**, next to the failure chart, lets an operator
+  filter the closed-day losses from Publication by feed. Its timeline and
+  table rank the configured number of publishers by matching losses over the window; expanding a publisher lists
+  its affected feeds and links back to the feed comparison. A loss can match
+  several reasons but counts only once per filter, including All source
+  losses. Publisher names come from the current source list. Unmapped losses
+  remain visible apart from the named publishers. The share denominator is all
+  matching losses, not a publisher's article output or request count.
+  A rate-limited download is failure evidence, not an attributed source loss.
 
-## What the ranking did
+## Selection
 
-6. **`ranking-discount` - Saved feed ranking discounts.** This is the saved
-   source-health view's reliability, not an item ledger substitute: a failed
-   feed may have supplied no item row. The ranked value is `1 - reliability`,
-   heaviest discount first, with most reads breaking ties. The rule is
-   `1 - reliability_floor`, "the most the ranking takes." Only discounted, read
-   feeds get bars. Measured full-weight feeds and unread default-full-weight
-   feeds are separately counted in the tail. The panel names the saved run and
-   its fixed reliability span, and says the former planner applied the factors.
-7. **`why-chosen` - Why the newest day's articles were chosen.** Native
-   `whyChosenQuery` supplies each item's own newest **numeric-suffix run** on
-   the newest recorded day. Authority, recency, lens, watchlist and carriage,
-   in that order, must sum to `selection_score` within `0.000001`. Authority
-   already includes tier, feed weight and reliability: these remain readout
-   factors, not extra stacked parts. A short or unrecorded candidate population
-   cannot establish the configured twentieth authority-only threshold.
-   The drawn, complete, hidden and incomplete candidate counts are separate.
-   Unknown newest-day identities also prevent a claim about the bonuses' effect.
-   Recorded zero parts remain readable as zeroes without a filled bar. An
-   incomplete score is not an empty ledger.
+The publisher plot ranks recorded publisher IDs, not feed IDs substituted for
+unknown ones. Selected article scores are the planner's saved marginal scores,
+not an article-quality grade. Repeat penalties can take a score below zero.
+Hardware's blue candles keep the min, max and median at their recorded values.
+The tinted body spans the middle half, with a minimum visible height when
+that span is positive but too thin to read. By UTC day pools saved
+selections; by run keeps each run's scores separate.
 
-## The route's read and its four nothings
+**How selection scores add up** compares base score, repeat penalties,
+first-use bonus and final selection score. Averages use only the same
+complete rows in each slot, so the parts add up before rounding. Hover gives
+the exact component averages. The top-scoring complete selections in the
+latest or pinned slot show their recorded headline and source instead of an
+article ID. An address appears once in that list even when chosen more than
+once in a day. See [editorial selection](../sources/feed-curation.md) for
+the scoring rule.
 
-The four declared queries are imported from `queries/voices.ts`, with no second
-column declaration. The article record is the consented `item-health` ledger:
-the site stages its compact files, the Gardener packs the archive, and Live
-telemetry publishes the provisional tail. Reach and slices use the shared
-[packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
-The fetch timing, cuts and newest-day choice use article ledger reach. The
-failure panel asks the same live-consented article query for at most two
-disjoint preset-bounded spans, so a later article day neither rolls the paired
-comparison off the feed record nor makes the query read an unrelated gap.
-Newest-day choice does not follow the selected window.
+## Delivery
 
-The route owns one pending standing and one delayed shimmer. Native bodies are
-value- and date-free in the built document. Loading reserves an axis frame
-without fictitious bars; settled record frames use the shared words:
-"Nothing recorded," "Not published yet" and "Did not arrive." A successful empty
-record is not a publication absence or a failed request.
+Content Curation asks the browser Query Door for bounded, explicit columns of
+the consented `feed-health-state`, `selected-articles`, `rejected-articles`, and
+`item-health` ledgers. It uses the same packed and live handoff, Query actions
+and refresh rules as the rest of the Console. The
+[packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff)
+keeps missing data distinct from a recorded zero. Content Curation reads the preceding filed
+feed day where available to establish a recovery at the start of the window.
+It also keeps the preceding rejection day to pair the last closed publication
+day with the planner, even in a one-day window ending today.
+Each run/day switch changes only its own chart and reuses the loaded answers.
+Resting history and closed-day publication stay daily. The page shell
+supplies just chart settings and source-list labels and weights, not telemetry.
 
-Changing the preset asks that range. Full telemetry refresh starts a fresh read
-session at the same preset; it does not refresh the build-time feed record or
-source decisions. Retry re-asks failed slices and retains successful answers.
-The shared disclosure names only served spans and the live snapshot time;
-at the panel, lost days, failed reads and files set aside stay distinct from
-quiet observations.
-
-The census, retirement and ranking-factor surfaces remain fully build-time,
-because their source view is not published as a browser ledger. All three
-explicitly name their fixed run/span rather than implying the window control
-recomputes a private decision. Every panel declines a model-change rule with
-its own name and reason: permissions, outcomes, ranking, rule distance, one
-day's choice are not a model trend.
-
-Pure modules under `src/lib/console/voices/` own the reductions. The Svelte
-components draw their geometry and readouts. Native tests build independent
-Parquet roots. The private builder reads the real census and feed inputs and
-stages only the published ledgers named by the production copy rule before Vite.
-Its preview serves the actual packed files without a route interception. Neither
-replaces engine answers or rewrites the shared canary's exact failure counts.
-
-The same private publication builder exercises empty and absent source censuses
-and feed records on the real route. Compiled component tests are additional
-checks, not substitutes for those built-route states.
+The former build-time Source health and yield, Source retirement evidence, and
+Feed ranking discounts panels do not appear on these tabs. The content tab
+also replaces the old combined feed/article fetch-failure panel with separate
+feed checks and planner article reasons. The old
+[`source-health.json` projection](../sources/health.md#three-facts-about-one-address-published-as-three-facts)
+is still written; this does not change its contract or remove its historical
+files.
 
 ## Design rationale
 
-The watchlist catch-day panel and its dedicated query are permanently absent,
-without a hidden or relocated replacement. Distinct caught addresses, hit dates
-and front-page counts are no longer displayed. The retained selection-score
-panel still includes the watchlist bonus, which answers a different question
-and does not replace those counts. Watchlist configuration, producer fields,
-historical rows and private-reader column compatibility remain unchanged.
-
-The feed-only preview shows the most persistent failures without making an
-operator scan healthy or unasked feeds. Counting days rather than reads keeps
-several runs on one UTC day from outranking repeated failures on more days.
-The shorter preview no longer shows one tile per feed day or a latest result.
-The full failure list remains one disclosure away. The route journey checks the
-actual scriptless preview, and the logic spec checks its denominators, cutoff
-ties and recording states. A clean feed with a failed article still belongs in
-the combined chart, whose common axis can end before the feed record.
-
-The shared ownership sweep and readout helper wait for the actual native route
-state to settle before scanning. All selectors and positive arrival assertions
-remain. Routes without a native state keep the existing chart-host wait.
-The bounded private publication builder uses the production ledger copy rule
-before compilation. Private source census and feed inputs remain build-time
-inputs, never browser ledgers. Quiet, missing and lost states still reach the
-real producer and engine; no synthetic answer supplies them.
-
-The native state driver compiles one private page per browser test. Its four
-states change actual published indexes, with the preview holding and releasing
-real HTTP requests for loading. Each standalone quiet or missing test still
-builds its own private census and feed inputs. The shared four-state sweep
-therefore checks all its assertions without four compilations in one timeout.
-The Voices private build compiles only the Voices route from its fixed named
-inputs, not the unrelated Judgement and Data explorer pages. Those routes keep
-their existing builder inputs when their own tests call it.
-The private Voices correctness build omits JavaScript and CSS minification;
-the integrated production build still uses its normal minification. Both
-compile the same route and native readers, with unchanged timeout ceilings.
-State fixture directories use short worker-owned paths rather than test titles.
-Native route fixtures prepare and close their private build at worker scope,
-under the existing 150-second limit. The route's view and readout assertions
-then use the existing test timeout for their own browser work.
+Keeping the tabs separate gives readers published coverage without mounting
+pipeline diagnostics. Top voices stacks source counts rather than shares so
+changes in each source's output stay visible. Overall volume belongs to
+Pipelines' Run health panel, and source cuts belong to
+[Article inputs cut before summarizing](console-truncation.md). The removed
+watchlist panel has no replacement here; the producer fields are unchanged.
 
 ## See also
 
 - [console.md](console.md): console route questions.
-- [console-truncation.md](console-truncation.md): original-length/cap geometry.
 - [../sources/health.md](../sources/health.md): what the saved feed rows and the source-health view say.
 - [../../concepts/console-design/what-the-quality-and-source-panels-draw.md](../../concepts/console-design/what-the-quality-and-source-panels-draw.md): source/readout doctrine.

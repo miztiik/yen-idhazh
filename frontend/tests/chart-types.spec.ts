@@ -148,6 +148,12 @@ test('only an explicitly held date draws pin marks, even while another date is i
 	expect(inspecting).toContain(`x1="${geometry.columns[2]}" x2="${geometry.columns[2]}" y1="${geometry.frame.top}" y2="${geometry.frame.bottom}" data-chart-crosshair`);
 });
 
+test('columns sharing a date keep their own names on the axis', () => {
+	const points = [{ date: '2026-09-01', key: 'a', value: 1 }, { date: '2026-09-01', key: 'b', value: 2 }];
+	const geometry = dateSeries([{ ...counted, points }], { ...options, rule: declined, names: ['Run 1', 'Run 2'] });
+	expect(geometry?.ticks.map((tick) => tick.text)).toEqual(['Run 1', 'Run 2']);
+});
+
 test('held steps, point-only readings and a collapsed spread retain their drawing', () => {
 	const trend = points.map(({ date, value }) => ({ date, value }));
 	const [band, step, guide, dots] = dateSeries([
@@ -156,12 +162,40 @@ test('held steps, point-only readings and a collapsed spread retain their drawin
 		{ label: 'Guide', token: '--chart-1', points: trend, lineStyle: 'step-guide' },
 		{ label: 'Dots', token: '--chart-1', points: trend, lineStyle: 'points' }
 	], options)!.lines;
-	expect(band.path).toMatch(/^M[^A-Z]+L[^A-Z]+L[^A-Z]+$/);
+	expect(band.path).toBe(dateSeries([{ ...counted, points: trend }], options)!.lines[0]!.path);
 	expect(band.spread.startsWith(band.path)).toBe(true);
 	expect(step.path.match(/L/g)).toHaveLength(4);
 	expect(guide).toMatchObject({ path: step.path, dotted: true });
 	expect(dots.path).toBe('');
 	expect(dots.points.map(({ alone }) => alone)).toEqual([true, true, true]);
+});
+
+test('a band explained in its own reading adds no edge rows and must state its range', () => {
+	const trend = points.map((point) => ({ ...point, shown: `${point.spread.low}-${point.spread.high}` }));
+	const geometry = dateSeries([{ ...counted, points: trend, spreadLabels: 'in-reading' }], options)!;
+	expect(geometry.readout.series.map(({ label }) => label)).toEqual(['Count']);
+	expect(geometry.lines[0]!.spread).not.toBe('');
+	expect(() => dateSeries([{ ...counted, spreadLabels: 'in-reading' }], options)).toThrow(/range/);
+});
+
+test('a tooltip-only series sets the axis and the readout and draws nothing', () => {
+	const longest: SeriesInput = {
+		label: 'Longest', token: '--chart-1', tooltipOnly: true,
+		points: [{ date: '2026-09-01', value: 900, shown: 'Max 900' }]
+	};
+	const geometry = dateSeries([counted, longest], options)!;
+	expect(geometry.lines.map(({ label }) => label)).toEqual(['Count']);
+	expect(geometry.axis.domain[1]).toBeGreaterThanOrEqual(900);
+	expect(geometry.readout.series.at(-1)?.values[0]).toBe('Max 900');
+});
+
+test('a dashed line has square ends, so its gaps are drawn', async () => {
+	const solid: SeriesInput = { label: 'Solid', token: '--chart-1', points: points.map(({ date, value }) => ({ date, value })) };
+	const geometry = dateSeries([solid, { ...solid, label: 'Dashed', token: '--chart-2', dash: '3 2' }], options);
+	const html = await draw('DateSeries', { ...common, geometry });
+	const line = (label: string) => html.match(new RegExp(`<path[^>]*data-series-line="${label}"[^>]*>`))![0];
+	expect(line('Dashed')).toContain('stroke-linecap: butt');
+	expect(line('Solid')).not.toContain('stroke-linecap');
 });
 
 test('a first-column boundary stays inside the frame; no changes print their note; short declines fail', async () => {
@@ -180,6 +214,22 @@ test('a first-column boundary stays inside the frame; no changes print their not
 	const stack = dateSeries(stacked, { ...options, stacked: true, rule: declined, domain: [0, 10] });
 	expect(stack?.bars[0].height).toBeCloseTo(box.innerHeight * 0.2);
 	expect(stack?.bars[1].height).toBeCloseTo(box.innerHeight * 0.6);
+});
+
+test('percentage stacks rank each slot independently without extending past 100%', () => {
+	const share = (label: string, token: SeriesInput['token'], first: number, second: number): SeriesInput => ({
+		label, token, points: [
+			{ date: '2026-09-01', value: (first / 11) * 100 },
+			{ date: '2026-09-02', value: (second / 11) * 100 }
+		]
+	});
+	const changing = dateSeries([share('A', '--chart-1', 1, 9), share('B', '--chart-2', 9, 1), share('C', '--chart-3', 1, 1)],
+		{ ...options, stacked: true, stackOrder: 'descending', stackTies: 'series', rule: declined, domain: [0, 100] });
+	const at = (label: string, date: string) => changing!.bars.find((bar) => bar.label === label && bar.date === date)!;
+	expect(at('B', '2026-09-01').y).toBeGreaterThan(at('A', '2026-09-01').y);
+	expect(at('A', '2026-09-02').y).toBeGreaterThan(at('B', '2026-09-02').y);
+	expect(changing?.axis.domain).toEqual([0, 100]);
+	expect(at('C', '2026-09-01').y).toBeCloseTo(box.top);
 });
 
 test('a compact single-series readout retains dates, exact values and dated event labels without repeating its series name', async () => {
@@ -358,8 +408,8 @@ test('identity-free reasons show rules, known codes and missing counts without i
 test('stage timings preserve structured rule availability and both kinds of readout event without changing legacy defaults', async () => {
 	const props = {
 		days: [20, 30, 10, 0, 30, 10, null, 10].map((ms, index) => ({
-			date: `2026-09-0${index + 1}`, items: 1, fetch: { ms, timed: ms === null ? 0 : 1 },
-			extract: { ms: null, timed: 0 }, summarize: { ms: 1000, timed: 1 }
+			date: `2026-09-0${index + 1}`, items: 1, analyze: { ms, timed: ms === null ? 0 : 1 },
+			summarize: { ms: 1000, timed: 1 }
 		})),
 		span: { start: '2026-09-01', end: '2026-09-08' },
 		height: 220, width: 390, tickDensity: 6, readoutMaxShare: 1
@@ -380,10 +430,10 @@ test('stage timings preserve structured rule availability and both kinds of read
 	expect(html).not.toContain('data-model-rule-label=');
 	expect(html.split('</svg>')[0]).not.toContain('The summary prompt changed.');
 	expect(html).toContain('data-timing-zero-key');
-	expect(html).toContain('data-stage-zero="fetch"');
-	expect(html.match(/<circle[^>]+data-stage-mark="fetch"/g)).toHaveLength(1);
-	const fetchPath = /<path d="([^"]+)"[^>]+data-stage-mark="fetch"/.exec(html)?.[1];
-	expect(fetchPath?.match(/[MCL]/g)).toEqual(['M', 'C', 'C', 'M', 'L']);
+	expect(html).toContain('data-stage-zero="analyze"');
+	expect(html.match(/<circle[^>]+data-stage-mark="analyze"/g)).toHaveLength(1);
+	const analyzePath = /<path d="([^"]+)"[^>]+data-stage-mark="analyze"/.exec(html)?.[1];
+	expect(analyzePath?.match(/[MCL]/g)).toEqual(['M', 'C', 'C', 'M', 'L']);
 	const unavailable = await draw('StageTimings', { ...props, rule: declined });
 	expect(unavailable).toContain('data-model-rule="no"');
 	expect(unavailable).toContain(declined.declined);
@@ -422,10 +472,10 @@ test('work reconciliation leaves stage heights intact and draws overlap beside, 
 	const columnBars = geometry!.bars.filter((bar) => bar.date === '2026-09-01');
 	const drawnBars = [...html.matchAll(/<(?:rect|path)\b[^>]*data-series-bar=[^>]*>/g)].map((match) => match[0]);
 	expect(drawnBars).toHaveLength(geometry!.bars.length);
-	const roundedTops = drawnBars.filter((bar) => bar.includes('class="round-stack-top"'));
+	const roundedTops = html.match(/<path\b(?=[^>]*class="round-stack-top")(?=[^>]*data-series-stack-outline=)[^>]*>/g) ?? [];
 	expect(roundedTops).toHaveLength(1);
 	expect(roundedTops[0]).toMatch(/^<path\b[^>]*d="[^"]*Q[^"]*"/);
-	for (const bar of drawnBars.filter((entry) => !entry.includes('class="round-stack-top"'))) {
+	for (const bar of drawnBars) {
 		expect(bar).toMatch(/^<rect\b/);
 		expect(bar).not.toMatch(/chart-bar|\b(?:rx|ry|clip-path)\s*[:=]/);
 	}
@@ -481,6 +531,22 @@ test('integer value axes keep whole-number ticks on zero and small count ranges'
 	const small = valueAxis([0, 3], box, { along: 'y', ticks: 6, integer: true });
 	expect(small.ticks.every((tick) => Number.isInteger(tick.value))).toBe(true);
 	expect(small.ticks.map((tick) => tick.value)).toEqual([0, 1, 2, 3]);
+});
+
+test('zero stack segments keep their readings without creating bars or separators', () => {
+	const dates = ['2026-09-01', '2026-09-02', '2026-09-03'];
+	const parts: SeriesInput[] = [
+		{ label: 'Admitted', token: '--chart-1', points: dates.map((date, index) => ({ date, value: [4, 0, null][index] })) },
+		{ label: 'Refused', token: '--chart-2', points: dates.map((date, index) => ({ date, value: [0, 0, null][index] })) }
+	];
+	const opts = { ...options, stacked: true, rule: declined };
+	const geometry = dateSeries(parts, opts)!;
+	expect(geometry.readout.series.find((part) => part.label === 'Refused')?.values).toEqual(['0', '0', null]);
+	expect(geometry.bars.map(({ date, label }) => ({ date, label }))).toEqual([{ date: dates[0], label: 'Admitted' }]);
+	expect(geometry.joins).toEqual([]);
+	const explicit = dateSeries(parts, { ...opts, markBarZeros: true })!;
+	expect(explicit.bars.filter(({ value }) => value === 0).map(({ date }) => date)).toEqual([dates[1]]);
+	expect(explicit.joins).toEqual([]);
 });
 
 test('overlaid outline and solid bars keep non-additive scales, nested geometry and cap breaks across all pairings', async () => {

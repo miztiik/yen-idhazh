@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import type { z } from "zod";
 import { createCloudEvent, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
 import { GET_CANARIES_PATH, PERSIST_CANARY_RESULTS_PATH } from "./api-paths";
@@ -43,7 +44,7 @@ function recordEvent<Data>(type: string, context: OperationMetadata, schema: z.Z
   const event = createCloudEvent({
     source: MODEL_GUARDRAILS_EVENT_SOURCE, type, context, data, parseData: value => schema.parse(value),
   });
-  process.stderr.write(`${JSON.stringify(event)}\n`);
+  writeEventLine(event);
 }
 
 export function mountCanaryRoutes(app: Hono<{ Bindings: ApiBindings }>, input: CanaryRoutesInput): void {

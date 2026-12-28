@@ -1,0 +1,115 @@
+/** Which one row does each other published ledger hold, so the fixture can pack it? */
+import { COUNTERFACTUAL_SCORE_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/counterfactual-scores-row.schema';
+import { deriveUrlKey } from '../../../packages/common-contracts/src/schemas/primitives';
+import { PUBLISHED_ROW_SCHEMA_VERSION } from '../../../packages/common-contracts/src/schemas/published-row.schema';
+import { SEEN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/seen-row.schema';
+import { SELECTED_TOP_STORY_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selected-top-story-row.schema';
+import { SELECTION_RUN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selection-run-row.schema';
+import { DATE, FIXTURE_SHA, fixtureWriter, SCORE_RUN_ID } from './declare-canary-day';
+import { readRepoJson } from './read-canary-settings';
+import { topicLedgerRows } from './file-topic-tree';
+import {
+	fileLedgerWrites, fileRunRecords, PACKED_LEDGERS, type LedgerName, type LedgerWrite
+} from './run-canary-programs';
+
+const PAGES_RECORDS = 'services/pages-publication/src/write-fixture-records.ts';
+const LIVE_RECORDS = 'services/live-telemetry/src/write-fixture-records.ts';
+const GARDENER_RECORDS = 'services/gardener/src/write-fixture-records.ts';
+const COUNCIL_FIXTURES = ['a-selection-that-ran-no-model.json', 'a-part-that-raised.json'];
+
+const URL_KEY = deriveUrlKey('https://canary.example.com/published-ledger');
+
+// The ledger writer checks each record against its contract, under the stamp the fixture carries.
+function councilRecords() {
+	return COUNCIL_FIXTURES.map((name) => ({
+		...readRepoJson(`tests/fixtures/contracts/council-run-record/${name}`) as object,
+		date: DATE, run_id: SCORE_RUN_ID, started_at: `${DATE}T22:04:11Z`
+	}));
+}
+
+const selection = {
+	date: DATE, run_id: SCORE_RUN_ID, digest_revision: 1, digest_sha256: 'a'.repeat(64),
+	assembly_git_sha: FIXTURE_SHA, algorithm: 'centroid-cluster-and-watchlist',
+	selection_config_sha256: 'c'.repeat(64)
+};
+
+const selectionRun = {
+	...selection, version: SELECTION_RUN_ROW_VERSION, algorithm_version: SELECTION_RUN_ROW_VERSION,
+	selection_mode: 'api', items_in: 8, selected_count: 3, real_reason_count: 2, from_yesterday_count: 0,
+	under_leading_min: false, eligible_items: 6, candidate_count: 5, yesterday_overflow_count: 0,
+	eligible_multi_outlet_clusters: 2, selected_multi_outlet_clusters: 1, omitted_band_low: 1,
+	omitted_truncated: 1, omitted_clock_not_feed: 0, omitted_folded_into_cluster: 0, omitted_degenerate_text: 0,
+	omitted_boilerplate_cluster: 0, omitted_no_reason: 1, omitted_desk_full: 1, omitted_source_cap: 0,
+	omitted_cluster_cap: 0, omitted_subject_cap: 0, omitted_block_full: 1, cutoff_score: 1.15,
+	best_uncapped_omitted_score: 0.95, capped_above_cutoff_count: 1, best_capped_score: 1.45
+};
+
+const leadStory = {
+	...selection, version: SELECTED_TOP_STORY_ROW_VERSION, algorithm_version: SELECTED_TOP_STORY_ROW_VERSION,
+	leads_selected: 3, shared_subject_term: 0, multi_outlet_term: 0, also_covered_by: 0,
+	faithful_outlets_today: 1, freshness: 1, from_yesterday: false, from_desk_fallback: false,
+	primary_subject_id: null
+};
+
+/** One lead of each kind of reason the console names: covered by outlets, a shared subject, a desk fallback. */
+const leadStories = [
+	{
+		...leadStory, position: 1, item_id: 'ai-01', desk: 'ai', source_id: 'canary-wire',
+		cluster_anchor_item_id: 'ai-01', score: 1.85, rank_score: 1.5, rank_term: 1.5, multi_outlet_term: 0.35,
+		also_covered_by: 3, faithful_outlets_today: 3, age_hours: 2, reason_kind: 'multi-outlet-cluster'
+	},
+	{
+		...leadStory, position: 2, item_id: 'world-01', desk: 'world', source_id: 'canary-press',
+		cluster_anchor_item_id: 'world-01', score: 1.4, rank_score: 1.2, rank_term: 1.2, shared_subject_term: 0.2,
+		age_hours: 3.5, reason_kind: 'shared-subject', primary_subject_id: 'grid-storage'
+	},
+	{
+		...leadStory, position: 3, item_id: 'energy-01', desk: 'energy', source_id: 'canary-energy',
+		cluster_anchor_item_id: 'energy-01', score: 1.15, rank_score: 1.15, rank_term: 1.15, age_hours: 5,
+		reason_kind: 'desk-fallback', from_desk_fallback: true
+	}
+];
+
+function publishedRows(): Partial<Record<LedgerName, readonly object[]>> {
+	return {
+		'council-run-records': councilRecords(),
+		'counterfactual-scores': [{
+			version: COUNTERFACTUAL_SCORE_ROW_VERSION, date: DATE, run_id: SCORE_RUN_ID, vertical: 'ai',
+			url_key: URL_KEY, taken: true, lens_id: 'war', lens_bonus: 0.1, lens_multiplier: 1.25,
+			score_committed: 0.5, score_counterfactual: 0.525
+		}],
+		seen: [{ version: SEEN_ROW_VERSION, url_key: URL_KEY, first_seen_at: `${DATE}T05:00:00Z`, first_seen_run: SCORE_RUN_ID }],
+		published: [{ version: PUBLISHED_ROW_SCHEMA_VERSION, url_key: URL_KEY, published_on: DATE, item_id: 'ai-01' }],
+		'selection-runs': [selectionRun],
+		'selected-top-stories': leadStories
+	};
+}
+
+/**
+ * Give each published ledger one real row: the browser suite reads packed files,
+ * and an empty packed ledger proves only that the build did not crash. The other
+ * ledgers are filled elsewhere, and three services file their own run records.
+ */
+export function filePublishedRows(state: string): Partial<Record<LedgerName, number>> {
+	const rows = publishedRows();
+	const filed: Partial<Record<LedgerName, number>> = {};
+	const writes: LedgerWrite[] = [];
+	for (const ledger of PACKED_LEDGERS as LedgerName[]) {
+		const held = rows[ledger];
+		if (held === undefined) continue;
+		const writer = fixtureWriter(SCORE_RUN_ID, ledger === 'council-run-records'
+			? { job: 'save_council_results', producer: 'council.session' }
+			: {});
+		writes.push({ ledger, covers: DATE, writer, rows: held });
+		filed[ledger] = held.length;
+	}
+	for (const write of topicLedgerRows()) {
+		writes.push(write);
+		filed[write.ledger] = (filed[write.ledger] ?? 0) + write.rows.length;
+	}
+	fileLedgerWrites(state, writes);
+	filed['pages-publications'] = fileRunRecords(PAGES_RECORDS, state, '--target-sha', FIXTURE_SHA);
+	filed['live-telemetry-runs'] = fileRunRecords(LIVE_RECORDS, state);
+	filed.gardener = fileRunRecords(GARDENER_RECORDS, state, '--git-sha', FIXTURE_SHA);
+	return filed;
+}

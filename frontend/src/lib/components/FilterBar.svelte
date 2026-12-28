@@ -6,6 +6,8 @@
 	import { ICONS, type IconId } from '$lib/icons/generated';
 	import { dayRoot, verticalHref } from '$lib/links';
 	import type { DigestVerticalRef } from '$lib/payload/types';
+	import { glyphTone } from '$lib/reader-tones';
+	import { tick } from 'svelte';
 
 	let {
 		label,
@@ -52,7 +54,7 @@
 		placeholder: string;
 		showField?: boolean;
 		/** Set it and the field becomes a form with that button. The archive's
-		 * search costs a 43 MB download, so it is named before it is paid for. */
+		 * search costs a 36 MB download, so it is named before it is paid for. */
 		submitLabel?: string | null;
 		/** A hidden submit remains keyboard reachable and preserves native Enter submission. */
 		submitVisible?: boolean;
@@ -86,6 +88,35 @@
 	 * replaces it is worth rendering. Button pills are one of those things. */
 	const scripted = $derived(showField || !linked);
 
+	// The field stays out of the way until asked for, and a typed query keeps it open.
+	let opened = $state(false);
+	const open = $derived(opened || query !== '');
+	let finder = $state<HTMLButtonElement | null>(null);
+
+	async function toggleSearch() {
+		if (open) {
+			closeSearch();
+			return;
+		}
+		opened = true;
+		await tick();
+		document.getElementById(fieldId)?.focus();
+	}
+
+	function closeSearch() {
+		opened = false;
+		if (query !== '') {
+			query = '';
+			onType?.();
+		}
+	}
+
+	function escape(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || query !== '') return;
+		closeSearch();
+		finder?.focus();
+	}
+
 	// A vertical is declared in config and can be added without an icon. A pill
 	// with no mark is fine; a pill that throws is not.
 	function mark(id: string): IconId | null {
@@ -106,6 +137,7 @@
 		type="search"
 		bind:value={query}
 		oninput={() => onType?.()}
+		onkeydown={escape}
 		{placeholder}
 		autocomplete="off"
 		class="input"
@@ -114,10 +146,18 @@
 
 {#snippet body(vertical: DigestVerticalRef)}
 	{#if mark(vertical.id)}
-		<Icon id={mark(vertical.id) as IconId} size={14} />
+		<span class="glyph" style:color={glyphTone(vertical.id)}>
+			<Icon id={mark(vertical.id) as IconId} size={18} />
+		</span>
 	{/if}
 	{vertical.display_name}
-	{deskCount(vertical)}
+	<small>{deskCount(vertical)}</small>
+{/snippet}
+
+{#snippet everything()}
+	<span class="glyph all"><Icon id="topic-all" size={18} /></span>
+	All
+	{#if total !== null}<small>{total}</small>{/if}
 {/snippet}
 
 {#snippet pill(vertical: DigestVerticalRef)}
@@ -127,6 +167,7 @@
 			href={verticalHref(base, datePrefix, vertical.id)}
 			class="pill"
 			class:on
+			style:--pill-tone={glyphTone(vertical.id)}
 			aria-current={on ? 'page' : undefined}
 		>
 			{@render body(vertical)}
@@ -136,6 +177,7 @@
 			type="button"
 			class="pill"
 			class:on
+			style:--pill-tone={glyphTone(vertical.id)}
 			aria-pressed={on}
 			onclick={() => onTopic?.(on ? null : vertical.id)}
 		>
@@ -155,7 +197,7 @@
 					class:on={active === null}
 					aria-current={active === null ? 'page' : undefined}
 				>
-					All{total === null ? '' : ` ${total}`}
+					{@render everything()}
 				</a>
 			{:else}
 				<button
@@ -165,7 +207,7 @@
 					aria-pressed={active === null}
 					onclick={() => onTopic?.(null)}
 				>
-					All{total === null ? '' : ` ${total}`}
+					{@render everything()}
 				</button>
 			{/if}
 
@@ -188,7 +230,20 @@
 	{/if}
 
 	{#if showField}
-		<div class="field" data-filter-scripted>
+		<button
+			type="button"
+			class="find"
+			bind:this={finder}
+			aria-label="Search this page"
+			title="Search this page"
+			aria-expanded={open}
+			aria-controls="{fieldId}-panel"
+			onclick={() => void toggleSearch()}
+			data-filter-scripted
+		>
+			<Icon id="search" size={18} />
+		</button>
+		<div class="field" id="{fieldId}-panel" hidden={!open} data-filter-scripted>
 			{#if submitLabel}
 				<form class="field-row" onsubmit={submit}>
 					{@render box()}
@@ -236,67 +291,107 @@
 {/if}
 
 <style>
+	/* One band that stays under the reading bar, and takes its place when the bar steps away. */
 	.filter-bar {
+		position: sticky;
+		inset-block-start: var(--header-height);
+		z-index: 20;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
-		gap: var(--space-3);
-		margin-block-end: var(--space-5);
-		padding-block-start: var(--space-3);
-		border-block-start: 1px solid var(--color-rule);
+		gap: var(--space-2);
+		margin-block-end: var(--space-4);
+		padding-block: var(--space-2);
+		background: var(--color-bg);
+		transition: inset-block-start var(--dur-base) var(--ease-standard);
+	}
+	:global(html[data-header-away]) .filter-bar {
+		inset-block-start: 0;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.filter-bar {
+			transition: none;
+		}
 	}
 
 	/* No `display` on either group that carries `data-filter-scripted`: the
 	   `<noscript>` rule above hides them by attribute, and a scoped class rule
 	   would outrank it. The flex lives on the row inside each one. */
 	.pills {
-		flex: 1 1 100%;
+		flex: 1 1 0;
 		min-inline-size: 0;
 	}
 
+	/* One row that scrolls; the fade says there is more, and the padding keeps
+	   focus rings and the last pill clear of it. */
 	.pill-row {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
+		margin: -3px;
+		padding: 3px 1.75rem 3px 3px;
+		overflow-x: auto;
+		scrollbar-width: none;
+		-webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+		mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+	}
+
+	.pill-row::-webkit-scrollbar {
+		display: none;
 	}
 
 	.pill {
 		display: inline-flex;
+		flex: none;
 		align-items: center;
-		gap: var(--space-1);
-		min-block-size: 2.75rem;
+		gap: var(--space-2);
+		min-block-size: 2.5rem;
 		padding-inline: var(--space-3);
 		border: 1px solid var(--color-rule);
 		border-radius: var(--radius-full);
+		background: var(--color-surface);
 		font-size: var(--text-sm);
+		font-weight: 600;
 		line-height: var(--leading-sm);
-		color: var(--color-text-secondary);
+		color: var(--color-text);
 		white-space: nowrap;
 		transition:
-			color var(--dur-fast) ease,
+			background-color var(--dur-fast) ease,
 			border-color var(--dur-fast) ease;
+	}
+
+	.pill small {
+		color: var(--color-text-tertiary);
+		font-size: var(--text-xs);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.glyph {
+		display: inline-flex;
+	}
+
+	.glyph.all {
+		color: var(--color-accent);
 	}
 
 	.pill:hover {
 		border-color: var(--color-rule-strong);
-		color: var(--color-text);
 	}
 
 	.pill.on {
-		border-color: var(--color-accent);
-		background: var(--tint-accent);
-		color: var(--color-accent);
-		font-weight: 600;
+		border-color: color-mix(in srgb, var(--pill-tone, var(--color-accent)) 65%, transparent);
+		background: color-mix(in srgb, var(--pill-tone, var(--color-accent)) 16%, var(--color-surface));
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pill-tone, var(--color-accent)) 65%, transparent);
 	}
 
 	.more {
-		max-inline-size: 100%;
+		flex: none;
+		white-space: nowrap;
 	}
 
 	/* The default disclosure triangle is dropped by `inline-flex` in Chrome and
 	   Safari and kept in Firefox, where it would sit inside the pill's own
-	   outline. The open row of topics below is the state indicator. */
+	   outline. The open row of topics beside it is the state indicator. */
 	summary {
 		cursor: pointer;
 		list-style: none;
@@ -307,11 +402,35 @@
 	}
 
 	.folded {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
+		display: inline-flex;
 		gap: var(--space-2);
-		margin-block-start: var(--space-2);
+		margin-inline-start: var(--space-2);
+		vertical-align: top;
+	}
+
+	.find {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		inline-size: 2.5rem;
+		block-size: 2.5rem;
+		border: 1px solid var(--color-rule);
+		border-radius: var(--radius-full);
+		background: var(--color-surface);
+		color: var(--color-text-secondary);
+		cursor: pointer;
+	}
+
+	.find:hover {
+		border-color: var(--color-rule-strong);
+		color: var(--color-text);
+	}
+
+	.find[aria-expanded='true'] {
+		border-color: var(--color-accent);
+		background: var(--tint-accent);
+		color: var(--color-accent);
 	}
 
 	/* No `display` here: the `<noscript>` rule above sets `display: none` on this
@@ -330,10 +449,10 @@
 	.input {
 		flex: 1 1 100%;
 		min-inline-size: 0;
-		min-block-size: 2.75rem;
-		padding-inline: var(--space-3);
-		border: 1px solid var(--color-rule);
-		border-radius: var(--radius-md);
+		min-block-size: 2.5rem;
+		padding-inline: var(--space-4);
+		border: 1px solid var(--color-rule-strong);
+		border-radius: var(--radius-full);
 		background: var(--color-surface);
 		font-size: var(--text-base);
 		color: var(--color-text);
@@ -349,10 +468,10 @@
 		align-items: center;
 		gap: var(--space-1);
 		margin-inline-start: auto;
-		min-block-size: 2.75rem;
+		min-block-size: 2.5rem;
 		padding-inline: var(--space-3);
 		border: 1px solid var(--color-rule);
-		border-radius: var(--radius-md);
+		border-radius: var(--radius-full);
 		font-size: var(--text-sm);
 		line-height: var(--leading-sm);
 		color: var(--color-text-secondary);
@@ -404,12 +523,13 @@
 
 	/* Matches frame.breakpoints_px[1]; custom properties cannot set media queries. */
 	@media (min-width: 1024px) {
-		.pills {
-			flex: 2 1 0;
+		.field {
+			order: 1;
+			flex: 0 0 17.5rem;
 		}
 
-		.field {
-			flex: 1 1 0;
+		.find {
+			order: 2;
 		}
 	}
 </style>

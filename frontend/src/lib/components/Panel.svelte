@@ -22,6 +22,7 @@
 	export interface PanelReserved {
 		readonly width: number;
 		readonly height: number;
+		readonly phoneHeight?: number;
 		readonly name?: string;
 		readonly label?: string;
 		readonly kind?: string;
@@ -53,6 +54,7 @@
 		intro = null,
 		scriptless = null,
 		actions = null,
+		actionsOnTitle = false,
 		filters = null,
 		headline = null,
 		controls,
@@ -96,6 +98,8 @@
 		scriptless?: Snippet | null;
 		/** Optional controls that act on the panel as a whole. */
 		actions?: Snippet | null;
+		/** Keep actions beside the title when there is no separate headline or filter. */
+		actionsOnTitle?: boolean;
 		/** Choices that narrow what the panel draws; they open its control line. */
 		filters?: Snippet | null;
 		/** The headline figure of a panel without filters; it shares the control line. */
@@ -133,7 +137,7 @@
 	const reservedName = $derived(reserved?.name ?? id ?? '');
 	const reservedLabel = $derived(reserved?.label ?? title);
 	const contentReady = $derived(normalizedState === 'ready' || reserved === null);
-	const hasControlLine = $derived(actions !== null || filters !== null || headline !== null);
+	const hasControlLine = $derived((actions !== null && !actionsOnTitle) || filters !== null || headline !== null);
 </script>
 
 {#snippet headingText()}
@@ -191,7 +195,7 @@
 		{#if !hasControlLine}{@render actionBar()}{/if}
 		{#if resolvedNote}<p class="panel-note">{resolvedNote}</p>{/if}
 		{#if hasControlLine}
-			<div class="panel-tools">
+			<div class="panel-tools" class:has-filters={filters !== null}>
 				{#if filters}
 					<div class="panel-filters">{#if contentReady}{@render filters()}{/if}</div>
 				{:else if headline}
@@ -215,6 +219,7 @@
 					panelState="loading"
 					width={reserved.width}
 					height={reserved.height}
+					phoneHeight={reserved.phoneHeight}
 					name={reservedName}
 					label={reservedLabel}
 					record={reserved.record ?? true}
@@ -255,6 +260,7 @@
 				<Reserved
 					panelState={normalizedState}
 					height={reserved.height}
+					phoneHeight={reserved.phoneHeight}
 					width={reserved.width}
 					name={reservedName}
 					label={reservedLabel}
@@ -453,6 +459,11 @@
 		margin-inline-start: auto;
 	}
 
+	/* A wrapped pill block is tall; the buttons stay level with its first row. */
+	.panel-tools.has-filters .panel-actions {
+		align-self: flex-start;
+	}
+
 	/* Buttons on the title row arrive with the data, so they add no height. */
 	.panel-head > .panel-actions {
 		margin-block: calc((var(--console-panel-title-leading) - var(--console-panel-action)) / 2);
@@ -476,6 +487,18 @@
 		}
 
 		.panel-tools .panel-action-group {
+			justify-content: flex-start;
+		}
+
+		/* A title-row toggle takes the next row and lines up like the other panels'. */
+		.panel-head > .panel-actions:has(:global([role='radiogroup'])) {
+			flex: 1 0 100%;
+			flex-wrap: nowrap;
+			align-items: flex-start;
+			margin-block: 0;
+		}
+
+		.panel-head > .panel-actions:has(:global([role='radiogroup'])) .panel-action-group {
 			justify-content: flex-start;
 		}
 	}

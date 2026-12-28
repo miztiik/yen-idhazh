@@ -1,49 +1,95 @@
 <script lang="ts">
-	/** Read the summary aloud, on the device, when the reader asks.
+	/** Which button reads this story aloud, and is it reading now?
 	 *
-	 * The browser's own speech synthesis: no model, no download, no network, and
-	 * nothing on the digest's critical path. If the browser has no voice the
-	 * control does not render - a button that does nothing is worse than none.
+	 * The voice and player load only when a reader presses a button, so nothing
+	 * is on the digest's critical path. No voice on this browser, no button.
 	 */
+	import { getContext, onMount } from 'svelte';
 	import Icon from '$lib/icons/Icon.svelte';
-	import { onMount } from 'svelte';
+	import { describeStory } from '$lib/speech/describe-story';
+	import { LISTENING, type Listening } from '$lib/speech/listening-context';
+	import type { DigestViewItem } from '$lib/payload/types';
+	import SoundMeter from './SoundMeter.svelte';
 
-	let { title, summary }: { title: string; summary: string } = $props();
+	let { item }: { item: DigestViewItem } = $props();
+	const listening = getContext<Listening | undefined>(LISTENING);
+	let mounted = $state(false);
+	onMount(() => void (mounted = true));
 
-	let supported = $state(false);
-	let speaking = $state(false);
-
-	onMount(() => {
-		supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
-		return () => {
-			if (supported) window.speechSynthesis.cancel();
-		};
-	});
-
-	function toggle() {
-		if (!supported) return;
-		if (speaking) {
-			window.speechSynthesis.cancel();
-			speaking = false;
-			return;
-		}
-		window.speechSynthesis.cancel();
-		const utterance = new SpeechSynthesisUtterance(`${title}. ${summary}`);
-		utterance.onend = () => (speaking = false);
-		utterance.onerror = () => (speaking = false);
-		speaking = true;
-		window.speechSynthesis.speak(utterance);
-	}
+	const current = $derived(listening?.story === item.item_id);
+	const phase = $derived(!current ? 'idle' : listening!.playing ? 'playing' : 'paused');
+	const LABELS = {
+		idle: 'Read this summary aloud',
+		playing: 'Pause reading',
+		paused: 'Resume reading'
+	} as const;
 </script>
 
-{#if supported}
+{#if mounted && listening?.supported}
 	<button
 		type="button"
-		onclick={toggle}
-		class="inline-flex min-h-11 items-center gap-1.5 text-text-tertiary hover:text-accent"
-		aria-label={speaking ? 'Stop reading aloud' : 'Read this summary aloud'}
+		onclick={() => listening.press(describeStory(item))}
+		class="inline-flex min-h-11 min-w-16 items-center justify-center gap-1.5 text-text-tertiary hover:text-accent"
+		aria-label={LABELS[phase]}
+		data-listen-state={phase}
 	>
-		<Icon id="read-aloud" size={14} />
-		{speaking ? 'Stop' : 'Listen'}
+		{#if phase === 'idle'}
+			<Icon id="read-aloud" size={14} />
+			Listen
+		{:else}
+			<span class="disc">
+				{#if phase === 'playing'}
+					<SoundMeter />
+					<span class="on-hover"><Icon id="pause" size={16} /></span>
+				{:else}
+					<Icon id="play" size={16} />
+				{/if}
+			</span>
+		{/if}
 	</button>
 {/if}
+
+<style>
+	.disc {
+		position: relative;
+		display: grid;
+		place-items: center;
+		inline-size: 2rem;
+		block-size: 2rem;
+		border-radius: var(--radius-full);
+		background: var(--color-tint-accent);
+		color: var(--color-accent);
+	}
+
+	.on-hover {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		opacity: 0;
+		transition: opacity var(--dur-fast) var(--ease-standard);
+	}
+
+	.disc :global(.meter) {
+		transition: opacity var(--dur-fast) var(--ease-standard);
+	}
+
+	/* A pointer or the keyboard shows what a press would do; a tap keeps the wave. */
+	@media (hover: hover) {
+		button:hover .on-hover {
+			opacity: 1;
+		}
+
+		button:hover .disc :global(.meter) {
+			opacity: 0;
+		}
+	}
+
+	button:focus-visible .on-hover {
+		opacity: 1;
+	}
+
+	button:focus-visible .disc :global(.meter) {
+		opacity: 0;
+	}
+</style>

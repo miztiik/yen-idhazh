@@ -5,6 +5,7 @@ import { postFingerprint } from "./routes/fingerprint.route";
 import { FingerprintHealthSchema } from "./fingerprint-response";
 import type { FingerprintEventOutput } from "./create-fingerprint-event";
 import { HOST_HARDWARE_VERSION } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 
 // Calendar-versioned routes identify the API protocol, not operator controls.
 export const FINGERPRINT_PATH = `/api/${HOST_HARDWARE_VERSION}/capture-host-fingerprint`;
@@ -13,7 +14,7 @@ export function createFingerprintHandler(
   config: ServiceConfig, settings: SelectedSettings, options: PersistenceOptions,
   diagnostics: { writeEvent?: FingerprintEventOutput } = {},
 ) {
-  const writeEvent: FingerprintEventOutput = diagnostics.writeEvent ?? (event => { console.error(JSON.stringify(event)); });
+  const writeEvent: FingerprintEventOutput = diagnostics.writeEvent ?? writeEventLine;
   return async (request: Request): Promise<Response> => {
     const path = new URL(request.url).pathname;
     if (path === HEALTH_PATH && request.method === "GET") {

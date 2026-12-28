@@ -2,7 +2,6 @@
 import { z } from "zod";
 import { DateStampSchema, RunIdSchema, SchemaVersionSchema, reject } from "./primitives";
 
-// backend/idhazh/contracts/counterfactual_score.py owns this row; this is its hand copy, held in step by test_ledger_column_parity.py.
 export const COUNTERFACTUAL_SCORE_ROW_VERSION = "2026-09-14T11:00" as const;
 // Two six-place roundings of a score and one of the lens term can disagree by this much and still be rounding.
 const SCORE_TOLERANCE = 2e-6;
@@ -33,7 +32,11 @@ export const CounterfactualScoreRowSchema = z.strictObject({
 }).meta({
   version: COUNTERFACTUAL_SCORE_ROW_VERSION,
   changelog: [
-    { version: COUNTERFACTUAL_SCORE_ROW_VERSION, change: "Initial shape: the desk, the address, whether the run took it, the lens." },
+    {
+      version: COUNTERFACTUAL_SCORE_ROW_VERSION,
+      change: "Initial shape: the desk, the address, whether the run took it, the lens.",
+      why: "A lens weight was a number somebody picked and no committed file priced it.",
+    },
   ],
 });
 export type CounterfactualScoreRow = z.infer<typeof CounterfactualScoreRowSchema>;

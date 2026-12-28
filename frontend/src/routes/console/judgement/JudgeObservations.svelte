@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
+	import type { RouteTabItem } from '$lib/components/RouteTabs.svelte';
 	import { daysInWindow } from '$lib/charts/viewport';
 	import { judgeCanaries } from '$lib/console/judge-canaries';
 	import {
@@ -33,7 +34,7 @@
 	import JudgeVisualTrial from './JudgeVisualTrial.svelte';
 	import PairScoreDrift from './PairScoreDrift.svelte';
 
-	let { windowDays, presets, onWindowChange, group, rules, knobs, chart, assemblyFloor }: {
+	let { windowDays, presets, onWindowChange, group, rules, knobs, chart, assemblyFloor, tabs, onTabSelect }: {
 		windowDays: number;
 		presets: readonly number[];
 		onWindowChange: (days: number) => void;
@@ -42,6 +43,8 @@
 		knobs: ConsoleConfig;
 		chart: ChartConfig;
 		assemblyFloor: number;
+		tabs: readonly RouteTabItem[];
+		onTabSelect: (id: string) => void;
 	} = $props();
 
 	let ready = $state(false);
@@ -237,7 +240,9 @@
 
 <ConsoleRouteFrame route="judgement" days={windowDays} {presets} {ready} busy={answers.includes('pending')}
 	sourceStatus={sourceStatus()} {onWindowChange} {answers} {through} recordScope={group.title}
-	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry}>
+	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry} {tabs} activeTab="similarity" tabsLabel="Judgement sections"
+	{onTabSelect}>
+	<div role="tabpanel" aria-labelledby="route-tab-similarity">
 	<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 		<div class="digest-control">
 			<label>
@@ -282,6 +287,7 @@
 		{/if}
 		<JudgeDigestDetails {selected} {identity} {detail} {dayNote} {chart} canaries={legacyCanaries} />
 	</PanelGroup>
+	</div>
 </ConsoleRouteFrame>
 
 <style>

@@ -177,6 +177,35 @@ test('both query doors expose one native serving column across old and new files
 	}
 });
 
+test('both query doors cut a planner ledger, whose rows carry no covers, on their date', async ({}, info) => {
+	const db = await nodeEngine(locate, engineExtensionRepository());
+	const files: string[] = [];
+	try {
+		for (const [at, rows] of [
+			`('2026-12-01', 'a'), ('2026-12-02', 'b')`, `('2026-12-03', 'c'), ('2026-12-04', 'd')`
+		].entries()) {
+			const output = info.outputPath(`planner-${at}.parquet`);
+			const safeOutput = output.replaceAll('\\', '/').replaceAll("'", "''");
+			mkdirSync(path.dirname(output), { recursive: true });
+			await db.rows(`COPY (SELECT * FROM (VALUES ${rows}) t("date", "feed_id")) TO '${safeOutput}' (FORMAT PARQUET)`, []);
+			files.push(await db.register(new Uint8Array(readFileSync(output))));
+		}
+		const span = { from: '2026-12-02', to: '2026-12-03', columns: ['feed_id'], where: [] };
+		const columns = new Set(['date', 'feed_id']);
+		const inputs = [
+			{ name: files[0]!, spans: [{ from: span.from, to: span.from }], columns },
+			{ name: files[1]!, spans: [{ from: span.to, to: span.to }], columns }
+		];
+		const expected = [{ feed_id: 'b' }, { feed_id: 'c' }];
+		expect(await rowsFor(db, inputs, span, span.to, () => {})).toEqual(expected);
+		await createOwnedView(db, 'feed-health-state', inputs.map(({ name, spans }) => ({ name, window: spans[0]! })), false);
+		expect(await db.rows('SELECT "feed_id" FROM "feed-health-state" ORDER BY 1', [])).toEqual(expected);
+	} finally {
+		await dropOwnedViews(db);
+		await db.drop(files);
+	}
+});
+
 test('a panel reread forgets only its named indexes and failed files', async () => {
 	const far = dataPath(LEDGER, 'daily', '2026-09-02');
 	const otherIndex = indexPath('item-health', 'daily');
@@ -431,6 +460,7 @@ interface Asked {
 	path: string;
 	version: string | null;
 	cache: RequestCache | undefined;
+	priority: RequestPriority | undefined;
 	headers: Record<string, string>;
 	/** What the recorded response answered: a status, or a fetch that threw. */
 	answered: number | 'throw';
@@ -462,6 +492,7 @@ function recorded(rules: Record<string, Rule> = {}, state: string = STATE, prefi
 			path: relative,
 			version: address.searchParams.get('v'),
 			cache: init.cache,
+			priority: init.priority,
 			headers: headersOf(init.headers),
 			answered: answer === 'throw' ? 'throw' : answer.status
 		});
@@ -1059,7 +1090,7 @@ test.describe('the four states, before the engine is needed', () => {
 		expect(warned.join('\n')).toContain('arrived as 13638 bytes and its entry says 13639');
 	});
 
-	test('a staged index revalidates, and a data file uses the version its entry names', async () => {
+	test('a staged index revalidates, and a data file is asked for by its entry version at low priority', async () => {
 		const { fetcher, asked } = recorded();
 		await readSlice(freshPage(fetcher), LEDGER, ask('2026-08-30', '2026-09-01'));
 		// The fixture's month entry for 2026-08 holds 3 rows in 13,639 bytes, and its day entry
@@ -1072,9 +1103,11 @@ test.describe('the four states, before the engine is needed', () => {
 		for (const one of asked) {
 			if (one.path.endsWith('.json')) {
 				expect(one, one.path).toMatchObject({ cache: 'no-cache', version: null });
+				expect(one.priority, one.path).toBeUndefined();
 			} else {
 				expect(one.version, one.path).toBe(versions[one.path]);
 				expect(one.cache, one.path).toBeUndefined();
+				expect(one.priority, one.path).toBe('low');
 			}
 		}
 	});

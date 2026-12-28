@@ -4,7 +4,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tableFromIPC } from "apache-arrow";
 import { readMetadata, readParquet } from "parquet-wasm/esm";
-import { SeenRowContract, VisualPruneRowContract } from "@idhazh/common-contracts";
+import {
+  SeenRowContract, TASK_PERFORMANCE_VERSION, TaskPerformanceRowSchema, VisualPruneRowContract,
+} from "@idhazh/common-contracts";
+import type { WriterIdentity } from "@idhazh/common-contracts";
 import {
   appendIdentityColumns, describeObjectSchema, initializeParquetWasm, LEDGER_DECLARATIONS, maintainLedgerPeriod,
   readStoredLedgerFile,
@@ -196,19 +199,20 @@ describe("a month and a year, from the files below them", () => {
     return { run, next, one: written(one).target_path, two: written(two).target_path };
   }
 
-  test("joins day files as they are, one row group per day, and says a coarser file means nothing to do", async () => {
+  test("joins day files as they are into one row group, and says a coarser file means nothing to do", async () => {
     const s = await repository();
     const { run, next, one, two } = await twoDays(s);
 
     const month = written(await maintain(s, "monthly", "2026-12", { compact: [two, one] }));
 
-    expect(month).toMatchObject({ row_count: 2, row_groups: 2, built_from: 2, expected_target_sha256: null });
+    // A row group per day would make a month file about a third bigger.
+    expect(month).toMatchObject({ row_count: 2, row_groups: 1, built_from: 2, expected_target_sha256: null });
     expect(sorted(month.delete_paths)).toEqual(sorted([one, two]));
     const file = await readStaged(s, month);
     expect(runsOf(file)).toEqual([run, next]);
     // Each row keeps the identity its raw file gave it: a compact file never says the compaction filed it.
     expect(file.rows.map(({ identity }) => [identity.covers, identity.run_id])).toEqual([[DAY, run], [NEXT_DAY, next]]);
-    expect(file.rowGroups).toBe(2);
+    expect(file.rowGroups).toBe(1);
 
     await installMaintained(s.root, month);
     expect(await maintain(s, "daily", DAY, { compact: [month.target_path] }))
@@ -228,7 +232,7 @@ describe("a month and a year, from the files below them", () => {
 
     const result = written(await maintain(s, "monthly", "2026-12", { compact: [month.target_path], raw: late }));
 
-    expect(result).toMatchObject({ row_count: 2, row_groups: 2, built_from: 2, delete_paths: late });
+    expect(result).toMatchObject({ row_count: 2, row_groups: 1, built_from: 2, delete_paths: late });
     expect(result.expected_target_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(result.input_files.map(file => file.path)).toEqual(sorted([month.target_path, ...late]));
     const file = await readStaged(s, result);
@@ -409,6 +413,43 @@ describe("what it refuses, by name, without changing a file", () => {
 
     expect(answer).toMatchObject({ reason: "unreadable-member", path: `state/${path}` });
     expect(await exists(join(s.root, ...good.split("/")))).toBe(true);
+    expect(await exists(join(s.root, s.staging, "state"))).toBe(false);
+  });
+
+  test("an incomplete raw Task Performance layout is refused before a compact file is staged", async () => {
+    const s = await repository();
+    const registration = registryOf("task-performance");
+    const declaration = LEDGER_DECLARATIONS["task-performance"];
+    const writer: WriterIdentity = {
+      ...writerOf("2026-12-01-2"), job: null, pipeline_name: "council", task_name: "serve-judge",
+    };
+    const row = TaskPerformanceRowSchema.parse({
+      version: TASK_PERFORMANCE_VERSION, date: DAY, run_id: writer.run_id,
+      pipeline_name: writer.pipeline_name, task_name: writer.task_name, shard: 0,
+      task_kind: "workflow-task", outcome: "success", elapsed_ms: 1,
+    });
+    const columns = appendIdentityColumns(
+      describeObjectSchema(TaskPerformanceRowSchema).fields
+        .filter(({ name }) => name !== "completed_count"),
+    );
+    const file = await writeStoredFile({
+      root: join(s.root, "state"), registration, covers: DAY, period: null,
+      rowSchemaVersion: TASK_PERFORMANCE_VERSION, columns, writer,
+      rows: [{
+        ...identityCellsOf(registration, DAY, writer),
+        ...Object.fromEntries(Object.entries(row).filter(([name]) => name !== "completed_count")),
+      }],
+    });
+    const path = `state/${file.path}`;
+
+    const answer = await refusalOf(maintainLedgerPeriod({
+      root: s.root, declaration, registry: registration, settings: SETTINGS,
+      period: "daily", covers: DAY, sources: { raw: [path], compact: [] },
+      maxRawFiles: 100, writer: COMPACTION, stagingRoot: s.staging, nowMs: PINNED_MS,
+    }));
+
+    expect(answer).toMatchObject({ reason: "unreadable-member", path });
+    expect(await exists(join(s.root, ...path.split("/")))).toBe(true);
     expect(await exists(join(s.root, s.staging, "state"))).toBe(false);
   });
 

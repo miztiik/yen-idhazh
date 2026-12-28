@@ -1,7 +1,8 @@
-/** Does a task end on the right word and give a person accurate next-step copy, and does its finished event say what its pass did and name its error by type alone? */
+/** Does a task end on the right word and give a person accurate next-step copy, and does its finished event say what its pass did and name its error without quoting it? */
 import { describe, expect, test } from "bun:test";
 import { GardenerFaultSchema, RecoveryNoteSchema, TaskOutcomeSchema, stopFor } from "@idhazh/common-contracts";
 import type { GardenerFault, TaskOutcome } from "@idhazh/common-contracts";
+import { PeriodMaintenanceFailure } from "@idhazh/ledger-file-writer";
 import { classifyTaskOutcome } from "../src/classify-task-outcome";
 import { createTaskFinishedData } from "../src/create-task-finished-data";
 import { FAULT_REASONS, RECOVERY_NOTES, TASK_NEXT_STEPS, nextStepOf } from "../src/declare-task-next-steps";
@@ -17,13 +18,13 @@ const SETTING = "dry_run: false in config/gardener/<task>.json";
 // The fault each stop that has one carries, unless a case names another.
 const NATURAL_FAULT = { failed: "raised", deferred: "api-unavailable" } as const;
 
-// A pass over workflow runs that took `taken` and stopped where it says. The counts agree the way `takeMembers`
+// A pass over GitHub artifacts that took `taken` and stopped where it says. The counts agree the way `takeMembers`
 // keeps them: a member the pass stopped at was selected and not taken, and a stop for a fault carries that fault.
 function aPass(changes: { dry_run: boolean; stopped_because: Pass["stopped_because"] } & Partial<PassFields>): Pass {
   const taken = changes.taken ?? TAKEN;
   const stopped = changes.stopped_because;
   return createPass({
-    collection: "workflow-runs", since: null, until: "2026-07-06", ceiling: stopped === "ceiling" ? taken.length : null, seen: 10,
+    collection: "workflow-artifacts", since: null, until: "2026-07-06", ceiling: stopped === "ceiling" ? taken.length : null, seen: 10,
     selected: taken.length + (changes.resume_from === undefined || changes.resume_from === null ? 0 : 1), written: [], bytes_freed: 0,
     resume_from: null, fault: stopped === "failed" || stopped === "deferred" ? NATURAL_FAULT[stopped] : null, ...changes, taken,
   });
@@ -53,7 +54,7 @@ test.each(WORDS)("a task ends on the first word that holds: %s", (_label, pass, 
   expect(classifyTaskOutcome(pass)).toBe(word);
 });
 
-const finishedOf = (pass: Pass, failure: unknown = null) => createTaskFinishedData(pass, { task: "workflow-runs", durationMs: 0, failure, collection: null });
+const finishedOf = (pass: Pass, failure: unknown = null) => createTaskFinishedData(pass, { task: "workflow-artifacts", durationMs: 0, failure, collection: null });
 
 // A sentence that says a member is gone in one of these direct forms would disagree with the fields of the event, which say what was taken.
 const EXPLICIT_REMOVAL_FORM = /\b(?:(?:member|file|day|period)s?\s+(?:is|are|was|were|has been|have been)\s+(?:gone|deleted|removed)|(?:gone|deleted|removed)\s+(?:\d+\s+)?(?:member|file|day|period)s?)\b/i;
@@ -130,6 +131,15 @@ describe("a finished task's event", () => {
   });
 
   test("a pass that raised nothing names no error and no place", () => {
-    expect([finishedOf(NOTHING).error, finishedOf(NOTHING).where]).toEqual([null, null]);
+    expect([finishedOf(NOTHING).error, finishedOf(NOTHING).where, finishedOf(NOTHING).writer_failure]).toEqual([null, null, null]);
+  });
+
+  test("a ledger file writer failure names its stage and code, and nothing its cause said", () => {
+    const full = Object.assign(new Error("no space left writing example.invalid/row"), { code: "ENOSPC" });
+
+    const data = finishedOf(aPass({ dry_run: false, stopped_because: "failed", taken: [] }), new PeriodMaintenanceFailure("write-compact", full));
+
+    expect([data.error, data.writer_failure]).toEqual(["PeriodMaintenanceFailure", { stage: "write-compact", code: "no-space" }]);
+    expect(JSON.stringify(data)).not.toContain("example.invalid");
   });
 });

@@ -1,6 +1,6 @@
 # Which order a saved observation clock proves
 
-**Last Updated**: 2026-10-31
+**Last Updated**: 2026-12-25
 
 Native feed-health `checked_at` and live run `captured_at`
 retain the precision their producer actually captured. The field-specific
@@ -65,11 +65,7 @@ reads, can still support a decision.
 Unknown availability alone does not withhold an allowed source. The console
 keeps that limitation visible without counting it as a withheld source.
 
-The Python reader's legacy HTTP 410 fold similarly uses only runs proved to
-follow every productive read; known permanent retirements are honored.
-Conflicting latest permission answers with overlapping times are unavailable,
-not fabricated consent or a fabricated robots failure.
-The TypeScript planner's permanent retirement authority is instead its
+The planner's permanent retirement authority is its
 [curated source registry](../sources/planner-feed-history.md).
 
 ## Compaction preservation
@@ -82,7 +78,7 @@ not the check instant, and is never a missing ordering field.
 
 Existing fixture cases exercise reversed opaque run IDs, precise later checks,
 legacy equal seconds, frozen precise clocks, mixed precision, order-insensitive
-failures and known retirement. Both native implementations read actual packed
+failures and known retirement. The TypeScript readers read actual packed
 files; no mock or network fixture supplies a verdict.
 
 ## Design rationale
@@ -90,7 +86,6 @@ files; no mock or network fixture supplies a verdict.
 Field-specific precision preserves actual health observations without relaxing
 the global timestamp type or inventing ordering within an old recorded second.
 The live run context preserves its captured string without a request journal.
-Existing CI remains authoritative for native Python.
 
 The frontend and TypeScript planner share the framework-free observation-order
 source module in the existing common-contracts package to keep one TypeScript

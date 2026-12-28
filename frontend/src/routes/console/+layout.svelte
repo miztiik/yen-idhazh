@@ -8,12 +8,15 @@
 	import ConsoleSources from '$lib/components/ConsoleSources.svelte';
 	import ConsoleWindowPopover from '$lib/components/ConsoleWindowPopover.svelte';
 	import HorizonBeam from '$lib/components/HorizonBeam.svelte';
-	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import ChatGlyph from '$lib/components/ChatGlyph.svelte';
+	import SiteMenu from '$lib/components/SiteMenu.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
 	import ChartTooltip from '$lib/console/ChartTooltip.svelte';
-	import BackToTop from '$lib/components/BackToTop.svelte';
+	import SiteFooter from '$lib/components/SiteFooter.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
+	import { hideOnScroll } from '$lib/hide-on-scroll';
 	import { consoleDestinations } from '$lib/console/console-destinations';
+	import { judgementGroupHref } from '$lib/console/judgement/tabs';
 	import { machineGroupHref } from '$lib/console/machine/tabs';
 	import { dayKey } from '$lib/charts/viewport';
 	import { consoleChromeOf } from '$lib/console/chrome';
@@ -35,6 +38,7 @@
 	const configured = consoleKnobs();
 	const hoverEnabled = consoleHoverReadout();
 	const siteTitle = $derived(data.ui?.site_title ?? 'Yen Idhazh');
+	const chat = $derived(data.ui?.chat_page === true);
 	const routes = $derived(consoleDestinations(data.routes));
 	const route = $derived(
 		routes.find((entry) => {
@@ -45,6 +49,7 @@
 	const active = $derived(route.id);
 	const contents = $derived.by(() => {
 		const groups = routeConsole(active).panel_groups.filter((group) => group.title !== '');
+		if (active === 'judgement') return groups.map((group) => ({ ...group, href: judgementGroupHref(group.id, base) }));
 		if (active !== 'machine') return groups;
 		return groups.map((group) => ({ ...group, href: machineGroupHref(group.id, groups, base) }));
 	});
@@ -53,6 +58,7 @@
 
 	let chosen = $state(configured.default_window_days);
 	let now = $state<number | null>(null);
+	const utcDay = $derived(now === null ? null : dayKey(new Date(now)));
 	let railCollapsed = $state(false);
 	let scrolled = $state(false);
 	let isBelowDesktop = $state(false);
@@ -68,7 +74,7 @@
 	provideWindowSlot((source) => { handed = source; }, {
 		get days() { return chosen; },
 		select: preference.select
-	}, () => now === null ? null : dayKey(new Date(now)),
+	}, () => utcDay,
 	(includesLive) => generation + (includesLive ? liveGeneration : 0), (notes) => { panelNotes = notes; });
 	const windowSource = $derived<WindowSource>(handed !== null && handed.route === active ? handed : {
 		route: active, days: chosen, presets: configured.window_presets, busy: false, ready: false,
@@ -182,7 +188,6 @@
 	let labels = $state.raw<ChartLabels | null>(null);
 	provideChartLabels(() => labels);
 
-	let heading = $state<HTMLHeadingElement | null>(null);
 	let toolbar = $state<HTMLElement | null>(null);
 	onMount(() => {
 		try {
@@ -214,20 +219,24 @@
 			phoneQuery.removeEventListener('change', syncPhone);
 		};
 	});
+	// Sticky parts sit under the bar while it shows; a jump to a panel always leaves room for it.
+	function followBar() {
+		if (toolbar === null) return;
+		const root = document.documentElement;
+		const height = getComputedStyle(toolbar).position === 'sticky' ? toolbar.getBoundingClientRect().height : 0;
+		root.style.setProperty('--console-bar-height', `${height}px`);
+		root.style.setProperty('--console-toolbar-height', `${toolbar.hasAttribute('data-away') ? 0 : height}px`);
+	}
 	onMount(() => {
 		if (toolbar === null) return;
-		const node = toolbar;
 		const root = document.documentElement;
-		const previous = root.style.getPropertyValue('--console-toolbar-height');
-		const measure = () => root.style.setProperty('--console-toolbar-height',
-			`${getComputedStyle(node).position === 'sticky' ? node.getBoundingClientRect().height : 0}px`);
-		const observer = new ResizeObserver(measure);
-		observer.observe(node);
-		measure();
+		const observer = new ResizeObserver(followBar);
+		observer.observe(toolbar);
+		followBar();
 		return () => {
 			observer.disconnect();
-			if (previous) root.style.setProperty('--console-toolbar-height', previous);
-			else root.style.removeProperty('--console-toolbar-height');
+			root.style.removeProperty('--console-bar-height');
+			root.style.removeProperty('--console-toolbar-height');
 		};
 	});
 	onMount(() => {
@@ -247,11 +256,12 @@
 
 <div class="console-frame" data-surface="operator" data-console-route={active} data-console-chrome={chrome}>
 	<span class="console-label-measure" aria-hidden="true" use:measureChartLabels={(value) => { labels = value; }}>0123456789</span>
-	<header class="console-topbar console-toolbar" data-site-header data-console-topbar data-scrolled={scrolled ? 'true' : 'false'} bind:this={toolbar}>
+	<header class="console-topbar console-toolbar" data-site-header data-console-topbar data-scrolled={scrolled ? 'true' : 'false'} bind:this={toolbar} use:hideOnScroll={{ isEnabled: () => !explorer, onChange: followBar }}>
 		<div class="topbar-left">
+			<SiteMenu chatPage={chat} />
 			<a href="{base}/" class="wordmark">{siteTitle}</a>
-			<span class="crumb-sep" aria-hidden="true">/</span>
-			<h1 id="console-route-title" class="route-heading" tabindex="-1" bind:this={heading}>
+			<span class="crumb-rule" aria-hidden="true"></span>
+			<h1 id="console-route-title" class="route-heading" tabindex="-1">
 				<span class="route-title-text">{route.label}</span>
 			</h1>
 			<button
@@ -268,7 +278,7 @@
 				<span class="pill-label">{route.label}</span>
 				<span class="pill-chevron" aria-hidden="true"><Icon id="choice-list" size={13} /></span>
 			</button>
-			{#if windowSource.activeTabLabel}
+			{#if windowSource.activeTabLabel && windowSource.activeTabLabel !== route.label}
 				<span class="crumb-sep topbar-subtab-sep" aria-hidden="true">/</span>
 				<span class="topbar-subtab" data-console-active-tab>{windowSource.activeTabLabel}</span>
 			{/if}
@@ -304,7 +314,9 @@
 					<span class="pill-chevron" aria-hidden="true"><Icon id="choice-list" size={13} /></span>
 				</button>
 			{/if}
-			<ThemeToggle compact />
+			{#if chat}
+				<a href="{base}/curious-chat/" class="topbar-chat"><ChatGlyph size={20} /> Curious chat</a>
+			{/if}
 		</div>
 		<HorizonBeam active={windowSource.busy} placement="bottom" thicknessPx={2} reducedOpacity={0.55} />
 	</header>
@@ -344,7 +356,7 @@
 			}
 		</style>
 	</noscript>
-	<span id="console-top" class="console-top-anchor" data-console-scroll-sentinel aria-hidden="true"></span>
+	<span class="console-top-anchor" data-console-scroll-sentinel aria-hidden="true"></span>
 	<section class="console-shell" data-rail-collapsed={railCollapsed ? 'true' : 'false'}>
 		{#if !isBelowDesktop}
 			<ConsoleNav {routes} {active} groups={contents} collapsed={railCollapsed} onToggleCollapse={toggleRail} />
@@ -361,9 +373,12 @@
 				liveStatus={liveNotice === active ? 'Live snapshot unchanged. Readings were not reloaded.' : undefined}
 				error={windowSource.sourceError ?? (refreshError?.route === active ? refreshError.message : undefined)} />
 		</div>
+		<!-- Inside the menu's grid, so the menu stays put to the end of the page. -->
+		{#if data.ui}
+			<SiteFooter operator repoUrl={data.ui.repo_url} />
+		{/if}
 		<ChartTooltip enabled={hoverEnabled} />
 	</section>
-	<BackToTop {heading} />
 </div>
 
 <style>
@@ -386,7 +401,21 @@
 		padding: 0.4rem var(--gutter);
 		background: var(--color-bg);
 		border-block-end: 1px solid var(--color-rule);
-		transition: box-shadow var(--dur-fast) var(--ease-standard);
+		transition:
+			box-shadow var(--dur-fast) var(--ease-standard),
+			transform var(--dur-base) var(--ease-standard);
+	}
+	.console-topbar:global([data-away]) {
+		transform: translateY(-100%);
+		box-shadow: none;
+	}
+	.console-topbar:focus-within {
+		transform: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.console-topbar {
+			transition: none;
+		}
 	}
 	.console-topbar[data-scrolled='true'] {
 		box-shadow: var(--console-topbar-shadow, var(--shadow-sm));
@@ -427,6 +456,25 @@
 		font-weight: 300;
 		font-size: 1.1rem;
 		user-select: none;
+	}
+	/* The bar stays within one short row, so the menu takes a smaller box here. */
+	.console-topbar :global(.menu-button) {
+		inline-size: 2.25rem;
+		block-size: 2.25rem;
+	}
+	.crumb-rule {
+		flex: none;
+		align-self: stretch;
+		border-inline-start: 1px solid var(--color-rule-strong);
+	}
+	.topbar-chat {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		color: var(--color-text);
+		font-size: var(--text-sm);
+		font-weight: 600;
+		white-space: nowrap;
 	}
 	h1 {
 		display: inline-flex;
@@ -535,14 +583,14 @@
 	}
 	.console-shell {
 		display: grid;
-		gap: var(--console-content-gap);
+		column-gap: var(--console-content-gap);
 		max-inline-size: var(--frame-content-width);
-		padding-block: var(--console-panel-gap) var(--console-group-gap);
+		padding-block-start: var(--console-panel-gap);
 		transition: grid-template-columns var(--dur-fast) var(--ease-standard);
 	}
 	.console-main, .console-route-content { min-inline-size: 0; }
 	.console-main, .console-route-content { isolation: isolate; }
-	.console-main { padding-inline: var(--gutter); }
+	.console-main { padding-inline: var(--gutter); padding-block-end: var(--console-group-gap); }
 	.console-completeness, .console-noscript {
 		margin: 0;
 		color: var(--color-text-secondary);
@@ -563,8 +611,9 @@
 		letter-spacing: var(--console-small-tracking);
 	}
 	@media (max-width: 1023px) {
-		.console-shell { gap: var(--console-control-gap); padding-block-start: var(--console-control-gap); }
-		.console-shell :global([data-console-rail]) { display: none; margin-inline: var(--gutter); }
+		.topbar-chat { display: none; }
+		.console-shell { padding-block-start: var(--console-control-gap); }
+		.console-shell :global([data-console-rail]) { display: none; margin-inline: var(--gutter); margin-block-end: var(--console-control-gap); }
 		.route-heading {
 			position: absolute;
 			width: 1px;
@@ -587,23 +636,31 @@
 		.topbar-left { flex: 1 1 auto; gap: 0.3rem; margin-inline-end: 0; }
 		.wordmark { font-size: 0.97rem; letter-spacing: 0.02em; }
 		.crumb-sep { font-size: 0.9rem; }
+		.crumb-rule { display: none; }
 		.pill-label { max-inline-size: min(8.75rem, 36vw); }
 		.topbar-window, .utc-chip, .topbar-subtab, .topbar-subtab-sep { display: none; }
 		.window-pill { display: inline-flex; }
 	}
 	@media (min-width: 1024px) {
 		/* The rail runs from the toolbar to the window edge, so the page's
-		   block padding belongs to the column beside it. */
+		   block padding belongs to the column beside it, and the footer sits
+		   under that column only. */
 		.console-shell {
 			grid-template-columns: var(--console-rail-width) minmax(0, 1fr);
+			grid-template-rows: 1fr auto;
 			align-items: start;
-			padding-block: 0;
+			padding-block-start: 0;
 		}
 		.console-shell[data-rail-collapsed='true'] {
 			grid-template-columns: var(--console-rail-collapsed-width) minmax(0, 1fr);
 		}
+		.console-shell :global([data-console-rail]) { grid-row: 1 / -1; }
+		.console-shell :global([data-site-footer]) {
+			grid-column: 2;
+			margin-inline-start: calc(-1 * var(--console-content-gap));
+		}
 		.console-main {
-			padding-block: var(--console-panel-gap) var(--console-group-gap);
+			padding-block-start: var(--console-panel-gap);
 			padding-inline: 0 var(--console-content-gap);
 		}
 		.console-frame[data-console-chrome='workbench'] {

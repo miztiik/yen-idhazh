@@ -2,21 +2,44 @@
   "panel_groups": [
     {
       "id": "what-the-sources-supplied",
-      "title": "What the sources supplied",
-      "panels": ["source-health", "feeds-failed", "fetch-time", "retiring", "source-cuts"]
+      "title": "",
+      "panels": ["top-voices"]
+    },
+    {
+      "id": "where-the-sources-stand",
+      "title": "",
+      "panels": ["feed-health", "feeds-failed", "feed-recovery", "feed-recovery-failures"]
     },
     {
       "id": "what-the-ranking-did",
-      "title": "What the ranking did",
-      "panels": ["ranking-discount", "why-chosen"]
+      "title": "",
+      "panels": ["publisher-selections", "selection-scores", "why-chosen", "article-requests", "article-publication", "article-failure-reasons", "article-loss-publishers", "zero-publications"]
+    },
+    {
+      "id": "what-the-classifier-said",
+      "title": "",
+      "panels": ["article-kinds", "article-sentiment", "article-stances", "article-sections", "article-tags"]
     }
   ],
-  "judged": ["source-health", "feeds-failed", "fetch-time", "retiring", "source-cuts", "ranking-discount", "why-chosen"],
+  "judged": ["top-voices", "feed-health", "feeds-failed", "feed-recovery", "feed-recovery-failures", "publisher-selections", "selection-scores", "why-chosen",
+    "article-requests", "article-publication", "article-failure-reasons", "article-loss-publishers", "zero-publications",
+    "article-kinds", "article-sentiment", "article-stances", "article-sections", "article-tags"],
+  "polarity": {
+    "top-voices": "no-agreed-direction",
+    "article-kinds": "no-agreed-direction",
+    "article-sentiment": "higher-is-better",
+    "article-stances": "no-agreed-direction",
+    "article-sections": "no-agreed-direction",
+    "article-tags": "no-agreed-direction"
+  },
   "knobs": {
-    "feed_preview_rows": 3,
+    "top_voices": 5,
+    "top_sections": 5,
+    "top_tags": 6,
+    "feed_preview_rows": 10,
     "article_fails_marked": 1,
     "article_fails_named": 3,
-    "why_chosen_rows": 20,
+    "why_chosen_rows": 5,
     "watchlist_hits_marked": 1,
     "watchlist_hits_named": 3
   }

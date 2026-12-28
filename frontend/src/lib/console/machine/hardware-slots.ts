@@ -24,8 +24,21 @@ export function slotLabel(slots: readonly HardwareSlot[], index: number): string
 	const slot = slots[index];
 	if (slot === undefined) return '';
 	if (slot.runId === null) return dayMonth(slot.date);
-	const order = slots.slice(0, index + 1).filter(({ date }) => date === slot.date).length;
-	return `${dayMonth(slot.date)} run ${order}`;
+	return `${dayMonth(slot.date)} run ${runOrder(slots, index)}`;
+}
+
+/** The names a headline gives one slot; a run also has a short one for its own day. */
+export function headlineNames(slots: readonly HardwareSlot[], index: number): { label: string; sameDayLabel?: string } {
+	const slot = slots[index];
+	if (slot === undefined) return { label: '' };
+	const day = `${dayMonth(slot.date)} UTC`;
+	if (slot.runId === null) return { label: day };
+	const run = `run ${runOrder(slots, index)}`;
+	return { label: `${day} \u00b7 ${run}`, sameDayLabel: run };
+}
+
+function runOrder(slots: readonly HardwareSlot[], index: number): number {
+	return slots.slice(0, index + 1).filter(({ date }) => date === slots[index].date).length;
 }
 
 export function hardwareSlots<T>(

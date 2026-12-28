@@ -1,6 +1,6 @@
 # What decides a story's prominence
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-24
 
 What puts one story above another on the page, and what would make those weights
 fit themselves instead of being chosen by hand.
@@ -25,7 +25,7 @@ the values in `config/idhazh.json` as this stub is written:
 ## What this page must not claim
 
 **We cannot measure trending, and we cannot measure popularity.** There is no
-analytics SDK and `CLAUDE.md` section 10 forbids one, so nothing here knows what
+analytics SDK and `CLAUDE.md` section 9 forbids one, so nothing here knows what
 a reader read. What the pipeline knows is how many of **our own feeds** carried a
 story and how many named the same entity - a fact about our feed set, never a
 claim about the world.

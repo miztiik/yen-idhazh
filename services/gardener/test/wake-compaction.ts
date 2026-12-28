@@ -9,6 +9,7 @@ import { decideTaskFolders } from "../src/decide-task-folders";
 import type { PeriodEntry } from "../src/declare-period-entries";
 import type { TaskContext } from "../src/declare-task-context";
 import { compactIndexPathsOf, type LedgerPeriod } from "../src/name-ledger-folders";
+import { readDoorLedger } from "../src/read-door-ledger";
 import { COMPACTION_TASK } from "../src/run-compaction";
 import { plantCommittedConfig } from "./build-committed-task-run";
 import { buildDeclaration } from "./build-gardener-config";
@@ -48,7 +49,7 @@ export async function readIndex(root: string, period: LedgerPeriod): Promise<Com
 export async function wakeCompaction(root: string, knobs: Record<string, unknown> = {}, changes: Partial<TaskContext> = {}) {
   const policy = TaskPolicySchema.parse(buildDeclaration("compaction", "active", { monthly_window: { unit: "forever" }, ...knobs }));
   if (policy.kind !== "compaction") throw new Error("the declaration is not a compaction");
-  const indexes = compactIndexPathsOf({ name: policy.ledger, grain: "raw-and-compact", prefix: [policy.ledger] });
+  const indexes = compactIndexPathsOf((await readDoorLedger(root, policy.ledger)).folders);
   const owned_folders = decideTaskFolders(policy, root, null).walk;
   const context = await buildTaskContext(root, [...policy.owns], indexes, { policy, owned_folders, ...changes });
   const recorder = recordGardenerEvents();

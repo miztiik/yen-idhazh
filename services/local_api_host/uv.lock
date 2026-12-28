@@ -92,8 +92,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.121,<0.122" },
-    { name = "opentelemetry-api", specifier = "==1.45.1" },
+    { name = "fastapi", specifier = ">=0.121" },
+    { name = "opentelemetry-api", specifier = ">=1.45.1" },
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "uvicorn", specifier = ">=0.38,<1" },
 ]
