@@ -71,4 +71,7 @@ test("evidence keeps each story's closest sentence, then the next closest, in re
   // A summary past the cap gives whole sentences only.
   const short = await selectEvidence(null, stories, judges, { count: 9, floor: -8, charsMax: 12 });
   expect(short.map(one => one.text)).toEqual(["Far one.", "Old one."]);
+  // A summary exactly at the cap keeps its last sentence.
+  const exact = await selectEvidence(null, stories.slice(0, 1), judges, { count: 9, floor: -8, charsMax: 17 });
+  expect(exact.map(one => one.text)).toEqual(["Far one.", "Far two."]);
 });
