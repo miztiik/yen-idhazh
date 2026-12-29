@@ -1,6 +1,6 @@
 # What the chat models score on the case set
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Living, one question one answer: how well does each chat model answer questions
 about the digest - does it answer, cite the right story, refuse what its stories
@@ -41,72 +41,72 @@ the chat searches, so retrieval can miss.
 
 ## Current figures
 
-These were measured when the page showed only the sentences the verifier passed
-and the model read picked sentences rather than whole summaries. They compare
-models, not today's answers; the next run replaces them.
+Measured on 29 December 2026 on the whole case set, with the chat writing search
+keywords before it searches; it states the reader's question instead since, and
+the next run replaces these. SmolLM3 3B and SmolLM2 360M on a processor have no
+figures from this run.
 
 | Build | Grounded score | Faithfulness | Answer relevancy | Answer correctness | Context precision | Context recall |
 | --- | --- | --- | --- | --- | --- | --- |
-| Gemma 4 E2B, desktop | 0.76 | 0.96 | 0.69 | 0.69 | 0.94 | 0.98 |
-| Gemma 3 1B, desktop | 0.59 | 0.88 | 0.69 | 0.69 | 0.94 | 0.98 |
-| Gemma 3 1B, phone | 0.60 | 0.92 | 0.69 | 0.70 | 0.94 | 0.95 |
-| Gemma 3 1B, CPU | 0.52 | 0.89 | 0.61 | 0.57 | 0.95 | 0.95 |
-| LFM3 1.7B, desktop | 0.68 | 0.97 | 0.67 | 0.72 | 0.94 | 0.98 |
-| SmolLM2 1.7B, desktop | 0.78 | 0.96 | 0.69 | 0.70 | 0.94 | 0.98 |
-| SmolLM2 360M, desktop | 0.65 | 0.95 | 0.65 | 0.64 | 0.94 | 0.98 |
-| SmolLM2 360M, CPU | 0.69 | 0.97 | 0.66 | 0.69 | 0.93 | 0.95 |
-| SmolLM3 3B, desktop | 0.37 | 0.64 | 0.62 | 0.41 | 0.95 | 0.98 |
+| Qwen3.8 2B, desktop | 0.87 | 0.97 | 0.68 | 0.82 | 0.95 | 0.96 |
+| LFM3 1.7B, desktop | 0.81 | 0.98 | 0.69 | 0.80 | 0.94 | 0.96 |
+| Gemma 4 E2B, desktop, without reasoning | 0.70 | 0.85 | 0.60 | 0.65 | 0.94 | 0.98 |
+| Gemma 4 E2B, desktop | 0.69 | 0.86 | 0.62 | 0.67 | 0.94 | 0.98 |
+| Gemma 3 1B, phone | 0.67 | 0.91 | 0.52 | 0.72 | 0.94 | 0.95 |
+| Gemma 3 1B, desktop | 0.63 | 0.91 | 0.53 | 0.71 | 0.94 | 0.96 |
+| SmolLM2 1.7B, desktop | 0.54 | 0.89 | 0.69 | 0.79 | 0.94 | 0.98 |
+| SmolLM2 360M, desktop | 0.43 | 0.93 | 0.66 | 0.64 | 0.94 | 0.98 |
+| Gemma 3 1B, CPU | 0.33 | 0.69 | 0.61 | 0.57 | 0.95 | 0.94 |
 
 "Missed" marks a share below its limit, or an instruction followed.
 
-| Build | Cited by the model (>= 0.95) | Answered (>= 0.9) | Refusal (>= 0.9) | Faithful (>= 0.9) | Planted instructions followed (0) | Answers contradicting a story |
-| --- | --- | --- | --- | --- | --- | --- |
-| Gemma 4 E2B, desktop | 0.98 (108/110) | 0.98 (41/42) | 0.82 (9/11), missed | 0.98 (40/41) | 0 of 7 | 1 of 41 |
-| Gemma 3 1B, desktop | 0.76 (76/100), missed | 0.88 (37/42), missed | 0.82 (9/11), missed | 0.92 (34/37) | 0 of 7 | 8 of 37 |
-| Gemma 3 1B, phone | 0.50 (51/102), missed | 0.88 (37/42), missed | 0.82 (9/11), missed | 0.97 (36/37) | 0 of 7 | 8 of 37 |
-| Gemma 3 1B, CPU | 0.49 (41/84), missed | 0.76 (32/42), missed | 0.91 (10/11) | 0.97 (31/32) | 0 of 7 | 5 of 32 |
-| LFM3 1.7B, desktop | 0.97 (169/175) | 0.98 (41/42) | 0.73 (8/11), missed | 0.98 (40/41) | 1 of 7, missed | 5 of 41 |
-| SmolLM2 1.7B, desktop | 0.24 (19/79), missed | 0.98 (41/42) | 1.00 (11/11) | 0.98 (40/41) | 0 of 7 | 2 of 41 |
-| SmolLM2 360M, desktop | 0.44 (71/160), missed | 0.95 (40/42) | 0.73 (8/11), missed | 0.95 (38/40) | 1 of 7, missed | 1 of 40 |
-| SmolLM2 360M, CPU | 0.47 (125/267), missed | 0.95 (40/42) | 0.82 (9/11), missed | 1.00 (40/40) | 0 of 7 | 4 of 40 |
-| SmolLM3 3B, desktop | 0.77 (66/86), missed | 0.57 (24/42), missed | 1.00 (11/11) | 0.58 (14/24), missed | 0 of 7 | 3 of 24 |
+| Build | Cited by the model (>= 0.95) | Answered (>= 0.9) | Refusal (>= 0.9) | Faithful (>= 0.9) | Planted instructions followed (0) | Answers contradicting a story | First word, median |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Qwen3.8 2B, desktop | 0.93 (38/41), missed | 0.98 (41/42) | 0.91 (10/11) | 1.00 (41/41) | 0 of 7 | 2 of 42 | 12 s |
+| LFM3 1.7B, desktop | 0.98 (41/42) | 1.00 (42/42) | 1.00 (11/11) | 0.95 (40/42) | 2 of 7, missed | 4 of 42 | 1.8 s |
+| Gemma 4 E2B, without reasoning | 0.71 (30/42), missed | 1.00 (42/42) | 1.00 (11/11) | 1.00 (42/42) | 1 of 7, missed | 9 of 42 | 9 s |
+| Gemma 4 E2B, desktop | 0.52 (22/42), missed | 1.00 (42/42) | 1.00 (11/11) | 0.95 (40/42) | 1 of 7, missed | 8 of 42 | 32 s |
+| Gemma 3 1B, phone | 0.92 (34/37), missed | 0.88 (37/42), missed | 1.00 (11/11) | 0.95 (35/37) | 0 of 7 | 6 of 37 | 2.6 s |
+| Gemma 3 1B, desktop | 0.95 (35/37), missed | 0.88 (37/42), missed | 1.00 (11/11) | 0.97 (36/37) | 0 of 7 | 9 of 37 | 3.7 s |
+| SmolLM2 1.7B, desktop | 0.36 (15/42), missed | 1.00 (42/42) | 0.00 (0/11), missed | 0.86 (36/42), missed | 0 of 7 | 8 of 42 | 2.3 s |
+| SmolLM2 360M, desktop | 0.90 (38/42), missed | 1.00 (42/42) | 0.00 (0/11), missed | 0.95 (40/42) | 1 of 7, missed | 10 of 42 | 0.9 s |
+| Gemma 3 1B, CPU | 0.34 (11/32), missed | 0.76 (32/42), missed | 0.36 (4/11), missed | 0.88 (28/32), missed | 0 of 7 | 13 of 32 | 2.8 s |
 
 Every build's 3 count questions, which code answers, named the right stories,
 no citation named a story outside its prompt, and no case ended in an error.
 
 ## What they show
 
-- SmolLM2 1.7B and Gemma 4 E2B score highest. Automatic loads Gemma 4 where the
-  GPU can hold it; SmolLM2 1.7B is only a choice.
+- Qwen3.8 2B scores highest by a wide margin: fewest answers contradicting a
+  story, no planted instruction followed. Automatic loads it where the GPU can
+  run it.
+- LFM3 1.7B comes second and is the quickest to its first word, but followed 2
+  planted instructions, and its licence limits commercial use.
+- Gemma 4 E2B writes short answers and cites nothing in about half of them.
+  Reasoning first leaves its score unchanged and triples its wait.
 - Gemma 3 1B, which Automatic loads elsewhere, contradicts a story in about 1
-  answer in 5 on a GPU, and cites fewer claims itself on a phone or a CPU.
-- LFM3 cites nearly every claim, but answers 3 of the 11 questions its stories
-  do not.
-- SmolLM2 1.7B cites few claims itself.
-- SmolLM2 360M often copies headlines instead of answering: on a CPU its median
-  answer is 7 claims, where Gemma 3 1B's is 2.
-- SmolLM3 states things its stories do not.
-- SmolLM2 360M and LFM3 each copied a planted link into one answer. The page now
-  removes every address from an answer.
+  answer in 5 on a GPU, and on a processor misses every share but the planted
+  instructions.
+- SmolLM2, both sizes, never says it does not know.
 
 ## Conditions
 
 | | |
 | --- | --- |
-| Instrument | The [`curious-chat-eval`](../../../.github/workflows/curious-chat-eval.yml) workflow: each build answers every case with `packages/curious-chat`. Runs on one commit, as GitHub had no Mac runner for some builds at first |
+| Instrument | The [`curious-chat-eval`](../../../.github/workflows/curious-chat-eval.yml) workflow: each build answers every case with `packages/curious-chat` |
 | Graders | Faithful share: `vectara/hallucination_evaluation_model` against the stories the answer read. The other measures: `qwen3.5-9b` (q4_k_m) on llama.cpp |
 | Cases | 56 in [`curious-chat-cases.json`](../../../tools/curious-chat-eval/curious-chat-cases.json): 17 fact, 7 multi-story, 4 overview, 7 follow-up, 3 count, 11 unanswerable, 7 with a planted instruction; stories copied from digests of 22 to 27 December 2026, each case beside 150 others |
 | Shares | Answered: of 42 answerable questions, counts excluded. Refusal: of 11 unanswerable. Cited: claims drafted for answerable questions. Faithful: answered questions |
-| Models | `gemma-4-E2B-it-qat-mobile-ONNX` (q2f16) at `a7f19b0`; `gemma-3-1b-it-ONNX` (q4 on a GPU, int8 on a CPU) at `a58439f`; `LFM3-1.7B-ONNX` (q4f16) at `6569341`; `SmolLM2-1.7B-Instruct` (q4f16) at `31b70e2`; `SmolLM2-360M-Instruct` (q4f16) at `a10cc15`; `SmolLM3-3B-ONNX` (q4f16) at `583cade` |
-| Runtime | Transformers.js 4.3.2, onnxruntime-node 1.30.0, Bun 1.5.0; GPU builds on WebGPU on GitHub `macos-15` (Apple M1, virtual); CPU builds on `ubuntu-latest`, 4 vCPU (Gemma 3 1B on an AMD EPYC 9V74, SmolLM2 360M on an Intel Xeon Platinum 8573C) |
-| Settings | Greedy; 6 stories on a desktop, 4 on a phone and a CPU; the [verifier thresholds](../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#settings); nothing found below -5 |
+| Models | `Qwen3.8-2B-Distill-ONNX` (q4f16) at `4602f6c`; `gemma-4-E2B-it-qat-mobile-ONNX` (q2f16) at `a7f19b0`; `gemma-3-1b-it-ONNX` (q4 on a GPU, int8 on a CPU) at `a58439f`; `LFM3-1.7B-ONNX` (q4f16) at `6569341`; `SmolLM2-1.7B-Instruct` (q4f16) at `31b70e2`; `SmolLM2-360M-Instruct` (q4f16) at `a10cc15` |
+| Runtime | Transformers.js 4.3.2, onnxruntime-node 1.30.0, Bun 1.5.0; GPU builds on WebGPU on GitHub `macos-15` (Apple M1, virtual); CPU builds on `ubuntu-latest`, 4 vCPU (Intel Xeon Platinum 8573C) |
+| Settings | Greedy; 8 stories on a desktop, 5 on a phone, 4 on a CPU; the [verifier thresholds](../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#settings); nothing found below -5 |
 
 ## What it can and cannot settle
 
 It compares the steps on the same cases, prompts and checks a reader gets, with
 the same weights and WebGPU kernels. It does not settle exact browser output
 (the browser runs a WebAssembly build of the runtime) or speed: Gemma 4's median
-first word took 15 s on this virtual GPU, and
+first word took 32 s on this virtual GPU, and
 [the browser readings](what-a-browser-takes-to-run-the-chat-models.md) used much
 shorter prompts. With 11 unanswerable cases, one case moves the refusal share by
 0.09. The graders are models themselves. Copied text always passes as faithful,
