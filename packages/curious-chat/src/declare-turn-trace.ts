@@ -15,6 +15,9 @@ export const VERDICTS = ["supported", "contradicted", "unconfirmed"] as const;
  * chat itself when no story scores as answering; older files hold related too.
  */
 export const OUTCOMES = ["answered", "related", "nothing_found", "count", "declined"] as const;
+/** What kind of answer a question asks for; it decides how the answer is written. */
+export const QUESTION_TYPES = ["fact", "why", "impact", "next", "compare", "who", "status", "what"] as const;
+export type QuestionType = (typeof QUESTION_TYPES)[number];
 export const STAGES = ["query", "retrieve", "rerank", "reason", "respond", "score"] as const;
 export type Stage = (typeof STAGES)[number];
 export type Outcome = (typeof OUTCOMES)[number];
@@ -48,9 +51,12 @@ export const QueryStageSchema = z.strictObject({
   model_reply: z.string().nullable().describe("The model's whole reply to the query call; null when not asked."),
   reasoning: z.string().nullable().default(null).describe("What the model reasoned before that reply."),
   timings: TimingsSchema.nullable().default(null).describe("What the query call cost; null when not asked."),
+  intent: z.string().nullable().default(null).describe("What the reader wants to understand, as the model put it."),
+  type: z.enum(QUESTION_TYPES).nullable().default(null).describe("The kind of answer asked for."),
   rewrite: z.string().nullable().describe("What the reader wants to know, as the model put it, when the guards accept it."),
-  rejected: z.string().nullable().describe("Why the model's reply was not used; null when none was rejected."),
-  standalone: z.string().describe("The question the reranker and the answer prompt read."),
+  searches: z.array(z.string()).default([]).describe("The model's accepted searches."),
+  rejected: z.string().nullable().describe("Why the model's question was not used; null when none was rejected."),
+  standalone: z.string().describe("The question the reranker reads."),
   searched: z.array(z.string()).describe("The texts ranked against the stories; empty for chat."),
 });
 export type QueryStage = z.infer<typeof QueryStageSchema>;
@@ -59,7 +65,9 @@ export const CandidateSchema = z.strictObject({
   date: Day,
   item_id: z.string(),
   score: z.number().describe("The fused retrieval score."),
-  rerank: z.number().nullable().describe("The reranker's logit; null when it did not run."),
+  rerank: z.number().nullable().describe("The reranker's logit against the question; null when it did not run."),
+  search_rerank: z.number().nullable().default(null)
+    .describe("Its best logit against the model's searches; null when there were none."),
   kept: z.boolean().describe("Whether the model read it."),
 });
 export type CandidateTrace = z.infer<typeof CandidateSchema>;

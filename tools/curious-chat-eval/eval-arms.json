@@ -1,17 +1,7 @@
 {
   "full": {},
-  "keyword_query": {
-    "rewrite": {
-      "think": false,
-      "system": "You turn a reader's question into a search query for a news archive.\nReply with one line: the search query, and nothing else.\nKeep every name, place and number from the question. Do not answer the question. Do not add new facts.",
-      "examples": [
-        { "question": "is the harbour bridge still closed", "query": "harbour bridge closure latest" },
-        { "question": "who won the chess title", "query": "chess championship winner" },
-        { "question": "why did the rupee fall", "query": "rupee fall reasons" }
-      ]
-    }
-  },
   "no_thinking": { "think": false },
-  "no_rewrite": { "rewrite": { "enabled": false } },
+  "no_intent": { "intent": { "enabled": false } },
+  "rank_only": { "rerank": { "mmr_lambda": 1 } },
   "no_rerank": { "rerank": { "enabled": false } }
 }

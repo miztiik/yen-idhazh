@@ -65,20 +65,21 @@ crafted link cannot put its own text in front of the model.
 - Under each answer, a row holds Copy (the shown words, their numbers and each
   story's address), the thumbs, with a reason on a thumb down, and how long it
   took: the model by its `name` ("on processor" for a CPU build), the total time
-  from the question to the finished answer, the tokens in and out of the search
-  query and the answer together, the writing speed and the time to the first
+  from the question to the finished answer, the tokens in and out of the planning
+  call and the answer together, the writing speed and the time to the first
   word. A count says "No model needed". Only what was measured is shown, and an
   answer that used all its tokens says it was cut off.
 - Above an answer that read stories, its finished stages fold, closed, behind a
-  "N steps, read N stories" line: the search query when the model's was used,
+  "N steps, read N stories" line: the restated question when it was used,
   the stories found and kept, and the answer's length. Every source wears a dot,
   running from red for the first to ice blue for the last.
 - When a question with no dates found nothing, or only stories that do not answer
   it, "Search further back" asks it again over the whole `max_window_days`. A
   failed question offers "Try again".
-- A follow-up keeps the last answer's cited stories, and the model rewrites it
-  to stand on its own. Each question gets a fresh prompt, so the model's context
-  never fills. "New chat" clears the conversation and what a follow-up reads.
+- A follow-up keeps the last answer's cited stories, and a model that plans
+  restates it to stand on its own. Each question gets a fresh prompt, so the
+  model's context never fills. "New chat" clears the conversation and what a
+  follow-up reads.
 - "Save this conversation", in the newest answer's row, downloads the
   [chat export](../../../packages/curious-chat/src/declare-chat-export.ts),
   which holds each turn's trace and
@@ -99,17 +100,17 @@ so a long window does not download every day in it.
 ## Each kind of question reads differently
 
 Rules decide the kind, and the first that matches wins. For a question or a
-follow-up, the chat model then
-[states what is asked](how-a-digest-answer-is-written-and-checked.md#query), and
-may find that it is only small talk.
+follow-up, a model that plans then
+[reads what is asked and plans the searches](how-a-digest-answer-is-written-and-checked.md#query),
+and may find that it is only small talk.
 
 | Kind | When | What it reads |
 | --- | --- | --- |
 | `chat` | Only `small_talk` phrases ("thank you", "who are you"), or the model calls it small talk and no story answers | Nothing. Plain phrases get their configured reply; otherwise the model replies briefly |
 | `count` | A count phrase ("how many stories", "how often"). A topic may sit inside it: "how many Nvidia stories" | Every headline in the window holding every topic word. Code writes the sentence, so a model never states a count |
-| `follow_up` | An earlier turn, and a follow-up word ("it", "what about") - or "why" or "how" alone, with no topic word and no date | The new question, the previous plus the new, and the model's question. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
+| `follow_up` | An earlier turn, and a follow-up word ("it", "what about") - or "why" or "how" alone, with no topic word and no date | The new question, the previous plus the new, and the model's question and searches. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
 | `overview` | An overview phrase ("front page"), or no topic word left | The window's day leads, newest day first, then the highest `rank_score`. Days with too few leads give their other stories, never a second telling of a kept one |
-| `question` | Everything else | Meaning ranking over the month index above `retrieve.similarity_floor`, fused with headline words, for the question and the model's question |
+| `question` | Everything else | Meaning ranking over the month index above `retrieve.similarity_floor`, fused with headline words, for the question and the model's question and searches |
 
 **Topic words** are what remains after date words, stop words and the count
 phrase. Words written in capitals inside mixed-case text are never stop words, so
@@ -157,7 +158,7 @@ published day instead, and the answer says so.
 | `window_days`, `max_window_days` | 14, 92 | The default window, and the oldest day date words reach |
 | `still_thinking_seconds` | 15 | A wait this long says "Still thinking" |
 | `budgets` | [by device](how-a-digest-answer-is-written-and-checked.md#settings) | Stories read after [reranking](how-a-digest-answer-is-written-and-checked.md#rerank), and each summary's characters |
-| `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Candidates handed to the reranker, and the least similar one by meaning |
+| `retrieve.candidates`, `retrieve.similarity_floor` | 40, 0.2 | Candidates handed to the reranker, and the least similar one by meaning |
 | `headline_words` | `fuse` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
 | `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
 | `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases` | English lists; `why` and `how` alone follow up | The words the rules read |
@@ -177,16 +178,15 @@ published day instead, and the answer says so.
 
 Without a reranker, fusing headline word matches with the meaning ranking
 measured [0.574 recall at 6 against 0.589 for meaning alone](../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md)
-(paired difference -0.015 +/- 0.025, level at 3): common words pulled in other
-stories. The reranker now orders up to 30 candidates, so fusing only widens what
+(paired difference -0.015 +/- 0.025, level at 3): common words pulled in other stories. The reranker now orders up to 40 candidates, so fusing only widens what
 it can choose from and lets a name or an acronym in; that gain is an estimate.
 The evaluation's candidate recall is the number to watch.
 
-### Rules classify, the model only rewrites
+### Rules classify, the model only plans
 
 Kind rules are testable word lists, and the word lists are configuration. The
-model's one short call adds a search query beside the question's own words, so a
-bad query cannot lose them.
+planning call adds searches beside the question's own words, so a bad plan
+cannot lose them.
 
 ### The parts that are libraries, and the parts that are not
 

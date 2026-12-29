@@ -14,8 +14,8 @@ from a checkout.
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "sans-serif", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f8fafc", "clusterBorder": "#94a3b8", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart TD
   ASK["Reader's question"] --> RULES["Page: rules read its kind and days"]
-  RULES --> RESTATE["Chat worker: restate the question"]
-  RESTATE --> FIND["Page: rank by meaning and headline words, then merge"]
+  RULES --> PLAN["Chat worker: read the intent, plan searches"]
+  PLAN --> FIND["Page: rank by meaning and headline words, then merge"]
   SITE[("Published headlines, summaries and vectors")] --> FIND
   FIND --> RANK["Helper worker: rerank"]
   RANK --> WRITE["Chat worker: write from the kept stories"]
@@ -30,13 +30,13 @@ flowchart TD
   classDef ledger fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a;
   classDef ext fill:#faf5ff,stroke:#7e22ce,stroke-width:1.5px,stroke-dasharray:5 3,color:#581c87;
 
-  class ASK,RULES,RESTATE,FIND,RANK,WRITE,SHOW,CHECK stage;
+  class ASK,RULES,PLAN,FIND,RANK,WRITE,SHOW,CHECK stage;
   class SITE,KEEP,CACHE ledger;
   class HOST ext;
 ```
 
-A count stops after the search, small talk stops after the rules or the restated
-question, and a question no story answers stops after reranking with "I don't
+A count stops after the search, small talk stops after the rules or the plan,
+and a question no story answers stops after reranking with "I don't
 know"; [the five stages](how-a-digest-answer-is-written-and-checked.md#five-stages)
 say which work each kind skips.
 
@@ -46,7 +46,7 @@ say which work each kind skips.
 | --- | --- | --- | --- |
 | Rules, date words, story choice, the prompt, the shown answer | Page | None | [Story choice](how-a-reader-asks-the-digest.md) |
 | Ranking by meaning | Page | The search encoder, all-MiniLM-L6-v2 | [The encoder](the-on-device-encoder-and-its-vectors.md) |
-| Restating and writing | Chat worker | The chosen chat model, Transformers.js on WebGPU or the CPU | [Models](how-a-readers-browser-loads-a-chat-model.md) |
+| Planning and writing | Chat worker | The chosen chat model, Transformers.js on WebGPU or the CPU | [Models](how-a-readers-browser-loads-a-chat-model.md) |
 | Reranking and checking | Helper worker | A MiniLM cross-encoder and a DeBERTa entailment model, on the CPU | [Helpers](how-a-readers-browser-loads-a-chat-model.md#the-helper-models) |
 
 The code is [`packages/curious-chat`](../../../packages/curious-chat), which
@@ -74,8 +74,8 @@ Story text is web text, so the controls are in code:
 
 - It is cleaned, one line per field, and fenced before a model reads it, and its
   bracketed numbers cannot pose as citations ([writing](how-a-digest-answer-is-written-and-checked.md#write)).
-- The model has no tools, and its restated question is used only past
-  [guards](how-a-digest-answer-is-written-and-checked.md#query).
+- The model has no tools, and its restated question and searches are used only
+  past [guards](how-a-digest-answer-is-written-and-checked.md#query).
 - The answer is drawn as plain text, never markdown or HTML, with
   [addresses removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
 - A story's Ask link carries a date and an item id, never words, so a crafted

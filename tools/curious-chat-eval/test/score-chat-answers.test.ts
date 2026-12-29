@@ -34,7 +34,7 @@ const sentence = (
   flags: (cites.length === 0 || assigned) && claim ? ["uncited_sentence" as const] : [],
 });
 const candidate = (item_id: string, rerank: number) =>
-  ({ date: "2026-10-01", item_id, score: 0.1, rerank, kept: true });
+  ({ date: "2026-10-01", item_id, score: 0.1, rerank, search_rerank: null, kept: true });
 function record(case_id: string, over: Partial<AnswerRecord> = {}): AnswerRecord {
   return {
     case_id, kind: "fact", expect: "answer", question_kind: "question", question: "What?", earlier_questions: [],
