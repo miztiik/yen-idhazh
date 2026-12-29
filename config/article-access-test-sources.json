@@ -1,0 +1,40 @@
+{
+  "feeds": [
+    {
+      "id": "google-news-reuters-test",
+      "url": "https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen",
+      "title": "Google News - Reuters search",
+      "weight": 0.5,
+      "tier": 3,
+      "status": "active",
+      "added_on": "2026-12-29",
+      "publisher_id": null,
+      "retired_on": null,
+      "retirement_reason": null
+    },
+    {
+      "id": "securityweek-test",
+      "url": "https://www.securityweek.com/feed/",
+      "title": "SecurityWeek test",
+      "weight": 0.9,
+      "tier": 2,
+      "status": "active",
+      "added_on": "2026-12-29",
+      "publisher_id": null,
+      "retired_on": null,
+      "retirement_reason": null
+    },
+    {
+      "id": "darkreading-test",
+      "url": "https://www.darkreading.com/rss.xml",
+      "title": "Dark Reading test",
+      "weight": 0.9,
+      "tier": 2,
+      "status": "active",
+      "added_on": "2026-12-29",
+      "publisher_id": null,
+      "retired_on": null,
+      "retirement_reason": null
+    }
+  ]
+}
