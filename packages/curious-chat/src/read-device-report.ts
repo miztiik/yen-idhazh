@@ -7,7 +7,7 @@ export interface DeviceNavigator {
   userAgentData?: { mobile?: boolean };
   maxTouchPoints?: number;
   gpu?: {
-    requestAdapter(options?: { powerPreference?: "high-performance" }): Promise<{
+    requestAdapter(): Promise<{
       features: { has(name: string): boolean };
       limits: { maxStorageBufferBindingSize: number };
     } | null>;
@@ -20,8 +20,9 @@ export async function readDeviceReport(browser: DeviceNavigator): Promise<Device
   const mobile = browser.userAgentData?.mobile
     ?? (/Android|iPhone|iPad|iPod|Mobi/i.test(userAgent)
       || (/Macintosh/.test(userAgent) && (browser.maxTouchPoints ?? 0) > 1));
-  // The runtime asks for the high-performance adapter, so the limits read here are the ones it gets.
-  const adapter = await browser.gpu?.requestAdapter({ powerPreference: "high-performance" }).catch(() => null);
+  // Windows ignores powerPreference and reports every request. The runtime and
+  // this probe use the browser's default adapter, so their limits stay aligned.
+  const adapter = await browser.gpu?.requestAdapter().catch(() => null);
   return {
     user_agent: userAgent,
     mobile,

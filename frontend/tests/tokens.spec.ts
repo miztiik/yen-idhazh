@@ -330,11 +330,12 @@ test.describe('the token layer', () => {
 		expect(bytes).toBeLessThanOrEqual(120_000);
 	});
 
-	test('the font is self-hosted, preloaded, and swapped', () => {
+	test('the font is self-hosted, loaded on use, and swapped', () => {
 		const html = readFileSync(join(FRONTEND, 'src', 'app.html'), 'utf8');
-		// The preload has to be in the head to start the fetch early.
-		expect(html).toContain('rel="preload"');
-		expect(html).toContain('fonts/inter-latin-variable.woff2');
+		// A universal preload is unused on some shell states and makes the
+		// browser report a warning. The stylesheet still requests the face on
+		// first use, without putting a request in every document.
+		expect(html).not.toContain('fonts/inter-latin-variable.woff2');
 		// The @font-face RULE is not in the head: inlined there it is bytes in
 		// every prerendered page instead of in one cached stylesheet, and the
 		// bundle gate charges for it on every route. Matched as a rule rather

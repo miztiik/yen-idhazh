@@ -1,6 +1,6 @@
 # Which model answers on a reader's device
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Which model writes an answer about the digest in this reader's browser, and what
 happens when it cannot load? A worker loads the reader's choice, or else the
@@ -43,6 +43,10 @@ Seven optional fields tune how it writes and what the picker says:
 - A device skips a GPU build when it has no WebGPU, binds less than
   `gpu_block_bytes` in one buffer, or lacks 16-bit floats (`shader-f16`) for a
   format ending in `f16`.
+- The device probe and ONNX Runtime leave adapter selection to the browser.
+  Windows ignores a `powerPreference` request and reports it for every call;
+  omitting the preference keeps the probe and runtime on the same limits
+  without the warning.
 - Builds of one model share its `name`, and readers see the name, never the id.
 - Keep a CPU build in `automatic`, so every device has a model.
 - When no build loads, the page says that no model can run on this device.

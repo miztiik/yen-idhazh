@@ -10,7 +10,7 @@ export type FrontendGroup = (typeof FRONTEND_GROUPS)[number];
 const FILES: Record<FrontendGroup, readonly string[]> = {
 	logic: [
 		'appearance-config', 'archive-calendar', 'archive-scope', 'asset-base',
-		'assist-guard', 'browser-validation', 'canary-day', 'chart-types', 'chart-vocabulary', 'charts', 'classifiers', 'console',
+		'assist-guard', 'browser-validation', 'canary-day', 'chat-runtime', 'chart-types', 'chart-vocabulary', 'charts', 'classifiers', 'console',
 		'console-band', 'console-canary-host-halves',
 		'console-chart-days', 'console-chart-utilities', 'console-charts-rule', 'console-chrome', 'console-coverage',
 		'console-cuts-by-run',
