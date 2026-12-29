@@ -183,7 +183,7 @@
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
 					onwiden={() => void send(turn.record.question, true)}
 					onretry={() => void send(turn.record.question)}
-					onsave={turn === lastAnswered ? save : undefined}
+					onsave={turn === lastAnswered && held?.device ? save : undefined}
 				/>
 			{/each}
 			{#if followable && data.settings.follow_ups.length > 0}
