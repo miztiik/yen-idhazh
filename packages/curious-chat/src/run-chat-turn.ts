@@ -21,7 +21,6 @@ export interface AnswerModel {
   reply: LoadedChatModel["reply"];
   countTokens(messages: ChatMessage[]): number | Promise<number>;
   reasoningTokens: LoadedChatModel["reasoningTokens"];
-  planning: LoadedChatModel["planning"];
 }
 
 export interface TurnRequest {
@@ -194,7 +193,8 @@ export async function runChatTurn(
     const roomFor = answerLimit(budget, reasoningTokens);
     const prompt = await fitAnswerPrompt({
       question, earlier: plan.kind === "follow_up" ? request.earlier?.question ?? null : null,
-      kind: plan.kind, stories: ranked.kept, today, type, style: model.planning === "model" ? "explain" : "plain",
+      // A model that can reason follows the longer instructions; a small one copies them back.
+      kind: plan.kind, stories: ranked.kept, today, type, style: model.reasoningTokens > 0 ? "explain" : "plain",
     }, settings, budget, messages => model.countTokens(messages), roomFor);
     const stories = ranked.kept.slice(0, prompt.stories);
     onStage?.({ stage: "reason", messages: prompt.messages });

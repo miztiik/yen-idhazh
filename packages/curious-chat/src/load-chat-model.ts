@@ -38,8 +38,6 @@ export interface LoadedChatModel {
   revision: string | null;
   /** Extra tokens a reply needs to reason before it answers; 0 for a model that cannot. */
   reasoningTokens: number;
-  /** Who reads the question's intent and plans the searches: this model, or rules in code. */
-  planning: LadderStep["planning"];
   reply(messages: ChatMessage[], options: ReplyOptions): Promise<ChatReply>;
   /** Tokens the model reads for these messages, its chat template included. */
   countTokens(messages: ChatMessage[]): number;
@@ -172,9 +170,7 @@ export async function loadChatModel(
   }
 
   if (step.device === "webgpu") await reply([{ role: "user", content: "Say hello." }], { maxNewTokens: 4 });
-  return {
-    revision: commit, reasoningTokens: step.reasoning?.tokens ?? 0, planning: step.planning, reply, countTokens,
-  };
+  return { revision: commit, reasoningTokens: step.reasoning?.tokens ?? 0, reply, countTokens };
 }
 
 /** The system message with a model's own switch at its end. */

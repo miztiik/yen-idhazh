@@ -9,6 +9,5 @@
   "gpu_block_bytes": 254279680,
   "download_mb": 1397,
   "licence_url": "https://huggingface.co/CavoraPartnersGmbH/Qwen3.8-2B-Distill-ONNX/blob/main/LICENSE",
-  "reasoning": { "open": "<think>", "close": "</think>", "tokens": 1024 },
-  "planning": "model"
+  "reasoning": { "open": "<think>", "close": "</think>", "tokens": 1024 }
 }

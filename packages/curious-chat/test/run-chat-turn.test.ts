@@ -44,7 +44,6 @@ function recorded(...replies: string[]) {
   const read: ChatMessage[][] = [];
   const model: AnswerModel = {
     reasoningTokens: 0,
-    planning: "model",
     countTokens: async () => 100,
     async reply(messages, { maxNewTokens, think = false, prefill, onText }) {
       asked.push(maxNewTokens);
@@ -95,12 +94,12 @@ test("a turn streams the whole answer, unsupported claims included, and never sh
   expect(primed).toEqual([settings.intent.prefill, undefined]);
 });
 
-test("a model that does not plan is not asked for the intent, and reads the short prompt", async () => {
-  const { model, asked, read } = recorded("He died at 96 [1].");
-  model.planning = "rules";
+test("a model that cannot reason plans too, and reads the short prompt", async () => {
+  const { model, asked, read } = recorded(PLAN.replace("status", "why"), "He died at 96 [1].");
   const result = await runChatTurn(request("why did clint eastwood die"), { model, judges: judges(5), reader }, settings);
-  expect([asked.length, result.trace.query!.type, result.trace.query!.timings]).toEqual([1, "why", null]);
-  expect(read[0]![1]!.content).toContain(settings.prompts.plain_why_instruction);
+  expect([asked.length, result.trace.query!.type]).toEqual([2, "why"]);
+  expect(read[1]![1]!.content).toContain(settings.prompts.plain_why_instruction);
+  expect(read[1]![0]!.content).toContain("You are Kurious.");
 });
 
 test("when no story answers, the chat says so itself; with no story at all, there is nothing to say", async () => {

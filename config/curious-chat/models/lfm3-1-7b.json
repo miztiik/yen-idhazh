@@ -9,6 +9,5 @@
   "gpu_block_bytes": 131072000,
   "download_mb": 1110,
   "licence_url": "https://huggingface.co/onnx-community/LFM3-1.7B-ONNX/blob/main/LICENSE",
-  "chat_template_kwargs": { "enable_thinking": false },
-  "planning": "model"
+  "chat_template_kwargs": { "enable_thinking": false }
 }
