@@ -31,7 +31,7 @@ export type Timings = z.infer<typeof TimingsSchema>;
 
 export const SentenceSchema = z.strictObject({
   text: z.string().describe("Without citation marks, list bullets, emphasis marks or a leading Yes or No."),
-  wrote: z.array(z.int()).describe("The story numbers the model wrote on it."),
+  wrote: z.array(z.int()).describe("The story numbers shown on it, the model's or the page's re-cited ones."),
   cites: z.array(z.int().positive()).describe("The stories it cites, by number in the prompt."),
   supporting: z.array(z.int().positive()).describe("Every story the verifier found to entail it."),
   assigned: z.boolean().describe("The model cited no story, and the verifier chose the one in cites."),

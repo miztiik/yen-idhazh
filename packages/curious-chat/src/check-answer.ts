@@ -31,8 +31,8 @@ export interface CitableStory extends StoryRef {
   text: string;
 }
 
-// A mark written after the full stop belongs to the sentence before it.
-const MARKS_AFTER_STOP = new RegExp(
+/** A mark written after the full stop belongs to the sentence before it. */
+export const MARKS_AFTER_STOP = new RegExp(
   String.raw`([.!?]["'\u201d\u2019)]*)[ \t]*((?:${CITATION_MARK.source}[ \t]*)+)`, "giu");
 // A line break tag or an echoed fence marker states nothing.
 const MARKUP = /<\/?[a-z]+\s*\/?>|<<<[A-Z_]+>>>/giu;

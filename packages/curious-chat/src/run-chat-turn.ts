@@ -1,6 +1,7 @@
 /** How does one question become an answer the reader reads as it is written: route, retrieve, rank, write? */
 import { buildChatMessages, fitAnswerPrompt } from "./build-answer-prompt";
 import type { QuestionKind } from "./classify-question";
+import { citeSentences } from "./cite-sentences";
 import type { HeadlineCount, StoryRef } from "./count-headline-matches";
 import type { AnswerBudget, BrowserChatSettings } from "./declare-chat-config";
 import type { CandidateTrace, QueryStage, Stage, TurnTrace } from "./declare-turn-trace";
@@ -183,7 +184,9 @@ export async function runChatTurn(
     return { stories, reply: { ...again, reasoning: reply.reasoning }, limit: budget.answer_tokens };
   });
 
-  const shown = showAnswer(reply.answer, stories.length);
+  // Small models often number the wrong story, so each sentence cites the story its words come from.
+  const shown = citeSentences(showAnswer(reply.answer, stories.length),
+    stories.map(story => `${story.title}\n${story.summary}`), new Set(settings.stop_words), settings.cite);
   const cited = orderCitedStories(shown).map(number => {
     const { date, item_id } = stories[number - 1]!;
     return { date, item_id };

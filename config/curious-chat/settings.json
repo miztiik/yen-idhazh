@@ -140,6 +140,7 @@
     "retrieve": { "candidates": 30, "similarity_floor": 0.2 },
     "rerank": { "enabled": true, "keep_logit": -5, "weak_stories": 2 },
     "weak_reply": "I don't know. None of the stories answer that.",
+    "cite": { "min_share": 0.5, "margin": 0.15 },
     "verify": { "entail_min": 0.5, "strong_entail_min": 0.9, "contradict_min": 0.7, "premise_similarity_min": 0.35 },
     "metrics": {
       "answer_relevancy": true,
