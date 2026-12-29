@@ -87,8 +87,8 @@ test("a topic trial is filed, asked, judged and adopted on a sure intruder gain"
     },
   };
   const committed = (await loadQualitySettings(root)).judged!;
-  const judged = { ...committed, min_trial_cases: 6, topic_trial_duplicate_cases: 2, topic_trial_min_retention: 0,
-    bootstrap: { resamples: 200, confidence: 0.95 } };
+  const judged = { ...committed, topic_trials: true, min_trial_cases: 6, topic_trial_duplicate_cases: 2,
+    topic_trial_min_retention: 0, bootstrap: { resamples: 200, confidence: 0.95 } };
   const stories = [...reports(10), ...reports(14)];
   const frozen: FrozenWindow[] = [];
   for (const window of ["tune", "holdout"] as const) {
@@ -133,6 +133,10 @@ test("a topic trial is filed, asked, judged and adopted on a sure intruder gain"
     prompt_digest: "a".repeat(64), answer: answerOf(row), answer_swapped: answerOf(row), readings_agree: true,
     decode_seconds: 1,
   } as TopicTreeVerdictsRow]));
+  // Switched off, a waiting trial is closed and nothing more is asked.
+  const off = await runTopicTrials({ ...night("2026-12-21", first.trials, answers),
+    judged: { ...judged, topic_trials: false } });
+  expect(off).toMatchObject({ cases: [], trials: [{ trial_id: first.trials[0]!.trial_id, status: "held" }] });
   const second = await runTopicTrials(night("2026-12-21", first.trials, answers));
   expect(second.cases).toEqual([]);
   expect(second.trials.map(row => [row.trial_id, row.status, row.reason])).toEqual(

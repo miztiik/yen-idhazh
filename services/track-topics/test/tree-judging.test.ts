@@ -26,7 +26,7 @@ import {
 import { listFactStrata } from "../src/list-fact-cases";
 import { listNameStrata } from "../src/list-name-cases";
 import { listPillStrata } from "../src/list-pill-cases";
-import type { CaseCandidate } from "../src/list-tree-candidates";
+import { listMemberStrata, type CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { liveQuotas } from "../src/plan-tree-draw";
 import { labelsOfRow, listAnsweredCases, readTreeHistory, resolveVerdicts } from "../src/read-judged-cases";
@@ -246,6 +246,25 @@ test("a run's merge, split and proposal questions score only whether each was ri
   expect(measureWithIntervals(tallies, bootstrap).map(value => [value.metric_id, value.numerator, value.denominator]))
     .toEqual([["event_merge_precision", 1, 1], ["event_split_precision", 1, 1], ["event_merge_proposal_precision", 1, 1]]);
   expect(listConfirmedMerges(answered)).toEqual([["other-proposal", "kept"]]);
+});
+
+test("each other story cluster of a live event is checked against its earliest report, scoring only that", async () => {
+  const [floodA, floodB] = windowStories(22);
+  const tree = await viewRunTree({
+    map: liveMap(), decisions: [], relations: [], encode: async texts => texts.map(vectorOf), eventPrefix: "",
+    readDays: async days => windowStories(22).filter(held => days.includes(held.date)),
+  });
+  const rows = drawTreeCases({
+    strata: listMemberStrata(tree), quotas: liveQuotas(registry, judged, 0), window: "live", date: "2026-12-27",
+    runId: "2026-12-27-1", exclude: new Set(),
+  });
+  expect(rows.map(row => row.subject_ids.map(subject => [subject.role, subject.story_key])))
+    .toEqual([[["new_report", key(floodB!.url)], ["founder", key(floodA!.url)]]]);
+  const answers = new Map(rows.map(row =>
+    [row.case_id, { case_id: row.case_id, answer: "NO", answer_swapped: "NO", readings_agree: true } as never]));
+  const tallies = listAnsweredCases(rows, answers, "live").map(held => tallyCase(held.judged, labelsOfRow(held.row)));
+  expect(measureWithIntervals(tallies, bootstrap).map(value => [value.metric_id, value.numerator, value.denominator]))
+    .toEqual([["event_member_wrong_join_share", 1, 1]]);
 });
 
 test("joins made by placement runs are asked beside the run's own, each cluster once, on the map's events", async () => {

@@ -20,6 +20,8 @@ export type JudgedCase = {
   revision?: "merge" | "split" | "proposal";
   /** Set for a fact_check of a why or how, which a model wrote rather than the parser read. */
   explained?: boolean;
+  /** Set for a check of one report of a live event against its earliest one, which scores only that. */
+  member?: boolean;
 };
 /** Which story cluster and which event a tree puts a story in. */
 export type TreeLabels = { cluster: (key: string) => string | undefined; event: (key: string) => string | undefined };
@@ -46,6 +48,10 @@ export function tallyCase(judged: JudgedCase, labels: TreeLabels): Tally {
     // A merge or proposal is right when the report belongs to the other event; a split when it did not belong.
     const right = answer === (revision === "split" ? "NO" : "YES");
     return { [REVISION_TALLIES[revision]]: [right ? weight : 0, weight] };
+  }
+  if (judged.member) {
+    if (!judged.agreed || answer === null || answer === "UNCLEAR") return {};
+    return { member_wrong: [answer === "NO" ? weight : 0, weight] };
   }
   if (isOddTask(task)) {
     const right = [answer, judged.answer_swapped].filter(held => held === of("intruder")).length / 2;
@@ -110,6 +116,7 @@ const SHARES: Record<string, string> = {
   topic_name_coverage: "name_cover", topic_name_foil_share: "name_foil",
   event_merge_precision: "event_merge", event_split_precision: "event_split",
   event_merge_proposal_precision: "event_proposal",
+  event_member_wrong_join_share: "member_wrong",
   event_edge_precision: "edge", pill_precision: "pill", event_fact_precision: "fact",
   event_explanation_support: "explanation",
 };

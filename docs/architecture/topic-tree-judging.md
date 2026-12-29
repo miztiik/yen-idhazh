@@ -24,7 +24,7 @@ and the answers score any setting by replaying it. No step waits for a person.
 | Task | Asks | Cases drawn from |
 | --- | --- | --- |
 | `same_occurrence` | Do two reports tell the same occurrence? | Pairs inside a story cluster, every pair weighing the same, with identical headlines sampled on their own; a cluster and its closest other cluster |
-| `event_join` | Does a new report belong to the event its first report started, shown that report, named as first, and up to three newest reports? | The joins, near misses and rejections of the run's new story clusters, and reports sharing only a rare name, each split by days since the event's newest report (0-1, 2-4, 5-14, 15 or more) |
+| `event_join` | Does a new report belong to the event its first report started, shown that report, named as first, and up to three newest reports? | The joins, near misses and rejections of the run's new story clusters, and reports sharing only a rare name, each split by days since the event's newest report (0-1, 2-4, 5-14, 15 or more); and, beside the earliest report alone, other story clusters of the live events |
 | `block_grouping` | How do up to six related reports group into events and occurrences? | A cluster with a copy and its neighbours; reports whose pair answers contradict each other |
 | `odd_story`, `odd_event` | Which of six reports or headlines does not belong? Chance is 1 in 6 | Five from an event or topic and one from the nearest; a topic gets up to three different draws |
 | `duplicate_topic` | Are two groups of headlines one subject? | Each topic beside its nearest one |
@@ -40,6 +40,11 @@ fixed rule's verdict and, when a scorer joins, its probability. A trial's join
 questions keep what its replay weighed, with the verdict of the rule in force,
 not the candidate's. A rare-name question is not weighed, so a later draw that
 has the measures may ask it again.
+
+A run also checks what the live tree holds: up to 20 story clusters of its
+events, each beside the event's earliest report in the window. They score only
+`event_member_wrong_join_share`, the share of live reports sitting in another
+happening's event, whatever the linker weighed when it joined them.
 
 A run's [event merges and splits](topic-tree.md#merging-and-splitting) are asked
 as `event_join` too: does the moved part's founding report belong to the event,
@@ -134,7 +139,8 @@ answered, or after 14 days. It is adopted only when:
   link's interval is not wholly below the current one;
 - on `holdout`, which no trial chooses against, it wrongly joins no more.
 
-**Topic clustering.** A candidate is one `topics.sweep` setting. Both sides
+**Topic clustering.** `judged.topic_trials`, committed false, switches these off
+and closes a waiting one. A candidate is one `topics.sweep` setting. Both sides
 cluster the same replayed events from the same projection, and each asks its own
 up to 30 odd-one-out and 10 duplicate-topic questions a window. It is decided once
 every question is answered, or after 14 days, and adopted only when:
@@ -181,10 +187,10 @@ bound a share by the cases' effective number. Every version is filed in
 | `config/track-topics.json` `tree.scorer_enforced` | Whether a scorer that cleared its gates joins; false keeps the fixed rule |
 | `config/judges/content-similarity-judge.json` `tree_cases` | Cases a night, lookback, reasoning budgets, repeat penalty, one prompt file a task |
 
-A night draws about 150 live and 35 frozen cases, plus up to 10 about the run's
-merges and splits, up to 15 proposed merges and up to 20 for the trials.
-Tree cases run after the pair draw and stop at the shard's deadline; what is
-left is asked on a later night.
+A night draws about 165 live and 35 frozen cases, plus up to 10 about the run's
+merges and splits, up to 15 proposed merges and up to 20 for the trials. Tree
+cases run after the pair draw and stop at the shard's deadline; what is left, or
+past `nightly_limit`, is asked on a later night.
 
 ## Design rationale
 
@@ -198,6 +204,10 @@ two days back, which has finished.
 **Names are tested on headlines the namer never read.** A name judged on the
 headlines it was written from would score itself. The foil from the nearest
 topic catches a name so broad that it covers anything.
+
+**Topic trials are off.** With about 30 questions a side only a gain near 25
+points would pass (an estimate), so their judge time checks live joins instead,
+and live block groupings dropped from 10 to 3.
 
 **Live joins come from the linker's own decisions.** The tree grows night by
 night, so replaying one window from nothing would not give the joins it made.
