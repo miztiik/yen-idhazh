@@ -334,6 +334,12 @@ console's Gardener tab lists it beside the shards' tasks as `History`. The row
 lands in the same push as the checkpoint. A dry run, a refusal and a push that
 never lands file nothing: the red `history` job is where those show.
 
+**A branch cut before a squash keeps the old history.** After the push, the job
+lists the remote branches that share no commit with the new `main` and hold a
+commit older than the cut, and names them in a warning on the run's page. It
+deletes none: a branch may hold work somebody still wants. A branch whose own
+history is all recent, such as the live telemetry one, is not listed.
+
 **Replay keeps the exact trees.** The squash recreates each later first-parent
 commit from its recorded tree using `git commit-tree`, so it keeps the result
 of a merge without rerunning it. If the replayed tip's tree differs from the

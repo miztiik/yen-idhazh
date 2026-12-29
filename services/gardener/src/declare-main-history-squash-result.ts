@@ -3,7 +3,7 @@ import { CommitShaSchema, ErrorTypeSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { GIT_ISO_DATE } from "./format-git-instant";
 
-export const MAIN_HISTORY_SQUASH_RESULT_VERSION = "2026-12-22" as const;
+export const MAIN_HISTORY_SQUASH_RESULT_VERSION = "2026-12-29" as const;
 
 // Why a run would not rewrite or record. Every word is ours: none is text a repository or a file held.
 export const HistoryRefusalSchema = z.enum([
@@ -20,6 +20,9 @@ export const HistoryRefusalSchema = z.enum([
 export type HistoryRefusal = z.infer<typeof HistoryRefusalSchema>;
 
 const pushes = z.int().min(0).describe("Push commands this run issued, the refused ones included.");
+// A git branch name holds no space and no colon, so a step log cannot read one as a command of its own.
+const staleBranches = z.array(z.string().regex(/^[^\s:]+$/)).nullable()
+  .describe("Remote branches that still hold history main dropped, or null when git could not list them.");
 
 const RewrittenSchema = z.strictObject({
   status: z.literal("rewritten"),
@@ -28,6 +31,7 @@ const RewrittenSchema = z.strictObject({
   root: CommitShaSchema.describe("The new root commit, which holds the boundary's complete tree."),
   collapsed_commits: z.int().min(2).describe("The commits the new root replaced."),
   pushes: pushes.min(1),
+  stale_branches: staleBranches,
 });
 
 const RecordedWithoutRewriteSchema = z.strictObject({
@@ -35,6 +39,7 @@ const RecordedWithoutRewriteSchema = z.strictObject({
   tip_before: CommitShaSchema.describe("The commit main held when the pushed pass began."),
   tip: CommitShaSchema.describe("The commit origin's main now holds."),
   pushes: pushes.min(1),
+  stale_branches: staleBranches,
 });
 
 const PushesExhaustedSchema = z.strictObject({
@@ -77,6 +82,11 @@ export const MainHistorySquashResultSchema = z.discriminatedUnion("status", [
   changelog: [
     {
       version: MAIN_HISTORY_SQUASH_RESULT_VERSION,
+      change: "A pushed pass lists the branches that still hold history main dropped.",
+      why: "One branch cut before a squash keeps every full clone large.",
+    },
+    {
+      version: "2026-12-22",
       change: "Drop identity-unusable: an unusable identity is a declaration refusal.",
       why: "The refusal now names the identity file and the rule it broke.",
     },

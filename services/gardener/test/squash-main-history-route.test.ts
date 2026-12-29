@@ -27,8 +27,8 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 const PATH = GARDENER_ROUTES["squash-main-history"].path;
 
 const ENDINGS: ReadonlyArray<[string, RewriteOutcome]> = [
-  ["rewritten", { status: "rewritten", tip_before: SHA, tip: SHA, root: SHA, collapsed_commits: 2, pushes: 1 }],
-  ["recorded-without-rewrite", { status: "recorded-without-rewrite", tip_before: SHA, tip: SHA, pushes: 1 }],
+  ["rewritten", { status: "rewritten", tip_before: SHA, tip: SHA, root: SHA, collapsed_commits: 2, pushes: 1, stale_branches: [] }],
+  ["recorded-without-rewrite", { status: "recorded-without-rewrite", tip_before: SHA, tip: SHA, pushes: 1, stale_branches: ["old"] }],
   ["pushes-exhausted", { status: "pushes-exhausted", tip_read: SHA, tip_now: SHA, pushes: 3 }],
   ["dry-run", { status: "dry-run", would_collapse: null }],
   ["refused", { status: "refused", reason: "dirty-tree", pushes: 0, commit: null, error_type: null }],
