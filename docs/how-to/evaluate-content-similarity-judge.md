@@ -139,9 +139,10 @@ Each `<model>-slice-<n>.json` result file is saved after every reading. A slot
 holds the model, case id or pair key, reading order, host, verdict and reason,
 the thinking and answer text (on a failure, what arrived before it), finish
 reason, token counts and wall time. It ends `accepted`, `invalid`, `timeout` or
-`transport_error`. A slot still `not_started` means the capture deadline came
-first; the job fails, and the remedy is more slices, never fewer cases. The
-fields are declared in
+`transport_error`. The reason must be printable ASCII, as the nightly judge's
+reader requires; a `reason_characters` slot still names its verdict in `answer`.
+A slot still `not_started` means the capture deadline came first; the job fails,
+and the remedy is more slices, never fewer cases. The fields are declared in
 [`declare-canary-matrix.ts`](../../services/content-similarity-judge/src/declare-canary-matrix.ts).
 Nothing renders these files yet: read the job log or the JSON. A measured
 difference picks the next test, not a production model, prompt or policy change.
