@@ -128,7 +128,7 @@ replaces a list counted later than its own.
 
 | What | Where | For |
 | --- | --- | --- |
-| The tree, its vectors and changes | The `topic-state` release ([what it holds](topic-tree.md#the-state)) | The next run |
+| The tree, its vectors and changes | The [state release](../reference/persist-state-api.md) ([what it holds](topic-tree.md#the-state)) | The next run |
 | The map | `topic-state` artifact, 90 days | Reading, and carrying names and digests into the tree |
 | The joins placement runs weighed and the links they made | `placement-decisions` artifact, 7 days | The next map's judge cases |
 | The hot list | `frontend/public/topics/hot-stories.json` on `main`, replaced by each placement | The home page's pill and the judge's `pill_check` cases |
