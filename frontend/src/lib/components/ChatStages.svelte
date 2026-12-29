@@ -1,10 +1,10 @@
 <script lang="ts">
 	/** What is the chat doing with a question that has no answer yet, stage by stage? */
 	import type { HeldChatModel } from '$lib/chat/hold-chat-model.svelte';
-	import type { ShownTurn, TurnPhase } from '$lib/chat/hold-conversation.svelte';
+	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
 	import ChatDots from '$lib/components/ChatDots.svelte';
-	import { downloadSize, plural } from '$lib/format';
-	import Icon from '$lib/icons/Icon.svelte';
+	import ChatStepLines from '$lib/components/ChatStepLines.svelte';
+	import { downloadSize } from '$lib/format';
 
 	/** `helperPercent` is the share of the checking models' download that has arrived; null when not loading. */
 	let {
@@ -18,10 +18,6 @@
 		loading: Extract<HeldChatModel['status'], { kind: 'loading' }> | null;
 	} = $props();
 
-	const ORDER: TurnPhase[] = [
-		'waiting', 'measuring', 'helpers', 'query', 'searching', 'ranking', 'writing', 'checking'
-	];
-
 	let now = $state(performance.now());
 	$effect(() => {
 		const timer = setInterval(() => (now = performance.now()), 1000);
@@ -29,16 +25,6 @@
 	});
 	const elapsed = $derived(Math.max(0, Math.round((now - turn.openedAt) / 1000)));
 
-	// What each finished stage found, oldest first, then the stage under way.
-	const done = $derived.by(() => {
-		const at = ORDER.indexOf(turn.phase);
-		return [
-			at > ORDER.indexOf('query') && turn.rewrite ? `Searched for "${turn.rewrite}"` : null,
-			at > ORDER.indexOf('searching') && turn.found !== null ? `Found ${plural(turn.found, 'story', 'stories')}` : null,
-			at > ORDER.indexOf('ranking') && turn.sources.length > 0 ? `Kept the closest ${turn.sources.length}` : null,
-			at > ORDER.indexOf('writing') ? `Wrote a draft of ${plural(turn.words, 'word', 'words')}` : null
-		].filter((line) => line !== null);
-	});
 	// Only the model's own download is measured, so only it draws a bar.
 	const download = $derived(turn.phase === 'waiting' ? loading : null);
 	const current = $derived(
@@ -62,9 +48,7 @@
 </script>
 
 <div role="status" class="stages">
-	{#each done as line (line)}
-		<p><span class="mark"><Icon id="check" size={12} /></span>{line}</p>
-	{/each}
+	<ChatStepLines lines={turn.steps} />
 	<p class="current">
 		<span class="mark"><ChatDots /></span>{current}<span class="elapsed" aria-hidden="true">{elapsed} s</span>
 	</p>
@@ -87,7 +71,7 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
-	/* One slot for a tick or the dots, so every line's words start in one column. */
+	/* The same slot as a finished line's tick, so every line's words start in one column. */
 	.mark {
 		display: inline-flex;
 		justify-content: center;

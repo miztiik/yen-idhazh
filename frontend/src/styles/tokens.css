@@ -198,10 +198,11 @@
 	/* The wordmark gradient's ends, for Curious chat's glyph. */
 	--chat-glyph-from: #6ea8ff;
 	--chat-glyph-to: #ff96c2;
-	/* Curious chat's sources are warm: their dots in the pill, and the small numbers. */
-	--chat-dot-0: #ffc46b;
+	/* Curious chat's sources: their dots run from red for the first to ice blue for the last. */
+	--thermal-hot: oklch(0.68 0.2 25);
+	--thermal-cold: oklch(0.85 0.09 230);
+	/* The warm accent of the starters, a hovered citation and the small numbers. */
 	--chat-dot-1: #ff9a52;
-	--chat-dot-2: #ff7a85;
 	--chat-cite-tint: rgba(255, 154, 82, 0.16);
 	--chat-cite-ink: #ffbe8a;
 	/* Chrome and topic glyphs, slotted by desk order; every glyph sits beside its word. */
@@ -391,9 +392,9 @@
 	);
 	--chat-glyph-from: #2f5bd0;
 	--chat-glyph-to: #b32573;
-	--chat-dot-0: #e8920c;
+	--thermal-hot: oklch(0.55 0.21 27);
+	--thermal-cold: oklch(0.63 0.12 235);
 	--chat-dot-1: #e8620c;
-	--chat-dot-2: #d9355a;
 	--chat-cite-tint: rgba(232, 98, 12, 0.11);
 	--chat-cite-ink: #9a4308;
 	--glyph-tone-0: #2f5bd0;

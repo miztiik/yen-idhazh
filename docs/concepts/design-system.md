@@ -440,9 +440,11 @@ secondary links quieter than the action that continues the current task.
 The chat page reads as a conversation: the question in a tinted bubble on the
 right, the answer straight on the page at the reading measure, one reading font,
 and each citation a small warm number (`--chat-cite-*`), so the words come
-first. Sources fold behind a pill of warm dots (`--chat-dot-*`), and a foldaway
-part shows its outline only while open. A draft being written reads greyed. An
-overview reads as a list, one story a line, and a count leads with its number.
+first. Sources fold behind a pill of dots that run through the colour range, red
+for the first and ice blue for the last (`--thermal-hot` to `--thermal-cold`),
+and a foldaway part shows its outline only while open. A draft being written
+reads greyed. An overview reads as a list, one story a line, and a count leads
+with its number.
 The wordmark gradient marks the chat itself - its spark, the send button, the
 waiting dots, the download bar and the question box's outline while the reader
 is in it, turning very slowly and still under reduced motion - and never

@@ -6,6 +6,7 @@ import type { BrowserChatSettings, LadderStep } from '../../../../packages/curio
 import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
 import type { Evidence, Outcome } from '../../../../packages/curious-chat/src/declare-turn-trace';
 import type { DigestReader } from '../../../../packages/curious-chat/src/gather-stories';
+import { listFinishedSteps } from '../../../../packages/curious-chat/src/list-finished-steps';
 import { measureTurn } from '../../../../packages/curious-chat/src/measure-turn';
 import { canLookFurther } from '../../../../packages/curious-chat/src/parse-time-window';
 import {
@@ -58,6 +59,10 @@ export class ShownTurn {
 	found = $state<number | null>(null);
 	/** Words of the draft so far. */
 	words = $state(0);
+	/** Stories kept for the model to read, once ranked. */
+	kept = $state(0);
+	/** Words of the finished draft; null until the model stops writing. */
+	drafted = $state<number | null>(null);
 	/** The draft as written so far, shown greyed until checked; empty when nothing could check it. */
 	draft = $state('');
 	/** True while what the check removed from the draft fades away. */
@@ -84,6 +89,11 @@ export class ShownTurn {
 	constructor(id: number, question: string) {
 		this.id = id;
 		this.record = recordTurn(question, null);
+	}
+
+	/** The finished stages, shown while answering and kept, folded, afterwards. */
+	get steps(): string[] {
+		return listFinishedSteps(this);
 	}
 }
 
@@ -207,11 +217,13 @@ export class Conversation {
 		} else if (event.stage === 'rerank') {
 			turn.sources = event.stories.map(({ date, item_id, title, source_name, source_id }) =>
 				({ date, item_id, title, source_name, source_id }));
+			turn.kept = event.stories.length;
 			turn.phase = 'writing';
 			this.record('curious-chat.stories.reranked', { candidates: event.candidates });
 		} else if (event.stage === 'reason') {
 			this.record('curious-chat.evidence.selected', { evidence: event.evidence });
 		} else if (event.stage === 'draft') {
+			turn.drafted = turn.words;
 			turn.phase = 'checking';
 		} else {
 			this.record('curious-chat.answer.verified', { outcome: event.outcome, sentences: event.sentences });

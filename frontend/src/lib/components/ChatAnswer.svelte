@@ -142,7 +142,7 @@
 			{/if}
 		{:else}
 			{#if turn.phase === 'done' && turn.record.trace && turn.outcome !== 'count'}
-				<ChatTrace trace={turn.record.trace} read={turn.sources.length} />
+				<ChatTrace trace={turn.record.trace} read={turn.sources.length} steps={turn.steps} />
 			{/if}
 			<!-- The first animation to end, the words' or a removed sentence's, ends the settling. -->
 			<div class={['body', { settling: turn.settling }]} onanimationend={() => (turn.settling = false)}>
