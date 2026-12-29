@@ -3,31 +3,28 @@
 	import { getContext } from 'svelte';
 	import { LISTENING, type Listening } from '$lib/speech/listening-context';
 	import { loudnessAt } from '$lib/speech/measure-loudness';
+	import { shapeSoundBars } from '$lib/speech/shape-sound-bars';
 
 	const listening = getContext<Listening | undefined>(LISTENING);
-	// The middle bar is the voice now; each pair beside it trails it, a little shorter.
-	const TRAIL = [[0.12, 0.6], [0.06, 0.8], [0, 1], [0.06, 0.8], [0.12, 0.6]] as const;
-	const REST = 4;
-	const FULL = 16;
 	let meter: HTMLSpanElement | undefined = $state();
 
 	const mode = $derived(
 		!listening?.playing || listening.loading ? 'flat' : listening.browserVoice ? 'loop' : 'live'
 	);
+	// The shape at rest: silent while waiting, full where the voice cannot be measured.
+	const resting = $derived(shapeSoundBars(() => (mode === 'flat' ? 0 : 1)));
+	const rem = (px: number) => `${px / 16}rem`;
 
 	$effect(() => {
 		if (mode !== 'live' || !meter || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		const bars = [...meter.children] as HTMLElement[];
-		let heights = bars.map(() => REST);
+		let heights = shapeSoundBars(() => 0);
 		let frame = requestAnimationFrame(function draw() {
 			const heard = listening!.heard();
-			heights = heights.map((height, index) => {
-				const [ago, share] = TRAIL[index]!;
-				const want = heard ? REST + (FULL - REST) * share * loudnessAt(heard.loudness, heard.seconds - ago) : REST;
-				// Rises fast and falls slowly, as a level meter does.
-				return height + (want - height) * (want > height ? 0.5 : 0.2);
-			});
-			bars.forEach((bar, index) => (bar.style.blockSize = `${heights[index]}px`));
+			const want = shapeSoundBars((ago) => (heard ? loudnessAt(heard.loudness, heard.seconds - ago) : 0));
+			// Rises fast and falls slowly, as a level meter does.
+			heights = heights.map((height, index) => height + (want[index]! - height) * (want[index]! > height ? 0.5 : 0.2));
+			bars.forEach((bar, index) => (bar.style.blockSize = rem(heights[index]!)));
 			frame = requestAnimationFrame(draw);
 		});
 		return () => {
@@ -37,75 +34,42 @@
 	});
 </script>
 
-<span class={['meter', mode]} aria-hidden="true" bind:this={meter}><i></i><i></i><i></i><i></i><i></i></span>
+<span class={['meter', mode]} aria-hidden="true" bind:this={meter}>
+	{#each resting as height, index (index)}
+		<i style:--rest={rem(height)}></i>
+	{/each}
+</span>
 
 <style>
 	.meter {
 		display: inline-flex;
 		align-items: center;
-		gap: 2px;
-		block-size: 1rem;
+		gap: 0.09375rem;
+		block-size: 0.6875rem;
 	}
 
 	i {
-		inline-size: 3px;
-		block-size: 4px;
-		border-radius: 1.5px;
+		inline-size: 0.125rem;
+		block-size: var(--rest);
+		min-block-size: 0.125rem;
+		border-radius: var(--radius-full);
 		background: currentColor;
 	}
 
-	/* The browser's voice cannot be measured, so the bars only breathe. */
-	.loop i {
-		block-size: 1rem;
+	/* The browser's voice cannot be measured, so the whole shape breathes and keeps its form. */
+	.loop {
 		animation: breathe 520ms cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
-	}
-
-	.loop i:nth-child(2) {
-		animation-duration: 420ms;
-		animation-delay: -180ms;
-	}
-
-	.loop i:nth-child(3) {
-		animation-duration: 600ms;
-		animation-delay: -360ms;
-	}
-
-	.loop i:nth-child(4) {
-		animation-duration: 460ms;
-		animation-delay: -90ms;
-	}
-
-	.loop i:nth-child(5) {
-		animation-duration: 560ms;
-		animation-delay: -270ms;
 	}
 
 	@keyframes breathe {
 		from {
-			transform: scaleY(0.25);
-		}
-		to {
-			transform: scaleY(1);
+			transform: scaleY(0.6);
 		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.loop i {
+		.loop {
 			animation: none;
-		}
-
-		.meter:not(.flat) i:nth-child(1),
-		.meter:not(.flat) i:nth-child(5) {
-			block-size: 6px;
-		}
-
-		.meter:not(.flat) i:nth-child(2),
-		.meter:not(.flat) i:nth-child(4) {
-			block-size: 11px;
-		}
-
-		.meter:not(.flat) i:nth-child(3) {
-			block-size: 16px;
 		}
 	}
 </style>

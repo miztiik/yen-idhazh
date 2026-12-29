@@ -9,6 +9,7 @@
 	import { describeStory } from '$lib/speech/describe-story';
 	import { LISTENING, type Listening } from '$lib/speech/listening-context';
 	import type { DigestViewItem } from '$lib/payload/types';
+	import SentenceRing from './SentenceRing.svelte';
 	import SoundMeter from './SoundMeter.svelte';
 
 	let { item }: { item: DigestViewItem } = $props();
@@ -37,12 +38,23 @@
 			<Icon id="read-aloud" size={14} />
 			Listen
 		{:else}
-			<span class="disc">
-				{#if phase === 'playing'}
-					<SoundMeter />
-					<span class="on-hover"><Icon id="pause" size={16} /></span>
-				{:else}
-					<Icon id="play" size={16} />
+			<span class="ringed">
+				<span class="disc">
+					{#if phase === 'playing'}
+						<SoundMeter />
+						<span class="on-hover"><Icon id="pause" size={12} /></span>
+					{:else}
+						<Icon id="play" size={12} />
+					{/if}
+				</span>
+				{#if listening.sentences > 0}
+					<SentenceRing
+						diameter={20}
+						count={listening.sentences}
+						at={listening.sentence}
+						running={phase === 'playing'}
+						share={(still) => listening.sentenceShare(still)}
+					/>
 				{/if}
 			</span>
 		{/if}
@@ -50,12 +62,17 @@
 {/if}
 
 <style>
+	.ringed {
+		position: relative;
+		display: grid;
+	}
+
 	.disc {
 		position: relative;
 		display: grid;
 		place-items: center;
-		inline-size: 2rem;
-		block-size: 2rem;
+		inline-size: 1.25rem;
+		block-size: 1.25rem;
 		border-radius: var(--radius-full);
 		background: var(--color-tint-accent);
 		color: var(--color-accent);

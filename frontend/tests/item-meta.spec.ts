@@ -140,11 +140,14 @@ test('all folded outlets and repeat-outlet pieces stay reachable via native deta
     ]);
     await compiled('src/lib/components/SoundMeter.svelte', 'SoundMeter', [
         ['$lib/speech/listening-context', lib('speech/listening-context')],
-        ['$lib/speech/measure-loudness', lib('speech/measure-loudness')]
+        ['$lib/speech/measure-loudness', lib('speech/measure-loudness')],
+        ['$lib/speech/shape-sound-bars', lib('speech/shape-sound-bars')]
     ]);
+    await compiled('src/lib/components/SentenceRing.svelte', 'SentenceRing', []);
     await compiled('src/lib/components/ReadAloud.svelte', 'ReadAloud', [
         ['$lib/speech/describe-story', lib('speech/describe-story')],
         ['$lib/speech/listening-context', lib('speech/listening-context')],
+        ['./SentenceRing.svelte', './SentenceRing.server.mjs'],
         ['./SoundMeter.svelte', './SoundMeter.server.mjs']
     ]);
     await compiled('src/lib/components/SourceLink.svelte', 'SourceLink', []);

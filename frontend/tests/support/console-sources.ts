@@ -52,7 +52,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'NotHere.svelte', 'Notice.svelte', 'Panel.svelte', 'PanelActions.svelte', 'PanelGroup.svelte', 'PanelQueryPopover.svelte',
 		'PayloadState.svelte', 'PillBar.svelte', 'PinChip.svelte',
 		'RankedList.svelte', 'ReadAloud.svelte', 'Reserved.svelte', 'RouteStatus.svelte', 'RouteTabs.svelte',
-		'RunLengths.svelte', 'RunSquares.svelte', 'RunYield.svelte', 'SearchState.svelte', 'SentenceWave.svelte',
+		'RunLengths.svelte', 'RunSquares.svelte', 'RunYield.svelte', 'SearchState.svelte', 'SentenceRing.svelte', 'SentenceWave.svelte',
 		'SoundMeter.svelte',
 		'ShapeSwitch.svelte', 'ShareMeter.svelte', 'ShareStory.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SiteMenu.svelte',
 		'SlidingGroove.svelte',
