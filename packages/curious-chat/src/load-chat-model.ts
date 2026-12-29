@@ -22,6 +22,8 @@ export interface ReplyOptions {
   maxNewTokens: number;
   /** Lets a model that can reason do so before it answers. */
   think?: boolean;
+  /** Words the reply starts with, which the model continues; only for a reply that does not reason. */
+  prefill?: string;
   /** The answer so far, its reasoning left out, and that reasoning. */
   onText?: (answer: string, reasoning: string | null) => void;
   /**
@@ -95,13 +97,15 @@ export async function loadChatModel(
   const countTokens = (messages: ChatMessage[]) => encode(messages, true).input_ids.dims.at(-1) ?? 0;
 
   async function reply(
-    messages: ChatMessage[], { maxNewTokens, think = false, onText, signal }: ReplyOptions,
+    messages: ChatMessage[], { maxNewTokens, think = false, prefill = "", onText, signal }: ReplyOptions,
   ): Promise<ChatReply> {
-    const prompt = tokenizer.apply_chat_template(
-      suffixed(messages), { ...templated(think), tokenize: false }) as string;
-    const inputs = encode(messages, think);
+    const prompt = `${tokenizer.apply_chat_template(
+      suffixed(messages), { ...templated(think), tokenize: false }) as string}${prefill}`;
+    const inputs = prefill
+      ? tokenizer(prompt, { add_special_tokens: false }) as { input_ids: { dims: number[] } }
+      : encode(messages, think);
     const opened = promptOpensReasoning(prompt, markers);
-    let written = "";
+    let written = prefill;
     let answer = "";
     let thought: string | null = null;
     let decoded = 0;
@@ -150,7 +154,7 @@ export async function loadChatModel(
     }
     const ended = performance.now();
     const firstTokenMs = firstTokenAt === null ? null : firstTokenAt - started;
-    const prefill = inputs.input_ids.dims.at(-1) ?? 0;
+    const prompt_tokens = inputs.input_ids.dims.at(-1) ?? 0;
     const decodeSeconds = firstTokenAt === null ? 0 : (ended - firstTokenAt) / 1000;
     const { reasoning, read, cut } = split();
     return {
@@ -159,8 +163,8 @@ export async function loadChatModel(
       reasoning,
       timings: {
         first_word_ms: firstWordAt === null ? null : Math.round(firstWordAt - started),
-        prefill_tokens: prefill,
-        prefill_tps: firstTokenMs ? round(prefill / (firstTokenMs / 1000)) : null,
+        prefill_tokens: prompt_tokens,
+        prefill_tps: firstTokenMs ? round(prompt_tokens / (firstTokenMs / 1000)) : null,
         decode_tokens: decoded,
         decode_tps: decoded > 1 && decodeSeconds > 0 ? round((decoded - 1) / decodeSeconds) : null,
       },

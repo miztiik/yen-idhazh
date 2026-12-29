@@ -2,6 +2,7 @@
 import { isRefusal, MARKS_AFTER_STOP } from "./check-answer";
 import { CITATION_MARK, markedNumbers } from "./find-citations";
 import { LIST_ITEM } from "./lay-out-answer";
+import { shareWords } from "./share-words";
 import { splitSentences } from "./split-sentences";
 import { contentStems } from "./split-words";
 
@@ -22,14 +23,14 @@ export function citeSentences(
   shown: string, stories: readonly string[], stop: ReadonlySet<string>, settings: CiteSettings,
 ): string {
   const held = stories.map(story => contentStems(story, stop));
-  const weightOf = (stem: string) => Math.log(1 + held.length / (1 + held.filter(one => one.has(stem)).length));
+  const sharesOf = shareWords(held);
 
   const recite = (sentence: string): string => {
     const bare = sentence.replace(CITATION_MARK, " ").replace(/\s+/gu, " ").replace(/ ([.,;:!?])/gu, "$1").trim();
-    const words = [...contentStems(bare, stop)];
-    const total = words.reduce((sum, stem) => sum + weightOf(stem), 0);
-    if (total === 0 || bare.endsWith(":") || isRefusal(bare)) return sentence;
-    const shares = held.map(one => words.reduce((sum, stem) => sum + (one.has(stem) ? weightOf(stem) : 0), 0) / total);
+    const words = contentStems(bare, stop);
+    // A question or a lead-in ending in a colon states nothing to cite.
+    if (words.size === 0 || /[:?]$/u.test(bare) || isRefusal(bare)) return sentence;
+    const shares = sharesOf(words);
     const best = Math.max(...shares);
     if (best < settings.min_share) return sentence;
     const written = [...new Set([...sentence.matchAll(CITATION_MARK)].flatMap(mark => markedNumbers(mark[1]!)))];
