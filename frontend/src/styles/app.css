@@ -189,6 +189,12 @@ html {
 	color: var(--color-text);
 	font-family: var(--font-reading);
 	-webkit-text-size-adjust: 100%;
+	/* Native scrollbars and controls follow the page's theme, not the system's. */
+	color-scheme: dark;
+}
+
+html[data-theme='light'] {
+	color-scheme: light;
 }
 
 body {
