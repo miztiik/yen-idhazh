@@ -47,7 +47,7 @@ function mentionedIn(known: readonly Word[]) {
 
 /** Why a suggestion cannot be offered, judged from the words alone; null when it can. */
 function guard(question: string, answer: string, settings: BrowserChatSettings) {
-  const { question_words, min_words, max_words, max_overlap } = settings.follow_ups;
+  const { question_words, lookup_openings, min_words, max_words, max_overlap } = settings.follow_ups;
   const stop = new Set(settings.stop_words);
   const mentioned = mentionedIn(splitWords(`${question} ${answer}`));
   const asked = contentStems(question, stop);
@@ -55,6 +55,10 @@ function guard(question: string, answer: string, settings: BrowserChatSettings) 
     const words = splitWords(line);
     if (line.indexOf("?") !== line.length - 1) return "not one question";
     if (!question_words.includes(words[0]?.text ?? "")) return "does not ask";
+    const opening = line.toLowerCase().replaceAll("\u2019", "'");
+    if (lookup_openings.some(start => opening.startsWith(`${start} `))) return "only looks something up";
+    // Quoted words are the answer's own phrases handed back.
+    if (/["\u201c\u201d]/u.test(line)) return "quotes the answer";
     if (words.length < min_words || words.length > max_words) return "too short or too long";
     if (SPEAKS.test(line)) return "speaks to the reader";
     if (namesAddress(line)) return "names a web address";

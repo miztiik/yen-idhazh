@@ -56,7 +56,7 @@ replies with labelled lines:
 A follow-up's call also reads the previous question and the title of the first
 story its answer cited, fenced as untrusted text, so "who does that affect" can
 name what "that" is. A question typed all in capitals is read lower-cased. The
-type words in `intent.type_words` ("why", "affect", "what next") decide the type
+type words in `intent.type_words` ("why", "affect", "will") decide the type
 first, then the model's `Type:`, else `what`.
 
 The labelled lines are the only ones read, and nothing after the searches is.
@@ -113,10 +113,8 @@ one, say when the facts fall short, and test a view the reader offers. A model
 that can reason reads `prompts.answer_system` and the instruction for the
 question's type (`prompts.type_instructions`, ending with `prompts.closing`). A
 small model, which copies long instructions back, reads the short
-`prompts.plain_system` and instruction; with `prompts.plain_best_last` its best
-story comes last, next to the question, keeping its number. Both ask for the
-story number after each fact, and for "I don't know" when the stories do not
-contain the answer.
+`prompts.plain_system` and instruction. Both ask for the story number after each
+fact, and for "I don't know" when the stories do not contain the answer.
 
 A model rarely looks for a denial itself. When a sentence of a story read holds a
 `prompts.dispute_words` phrase and a topic word of the question, the explanation's

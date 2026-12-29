@@ -119,8 +119,6 @@ function instructionFor(turn: PromptTurn, settings: BrowserChatSettings, charsMa
 export function buildAnswerMessages(turn: PromptTurn, settings: BrowserChatSettings, charsMax: number): ChatMessage[] {
   const { prompts } = settings;
   const blocks = turn.stories.map((story, at) => writeStoryBlock(story, at + 1, charsMax));
-  // A small model leans on the story it read last, so the best one can sit next to the question.
-  if (turn.style === "plain" && turn.kind !== "overview" && prompts.plain_best_last) blocks.reverse();
   // Only the reader's words sit beside the question: a model's rewrite may echo a story's title.
   const context = turn.earlier ? `\n(Asked after: ${cleanLine(spoken(turn.earlier))})` : "";
   const system = turn.style === "explain" ? prompts.answer_system : prompts.plain_system;

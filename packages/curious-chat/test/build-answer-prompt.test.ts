@@ -77,12 +77,10 @@ test("an explanation is told which stories deny or doubt something about the que
   const explained = await fitAnswerPrompt(
     turn({ question: "Why did Trump strike Cuba?", stories, type: "why" }), settings, budget, words);
   expect(explained.messages[1]!.content).toEndWith(` ${note}`);
-  // A small model copies longer instructions back, so its short one has no note; its best story comes last.
+  // A small model copies longer instructions back, so its short one has no note.
   const short = await fitAnswerPrompt(
     turn({ question: "Why did Trump strike Cuba?", stories, style: "plain", type: "why" }), settings, budget, words);
-  const user = short.messages[1]!.content;
-  expect(user).not.toContain("denial or doubt");
-  expect(user.indexOf("[1] Cuba strikes")).toBeGreaterThan(user.indexOf("[3] Court ruling"));
+  expect(short.messages[1]!.content).not.toContain("denial or doubt");
 });
 
 test("a model's switch ends the system message and leaves the others", () => {
