@@ -10,8 +10,8 @@ export interface RankedStory {
   source_name: string;
   /** Its place in the search's own order; null for a story from the older background days. */
   found: number | null;
-  /** The number of the read story it tells again; null when it tells its own. */
-  repeats: number | null;
+  /** True when it tells an event a read story already tells. */
+  repeats: boolean;
 }
 
 export interface Ranking {
@@ -35,13 +35,12 @@ export function summariseRanking(
   const scores = new Map(candidates.map(one => [storyKey(one), one.rerank]));
   const describe = (story: GatheredStory): RankedStory => {
     const at = gathered.findIndex(one => storyKey(one) === storyKey(story));
-    const told = kept.findIndex(one => storyKey(one) !== storyKey(story)
+    const repeats = kept.some(one => storyKey(one) !== storyKey(story)
       && eventsOf(one).some(event => eventsOf(story).includes(event)));
     const { date, item_id, title, source_name } = story;
     return {
-      date, item_id, title, source_name,
+      date, item_id, title, source_name, repeats,
       found: windowFrom !== null && date < windowFrom ? null : at + 1,
-      repeats: told < 0 ? null : told + 1,
     };
   };
   const read = new Set(kept.map(storyKey));

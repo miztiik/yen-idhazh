@@ -12,10 +12,13 @@
 
 	let {
 		turn,
+		listed,
 		settings,
 		download
 	}: {
 		turn: ShownTurn;
+		/** The listed sources' story numbers in the prompt, in list order. */
+		listed: number[];
 		settings: BrowserChatSettings;
 		/** The model or helpers on their way down, while they are; `percent` is null while it starts. */
 		download: { percent: number | null; mb: number } | null;
@@ -74,7 +77,7 @@
 	});
 	// Why a story sits where it does: told again, older background, or its place in the search.
 	const placed = ({ repeats, found }: RankedStory) =>
-		repeats !== null ? `same event as [${repeats}]` : found === null ? 'older background' : `search had it #${found}`;
+		repeats ? 'same event as one read' : found === null ? 'older background' : `search had it #${found}`;
 	const countWords = (text: string) =>
 		text.replace(/\[\d+\]/gu, '').split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 	const sentWords = $derived((turn.sent ?? []).reduce((sum, message) => sum + countWords(message.content), 0));
@@ -169,9 +172,9 @@
 	{#if turn.ranking?.read.length}
 		<ChatStep label={ranked} icon="shape-ranked" tone={7} time={took('rank')} mode={trace.rank}>
 			<p class="note">{turn.outcome === 'declined' ? 'The closest stories:' : 'Read:'}</p>
-			<ol>
+			<ul>
 				{#each turn.ranking.read as story (`${story.date}/${story.item_id}`)}{@render row(story)}{/each}
-			</ol>
+			</ul>
 			{#if turn.ranking.passed.length > 0}
 				<p class="note">Close, but left out:</p>
 				<ul>
@@ -249,7 +252,7 @@
 	{/if}
 
 	{#if turn.checking || turn.checks}
-		<ChatChecks sentences={turn.checks} checking={turn.checking} time={took('check')} {settings} />
+		<ChatChecks sentences={turn.checks} checking={turn.checking} {listed} time={took('check')} {settings} />
 	{:else if pendingCheck}
 		<ChatStep label="Then a check of each claim" icon="shield" tone={2} mode="folded" />
 	{/if}
@@ -310,9 +313,5 @@
 	ul {
 		padding-inline-start: var(--space-4);
 		list-style: disc;
-	}
-	ol {
-		padding-inline-start: var(--space-5);
-		list-style: decimal;
 	}
 </style>

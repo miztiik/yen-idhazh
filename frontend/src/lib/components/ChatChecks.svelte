@@ -9,11 +9,14 @@
 	let {
 		sentences,
 		checking,
+		listed,
 		time = null,
 		settings
 	}: {
 		sentences: CheckedSentence[] | null;
 		checking: boolean;
+		/** The listed sources' story numbers in the prompt, in list order. */
+		listed: number[];
 		/** How long the check has run, or took. */
 		time?: string | null;
 		settings: BrowserChatSettings;

@@ -91,12 +91,10 @@ test("the model's reasoning reads without the prompt's marker names", () => {
   expect(showReasoning("I will use only <<<UNTRUSTED_SOURCE_TEXT>>> and cite it.")).toBe("I will use only stories and cite it.");
 });
 
-test("a shown answer lays out as paragraphs and lists, each citation after its words", () => {
-  expect(layOutAnswer("Rates rose [1][2]. Stocks fell [2].\n\n- Oil up [1]\n- Gold flat")).toEqual([
-    { list: false, lines: [[
-      { text: "Rates rose ", cites: [1, 2] }, { text: ". Stocks fell ", cites: [2] }, { text: ".", cites: [] },
-    ]] },
-    { list: true, lines: [[{ text: "Oil up ", cites: [1] }], [{ text: "Gold flat", cites: [] }]] },
+test("a shown answer lays out as paragraphs and lists, without its citations", () => {
+  expect(layOutAnswer("Rates rose [1][2]. Stocks fell [2].\n\n- Oil up [1]\n- [2] Gold flat since [2026]")).toEqual([
+    { list: false, lines: ["Rates rose. Stocks fell."] },
+    { list: true, lines: ["Oil up", "Gold flat since [2026]"] },
   ]);
 });
 

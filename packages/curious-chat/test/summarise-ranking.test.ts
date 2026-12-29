@@ -8,7 +8,7 @@ const story = (item_id: string, date = "2026-12-28", same_story_as: string | nul
 });
 const scored = (stories: GatheredStory[], logits: (number | null)[]) => stories.map(({ date, item_id }, at) =>
   ({ date, item_id, score: 0, rerank: logits[at]!, search_rerank: null, kept: false }));
-const rows = (list: { item_id: string; found: number | null; repeats: number | null }[]) =>
+const rows = (list: { item_id: string; found: number | null; repeats: boolean }[]) =>
   list.map(({ item_id, found, repeats }) => [item_id, found, repeats]);
 
 test("ranking names what was read, in prompt order, and the closest left out with why they sit there", () => {
@@ -19,9 +19,9 @@ test("ranking names what was read, in prompt order, and the closest left out wit
   const ranking = summariseRanking(gathered, [gathered[2]!, gathered[0]!], scored(gathered, [1, 2, 4, -3, 0]),
     { windowFrom: "2026-12-16", listed: 2 });
   expect(ranking.reranked).toBe(true);
-  expect(rows(ranking.read)).toEqual([["best", 3, null], ["first", 1, null]]);
-  // The other telling of [2] is named, and a background story has no place in the window's search.
-  expect(rows(ranking.passed)).toEqual([["retold", 2, 2], ["old", null, null]]);
+  expect(rows(ranking.read)).toEqual([["best", 3, false], ["first", 1, false]]);
+  // Another telling of a read story is named, and a background story has no place in the window's search.
+  expect(rows(ranking.passed)).toEqual([["retold", 2, true], ["old", null, false]]);
   expect(ranking.others).toBe(1);
 });
 
@@ -29,5 +29,5 @@ test("without the reranker the search order stands", () => {
   const gathered = [story("a"), story("b"), story("c")];
   const ranking = summariseRanking(gathered, [gathered[0]!], scored(gathered, [null, null, null]),
     { windowFrom: null, listed: 5 });
-  expect([ranking.reranked, rows(ranking.passed)]).toEqual([false, [["b", 2, null], ["c", 3, null]]]);
+  expect([ranking.reranked, rows(ranking.passed)]).toEqual([false, [["b", 2, false], ["c", 3, false]]]);
 });

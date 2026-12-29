@@ -96,7 +96,7 @@
 	<h2 class="question">{turn.record.question}</h2>
 
 	<div class="answer">
-		<ChatTrace {turn} {settings} {download} />
+		<ChatTrace {turn} {settings} {download} listed={order} />
 		{#if turn.phase === 'failed'}
 			<p role="status" class="status">That didn't work.</p>
 			<p class="caption">{turn.record.error}</p>
@@ -201,14 +201,6 @@
 		gap: var(--space-1);
 		padding-inline-start: var(--space-5);
 		list-style: disc;
-	}
-	.keep {
-		white-space: nowrap;
-	}
-	.words .cite-mark,
-	.points .cite-mark {
-		margin-inline-start: 0.125rem;
-		vertical-align: 0.3em;
 	}
 	.status,
 	.caption {
