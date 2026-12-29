@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How an article earns a slot - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="planner.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.equation-source { margin: 0 0 var(--space-4); color: var(--color-text-tertiary); font-size: var(--text-sm); }
+		.equation-step + .equation-step { margin-block-start: var(--space-5); border-block-start: 1px dashed var(--color-rule-strong); padding-block-start: var(--space-5); }
+		.equation-step > h3 { margin: 0 0 var(--space-3); font-size: var(--text-base); line-height: var(--leading-base); }
+		.terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--space-3); }
+		.term { display: flex; flex-direction: column; gap: var(--space-2); border: 1px solid var(--color-rule); border-block-start: 3px solid var(--part); border-radius: var(--radius-lg); background: var(--color-surface-sunken); padding: var(--space-3) var(--space-4); }
+		.term.is-wide { grid-column: 1 / -1; }
+		.term-name { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-sm); font-weight: 700; }
+		.sign { display: inline-flex; flex: none; align-items: center; justify-content: center; inline-size: 1.35rem; block-size: 1.35rem; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--part) 28%, transparent); line-height: 1; }
+		.term-value { font-size: var(--text-2xl); font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.1; }
+		.term-math { min-block-size: 2.6em; color: var(--color-text-secondary); font-size: var(--text-xs); line-height: var(--leading-xs); }
+		.term .slider { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
+		.term .slider output { color: var(--color-text); font-weight: 700; }
+		.term-controls { display: grid; gap: var(--space-4); }
+		.term-controls .slider:last-child { margin-block-end: 0; }
+		.checks { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+		.term-hint { margin: 0; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.stepper { display: flex; align-items: center; gap: var(--space-2); }
+		.stepper .pill { inline-size: 2.5rem; padding: 0; font-size: var(--text-lg); }
+		.stepper output { min-inline-size: 1.75rem; font-variant-numeric: tabular-nums; font-weight: 700; text-align: center; }
+		.total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); max-inline-size: none; margin: var(--space-3) 0 0; border: 1px solid var(--color-rule-strong); border-radius: var(--radius-lg); background: var(--color-surface-raised); padding: var(--space-3) var(--space-4); font-weight: 700; }
+		.total output { font-size: var(--text-2xl); font-variant-numeric: tabular-nums; }
+		.carried { margin: 0 0 var(--space-3); color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.carried output { color: var(--color-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+		.saved { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+		.saved p { display: flex; flex-direction: column; gap: var(--space-1); max-inline-size: none; margin: 0; border: 1px solid var(--color-rule); border-radius: var(--radius-lg); background: var(--color-surface-sunken); padding: var(--space-3) var(--space-4); font-size: var(--text-sm); }
+		.saved output { font-size: var(--text-2xl); font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.2; }
+		.saved code { color: var(--color-text-secondary); font-size: var(--text-xs); }
+		.saved + .term-hint { margin-block-start: var(--space-3); }
+		.score-bar { position: relative; block-size: 1.5rem; margin-block-start: var(--space-5); border-radius: var(--radius-md); background: var(--color-surface-sunken); }
+		.score-bar span { position: absolute; inset-block: 0; background: var(--part); transition: inset-inline-start 0.25s, inline-size 0.25s; }
+		.score-bar .removed, .score-key .removed { background: repeating-linear-gradient(135deg, var(--color-surface) 0 3px, var(--color-text-tertiary) 3px 5px); }
+		.score-bar .marker { inset-block: -0.3rem; inline-size: 3px; margin-inline-start: -1.5px; background: var(--color-text); }
+		.score-key { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0 0; padding: 0; color: var(--color-text-secondary); font-size: var(--text-xs); list-style: none; }
+		.score-key li { display: inline-flex; align-items: center; gap: var(--space-2); }
+		.gate-verdict { max-inline-size: none; margin: var(--space-4) 0 0; border: 1px solid var(--color-rule); border-radius: var(--radius-md); padding: var(--space-2) var(--space-4); color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.gate-verdict[data-state='failed'], .gate-verdict[data-state='published'] { border-color: var(--band-medium); background: var(--tint-warn); color: var(--color-text); }
+
+		.readout { min-block-size: 10rem; }
+		.readout .chips { margin-block-end: 0; }
+		.rank-scale, .rank-row button { display: grid; grid-template-columns: 6rem minmax(9rem, 1fr) minmax(10rem, 1.3fr) 3.5rem; column-gap: var(--space-4); }
+		.rank-scale { padding: var(--space-2) var(--space-4); color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.rank-scale-ticks { display: flex; grid-column: 3; justify-content: space-between; font-variant-numeric: tabular-nums; }
+		.rank-list { margin: 0; padding: 0; list-style: none; }
+		.rank-row { border-block-start: 1px solid var(--color-rule); }
+		.rank-row button { grid-template-areas: 'badge article track score' 'badge article tags score'; row-gap: var(--space-1); align-items: center; inline-size: 100%; border: 0; background: transparent; padding: var(--space-3) var(--space-4); color: var(--color-text); text-align: start; }
+		.rank-row button:hover { background: var(--color-surface-raised); }
+		.rank-row[data-state='selected'] { background: var(--tint-good); }
+		.rank-row[data-state='notpicked'] { background: var(--tint-bad); }
+		.rank-row[data-state='failed'] { background: var(--tint-warn); }
+		.rank-row[data-state='published'] .rank-article { opacity: 0.7; }
+		.rank-row.is-winner { animation: winner-flash 0.9s ease-out; }
+		@keyframes winner-flash { 30% { box-shadow: inset 0 0 0 3px var(--band-high); } }
+		.rank-badge { display: flex; grid-area: badge; align-items: center; gap: var(--space-2); font-size: var(--text-xs); font-weight: 700; }
+		.rank-article { display: flex; flex-direction: column; grid-area: article; min-inline-size: 0; line-height: var(--leading-sm); }
+		.rank-article strong { font-size: var(--text-sm); }
+		.rank-article span { color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.rank-track { position: relative; grid-area: track; block-size: 1rem; }
+		.rank-track::before { content: ''; position: absolute; inset: 50% 0 auto; block-size: 1px; background: var(--color-rule-strong); }
+		.rank-move, .rank-ring, .rank-dot { position: absolute; inset-block-start: 50%; transition: inset-inline-start 0.4s, inline-size 0.4s; }
+		.rank-move { block-size: 4px; margin-block-start: -2px; background: var(--chart-2); }
+		.rank-move.is-loss { background: repeating-linear-gradient(90deg, var(--color-text-tertiary) 0 3px, transparent 3px 5px); }
+		.rank-ring, .rank-dot { inline-size: 0.75rem; block-size: 0.75rem; margin: -0.375rem 0 0 -0.375rem; border-radius: 50%; }
+		.rank-ring { border: 2px solid var(--color-text-tertiary); background: var(--color-surface); }
+		.rank-dot { background: var(--chart-1); }
+		.rank-row[data-state='selected'] .rank-dot { background: var(--band-high); }
+		.rank-row[data-state='notpicked'] .rank-dot { background: var(--band-low); }
+		.rank-score { grid-area: score; font-variant-numeric: tabular-nums; font-weight: 700; text-align: end; }
+		.rank-tags { display: flex; flex-wrap: wrap; grid-area: tags; gap: var(--space-2); min-block-size: 1.25rem; color: var(--color-text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+		.rank-tag { border: 1px solid var(--color-rule-strong); border-radius: var(--radius-full); padding: 0 var(--space-2); }
+		.rank-tag.is-bonus { border-color: var(--chart-2); color: var(--color-text); }
+		.rank-reason { grid-column: 3 / -1; grid-row: 1 / span 2; color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.rank-row [hidden] { display: none; }
+
+		.reads { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--space-3); margin-block-start: var(--space-4); }
+		.reads .panel { border-block-start: 3px solid var(--part); padding: var(--space-4); }
+		.reads h3 { font-size: var(--text-base); }
+		.reads ul { margin: 0; padding-inline-start: 1.1rem; color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.reads li + li { margin-block-start: var(--space-2); }
+
+		@container (max-width: 40rem) {
+			.equation { padding: var(--space-4); }
+			.rank-scale { display: none; }
+			.rank-row button { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'badge score' 'article article' 'track track' 'tags tags'; }
+			.rank-reason { grid-column: 1 / -1; grid-row: auto; }
+		}
+	</style>
+</head>
+<body>
+	<main>
+		<div class="planner">
+			<h1>How an article earns a slot</h1>
+			<p class="lead">Gates decide who can compete. Each survivor gets one base score. Then the planner picks one article at a time, and scores everyone left again before the next pick.</p>
+			<ul class="chips" aria-label="Gates checked before scoring">
+				<li>Known age at most <strong data-setting="ageCeiling"></strong></li>
+				<li>At least <strong data-setting="minWords"></strong></li>
+				<li>Not published before, not failed today</li>
+				<li>Free to read and readable</li>
+				<li>Up to <strong data-setting="articleLimit"></strong> picks a run</li>
+			</ul>
+
+			<h2>The formula, with live numbers</h2>
+			<p>Move a control, or press a row in the re-ranking below to open a made-up article here.</p>
+			<div class="panel equation" id="equation">
+				<p class="equation-source" id="equation-article" aria-live="polite"></p>
+
+				<section class="equation-step" aria-labelledby="step-base">
+					<h3 id="step-base">1. Base score, worked out once for each article</h3>
+					<div class="terms">
+						<div class="term part-feed">
+							<p class="term-name"><span class="sign">+</span>Feed weight</p>
+							<output class="term-value" id="term-authority"></output>
+							<code class="term-math" id="math-authority"></code>
+							<div class="slider">
+								<label for="score-weight">Weight in the source list</label>
+								<output id="weight-out" for="score-weight"></output>
+								<input type="range" id="score-weight" min="0" max="1" step="0.05" value="0.95">
+							</div>
+						</div>
+						<div class="term part-freshness">
+							<p class="term-name"><span class="sign">+</span>Freshness</p>
+							<output class="term-value" id="term-recency"></output>
+							<code class="term-math" id="math-recency"></code>
+							<div class="slider">
+								<label for="score-age">Age</label>
+								<output id="age-out" for="score-age"></output>
+								<input type="range" id="score-age" min="0" max="48" step="1" value="6">
+							</div>
+							<label class="check"><input type="checkbox" id="score-undated">No usable date</label>
+						</div>
+						<div class="term part-delivery">
+							<p class="term-name"><span class="sign">-</span>Delivery record</p>
+							<output class="term-value" id="term-delivery"></output>
+							<code class="term-math" id="math-delivery"></code>
+							<div class="slider">
+								<label for="score-pass">Feed's recent articles that could be read</label>
+								<output id="pass-out" for="score-pass"></output>
+								<input type="range" id="score-pass" min="0" max="100" step="5" value="90">
+							</div>
+							<label class="check"><input type="checkbox" id="score-unmeasured">Not measured yet</label>
+						</div>
+						<div class="term part-substance is-wide">
+							<p class="term-name"><span class="sign">+</span>Substance</p>
+							<output class="term-value" id="term-substance"></output>
+							<code class="term-math" id="math-substance"></code>
+							<div class="terms">
+								<div class="term-controls">
+									<div class="slider">
+										<label for="score-words">Words in full paragraphs</label>
+										<output id="words-out" for="score-words"></output>
+										<input type="range" id="score-words" min="0" max="8000" step="20" value="600">
+									</div>
+									<div class="slider">
+										<label for="score-density">Names and numbers per sentence</label>
+										<output id="density-out" for="score-density"></output>
+										<input type="range" id="score-density" min="0" max="2" step="0.1" value="0.8">
+									</div>
+								</div>
+								<div class="checks">
+									<label class="check"><input type="checkbox" id="score-shouting">SHOUTING headline <span id="weight-shouting"></span></label>
+									<label class="check"><input type="checkbox" id="score-punctuation">!! or ?! in headline <span id="weight-punctuation"></span></label>
+									<label class="check"><input type="checkbox" id="score-mismatch">Headline words missing from opening <span id="weight-mismatch"></span></label>
+								</div>
+							</div>
+							<p class="term-hint" id="hint-substance"></p>
+						</div>
+					</div>
+					<p class="total"><span>= Base score</span><output id="term-base"></output></p>
+				</section>
+
+				<section class="equation-step" aria-labelledby="step-now">
+					<h3 id="step-now">2. Score at this pick, worked out again before every pick</h3>
+					<p class="carried">Starts from the base score, <output id="term-base-carried"></output>.</p>
+					<div class="terms">
+						<div class="term part-delivery">
+							<p class="term-name"><span class="sign">-</span>Same website again</p>
+							<output class="term-value" id="term-website"></output>
+							<code class="term-math" id="math-website"></code>
+							<div class="stepper" role="group" aria-label="Picks already made from this website">
+								<button type="button" class="pill" data-stepper="website" data-delta="-1" aria-label="One fewer from this website">-</button>
+								<output id="website-out"></output>
+								<button type="button" class="pill" data-stepper="website" data-delta="1" aria-label="One more from this website">+</button>
+							</div>
+							<p class="term-hint">Picks already made from this website.</p>
+						</div>
+						<div class="term part-delivery">
+							<p class="term-name"><span class="sign">-</span>Same feed again</p>
+							<output class="term-value" id="term-feed"></output>
+							<code class="term-math" id="math-feed"></code>
+							<div class="stepper" role="group" aria-label="Picks already made from this feed">
+								<button type="button" class="pill" data-stepper="feed" data-delta="-1" aria-label="One fewer from this feed">-</button>
+								<output id="feed-out"></output>
+								<button type="button" class="pill" data-stepper="feed" data-delta="1" aria-label="One more from this feed">+</button>
+							</div>
+							<p class="term-hint">Picks already made from this feed.</p>
+						</div>
+						<div class="term part-bonus">
+							<p class="term-name"><span class="sign">+</span>New-feed bonus</p>
+							<output class="term-value" id="term-bonus"></output>
+							<code class="term-math" id="math-bonus"></code>
+							<p class="term-hint">Only the first pick from a feed earns it.</p>
+						</div>
+					</div>
+					<p class="total"><span>= Score now</span><output id="term-final"></output></p>
+				</section>
+
+				<section class="equation-step" aria-labelledby="step-saved">
+					<h3 id="step-saved">3. What gets saved</h3>
+					<div class="saved">
+						<p><span>Selection score, 0 to 1</span><output id="term-saved"></output><code id="math-saved"></code></p>
+						<p><span>Rank score on the published day</span><output id="term-rank"></output><code id="math-rank"></code></p>
+					</div>
+					<p class="term-hint">The pick compares the points in step 2, so the 0 to 1 scale changes no pick. The rank score adds the <span data-setting="headlineCap"></span> headline cap to the base score, so no headline deduction can make it negative.</p>
+				</section>
+
+				<div class="score-bar" id="score-bar" aria-hidden="true">
+					<span class="part-feed" data-part="authority"></span>
+					<span class="part-freshness" data-part="recency"></span>
+					<span class="part-substance" data-part="substance"></span>
+					<span class="part-bonus" data-part="bonus"></span>
+					<span class="removed" data-part="removed"></span>
+					<span class="marker"></span>
+				</div>
+				<ul class="score-key" aria-hidden="true">
+					<li class="part-feed"><span class="swatch"></span>Feed weight</li>
+					<li class="part-freshness"><span class="swatch"></span>Freshness</li>
+					<li class="part-substance"><span class="swatch"></span>Substance</li>
+					<li class="part-bonus"><span class="swatch"></span>Bonus</li>
+					<li><span class="swatch removed"></span>Taken away</li>
+					<li>Marker line: score now</li>
+				</ul>
+				<p class="gate-verdict" id="gate-verdict" aria-live="polite"></p>
+			</div>
+
+			<h2 id="rank-title">Watch the re-ranking</h2>
+			<p id="rank-intro"></p>
+			<p>Press Next to see each pick, then the re-score. On each row the ring is the base score and the dot is the score now. Press a row to open it in the formula above.</p>
+			<div class="panel player">
+				<div class="player-bar">
+					<div class="actions" aria-label="Ranking controls">
+						<button class="pill" id="rank-back" type="button">Back</button>
+						<button class="pill primary" id="rank-play" type="button" aria-pressed="false">Play picks</button>
+						<button class="pill" id="rank-next" type="button">Next</button>
+					</div>
+					<label class="check"><input type="checkbox" id="rank-diversity" checked>Repeat penalties and new-feed bonus</label>
+					<span class="player-count" id="rank-count"></span>
+				</div>
+				<div class="readout" aria-live="polite">
+					<h3 id="rank-step-title"></h3>
+					<p id="rank-step-copy"></p>
+					<ul class="chips" id="rank-counters"></ul>
+				</div>
+				<div class="rank-scale" aria-hidden="true">
+					<span>State</span>
+					<span>Article</span>
+					<span class="rank-scale-ticks" id="rank-scale-ticks"></span>
+					<span>Score</span>
+				</div>
+				<ol class="rank-list" id="rank-list" aria-labelledby="rank-title"></ol>
+			</div>
+			<p class="quiet">The articles are made up; the formula and settings are the real ones. A real run picks up to its article limit.</p>
+
+			<h2>What the score reads</h2>
+			<div class="reads">
+				<section class="panel stage-ask">
+					<h3>Feed evidence</h3>
+					<ul>
+						<li>Configured feed ID and source weight</li>
+						<li>Active, resting or retired lifecycle state</li>
+						<li>Technical article-pass history over <span data-setting="reliabilityWindow"></span></li>
+					</ul>
+				</section>
+				<section class="panel stage-select">
+					<h3>Article evidence</h3>
+					<ul>
+						<li>Canonical URL and website group</li>
+						<li>Trusted publication age or first sight</li>
+						<li>Full and retained paragraph word counts</li>
+					</ul>
+				</section>
+				<section class="panel stage-check">
+					<h3>Substance evidence</h3>
+					<ul>
+						<li>Retained length points, zero through full credit</li>
+						<li>Name and quantity density</li>
+						<li>Headline shouting, punctuation and opening mismatch</li>
+					</ul>
+				</section>
+				<section class="panel part-delivery">
+					<h3>Deliberately left out</h3>
+					<ul>
+						<li>Source tier, taxonomy and topic labels</li>
+						<li>Publisher exposure and source allocations</li>
+						<li>Feed-read reliability and post-summary scores</li>
+					</ul>
+				</section>
+			</div>
+
+			<div id="settings-source"></div>
+			<p class="reference">
+				The rules in full: <a href="../../architecture/sources/feed-curation.md">selecting an editorial portfolio</a>,
+				<a href="../../architecture/sources/article-substance-scoring.md">article substance scoring</a> and
+				<a href="../../architecture/sources/feed-screening.md">screening</a>. The code:
+				<a href="../../../services/feed-ingest-plan/src/curate-article-portfolio/select-diverse-articles.ts">the selector</a>.
+			</p>
+		</div>
+	</main>
+	<script src="score-planner-articles.js"></script>
+	<script src="draw-planner-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const {
+				SETTINGS, RANK_POOL, RANK_SLOTS, baseScore, repeatTerms, scoreNow, savedScores, gateFailure,
+				winCounts, scorePool, rankSteps
+			} = window.plannerScore;
+			const { count, element, createStepPlayer, offerSettings } = window.plannerParts;
+			let settings = SETTINGS;
+
+			const byId = (id) => document.getElementById(id);
+			const setText = (id, text) => { byId(id).textContent = text; };
+			const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+			/* --- The formula ------------------------------------------------- */
+			const field = Object.fromEntries(
+				['weight', 'age', 'undated', 'pass', 'unmeasured', 'words', 'density', 'shouting', 'punctuation', 'mismatch']
+					.map((name) => [name, byId('score-' + name)])
+			);
+			let counts = { website: 1, feed: 0 };
+			let source = 'Example article - move any control';
+			let gate = null;
+
+			function formulaArticle() {
+				return {
+					weight: Number(field.weight.value),
+					age: field.undated.checked ? null : Number(field.age.value),
+					pass: field.unmeasured.checked ? null : Number(field.pass.value) / 100,
+					words: Number(field.words.value),
+					density: Number(field.density.value),
+					shouting: field.shouting.checked,
+					punctuation: field.punctuation.checked,
+					mismatch: field.mismatch.checked
+				};
+			}
+
+			function drawBar(parts, final) {
+				const scale = Math.ceil((settings.authorityWeight + settings.recencyWeight + settings.substanceFull
+					+ settings.densityWeight + settings.noveltyBonus) * 4) / 4;
+				const bar = byId('score-bar');
+				const place = (node, left, width) => {
+					node.style.insetInlineStart = left / scale * 100 + '%';
+					node.style.inlineSize = width / scale * 100 + '%';
+				};
+				let start = 0;
+				for (const [name, value] of Object.entries(parts)) {
+					place(bar.querySelector(`[data-part="${name}"]`), start, Math.max(0, value));
+					start += Math.max(0, value);
+				}
+				const end = Math.max(0, final);
+				place(bar.querySelector('[data-part="removed"]'), end, Math.max(0, start - end));
+				bar.querySelector('.marker').style.insetInlineStart = end / scale * 100 + '%';
+			}
+
+			function drawFormula() {
+				const article = formulaArticle();
+				const parts = baseScore(article, settings);
+				const { authority, recency, delivery, substance, base } = parts;
+				const terms = repeatTerms(counts.website, counts.feed, settings);
+				const final = scoreNow(base, terms);
+				const saved = savedScores(parts, terms, settings);
+				field.age.disabled = field.undated.checked;
+				field.pass.disabled = field.unmeasured.checked;
+
+				setText('equation-article', source);
+				setText('term-authority', authority.toFixed(3));
+				setText('math-authority', `${settings.authorityWeight.toFixed(1)} x ${article.weight.toFixed(2)}`);
+				setText('weight-out', article.weight.toFixed(2));
+				setText('term-recency', recency.toFixed(3));
+				setText('math-recency', article.age === null ? 'no date, so no freshness points'
+					: `${settings.recencyWeight} x 0.5^(${article.age} h / ${settings.recencyHalfLifeHours} h half-life)`);
+				setText('age-out', article.age === null ? 'unknown' : article.age + ' h');
+				setText('term-delivery', Math.abs(delivery).toFixed(3));
+				setText('math-delivery', article.pass === null ? 'not measured, so nothing is taken away'
+					: `${authority.toFixed(3)} x (1 - max(${settings.reliabilityFloor.toFixed(2)}, ${article.pass.toFixed(2)}))`);
+				setText('pass-out', article.pass === null ? 'unknown' : Math.round(article.pass * 100) + '%');
+				setText('term-substance', substance.total.toFixed(3));
+				const lengthRule = article.words < settings.substanceRampEnd ? `${article.words} / ${settings.substanceRampEnd} words`
+					: article.words <= settings.substanceSweetMax ? 'full length points'
+					: article.words <= settings.substancePlateauStart ? 'easing down for very long text'
+					: 'long-text floor';
+				setText('math-substance', `length ${substance.length.toFixed(3)} (${lengthRule}) + detail ${substance.detail.toFixed(3)} (${settings.densityWeight} x min(1, ${article.density.toFixed(1)} / ${settings.densityFull})) - headline ${substance.headline.toFixed(3)}`);
+				setText('hint-substance', `Length is full from ${count.format(settings.substanceRampEnd)} to ${count.format(settings.substanceSweetMax)} words and eases to ${settings.substanceFloor} at ${count.format(settings.substancePlateauStart)}. Headline deductions stop at ${settings.headlineCap}.`);
+				setText('weight-shouting', `(-${settings.shoutingWeight.toFixed(2)})`);
+				setText('weight-punctuation', `(-${settings.punctuationWeight.toFixed(2)})`);
+				setText('weight-mismatch', `(-${settings.mismatchWeight.toFixed(2)})`);
+				setText('words-out', count.format(article.words));
+				setText('density-out', article.density.toFixed(1));
+				setText('term-base', base.toFixed(3));
+				setText('term-base-carried', base.toFixed(3));
+				setText('term-website', terms.website.toFixed(3));
+				setText('math-website', `${settings.lambdaDomain} x ${counts.website}^2`);
+				setText('website-out', String(counts.website));
+				setText('term-feed', terms.feed.toFixed(3));
+				setText('math-feed', `${settings.lambdaFeed} x ${counts.feed}^2`);
+				setText('feed-out', String(counts.feed));
+				setText('term-bonus', terms.bonus.toFixed(3));
+				setText('math-bonus', counts.feed === 0 ? 'feed not picked yet' : 'feed already picked');
+				setText('term-final', final.toFixed(3));
+				setText('term-saved', saved.score.toFixed(4));
+				setText('math-saved', `max(0, ${final.toFixed(3)}) / ${saved.ceiling}, the most an article can earn`);
+				setText('term-rank', saved.rank.toFixed(4));
+				setText('math-rank', `(${saved.base} + ${settings.headlineCap}) / (${saved.ceiling} + ${settings.headlineCap})`);
+				drawBar({ authority, recency, substance: substance.total, bonus: terms.bonus }, final);
+
+				const failure = gate ?? (article.age !== null && article.age > settings.ageCeilingHours
+					? { state: 'failed', reason: `Older than ${settings.ageCeilingHours} h: dropped before scoring, so this number is never used.` }
+					: null);
+				const verdict = byId('gate-verdict');
+				verdict.dataset.state = failure?.state ?? 'passed';
+				verdict.textContent = failure?.reason
+					?? `Passes the age gate. The ${settings.minWords}-word minimum is checked on the whole article first.`;
+			}
+
+			Object.values(field).forEach((control) => control.addEventListener('input', () => {
+				source = 'Your own example';
+				gate = null;
+				drawFormula();
+			}));
+			document.querySelectorAll('[data-stepper]').forEach((button) => button.addEventListener('click', () => {
+				const key = button.dataset.stepper;
+				counts = { ...counts, [key]: Math.max(0, Math.min(9, counts[key] + Number(button.dataset.delta))) };
+				source = 'Your own example';
+				drawFormula();
+			}));
+
+			/* --- The re-ranking ---------------------------------------------- */
+			const rankList = byId('rank-list');
+			const diversity = byId('rank-diversity');
+
+			function openInFormula(article, wins) {
+				field.weight.value = article.weight;
+				field.undated.checked = article.age === null;
+				field.age.value = article.age ?? 0;
+				field.unmeasured.checked = article.pass === null;
+				field.pass.value = Math.round((article.pass ?? 1) * 100);
+				field.words.value = article.words;
+				field.density.value = article.density;
+				for (const name of ['shouting', 'punctuation', 'mismatch']) field[name].checked = false;
+				counts = { ...wins };
+				source = `Showing "${article.title}" (${article.feed})${diversity.checked
+					? '' : ' - the formula still applies penalties and bonus; the list has them off'}`;
+				gate = gateFailure(article, settings);
+				drawFormula();
+				byId('equation').scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+			}
+
+			const rankRows = new Map(RANK_POOL.map((article) => {
+				const swatch = element('span', 'url-state');
+				swatch.setAttribute('aria-hidden', 'true');
+				const badgeText = element('span', '');
+				const name = element('span', 'rank-article',
+					element('strong', '', article.title), element('span', '', `${article.feed} / ${article.site}`));
+				const move = element('span', 'rank-move');
+				const ring = element('span', 'rank-ring');
+				const dot = element('span', 'rank-dot');
+				const track = element('span', 'rank-track', move, ring, dot);
+				track.setAttribute('aria-hidden', 'true');
+				const score = element('span', 'rank-score');
+				const tags = element('span', 'rank-tags');
+				const reason = element('span', 'rank-reason');
+				const button = element('button', '', element('span', 'rank-badge', swatch, badgeText), name, track, score, tags, reason);
+				button.type = 'button';
+				const row = element('li', 'rank-row', button);
+				rankList.append(row);
+				const parts = { row, swatch, badgeText, track, move, ring, dot, score, tags, reason, wins: { website: 0, feed: 0 } };
+				button.addEventListener('click', () => openInFormula(article, parts.wins));
+				return [article.id, parts];
+			}));
+
+			/** One scale for every step, so a dot's move means the same thing throughout. */
+			function rankScale() {
+				const values = [true, false].flatMap((on) => {
+					const { pool, steps } = rankSteps(settings, on);
+					return [...pool.map((item) => item.base), ...steps.flatMap((step) =>
+						scorePool(pool, step.picks.map((pick) => pick.id), settings, on).map((entry) => entry.score))];
+				});
+				return { low: Math.floor(Math.min(...values) * 4) / 4, high: Math.ceil(Math.max(...values) * 4) / 4 };
+			}
+
+			function story(step, pool, on) {
+				const format = (value) => value.toFixed(3);
+				if (step.kind === 'gates') {
+					return `${RANK_POOL.length - pool.length} of ${RANK_POOL.length} fail a gate or are already published, so they are never scored. ${pool.length} compete for ${Math.min(RANK_SLOTS, pool.length)} slots.`;
+				}
+				if (step.kind === 'score') {
+					return on
+						? `Nothing is picked yet, so every feed still earns the +${settings.noveltyBonus} new-feed bonus. The list is sorted by score.`
+						: 'With repeat penalties off, the score is just the base score.';
+				}
+				if (step.kind === 'pick') {
+					const { winner, rival } = step;
+					const why = `It has the highest score right now: ${format(winner.score)}.`;
+					return rival
+						? `${why} "${rival.item.title}" has a higher base (${format(rival.item.base)}) but is worth only ${format(rival.score)} now.`
+						: why;
+				}
+				const picked = step.picks.map((pick) => pick.id);
+				const { websites, feeds } = winCounts(pool, picked);
+				if (step.kind === 'rescore') {
+					if (!on) return 'Nothing changes: without penalties the order stays by base score.';
+					const last = pool.find((item) => item.id === picked.at(-1));
+					const site = websites.get(last.site);
+					const feed = feeds.get(last.feed);
+					return `${last.site} now has ${site} picked, so its other articles lose ${format(settings.lambdaDomain * site ** 2)}. ${last.feed} has ${feed}, so its other articles also lose ${format(settings.lambdaFeed * feed ** 2)} and the new-feed bonus.`;
+				}
+				const chosen = picked.map((id) => pool.find((item) => item.id === id));
+				const summary = `${chosen.length} of ${pool.length} eligible articles make this batch. Red ones passed every gate and still missed.`;
+				if (!on) {
+					const [site, wins] = [...websites].sort((a, b) => b[1] - a[1])[0];
+					return `${summary} Without penalties, ${site} takes ${wins} of the ${chosen.length} slots.`;
+				}
+				const strongestMiss = pool.filter((item) => !picked.includes(item.id)).sort((a, b) => b.base - a.base)[0];
+				const weakestPick = [...chosen].sort((a, b) => a.base - b.base)[0];
+				return strongestMiss && strongestMiss.base > weakestPick.base
+					? `${summary} "${strongestMiss.title}" (base ${format(strongestMiss.base)}) lost to "${weakestPick.title}" (base ${format(weakestPick.base)}), because the new-feed bonus and repeat penalties favour feeds and websites not picked yet.`
+					: summary;
+			}
+
+			function drawRank(index, animate) {
+				const on = diversity.checked;
+				const { pool, steps } = rankSteps(settings, on);
+				const step = steps[index];
+				const picked = step.picks.map((pick) => pick.id);
+				const counted = step.kind === 'pick' ? picked.slice(0, -1) : picked;
+				const remaining = scorePool(pool, counted, settings, on).filter((entry) => !picked.includes(entry.item.id));
+				const { low, high } = rankScale();
+				const at = (value) => (value - low) / (high - low) * 100;
+				const before = new Map([...rankRows.values()].map(({ row }) => [row, row.getBoundingClientRect().top]));
+
+				const order = step.kind === 'gates'
+					? RANK_POOL.map((article) => article.id)
+					: [...picked, ...remaining.map((entry) => entry.item.id),
+						...RANK_POOL.filter((article) => gateFailure(article, settings)).map((article) => article.id)];
+				order.forEach((id) => rankList.append(rankRows.get(id).row));
+				// Lay the moved rows out before changing positions, or their dots and lines jump instead of sliding.
+				void rankList.offsetWidth;
+
+				for (const article of RANK_POOL) {
+					const parts = rankRows.get(article.id);
+					const failure = gateFailure(article, settings);
+					parts.row.classList.remove('is-winner');
+					[parts.track, parts.score, parts.tags].forEach((node) => { node.hidden = Boolean(failure); });
+					parts.reason.hidden = !failure;
+					if (failure) {
+						parts.row.dataset.state = parts.swatch.dataset.state = failure.state;
+						parts.badgeText.textContent = failure.state === 'published' ? 'Published' : 'Failed gate';
+						parts.reason.textContent = failure.reason;
+						continue;
+					}
+					const item = pool.find((candidate) => candidate.id === article.id);
+					const pickIndex = picked.indexOf(article.id);
+					const chosen = pickIndex >= 0 ? step.picks[pickIndex] : null;
+					const entry = remaining.find((candidate) => candidate.item.id === article.id);
+					const state = chosen ? 'selected' : step.kind === 'done' ? 'notpicked' : 'eligible';
+					const terms = chosen ? chosen.terms : step.kind === 'gates' ? repeatTerms(0, 0, settings, false) : entry.terms;
+					const score = chosen ? chosen.score : step.kind === 'gates' ? item.base : entry.score;
+					parts.row.dataset.state = parts.swatch.dataset.state = state;
+					parts.badgeText.textContent = chosen ? `Pick ${pickIndex + 1}` : state === 'notpicked' ? 'Not picked' : 'Eligible';
+					parts.score.textContent = score.toFixed(3);
+					parts.ring.style.insetInlineStart = at(item.base) + '%';
+					parts.dot.style.insetInlineStart = at(score) + '%';
+					parts.move.style.insetInlineStart = Math.min(at(item.base), at(score)) + '%';
+					parts.move.style.inlineSize = Math.abs(at(score) - at(item.base)) + '%';
+					parts.move.classList.toggle('is-loss', score < item.base);
+					parts.tags.replaceChildren(element('span', 'rank-tag', `base ${item.base.toFixed(3)}`), ...[
+						terms.website > 0 && element('span', 'rank-tag', `-${terms.website.toFixed(2)} same website`),
+						terms.feed > 0 && element('span', 'rank-tag', `-${terms.feed.toFixed(2)} same feed`),
+						terms.bonus > 0 && element('span', 'rank-tag is-bonus', `+${terms.bonus.toFixed(2)} new feed`)
+					].filter(Boolean));
+					const wins = winCounts(pool, chosen ? picked.slice(0, pickIndex) : counted);
+					parts.wins = { website: wins.websites.get(item.site) ?? 0, feed: wins.feeds.get(item.feed) ?? 0 };
+				}
+
+				if (animate && !reducedMotion()) {
+					for (const { row } of rankRows.values()) {
+						const shift = before.get(row) - row.getBoundingClientRect().top;
+						if (shift) {
+							row.animate([{ transform: `translateY(${shift}px)` }, { transform: 'none' }],
+								{ duration: 600, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+						}
+					}
+				}
+				if (step.kind === 'pick') {
+					const { row } = rankRows.get(step.winner.item.id);
+					void row.offsetWidth;
+					row.classList.add('is-winner');
+				}
+				setText('rank-count', `Step ${index + 1} of ${steps.length}`);
+				setText('rank-step-title', step.title);
+				setText('rank-step-copy', story(step, pool, on));
+				byId('rank-scale-ticks').replaceChildren(...[low, (low + high) / 2, high]
+					.map((value) => element('span', '', value.toFixed(2))));
+				const counters = [`Picks ${picked.length} of ${Math.min(RANK_SLOTS, pool.length)}`,
+					...[...winCounts(pool, picked).websites].map(([site, wins]) => on
+						? `${site}: ${wins} picked, next one loses ${(settings.lambdaDomain * wins ** 2).toFixed(2)}`
+						: `${site}: ${wins} picked`)];
+				byId('rank-counters').replaceChildren(...counters.map((text) => element('li', '', text)));
+			}
+
+			const rankPlayer = createStepPlayer({
+				back: byId('rank-back'),
+				play: byId('rank-play'),
+				next: byId('rank-next'),
+				playLabel: 'Play picks',
+				replayLabel: 'Replay picks',
+				length: () => rankSteps(settings, diversity.checked).steps.length,
+				render: drawRank
+			});
+			diversity.addEventListener('change', () => {
+				rankPlayer.stop();
+				rankPlayer.show(rankPlayer.index);
+			});
+
+			offerSettings(byId('settings-source'), (next) => {
+				settings = next;
+				const { pool } = rankSteps(settings, true);
+				setText('rank-intro', `${RANK_POOL.length} made-up articles arrive. ${RANK_POOL.length - pool.length} never get a score. ${pool.length} compete for ${Math.min(RANK_SLOTS, pool.length)} slots.`);
+				drawFormula();
+				rankPlayer.stop();
+				rankPlayer.show(rankPlayer.index, false);
+			});
+		})();
+	</script>
+</body>
+</html>

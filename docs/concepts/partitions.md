@@ -1,6 +1,6 @@
 # Partitions
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-29
 
 A **partition** is one file holding one period of a collection that grows. The
 directory is the collection and the name says the period - `<YYYY-MM>` for a month,
@@ -218,8 +218,7 @@ What day grain buys is the two properties in the first bullet, and a
 windowed read that opens exactly the days it names - where a 90-day cover over
 month shards opened files holding up to 120 days of rows.
 
-See [`20260910-24-day-sharded-ledgers-plan.md`](../../TODO/20260910-24-day-sharded-ledgers-plan.md)
-section 0.2.
+The current ledger registry and reader declarations hold that grain rule.
 
 ## The four cases an append-only pattern gets wrong
 

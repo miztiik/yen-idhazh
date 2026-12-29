@@ -1,9 +1,9 @@
 # 26 - Prerender: the guard retires, the prerendering does not
 
-**Last Updated**: 2026-10-10
+**Last Updated**: 2026-12-29
 **Level**: 4 (a build-time handler is deleted, four documentation surfaces are corrected, and the plan carries a ruling only the maintainer may overturn)
 
-**Chain**: [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md) section 26 and [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md) section 18 both name prerender as a gap nobody owns, and both send its removal to "the UI shell plan". **No such plan-doc exists and none is planned.** This plan takes the gap off both of them.
+**Chain**: The completed classification/placement research identified prerender as an unowned gap and sent its removal to "the UI shell plan". **No such plan-doc exists and none is planned.** This plan took the gap off that work.
 
 **The filename says `retire-prerender` and the title does not, and that is the finding rather than a slip.** The file was named before the tree was read. Having read it, the answer is that one half of the prerender surface is genuinely legacy and goes, and the other half is a decision the maintainer took on 2026-09-09 and 2026-09-10, wrote down next to the code, and is still true. Section 0.2 is the ruling and section 6 is what it would cost to overturn it.
 
@@ -63,7 +63,7 @@ Execute per [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.m
 
 **Every measurement names its setups, its pin and its spread.** `kit.version.name` defaults to `Date.now`, so two builds of one unchanged tree disagree on about 20 percent of `build/` by filename. Row #1 pins `BUILD_VERSION` across both setups and says so, per [`../docs/reference/agent-notes/gates-and-builds.md`](../docs/reference/agent-notes/gates-and-builds.md).
 
-**Row #1 may not be the first record in `docs/reference/benchmarks/`, and its own text says it is.** [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md) row #P5 writes a different record into the same directory, the directory does not exist yet, and **both rows are unblocked today**, so either may create it. Row #1 writes *a* record. **Whichever of the two lands second drops the word "first" from its own text and names the row that created the directory.** Found 2026-09-11; neither plan named it ([`20260911-execution-order.md`](20260911-execution-order.md) section 6).
+**Row #1 may not be the first record in `docs/reference/benchmarks/`, and its own text says it is.** A separate classifier benchmark was unblocked at the same time, so row #1 writes *a* record. The directory's creator is recorded in Git and [`20260911-execution-order.md`](20260911-execution-order.md) section 6.
 
 ### 0.1a The gate sets, written out once so a row can name one
 
@@ -140,7 +140,7 @@ Read 2026-09-11 from `main` at `b0e0411a`, in an isolated worktree. Every figure
 | Page ceilings it holds | **1 route** - `/404` at 4,400 B, `gzip -5` | `config/idhazh.json`, `page_weight.ceilings_bytes` |
 | `robots.txt` published | **none**. Sitemap: **none** | `git ls-files -- frontend/static` |
 | Anything asserting prerender output is byte-identical | **nothing**. Two docs record byte-identical build pairs and both pinned `BUILD_VERSION` to get them; unpinned, two builds of one unchanged tree disagree on about **20 percent of `build/` by filename** | `docs/architecture/publishing/layout.md`, `docs/architecture/publishing/retention.md`, `docs/reference/agent-notes/gates-and-builds.md` |
-| Records under `docs/reference/benchmarks/` | **0** on 2026-09-11; **3** when row #1 ran on 2026-09-12. Row #1 writes a fourth, and the directory was created by [`20260910-24-day-sharded-ledgers-plan.md`](20260910-24-day-sharded-ledgers-plan.md) row #1 (#609). Corrected by row #1, which read "Row #1 writes the first one" | `git ls-files -- docs/reference/benchmarks` |
+| Records under `docs/reference/benchmarks/` | **0** on 2026-09-11; **3** when row #1 ran on 2026-09-12. Row #1 writes a fourth; the directory was created by the day-ledger work in #609. Corrected by row #1, which read "Row #1 writes the first one" | `git ls-files -- docs/reference/benchmarks` |
 
 ---
 
@@ -475,8 +475,8 @@ Named here so they are not mistaken for work this plan is doing.
 
 - [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.md) - resume unfinished work, check each row against the code, and update its own Reckoner.
 - [`20260911-execution-order.md`](20260911-execution-order.md) - the schedule across the five open plans. **All four rows here are unblocked today and row #2 collides with nothing anywhere in the set**, which makes this the cheapest plan to run and the one that unsticks two other plans' open gaps.
-- [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md) - its section 26 named prerender as a gap and sent it to a plan that does not exist; this plan takes it, and its row #15 is the console tab the maintainer's 2026-09-11 ruling re-addressed to `/console/judgement/`. **Its row #P5 also writes into `docs/reference/benchmarks/`**, which row #1 here says it creates - section 0.1.
-- [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md) - its section 0.1 and section 18 carry the same gap and the same 23-page count, and its row #12 builds `/console/judgement/`.
+- [`../docs/concepts/classification.md`](../docs/concepts/classification.md) - the current classifier behavior; classification no longer depends on a deleted plan.
+- [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md) - the remaining placement work; its historical duplicate-`Judgement` row is collapsed.
 - [`20260911-classification-research-record.md`](20260911-classification-research-record.md) - the research record whose 2026-09-11 reading of `frontend/prerender-guard.js` and `frontend/svelte.config.js` is where both plans' prerender paragraphs came from.
 - [`../docs/architecture/publishing/frontend.md`](../docs/architecture/publishing/frontend.md) - the living doc that owns the six routes, the 2026-09-09 split and the 2026-09-10 seam, and the page row #4 writes the ruling into.
 - [`../docs/concepts/ui-shell.md`](../docs/concepts/ui-shell.md) - the four surfaces the site publishes, and the page "the UI shell plan" was probably a memory of.

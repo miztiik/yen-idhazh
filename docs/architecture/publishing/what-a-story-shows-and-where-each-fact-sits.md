@@ -1,6 +1,6 @@
 # What a story shows, and where each fact sits
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-29
 
 One story on the page: what it prints above the title, what it prints under the
 summary, which of those facts is a claim about the article and which is a claim
@@ -112,7 +112,9 @@ in configured taxonomy order with screen-reader group prefixes.
 same [dated story route](layout.md#two-contracts-not-one) under the configured
 site base, with a dashed edition date and the item ID after `#`. Slash-separated
 dates belong to the digest data path, not the reader link. `Read the original`
-is the separate link to the publisher.
+is the separate link to the publisher. Its arrow rests quiet; under the pointer
+or keyboard focus it turns bold and flies out by its corner and back once.
+Reduced motion keeps it still.
 
 **What it weighs: nothing worth a sentence, which is the answer that had to be measured.** Two builds on a developer machine / / node 24.12.0, 2026-09-01, over the same 12 committed days and 4,468 items - one of this branch, one of the same worktree with the five changed source files checked out at `8d658de3`. `gzip -9` on each prerendered document, treated minus control:
 

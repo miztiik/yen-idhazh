@@ -1,0 +1,342 @@
+/* Which colours and shared shapes do the planner pages add to the docs frame? */
+
+/* The three decisions, each in one colour on every planner page. */
+.stage-ask {
+	--part: var(--chart-1);
+}
+
+.stage-select {
+	--part: var(--chart-2);
+}
+
+.stage-check {
+	--part: var(--chart-3);
+}
+
+/* The parts of an article's score. */
+.part-feed {
+	--part: var(--chart-1);
+}
+
+.part-freshness {
+	--part: var(--chart-4);
+}
+
+.part-delivery {
+	--part: var(--color-text-tertiary);
+}
+
+.part-substance {
+	--part: var(--chart-3);
+}
+
+.part-bonus {
+	--part: var(--chart-2);
+}
+
+/* Layouts follow the width of the page column, which changes when the rail appears. */
+.planner {
+	container-type: inline-size;
+}
+
+/* --- Buttons, chips and checkboxes -------------------------------------- */
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.planner .pill {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	min-block-size: 2.5rem;
+	font-size: var(--text-sm);
+	text-decoration: none;
+}
+
+.planner .pill[hidden] {
+	display: none;
+}
+
+.planner .pill[aria-pressed='true'],
+.planner .pill[aria-selected='true'] {
+	border-color: var(--color-accent);
+	background: var(--tint-accent);
+	color: var(--color-accent);
+	font-weight: 600;
+}
+
+.planner .pill.primary {
+	border-color: var(--color-accent);
+	background: var(--color-accent);
+	color: var(--color-on-accent);
+	font-weight: 700;
+}
+
+.planner .pill.primary:hover {
+	border-color: var(--color-accent-strong);
+	background: var(--color-accent-strong);
+}
+
+.planner .pill:disabled {
+	cursor: default;
+	opacity: 0.45;
+}
+
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin: var(--space-3) 0;
+	padding: 0;
+	list-style: none;
+}
+
+.chips li {
+	border: 1px solid var(--color-rule-strong);
+	border-radius: var(--radius-full);
+	padding: 0.15rem var(--space-3);
+	color: var(--color-text-secondary);
+	font-size: var(--text-sm);
+}
+
+.chips strong {
+	color: var(--color-text);
+	font-variant-numeric: tabular-nums;
+}
+
+.check {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--color-text-secondary);
+	font-size: var(--text-sm);
+	cursor: pointer;
+}
+
+.check input {
+	flex: none;
+	inline-size: 1.1rem;
+	block-size: 1.1rem;
+	margin: 0;
+	accent-color: var(--color-accent);
+}
+
+/* --- A panel that steps through an example ------------------------------ */
+.player {
+	padding: 0;
+	overflow: clip;
+}
+
+.player-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	border-block-end: 1px solid var(--color-rule);
+	padding: var(--space-3) var(--space-4);
+}
+
+.player-count {
+	color: var(--color-text-tertiary);
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.readout {
+	border-block-end: 1px solid var(--color-rule);
+	background: var(--color-surface-sunken);
+	padding: var(--space-4) var(--space-5);
+}
+
+.readout h3 {
+	margin: 0;
+}
+
+.readout p {
+	margin: var(--space-1) 0 0;
+	color: var(--color-text-secondary);
+}
+
+/* --- One URL drawn as a square, in the state a run has left it ----------- */
+.url-state {
+	position: relative;
+	display: inline-block;
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+	border: 1.5px solid transparent;
+	border-radius: 0.22rem;
+}
+
+.url-state[data-state='offered'] {
+	border-color: var(--chart-1);
+}
+
+.url-state[data-state='eligible'] {
+	border-color: var(--chart-1);
+	background: var(--chart-1);
+}
+
+.url-state[data-state='selected'] {
+	border-color: var(--band-high);
+	background: var(--band-high);
+}
+
+.url-state[data-state='notpicked'] {
+	border-color: var(--band-low);
+	background: var(--band-low);
+}
+
+.url-state[data-state='failed'] {
+	border-color: var(--band-medium);
+	background: repeating-linear-gradient(135deg, var(--band-medium) 0 2px, transparent 2px 4px);
+}
+
+.url-state[data-state='published'] {
+	border-width: 3px;
+	border-color: var(--color-text-tertiary);
+	border-radius: 50%;
+}
+
+.url-state[data-state='gone'] {
+	border: 1px dashed var(--color-rule-strong);
+}
+
+.url-state[data-state='future'] {
+	border: 1px dotted var(--color-rule-strong);
+}
+
+.url-state[data-state='hidden'] {
+	visibility: hidden;
+}
+
+.url-state[data-state='selected']::after {
+	content: '';
+	position: absolute;
+	inset-block-start: 0.05rem;
+	inset-inline-start: 0.27rem;
+	inline-size: 0.25rem;
+	block-size: 0.5rem;
+	border: solid var(--color-bg);
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+}
+
+.url-state[data-state='notpicked']::after {
+	content: '';
+	position: absolute;
+	inset: 0.17rem;
+	background:
+		linear-gradient(45deg, transparent 42%, var(--color-bg) 42% 58%, transparent 58%),
+		linear-gradient(-45deg, transparent 42%, var(--color-bg) 42% 58%, transparent 58%);
+}
+
+/* --- Small parts --------------------------------------------------------- */
+.kicker {
+	margin: 0 0 var(--space-1);
+	color: var(--color-text-tertiary);
+	font-size: var(--text-xs);
+	font-weight: 700;
+	letter-spacing: var(--tracking-label);
+	text-transform: uppercase;
+}
+
+.note {
+	max-inline-size: none;
+	border: 1px solid color-mix(in srgb, var(--part, var(--color-accent)) 35%, var(--color-rule));
+	border-radius: var(--radius-lg);
+	background: color-mix(in srgb, var(--part, var(--color-accent)) 8%, transparent);
+	padding: var(--space-3) var(--space-4);
+}
+
+.tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	gap: var(--space-3);
+	margin: var(--space-4) 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tiles li {
+	border: 1px solid var(--color-rule);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	padding: var(--space-3) var(--space-4);
+}
+
+.tiles strong {
+	display: block;
+	font-size: var(--text-2xl);
+	line-height: var(--leading-2xl);
+	font-variant-numeric: tabular-nums;
+}
+
+.tiles span {
+	display: block;
+	color: var(--color-text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-sm);
+}
+
+.tiles small {
+	display: block;
+	margin-block-start: var(--space-1);
+	color: var(--color-text-tertiary);
+	font-size: var(--text-xs);
+	line-height: var(--leading-xs);
+}
+
+.links {
+	display: grid;
+	gap: var(--space-2);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.links a {
+	font-weight: 600;
+}
+
+/* --- Where the numbers come from ----------------------------------------- */
+.settings-source {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2) var(--space-4);
+	margin-block-start: var(--space-7);
+	color: var(--color-text-tertiary);
+	font-size: var(--text-sm);
+}
+
+.settings-source p {
+	margin: 0;
+}
+
+.settings-source [data-state='error'] {
+	color: var(--band-low);
+}
+
+.file-pill {
+	position: relative;
+	cursor: pointer;
+}
+
+.file-pill input {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	opacity: 0;
+}
+
+.file-pill:focus-within {
+	outline: 2px solid var(--color-focus);
+	outline-offset: 2px;
+}

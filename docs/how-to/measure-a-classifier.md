@@ -1,6 +1,6 @@
 # Measure a classifier
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-29
 
 How `corpus/reference-dataset-1/` is built, why it is built that way, and what a
 person does with it. It exists so that an accuracy figure for the article
@@ -18,7 +18,7 @@ Labelling itself is not here. What a desk, a lens or an article kind means is
 | The floors the set is built to | `config/idhazh.json`, block `reference_dataset` | read by the builder |
 | The builder, three verbs | `services/label-items/src/build-reference-set.ts` | a person, by hand |
 | The frozen set | `corpus/reference-dataset-1/` | written once, labelled 2026-09-13 |
-| The labelling pass | a person | plan 23 row #P3 |
+| The labelling pass | a person, through `services/label-items/` | completed on 2026-09-13 and retained with the dataset |
 
 ## Why a frozen set rather than the archive
 
@@ -126,8 +126,8 @@ its caveats gets quoted without them.
 
 ## The labelling pass, and who did it
 
-Row #P3 of [`../../TODO/20260910-23-article-classification-plan.md`](../../TODO/20260910-23-article-classification-plan.md).
-All 641 rows were labelled on 2026-09-13 against `config/taxonomy.json` version
+The completed labelling pass is recorded in `corpus/reference-dataset-1/README.md`.
+All 607 retained rows were labelled on 2026-09-13 against `config/taxonomy.json` version
 `2026-09-12`, through the labelling tool
 (`services/label-items/src/label-reference-set.ts`: `plan`, `apply`, `retire`,
 `status`), which refuses any value the committed vocabulary does not name.
@@ -157,17 +157,18 @@ nominal scale, computed per field - with the raw agreement percentage beside it
 and never instead of it. On a mostly-declining scale two raters who both decline
 every time reach about 80 percent raw agreement at a kappa near zero.
 
-**No kappa exists for this set.** `second_labels` is filled on 367 rows and it is
+**No kappa exists for this set.** `second_labels` is filled on 346 rows and it is
 the *same* labeller's alternative reading, which measures consistency rather than
 answerability. A second, independent reader labelling 60 dev items is what
-unlocks it, and plan 23 row #11's kill criterion waits on that.
+would unlock it; no current approval or receiving plan assigns that pass.
 
 ## What a model verdict here does and does not mean
 
 A model verdict in this set reaches no reader and selects nothing to publish.
 `CLAUDE.md` section 1a would permit both; this set does neither. What it does
 mean is narrower than
-the set was designed for: with both sides model-written, row #18's figure says
+the set was designed for: with both sides model-written, the completed
+model-to-model comparison says
 how well a small local model reproduces a large one's reading, and **it is a
 ranking instrument between classifiers rather than an accuracy claim against
 human judgement**. Relabelling any part of the set by hand turns that part back

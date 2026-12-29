@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>What carries from run 1 to run 2 - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="planner.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.run-progress { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0; padding: 0; border-block-end: 1px solid var(--color-rule); list-style: none; }
+		.run-progress li + li { border-inline-start: 1px solid var(--color-rule); }
+		.run-progress button { display: flex; flex-direction: column; gap: var(--space-1); inline-size: 100%; block-size: 100%; min-block-size: 4.5rem; border: 0; border-block-end: 3px solid transparent; background: transparent; padding: var(--space-2) var(--space-3); color: var(--color-text-secondary); font-size: var(--text-xs); line-height: var(--leading-xs); text-align: start; }
+		.run-progress button:hover { background: var(--color-surface-raised); color: var(--color-text); }
+		.run-progress button[aria-current='step'] { border-block-end-color: var(--color-accent); background: var(--tint-accent); color: var(--color-text); font-weight: 600; }
+		.run-progress small { color: var(--color-text-tertiary); font-size: var(--text-xs); font-weight: 700; }
+		.readout { min-block-size: 9rem; }
+		.run-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 17rem); }
+		.url-field { display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--space-4) var(--space-6); padding: var(--space-5); }
+		.url-block h3 { margin-block-end: var(--space-3); color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.url-block.is-waiting { visibility: hidden; }
+		.url-grid { display: grid; grid-template-columns: repeat(20, 1rem); gap: 0.3rem; }
+		.url-grid.is-narrow { grid-template-columns: repeat(10, 1rem); }
+		.url-unit { flex-basis: 100%; margin: 0; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.url-state.lost-before::before { content: ''; position: absolute; z-index: 1; inset-block-start: -0.3rem; inset-inline-end: -0.3rem; inline-size: 0.45rem; block-size: 0.45rem; border: 1px solid var(--color-surface); border-radius: 50%; background: var(--band-low); }
+		.url-state.is-changed { animation: url-pop 0.36s cubic-bezier(0.16, 1, 0.3, 1) both; }
+		@keyframes url-pop { from { opacity: 0.15; transform: scale(0.3); } }
+		.url-state.is-followed, .journey .url-state.is-current { outline: 2px solid var(--color-text); outline-offset: 2px; }
+		.follow-letter { position: absolute; z-index: 2; inset-block-start: -0.6rem; inset-inline-start: -0.55rem; inline-size: 0.95rem; block-size: 0.95rem; border-radius: 50%; background: var(--color-text); color: var(--color-bg); font-size: 0.65rem; font-style: normal; font-weight: 800; line-height: 0.95rem; text-align: center; }
+		.journeys { flex-basis: 100%; border-block-start: 1px solid var(--color-rule); padding-block-start: var(--space-4); }
+		.journeys-head { max-inline-size: none; margin: 0; font-size: var(--text-sm); }
+		.journeys-head span { color: var(--color-text-tertiary); }
+		.journey-list { display: grid; gap: var(--space-3); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+		.journey { display: grid; grid-template-columns: 1.2rem repeat(7, 1rem) minmax(0, 1fr); align-items: center; gap: 0.5rem; font-size: var(--text-sm); }
+		.journey-caption { padding-inline-start: var(--space-2); color: var(--color-text-secondary); }
+		.run-legend { border-inline-start: 1px solid var(--color-rule); background: var(--color-surface-sunken); padding: var(--space-4); }
+		.legend-list { margin: 0; padding: 0; list-style: none; }
+		.legend-row { display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding-block: var(--space-1); color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.legend-row strong { color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+		.legend-row.is-empty { opacity: 0.4; }
+		.legend-row[hidden] { display: none; }
+		.saved-keys { margin-block-start: var(--space-4); border-block-start: 1px solid var(--color-rule); padding-block-start: var(--space-3); font-size: var(--text-sm); }
+		.saved-keys p { min-block-size: 3.2em; margin: var(--space-1) 0 var(--space-3); color: var(--color-text-secondary); }
+
+		.real-run-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr)); gap: var(--space-4) var(--space-3); margin: 0; padding: 0; list-style: none; }
+		.real-run { display: grid; justify-items: center; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+		.real-run strong { color: var(--color-text); font-size: var(--text-base); }
+		.real-run-stack { display: flex; flex-direction: column; overflow: hidden; inline-size: min(100%, 2.75rem); block-size: 9rem; border-radius: var(--radius-sm); }
+		.real-run-part.is-new, .real-run-swatch.is-new { background: var(--band-high); }
+		.real-run-part.is-returning, .real-run-swatch.is-returning { background: radial-gradient(var(--band-low) 38%, transparent 42%) 0 0 / 0.45rem 0.45rem, color-mix(in srgb, var(--band-high) 40%, var(--color-surface)); }
+		.real-run-key { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: var(--space-4) 0 0; padding: 0; color: var(--color-text-secondary); font-size: var(--text-xs); list-style: none; }
+		.real-run-key li { display: inline-flex; align-items: center; gap: var(--space-2); }
+		.real-run-swatch { inline-size: 0.75rem; block-size: 0.75rem; border-radius: 0.18rem; }
+		#real-run-note { margin-block-end: 0; }
+
+		.carry { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-4); margin-block-start: var(--space-4); }
+		.carry .panel { border-block-start: 3px solid var(--part); padding: var(--space-4) var(--space-5); }
+		.carry h3 { font-size: var(--text-base); }
+		.carries { --part: var(--band-high); }
+		.drops { --part: var(--band-low); }
+
+		@container (max-width: 52rem) {
+			.run-progress { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+			.run-progress li:nth-child(n + 5) { border-block-start: 1px solid var(--color-rule); }
+			.run-progress li:nth-child(5) { border-inline-start: 0; }
+			.run-stage { grid-template-columns: minmax(0, 1fr); }
+			.run-legend { border-inline-start: 0; border-block-start: 1px solid var(--color-rule); }
+		}
+		@container (max-width: 40rem) {
+			.url-field { padding: var(--space-4); }
+			.url-grid { grid-template-columns: repeat(10, 1rem); }
+			.journey-caption { grid-column: 2 / -1; padding-inline-start: 0; }
+		}
+		@container (max-width: 30rem) {
+			.run-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+			.run-progress button { min-block-size: 3.5rem; }
+			.run-progress li:nth-child(n + 3) { border-block-start: 1px solid var(--color-rule); }
+			.run-progress li:nth-child(odd) { border-inline-start: 0; }
+			.run-progress li:nth-child(even) { border-inline-start: 1px solid var(--color-rule); }
+			.run-progress li:last-child { grid-column: 1 / -1; }
+		}
+	</style>
+</head>
+<body>
+	<main>
+		<div class="planner">
+			<h1>What carries from run 1 to run 2</h1>
+			<p class="lead">Every planner run polls the eligible feeds again. Nobody keeps a queue of losers, but a loser that is still offered competes again. Soon after a morning run most picks are new; later in the day, most can be earlier losers.</p>
+
+			<h2 id="replay-title">Replay two runs</h2>
+			<div class="panel player">
+				<div class="player-bar">
+					<div class="actions" aria-label="Replay controls">
+						<button class="pill" id="run-back" type="button">Back</button>
+						<button class="pill primary" id="run-play" type="button" aria-pressed="false">Play example</button>
+						<button class="pill" id="run-next" type="button">Next</button>
+					</div>
+					<span class="player-count" id="run-replay-count"></span>
+				</div>
+				<ol class="run-progress" id="run-progress" aria-label="Two-run example"></ol>
+				<div class="readout" aria-live="polite">
+					<h3 id="run-step-title"></h3>
+					<p id="run-step-copy"></p>
+				</div>
+				<div class="run-stage" id="run-stage">
+					<div class="url-field">
+						<div class="url-block">
+							<h3 id="url-first-title"></h3>
+							<div class="url-grid" id="url-grid-first" aria-hidden="true"></div>
+						</div>
+						<div class="url-block" id="url-block-new">
+							<h3>New since Run 1</h3>
+							<div class="url-grid is-narrow" id="url-grid-new" aria-hidden="true"></div>
+						</div>
+						<p class="url-unit" id="url-unit"></p>
+						<div class="journeys">
+							<p class="journeys-head"><strong>Follow three URLs.</strong> <span>Ringed in the grid; one box for each step.</span></p>
+							<ol class="journey-list" id="journey-list" aria-live="polite"></ol>
+						</div>
+					</div>
+					<div class="run-legend">
+						<ul class="legend-list" id="run-legend"></ul>
+						<ul class="legend-list">
+							<li class="legend-row" id="run-lost-key" hidden><span class="url-state lost-before" data-state="offered" aria-hidden="true"></span><span>Red dot: not selected in Run 1</span></li>
+						</ul>
+						<div class="saved-keys">
+							<strong>Saved for later runs</strong>
+							<p id="history-copy"></p>
+							<div class="url-grid is-narrow" id="url-grid-saved" aria-hidden="true"></div>
+						</div>
+					</div>
+				</div>
+			</div>
+			<p class="quiet" id="run-example-note"></p>
+
+			<h2 id="real-title" data-rail="What real runs did">What real runs did on 27 Dec 2026</h2>
+			<p id="real-run-intro"></p>
+			<div class="panel">
+				<ol class="real-run-bars" id="real-run-bars" aria-labelledby="real-title"></ol>
+				<ul class="real-run-key" aria-hidden="true">
+					<li><span class="real-run-swatch is-new"></span>New pick</li>
+					<li><span class="real-run-swatch is-returning"></span>Lost an earlier run</li>
+				</ul>
+				<p class="quiet" id="real-run-note"></p>
+			</div>
+
+			<h2>What carries over, and what does not</h2>
+			<div class="carry">
+				<section class="panel carries">
+					<h3>Carries into Run 2</h3>
+					<p>Saved published URL keys block a repeat. Saved settled failures and feed-health evidence also change what Run 2 asks for.</p>
+				</section>
+				<section class="panel drops">
+					<h3>Does not carry as a queue</h3>
+					<p>Run 1's unchosen URLs are recorded as selection losses, but they are not consumed later from a saved backlog. They must be offered by the feeds again, pass the current gates and win a new ranking.</p>
+				</section>
+			</div>
+
+			<div id="settings-source"></div>
+			<p class="reference">
+				The rules in full: <a href="../../architecture/sources/feed-screening.md">screening</a>,
+				<a href="../../architecture/sources/feed-curation.md">selection</a> and
+				<a href="../pipeline-loop.md">the pipeline loop</a>.
+			</p>
+		</div>
+	</main>
+	<script src="score-planner-articles.js"></script>
+	<script src="draw-planner-parts.js"></script>
+	<script src="replay-two-runs.js"></script>
+	<script src="list-recorded-runs.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { SQUARES, URL_STATES, RUN_STEPS, JOURNEYS, run1Outcome, squareState } = window.plannerReplay;
+			const { RETURNING_PICKS } = window.plannerRuns;
+			const { count, element, createStepPlayer, offerSettings } = window.plannerParts;
+			let settings = window.plannerScore.SETTINGS;
+
+			const byId = (id) => document.getElementById(id);
+			const setText = (id, text) => { byId(id).textContent = text; };
+			const urlCount = (squares) => count.format(squares * settings.articleLimit / 10);
+			const square = () => element('span', 'url-state');
+
+			function addSquares(id, total, group) {
+				return Array.from({ length: total }, (_, position) => {
+					const node = square();
+					byId(id).append(node);
+					return { node, group, position };
+				});
+			}
+			const runSquares = [...addSquares('url-grid-first', SQUARES.first, 'first'), ...addSquares('url-grid-new', SQUARES.new, 'new')];
+			const savedSquares = addSquares('url-grid-saved', SQUARES.saved, 'saved');
+
+			const legend = URL_STATES.map(({ state, label }) => {
+				const swatch = square();
+				swatch.dataset.state = state;
+				swatch.setAttribute('aria-hidden', 'true');
+				const value = element('strong', '');
+				const row = element('li', 'legend-row', swatch, element('span', '', label), value);
+				byId('run-legend').append(row);
+				return { state, row, value };
+			});
+
+			const journeys = JOURNEYS.map((journey) => {
+				const followed = runSquares[journey.position].node;
+				followed.classList.add('is-followed');
+				followed.append(element('i', 'follow-letter', journey.letter));
+				const cells = RUN_STEPS.map(() => {
+					const cell = square();
+					cell.setAttribute('aria-hidden', 'true');
+					return cell;
+				});
+				const caption = element('span', 'journey-caption');
+				byId('journey-list').append(element('li', 'journey', element('strong', '', journey.letter), ...cells, caption));
+				return { ...journey, cells, caption };
+			});
+
+			const stepButtons = RUN_STEPS.map((step, index) => {
+				const label = element('span', '');
+				const button = element('button', '', element('small', '', `${index + 1} / ${step.run}`), label);
+				button.type = 'button';
+				byId('run-progress').append(element('li', '', button));
+				return { button, label };
+			});
+
+			function drawJourneys(index) {
+				for (const { position, captions, cells, caption } of journeys) {
+					cells.forEach((cell, step) => {
+						cell.dataset.state = step <= index ? squareState(step, 'first', position) : 'future';
+						cell.classList.toggle('is-current', step === index);
+						cell.classList.toggle('lost-before', step >= 4 && step <= index && run1Outcome(position) === 'notpicked');
+					});
+					caption.textContent = captions[index];
+				}
+			}
+
+			function drawStep(index, animate) {
+				const step = RUN_STEPS[index];
+				const totals = new Map();
+				const changed = [];
+				for (const { node, group, position } of runSquares) {
+					const state = squareState(index, group, position);
+					if (animate && node.dataset.state !== state && state !== 'hidden') changed.push(node);
+					node.dataset.state = state;
+					node.classList.remove('is-changed');
+					node.classList.toggle('lost-before',
+						index >= 4 && group === 'first' && state !== 'gone' && run1Outcome(position) === 'notpicked');
+					totals.set(state, (totals.get(state) ?? 0) + 1);
+				}
+				void byId('run-stage').offsetWidth;
+				changed.forEach((node, order) => {
+					node.style.animationDelay = Math.min(order * 5, 450) + 'ms';
+					node.classList.add('is-changed');
+				});
+				for (const { state, row, value } of legend) {
+					const squares = totals.get(state) ?? 0;
+					row.classList.toggle('is-empty', squares === 0);
+					value.textContent = `${urlCount(squares)} URLs`;
+				}
+				const published = index >= 3;
+				savedSquares.forEach(({ node }) => { node.dataset.state = published ? 'published' : 'hidden'; });
+				setText('history-copy', published
+					? `${urlCount(10)} published URL keys. Later runs skip these URLs.`
+					: 'Empty. Keys are saved only after publication.');
+				setText('url-first-title', index < 4 ? 'Offered by feeds in Run 1' : 'The Run 1 URLs, as Run 2 sees them');
+				byId('url-block-new').classList.toggle('is-waiting', index < 4);
+				byId('run-lost-key').hidden = index < 4;
+				setText('url-unit', `1 square = ${urlCount(1)} URLs`);
+				setText('run-replay-count', `Step ${index + 1} of ${RUN_STEPS.length} / ${step.run}`);
+				setText('run-step-title', step.title);
+				setText('run-step-copy', step.copy(urlCount));
+				drawJourneys(index);
+				setText('run-example-note',
+					`Illustrative counts with a batch limit of ${count.format(settings.articleLimit)}. Real feeds, failures and new articles differ.`);
+				stepButtons.forEach(({ button, label }, at) => {
+					if (at === index) button.setAttribute('aria-current', 'step');
+					else button.removeAttribute('aria-current');
+					label.textContent = RUN_STEPS[at].label(count.format(settings.articleLimit));
+				});
+			}
+
+			const player = createStepPlayer({
+				back: byId('run-back'),
+				play: byId('run-play'),
+				next: byId('run-next'),
+				playLabel: 'Play example',
+				replayLabel: 'Replay example',
+				length: () => RUN_STEPS.length,
+				render: drawStep
+			});
+			stepButtons.forEach(({ button }, index) => {
+				button.addEventListener('click', () => {
+					player.stop();
+					player.show(index);
+				});
+				button.addEventListener('keydown', (event) => {
+					if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+					event.preventDefault();
+					const target = (index + (event.key === 'ArrowRight' ? 1 : -1) + stepButtons.length) % stepButtons.length;
+					stepButtons[target].button.focus();
+					player.stop();
+					player.show(target);
+				});
+			});
+
+			const { limit, lookback_hours: lookback, runs, median_words: words } = RETURNING_PICKS;
+			setText('real-run-intro', `How many of each run's ${limit} picks had already lost an earlier run, for lack of space, in the previous ${lookback} hours. From the planner's selected-articles and rejected-articles records.`);
+			byId('real-run-bars').replaceChildren(...runs.map(({ start, fresh, returning }) => {
+				const stack = element('span', 'real-run-stack');
+				for (const [kind, picks] of [['is-returning', returning], ['is-new', fresh]]) {
+					const part = element('span', 'real-run-part ' + kind);
+					part.style.blockSize = picks / (fresh + returning) * 100 + '%';
+					stack.append(part);
+				}
+				const item = element('li', 'real-run', element('strong', '', String(returning)), stack, element('span', '', `${start} UTC`));
+				item.setAttribute('aria-label', `${start} UTC: ${returning} of ${fresh + returning} picks had lost an earlier run`);
+				return item;
+			}));
+			const returned = runs.reduce((sum, run) => sum + run.returning, 0);
+			const picked = runs.reduce((sum, run) => sum + run.fresh + run.returning, 0);
+			setText('real-run-note', `Over the day, ${returned} of ${picked} picks had lost before. They were shorter: a median of ${Math.round(words.returning)} words against ${Math.round(words.fresh)} for new picks. Summaries shrink through the day partly because these leftovers take more slots.`);
+
+			offerSettings(byId('settings-source'), (next) => {
+				settings = next;
+				player.stop();
+				player.show(player.index, false);
+			});
+		})();
+	</script>
+</body>
+</html>

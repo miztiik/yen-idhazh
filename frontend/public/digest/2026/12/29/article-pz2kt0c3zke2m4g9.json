@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Region",
+    "y": "Hot days per year"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-pz2kt0c3zke2m4g9",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Caribbean: ~100 hot days/year by 2100","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Northern South America: ~58 hot days/year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Southeast Asia: ~53 hot days/year by 2100","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Arabian Peninsula: ~44 hot days/year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-981-984","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "100"},
+    {"derived": null,"element_id": "quantity-1010-1012","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "58"},
+    {"derived": null,"element_id": "quantity-1043-1045","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "53"},
+    {"derived": null,"element_id": "quantity-1154-1156","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "44"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Projected hot days by region under high emissions",
+  "type": "bar",
+  "version": "2026-11-25"
+}

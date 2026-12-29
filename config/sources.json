@@ -151,7 +151,6 @@
     {"added_on": "2026-12-03","id": "openai-news","publisher_id": "openai","retired_on": null,"retirement_reason": null,"status": "active","tier": 1,"title": "OpenAI","url": "https://openai.com/news/rss.xml","weight": 1.0},
     {"added_on": "2026-12-03","id": "oreilly-radar","publisher_id": "oreilly","retired_on": null,"retirement_reason": null,"status": "active","tier": 3,"title": "O'Reilly Radar","url": "https://www.oreilly.com/radar/feed/index.xml","weight": 0.85},
     {"added_on": "2026-10-26","id": "p2p-coincenter","publisher_id": "coin-center","retired_on": null,"retirement_reason": null,"status": "active","tier": 1,"title": "Peer-To-Peer","url": "https://p2p.coincenter.org/feed","weight": 0.9},
-    {"added_on": "2026-12-04","id": "phys-org","publisher_id": "phys-org","retired_on": null,"retirement_reason": null,"status": "active","tier": 2,"title": "Phys.org","url": "https://phys.org/rss-feed/","weight": 0.9},
     {"added_on": "2026-12-03","id": "power-magazine","publisher_id": "power-magazine","retired_on": null,"retirement_reason": null,"status": "active","tier": 2,"title": "POWER Magazine","url": "https://www.powermag.com/feed/","weight": 0.85},
     {"added_on": "2026-12-03","id": "pv-magazine","publisher_id": "pv-magazine","retired_on": null,"retirement_reason": null,"status": "active","tier": 2,"title": "pv magazine","url": "https://www.pv-magazine.com/feed/","weight": 0.9},
     {"added_on": "2026-12-03","id": "pytorch-blog","publisher_id": "pytorch","retired_on": null,"retirement_reason": null,"status": "active","tier": 1,"title": "PyTorch","url": "https://pytorch.org/blog/feed.xml","weight": 0.95},
@@ -449,6 +448,7 @@
     {"display_name": "ZDNET","id": "zdnet"}
   ],
   "retired": [
+    {"added_on": "2026-12-04","id": "phys-org","publisher_id": "phys-org","retired_on": "2026-12-29","retirement_reason": "http_403","status": "retired","tier": 2,"title": "Phys.org","url": "https://phys.org/rss-feed/","weight": 0.9},
     {"added_on": "2026-12-03","id": "energy-storage","publisher_id": "energy-storage-news","retired_on": "2026-12-28","retirement_reason": "paywall","status": "retired","tier": 2,"title": "Energy-Storage.news","url": "https://www.energy-storage.news/feed/","weight": 0.85},
     {"added_on": "2026-12-04","id": "nyt-home","publisher_id": "nytimes","retired_on": "2026-12-28","retirement_reason": "paywall","status": "retired","tier": 2,"title": "The New York Times - Top Stories","url": "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml","weight": 0.75},
     {"added_on": "2026-12-03","id": "the-hindu-national","publisher_id": "hindu","retired_on": "2026-12-28","retirement_reason": "paywall","status": "retired","tier": 2,"title": "The Hindu - National","url": "https://www.thehindu.com/news/national/feeder/default.rss","weight": 0.75},

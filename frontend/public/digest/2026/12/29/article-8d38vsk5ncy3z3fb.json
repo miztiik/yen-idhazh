@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Capacity utilization or expected change in business volume, percent",
+    "y": "Export market share or duty burden relative to rivals, percent"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "quantity_x": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-8d38vsk5ncy3z3fb",
+  "marks": [
+    {"derived": null,"element_id": "quantity-3619-3623","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "2.4"},
+    {"derived": null,"element_id": "quantity-3412-3415","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "17"},
+    {"derived": null,"element_id": "quantity-7948-7951","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "17"},
+    {"derived": null,"element_id": "quantity-2680-2683","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "65"},
+    {"derived": null,"element_id": "quantity-4111-4114","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "12"},
+    {"derived": null,"element_id": "quantity-5252-5255","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "70"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Agra footwear capacity vs EU share","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Textile duties vs export value","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Coimbatore exports vs US tariff","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India's export outlook across clusters",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
