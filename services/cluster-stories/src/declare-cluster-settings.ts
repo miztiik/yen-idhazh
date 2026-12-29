@@ -30,13 +30,13 @@ const DEFAULT_DEMOTED_ANCHOR_TITLE_PREFIXES = Object.freeze([
   "letter:",
 ]);
 
-const CURRENT_RECIPE_VERSION = "2026-12-27" as const;
+const CURRENT_RECIPE_VERSION = "2026-12-29" as const;
 // Recipes dated from here may not carry the retired verification block; older ones are migrated.
 const VERIFICATION_RETIRED_VERSION = "2026-12-21";
 const recipeStamp = {
-  version: z.enum([CURRENT_RECIPE_VERSION, "2026-12-21", "2026-12-20", "2026-12-15", "2026-12-11"]),
+  version: z.enum([CURRENT_RECIPE_VERSION, "2026-12-27", "2026-12-21", "2026-12-20", "2026-12-15", "2026-12-11"]),
   changelog: z.array(z.strictObject({
-    version: z.enum([CURRENT_RECIPE_VERSION, "2026-12-21", "2026-12-20", "2026-12-15", "2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
+    version: z.enum([CURRENT_RECIPE_VERSION, "2026-12-27", "2026-12-21", "2026-12-20", "2026-12-15", "2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
   })).min(1).max(5).refine(entries =>
     entries.every((entry, index) => index === 0 || entry.version < entries[index - 1]!.version)),
 };
@@ -73,7 +73,7 @@ export const RecipePolicy = z.strictObject({
   demoted_anchor_source_patterns: z.array(z.string().min(1)).default([...DEFAULT_DEMOTED_ANCHOR_SOURCE_PATTERNS]),
   demoted_anchor_title_prefixes: z.array(z.string().min(1)).default([...DEFAULT_DEMOTED_ANCHOR_TITLE_PREFIXES]),
   anchor_centrality_floor_delta: unit.default(0.025),
-  anchor_opinion_penalty: z.number().finite().min(0).max(10).default(0.12),
+  anchor_opinion_penalty: z.number().finite().min(0).max(10).default(0.0364),
 }).refine(policy =>
   1 - policy.cosine_weight <= 1e-9
   && policy.relax_member_min <= policy.guard_member_min

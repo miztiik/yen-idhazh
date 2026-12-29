@@ -106,7 +106,8 @@ same-day placements admitted under `allow_undated_same_day` never displace a
 `time_source: "feed"` anchor or lead, commentary/opinion feeds and prefixes
 sort behind hard-news members, multi-item clusters (`>= 3` today reports) gate
 anchor selection on intra-cluster centrality (`anchor_centrality_floor_delta`),
-and `anchor_opinion_penalty` breaks close ties against opinion-classified items.
+and `anchor_opinion_penalty`, in 0 to 1 `rank_score` units, breaks close ties
+against opinion-classified items.
 
 The draw operation deduplicates canonical pairs across cross-outlet pairs and
 same-outlet folds (`same_outlet_fold`), stratifies across cluster-decision

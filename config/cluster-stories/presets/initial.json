@@ -1,18 +1,18 @@
 {
-  "version": "2026-12-27",
+  "version": "2026-12-29",
   "changelog": [
+    {"version": "2026-12-29", "change": "Scale the opinion anchor penalty to the 0 to 1 rank score."},
     {"version": "2026-12-27", "change": "Move draw pairs from the low and end buckets to the upper band."},
     {"version": "2026-12-21", "change": "Retire sequence-pair verification while preserving Council draw strata."},
     {"version": "2026-12-20", "change": "Disable Stage-2 verification by default while retaining explicit opt-in modes."},
-    {"version": "2026-12-15", "change": "Enforce Stage-2 verification, tighten diameter/backdrop guards, and rank central hard-news anchors."},
-    {"version": "2026-12-11", "change": "Earlier changes are in git."}
+    {"version": "2026-12-15", "change": "Earlier changes are in git."}
   ],
   "representation": "headline-summary",
   "vector_format": "float",
   "encoder_preset_file": "config/text-encoder/presets/embeddinggemma-2-onnx-fp32.json",
   "policy": {
     "anchor_centrality_floor_delta": 0.025,
-    "anchor_opinion_penalty": 0.12,
+    "anchor_opinion_penalty": 0.0364,
     "anchor_override_ceiling": 0.95,
     "cosine_weight": 1.0,
     "demoted_anchor_article_kinds": ["opinion"],
