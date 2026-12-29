@@ -4,22 +4,26 @@ import { withoutCitations } from "./find-citations";
 export interface AnswerBlock {
   /** True for a list, whose lines are its items; else one paragraph of one line. */
   list: boolean;
+  /** The first item's number; unset for bullets and paragraphs. */
+  start?: number;
   lines: string[];
 }
 
 /** The bullet or number that opens a list item. */
 export const LIST_ITEM = /^\s*(?:[-*\u2022]|\d{1,2}[.)])\s+/u;
+const NUMBERED = /^\s*(\d{1,2})[.)]\s+/u;
 
 /** The citations a shown answer carries are not drawn. */
 export function layOutAnswer(shown: string): AnswerBlock[] {
   const blocks: AnswerBlock[] = [];
   for (const line of withoutCitations(shown).split("\n")) {
     const list = LIST_ITEM.test(line);
+    const number = NUMBERED.exec(line)?.[1];
     const words = line.replace(LIST_ITEM, "").trim();
     if (words === "") continue;
     const last = blocks.at(-1);
-    if (list && last?.list) last.lines.push(words);
-    else blocks.push({ list, lines: [words] });
+    if (list && last?.list && (last.start === undefined) === (number === undefined)) last.lines.push(words);
+    else blocks.push({ list, ...(number === undefined ? {} : { start: Number(number) }), lines: [words] });
   }
   return blocks;
 }

@@ -134,6 +134,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-29",
   change: "Add step_words, step_word_seconds, trace.rank and trace.passed_over.",
   why: "Each step says what it is doing in its own words, and ranking shows what it read and left out.",
+}, {
+  version: "2026-12-29",
+  change: "Add emphasis.bold_spans and emphasis.bold_words; the desktop answer bolds the words that answer the "
+    + "question, and the closing instruction no longer asks for plain sentences.",
+  why: "A reader finds the answer at a glance, and more bold than that would stress nothing.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -192,6 +197,10 @@ export const BrowserChatSettingsSchema = z.strictObject({
     write: StepTitles, check: StepTitles, suggest: StepTitles,
   }).describe("What each step is called while it runs: the first at once, then each in turn."),
   step_word_seconds: Positive.describe("Seconds each of a running step's names shows."),
+  emphasis: z.strictObject({
+    bold_spans: z.int().nonnegative().describe("The most bold phrases one answer shows; 0 for none."),
+    bold_words: Positive.describe("The most words one bold phrase, or a list item's bold label, may hold."),
+  }),
   trace: z.strictObject({
     intent: TraceMode.describe("What the model understood, and its planned searches."),
     search: TraceMode.describe("What was searched."),

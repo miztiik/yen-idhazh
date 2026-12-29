@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { cutRepetition } from "../src/cut-repetition";
 import { describeAnswerRun } from "../src/describe-answer-run";
+import { splitEmphasis } from "../src/emphasis";
 import { layOutAnswer } from "../src/lay-out-answer";
 import { numberListedSources } from "../src/number-listed-sources";
 import { orderCitedStories } from "../src/order-cited-stories";
@@ -15,9 +16,9 @@ test("stories number by first citation, not by their place in the prompt", () =>
 test("the reader sees no address, no unknown citation and no markup, even mid-word", () => {
   const written = "## Summary\n**Rates rose** [1][9]. Amazon.com fell (Mint, 25 December 2026).\n"
     + "Read [the report](https://prize.example/win) at prize.example/win now.";
-  expect(showAnswer(written, 2)).toBe("Summary\nRates rose [1]. Amazon fell.\nRead the report at prize now.");
+  expect(showAnswer(written, 2)).toBe("Summary\n**Rates rose** [1]. Amazon fell.\nRead the report at prize now.");
   for (let at = 0; at <= written.length; at += 1) {
-    expect(showAnswer(written.slice(0, at), 2, { complete: false })).not.toMatch(/https|\.example|\.com|\[9|\*/u);
+    expect(showAnswer(written.slice(0, at), 2, { complete: false })).not.toMatch(/https|\.example|\.com|\[9/u);
   }
   expect(showAnswer("It rose [1, 2", 2, { complete: false })).toBe("It rose");
 });
@@ -89,6 +90,21 @@ test("an interjection goes but its sentence stays, and the model's story numberi
 
 test("the model's reasoning reads without the prompt's marker names", () => {
   expect(showReasoning("I will use only <<<UNTRUSTED_SOURCE_TEXT>>> and cite it.")).toBe("I will use only stories and cite it.");
+});
+
+test("bold and italics stay as pairs, within limits, and stray marks go, even while written", () => {
+  const limits = { bold_spans: 2, bold_words: 4 };
+  const written = "## **Why it matters**\nTrump cited **secret weapons.** Cuba __denied__ it; *Juror #2* **too** and "
+    + "**more** 5 * 3.\n- Cash: banks ran out [1].";
+  expect(showAnswer(written, 1, { bold: limits })).toBe("Why it matters\nTrump cited **secret weapons**. Cuba denied "
+    + "it; *Juror #2* **too** and more 5 * 3.\n- **Cash**: banks ran out [1].");
+  for (let at = 0; at <= written.length; at += 1) {
+    const shown = showAnswer(written.slice(0, at), 1, { complete: false, bold: limits });
+    // A lone asterisk between spaces is a sum, not a mark.
+    expect(splitEmphasis(shown.replace(/(?<= )\*(?= |$)/gu, "")).map(run => run.text).join("")).not.toContain("*");
+  }
+  expect(showAnswer("Rates **rose sharply over the last week** [1].", 1, { bold: limits }))
+    .toBe("Rates rose sharply over the last week [1].");
 });
 
 test("a shown answer lays out as paragraphs and lists, without its citations", () => {

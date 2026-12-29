@@ -70,6 +70,9 @@ crafted link cannot put its own text in front of the model.
   words keep the numbers it was given. A count leads with its number. With no
   story in the window, the page names the days searched. A source opens in a new
   tab, so reading it never unloads the chat's model.
+- On a wide screen the sources stand open in a column beside the answer, which
+  keeps its reading width. While the answer is written, that column lists the
+  stories being read.
 - Once checked, the check step lists each sentence that states something as
   supported by its story, not found in the stories or contradicted by them, and
   the writing step keeps the model's words as it wrote them. The page shows no
