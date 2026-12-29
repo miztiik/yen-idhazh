@@ -17,15 +17,15 @@
 		.score { display: grid; gap: var(--space-5); margin-block-start: var(--space-3); }
 		@media (min-width: 720px) { .score { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 		.result { display: grid; align-content: center; justify-items: start; gap: var(--space-2); }
-		.result output { font-family: var(--font-story); font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+		.result output { font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 		.result p { font-size: var(--text-sm); }
-		.tree { font-family: ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace; font-size: var(--text-sm); overflow-wrap: anywhere; }
+		.tree { font-family: var(--font-code); font-size: var(--text-sm); overflow-wrap: anywhere; }
 		.tree details { margin-inline-start: var(--space-4); }
 		.tree > details { margin-inline-start: 0; }
 		.tree summary { cursor: pointer; }
 		.tree div { margin-inline-start: var(--space-5); }
 		.tree .key-name { color: var(--color-accent); }
-		.tree .note { color: var(--color-text-tertiary); font-family: var(--font-display); }
+		.tree .note { color: var(--color-text-tertiary); font-family: var(--font-story); }
 		.events { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
 		.events li { border-block-end: 1px solid var(--color-rule); padding-block-end: var(--space-2); }
 		.events code { color: var(--color-accent); }
