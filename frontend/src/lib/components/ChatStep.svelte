@@ -36,8 +36,10 @@
 	let pinned = true;
 	$effect(() => {
 		void version;
-		if (!box || !live || !open) return;
-		if (pinned) box.scrollTop = box.scrollHeight;
+		if (!box || !open) return;
+		// A live step keeps its newest line in view; a finished one reads from its start.
+		if (!live) box.scrollTop = 0;
+		else if (pinned) box.scrollTop = box.scrollHeight;
 		clipped = box.scrollHeight > box.clientHeight;
 	});
 </script>
@@ -94,6 +96,10 @@
 		align-items: center;
 		gap: var(--space-2);
 		min-block-size: 2rem;
+	}
+	/* A step is a quiet line in a column; the rule beside its content is the only frame. */
+	.step[open] {
+		border-color: transparent;
 	}
 	summary:hover {
 		color: var(--color-text);

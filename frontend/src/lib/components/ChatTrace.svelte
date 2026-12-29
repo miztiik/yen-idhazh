@@ -100,7 +100,6 @@
 		>
 			{#if planning.reasoning}<p class="thought">{planning.reasoning}</p>{/if}
 			{#if planning.reply}<p class="written">{planning.reply}</p>{/if}
-			{#if turn.plan?.rejected}<p class="note">Its question was not used: {turn.plan.rejected}.</p>{/if}
 		</ChatStep>
 	{:else if live('plan')}
 		<ChatStep label="Working out what you're asking" time={took('plan')} live mode={trace.intent} lines={trace.lines} />
