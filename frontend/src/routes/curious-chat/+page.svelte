@@ -19,6 +19,7 @@
 	import ChatModelPicker from '$lib/components/ChatModelPicker.svelte';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
+	import { saysOnlyNotCovered } from '../../../../packages/curious-chat/src/check-answer';
 	import { createChatRecorder } from '../../../../packages/curious-chat/src/declare-chat-events';
 
 	let { data } = $props();
@@ -34,10 +35,10 @@
 	const latest = $derived(turns.at(-1));
 	const status = $derived(held?.status ?? { kind: 'reading' as const });
 	const lastAnswered = $derived(turns.findLast((turn) => turn.phase === 'done'));
-	// Follow-ups sit under the newest answer only, and only one that cites stories to follow.
+	// Follow-ups sit under the newest answer only, and only one with something to follow.
 	const followable = $derived(
-		latest?.phase === 'done' && latest.outcome === 'answered' && latest.record.kind !== 'chat' && !talk?.busy
-			&& status.kind !== 'loading'
+		latest?.phase === 'done' && latest.outcome === 'answered' && latest.record.kind !== 'chat'
+			&& !saysOnlyNotCovered(latest.answer) && !talk?.busy && status.kind !== 'loading'
 	);
 
 	onMount(() => {
