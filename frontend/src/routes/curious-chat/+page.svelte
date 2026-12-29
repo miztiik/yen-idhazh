@@ -61,7 +61,7 @@
 	// Follows an answer as it grows, but not once the reader has scrolled up to read. The question box
 	// grows too, once the model is known.
 	let following = true;
-	const growth = () => [turns.length, latest?.phase, latest?.words, latest?.sentences, status.kind];
+	const growth = () => [turns.length, latest?.phase, latest?.answer, status.kind];
 	$effect.pre(() => {
 		growth();
 		following = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 96;
@@ -76,6 +76,15 @@
 	afterNavigate(({ type }) => {
 		if (type === 'link' && turns.length > 0) scrollToEnd();
 	});
+
+	// The model and the helpers download once; either shows how far it has come.
+	const download = $derived(
+		status.kind === 'loading'
+			? status
+			: judges && judges.percent !== null
+				? { percent: judges.percent, mb: judges.downloadMb() }
+				: null
+	);
 
 	/** `furthest` searches as far back as the chat reaches. */
 	async function send(text = question, furthest = false) {
@@ -92,12 +101,7 @@
 			question ||= text;
 			return;
 		}
-		const answered = await talk.answer(turn, model, judges, {
-			limit: held.storiesPerAnswer,
-			sentences: held.evidenceSentences,
-			mobile: held.device?.mobile ?? false,
-			furthest
-		});
+		const answered = await talk.answer(turn, model, judges, { budget: held.budget, furthest });
 		if (!answered) {
 			talk.drop(turn);
 			question ||= text;
@@ -146,14 +150,14 @@
 </script>
 
 <svelte:head>
-	<title>Curious chat - {data.ui.site_title}</title>
+	<title>{data.settings.name} - {data.ui.site_title}</title>
 	<meta
 		name="description"
 		content="Ask about the latest stories in {data.ui.site_title}. Answers cite their sources." />
 </svelte:head>
 
 <section data-surface="chat" class="chat">
-	<SiteHeader title={data.ui.site_title} pageName="Curious chat" chatPage={data.ui.chat_page}>
+	<SiteHeader title={data.ui.site_title} pageName={data.settings.name} chatName={data.ui.chat_name}>
 		{#snippet pageMark()}<ChatGlyph size={18} />{/snippet}
 		{#snippet actions()}
 			<!-- Not while a question is being answered, or waits for its model. -->
@@ -172,13 +176,14 @@
 			{#each turns as turn (turn.id)}
 				<ChatAnswer
 					{turn}
-					helperPercent={judges?.percent ?? null}
-					loading={status.kind === 'loading' ? status : null}
+					name={data.settings.name}
+					{download}
+					stillAfterSeconds={data.settings.still_thinking_seconds}
 					canAsk={!talk?.busy}
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
 					onwiden={() => void send(turn.record.question, true)}
 					onretry={() => void send(turn.record.question)}
-					onsave={turn === lastAnswered ? save : undefined}
+					onsave={turn === lastAnswered && held?.device ? save : undefined}
 				/>
 			{/each}
 			{#if followable && data.settings.follow_ups.length > 0}

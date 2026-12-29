@@ -437,18 +437,17 @@ export function noRecordSentence(
 	);
 }
 
-/** Where a person reads the files a ledger's packing set aside: the packing
- * moves a file it cannot read there and never deletes it, and no step reads it. */
-function setAsideFolder(catalog: LedgerCatalog, ledger: LedgerName): string {
-	return `state/raw/${ledgerFolder(catalog, ledger)}/set-aside/`;
+/** Where a person reads the raw evidence that a ledger's packing could not include. */
+function rawLedgerFolder(catalog: LedgerCatalog, ledger: LedgerName): string {
+	return `state/raw/${ledgerFolder(catalog, ledger)}/`;
 }
 
-/** Files a ledger's packing set aside unread, and where a person reads them; null when none were.
+/** Files a ledger's packing could not include, and where a person reads them; null when none were.
  *
  * The count belongs to the packed periods, never to days: a month counts every
  * file it set aside, so the sentence says "this data" rather than naming days.
- * The folder is the reader's next step, so it is printed whole, and never last
- * in a sentence, where the full stop would read as part of it. `subject` and
+ * Paths are printed whole and never last in a sentence, where the full stop
+ * would read as part of them. `subject` and
  * `missingFrom` name the record and what may be short, as in `noRecordSentence`.
  */
 export function setAsideSentence(
@@ -460,11 +459,11 @@ export function setAsideSentence(
 ): string | null {
 	const files = Object.values(setAside).reduce((total, count) => total + count, 0);
 	if (files === 0) return null;
-	const one = files === 1;
+	const raw = rawLedgerFolder(catalog, ledger);
 	return (
-		`${files} ${subject} ${one ? 'file was' : 'files were'} set aside unread when this data was packed, ` +
-		`so ${missingFrom} may be missing ${one ? 'its' : 'their'} rows. ` +
-		`${one ? 'It waits' : 'They wait'} in ${setAsideFolder(catalog, ledger)} for a person to read.`
+		`${files} ${subject} ${files === 1 ? 'file could' : 'files could'} not be included when this data was packed, ` +
+		`so ${missingFrom} may be missing ${files === 1 ? 'its' : 'their'} rows. ` +
+		`Check the raw files in ${raw} first. Files compaction could not read are kept in ${raw}set-aside/ for review.`
 	);
 }
 

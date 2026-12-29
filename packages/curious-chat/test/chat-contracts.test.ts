@@ -5,11 +5,11 @@ import { ChatExportSchema, CHAT_EXPORT_VERSION, type ChatExport } from "../src/d
 
 const committed = await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json();
 
-test("the committed settings are accepted, and an answer with no room for its prompt is refused", () => {
+test("the committed settings are accepted, and a budget with no room for its prompt is refused", () => {
   const { browser } = ChatConfigSchema.parse(committed);
-  const tokens = { answer: browser.context_tokens };
-  expect(ChatConfigSchema.safeParse({ ...committed, browser: { ...browser, output_tokens: tokens } }).success)
-    .toBe(false);
+  const cpu = { ...browser.budgets.cpu, answer_tokens: browser.budgets.cpu.context_tokens };
+  const crowded = { ...committed, browser: { ...browser, budgets: { ...browser.budgets, cpu } } };
+  expect(ChatConfigSchema.safeParse(crowded).success).toBe(false);
 });
 
 const exported: ChatExport = {
@@ -26,19 +26,20 @@ const exported: ChatExport = {
   ],
   turns: [{
     question: "When will the library stay open later?", kind: "question", window: null, stories: [],
-    prompt: "<start_of_turn>user\n...", answer: "From March [1].", memory_answer: null, flags: [],
+    prompt: "<start_of_turn>user\n...", answer: "From March [1].", reasoning: "The notice says March.",
+    memory_answer: null, flags: [],
     timings: { first_word_ms: 11000, prefill_tokens: 250, prefill_tps: 22.7, decode_tokens: 40, decode_tps: 4.8 },
     total_ms: 21000, feedback: null, error: null, model: null, trace: null,
   }],
 };
 
-test("an export survives being saved and read back, and one saved before total_ms or trace still reads", () => {
+test("an export survives being saved and read back, and one saved before a turn field still reads", () => {
   expect(ChatExportSchema.parse(JSON.parse(JSON.stringify(exported)))).toEqual(exported);
   const turn = { ...exported.turns[0]!, flags: ["made_up"] };
   expect(ChatExportSchema.safeParse({ ...exported, turns: [turn] }).success).toBe(false);
-  const { total_ms, model, trace, ...older } = exported.turns[0]!;
+  const { total_ms, model, trace, reasoning, ...older } = exported.turns[0]!;
   const read = ChatExportSchema.parse({ ...exported, version: "2026-12-26", turns: [older] }).turns[0]!;
-  expect([read.total_ms, read.model, read.trace]).toEqual([null, null, null]);
+  expect([read.total_ms, read.model, read.trace, read.reasoning]).toEqual([null, null, null, null]);
   // A trace saved before the rewrite's timings were kept.
   const query = { original: "q", model_reply: null, rewrite: null, rejected: null, standalone: "q", searched: ["q"] };
   const traced = { ...exported.turns[0]!, trace: {

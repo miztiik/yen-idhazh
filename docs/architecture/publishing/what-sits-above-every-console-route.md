@@ -25,7 +25,7 @@ Data explorer's stays put.
   `<h1 id="console-route-title">` (text-only, no icon), and optional
   `/ <Tab label>` on tabbed routes. Trailing controls hold `N days (UTC)`, the
   inline neutral `StoneGroove` `WindowControl` (`SlidingGroove.svelte`, omitted
-  on Data explorer), and a Curious chat link when the chat page is offered. The
+  on Data explorer), and a chat link when the chat page is offered. The
   theme switch is a row in the menu.
 - **Tablet (`640px` to `1023px`):** Replaces the inline heading with the
   `[<Route> v]` pill trigger (`32px` visual height, `44px` hit area) opening

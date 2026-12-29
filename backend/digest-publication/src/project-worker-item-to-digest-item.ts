@@ -1,5 +1,6 @@
 /** How does one accepted worker article become a validated published digest item? */
 import { DigestItemSchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
+import { deriveDigestRankScore } from "../../../packages/common-contracts/src/derive-digest-rank-score";
 import type { AssembleDigestDayInput } from "./digest-day-assembly.types";
 import type { DigestWorkerItem } from "./read-digest-worker-items";
 import { projectDigestReaderNote } from "./project-digest-reader-note";
@@ -77,6 +78,6 @@ export function projectWorkerItemToDigestItem(
     truncated: article.truncated,
     introduced_by_run: 1,
     visual: visualItem,
-    rank_score: selected.ratings.base_article_score + input.workers.selection.rank_offset,
+    rank_score: deriveDigestRankScore(selected.ratings, input.workers.selection.rank_offset),
   });
 }

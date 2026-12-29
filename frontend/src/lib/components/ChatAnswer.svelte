@@ -1,28 +1,26 @@
 <script lang="ts">
 	/** How is one question shown with the answer to it? */
 	import { base } from '$app/paths';
-	import type { HeldChatModel } from '$lib/chat/hold-chat-model.svelte';
 	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
 	import ChatRunLine from '$lib/components/ChatRunLine.svelte';
 	import ChatSources from '$lib/components/ChatSources.svelte';
-	import ChatStages from '$lib/components/ChatStages.svelte';
 	import ChatTrace from '$lib/components/ChatTrace.svelte';
 	import ChatTurnActions from '$lib/components/ChatTurnActions.svelte';
+	import ChatWaiting from '$lib/components/ChatWaiting.svelte';
 	import { dayMonth, plural } from '$lib/format';
 	import { storyHref } from '$lib/links';
-	import { decideOutcome } from '../../../../packages/curious-chat/src/decide-outcome';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
-	import { namesAddress } from '../../../../packages/curious-chat/src/find-address';
+	import { layOutAnswer, type AnswerSpan } from '../../../../packages/curious-chat/src/lay-out-answer';
 	import { orderCitedStories } from '../../../../packages/curious-chat/src/order-cited-stories';
-	import { showDraft } from '../../../../packages/curious-chat/src/show-draft';
 	import { writeAnswerCopy } from '../../../../packages/curious-chat/src/write-answer-copy';
 
 	type Feedback = NonNullable<ExportedTurn['feedback']>;
 
 	let {
 		turn,
-		helperPercent,
-		loading,
+		name,
+		download,
+		stillAfterSeconds,
 		canAsk,
 		onrate,
 		onwiden,
@@ -30,9 +28,11 @@
 		onsave
 	}: {
 		turn: ShownTurn;
-		helperPercent: number | null;
-		/** The model on its way down, while one is. */
-		loading: Extract<HeldChatModel['status'], { kind: 'loading' }> | null;
+		/** What readers call the chat. */
+		name: string;
+		/** The model or helpers on their way down, while they are. */
+		download: { percent: number | null; mb: number } | null;
+		stillAfterSeconds: number;
 		/** False while another question is being answered. */
 		canAsk: boolean;
 		onrate: (thumb: Feedback['thumb'], reason: Feedback['reason']) => void;
@@ -41,69 +41,53 @@
 		onsave?: () => void;
 	} = $props();
 
-	const supported = $derived(decideOutcome(turn.sentences).shown);
-	// The stories in the order the reader meets them, so the first is [1]. A count and the closest
-	// stories cite nothing, so they list every story, the quoted ones first.
-	const order = $derived.by(() => {
-		const all = turn.sources.map((_, index) => index + 1);
-		if (turn.outcome === 'count') return all;
-		if (turn.outcome === 'related') return [...new Set([...turn.quotes.map((quote) => quote.story), ...all])];
-		return orderCitedStories(supported);
-	});
+	const answered = $derived(turn.outcome !== 'count' && turn.outcome !== 'nothing_found');
+	const blocks = $derived(answered ? layOutAnswer(turn.answer) : []);
+	const cited = $derived(orderCitedStories(turn.answer));
+	// An answer that cites nothing lists what it was written from, so it can still be checked.
+	const uncited = $derived(turn.outcome === 'answered' && turn.phase === 'done' && cited.length === 0);
+	// The stories in the order the reader meets them, so the first is [1]. A count lists every match.
+	const order = $derived(turn.outcome === 'count' || uncited ? turn.sources.map((_, index) => index + 1) : cited);
 	const shown = $derived(new Map(order.map((number, index) => [number, index + 1])));
-	// Without the checking models nothing the model writes can be shown.
-	const unchecked = $derived(turn.record.trace?.helpers.verifier === null);
-	// Both honest non-answers name the days searched, so asking further back visibly changes something.
-	const searched = $derived(
-		turn.record.window
-			? `in the stories from ${dayMonth(turn.record.window.from)} to ${dayMonth(turn.record.window.to)}`
-			: null
-	);
-	const notConfirmed = $derived(
-		unchecked
-			? "The checking tools didn't load, so no answer is shown. These stories come closest."
-			: `I couldn't confirm an answer ${searched ?? 'to that'}. These stories come closest.`
-	);
-	const nothingFound = $derived(
-		searched
-			? `I didn't find that ${searched}. Try other words, or look further back.`
-			: 'Those dates are outside what chat can search.'
-	);
-	const inShownOrder = (cites: number[]) => [...cites].sort((a, b) => shown.get(a)! - shown.get(b)!);
-	// An overview is one story a sentence, so it reads as a list.
-	const listed = $derived(turn.outcome === 'answered' && turn.record.kind === 'overview');
-	// While the check settles in, what it removed is still there, fading; never a web address.
-	const written = $derived(
-		turn.settling ? turn.sentences.filter((sentence) => !namesAddress(sentence.text)) : supported
-	);
+	// A list that grew under the words would push them about, so it arrives when the answer ends.
+	const listed = $derived(turn.phase === 'done' && order.length > 0);
 	const sourcesLabel = $derived(
 		turn.outcome === 'count'
 			? plural(order.length, 'newest match', 'newest matches')
-			: turn.outcome === 'related'
-				? plural(order.length, 'closest story', 'closest stories')
-				: plural(order.length, 'source', 'sources')
+			: plural(order.length, 'source', 'sources')
 	);
+	// Naming the days searched makes asking further back visibly change something.
+	const searchedDays = $derived.by(() => {
+		const window = turn.record.window;
+		if (!window) return null;
+		return window.from === window.to
+			? dayMonth(window.from)
+			: `${dayMonth(window.from)} to ${dayMonth(window.to)}`;
+	});
+	const nothingFound = $derived(
+		searchedDays
+			? `Nothing from ${searchedDays} answers that.`
+			: `Those dates are outside what ${name} can search.`
+	);
+	// A model can write nothing at all, and a blank answer reads as broken.
+	const wordless = $derived(turn.phase === 'done' && answered && turn.answer === '' && !turn.stopped);
+	const notice = $derived(
+		turn.outcome === 'nothing_found'
+			? nothingFound
+			: wordless
+				? `${name} couldn't put an answer together. Try asking it another way.`
+				: null
+	);
+	const inShownOrder = (cites: number[]) => [...cites].sort((a, b) => shown.get(a)! - shown.get(b)!);
+	// A sentence's last word and its numbers wrap together, so a number never starts a line.
+	const lastWord = (text: string) => text.trimEnd().lastIndexOf(' ') + 1;
 
 	function copyText(): string {
-		const numbers = (cites: number[]) => inShownOrder(cites).map((number) => shown.get(number)!);
-		const sentences = supported.map((sentence) => ({ text: sentence.text, cites: numbers(sentence.cites) }));
-		const note = turn.outcome === 'count' ? turn.record.answer : nothingFound;
-		const paragraphs =
-			turn.outcome === 'answered'
-				? listed
-					? sentences.map((sentence) => [sentence])
-					: [sentences]
-				: turn.outcome === 'related'
-					? [
-							[{ text: notConfirmed, cites: [] }],
-							...turn.quotes.map((quote) => [{ text: `"${quote.text}"`, cites: numbers([quote.story]) }])
-						]
-					: [[{ text: note, cites: [] }]];
 		const sources = order.map((number) => {
 			const { title, source_name, date, item_id } = turn.sources[number - 1];
 			return { title, source_name, url: new URL(storyHref(base, date, item_id), location.href).href };
 		});
-		return writeAnswerCopy(paragraphs, sources);
+		return writeAnswerCopy(notice ?? turn.answer, order, sources);
 	}
 </script>
 
@@ -119,87 +103,61 @@
 	>
 {/snippet}
 
+{#snippet words(spans: AnswerSpan[])}
+	{#each spans as span, at (at)}
+		{#if span.cites.length > 0}
+			{span.text.slice(0, lastWord(span.text))}<span class="keep"
+				>{span.text.slice(lastWord(span.text)).trimEnd()}{#each inShownOrder(span.cites) as number (number)}{@render cite(
+						number
+					)}{/each}</span
+			>
+		{:else}
+			{span.text}
+		{/if}
+	{/each}
+{/snippet}
+
 <article class="turn" aria-busy={turn.phase !== 'done' && turn.phase !== 'failed'}>
 	<h2 class="question">{turn.record.question}</h2>
 
 	<div class="answer">
 		{#if turn.phase === 'failed'}
-			<p role="status" class="status">That one didn't work.</p>
+			<p role="status" class="status">That didn't work.</p>
 			<p class="caption">{turn.record.error}</p>
-		{:else if turn.outcome === null}
-			<ChatStages {turn} {helperPercent} {loading} />
-			{#if turn.draft}
-				<!-- Unchecked and changing at every word, so only the stage line is read out. -->
-				<p class="draft" aria-hidden="true">{showDraft(turn.draft)}</p>
-			{/if}
-			{#if turn.sources.length > 0}
-				<ChatSources
-					sources={turn.sources}
-					order={turn.sources.map((_, index) => index + 1)}
-					label="Reading {plural(turn.sources.length, 'story', 'stories')}"
-					numbered={false}
-				/>
-			{/if}
+		{:else if turn.phase !== 'done' && turn.answer === ''}
+			<ChatWaiting {download} openedAt={turn.openedAt} {stillAfterSeconds} steps={turn.steps} />
 		{:else}
-			{#if turn.phase === 'done' && turn.record.trace && turn.outcome !== 'count'}
-				<ChatTrace trace={turn.record.trace} read={turn.sources.length} />
+			{#if answered && turn.sources.length > 0}
+				<ChatTrace steps={turn.steps} read={turn.sources.length} />
 			{/if}
-			<!-- The first animation to end, the words' or a removed sentence's, ends the settling. -->
-			<div class={['body', { settling: turn.settling }]} onanimationend={() => (turn.settling = false)}>
+			{#if turn.newestDay}
+				<p class="status">Today's stories aren't out yet. These are from {dayMonth(turn.newestDay)}.</p>
+			{/if}
+			<div class="body">
 				{#if turn.outcome === 'count'}
 					{#if turn.count !== null && turn.record.window}
 						<p class="count">{turn.count.toLocaleString('en-GB')}</p>
 					{/if}
-					<p class="words">{turn.record.answer}</p>
-				{:else if turn.outcome === 'answered'}
-					{#if listed}
-						<ul class="rows">
-							{#each written as sentence (sentence)}
-								{#if supported.includes(sentence)}
-									<li>
-										<span class="marks"
-											>{#each inShownOrder(sentence.cites) as number (number)}{@render cite(number)}{/each}</span
-										>
-										<span>{sentence.text}</span>
-									</li>
-								{:else}
-									<li class="dropped">
-										<span></span><span>{sentence.text}</span>
-									</li>
-								{/if}
-							{/each}
-						</ul>
-					{:else}
-						<p class="words">
-							{#each written as sentence (sentence)}
-								{#if supported.includes(sentence)}
-									{@const last = sentence.text.lastIndexOf(' ') + 1}
-									<!-- A sentence's last word and its numbers wrap together, so a number never starts a line. -->
-									{sentence.text.slice(0, last)}<span class="keep"
-										>{sentence.text.slice(last)}{#each inShownOrder(sentence.cites) as number (number)}{@render cite(
-												number
-											)}{/each}</span
-									>{' '}
-								{:else}
-									<span class="dropped">{sentence.text}</span>{' '}
-								{/if}
-							{/each}
-						</p>
-					{/if}
-				{:else if turn.outcome === 'related'}
-					<p class="words">{notConfirmed}</p>
-					<ul class="quotes">
-						{#each turn.quotes as quote, at (at)}
-							<li>{@render cite(quote.story)} <q>{quote.text}</q></li>
-						{/each}
-					</ul>
+					<p class="words">{turn.answer}</p>
+				{:else if notice}
+					<p class="words">{notice}</p>
 				{:else}
-					<p class="words">{nothingFound}</p>
+					{#each blocks as block, at (at)}
+						{#if block.list}
+							<ul class="points">
+								{#each block.lines as line, row (row)}
+									<li>{@render words(line)}</li>
+								{/each}
+							</ul>
+						{:else}
+							<p class="words">{@render words(block.lines[0])}</p>
+						{/if}
+					{/each}
 				{/if}
-				{#if turn.stopped}<p class="status">Stopped early</p>{/if}
+				{#if turn.stopped}<p class="status">Stopped</p>{/if}
 				{#if turn.cutOff}<p class="status">Cut off at the length limit</p>{/if}
 			</div>
-			{#if order.length > 0}
+			{#if listed}
 				<ChatSources sources={turn.sources} {order} label={sourcesLabel} />
 			{/if}
 		{/if}
@@ -251,42 +209,13 @@
 		color: var(--color-text);
 	}
 	.words,
-	.draft {
+	.points {
 		max-inline-size: var(--measure);
-	}
-	/* The draft reads as not yet checked. */
-	.draft {
-		color: var(--color-text-tertiary);
-		font-style: italic;
 	}
 	.body {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-	}
-	/* The checked words darken out of the grey, and what the check removed fades where it stood. */
-	.settling {
-		animation: settle var(--dur-settle) var(--ease-standard);
-	}
-	.dropped {
-		color: var(--color-text-tertiary);
-		font-style: italic;
-		animation: drop var(--dur-settle) var(--ease-standard) forwards;
-	}
-	@keyframes settle {
-		from {
-			color: var(--color-text-tertiary);
-		}
-	}
-	@keyframes drop {
-		to {
-			opacity: 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.dropped {
-			display: none;
-		}
 	}
 	.count {
 		font-family: var(--font-reading);
@@ -295,41 +224,18 @@
 		line-height: var(--leading-3xl);
 		font-variant-numeric: tabular-nums;
 	}
-	.rows,
-	.quotes {
+	.points {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
-		max-inline-size: var(--measure);
-	}
-	/* Each story's number stands in a column of its own, before its sentence. */
-	.rows li {
-		display: grid;
-		grid-template-columns: 1.75rem minmax(0, 1fr);
-		align-items: start;
-	}
-	.marks {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 0.125rem;
-		padding-block-start: 0.3rem;
-	}
-	.quotes li {
-		display: -webkit-box;
-		overflow: hidden;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 3;
-		line-clamp: 3;
-		border-inline-start: 2px solid var(--color-rule-strong);
-		padding-inline-start: var(--space-3);
-		color: var(--color-text-secondary);
+		gap: var(--space-1);
+		padding-inline-start: var(--space-5);
+		list-style: disc;
 	}
 	.keep {
 		white-space: nowrap;
 	}
 	.words .cite-mark,
-	.quotes .cite-mark {
+	.points .cite-mark {
 		margin-inline-start: 0.125rem;
 		vertical-align: 0.3em;
 	}

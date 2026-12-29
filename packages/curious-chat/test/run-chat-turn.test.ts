@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { ChatConfigSchema } from "../src/declare-chat-config";
 import type { DigestReader, PublishedDay } from "../src/gather-stories";
+import type { ChatMessage } from "../src/load-chat-model";
 import type { Judges } from "../src/load-helper-models";
 import { measureTurn } from "../src/measure-turn";
 import { runChatTurn, type AnswerModel, type StageEvent, type TurnRequest } from "../src/run-chat-turn";
@@ -18,13 +19,14 @@ const day: PublishedDay = {
   }],
   leads: [],
 };
-const reader: DigestReader = {
+const readerOf = (items: PublishedDay["items"]): DigestReader => ({
   async readWindow() {
-    const entries = day.items.map(({ item_id, title }) => ({ date: DATE, item_id, title }));
+    const entries = items.map(({ item_id, title }) => ({ date: DATE, item_id, title }));
     return { entries, rankByMeaning: async () => entries.map(entry => ({ entry, score: 0.5 })) };
   },
-  readDay: async () => day,
-};
+  readDay: async () => ({ ...day, items }),
+});
+const reader = readerOf(day.items);
 const judges = (relevance: number): Judges => ({
   models: { reranker: "r", verifier: "v" },
   relevance: async (_query, passages) => passages.map(() => relevance),
@@ -34,73 +36,108 @@ const judges = (relevance: number): Judges => ({
 });
 const embed = async () => [1];
 
-// The chat model is not under test, so its replies are recorded, one per call.
+// The chat model is not under test, so its replies are recorded, one per call, and written a few letters at a time.
 function recorded(...replies: string[]) {
   const asked: number[] = [];
+  const thought: boolean[] = [];
+  const read: ChatMessage[][] = [];
   const model: AnswerModel = {
-    maxOutputTokens: undefined,
+    reasoningTokens: 0,
     countTokens: async () => 100,
-    async reply(_messages, { maxNewTokens }) {
+    async reply(messages, { maxNewTokens, think = false, onText }) {
       asked.push(maxNewTokens);
+      thought.push(think);
+      read.push(messages);
+      const answer = replies.shift() ?? "";
+      for (let at = 3; at <= answer.length + 2; at += 3) onText?.(answer.slice(0, at));
       return {
-        prompt: "<prompt>", answer: replies.shift() ?? "",
+        prompt: "<prompt>", answer, reasoning: think ? "Weigh it." : null,
         timings: { first_word_ms: 1, prefill_tokens: 100, prefill_tps: 1, decode_tokens: 5, decode_tps: 1 },
       };
     },
   };
-  return { model, asked };
+  return { model, asked, thought, read };
 }
 const request = (question: string): TurnRequest =>
-  ({ question, earlier: null, today: DATE, limit: 3, sentences: 4, mayRefuse: false });
+  ({ question, earlier: null, today: DATE, budget: settings.budgets.desktop });
 
-test("a turn rewrites the question, answers from reranked evidence and shows only supported claims", async () => {
-  const { model, asked } = recorded("clint eastwood death", "Clint Eastwood is still alive [1]. He died at 96 [1].");
+test("a turn streams the whole answer, unsupported claims included, and never shows an address", async () => {
+  const { model, asked } = recorded("clint eastwood death", "Clint Eastwood is still alive [1]. See prize.example/win [1][9].");
   const stages: StageEvent["stage"][] = [];
-  const result = await runChatTurn(request("is clint eastwood alive"),
-    { model, embed, judges: judges(5), reader, onStage: event => stages.push(event.stage) }, settings);
-  expect(stages).toEqual(["query", "retrieve", "rerank", "reason", "draft", "respond"]);
+  const written: string[] = [];
+  const result = await runChatTurn(request("is clint eastwood alive"), {
+    model, judges: judges(5), reader, onStage: event => stages.push(event.stage), onText: text => written.push(text),
+  }, settings);
+  expect(stages).toEqual(["query", "retrieve", "rerank"]);
   expect(result.trace.query).toMatchObject({ rewrite: "clint eastwood death", standalone: "clint eastwood death" });
   // The rewrite's own cost is kept, so a request's totals include it.
   expect(result.trace.query!.timings?.decode_tokens).toBe(5);
-  expect(result.trace.query!.searched).toEqual(["is clint eastwood alive", "clint eastwood death"]);
-  expect([result.trace.outcome, result.trace.left_out]).toEqual(["answered", 1]);
-  expect(asked).toEqual([settings.rewrite.output_tokens, settings.output_tokens.answer]);
+  expect(result.shown).toBe("Clint Eastwood is still alive [1]. See prize [1].");
+  expect(written.length).toBeGreaterThan(5);
+  for (const text of written) expect(text).not.toMatch(/\.example|\[9/u);
+  expect(result.cited).toEqual([{ date: DATE, item_id: "obit" }]);
+  expect([result.trace.outcome, result.trace.sentences, result.trace.left_out]).toEqual(["answered", [], 0]);
+  expect(asked).toEqual([settings.rewrite.output_tokens, settings.budgets.desktop.answer_tokens]);
 });
 
-test("with nothing near the question no answer is written, and code writes a count", async () => {
-  const far = recorded("clint eastwood death");
+test("stories that answer poorly are still read, with a note; with no story no model answers", async () => {
+  const far = recorded("clint eastwood death", "The stories do not cover this.");
+  const weak = await runChatTurn(
+    request("is clint eastwood alive"), { model: far.model, judges: judges(-20), reader }, settings);
+  expect([weak.trace.outcome, weak.weak]).toEqual(["answered", true]);
+  expect(far.read[1]!.at(-1)!.content).toContain(settings.prompts.weak_note);
+  const empty = recorded("clint eastwood death");
   const nothing = await runChatTurn(
-    request("is clint eastwood alive"), { model: far.model, embed, judges: judges(-20), reader }, settings);
-  expect([nothing.trace.outcome, nothing.prompt, nothing.checked.refused]).toEqual(["nothing_found", null, true]);
-  expect(far.asked).toHaveLength(1);
+    request("is clint eastwood alive"), { model: empty.model, judges: judges(5), reader: readerOf([]) }, settings);
+  expect([nothing.trace.outcome, nothing.prompt, nothing.shown]).toEqual(["nothing_found", null, ""]);
+  expect(empty.asked).toHaveLength(1);
+});
+
+test("code writes a count", async () => {
   const counter = recorded();
   const counted = await runChatTurn(
-    request("How many stories mention Eastwood?"), { model: counter.model, embed, judges: null, reader }, settings);
+    request("How many stories mention Eastwood?"), { model: counter.model, judges: null, reader }, settings);
   expect(counted.trace.outcome).toBe("count");
-  expect(counted.answer).toContain("1 headline");
+  expect(counted.shown).toContain("1 headline");
   expect(counter.asked).toEqual([]);
 });
 
 test("a contradicted claim scores 0 even when relevancy cannot be measured", async () => {
   const { model } = recorded("", "Clint Eastwood is still alive [1].", "");
-  const result = await runChatTurn(request("is clint eastwood alive"), { model, embed, judges: judges(5), reader }, settings);
-  const metrics = await measureTurn(
-    { question: result.trace.query!.original, sentences: result.checked.sentences, stories: result.stories.length,
-      verified: true },
-    { model, embed, settings });
-  expect([metrics.contradicted, metrics.answer_relevancy, metrics.score]).toEqual([true, null, 0]);
+  const result = await runChatTurn(request("is clint eastwood alive"), { model, judges: judges(5), reader }, settings);
+  const { checked, metrics } = await measureTurn(
+    { question: "is clint eastwood alive", shown: result.shown, stories: result.stories },
+    { model, embed, judges: judges(5), settings, charsMax: settings.budgets.desktop.story_chars });
+  expect([checked.sentences[0]!.verdict, metrics.contradicted, metrics.answer_relevancy, metrics.score])
+    .toEqual(["contradicted", true, null, 0]);
 });
 
 test("a question about a past month also reads later reports of it", async () => {
   const { model } = recorded("", "He died at 96 [1].");
-  const result = await runChatTurn(request("did eastwood die in October"), { model, embed, judges: judges(5), reader }, settings);
+  const result = await runChatTurn(request("did eastwood die in October"), { model, judges: judges(5), reader }, settings);
   expect([result.window, result.trace.outcome]).toEqual([{ from: "2026-10-01", to: DATE }, "answered"]);
 });
 
-test("without the helper models nothing unchecked is shown", async () => {
+test("without the helper models the answer is still shown", async () => {
   const { model } = recorded("clint eastwood death", "He died at 96 [1].");
-  const result = await runChatTurn(request("is clint eastwood alive"), { model, embed, judges: null, reader }, settings);
-  expect(result.trace.outcome).toBe("related");
-  expect(result.trace.evidence.map(one => one.text))
-    .toEqual(["Clint Eastwood died on Tuesday at 96.", "He directed films into his 90s."]);
+  const result = await runChatTurn(request("is clint eastwood alive"), { model, judges: null, reader }, settings);
+  expect([result.trace.outcome, result.shown, result.weak]).toEqual(["answered", "He died at 96 [1].", false]);
+});
+
+test("a model that can reason gets room to, and one that writes no answer is asked to answer at once", async () => {
+  // The rewrite does not reason; the answer does, comes back empty, and is asked again without.
+  const reasoner = recorded("clint eastwood death", "", "He died at 96 [1].");
+  reasoner.model.reasoningTokens = 1024;
+  const budget = { ...settings.budgets.desktop, answer_tokens: 5 };
+  const result = await runChatTurn(
+    { ...request("is clint eastwood alive"), budget }, { model: reasoner.model, judges: judges(5), reader }, settings);
+  expect(reasoner.asked).toEqual([settings.rewrite.output_tokens, budget.answer_tokens + 1024, budget.answer_tokens]);
+  expect(reasoner.thought).toEqual([false, true, false]);
+  // The reasoning that led nowhere is still kept, and the second reply used all 5 of its tokens.
+  expect([result.shown, result.reasoning, result.cut_off]).toEqual(["He died at 96 [1].", "Weigh it.", true]);
+  const off = recorded("clint eastwood death", "He died at 96 [1].");
+  off.model.reasoningTokens = 1024;
+  await runChatTurn(request("is clint eastwood alive"), { model: off.model, judges: judges(5), reader },
+    { ...settings, think: false });
+  expect([off.asked[1], off.thought]).toEqual([settings.budgets.desktop.answer_tokens, [false, false]]);
 });

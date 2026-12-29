@@ -78,32 +78,23 @@ flowchart TD
   subgraph BROWSER["The reader's browser"]
     ASKED["A question"] --> QUERY["Query: rules pick the kind,<br/>the chat model adds a search query"]
     QUERY --> RETRIEVE["Retrieve: up to 30 stories<br/>by meaning and headline words"]
-    RETRIEVE --> RERANK["Rerank: the reranker keeps the best"]
-    RERANK --> REASON["Reason: the chat model writes a draft<br/>from the stories' closest sentences"]
-    REASON --> RESPOND["Respond: the verifier checks each claim"]
-    RESPOND --> SHOWN{"A claim supported?"}
-    SHOWN -->|"Yes"| ANSWER["Show the supported claims, cited"]
-    SHOWN -->|"No"| CLOSEST["Show the closest sentences and stories"]
+    RETRIEVE --> RERANK["Rerank: keep the stories that answer"]
+    RERANK --> WRITE["Write: the chat model reasons if it can,<br/>then answers in its own words"]
+    WRITE --> ANSWER["Show it as it is written, with sources"]
+    ANSWER -.->|"after"| CHECK["Check: the verifier scores each claim<br/>for the console and the export"]
   end
 
   FILES[("Committed digest files<br/>indexes, days, search vectors")] --> RETRIEVE
 
   classDef stage fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#1f2937;
-  classDef decision fill:#ecfeff,stroke:#0e7490,stroke-width:1.5px,color:#164e63;
   classDef yes fill:#f0fdf4,stroke:#166534,stroke-width:1.5px,color:#14532d;
-  classDef warn fill:#fffbeb,stroke:#92400e,stroke-width:1.5px,color:#78350f;
   classDef ledger fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a;
   classDef ext fill:#faf5ff,stroke:#7e22ce,stroke-width:1.5px,stroke-dasharray:5 3,color:#581c87;
 
   class HOST ext;
-  class ASKED,QUERY,RETRIEVE,RERANK,REASON,RESPOND stage;
-  class SHOWN decision;
+  class ASKED,QUERY,RETRIEVE,RERANK,WRITE,CHECK stage;
   class ANSWER yes;
-  class CLOSEST warn;
   class FILES ledger;
-
-  linkStyle 7 stroke:#15803d,stroke-width:1.5px;
-  linkStyle 8 stroke:#dc2626,stroke-width:1.5px;
 ```
 
 A count question stops after retrieval, and code writes its sentence. More:

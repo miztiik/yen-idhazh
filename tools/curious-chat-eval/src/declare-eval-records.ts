@@ -5,7 +5,7 @@ import {
 } from "@idhazh/curious-chat/turn-trace";
 import { z } from "zod";
 
-export const EVAL_RECORDS_VERSION = "2026-12-28";
+export const EVAL_RECORDS_VERSION = "2026-12-29";
 export const EVAL_RECORDS_CHANGELOG = [{
   version: "2026-12-28",
   change: "Record each answer's outcome, rewrite, candidates, turn measures and stage times, and the run's arm, "
@@ -15,9 +15,17 @@ export const EVAL_RECORDS_CHANGELOG = [{
   version: "2026-12-28",
   change: "Drop memory_answer.",
   why: "The page no longer asks the model to answer from memory.",
+}, {
+  version: "2026-12-28",
+  change: "Rename the run's nothing_found_logit to keep_logit; answer is graded as the reader sees it.",
+  why: "Stories below the floor are left out rather than ending the turn, and no sentence is withheld.",
+}, {
+  version: "2026-12-29",
+  change: "Record each answer's reasoning; a record written without it reads with null.",
+  why: "A wrong answer is diagnosed from what the model reasoned as much as from what it wrote.",
 }] as const;
 
-const Version = z.literal(EVAL_RECORDS_VERSION);
+const Version = z.enum(["2026-12-28", EVAL_RECORDS_VERSION]);
 const Count = z.int().nonnegative();
 const Measure = z.number().nonnegative().nullable();
 
@@ -44,7 +52,8 @@ export const AnswerRecordSchema = z.strictObject({
   matched_ids: z.array(z.string()).describe("Stories a count matched; empty for every other question."),
   premise: z.string().describe("The story texts the model read, which the graders compare the answer with."),
   prompt: z.string().nullable(),
-  answer: z.string(),
+  answer: z.string().describe("The model's words; what the reader sees of them is derived when graded."),
+  reasoning: z.string().nullable().default(null).describe("What the model reasoned before answering."),
   refused: z.boolean().describe("The model wrote only that the stories do not cover the question."),
   sentences: z.array(SentenceSchema),
   turn_metrics: MetricsSchema.nullable().describe("The measures the browser would take; null when no model wrote."),
@@ -66,7 +75,7 @@ export const AnswerRunSchema = z.strictObject({
   arm: z.string().describe("The pipeline variant of eval-arms.json this run answered with."),
   helpers: z.strictObject({ reranker: z.string(), verifier: z.string() }),
   stories_limit: z.int().positive(),
-  settings: z.strictObject({ context_tokens: z.int(), answer_tokens: z.int(), nothing_found_logit: z.number() }),
+  settings: z.strictObject({ context_tokens: z.int(), answer_tokens: z.int(), keep_logit: z.number() }),
   machine: z.strictObject({
     cpu: z.string(), cores: z.int().positive(), memory_gib: z.int().positive(), bun: z.string(),
     transformers: z.string(), onnxruntime: z.string(),

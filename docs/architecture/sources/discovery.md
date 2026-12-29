@@ -120,7 +120,7 @@ Scores saved on older items combined the best carrier's authority, a flat
 carriage step, watchlist and lens bonuses, and decayed recency. Each term is
 read as recorded; null means the producer did not record it.
 `RunRecord.rank_version` identifies the run's scoring version: it reads
-`selected-articles-<file schema version>` for a run recorded now. The
+`selected-articles-<file schema version>-0-to-1` for a run recorded now. The
 [published item reference](../publishing/what-a-published-item-says-about-itself.md)
 explains what those facts mean for a reader.
 

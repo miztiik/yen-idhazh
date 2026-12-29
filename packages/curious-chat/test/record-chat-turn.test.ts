@@ -7,9 +7,10 @@ const DATE = "2026-12-26";
 const story = (item_id: string) => ({ date: DATE, item_id, score: 0.5, title: `${item_id} title`, summary: "",
   source_name: "S", source_id: "s", published_at: null, same_story_as: null });
 const result: ChatTurnResult = {
-  kind: "question", window: { from: DATE, to: DATE }, count: null, stories: [story("chip"), story("wheat")],
-  prompt: "p", answer: "a", timings: null,
-  checked: { sentences: [], refused: false, flags: ["unsupported_number"], cited: [{ date: DATE, item_id: "wheat" }] },
+  kind: "question", window: { from: DATE, to: DATE }, newest_day: null, count: null,
+  stories: [story("chip"), story("wheat")],
+  weak: false, prompt: "p", answer: "a", reasoning: null, cut_off: false, shown: "a",
+  cited: [{ date: DATE, item_id: "wheat" }], timings: null,
   trace: {
     outcome: "answered", query: null, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms: {},
     helpers: { reranker: null, verifier: null }, metrics: null,
@@ -28,8 +29,6 @@ test("a follow-up's rewrite reads the question and the first cited story's title
 
 test("a follow-up that cites nothing keeps the earlier subject and stories for the next one", () => {
   const before = rememberTurn("chip bill", result, null);
-  const after = rememberTurn("why?", {
-    ...result, kind: "follow_up", checked: { ...result.checked, cited: [] },
-  }, before);
+  const after = rememberTurn("why?", { ...result, kind: "follow_up", cited: [] }, before);
   expect(after).toEqual({ ...before, question: "chip bill why?" });
 });

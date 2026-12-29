@@ -30,10 +30,10 @@ initial download; the page tells you which dates it searched.
 
 ## Ask the digest
 
-Open **Curious chat** from the header and ask about the news. Answers come from
-the digest's own stories, with their sources, and a claim no story supports is
-left out. It runs in your browser: your first question downloads a model, after
-the page tells you its size.
+Open **Curiosity** from the header and ask about the news. It reads the digest's
+own stories, answers in its own words and links the stories it used. Check the
+linked stories before you rely on an answer. It runs in your browser: your first
+question downloads a model, after the page tells you its size.
 
 ## Go beyond the summary
 

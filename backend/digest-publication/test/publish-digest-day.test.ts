@@ -78,7 +78,7 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
       items_succeeded: 1, shards: 3, started_at: `${DATE}T07:00:00Z`, completed_at: AT,
       commit_sha: admission.source.revision, inputs: pipelineInputs(),
       scorer_version: "scorer-v1", evaluation_enabled: true, evaluation_sampled: true,
-      rank_version: `selected-articles-${admission.workers.selection.schema_version}`,
+      rank_version: `selected-articles-${admission.workers.selection.schema_version}-0-to-1`,
       site_bytes: Buffer.byteLength(result.assembly.dayJson!), site_files: 1,
     });
     expect(result.manifestJson).toContain('"--slot-prompt-similarity": 1.0');

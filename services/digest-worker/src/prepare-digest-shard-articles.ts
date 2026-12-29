@@ -1,5 +1,5 @@
 /** Prepare selected digest articles with the configured model-input cap. */
-import { readDigestSelection, roundScore } from "@idhazh/common-contracts";
+import { readDigestSelection, deriveDigestRankScore } from "@idhazh/common-contracts";
 import { TOKENS_PER_WORD_AT_THE_CUT, wordsAtTokenCap } from "@idhazh/common-contracts/words-at-token-cap";
 
 type Selection = ReturnType<typeof readDigestSelection>;
@@ -61,7 +61,7 @@ export function prepareDigestShardArticles(input: {
           canonical_url: selected.canonical_url,
           source_id: selected.feed_id,
           tier: selected.tier,
-          rank_score: roundScore(selected.ratings.base_article_score + selection.rank_offset),
+          rank_score: deriveDigestRankScore(selected.ratings, selection.rank_offset),
           title: selected.title,
           title_source: "feed",
           text,

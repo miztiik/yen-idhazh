@@ -12,9 +12,9 @@ const NO_TIMINGS: ExportedTurn["timings"] = {
 };
 const keyOf = (story: StoryRef) => `${story.date}/${story.item_id}`;
 
-/** A turn's record: the question alone until its result is in. */
+/** A turn's record: the question alone until its result is in; the check fills its flags and trace later. */
 export function recordTurn(question: string, result: ChatTurnResult | null): ExportedTurn {
-  const cited = new Set((result?.checked.cited ?? []).map(keyOf));
+  const cited = new Set((result?.cited ?? []).map(keyOf));
   return {
     question,
     kind: result?.kind ?? "question",
@@ -23,8 +23,9 @@ export function recordTurn(question: string, result: ChatTurnResult | null): Exp
       ({ date, item_id, score, cited: cited.has(keyOf({ date, item_id })) })),
     prompt: result?.prompt ?? "",
     answer: result?.answer ?? "",
+    reasoning: result?.reasoning ?? null,
     memory_answer: null,
-    flags: result?.checked.flags ?? [],
+    flags: [],
     timings: result?.timings ?? NO_TIMINGS,
     total_ms: null,
     feedback: null,
@@ -44,8 +45,8 @@ export function rememberTurn(
 ): RememberedTurn {
   const followed = result.kind === "follow_up" ? earlier : null;
   const asked = followed ? `${followed.question} ${question}` : question;
-  const first = result.checked.cited[0];
+  const first = result.cited[0];
   if (!first && followed) return { ...followed, question: asked };
   const title = first && result.stories.find(story => keyOf(story) === keyOf(first))?.title;
-  return { question: asked, cited: result.checked.cited, title: title ?? null };
+  return { question: asked, cited: result.cited, title: title ?? null };
 }

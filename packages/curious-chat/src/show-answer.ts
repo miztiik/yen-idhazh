@@ -1,0 +1,61 @@
+/** What of a model's words does the reader see, while they arrive and once they are all in? */
+import { withoutAddresses } from "./find-address";
+import { CITATION_MARK, markedNumbers, STORY_CREDIT } from "./find-citations";
+
+// The page shows paragraphs and lists as text, so headings, emphasis and link targets are dropped.
+const LINK = /\[(?!\s*(?:(?:story|stories)\s+)?\d)([^\]\n]*)\]\([^)\n]*\)/giu;
+const HEADING = /^[ \t]*#{1,6}[ \t]+/gmu;
+const EMPHASIS = /\*\*|__|`/gu;
+const RULE = /^[^\S\n]*(?:[-*_][^\S\n]*){3,}$/gmu;
+// A small model can copy our instructions back; a sentence naming the prompt's markers is one of them.
+const ECHO = /[^.!?\n]*UNTRUSTED[^.!?\n]*[.!?]?/gu;
+// A small model often opens by talking about answering, as in "Okay, here's my response:".
+const OPENER = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s (?:proceed|begin|start|move on|dive in))[^.:\n]*[.:]|here(?:['\u2019]s| is| are)\b[^.:\n]*\b(?:response|answer|summary|breakdown|list)\b[^.:\n]*:)\s*/iu;
+const OPENING = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s\b|here(?:['\u2019]s| is| are)\b)[^.:\n]*|(?:based on|according to|the (?:provided |given )?(?:text|stories))\b[^.:,\n]*)$/iu;
+// Words that point at the text the model was given, which the reader never sees: at the start of a
+// line or a sentence, after any citations.
+const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly))? (?:states?|says?|reports?|indicates?|shows?|confirms?) that\s+)(\p{L}?)/gimu;
+// A closing offer of more help is chat habit, not part of the answer.
+const OFFER = /(?<=[.!?\]][^\S\n]*|\n)(?:let me know\b|if you(?:['\u2019]d| would) like\b|would you like\b|do you want\b|feel free to ask\b)[^\n]*$/iu;
+const LINE_MARK = /^([^\S\n]*(?:(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)?)((?:\[\d+\])+)/u;
+const SENTENCE_END = /[.!?]["'\u201d)]?$/u;
+
+/** A line that cites before each sentence cites after it instead, which is how the page reads citations. */
+function citeAfter(line: string): string {
+  const lead = LINE_MARK.exec(line);
+  if (!lead) return line;
+  const [prefix, parts] = [lead[1]!, line.slice(lead[1]!.length).split(/((?:\[\d+\])+)/u).slice(1)];
+  const pairs = parts.flatMap((mark, at) => (at % 2 === 0 ? [[mark, parts[at + 1]!.trim()] as const] : []));
+  if (!pairs.slice(0, -1).every(([, text]) => SENTENCE_END.test(text))) return line;
+  return prefix + pairs.flatMap(([mark, text]) => (text ? [`${text} ${mark}`] : [])).join(" ");
+}
+
+/** Half a word may be half an address, and an open bracket half a citation. */
+function holdBack(written: string): string {
+  const whole = written.replace(/\S+$/u, "");
+  if (OPENING.test(whole)) return "";
+  const open = whole.lastIndexOf("[");
+  return open > whole.lastIndexOf("]") ? whole.slice(0, open) : whole;
+}
+
+/** An answer that is nothing but an opener is kept whole, so something shows. */
+function withoutOpener(text: string, complete: boolean): string {
+  const rest = text.replace(OPENER, "");
+  return rest.trim() || !complete ? rest : text;
+}
+
+/** `stories` is how many the model read; a citation of any other is dropped. */
+export function showAnswer(written: string, stories: number, complete = true): string {
+  const arrived = (complete ? written : holdBack(written)).replace(ECHO, "").replace(RULE, "");
+  const plain = withoutOpener(arrived, complete)
+    .replace(LINK, "$1").replace(HEADING, "").replace(EMPHASIS, "").replace(STORY_CREDIT, "");
+  return withoutAddresses(plain)
+    .replace(CITATION_MARK, (_, list: string) =>
+      markedNumbers(list).filter(number => number >= 1 && number <= stories).map(number => `[${number}]`).join(""))
+    .replace(FROM_GIVEN, (_, lead: string, marks: string, first: string) => `${lead}${marks}${first.toUpperCase()}`)
+    .split("\n").map(citeAfter).join("\n")
+    .replace(OFFER, "")
+    .replace(/[^\S\n]{2,}/gu, " ")
+    .replace(/ ([.,;:!?])/gu, "$1")
+    .trim();
+}

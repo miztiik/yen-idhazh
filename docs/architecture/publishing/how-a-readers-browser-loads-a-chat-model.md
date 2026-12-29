@@ -24,21 +24,18 @@ declares it: the repository, the weight format, the device, whether phones get
 it, the download size, the licence and, for a GPU, the largest buffer it binds.
 Six optional fields tune how it writes and what the picker says:
 
-- `chat_template_kwargs` are switches the model's chat template reads, such as
-  `enable_thinking`.
+- `chat_template_kwargs` are switches the model's chat template reads.
 - `system_suffix` is added at the end of every system message. SmolLM3's
   template closes the system turn only when the message carries its
   `/system_override` switch.
-- `max_output_tokens` is the most one reply may write, reasoning included.
-  Without it, `output_tokens` in `settings.json` decides. It must leave room in
-  `context_tokens` for the prompt.
+- `reasoning` marks a model that can [reason before it answers](#answering-and-stopping):
+  the text it writes before and after its reasoning (`open`, `close`), and the
+  `tokens` added to its answer limit for it. The answer limit and `tokens` must
+  leave room in every device's `context_tokens` for the prompt.
 - `repetition_penalty`, above 1, makes every token already in the prompt or the
   answer less likely, story words and citation marks included. Without it, the
   model repository's own default applies.
 - `note` is a measured weakness the picker shows under the model.
-- `may_refuse` tells the model it may reply that the stories do not cover the
-  question. Only a model measured to refuse well takes it.
-
 - A phone or tablet is offered only the builds whose `on_phones` is true.
 - A device skips a GPU build when it has no WebGPU, binds less than
   `gpu_block_bytes` in one buffer, or lacks 16-bit floats (`shader-f16`) for a
@@ -63,9 +60,11 @@ Today's builds: Gemma 4's per-layer table is one block of over 1 GB, and the
 browser's CPU engine cannot read its lookup tables, so it needs a GPU that binds
 it whole. The CPU engine reads Gemma 3's 4-bit build but writes about 0.2 tokens
 a second with it, and cannot read its 8-bit block tables, so the CPU build takes
-`int8`. LFM3 1.7B is a choice only, off phones: it reasons before it answers,
-so its model file turns its thinking switch off and lets it write 2048 tokens.
-[It still runs out on some questions](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#candidates-not-in-the-ladder).
+`int8`. Gemma 4 E2B and Qwen3.8 2B reason before they answer. Qwen3.8 2B and
+LFM3 1.7B are choices only, off phones; Qwen3.8 2B's ONNX build is another
+publisher's conversion, and LFM3 1.7B's model file turns its reasoning off.
+[Their figures](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#current-figures)
+are with the others.
 SmolLM3 3B, SmolLM2 1.7B and SmolLM2 360M are choices too. SmolLM2 360M is the
 smallest download and the only one of the three offered to phones and to
 devices with no GPU. Each shows its measured weakness in the picker.
@@ -120,16 +119,15 @@ Two small models sit beside the chat model, named under `helpers` in
 
 | Helper | Model | Download | What it does |
 | --- | --- | --- | --- |
-| `reranker` | MiniLM L6 cross-encoder | 24 MB | [Ranks candidate stories and picks evidence](how-a-digest-answer-is-written-and-checked.md#rerank) |
-| `verifier` | DeBERTa v3 base, trained for inference | 253 MB | [Checks each claim against the stories](how-a-digest-answer-is-written-and-checked.md#respond) |
-| `phone_verifier` | DeBERTa v3 extra small | 96 MB | The verifier a phone or tablet takes |
+| `reranker` | MiniLM L6 cross-encoder | 24 MB | [Ranks candidate stories](how-a-digest-answer-is-written-and-checked.md#rerank) |
+| `verifier` | DeBERTa v3 extra small, trained for inference | 96 MB | [Scores each shown answer against its stories](how-a-digest-answer-is-written-and-checked.md#check) |
 
 They run on the CPU (WASM) in a worker of their own, load once a visit before
 the first answer, and are kept in the same browser cache as the chat model. The
 picker's download size includes them until this browser holds them. The page
-reads each verifier's label order from its model file. When they cannot load,
-the turn shows no draft, only the closest stories, and the next question tries
-again.
+reads the verifier's label order from its model file. When they cannot load, the
+answer is written from the stories in retrieval order and is not scored, and the
+next question tries again.
 
 ## Where the files come from
 
@@ -147,12 +145,18 @@ host sends on the small files it serves itself; nothing is pinned.
 
 The page talks to the worker as `runChatTurn` needs: it answers messages and
 counts their tokens, one request at a time. Words reach the page as the model
-writes them; the page shows their count, and the draft only once it is checked.
+writes them, and the page shows them as they arrive.
 
-A model may write its reasoning first, between `<think>` tags. The page keeps
-only what follows the reasoning, for the word count, the check and the export. A
-model still thinking when it reaches its limit leaves no draft, so the page shows
-the closest stories. The token count includes the reasoning.
+With `browser.think` on, a model with `reasoning` set reasons before it answers.
+Its template's `enable_thinking` is set on each call, so only the answer is
+reasoned about and the search query is not. The page keeps only what follows the
+reasoning, and the export keeps the reasoning. An answer that comes out empty,
+as when the reasoning used every token, is asked for again without reasoning.
+The token counts include the reasoning.
+
+The markers around the reasoning are the model file's `open` and `close`, or
+`<think>` tags when it names none. Gemma 4's are special tokens, so special
+tokens are decoded and every one the markers do not use is dropped.
 
 A small model can loop, writing one sentence until its limit. A reply that
 repeats a finished sentence stops there, and the repeat is dropped.
@@ -170,10 +174,10 @@ A stop given during an answer ends it with the words written so far:
 
 The chat page saves a [chat export](../../../packages/curious-chat/src/declare-chat-export.ts)
 when the reader asks for one: the app build, the model held, the device, every
-load attempt, and each question with its stories, prompt, draft, the model that
+load attempt, and each question with its stories, prompt, answer, the model that
 wrote it, memory answer, flags, timings, the reader's verdict and a trace of
-each stage - the query and its rewrite, every candidate with its scores, the
-evidence, each sentence's verdict, stage times, helper models and the turn's
+each stage - the query and its rewrite, every candidate with its scores, each
+sentence's verdict, stage times, helper models and the turn's
 measures. The [events](../../../packages/curious-chat/src/declare-chat-events.ts)
 for the same facts are CloudEvents written to the browser console. Neither is
 sent anywhere.

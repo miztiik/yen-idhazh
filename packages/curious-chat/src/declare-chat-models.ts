@@ -1,7 +1,7 @@
-/** Which models can Curious chat load, and which of them does Automatic try? */
+/** Which models can the chat load, and which of them does Automatic try? */
 import { z } from "zod";
 
-export const CHAT_MODELS_VERSION = "2026-12-28";
+export const CHAT_MODELS_VERSION = "2026-12-29";
 export const CHAT_MODELS_CHANGELOG = [{
   version: "2026-12-27",
   change: "Declare one file per model build under config/curious-chat/models/, and a strategy naming the files "
@@ -26,6 +26,16 @@ export const CHAT_MODELS_CHANGELOG = [{
     + "verifier a phone takes.",
   why: "Small models write the refusal sentence and then answer anyway, so only a model that refuses well may; "
     + "and the helpers rank what the model reads and check what it writes.",
+}, {
+  version: "2026-12-28",
+  change: "Drop may_refuse and the phone_verifier: one smaller verifier serves every device.",
+  why: "Every model is told how to say what the stories do not cover, and the verifier now only scores an answer "
+    + "after it is shown.",
+}, {
+  version: "2026-12-29",
+  change: "Add each model's reasoning: the markers it writes around its reasoning and the tokens it gets for it. "
+    + "Drop max_output_tokens: the settings' answer limit and the reasoning tokens decide.",
+  why: "A model that reasons over what it read answers better, and each family marks its reasoning differently.",
 }] as const;
 
 export const ModelIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -48,16 +58,17 @@ export const ChatModelSchema = z.strictObject({
   download_mb: Megabytes,
   licence_url: LicenceUrl,
   chat_template_kwargs: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({})
-    .describe("Values the model's chat template reads, such as enable_thinking."),
-  max_output_tokens: z.int().positive().optional().describe(
-    "The most tokens this model may write, reasoning included; without it, settings.output_tokens decides."),
+    .describe("Values the model's chat template reads."),
+  reasoning: z.strictObject({
+    open: z.string().min(1).describe("What the model writes before its reasoning."),
+    close: z.string().min(1).describe("What the model writes after its reasoning."),
+    tokens: z.int().positive().describe("Tokens added to an answer's limit, for reasoning before it."),
+  }).optional().describe("Set for a model whose template switches reasoning with enable_thinking."),
   repetition_penalty: z.number().min(1).max(2).optional().describe(
     "Above 1, a token already in the prompt or the answer is less likely; without it, the model repo's default."),
   system_suffix: z.string().min(1).max(40).optional()
     .describe("Text added at the end of every system message, such as a chat template's own switch."),
   note: z.string().min(1).max(60).optional().describe("A measured weakness the model picker shows with the model."),
-  may_refuse: z.boolean().default(false)
-    .describe("Whether the model is told it may reply that the evidence does not answer."),
 }).refine(model => model.device === "webgpu" || model.gpu_block_bytes === 0, "a CPU build cannot ask anything of a GPU");
 export type ChatModel = z.infer<typeof ChatModelSchema>;
 
@@ -69,9 +80,8 @@ export const ModelStrategySchema = z.strictObject({
   automatic: z.array(ModelIdSchema).min(1).describe("Model files Automatic tries, in order, until one loads."),
   also_offered: z.array(ModelIdSchema).describe("Further model files a reader can choose; Automatic never loads them."),
   helpers: z.strictObject({
-    reranker: HelperSchema.describe("Scores how well a story or sentence answers a question."),
-    verifier: HelperSchema.describe("Says whether a story entails or contradicts a sentence."),
-    phone_verifier: HelperSchema.describe("The verifier a phone or tablet takes, being smaller."),
+    reranker: HelperSchema.describe("Scores how well a story answers a question."),
+    verifier: HelperSchema.describe("Says whether a story entails or contradicts a sentence, to score an answer."),
   }),
 }).refine(strategy => new Set([...strategy.automatic, ...strategy.also_offered]).size
   === strategy.automatic.length + strategy.also_offered.length, "a model is named once");
