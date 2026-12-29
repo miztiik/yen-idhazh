@@ -37,7 +37,7 @@ export type LiveSnapshot = Readonly<{
   index: LiveIndex;
   indexSource: string;
   files: readonly LiveFile[];
-  /** True when every index was readable and no raw file was left out. */
+  /** True when every selected input was conclusively handled; expected historical rows need not contribute. */
   complete: boolean;
   consentedLedgerCount: number;
   failedLedgerCount: number;
@@ -84,17 +84,20 @@ export async function buildLiveSnapshot(input: {
       const extra = input.extraFile !== null && input.extraFile.startsWith(`${folders[at]}/`) ? input.extraFile : null;
       const named = extra === null || listing.files.includes(extra) ? listing.files : [...listing.files, extra].sort();
       if (named.length === 0 && listing.skipped.length === 0) continue;
-      const settled = named.length === 0 ? { file: null, unreadable: [], failed: false } : await settleLiveDay({
-        root: input.root, workspace: join(input.workspace, "days", name, day), ledger, writer: input.settings.writer,
-        day, files: named, checkoutSha: input.checkoutSha,
-      });
+      const settled = named.length === 0
+        ? { file: null, unreadable: [], historical: [], failed: false }
+        : await settleLiveDay({
+          root: input.root, workspace: join(input.workspace, "days", name, day), ledger, writer: input.settings.writer,
+          day, files: named, checkoutSha: input.checkoutSha,
+        });
       const unreadable = [...listing.skipped, ...settled.unreadable];
+      const omitted = [...unreadable, ...settled.historical];
       complete &&= unreadable.length === 0 && !settled.failed;
       if (name !== SELF_TELEMETRY_LEDGER) {
         setAsideCount += unreadable.length;
         if (settled.failed) failedLedgers.add(name);
       }
-      if (unreadable.length > 0) input.report({ ledger: name, day, reason: "unreadable_raw_file", paths: unreadable });
+      if (omitted.length > 0) input.report({ ledger: name, day, reason: "unreadable_raw_file", paths: omitted });
       if (settled.failed) input.report({ ledger: name, day, reason: "day_not_settled", paths: named });
       if (settled.file === null) continue;
       const path = liveDayPath(prefix, day);
@@ -103,7 +106,7 @@ export async function buildLiveSnapshot(input: {
       await copyFile(settled.file.path, source);
       const { rows, bytes, file_sha256, content_sha256 } = settled.file;
       files.push({ ledger: name, covers: day, path, source, rows, bytes, file_sha256, content_sha256 });
-      days.push({ covers: day, rows, bytes, file_sha256, set_aside: unreadable.length });
+      days.push({ covers: day, rows, bytes, file_sha256, set_aside: omitted.length });
     }
     if (days.length > 0) ledgers[name] = { compact_through: ledger.compactThrough, days };
   }
