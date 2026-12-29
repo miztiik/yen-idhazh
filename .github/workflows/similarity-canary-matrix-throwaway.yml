@@ -14,7 +14,7 @@ env:
   IDHAZH_RUN_LOG: backend/var/similarity-run-log.jsonl
   CASES_FILE: .github/similarity-judge-cases.json
   # A JSON list of model keys to run instead of all of them; empty runs all.
-  ONLY_MODELS: '["deepseek"]'
+  ONLY_MODELS: ''
 
 jobs:
   plan:
