@@ -61,6 +61,15 @@
 			? `Nothing from ${dayMonth(turn.record.window.from)} to ${dayMonth(turn.record.window.to)} answers that.`
 			: `Those dates are outside what ${name} can search.`
 	);
+	// A model can write nothing at all, and a blank answer reads as broken.
+	const wordless = $derived(turn.phase === 'done' && answered && turn.answer === '' && !turn.stopped);
+	const notice = $derived(
+		turn.outcome === 'nothing_found'
+			? nothingFound
+			: wordless
+				? `${name} couldn't put an answer together. Try asking it another way.`
+				: null
+	);
 	const inShownOrder = (cites: number[]) => [...cites].sort((a, b) => shown.get(a)! - shown.get(b)!);
 	// A sentence's last word and its numbers wrap together, so a number never starts a line.
 	const lastWord = (text: string) => text.trimEnd().lastIndexOf(' ') + 1;
@@ -70,7 +79,7 @@
 			const { title, source_name, date, item_id } = turn.sources[number - 1];
 			return { title, source_name, url: new URL(storyHref(base, date, item_id), location.href).href };
 		});
-		return writeAnswerCopy(turn.outcome === 'nothing_found' ? nothingFound : turn.answer, order, sources);
+		return writeAnswerCopy(notice ?? turn.answer, order, sources);
 	}
 </script>
 
@@ -116,8 +125,8 @@
 						<p class="count">{turn.count.toLocaleString('en-GB')}</p>
 					{/if}
 					<p class="words">{turn.answer}</p>
-				{:else if turn.outcome === 'nothing_found'}
-					<p class="words">{nothingFound}</p>
+				{:else if notice}
+					<p class="words">{notice}</p>
 				{:else}
 					{#each blocks as block, at (at)}
 						{#if block.list}

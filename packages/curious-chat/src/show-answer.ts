@@ -7,8 +7,8 @@ const LINK = /\[(?!\s*(?:(?:story|stories)\s+)?\d)([^\]\n]*)\]\([^)\n]*\)/giu;
 const HEADING = /^[ \t]*#{1,6}[ \t]+/gmu;
 const EMPHASIS = /\*\*|__|`/gu;
 // A small model often opens by talking about answering, as in "Okay, here's my response:".
-const OPENER = /^\s*(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!][^.:\n]*[.:]|here(?:['\u2019]s| is| are)\b[^.:\n]*\b(?:response|answer|summary)\b[^.:\n]*:)\s*/iu;
-const OPENING = /^\s*(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|here(?:['\u2019]s| is| are)\b)[^.:\n]*$/iu;
+const OPENER = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s (?:proceed|begin|start|move on|dive in))[^.:\n]*[.:]|here(?:['\u2019]s| is| are)\b[^.:\n]*\b(?:response|answer|summary)\b[^.:\n]*:)\s*/iu;
+const OPENING = /^\s*(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s\b|here(?:['\u2019]s| is| are)\b)[^.:\n]*$/iu;
 
 /** Half a word may be half an address, and an open bracket half a citation. */
 function holdBack(written: string): string {

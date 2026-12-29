@@ -28,6 +28,7 @@ test("an opening line about answering is not shown, even while it is written", (
     expect(showAnswer(written.slice(0, at), 1, false)).not.toMatch(/okay|response/iu);
   }
   expect(showAnswer("Here is where the talks stand [1].", 1)).toBe("Here is where the talks stand [1].");
+  expect(showAnswer("Let\u2019s proceed with the news stories.\n\nRates rose [1].", 1)).toBe("Rates rose [1].");
   expect(showAnswer("Sure! Here is the answer:", 1)).toBe("Sure! Here is the answer:");
   expect(showAnswer("The Guardian - World, December 28, 2026 - Strikes hit Cuba.", 1)).toBe("Strikes hit Cuba.");
 });
