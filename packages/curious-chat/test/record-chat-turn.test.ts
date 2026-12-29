@@ -7,7 +7,8 @@ const DATE = "2026-12-26";
 const story = (item_id: string) => ({ date: DATE, item_id, score: 0.5, title: `${item_id} title`, summary: "",
   source_name: "S", source_id: "s", published_at: null, same_story_as: null });
 const result: ChatTurnResult = {
-  kind: "question", window: { from: DATE, to: DATE }, count: null, stories: [story("chip"), story("wheat")],
+  kind: "question", window: { from: DATE, to: DATE }, newest_day: null, count: null,
+  stories: [story("chip"), story("wheat")],
   weak: false, prompt: "p", answer: "a", reasoning: null, cut_off: false, shown: "a",
   cited: [{ date: DATE, item_id: "wheat" }], timings: null,
   trace: {
