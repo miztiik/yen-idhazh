@@ -4,7 +4,7 @@
 
 Which local HTTP operations load and publish a state snapshot, what does the release hold, and what must a caller do?
 
-`services/persist-state` keeps the topic state as assets of one prerelease (tag `release_tag` in `config/persist-state.json`, `topic-state` by default), so no state enters git history. A job runs the listener for itself, on loopback, beside the stores that read and write the files.
+`services/persist-state` keeps the topic state as assets of one prerelease (tag `release_tag` in `config/persist-state.json`), so no state enters git history. A job runs the listener for itself, on loopback, beside the stores that read and write the files.
 
 ## Operations
 
@@ -34,6 +34,7 @@ It reads `GITHUB_REPOSITORY` (`owner/name`) and `GITHUB_TOKEN`, which needs `con
 - `head` is the newest finished manifest, even a broken one. `manifest` is the base: the newest usable one of the newest `snapshots_kept`. `used_previous` says they differ.
 - A snapshot is broken when its manifest is unreadable or breaks its contract, or an asset is missing or differs in size or SHA-256. Every asset is checked before use. A GitHub or network failure is not breakage: the load fails.
 - With no usable snapshot the load is refused, unless `allow_empty_start` is set. Only a named workflow input sets it.
+- To rebuild the tree from empty, point `release_tag` at a new name and run Track topics with `empty_start`. The old release stays, so reverting the setting restores it.
 - The files land in a new `directory` under `backend/var/persist-state/`, under their local names (Table B), beside `snapshot-draft.json`.
 - Cold months download only when `cold_months` names them. A later load that passes the same `directory` adds more cold months from the same base and answers with the same `head`.
 

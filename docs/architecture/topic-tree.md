@@ -267,7 +267,7 @@ merge moved in within `tree.reversal_days` (30) counts as a reversal.
 
 ## The state
 
-Each run loads the newest snapshot of the `topic-state` release through
+Each run loads the newest snapshot of the state release through
 [persist-state](../reference/persist-state-api.md), grows it in the job's own
 [graph](../reference/store-graph-api.md) and
 [vector](../reference/store-vectors-api.md) stores, and publishes the next one.

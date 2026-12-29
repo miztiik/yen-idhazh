@@ -322,7 +322,7 @@ describe("routes", () => {
   test("health and schema answer without reaching GitHub", async () => {
     const service = serve();
     expect(await (await service.send(GET_STATE_HEALTH_PATH)).json()).toMatchObject({
-      status: "ok", release_tag: "topic-state", snapshots_kept: 2,
+      status: "ok", release_tag: config.release_tag, snapshots_kept: 2,
     });
     expect((await service.send(GET_STATE_SCHEMA_PATH)).status).toBe(200);
     expect(service.release.hasRelease()).toBe(false);

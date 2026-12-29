@@ -1,6 +1,6 @@
 {
   "version": "2026-12-27",
-  "release_tag": "topic-state",
+  "release_tag": "topic-state-2",
   "snapshots_kept": 2,
   "warn_download_mb": 500,
   "listener": { "hostname": "127.0.0.1", "port": 8807 },

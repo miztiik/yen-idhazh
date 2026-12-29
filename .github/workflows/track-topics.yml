@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:
-      # The state snapshot is published as assets of the `topic-state` release.
+      # The state snapshot is published as assets of the state release.
       contents: write
       actions: read
     steps:
