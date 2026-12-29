@@ -132,7 +132,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: ${{ github.ref == 'refs/heads/main' }}
-          fetch-depth: 0
           filter: blob:none
           sparse-checkout: *small_model_sources
       - uses: ./.github/actions/machine-apis
