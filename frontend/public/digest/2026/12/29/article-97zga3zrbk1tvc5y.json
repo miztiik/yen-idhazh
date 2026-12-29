@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Overseas asset value (\u20b9)",
+    "y": "Payment to regularise"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-97zga3zrbk1tvc5y",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "\u20b91 lakh payment for assets up to \u20b95 crore from disclosed income","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "\u20b960 lakh cost for unexplained asset worth \u20b91 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3840-3847","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "100000"},
+    {"derived": null,"element_id": "quantity-4336-4344","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "6000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "FAST-DS regularisation costs by asset value",
+  "type": "dot",
+  "version": "2026-11-25"
+}

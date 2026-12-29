@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Points lost (absolute)",
+    "y": "Percentage decline"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "quantity_x": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-z3k97rpt3dzqtw8b",
+  "marks": [
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-3124-3136"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-0.16","version": "2026-11-25"},"element_id": null,"mark_id": "m0","source_text": "0.16 percent","text": null,"time": null,"unit": "%","value": "-0.16"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-3214-3226"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-0.37","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "0.37 percent","text": null,"time": null,"unit": "%","value": "-0.37"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-3297-3309"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-0.11","version": "2026-11-25"},"element_id": null,"mark_id": "m2","source_text": "0.11 percent","text": null,"time": null,"unit": "%","value": "-0.11"},
+    {"derived": null,"element_id": "quantity-3107-3119","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "point","value": "11.96"},
+    {"derived": null,"element_id": "quantity-3197-3209","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "point","value": "93.37"},
+    {"derived": null,"element_id": "quantity-3280-3292","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "point","value": "56.85"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "S&P 500","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Nasdaq Composite","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Dow Jones Industrial Average","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "US indices close lower on Cuba strikes",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
