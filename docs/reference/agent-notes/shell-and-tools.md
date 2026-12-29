@@ -41,8 +41,8 @@ and does not install that package's own dependencies.
 **Bun 1.3.13 on Windows cannot install `link:` dependencies (seen 2026-12-27).**
 `bun install` stops with `FileNotFound: failed linking dependency/workspace to node_modules`. Bun 1.5.0, which CI allows (`>=1.5.0`), links the same packages.
 
-**An install through a registry mirror writes the mirror into `bun.lock` (seen 2026-12-27).**
-Every registry entry gets the mirror's URL in place of `""`, which other machines may not reach. Keep the committed entries as they were, add new ones with `""`, and check with `bun install --frozen-lockfile`.
+**An install through a registry mirror writes the mirror into `bun.lock` or `package-lock.json` (seen 2026-12-29).**
+Each new entry gets the mirror's URL, which CI and other machines may not reach. Keep the committed entries as they were, give new ones the public address (`""` in `bun.lock`, `https://registry.npmjs.org/...` in `package-lock.json`), and check with `bun install --frozen-lockfile` or `npm ci`.
 
 **`bun run --cwd services/feed-ingest-plan check` prints hundreds of `Cannot find module` errors after the planner's own install finished (seen 2026-12-19).**
 The check compiles the source of every package the planner links, and each resolves `zod` and its own imports from its own `node_modules`, which the planner's install does not create. The tell: the first error paths start with `../`, not `src/`. Install the planner and the eight packages it reaches, then check again:
