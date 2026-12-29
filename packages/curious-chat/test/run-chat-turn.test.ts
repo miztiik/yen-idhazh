@@ -80,12 +80,14 @@ test("a turn streams the whole answer, unsupported claims included, and never sh
   expect(asked).toEqual([settings.rewrite.output_tokens, settings.budgets.desktop.answer_tokens]);
 });
 
-test("stories that answer poorly are still read, with a note; with no story no model answers", async () => {
-  const far = recorded("clint eastwood death", "The stories do not cover this.");
+test("when no story answers, the chat says so itself; with no story at all, there is nothing to say", async () => {
+  const far = recorded("clint eastwood death");
   const weak = await runChatTurn(
     request("is clint eastwood alive"), { model: far.model, judges: judges(-20), reader }, settings);
-  expect([weak.trace.outcome, weak.weak]).toEqual(["answered", true]);
-  expect(far.read[1]!.at(-1)!.content).toContain(settings.prompts.weak_note);
+  expect([weak.trace.outcome, weak.weak, weak.prompt, weak.shown, weak.stories.length])
+    .toEqual(["declined", true, null, settings.weak_reply, 1]);
+  // Only the query was asked; no answer was written.
+  expect(far.asked).toHaveLength(1);
   const empty = recorded("clint eastwood death");
   const nothing = await runChatTurn(
     request("is clint eastwood alive"), { model: empty.model, judges: judges(5), reader: readerOf([]) }, settings);

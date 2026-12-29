@@ -56,13 +56,13 @@ export interface ChatTurnResult {
   /** The newest published day, read because today has nothing yet; else null. */
   newest_day: string | null;
   count: HeadlineCount | null;
-  /** The stories the model read, in prompt order; a count's newest matches. */
+  /** The stories the model read, in prompt order; a count's newest matches; a decline's closest. */
   stories: GatheredStory[];
   /** True when no story scored as answering the question. */
   weak: boolean;
   /** The rendered prompt; null when no model was asked. */
   prompt: string | null;
-  /** The model's words, or a count's sentence. */
+  /** The model's words, or a sentence code wrote. */
   answer: string;
   /** What the model reasoned before answering; null when it did not reason. */
   reasoning: string | null;
@@ -154,13 +154,21 @@ export async function runChatTurn(
   if (ranked.kept.length === 0) {
     return { ...base, stories: [], trace: trace({ outcome: "nothing_found", candidates }) };
   }
+  // Small models answer even when no story does, so the chat says it does not know itself.
+  if (ranked.weak) {
+    const sentence = settings.weak_reply;
+    return {
+      ...base, stories: ranked.kept, weak: true, answer: sentence, shown: sentence,
+      trace: trace({ outcome: "declined", candidates }),
+    };
+  }
 
   const reasoningTokens = settings.think ? model.reasoningTokens : 0;
   const { stories, reply, limit } = await timed("reason", async () => {
     const roomFor = answerLimit(budget, reasoningTokens);
     const prompt = await fitAnswerPrompt({
       question, earlier: plan.kind === "follow_up" ? request.earlier?.question ?? null : null,
-      kind: plan.kind, stories: ranked.kept, weak: ranked.weak, today,
+      kind: plan.kind, stories: ranked.kept, today,
     }, settings, budget, messages => model.countTokens(messages), roomFor);
     const stories = ranked.kept.slice(0, prompt.stories);
     const written = showSoFar(stories.length);
@@ -181,7 +189,7 @@ export async function runChatTurn(
     return { date, item_id };
   });
   return {
-    ...base, stories, weak: ranked.weak, prompt: reply.prompt, answer: reply.answer, reasoning: reply.reasoning,
+    ...base, stories, prompt: reply.prompt, answer: reply.answer, reasoning: reply.reasoning,
     cut_off: !signal?.aborted && (reply.timings.decode_tokens ?? 0) >= limit, shown, cited,
     timings: reply.timings, trace: trace({ outcome: "answered", candidates }),
   };

@@ -45,7 +45,9 @@
 	const blocks = $derived(answered ? layOutAnswer(turn.answer) : []);
 	const cited = $derived(orderCitedStories(turn.answer));
 	// An answer that cites nothing lists what it was written from, so it can still be checked.
-	const uncited = $derived(turn.outcome === 'answered' && turn.phase === 'done' && cited.length === 0);
+	const uncited = $derived(
+		(turn.outcome === 'answered' || turn.outcome === 'declined') && turn.phase === 'done' && cited.length === 0
+	);
 	// The stories in the order the reader meets them, so the first is [1]. A count lists every match.
 	const order = $derived(turn.outcome === 'count' || uncited ? turn.sources.map((_, index) => index + 1) : cited);
 	const shown = $derived(new Map(order.map((number, index) => [number, index + 1])));
@@ -54,7 +56,9 @@
 	const sourcesLabel = $derived(
 		turn.outcome === 'count'
 			? plural(order.length, 'newest match', 'newest matches')
-			: plural(order.length, 'source', 'sources')
+			: turn.outcome === 'declined'
+				? plural(order.length, 'closest story', 'closest stories')
+				: plural(order.length, 'source', 'sources')
 	);
 	// Naming the days searched makes asking further back visibly change something.
 	const searchedDays = $derived.by(() => {

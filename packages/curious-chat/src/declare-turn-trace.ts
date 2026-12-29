@@ -10,8 +10,11 @@ export const SENTENCE_FLAGS = [
   "uncited_sentence", "unsupported_sentence", "unsupported_number", "contradicted_sentence",
 ] as const;
 export const VERDICTS = ["supported", "contradicted", "unconfirmed"] as const;
-/** What the reader gets: the model's answer, nothing, or a count code wrote; older files hold related too. */
-export const OUTCOMES = ["answered", "related", "nothing_found", "count"] as const;
+/**
+ * What the reader gets: the model's answer, nothing, a count code wrote, or "I don't know" from the
+ * chat itself when no story scores as answering; older files hold related too.
+ */
+export const OUTCOMES = ["answered", "related", "nothing_found", "count", "declined"] as const;
 export const STAGES = ["query", "retrieve", "rerank", "reason", "respond", "score"] as const;
 export type Stage = (typeof STAGES)[number];
 export type Outcome = (typeof OUTCOMES)[number];
