@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 
-const SETTINGS_VERSION = "2026-12-28" as const;
+const SETTINGS_VERSION = "2026-12-29" as const;
 export const QUALITY_SETTINGS_FILE = "config/topic-quality.json";
 
 const relativePath = z.string().min(1).refine(path =>
@@ -54,6 +54,8 @@ const JudgedSettingsSchema = z.strictObject({
    * scorer's held-out joins: with one, every resample that draws it agrees and the interval collapses.
    */
   min_different_event_cases: z.int().positive(),
+  /** Try other topic clustering settings on the frozen windows; off, a waiting trial is closed. */
+  topic_trials: z.boolean(),
   /** Duplicate-topic pairs a topic setting trial asks of each side in each window. */
   topic_trial_duplicate_cases: count,
   /** A topic setting is held when fewer than this share of the current topics would keep their ID under it. */

@@ -41,6 +41,7 @@ export function liveQuotas(registry: TopicMetricsRegistry, judged: JudgedSetting
   const one = (pool: string, quota: number, name = pool) => ({ pool, name, quota });
   return [
     ...joinQuotas(registry, judged),
+    one("member", sample("event_member_wrong_join_share")),
     one("mate", mates - copies), one("mate", copies, "mate_copy"),
     one("cross", sample("cluster_missed_join_share")),
     one("block", blocks - disputed), one("block", disputed, "contradiction"),

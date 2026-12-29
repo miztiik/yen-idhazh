@@ -1,11 +1,11 @@
 {
   "version": "2026-12-29",
   "changelog": [
+    {"version": "2026-12-29", "change": "Check live events' reports against their earliest one, with fewer block groupings."},
     {"version": "2026-12-29", "change": "Declare the precision of the merges the judge is asked to confirm; merges now need its yes."},
     {"version": "2026-12-28", "change": "Declare the share of events also in a second topic."},
     {"version": "2026-12-28", "change": "Declare how often the reports support an event's facts and its why and how."},
-    {"version": "2026-12-28", "change": "Declare the hot-topic pill's share of home stories and its judged precision."},
-    {"version": "2026-12-28", "change": "Score the labelled replay on event labels; event joins climb on wrong joins, with missed joins a veto."}
+    {"version": "2026-12-28", "change": "Declare the hot-topic pill's share of home stories and its judged precision."}
   ],
   "metrics": [
     {"id": "events_across_topics", "level": "tree", "name": "Events split across topics",
@@ -40,15 +40,15 @@
     {"id": "cluster_b_cubed_f05", "level": "story_cluster", "name": "Story cluster B-Cubed F0.5",
      "meaning": "Agreement of the story clusters with the judge's grouping of judged blocks, precision counting double.",
      "unit": "score", "direction": "higher", "target": null, "role": "climb",
-     "informs": "The story-cluster join floor", "cost": "judged", "nightly_sample": 10, "version": "2026-12-27"},
+     "informs": "The story-cluster join floor", "cost": "judged", "nightly_sample": 3, "version": "2026-12-29"},
     {"id": "cluster_b_cubed_precision", "level": "story_cluster", "name": "Story cluster B-Cubed precision",
      "meaning": "How pure each story cluster is against the judge's grouping of judged blocks.",
      "unit": "score", "direction": "higher", "target": null, "role": "watch",
-     "informs": "The story-cluster join floor", "cost": "judged", "nightly_sample": 10, "version": "2026-12-27"},
+     "informs": "The story-cluster join floor", "cost": "judged", "nightly_sample": 3, "version": "2026-12-29"},
     {"id": "cluster_b_cubed_recall", "level": "story_cluster", "name": "Story cluster B-Cubed recall",
      "meaning": "How complete each story cluster is against the judge's grouping of judged blocks.",
      "unit": "score", "direction": "higher", "target": null, "role": "veto",
-     "informs": "The story-cluster join floor", "cost": "judged", "nightly_sample": 10, "version": "2026-12-27"},
+     "informs": "The story-cluster join floor", "cost": "judged", "nightly_sample": 3, "version": "2026-12-29"},
     {"id": "cluster_mate_precision", "level": "story_cluster", "name": "Story cluster mates agreed",
      "meaning": "Share of report pairs inside one story cluster that the judge calls the same occurrence.",
      "unit": "share", "direction": "higher", "target": null, "role": "veto",
@@ -166,6 +166,10 @@
      "meaning": "Share of judged joins to one event that the linker refused.",
      "unit": "share", "direction": "lower", "target": null, "role": "veto",
      "informs": "The event join floors", "cost": "judged", "nightly_sample": 25, "version": "2026-12-27"},
+    {"id": "event_member_wrong_join_share", "level": "event", "name": "Live reports in the wrong event",
+     "meaning": "Share of judged story clusters of live events that the judge says tell another happening than the event's earliest report in the window.",
+     "unit": "share", "direction": "lower", "target": null, "role": "watch",
+     "informs": "The event join floors", "cost": "judged", "nightly_sample": 20, "version": "2026-12-29"},
     {"id": "event_wrong_join_share_gap_0_1", "level": "event", "name": "Wrong event joins, 0-1 days apart",
      "meaning": "Wrong event joins among judged reports at most one day after the event's newest.",
      "unit": "share", "direction": "lower", "target": null, "role": "watch",

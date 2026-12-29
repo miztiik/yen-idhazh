@@ -29,8 +29,8 @@ import { listNameStrata } from "./list-name-cases";
 import { listPillStrata } from "./list-pill-cases";
 import { listRevisionStrata } from "./judge-tree-revisions";
 import {
-  holdsMeasures, listBlockStrata, listJoinStrata, listPairStrata, listRelationStrata, listTopicStrata, replayedJoinCase,
-  type CaseCandidate,
+  holdsMeasures, listBlockStrata, listJoinStrata, listMemberStrata, listPairStrata, listRelationStrata,
+  listTopicStrata, replayedJoinCase, type CaseCandidate,
 } from "./list-tree-candidates";
 import { frozenQuotas, liveQuotas } from "./plan-tree-draw";
 import {
@@ -135,7 +135,7 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
   const contradictions = listContradictions(live);
   result.cases.push(...drawTreeCases({
     strata: [
-      ...listJoinStrata(tree, floor, judged), ...listPairStrata(tree, related, judged),
+      ...listJoinStrata(tree, floor, judged), ...listMemberStrata(tree), ...listPairStrata(tree, related, judged),
       ...listBlockStrata(tree, related, judged, contradictions), ...listTopicStrata(map, tree, date),
       ...listNameStrata(map, date, settings.labels.audit_share), ...listPillStrata(input.hotList, map),
       ...listFactStrata(input.eventFacts ?? [], map, date),

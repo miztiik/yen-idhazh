@@ -178,6 +178,12 @@ export async function runTopicTrials(
   const latest = listLatestTrials(input.trials).filter(row => row.level === "topic");
   const expired = utcDayBefore(date, judged.trial_expiry_days);
   const waiting = latest.find(row => row.status === "tried");
+  if (!judged.topic_trials) {
+    return { cases: [], trials: waiting === undefined ? [] : [TreeSettingTrialsRowContract.schema.parse({
+      ...waiting, version: undefined, date, run_id: runId, gain: null, gain_low: null, gain_high: null,
+      status: "held", reason: "topic setting trials are switched off",
+    })] };
+  }
   const recent = new Set(latest.filter(row => row.date > expired).map(row => row.setting_digest));
   const next = waiting ? parseTreeSetting(waiting.setting) : listTopicCandidates(settings.topics)
     .find(candidate => !recent.has(digestOf(applyTreeSetting(settings, candidate))));

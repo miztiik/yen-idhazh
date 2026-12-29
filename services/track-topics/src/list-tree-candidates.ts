@@ -239,6 +239,21 @@ function headlineCase(
   };
 }
 
+/** Marks a case that checks one report of a live event against its earliest one, which scores only that. */
+export const MEMBER_FEATURE = "member_check";
+
+/** Every other story cluster of each event of the run's map, beside the event's earliest one in the window. */
+export function listMemberStrata(tree: CaseTree): CaseStratum[] {
+  const units = tree.events.flatMap(event => {
+    const [earliest, ...others] = event.group_ids;
+    return others.map(id => ({
+      key: `${event.event_id} ${id}`,
+      build: () => [joinCase(tree, id, [earliest!], [{ name: MEMBER_FEATURE, value: 1 }])],
+    }));
+  });
+  return units.length === 0 ? [] : [{ pool: "member", name: "member", size: 1, units }];
+}
+
 /** A follows or related edge the run linked, between two story clusters. */
 export type CaseRelation = { kind: "follows" | "related"; source_id: string; target_id: string; weight: number };
 

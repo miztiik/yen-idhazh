@@ -8,6 +8,7 @@ import { connectedSets } from "./read-labelled-pairs";
 import { readDayRows } from "./file-run-rows";
 import { REVISION_FEATURES } from "./judge-tree-revisions";
 import { EXPLANATION_FEATURE } from "./list-fact-cases";
+import { MEMBER_FEATURE } from "./list-tree-candidates";
 import type { JudgedCase, TreeLabels } from "./score-reference-groups";
 
 const DAY_MS = 86_400_000;
@@ -63,12 +64,14 @@ export function listAnsweredCases(
     const verdict = answers.get(row.case_id);
     if (verdict === undefined) return [];
     const revision = revisionOf(row);
-    const explained = row.features.some(feature => feature.name === EXPLANATION_FEATURE && feature.value === 1);
+    const marked = (name: string) => row.features.some(feature => feature.name === name && feature.value === 1);
+    const explained = marked(EXPLANATION_FEATURE);
+    const member = marked(MEMBER_FEATURE);
     return [{ row, verdict, judged: {
       case_id: row.case_id, task: row.task, weight: 1 / row.sampling_probability, day_gap: row.day_gap,
       subjects: row.subject_ids.map(({ story_key, role }) => ({ story_key, role })),
       answer: verdict.answer, answer_swapped: verdict.answer_swapped, agreed: verdict.readings_agree,
-      ...revision === undefined ? {} : { revision }, ...explained ? { explained } : {},
+      ...revision === undefined ? {} : { revision }, ...explained ? { explained } : {}, ...member ? { member } : {},
     } }];
   });
 }
