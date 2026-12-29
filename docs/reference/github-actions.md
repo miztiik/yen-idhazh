@@ -673,6 +673,8 @@ and [weight rules](site-weight.md).
   `ubuntu-latest` a full checkout took about 31 s, without the story dataset
   23 s and without any data folder 5 s (2026-12-29, three runs each). A job
   that starts reading an excluded folder removes that line from its checkout.
+  A job that runs `git archive` keeps the full tree, because Git then reads
+  every file in the commit and fails when an excluded one is missing.
 
 ## See also
 
