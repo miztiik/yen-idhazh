@@ -92,14 +92,14 @@ async function openWorker(
 
 	return {
 		revision,
-		maxOutputTokens: step.max_output_tokens,
+		reasoningTokens: step.reasoning?.tokens ?? 0,
 		async countTokens(messages) {
 			await ready();
 			const answer = await ask({ type: 'count', messages });
 			if (answer.type !== 'counted') throw new Error(`the model worker answered ${answer.type}`);
 			return answer.tokens;
 		},
-		async reply(messages, { maxNewTokens, onText: onReplyText, signal }) {
+		async reply(messages, { maxNewTokens, think = false, onText: onReplyText, signal }) {
 			await ready();
 			if (signal?.aborted) return stoppedReply('');
 			let written = '';
@@ -118,7 +118,7 @@ async function openWorker(
 			};
 			signal?.addEventListener('abort', stop, { once: true });
 			try {
-				const answer = await ask({ type: 'reply', messages, maxNewTokens });
+				const answer = await ask({ type: 'reply', messages, maxNewTokens, think });
 				if (answer.type !== 'replied') throw new Error(`the model worker answered ${answer.type}`);
 				return answer.reply;
 			} finally {
@@ -134,6 +134,7 @@ function stoppedReply(answer: string): ChatReply {
 	return {
 		prompt: '',
 		answer,
+		reasoning: null,
 		timings: { first_word_ms: null, prefill_tokens: null, prefill_tps: null, decode_tokens: null, decode_tps: null }
 	};
 }

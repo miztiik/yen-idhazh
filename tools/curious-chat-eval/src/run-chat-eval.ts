@@ -7,9 +7,10 @@ import { writeStoryText } from "@idhazh/curious-chat/build-answer-prompt";
 import { ChatBackgroundSchema, ChatCasesSchema, type ChatCase } from "@idhazh/curious-chat/chat-cases";
 import type { BrowserChatSettings } from "@idhazh/curious-chat/chat-config";
 import { splitAnswer, type Embed } from "@idhazh/curious-chat/check-answer";
-import { loadChatModel, type LoadedChatModel, type ModelRuntimeEnv } from "@idhazh/curious-chat/load-chat-model";import { loadJudges, type Judges } from "@idhazh/curious-chat/load-helper-models";
+import { loadChatModel, type LoadedChatModel, type ModelRuntimeEnv } from "@idhazh/curious-chat/load-chat-model";
+import { loadJudges, type Judges } from "@idhazh/curious-chat/load-helper-models";
 import { measureTurn } from "@idhazh/curious-chat/measure-turn";
-import { outputLimit, runChatTurn, type TurnRequest } from "@idhazh/curious-chat/run-chat-turn";
+import { answerLimit, runChatTurn, type TurnRequest } from "@idhazh/curious-chat/run-chat-turn";
 import {
   AnswerRunSchema, DeviceClassSchema, EVAL_RECORDS_VERSION, RuntimeSchema, type AnswerRecord,
 } from "./declare-eval-records";
@@ -63,7 +64,8 @@ async function answerCase(
     reference: one.reference, must_not_state: one.must_not_state,
     matched_ids: result.count?.matches.map(story => story.item_id) ?? [],
     premise: result.stories.map(story => writeStoryText(story, budget.story_chars)).join("\n\n"),
-    prompt: result.prompt, answer: result.answer, refused: measured?.checked.refused ?? false,
+    prompt: result.prompt, answer: result.answer, reasoning: result.reasoning,
+    refused: measured?.checked.refused ?? false,
     sentences: measured?.checked.sentences ?? [], turn_metrics: measured?.metrics ?? null,
     stage_ms: result.trace.stage_ms, timings: result.timings, error: null,
   };
@@ -74,8 +76,8 @@ function failed(one: ChatCase, error: unknown): AnswerRecord {
     case_id: one.id, kind: one.kind, expect: one.expect, question_kind: "question", question: one.question,
     earlier_questions: one.earlier_turns.map(turn => turn.question), outcome: null, rewrite: null,
     candidates: [], story_ids: [], gold_item_ids: one.gold_item_ids, reference: one.reference,
-    must_not_state: one.must_not_state, matched_ids: [], premise: "", prompt: null, answer: "", refused: false,
-    sentences: [], turn_metrics: null, stage_ms: {}, timings: null,
+    must_not_state: one.must_not_state, matched_ids: [], premise: "", prompt: null, answer: "", reasoning: null,
+    refused: false, sentences: [], turn_metrics: null, stage_ms: {}, timings: null,
     error: error instanceof Error ? error.message : String(error),
   };
 }
@@ -129,7 +131,7 @@ async function main(root: string, args: string[]) {
     stories_limit: budget.stories,
     settings: {
       context_tokens: budget.context_tokens,
-      answer_tokens: outputLimit(step.max_output_tokens, budget),
+      answer_tokens: answerLimit(budget, settings.think ? model.reasoningTokens : 0),
       keep_logit: settings.rerank.keep_logit,
     },
     machine: {

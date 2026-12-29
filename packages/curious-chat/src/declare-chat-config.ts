@@ -2,7 +2,7 @@
 import { z } from "zod";
 import type { LadderStep, ModelStrategy } from "./declare-chat-models";
 
-export const CHAT_CONFIG_VERSION = "2026-12-28";
+export const CHAT_CONFIG_VERSION = "2026-12-29";
 export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add the browser block (date window, stories per answer on a desktop, a phone and a CPU, rank fusion, "
@@ -56,6 +56,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Add the chat's name and per-device budgets; rename nothing_found_logit to keep_logit; drop the "
     + "evidence sentences, quotes and refusal settings, and add the weak-match note.",
   why: "The model reads whole summaries and answers in its own words, and the reader sees the whole answer.",
+}, {
+  version: "2026-12-29",
+  change: "Add browser.think.",
+  why: "Whether a model that can reason does so before answering is the operator's to choose.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -88,6 +92,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   still_thinking_seconds: Positive.describe("A wait this long says the answer is still coming."),
+  think: z.boolean().describe("Whether a model that can reason does so before it answers."),
   budgets: z.strictObject({ desktop: Budget, phone: Budget, cpu: Budget })
     .describe("What one answer may read and write on a desktop GPU, a phone GPU and a CPU."),
   model_host: Origin.describe("Where model files are downloaded from."),

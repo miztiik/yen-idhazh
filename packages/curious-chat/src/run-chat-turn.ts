@@ -19,7 +19,7 @@ import { showAnswer } from "./show-answer";
 export interface AnswerModel {
   reply: LoadedChatModel["reply"];
   countTokens(messages: ChatMessage[]): number | Promise<number>;
-  maxOutputTokens: LoadedChatModel["maxOutputTokens"];
+  reasoningTokens: LoadedChatModel["reasoningTokens"];
 }
 
 export interface TurnRequest {
@@ -62,6 +62,10 @@ export interface ChatTurnResult {
   prompt: string | null;
   /** The model's words, or a count's sentence. */
   answer: string;
+  /** What the model reasoned before answering; null when it did not reason. */
+  reasoning: string | null;
+  /** True when the answer used every token it might, so it ends mid-way. */
+  cut_off: boolean;
   /** What the reader sees of the answer. */
   shown: string;
   /** The stories the shown answer cites, in the order first cited. */
@@ -70,11 +74,13 @@ export interface ChatTurnResult {
   trace: TurnTrace;
 }
 
-const replyOptions = (maxNewTokens: number, { onText, signal }: Pick<ReplyOptions, "onText" | "signal">) =>
-  ({ maxNewTokens, ...(onText ? { onText } : {}), ...(signal ? { signal } : {}) }) satisfies ReplyOptions;
+const replyOptions = (maxNewTokens: number, { think, onText, signal }: Pick<ReplyOptions, "think" | "onText" | "signal">) =>
+  ({
+    maxNewTokens, ...(think ? { think } : {}), ...(onText ? { onText } : {}), ...(signal ? { signal } : {}),
+  }) satisfies ReplyOptions;
 
-/** The most tokens one answer may write: the model file's own limit, else the device's. */
-export const outputLimit = (ownLimit: number | undefined, budget: AnswerBudget) => ownLimit ?? budget.answer_tokens;
+/** The most tokens one answer may write: the device's answer limit, and room to reason before it. */
+export const answerLimit = (budget: AnswerBudget, reasoningTokens: number) => budget.answer_tokens + reasoningTokens;
 
 const ranksText = (kind: QuestionKind) => kind === "question" || kind === "follow_up";
 
@@ -127,8 +133,8 @@ export async function runChatTurn(
     plan, { limit: ranksText(plan.kind) ? settings.retrieve.candidates : budget.stories, settings }, reader));
   onStage?.({ stage: "retrieve", candidates: gathered.stories.length });
   const base = {
-    kind: plan.kind, window: plan.window, count: gathered.count, weak: false, prompt: null, answer: "", shown: "",
-    cited: [], timings: null,
+    kind: plan.kind, window: plan.window, count: gathered.count, weak: false, prompt: null, answer: "",
+    reasoning: null, cut_off: false, shown: "", cited: [], timings: null,
   };
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
     query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null,
@@ -157,18 +163,24 @@ export async function runChatTurn(
     return { ...base, stories: [], trace: trace({ outcome: "nothing_found", candidates }) };
   }
 
-  const answerTokens = outputLimit(model.maxOutputTokens, budget);
-  const { stories, reply } = await timed("reason", async () => {
+  const reasoningTokens = settings.think ? model.reasoningTokens : 0;
+  const { stories, reply, limit } = await timed("reason", async () => {
+    const roomFor = answerLimit(budget, reasoningTokens);
     const prompt = await fitAnswerPrompt({
       question, earlier: plan.kind === "follow_up" ? request.earlier?.question ?? null : null,
       kind: plan.kind, stories: ranked.kept, weak: ranked.weak, today,
-    }, settings, budget, messages => model.countTokens(messages), answerTokens);
+    }, settings, budget, messages => model.countTokens(messages), roomFor);
     const stories = ranked.kept.slice(0, prompt.stories);
     const showSoFar = onText && ((text: string) => onText(showAnswer(text, stories.length, false)));
-    const reply = await model.reply(prompt.messages, replyOptions(answerTokens, {
-      ...(showSoFar ? { onText: showSoFar } : {}), ...(signal ? { signal } : {}),
+    const ask = (think: boolean, tokens: number) => model.reply(prompt.messages, replyOptions(tokens, {
+      think, ...(showSoFar ? { onText: showSoFar } : {}), ...(signal ? { signal } : {}),
     }));
-    return { stories, reply };
+    const think = reasoningTokens > 0;
+    const reply = await ask(think, roomFor);
+    // A model that ran out of room while reasoning, or wrote nothing after it, is asked to answer at once.
+    if (!think || signal?.aborted || showAnswer(reply.answer, stories.length)) return { stories, reply, limit: roomFor };
+    const again = await ask(false, budget.answer_tokens);
+    return { stories, reply: { ...again, reasoning: reply.reasoning }, limit: budget.answer_tokens };
   });
 
   const shown = showAnswer(reply.answer, stories.length);
@@ -177,7 +189,8 @@ export async function runChatTurn(
     return { date, item_id };
   });
   return {
-    ...base, stories, weak: ranked.weak, prompt: reply.prompt, answer: reply.answer, shown, cited,
+    ...base, stories, weak: ranked.weak, prompt: reply.prompt, answer: reply.answer, reasoning: reply.reasoning,
+    cut_off: !signal?.aborted && (reply.timings.decode_tokens ?? 0) >= limit, shown, cited,
     timings: reply.timings, trace: trace({ outcome: "answered", candidates }),
   };
 }

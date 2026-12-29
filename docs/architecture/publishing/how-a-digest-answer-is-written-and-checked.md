@@ -84,6 +84,11 @@ the previous question, not through history. The prompt is counted with the
 model's own tokenizer, and the last-ranked stories are left out until the answer
 fits within the device's `context_tokens`.
 
+With `think` on, a model that can
+[reason](how-a-readers-browser-loads-a-chat-model.md#answering-and-stopping)
+works through the stories before it answers. Its reasoning tokens are added to
+the answer limit, and the reader sees only the answer.
+
 ### What the reader sees
 
 [`show-answer.ts`](../../../packages/curious-chat/src/show-answer.ts) turns the
@@ -154,7 +159,8 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a model file's `max_output_tokens` replaces the answer limit |
+| `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a reasoning model adds its `reasoning.tokens` to the answer |
+| `think` | on | Whether a model that can reason does so before it answers |
 | `rewrite` | on; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | The search query, its guards, its rules and examples |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories` | true, -5, 2 | Reranking, the score below which a story is left out, and how many are read when none reaches it |
