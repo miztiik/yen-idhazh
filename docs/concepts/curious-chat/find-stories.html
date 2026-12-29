@@ -63,6 +63,7 @@
 		<h2>How the lists are merged</h2>
 		<p>Each list gives a story <code>1 / (k + rank)</code>, and the shares add up. A story near the top of both lists beats one at the top of only one. A larger <code>k</code> makes rank matter less.</p>
 		<p>After an answer, a follow-up also searches with the earlier question, and the stories that answer cited keep their place in at most half the slots.</p>
+		<p>When no story scores high enough, no model writes: the chat says it does not know and lists the closest stories.</p>
 		<p class="reference">
 			The rules and settings: <a href="../../architecture/publishing/how-a-reader-asks-the-digest.md">story choice</a> and
 			<a href="../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#rerank">reranking</a>.
@@ -142,7 +143,8 @@
 			function outcome(story, found) {
 				const at = found.kept.indexOf(story.id);
 				if (at >= 0) {
-					const why = found.cited.includes(story.id) ? ', the last answer cited it' : found.weak ? ', though none answers well' : '';
+					if (found.weak) return ['listed as closest: none answers, so no model writes', false];
+					const why = found.cited.includes(story.id) ? ', the last answer cited it' : '';
 					return ['read ' + (at + 1) + why, true];
 				}
 				if (!found.merged.includes(story.id)) return ['not found by either list', false];
@@ -233,7 +235,7 @@
 				svg.selectAll('line.floor').data(cut).join('line').attr('class', 'floor')
 					.attr('x1', x[2] - 40).attr('x2', x[2] + 40).transition().duration(300).attr('y1', (d) => d).attr('y2', (d) => d);
 				svg.selectAll('text.floor-note').data(cut).join('text').attr('class', 'floor-note').attr('text-anchor', 'middle')
-					.text('read above').attr('x', x[2] - 40).attr('y', (d) => d - 4);
+					.text(found.weak ? 'listed above' : 'read above').attr('x', x[2] - 40).attr('y', (d) => d - 4);
 			}
 
 			let latest = 0;

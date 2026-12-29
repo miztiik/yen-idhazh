@@ -30,8 +30,6 @@ export interface PromptTurn {
   earlier: string | null;
   kind: QuestionKind;
   stories: readonly PromptStory[];
-  /** True when no story scores as answering the question. */
-  weak: boolean;
   /** Today's UTC day, as YYYY-MM-DD. */
   today: string;
 }
@@ -89,13 +87,12 @@ export function buildAnswerMessages(turn: PromptTurn, settings: BrowserChatSetti
   // Only the reader's words sit beside the question: a model's rewrite may echo a story's title.
   const context = turn.earlier ? `\n(Asked after: ${oneLine(turn.earlier)})` : "";
   const instruction = turn.kind === "overview" ? prompts.overview_instruction : prompts.answer_instruction;
-  const asked = [turn.weak ? prompts.weak_note : null, instruction].filter(Boolean).join(" ");
   return [
     { role: "system", content: prompts.answer_system
       .replaceAll("{today}", longDate.format(new Date(`${turn.today}T00:00:00Z`))) },
     {
       role: "user",
-      content: `${untrustedBlock(blocks.join("\n\n"))}\n\nQuestion: ${oneLine(turn.question)}${context}\n${asked}`,
+      content: `${untrustedBlock(blocks.join("\n\n"))}\n\nQuestion: ${oneLine(turn.question)}${context}\n${instruction}`,
     },
   ];
 }

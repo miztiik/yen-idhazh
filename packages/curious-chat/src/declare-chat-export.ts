@@ -44,6 +44,11 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "Add the chat kind, small talk answered without stories, and the query call's reasoning; a file "
     + "written without it reads with null.",
   why: "A greeting is not a search, and a wrong reading of a question is diagnosed from the model's reasoning.",
+}, {
+  version: "2026-12-29",
+  change: "Add the declined outcome: the chat says it does not know, as no story scores as answering, and no "
+    + "model is asked.",
+  why: "A saved file shows which answers code wrote.",
 }] as const;
 
 const Ms = z.number().nonnegative();

@@ -90,6 +90,10 @@ no citation named a story outside its prompt, and no case ended in an error.
   answer in 5 on a GPU, and on a processor misses every share but the planted
   instructions.
 - SmolLM2, both sizes, never says it does not know.
+- Where no story reaches the reranker's floor, the chat now says it does not
+  know itself. On these answers that lifts Gemma 3 1B on a processor from 0.33
+  to 0.43 and SmolLM2 1.7B from 0.54 to 0.70; Qwen3.8 2B and Gemma 3 1B on a
+  phone, which already refuse, do not change.
 - Qwen3.8 2B's 4-bit processor build scores far above Gemma 3 1B there, but is
   not offered: this run's native engine writes 4.2 tokens a second with it, and
   [a browser 0.1](../../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md#adding-removing-or-swapping-a-model).

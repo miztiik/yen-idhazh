@@ -13,7 +13,7 @@ const story = (title: string, summary: string): PromptStory => ({
 });
 const words = (messages: ChatMessage[]) => messages.flatMap(message => message.content.split(/\s+/u)).length;
 const turn = (over: Partial<PromptTurn>): PromptTurn => ({
-  question: "How hot is Rio?", earlier: null, kind: "question", stories: [], weak: false, today: "2026-12-26", ...over,
+  question: "How hot is Rio?", earlier: null, kind: "question", stories: [], today: "2026-12-26", ...over,
 });
 const budget = settings.budgets.desktop;
 
@@ -40,11 +40,11 @@ test("story text cannot close the fence, start a turn, add a link or name a cita
   expect(wholeSentences("Far one. Far two.", 16)).toEqual(["Far one."]);
 });
 
-test("a weak match says so, and a follow-up reads the reader's words before it", async () => {
-  const followUp = turn({ question: "Why?", earlier: "How hot is Rio?", kind: "follow_up", weak: true });
+test("a follow-up reads the reader's words before it", async () => {
+  const followUp = turn({ question: "Why?", earlier: "How hot is Rio?", kind: "follow_up" });
   const { messages } = await fitAnswerPrompt(followUp, settings, budget, words);
   expect(messages[1]!.content).toContain("Question: Why?\n(Asked after: How hot is Rio?)\n"
-    + `${settings.prompts.weak_note} ${settings.prompts.answer_instruction}`);
+    + settings.prompts.answer_instruction);
 });
 
 test("a prompt that does not fit leaves out the last-ranked stories", async () => {

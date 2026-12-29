@@ -19,6 +19,7 @@ flowchart TD
   SITE[("Published headlines, summaries and vectors")] --> FIND
   FIND --> RANK["Helper worker: rerank"]
   RANK --> WRITE["Chat worker: write from the kept stories"]
+  RANK -.->|"no story answers"| SHOW
   WRITE --> SHOW["Page: clean and show the answer"]
   SHOW --> CHECK["Helper worker: check each claim"]
   CHECK --> KEEP[("Tab memory: trace, scores and thumbs")]
@@ -34,8 +35,9 @@ flowchart TD
   class HOST ext;
 ```
 
-A count stops after the search, and small talk stops after the rules or the
-restated question; [the five stages](how-a-digest-answer-is-written-and-checked.md#five-stages)
+A count stops after the search, small talk stops after the rules or the restated
+question, and a question no story answers stops after reranking with "I don't
+know"; [the five stages](how-a-digest-answer-is-written-and-checked.md#five-stages)
 say which work each kind skips.
 
 ## What runs where

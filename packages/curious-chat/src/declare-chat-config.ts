@@ -69,6 +69,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-29",
   change: "Add browser.tagline.",
   why: "The empty chat invites with the chat's own line, and what readers see is config.",
+}, {
+  version: "2026-12-29",
+  change: "Replace prompts.weak_note with weak_reply: when no story scores as answering, the chat says it does not "
+    + "know and asks no model.",
+  why: "Told that no story answers, small models answered anyway, from memory or unrelated stories.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -140,8 +145,10 @@ export const BrowserChatSettingsSchema = z.strictObject({
   rerank: z.strictObject({
     enabled: z.boolean(),
     keep_logit: z.number().describe("Stories scoring below this logit are left out, unless none reaches it."),
-    weak_stories: Positive.describe("Stories read when none reaches keep_logit."),
+    weak_stories: Positive.describe("Stories listed when none reaches keep_logit."),
   }),
+  weak_reply: z.string().min(1).describe(
+    "Said when no story reaches keep_logit, without asking the model."),
   verify: z.strictObject({
     entail_min: Share.describe("A claim is supported when a story entails it at least this strongly."),
     strong_entail_min: Share.describe("A disputed claim is supported only when a story entails it this strongly."),
@@ -155,7 +162,6 @@ export const BrowserChatSettingsSchema = z.strictObject({
   }),
   prompts: z.strictObject({
     answer_system: Prompt.describe("The instructions of an answer; {today} is replaced by today's date."),
-    weak_note: Prompt.describe("Tells the model that no story it reads scores as answering the question."),
     answer_instruction: Prompt.describe("Follows a question about the stories."),
     overview_instruction: Prompt.describe("Follows a question that asks for the leading stories."),
     chat_system: Prompt.describe("The instructions of a small-talk reply; {name} is replaced by the chat's name."),
