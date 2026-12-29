@@ -18,7 +18,7 @@ test("the reader sees no address, no unknown citation and no markup, even mid-wo
   for (let at = 0; at <= written.length; at += 1) {
     expect(showAnswer(written.slice(0, at), 2, false)).not.toMatch(/https|\.example|\.com|\[9|\*/u);
   }
-  expect(showAnswer("It rose [1, 2", 2, false)).toBe("It rose");
+  expect(showAnswer("It rose [1, 2", 2, { complete: false })).toBe("It rose");
 });
 
 test("an opening line about answering is not shown, even while it is written", () => {
@@ -57,11 +57,12 @@ test("words about the given text go, a citation before a sentence moves after it
 
 test("a first line that only repeats the question is not shown, even while it is written", () => {
   const written = "**Why Trump attacked Cuba** [1]\n\nTrump cited weapons [1].";
-  expect(showAnswer(written, 1, true, "WHY TRUMP ATTACKED CUBA")).toBe("Trump cited weapons [1].");
+  expect(showAnswer(written, 1, { question: "WHY TRUMP ATTACKED CUBA" })).toBe("Trump cited weapons [1].");
   for (let at = 0; at <= written.length; at += 1) {
-    expect(showAnswer(written.slice(0, at), 1, false, "WHY TRUMP ATTACKED CUBA")).not.toMatch(/why/iu);
+    expect(showAnswer(written.slice(0, at), 1, { complete: false, question: "WHY TRUMP ATTACKED CUBA" }))
+      .not.toMatch(/why/iu);
   }
-  expect(showAnswer("Clint Eastwood died [1].\nHe was 96 [1].", 1, true, "clint eastwood died"))
+  expect(showAnswer("Clint Eastwood died [1].\nHe was 96 [1].", 1, { question: "clint eastwood died" }))
     .toBe("Clint Eastwood died [1].\nHe was 96 [1].");
 });
 

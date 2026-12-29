@@ -71,8 +71,15 @@ function withoutEcho(text: string, question: string, complete: boolean): string 
   return said === asked && !/[.!]\s*$/u.test(first) ? rest.join("\n") : text;
 }
 
+export interface ShowOptions {
+  /** False while the answer is still being written. */
+  complete?: boolean;
+  /** The question, so a first line repeating it is dropped. */
+  question?: string;
+}
+
 /** `stories` is how many the model read; a citation of any other is dropped. */
-export function showAnswer(written: string, stories: number, complete = true, question = ""): string {
+export function showAnswer(written: string, stories: number, { complete = true, question = "" }: ShowOptions = {}): string {
   const arrived = (complete ? written : holdBack(written)).replace(ECHO, "").replace(RULE, "");
   const answer = withoutOpener(arrived, complete).replace(LINK, "$1").replace(HEADING, "").replace(EMPHASIS, "");
   const plain = (question ? withoutEcho(answer, question, complete) : answer).replace(STORY_CREDIT, "")

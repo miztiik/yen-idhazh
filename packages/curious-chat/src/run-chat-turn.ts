@@ -124,7 +124,7 @@ export async function runChatTurn(
     reasoning: null, cut_off: false, shown: "", cited: [], timings: null,
   };
   const showSoFar = (stories: number) =>
-    onText && ((text: string) => onText(showAnswer(text, stories, false, question)));
+    onText && ((text: string) => onText(showAnswer(text, stories, { complete: false, question })));
   /** Small talk the model judged and no story answers: it replies without stories. */
   const talk = async (candidates: CandidateTrace[]): Promise<ChatTurnResult> => {
     const written = showSoFar(0);
@@ -219,7 +219,7 @@ export async function runChatTurn(
   });
 
   // Small models often number the wrong story, so each sentence cites the story its words come from.
-  const shown = citeSentences(showAnswer(reply.answer, stories.length, true, question),
+  const shown = citeSentences(showAnswer(reply.answer, stories.length, { question }),
     stories.map(story => `${story.title}\n${story.summary}`), new Set(settings.stop_words), settings.cite);
   const cited = orderCitedStories(shown).map(number => {
     const { date, item_id } = stories[number - 1]!;
