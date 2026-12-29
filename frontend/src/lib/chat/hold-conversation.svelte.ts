@@ -67,6 +67,8 @@ export class ShownTurn {
 	cutOff = $state(false);
 	/** The step whose model was asked. */
 	writtenBy = $state.raw<LadderStep | null>(null);
+	/** The newest published day, read because today has nothing yet. */
+	newestDay = $state<string | null>(null);
 	readonly id: number;
 
 	constructor(id: number, question: string) {
@@ -185,6 +187,7 @@ export class Conversation {
 			this.record('curious-chat.query.rewritten', event.query);
 		} else if (event.stage === 'retrieve') {
 			turn.found = event.candidates;
+			turn.newestDay = event.newest_day;
 		} else {
 			turn.sources = event.stories.map(({ date, item_id, title, source_name, source_id }) =>
 				({ date, item_id, title, source_name, source_id }));

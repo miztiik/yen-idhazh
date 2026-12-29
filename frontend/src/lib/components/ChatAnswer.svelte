@@ -57,9 +57,16 @@
 			: plural(order.length, 'source', 'sources')
 	);
 	// Naming the days searched makes asking further back visibly change something.
+	const searchedDays = $derived.by(() => {
+		const window = turn.record.window;
+		if (!window) return null;
+		return window.from === window.to
+			? dayMonth(window.from)
+			: `${dayMonth(window.from)} to ${dayMonth(window.to)}`;
+	});
 	const nothingFound = $derived(
-		turn.record.window
-			? `Nothing from ${dayMonth(turn.record.window.from)} to ${dayMonth(turn.record.window.to)} answers that.`
+		searchedDays
+			? `Nothing from ${searchedDays} answers that.`
 			: `Those dates are outside what ${name} can search.`
 	);
 	// A model can write nothing at all, and a blank answer reads as broken.
@@ -122,6 +129,9 @@
 		{:else}
 			{#if answered && turn.sources.length > 0}
 				<ChatTrace steps={turn.steps} read={turn.sources.length} />
+			{/if}
+			{#if turn.newestDay}
+				<p class="status">Today's stories aren't out yet. These are from {dayMonth(turn.newestDay)}.</p>
 			{/if}
 			<div class="body">
 				{#if turn.outcome === 'count'}
