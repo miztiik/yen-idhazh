@@ -13,7 +13,7 @@ import { readGardenerServiceSettings } from "../src/read-gardener-service-settin
 import { readGardenerApiIdentity } from "../src/read-gardener-startup";
 import { buildHistoryCheckStartup, findFreePort, REPOSITORY_ROOT } from "./build-gardener-service";
 
-const PATH = GARDENER_ROUTES["get-corpus-squash-due"].path;
+const PATH = GARDENER_ROUTES["get-main-history-squash-due"].path;
 const settings = await readGardenerServiceSettings(REPOSITORY_ROOT);
 const REFUSED = { version: GARDENER_SCHEMA_VERSION, status: "refused", code: "INPUT" } as const;
 
@@ -34,7 +34,7 @@ describe("a GET command", () => {
     const startup = buildHistoryCheckStartup();
     const lease = randomBytes(GARDENER_LEASE_BYTES).toString("hex");
     const handed: unknown[] = [];
-    const app = createGardenerApp({ root: REPOSITORY_ROOT, startup, lease, settings, routes: { "get-corpus-squash-due": probeRoute(handed) } });
+    const app = createGardenerApp({ root: REPOSITORY_ROOT, startup, lease, settings, routes: { "get-main-history-squash-due": probeRoute(handed) } });
     const host = `127.0.0.1:${startup.server.port}`;
     const call = (headers: Record<string, string> = {}, path: string = PATH, method = "GET") => app.fetch(new Request(`http://${host}${path}`, {
       method, headers: { host, [GARDENER_LEASE_HEADER]: lease, ...headers },
@@ -88,7 +88,7 @@ describe("a GET command", () => {
     expect(schema.paths[PATH]!.get!.requestBody).toBeUndefined();
     expect(Object.keys(schema.paths[PATH]!.get!.responses)).not.toContain("413");
     expect(Object.keys(schema.paths[PATH]!.get!.responses)).toEqual(expect.arrayContaining(["200", "403", "409", "422"]));
-    expect(Object.keys(schema.components.schemas).sort()).toEqual(["GardenerHealth", "GardenerRefusal", "GetCorpusSquashDueResult"]);
+    expect(Object.keys(schema.components.schemas).sort()).toEqual(["GardenerHealth", "GardenerRefusal", "GetMainHistorySquashDueResult"]);
   });
 });
 
@@ -108,7 +108,7 @@ describe("a real listener, which hands a GET an empty body whatever it sends", (
     const handed: unknown[] = [];
     const listener = await serveApiApp(server, createApiApp({
       identity: readGardenerApiIdentity(startup, process.pid), writeEvent: () => {},
-      create: () => createGardenerApp({ root: REPOSITORY_ROOT, startup, lease, settings, routes: { "get-corpus-squash-due": probeRoute(handed) } }),
+      create: () => createGardenerApp({ root: REPOSITORY_ROOT, startup, lease, settings, routes: { "get-main-history-squash-due": probeRoute(handed) } }),
     }));
     stops.push(() => listener.stop(true));
 

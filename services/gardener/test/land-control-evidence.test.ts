@@ -28,7 +28,7 @@ beforeAll(async () => {
   world = await LandingWorld.create({ ...SEEDED, ".gitignore": "*.skip\nbackend/var/\n" });
   evidence = await writeNativeJobs([
     { job: "plan", attempt: 1, tasks: [{ operation: "plan", outcome: "success" }] },
-    { job: "history", attempt: 1, tasks: [{ operation: "check-history-eligibility", outcome: "success" }, { operation: "corpus-squash", outcome: "success" }] },
+    { job: "history", attempt: 1, tasks: [{ operation: "check-history-eligibility", outcome: "success" }, { operation: "squash-main-history", outcome: "success" }] },
   ]);
 }, 180_000);
 afterAll(async () => {

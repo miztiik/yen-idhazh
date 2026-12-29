@@ -59,8 +59,8 @@ The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 and `source-code` from `code-xml` in the same version.
 The story share button uses `share` from Lucide `share`, unmodified from the same version; the file's
 SHA-256 is `fd90ad02e644444f91764f5c80452488a09dc29b43cbe7b8c207a3706a425c5b`.
-The story's link to its publisher uses `arrow-up-right` from Lucide `arrow-up-right`, unmodified from
-the same version; the file's SHA-256 is
+The story's link to its publisher and the chat's source rows use `arrow-up-right` from Lucide
+`arrow-up-right`, unmodified from the same version; the file's SHA-256 is
 `3d0919815393eb9e61ba830ca7e6806240a606c099d8cfd244c3b47983fa9779`.
 The chat page uses `stop` from Lucide `square`, `check` from `check` and, for its New chat button,
 the listening player's `plus`, unmodified from the same version.

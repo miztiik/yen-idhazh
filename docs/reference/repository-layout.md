@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -157,7 +157,7 @@ window has to survive a fresh checkout.
 
 `corpus/harvested-articles/` is the configured root of the live collection.
 Its `corpus.meta.json` names the verified, LF content-addressed parts under
-`active/`. Its `corpus-squash.meta.json` is the separate Gardener-only history
+`active/`. Its `squash-main-history.meta.json` is the separate Gardener-only history
 checkpoint. Frozen examples and reference datasets are siblings, not part of
 this collection. The [API reference](harvest-corpus-api.md) owns the location,
 admission and monthly replacement rules.

@@ -100,7 +100,7 @@ test("a publish-role child serves its owner one command and nothing of another j
 
       expect(GardenerHealthSchema.parse(await (await get(HEALTH_PATH)).json())).toMatchObject({ role: "publish-fingerprints", command_accepted: false });
       // The role is served its own route and no other job's: the plan, the shard and the history routes are a 404 even though they are declared.
-      for (const name of ["plan-gardener-shards", "run-gardener-shard", "rewrite-corpus-history", "get-corpus-squash-due"] as const) {
+      for (const name of ["plan-gardener-shards", "run-gardener-shard", "squash-main-history", "get-main-history-squash-due"] as const) {
         const { method, path } = GARDENER_ROUTES[name];
         await refusedAs(method === "GET" ? await get(path) : await send(method, path, none), 404);
       }

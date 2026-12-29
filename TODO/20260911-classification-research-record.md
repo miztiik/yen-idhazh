@@ -1,6 +1,6 @@
 # Classification research record - the design conversation of 2026-09-10 and 2026-09-11
 
-**Last Updated**: 2026-09-11
+**Last Updated**: 2026-12-29
 
 Working material under `TODO/`. Not a `docs/` page, not a plan, and nothing here
 is a row anybody is executing.
@@ -10,10 +10,8 @@ is a row anybody is executing.
 ## 1. What this records
 
 This is the decision and research record for the design conversation of
-2026-09-10 and 2026-09-11, the conversation that produced
-[`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md),
-[`20260910-24-day-sharded-ledgers-plan.md`](20260910-24-day-sharded-ledgers-plan.md)
-and
+2026-09-10 and 2026-09-11. It produced the now-retired classification and
+day-ledger plans and the remaining placement plan,
 [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md).
 Its job is to let a future agent reconstruct **why** those three plans say what
 they say, without the conversation: every decision, who took it and on what day,
@@ -420,8 +418,8 @@ Three consequences, stated plainly:
 
 ## See also
 
-- [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md) - the plan this conversation produced; its section 0.3 carries the budget arithmetic and its section 26 the open gaps section 8 extends.
-- [`20260910-24-day-sharded-ledgers-plan.md`](20260910-24-day-sharded-ledgers-plan.md) - the ledger work the same conversation split out.
+- [`../docs/concepts/classification.md`](../docs/concepts/classification.md) - the current classification contract and reader treatment.
+- [`../docs/concepts/partitions.md`](../docs/concepts/partitions.md) - the current day/month partition rule that replaced the retired ledger plan.
 - [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md) - the placement work the same conversation split out; section 4's synthesis is the finding it should be read against.
 - [`20260911-26-retire-prerender-plan.md`](20260911-26-retire-prerender-plan.md) - the plan that took the prerender finding in section 8 and, having read the tree, ruled the opposite way on half of it.
 - [Summary and plan call](../docs/architecture/summarize/prompt.md#the-second-call-writes-this-summary-and-the-article-is-read-once) - the current two-call behavior.

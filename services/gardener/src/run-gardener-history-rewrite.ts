@@ -4,13 +4,13 @@ import { createRootContext } from "@idhazh/common-contracts";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { GardenerTaskError } from "./capture-gardener-failure";
-import { RewriteCorpusHistoryResultSchema } from "./declare-rewrite-corpus-history";
+import { SquashMainHistoryResultSchema } from "./declare-squash-main-history";
 import { readControlMeasurementTailMs } from "./read-control-measurement-tail";
 import { UNPREPARED_WARNING } from "./read-gardener-control-run";
 import { readGardenerHistoryRewriteEnvironment } from "./read-gardener-history-environment";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
-import { reportCorpusHistoryOutcome } from "./report-corpus-history-outcome";
 import { reportGardenerFailure, reportGardenerRefusal } from "./report-gardener-failure";
+import { reportMainHistorySquashOutcome } from "./report-main-history-squash-outcome";
 import { readHistoryRootArgument, resolveHistoryRoot } from "./resolve-history-root";
 import { superviseGardenerTask } from "./supervise-gardener-task";
 
@@ -43,7 +43,7 @@ async function runGardenerHistoryRewrite(root: string, args: readonly string[], 
       today: environment.today, writesAllowed: true, history_root: historyRoot, control: environment.control,
       run: { run_id: environment.run_id, attempt: environment.attempt, started_at, context: createRootContext() },
     },
-    route: "rewrite-corpus-history", body: {}, result: RewriteCorpusHistoryResultSchema,
+    route: "squash-main-history", body: {}, result: SquashMainHistoryResultSchema,
     // A rewrite is minutes of git. When the owner stops waiting, the child starts no further pass or push.
     timeoutMs: settings.history_rewrite_timeout_ms + tailMs, timedOutCode: "CANCELLED",
   });
@@ -52,7 +52,7 @@ async function runGardenerHistoryRewrite(root: string, args: readonly string[], 
     writeLogLine(report.line);
     return report.exitCode;
   }
-  const report = reportCorpusHistoryOutcome(reply.result);
+  const report = reportMainHistorySquashOutcome(reply.result);
   process.stdout.write(`${report.line}\n`);
   return report.exitCode;
 }

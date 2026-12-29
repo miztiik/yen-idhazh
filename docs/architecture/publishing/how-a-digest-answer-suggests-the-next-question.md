@@ -31,8 +31,11 @@ Each line of the reply is checked in order, and the first rule it breaks drops i
 | --- | --- |
 | `not one question` | It does not end in exactly one "?" |
 | `does not ask` | Its first word is not in `question_words` |
+| `only looks something up` | It starts with one of `lookup_openings`, such as "What is" or "How much" |
+| `quotes the answer` | It puts words in double quotes |
 | `too short or too long` | It is outside `min_words` to `max_words` |
 | `speaks to the reader` | It says "you", "your" or "I" |
+| `asks about the text` | It asks about "the article", "the story" or "the coverage" |
 | `names a web address` | It holds a link or a domain |
 | `names something the answer does not` | A capitalised name or a number is in neither the question nor the answer |
 | `off the subject` | It shares no content word with them |
@@ -57,9 +60,9 @@ Under `browser.follow_ups` in
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `max_questions` | 2 | The most offered; 0 for none |
-| `prefill`, `output_tokens` | "1.", 64 | How the reply starts and its length |
+| `prefill`, `output_tokens` | "1. Why", 64 | How the reply starts, asking for a cause first, and its length |
 | `answer_chars` | 1200 | How much of the answer the model reads |
-| `min_words`, `max_words`, `question_words`, `max_overlap` | 4, 15, 21 words, 0.6 | The rules above |
+| `min_words`, `max_words`, `question_words`, `lookup_openings`, `max_overlap` | 4, 18, 21 words, 7 openings, 0.6 | The rules above |
 | `system`, `example`, `closing` | - | What the model is asked |
 
 ## Design rationale
@@ -75,6 +78,12 @@ the reader does the reasoning. The cost is one more short model call.
 A small model invents names, repeats itself and can copy instructions out of a
 story. A suggestion is a button the reader may tap, so it must pass rules code can
 check, and a failed one is dropped, never repaired.
+
+### No similarity guard
+
+Dropping a suggestion too close in meaning to the question was measured with the
+page's sentence encoder. Rephrasings scored 0.54 to 0.82 and good follow-ups 0.40
+to 0.87, so no threshold separates them.
 
 ## See also
 

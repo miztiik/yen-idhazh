@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { cutRepetition } from "../src/cut-repetition";
 import { describeAnswerRun } from "../src/describe-answer-run";
 import { layOutAnswer } from "../src/lay-out-answer";
+import { numberListedSources } from "../src/number-listed-sources";
 import { orderCitedStories } from "../src/order-cited-stories";
 import { showAnswer } from "../src/show-answer";
 import { promptOpensReasoning, splitReply } from "../src/split-reply";
@@ -55,6 +56,23 @@ test("words about the given text go, a citation before a sentence moves after it
   }
 });
 
+test("a first line that only repeats the question is not shown, even while it is written", () => {
+  const written = "**Why Trump attacked Cuba** [1]\n\nTrump cited weapons [1].";
+  expect(showAnswer(written, 1, true, "WHY TRUMP ATTACKED CUBA")).toBe("Trump cited weapons [1].");
+  for (let at = 0; at <= written.length; at += 1) {
+    expect(showAnswer(written.slice(0, at), 1, false, "WHY TRUMP ATTACKED CUBA")).not.toMatch(/why/iu);
+  }
+  expect(showAnswer("Clint Eastwood died [1].\nHe was 96 [1].", 1, true, "clint eastwood died"))
+    .toBe("Clint Eastwood died [1].\nHe was 96 [1].");
+});
+
+test("instruction labels copied back as headings, and words about the stories, are not shown", () => {
+  expect(showAnswer("Main Point: China warned of countermeasures [1].\n\nFacts:\n\n- It passed 331-0 [1].", 1))
+    .toBe("China warned of countermeasures [1].\n\n- It passed 331-0 [1].");
+  expect(showAnswer("The stories collectively suggest that cash demand rose [1].", 1)).toBe("Cash demand rose [1].");
+  expect(showAnswer("The story is: the strikes drew protests [1].", 1)).toBe("The strikes drew protests [1].");
+});
+
 test("an interjection goes but its sentence stays, and the model's story numbering is not spoken", () => {
   expect(showAnswer("Okay, based on the provided text, Clint Eastwood is not alive. The text states that he died [1].", 1))
     .toBe("Clint Eastwood is not alive. He died [1].");
@@ -68,13 +86,15 @@ test("an interjection goes but its sentence stays, and the model's story numberi
   expect(showAnswer("Based on the information provided, the bill passed [1].", 1)).toBe("The bill passed [1].");
 });
 
-test("a shown answer lays out as paragraphs and lists, each citation after its words", () => {
-  expect(layOutAnswer("Rates rose [1][2]. Stocks fell [2].\n\n- Oil up [1]\n- Gold flat")).toEqual([
-    { list: false, lines: [[
-      { text: "Rates rose ", cites: [1, 2] }, { text: ". Stocks fell ", cites: [2] }, { text: ".", cites: [] },
-    ]] },
-    { list: true, lines: [[{ text: "Oil up ", cites: [1] }], [{ text: "Gold flat", cites: [] }]] },
+test("a shown answer lays out as paragraphs and lists, without its citations", () => {
+  expect(layOutAnswer("Rates rose [1][2]. Stocks fell [2].\n\n- Oil up [1]\n- [2] Gold flat since [2026]")).toEqual([
+    { list: false, lines: ["Rates rose. Stocks fell."] },
+    { list: true, lines: ["Oil up", "Gold flat since [2026]"] },
   ]);
+});
+
+test("the checks name a source by its number on the list", () => {
+  expect(numberListedSources([5, 2, 3], [2, 5])).toEqual([1, 2]);
 });
 
 test("a reply is cut where it repeats a sentence, as a small model looping on the refusal does", () => {
@@ -123,10 +143,10 @@ test("the line under an answer names the model, the time, and the tokens and spe
   expect(plain(describeAnswerRun(null, none, 180))).toEqual([null, "No model needed \u00b7 0.2 s"]);
 });
 
-test("copying an answer keeps its story numbers and lists the sources under it by them", () => {
-  const text = writeAnswerCopy("Rates rose [2]. Stocks fell [5][2].", [2, 5],
+test("copying an answer drops its citations and numbers the sources under it as the list does", () => {
+  const text = writeAnswerCopy("Rates rose [2]. Stocks fell [5][2].",
     [{ title: "Rates", source_name: "Mint", url: "https://a.test/1" },
       { title: "Stocks", source_name: "BBC", url: "https://a.test/2" }]);
-  expect(text).toBe("Rates rose [2]. Stocks fell [5][2].\n\n"
-    + "[2] Rates (Mint) https://a.test/1\n[5] Stocks (BBC) https://a.test/2");
+  expect(text).toBe("Rates rose. Stocks fell.\n\n"
+    + "1. Rates (Mint) https://a.test/1\n2. Stocks (BBC) https://a.test/2");
 });

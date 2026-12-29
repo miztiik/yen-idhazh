@@ -4,8 +4,8 @@ import { createRootContext } from "@idhazh/common-contracts";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { GardenerTaskError } from "./capture-gardener-failure";
-import { GetCorpusSquashDueResultSchema } from "./declare-get-corpus-squash-due";
-import { formatCorpusSquashDueOutputs } from "./format-corpus-squash-due-outputs";
+import { GetMainHistorySquashDueResultSchema } from "./declare-get-main-history-squash-due";
+import { formatMainHistorySquashDueOutputs } from "./format-main-history-squash-due-outputs";
 import { readControlMeasurementTailMs } from "./read-control-measurement-tail";
 import { UNPREPARED_WARNING } from "./read-gardener-control-run";
 import { readGardenerHistoryCheckEnvironment } from "./read-gardener-history-environment";
@@ -44,7 +44,7 @@ async function runGardenerHistoryCheck(root: string, args: readonly string[], si
       control: environment.control,
       run: { run_id: environment.run_id, attempt: environment.attempt, started_at, context: createRootContext() },
     },
-    route: "get-corpus-squash-due", result: GetCorpusSquashDueResultSchema,
+    route: "get-main-history-squash-due", result: GetMainHistorySquashDueResultSchema,
     // The check reads a few small files, so a reply that does not come in time means the run is stopped.
     timeoutMs: settings.history_check_timeout_ms + tailMs, timedOutCode: "CANCELLED",
   });
@@ -54,7 +54,7 @@ async function runGardenerHistoryCheck(root: string, args: readonly string[], si
     return report.exitCode;
   }
   // The workflow appends stdout to its step outputs, so nothing but these six lines goes there.
-  process.stdout.write(`${formatCorpusSquashDueOutputs(reply).join("\n")}\n`);
+  process.stdout.write(`${formatMainHistorySquashDueOutputs(reply).join("\n")}\n`);
   return 0;
 }
 

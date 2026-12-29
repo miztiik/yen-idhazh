@@ -1,7 +1,7 @@
 /** Do two commits differ only in data and documentation that publication may take without new CI proof? */
 import {
-  CommitShaSchema, CORPUS_ACTIVE_DIRECTORY, CORPUS_CHECKPOINT_NAME, CORPUS_DATASET_ROOT_PATTERN,
-  CORPUS_DIRECTORY, CORPUS_MANIFEST_NAME, CORPUS_SETTINGS_PATH,
+  CommitShaSchema, CORPUS_ACTIVE_DIRECTORY, CORPUS_DATASET_ROOT_PATTERN,
+  CORPUS_DIRECTORY, CORPUS_MANIFEST_NAME, CORPUS_SETTINGS_PATH, SQUASH_CHECKPOINT_NAME,
 } from "@idhazh/common-contracts";
 import type { PagesConfig } from "./load-pages-config";
 
@@ -87,7 +87,7 @@ export function createPublishedCodeComparer(input: {
     if (changes === null) return false;
     const changed = changes.get(dataset);
     return changed === undefined || await treeChanges(changed[0], changed[1], new Map([
-      [CORPUS_ACTIVE_DIRECTORY, TREE_MODE], [CORPUS_MANIFEST_NAME, FILE_MODE], [CORPUS_CHECKPOINT_NAME, FILE_MODE],
+      [CORPUS_ACTIVE_DIRECTORY, TREE_MODE], [CORPUS_MANIFEST_NAME, FILE_MODE], [SQUASH_CHECKPOINT_NAME, FILE_MODE],
     ])) !== null;
   }
 

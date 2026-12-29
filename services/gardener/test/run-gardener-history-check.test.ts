@@ -15,7 +15,7 @@ afterAll(removeCheckoutRoots);
 
 const CLI = fileURLToPath(new URL("../src/run-gardener-history-check.ts", import.meta.url));
 const EVIDENCE = `backend/var/gardener/history/check/${serverEvidenceFilename("gardener")}`;
-const CHECKPOINT = "corpus/test-owner/corpus-squash.meta.json";
+const CHECKPOINT = "corpus/test-owner/squash-main-history.meta.json";
 // Text no line the owner prints may repeat: what a file held is never part of a refusal.
 const MARKER = "marker-text-from-the-file";
 // A day that is not the day the test runs: the evidence is dated by the control run id, never by the clock.
@@ -53,7 +53,7 @@ async function buildCodeRoot(): Promise<string> {
 async function buildDataRoot(checkpoint: unknown): Promise<string> {
   const root = await makeCheckoutRoot();
   await mkdir(join(root, ".git"));
-  await writeCommittedFile(root, "config/gardener/corpus-squash.json", JSON.stringify({
+  await writeCommittedFile(root, "config/gardener/squash-main-history.json", JSON.stringify({
     dry_run: false, every_days: 30, kind: "history", lifecycle_status: "active", max_deletes_per_run: null, owns: ["corpus"],
     window: { unit: "days", value: 60 },
   }));

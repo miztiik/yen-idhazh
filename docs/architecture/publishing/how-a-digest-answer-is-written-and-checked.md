@@ -56,7 +56,7 @@ replies with labelled lines:
 A follow-up's call also reads the previous question and the title of the first
 story its answer cited, fenced as untrusted text, so "who does that affect" can
 name what "that" is. A question typed all in capitals is read lower-cased. The
-type words in `intent.type_words` ("why", "affect", "what next") decide the type
+type words in `intent.type_words` ("why", "affect", "will") decide the type
 first, then the model's `Type:`, else `what`.
 
 The labelled lines are the only ones read, and nothing after the searches is.
@@ -107,14 +107,18 @@ The prompt is a system turn, today's date filled in, and then one user turn: the
 stories, numbered, each with its title, source, day and summary (whole sentences
 up to the device's `story_chars`), fenced as untrusted text; the question, after
 the previous one for a follow-up; and the instruction. The prompts make the model
-a thinking partner rather than a lecturer: name who claims what, set accounts
-that disagree side by side, give a cause only when a story reports one, say when
-the facts fall short, and test a view the reader offers. A model that can reason
-reads `prompts.answer_system` and the instruction for the question's type
-(`prompts.type_instructions`, ending with `prompts.closing`). A small model,
-which copies long instructions back, reads the short `prompts.plain_system` and
-instruction. Both ask for the story number after each fact, and for "I don't
-know" when the stories do not contain the answer.
+a thinking partner rather than a lecturer: join the stories into one account,
+name who claims what and who denies it, give a cause only when a story reports
+one, say when the facts fall short, and test a view the reader offers. A model
+that can reason reads `prompts.answer_system` and the instruction for the
+question's type (`prompts.type_instructions`, ending with `prompts.closing`). A
+small model, which copies long instructions back, reads the short
+`prompts.plain_system` and instruction. Both ask for the story number after each
+fact, and for "I don't know" when the stories do not contain the answer.
+
+A model rarely looks for a denial itself. When a sentence of a story read holds a
+`prompts.dispute_words` phrase and a topic word of the question, the explanation's
+instruction ends with `prompts.dispute_note`, naming those stories by number.
 
 Story text passes through the shared
 [source-text cleaner](../contracts/schemas.md) and is joined to one line a field,
@@ -137,10 +141,12 @@ model's words into the shown answer, while they arrive and once more at the end.
 It removes addresses, so a story cannot plant a link (a bare domain keeps its
 name: "Amazon.com" reads as "Amazon"), citations of stories the model did not
 read, copied story credits, an opening line about answering ("Okay, here's my
-response:"), words about the given text ("Based on the provided text, ..."), a
-sentence naming the prompt's own markers, a closing offer of more help, and
-headings, rules, emphasis and link targets. A citation
+response:"), a first line that only repeats the question, labels copied from the
+instructions ("Main point:", "Facts:"), words about the given text ("Based on the
+provided text, ..."), a sentence naming the prompt's own markers, a closing offer
+of more help, and headings, rules, emphasis and link targets. A citation
 written before a sentence moves after it, where the check and the page read it.
+The page draws no citations: it reads them to choose the sources it lists.
 A citation or word still being written is held back until whole. Nothing else is
 withheld or changed, and the page draws it as text, never as markdown or HTML.
 
@@ -149,11 +155,12 @@ Small models often number the wrong story, or none. So once the answer is whole,
 checks each sentence's words against each read story's title and summary, rarer
 words counting more. When a story holds `cite.min_share` of them, the sentence
 cites it, unless a story the model cited is within `cite.margin` of the best.
-Refusals and lead-ins are left alone, and the words never change.
+Refusals, lead-ins and sentences citing two or more stories, which set accounts
+side by side, are left alone, and the words never change.
 
 | Outcome | When | What the reader sees |
 | --- | --- | --- |
-| `answered` | The model wrote | The answer, its citations and its sources |
+| `answered` | The model wrote | The answer and its sources |
 | `declined` | No candidate story reaches `rerank.keep_logit` | `weak_reply` and the closest stories |
 | `nothing_found` | No candidate story | Which days were searched |
 | `count` | A count | The count sentence code wrote |

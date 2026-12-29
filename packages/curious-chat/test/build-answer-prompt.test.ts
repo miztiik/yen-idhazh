@@ -67,6 +67,22 @@ test("a prompt that does not fit leaves out the last-ranked stories", async () =
   await expect(fit(20)).rejects.toThrow("does not fit");
 });
 
+test("an explanation is told which stories deny or doubt something about the question", async () => {
+  const stories = [
+    story("Cuba strikes", "Trump said Cuba built drones."),
+    story("Havana reacts", "Cuba's president denied the drone claim."),
+    story("Court ruling", "A court rejected an unrelated appeal."),
+  ];
+  const note = settings.prompts.dispute_note.replace("{stories}", "[2]");
+  const explained = await fitAnswerPrompt(
+    turn({ question: "Why did Trump strike Cuba?", stories, type: "why" }), settings, budget, words);
+  expect(explained.messages[1]!.content).toEndWith(` ${note}`);
+  // A small model copies longer instructions back, so its short one has no note.
+  const short = await fitAnswerPrompt(
+    turn({ question: "Why did Trump strike Cuba?", stories, style: "plain", type: "why" }), settings, budget, words);
+  expect(short.messages[1]!.content).not.toContain("denial or doubt");
+});
+
 test("a model's switch ends the system message and leaves the others", () => {
   const messages: ChatMessage[] = [{ role: "system", content: "Rules." }, { role: "user", content: "Question?" }];
   expect(appendSystemSuffix(messages, "/system_override"))
