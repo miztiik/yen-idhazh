@@ -1,11 +1,11 @@
 {
   "version": "2026-12-29",
   "changelog": [
+    {"version": "2026-12-29", "change": "Merge events again after two agreeing runs, each pair only once the judge confirms it."},
     {"version": "2026-12-29", "change": "Keep editions apart when the headlines share only an opening that names the series, and name index columns."},
     {"version": "2026-12-28", "change": "Keep editions of one recurring series, such as daily price columns, out of one event."},
     {"version": "2026-12-27", "change": "Give an event a second topic when it clearly fits one."},
-    {"version": "2026-12-27", "change": "Ask why and how each multi-report event happened."},
-    {"version": "2026-12-27", "change": "Declare the hot-topic pill: when a topic or event is hot, which stories wear the pill, and its gate."}
+    {"version": "2026-12-27", "change": "Ask why and how each multi-report event happened."}
   ],
   "window_days": 14,
   "published_root": "frontend/public/digest",
@@ -73,7 +73,7 @@
     "recovery_rule_names": 10,
     "anchor_months": 12,
     "signature_months": 24,
-    "merge_split_agreeing_runs": 10,
+    "merge_split_agreeing_runs": 2,
     "merge_gap_days": 10,
     "merge_name_max_events": 5,
     "merge_shared_names": 1,

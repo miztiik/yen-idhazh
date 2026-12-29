@@ -1,11 +1,11 @@
 {
-  "version": "2026-12-28",
+  "version": "2026-12-29",
   "changelog": [
+    {"version": "2026-12-29", "change": "Declare the precision of the merges the judge is asked to confirm; merges now need its yes."},
     {"version": "2026-12-28", "change": "Declare the share of events also in a second topic."},
     {"version": "2026-12-28", "change": "Declare how often the reports support an event's facts and its why and how."},
     {"version": "2026-12-28", "change": "Declare the hot-topic pill's share of home stories and its judged precision."},
-    {"version": "2026-12-28", "change": "Score the labelled replay on event labels; event joins climb on wrong joins, with missed joins a veto."},
-    {"version": "2026-12-27", "change": "Declare the event lifecycle counts and the chance score of the odd-one-out measures."}
+    {"version": "2026-12-28", "change": "Score the labelled replay on event labels; event joins climb on wrong joins, with missed joins a veto."}
   ],
   "metrics": [
     {"id": "events_across_topics", "level": "tree", "name": "Events split across topics",
@@ -223,9 +223,9 @@
      "unit": "count", "direction": "band", "target": null, "role": "watch", "adds_over_runs": true,
      "informs": "The dormancy thresholds and tau", "cost": "code", "version": "2026-12-27"},
     {"id": "event_merges", "level": "event", "name": "Events merged",
-     "meaning": "Events merged into another this run, after two runs agreed.",
+     "meaning": "Events merged into another this run, after two runs agreed and the judge confirmed the pair.",
      "unit": "count", "direction": "band", "target": null, "role": "watch",
-     "informs": "The merge and split rules", "cost": "code", "version": "2026-12-27"},
+     "informs": "The merge and split rules", "cost": "code", "version": "2026-12-29"},
     {"id": "event_splits", "level": "event", "name": "Events split off",
      "meaning": "Events split from another this run, after two runs agreed.",
      "unit": "count", "direction": "band", "target": null, "role": "watch",
@@ -242,6 +242,10 @@
      "meaning": "Share of judged splits where the leaving part's founding report does not belong to the event it left.",
      "unit": "share", "direction": "higher", "target": null, "role": "watch",
      "informs": "The merge and split rules", "cost": "judged", "nightly_sample": 5, "version": "2026-12-27"},
+    {"id": "event_merge_proposal_precision", "level": "event", "name": "Proposed merges the judge confirms",
+     "meaning": "Share of judged merge proposals whose two founding reports the judge says tell one happening; only those merge.",
+     "unit": "share", "direction": "higher", "target": null, "role": "watch",
+     "informs": "The merge rule", "cost": "judged", "nightly_sample": 15, "version": "2026-12-29"},
     {"id": "event_edge_precision", "level": "event", "name": "Linked story cluster precision",
      "meaning": "Share of judged new follows and related links whose two reports are linked developments.",
      "unit": "share", "direction": "higher", "target": null, "role": "watch",

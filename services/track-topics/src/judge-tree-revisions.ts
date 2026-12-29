@@ -3,8 +3,8 @@ import type { Story } from "./declare-topic-contracts";
 import type { TreeRevision } from "./declare-tree-stage-contracts";
 import type { CaseCandidate, CaseStratum, CaseSubject } from "./list-tree-candidates";
 
-/** The case feature that marks a revision question, so it scores only the revision's precision. */
-export const REVISION_FEATURES = { merge: "revision_merge", split: "revision_split" } as const;
+/** The case features that mark a revision question, so it scores only the revision's or the proposal's precision. */
+export const REVISION_FEATURES = { merge: "revision_merge", split: "revision_split", proposal: "merge_proposal" } as const;
 
 const dayOf = (story: Story) => Date.parse(`${story.date}T00:00:00Z`) / 86_400_000;
 
@@ -32,11 +32,11 @@ export async function listRevisionStrata(
   if (revisions.length === 0) return [];
   const days = [...new Set(revisions.flatMap(one => [one.report, ...one.members].map(ref => ref.day)))].sort();
   const published = new Map((await readDays(days)).map(story => [story.story_id, story]));
-  return (["merge", "split"] as const).map(kind => ({
+  return (["merge", "split", "proposal"] as const).map(kind => ({
     pool: REVISION_FEATURES[kind], name: REVISION_FEATURES[kind], size: 1,
     units: revisions.filter(revision => revision.kind === kind).flatMap(revision => {
       const candidate = revisionCase(revision, published);
-      return candidate === null ? [] : [{ key: revision.other_event_id, build: () => [candidate] }];
+      return candidate === null ? [] : [{ key: `${revision.event_id} ${revision.other_event_id}`, build: () => [candidate] }];
     }),
   }));
 }

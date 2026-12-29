@@ -45,7 +45,9 @@ A run's [event merges and splits](topic-tree.md#merging-and-splitting) are asked
 as `event_join` too: does the moved part's founding report belong to the event,
 shown its founder and newest reports? A merge is right on YES and a split on NO.
 These cases score only that change's precision, and a run draws up to 5 of each
-kind.
+kind. A proposed merge that enough runs agree on is asked the same way, the later
+event's founding report against the earlier event's alone: only a YES lets it
+merge, and the answers score the merge rule. A run draws up to 15.
 
 A question never shows a score, the current grouping or a role. Both readings
 swap the sides or reshuffle the items. A case's id comes from its task and its
@@ -178,7 +180,7 @@ bound a share by the cases' effective number. Every version is filed in
 | `config/judges/content-similarity-judge.json` `tree_cases` | Cases a night, lookback, reasoning budgets, repeat penalty, one prompt file a task |
 
 A night draws about 150 live and 35 frozen cases, plus up to 10 about the run's
-merges and splits and up to 20 for the trials.
+merges and splits, up to 15 proposed merges and up to 20 for the trials.
 Tree cases run after the pair draw and stop at the shard's deadline; what is
 left is asked on a later night.
 

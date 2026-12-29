@@ -28,11 +28,15 @@ export type EventRevisionInput = EventMoves & {
   settings: Pick<TrackTopicsSettings, "events" | "tree"> & { labelReuseOverlap: number };
   /** Events holding editions of one series never merge. */
   holdsEdition: HoldsEdition;
+  /** Pairs of events the judge said tell one happening; no other pair merges. */
+  confirmedMerges: readonly (readonly [string, string])[];
 };
 
 export type EventRevisionOutcome = {
   aliases: GraphAlias[];
   revisions: TreeRevision[];
+  /** Agreed merges that wait for the judge. */
+  questions: TreeRevision[];
   checked: number;
   proposed: { merges: number; splits: number };
   held: number;
@@ -212,6 +216,18 @@ async function applyMerges(
   return { aliases, revisions };
 }
 
+/** The later founding report asked against the earlier one: do they tell one happening? */
+function mergeQuestion(tree: TopicTree, ids: readonly [string, string]): TreeRevision {
+  const founded = (id: string) => tree.events.get(id)!.created_at;
+  const [earlier, later] = [...ids].sort((a, b) => founded(a).localeCompare(founded(b)) || a.localeCompare(b));
+  const founding = (id: string) => shownReport(tree, anchorClusterOf(tree, id), tree.events.get(id)!.founder_story_id);
+  return {
+    kind: "proposal", event_id: earlier!, other_event_id: later!,
+    cluster_ids: [...tree.events.get(later!)!.cluster_ids].sort(), reverses_merge: false,
+    report: founding(later!), members: [founding(earlier!)],
+  };
+}
+
 export async function reviseEventTree(input: EventRevisionInput): Promise<EventRevisionOutcome> {
   const { tree, settings, graph, runId } = input;
   const rule: RevisionRule = {
@@ -261,8 +277,13 @@ export async function reviseEventTree(input: EventRevisionInput): Promise<EventR
     const held = tree.events.get(id)!.cluster_ids;
     return { ...points.get(id)!, clusters: points.get(id)!.clusters.filter(c => held.has(c.id)), ...spanOf(tree, id) };
   };
-  const merged = await applyMerges(input, merges.filter(one => agreed.has(keyOf("merge", one.event_ids))), needed,
+  const agreedMerges = merges.filter(one => agreed.has(keyOf("merge", one.event_ids)));
+  const confirmed = new Set(input.confirmedMerges.map(pair => keyOf("merge", pair)));
+  const judged = (ids: readonly string[]) => confirmed.has(keyOf("merge", ids));
+  const questions = agreedMerges.filter(one => !judged(one.event_ids)).map(one => mergeQuestion(tree, one.event_ids));
+  const merged = await applyMerges(input, agreedMerges.filter(one => judged(one.event_ids)), needed,
     async (held, other) => {
+      if (!judged([held[0]!, other])) return false;
       if (await findEventMerge(afterSplits(held[0]!), afterSplits(other), rule, mergeJoins) === null) return false;
       for (const id of held) if (await inOneSeries(id, other)) return false;
       return true;
@@ -270,6 +291,7 @@ export async function reviseEventTree(input: EventRevisionInput): Promise<EventR
   return {
     aliases: merged.aliases,
     revisions: [...split, ...merged.revisions],
+    questions,
     checked: checked.length,
     proposed: { merges: merges.length, splits: splits.length },
     held: found.filter(result => result.held).length,

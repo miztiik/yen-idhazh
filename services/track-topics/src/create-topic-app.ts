@@ -282,6 +282,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },
       baseSnapshotId: request.base_snapshot_id,
       now: new Date().toISOString(),
+      confirmedMerges: request.confirmed_merges,
     });
     return {
       body: ReviseEventTreeResponseSchema.parse({
@@ -291,6 +292,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
         proposed_splits: outcome.proposed.splits,
         held_splits: outcome.held,
         revisions: outcome.revisions,
+        merge_questions: outcome.questions,
       }),
       items: outcome.checked,
     };

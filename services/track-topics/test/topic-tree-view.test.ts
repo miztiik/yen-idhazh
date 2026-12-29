@@ -126,8 +126,8 @@ describe("the view of a grown tree", () => {
     ];
     const placed = { "news-01": cluster(1), "news-05": cluster(1), "news-02": cluster(2) };
     const widenedInto = { ...placed, "news-03": cluster(2), "news-04": cluster(2) };
-    const run = (runId: string, stories: Story[], into: Record<string, string>) =>
-      runTreeJob(harness, { stories, placed: into, recipe: RECIPE, encode: angled, settings, revise: runId });
+    const run = (runId: string, stories: Story[], into: Record<string, string>, confirmed: [string, string][] = []) =>
+      runTreeJob(harness, { stories, placed: into, recipe: RECIPE, encode: angled, settings, revise: runId, confirmed });
     await run("run-1", founders, placed);
     await run("run-2", widened, widenedInto);
     const before = draft(await readFacts(), null, mapOf(widened));
@@ -135,7 +135,7 @@ describe("the view of a grown tree", () => {
       event.clusters.some(one => one.cluster_id === id && one.event_id === event.event_id))!;
     const [absorbed, heir] = [eventOfCluster(before, cluster(1)), eventOfCluster(before, cluster(2))];
 
-    await run("run-3", widened, widenedInto);
+    await run("run-3", widened, widenedInto, [[absorbed.event_id, heir.event_id]]);
     const after = draft(await readFacts(), before, mapOf(widened));
     expect(after.changes).toMatchObject([{
       op: "merge", level: "event", from: [{ id: absorbed.event_id, name: absorbed.name }], into: [{ id: heir.event_id }],

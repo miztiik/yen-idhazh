@@ -16,8 +16,8 @@ export type JudgedCase = {
   answer: string | null;
   answer_swapped: string | null;
   agreed: boolean;
-  /** Set for a question about a merge or split the tree made, which scores only its precision. */
-  revision?: "merge" | "split";
+  /** Set for a question about a merge or split the tree made or proposes, which scores only its precision. */
+  revision?: "merge" | "split" | "proposal";
   /** Set for a fact_check of a why or how, which a model wrote rather than the parser read. */
   explained?: boolean;
 };
@@ -36,14 +36,16 @@ function addPartition(tally: Tally, level: "cluster" | "event", weight: number, 
   return quality;
 }
 
+const REVISION_TALLIES = { merge: "event_merge", split: "event_split", proposal: "event_proposal" } as const;
+
 export function tallyCase(judged: JudgedCase, labels: TreeLabels): Tally {
   const { task, weight, answer, revision } = judged;
   const of = (role: TreeSubjectRole) => judged.subjects.find(subject => subject.role === role)!.story_key;
   if (revision !== undefined) {
     if (!judged.agreed || answer === null || answer === "UNCLEAR") return {};
-    // A merge is right when the moved report belongs to the event that took it; a split when it did not belong.
-    const right = answer === (revision === "merge" ? "YES" : "NO");
-    return { [revision === "merge" ? "event_merge" : "event_split"]: [right ? weight : 0, weight] };
+    // A merge or proposal is right when the report belongs to the other event; a split when it did not belong.
+    const right = answer === (revision === "split" ? "NO" : "YES");
+    return { [REVISION_TALLIES[revision]]: [right ? weight : 0, weight] };
   }
   if (isOddTask(task)) {
     const right = [answer, judged.answer_swapped].filter(held => held === of("intruder")).length / 2;
@@ -107,6 +109,7 @@ const SHARES: Record<string, string> = {
   event_intruder_accuracy: "event_intruder", topic_intruder_accuracy: "topic_intruder", topic_duplicate_share: "duplicate",
   topic_name_coverage: "name_cover", topic_name_foil_share: "name_foil",
   event_merge_precision: "event_merge", event_split_precision: "event_split",
+  event_merge_proposal_precision: "event_proposal",
   event_edge_precision: "edge", pill_precision: "pill", event_fact_precision: "fact",
   event_explanation_support: "explanation",
 };

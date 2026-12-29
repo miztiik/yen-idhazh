@@ -14,6 +14,7 @@ const meta = {
   version: TRACK_TOPICS_VERSION,
   readCompatibility: "current_only; the API and its callers change together",
   changelog: [
+    { version: TRACK_TOPICS_VERSION, change: "Apply a proposed event merge only to a pair the judge confirmed." },
     { version: TRACK_TOPICS_VERSION, change: "Carry the digest runs' story facts into a link, and name those it took." },
     { version: TRACK_TOPICS_VERSION, change: "Declare the stages that merge and split events and topics." },
     { version: TRACK_TOPICS_VERSION, change: "Return each decision's join measures and the story cluster links a run made." },
@@ -137,20 +138,23 @@ export type AssignEventTopicsResponse = z.infer<typeof AssignEventTopicsResponse
 /** One published report that shows the judge a story cluster. */
 const RevisionReportSchema = z.strictObject({ cluster_id: TreeIdSchema, story_id: z.string().min(1), day: z.iso.date() });
 
-/** One merge or split a run applied, kept for the score stage's counts and judge questions. */
+/**
+ * One merge or split a run applied, or one merge it proposes and the judge has yet to confirm, kept for the score
+ * stage's counts and judge questions.
+ */
 export const TreeRevisionSchema = z.strictObject({
-  kind: z.enum(["merge", "split"]),
-  /** The event that kept its ID. */
+  kind: z.enum(["merge", "split", "proposal"]),
+  /** The event that kept its ID; for a proposal, the event founded first. */
   event_id: TreeIdSchema,
-  /** The event merged into it, or the new event split from it. */
+  /** The event merged into it, or the new event split from it; for a proposal, the event founded later. */
   other_event_id: TreeIdSchema,
-  /** The story clusters that moved. */
+  /** The story clusters that moved, or would. */
   cluster_ids: z.array(TreeIdSchema).min(1),
   /** A split that moved out story clusters a recent merge had moved in. */
   reverses_merge: z.boolean(),
   /** The moved part's founding report. */
   report: RevisionReportSchema,
-  /** The kept event's founding report, then up to three of its newest. */
+  /** The kept event's founding report, then up to three of its newest; a proposal shows the founding report alone. */
   members: z.array(RevisionReportSchema).min(1).max(4),
 });
 export type TreeRevision = z.infer<typeof TreeRevisionSchema>;
@@ -160,6 +164,8 @@ export const ReviseEventTreeRequestSchema = z.strictObject({
   base_snapshot_id: BaseSnapshot,
   window: Window,
   run_id: RunId,
+  /** Pairs of events the judge said tell one happening; a proposed merge applies only to such a pair. */
+  confirmed_merges: z.array(z.tuple([TreeIdSchema, TreeIdSchema])).default([]),
 }).meta(meta);
 export type ReviseEventTreeRequest = z.infer<typeof ReviseEventTreeRequestSchema>;
 
@@ -171,6 +177,8 @@ export const ReviseEventTreeResponseSchema = z.strictObject({
   /** Events whose split waits because a leaving part holds more stories than the founder's. */
   held_splits: Count,
   revisions: z.array(TreeRevisionSchema),
+  /** Merges enough runs agreed on that wait for the judge. */
+  merge_questions: z.array(TreeRevisionSchema),
 }).meta(meta);
 export type ReviseEventTreeResponse = z.infer<typeof ReviseEventTreeResponseSchema>;
 
