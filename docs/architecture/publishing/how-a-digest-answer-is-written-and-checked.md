@@ -141,6 +141,7 @@ response:"), words about the given text ("Based on the provided text, ..."), a
 sentence naming the prompt's own markers, a closing offer of more help, and
 headings, rules, emphasis and link targets. A citation
 written before a sentence moves after it, where the check and the page read it.
+The page draws no citations: it reads them to choose the sources it lists.
 A citation or word still being written is held back until whole. Nothing else is
 withheld or changed, and the page draws it as text, never as markdown or HTML.
 
@@ -153,7 +154,7 @@ Refusals and lead-ins are left alone, and the words never change.
 
 | Outcome | When | What the reader sees |
 | --- | --- | --- |
-| `answered` | The model wrote | The answer, its citations and its sources |
+| `answered` | The model wrote | The answer and its sources |
 | `declined` | No candidate story reaches `rerank.keep_logit` | `weak_reply` and the closest stories |
 | `nothing_found` | No candidate story | Which days were searched |
 | `count` | A count | The count sentence code wrote |
