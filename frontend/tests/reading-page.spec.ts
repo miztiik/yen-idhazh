@@ -51,6 +51,9 @@ test(journey, async ({ page }) => {
 	const continuation = page.locator('[data-continuation]');
 	await expect(footer.getByRole('link', { name: 'Console', exact: true })).toBeVisible();
 	await expect(footer.getByRole('link', { name: 'Source code', exact: true })).toBeVisible();
+	const docs = footer.getByRole('link', { name: 'Docs', exact: true });
+	const docsPage = await page.request.get(await docs.evaluate((link: HTMLAnchorElement) => link.href));
+	expect(await docsPage.text()).toContain('How this digest works');
 	await expect(stories.first()).toBeVisible();
 	await expect(stories.first().locator('[data-item-summary]').first()).not.toBeEmpty();
 

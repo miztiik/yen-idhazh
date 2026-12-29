@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Stock / Index",
+    "y": "Change"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-mz7s5ft1k1zm7t61",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Cybersecurity stocks (up to)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "eMudhra","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Quick Heal / Saksoft / iValue","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Sensex and Nifty","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-673-676","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "70"},
+    {"derived": null,"element_id": "quantity-1112-1115","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "67"},
+    {"derived": null,"element_id": "quantity-122-125","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "62"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1356-1358"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-1","version": "2026-11-25"},"element_id": null,"mark_id": "m7","source_text": "1%","text": null,"time": null,"unit": "%","value": "-1"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "One-Month Share Gains vs Benchmark Decline",
+  "type": "bar",
+  "version": "2026-11-25"
+}

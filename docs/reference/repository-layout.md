@@ -106,6 +106,7 @@ These exist on a developer machine and in CI. None is ever committed.
 | `frontend/build/` | The built bundle. Pages rebuilds it from source on every deploy |
 | `frontend/static/assist/wasm/` | The ONNX Runtime files on-device search loads, copied from the installed library's package by `frontend/scripts/stage-onnx-runtime.ts`. A copy is not a source |
 | `frontend/static/digest/` | Staged from `frontend/public/digest/` at build time. A copy is not a source |
+| `frontend/static/docs/` | The interactive HTML docs as the site serves them, staged at build time from `docs/` by `frontend/scripts/stage-docs-pages.ts` ([what changes](html-docs-pages.md#what-the-site-build-changes)). A copy is not a source |
 | `frontend/static/lab/` | Staged at build time from the committed report pages under `frontend/public/lab/` and the design tokens and frame styles they link. A copy is not a source |
 | `frontend/static/s/` | Share pages and card images written at build time from the named day files by `frontend/scripts/build-share-pages.ts` ([what they are](../architecture/publishing/how-a-shared-story-gets-a-preview.md)). Output is not a source |
 | `frontend/static/state/` | Copied at build time from compact indexes and their named files for ledgers enabled in `config/ledgers.json`. A copy is not a source |

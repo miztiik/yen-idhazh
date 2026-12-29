@@ -5,8 +5,8 @@
 What runs where when a reader asks Kurious, what does it read, and what does it
 keep? Kurious is what readers call the chat at `/curious-chat/`
 (`browser.name`). No server takes part. The same design as interactive pages:
-[How Kurious answers](../../concepts/curious-chat/index.html), opened in a browser
-from a checkout.
+[How Kurious answers](../../concepts/curious-chat/index.html), served by the site
+under `/docs/`.
 
 ## One question, start to end
 
