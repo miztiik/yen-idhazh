@@ -63,6 +63,8 @@ export class ShownTurn {
 	found = $state<number | null>(null);
 	/** The days searched. */
 	window = $state.raw<TimeWindow | null>(null);
+	/** The older days searched for background. */
+	background = $state.raw<TimeWindow | null>(null);
 	/** The answer as the reader sees it, growing as it is written. */
 	answer = $state('');
 	outcome = $state<Outcome | null>(null);
@@ -231,6 +233,7 @@ export class Conversation {
 			turn.begin('search');
 			turn.found = event.candidates;
 			turn.window = event.window;
+			turn.background = event.background;
 			turn.newestDay = event.newest_day;
 		} else if (event.stage === 'rerank') {
 			turn.sources = event.stories.map(({ date, item_id, title, source_name, source_id }) =>

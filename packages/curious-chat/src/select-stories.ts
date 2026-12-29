@@ -17,6 +17,8 @@ export interface StoryPlan {
   kind: QuestionKind;
   /** Null when the named dates are out of reach. */
   window: TimeWindow | null;
+  /** True when the question, or the one it points back to, names its days. */
+  dated: boolean;
   /** Texts the caller ranks by meaning, date words removed. An overview and a count need none. */
   queries: string[];
   /** The topic words of each query. A count has one set and no query. */
@@ -74,7 +76,9 @@ export function planStories(
   // What happened in a period is often reported after it, so a search for it reads up to today.
   const searched = kind === "question" || kind === "follow_up";
   const window = named && searched && dated.happened ? { from: named.from, to: today } : named;
-  const plan = { kind, window, cited: kind === "follow_up" ? (followed?.cited ?? []) : [] };
+  const plan = {
+    kind, window, dated: dated.periods.length > 0, cited: kind === "follow_up" ? (followed?.cited ?? []) : [],
+  };
   if (kind === "overview" || kind === "chat") return { ...plan, queries: [], topics: [] };
   if (kind === "count") {
     // "How many mention it?" counts the previous question's subject.

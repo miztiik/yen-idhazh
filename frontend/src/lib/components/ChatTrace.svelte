@@ -46,7 +46,8 @@
 	const days = $derived.by(() => {
 		const window = turn.window;
 		if (!window) return 'the news';
-		return window.from === window.to ? dayMonth(window.from) : `${dayMonth(window.from)} to ${dayMonth(window.to)}`;
+		const span = window.from === window.to ? dayMonth(window.from) : `${dayMonth(window.from)} to ${dayMonth(window.to)}`;
+		return turn.background ? `${span}, background from ${dayMonth(turn.background.from)}` : span;
 	});
 	const searched = $derived(
 		turn.count !== null

@@ -36,7 +36,10 @@ export interface TurnRequest {
 
 export type StageEvent =
   | { stage: "query"; query: QueryStage }
-  | { stage: "retrieve"; candidates: number; newest_day: string | null; window: TimeWindow | null }
+  | {
+    stage: "retrieve"; candidates: number; newest_day: string | null; window: TimeWindow | null;
+    background: TimeWindow | null;
+  }
   | { stage: "rerank"; stories: GatheredStory[]; candidates: CandidateTrace[] }
   /** What the model is sent, before it writes. */
   | { stage: "reason"; messages: ChatMessage[] };
@@ -138,8 +141,16 @@ export async function runChatTurn(
   }
 
   const gathered = await timed("retrieve", () => gatherStories(
-    plan, { limit: ranksText(plan.kind) ? settings.retrieve.candidates : budget.stories, today, settings }, reader));
-  onStage?.({ stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day, window: gathered.window });
+    plan, {
+      limit: ranksText(plan.kind) ? settings.retrieve.candidates : budget.stories,
+      // Older stories give background, unless the question names its own days.
+      older: ranksText(plan.kind) && !plan.dated ? settings.retrieve.background_candidates : 0,
+      today, settings,
+    }, reader));
+  onStage?.({
+    stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day, window: gathered.window,
+    background: gathered.background,
+  });
   const base = { ...unread, window: gathered.window, newest_day: gathered.newest_day, count: gathered.count };
   if (gathered.count) {
     const { sentence } = gathered.count;
