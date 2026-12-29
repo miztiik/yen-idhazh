@@ -19,12 +19,18 @@ const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:bas
 const OFFER = /(?<=[.!?\]][^\S\n]*|\n)(?:let me know\b|if you(?:['\u2019]d| would) like\b|would you like\b|do you want\b|feel free to ask\b)[^\n]*$/iu;
 const LINE_MARK = /^([^\S\n]*(?:(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)?)((?:\[\d+\])+)/u;
 const SENTENCE_END = /[.!?]["'\u201d)]?$/u;
+// "due to tariffs, [1]." reads as "due to tariffs [1]."
+const COMMA_BEFORE_MARK = /,[^\S\n]*(?=(?:\[\d+\])+[.!?])/gu;
 
 /** A line that cites before each sentence cites after it instead, which is how the page reads citations. */
 function citeAfter(line: string): string {
   const lead = LINE_MARK.exec(line);
   if (!lead) return line;
-  const [prefix, parts] = [lead[1]!, line.slice(lead[1]!.length).split(/((?:\[\d+\])+)/u).slice(1)];
+  const [prefix, marks] = [lead[1]!, lead[2]!];
+  const rest = line.slice(lead[0].length).trim();
+  // A line numbered at both ends cites once, at its end.
+  if (rest.replace(/[.!?]+$/u, "").endsWith(marks)) return prefix + rest;
+  const parts = line.slice(prefix.length).split(/((?:\[\d+\])+)/u).slice(1);
   const pairs = parts.flatMap((mark, at) => (at % 2 === 0 ? [[mark, parts[at + 1]!.trim()] as const] : []));
   if (!pairs.slice(0, -1).every(([, text]) => SENTENCE_END.test(text))) return line;
   return prefix + pairs.flatMap(([mark, text]) => (text ? [`${text} ${mark}`] : [])).join(" ");
@@ -54,6 +60,7 @@ export function showAnswer(written: string, stories: number, complete = true): s
       markedNumbers(list).filter(number => number >= 1 && number <= stories).map(number => `[${number}]`).join(""))
     .replace(FROM_GIVEN, (_, lead: string, marks: string, first: string) => `${lead}${marks}${first.toUpperCase()}`)
     .split("\n").map(citeAfter).join("\n")
+    .replace(COMMA_BEFORE_MARK, " ")
     .replace(OFFER, "")
     .replace(/[^\S\n]{2,}/gu, " ")
     .replace(/ ([.,;:!?])/gu, "$1")
