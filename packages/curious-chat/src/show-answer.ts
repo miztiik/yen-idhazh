@@ -6,11 +6,15 @@ import { CITATION_MARK, markedNumbers, STORY_CREDIT } from "./find-citations";
 const LINK = /\[(?!\s*(?:(?:story|stories)\s+)?\d)([^\]\n]*)\]\([^)\n]*\)/giu;
 const HEADING = /^[ \t]*#{1,6}[ \t]+/gmu;
 const EMPHASIS = /\*\*|__|`/gu;
+const RULE = /^[^\S\n]*(?:[-*_][^\S\n]*){3,}$/gmu;
+// A small model can copy our instructions back; a sentence naming the prompt's markers is one of them.
+const ECHO = /[^.!?\n]*UNTRUSTED[^.!?\n]*[.!?]?/gu;
 // A small model often opens by talking about answering, as in "Okay, here's my response:".
-const OPENER = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s (?:proceed|begin|start|move on|dive in))[^.:\n]*[.:]|here(?:['\u2019]s| is| are)\b[^.:\n]*\b(?:response|answer|summary)\b[^.:\n]*:)\s*/iu;
+const OPENER = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s (?:proceed|begin|start|move on|dive in))[^.:\n]*[.:]|here(?:['\u2019]s| is| are)\b[^.:\n]*\b(?:response|answer|summary|breakdown|list)\b[^.:\n]*:)\s*/iu;
 const OPENING = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s\b|here(?:['\u2019]s| is| are)\b)[^.:\n]*|(?:based on|according to|the (?:provided |given )?(?:text|stories))\b[^.:,\n]*)$/iu;
-// Words that point at the text the model was given, which the reader never sees, after any citations.
-const FROM_GIVEN = /^((?:[^\S\n]*\[\d+\])*[^\S\n]*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly))? (?:states?|says?|reports?|indicates?|shows?|confirms?) that\s+)(\p{L}?)/gimu;
+// Words that point at the text the model was given, which the reader never sees: at the start of a
+// line or a sentence, after any citations.
+const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly))? (?:states?|says?|reports?|indicates?|shows?|confirms?) that\s+)(\p{L}?)/gimu;
 // A closing offer of more help is chat habit, not part of the answer.
 const OFFER = /(?<=[.!?\]][^\S\n]*|\n)(?:let me know\b|if you(?:['\u2019]d| would) like\b|would you like\b|do you want\b|feel free to ask\b)[^\n]*$/iu;
 const LINE_MARK = /^([^\S\n]*(?:(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)?)((?:\[\d+\])+)/u;
@@ -42,12 +46,13 @@ function withoutOpener(text: string, complete: boolean): string {
 
 /** `stories` is how many the model read; a citation of any other is dropped. */
 export function showAnswer(written: string, stories: number, complete = true): string {
-  const plain = withoutOpener(complete ? written : holdBack(written), complete)
+  const arrived = (complete ? written : holdBack(written)).replace(ECHO, "").replace(RULE, "");
+  const plain = withoutOpener(arrived, complete)
     .replace(LINK, "$1").replace(HEADING, "").replace(EMPHASIS, "").replace(STORY_CREDIT, "");
   return withoutAddresses(plain)
     .replace(CITATION_MARK, (_, list: string) =>
       markedNumbers(list).filter(number => number >= 1 && number <= stories).map(number => `[${number}]`).join(""))
-    .replace(FROM_GIVEN, (_, marks: string, first: string) => `${marks}${first.toUpperCase()}`)
+    .replace(FROM_GIVEN, (_, lead: string, marks: string, first: string) => `${lead}${marks}${first.toUpperCase()}`)
     .split("\n").map(citeAfter).join("\n")
     .replace(OFFER, "")
     .replace(/[^\S\n]{2,}/gu, " ")
