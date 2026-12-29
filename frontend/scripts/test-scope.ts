@@ -107,13 +107,14 @@ const GARDENER_TEST_INPUTS = [
 ];
 
 // The topic service, the listener host, store services, telemetry and delivery packages it runs through, the sibling
-// sources it reaches, its settings, prompts and labelled pairs, and this file.
+// sources it reaches, its settings, models, prompts and labelled pairs, the docs pages a test holds to it, and this file.
 const TRACK_TOPICS_TEST_INPUTS = [
 	/^services\/(?:track-topics|serve-pipeline-apis|host-fingerprints|host-probes|task-performance|persist-state|store-graph|store-vectors)\//,
 	/^packages\/(?:assign-heir-ids|common-contracts|data-delivery|ledger-file-writer)\//,
 	/^services\/(?:cluster-stories|faithfulness-scorer|llama-serving)\/src\//,
 	/^services\/content-similarity-judge\/src\/(?:judge-tree-cases|render-tree-question|read-tree-case-texts)\.ts$/,
-	/^config\/(?:(?:track-topics|topic-quality|topic-metrics|topic-join-scorer|hono-server|ledgers|persist-state|store-graph|store-vectors)\.json$|judges\/content-similarity-(?:judge|canaries)\.json$|prompts\/(?:track-topics|judge-topic-tree)\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
+	/^config\/(?:(?:track-topics|topic-quality|topic-metrics|topic-join-scorer|hono-server|idhazh|ledgers|persist-state|store-graph|store-vectors)\.json$|models\/|judges\/content-similarity-(?:judge|canaries)\.json$|prompts\/(?:track-topics|judge-topic-tree)\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
+	/^docs\/concepts\/topics\//,
 	/^corpus\/encoder-comparison-1\/judgments\//,
 	/^\.github\/workflows\/ci\.yml$/,
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
