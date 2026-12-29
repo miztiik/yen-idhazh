@@ -74,9 +74,9 @@
 
 	--color-chat-glyph-from: var(--chat-glyph-from);
 	--color-chat-glyph-to: var(--chat-glyph-to);
-	--color-chat-dot-0: var(--chat-dot-0);
+	--color-thermal-hot: var(--thermal-hot);
+	--color-thermal-cold: var(--thermal-cold);
 	--color-chat-dot-1: var(--chat-dot-1);
-	--color-chat-dot-2: var(--chat-dot-2);
 	--color-chat-cite-tint: var(--chat-cite-tint);
 	--color-chat-cite-ink: var(--chat-cite-ink);
 	--color-glyph-tone-0: var(--glyph-tone-0);
