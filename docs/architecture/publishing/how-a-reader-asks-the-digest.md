@@ -160,7 +160,7 @@ published day instead, and the answer says so.
 | `headline_words` | `fuse` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
 | `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
 | `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases` | English lists; `why` and `how` alone follow up | The words the rules read |
-| `small_talk` | Greetings, thanks, and questions about the chat | Phrases, each group with the reply shown; `{name}` is the chat's name |
+| `small_talk` | Greetings, thanks, goodbyes, and questions about the chat | Phrases, each group with the reply shown; `{name}` is the chat's name |
 
 ## Limits
 

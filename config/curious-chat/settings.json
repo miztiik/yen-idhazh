@@ -90,16 +90,24 @@
     ],
     "small_talk": [
       {
-        "phrases": ["hi", "hello", "hey", "there", "good morning", "good afternoon", "good evening", "good night", "how are you"],
+        "phrases": ["hi", "hello", "hey", "there", "good morning", "good afternoon", "good evening", "how are you"],
         "reply": "Hello! Ask me anything about the news."
       },
       {
-        "phrases": ["thanks", "thank you", "thanks a lot", "great", "cool", "ok", "okay", "that helps", "bye", "goodbye"],
+        "phrases": ["thanks", "thank you", "thanks a lot", "that helps"],
         "reply": "You're welcome. Ask me anything else about the news."
       },
       {
+        "phrases": ["great", "cool", "ok", "okay"],
+        "reply": "Glad to help. Ask me anything else about the news."
+      },
+      {
+        "phrases": ["bye", "goodbye", "good night"],
+        "reply": "Goodbye. Come back any time."
+      },
+      {
         "phrases": ["who are you", "what are you", "what can you do", "how do you work"],
-        "reply": "I'm {name}. I answer questions about the stories in this digest and show which stories each answer comes from."
+        "reply": "I'm {name}. I answer questions about the news on this site and show which stories each answer comes from."
       }
     ],
     "rewrite": {
