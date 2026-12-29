@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Country",
+    "y": "Real wage growth"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-jszhwx8x5xnjprr8",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Lithuania 3.4%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Slovenia 3.3%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Hungary 3.2%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Threshold above which listed countries qualify","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Croatia 2.7%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Cyprus 2.7%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Poland 2.4%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Latvia 2.3%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1320-1324","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "3.4"},
+    {"derived": null,"element_id": "quantity-1337-1341","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "3.3"},
+    {"derived": null,"element_id": "quantity-1356-1360","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "3.2"},
+    {"derived": null,"element_id": "quantity-1373-1375","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "3"},
+    {"derived": null,"element_id": "quantity-1403-1407","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "2.7"},
+    {"derived": null,"element_id": "quantity-1418-1422","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "2.4"},
+    {"derived": null,"element_id": "quantity-1436-1440","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "%","value": "2.3"},
+    {"derived": null,"element_id": "quantity-1613-1615","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "%","value": "1"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Real pay growth across Europe, 2027",
+  "type": "dot",
+  "version": "2026-11-25"
+}

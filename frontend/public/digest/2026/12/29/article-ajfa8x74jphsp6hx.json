@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Donation amount (USD)",
+    "y": "Announcement"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ajfa8x74jphsp6hx",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$1.7 billion racial equality, LGBTQ rights, public health and climate change","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$4.1 billion food banks and emergency relief organisations","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$2.7 billion to 286 organisations","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "$436 million Habitat for Humanity International and affiliates","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3221-3233","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "1700000000"},
+    {"derived": null,"element_id": "quantity-3365-3377","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "4100000000"},
+    {"derived": null,"element_id": "quantity-3573-3585","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "2700000000"},
+    {"derived": null,"element_id": "quantity-4416-4428","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "436000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "MacKenzie Scott's Major Donations",
+  "type": "dot",
+  "version": "2026-11-25"
+}

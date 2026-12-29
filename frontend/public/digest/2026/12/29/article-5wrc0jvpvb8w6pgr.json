@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Brokerage",
+    "y": "Target price (Rs)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-5wrc0jvpvb8w6pgr",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Jefferies target Rs 650, Hold rating","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Motilal Oswal reference close Rs 486.90","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "HSBC and Motilal Monday close Rs 486.75","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "HSBC target Rs 810, over 66% upside","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1958-1961","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "650"},
+    {"derived": null,"element_id": "quantity-2335-2341","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "486.9"},
+    {"derived": null,"element_id": "quantity-3562-3568","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "486.75"},
+    {"derived": null,"element_id": "quantity-3492-3495","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "810"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Brokerage target prices for IIFL Finance",
+  "type": "dot",
+  "version": "2026-11-25"
+}
