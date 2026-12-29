@@ -1,6 +1,6 @@
 # Evaluate the content-similarity judge offline
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-29
 
 Freeze explicit published comparisons, collect independent annotations, capture
 the unchanged production judge, then score its saved replies without inference.
@@ -101,31 +101,53 @@ baseline, not the longer experiment clock. Record the finding on the
 [owning judge page](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md);
 keep raw run data out of Git.
 
-## Open a model and prompt canary comparison
+## Compare judge models on near-line pairs
 
-The private study in `config/judges/content-similarity-canary-matrix.json`
-names the models and prompt changes. Inference runs only on a disposable
-hosted CI branch. The capture proves bounded thinking on the loaded weights,
-then asks every case in both orders. Its calibration deliberately constrains
-one short, fixed answer; the scored calls use the unchanged judge answer
-schema, so an invalid model answer is counted rather than preventing capture.
-The study keeps missing, invalid and timed-out
-calls separate. Prompt tests compare wording on the same host for each case;
-the numeric controls are not included in the canary count.
+`config/judges/content-similarity-canary-matrix.json` names the models, the trial
+prompt, the near-line score range and the slice count of one private comparison.
+Inference runs only on a disposable hosted CI branch. Each model answers the ten
+YES and NO known-answer pairs and, on a full run, the near-line pairs, once
+each: a hash of the pair picks the order of its two summaries, so every model
+reads it the same way. Every answer is YES or NO with a reason of at most 140
+characters, verdict first, after at most 128 thinking tokens.
 
-Download the frozen `input.json` and the explicitly named result files. Using the
-same report contract, repeat `--result` for each included model, condition and
-shard, and optionally pass a bound analyst `--review`:
+Pick the near-line pairs from named day files written by the fold-line replay;
+the pick reads its contract, so install `services/cluster-stories` too.
+Untrusted days are skipped, and the cases file holds keys, dates and scores,
+never article text:
 
 ```powershell
-bun run --no-install services\content-similarity-judge\src\render-canary-matrix-report.ts `
-  --input <input.json> --result <ornith-p0.json> --result <qwen-p0.json> `
-  --result <gemma-p0.json> --output <private-report.html>
+bun run --no-install services\content-similarity-judge\src\select-canary-matrix-cli.ts `
+  --day <replay-day.json> --day <another-replay-day.json> --output <cases.json>
 ```
 
-Open the report as a local file; it needs no web server or assets. Read the
-overview, case notes and carry-forward decision separately. A measured canary
-gain guides the next test, not a production model, prompt or policy change.
+On the disposable branch a plan job freezes the input with
+`stage-canary-matrix-cli.ts freeze --cases <cases.json> --output <dir>`. It reads
+each pair's summaries, titles and times from the named published days of the
+draw's window and refuses a pair it cannot find. `freeze --proof` instead asks
+only the `proof_cases`, in one slice.
+
+One job per model and slice (`fail-fast: false`, at most eight at once, results
+uploaded even on failure) runs `stage-canary-matrix-cli.ts stage`, starts the
+owned model with the judge's server flags, and runs
+`measure-canary-matrix-cli.ts` inside the serving task. It first proves that the
+loaded weights open and close bounded thinking on a fixed probe answer, then
+streams each reading. The job log shows thinking and answer text as they arrive,
+each line labelled and escaped so model text cannot start a workflow command.
+
+Each `<model>-slice-<n>.json` result file is saved after every reading. A slot
+holds the model, case id or pair key, reading order, host, verdict and reason,
+the thinking and answer text (on a failure, what arrived before it), finish
+reason, token counts and wall time. It ends `accepted`, `invalid`, `timeout` or
+`transport_error`. The reason must be printable ASCII, as the nightly judge's
+reader requires; a `reason_characters` slot still names its verdict in `answer`.
+A slot still `not_started` means the capture deadline came first; the job fails,
+and the remedy is more slices, never fewer cases. The fields are declared in
+[`declare-canary-matrix.ts`](../../services/content-similarity-judge/src/declare-canary-matrix.ts).
+Nothing renders these files yet: read the job log or the JSON. The latest run's
+[readings](../reference/benchmarks/what-five-judges-answer-on-near-line-pairs.md)
+are recorded. A measured difference picks the next test, not a production model,
+prompt or policy change.
 
 ## Collect labels without showing predictions
 

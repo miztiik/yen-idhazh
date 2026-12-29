@@ -5,8 +5,9 @@ import type { LabelReason, NameCheck, SuggestTopicNamesRequest } from "./declare
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { Generate } from "./generate-text";
 import { isHeldOut } from "./hold-out-headlines";
-import { keywordTitle, labelStoryTopic } from "./label-story-topic";
+import { labelStoryTopic } from "./label-story-topic";
 import { listNameCandidates, titleCase } from "./list-name-candidates";
+import { keywordTitle } from "./name-by-keywords";
 import { stripPublisherName } from "./strip-publisher-name";
 
 export type TopicName = { title: string; summary: string | null; reason: LabelReason | null; check: NameCheck };

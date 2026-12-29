@@ -9,7 +9,7 @@ import {
   type WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
-import { keywordTitle } from "./label-story-topic";
+import { keywordTitle } from "./name-by-keywords";
 import { listTopicClusters } from "./list-topic-clusters";
 import { recordStage } from "./record-stage-time";
 import { requestTopicName } from "./request-topic-name";

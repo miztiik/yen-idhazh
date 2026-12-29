@@ -158,7 +158,7 @@ describe("names", () => {
 describe("editions of a recurring series", () => {
   const series: SeriesRule = {
     series_words: ["price", "prices", "rates", "water level", "shares", "chatgpt prompts", "briefing"],
-    lead_words: 3, headline_overlap: 0.4, casualty_words: ["death", "toll", "casualties"],
+    headline_overlap: 0.4, casualty_words: ["death", "toll", "casualties"],
   };
   const headline = (title: string, date: string, source_name = "Wire") => readHeadline({ title, date, source_name });
   const editions = (first: string, second: string, later = "2026-12-27", publisher = "Wire") =>
@@ -176,6 +176,8 @@ describe("editions of a recurring series", () => {
       ["Morning Briefing: Nov. 13", "Morning Briefing: Nov. 14, 2026"],
       ["Gold price today: Rs 72,000 per 10 grams", "Gold price today: Rs 72,500 per 10 grams"],
       ["Petrol and diesel prices stayed flat on November 12", "Petrol and diesel prices remained steady on November 21"],
+      // A column whose headlines state no figure.
+      ["Gold prices fall in Indian cities", "Gold prices rise across Indian metros"],
       ["Best CD rates today: lock in 4.30% APY", "Best CD rates today: Marcus offers 4.35% APY on a long term"],
       ["Mettur Dam water level recorded at 92.01 feet on Wednesday", "Mettur Dam water level stands at 92.14 feet"],
       ["Wire shares 15 ChatGPT prompts for 1990s photo edits", "Wire lists ten ChatGPT prompts for 1980s photo edits"],

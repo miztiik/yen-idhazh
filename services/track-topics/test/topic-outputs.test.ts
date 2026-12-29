@@ -9,9 +9,9 @@ import {
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { digestStoryEvent } from "../src/digest-story-event";
 import type { Generate } from "../src/generate-text";
-import { distinctKeywords } from "../src/label-story-topic";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { assessTopicQuality, readMeasureTargets } from "../src/measure-topic-quality";
+import { distinctKeywords } from "../src/name-by-keywords";
 import { renderReportPage } from "../src/report/render-report-page";
 import { renderRunSummary } from "../src/report/render-run-summary";
 import { chooseReports, describeTopicMap } from "../src/describe-topic-map";

@@ -1,11 +1,11 @@
 {
-  "version": "2026-12-28",
+  "version": "2026-12-29",
   "changelog": [
+    {"version": "2026-12-29", "change": "Keep editions apart when the headlines share only an opening that names the series, and name index columns."},
     {"version": "2026-12-28", "change": "Keep editions of one recurring series, such as daily price columns, out of one event."},
     {"version": "2026-12-27", "change": "Give an event a second topic when it clearly fits one."},
     {"version": "2026-12-27", "change": "Ask why and how each multi-report event happened."},
-    {"version": "2026-12-27", "change": "Declare the hot-topic pill: when a topic or event is hot, which stories wear the pill, and its gate."},
-    {"version": "2026-12-27", "change": "Name topics from noun phrases: declare the name checks, the held-out share and the namer's evidence."}
+    {"version": "2026-12-27", "change": "Declare the hot-topic pill: when a topic or event is hot, which stories wear the pill, and its gate."}
   ],
   "window_days": 14,
   "published_root": "frontend/public/digest",
@@ -41,10 +41,9 @@
     "series": {
       "series_words": [
         "price", "prices", "rate", "rates", "water level", "water levels", "paise", "shares", "stocks", "stock market",
-        "chatgpt prompts", "ai prompts", "photo prompts", "assorted links", "briefing", "news brief", "morning brief",
-        "evening brief", "news bulletin", "roundup"
+        "sensex", "nifty", "chatgpt prompts", "ai prompts", "photo prompts", "assorted links", "briefing", "news brief",
+        "morning brief", "evening brief", "news bulletin", "roundup"
       ],
-      "lead_words": 3,
       "headline_overlap": 0.4,
       "casualty_words": [
         "dead", "death", "deaths", "die", "dies", "died", "toll", "killed", "kills", "missing", "injured", "wounded",

@@ -2,23 +2,29 @@
 import { request as requestHttp } from "node:http";
 import { Readable } from "node:stream";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
+import { createParser } from "eventsource-parser";
 import { z } from "zod";
 import {
   checkServingRequest,
   GenerateModelCompletionRequestSchema,
   GenerateModelCompletionResponseSchema,
+  ModelCompletionChunkSchema,
   readServingResult,
   RenderModelTemplateRequestSchema,
   RenderModelTemplateResponseSchema,
   ServingApiError,
+  STREAM_END,
+  StreamModelCompletionRequestSchema,
   TokenIdsSchema,
   TokenizeModelTextRequestSchema,
   TokenPiecesSchema,
 } from "./declare-serving-api";
 import type {
   GenerateModelCompletionRequest,
+  ModelCompletionChunk,
   ReadModelSlotsResponse,
   RenderModelTemplateRequest,
+  StreamModelCompletionRequest,
   TokenizeModelTextRequest,
 } from "./declare-serving-api";
 import type { ServingSettings } from "./load-serving-settings";
@@ -198,6 +204,8 @@ const NativeContextRefusal = z.object({
     n_ctx: z.unknown().optional(),
   }),
 });
+// An error llama-server reports after a stream has begun; only its class crosses the adapter.
+const NativeStreamRefusal = z.object({ error: z.object({ code: z.unknown(), type: z.unknown() }) });
 const NativeSlot = z.discriminatedUnion("is_processing", [
   z.object({ is_processing: z.literal(false) }),
   z.object({
@@ -208,6 +216,17 @@ const NativeSlot = z.discriminatedUnion("is_processing", [
   }),
 ]);
 
+function contextRefusal(raw: unknown): ServingApiError | null {
+  const exceeded = NativeContextRefusal.safeParse(raw);
+  if (!exceeded.success) return null;
+  const { n_prompt_tokens, n_ctx } = exceeded.data.error;
+  return new ServingApiError(
+    "CONTEXT_EXCEEDED",
+    z.int().nonnegative().safeParse(n_prompt_tokens).data ?? null,
+    z.int().positive().safeParse(n_ctx).data ?? null,
+  );
+}
+
 async function readNativeRefusal(response: Response, limits: ServingLimits, signal: AbortSignal): Promise<never> {
   if (response.status === 400) {
     let raw: unknown;
@@ -216,15 +235,8 @@ async function readNativeRefusal(response: Response, limits: ServingLimits, sign
       signal.throwIfAborted();
       if (!(error instanceof ServingApiError) || error.code !== "BAD_REPLY") throw error;
     }
-    const exceeded = NativeContextRefusal.safeParse(raw);
-    if (exceeded.success) {
-      const { n_prompt_tokens, n_ctx } = exceeded.data.error;
-      throw new ServingApiError(
-        "CONTEXT_EXCEEDED",
-        z.int().nonnegative().safeParse(n_prompt_tokens).data ?? null,
-        z.int().positive().safeParse(n_ctx).data ?? null,
-      );
-    }
+    const exceeded = contextRefusal(raw);
+    if (exceeded) throw exceeded;
   } else {
     discardServingBody(response);
   }
@@ -233,6 +245,52 @@ async function readNativeRefusal(response: Response, limits: ServingLimits, sign
   if (response.status >= 500) throw new ServingApiError("MODEL_UNREACHABLE");
   if (response.status >= 400) throw new ServingApiError("MODEL_REFUSED");
   throw new ServingApiError("BAD_REPLY");
+}
+
+export function readServingEventJson(data: string): unknown {
+  try { return JSON.parse(data); }
+  catch { throw new ServingApiError("BAD_REPLY"); }
+}
+
+/** Hand on each `data:` event as it arrives; the reply is whole only once the end marker does. */
+export async function readServingEvents(
+  response: Response, limits: ServingLimits, signal: AbortSignal, onData: (data: string) => void,
+): Promise<void> {
+  const type = response.headers.get("content-type")?.split(";")[0]?.trim();
+  const encoding = response.headers.get("content-encoding");
+  const body = type === "text/event-stream" && (encoding === null || encoding === "identity")
+    ? interruptServingBody(response.body, signal) : null;
+  if (body === null) {
+    discardServingBody(response);
+    throw new ServingApiError("BAD_REPLY");
+  }
+  let ended = false;
+  const parser = createParser({ onEvent: ({ data }) => {
+    if (data === STREAM_END) ended = true;
+    else if (!ended) onData(data);
+  } });
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const reader = body.getReader();
+  let size = 0;
+  try {
+    while (!ended) {
+      const next = await reader.read().catch(() => {
+        signal.throwIfAborted();
+        throw new ServingApiError("MODEL_UNREACHABLE");
+      });
+      if (next.done) break;
+      size += next.value.byteLength;
+      if (size > limits.max_response_bytes) throw new ServingApiError("BAD_REPLY");
+      let text: string;
+      try { text = decoder.decode(next.value, { stream: true }); }
+      catch { throw new ServingApiError("BAD_REPLY"); }
+      parser.feed(text);
+    }
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+  signal.throwIfAborted();
+  if (!ended) throw new ServingApiError("BAD_REPLY");
 }
 
 export type NativeServingTransport = ReturnType<typeof createNativeServingTransport>;
@@ -259,6 +317,8 @@ export function createNativeServingTransport(input: {
   async function exchange(
     path: "/apply-template" | "/tokenize" | "/v1/chat/completions" | "/slots",
     bytes: string | undefined, signal: AbortSignal | undefined,
+    read: (response: Response, signal: AbortSignal) => Promise<unknown>
+      = (response, active) => readServingWireJson(response, limits, active),
   ): Promise<unknown> {
     return withinServingDeadline(input.timeoutMs, signal ? [input.signal, signal] : [input.signal], async active => {
       verifyOwner(active);
@@ -282,7 +342,7 @@ export function createNativeServingTransport(input: {
           return null;
         }
         if (response.status !== 200) return await readNativeRefusal(response, limits, active);
-        return await readServingWireJson(response, limits, active);
+        return await read(response, active);
       } finally {
         verifyOwner(active);
       }
@@ -304,6 +364,23 @@ export function createNativeServingTransport(input: {
       const reply = readServingResult(GenerateModelCompletionResponseSchema, await exchange("/v1/chat/completions", bytes, signal));
       if (reply.model !== undefined && reply.model !== body.model) throw new ServingApiError("BAD_REPLY");
       return reply;
+    },
+    async stream(body: StreamModelCompletionRequest, onChunk: (chunk: ModelCompletionChunk) => void, signal?: AbortSignal) {
+      const bytes = encodeServingRequest(StreamModelCompletionRequestSchema, body, limits.max_request_bytes);
+      await exchange("/v1/chat/completions", bytes, signal, (response, active) => {
+        verifyOwner(active);
+        return readServingEvents(response, limits, active, data => {
+          const event = readServingEventJson(data);
+          const refused = NativeStreamRefusal.safeParse(event);
+          if (refused.success) {
+            const status = z.int().safeParse(refused.data.error.code).data ?? 500;
+            throw contextRefusal(event) ?? new ServingApiError(status >= 500 ? "MODEL_UNREACHABLE" : "MODEL_REFUSED");
+          }
+          const chunk = readServingResult(ModelCompletionChunkSchema, event);
+          if (chunk.model !== undefined && chunk.model !== body.model) throw new ServingApiError("BAD_REPLY");
+          onChunk(chunk);
+        });
+      });
     },
     async slots(signal?: AbortSignal): Promise<ReadModelSlotsResponse> {
       const raw = await exchange("/slots", undefined, signal);
