@@ -1,5 +1,5 @@
 /** Summarize completed selection from its validated metadata without changing chosen articles. */
-import { SelectedArticleMetadataSchema } from "@idhazh/common-contracts";
+import { roundScore, SelectedArticleMetadataSchema } from "@idhazh/common-contracts";
 import type { PlanRunRow, SelectedArticleMetadata } from "@idhazh/common-contracts";
 import { websiteGroup } from "./website-group";
 
@@ -19,6 +19,6 @@ export function summarizeSelectionMetrics(
   }
   return {
     selected_website_groups: websites.size, selected_feeds: feeds.size,
-    mean_substance_score: articles.length === 0 ? null : substance / articles.length,
+    mean_substance_score: articles.length === 0 ? null : roundScore(substance / articles.length),
   };
 }

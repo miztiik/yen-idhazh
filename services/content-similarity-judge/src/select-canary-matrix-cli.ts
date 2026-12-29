@@ -3,9 +3,10 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
+// The replay owns its day file; only this local pick reads it, so the hosted jobs need not install the replay.
+import { LineReplayDay } from "../../cluster-stories/src/declare-line-replay";
 import {
-  MATRIX_VERSION, MatrixCasesSchema, ReplayDaySchema, type MatrixCases, type MatrixSettings,
-  type NearLinePairKeys, type ReplayDay,
+  MATRIX_VERSION, MatrixCasesSchema, type MatrixCases, type MatrixSettings, type NearLinePairKeys,
 } from "./declare-canary-matrix";
 import { DEFAULT_CONFIG_DIR } from "./freeze-similarity-evaluation";
 import { readMatrixSettings } from "./read-canary-matrix";
@@ -15,7 +16,7 @@ import { shaText } from "./similarity-digests";
  * Untrusted days are skipped, a pair judged on two days counts once from its earliest, and the pick is the pairs
  * whose key hashes lowest, so a rerun over the same files picks the same pairs.
  */
-export function selectNearLinePairs(days: readonly ReplayDay[], nearLine: MatrixSettings["near_line"]): MatrixCases {
+export function selectNearLinePairs(days: readonly LineReplayDay[], nearLine: MatrixSettings["near_line"]): MatrixCases {
   const { min_score, max_score, pairs: limit } = nearLine;
   const byDate = [...days].sort((a, b) => a.date.localeCompare(b.date));
   if (new Set(byDate.map(day => day.date)).size !== byDate.length) throw new Error("Name each replay day once");
@@ -23,7 +24,7 @@ export function selectNearLinePairs(days: readonly ReplayDay[], nearLine: Matrix
   const counted = byDate.map(day => {
     let found = 0;
     for (const { pair_key, left_url_key, right_url_key, cosine, rescaled_score } of day.trusted ? day.pairs : []) {
-      if (rescaled_score === null || rescaled_score < min_score || rescaled_score > max_score) continue;
+      if (rescaled_score < min_score || rescaled_score > max_score) continue;
       found++;
       if (!eligible.has(pair_key)) {
         eligible.set(pair_key, { pair_key, date: day.date, left_url_key, right_url_key, cosine, rescaled_score });
@@ -46,7 +47,7 @@ if (import.meta.main) {
   if (!values.day?.length || !values.output) throw new Error("Name each --day replay file and the --output cases file");
   const [settings, ...days] = await Promise.all([
     readMatrixSettings(DEFAULT_CONFIG_DIR),
-    ...values.day.map(async path => ReplayDaySchema.parse(await Bun.file(path).json())),
+    ...values.day.map(async path => LineReplayDay.parse(await Bun.file(path).json())),
   ]);
   const cases = selectNearLinePairs(days, settings.near_line);
   await mkdir(dirname(values.output), { recursive: true });

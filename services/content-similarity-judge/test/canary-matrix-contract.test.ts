@@ -5,8 +5,9 @@ import { HOST_HARDWARE_VERSION } from "@idhazh/common-contracts";
 import { LLAMA_SERVING_CONTRACT_VERSION } from "@idhazh/common-contracts/schemas/llama-serving";
 import { ServingApiError } from "@idhazh/llama-serving/contracts";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
+import { LINE_REPLAY_VERSION, LineReplayDay } from "../../cluster-stories/src/declare-line-replay";
 import { askMatrixPair, buildMatrixRequest, type MatrixClient } from "../src/ask-matrix-pair";
-import { MATRIX_VERSION, type MatrixInput, type MatrixResult, type ReplayDay } from "../src/declare-canary-matrix";
+import { MATRIX_VERSION, type MatrixInput, type MatrixResult } from "../src/declare-canary-matrix";
 import { DEFAULT_CONFIG_DIR } from "../src/freeze-similarity-evaluation";
 import { streamedReplyLog } from "../src/log-streamed-reply";
 import {
@@ -17,13 +18,13 @@ import { selectNearLinePairs } from "../src/select-canary-matrix-cli";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const key = (name: string) => sha(`https://example.test/${name}`);
-const pair = (name: string, score: number | null): ReplayDay["pairs"][number] => ({
+const pair = (name: string, score: number): LineReplayDay["pairs"][number] => ({
   pair_key: sha(name), left_url_key: key(`${name}-a`), right_url_key: key(`${name}-b`), cosine: 0.9,
-  rescaled_score: score, headline: `Headline ${name}`,
+  rescaled_score: score, headline: false,
   judged: { sampling_chance: 0.5, verdict: "NO", verdict_swapped: "NO" }, together: { rules: [true], one_line: [false] },
 });
-const day = (date: string, pairs: ReplayDay["pairs"], trusted = true): ReplayDay => ({
-  version: date, date, trusted, line_values: [0.85], pairs, folded_items: { rules: [1], one_line: [0] },
+const day = (date: string, pairs: LineReplayDay["pairs"], trusted = true): LineReplayDay => LineReplayDay.parse({
+  version: LINE_REPLAY_VERSION, date, trusted, line_values: [0.85], pairs, folded_items: { rules: [1], one_line: [0] },
 });
 const published = (date: string, names: readonly string[], text = date): PublishedDay => ({
   date, items: names.map(name => ({
@@ -32,11 +33,11 @@ const published = (date: string, names: readonly string[], text = date): Publish
   })),
 });
 
-test("the pick skips untrusted days, keeps 0.80 to 0.92, counts a pair once and never copies article text", async () => {
+test("the pick skips untrusted days, keeps 0.80 to 0.92 and counts a pair once", async () => {
   const { near_line } = await readMatrixSettings(DEFAULT_CONFIG_DIR);
   const inRange = Array.from({ length: 5 }, (_, i) => pair(`kept-${i}`, 0.85));
   const days = [
-    day("2026-12-21", [pair("low", 0.799), pair("high", 0.921), pair("edge", 0.92), pair("none", null), inRange[0]!]),
+    day("2026-12-21", [pair("low", 0.799), pair("high", 0.921), pair("edge", 0.92), inRange[0]!]),
     day("2026-12-20", [...inRange, pair("edge-low", 0.8)]),
     day("2026-12-22", [pair("untrusted", 0.85)], false),
   ];
@@ -48,7 +49,6 @@ test("the pick skips untrusted days, keeps 0.80 to 0.92, counts a pair once and 
   expect(cases.days).toContainEqual({ date: "2026-12-22", trusted: false, eligible: 0 });
   expect(selectNearLinePairs([...days].reverse(), near_line).pairs.find(one => one.pair_key === sha("kept-0"))?.date)
     .toBe("2026-12-20");
-  expect(JSON.stringify(cases)).not.toContain("Headline");
 });
 
 async function freezeFull(): Promise<MatrixInput> {

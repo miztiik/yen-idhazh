@@ -1,0 +1,58 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "UK country",
+    "y": "Annual flying insect abundance change"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-vvkytadb10fqyr68",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "-19.6%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "-19.3%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "-17.6%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "-12.1%","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2156-2161"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-19.6","version": "2026-11-25"},"element_id": null,"mark_id": "m4","source_text": "19.6%","text": null,"time": null,"unit": "%","value": "-19.6"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2174-2179"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-19.3","version": "2026-11-25"},"element_id": null,"mark_id": "m5","source_text": "19.3%","text": null,"time": null,"unit": "%","value": "-19.3"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2190-2195"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-17.6","version": "2026-11-25"},"element_id": null,"mark_id": "m6","source_text": "17.6%","text": null,"time": null,"unit": "%","value": "-17.6"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2212-2217"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-12.1","version": "2026-11-25"},"element_id": null,"mark_id": "m7","source_text": "12.1%","text": null,"time": null,"unit": "%","value": "-12.1"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "}, {","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m9","source_text": null,"text": "England Wales","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "Scotland","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "Northern Ireland","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Flying insect decline by UK region",
+  "type": "bar",
+  "version": "2026-11-25"
+}

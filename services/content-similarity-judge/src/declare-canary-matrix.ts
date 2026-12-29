@@ -1,5 +1,4 @@
-/** What may the judge comparison read, freeze, capture and hand to its report? */
-import { z } from "zod";
+/** What may the judge comparison read, freeze, capture and hand to its report? */import { z } from "zod";
 import { CommitShaSchema, HOST_HARDWARE_VERSION, HostHardwareRowSchema, Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { LlamaModelPresetSchema, LlamaModelsFileSchema, LlamaRuntimeReleaseSchema, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
 import { ReasoningSettingSchema } from "@idhazh/common-contracts/reasoning-setting";
@@ -52,23 +51,6 @@ export const CanaryMatrixSettingsSchema = z.strictObject({
   && settings.probe_budget_tokens < settings.reasoning.budget_tokens
   && settings.near_line.min_score < settings.near_line.max_score, "Require distinct models, a smaller proof budget and a score range")
   .meta(current("study settings"));
-
-/** One replayed day of judged pairs, scored as publishing would score them. */
-export const ReplayDaySchema = z.strictObject({
-  version: Day,
-  date: Day,
-  trusted: z.boolean(),
-  line_values: z.array(z.number()),
-  pairs: z.array(z.strictObject({
-    pair_key: Sha256Schema, left_url_key: Sha256Schema, right_url_key: Sha256Schema,
-    cosine: z.number(), rescaled_score: z.number().nullable(), headline: z.string(),
-    judged: z.strictObject({
-      sampling_chance: z.number().nullable(), verdict: z.string().nullable(), verdict_swapped: z.string().nullable(),
-    }),
-    together: z.strictObject({ rules: z.array(z.boolean()), one_line: z.array(z.boolean()) }),
-  })),
-  folded_items: z.strictObject({ rules: z.array(Count), one_line: z.array(Count) }),
-});
 
 const NearLinePair = z.strictObject({
   pair_key: Sha256Schema, date: Day, left_url_key: Sha256Schema, right_url_key: Sha256Schema,
@@ -176,7 +158,6 @@ export const CanaryMatrixResultSchema = z.strictObject({
   .meta(current("study results"));
 
 export type MatrixSettings = z.infer<typeof CanaryMatrixSettingsSchema>;
-export type ReplayDay = z.infer<typeof ReplayDaySchema>;
 export type MatrixCases = z.infer<typeof MatrixCasesSchema>;
 export type MatrixCase = z.infer<typeof MatrixCaseSchema>;
 export type MatrixInput = z.infer<typeof CanaryMatrixInputSchema>;
