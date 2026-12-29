@@ -19,6 +19,7 @@
 :root {
 	color-scheme: dark;
 	--rail-width: 16rem;
+	--font-code: ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace;
 }
 
 [data-theme='light'] {
@@ -43,7 +44,7 @@ body {
 	margin: 0;
 	background: var(--color-bg);
 	color: var(--color-text);
-	font-family: var(--font-display);
+	font-family: var(--font-story);
 	font-size: var(--text-base);
 	line-height: var(--leading-base);
 }
@@ -93,6 +94,7 @@ a {
 }
 
 .wordmark {
+	font-family: var(--font-wordmark);
 	font-size: var(--text-xl);
 	font-weight: 300;
 	letter-spacing: var(--wordmark-tracking);
@@ -349,7 +351,6 @@ a {
 h1,
 h2,
 h3 {
-	font-family: var(--font-story);
 	text-wrap: balance;
 }
 
@@ -384,6 +385,7 @@ p {
 }
 
 code {
+	font-family: var(--font-code);
 	font-size: 0.875em;
 }
 

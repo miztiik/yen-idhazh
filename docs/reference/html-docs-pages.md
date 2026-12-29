@@ -45,6 +45,8 @@ bun run --cwd packages/curious-chat bundle:docs
 
 - The site's tokens, fonts and theme key are linked rather than copied, so the
   docs change with the site, and one theme choice covers both on one origin.
+- Text is set in Manrope, the face of the home page's top stories, so the docs
+  read as one family with them; the wordmark keeps the site's own face.
 - The scripts are plain scripts, not modules, because a browser will not load a
   module from a file on disk.
 - The frame is apart from each page's content, so a page's `<main>` and its
