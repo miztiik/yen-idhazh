@@ -48,7 +48,7 @@ export function buildDigestRunRecord(input: {
     evaluation_sample_rate: settings.evaluationSampleRate,
     evaluation_sampled: sampleDigestEvaluationRun(admission.workers.runId, settings.evaluationSampleRate),
     scorer_version: scorers.size === 1 ? [...scorers][0]! : null,
-    rank_version: `selected-articles-${selection.schema_version}`,
+    rank_version: `selected-articles-${selection.schema_version}-0-to-1`,
     config_digests: settings.configDigests,
     same_story_floor_applied: input.sameStoryFloorApplied,
     note: null,
