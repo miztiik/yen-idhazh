@@ -56,14 +56,14 @@ merge, and the answers score the merge rule. A run draws up to 15.
 
 A question never shows a score, the current grouping or a role. Both readings
 swap the sides or reshuffle the items. A case's id comes from its task and its
-stories, so one question keeps one id; a merge, split or proposal question keeps
-its own, so a join asked of the same reports never takes its place. The judge
-reads each story's text from the published days by story key, inside the
-untrusted fence. A `name_coverage` question also shows the topic's name, fenced
-too because a model wrote it from strangers' headlines; its readings swap the
-name and the headline, and its id includes the name, so a renamed topic is asked
-again. Its case row holds the name in `topic_name`, as a `pill_check` row does;
-every other row holds null. A
+stories, so one question keeps one id; a merge, split, proposal or member
+question keeps its own, so a join asked of the same reports never takes its
+place. The judge reads each story's text from the published days by story key,
+inside the untrusted fence. A `name_coverage` question also shows the topic's
+name, fenced too because a model wrote it from strangers' headlines; its
+readings swap the name and the headline, and its id includes the name, so a
+renamed topic is asked again. Its case row holds the name in `topic_name`, as a
+`pill_check` row does; every other row holds null. A
 `pill_check` question shows the hot name and the other reports' headlines, then
 the pilled story, and its readings swap the two. Its id keys on the story and
 the name only, so a story is asked once under one name. A `fact_check` shows the

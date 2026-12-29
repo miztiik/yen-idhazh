@@ -256,7 +256,11 @@ test("each other story cluster of a live event is checked against its earliest r
   });
   const rows = drawTreeCases({
     strata: listMemberStrata(tree), quotas: liveQuotas(registry, judged, 0), window: "live", date: "2026-12-27",
-    runId: "2026-12-27-1", exclude: new Set(),
+    runId: "2026-12-27-1",
+    // The join that put flood b in the event was asked of the same two reports.
+    exclude: new Set([treeCaseId({ task: "event_join", features: [], subjects: [
+      { story: floodB!, role: "new_report", story_cluster_id: floodB!.story_id, event_id: null },
+      { story: floodA!, role: "founder", story_cluster_id: floodA!.story_id, event_id: null }] })]),
   });
   expect(rows.map(row => row.subject_ids.map(subject => [subject.role, subject.story_key])))
     .toEqual([[["new_report", key(floodB!.url)], ["founder", key(floodA!.url)]]]);
