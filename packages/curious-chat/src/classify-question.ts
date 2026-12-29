@@ -1,9 +1,10 @@
 /** What kind of question is this, and which of its words carry the topic? */
 import type { BrowserChatSettings } from "./declare-chat-config";
+import { smallTalkReply } from "./match-small-talk";
 import { readDateWords } from "./parse-time-window";
 import { splitWords, type Word } from "./split-words";
 
-export type QuestionKind = "question" | "overview" | "follow_up" | "count";
+export type QuestionKind = "question" | "overview" | "follow_up" | "count" | "chat";
 
 export interface QuestionReading {
   kind: QuestionKind;
@@ -18,10 +19,11 @@ export function topicWords(text: string, settings: BrowserChatSettings): Word[] 
   return splitWords(readDateWords(text).rest).filter(word => word.acronym || !stop.has(word.text));
 }
 
-/** The rules run in order and the first match wins: count, follow-up, overview, then question. */
+/** The rules run in order and the first match wins: chat, count, follow-up, overview, then question. */
 export function classifyQuestion(
   question: string, hasEarlierTurn: boolean, settings: BrowserChatSettings,
 ): QuestionReading {
+  if (smallTalkReply(question, settings.small_talk) !== null) return { kind: "chat", topic: [], pointsBack: false };
   const asked = readDateWords(question);
   const words = splitWords(asked.rest);
   const stop = new Set(settings.stop_words);

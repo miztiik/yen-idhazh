@@ -125,19 +125,43 @@ test("without the helper models the answer is still shown", async () => {
 });
 
 test("a model that can reason gets room to, and one that writes no answer is asked to answer at once", async () => {
-  // The rewrite does not reason; the answer does, comes back empty, and is asked again without.
+  // The query call reasons too; the answer comes back empty, and is asked again without.
   const reasoner = recorded("clint eastwood death", "", "He died at 96 [1].");
   reasoner.model.reasoningTokens = 1024;
   const budget = { ...settings.budgets.desktop, answer_tokens: 5 };
   const result = await runChatTurn(
     { ...request("is clint eastwood alive"), budget }, { model: reasoner.model, judges: judges(5), reader }, settings);
-  expect(reasoner.asked).toEqual([settings.rewrite.output_tokens, budget.answer_tokens + 1024, budget.answer_tokens]);
-  expect(reasoner.thought).toEqual([false, true, false]);
+  expect(reasoner.asked)
+    .toEqual([settings.rewrite.output_tokens + 1024, budget.answer_tokens + 1024, budget.answer_tokens]);
+  expect(reasoner.thought).toEqual([true, true, false]);
   // The reasoning that led nowhere is still kept, and the second reply used all 5 of its tokens.
-  expect([result.shown, result.reasoning, result.cut_off]).toEqual(["He died at 96 [1].", "Weigh it.", true]);
+  expect([result.shown, result.reasoning, result.trace.query!.reasoning, result.cut_off])
+    .toEqual(["He died at 96 [1].", "Weigh it.", "Weigh it.", true]);
   const off = recorded("clint eastwood death", "He died at 96 [1].");
   off.model.reasoningTokens = 1024;
   await runChatTurn(request("is clint eastwood alive"), { model: off.model, judges: judges(5), reader },
-    { ...settings, think: false });
+    { ...settings, think: false, rewrite: { ...settings.rewrite, think: false } });
   expect([off.asked[1], off.thought]).toEqual([settings.budgets.desktop.answer_tokens, [false, false]]);
+});
+
+test("plain small talk is answered without the model; the model's CHAT holds only when no story answers", async () => {
+  const listed = recorded();
+  const greeted = await runChatTurn(request("hi, who are you"), { model: listed.model, judges: judges(5), reader }, settings);
+  expect([greeted.kind, greeted.stories, greeted.prompt, listed.asked]).toEqual(["chat", [], null, []]);
+  expect(greeted.shown).toContain(settings.name);
+  // "thanks a lot for the help" is not listed; the model calls it small talk and no story answers it.
+  const judged = recorded("CHAT", "You are welcome.");
+  const thanked = await runChatTurn(
+    request("thanks a lot for the help"), { model: judged.model, judges: judges(-20), reader }, settings);
+  expect([thanked.kind, thanked.stories, thanked.shown]).toEqual(["chat", [], "You are welcome."]);
+  expect(judged.read[1]![0]!.content).toContain(settings.name);
+  // A news question the model wrongly calls small talk is answered, as a story answers it.
+  const wrong = recorded("CHAT", "He died at 96 [1].");
+  const asked = await runChatTurn(
+    request("is clint eastwood alive"), { model: wrong.model, judges: judges(5), reader }, settings);
+  expect([asked.kind, asked.stories.length, asked.shown]).toEqual(["question", 1, "He died at 96 [1]."]);
+  const chatty = recorded("I am doing well, how can I help you?", "He died at 96 [1].");
+  const searched = await runChatTurn(
+    request("is clint eastwood alive"), { model: chatty.model, judges: judges(5), reader }, settings);
+  expect(searched.trace.query!.rejected).toBe("speaks to the reader");
 });

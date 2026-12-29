@@ -16,13 +16,14 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat).
 
 | Stage | What happens | Who does it |
 | --- | --- | --- |
-| Query | Rules decide the kind of question; the chat model adds one search query, kept only when it passes guards | Rules, then the chat model |
+| Query | Rules decide the kind of question; the chat model states what is asked, or that it is small talk | Rules, then the chat model |
 | Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words | The search encoder and code |
 | Rerank | Each candidate is scored against the question, and those that answer it are kept, one telling of each story | The reranker |
 | Write | The model reads the kept stories and answers in its own words, shown as it writes | The chat model |
 | Check | Once the answer is shown, each claim is checked against the stories, for the scores only | The verifier |
 
-A count stops after retrieval: code writes its sentence and no model runs. An
+A count stops after retrieval: code writes its sentence and no model runs. Plain
+small talk stops after the query, with a configured reply. An
 overview keeps the days' leads without reranking. `runChatTurn` takes the
 request (question, the previous turn, today's UTC day and the device's
 `budgets` entry) and the services (the model, the helper models and the digest
@@ -37,20 +38,29 @@ beside the chat model.
 ## Query
 
 [Rules decide the kind](how-a-reader-asks-the-digest.md#each-kind-of-question-reads-differently).
-For a question or a follow-up, the chat model then writes one search query of at
-most `rewrite.output_tokens` tokens from a few examples. A follow-up's call also
-reads the previous question and the title of the first story its answer cited,
-fenced as untrusted text, so "when does it reopen" can name what "it" is.
+A message made only of `small_talk` phrases ("hi, who are you") gets its group's
+`reply`, with no model and no story. For a question or a follow-up, the chat
+model then writes what the reader wants to know as one question that stands on
+its own, in at most `rewrite.output_tokens` tokens, from a few examples. A model
+that can reason does so first (`rewrite.think`). A follow-up's call also reads
+the previous question and the title of the first story its answer cited, fenced
+as untrusted text, so "when does it reopen" can name what "it" is.
 
-The query is used only when it is one line within `max_words` and `max_chars`,
-keeps every number and acronym of the question and `keep_topic_share` of its
-topic words, adds at most `max_new_words` new words, none a number or a name,
-and does not end in a full stop: a statement or a new name is the model
+For a greeting, thanks or a question about the assistant, the model may reply
+`CHAT` instead. A small model can say so of a news question, so it holds only
+when no story [answers the question](#rerank). Then the model replies in a
+sentence or two under `prompts.chat_system`, with no story and no check.
+
+The model's question is used only when it is one line within `max_words` and
+`max_chars`, keeps every number and acronym of the question and
+`keep_topic_share` of its topic words, adds at most `max_new_words` new words,
+none a number or a name, does not end in a full stop or colon, and does not
+speak to the reader ("you", "I"): a statement or a new name is the model
 answering from memory. The question's own words are always searched as well, so
-a rejected query loses nothing. The export keeps the model's whole reply and why
-a query was rejected.
-The reranker reads the query when it was kept, and otherwise the question, which
-for a follow-up is the previous question and the new one.
+a rejected reply loses nothing. The export keeps the model's whole reply, its
+reasoning and why a reply was rejected. The reranker reads the model's question
+when it was kept, and otherwise the reader's, which for a follow-up is the
+previous question and the new one.
 
 ## Rerank
 
@@ -164,12 +174,12 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | --- | --- | --- |
 | `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a reasoning model adds its `reasoning.tokens` to the answer |
 | `think` | on | Whether a model that can reason does so before it answers |
-| `rewrite` | on; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | The search query, its guards, its rules and examples |
+| `rewrite` | on, reasoning; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | What is asked, or small talk: its rules, examples and guards |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories` | true, -5, 2 | Reranking, the score below which a story is left out, and how many are read when none reaches it |
 | `verify` | entail 0.5, strong entail 0.9, contradict 0.7, similarity 0.35 | The verifier's thresholds |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
-| `prompts` | - | The answer rules, the weak-match note and the question and overview instructions |
+| `prompts` | - | The answer rules, the weak-match note, the question and overview instructions and the small-talk rules |
 
 ## Limits
 

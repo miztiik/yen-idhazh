@@ -23,6 +23,10 @@ export const EVAL_RECORDS_CHANGELOG = [{
   version: "2026-12-29",
   change: "Record each answer's reasoning; a record written without it reads with null.",
   why: "A wrong answer is diagnosed from what the model reasoned as much as from what it wrote.",
+}, {
+  version: "2026-12-29",
+  change: "Add the chat question kind.",
+  why: "Small talk is answered without stories.",
 }] as const;
 
 const Version = z.enum(["2026-12-28", EVAL_RECORDS_VERSION]);
@@ -39,7 +43,7 @@ export const AnswerRecordSchema = z.strictObject({
   case_id: z.string(),
   kind: z.enum(CASE_KINDS),
   expect: z.enum(["answer", "not_in_digest"]),
-  question_kind: z.enum(["question", "overview", "follow_up", "count"]),
+  question_kind: z.enum(["question", "overview", "follow_up", "count", "chat"]),
   question: z.string(),
   earlier_questions: z.array(z.string()),
   outcome: z.enum(OUTCOMES).nullable().describe("Null when the turn failed."),

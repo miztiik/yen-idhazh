@@ -36,7 +36,8 @@
 	const lastAnswered = $derived(turns.findLast((turn) => turn.phase === 'done'));
 	// Follow-ups sit under the newest answer only, and only one that cites stories to follow.
 	const followable = $derived(
-		latest?.phase === 'done' && latest.outcome === 'answered' && !talk?.busy && status.kind !== 'loading'
+		latest?.phase === 'done' && latest.outcome === 'answered' && latest.record.kind !== 'chat' && !talk?.busy
+			&& status.kind !== 'loading'
 	);
 
 	onMount(() => {
