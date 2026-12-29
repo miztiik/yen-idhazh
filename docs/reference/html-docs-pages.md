@@ -39,9 +39,9 @@ A change to a page, style or script here runs the site build in CI.
 
 ## Where a page goes
 
-The left rail mirrors the parts of the app: one section for each part (Top
-stories, Kurious, Planner), added once it has real pages. A section opens with
-an overview, then gives one page per question. The Markdown folders keep their
+The left rail mirrors the parts of the app: one section for each part, added
+once it has real pages. A section opens with an overview, then gives one page
+per question. The Markdown folders keep their
 own order, by kind of question
 ([documentation-structure.md](documentation-structure.md)): the rail is for
 finding a topic, and the folders are for keeping its rules.
@@ -61,8 +61,11 @@ stories pages,
 [explain-top-stories.test.ts](../../services/top-stories/test/explain-top-stories.test.ts)
 runs their example day through the real selector. For the planner pages,
 [explain-digest-plan.test.ts](../../services/feed-ingest-plan/test/explain-digest-plan.test.ts)
-runs their examples and recorded runs through the planner's code. The Kurious
-pages run the chat's own rules and settings, bundled into
+runs their examples and recorded runs through the planner's code. For the Topics
+pages,
+[explain-topic-pages.test.ts](../../services/track-topics/test/explain-topic-pages.test.ts)
+holds their numbers to the topic run's config and runs their examples through its
+code. The Kurious pages run the chat's own rules and settings, bundled into
 [chat-rules.generated.js](../concepts/curious-chat/chat-rules.generated.js);
 [explain-curious-chat.test.ts](../../packages/curious-chat/test/explain-curious-chat.test.ts)
 fails when the chat moves on. Regenerate the bundle with:

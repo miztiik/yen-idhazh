@@ -6,6 +6,7 @@
 	<title>Docs - Yen Idhazh</title>
 	<link rel="stylesheet" href="assets/docs-frame.css">
 	<link rel="stylesheet" href="concepts/top-stories/explainer.css">
+	<link rel="stylesheet" href="concepts/topics/topics.css">
 	<link rel="stylesheet" href="concepts/curious-chat/chat.css">
 	<link rel="stylesheet" href="concepts/planner/planner.css">
 	<script src="assets/list-docs-pages.js"></script>
@@ -36,7 +37,7 @@
 <body>
 	<main>
 		<h1>How this digest works</h1>
-		<p class="lead">What leads the day, how Kurious answers, and how the planner picks articles. Each page is one question, with something to try.</p>
+		<p class="lead">What leads the day, how stories become topics, how Kurious answers, and how the planner picks articles. Each page is one question, with something to try.</p>
 
 		<h2>Top stories</h2>
 		<p>Every story that may lead gets a score from 0 to 1, made of five parts. The five highest that pass the variety rules lead the day.</p>
@@ -46,6 +47,21 @@
 			<li><a href="concepts/top-stories/score-a-story.html">Score a story</a> - change what is true about one story and watch it earn points.</li>
 			<li><a href="concepts/top-stories/rank-a-day.html">Rank a day</a> - change the weights and see which stories lead.</li>
 			<li><a href="concepts/top-stories/count-newsrooms.html">Count newsrooms</a> - why a card says "16 newsrooms, 8 today".</li>
+		</ul>
+
+		<h2>Topics</h2>
+		<p>Across days, reports of one happening are joined into events, and events into broad topics. A topic or event that is busy now can mark a story as hot.</p>
+		<a class="pipeline" href="concepts/topics/index.html" aria-label="How topics work: read, join, group, name, check">
+			<span class="topic-code">Read</span><span class="topic-math">Join</span><span class="topic-math">Group</span><span class="topic-writer">Name</span><span class="topic-judge">Check</span>
+		</a>
+		<ul class="links">
+			<li><a href="concepts/topics/index.html">Overview</a> - four levels, and each step of a run.</li>
+			<li><a href="concepts/topics/join-an-event.html">Join an event</a> - is this the same news?</li>
+			<li><a href="concepts/topics/fade-and-return.html">Fade and return</a> - how long an event stays alive.</li>
+			<li><a href="concepts/topics/form-and-name-topics.html">Form and name topics</a> - why they stay put most days.</li>
+			<li><a href="concepts/topics/write-summaries.html">Write summaries</a> - what the model writes, and what is refused.</li>
+			<li><a href="concepts/topics/pick-hot-topics.html">Mark hot topics</a> - why a story wears the pill.</li>
+			<li><a href="concepts/topics/check-the-grouping.html">Check the grouping</a> - measures, a blind judge and trials.</li>
 		</ul>
 
 		<h2>Kurious</h2>
@@ -80,6 +96,7 @@
 		<p>The exact rules and settings are Markdown pages in the repository:</p>
 		<ul class="links">
 			<li><a href="architecture/publishing/how-top-stories-are-scored.md">How top stories are scored</a></li>
+			<li><a href="architecture/track-topics.md">Topics, events and consolidated digests</a></li>
 			<li><a href="architecture/publishing/how-curious-chat-is-put-together.md">How Kurious is put together</a></li>
 			<li><a href="architecture/sources/feed-curation.md">How the planner selects articles</a></li>
 			<li><a href="concepts/digest.md">What the digest is</a></li>

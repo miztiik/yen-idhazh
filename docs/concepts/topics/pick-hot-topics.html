@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Why a story is marked hot - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="topics.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.example { display: grid; gap: var(--space-2); max-inline-size: 26rem; margin-block: var(--space-4); border: 1px solid var(--color-rule); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-4); }
+		.example p { margin: 0; }
+		.hot-pill { display: inline-flex; align-items: center; gap: var(--space-1); justify-self: start; border-radius: var(--radius-full); background: var(--pill-hot-bg); padding: 0.1rem var(--space-3); color: var(--pill-hot-text); font-size: var(--text-xs); font-weight: 700; line-height: var(--leading-base); }
+		.hot-pill svg { inline-size: 0.8rem; block-size: 0.8rem; }
+		.example .why { border-block-start: 1px solid var(--color-rule); padding-block-start: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.example .why strong { display: block; color: var(--color-text); }
+		.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr)); gap: var(--space-1); margin: var(--space-3) 0; padding: 0; list-style: none; }
+		.days li { display: flex; flex-direction: column; align-items: stretch; gap: 2px; border: 1px solid var(--color-rule); border-radius: var(--radius-md); background: var(--color-surface); padding: 2px; text-align: center; font-variant-numeric: tabular-nums; }
+		.days li.recent { border-color: var(--color-rule-strong); background: var(--color-surface-raised); }
+		.days button { min-block-size: 1.9rem; border: 0; border-radius: var(--radius-sm); background: var(--color-surface-sunken); color: var(--color-text); font-weight: 700; }
+		.days button:hover:not(:disabled) { background: var(--tint-accent); color: var(--color-accent); }
+		.days button:disabled { opacity: 0.35; cursor: default; }
+		.days .bar { display: flex; align-items: flex-end; block-size: 3.5rem; }
+		.days .bar span { inline-size: 100%; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--pill-hot-bg); }
+		.days strong { font-size: var(--text-sm); }
+		.days small { color: var(--color-text-tertiary); font-size: var(--text-xs); line-height: var(--leading-xs); }
+		.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--space-2); margin: var(--space-3) 0; padding: 0; list-style: none; }
+		.counts li { border-block-start: 1px solid var(--color-rule-strong); padding-block-start: var(--space-2); }
+		.counts strong { display: block; font-size: var(--text-xl); }
+		.counts span { color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.controls .slider output { min-inline-size: 3rem; text-align: end; }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="topics">
+			<h1>Why a story is marked hot</h1>
+			<p class="lead">After each digest run, the topic run counts what is busy now against each topic's own usual level, and writes the list the home page reads.</p>
+			<div class="example" aria-label="An example pill and what it says">
+				<span class="hot-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 1.5-5 3-6 0 2 1 3 2 3 1-3-1-6 1-9z"/></svg>Hot topic</span>
+				<p><strong>Alba dam bursts after heavy rain</strong></p>
+				<p class="why"><strong>Monsoon Floods</strong>11 reports from 7 outlets in <span data-setting="hot.publisherHours"></span> hours, up from 4</p>
+			</div>
+
+			<h2 data-rail="Two ways">Two ways to be hot</h2>
+			<div class="cards">
+				<section class="topic-code">
+					<h3>A hot topic</h3>
+					<p>Its activity is <span data-setting="hot.activityRatio"></span> times the median of its last <span data-setting="hot.baselineDays"></span> days, and <span data-setting="hot.minPublishers"></span> publishers reported it within <span data-setting="hot.publisherHours"></span> hours. It stays hot down to <span data-setting="hot.exitRatio"></span> times while a report is that fresh. At most <span data-setting="hot.maxTopics"></span> at once.</p>
+				</section>
+				<section class="topic-code">
+					<h3>A hot event</h3>
+					<p><span data-setting="hot.eventPublishers"></span> publishers report one happening within <span data-setting="hot.eventHours"></span> hours. It is named by its headline, and its stories get their pills before the routine ones of a hot topic.</p>
+				</section>
+			</div>
+			<p class="quiet">Activity is the fading measure that <a href="fade-and-return.html">events use</a>. Copies of one text or headline count once.</p>
+
+			<h2 data-rail="Try it">Try a topic</h2>
+			<p>Set how many reports each of the last days brought, each from a different publisher, all about one event.</p>
+			<div class="actions" id="presets" role="group" aria-label="Examples"></div>
+			<ol class="days" id="days"></ol>
+			<label class="check-box"><input type="checkbox" id="was-hot">The last count found it hot</label>
+			<ul class="counts" id="counts"></ul>
+			<div class="verdict" id="verdict" aria-live="polite"></div>
+
+			<h2 data-rail="Which stories">Which stories wear it</h2>
+			<p>Stories of the last <span data-setting="hot.pillDays"></span> published days in a hot event, or in a hot topic whose cut-off their event reaches. At most <span data-setting="hot.maxDayShare" data-format="percent"></span> of a day's shown stories. A name is shown only if it passes the <a href="form-and-name-topics.html#naming">name checks</a> and the judge has not found it too narrow. A list older than <span data-setting="hot.staleHours"></span> hours shows nothing.</p>
+
+			<h2 id="gate" data-rail="The gate">The pill has to earn its place</h2>
+			<p>Until then the list is written and judged, and no pill shows. It needs <span data-setting="hot.cleanDays"></span> measured days with no broken tree rule, and at least <span data-setting="hot.judgedStories"></span> pilled stories judged, <span data-setting="hot.judgedShare" data-format="percent"></span> or more of them right.</p>
+			<div class="try">
+				<div class="panel controls">
+					<div class="slider">
+						<label for="clean">Days with no broken rule</label>
+						<output id="clean-value" for="clean"></output>
+						<input id="clean" type="range" min="0" max="20" value="9">
+					</div>
+					<div class="slider">
+						<label for="judged">Pilled stories judged</label>
+						<output id="judged-value" for="judged"></output>
+						<input id="judged" type="range" min="0" max="60" value="40">
+					</div>
+					<div class="slider">
+						<label for="right">Judged right</label>
+						<output id="right-value" for="right"></output>
+						<input id="right" type="range" min="0" max="100" value="93">
+					</div>
+				</div>
+				<div class="verdict" id="gate-verdict" aria-live="polite"></div>
+			</div>
+
+			<p class="reference">
+				The rules in full: <a href="../../architecture/track-topics.md#hot-topics">hot topics</a>,
+				<a href="../design-system.md#the-hot-topic-pill">the pill's design</a> and
+				<a href="../../architecture/topic-tree-judging.md#the-questions">how pills are judged</a>.
+			</p>
+		</div>
+	</main>
+	<script src="list-topic-settings.js"></script>
+	<script src="apply-topic-rules.js"></script>
+	<script src="list-topic-examples.js"></script>
+	<script src="draw-topic-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.topicSettings;
+			const { rankTopic, openGate } = window.topicRules;
+			const { hot } = window.topicExamples;
+			const { element, fillSettings, offerChoices, showVerdict, listChecks, percent } = window.topicParts;
+			const byId = (id) => document.getElementById(id);
+			const MAX_REPORTS = 10;
+			const wasHot = byId('was-hot');
+			let counts = [];
+			let presets;
+
+			const cells = hot[0].days.map((_, day) => {
+				const back = hot[0].days.length - 1 - day;
+				const name = back === 0 ? 'today' : back + (back === 1 ? ' day' : ' days') + ' ago';
+				const more = element('button', '', '+');
+				const less = element('button', '', '\u2212');
+				more.type = less.type = 'button';
+				more.setAttribute('aria-label', 'One more report ' + name);
+				less.setAttribute('aria-label', 'One report fewer ' + name);
+				const bar = element('span', '');
+				const count = element('strong', '');
+				const cell = element('li', back < 2 ? 'recent' : '', more, element('div', 'bar', bar), count, less,
+					element('small', '', back === 0 ? 'today' : '\u2212' + back + 'd'));
+				const change = (delta) => {
+					counts[day] = Math.max(0, Math.min(MAX_REPORTS, counts[day] + delta));
+					presets.release();
+					draw();
+				};
+				more.addEventListener('click', () => change(1));
+				less.addEventListener('click', () => change(-1));
+				byId('days').append(cell);
+				return { bar, count, more, less };
+			});
+
+			const figure = (value, label) => element('li', '', element('strong', '', value), element('span', '', label));
+
+			function draw() {
+				cells.forEach((cell, day) => {
+					cell.bar.style.blockSize = (counts[day] / MAX_REPORTS) * 100 + '%';
+					cell.count.textContent = counts[day];
+					cell.more.disabled = counts[day] === MAX_REPORTS;
+					cell.less.disabled = counts[day] === 0;
+				});
+				const rank = rankTopic(counts, wasHot.checked);
+				byId('counts').replaceChildren(
+					figure(rank.current.toFixed(1), 'activity now'),
+					figure(rank.usual.toFixed(1), 'its usual, the median'),
+					figure(rank.ratio === null ? '-' : rank.ratio.toFixed(2) + '\u00d7', 'now against usual'),
+					figure(String(rank.publishers), 'publishers in ' + S.hot.publisherHours + ' h'),
+					figure(String(rank.eventPublishers), 'publishers in ' + S.hot.eventHours + ' h'));
+				const needed = wasHot.checked ? S.hot.exitRatio : S.hot.activityRatio;
+				const enough = rank.current > 0 && rank.current >= needed * rank.usual;
+				const checks = [
+					[enough, 'Activity at least ' + needed + ' times its usual' + (wasHot.checked ? ', to stay hot' : '')],
+					wasHot.checked
+						? [rank.stays || rank.publishers >= S.hot.minPublishers, 'A report in the last ' + S.hot.publisherHours + ' hours']
+						: [rank.publishers >= S.hot.minPublishers, 'At least ' + S.hot.minPublishers + ' publishers in ' + S.hot.publisherHours + ' hours']
+				];
+				showVerdict(byId('verdict'), rank.hotTopic || rank.hotEvent ? 'yes' : 'no',
+					rank.hotTopic && rank.hotEvent ? 'A hot topic, and a hot event' : rank.hotTopic ? 'A hot topic'
+						: rank.hotEvent ? 'A hot event' : 'Not hot',
+					listChecks(checks),
+					...rank.hotEvent ? [element('p', '', S.hot.eventPublishers + ' or more publishers in ' + S.hot.eventHours + ' hours make the event hot by itself.')] : []);
+			}
+
+			wasHot.addEventListener('input', () => {
+				presets.release();
+				draw();
+			});
+			presets = offerChoices(byId('presets'), hot.map((one) => one.label), (at) => {
+				counts = [...hot[at].days];
+				wasHot.checked = hot[at].wasHot;
+				draw();
+			});
+			presets.choose(0);
+
+			function drawGate() {
+				const clean = Number(byId('clean').value);
+				const judged = Number(byId('judged').value);
+				const right = Number(byId('right').value);
+				const gate = openGate({ cleanDays: clean, judged, confirmed: Math.round((right / 100) * judged) });
+				byId('clean-value').textContent = clean;
+				byId('judged-value').textContent = judged;
+				byId('right-value').textContent = gate.share === null ? '-' : percent(gate.share);
+				showVerdict(byId('gate-verdict'), gate.open ? 'yes' : 'no', gate.open ? 'The pill shows' : 'The pill stays hidden',
+					listChecks([
+						[gate.clean, S.hot.cleanDays + ' clean days'],
+						[gate.enough, S.hot.judgedStories + ' judged stories'],
+						[gate.right, percent(S.hot.judgedShare) + ' of them right']
+					]));
+			}
+			for (const id of ['clean', 'judged', 'right']) byId(id).addEventListener('input', drawGate);
+			drawGate();
+			fillSettings();
+		})();
+	</script>
+</body>
+</html>

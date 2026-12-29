@@ -1,11 +1,13 @@
 # Topics, events and consolidated digests
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 How does a window of published stories become topics, events across days and one
 consolidated summary per event? The `track-topics` service builds that map. On
 the site it feeds the console's [Topics tab](publishing/what-the-topics-tab-draws.md)
-and the home page's [hot-topic pill](#hot-topics).
+and the home page's [hot-topic pill](#hot-topics). The same rules as interactive
+pages: [Topics, explained](../concepts/topics/index.html), served by the site
+under `/docs/`.
 
 ## The hierarchy
 
@@ -40,7 +42,8 @@ one digest, which also says what each report adds and where reports disagree.
    [second topic](topic-tree.md#a-second-topic).
 6. **Publish** the tree, its vectors and changes as the next snapshot.
 7. **Name** new topics (below), **digest** new or changed multi-report events
-   with the local summary model and ask it
+   among the `digests.max_events` widest covered, each from up to
+   `digests.max_reports` reports, with the local summary model and ask it
    [why and how](#what-happened-in-each-event) they happened, scoring both with
    the [faithfulness scorer](evaluation/digest-faithfulness.md). The model then
    writes a **briefing** of 3 to 5 sentences from the biggest events.
@@ -60,7 +63,9 @@ merging or splitting, and ranks [what is hot](#hot-topics).
 
 The `Track topics` workflow runs at 23:30 UTC, after the last digest run of the
 day. The next run grows the tree from the published snapshot; the saved map only
-hands it the topic names and event digests written since.
+hands it the topic names and event digests written since. A run restores that map,
+and the joins placement runs made, only from artifacts its own repository's runs
+on `main` uploaded, never a fork's.
 
 | Run | When | What happens to topics |
 | --- | --- | --- |
@@ -68,7 +73,9 @@ hands it the topic names and event digests written since.
 | Fit | A new tree, another encoder or settings version, 7 days since the last fit, or drift | Clusters every window event again |
 
 Drift means at least 50 new story clusters of which more than 40% fit no topic;
-the next run then fits. All four values are in `config/track-topics.json`.
+the next run then fits. The day and cluster counts are `cadence` keys of
+`config/track-topics.json`; the 40% is the `new_unassigned_share` target in the
+[metric registry](../../config/topic-metrics.json).
 
 Topic IDs [follow their events](topic-tree.md#ids), never a model's words. A
 saved digest or explanation is reused until its event gains a report or loses one
@@ -528,6 +535,12 @@ carried across runs was made without them too.
 first word as a command ("Dam failure floods villages"), and headlines drop
 their articles.
 
+**Membership is computed, never written.** Which stories make an event or a topic
+comes from vectors, names and dates, so a run can be repeated and checked. The
+naming model writes words only. The judge's answers change the tree only through
+gates: a merge it confirms, a topic split its odd-one-out answers allow, and the
+join settings and scorer they prove.
+
 **A false event link is the main risk.** A digest of two different events can
 read well and still pass a faithfulness check, because each sentence has some
 supporting report. The controls are the founder floor, the recent-member rule or
@@ -536,7 +549,8 @@ source headlines shown beside every digest.
 
 **A digest is checked sentence by sentence against all its reports.** A merged
 sentence draws on several reports, so no single one need support it. The
-weakest sentence decides, and a refused draft stays in the map and the report.
+weakest sentence decides; a refused draft stays in the map and the report, and
+the central report's own headline and summary stand in for it.
 `compromise`, already used by feed planning, splits the sentences. The briefing
 passes the same number and faithfulness checks against the digests it reads, or
 the report shows none.
@@ -588,6 +602,7 @@ reaches its cap is cut back to a whole sentence.
 
 ## See also
 
+- [Topics, explained](../concepts/topics/index.html) - the interactive pages.
 - [Judging the topic tree](topic-tree-judging.md)
 - [The topic tree](topic-tree.md)
 - [How the local cluster API proposes event membership](cluster-stories.md)

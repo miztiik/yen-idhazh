@@ -414,7 +414,9 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['full-ci-run'], true, true, true, true, true, true, true, true, true, true],
 		[['unresolved-change-base'], true, true, true, true, true, true, true, true, true, true],
 		[['services/track-topics/src/build-topic-map.ts'], true, false, true, false, false, false, false, false, false, true],
-		[['services/store-vectors/src/open-vector-store.ts'], true, true, false, false, false, false, false, false, false, true]
+		[['services/store-vectors/src/open-vector-store.ts'], true, true, false, false, false, false, false, false, false, true],
+		[['docs/concepts/topics/join-an-event.html'], true, false, false, false, false, false, false, false, false, true],
+		[['config/models/ornith-1.5-9b-q4km.json'], true, true, true, false, false, false, false, false, false, true]
 	];
 	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false, workflow_files = false, gardener = false, track_topics = false] of cases) {
 		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval, gardener, track_topics, workflow_files }, paths.join(', '));
