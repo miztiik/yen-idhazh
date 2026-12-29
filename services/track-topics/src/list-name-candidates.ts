@@ -1,8 +1,8 @@
 /** Which phrases from a topic's headlines could name it, best first? */
 import nlp from "compromise";
 import { ACRONYM, FUNCTION_WORDS, plainWord } from "./check-generated-text";
-import { distinctKeywords } from "./label-story-topic";
 import { ENGLISH_STOP_WORDS } from "./list-stop-words";
+import { distinctKeywords } from "./name-by-keywords";
 
 type Term = { text: string; post: string; tags: string[] };
 

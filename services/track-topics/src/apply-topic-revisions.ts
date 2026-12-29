@@ -7,7 +7,7 @@ import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TopicTree, TreeEvent } from "./declare-topic-tree";
 import { weighTopicNames, type NameCounts } from "./find-duplicate-topics";
 import { keepsName } from "./keep-node-name";
-import { distinctKeywords, keywordTitle } from "./label-story-topic";
+import { distinctKeywords, keywordTitle } from "./name-by-keywords";
 import { lastFullFit } from "./read-fit-history";
 import type { ChangeLog } from "./record-graph-changes";
 
