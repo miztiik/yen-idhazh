@@ -7,6 +7,7 @@
 	<link rel="stylesheet" href="assets/docs-frame.css">
 	<link rel="stylesheet" href="concepts/top-stories/explainer.css">
 	<link rel="stylesheet" href="concepts/curious-chat/chat.css">
+	<link rel="stylesheet" href="concepts/planner/planner.css">
 	<script src="assets/list-docs-pages.js"></script>
 	<script src="assets/draw-docs-rail.js"></script>
 	<script src="assets/draw-docs-frame.js"></script>
@@ -35,7 +36,7 @@
 <body>
 	<main>
 		<h1>How this digest works</h1>
-		<p class="lead">What leads the day, and how Kurious answers. Each page is one question, with something to try.</p>
+		<p class="lead">What leads the day, how Kurious answers, and how the planner picks articles. Each page is one question, with something to try.</p>
 
 		<h2>Top stories</h2>
 		<p>Every story that may lead gets a score from 0 to 1, made of five parts. The five highest that pass the variety rules lead the day.</p>
@@ -61,11 +62,26 @@
 			<li><a href="concepts/curious-chat/what-is-kept.html">What is kept</a> - scores, events and the saved file.</li>
 		</ul>
 
+		<h2>Planner</h2>
+		<p>Before anything is summarized, the planner asks the feeds and picks each run's articles: gates first, then one score and one pick at a time.</p>
+		<a class="pipeline" href="concepts/planner/index.html" aria-label="How the planner works: ask, screen, score, pick, check">
+			<span class="stage-ask">Ask</span><span class="stage-select">Screen</span><span class="stage-select">Score</span><span class="stage-select">Pick</span><span class="stage-check">Check</span>
+		</a>
+		<ul class="links">
+			<li><a href="concepts/planner/index.html">Overview</a> - three decisions, and the numbers behind them.</li>
+			<li><a href="concepts/planner/trace-an-article.html">Trace an article</a> - what each step decides, sends on and saves.</li>
+			<li><a href="concepts/planner/score-an-article.html">Score an article</a> - the live formula and the re-ranking.</li>
+			<li><a href="concepts/planner/carry-into-run-2.html">Run 1 to run 2</a> - who competes again, and who cannot.</li>
+			<li><a href="concepts/planner/read-a-run.html">Read a real run</a> - eight winners from one recorded run.</li>
+			<li><a href="concepts/planner/where-a-path-stops.html">Where a path stops</a> - every reason, and what follows a summary.</li>
+		</ul>
+
 		<h2>Reference</h2>
 		<p>The exact rules and settings are Markdown pages in the repository:</p>
 		<ul class="links">
 			<li><a href="architecture/publishing/how-top-stories-are-scored.md">How top stories are scored</a></li>
 			<li><a href="architecture/publishing/how-curious-chat-is-put-together.md">How Kurious is put together</a></li>
+			<li><a href="architecture/sources/feed-curation.md">How the planner selects articles</a></li>
 			<li><a href="concepts/digest.md">What the digest is</a></li>
 			<li><a href="architecture/overview.md">Architecture overview</a></li>
 		</ul>

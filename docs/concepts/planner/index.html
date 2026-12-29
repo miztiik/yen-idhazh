@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How the planner picks articles - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="planner.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		@media (min-width: 560px) { .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		@media (min-width: 1100px) { .flow { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+		.flow button { border-block-start: 3px solid var(--part); }
+		.flow button[aria-pressed='true'] { border-color: var(--part); background: color-mix(in srgb, var(--part) 14%, var(--color-surface)); box-shadow: 0 0 0 1px var(--part); }
+		.lanes { display: grid; gap: var(--space-3); margin-block-start: var(--space-3); }
+		.lane { border-block-start: 3px solid var(--part); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-3); }
+		.lane h3 { margin: 0; font-size: var(--text-base); }
+		.lane small { display: block; margin-block-end: var(--space-2); color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.lane ul { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+		.lane li { border-radius: var(--radius-md); background: var(--color-surface-sunken); padding: var(--space-1) var(--space-3); color: var(--color-text-tertiary); font-size: var(--text-sm); transition: background 0.2s, color 0.2s; }
+		.lane li.on { background: color-mix(in srgb, var(--part) 22%, var(--color-surface)); color: var(--color-text); font-weight: 600; }
+		.step-detail { min-block-size: 8rem; margin-block-start: var(--space-3); }
+		.step-detail h3 { margin: 0; }
+		.step-detail p { color: var(--color-text-secondary); }
+		.step-detail .actions { gap: var(--space-2) var(--space-5); }
+		.step-detail a { font-weight: 600; }
+		@media (min-width: 640px) { .lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="planner">
+			<h1>How the planner picks articles</h1>
+			<p class="lead">Before anything is summarized, the planner decides which feeds to ask and which articles get one of a run's <span data-setting="articleLimit"></span> slots. A check runs after the summary, and never changes the pick.</p>
+
+			<h2>Three decisions, not one score</h2>
+			<p class="quiet">Press a step to see which decision it belongs to.</p>
+			<ol class="flow" id="flow"></ol>
+			<div class="lanes" id="lanes"></div>
+			<div class="panel step-detail" id="detail" aria-live="polite"></div>
+
+			<h2>The numbers it uses</h2>
+			<ul class="tiles">
+				<li><strong data-setting="ageCeiling"></strong><span>oldest known age that can compete</span></li>
+				<li><strong data-setting="minWordsCount"></strong><span>words, the shortest article that can compete</span></li>
+				<li><strong data-setting="articleLimit"></strong><span>articles a run picks, at most</span></li>
+				<li><strong data-setting="restChecks"></strong><span>failed checks in a row that rest a feed for <span data-setting="restHours"></span></span></li>
+				<li><strong data-setting="bandHigh"></strong><span>support score a summary needs for a high band</span></li>
+			</ul>
+
+			<h2>Look inside</h2>
+			<ul class="links">
+				<li><a href="trace-an-article.html">Trace an article</a> - what each step decides, sends on and saves, on four paths.</li>
+				<li><a href="score-an-article.html">Score an article</a> - the formula with live numbers, then watch a batch re-rank.</li>
+				<li><a href="carry-into-run-2.html">Run 1 to run 2</a> - who competes again, and who cannot come back.</li>
+				<li><a href="read-a-run.html">Read a real run</a> - eight winners from one recorded run, term by term.</li>
+				<li><a href="where-a-path-stops.html">Where a path stops</a> - every reason a path ends, and what follows a summary.</li>
+			</ul>
+
+			<div id="settings-source"></div>
+			<p class="reference">
+				The rules in full: <a href="../../architecture/sources/feed-availability.md">feed health</a>,
+				<a href="../../architecture/sources/feed-screening.md">screening</a>,
+				<a href="../../architecture/sources/feed-curation.md">selection</a>,
+				<a href="../../architecture/sources/feed-partitioning.md">partitioning</a> and
+				<a href="../evaluation.md">evaluation</a>. The code:
+				<a href="../../../services/feed-ingest-plan/src/select-articles.ts">the planner's selection</a>.
+			</p>
+		</div>
+	</main>
+	<script src="score-planner-articles.js"></script>
+	<script src="draw-planner-parts.js"></script>
+	<script src="list-planner-paths.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { PATH_STEPS, SCENARIOS } = window.plannerPaths;
+			const { element, offerSettings } = window.plannerParts;
+			const LANES = [
+				['stage-ask', 'Ask the feed?', 'its saved health'],
+				['stage-select', 'Which articles?', 'gates, then score'],
+				['stage-check', 'How well supported?', 'after the summary']
+			];
+			// Which decision each step belongs to, and the page that explains it.
+			const STEPS = {
+				'ask-feed': ['stage-ask', 'where-a-path-stops.html', 'When a feed is not asked'],
+				'read-article': ['stage-select', 'where-a-path-stops.html', 'Every reason an offer is refused'],
+				'choose-article': ['stage-select', 'score-an-article.html', 'Score an article'],
+				'send-worker': ['stage-select', 'carry-into-run-2.html', 'What the next run remembers'],
+				'write-check': ['stage-check', 'where-a-path-stops.html#after-summary', 'What follows a summary'],
+				'publish-digest': ['stage-check', 'read-a-run.html', 'Read a real run']
+			};
+			const flow = document.getElementById('flow');
+			const lanes = document.getElementById('lanes');
+			const detail = document.getElementById('detail');
+			const ids = SCENARIOS.healthy.steps;
+
+			for (const [stage, name, note] of LANES) {
+				const jobs = ids.filter((id) => STEPS[id][0] === stage).map((id) => {
+					const item = element('li', '', PATH_STEPS[id].title);
+					item.dataset.step = id;
+					return item;
+				});
+				lanes.append(element('section', 'lane ' + stage,
+					element('h3', '', name), element('small', '', note), element('ul', '', ...jobs)));
+			}
+
+			function show(index) {
+				const id = ids[index];
+				const [stage, href, label] = STEPS[id];
+				flow.querySelectorAll('button').forEach((button, at) => button.setAttribute('aria-pressed', String(at === index)));
+				lanes.querySelectorAll('li').forEach((item) => item.classList.toggle('on', item.dataset.step === id));
+				const link = element('a', '', label + ' \u2192');
+				link.href = href;
+				const trace = element('a', '', 'Trace it step by step \u2192');
+				trace.href = 'trace-an-article.html';
+				detail.className = 'panel step-detail ' + stage;
+				detail.replaceChildren(element('h3', '', PATH_STEPS[id].title), element('p', '', PATH_STEPS[id].summary),
+					element('p', 'actions', link, trace));
+			}
+			ids.forEach((id, index) => {
+				const button = element('button', STEPS[id][0], element('strong', '', PATH_STEPS[id].title));
+				button.type = 'button';
+				button.addEventListener('click', () => show(index));
+				flow.append(element('li', '', button));
+			});
+			show(0);
+			offerSettings(document.getElementById('settings-source'), () => {});
+		})();
+	</script>
+</body>
+</html>
