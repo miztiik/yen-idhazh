@@ -1,0 +1,22 @@
+{
+  "feeds": [
+    {
+      "id": "phys-org",
+      "url": "https://phys.org/rss-feed/",
+      "title": "Phys.org",
+      "weight": 0.9,
+      "tier": 2,
+      "status": "active",
+      "added_on": "2026-12-04",
+      "publisher_id": "phys-org",
+      "retired_on": null,
+      "retirement_reason": null
+    }
+  ],
+  "publishers": [
+    {
+      "id": "phys-org",
+      "display_name": "Phys.org"
+    }
+  ]
+}
