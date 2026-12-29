@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-30
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -134,6 +134,10 @@ expectation matrix or suite of presentation assertions.
 Use **Summaries** for the output and **Hardware** for the machine. **Judgement**
 names the activity, and **Voices** is the source route's chosen label. These
 reader-facing names do not require route ids, paths or data keys to change.
+**Sources** was rejected because it already means a configured feed in this
+repository. Voices names the people and organizations contributing to the
+published corpus, so it covers the route's classification and curation evidence
+without changing feed vocabulary.
 
 ### Every panel title is a noun phrase
 
