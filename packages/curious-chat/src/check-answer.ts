@@ -2,6 +2,7 @@
 import type { StoryRef } from "./count-headline-matches";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import type { CheckedSentence, SENTENCE_FLAGS } from "./declare-turn-trace";
+import { readEmphasis, withoutEmphasis } from "./emphasis";
 import { CITATION_MARK, markedNumbers, STORY_CREDIT } from "./find-citations";
 import type { Entailment, Judges } from "./load-helper-models";
 import { shareWords } from "./share-words";
@@ -41,15 +42,14 @@ export const MARKS_AFTER_STOP = new RegExp(
 const MARKUP = /<\/?[a-z]+\s*\/?>|<<<[A-Z_]+>>>/giu;
 
 export function splitAnswer(answer: string): AnswerSentence[] {
-  const joined = answer.replace(MARKUP, " ")
+  const joined = readEmphasis(answer.replace(MARKUP, " "))
     .replace(MARKS_AFTER_STOP, (_, stop: string, marks: string) => ` ${marks.trim()}${stop} `);
   const sentences: AnswerSentence[] = [];
   for (const part of splitSentences(joined)) {
     const wrote = [...part.matchAll(CITATION_MARK)].flatMap(mark => markedNumbers(mark[1]!));
-    const text = part
+    const text = withoutEmphasis(part
       .replace(CITATION_MARK, " ")
-      .replace(/^\s*(?:[-*\u2022#]+|\d{1,2}[.)])\s+/u, "")
-      .replace(/\*\*|__|`/gu, "")
+      .replace(/^\s*(?:[-*\u2022#]+|\d{1,2}[.)])\s+/u, ""))
       .replace(STORY_CREDIT, "")
       .replace(/\s+/gu, " ")
       .replace(/ ([.,;:!?])/gu, "$1")

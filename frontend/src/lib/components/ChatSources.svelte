@@ -7,13 +7,18 @@
 	import Icon from '$lib/icons/Icon.svelte';
 	import { storyHref } from '$lib/links';
 
-	let { sources, label }: { sources: SourceStory[]; label: string } = $props();
+	let { sources, label, open = false }: {
+		sources: SourceStory[];
+		label: string;
+		/** True to show the list at once. */
+		open?: boolean;
+	} = $props();
 
 	// The seals run through the colour range: red for the first source listed, ice blue for the last.
 	const heat = (index: number) => (sources.length < 2 ? 1 : 1 - index / (sources.length - 1));
 </script>
 
-<details class="chat-disclosure cited">
+<details class="chat-disclosure cited" {open}>
 	<summary>
 		<span class="stack" aria-hidden="true">
 			{#each sources.slice(0, 3) as story, index (story)}<i class="seal" style:--heat={heat(index)}></i>{/each}

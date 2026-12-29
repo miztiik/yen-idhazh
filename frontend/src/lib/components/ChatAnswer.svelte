@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** How is one question shown with the answer to it? */
+	import { MediaQuery } from 'svelte/reactivity';
 	import { base } from '$app/paths';
 	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
 	import ChatRunLine from '$lib/components/ChatRunLine.svelte';
@@ -10,6 +11,7 @@
 	import { storyHref } from '$lib/links';
 	import type { BrowserChatSettings } from '../../../../packages/curious-chat/src/declare-chat-config';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
+	import { splitEmphasis } from '../../../../packages/curious-chat/src/emphasis';
 	import { layOutAnswer } from '../../../../packages/curious-chat/src/lay-out-answer';
 	import { orderCitedStories } from '../../../../packages/curious-chat/src/order-cited-stories';
 	import { writeAnswerCopy } from '../../../../packages/curious-chat/src/write-answer-copy';
@@ -90,7 +92,15 @@
 		});
 		return writeAnswerCopy(notice ?? turn.answer, sources);
 	}
+	// A wide screen keeps the sources open beside the answer.
+	const wide = new MediaQuery('(min-width: 64rem)');
 </script>
+
+{#snippet words(line: string)}
+	{#each splitEmphasis(line) as run, at (at)}
+		{#if run.mark === 'bold'}<strong>{run.text}</strong>{:else if run.mark === 'italic'}<em>{run.text}</em>{:else}{run.text}{/if}
+	{/each}
+{/snippet}
 
 <article class="turn" aria-busy={turn.phase !== 'done' && turn.phase !== 'failed'}>
 	<h2 class="question">{turn.record.question}</h2>
@@ -115,24 +125,37 @@
 				{:else}
 					{#each blocks as block, at (at)}
 						{#if block.list}
-							<ul class="points">
+							<svelte:element this={block.start === undefined ? 'ul' : 'ol'} class="points" start={block.start}>
 								{#each block.lines as line, row (row)}
-									<li>{line}</li>
+									<li>{@render words(line)}</li>
 								{/each}
-							</ul>
+							</svelte:element>
 						{:else}
-							<p class="words">{block.lines[0]}</p>
+							<p class="words" class:lede={at === 0 && blocks.length > 1}>{@render words(block.lines[0])}</p>
 						{/if}
 					{/each}
 				{/if}
 				{#if turn.stopped}<p class="status">Stopped</p>{/if}
 				{#if turn.cutOff}<p class="status">Cut off at the length limit</p>{/if}
 			</div>
-			{#if listed}
-				<ChatSources sources={order.map((number) => turn.sources[number - 1])} label={sourcesLabel} />
-			{/if}
 		{/if}
 	</div>
+
+	{#if listed}
+		<div class="sources">
+			<ChatSources sources={order.map((number) => turn.sources[number - 1])} label={sourcesLabel} open={wide.current} />
+		</div>
+	{:else if turn.phase === 'answering' && turn.sources.length > 0}
+		<!-- Beside the steps on a wide screen, so the wait has something to read; the ranking step covers a narrow one. -->
+		<aside class="sources reading">
+			<p>Reading these</p>
+			<ul>
+				{#each turn.sources as source (`${source.date}/${source.item_id}`)}
+					<li>{source.title}<span>{source.source_name} &middot; {dayMonth(source.date)}</span></li>
+				{/each}
+			</ul>
+		</aside>
+	{/if}
 
 	{#if turn.phase === 'done'}
 		<ChatTurnActions {turn} {canAsk} {copyText} {onrate} {onwiden} {onretry} {onsave}>
@@ -183,6 +206,11 @@
 	.points {
 		max-inline-size: var(--measure);
 	}
+	/* The first paragraph answers, so it reads a step larger. */
+	.lede {
+		font-size: var(--text-lg);
+		line-height: var(--leading-lg);
+	}
 	.body {
 		display: flex;
 		flex-direction: column;
@@ -202,6 +230,12 @@
 		padding-inline-start: var(--space-5);
 		list-style: disc;
 	}
+	ol.points {
+		list-style: decimal;
+	}
+	strong {
+		font-weight: 700;
+	}
 	.status,
 	.caption {
 		color: var(--color-text-tertiary);
@@ -209,5 +243,48 @@
 	}
 	.caption {
 		font-size: var(--text-xs);
+	}
+	.sources {
+		container-type: inline-size;
+	}
+	.reading {
+		display: none;
+		color: var(--color-text-secondary);
+		font-size: var(--text-sm);
+		line-height: var(--leading-sm);
+	}
+	.reading li {
+		padding-block: var(--space-1);
+	}
+	.reading p,
+	.reading span {
+		display: block;
+		color: var(--color-text-tertiary);
+		font-size: var(--text-xs);
+	}
+	/* A wide screen puts the sources beside the answer, which keeps its reading width. */
+	@media (min-width: 64rem) {
+		.turn {
+			display: grid;
+			grid-template-columns: minmax(0, var(--measure)) minmax(16rem, 1fr);
+			grid-template-rows: auto auto 1fr;
+			column-gap: var(--space-6);
+		}
+		.turn > :global(*) {
+			grid-column: 1;
+		}
+		.question {
+			justify-self: end;
+		}
+		.turn > .sources {
+			grid-column: 2;
+			grid-row: 1 / span 3;
+			position: sticky;
+			inset-block-start: calc(var(--header-height) + var(--space-3));
+			align-self: start;
+		}
+		.reading {
+			display: block;
+		}
 	}
 </style>
