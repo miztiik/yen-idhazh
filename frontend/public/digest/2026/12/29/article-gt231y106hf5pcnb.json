@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric",
+    "y": "Value"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-gt231y106hf5pcnb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Installed solar capacity, end-November 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Photovoltaic capacity, end-July 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Grid-connected solar added, first three quarters 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1711-1723","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "kilowatt","value": "1340000000"},
+    {"derived": null,"element_id": "quantity-2289-2302","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "kw","value": "1286000000"},
+    {"derived": null,"element_id": "quantity-2456-2467","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "kw","value": "110000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "China Solar Capacity Growth",
+  "type": "bar",
+  "version": "2026-11-25"
+}

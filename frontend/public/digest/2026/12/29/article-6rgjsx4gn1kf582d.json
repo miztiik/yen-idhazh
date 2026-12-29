@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Installed Photovoltaic Capacity (kW)",
+    "y": "Annual Shared Electricity Recognized (% of Generation)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-6rgjsx4gn1kf582d",
+  "marks": [
+    {"derived": null,"element_id": "quantity-2487-2490","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "81"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-5017-5022"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-24.3","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "24.3%","text": null,"time": null,"unit": "%","value": "-24.3"},
+    {"derived": null,"element_id": "quantity-894-899","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "kw","value": "10"},
+    {"derived": null,"element_id": "quantity-903-908","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "kw","value": "50"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "10 kW installation, 81% shared","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "50 kW installaion, 24.3% shared","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Shared Electricity Falls as Solar Capacity Grows",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
