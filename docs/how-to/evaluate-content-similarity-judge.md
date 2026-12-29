@@ -111,8 +111,10 @@ each: a hash of the pair picks the order of its two summaries, so every model
 reads it the same way. Every answer is YES or NO with a reason of at most 140
 characters, verdict first, after at most 128 thinking tokens.
 
-Pick the near-line pairs from named replay day files. Untrusted days are
-skipped, and the cases file holds keys, dates and scores, never article text:
+Pick the near-line pairs from named day files written by the fold-line replay;
+the pick reads its contract, so install `services/cluster-stories` too.
+Untrusted days are skipped, and the cases file holds keys, dates and scores,
+never article text:
 
 ```powershell
 bun run --no-install services\content-similarity-judge\src\select-canary-matrix-cli.ts `
