@@ -1,7 +1,9 @@
 {
-  "version": "2026-12-28",
+  "version": "2026-12-29",
   "automatic": ["gemma-4-e2b", "gemma-3-1b-gpu", "gemma-3-1b-cpu"],
-  "also_offered": ["lfm3-1-7b", "smollm3-3b", "smollm2-1-7b", "smollm2-360m-gpu", "smollm2-360m-cpu"],
+  "also_offered": [
+    "qwen3-8-2b", "lfm3-1-7b", "smollm3-3b", "smollm2-1-7b", "smollm2-360m-gpu", "smollm2-360m-cpu"
+  ],
   "helpers": {
     "reranker": {
       "repo": "Xenova/ms-marco-MiniLM-L-6-v2",

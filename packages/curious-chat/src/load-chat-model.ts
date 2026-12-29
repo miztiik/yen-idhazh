@@ -2,7 +2,7 @@
 import { cutRepetition } from "./cut-repetition";
 import type { LadderStep } from "./declare-chat-config";
 import type { ExportedTurn } from "./declare-chat-export";
-import { promptOpensReasoning, readAnswer } from "./read-answer";
+import { promptOpensReasoning, splitReply, THINK_TAGS } from "./split-reply";
 
 type Transformers = typeof import("@huggingface/transformers");
 export type ModelRuntimeEnv = Transformers["env"];
@@ -14,10 +14,14 @@ export type ChatMessage = { role: "system" | "user" | "assistant"; content: stri
 export interface ChatReply {
   prompt: string;
   answer: string;
+  /** What the model reasoned before its answer; null when it wrote no reasoning. */
+  reasoning: string | null;
   timings: ExportedTurn["timings"];
 }
 export interface ReplyOptions {
   maxNewTokens: number;
+  /** Lets a model that can reason do so before it answers. */
+  think?: boolean;
   /** The answer so far, its reasoning left out. */
   onText?: (answer: string) => void;
   /**
@@ -30,8 +34,8 @@ export interface ReplyOptions {
 export interface LoadedChatModel {
   /** The commit whose files were downloaded; null when the model host did not name it. */
   revision: string | null;
-  /** The model file's own output limit; without one, the chat settings' limits apply. */
-  maxOutputTokens: number | undefined;
+  /** Extra tokens a reply needs to reason before it answers; 0 for a model that cannot. */
+  reasoningTokens: number;
   reply(messages: ChatMessage[], options: ReplyOptions): Promise<ChatReply>;
   /** Tokens the model reads for these messages, its chat template included. */
   countTokens(messages: ChatMessage[]): number;
@@ -72,34 +76,46 @@ export async function loadChatModel(
     : await readKeptText(env, `${repoUrl}chat_template.jinja`);
   commit ??= await readKeptHeader(env, `${repoUrl}config.json`, "x-repo-commit");
 
-  const template = { ...step.chat_template_kwargs, chat_template, add_generation_prompt: true };
+  // Some models mark their reasoning with special tokens, so special tokens are decoded and every one the
+  // markers do not use is dropped.
+  const markers = step.reasoning ?? THINK_TAGS;
+  const dropped = new Set(tokenizer.all_special_tokens
+    .filter(token => !markers.open.includes(token) && !markers.close.includes(token)));
+  // A model that can reason is told whether to on every call, so a short one, such as the search query, does not.
+  const templated = (think: boolean) => ({
+    ...step.chat_template_kwargs, ...(step.reasoning ? { enable_thinking: think } : {}),
+    chat_template, add_generation_prompt: true,
+  });
   const suffixed = (messages: ChatMessage[]) => appendSystemSuffix(messages, step.system_suffix);
-  const encode = (messages: ChatMessage[]) => tokenizer.apply_chat_template(
-    suffixed(messages), { ...template, return_dict: true }) as { input_ids: { dims: number[] } };
-  const countTokens = (messages: ChatMessage[]) => encode(messages).input_ids.dims.at(-1) ?? 0;
+  const encode = (messages: ChatMessage[], think: boolean) => tokenizer.apply_chat_template(
+    suffixed(messages), { ...templated(think), return_dict: true }) as { input_ids: { dims: number[] } };
+  // Counted with reasoning on, the longer prompt.
+  const countTokens = (messages: ChatMessage[]) => encode(messages, true).input_ids.dims.at(-1) ?? 0;
 
   async function reply(
-    messages: ChatMessage[], { maxNewTokens, onText, signal }: ReplyOptions,
+    messages: ChatMessage[], { maxNewTokens, think = false, onText, signal }: ReplyOptions,
   ): Promise<ChatReply> {
-    const prompt = tokenizer.apply_chat_template(suffixed(messages), { ...template, tokenize: false }) as string;
-    const inputs = encode(messages);
-    const opened = promptOpensReasoning(prompt);
+    const prompt = tokenizer.apply_chat_template(
+      suffixed(messages), { ...templated(think), tokenize: false }) as string;
+    const inputs = encode(messages, think);
+    const opened = promptOpensReasoning(prompt, markers);
     let written = "";
     let answer = "";
     let decoded = 0;
     let firstTokenAt: number | null = null;
     let firstWordAt: number | null = null;
     const stopping = new InterruptableStoppingCriteria();
-    const readReply = () => {
-      const read = readAnswer(written, opened);
-      return { read, cut: cutRepetition(read) };
+    const split = () => {
+      const { reasoning, answer: read } = splitReply(written, opened, markers);
+      return { reasoning, read, cut: cutRepetition(read) };
     };
     const streamer = new TextStreamer(tokenizer, {
       skip_prompt: true,
-      skip_special_tokens: true,
+      skip_special_tokens: false,
       callback_function: text => {
+        if (dropped.has(text)) return;
         written += text;
-        const { read, cut } = readReply();
+        const { read, cut } = split();
         // A reply repeating itself would only go on doing it.
         if (cut !== null) stopping.interrupt();
         const next = cut ?? read;
@@ -132,10 +148,11 @@ export async function loadChatModel(
     const firstTokenMs = firstTokenAt === null ? null : firstTokenAt - started;
     const prefill = inputs.input_ids.dims.at(-1) ?? 0;
     const decodeSeconds = firstTokenAt === null ? 0 : (ended - firstTokenAt) / 1000;
-    const { read, cut } = readReply();
+    const { reasoning, read, cut } = split();
     return {
       prompt,
       answer: cut ?? read,
+      reasoning,
       timings: {
         first_word_ms: firstWordAt === null ? null : Math.round(firstWordAt - started),
         prefill_tokens: prefill,
@@ -147,7 +164,7 @@ export async function loadChatModel(
   }
 
   if (step.device === "webgpu") await reply([{ role: "user", content: "Say hello." }], { maxNewTokens: 4 });
-  return { revision: commit, maxOutputTokens: step.max_output_tokens, reply, countTokens };
+  return { revision: commit, reasoningTokens: step.reasoning?.tokens ?? 0, reply, countTokens };
 }
 
 /** The system message with a model's own switch at its end. */

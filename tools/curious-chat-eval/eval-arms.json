@@ -1,5 +1,6 @@
 {
   "full": {},
+  "no_thinking": { "think": false },
   "no_rewrite": { "rewrite": { "enabled": false } },
   "no_rerank": { "rerank": { "enabled": false } }
 }

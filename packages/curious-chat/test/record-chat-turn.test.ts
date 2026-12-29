@@ -8,7 +8,8 @@ const story = (item_id: string) => ({ date: DATE, item_id, score: 0.5, title: `$
   source_name: "S", source_id: "s", published_at: null, same_story_as: null });
 const result: ChatTurnResult = {
   kind: "question", window: { from: DATE, to: DATE }, count: null, stories: [story("chip"), story("wheat")],
-  weak: false, prompt: "p", answer: "a", shown: "a", cited: [{ date: DATE, item_id: "wheat" }], timings: null,
+  weak: false, prompt: "p", answer: "a", reasoning: null, cut_off: false, shown: "a",
+  cited: [{ date: DATE, item_id: "wheat" }], timings: null,
   trace: {
     outcome: "answered", query: null, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms: {},
     helpers: { reranker: null, verifier: null }, metrics: null,

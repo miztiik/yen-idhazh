@@ -23,6 +23,7 @@ export function recordTurn(question: string, result: ChatTurnResult | null): Exp
       ({ date, item_id, score, cited: cited.has(keyOf({ date, item_id })) })),
     prompt: result?.prompt ?? "",
     answer: result?.answer ?? "",
+    reasoning: result?.reasoning ?? null,
     memory_answer: null,
     flags: [],
     timings: result?.timings ?? NO_TIMINGS,

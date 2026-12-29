@@ -1,7 +1,7 @@
 /** Which models can the chat load, and which of them does Automatic try? */
 import { z } from "zod";
 
-export const CHAT_MODELS_VERSION = "2026-12-28";
+export const CHAT_MODELS_VERSION = "2026-12-29";
 export const CHAT_MODELS_CHANGELOG = [{
   version: "2026-12-27",
   change: "Declare one file per model build under config/curious-chat/models/, and a strategy naming the files "
@@ -31,6 +31,11 @@ export const CHAT_MODELS_CHANGELOG = [{
   change: "Drop may_refuse and the phone_verifier: one smaller verifier serves every device.",
   why: "Every model is told how to say what the stories do not cover, and the verifier now only scores an answer "
     + "after it is shown.",
+}, {
+  version: "2026-12-29",
+  change: "Add each model's reasoning: the markers it writes around its reasoning and the tokens it gets for it. "
+    + "Drop max_output_tokens: the settings' answer limit and the reasoning tokens decide.",
+  why: "A model that reasons over what it read answers better, and each family marks its reasoning differently.",
 }] as const;
 
 export const ModelIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -53,9 +58,12 @@ export const ChatModelSchema = z.strictObject({
   download_mb: Megabytes,
   licence_url: LicenceUrl,
   chat_template_kwargs: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({})
-    .describe("Values the model's chat template reads, such as enable_thinking."),
-  max_output_tokens: z.int().positive().optional().describe(
-    "The most tokens this model may write, reasoning included; without it, settings.output_tokens decides."),
+    .describe("Values the model's chat template reads."),
+  reasoning: z.strictObject({
+    open: z.string().min(1).describe("What the model writes before its reasoning."),
+    close: z.string().min(1).describe("What the model writes after its reasoning."),
+    tokens: z.int().positive().describe("Tokens added to an answer's limit, for reasoning before it."),
+  }).optional().describe("Set for a model whose template switches reasoning with enable_thinking."),
   repetition_penalty: z.number().min(1).max(2).optional().describe(
     "Above 1, a token already in the prompt or the answer is less likely; without it, the model repo's default."),
   system_suffix: z.string().min(1).max(40).optional()

@@ -39,22 +39,24 @@ const embed = async () => [1];
 // The chat model is not under test, so its replies are recorded, one per call, and written a few letters at a time.
 function recorded(...replies: string[]) {
   const asked: number[] = [];
+  const thought: boolean[] = [];
   const read: ChatMessage[][] = [];
   const model: AnswerModel = {
-    maxOutputTokens: undefined,
+    reasoningTokens: 0,
     countTokens: async () => 100,
-    async reply(messages, { maxNewTokens, onText }) {
+    async reply(messages, { maxNewTokens, think = false, onText }) {
       asked.push(maxNewTokens);
+      thought.push(think);
       read.push(messages);
       const answer = replies.shift() ?? "";
       for (let at = 3; at <= answer.length + 2; at += 3) onText?.(answer.slice(0, at));
       return {
-        prompt: "<prompt>", answer,
+        prompt: "<prompt>", answer, reasoning: think ? "Weigh it." : null,
         timings: { first_word_ms: 1, prefill_tokens: 100, prefill_tps: 1, decode_tokens: 5, decode_tps: 1 },
       };
     },
   };
-  return { model, asked, read };
+  return { model, asked, thought, read };
 }
 const request = (question: string): TurnRequest =>
   ({ question, earlier: null, today: DATE, budget: settings.budgets.desktop });
@@ -120,4 +122,22 @@ test("without the helper models the answer is still shown", async () => {
   const { model } = recorded("clint eastwood death", "He died at 96 [1].");
   const result = await runChatTurn(request("is clint eastwood alive"), { model, judges: null, reader }, settings);
   expect([result.trace.outcome, result.shown, result.weak]).toEqual(["answered", "He died at 96 [1].", false]);
+});
+
+test("a model that can reason gets room to, and one that writes no answer is asked to answer at once", async () => {
+  // The rewrite does not reason; the answer does, comes back empty, and is asked again without.
+  const reasoner = recorded("clint eastwood death", "", "He died at 96 [1].");
+  reasoner.model.reasoningTokens = 1024;
+  const budget = { ...settings.budgets.desktop, answer_tokens: 5 };
+  const result = await runChatTurn(
+    { ...request("is clint eastwood alive"), budget }, { model: reasoner.model, judges: judges(5), reader }, settings);
+  expect(reasoner.asked).toEqual([settings.rewrite.output_tokens, budget.answer_tokens + 1024, budget.answer_tokens]);
+  expect(reasoner.thought).toEqual([false, true, false]);
+  // The reasoning that led nowhere is still kept, and the second reply used all 5 of its tokens.
+  expect([result.shown, result.reasoning, result.cut_off]).toEqual(["He died at 96 [1].", "Weigh it.", true]);
+  const off = recorded("clint eastwood death", "He died at 96 [1].");
+  off.model.reasoningTokens = 1024;
+  await runChatTurn(request("is clint eastwood alive"), { model: off.model, judges: judges(5), reader },
+    { ...settings, think: false });
+  expect([off.asked[1], off.thought]).toEqual([settings.budgets.desktop.answer_tokens, [false, false]]);
 });
