@@ -206,12 +206,7 @@ Avoid `git stash`, `git reset --hard`, `git clean -fd`, broad checkout/restore, 
 
 ### History Exception
 
-Only the `history` job in [.github/workflows/idhazh-gardener.yml](.github/workflows/idhazh-gardener.yml) may perform scheduled history rewrites. Its retention and cadence come from the [Gardener config](docs/concepts/config/idhazh-gardener.md). Deleting corpus files alone does not remove their historical bytes.
-
-- Push with `--force-with-lease=refs/heads/main:<tip>`, using the tip read **before rewriting**.
-- If rejected, fetch the new tip and rebuild the squash. Allow at most `push_attempts` total pushes.
-- On exhaustion, write no success stamp; retry at the next daily wake.
-- This permission does not extend to other jobs or manual force pushes.
+Only the `history` job in [.github/workflows/idhazh-gardener.yml](.github/workflows/idhazh-gardener.yml) may perform scheduled history rewrites, and it pushes only under a lease on the tip it read before rewriting. This permission does not extend to other jobs or manual force pushes. Details: [Gardener architecture](docs/architecture/publishing/idhazh-gardener.md) and [Gardener config](docs/concepts/config/idhazh-gardener.md).
 
 ## 8. Definition of Done
 
