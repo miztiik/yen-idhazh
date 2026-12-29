@@ -32,8 +32,6 @@ export type Headline = {
   figures: readonly string[];
   /** The figures that count or measure something: no date or year. */
   counts: readonly string[];
-  /** Whether it names its day: a date, a weekday or "today". */
-  dated: boolean;
 };
 
 /** "ten" reads as "10", "12,000" as "12000" and "5.50" as "5.5". */
@@ -55,14 +53,11 @@ export function readHeadline(story: Pick<Story, "title" | "source_name" | "date"
   const isMoney = (at: number) => priced[at]! || CURRENCY_WORDS.has(words[at - 1] ?? "")
     || MAGNITUDES.has(words[at + 1] ?? "") || /(?:bn|mn)$/u.test(words[at]!);
   const shape: string[] = [], figures: string[] = [], counts: string[] = [];
-  let dated = false;
   words.forEach((word, at) => {
     if (RELATIVE_DAYS.has(word)) {
       figures.push(story.date);
-      dated = true;
     } else if (isMonth(at) || WEEKDAYS.has(word)) {
       figures.push(word);
-      dated = true;
     } else if (FIGURE.test(word) || priced[at]!) {
       // A year, or a number beside a month, is part of a date.
       if (isMonth(at - 1) || isMonth(at + 1) || YEAR.test(word)) figures.push(word);
@@ -74,7 +69,7 @@ export function readHeadline(story: Pick<Story, "title" | "source_name" | "date"
   });
   return {
     publisher: publisherName(story.source_name).toLowerCase(), day: story.date, words, shape,
-    figures: figures.sort(), counts: counts.sort(), dated,
+    figures: figures.sort(), counts: counts.sort(),
   };
 }
 
@@ -97,18 +92,19 @@ function commonStart(a: readonly string[], b: readonly string[]): readonly strin
 }
 
 /**
- * One publisher, another day, other counts or dates, both headlines naming a series and neither a casualty, plus one
- * of: the same words apart from those; two dated headlines whose shared opening names the series; or the same number
- * of new counts in much the same words.
+ * One publisher, another day, both headlines naming a series and neither a casualty, plus one of: the same words apart
+ * from new counts or dates; other words after a shared opening that names the series; or the same number of new counts
+ * in much the same words.
  */
 export function areSeriesEditions(a: Headline, b: Headline, rule: SeriesRule): boolean {
-  if (a.publisher !== b.publisher || a.day === b.day || same(a.words, b.words) || same(a.figures, b.figures)) return false;
+  if (a.publisher !== b.publisher || a.day === b.day) return false;
   // Any other headline that comes back with new figures, such as a rising case count, is a developing story.
   if (!namesSeries(a.words, rule) || !namesSeries(b.words, rule)) return false;
   if ([...a.words, ...b.words].some(word => rule.casualty_words.includes(word))) return false;
-  if (same(a.shape, b.shape)) return true;
-  const opening = commonStart(a.shape, b.shape);
-  if (a.dated && b.dated && opening.length >= rule.lead_words && namesSeries(opening, rule)) return true;
+  // Alike but for money or how a number is written, it is one story rewritten.
+  if (same(a.shape, b.shape)) return !same(a.words, b.words) && !same(a.figures, b.figures);
+  // "Gold prices fall in ..." and "Gold prices rise in ..." are two days of one column.
+  if (namesSeries(commonStart(a.shape, b.shape), rule)) return true;
   return a.counts.length > 0 && a.counts.length === b.counts.length && !same(a.counts, b.counts)
     && jaccard(a.shape, b.shape) >= rule.headline_overlap;
 }

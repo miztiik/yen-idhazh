@@ -6,7 +6,7 @@ import { HotSettingsSchema } from "./declare-hot-settings";
 import { MeasureIdSchema } from "./declare-topic-contracts";
 import { TreeSettingsSchema } from "./declare-tree-settings";
 
-const SETTINGS_VERSION = "2026-12-28" as const;
+const SETTINGS_VERSION = "2026-12-29" as const;
 export const SETTINGS_FILE = "config/track-topics.json";
 
 const positive = z.int().positive();
@@ -69,8 +69,6 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     series: z.strictObject({
       /** Words or phrases that name a recurring series; only headlines naming one are editions of it. */
       series_words: z.array(z.string().regex(/^\p{Ll}+(?: \p{Ll}+)*$/u)).min(1),
-      /** The fewest words two dated headlines of a series open with alike. */
-      lead_words: positive,
       /** The share of words two headlines must have in common when each states new counts or readings. */
       headline_overlap: ratio,
       /** Words of a developing disaster, whose new figures tell the same event. */
