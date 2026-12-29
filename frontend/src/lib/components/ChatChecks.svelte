@@ -4,6 +4,7 @@
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { BrowserChatSettings } from '../../../../packages/curious-chat/src/declare-chat-config';
 	import type { CheckedSentence } from '../../../../packages/curious-chat/src/declare-turn-trace';
+	import { numberListedSources } from '../../../../packages/curious-chat/src/number-listed-sources';
 
 	let {
 		sentences,
@@ -34,10 +35,12 @@
 			.filter((part) => part !== null)
 			.join(', ')
 	);
-	const marks = (numbers: number[]) => numbers.map((number) => `[${number}]`).join(' ');
 	function says({ verdict, supporting }: CheckedSentence): string {
-		if (verdict === 'supported') return `Supported by ${marks(supporting)}`;
-		return verdict === 'contradicted' ? 'Contradicted by the stories' : 'Not confirmed by the stories';
+		if (verdict === 'contradicted') return 'Contradicted by the stories';
+		if (verdict !== 'supported') return 'Not confirmed by the stories';
+		const numbers = numberListedSources(supporting, listed);
+		if (numbers.length === 0) return 'Supported by the stories';
+		return `Supported by ${numbers.length === 1 ? 'source' : 'sources'} ${numbers.join(', ')}`;
 	}
 	const iconOf = (verdict: CheckedSentence['verdict']) =>
 		VERDICTS.find((one) => one.verdict === verdict)?.icon ?? 'band-medium';

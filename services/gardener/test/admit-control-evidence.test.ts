@@ -31,7 +31,7 @@ let otherRun: NativeJobEvidence;
 
 beforeAll(async () => {
   registry = await loadControlRegistry(COMMITTED_CONFIG);
-  const history = [{ operation: "check-history-eligibility", outcome: "success" }, { operation: "corpus-squash", outcome: "success" }] as const;
+  const history = [{ operation: "check-history-eligibility", outcome: "success" }, { operation: "squash-main-history", outcome: "success" }] as const;
   [plan1, plan2, history1, history2, append, failedAppend, otherRun] = await writeNativeJobs([
     { job: "plan", attempt: 1, tasks: [{ operation: "plan", outcome: "success" }] },
     { job: "plan", attempt: 2, tasks: [{ operation: "plan", outcome: "success" }] },

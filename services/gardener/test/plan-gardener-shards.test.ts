@@ -109,7 +109,7 @@ describe("a manual dispatch", () => {
       "compact-feed-health": buildDeclaration("compaction"),
       "compact-host-fingerprint": buildDeclaration("compaction"),
       "compact-task-performance": buildDeclaration("compaction"),
-      "corpus-squash": buildDeclaration("history"),
+      "squash-main-history": buildDeclaration("history"),
       traces: buildDeclaration("retention"),
     });
 

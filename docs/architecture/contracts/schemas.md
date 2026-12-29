@@ -596,7 +596,7 @@ internal; they are not log records or archived event exports.
 
 The Gardener's config, task declarations, plan and event payloads are Zod contracts in `packages/common-contracts/src/schemas/`: `gardener-config`, `gardener-task`, `gardener-plan`, `gardener-fault`, `gardener-event-vocabulary` and five `gardener-*-events` files, with the closed table of event `type` strings in `src/declare-gardener-event-types.ts`. They are stamped with the day their shape last changed, `2026-12-21`, `2026-12-22` or `2026-12-23`, and read only at the commit that wrote them. An event is a CloudEvents envelope: its `type` comes from that table, its data carries `severity`, and a field with no value is `null`. `period-refused` carries `reason`, the packing maintainer's closed refusal word or null. The shard's last event carries `stale_count` and names at most 20 `stale_paths` (`MAX_STALE_PATHS_NAMED`), so a warning's "and N more" stays true when main changed more paths than the event names. `gardener_shard_over_download_budget` names the three folders a shard over `max_downloaded_mb` downloaded most under. An event is a log line with no persisted copy, so none has a migration. A cross-field rule that reads another config file - overlapping folders, reader floors, the console and picture windows - is not part of a declaration's contract; the loader applies it. What an omitted `lookback` means for each kind and window is `lookbackPeriodsOf` in `src/declare-gardener-lookback.ts`, because a Zod field default cannot see the window.
 
-TypeScript is the authority for the three shapes that outlive a run: `CollectionPruneRow` (`collection-prune-row.schema.ts`, with its stop reasons, recovery notes and fault words in `gardener-fault.schema.ts`), `CorpusSquashCheckpoint` (`corpus-squash-checkpoint.schema.ts`) and `PublicationReceipt` (`publication-receipt.schema.ts`). A receipt with no stamp or another stamp is refused.
+TypeScript is the authority for the three shapes that outlive a run: `CollectionPruneRow` (`collection-prune-row.schema.ts`, with its stop reasons, recovery notes and fault words in `gardener-fault.schema.ts`), `MainHistorySquashCheckpoint` (`main-history-squash-checkpoint.schema.ts`) and `PublicationReceipt` (`publication-receipt.schema.ts`). A receipt with no stamp or another stamp is refused.
 
 ## What is still hand-written elsewhere
 
@@ -727,7 +727,7 @@ A path with no folder is under `packages/common-contracts/src/schemas/`:
 | `SearchIndex` | `digest-search-index.schema.ts` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
 | `CorpusRow` | `services/harvest-corpus/src/declare-corpus-contracts.ts` | one line of a manifest-named `<dataset_root>/active/<sha256>.jsonl` part |
 | `CorpusSnapshot` | `services/harvest-corpus/src/declare-corpus-contracts.ts` | `<dataset_root>/corpus.meta.json` |
-| `CorpusSquashCheckpointSchema` | `corpus-squash-checkpoint.schema.ts` | `<dataset_root>/corpus-squash.meta.json` |
+| `MainHistorySquashCheckpointSchema` | `main-history-squash-checkpoint.schema.ts` | `<dataset_root>/squash-main-history.meta.json` |
 | `LiveIndexSchema` | `live-index.schema.ts` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).
@@ -771,8 +771,8 @@ this migration only while a committed band still carries `months`.
 fresh run. Clean article rows and snapshots are committed contracts:
 incompatible changes require a read-side migration. The retired Python
 training format is not an accepted article format. History cadence belongs
-only to `CorpusSquashCheckpoint`, whose UTC `last_run` the Gardener's due check
-reads (`services/gardener/src/get-corpus-squash-due.ts`). The check refuses a
+only to `MainHistorySquashCheckpoint`, whose UTC `last_run` the Gardener's due check
+reads (`services/gardener/src/get-main-history-squash-due.ts`). The check refuses a
 missing key or invalid date instead of guessing that cleanup is due.
 
 ### A shard-grain fact is its own contract, not a field on the run manifest

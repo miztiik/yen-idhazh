@@ -82,7 +82,7 @@ export async function measureControlTask<T>(input: {
       ...(linked === undefined ? {} : { linked_opening: linked }),
       onOpeningRecorded: recorded => { filed.opening = recorded; },
       // The squash does its work in git processes, so this process's own CPU and memory would not be the task's.
-      profile: input.operation === "corpus-squash" ? "machine-only" : "machine-and-process",
+      profile: input.operation === "squash-main-history" ? "machine-only" : "machine-and-process",
       execution: {
         run_id: input.control.run_id, attempt: input.run.attempt, pipeline_name: CONTROL_PIPELINE, task_name: taskName,
         shard: 0, git_sha: input.revision, job: input.job,

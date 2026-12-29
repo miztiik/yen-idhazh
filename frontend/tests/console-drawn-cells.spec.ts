@@ -30,10 +30,8 @@ const GRANDFATHERED: readonly ReviewedSink[] = [
 const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 	{ file: 'src/lib/components/AskAboutStory.svelte', attribute: 'href', value: 'href="{base}/curious-chat/?story={date}/{itemId}"',
 		origin: 'Public reader chat link carrying only the published date and recomputed item identity.' },
-	{ file: 'src/lib/components/ChatAnswer.svelte', attribute: 'href', value: 'href={storyHref(base, story.date, story.item_id)}',
-		origin: 'Chat citation: links.ts storyHref over the published date and recomputed item_id of a story the answer read.' },
 	{ file: 'src/lib/components/ChatSources.svelte', attribute: 'href', value: 'href={storyHref(base, story.date, story.item_id)}',
-		origin: 'Chat source card: the same published date and recomputed item_id as the citation.' },
+		origin: 'Chat source row: links.ts storyHref over the published date and recomputed item_id of a story the answer read.' },
 	{ file: 'src/lib/components/ChatModelPicker.svelte', attribute: 'href', value: 'href={choice.step.licence_url}',
 		origin: 'Authored ladder licence_url from config/curious-chat/models/, which the schema holds to https.' },
 	{ file: 'src/lib/components/ChatModelPicker.svelte', attribute: 'href', value: 'href={choices[0].step.licence_url}',

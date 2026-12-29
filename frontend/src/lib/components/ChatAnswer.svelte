@@ -10,7 +10,7 @@
 	import { storyHref } from '$lib/links';
 	import type { BrowserChatSettings } from '../../../../packages/curious-chat/src/declare-chat-config';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
-	import { layOutAnswer, type AnswerSpan } from '../../../../packages/curious-chat/src/lay-out-answer';
+	import { layOutAnswer } from '../../../../packages/curious-chat/src/lay-out-answer';
 	import { orderCitedStories } from '../../../../packages/curious-chat/src/order-cited-stories';
 	import { writeAnswerCopy } from '../../../../packages/curious-chat/src/write-answer-copy';
 
@@ -50,7 +50,7 @@
 	const uncited = $derived(
 		(turn.outcome === 'answered' || turn.outcome === 'declined') && turn.phase === 'done' && cited.length === 0
 	);
-	// Numbered as in the prompt, so the sources, checks and the model's own words agree. A count lists every match.
+	// The listed stories' numbers in the prompt, in its order; the list and checks count them from 1. A count lists every match.
 	const order = $derived(turn.outcome === 'count' || uncited ? turn.sources.map((_, index) => index + 1) : cited);
 	// A list that grew under the words would push them about, so it arrives when the answer ends.
 	const listed = $derived(turn.phase === 'done' && order.length > 0);
@@ -83,43 +83,14 @@
 				? `${name} couldn't put an answer together. Try asking it another way.`
 				: null
 	);
-	// A sentence's last word and its numbers wrap together, so a number never starts a line.
-	const lastWord = (text: string) => text.trimEnd().lastIndexOf(' ') + 1;
-
 	function copyText(): string {
 		const sources = order.map((number) => {
 			const { title, source_name, date, item_id } = turn.sources[number - 1];
 			return { title, source_name, url: new URL(storyHref(base, date, item_id), location.href).href };
 		});
-		return writeAnswerCopy(notice ?? turn.answer, order, sources);
+		return writeAnswerCopy(notice ?? turn.answer, sources);
 	}
 </script>
-
-{#snippet cite(number: number)}
-	{@const story = turn.sources[number - 1]}
-	<a
-		class="cite-mark"
-		href={storyHref(base, story.date, story.item_id)}
-		target="_blank"
-		rel="noopener"
-		aria-label="Source {number}: {story.title} (opens in a new tab)"
-		title={story.title}>{number}</a
-	>
-{/snippet}
-
-{#snippet words(spans: AnswerSpan[])}
-	{#each spans as span, at (at)}
-		{#if span.cites.length > 0}
-			{span.text.slice(0, lastWord(span.text))}<span class="keep"
-				>{span.text.slice(lastWord(span.text)).trimEnd()}{#each ascending(span.cites) as number (number)}{@render cite(
-						number
-					)}{/each}</span
-			>
-		{:else}
-			{span.text}
-		{/if}
-	{/each}
-{/snippet}
 
 <article class="turn" aria-busy={turn.phase !== 'done' && turn.phase !== 'failed'}>
 	<h2 class="question">{turn.record.question}</h2>
@@ -146,11 +117,11 @@
 						{#if block.list}
 							<ul class="points">
 								{#each block.lines as line, row (row)}
-									<li>{@render words(line)}</li>
+									<li>{line}</li>
 								{/each}
 							</ul>
 						{:else}
-							<p class="words">{@render words(block.lines[0])}</p>
+							<p class="words">{block.lines[0]}</p>
 						{/if}
 					{/each}
 				{/if}
@@ -158,7 +129,7 @@
 				{#if turn.cutOff}<p class="status">Cut off at the length limit</p>{/if}
 			</div>
 			{#if listed}
-				<ChatSources sources={turn.sources} {order} label={sourcesLabel} />
+				<ChatSources sources={order.map((number) => turn.sources[number - 1])} label={sourcesLabel} />
 			{/if}
 		{/if}
 	</div>

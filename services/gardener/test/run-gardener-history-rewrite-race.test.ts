@@ -12,11 +12,11 @@ import {
   besideCodeRoot, buildAgedSteps, buildCodeRoot, buildOwnedHistory, commitInRacer, CONTROL_ID, MEASURED, pushRacerOnEachRecord,
   runHistoryOwner, TODAY,
 } from "./drive-history-owner";
-import { describeMain, onOrigin } from "./drive-corpus-history";
+import { describeMain, onOrigin } from "./drive-main-history-squash";
 
 const OWNER_TIMEOUT_MS = REAL_GIT_TIMEOUT_MS + 180_000;
-const SQUASH_SUBJECT = "corpus: squash history older than 60 days";
-const RECORD_SUBJECT = `corpus: pruned ${TODAY}`;
+const SQUASH_SUBJECT = "squash-main-history: squash commits older than 60 days";
+const RECORD_SUBJECT = `squash-main-history: record ${TODAY}`;
 const stamp = (day: string | null): string => `{\n  "last_run": ${JSON.stringify(day)},\n  "version": "2026-12-06"\n}\n`;
 
 let fixture: HistoryFixture | undefined;
@@ -42,7 +42,7 @@ const originCheckpoint = (held: HistoryFixture) => held.onOrigin(["show", `main:
 
 /** The squash task's row in the measured bundle of `root`, admitted by the reader that the verifier uses. */
 const readSquashRow = async (root: string) =>
-  (await readOperationBundle(root, HISTORY_CONTROL_BUNDLE, "history", "corpus-squash", CONTROL_ID)).task?.row;
+  (await readOperationBundle(root, HISTORY_CONTROL_BUNDLE, "history", "squash-main-history", CONTROL_ID)).task?.row;
 
 describe("a commit another writer lands while the run works", () => {
   test("is refused by the lease, and the squash rebuilt on the new tip keeps it", async () => {

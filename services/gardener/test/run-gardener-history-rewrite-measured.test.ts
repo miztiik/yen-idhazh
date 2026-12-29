@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 afterAll(removeCheckoutRoots);
 
-const readBundle = (root: string, operation: "check-history-eligibility" | "corpus-squash") =>
+const readBundle = (root: string, operation: "check-history-eligibility" | "squash-main-history") =>
   readOperationBundle(root, HISTORY_CONTROL_BUNDLE, "history", operation, CONTROL_ID);
 
 /** One measured check of an aged history, as the history job runs it before it rewrites, and what the check kept. */
@@ -45,7 +45,7 @@ describe("the history job's measured check and rewrite", () => {
     expect(owner.stdout).toMatch(/^history rewritten .* collapsed_commits=3 pushes=1\n$/);
     expect(owner.exitCode).toBe(0);
     expect(await readEvidence(root)).toMatchObject({ shutdown: "stopped", exit_code: 0, error_code: null });
-    const squashed = await readBundle(root, "corpus-squash");
+    const squashed = await readBundle(root, "squash-main-history");
     expect(squashed.opening?.path).toBe(opening.path);
     for (const reading of [check, squashed.task]) expect(reading?.row).toMatchObject({ outcome: "success", host_unit_id: opening.envelope.unit_id });
   }, CASE_TIMEOUT_MS);
@@ -59,7 +59,7 @@ describe("the history job's measured check and rewrite", () => {
     expect(owner.stdout).toStartWith("history rewritten ");
     expect(owner.exitCode).toBe(0);
     expect(owner.stderr).toContain('"code":"GARDENER_MEASURE_FAILED"');
-    const named = nameControlTask(nameControlOpening("history", { run_id: CONTROL_ID, attempt: 1, revision: REVISION }), "corpus-squash");
+    const named = nameControlTask(nameControlOpening("history", { run_id: CONTROL_ID, attempt: 1, revision: REVISION }), "squash-main-history");
     expect(await Bun.file(join(root, HISTORY_CONTROL_BUNDLE, named.receipt)).exists()).toBe(false);
   }, CASE_TIMEOUT_MS);
 });

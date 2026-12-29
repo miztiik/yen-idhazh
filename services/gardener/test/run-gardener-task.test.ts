@@ -92,7 +92,7 @@ describe("an operator's run", () => {
   }, 180_000);
 
   test.each([
-    ["corpus-squash", buildDeclaration("history"), "corpus-squash rewrites history, and a history task runs only in its own job"],
+    ["squash-main-history", buildDeclaration("history"), "squash-main-history rewrites history, and a history task runs only in its own job"],
     ["old-days", buildDeclaration("retention"), "no task in this build serves config/gardener/old-days.json as it is declared. Nothing ran"],
   ])("refuses %s before it writes anything, and exits 2", async (name, declaration, reason) => {
     const root = await plant({ [name]: declaration });

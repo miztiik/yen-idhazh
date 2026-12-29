@@ -4,11 +4,11 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServerEvidenceSchema, serverEvidenceFilename } from "@idhazh/serve-pipeline-apis/evidence";
 import { z } from "zod";
-import { SQUASH_DECLARATION_FILE } from "../src/get-corpus-squash-due";
+import { SQUASH_DECLARATION_FILE } from "../src/get-main-history-squash-due";
 import { makeCheckoutRoot, REVISION, writeServiceConfig } from "./build-gardener-service";
 import { FIRST_COMMIT_FILES, HistoryFixture, shellPath } from "./build-history-repository";
 import type { Step } from "./build-history-repository";
-import { declareHistory } from "./drive-corpus-history";
+import { declareHistory } from "./drive-main-history-squash";
 
 const OWNERS = {
   check: fileURLToPath(new URL("../src/run-gardener-history-check.ts", import.meta.url)),

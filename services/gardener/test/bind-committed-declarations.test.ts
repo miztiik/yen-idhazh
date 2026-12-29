@@ -130,7 +130,7 @@ describe("the committed declarations", () => {
     expect(stray).toEqual([]);
   });
 
-  test("rewrite history in corpus-squash alone", () => {
-    expect([...declarations.tasks].filter(([, policy]) => policy.kind === "history").map(([name]) => name)).toEqual(["corpus-squash"]);
+  test("rewrite history in squash-main-history alone", () => {
+    expect([...declarations.tasks].filter(([, policy]) => policy.kind === "history").map(([name]) => name)).toEqual(["squash-main-history"]);
   });
 });

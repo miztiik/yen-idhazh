@@ -77,8 +77,6 @@
 	--color-thermal-hot: var(--thermal-hot);
 	--color-thermal-cold: var(--thermal-cold);
 	--color-chat-dot-1: var(--chat-dot-1);
-	--color-chat-cite-tint: var(--chat-cite-tint);
-	--color-chat-cite-ink: var(--chat-cite-ink);
 	--color-glyph-tone-0: var(--glyph-tone-0);
 	--color-glyph-tone-1: var(--glyph-tone-1);
 	--color-glyph-tone-2: var(--glyph-tone-2);
@@ -553,27 +551,6 @@ html:has(> body > div > .frame > .frame-content > [data-surface='operator']) { s
 	.beacon::after {
 		animation: none !important;
 	}
-}
-
-/* A citation's number: small and warm, so the answer's words still come first. */
-.cite-mark {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	justify-content: center;
-	min-inline-size: 1rem;
-	block-size: 1rem;
-	border-radius: var(--radius-sm);
-	background: var(--chat-cite-tint);
-	color: var(--chat-cite-ink);
-	font-size: 0.6875rem;
-	font-weight: 600;
-	line-height: 1;
-	text-decoration: none;
-}
-a.cite-mark:hover {
-	background: var(--chat-dot-1);
-	color: var(--color-bg);
 }
 
 /* A chat answer's foldaway parts: a chevron that flips, and an outline only while open. */
