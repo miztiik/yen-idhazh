@@ -195,7 +195,7 @@
 		#e58ad4 75%,
 		#ff96c2 100%
 	);
-	/* The wordmark gradient's ends, for Curious chat's glyph. */
+	/* The wordmark gradient's ends, for the chat's glyph. */
 	--chat-glyph-from: #6ea8ff;
 	--chat-glyph-to: #ff96c2;
 	/* Curious chat's sources: their dots run from red for the first to ice blue for the last. */
@@ -445,8 +445,6 @@
 	   one slow page rather than a dozen flashing boxes, and slow enough to sit
 	   under the eye rather than in front of it. */
 	--dur-shimmer: 1600ms;
-	/* How long a checked answer takes to settle in over its grey draft. */
-	--dur-settle: 900ms;
 	/* One turn of the colours round the question box: slow enough to go unwatched. */
 	--dur-orbit: 24s;
 	--ease-standard: cubic-bezier(0.2, 0, 0, 1);

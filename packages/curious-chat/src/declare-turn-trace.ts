@@ -10,7 +10,7 @@ export const SENTENCE_FLAGS = [
   "uncited_sentence", "unsupported_sentence", "unsupported_number", "contradicted_sentence",
 ] as const;
 export const VERDICTS = ["supported", "contradicted", "unconfirmed"] as const;
-/** What the reader gets: a checked answer, the closest reports, nothing, or a count code wrote. */
+/** What the reader gets: the model's answer, nothing, or a count code wrote; older files hold related too. */
 export const OUTCOMES = ["answered", "related", "nothing_found", "count"] as const;
 export const STAGES = ["query", "retrieve", "rerank", "reason", "respond", "score"] as const;
 export type Stage = (typeof STAGES)[number];
@@ -84,9 +84,9 @@ export const TurnTraceSchema = z.strictObject({
   outcome: z.enum(OUTCOMES),
   query: QueryStageSchema.nullable().describe("Null for a count, which ranks no text."),
   candidates: z.array(CandidateSchema),
-  evidence: z.array(EvidenceSchema),
-  sentences: z.array(SentenceSchema),
-  left_out: Count.describe("Claims the reader is not shown because no story supports them."),
+  evidence: z.array(EvidenceSchema).describe("The sentences an older file's model read; empty now."),
+  sentences: z.array(SentenceSchema).describe("The answer's check, made after it is shown; empty until then."),
+  left_out: Count.describe("Claims an older file's reader was not shown; 0 now."),
   stage_ms: z.partialRecord(z.enum(STAGES), Ms),
   helpers: z.strictObject({ reranker: z.string().nullable(), verifier: z.string().nullable() })
     .describe("The repositories of the helper models that ran; null when one did not."),

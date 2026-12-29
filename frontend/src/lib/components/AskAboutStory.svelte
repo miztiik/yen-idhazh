@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Which link asks Curious chat about one story?
+	/** Which link asks the chat about one story?
 	 *
 	 * It carries the story's address, never its words: the chat reads the headline
 	 * from our own published day, so a crafted link cannot put text in the box.
@@ -11,7 +11,7 @@
 	let { date, itemId, ringed = false }: { date: string; itemId: string; ringed?: boolean } = $props();
 </script>
 
-{#if page.data.ui?.chat_page}
+{#if page.data.ui?.chat_name}
 	<a
 		href="{base}/curious-chat/?story={date}/{itemId}"
 		class="ask"

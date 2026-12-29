@@ -1,5 +1,5 @@
 /** Which model does the reader's choice give this visit, and is it loaded? */
-import type { ChatPageSettings, LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
+import type { AnswerBudget, ChatPageSettings, LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 import type { createChatRecorder } from '../../../../packages/curious-chat/src/declare-chat-events';
 import type { DeviceReport, ExportedModel, LoadAttempt } from '../../../../packages/curious-chat/src/declare-chat-export';
 import { readModelChoice, writeModelChoice } from '../../../../packages/curious-chat/src/keep-model-choice';
@@ -123,12 +123,9 @@ export class HeldChatModel {
 		return this.device?.mobile ? 'phone' : 'desktop';
 	}
 
-	get storiesPerAnswer(): number {
-		return this.settings.stories_per_answer[this.deviceClass];
-	}
-
-	get evidenceSentences(): number {
-		return this.settings.reason.evidence_sentences[this.deviceClass];
+	/** What one answer may read and write on this device. */
+	get budget(): AnswerBudget {
+		return this.settings.budgets[this.deviceClass];
 	}
 
 	/** Whether a first answer with this step downloads no model file. */
@@ -139,7 +136,7 @@ export class HeldChatModel {
 	/** What a first answer downloads: the model and what runs beside it, and the helpers, where not held. */
 	sizeMb(step: LadderStep): number {
 		const model = this.keptSteps.has(step.id) ? 0 : this.loadMb(step);
-		const helpers = this.keptJudges ? 0 : this.judges.downloadMb(this.device?.mobile ?? false);
+		const helpers = this.keptJudges ? 0 : this.judges.downloadMb();
 		return model + helpers;
 	}
 
@@ -189,12 +186,12 @@ export class HeldChatModel {
 
 	/** Looks again at what this browser holds, since a turn may have downloaded the helpers. */
 	async refreshKept(): Promise<void> {
-		await this.findKept(this.device?.mobile ?? false);
+		await this.findKept();
 	}
 
 	private async replan(device: DeviceReport): Promise<void> {
 		this.plan = planModelLadder(this.settings, device, await crashedSteps(this.settings.ladder));
-		await this.findKept(device.mobile);
+		await this.findKept();
 	}
 
 	/** Never two models at once: the held one is closed before the next loads. */
@@ -240,11 +237,11 @@ export class HeldChatModel {
 		}
 	}
 
-	private async findKept(mobile: boolean): Promise<void> {
+	private async findKept(): Promise<void> {
 		const kept = await Promise.all(
 			this.plan.map(async ({ step }) => ((await holdsModel(step, this.settings.model_host)) ? step.id : null))
 		);
 		this.keptSteps = new Set(kept.filter((id) => id !== null));
-		this.keptJudges = await this.judges.isKept(mobile);
+		this.keptJudges = await this.judges.isKept();
 	}
 }

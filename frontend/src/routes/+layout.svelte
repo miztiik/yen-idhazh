@@ -64,7 +64,7 @@
 	     three of them). The guard is on `data.ui` rather than on `data`, because
 	     the object arrives and only its contents are missing. -->
 	{#if data?.ui && !operator && !chat}
-		<SiteHeader title={data.ui.site_title} chatPage={data.ui.chat_page} />
+		<SiteHeader title={data.ui.site_title} chatName={data.ui.chat_name} />
 	{/if}
 	<main class="frame-content">
 		{@render children()}

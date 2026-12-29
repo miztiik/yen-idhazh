@@ -4,7 +4,7 @@ import { createChildContext, createRootContext } from "@idhazh/common-contracts/
 import { z } from "zod";
 import { ExportedModelSchema, ExportedTurnSchema, LoadAttemptSchema } from "./declare-chat-export";
 import {
-  CandidateSchema, EvidenceSchema, MetricsSchema, OUTCOMES, QueryStageSchema, SentenceSchema,
+  CandidateSchema, MetricsSchema, OUTCOMES, QueryStageSchema, SentenceSchema,
 } from "./declare-turn-trace";
 
 export const CHAT_EVENT_SOURCE = "/packages/curious-chat";
@@ -16,7 +16,6 @@ export const CHAT_EVENT_DATA = {
   "curious-chat.query.rewritten": QueryStageSchema,
   "curious-chat.stories.reranked": z.strictObject({ candidates: z.array(CandidateSchema) }),
   "curious-chat.stories.selected": ExportedTurnSchema.pick({ question: true, kind: true, window: true, stories: true }),
-  "curious-chat.evidence.selected": z.strictObject({ evidence: z.array(EvidenceSchema) }),
   "curious-chat.answer.verified": z.strictObject({ outcome: z.enum(OUTCOMES), sentences: z.array(SentenceSchema) }),
   "curious-chat.answer.completed": ExportedTurnSchema,
   "curious-chat.answer.failed": ExportedTurnSchema,

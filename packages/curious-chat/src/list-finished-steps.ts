@@ -5,7 +5,7 @@ export interface StageFindings {
   found: number | null;
   /** Stories kept for the model to read. */
   kept: number;
-  /** Words of the finished draft. */
+  /** Words of the finished answer. */
   drafted: number | null;
 }
 
@@ -16,6 +16,6 @@ export function listFinishedSteps({ rewrite, found, kept, drafted }: StageFindin
     rewrite ? `Searched for "${rewrite}"` : null,
     found === null ? null : `Found ${counted(found, "story", "stories")}`,
     kept === 0 ? null : `Kept the closest ${kept}`,
-    drafted === null ? null : `Wrote a draft of ${counted(drafted, "word", "words")}`,
+    drafted === null ? null : `Wrote ${counted(drafted, "word", "words")}`,
   ].filter((line) => line !== null);
 }

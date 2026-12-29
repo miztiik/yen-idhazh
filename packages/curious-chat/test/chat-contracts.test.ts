@@ -5,11 +5,11 @@ import { ChatExportSchema, CHAT_EXPORT_VERSION, type ChatExport } from "../src/d
 
 const committed = await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json();
 
-test("the committed settings are accepted, and an answer with no room for its prompt is refused", () => {
+test("the committed settings are accepted, and a budget with no room for its prompt is refused", () => {
   const { browser } = ChatConfigSchema.parse(committed);
-  const tokens = { answer: browser.context_tokens };
-  expect(ChatConfigSchema.safeParse({ ...committed, browser: { ...browser, output_tokens: tokens } }).success)
-    .toBe(false);
+  const cpu = { ...browser.budgets.cpu, answer_tokens: browser.budgets.cpu.context_tokens };
+  const crowded = { ...committed, browser: { ...browser, budgets: { ...browser.budgets, cpu } } };
+  expect(ChatConfigSchema.safeParse(crowded).success).toBe(false);
 });
 
 const exported: ChatExport = {

@@ -6,7 +6,7 @@
 	import ChatGlyph from './ChatGlyph.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
 
-	let { chatPage = false }: { chatPage?: boolean } = $props();
+	let { chatName = null }: { chatName?: string | null } = $props();
 
 	let menu: HTMLElement | undefined = $state();
 
@@ -21,8 +21,8 @@
 </button>
 
 <nav id="site-menu" bind:this={menu} popover aria-label="Site menu">
-	{#if chatPage}
-		<a href="{base}/curious-chat/"><ChatGlyph size={20} /> Curious chat</a>
+	{#if chatName}
+		<a href="{base}/curious-chat/"><ChatGlyph size={20} /> {chatName}</a>
 	{/if}
 	<a href="{base}/console/"><span class="console"><Icon id="console" size={20} /></span> Console</a>
 	<a href="{base}/lab/small-model-tests/" rel="external">

@@ -18,7 +18,7 @@ New designs, charts and visuals render in the browser. Do not add prerendered da
 
 ## The state-driven styling pattern
 
-Reflect state through classes and `data-` attributes; let CSS render it. Loading, empty, degraded and truncated states must be explicit. Summary-confidence diagnostics belong to the operator console, not reader-facing warnings or coloured glyphs; the one exception is Curious chat, which may show a turn's own measures as plain text inside its closed "Read N stories" panel. Use payload metadata rather than a bespoke layout for each item.
+Reflect state through classes and `data-` attributes; let CSS render it. Loading, empty, degraded and truncated states must be explicit. Summary-confidence diagnostics belong to the operator console, not reader-facing warnings or coloured glyphs. Use payload metadata rather than a bespoke layout for each item.
 
 Inline styles are for genuinely dynamic values such as coordinates or computed widths. Fixed appearance belongs in tokens and classes.
 
@@ -86,7 +86,6 @@ retain their own roles.
 | `--pill-sentiment-*` | Outcome polarity fills, inks, and borders (`positive`, `negative`, `neutral`) |
 | `--pill-stance-*` | Contrasting opposing-pole fills, inks, and borders for live stance axes |
 | `--pill-hot-*` | The home page's [hot-topic pill](#the-hot-topic-pill): a solid fill and its ink |
-| `--color-done` | A finished step in Curious chat; never a verdict |
 | `--tint-*` | Restrained surface treatments |
 | `--type-*` | The family of a column's data type, as readable text |
 
@@ -376,7 +375,7 @@ Do not use spinners. Keep existing reading content available while more arrives;
 
 State cost before a download, progress while it is measurable, readiness when complete, and a useful failure with retry. Every cancellable wait offers a stop without disabling unrelated content. Use the configured download size rather than a copied number. Do not imply that initialization progress is measured when the runtime reports none.
 
-The one exception to this rule, and to "Do not use spinners", is Curious chat: while an answer has no words yet, eight dots in the wordmark's gradient may grow in and fade beside its sentence, as decoration only, never in place of the sentence, still under reduced motion, and on no other surface. A finished stage may carry a small check in `--color-done`, beside its words; it says done, never that an answer is right.
+The one exception to this rule, and to "Do not use spinners", is the chat: while an answer has no words yet, eight dots in the wordmark's gradient may grow in and fade beside its sentence, as decoration only, never in place of the sentence, still under reduced motion, and on no other surface.
 
 ## Icons
 
@@ -442,9 +441,8 @@ right, the answer straight on the page at the reading measure, one reading font,
 and each citation a small warm number (`--chat-cite-*`), so the words come
 first. Sources fold behind a pill of dots that run through the colour range, red
 for the first and ice blue for the last (`--thermal-hot` to `--thermal-cold`),
-and a foldaway part shows its outline only while open. A draft being written
-reads greyed. An overview reads as a list, one story a line, and a count leads
-with its number.
+and a foldaway part shows its outline only while open. A count leads with its
+number.
 The wordmark gradient marks the chat itself - its spark, the send button, the
 waiting dots, the download bar and the question box's outline while the reader
 is in it, turning very slowly and still under reduced motion - and never

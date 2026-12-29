@@ -38,7 +38,7 @@
 	const configured = consoleKnobs();
 	const hoverEnabled = consoleHoverReadout();
 	const siteTitle = $derived(data.ui?.site_title ?? 'Yen Idhazh');
-	const chat = $derived(data.ui?.chat_page === true);
+	const chatName = $derived(data.ui?.chat_name ?? null);
 	const routes = $derived(consoleDestinations(data.routes));
 	const route = $derived(
 		routes.find((entry) => {
@@ -258,7 +258,7 @@
 	<span class="console-label-measure" aria-hidden="true" use:measureChartLabels={(value) => { labels = value; }}>0123456789</span>
 	<header class="console-topbar console-toolbar" data-site-header data-console-topbar data-scrolled={scrolled ? 'true' : 'false'} bind:this={toolbar} use:hideOnScroll={{ isEnabled: () => !explorer, onChange: followBar }}>
 		<div class="topbar-left">
-			<SiteMenu chatPage={chat} />
+			<SiteMenu {chatName} />
 			<a href="{base}/" class="wordmark">{siteTitle}</a>
 			<span class="crumb-rule" aria-hidden="true"></span>
 			<h1 id="console-route-title" class="route-heading" tabindex="-1">
@@ -314,8 +314,8 @@
 					<span class="pill-chevron" aria-hidden="true"><Icon id="choice-list" size={13} /></span>
 				</button>
 			{/if}
-			{#if chat}
-				<a href="{base}/curious-chat/" class="topbar-chat"><ChatGlyph size={20} /> Curious chat</a>
+			{#if chatName}
+				<a href="{base}/curious-chat/" class="topbar-chat"><ChatGlyph size={20} /> {chatName}</a>
 			{/if}
 		</div>
 		<HorizonBeam active={windowSource.busy} placement="bottom" thicknessPx={2} reducedOpacity={0.55} />
