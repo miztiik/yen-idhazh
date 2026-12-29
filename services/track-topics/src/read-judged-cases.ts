@@ -27,13 +27,23 @@ export async function readTreeHistory(root: string, today: string, days: number)
   return { cases, verdicts, trials };
 }
 
-/** Each question's newest answer from a night that passed every planted case it was asked. */
+/**
+ * Each question's newest answer from a night that passed every planted case it was asked. A changed prompt, rendering
+ * or sampling asks a new question, so once a task is answered under a newer digest its older answers stop counting.
+ */
 export function resolveVerdicts(cases: readonly TopicTreeCasesRow[], verdicts: readonly TopicTreeVerdictsRow[]) {
   const planted = new Map(cases.flatMap(row => row.planted_expected === null ? [] : [[row.case_id, row.planted_expected] as const]));
   const trusted = listTrustedRuns(verdicts, planted);
+  const tasks = new Map(cases.map(row => [row.case_id, row.task]));
+  const ordered = verdicts.filter(row => trusted.has(row.run_id))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.run_id.localeCompare(b.run_id));
+  const asked = new Map(ordered.map(row => [tasks.get(row.case_id), row.prompt_digest]));
   const answers = new Map<string, TopicTreeVerdictsRow>();
-  for (const row of [...verdicts].sort((a, b) => a.date.localeCompare(b.date) || a.run_id.localeCompare(b.run_id))) {
-    if (trusted.has(row.run_id) && !planted.has(row.case_id)) answers.set(row.case_id, row);
+  for (const row of ordered) {
+    const task = tasks.get(row.case_id);
+    if (!planted.has(row.case_id) && (task === undefined || row.prompt_digest === asked.get(task))) {
+      answers.set(row.case_id, row);
+    }
   }
   return answers;
 }
