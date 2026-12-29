@@ -12,8 +12,8 @@ export const HISTORY_REF = `refs/heads/${HISTORY_BRANCH}`;
 // Every subcommand this rewrite runs. The list is closed, so the text of a failure, which names the
 // subcommand, can only ever hold one of these words and never anything read from a repository.
 export const GIT_SUBCOMMANDS = [
-  "add", "cat-file", "commit", "commit-tree", "diff", "fetch", "log", "ls-remote", "push", "rev-list", "rev-parse",
-  "reset", "status",
+  "add", "cat-file", "commit", "commit-tree", "diff", "fetch", "for-each-ref", "log", "ls-remote", "merge-base", "push",
+  "rev-list", "rev-parse", "reset", "status",
 ] as const;
 export type GitSubcommand = (typeof GIT_SUBCOMMANDS)[number];
 

@@ -230,7 +230,8 @@ The history task runs weekly and keeps seven days. This bounds the history
 added between rewrites more tightly than a 30-day cadence, but each rewrite
 still force-pushes `main` and recreates the retained commit IDs. Stale branches
 must be removed separately because one branch on the pre-squash history keeps
-the full clone large.
+the full clone large; the history job names them after each pass
+([why](../../architecture/publishing/idhazh-gardener.md)).
 
 ## What the loader refuses
 

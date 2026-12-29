@@ -731,7 +731,9 @@ The route judges the data root again, as [the check](#check-whether-the-squash-i
 does, and reads `config/gardener/squash-main-history.json` under it and no other declaration, so
 a broken task elsewhere cannot stop a rewrite. It then runs the rewrite
 (`squash-main-history.ts`) on the startup's `today`, recording that day in the squash
-checkpoint. It does not ask whether the squash is due: the check decides that. A
+checkpoint and, for a pass it pushes, [one row in the Gardener's record](../architecture/publishing/idhazh-gardener.md).
+The row's place comes from the code root's `config/ledgers.json` and
+`config/idhazh.json`. It does not ask whether the squash is due: the check decides that. A
 declaration that is not `active` refuses it before any git command, and a `dry_run`
 declaration stops it before anything is written or pushed.
 
@@ -742,8 +744,8 @@ Table M - How a rewrite ends
 
 | Id | `result.status` | Meaning and fields | Measured row |
 | --- | --- | --- | --- |
-| M1 | `rewritten` | The old history was squashed, the day recorded and the result pushed: `tip_before`, `tip`, `root`, `collapsed_commits`, `pushes`. | `success` |
-| M2 | `recorded-without-rewrite` | Nothing was old enough, so only the day was recorded and pushed: `tip_before`, `tip`, `pushes`. | `success` |
+| M1 | `rewritten` | The old history was squashed, the day recorded and the result pushed: `tip_before`, `tip`, `root`, `collapsed_commits`, `pushes`, `stale_branches`. | `success` |
+| M2 | `recorded-without-rewrite` | Nothing was old enough, so only the day was recorded and pushed: `tip_before`, `tip`, `pushes`, `stale_branches`. | `success` |
 | M3 | `dry-run` | A rehearsal: nothing written or pushed. `would_collapse`, a count or null. | `success` |
 | M4 | `pushes-exhausted` | `main` moved before every one of the pushes, so nothing is stamped: `tip_read`, `tip_now`, `pushes`. | `error` |
 | M5 | `refused` | A rule stopped it: `reason`, a closed word, with `commit` and `error_type` where they apply. | `error` |
@@ -776,7 +778,9 @@ bun run services/gardener/src/run-gardener-history-rewrite.ts --history-root <pa
 It runs only in the history job of the committed Gardener workflow on `main`. Table N is
 what it asks of the runner before it starts a child. It reads `GITHUB_SHA`, a commit,
 required, and `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` and the variables that measure a run as
-[the check owner](#the-history-check-owner) reads them. Anything wrong is `INPUT`.
+[the check owner](#the-history-check-owner) reads them. `RUN_ID`, the wake's id the plan
+job made, names the squash's row; when it is empty the owner makes it from `TODAY` and the
+run, as the workflow does. Anything wrong is `INPUT`.
 
 Table N - What a rewrite asks of the runner
 
@@ -793,7 +797,9 @@ It prints one line to stdout for a rewrite that ran, `history <status> key=value
 the fields of [Table M](#rewrite-the-history); a `dry-run` reads `would_collapse=none`, or
 `boundary=`, `commits=` and `authored=` when it found a squash to make. Every value is a
 closed word, a commit id, a count or a date, so the line holds no `::` that a step log
-would read as a command.
+would read as a command. `stale_branches` is how many branches still hold old history,
+or `unknown` when git could not list them; their names go in a `::warning` on stderr,
+escaped, which the runner shows on the run's page.
 
 Table O - How the rewrite owner ends
 

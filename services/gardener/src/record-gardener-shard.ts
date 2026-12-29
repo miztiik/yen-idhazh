@@ -21,15 +21,17 @@ export type ShardRecord = Readonly<{
   // The Gardener ledger's registry entry and the writer's settings, read before the first task ran.
   door: LedgerDoor;
   identity: ShardIdentity;
+  // The job that ran the rows' tasks: a shard's `run-tasks` unless the history job files its own.
+  job?: typeof SHARD_JOB | "history";
   // One row for each task of the shard, in run order, a dry run's included.
   rows: readonly CollectionPruneRow[];
 }>;
 
 /**
- * File the shard's rows as one raw file of the wake's day, and say which files went in: one, or none when the
- * family takes no new rows. This is the only writer of the Gardener's raw files, so one wake is one file and a
- * compaction can count on it. A paused or retired family takes no new row, for any job: the shard's record is a
- * row nothing recorded before, so the ledger writer's own exemption of a maintenance job does not reach it, and
+ * File the rows as one raw file of the wake's day, and say which files went in: one, or none when the family
+ * takes no new rows. This is the only writer of the Gardener's raw files, so one job's shard is one file and a
+ * compaction can count on it. A paused or retired family takes no new row, for any job: the record is a row
+ * nothing recorded before, so the ledger writer's own exemption of a maintenance job does not reach it, and
  * the writer is not asked.
  */
 export async function recordGardenerShard(input: ShardRecord): Promise<readonly PersistedLedgerFile[]> {
@@ -42,7 +44,7 @@ export async function recordGardenerShard(input: ShardRecord): Promise<readonly 
     registryEntry: door.registryEntry,
     ledgerSettings: door.ledgerSettings,
     writerContext: {
-      run_id: identity.run_id, attempt: identity.attempt, job: SHARD_JOB, pipeline_name: null, task_name: null,
+      run_id: identity.run_id, attempt: identity.attempt, job: input.job ?? SHARD_JOB, pipeline_name: null, task_name: null,
       shard: identity.shard, producer: GARDENER_RUNNER_PRODUCER, git_sha: identity.revision,
     },
     period: { tier: "raw", covers: identity.today },

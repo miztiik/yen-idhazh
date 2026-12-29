@@ -42,7 +42,7 @@ describe("the history job's measured check and rewrite", () => {
 
     const owner = await rewrite();
 
-    expect(owner.stdout).toMatch(/^history rewritten .* collapsed_commits=3 pushes=1\n$/);
+    expect(owner.stdout).toMatch(/^history rewritten .* collapsed_commits=3 pushes=1 stale_branches=0\n$/);
     expect(owner.exitCode).toBe(0);
     expect(await readEvidence(root)).toMatchObject({ shutdown: "stopped", exit_code: 0, error_code: null });
     const squashed = await readBundle(root, "squash-main-history");

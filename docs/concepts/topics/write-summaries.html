@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>What the model writes, and what is refused - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="topics.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.reports { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--space-2); margin: var(--space-3) 0; padding: 0; list-style: none; counter-reset: report; }
+		.reports li { counter-increment: report; border-radius: var(--radius-md); background: var(--color-surface-sunken); padding: var(--space-3); font-size: var(--text-sm); line-height: var(--leading-sm); }
+		.reports strong { display: block; }
+		.reports strong::before { content: counter(report) '. '; color: var(--color-text-tertiary); }
+		.draft { border-radius: var(--radius-lg); border: 1px solid var(--color-rule); background: var(--color-surface); padding: var(--space-3) var(--space-4); }
+		.draft p { margin: var(--space-1) 0; }
+		.draft .by { color: var(--color-text-tertiary); font-size: var(--text-xs); font-weight: 700; }
+		.published { margin-block-start: var(--space-3); }
+		.published p { margin: var(--space-1) 0 0; }
+		.answers { display: grid; gap: var(--space-3); margin: 0; }
+		.answers div { border-block-start: 1px solid var(--color-rule); padding-block-start: var(--space-2); }
+		.answers dd { margin-block-start: var(--space-1); }
+		.answers .dropped q { text-decoration: line-through; text-decoration-color: var(--band-medium); }
+		.answers small { display: block; color: var(--color-text-secondary); font-size: var(--text-sm); }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="topics">
+			<h1>What the model writes, and what is refused</h1>
+			<p class="lead"><span data-setting="models.writer"></span>, running on the job's own machine, names topics and writes short summaries. It reads only the reports, and code refuses what they do not support.</p>
+
+			<h2 data-rail="What is written">What gets written</h2>
+			<ul class="tiles topic-writer">
+				<li><strong data-setting="names.words"></strong><span class="what">words at most in a topic name, with a one-sentence note</span></li>
+				<li><strong data-setting="writing.digestEvents"></strong><span class="what">events get one summary, from up to <span data-setting="writing.digestReports"></span> of their reports</span></li>
+				<li><strong data-setting="writing.explainEvents"></strong><span class="what">events get a short why and how, when two or more reports differ</span></li>
+				<li><strong data-setting="writing.briefingSentences"></strong><span class="what">sentences open the run's report, from the biggest summaries</span></li>
+			</ul>
+			<p class="quiet">Who, what, where and when are not written by the model: they come from the sentence parser that reads each story as the digest is made.</p>
+
+			<h2 data-rail="Summary checks">A summary that must hold up</h2>
+			<p>Three made-up reports of one event. Choose what the model writes back.</p>
+			<ol class="reports" id="reports"></ol>
+			<div class="actions" id="digests" role="group" aria-label="Model summaries"></div>
+			<div class="try">
+				<div class="draft" id="draft"></div>
+				<div>
+					<div class="verdict" id="digest-verdict" aria-live="polite"></div>
+					<div class="published" id="published"></div>
+				</div>
+			</div>
+
+			<h2 data-rail="Why and how">Why and how, in its own words</h2>
+			<p>A why or how is dropped when it states a figure no report states, repeats <span data-setting="writing.copiedWords"></span> words of a report in a row, or the faithfulness scorer reads it below <span data-setting="writing.supportFloor"></span>. Choose a reply.</p>
+			<div class="actions" id="explanations" role="group" aria-label="Model replies"></div>
+			<div class="panel"><dl class="answers" id="answers" aria-live="polite"></dl></div>
+
+			<h2 data-rail="Briefing">The briefing</h2>
+			<p>The opening lines of the report pass the same number and support checks against the summaries they were written from. A briefing that fails is left out.</p>
+
+			<h2 data-rail="Safety">A stranger's words stay data</h2>
+			<p class="note topic-writer">Reports reach the model inside a block marked untrusted, its replies must fit a fixed shape, and the report escapes every piece of story text. The writing model never decides which stories belong together.</p>
+
+			<p class="reference">
+				The rules in full: <a href="../../architecture/track-topics.md#what-happened-in-each-event">what happened in each event</a>,
+				<a href="../../architecture/track-topics.md#one-run">one run</a>,
+				<a href="../../architecture/evaluation/digest-faithfulness.md">faithfulness scoring</a> and
+				<a href="../../architecture/sources/trust-boundary.md">the trust boundary</a>.
+			</p>
+		</div>
+	</main>
+	<script src="list-topic-settings.js"></script>
+	<script src="list-topic-examples.js"></script>
+	<script src="draw-topic-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.topicSettings;
+			const { reports, digests, explanations, doubts } = window.topicExamples.writing;
+			const { element, fillSettings, offerChoices, showVerdict, listChecks } = window.topicParts;
+			const byId = (id) => document.getElementById(id);
+			const scoreOf = (text) => (text.includes(doubts.words) ? doubts.score : doubts.otherwise);
+
+			byId('reports').append(...reports.map((report) =>
+				element('li', '', element('strong', '', report.title), report.summary)));
+			offerChoices(byId('digests'), digests.map((one) => one.label), (at) => {
+				const { reply, outcome } = digests[at];
+				byId('draft').replaceChildren(element('p', 'by', 'The model writes'),
+					element('p', '', element('strong', '', reply.headline)), element('p', '', reply.summary));
+				const numbersHeld = outcome.reason !== 'unsupported_number';
+				const score = scoreOf(reply.summary);
+				showVerdict(byId('digest-verdict'), outcome.fallback ? 'no' : 'yes',
+					outcome.fallback ? 'Refused' : 'Published',
+					listChecks([
+						[numbersHeld, numbersHeld ? 'Every figure is in a report' : 'It states a figure no report states'],
+						...numbersHeld ? [[score >= S.writing.supportFloor, 'Weakest sentence scores ' + score.toFixed(2) + ', needs ' + S.writing.supportFloor]] : []
+					]));
+				const [central] = reports;
+				byId('published').replaceChildren(element('p', 'quiet', outcome.fallback
+					? 'The central report\u2019s own headline and summary stand in:' : 'The reader of the report sees:'),
+					element('p', '', element('strong', '', outcome.fallback ? central.title : reply.headline)),
+					element('p', '', outcome.fallback ? central.summary : reply.summary));
+			}).choose(1);
+
+			const OUTCOMES = {
+				kept: 'Kept',
+				unknown: 'Unknown: the model found none',
+				copied_text_dropped: 'Dropped: copied from a report',
+				unsupported_number_dropped: 'Dropped: a figure no report states',
+				unsupported_detail_dropped: 'Dropped: the scorer read it at ' + doubts.score + ', below ' + S.writing.supportFloor
+			};
+			offerChoices(byId('explanations'), explanations.map((one) => one.label), (at) => {
+				const { reply, outcome } = explanations[at];
+				byId('answers').replaceChildren(...['why', 'how'].map((key) => {
+					const kept = outcome[key] === 'kept';
+					const words = reply[key] === 'unknown' ? [] : [element('q', '', reply[key])];
+					return element('div', kept || outcome[key] === 'unknown' ? '' : 'dropped',
+						element('dt', '', key === 'why' ? 'Why' : 'How'),
+						element('dd', '', ...words, element('small', '', OUTCOMES[outcome[key]])));
+				}));
+			}).choose(1);
+			fillSettings();
+		})();
+	</script>
+</body>
+</html>

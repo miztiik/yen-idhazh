@@ -17,6 +17,15 @@
 			['concepts/top-stories/rank-a-day.html', 'Rank a day'],
 			['concepts/top-stories/count-newsrooms.html', 'Count newsrooms']
 		]),
+		section('Topics', 1, [
+			['concepts/topics/index.html', 'Overview'],
+			['concepts/topics/join-an-event.html', 'Join an event'],
+			['concepts/topics/fade-and-return.html', 'Fade and return'],
+			['concepts/topics/form-and-name-topics.html', 'Form and name topics'],
+			['concepts/topics/write-summaries.html', 'Write summaries'],
+			['concepts/topics/pick-hot-topics.html', 'Mark hot topics'],
+			['concepts/topics/check-the-grouping.html', 'Check the grouping']
+		]),
 		section('Kurious', 6, [
 			['concepts/curious-chat/index.html', 'Overview'],
 			['concepts/curious-chat/read-a-question.html', 'Read a question'],

@@ -11,6 +11,7 @@ import { HistoryPushUnconfirmed } from "./push-main-history";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
 import { readHistoryPolicy } from "./read-history-policy";
 import { recordSquashCheckpoint } from "./record-squash-checkpoint";
+import { recordSquashRow } from "./record-squash-row";
 import { HistoryRootRefused, resolveHistoryRoot } from "./resolve-history-root";
 import { HistoryGitFailure } from "./run-history-git";
 import { runMeasuredControlTask } from "./run-measured-control-task";
@@ -48,6 +49,11 @@ export const squashMainHistoryRoute: GardenerRouteImplementation = {
       try {
         outcome = await squashMainHistory({
           repo: dataRoot, policy, today: startup.today, recordRun: recordSquashCheckpoint, signal,
+          // The row is filed where the code root's ledger registry places it, under the wake's run id.
+          recordRow: ({ repo, today, policy: live }, pass) => recordSquashRow({
+            repoRoot: repo, configRoot: join(root, "config"),
+            identity: { run_id: startup.run_id, attempt: startup.run.attempt, shard: 0, revision: startup.revision, today },
+          }, live, pass),
           writeGitDiagnostic: createGitDiagnosticsSink(join(root, startup.directory, GIT_DIAGNOSTICS_FILE), maxBytes),
         });
       } catch (error) {

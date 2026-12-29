@@ -1,6 +1,6 @@
 # Published Frontend
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 What a build writes, what a reader's browser fetches, and where each part of the
 reader's surface is written up. This page holds the shell: the documents a build
@@ -39,21 +39,23 @@ Planner table files have a separate [current-format publication admission
 rule](planner-publication.md). It changes only the generated planner copies and
 their unavailable coverage, not historical repository files or other families.
 
-## Seven documents, and an eighth that answers every dated address
+## Sixteen prerendered addresses, six generated entries and one fallback
 
-The home page, archive and existing Console route shells render at build time.
-Operations and Data explorer get generated app entry documents with no rendered
-content, so their known addresses do not give the Pages fallback a 404 status.
-The fallback `404.html` still answers dated reading addresses. SvelteKit
-uses `adapter-static` with no `entries` reading the digest tree. Published-ledger
-panels fetch native Parquet at view time; private build-time exceptions are
-named in [console.md](console.md#rendering-direction). `/archive/` and `/404`
-inline their content; `/` inlines a seed of the newest day and fetches the rest.
+The home page, archive, Curious Chat and current Console addresses prerender:
+eleven `prerender = true` declarations expand the optional Machine and Judgement
+tabs into sixteen addresses. Operations, its four tabs and Data explorer get
+six generated browser-entry documents, so their known addresses do not hit the
+Pages fallback with 404. The fallback `404.html` still answers dated reading
+addresses. SvelteKit uses `adapter-static` with no `entries` reading the digest
+tree. Published-ledger panels fetch native Parquet at view time; private
+build-time exceptions are named in [console.md](console.md#rendering-direction).
+`/archive/` and `/404` inline their content; `/` inlines a seed of the newest
+day and fetches the rest.
 The [share pages](how-a-shared-story-gets-a-preview.md) are not among these
 documents: they are static files written before the build, one per shareable
 story of the newest days.
 
-**Until 2026-09-09 every route was prerendered, and that cost six documents a published day.** 20 dated pages and 96 topic pages, each with a `__data.json` twin, all rebuilt on every run because a document holding a seed of a day changes when the day does. Measured on a real build, a developer machine, 2026-09-09, `BUILD_VERSION` pinned across both cases: 796 files and 116,050,183 bytes before, **572 files and 101,880,352 after** - 224 files and 14,169,831 bytes, 12.2 percent of the built site. On that build 123 documents became 7 and 121 `__data.json` files became 5; the documents are 8 today and the twins are 7, because each of the two console tabs added on 2026-09-12 has since grown a server load of its own - `/console/voices/` on 2026-09-14 and `/console/judgement/` on 2026-09-17. **The document count no longer moves when a day is added**, which is the whole of it - it moves when somebody adds a route, which is a line in a commit rather than a run of the pipeline.
+**Until 2026-09-09 every route was prerendered, and that cost six documents a published day.** 20 dated pages and 96 topic pages, each with a `__data.json` twin, all rebuilt on every run because a document holding a seed of a day changes when the day does. Measured on a real build, a developer machine, 2026-09-09, `BUILD_VERSION` pinned across both cases: 796 files and 116,050,183 bytes before, **572 files and 101,880,352 after** - 224 files and 14,169,831 bytes, 12.2 percent of the built site. On that build 123 documents became 7 and 121 `__data.json` files became 5. The current tree has sixteen prerendered addresses and six generated browser-entry documents. **The count no longer moves when a day is added**, which is the whole of it - it moves when somebody adds a route or tab in a commit.
 
 Three consequences, and the third one changed shape again when the dated routes moved into the browser:
 
@@ -80,7 +82,7 @@ and it is now that they wait for nothing on `/` and for one file on a date.
 
 The build-time loader lives under `frontend/src/lib/server/`, which is the framework's own guarantee that it can never be bundled into anything a browser receives. A `+page.ts` may not import from it at all, which is what makes the dated routes' move checkable rather than promised.
 
-**A tree with no day in it still builds, and nothing has to be excused for it to.** The seven prerendered routes read no committed day to decide whether they exist, so every one of them produces a page on every build.
+**A tree with no day in it still builds, and nothing has to be excused for it to.** Every known static entry has an explicit build outcome. Missing data becomes the page's declared empty or unavailable state instead of removing its address.
 
 **Whatever the root layout's load returns is inlined into every page beneath it**, so from 2026-09-09 it returns **the config and nothing else** - no day, no date, no field read off one. The home page loads the day it renders. The layout used to return the whole latest day, which put a day of article summaries on the console and on every older dated page that already carried its own. Measured 2026-08-26, `gzip -9` over each prerendered page, one tree carrying five published days built twice with only that field differing: `/console/` 406.3 -> 93.0 KB, `/2026-08-23/` 439.6 -> 126.0 KB, and 15749.2 -> 6343.3 KB over all 31 pages. Two builds of the same tree agree to within 0.1 KB. The last two fields it kept - `retention_window_months` for the footer's promise, and `latest` for the empty state's shortcut - went on 2026-09-09, because both are read off the newest day and both therefore rewrote every older page each time one published ([the footer](how-a-day-page-is-arranged.md#the-footer-is-its-links-and-nothing-else)).
 
@@ -194,9 +196,15 @@ Prerendering everything was the decision the rest hangs off. It was chosen over 
 
 **A third cost was paid at the same time and no reader can see it.** A crawler that does not run scripts now reads a dated page down to its seed and no further, so whatever those pages were worth to a search engine falls to what the seed carries. `/` stays complete and crawlable down to its seed, which is the one page a stranger is most likely to arrive on. This is the least reversible part of the migration: prerendering the dated pages again would be a build change, and an index that has dropped those stories does not come back on the same schedule.
 
-**The eight routes that are still prerendered are a decision, and they are not the leftover half of the one above.** Four reasons hold it. One document a build is not one a published day, so what remains costs the site nothing that grows. The seed and the leading block on `/` ship in the first bytes rather than a request away, because it is the address a stranger meets first. A failed fetch on `/` leaves the reader the seed and the previous-edition shortcut, which a dated URL cannot offer - so its failure sentence names the shortfall in the day's own units rather than claiming the stories on screen are all of them. And the fourth is not a property of `/` at all, which is why it settles the question: **without the declaration the site root emits no `index.html`, and GitHub Pages answers every address including `/` at HTTP 404.** Calling prerendering legacy reads the tree as it stood before 2026-09-09, when the dated routes were prerendered at twelve documents a published day and 39.5 percent of the published site. Reversing it is one row of the table below.
+**The current prerendered addresses are a decision, and they are not the leftover half of the one above.** Four reasons hold it. One static entry is not one a published day, so what remains costs the site nothing that grows with content. The seed and the leading block on `/` ship in the first bytes rather than a request away, because it is the address a stranger meets first. A failed fetch on `/` leaves the reader the seed and the previous-edition shortcut, which a dated URL cannot offer. And the fourth is not a property of `/` at all, which is why it settles the question: **without the declaration the site root emits no `index.html`, and GitHub Pages answers every address including `/` at HTTP 404.** Calling prerendering legacy reads the tree as it stood before 2026-09-09, when the dated routes were prerendered at twelve documents a published day and 39.5 percent of the published site.
 
-**What it costs was measured rather than assumed, and the bytes turned out not to be the question.** One tree built both ways - as it stands, and with the seven declarations deleted and nothing else changed - three interleaved passes a case at one pinned `BUILD_VERSION`, and zero spread on every quantity. With prerendering the built site is 106,316,899 B and without it 104,681,197 B, so prerendering costs **1,635,702 B: 1.54 percent of the published site, which is 1.6 MB of a 1,024 MB cap, or 18 published days of the 1,047 the runway has left.** The case without the declarations writes no `frontend/build/index.html` at all and leaves `404.html` as the only HTML file in the tree, and `npm run build` exits 1 on it, because `frontend/scripts/build-state.ts` refuses to certify a build whose root document is missing - so every browser spec would stop collecting as well. The hardware, the method, the pin and every figure are in [../../reference/benchmarks/prerender-on-and-off.md](../../reference/benchmarks/prerender-on-and-off.md), which is the page to cite and the page a better number replaces.
+**What it cost at the measured tree was measured rather than assumed, and the bytes turned out not to be the question.** On 2026-09-12 one tree was built both ways - as it stood, and with its seven declarations deleted - in three interleaved passes a case at one pinned `BUILD_VERSION`, with zero spread on every quantity. With prerendering the built site was 106,316,899 B and without it 104,681,197 B, so that inventory cost **1,635,702 B: 1.54 percent of the measured site.** The case without the declarations wrote no `frontend/build/index.html` and failed certification. The current inventory has expanded; the method and measurement remain in [../../reference/benchmarks/prerender-on-and-off.md](../../reference/benchmarks/prerender-on-and-off.md), and a new inventory requires a new reading rather than retiming the old one by prose.
+
+`prerender.handleHttpError: 'warn'` remains deliberately separate. It controls
+how SvelteKit reports an HTTP error encountered during prerendering; it is not
+the deleted unseen-route handler, and it did not establish the route inventory.
+Changing it needs a focused build-failure audit rather than being folded into
+this route-count policy.
 
 The console's shared preset control does not need a second chart library.
 Native components use d3 helpers for scales and drawing. A library must still
@@ -245,7 +253,7 @@ heading, so one table over both would be two tables with a line between them.
 | Option | Why rejected | Authority |
 | --- | --- | --- |
 | Runtime fetch of the day payload | Invents a loading state, a request budget and a runtime error class, all of which prerendering deletes. Two of the three came back on 2026-09-01 and were sold for the cap date rather than lost. | Jony |
-| Deleting the seven `prerender = true` declarations, so every route renders in the browser | `adapter-static` has one fallback, so GitHub Pages would answer every address including `/` at HTTP 404 and `npm run build` would exit 1 with no root document to certify; the home page would have no first-screen content and its grid would re-wrap under the reader when the leads arrived; the console's first paint would be blank; and nothing on the site would render without a script, `/archive/`'s month disclosures included. Measured 2026-09-12, it saves 1,635,702 B - 1.54 percent of the published site, 18 published days of runway out of 1,047. | - |
+| Deleting the seven declarations measured on 2026-09-12, so every route rendered in the browser | `adapter-static` has one fallback, so GitHub Pages would answer every address including `/` at HTTP 404 and `npm run build` would exit 1 with no root document to certify; the home page would have no first-screen content and its grid would re-wrap under the reader when the leads arrived; the console's first paint would be blank; and nothing on the site would render without a script, `/archive/`'s month disclosures included. That historical case saved 1,635,702 B - 1.54 percent of the measured site. The current inventory is larger and needs its own measurement. | - |
 | Drag-and-drop or slot-based layout | No left and no right on a phone, unbounded QA, and per-reader layout breaks the shared-link promise. | Jony |
 | A third theme on day one | Three band colours, eight swatches and a focus colour to carry forever for a reader nobody has named. | Jony |
 | A service worker or offline shell | It can serve a reader a stale day, which attacks the rule the whole layout rests on. | Jony |

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How the grouping is checked - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="topics.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.measures { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: var(--space-2); margin: var(--space-3) 0; padding: 0; list-style: none; }
+		.measures button { display: grid; gap: 0.15rem; inline-size: 100%; block-size: 100%; border: 1px solid var(--color-rule); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-2) var(--space-3); color: var(--color-text); text-align: start; font-size: var(--text-sm); line-height: var(--leading-sm); }
+		.measures button[aria-pressed='true'] { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
+		.measures span { color: var(--color-text-secondary); }
+		.gauge { position: relative; block-size: 0.9rem; margin-block: var(--space-3) var(--space-1); border-radius: var(--radius-full); background: var(--color-surface-sunken); }
+		.gauge .band { position: absolute; inset-block: 0; border-radius: var(--radius-full); background: color-mix(in srgb, var(--band-high) 35%, transparent); }
+		.gauge .marker { position: absolute; inset-block: -0.3rem; inline-size: 0.25rem; border-radius: var(--radius-full); background: var(--color-text); transform: translateX(-50%); }
+		.gauge-ends { display: flex; justify-content: space-between; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.flow { grid-template-columns: minmax(0, 1fr); }
+		@container (min-width: 36rem) { .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		@container (min-width: 52rem) { .flow { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+		.flow li { border-block-start: 3px solid var(--part); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-3); counter-increment: step; }
+		.flow li strong::before { content: counter(step) '. '; color: var(--color-text-tertiary); }
+		.flow li p { margin: var(--space-1) 0 0; color: var(--color-text-secondary); font-size: var(--text-sm); line-height: var(--leading-sm); }
+		.question ul { display: grid; gap: var(--space-1); margin: var(--space-2) 0; padding: 0; list-style: none; }
+		.question li { border-radius: var(--radius-md); background: var(--color-surface-sunken); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); }
+		.question .answers-allowed { color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; padding: 0; list-style: none; }
+		.chips li { border: 1px solid var(--color-rule-strong); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); font-size: var(--text-sm); }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="topics">
+			<h1>How the grouping is checked</h1>
+			<p class="lead">The map measures itself, a second model answers blind questions about the tree, and join settings change only when those answers prove the change better.</p>
+
+			<h2 id="map-checks">The map checks</h2>
+			<p>After the daily run, each measure is compared with its target. A miss is something to look at, not a correction: targets judge the output and never choose it. Press a measure and try a value.</p>
+			<ul class="measures" id="measures"></ul>
+			<div class="panel">
+				<h3 id="measure-name"></h3>
+				<p class="quiet" id="measure-miss"></p>
+				<div class="gauge" aria-hidden="true"><span class="band" id="band"></span><span class="marker" id="marker"></span></div>
+				<div class="gauge-ends" aria-hidden="true"><span id="low"></span><span id="high"></span></div>
+				<div class="slider">
+					<label for="value">Try a value</label>
+					<output id="value-text" for="value"></output>
+					<input id="value" type="range" min="0" max="100">
+				</div>
+				<div class="verdict" id="measure-verdict" aria-live="polite"></div>
+			</div>
+
+			<h2 id="the-judge" data-rail="The judge">A judge that is not told the answer</h2>
+			<ol class="flow" aria-label="The judging loop">
+				<li class="topic-code"><strong>Draw questions</strong><p>The daily run samples pairs, joins, groups, names and answers from the tree.</p></li>
+				<li class="topic-judge"><strong>Judge them</strong><p>That night <span data-setting="models.judge"></span>, a different model family from the writer, reads each one twice, sides swapped.</p></li>
+				<li class="topic-code"><strong>Score them</strong><p>Answers are scored <span data-setting="judge.verdictLagDays"></span> days later, with <span data-setting="judge.confidence" data-format="percent"></span> intervals from <span data-setting="judge.resamples"></span> resamples.</p></li>
+				<li class="topic-code"><strong>Try settings</strong><p>Two fixed windows are replayed under candidate join floors.</p></li>
+			</ol>
+			<ul class="tiles topic-judge">
+				<li><strong data-setting="judge.liveQuestions"></strong><span class="what">questions about the live tree at most, plus <span data-setting="judge.frozenQuestions"></span> about the fixed windows; the judge takes at most <span data-setting="judge.nightlyLimit"></span> a night</span></li>
+				<li><strong data-setting="judge.plantedCases"></strong><span class="what">planted questions with known answers; miss one and the whole night's tree answers are thrown out</span></li>
+				<li><strong data-setting="judge.auditCases"></strong><span class="what">of its yes-or-no answers, at most, asked again of the writing model each day, as an audit by a second family</span></li>
+			</ul>
+
+			<h2 data-rail="The questions">What the judge is asked</h2>
+			<p>It never sees a score, the current grouping or which side the run chose. Unclear or disagreeing answers count towards nothing, except an odd-one-out, which counts each reading.</p>
+			<div class="actions" id="tasks" role="group" aria-label="Question types"></div>
+			<div class="panel question topic-judge" id="question" aria-live="polite"></div>
+
+			<h2 id="trials" data-rail="Trials">When a join setting changes</h2>
+			<p>A trial moves one join floor by <span data-setting="trials.joinStep"></span> and replays two windows of <span data-setting="trials.windowDays"></span> days each: tune, and a holdout no trial chooses against. It is decided once <span data-setting="trials.tuneCases"></span> tune cases and every join it changes are judged, or after <span data-setting="trials.expiryDays"></span> days. Untick a result and see it held.</p>
+			<div class="try">
+				<div class="panel" id="trial-checks"></div>
+				<div class="verdict" id="trial-verdict" aria-live="polite"></div>
+			</div>
+
+			<h2 id="the-join-scorer" data-rail="Join scorer">A scorer learned from the answers</h2>
+			<p>A small model that weighs <span data-setting="scorer.measures"></span> measures of a cluster against an event can replace the newest-reports rule. It is fitted once at least <span data-setting="scorer.fitCases"></span> cases are judged, and joins only after at least <span data-setting="scorer.holdoutJoins"></span> holdout joins show, at the lower <span data-setting="judge.confidence" data-format="percent"></span> bound, at least <span data-setting="scorer.precisionFloor" data-format="percent"></span> right. If a second model's audit of its joins falls below that, after <span data-setting="scorer.auditJoins"></span> settled ones, it is rolled back.</p>
+			<ul class="chips" id="join-measures" aria-label="What the scorer weighs"></ul>
+
+			<p class="reference">
+				The rules in full: <a href="../../architecture/topic-tree-judging.md">judging the topic tree</a>,
+				<a href="../../architecture/track-topics.md#the-quality-measures">the quality measures</a>,
+				<a href="../../architecture/track-topics.md#the-topic-metrics">the topic metrics</a> and
+				<a href="../../architecture/publishing/llm-council.md">the nightly judge</a>.
+			</p>
+		</div>
+	</main>
+	<script src="list-topic-settings.js"></script>
+	<script src="apply-topic-rules.js"></script>
+	<script src="list-topic-examples.js"></script>
+	<script src="draw-topic-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.topicSettings;
+			const { TRIAL_CHECKS, decideTrial } = window.topicRules;
+			const { judgeTasks, joinMeasures, mapChecks } = window.topicExamples;
+			const { element, fillSettings, offerChoices, showVerdict, percent } = window.topicParts;
+			const byId = (id) => document.getElementById(id);
+
+			const range = byId('value');
+			let current;
+			const shown = (value, share) => (share ? percent(value) : value.toFixed(2));
+			const targetText = ({ min, max }, share) => min === undefined ? shown(max, share) + ' or less'
+				: max === undefined ? shown(min, share) + ' or more' : shown(min, share) + ' to ' + shown(max, share);
+			function drawMeasure() {
+				const { share } = mapChecks[current];
+				const { min, max } = S.quality[current];
+				const value = Number(range.value) / 100;
+				const met = (min === undefined || value >= min) && (max === undefined || value <= max);
+				byId('value-text').textContent = shown(value, share);
+				byId('marker').style.insetInlineStart = range.value + '%';
+				showVerdict(byId('measure-verdict'), met ? 'yes' : 'no', met ? 'On target' : 'To look at',
+					element('p', '', 'Target: ' + targetText(S.quality[current], share)));
+			}
+			const list = byId('measures');
+			function choose(id) {
+				current = id;
+				const { name, miss, share, start } = mapChecks[id];
+				const { min = 0, max = 1 } = S.quality[id];
+				list.querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.id === id)));
+				byId('measure-name').textContent = name;
+				byId('measure-miss').textContent = 'A miss suggests: ' + miss;
+				byId('band').style.insetInlineStart = min * 100 + '%';
+				byId('band').style.inlineSize = (max - min) * 100 + '%';
+				byId('low').textContent = shown(0, share);
+				byId('high').textContent = shown(1, share);
+				range.value = Math.round(start * 100);
+				drawMeasure();
+			}
+			for (const [id, { name, share }] of Object.entries(mapChecks)) {
+				const button = element('button', '', element('strong', '', name), element('span', '', targetText(S.quality[id], share)));
+				button.type = 'button';
+				button.dataset.id = id;
+				button.addEventListener('click', () => choose(id));
+				list.append(element('li', '', button));
+			}
+			range.addEventListener('input', drawMeasure);
+			choose('outlier_share');
+
+			offerChoices(byId('tasks'), judgeTasks.map((one) => one.label), (at) => {
+				const { ask, shown: lines, answers } = judgeTasks[at];
+				byId('question').replaceChildren(element('h3', '', ask),
+					element('ul', '', ...lines.map((line) => element('li', '', line))),
+					element('p', 'answers-allowed', 'It may answer: ' + answers.join(', ') + '.'));
+			}).choose(1);
+
+			const labels = {
+				enoughCases: 'At least ' + S.trials.differentCases + ' judged joins to another event on the tune window',
+				missedUnderCeiling: 'Its missed joins stay within ' + Math.round(S.trials.missedRise * 100) + ' points of what fixed reference floors miss'
+			};
+			const passed = Object.fromEntries(TRIAL_CHECKS.map(({ key }) => [key, true]));
+			function drawTrial() {
+				const { adopted, failed } = decideTrial(passed);
+				const why = TRIAL_CHECKS.find(({ key }) => key === failed);
+				showVerdict(byId('trial-verdict'), adopted ? 'yes' : 'no', adopted ? 'Adopted' : 'Held',
+					element('p', '', adopted ? 'Every later run uses it, until another trial beats it.'
+						: 'First failure: ' + (labels[why.key] ?? why.label).toLowerCase() + '.'));
+			}
+			byId('trial-checks').append(...TRIAL_CHECKS.map(({ key, label }) => {
+				const box = element('input', '');
+				box.type = 'checkbox';
+				box.checked = true;
+				box.addEventListener('change', () => {
+					passed[key] = box.checked;
+					drawTrial();
+				});
+				return element('label', 'check-box', box, labels[key] ?? label);
+			}));
+			drawTrial();
+
+			byId('join-measures').append(...Object.values(joinMeasures).map((name) => element('li', '', name)));
+			fillSettings();
+		})();
+	</script>
+</body>
+</html>

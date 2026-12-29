@@ -54,6 +54,13 @@ export async function writeServiceConfig(root: string): Promise<{ port: number }
   return { port };
 }
 
+/** The ledger registry and app config under `root/config`, which a squash reads to file its row. */
+export async function writeLedgerDoorConfig(root: string): Promise<void> {
+  for (const name of ["ledgers.json", "idhazh.json"]) {
+    await writeCommittedFile(join(root, "config"), name, await readFile(join(COMMITTED_CONFIG, name)));
+  }
+}
+
 /** The committed config, the knobs it is checked against and every declaration it names under `root/config`: a named list, never a folder walk. */
 export async function copyCommittedGarden(root: string): Promise<void> {
   await copyCheckedKnobs(join(root, "config"));
@@ -163,7 +170,7 @@ export function buildHistoryRewriteStartup(changes: Record<string, unknown> = {}
       supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
     },
     directory: "backend/var/gardener/history/rewrite", revision: REVISION, today: "2026-12-21", writesAllowed: true,
-    history_root: "../gardener-history", control: null,
+    history_root: "../gardener-history", run_id: "2026-12-21-17", control: null,
     run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
     ...changes,
   });

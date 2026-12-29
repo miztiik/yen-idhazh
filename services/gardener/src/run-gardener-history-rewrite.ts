@@ -40,7 +40,7 @@ async function runGardenerHistoryRewrite(root: string, args: readonly string[], 
     root, settings, signal,
     startup: {
       group: "gardener", role: "history-rewrite", server, directory: EVIDENCE_DIRECTORY, revision: environment.revision,
-      today: environment.today, writesAllowed: true, history_root: historyRoot, control: environment.control,
+      today: environment.today, writesAllowed: true, history_root: historyRoot, run_id: environment.wake_run_id, control: environment.control,
       run: { run_id: environment.run_id, attempt: environment.attempt, started_at, context: createRootContext() },
     },
     route: "squash-main-history", body: {}, result: SquashMainHistoryResultSchema,
@@ -53,6 +53,7 @@ async function runGardenerHistoryRewrite(root: string, args: readonly string[], 
     return report.exitCode;
   }
   const report = reportMainHistorySquashOutcome(reply.result);
+  if (report.warning !== null) writeLogLine(report.warning);
   process.stdout.write(`${report.line}\n`);
   return report.exitCode;
 }

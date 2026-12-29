@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -1300,9 +1300,10 @@ bun run --cwd ../tools/check-publication src/check-built-site.ts --site-tree fro
 ```
 
 `check` is `svelte-check`. `build` is the strongest of the three: it compiles
-every route and prerenders six of them, so one of those six that cannot render
-fails the build rather than the page. **The two dated reading routes are not
-among the six.** They render in the browser, so a failure to render there
+every route, prerenders sixteen addresses and generates six browser-entry
+documents, so a current static entry that cannot render fails the build rather
+than the page. **The two dated reading routes are not
+among the sixteen.** They render in the browser, so a failure to render there
 reaches a reader rather than the build. **The build does not answer for every
 story.** A reading document carries `ui.shell_seed_items` stories and
 the browser fetches the rest, so the build never opens the stories past the

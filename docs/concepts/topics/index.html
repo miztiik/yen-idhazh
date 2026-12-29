@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How stories become topics - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="topics.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.tree { margin-block-start: var(--space-3); border: 2px dashed var(--color-rule-strong); border-radius: var(--radius-xl); padding: var(--space-4); }
+		.tree p { margin: 0; max-inline-size: none; }
+		.tag { display: inline-block; margin-inline-end: var(--space-2); border-radius: var(--radius-full); background: var(--color-surface-sunken); padding: 0 var(--space-2); color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: 700; line-height: var(--leading-base); }
+		.events { display: grid; gap: var(--space-3); margin-block-start: var(--space-3); }
+		.event { border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-3); }
+		.clusters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: var(--space-2); margin-block-start: var(--space-2); }
+		.cluster { border: 1px solid var(--color-rule); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+		.stories { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: 0; list-style: none; font-size: var(--text-sm); line-height: var(--leading-sm); }
+		.stories li { border-radius: var(--radius-sm); background: var(--color-surface-sunken); padding: var(--space-1) var(--space-2); }
+		.stories b { color: var(--color-text-secondary); font-weight: 600; }
+		.tree[data-show='topic'] { border-color: var(--color-accent); }
+		.tree[data-show='topic'] > p .tag, .tree[data-show='event'] .event > p .tag, .tree[data-show='cluster'] .cluster > p .tag { background: var(--color-accent); color: var(--color-on-accent); }
+		.tree[data-show='event'] .event, .tree[data-show='cluster'] .cluster, .tree[data-show='story'] .stories li { box-shadow: 0 0 0 2px var(--color-accent); }
+		.tree[data-show='story'] .stories { gap: var(--space-2); }
+		.flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.flow button { border-block-start: 3px solid var(--part); }
+		.flow button[aria-pressed='true'] { border-color: var(--part); background: color-mix(in srgb, var(--part) 14%, var(--color-surface)); box-shadow: 0 0 0 1px var(--part); }
+		.flow small { color: var(--color-text-secondary); font-size: var(--text-xs); }
+		@container (min-width: 34rem) { .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		@container (min-width: 50rem) { .flow { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+		.stage-detail { min-block-size: 15rem; }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="topics">
+			<h1>How stories become topics</h1>
+			<p class="lead">Many outlets report the same news, and the news moves on. A topic run groups the last <span data-setting="windowDays"></span> days of published stories into events and broad topics, keeps them steady from run to run, and marks what is busy now.</p>
+
+			<h2 data-rail="Four levels">Four levels, one tree</h2>
+			<p>Every story sits in one story cluster, every cluster in one event, and an event in at most one topic. Press a level to find it.</p>
+			<div class="actions" id="levels" role="group" aria-label="Choose a level"></div>
+			<p class="quiet" id="level-text" aria-live="polite"></p>
+			<div class="tree" id="tree"></div>
+
+			<h2 data-rail="The run">One run, step by step</h2>
+			<p>Two kinds of run grow the same tree. Choose one, then press a step.</p>
+			<div class="actions" id="runs" role="group" aria-label="Choose a run"></div>
+			<ol class="flow" id="flow"></ol>
+			<ul class="legend" id="legend" aria-label="Who does each step"></ul>
+			<div class="panel detail stage-detail" id="detail" aria-live="polite"></div>
+
+			<h2>Where readers see it</h2>
+			<ul class="links">
+				<li><a href="pick-hot-topics.html">A Hot topic pill</a> on home page stories, once the pill has proved itself.</li>
+				<li id="console">The console's Topics tab: the tree over time, each event's thread and the judge's marks.</li>
+				<li>A report for each daily run: the briefing, events, topics and health checks.</li>
+			</ul>
+
+			<h2>Look inside</h2>
+			<ul class="links">
+				<li><a href="join-an-event.html">Join an event</a> - is this the same news, or a new story?</li>
+				<li><a href="fade-and-return.html">Fade and return</a> - how long an event stays alive.</li>
+				<li><a href="form-and-name-topics.html">Form and name topics</a> - and why they stay put most days.</li>
+				<li><a href="write-summaries.html">Write summaries</a> - what the model writes, and what is refused.</li>
+				<li><a href="pick-hot-topics.html">Mark hot topics</a> - why a story wears the pill.</li>
+				<li><a href="check-the-grouping.html">Check the grouping</a> - measures, a blind judge and tried settings.</li>
+			</ul>
+
+			<p class="reference">
+				The rules in full: <a href="../../architecture/track-topics.md">topics, events and digests</a>,
+				<a href="../../architecture/topic-tree.md">the topic tree</a>,
+				<a href="../../architecture/cluster-stories.md">story clusters</a> and
+				<a href="../../architecture/topic-tree-judging.md">judging the tree</a>. The run's API:
+				<a href="../../reference/track-topics-api.md">track topics API</a>.
+			</p>
+		</div>
+	</main>
+	<script src="list-topic-settings.js"></script>
+	<script src="list-topic-examples.js"></script>
+	<script src="draw-topic-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.topicSettings;
+			const { tree } = window.topicExamples;
+			const { element, fillSettings, offerChoices, siteLink } = window.topicParts;
+			const LEVELS = [
+				['story', 'Story', 'One published item: a headline and summary from one outlet.'],
+				['cluster', 'Story cluster', 'Reports of one occurrence, grouped by the story-cluster service before the topic run reads them. A story it never placed stands alone.'],
+				['event', 'Event', 'One happening followed across days: the first report, then its later developments, reactions and results.'],
+				['topic', 'Topic', 'A broad subject over many events. An event belongs to at most one, and may also be listed under a second.']
+			];
+			const WHO = { code: 'Code', math: 'Vector math', writer: 'Local model', judge: 'Judge model', kept: 'Published' };
+			const STAGES = [
+				{ name: 'Read the window', who: 'code', runs: 'both', what: 'Reads the published days, the story clusters recorded for them, the last saved tree and the facts each digest run stated about its stories.', decides: 'Which stories the run sees.', bound: 'The last ' + S.windowDays + ' days. No article is fetched from the web.' },
+				{ name: 'Turn text into vectors', who: 'math', runs: 'both', what: 'Each story new to the tree becomes two meaning vectors with ' + S.models.encoder + ': one to compare happenings, one to group subjects.', decides: 'Where each story sits by meaning.', bound: S.encoder.dimensions + ' numbers a vector, from up to ' + S.encoder.tokens.toLocaleString('en-US') + ' tokens of text.' },
+				{ name: 'Join events', who: 'math', runs: 'both', what: 'Each new story cluster joins a living event, brings a faded one back, or starts a new one. Faded events leave the tree.', decides: 'Which happening each report belongs to.', bound: 'At least ' + S.join.founderFloor + ' similar to the event\u2019s first report, and close to most of its newest ' + S.join.recentReports + '.', page: ['join-an-event.html', 'Is this the same news?'] },
+				{ name: 'Merge and split events', who: 'code', runs: 'daily', what: 'Checks the window\u2019s events again: two that tell one happening merge, and a part that drifted splits off.', decides: 'Corrections to earlier joins.', bound: 'Only after ' + S.revise.agreeingRuns + ' runs agree, and a merge only once the judge confirms it.', page: ['join-an-event.html#merging-and-splitting', 'Merging and splitting'] },
+				{ name: 'Place events in topics', who: 'math', runs: 'both', what: 'A new event joins the saved topic whose centre is closest.', decides: 'Which subject an event belongs to.', bound: 'Only above that topic\u2019s own cut-off. Otherwise it waits.', page: ['form-and-name-topics.html', 'How topics are formed'] },
+				{ name: 'Fit or update topics', who: 'math', runs: 'daily', what: 'Most days the saved topics stay: two near-identical ones may merge, one the judge finds mixed may split, and events no topic claims are clustered again. When a fit is due, every event in the window is clustered afresh and saved IDs pass on.', decides: 'Which topics exist.', bound: 'A fit every ' + S.cadence.fitEveryDays + ' days, or sooner when new stories stop fitting.', page: ['form-and-name-topics.html#update-or-fit', 'Update or fit?'] },
+				{ name: 'Rank what is hot', who: 'code', runs: 'after', what: 'Counts what is busy now and writes the list the home page reads.', decides: 'Which topics and events are hot, and which stories may wear the pill.', bound: 'At most ' + S.hot.maxTopics + ' hot topics. The pill stays hidden until it has proved itself.', page: ['pick-hot-topics.html', 'Why a story is marked hot'] },
+				{ name: 'Publish the tree', who: 'kept', runs: 'both', what: 'The tree, its vectors and every change are saved as one new snapshot, which the next run starts from.', decides: 'What the next run knows.', bound: 'A tree that breaks one of its own rules is not published.' },
+				{ name: 'Name new topics', who: 'writer', runs: 'daily', what: S.models.writer + ' names each new topic from its headlines, and code checks every word.', decides: 'Only a topic\u2019s words, never its members.', bound: 'At most ' + S.names.words + ' words, each used by ' + S.names.wordSupport + ' of the topic\u2019s story clusters.', page: ['form-and-name-topics.html#naming', 'How a name is checked'] },
+				{ name: 'Write summaries', who: 'writer', runs: 'daily', what: 'Big events with two or more reports get one consolidated summary and a why and how. A briefing opens the report.', decides: 'The words about an event.', bound: 'Up to ' + S.writing.digestEvents + ' events, from up to ' + S.writing.digestReports + ' reports each.', page: ['write-summaries.html', 'What the model writes'] },
+				{ name: 'Score the map', who: 'code', runs: 'daily', what: 'Measures the topics and events, records every measure and marks the ones that miss a target.', decides: 'Which checks need a look.', bound: 'Targets judge the output; they never choose it.', page: ['check-the-grouping.html#map-checks', 'The map checks'] },
+				{ name: 'Ask the judge', who: 'judge', runs: 'daily', what: 'Draws questions about the tree. That night ' + S.models.judge + ' answers them without being told what the tree decided.', decides: 'Scores, and which join settings to try.', bound: 'At most ' + S.judge.nightlyLimit + ' questions a night.', page: ['check-the-grouping.html#the-judge', 'A blind judge'] },
+				{ name: 'Show the result', who: 'kept', runs: 'daily', what: 'Draws the console\u2019s view of the tree and writes the run\u2019s report.', decides: 'What people can read.', bound: 'A report of ' + S.writing.reportTabs + ' tabs with no script, and a summary on the run\u2019s page.' }
+			];
+			const RUNS = [['after', 'After each digest run'], ['daily', 'Once a day']];
+
+			const treeBox = document.getElementById('tree');
+			const events = element('div', 'events', ...tree.events.map(({ event, clusters }) =>
+				element('section', 'event',
+					element('p', '', element('span', 'tag', 'Event'), event),
+					element('div', 'clusters', ...clusters.map(({ cluster, stories }) => element('div', 'cluster',
+						element('p', '', element('span', 'tag', 'Story cluster'), cluster),
+						element('ul', 'stories', ...stories.map(([outlet, title]) =>
+							element('li', '', element('b', '', outlet + ': '), title)))))))));
+			treeBox.append(element('p', '', element('span', 'tag', 'Topic'), tree.topic), events);
+			offerChoices(document.getElementById('levels'), LEVELS.map(([, name]) => name), (at) => {
+				treeBox.dataset.show = LEVELS[at][0];
+				document.getElementById('level-text').textContent = LEVELS[at][2];
+			}).choose(2);
+
+			const flow = document.getElementById('flow');
+			const detail = document.getElementById('detail');
+			function showStage(stage, button) {
+				flow.querySelectorAll('button').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+				const facts = element('dl', '', element('dt', '', 'Decides'), element('dd', '', stage.decides),
+					element('dt', '', 'Limit'), element('dd', '', stage.bound), element('dt', '', 'Done by'), element('dd', '', WHO[stage.who]));
+				detail.className = 'panel detail stage-detail topic-' + stage.who;
+				detail.replaceChildren(element('h3', '', stage.name), element('p', '', stage.what), facts);
+				if (!stage.page) return;
+				const link = element('a', '', stage.page[1] + ' \u2192');
+				link.href = stage.page[0];
+				detail.append(element('p', '', link));
+			}
+			offerChoices(document.getElementById('runs'), RUNS.map(([, name]) => name), (at) => {
+				const run = RUNS[at][0];
+				const stages = STAGES.filter((stage) => stage.runs === 'both' || stage.runs === run);
+				const buttons = stages.map((stage) => {
+					const button = element('button', 'topic-' + stage.who, element('strong', '', stage.name), element('small', '', WHO[stage.who]));
+					button.type = 'button';
+					button.addEventListener('click', () => showStage(stage, button));
+					return button;
+				});
+				flow.replaceChildren(...buttons.map((button) => element('li', '', button)));
+				const first = stages.findIndex((stage) => stage.name === 'Join events');
+				showStage(stages[first], buttons[first]);
+			}).choose(1);
+			document.getElementById('legend').append(...Object.entries(WHO).map(([who, name]) =>
+				element('li', 'topic-' + who, element('span', 'swatch'), name)));
+
+			const inConsole = document.getElementById('console');
+			inConsole.replaceChildren(siteLink('console/judgement/topics/', 'The console\u2019s Topics tab'),
+				': the tree over time, each event\u2019s thread and the judge\u2019s marks.');
+			fillSettings();
+		})();
+	</script>
+</body>
+</html>

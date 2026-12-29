@@ -4,7 +4,7 @@ import type { HistoryPolicy } from "@idhazh/common-contracts";
 import type { MainHistorySquashResult } from "../src/declare-main-history-squash-result";
 import { recordSquashCheckpoint } from "../src/record-squash-checkpoint";
 import { squashMainHistory } from "../src/squash-main-history";
-import type { MainHistorySquashProgress, RecordRunContext, WrittenPaths } from "../src/squash-main-history";
+import type { MainHistorySquashProgress, MainHistorySquashRequest, RecordRunContext, WrittenPaths } from "../src/squash-main-history";
 import { buildDeclaration } from "./build-gardener-config";
 import { HISTORY_NOW_MS, HISTORY_TODAY } from "./build-history-repository";
 import type { HistoryFixture } from "./build-history-repository";
@@ -20,6 +20,7 @@ export type RunOptions = {
   readonly policy?: Record<string, unknown>;
   readonly today?: string;
   readonly recordRun?: (context: RecordRunContext) => Promise<WrittenPaths>;
+  readonly recordRow?: MainHistorySquashRequest["recordRow"];
   readonly repo?: string;
   // Collects git's words as they arrive, for a run that throws and so returns no `Run` to read them from.
   readonly diagnostics?: string[];
@@ -48,6 +49,7 @@ export async function runHistory(fixture: HistoryFixture, checkout: string, opti
       recorded.push(context);
       return recordSquashCheckpoint(context);
     }),
+    ...(options.recordRow === undefined ? {} : { recordRow: options.recordRow }),
     now: () => HISTORY_NOW_MS,
     report: event => void events.push(event),
     gitEnvironment: fixture.isolation,
