@@ -39,3 +39,10 @@ export function stemWord(text: string): string {
 export function headlineStems(title: string): Set<string> {
   return new Set(splitWords(title).map(word => stemWord(word.text)));
 }
+
+/** The stems of the words that say something: not stop words, and three letters or more, or a number. */
+export function contentStems(text: string, stop: ReadonlySet<string>): Set<string> {
+  return new Set(splitWords(text)
+    .filter(word => !stop.has(word.text) && (word.text.length > 2 || /\d/u.test(word.text)))
+    .map(word => stemWord(word.text)));
+}

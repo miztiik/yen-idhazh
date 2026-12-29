@@ -144,6 +144,7 @@ export async function runChatTurn(
     {
       keep: budget.stories, charsMax: budget.story_chars, cited: plan.cited,
       floor: settings.rerank.keep_logit, weakKeep: settings.rerank.weak_stories,
+      lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words),
     }));
   const kept = new Set(ranked.kept.map(storyKey));
   const candidates = gathered.stories.map((story): CandidateTrace => ({

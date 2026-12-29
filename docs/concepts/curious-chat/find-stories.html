@@ -133,7 +133,8 @@
 				});
 				const ranked = await R.rankCandidates(question, candidates, judges, {
 					keep: budget.stories, charsMax: budget.story_chars, cited: plan.cited,
-					floor: Number(floor.value), weakKeep: settings.rerank.weak_stories
+					floor: Number(floor.value), weakKeep: settings.rerank.weak_stories,
+					lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words)
 				});
 				const kept = ranked.kept.map((story) => story.item_id);
 				const rest = merged.filter((id) => !kept.includes(id)).sort((a, b) => byId.get(b).logit - byId.get(a).logit);
@@ -151,7 +152,7 @@
 				if (story.logit < Number(floor.value)) return ['scored below what is needed', false];
 				const told = (id) => byId.get(id).same_story_as ?? id;
 				const twin = found.kept.find((id) => told(id) === told(story.id));
-				if (twin) return ['another telling of story ' + byId.get(twin).number, false];
+				if (twin) return ['left out: story ' + byId.get(twin).number + ' tells the same event, and others add more', false];
 				return ['no place left', false];
 			}
 
