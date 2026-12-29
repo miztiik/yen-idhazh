@@ -51,6 +51,9 @@ test(journey, async ({ page }) => {
 	const continuation = page.locator('[data-continuation]');
 	await expect(footer.getByRole('link', { name: 'Console', exact: true })).toBeVisible();
 	await expect(footer.getByRole('link', { name: 'Source code', exact: true })).toBeVisible();
+	const docs = footer.getByRole('link', { name: 'Docs', exact: true });
+	const docsPage = await page.request.get(await docs.evaluate((link: HTMLAnchorElement) => link.href));
+	expect(await docsPage.text()).toContain('How this digest works');
 	await expect(stories.first()).toBeVisible();
 	await expect(stories.first().locator('[data-item-summary]').first()).not.toBeEmpty();
 
@@ -530,4 +533,32 @@ test('Listen reads with the browser voice when the downloaded voice cannot be fe
 	await expect(page.locator('[data-notice]')).toContainText("browser's voice");
 	expect(asked).not.toEqual([]);
 	expect(blocked).toEqual([]);
+
+	// A speed tapped on the wheel survives the wheel closing.
+	const speed = page.locator('[data-listen-dock]').getByRole('button', { name: /^Speed / });
+	await speed.click();
+	await page.getByRole('option', { name: '1.5x' }).click();
+	await expect(page.getByRole('listbox', { name: 'Reading speed' })).toBeHidden();
+	await page.waitForTimeout(600);
+	await expect(speed).toHaveAccessibleName('Speed 1.5x. Choose a speed');
+
+	// The wheel's own scrolling never picks a speed, and other player updates never move it.
+	await speed.click();
+	const wheel = page.getByRole('listbox', { name: 'Reading speed' });
+	await wheel.evaluate((drum) => (drum.scrollTop = 0));
+	await page.locator('[data-listen-dock] [role="switch"]').evaluate((autoplay: HTMLElement) => autoplay.click());
+	await page.waitForTimeout(600);
+	// Still on the first speed, not pulled back to the chosen one.
+	expect(await wheel.evaluate((drum) => drum.scrollTop)).toBeLessThan(18);
+	await expect(speed).toHaveAccessibleName('Speed 1.5x. Choose a speed');
+	// A swipe picks where it comes to rest.
+	await wheel.dispatchEvent('pointerdown', { pointerType: 'touch' });
+	await wheel.evaluate((drum) => (drum.scrollTop = drum.scrollHeight));
+	await expect(speed).toHaveAccessibleName('Speed 2x. Choose a speed');
+	await page.keyboard.press('Escape');
+
+	// Enter on a voice closes the menu instead of reopening it.
+	await page.getByRole('button', { name: /Change voice/ }).press('Enter');
+	await page.getByRole('radio', { checked: true }).press('Enter');
+	await expect(page.getByRole('dialog', { name: 'Voice' })).toBeHidden();
 });

@@ -5,8 +5,8 @@
 Which stories lead a day, in what order, and why those? The day's stream holds
 every story; the Top stories block picks at most five of them. This page is the
 one definition of that pick. The same rules as interactive pages:
-[Top stories, explained](../../concepts/top-stories/index.html), opened in a
-browser from a checkout.
+[Top stories, explained](../../concepts/top-stories/index.html), served by the
+site under `/docs/`.
 
 ## From articles to the block
 

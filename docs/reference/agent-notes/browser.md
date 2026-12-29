@@ -1,6 +1,6 @@
 # Agent Notes - Browser
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-29
 
 Checks before trusting a browser result. Follow the [browser smoke procedure](../../how-to/run-the-gates.md).
 
@@ -44,6 +44,8 @@ Checks before trusting a browser result. Follow the [browser smoke procedure](..
 
 - Verify hydration through an enabled, working control; populated HTML alone does not prove the client started.
 - Test no-script rendering separately. Scoped component CSS can override unscoped rules inside `<noscript>`; keep layout on a child when the wrapper's visibility is controlled there.
+- **A component class name can turn into a utility.** The utility stylesheet makes a class for any matching word in component source, so `class="ring"` drew a one-pixel box round an SVG ring. Name component classes for what they are (`sentence-ring`) and check a screenshot for stray boxes.
+- **A prop read from a `$state.raw` object re-runs a child's effect on every reassignment, even when its value is unchanged.** The player reassigns its state on every spoken word, which scrolled a picker back under the reader's finger. Read the prop through `$derived` and depend on that.
 
 ## See also
 

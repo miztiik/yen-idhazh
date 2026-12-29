@@ -1,6 +1,7 @@
 /** Which settings shape asking the digest, and which values does each one accept? */
 import { z } from "zod";
 import type { LadderStep, ModelStrategy } from "./declare-chat-models";
+import { QUESTION_TYPES, type QuestionType } from "./declare-turn-trace";
 
 export const CHAT_CONFIG_VERSION = "2026-12-29";
 export const CHAT_CONFIG_CHANGELOG = [{
@@ -65,6 +66,60 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Add rewrite.think, small_talk (phrases and their replies) and prompts.chat_system; rewrite.system asks "
     + "what the reader wants to know, or CHAT.",
   why: "The model states the reader's intent instead of keywords, and answers small talk without a search.",
+}, {
+  version: "2026-12-29",
+  change: "Add browser.tagline.",
+  why: "The empty chat invites with the chat's own line, and what readers see is config.",
+}, {
+  version: "2026-12-29",
+  change: "Replace prompts.weak_note with weak_reply: when no story scores as answering, the chat says it does not "
+    + "know and asks no model.",
+  why: "Told that no story answers, small models answered anyway, from memory or unrelated stories.",
+}, {
+  version: "2026-12-29",
+  change: "Add browser.cite: once an answer is whole, each sentence cites the story its words come from.",
+  why: "Small models often number the wrong story, so the page shows the wrong source.",
+}, {
+  version: "2026-12-29",
+  change: "Add rerank.mmr_lambda: stories are chosen for relevance and for saying what the others do not, "
+    + "instead of one per event.",
+  why: "A second report of an event often adds a reason or a reaction an answer needs.",
+}, {
+  version: "2026-12-29",
+  change: "Replace rewrite with intent (the model states what the reader wants to understand, its type, the "
+    + "question and searches), add rerank.search_keep_logit and search_discount, and answer prompts that explain "
+    + "by question type, keeping the short ones for a model that code plans for.",
+  why: "Readers want the context of an issue explained, not stories repeated back.",
+}, {
+  version: "2026-12-29",
+  change: "Add browser.trace, which of the chat's steps are shown and how; remove still_thinking_seconds, as "
+    + "each step now shows its own time.",
+  why: "A reader wants to see what was understood, searched, sent, thought and checked.",
+}, {
+  version: "2026-12-29",
+  change: "Add rerank.keep_margin: a story scoring far below the best one is not read.",
+  why: "Unrelated stories beside one strong match gave the model noise to mix in.",
+}, {
+  version: "2026-12-29",
+  change: "Check claims against short story passages: add verify.passages and contradict_share, drop "
+    + "premise_similarity_min. Add intent.prefill, the words each plan starts with.",
+  why: "The verifier read true claims as unconfirmed or contradicted against whole stories, and the planning "
+    + "model answered instead of planning.",
+}, {
+  version: "2026-12-29",
+  change: "Add background_days and retrieve.background_candidates: a question naming no date also reads older "
+    + "stories as background.",
+  why: "Why something happened, and what may follow, is often in reports from before the default window.",
+}, {
+  version: "2026-12-29",
+  change: "Rewrite the answer prompts as a thinking partner that separates what is reported from what is claimed "
+    + "and gives causes only when reported.",
+  why: "Readers want to reason about the news, not be told an explanation.",
+}, {
+  version: "2026-12-29",
+  change: "Replace the fixed follow_ups list with follow_ups settings: the model suggests at most two questions "
+    + "about each answer, and code checks them before they are offered.",
+  why: "A next question worth asking comes from the answer just read.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -81,23 +136,49 @@ const Phrases = z.array(z.string().regex(/^[a-z0-9]+(?: [a-z0-9]+)*$/)).min(1);
 // An origin only, so the same value names a fetch host and a connect-src source.
 const Origin = z.string().regex(/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
 const Prompt = z.string().min(1);
+const TraceMode = z.enum(["open", "folded", "hidden"]).describe(
+  "open: always expanded; folded: previewed while it runs, then one line; hidden: only the line while it runs.");
+export type TraceMode = z.infer<typeof TraceMode>;
 
 export const BrowserChatSettingsSchema = z.strictObject({
   enabled: z.boolean().describe("Whether the site publishes the chat page and links it."),
   name: z.string().min(1).max(20).describe("What readers call the chat."),
+  tagline: z.string().min(1).max(40).describe("The line under the chat's glyph before the first question."),
   suggestions: z.array(z.strictObject({
     text: z.string().min(1),
     icon: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/).describe("The id of an icon the site ships."),
   })).max(4).describe("Questions the chat page offers before the first one."),
   placeholder: z.string().min(1).max(60).describe("The words the empty question box invites with."),
-  follow_ups: z.array(z.string().min(1).max(60)).max(3)
-    .describe("Questions offered under the newest answer; each must read as a follow-up."),
+  follow_ups: z.strictObject({
+    max_questions: z.int().min(0).max(3).describe("The most questions offered under an answer; 0 for none."),
+    prefill: z.string().describe("The words the model's suggestions start with; may be empty."),
+    output_tokens: Positive,
+    answer_chars: Positive.describe("Characters of the answer, in whole sentences, the model reads."),
+    min_words: Positive,
+    max_words: Positive,
+    question_words: Words.describe("A suggestion starts with one of these words."),
+    max_overlap: Share.describe(
+      "A suggestion sharing this much of its content words with the question asked, or with another, is left out."),
+    system: Prompt.describe("Asks what a curious reader would ask next about an answer."),
+    example: z.strictObject({ question: Prompt, answer: Prompt, reply: Prompt }),
+    closing: Prompt.describe("Follows the answer."),
+  }),
   lead_stories: z.int().min(0).max(5)
     .describe("Leading stories of the newest day the start screen offers; 0 for none."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
+  background_days: Positive.describe(
+    "Days back from today (UTC) searched for background when a question names no date."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
-  still_thinking_seconds: Positive.describe("A wait this long says the answer is still coming."),
   think: z.boolean().describe("Whether a model that can reason does so before it answers."),
+  trace: z.strictObject({
+    intent: TraceMode.describe("What the model understood, and its planned searches."),
+    search: TraceMode.describe("What was searched, and the stories read."),
+    prompt: TraceMode.describe("What the model was sent."),
+    thinking: TraceMode.describe("The model's reasoning before its answer."),
+    checks: TraceMode.describe("Whether the stories support each sentence."),
+    raw_reply: TraceMode.describe("The model's answer as it wrote it."),
+    lines: Positive.describe("The lines a long text in a step shows before it scrolls."),
+  }),
   budgets: z.strictObject({ desktop: Budget, phone: Budget, cpu: Budget })
     .describe("What one answer may read and write on a desktop GPU, a phone GPU and a CPU."),
   model_host: Origin.describe("Where model files are downloaded from."),
@@ -114,34 +195,54 @@ export const BrowserChatSettingsSchema = z.strictObject({
     phrases: Phrases,
     reply: z.string().min(1).describe("Shown without asking the model; {name} is replaced by the chat's name."),
   })).describe("A message made only of these phrases is small talk; the last phrase's group gives the reply."),
-  rewrite: z.strictObject({
-    enabled: z.boolean().describe(
-      "Whether the model states what a question or a follow-up asks, and whether it is only small talk."),
-    think: z.boolean().describe("Whether a model that can reason does so before stating it."),
+  intent: z.strictObject({
+    enabled: z.boolean().describe("Whether the model reads each question's intent and plans its searches."),
+    think: z.boolean().describe("Whether a model that can reason does so before it states the intent."),
+    prefill: z.string().describe(
+      "The words each plan starts with when it does not reason, so a model that would rather answer plans; may be empty."),
     output_tokens: Positive,
+    max_searches: z.int().nonnegative().describe("The most searches the model may add to the question."),
+    max_search_words: Positive,
     max_words: Positive,
     max_chars: Positive,
-    keep_topic_share: Share.describe("The share of the question's topic words the query must keep."),
-    max_new_words: z.int().nonnegative().describe("Words the query may add that the question and its context lack."),
-    system: Prompt.describe("Asks for the question on one line, or CHAT for a greeting or a question about the model."),
-    examples: z.array(z.strictObject({ question: Prompt, query: Prompt })),
-    follow_up_system: Prompt,
-    follow_up_examples: z.array(z.strictObject({ earlier: Prompt, title: Prompt, question: Prompt, query: Prompt })),
+    keep_topic_share: Share.describe("The share of the question's topic words its restatement must keep."),
+    max_new_words: z.int().nonnegative().describe("Words the restatement may add that the question lacks."),
+    type_words: z.array(z.strictObject({ type: z.enum(QUESTION_TYPES), words: Phrases })).describe(
+      "The first group whose phrase a question holds names its type, whatever the model says."),
+    system: Prompt.describe("Asks for the intent, type, restated question and searches, or Type: chat."),
+    examples: z.array(z.strictObject({ question: Prompt, reply: Prompt })),
+    follow_up_examples: z.array(z.strictObject({ earlier: Prompt, title: Prompt, question: Prompt, reply: Prompt })),
   }),
   retrieve: z.strictObject({
     candidates: Positive.describe("Stories retrieval hands the reranker."),
+    background_candidates: z.int().nonnegative().describe(
+      "Stories from before the window, back to background_days, handed to the reranker too; 0 for none."),
     similarity_floor: Share.describe("Stories less similar in meaning than this are not candidates by meaning."),
   }),
   rerank: z.strictObject({
     enabled: z.boolean(),
     keep_logit: z.number().describe("Stories scoring below this logit are left out, unless none reaches it."),
-    weak_stories: Positive.describe("Stories read when none reaches keep_logit."),
+    keep_margin: z.number().nonnegative().describe("A story scoring this far below the best one is not read."),
+    weak_stories: Positive.describe("Stories listed when none reaches keep_logit."),
+    mmr_lambda: Share.describe(
+      "1 reads stories by relevance alone; lower favours one that says what the others do not."),
+    search_keep_logit: z.number().describe(
+      "Once one story answers the question, a story scoring this high against a search is read too."),
+    search_discount: z.number().nonnegative().describe(
+      "Taken from a search's logit before it ranks a story beside the question's own."),
   }),
+  weak_reply: z.string().min(1).describe(
+    "Said when no story reaches keep_logit, without asking the model."),
+  cite: z.strictObject({
+    min_share: Share.describe("A sentence is re-cited only when a story holds this share of its words."),
+    margin: Share.describe("A story the model cited stays while its share is this close to the best."),
+  }).describe("How a finished answer's citations are checked against the words of the stories read."),
   verify: z.strictObject({
     entail_min: Share.describe("A claim is supported when a story entails it at least this strongly."),
     strong_entail_min: Share.describe("A disputed claim is supported only when a story entails it this strongly."),
-    contradict_min: Share.describe("A story disputes a claim at least this contradicted, and more than entailed."),
-    premise_similarity_min: Share.describe("The verifier reads a cited story, and other text at least this similar."),
+    contradict_min: Share.describe("A passage disputes a claim at least this contradicted, and more than entailed."),
+    contradict_share: Share.describe("Only a passage holding this share of a claim's words can dispute it."),
+    passages: Positive.describe("The story passages sharing most of a claim's words the verifier reads for it."),
   }),
   metrics: z.strictObject({
     answer_relevancy: z.boolean().describe("Whether the model writes a question from each answer to score it."),
@@ -149,13 +250,21 @@ export const BrowserChatSettingsSchema = z.strictObject({
     question_system: Prompt,
   }),
   prompts: z.strictObject({
-    answer_system: Prompt.describe("The instructions of an answer; {today} is replaced by today's date."),
-    weak_note: Prompt.describe("Tells the model that no story it reads scores as answering the question."),
-    answer_instruction: Prompt.describe("Follows a question about the stories."),
-    overview_instruction: Prompt.describe("Follows a question that asks for the leading stories."),
+    answer_system: Prompt.describe(
+      "The instructions of an explanation, for a model that can reason; {today} is replaced by today's date."),
+    type_instructions: z.strictObject(
+      Object.fromEntries(QUESTION_TYPES.map(type => [type, Prompt])) as Record<QuestionType, typeof Prompt>)
+      .describe("What an explanation of each question type must cover."),
+    closing: Prompt.describe("Follows a type instruction."),
+    plain_system: Prompt.describe("The instructions of a short answer, for a small model."),
+    plain_instruction: Prompt.describe("Follows a question for a short answer."),
+    plain_why_instruction: Prompt.describe("Follows a why question for a short answer."),
+    explain_overview_instruction: Prompt.describe("Follows an overview question for a model that can reason."),
+    overview_instruction: Prompt.describe("Follows an overview question for a short answer."),
     chat_system: Prompt.describe("The instructions of a small-talk reply; {name} is replaced by the chat's name."),
   }),
-}).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days");
+}).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
+  .refine(settings => settings.background_days <= settings.max_window_days, "background_days cannot exceed max_window_days");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;
 export type AnswerBudget = z.infer<typeof Budget>;
 export type { LadderStep };

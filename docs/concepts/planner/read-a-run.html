@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How one real run was scored - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="planner.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.origin { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin: var(--space-4) 0 0; border-block: 1px solid var(--color-rule); padding-block: var(--space-3); font-size: var(--text-sm); }
+		.origin dt { color: var(--color-text-tertiary); font-size: var(--text-xs); font-weight: 700; letter-spacing: var(--tracking-label); text-transform: uppercase; }
+		.origin dd { margin: 0; }
+		.volume { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-4) 0 var(--space-2); padding: 0; list-style: none; counter-reset: volume; }
+		.volume li { position: relative; border-block-end: 3px solid var(--chart-2); border-radius: var(--radius-md); background: var(--color-surface); padding: var(--space-3); text-align: center; }
+		.volume li:not(:last-child)::after { content: '\2192'; position: absolute; inset-block-start: 50%; inset-inline-end: -0.7rem; z-index: 1; color: var(--color-text-tertiary); transform: translateY(-50%); }
+		.volume strong { display: block; font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
+		.volume span { display: block; color: var(--color-text-secondary); font-size: var(--text-xs); }
+
+		.explorer { display: grid; grid-template-columns: minmax(16rem, 2fr) minmax(0, 3fr); align-items: start; gap: var(--space-4); margin-block-start: var(--space-4); }
+		.explorer > .panel { min-inline-size: 0; padding: var(--space-4); }
+		.explorer h3 { margin-block-end: var(--space-3); }
+		.winner-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+		.winner-list button { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); align-items: center; inline-size: 100%; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; padding: var(--space-2); color: var(--color-text); text-align: start; }
+		.winner-list button:hover { border-color: var(--color-rule-strong); background: var(--color-surface-raised); }
+		.winner-list button[aria-pressed='true'] { border-color: var(--chart-2); background: color-mix(in srgb, var(--chart-2) 12%, transparent); }
+		.winner-rank { grid-row: span 2; color: var(--color-text-tertiary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; font-weight: 700; }
+		.winner-title { overflow: hidden; font-size: var(--text-sm); font-weight: 600; line-height: var(--leading-sm); text-overflow: ellipsis; white-space: nowrap; }
+		.winner-score { font-size: var(--text-sm); font-variant-numeric: tabular-nums; font-weight: 700; }
+		.winner-bar { grid-column: 2 / -1; position: relative; overflow: hidden; block-size: 0.4rem; border-radius: var(--radius-full); background: var(--color-rule); }
+		.winner-bar span { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--chart-2); }
+		.winner-detail h3 { margin: 0; font-size: var(--text-lg); }
+		.winner-detail > p { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+		.totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-4) 0; }
+		.totals div { border-radius: var(--radius-md); background: var(--color-surface-sunken); padding: var(--space-2) var(--space-3); }
+		.totals dt { color: var(--color-text-tertiary); font-size: var(--text-xs); font-weight: 700; line-height: var(--leading-xs); }
+		.totals dd { margin: var(--space-1) 0 0; font-size: var(--text-xl); font-variant-numeric: tabular-nums; font-weight: 700; }
+		.waterfall { display: grid; gap: var(--space-3); margin: 0 0 var(--space-4); padding: 0; list-style: none; }
+		.waterfall li { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(6rem, 1.2fr) 3rem; align-items: center; gap: var(--space-3); font-size: var(--text-xs); }
+		.waterfall strong { display: block; font-size: var(--text-sm); line-height: var(--leading-sm); }
+		.waterfall .term-note { color: var(--color-text-tertiary); }
+		.waterfall .track { position: relative; overflow: hidden; block-size: 0.65rem; border-radius: var(--radius-full); background: var(--color-rule); }
+		.waterfall .segment { position: absolute; inset-block: 0; min-inline-size: 2px; background: var(--chart-2); }
+		.waterfall .segment.negative { background: var(--band-low); }
+		.waterfall .running { font-size: var(--text-sm); font-variant-numeric: tabular-nums; font-weight: 700; text-align: end; }
+		.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-4); margin: 0 0 var(--space-3); font-size: var(--text-sm); }
+		.facts div { border-block-start: 1px solid var(--color-rule); padding-block: var(--space-2); }
+		.facts dt { color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+		.bars { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+		.bars li { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) 4rem; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }
+		.bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.bar-track { position: relative; overflow: hidden; block-size: 0.7rem; border-radius: var(--radius-full); background: var(--color-rule); }
+		.bar-fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--chart-1); }
+		.bar-marker { position: absolute; inset-block-start: 50%; inset-inline-end: 0; inline-size: 0.6rem; block-size: 0.6rem; border: 2px solid var(--color-surface); border-radius: 50%; background: var(--band-high); transform: translateY(-50%); }
+		.bar-value { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; text-align: end; }
+		.stage-strip { display: flex; overflow: hidden; block-size: 0.9rem; border-radius: var(--radius-full); }
+		.stage-strip span { min-inline-size: 2px; background: var(--part); }
+		.stage-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: var(--space-3) 0 var(--space-4); padding: 0; font-size: var(--text-sm); list-style: none; }
+		.stage-legend li { display: inline-flex; align-items: center; gap: var(--space-2); }
+		.harvest { --part: var(--band-low); }
+		.screen { --part: var(--band-medium); }
+		.selection { --part: var(--chart-2); }
+		.feed-toggle { margin-block-start: var(--space-4); }
+		#feed-chart-note { margin-block-end: 0; font-size: var(--text-sm); }
+
+		@container (max-width: 46rem) {
+			.explorer { grid-template-columns: minmax(0, 1fr); }
+		}
+		@container (max-width: 34rem) {
+			.volume { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+			.volume li::after { display: none; }
+			.totals { grid-template-columns: minmax(0, 1fr); }
+			.waterfall li { grid-template-columns: minmax(0, 1fr) 3rem; }
+			.waterfall .track { grid-column: 1; grid-row: 2; }
+			.waterfall .running { grid-column: 2; grid-row: 1 / span 2; }
+			.bars li { grid-template-columns: minmax(0, 1fr) 4rem; gap: var(--space-1) var(--space-2); }
+			.bar-track { grid-column: 1 / -1; grid-row: 2; }
+		}
+	</style>
+</head>
+<body>
+	<main>
+		<div class="planner">
+			<h1>How one real run was scored</h1>
+			<p class="lead">One completed planner run on 23 Dec 2026 at 10:17 UTC, stored with this page. It needs no API, model or server to explore. It is one run, not a day total or a live refresh.</p>
+			<dl class="origin">
+				<div><dt>Run</dt><dd><code id="snapshot-run-id"></code></dd></div>
+				<div><dt>Produced by</dt><dd><code>services/feed-ingest-plan</code></dd></div>
+				<div><dt>Read from</dt><dd>the four <code>state/raw/feed-ingest-plan</code> ledgers for 23 Dec</dd></div>
+			</dl>
+
+			<h2 data-rail="Offers to winners">From offers to eight winners</h2>
+			<ol class="volume" aria-label="Run work volume">
+				<li><strong id="snapshot-offered-count"></strong><span>feed offer rows</span></li>
+				<li><strong id="snapshot-article-request-count"></strong><span>article requests</span></li>
+				<li><strong id="snapshot-candidate-count"></strong><span>technical candidates</span></li>
+				<li><strong id="snapshot-winner-count"></strong><span>selected winners</span></li>
+			</ol>
+			<p class="quiet">Run counters are not a global URL funnel: the same address can be offered by more than one feed. Rejection rows are a separate terminal decision log and are not added to this flow. This run was limited to <span id="snapshot-limit"></span> articles.</p>
+			<ul class="tiles" aria-label="Plan run summary">
+				<li><strong id="snapshot-selected-count"></strong><span>winners</span><small id="snapshot-selected-context"></small></li>
+				<li><strong id="snapshot-feed-checks"></strong><span>eligible feed checks</span><small id="snapshot-feed-context"></small></li>
+				<li><strong id="snapshot-diversity"></strong><span>feeds / websites</span><small>one repeated website; no feed won twice</small></li>
+				<li><strong id="snapshot-substance"></strong><span>mean substance</span><small>all selected rows reached 1.30</small></li>
+				<li><strong id="snapshot-capacity-loss"></strong><span>capacity losses</span><small id="snapshot-rejected-context"></small></li>
+			</ul>
+
+			<h2 data-rail="Why each winner scored">Why each winner scored what it did</h2>
+			<p>Select a winner to rebuild its score from the seven terms its selected-articles row saved. This run was saved before scores moved to a 0 to 1 scale, so its scores are points.</p>
+			<div class="explorer">
+				<div class="panel">
+					<h3 id="winners-title">Recorded winner order</h3>
+					<ol class="winner-list" id="score-order-chart" aria-labelledby="winners-title"></ol>
+				</div>
+				<aside class="panel winner-detail" id="score-detail" aria-live="polite" aria-labelledby="score-detail-title">
+					<p class="kicker" id="score-detail-kicker"></p>
+					<h3 id="score-detail-title"></h3>
+					<p class="quiet" id="score-detail-feed"></p>
+					<dl class="totals">
+						<div><dt>Fixed base</dt><dd id="score-detail-base"></dd></div>
+						<div><dt>Choice-time score</dt><dd id="score-detail-current"></dd></div>
+						<div><dt>On today's 0 to 1 scale</dt><dd id="score-detail-scaled"></dd></div>
+					</dl>
+					<ol class="waterfall" id="score-waterfall" aria-label="Selected article score terms"></ol>
+					<dl class="facts" id="score-detail-facts"></dl>
+					<p class="quiet" id="score-detail-explanation"></p>
+				</aside>
+			</div>
+			<p class="note">The console's Voices page draws the newest day's saved ratings from the same selected-articles ledger. The published day also keeps a rank score for each item, built from the base score alone; the exact choice-time terms stay in selected-articles.</p>
+
+			<h2 data-rail="Feed volume">Feed volume is not a score</h2>
+			<p>Compare the most productive candidate pools with the feeds that actually supplied the eight winners.</p>
+			<div class="actions feed-toggle" role="group" aria-label="Feed chart view">
+				<button class="pill" type="button" data-feed-chart="large" aria-pressed="true">Largest candidate pools</button>
+				<button class="pill" type="button" data-feed-chart="selected" aria-pressed="false">Feeds that won</button>
+			</div>
+			<div class="panel">
+				<ol class="bars" id="feed-opportunity-chart"></ol>
+				<p class="quiet" id="feed-chart-note"></p>
+			</div>
+
+			<h2 data-rail="Where decisions stopped">Where recorded decisions stopped</h2>
+			<p>These are terminal reasons from this run, not a subtractable funnel and not a count of unique URLs. <a href="where-a-path-stops.html">What each stop means</a>.</p>
+			<div class="panel">
+				<div class="stage-strip" id="rejection-stage-strip" aria-hidden="true"></div>
+				<ul class="stage-legend" id="rejection-stage-legend"></ul>
+				<ol class="bars" id="rejection-reason-chart" aria-label="Terminal reasons"></ol>
+			</div>
+			<p class="note stage-check"><strong>What the snapshot can prove:</strong> every selected winner's exact saved score terms and the run's terminal rejection counts. <strong>What it cannot prove:</strong> the numeric score of an admitted candidate that lost, because the committed rejection row keeps identity, stage and reason but not that candidate's base or current score.</p>
+
+			<p class="reference">
+				The saved fields: <a href="../../reference/feed-planner-ledgers.md#b-selected-articles">selected-articles</a>.
+				The rule: <a href="../../architecture/sources/feed-curation.md">selecting an editorial portfolio</a>.
+			</p>
+		</div>
+	</main>
+	<script src="score-planner-articles.js"></script>
+	<script src="draw-planner-parts.js"></script>
+	<script src="list-recorded-runs.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { SETTINGS, roundScore, scoreCeiling } = window.plannerScore;
+			const { count, element } = window.plannerParts;
+			const RUN = window.plannerRuns.SNAPSHOT;
+
+			const byId = (id) => document.getElementById(id);
+			const setText = (id, text) => { byId(id).textContent = text; };
+			const signed = (value) => `${value >= 0 ? '+' : ''}${value.toFixed(3)}`;
+
+			function drawSummary() {
+				const { snapshot, feed_totals: totals, availability_counts: availability, rejection_reasons: reasons } = RUN;
+				const notAsked = availability.filter((entry) => entry.availability !== 'eligible').reduce((sum, entry) => sum + entry.count, 0);
+				const capacity = reasons.find((entry) => entry.reason === 'REJECTED_GLOBAL_CAPACITY_REACHED').count;
+				setText('snapshot-run-id', snapshot.run_id);
+				setText('snapshot-limit', String(RUN.run_settings.article_limit));
+				setText('snapshot-offered-count', count.format(totals.offered_items));
+				setText('snapshot-article-request-count', count.format(totals.article_requests));
+				setText('snapshot-candidate-count', count.format(totals.article_candidates));
+				setText('snapshot-winner-count', count.format(snapshot.selected_count));
+				setText('snapshot-selected-count', count.format(snapshot.selected_count));
+				setText('snapshot-selected-context', `from ${count.format(totals.article_candidates)} technical candidate rows`);
+				setText('snapshot-feed-checks', count.format(totals.feed_reads));
+				setText('snapshot-feed-context', `${count.format(totals.productive_reads)} productive; ${count.format(totals.failed_reads)} failed; ${notAsked} not asked`);
+				setText('snapshot-diversity', `${snapshot.selected_feeds} / ${snapshot.selected_website_groups}`);
+				setText('snapshot-substance', snapshot.mean_substance_score.toFixed(2));
+				setText('snapshot-capacity-loss', count.format(capacity));
+				setText('snapshot-rejected-context', `largest of ${count.format(snapshot.rejected_count)} recorded rejection rows`);
+			}
+
+			function scoreTerms(item) {
+				return [
+					{ label: 'Configured feed weight', value: item.authority, note: `source weight ${item.source_weight.toFixed(2)}` },
+					{ label: 'Recency', value: item.recency, note: `${item.age_hours.toFixed(2)} hours old` },
+					{ label: 'Technical pass adjustment', value: item.article_pass_adjustment, note: item.article_pass_adjustment === 0 ? 'no measured reduction' : 'from article-pass history' },
+					{ label: 'Substance', value: item.substance, note: `${count.format(item.substance_word_count)} retained of ${count.format(item.word_count)} words` },
+					{ label: 'Repeated website penalty', value: item.domain_penalty, note: `${item.prior_website_winners} prior winner on ${item.host}` },
+					{ label: 'Repeated feed penalty', value: item.feed_penalty, note: `${item.prior_feed_winners} prior winner from this feed` },
+					{ label: 'First-use feed bonus', value: item.novelty, note: item.novelty > 0 ? 'first winner from this feed' : 'bonus already used' }
+				];
+			}
+
+			const fact = (label, value) => element('div', '', element('dt', '', label), element('dd', '', value));
+
+			function drawDetail(item) {
+				for (const button of byId('score-order-chart').querySelectorAll('button')) {
+					button.setAttribute('aria-pressed', String(Number(button.dataset.rank) === item.rank));
+				}
+				setText('score-detail-kicker', `Rank ${item.rank} of ${RUN.selected.length}`);
+				setText('score-detail-title', item.title);
+				setText('score-detail-feed', `${item.feed_id} / ${item.host}`);
+				setText('score-detail-base', item.base_score.toFixed(3));
+				setText('score-detail-current', item.marginal_score.toFixed(3));
+				const ceiling = scoreCeiling(SETTINGS);
+				setText('score-detail-scaled', roundScore(Math.min(1, Math.max(0, item.marginal_score) / ceiling)).toFixed(3));
+
+				const most = item.marginal_score + Math.max(0, -item.domain_penalty, -item.feed_penalty);
+				let running = 0;
+				byId('score-waterfall').replaceChildren(...scoreTerms(item).map((term) => {
+					const before = running;
+					running += term.value;
+					const track = element('div', 'track');
+					if (term.value !== 0) {
+						const segment = element('span', term.value < 0 ? 'segment negative' : 'segment');
+						segment.style.insetInlineStart = Math.min(before, running) / most * 100 + '%';
+						segment.style.inlineSize = Math.abs(term.value) / most * 100 + '%';
+						track.append(segment);
+					}
+					return element('li', '',
+						element('div', '', element('strong', '', term.label), element('span', 'term-note', `${signed(term.value)} / ${term.note}`)),
+						track, element('span', 'running', running.toFixed(3)));
+				}));
+
+				byId('score-detail-facts').replaceChildren(
+					fact('Known age', `${item.age_hours.toFixed(2)} hours`),
+					fact('Source timing', item.timing_basis === 'published_at' ? 'feed publication time' : item.timing_basis),
+					fact('Full words', count.format(item.word_count)),
+					fact('Retained words', count.format(item.substance_word_count)),
+					fact('Prior website winners', String(item.prior_website_winners)),
+					fact('Prior feed winners', String(item.prior_feed_winners)),
+					fact('Worker shard', String(item.worker)),
+					fact('Configured weight', item.source_weight.toFixed(2)));
+
+				const causes = [`The fixed base was ${item.base_score.toFixed(3)}.`];
+				if (item.domain_penalty < 0) causes.push(`One earlier winner on ${item.host} removed ${Math.abs(item.domain_penalty).toFixed(3)} points at this pick.`);
+				if (item.feed_penalty < 0) causes.push(`Earlier winners from ${item.feed_id} removed ${Math.abs(item.feed_penalty).toFixed(3)} points.`);
+				if (item.article_pass_adjustment < 0) causes.push(`Measured article-pass history removed ${Math.abs(item.article_pass_adjustment).toFixed(3)} points before selection.`);
+				if (item.novelty > 0) causes.push(`This feed's first winner earned ${item.novelty.toFixed(3)} points.`);
+				causes.push(`The saved choice-time score was ${item.marginal_score.toFixed(3)}.`);
+				setText('score-detail-explanation', causes.join(' '));
+			}
+
+			function drawOrder() {
+				const top = Math.max(...RUN.selected.map((item) => item.marginal_score));
+				byId('score-order-chart').replaceChildren(...RUN.selected.map((item) => {
+					const fill = element('span', '');
+					fill.style.inlineSize = item.marginal_score / top * 100 + '%';
+					const title = element('span', 'winner-title', item.title);
+					title.title = item.title;
+					const button = element('button', '',
+						element('span', 'winner-rank', String(item.rank).padStart(2, '0')),
+						title,
+						element('span', 'winner-score', item.marginal_score.toFixed(3)),
+						element('span', 'winner-bar', fill));
+					button.type = 'button';
+					button.dataset.rank = String(item.rank);
+					button.addEventListener('click', () => {
+						drawDetail(item);
+						// Stacked below the list on a narrow page, the detail needs to be brought into view.
+						const detail = byId('score-detail');
+						if (detail.getBoundingClientRect().top > byId('score-order-chart').getBoundingClientRect().bottom) {
+							detail.scrollIntoView({ block: 'start',
+								behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+						}
+					});
+					return element('li', '', button);
+				}));
+				drawDetail(RUN.selected[0]);
+			}
+
+			function bar(label, share, value, marker) {
+				const fill = element('span', 'bar-fill');
+				fill.style.inlineSize = share * 100 + '%';
+				const track = element('span', 'bar-track', fill);
+				if (marker) {
+					const dot = element('span', 'bar-marker');
+					dot.title = marker;
+					track.append(dot);
+				}
+				const name = element('span', 'bar-label', label);
+				name.title = label;
+				return element('li', '', name, track, element('span', 'bar-value', value));
+			}
+
+			function drawFeeds(view) {
+				const rows = view === 'selected' ? RUN.selected_feed_opportunity : RUN.top_opportunity_feeds;
+				const top = Math.max(...rows.map((row) => row.article_candidates));
+				byId('feed-opportunity-chart').replaceChildren(...rows.map((row) => bar(row.feed_id, row.article_candidates / top,
+					`${count.format(row.article_candidates)} / ${row.articles_selected}`,
+					row.articles_selected > 0 ? `${row.articles_selected} selected` : '')));
+				const winners = rows.filter((row) => row.articles_selected > 0).length;
+				setText('feed-chart-note', (view === 'selected'
+					? `All 8 winning feeds supplied one winner; their candidate counts range from ${Math.min(...rows.map((row) => row.article_candidates))} to ${top}.`
+					: `${winners} of these ${rows.length} highest-volume candidate pools supplied a winner.`)
+					+ ' Each value reads candidates / winners; a green end means selected. Volume is not a score term.');
+			}
+
+			function drawRejections() {
+				const STAGES = { 'curate-article-portfolio': ['selection', 'Selection'], 'screen-article-candidates': ['screen', 'Screening'], 'harvest-feeds': ['harvest', 'Harvest'] };
+				const REASONS = {
+					REJECTED_GLOBAL_CAPACITY_REACHED: 'Capacity reached',
+					PAYWALL_OR_BLOCKED: 'Paywall or blocked',
+					FETCH_FAILED_HTTP: 'HTTP request failed',
+					REJECTED_SCREENING_MIN_WORDS: 'Below minimum words',
+					REJECTED_SCREENING_AGE_CEILING: 'Beyond age ceiling',
+					EXTRACT_EMPTY: 'No readable text',
+					CONCEALED_TEXT: 'Concealed text',
+					CATEGORY_EXCLUDED: 'Blocked category',
+					EXTRACT_FAILED: 'Extraction failed',
+					LINK_HEAVY: 'Link-heavy page'
+				};
+				const total = RUN.rejection_stages.reduce((sum, row) => sum + row.count, 0);
+				byId('rejection-stage-strip').replaceChildren(...RUN.rejection_stages.map((row) => {
+					const part = element('span', STAGES[row.stage][0]);
+					part.style.flexBasis = row.count / total * 100 + '%';
+					return part;
+				}));
+				byId('rejection-stage-legend').replaceChildren(...RUN.rejection_stages.map((row) =>
+					element('li', STAGES[row.stage][0], element('span', 'swatch'),
+						element('span', '', STAGES[row.stage][1] + ': '), element('strong', '', count.format(row.count)))));
+				const top = Math.max(...RUN.rejection_reasons.map((row) => row.count));
+				byId('rejection-reason-chart').replaceChildren(...RUN.rejection_reasons.map((row) =>
+					bar(REASONS[row.reason] ?? row.reason, row.count / top, count.format(row.count), '')));
+			}
+
+			drawSummary();
+			drawOrder();
+			drawFeeds('large');
+			drawRejections();
+			document.querySelectorAll('[data-feed-chart]').forEach((button) => button.addEventListener('click', () => {
+				document.querySelectorAll('[data-feed-chart]')
+					.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+				drawFeeds(button.dataset.feedChart);
+			}));
+		})();
+	</script>
+</body>
+</html>

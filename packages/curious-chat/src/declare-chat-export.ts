@@ -44,6 +44,26 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "Add the chat kind, small talk answered without stories, and the query call's reasoning; a file "
     + "written without it reads with null.",
   why: "A greeting is not a search, and a wrong reading of a question is diagnosed from the model's reasoning.",
+}, {
+  version: "2026-12-29",
+  change: "Add the declined outcome: the chat says it does not know, as no story scores as answering, and no "
+    + "model is asked.",
+  why: "A saved file shows which answers code wrote.",
+}, {
+  version: "2026-12-29",
+  change: "A sentence's wrote holds the numbers shown on it, which the page may move to the stories its words come "
+    + "from; the turn's answer keeps the model's own.",
+  why: "A saved file shows what the reader saw and what the model wrote.",
+}, {
+  version: "2026-12-29",
+  change: "Add the query stage's intent, type and searches, and each candidate's search_rerank; a file written "
+    + "without them reads with null or none.",
+  why: "A saved file shows what the model thought the reader wanted and what it searched.",
+}, {
+  version: "2026-12-29",
+  change: "Add the trace's follow_ups: the model's reply, the questions offered and those left out; a file written "
+    + "without it reads with null.",
+  why: "A saved file shows why a next question was or was not offered.",
 }] as const;
 
 const Ms = z.number().nonnegative();

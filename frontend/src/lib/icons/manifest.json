@@ -5,6 +5,7 @@
   "icons": [
     "activity",
     "archive",
+    "arrow-up-right",
     "band-high",
     "band-low",
     "band-medium",
@@ -67,6 +68,7 @@
     "skip-back",
     "skip-forward",
     "source-code",
+    "speaker-waves",
     "stop",
     "summaries",
     "theme-dark",

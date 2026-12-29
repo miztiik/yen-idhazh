@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Company size band",
+    "y": "Share of companies using AI"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-dhagsk77sbxxyzkt",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Large companies used AI (2025)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Small companies used AI (2025)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-715-725","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "52"},
+    {"derived": null,"element_id": "quantity-808-820","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "17.4"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "AI adoption by company size",
+  "type": "dot",
+  "version": "2026-11-25"
+}

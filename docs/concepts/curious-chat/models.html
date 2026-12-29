@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>The models on your device - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="chat.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.ladder { display: grid; gap: var(--space-3); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+		@media (min-width: 720px) { .ladder { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		.ladder li { display: flex; flex-direction: column; gap: var(--space-1); border: 1px solid var(--color-rule); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-4); }
+		.ladder li.loads { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent), var(--shadow-md); }
+		.ladder li.passed { opacity: 0.6; }
+		.ladder small { color: var(--color-text-tertiary); }
+		.ladder .state { margin-block-start: auto; padding-block-start: var(--space-2); font-size: var(--text-sm); font-weight: 700; }
+		.ladder li.loads .state { color: var(--color-accent); }
+		.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-3); }
+		.others { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+		.others li { border: 1px solid var(--color-rule-strong); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); font-size: var(--text-sm); }
+		.others li.no { border-style: dashed; color: var(--color-text-tertiary); }
+		.sizes { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) max-content; gap: var(--space-2) var(--space-3); align-items: center; margin-block-start: var(--space-3); font-size: var(--text-sm); }
+		.sizes .track { block-size: 0.75rem; border-radius: var(--radius-full); background: var(--color-surface-sunken); overflow: hidden; }
+		.sizes .track span { display: block; block-size: 100%; border-radius: var(--radius-full); background: var(--part); }
+		.sizes .value { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+		.key { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-xs); }
+		.key span { display: inline-flex; align-items: center; gap: var(--space-2); }
+		.automatic { --part: var(--chart-1); }
+		.chosen { --part: var(--chart-2); }
+		.helper { --part: var(--chart-3); }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>The models on your device</h1>
+		<p class="lead">Nothing downloads until you send a question and have seen its size. Pick a device to see which model Automatic loads.</p>
+
+		<div class="presets" id="devices" aria-label="Devices"></div>
+
+		<h2>What Automatic tries, in order</h2>
+		<ol class="ladder" id="ladder" aria-live="polite"></ol>
+		<div class="actions">
+			<button type="button" class="pill" id="fail">Make that load fail</button>
+			<button type="button" class="pill" id="reset">Start over</button>
+		</div>
+		<p class="quiet">A step that fails does not start the next one by itself: sending again tries it. A load that closed the tab is remembered and passed over.</p>
+
+		<h2>Models you can also choose</h2>
+		<ul class="others" id="others"></ul>
+
+		<h2>What each download weighs</h2>
+		<p class="key"><span><span class="swatch automatic"></span>Automatic</span><span><span class="swatch chosen"></span>Your choice only</span><span><span class="swatch helper"></span>Helpers, always loaded</span></p>
+		<div class="panel sizes" id="sizes"></div>
+		<p class="quiet">The files come from the model host into your browser's cache, and are read from there next time.</p>
+		<p class="reference">
+			In full: <a href="../../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md">which model answers</a>.
+			Load and speed readings: <a href="../../reference/benchmarks/what-a-browser-takes-to-run-the-chat-models.md">what a browser takes</a>.
+			Answer quality: <a href="../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md">what the models score</a>.
+		</p>
+	</main>
+	<script src="chat-rules.generated.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { settings, examples } = window.chatData;
+			const R = window.chatRules;
+			const el = (tag, className, text) => {
+				const node = document.createElement(tag);
+				if (className) node.className = className;
+				if (text !== undefined) node.textContent = text;
+				return node;
+			};
+			const where = (step) => (step.device === 'webgpu' ? 'GPU' : 'Processor') + ' \u00b7 ' + step.download_mb.toLocaleString('en-GB') + ' MB';
+			const automatic = settings.ladder.filter((step) => step.automatic);
+			let device = examples.devices[0];
+			let failed = new Set();
+
+			const pills = examples.devices.map((choice) => {
+				const button = el('button', 'pill', choice.label);
+				button.type = 'button';
+				button.addEventListener('click', () => {
+					device = choice;
+					failed = new Set();
+					render();
+				});
+				document.getElementById('devices').append(button);
+				return button;
+			});
+
+			function render() {
+				pills.forEach((button, at) => button.setAttribute('aria-pressed', String(examples.devices[at] === device)));
+				const plan = R.planModelLadder(settings, device, new Set());
+				const target = R.targetStep(plan, failed);
+				document.getElementById('ladder').replaceChildren(...automatic.map((step) => {
+					const planned = plan.find((one) => one.step.id === step.id);
+					const loads = target && target.id === step.id;
+					const item = el('li', loads ? 'loads' : 'passed');
+					const state = planned.passedOver ? planned.passedOver.reason : failed.has(step.id) ? 'tried and failed'
+						: loads ? 'loads this one' : 'not needed';
+					item.append(el('strong', '', step.name), el('small', '', where(step)), el('span', 'state', state[0].toUpperCase() + state.slice(1)));
+					return item;
+				}));
+				document.getElementById('fail').disabled = !target;
+				const usable = new Set(R.listModelChoices(plan, failed).filter((choice) => choice.usable).map((choice) => choice.name));
+				const others = [...new Set(settings.ladder.filter((step) => !step.automatic).map((step) => step.name))];
+				document.getElementById('others').replaceChildren(...others.map((name) => {
+					const note = settings.ladder.find((step) => step.name === name && step.note)?.note;
+					return el('li', usable.has(name) ? '' : 'no', name + (usable.has(name) ? (note ? ' \u00b7 ' + note : '') : ' \u00b7 not on this device'));
+				}));
+			}
+			document.getElementById('fail').addEventListener('click', () => {
+				const target = R.targetStep(R.planModelLadder(settings, device, new Set()), failed);
+				if (target) failed.add(target.id);
+				render();
+			});
+			document.getElementById('reset').addEventListener('click', () => {
+				failed = new Set();
+				render();
+			});
+
+			const builds = [
+				...settings.ladder.map((step) => ({ name: step.name + (step.device === 'wasm' ? ' (processor)' : ''), mb: step.download_mb, kind: step.automatic ? 'automatic' : 'chosen' })),
+				{ name: 'Reranker', mb: settings.helpers.reranker.download_mb, kind: 'helper' },
+				{ name: 'Verifier', mb: settings.helpers.verifier.download_mb, kind: 'helper' }
+			].sort((a, b) => b.mb - a.mb);
+			const heaviest = builds[0].mb;
+			for (const { name, mb, kind } of builds) {
+				const track = el('span', 'track ' + kind);
+				const fill = el('span');
+				fill.style.inlineSize = (mb / heaviest) * 100 + '%';
+				track.append(fill);
+				document.getElementById('sizes').append(el('span', '', name), track, el('span', 'value', mb.toLocaleString('en-GB') + ' MB'));
+			}
+			render();
+		})();
+	</script>
+</body>
+</html>

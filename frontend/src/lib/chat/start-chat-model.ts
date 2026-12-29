@@ -32,7 +32,7 @@ async function openWorker(
 	// `connect-src` still bounds what the worker can reach.
 	const bootstrap = makePolicedWorkerUrl(workerUrl);
 	let worker: Worker | null = null;
-	let onText: (text: string) => void = () => {};
+	let onText: (text: string, reasoning: string | null) => void = () => {};
 	let waiting: { resolve: (answer: ChatWorkerAnswer) => void; reject: (error: Error) => void } | null = null;
 	const ask = (request: ChatWorkerRequest) =>
 		new Promise<ChatWorkerAnswer>((resolve, reject) => {
@@ -61,7 +61,7 @@ async function openWorker(
 		worker = new Worker(bootstrap, { type: 'module' });
 		worker.onmessage = ({ data }: MessageEvent<ChatWorkerAnswer>) => {
 			if (data.type === 'progress') onBytes(data.bytes);
-			else if (data.type === 'text') onText(data.text);
+			else if (data.type === 'text') onText(data.text, data.reasoning);
 			else if (data.type === 'failed') waiting?.reject(new Error(data.reason));
 			else waiting?.resolve(data);
 		};
@@ -99,13 +99,15 @@ async function openWorker(
 			if (answer.type !== 'counted') throw new Error(`the model worker answered ${answer.type}`);
 			return answer.tokens;
 		},
-		async reply(messages, { maxNewTokens, think = false, onText: onReplyText, signal }) {
+		async reply(messages, { maxNewTokens, think = false, prefill = '', onText: onReplyText, signal }) {
 			await ready();
-			if (signal?.aborted) return stoppedReply('');
+			if (signal?.aborted) return stoppedReply('', null);
 			let written = '';
-			onText = (text) => {
+			let thought: string | null = null;
+			onText = (text, reasoning) => {
 				written = text;
-				onReplyText?.(text);
+				thought = reasoning;
+				onReplyText?.(text, reasoning);
 			};
 			const stop = () => {
 				if (step.device === 'webgpu') {
@@ -114,11 +116,11 @@ async function openWorker(
 				}
 				// The CPU engine writes without reading messages, so only ending its worker stops it.
 				endWorker();
-				waiting?.resolve({ type: 'replied', reply: stoppedReply(written) });
+				waiting?.resolve({ type: 'replied', reply: stoppedReply(written, thought) });
 			};
 			signal?.addEventListener('abort', stop, { once: true });
 			try {
-				const answer = await ask({ type: 'reply', messages, maxNewTokens, think });
+				const answer = await ask({ type: 'reply', messages, maxNewTokens, think, prefill });
 				if (answer.type !== 'replied') throw new Error(`the model worker answered ${answer.type}`);
 				return answer.reply;
 			} finally {
@@ -130,11 +132,11 @@ async function openWorker(
 }
 
 /** The reply of a stop that ended its worker, or came first: no prompt or timings are known. */
-function stoppedReply(answer: string): ChatReply {
+function stoppedReply(answer: string, reasoning: string | null): ChatReply {
 	return {
 		prompt: '',
 		answer,
-		reasoning: null,
+		reasoning,
 		timings: { first_word_ms: null, prefill_tokens: null, prefill_tps: null, decode_tokens: null, decode_tps: null }
 	};
 }

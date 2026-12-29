@@ -69,6 +69,12 @@ export function plannerFetchOf(listing: FileListing, folders: LedgerFolders, nam
   };
 }
 
+/** The day's raw files, its index aside. */
+export function plannerRawFilesOf(listing: FileListing, folders: LedgerFolders, day: string): readonly string[] {
+  const folder = rawDayFolderOf(folders, day);
+  return listing.filesUnder(folder).filter(path => path !== `${folder}/index.json`);
+}
+
 /**
  * The raw files of every day the period covers, and for each of those days the files of the coarsest compact period that
  * holds it: a day already packed into a coarser period is read from there.
@@ -79,8 +85,7 @@ export function plannerSourcesOf(
   const raw: string[] = [];
   const compact = new Set<string>();
   for (const day of daysCoveredBy(named)) {
-    const folder = rawDayFolderOf(folders, day);
-    raw.push(...listing.filesUnder(folder).filter(path => path !== `${folder}/index.json`));
+    raw.push(...plannerRawFilesOf(listing, folders, day));
     const levels = [["yearly", day.slice(0, 4)], ["monthly", day.slice(0, 7)], ["daily", day]] as const;
     for (const [period, covers] of levels) {
       const held = LEDGER_FILE_FORMATS.map(format => compactPathOf(folders, period, covers, format)).filter(path => listing.holds(path));

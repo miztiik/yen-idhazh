@@ -22,7 +22,7 @@ export const RECOVERY_NOTES = {
   "recorded-lost": "recorded lost, because nothing was left to rebuild it from",
   "reopened-month": "re-opened to settle raw files that landed after it closed",
   "index-rebuilt": "its own packed file adopted, because no index named it",
-  "set-aside": "a file it could not read moved to the set-aside folder",
+  "set-aside": "a file it could not read was set aside: moved to the set-aside folder, or left where it is in a planner ledger",
   "carried-over": "too many raw files for one pass, so the newest wait for the next wake",
   "not-deletable": "GitHub would not delete it, so the pass went on",
 } as const satisfies Record<RecoveryNote, string>;

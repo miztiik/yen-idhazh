@@ -13,7 +13,7 @@ import { setChatRuntime } from './set-chat-runtime';
 export type ChatWorkerRequest =
 	| { type: 'load'; step: LadderStep; modelHost: string; siteUrl: string }
 	| { type: 'count'; messages: ChatMessage[] }
-	| { type: 'reply'; messages: ChatMessage[]; maxNewTokens: number; think: boolean }
+	| { type: 'reply'; messages: ChatMessage[]; maxNewTokens: number; think: boolean; prefill: string }
 	/** Ends the reply being written; its `replied` carries the words written until then. */
 	| { type: 'stop' };
 
@@ -22,7 +22,7 @@ export type ChatWorkerAnswer =
 	| { type: 'progress'; bytes: number }
 	| { type: 'loaded'; revision: string | null }
 	| { type: 'counted'; tokens: number }
-	| { type: 'text'; text: string }
+	| { type: 'text'; text: string; reasoning: string | null }
 	| { type: 'replied'; reply: ChatReply }
 	| { type: 'failed'; reason: string };
 
@@ -59,7 +59,8 @@ scope.onmessage = async ({ data }) => {
 		const reply = await model.reply(data.messages, {
 			maxNewTokens: data.maxNewTokens,
 			think: data.think,
-			onText: (text) => scope.postMessage({ type: 'text', text }),
+			prefill: data.prefill,
+			onText: (text, reasoning) => scope.postMessage({ type: 'text', text, reasoning }),
 			signal: stopping.signal
 		});
 		scope.postMessage({ type: 'replied', reply });

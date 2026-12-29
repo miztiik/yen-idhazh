@@ -1,6 +1,6 @@
 # Which model answers on a reader's device
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Which model writes an answer about the digest in this reader's browser, and what
 happens when it cannot load? A worker loads the reader's choice, or else the
@@ -40,6 +40,10 @@ Six optional fields tune how it writes and what the picker says:
 - A device skips a GPU build when it has no WebGPU, binds less than
   `gpu_block_bytes` in one buffer, or lacks 16-bit floats (`shader-f16`) for a
   format ending in `f16`.
+- The device probe and ONNX Runtime leave adapter selection to the browser.
+  Windows ignores a `powerPreference` request and reports it for every call;
+  omitting the preference keeps the probe and runtime on the same limits
+  without the warning.
 - Builds of one model share its `name`, and readers see the name, never the id.
 - Keep a CPU build in `automatic`, so every device has a model.
 - When no build loads, the page says that no model can run on this device.
@@ -61,7 +65,9 @@ where the GPU can run it; its ONNX build is another publisher's conversion.
 Gemma 4's per-layer table is one block of over 1 GB, and the browser's CPU engine
 cannot read its lookup tables, so it needs a GPU that binds it whole. The CPU
 engine reads Gemma 3's 4-bit build but writes about 0.2 tokens a second with it,
-and cannot read its 8-bit block tables, so the CPU build takes `int8`. Gemma 4
+and cannot read its 8-bit block tables, so the CPU build takes `int8`. Qwen3.8
+2B's 4-bit build answers on that engine too, at about 0.1 tokens a second, 14
+minutes an answer, so a processor keeps Gemma 3 1B. Gemma 4
 E2B and Qwen3.8 2B reason before they answer. Gemma 4 E2B and LFM3 1.7B are
 choices only, off phones; LFM3 1.7B's model file turns its reasoning off.
 [Their figures](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#current-figures)
@@ -149,11 +155,11 @@ counts their tokens, one request at a time. Words reach the page as the model
 writes them, and the page shows them as they arrive.
 
 With `browser.think` on, a model with `reasoning` set reasons before it answers.
-Its template's `enable_thinking` is set on each call, so only the answer is
-reasoned about and the search query is not. The page keeps only what follows the
-reasoning, and the export keeps the reasoning. An answer that comes out empty,
-as when the reasoning used every token, is asked for again without reasoning.
-The token counts include the reasoning.
+Its template's `enable_thinking` is set on each call: the answer reasons, and so
+does the planning call when `intent.think` is on. The page shows the reasoning
+as its own step, takes only what follows it as the answer, and the export keeps
+both. An answer that comes out empty, as when the reasoning used every token, is
+asked for again without reasoning. The token counts include the reasoning.
 
 The markers around the reasoning are the model file's `open` and `close`, or
 `<think>` tags when it names none. Gemma 4's are special tokens, so special
@@ -177,7 +183,7 @@ The chat page saves a [chat export](../../../packages/curious-chat/src/declare-c
 when the reader asks for one: the app build, the model held, the device, every
 load attempt, and each question with its stories, prompt, answer, the model that
 wrote it, memory answer, flags, timings, the reader's verdict and a trace of
-each stage - the query and its rewrite, every candidate with its scores, each
+each stage - the query with its intent and searches, every candidate with its scores, each
 sentence's verdict, stage times, helper models and the turn's
 measures. The [events](../../../packages/curious-chat/src/declare-chat-events.ts)
 for the same facts are CloudEvents written to the browser console. Neither is
@@ -250,5 +256,6 @@ grade it.
 ## See also
 
 - [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which stories an answer reads.
+- [How Kurious is put together](how-curious-chat-is-put-together.md) - the parts and where they run.
 - [The on-device encoder and its vectors](the-on-device-encoder-and-its-vectors.md) - search's model and runtime.
 - [What a browser takes to run the chat models](../../reference/benchmarks/what-a-browser-takes-to-run-the-chat-models.md) - load and speed readings.

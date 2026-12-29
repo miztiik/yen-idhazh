@@ -3,24 +3,27 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>Count newsrooms</title>
+	<title>Count newsrooms - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
 	<link rel="stylesheet" href="explainer.css">
-	<script src="page-shell.js"></script>
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
 	<style>
 		td input { inline-size: 1.15rem; block-size: 1.15rem; accent-color: var(--part-reach); }
 		td.today input { accent-color: var(--part-today); }
 		th:not(:first-child), td:not(:first-child) { inline-size: 7rem; text-align: center; }
-		.feed { color: var(--text-3); font-size: 0.8rem; }
+		.feed { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 		.groups { display: grid; gap: 0.75rem; margin-block-start: 1rem; }
 		@media (min-width: 720px) { .groups { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-		.group { border: 1px solid var(--rule); border-radius: 0.75rem; background: var(--surface); padding: 0.75rem; }
-		.group.both { background: color-mix(in srgb, var(--part-reach) 12%, var(--surface)); }
-		.group h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+		.group { border: 1px solid var(--color-rule); border-radius: var(--radius-lg); background: var(--color-surface); padding: 0.75rem; }
+		.group.both { background: color-mix(in srgb, var(--part-reach) 12%, var(--color-surface)); }
+		.group h3 { margin: 0 0 0.5rem; font-size: var(--text-base); }
 		.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; min-block-size: 2rem; margin: 0; padding: 0; list-style: none; }
-		.chips li { border-radius: 999px; background: var(--sunken); padding: 0.2rem 0.7rem; font-size: 0.8rem; }
-		.card-line { margin: 0 0 1rem; font-size: 1.6rem; font-weight: 700; }
+		.chips li { border-radius: var(--radius-full); background: var(--color-surface-sunken); padding: 0.2rem 0.7rem; font-size: var(--text-xs); }
+		.card-line { margin: 0 0 1rem; font-size: var(--text-xl); font-weight: 700; }
 		.shares { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 0.5rem 0.75rem; align-items: center; }
-		.track { block-size: 0.75rem; border-radius: 999px; background: var(--sunken); overflow: hidden; }
+		.track { block-size: 0.75rem; border-radius: var(--radius-full); background: var(--color-surface-sunken); overflow: hidden; }
 		.track span { display: block; block-size: 100%; background: var(--part); transition: inline-size 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
 		.value { font-variant-numeric: tabular-nums; }
 	</style>
@@ -54,10 +57,10 @@
 				<span class="part-today">Today part</span><span class="track part-today"><span id="today-bar"></span></span><span class="value" id="today-share"></span>
 			</div>
 		</div>
+		<p class="reference">
+			The exact rule: <a href="../../architecture/publishing/how-top-stories-are-scored.md#counting-newsrooms">counting newsrooms</a>.
+		</p>
 	</main>
-	<footer>
-		The exact rule: <a href="../../architecture/publishing/how-top-stories-are-scored.md#counting-newsrooms">counting newsrooms</a>.
-	</footer>
 	<script src="score-top-stories.js"></script>
 	<script>
 		(function () {

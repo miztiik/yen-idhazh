@@ -2,7 +2,7 @@
 import type { PromptStory } from "./build-answer-prompt";
 import type { HeadlineCount, HeadlineEntry } from "./count-headline-matches";
 import type { BrowserChatSettings } from "./declare-chat-config";
-import { inWindow, resolveTimeWindow, type TimeWindow } from "./parse-time-window";
+import { inWindow, resolveBackgroundWindow, resolveTimeWindow, type TimeWindow } from "./parse-time-window";
 import { selectStories, type DayStories, type MeaningHit, type StoryPlan } from "./select-stories";
 
 /** A published day, as far as an answer reads it. */
@@ -32,14 +32,28 @@ export interface GatheredStories {
   stories: GatheredStory[];
   /** The days read: as asked, or the newest published day while today has none. */
   window: TimeWindow | null;
+  /** The days before them read for background; else null. */
+  background: TimeWindow | null;
   /** That newest day, when it was read in place of today; else null. */
   newest_day: string | null;
 }
 
 const NOTHING: DigestWindow = { entries: [], rankByMeaning: async () => [] };
 
+async function rankQueries(digest: DigestWindow, queries: readonly string[]): Promise<(readonly MeaningHit[])[]> {
+  const meaning: (readonly MeaningHit[])[] = [];
+  for (const query of queries) meaning.push(await digest.rankByMeaning(query));
+  return meaning;
+}
+
 export async function gatherStories(
-  plan: StoryPlan, { limit, today, settings }: { limit: number; today: string; settings: BrowserChatSettings },
+  plan: StoryPlan, { limit, older = 0, today, settings }: {
+    limit: number;
+    /** Stories added from before the window, back to `background_days`. */
+    older?: number;
+    today: string;
+    settings: BrowserChatSettings;
+  },
   reader: DigestReader,
 ): Promise<GatheredStories> {
   const read = new Map<string, Promise<PublishedDay | null>>();
@@ -58,19 +72,28 @@ export async function gatherStories(
     newest_day = recent.entries.map(entry => entry.date).filter(date => date < today).sort().at(-1) ?? null;
     if (newest_day) [digest, window] = [recent, { from: newest_day, to: newest_day }];
   }
-  const meaning: (readonly MeaningHit[])[] = [];
-  for (const query of plan.queries) meaning.push(await digest.rankByMeaning(query));
+  const meaning = await rankQueries(digest, plan.queries);
   const days = plan.kind === "overview" ? await readNewestDays(digest.entries, window, limit, readDay) : [];
   const selection = selectStories({ ...plan, window }, { meaning, entries: digest.entries, days }, { limit, settings });
+  const picked = [...selection.stories];
+  const background = older > 0 && window ? resolveBackgroundWindow(window, today, settings.background_days) : null;
+  if (background) {
+    const past = await reader.readWindow(background);
+    picked.push(...selectStories(
+      { ...plan, window: background, cited: [] },
+      { meaning: await rankQueries(past, plan.queries), entries: past.entries, days: [] },
+      { limit: older, settings },
+    ).stories);
+  }
   const stories: GatheredStory[] = [];
-  for (const { date, item_id, score } of selection.stories) {
+  for (const { date, item_id, score } of picked) {
     const item = (await readDay(date))?.items.find(one => one.item_id === item_id);
     // A story its day no longer holds is left out.
     if (!item) continue;
     const { title, summary, source_name, source_id, published_at, same_story_as = null } = item;
     stories.push({ date, item_id, score, title, summary, source_name, source_id, published_at, same_story_as });
   }
-  return { count: selection.count, stories, window, newest_day };
+  return { count: selection.count, stories, window, background, newest_day };
 }
 
 /**

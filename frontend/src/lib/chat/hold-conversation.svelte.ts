@@ -2,12 +2,12 @@
 import { embedQuery } from '$lib/assist/loader';
 import type { AnswerBudget, BrowserChatSettings, LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
-import type { Outcome } from '../../../../packages/curious-chat/src/declare-turn-trace';
+import type { CheckedSentence, Outcome, QueryStage } from '../../../../packages/curious-chat/src/declare-turn-trace';
 import type { DigestReader } from '../../../../packages/curious-chat/src/gather-stories';
-import { listFinishedSteps } from '../../../../packages/curious-chat/src/list-finished-steps';
+import type { ChatMessage } from '../../../../packages/curious-chat/src/load-chat-model';
 import type { Judges } from '../../../../packages/curious-chat/src/load-helper-models';
 import { measureTurn } from '../../../../packages/curious-chat/src/measure-turn';
-import { canLookFurther } from '../../../../packages/curious-chat/src/parse-time-window';
+import { canLookFurther, type TimeWindow } from '../../../../packages/curious-chat/src/parse-time-window';
 import {
 	recordTurn,
 	rememberTurn,
@@ -16,8 +16,10 @@ import {
 import {
 	runChatTurn,
 	type ChatTurnResult,
+	type ModelCall,
 	type StageEvent
 } from '../../../../packages/curious-chat/src/run-chat-turn';
+import { offersFollowUps, suggestQuestions } from '../../../../packages/curious-chat/src/suggest-questions';
 import type { HeldChatJudges } from './hold-chat-judges.svelte';
 import { reasonOf, type ChatRecorder, type HeldModel } from './hold-chat-model.svelte';
 
@@ -39,19 +41,31 @@ export interface TurnSize {
 	furthest: boolean;
 }
 
+/** The steps before an answer, in order: plan the search, search, read what was found, think. */
+const STEPS = ['plan', 'search', 'read', 'think'] as const;
+export type StepName = (typeof STEPS)[number];
+/** When a step started and ended, in `performance.now()` milliseconds; `to` is null while it runs. */
+export interface Span {
+	from: number;
+	to: number | null;
+}
+/** What the model has written in one call, its reasoning beside it. */
+export interface Writing {
+	reply: string;
+	reasoning: string | null;
+}
+
 export class ShownTurn {
 	record = $state() as ExportedTurn;
 	phase = $state<TurnPhase>('answering');
 	/** The stories the model reads, in prompt order: the first is [1]. */
 	sources = $state.raw<SourceStory[]>([]);
-	/** The model's search query, when one was used. */
-	rewrite = $state<string | null>(null);
 	/** Candidate stories retrieval found. */
 	found = $state<number | null>(null);
-	/** Stories kept for the model to read, once ranked. */
-	kept = $state(0);
-	/** Words of the finished answer; null until the model stops writing. */
-	drafted = $state<number | null>(null);
+	/** The days searched. */
+	window = $state.raw<TimeWindow | null>(null);
+	/** The older days searched for background. */
+	background = $state.raw<TimeWindow | null>(null);
 	/** The answer as the reader sees it, growing as it is written. */
 	answer = $state('');
 	outcome = $state<Outcome | null>(null);
@@ -61,24 +75,52 @@ export class ShownTurn {
 	stopped = $state(false);
 	/** How far back asking again would search, in days; null when that could find nothing more. */
 	widerDays = $state<number | null>(null);
-	/** When the question was asked, to say when it is taking long. */
-	readonly openedAt = performance.now();
 	/** True when the model wrote as many tokens as it may, so the answer ends mid-way. */
 	cutOff = $state(false);
 	/** The step whose model was asked. */
 	writtenBy = $state.raw<LadderStep | null>(null);
 	/** The newest published day, read because today has nothing yet. */
 	newestDay = $state<string | null>(null);
+	/** True while the previous answer's check still runs. */
+	waiting = $state(false);
+	spans = $state.raw<Partial<Record<StepName, Span>>>({});
+	/** What the model wrote while planning the search. */
+	planning = $state.raw<Writing | null>(null);
+	/** What was understood and searched. */
+	plan = $state.raw<QueryStage | null>(null);
+	/** What the model was sent to answer from. */
+	sent = $state.raw<ChatMessage[] | null>(null);
+	/** What the model wrote while answering. */
+	writing = $state.raw<Writing | null>(null);
+	checking = $state(false);
+	/** Each sentence's check; null when nothing was checked. */
+	checks = $state.raw<CheckedSentence[] | null>(null);
+	/** True while the model writes what the reader might ask next. */
+	suggesting = $state(false);
+	/** The questions offered under the answer. */
+	followUps = $state.raw<string[]>([]);
 	readonly id: number;
+	/** True when the question was suggested under the answer before it. */
+	readonly followUp: boolean;
 
-	constructor(id: number, question: string) {
+	constructor(id: number, question: string, followUp = false) {
 		this.id = id;
+		this.followUp = followUp;
 		this.record = recordTurn(question, null);
 	}
 
-	/** The finished stages, shown while answering and kept, folded, afterwards. */
-	get steps(): string[] {
-		return listFinishedSteps(this);
+	begin(step: StepName): void {
+		if (!this.spans[step]) this.spans = { ...this.spans, [step]: { from: performance.now(), to: null } };
+	}
+
+	end(step: StepName): void {
+		const span = this.spans[step];
+		if (span && span.to === null) this.spans = { ...this.spans, [step]: { ...span, to: performance.now() } };
+	}
+
+	/** Ends whatever still runs, once the turn is over. */
+	settle(): void {
+		for (const step of STEPS) this.end(step);
 	}
 }
 
@@ -91,8 +133,8 @@ export class Conversation {
 	private readonly record: ChatRecorder;
 	private previous: RememberedTurn | null = null;
 	private writing = new AbortController();
-	/** The last answer's check, which the model takes before it is asked anything else. */
-	private scoring: Promise<void> = Promise.resolve();
+	/** What the model still does for the last answer, which ends before it is asked anything else. */
+	private finishing: Promise<void> = Promise.resolve();
 	private asked = 0;
 
 	constructor(settings: BrowserChatSettings, reader: DigestReader, record: ChatRecorder) {
@@ -107,8 +149,8 @@ export class Conversation {
 	}
 
 	/** Shows the question at once, before any model is ready to answer it. */
-	open(question: string): ShownTurn {
-		const turn = new ShownTurn(this.asked++, question);
+	open(question: string, followUp = false): ShownTurn {
+		const turn = new ShownTurn(this.asked++, question, followUp);
 		this.turns = [...this.turns, turn];
 		return turn;
 	}
@@ -141,17 +183,24 @@ export class Conversation {
 		const { signal } = this.writing;
 		const started = performance.now();
 		try {
-			await this.scoring;
+			turn.waiting = true;
+			await this.finishing;
+			turn.waiting = false;
 			const judges = await helpers.prepare(signal);
 			if (signal.aborted) return false;
 			const settings = furthest
 				? { ...this.settings, window_days: this.settings.max_window_days }
 				: this.settings;
+			turn.begin('plan');
 			const result = await runChatTurn(
-				{ question, earlier: this.previous, today: new Date().toISOString().slice(0, 10), budget },
+				{
+					question, earlier: this.previous, followUp: turn.followUp,
+					today: new Date().toISOString().slice(0, 10), budget
+				},
 				{
 					model: held.worker, judges, reader: this.reader, signal,
 					onStage: (event) => this.follow(turn, event),
+					onWriting: (call, reply, reasoning) => this.write(turn, call, { reply, reasoning }),
 					onText: (shown) => (turn.answer = shown)
 				},
 				settings
@@ -167,9 +216,10 @@ export class Conversation {
 			this.previous = rememberTurn(question, result, this.previous);
 			turn.phase = 'done';
 			this.record('curious-chat.answer.completed', $state.snapshot(turn.record));
-			// Checked after the answer is shown, so the reader never waits for it; chat states no news to check.
+			// Suggested and checked after the answer is shown, so the reader never waits; chat states no news.
 			if (result.prompt !== null && result.kind !== 'chat') {
-				this.scoring = this.score(turn, held, result, judges, budget, signal);
+				this.finishing = this.suggest(turn, held, result, judges, budget, signal)
+					.then(() => this.score(turn, held, result, judges, budget, signal));
 			}
 		} catch (error) {
 			turn.record.error = reasonOf(error);
@@ -177,25 +227,46 @@ export class Conversation {
 			turn.phase = 'failed';
 			this.record('curious-chat.answer.failed', $state.snapshot(turn.record));
 		} finally {
+			turn.settle();
 			this.busy = false;
 		}
 		return true;
 	}
 
-	/** Each stage's finding, as it lands: written to the console, and the stories the answer will cite. */
+	/** Each stage's finding, as it lands: written to the console, and shown as a step. */
 	private follow(turn: ShownTurn, event: StageEvent): void {
 		if (event.stage === 'query') {
-			turn.rewrite = event.query.rewrite;
+			turn.plan = event.query;
+			turn.end('plan');
+			turn.begin('search');
 			this.record('curious-chat.query.rewritten', event.query);
 		} else if (event.stage === 'retrieve') {
+			turn.end('plan');
+			turn.begin('search');
 			turn.found = event.candidates;
+			turn.window = event.window;
+			turn.background = event.background;
 			turn.newestDay = event.newest_day;
-		} else {
+		} else if (event.stage === 'rerank') {
 			turn.sources = event.stories.map(({ date, item_id, title, source_name, source_id }) =>
 				({ date, item_id, title, source_name, source_id }));
-			turn.kept = event.stories.length;
+			turn.end('search');
 			this.record('curious-chat.stories.reranked', { candidates: event.candidates });
+		} else {
+			turn.sent = event.messages;
+			turn.begin('read');
 		}
+	}
+
+	private write(turn: ShownTurn, call: ModelCall, writing: Writing): void {
+		if (call === 'query') {
+			turn.planning = writing;
+			return;
+		}
+		turn.writing = writing;
+		turn.end('read');
+		if (writing.reasoning && !writing.reply) turn.begin('think');
+		else turn.end('think');
 	}
 
 	private show(turn: ShownTurn, held: HeldModel, result: ChatTurnResult): void {
@@ -203,25 +274,55 @@ export class Conversation {
 		turn.count = result.count?.count ?? null;
 		turn.record.model = result.prompt === null ? null : held.model;
 		turn.cutOff = result.cut_off;
+		turn.window = result.window;
 		turn.sources = result.stories.map(({ date, item_id, title, source_name, source_id }) =>
 			({ date, item_id, title, source_name, source_id }));
 		turn.outcome = result.trace.outcome;
 		turn.answer = result.shown;
-		turn.drafted = result.prompt === null ? null : result.shown.split(/\s+/u).filter(Boolean).length;
 	}
 
-	/** The answer's check and measures, written into its record when they land. */
+	/** The questions the reader might ask next, offered under the answer once the model has them. */
+	private async suggest(
+		turn: ShownTurn, held: HeldModel, result: ChatTurnResult, judges: Judges | null, budget: AnswerBudget,
+		signal: AbortSignal
+	): Promise<void> {
+		if (signal.aborted || !offersFollowUps(result, this.settings)) return;
+		turn.suggesting = true;
+		try {
+			const stage = await suggestQuestions(
+				{ question: turn.record.question, result, charsMax: budget.story_chars },
+				{ model: held.worker, judges, signal },
+				this.settings
+			);
+			turn.followUps = stage.questions;
+			if (turn.record.trace) turn.record.trace.follow_ups = stage;
+			this.record('curious-chat.questions.suggested', stage);
+		} catch (error) {
+			// An answer with no next question is still an answer.
+			console.warn('[chat] no next question could be suggested', error);
+		} finally {
+			turn.suggesting = false;
+		}
+	}
+
+	/** The answer's check and measures, shown and written into its record when they land. */
 	private async score(
 		turn: ShownTurn, held: HeldModel, result: ChatTurnResult, judges: Judges | null, budget: AnswerBudget,
 		signal: AbortSignal
 	): Promise<void> {
 		const started = performance.now();
+		turn.checking = judges !== null;
 		try {
 			const { checked, metrics } = await measureTurn(
 				{ question: turn.record.question, shown: result.shown, stories: result.stories },
 				{
 					model: held.worker, embed: (text) => embedQuery(text), judges, settings: this.settings,
-					charsMax: budget.story_chars, signal
+					charsMax: budget.story_chars, signal,
+					onChecked: ({ sentences }) => {
+						turn.checking = false;
+						// Without a verifier every claim reads unconfirmed, which is no check to show.
+						if (judges) turn.checks = sentences;
+					}
 				}
 			);
 			turn.record.flags = checked.flags;
@@ -235,6 +336,8 @@ export class Conversation {
 		} catch (error) {
 			// A turn that cannot be checked is still answered.
 			console.warn('[chat] the answer could not be checked', error);
+		} finally {
+			turn.checking = false;
 		}
 	}
 

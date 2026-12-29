@@ -39,3 +39,16 @@ export function stemWord(text: string): string {
 export function headlineStems(title: string): Set<string> {
   return new Set(splitWords(title).map(word => stemWord(word.text)));
 }
+
+/** The stems of the words that say something: not stop words, and three letters or more, or a number. */
+export function contentStems(text: string, stop: ReadonlySet<string>): Set<string> {
+  return new Set(splitWords(text)
+    .filter(word => !stop.has(word.text) && (word.text.length > 2 || /\d/u.test(word.text)))
+    .map(word => stemWord(word.text)));
+}
+
+/** How much two texts say the same thing: the share of their words they hold in common. */
+export const overlap = (a: ReadonlySet<string>, b: ReadonlySet<string>) => {
+  const shared = [...a].filter(word => b.has(word)).length;
+  return shared === 0 ? 0 : shared / (a.size + b.size - shared);
+};

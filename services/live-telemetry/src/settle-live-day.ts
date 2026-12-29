@@ -1,11 +1,9 @@
 /** Which one live daily file do a ledger's raw files of one UTC day settle to? */
 import { copyFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { PLANNER_ENVELOPE_VERSION, PlannerLedgerNameSchema } from "@idhazh/common-contracts";
+import { PlannerLedgerNameSchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
-import {
-  maintainLedgerPeriod, PlannerUnsupportedFormatError, readPlannerParquet,
-} from "@idhazh/ledger-file-writer";
+import { isHistoricalPlannerFile, maintainLedgerPeriod } from "@idhazh/ledger-file-writer";
 import type { LedgerSettings, PeriodMaintenanceResult } from "@idhazh/ledger-file-writer";
 import type { LiveLedger } from "./read-live-settings";
 
@@ -53,16 +51,7 @@ async function isHistoricalPlannerRow(
   if (result.status !== "refused" || result.reason !== "unsupported-member" || result.path !== file
     || declaration.storage !== "planner") return false;
   const ledger = PlannerLedgerNameSchema.parse(declaration.ledger);
-  try {
-    await readPlannerParquet(
-      join(input.workspace, ...segments(file)), ledger, declaration.contract,
-    );
-  } catch (error) {
-    return error instanceof PlannerUnsupportedFormatError
-      && error.envelopeVersion === PLANNER_ENVELOPE_VERSION
-      && error.rowSchemaVersion < declaration.contract.schemaVersion;
-  }
-  return false;
+  return isHistoricalPlannerFile(join(input.workspace, ...segments(file)), ledger, declaration.contract);
 }
 
 export async function settleLiveDay(input: SettleDayInput): Promise<SettledDay> {

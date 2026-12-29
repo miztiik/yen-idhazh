@@ -1,6 +1,6 @@
 # Icon provenance
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 ## Source
 
@@ -44,6 +44,9 @@ that added them.
 The listening player's `play`, `pause`, `rotate-ccw`, `skip-forward`,
 `skip-back`, `shuffle`, `user-round`, `minus` and `plus` are unmodified Lucide
 0.544.0 sources of the same names.
+`speaker-waves` is original project artwork: the speaker shape of Lucide
+`volume-2` with three arcs, so they can light one after another while the top
+stories are read.
 
 Each vendored file keeps its upstream geometry, 24-unit box and `currentColor`
 stroke. The filename is a semantic id this project chose - `topic-ai`, not
@@ -56,6 +59,9 @@ The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 and `source-code` from `code-xml` in the same version.
 The story share button uses `share` from Lucide `share`, unmodified from the same version; the file's
 SHA-256 is `fd90ad02e644444f91764f5c80452488a09dc29b43cbe7b8c207a3706a425c5b`.
+The story's link to its publisher uses `arrow-up-right` from Lucide `arrow-up-right`, unmodified from
+the same version; the file's SHA-256 is
+`3d0919815393eb9e61ba830ca7e6806240a606c099d8cfd244c3b47983fa9779`.
 The chat page uses `stop` from Lucide `square`, `check` from `check` and, for its New chat button,
 the listening player's `plus`, unmodified from the same version.
 The site menu uses `lab` from `flask-conical`, unmodified from the same version.

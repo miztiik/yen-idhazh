@@ -36,6 +36,15 @@ export const CHAT_MODELS_CHANGELOG = [{
   change: "Add each model's reasoning: the markers it writes around its reasoning and the tokens it gets for it. "
     + "Drop max_output_tokens: the settings' answer limit and the reasoning tokens decide.",
   why: "A model that reasons over what it read answers better, and each family marks its reasoning differently.",
+}, {
+  version: "2026-12-29",
+  change: "Add each model's planning: whether it reads the question's intent and plans the searches itself.",
+  why: "A capable model finds what the reader is after; a small one does better when code decides.",
+}, {
+  version: "2026-12-29",
+  change: "Remove planning: every model plans its searches and reasons over what it reads; one that can reason "
+    + "reads the longer instructions.",
+  why: "Readers want reasoning over the news on every device, not a search that code decides.",
 }] as const;
 
 export const ModelIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);

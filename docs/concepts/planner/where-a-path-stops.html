@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Where a path stops - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="planner.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.outcomes > .actions { margin-block: var(--space-3); }
+		.outcome { border-block-start: 3px solid var(--part); }
+		.outcome > p { color: var(--color-text-secondary); }
+		.reasons { margin: var(--space-4) 0 0; }
+		.reasons div { display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr); gap: var(--space-2) var(--space-4); border-block-start: 1px solid var(--color-rule); padding-block: var(--space-3); }
+		.reasons dt { font-weight: 700; }
+		.reasons dd { margin: 0; color: var(--color-text-secondary); }
+		.measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); margin: var(--space-4) 0; }
+		.measures div { border: 1px solid var(--color-rule); border-block-start: 3px solid var(--chart-3); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-3) var(--space-4); }
+		.measures dt { font-weight: 700; }
+		.measures dd { margin: var(--space-1) 0 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.banding { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-5); margin-block-start: var(--space-4); }
+		.banding p { color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.scale { position: relative; display: flex; block-size: 0.9rem; margin-block: var(--space-2); border-radius: var(--radius-full); }
+		.scale .low { background: var(--band-low); border-radius: var(--radius-full) 0 0 var(--radius-full); }
+		.scale .medium { background: var(--band-medium); }
+		.scale .high { background: var(--band-high); border-radius: 0 var(--radius-full) var(--radius-full) 0; }
+		.scale .marker { position: absolute; inset-block-start: -0.35rem; block-size: 1.6rem; inline-size: 0.2rem; border-radius: var(--radius-full); background: var(--color-text); box-shadow: 0 0 0 2px var(--color-surface); transform: translateX(-50%); transition: inset-inline-start 0.16s; }
+		.scale .marker.full { inset-block-start: 0; block-size: 0.9rem; inline-size: 0.3rem; border: 1px solid var(--color-text); background: var(--color-surface); box-shadow: none; }
+		.scale-labels { display: flex; justify-content: space-between; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.banding .slider { margin: var(--space-4) 0 0; }
+		.banding .slider output { color: var(--color-text); font-weight: 700; }
+		.banding-result { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-start: var(--space-4); border-block-start: 1px solid var(--color-rule); padding-block-start: var(--space-4); }
+		.banding .band-result { margin: 0; color: var(--color-text); font-size: var(--text-base); }
+		.band-result[data-band='high'] strong { color: var(--band-high); }
+		.band-result[data-band='medium'] strong { color: var(--band-medium); }
+		.band-result[data-band='low'] strong { color: var(--band-low); }
+		.banding.is-unavailable .scale, .banding.is-unavailable .scale-labels, .banding.is-unavailable .slider { opacity: 0.35; }
+		.retired { margin-block-start: var(--space-4); color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.retired summary { cursor: pointer; color: var(--color-text); font-weight: 700; }
+
+		@container (max-width: 40rem) {
+			.reasons div { grid-template-columns: minmax(0, 1fr); }
+			.banding { grid-template-columns: minmax(0, 1fr); }
+		}
+	</style>
+</head>
+<body>
+	<main>
+		<div class="planner">
+			<h1>Where a path stops</h1>
+			<p class="lead">A feed, an offered link or an article can drop out before a reader sees it. The stage that knew the fact records the reason, and later stages do not rewrite it.</p>
+
+			<h2 data-rail="Stops and reports">Three stops, and one report</h2>
+			<div class="outcomes">
+				<div class="actions" role="tablist" aria-label="Decision outcomes">
+					<button class="pill" id="tab-feed" type="button" role="tab" aria-selected="true" aria-controls="panel-feed">Feed not asked</button>
+					<button class="pill" id="tab-offer" type="button" role="tab" aria-selected="false" aria-controls="panel-offer">Offer rejected</button>
+					<button class="pill" id="tab-portfolio" type="button" role="tab" aria-selected="false" aria-controls="panel-portfolio">Selection loss</button>
+					<button class="pill" id="tab-eval" type="button" role="tab" aria-selected="false" aria-controls="panel-eval">Evaluation outcome</button>
+				</div>
+
+				<section class="panel outcome stage-ask" id="panel-feed" role="tabpanel" aria-labelledby="tab-feed">
+					<h3>A feed can be absent without being dead</h3>
+					<p>The planner asks active catalog feeds unless saved lifecycle evidence says to wait or stop.</p>
+					<dl class="reasons">
+						<div><dt>Resting</dt><dd>A supported rest deadline is still in the future: <span data-setting="restRule"></span>.</dd></div>
+						<div><dt>Retired by evidence</dt><dd><span data-setting="retirementRule"></span> prove the endpoint should stop being asked.</dd></div>
+						<div><dt>Draft or catalog-retired</dt><dd>Lifecycle status never enters the article score; it controls enrollment before network work.</dd></div>
+						<div><dt>Availability unknown</dt><dd>Unknown health alone does not block an active feed. The planner can still ask and record a real result.</dd></div>
+					</dl>
+				</section>
+
+				<section class="panel outcome stage-select" id="panel-offer" role="tabpanel" aria-labelledby="tab-offer" hidden>
+					<h3>The first failed gate owns the reason</h3>
+					<p>Cheap preflight checks happen before article work. Extraction and policy gates follow in a fixed order.</p>
+					<dl class="reasons">
+						<div><dt>Before download</dt><dd>Unsafe or blocked address, already published, settled item failure, another run's current selection, an audio or video target, or a known publication time past the age ceiling.</dd></div>
+						<div><dt>Technical admission</dt><dd>HTTP failure, timeout, parse failure, no text, missing required fields, paywall or configured access block.</dd></div>
+						<div><dt>Content policy</dt><dd>Blocked category, media target, press-release opening, link-heavy text, hidden text or the raw minimum word gate.</dd></div>
+						<div><dt>Freshness</dt><dd>A known age past <span data-setting="ageCeiling"></span> is refused; an age exactly at it passes. Unknown age remains eligible with zero recency points.</dd></div>
+					</dl>
+				</section>
+
+				<section class="panel outcome stage-select" id="panel-portfolio" role="tabpanel" aria-labelledby="tab-portfolio" hidden>
+					<h3>Eligible does not mean selected</h3>
+					<p>The selector fills unique-URL capacity from the whole admitted pool and records every unchosen identity.</p>
+					<dl class="reasons">
+						<div><dt>Chosen winner</dt><dd>The record has the greatest current score. An exact numeric tie uses the smaller candidate ID.</dd></div>
+						<div><dt>Duplicate carrier</dt><dd>Another occurrence carried a canonical URL that a selected record already represents.</dd></div>
+						<div><dt>Capacity reached</dt><dd>The batch filled its unique-URL limit. There is no source quota, score threshold or reserved allocation.</dd></div>
+						<div><dt>Still eligible</dt><dd>A negative score does not stop selection. If unique eligible supply remains, the planner can fill every available slot.</dd></div>
+					</dl>
+				</section>
+
+				<section class="panel outcome stage-check" id="panel-eval" role="tabpanel" aria-labelledby="tab-eval" hidden>
+					<h3>Evaluation reports; publication proceeds</h3>
+					<p>Faithfulness bands help operators inspect summaries. They do not remove the chosen article or silently rerank it.</p>
+					<dl class="reasons">
+						<div><dt>High, medium or low</dt><dd>The band is derived from the text-seen faithfulness score using current configured cuts.</dd></div>
+						<div><dt>Not scored</dt><dd>An unavailable scorer publishes with medium band and explicit <code>not_scored</code>; missing evidence cannot claim high.</dd></div>
+						<div><dt>Low still publishes</dt><dd>A saved low score remains an operator warning. Reader pages do not turn the raw score into a quality badge.</dd></div>
+						<div><dt>No visual</dt><dd>A chart that would not add supported information is a correct outcome, not an evaluation failure.</dd></div>
+					</dl>
+				</section>
+			</div>
+
+			<h2 id="after-summary" data-rail="After the summary">After the summary: one quality measure</h2>
+			<p>The digest worker records HHEM faithfulness after generation. It does not rerun article selection, and it does not currently write the retired heuristic quality family.</p>
+			<dl class="measures">
+				<div><dt><code>hhem</code></dt><dd>Support score for the summary against the exact text the summarizer saw. This score sets the saved band.</dd></div>
+				<div><dt><code>hhem_full</code></dt><dd>Support score against the full sanitized article. The identical text is scored once and reused.</dd></div>
+				<div><dt><code>hhem_delta</code></dt><dd>Always hhem minus hhem_full, rounded to six places. It explains the cut comparison; it does not set a band.</dd></div>
+			</dl>
+			<p class="note stage-check"><strong>Implementation check:</strong> the current writer also saves word counts, compression, truncation evidence, scorer identity and timing. It does not create new rows for coherence, semantic coverage, evidential density or the other retired heuristic cells. The eval schema removes those old names on read.</p>
+
+			<div class="panel banding" id="evaluation-panel">
+				<div>
+					<h3>Banding uses hhem only</h3>
+					<p>Every generated summary is checked against the text the summarizer saw and, where that differs, the full article. Identical text reuses the deterministic answer. The saved publication band uses the first score only.</p>
+					<p>Agreement with a source does not prove that source is correct. A faithfulness score is a support check, not independent fact checking.</p>
+				</div>
+				<div>
+					<div class="scale" aria-hidden="true">
+						<span class="low"></span><span class="medium"></span><span class="high"></span>
+						<span class="marker" id="seen-marker"></span><span class="marker full" id="full-marker"></span>
+					</div>
+					<div class="scale-labels" aria-hidden="true">
+						<span>0.00</span>
+						<span>medium at <span data-setting="bandMedium"></span></span>
+						<span>high at <span data-setting="bandHigh"></span></span>
+						<span>1.00</span>
+					</div>
+					<div class="slider">
+						<label for="seen-score">Text seen</label>
+						<output id="seen-output" for="seen-score"></output>
+						<input id="seen-score" type="range" min="0" max="1" step="0.01" value="0.82">
+					</div>
+					<div class="slider">
+						<label for="full-score">Full article</label>
+						<output id="full-output" for="full-score"></output>
+						<input id="full-score" type="range" min="0" max="1" step="0.01" value="0.68">
+					</div>
+					<div class="banding-result">
+						<p class="band-result" id="band-result" aria-live="polite"></p>
+						<button class="pill" id="score-unavailable" type="button" aria-pressed="false">Show scorer unavailable</button>
+					</div>
+				</div>
+			</div>
+
+			<details class="retired">
+				<summary>Retired heuristic fields that no longer score a new summary</summary>
+				<p id="retired-fields">coverage, new_fact_rate, unsupported_numbers, hedge_dropped, extractiveness, verbatim_run, self_repetition, coherence, semantic_coverage, evidential_density, speculative_density and determinism_violation.</p>
+			</details>
+
+			<div id="settings-source"></div>
+			<p class="reference">
+				The rules in full: <a href="../../architecture/sources/feed-availability.md">feed health</a>,
+				<a href="../../architecture/sources/feed-screening.md">screening</a>,
+				<a href="../../architecture/sources/feed-curation.md">selection</a> and
+				<a href="../evaluation.md">evaluation</a>.
+			</p>
+		</div>
+	</main>
+	<script src="score-planner-articles.js"></script>
+	<script src="draw-planner-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { SETTINGS, gradeBand } = window.plannerScore;
+			const { element, offerSettings } = window.plannerParts;
+			let settings = SETTINGS;
+			let unavailable = false;
+			const byId = (id) => document.getElementById(id);
+
+			const tabs = [...document.querySelectorAll('[role="tab"]')];
+			function showOutcome(button) {
+				for (const tab of tabs) {
+					const active = tab === button;
+					tab.setAttribute('aria-selected', String(active));
+					tab.tabIndex = active ? 0 : -1;
+					byId(tab.getAttribute('aria-controls')).hidden = !active;
+				}
+			}
+			tabs.forEach((button, index) => {
+				button.addEventListener('click', () => showOutcome(button));
+				button.addEventListener('keydown', (event) => {
+					if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+					event.preventDefault();
+					const target = tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+					target.focus();
+					showOutcome(target);
+				});
+			});
+			showOutcome(tabs[0]);
+
+			const seen = byId('seen-score');
+			const full = byId('full-score');
+			const toggle = byId('score-unavailable');
+
+			function drawBand() {
+				const seenValue = Number(seen.value);
+				const fullValue = Number(full.value);
+				const scale = document.querySelector('.scale');
+				scale.querySelector('.low').style.flexBasis = settings.bandMedium * 100 + '%';
+				scale.querySelector('.medium').style.flexBasis = (settings.bandHigh - settings.bandMedium) * 100 + '%';
+				scale.querySelector('.high').style.flexBasis = (1 - settings.bandHigh) * 100 + '%';
+				byId('seen-marker').style.insetInlineStart = seenValue * 100 + '%';
+				byId('full-marker').style.insetInlineStart = fullValue * 100 + '%';
+				byId('seen-output').textContent = seenValue.toFixed(2);
+				byId('full-output').textContent = fullValue.toFixed(2);
+				byId('evaluation-panel').classList.toggle('is-unavailable', unavailable);
+				toggle.setAttribute('aria-pressed', String(unavailable));
+				seen.disabled = unavailable;
+				full.disabled = unavailable;
+
+				const { band } = gradeBand(unavailable ? null : seenValue, settings);
+				const result = byId('band-result');
+				result.dataset.band = band;
+				if (unavailable) {
+					result.replaceChildren(element('strong', '', 'Medium / not scored'),
+						' on publication. Missing evidence is named, and it cannot claim high.');
+					return;
+				}
+				const difference = seenValue - fullValue;
+				const comparison = difference === 0 ? 'full-article score matches'
+					: `full-article comparison is ${Math.abs(difference).toFixed(2)} ${difference > 0 ? 'lower' : 'higher'}`;
+				result.replaceChildren(element('strong', '', band[0].toUpperCase() + band.slice(1)),
+					` from the text-seen score; ${comparison}.`);
+			}
+
+			seen.addEventListener('input', drawBand);
+			full.addEventListener('input', drawBand);
+			toggle.addEventListener('click', () => {
+				unavailable = !unavailable;
+				toggle.textContent = unavailable ? 'Show evaluated' : 'Show scorer unavailable';
+				drawBand();
+			});
+			offerSettings(byId('settings-source'), (next) => {
+				settings = next;
+				drawBand();
+			});
+		})();
+	</script>
+</body>
+</html>

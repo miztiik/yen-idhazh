@@ -1,0 +1,96 @@
+/* Which colours and shared shapes do the chat pages add to the docs frame? */
+.lane-page {
+	--part: var(--chart-1);
+}
+
+.lane-chat {
+	--part: var(--chart-2);
+}
+
+.lane-helper {
+	--part: var(--chart-3);
+}
+
+.tag {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	border: 1px solid color-mix(in srgb, var(--part, var(--color-accent)) 55%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in srgb, var(--part, var(--color-accent)) 14%, transparent);
+	padding: 0.1rem 0.6rem;
+	font-size: var(--text-xs);
+	font-weight: 600;
+}
+
+.code {
+	overflow-wrap: anywhere;
+	border: 1px solid var(--color-rule);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-sunken);
+	padding: var(--space-4);
+	font-family: var(--font-code);
+	font-size: var(--text-sm);
+	line-height: var(--leading-base);
+	white-space: pre-wrap;
+}
+
+.presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin-block-start: var(--space-3);
+}
+
+.presets .pill {
+	font-size: var(--text-sm);
+}
+
+.pill[aria-pressed='true'] {
+	border-color: var(--color-accent);
+	background: var(--tint-accent);
+	color: var(--color-accent);
+}
+
+.check {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.check input,
+.radio input {
+	inline-size: 1.1rem;
+	block-size: 1.1rem;
+	accent-color: var(--color-accent);
+}
+
+.radio {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+fieldset {
+	margin: 0 0 var(--space-4);
+	border: 0;
+	padding: 0;
+}
+
+legend {
+	margin-block-end: var(--space-2);
+	padding: 0;
+	font-weight: 700;
+}
+
+.links {
+	display: grid;
+	gap: var(--space-2);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.links a {
+	font-weight: 600;
+}

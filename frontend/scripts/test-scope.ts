@@ -151,6 +151,9 @@ const NATIVE_SERVICE_INPUTS = [
 	/^\.github\/workflows\/(?:llm-council|feed-ingest-plan-test)\.yml$/
 ];
 
+// The site serves the HTML docs, so a change to one is checked by the site build.
+const PUBLISHED_DOCS = /^docs\/.+\.(?:html|css|js)$/;
+
 // A tool that no stage, build or workflow imports or runs, and its own tooling
 // test, can break only that test. One that something else reaches stays off this
 // list and falls to full coverage.
@@ -172,6 +175,9 @@ export function selectPaths(paths: readonly string[]): Selection {
 		if (DOC_TEST_INPUTS[path]) {
 			selected = DOC_TEST_INPUTS[path];
 			reason = 'documentation a test reads';
+		} else if (PUBLISHED_DOCS.test(path)) {
+			selected = [];
+			reason = 'HTML docs the site publishes';
 		} else if (/^(docs\/|TODO\/|(?:README|AGENTS|CLAUDE)\.md$|\.claude\/|\.github\/(agents|instructions|prompts|skills)\/)/.test(path)) {
 			selected = [];
 		} else if (TOOLING_ONLY.has(path)) {

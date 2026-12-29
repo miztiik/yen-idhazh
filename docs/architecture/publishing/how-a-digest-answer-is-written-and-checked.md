@@ -1,6 +1,6 @@
 # How a digest answer is written and checked
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Once [story choice](how-a-reader-asks-the-digest.md) has found candidate
 stories, how does a model in the reader's browser answer from them, and how is
@@ -16,13 +16,14 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat).
 
 | Stage | What happens | Who does it |
 | --- | --- | --- |
-| Query | Rules decide the kind of question; the chat model states what is asked, or that it is small talk | Rules, then the chat model |
-| Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words | The search encoder and code |
-| Rerank | Each candidate is scored against the question, and those that answer it are kept, one telling of each story | The reranker |
+| Query | Rules decide the kind of question; the chat model also reads what the reader wants and plans searches, or calls it small talk | Rules, then the chat model |
+| Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words, plus older ones for [background](how-a-reader-asks-the-digest.md#which-days-it-reads) | The search encoder and code |
+| Rerank | Each candidate is scored against the question and the planned searches; those that answer and add something are kept | The reranker |
 | Write | The model reads the kept stories and answers in its own words, shown as it writes | The chat model |
-| Check | Once the answer is shown, each claim is checked against the stories, for the scores only | The verifier |
+| Check | Once the answer is shown, each claim is checked against the stories, listed under it and scored | The verifier |
 
-A count stops after retrieval: code writes its sentence and no model runs. Plain
+A count stops after retrieval: code writes its sentence and no model runs. A
+question no story answers stops after reranking, with a configured reply. Plain
 small talk stops after the query, with a configured reply. An
 overview keeps the days' leads without reranking. `runChatTurn` takes the
 request (question, the previous turn, today's UTC day and the device's
@@ -40,56 +41,86 @@ beside the chat model.
 [Rules decide the kind](how-a-reader-asks-the-digest.md#each-kind-of-question-reads-differently).
 A message made only of `small_talk` phrases ("hi, who are you") gets its group's
 `reply`, with no model and no story. For a question or a follow-up, the chat
-model then writes what the reader wants to know as one question that stands on
-its own, in at most `rewrite.output_tokens` tokens, from a few examples. A model
-that can reason does so first (`rewrite.think`). A follow-up's call also reads
-the previous question and the title of the first story its answer cited, fenced
-as untrusted text, so "when does it reopen" can name what "it" is.
+model then reads what the reader wants and plans the search, on every device, in
+at most `intent.output_tokens` tokens, from a few examples. It does not reason
+first (`intent.think`), and its reply is started with `intent.prefill`: asked
+alone, a small reasoning model answered the question instead of planning. It
+replies with labelled lines:
 
-For a greeting, thanks or a question about the assistant, the model may reply
-`CHAT` instead. A small model can say so of a news question, so it holds only
-when no story [answers the question](#rerank). Then the model replies in a
-sentence or two under `prompts.chat_system`, with no story and no check.
+- `Intent:` what the reader wants to understand;
+- `Type:` fact, why, impact, next, compare, who, status, what or chat;
+- `Question:` the question as one sentence that stands on its own;
+- `Search:` up to `max_searches` short searches: the answer, the cause, and
+  reactions or what comes next.
 
-The model's question is used only when it is one line within `max_words` and
-`max_chars`, keeps every number and acronym of the question and
-`keep_topic_share` of its topic words, adds at most `max_new_words` new words,
-none a number or a name, does not end in a full stop or colon, and does not
-speak to the reader ("you", "I"): a statement or a new name is the model
-answering from memory. The question's own words are always searched as well, so
-a rejected reply loses nothing. The export keeps the model's whole reply, its
-reasoning and why a reply was rejected. The reranker reads the model's question
-when it was kept, and otherwise the reader's, which for a follow-up is the
-previous question and the new one.
+A follow-up's call also reads the previous question and the title of the first
+story its answer cited, fenced as untrusted text, so "who does that affect" can
+name what "that" is. A question typed all in capitals is read lower-cased. The
+type words in `intent.type_words` ("why", "affect", "what next") decide the type
+first, then the model's `Type:`, else `what`.
+
+The labelled lines are the only ones read, and nothing after the searches is.
+`Type: chat` marks a greeting, thanks or a question about the assistant. A small
+model can say so of a news question, so it holds only when no story
+[answers the question](#rerank). Then the model replies in a sentence or two
+under `prompts.chat_system`, with no story and no check.
+
+The restated question is used only when it is one line, or a question followed
+by more, within `max_words` and `max_chars`, keeps every number and acronym of
+the question and `keep_topic_share` of its topic words, adds at most
+`max_new_words` new words, none a number or a name, does not end in a full stop
+or colon, and does not speak to the reader ("you", "I"): a statement or a new
+name is the model answering from memory. A search is used only when it is within
+`max_search_words` and `max_chars`, carries no address and names at least one of
+the question's topic words. A follow-up's question and searches must instead
+name the earlier subject, two of its topic words or all of fewer, or they wander
+to whatever shares a common name. The question's own words are always searched,
+so a rejected line loses nothing. The export keeps the whole reply, its
+reasoning, and why a question was rejected.
 
 ## Rerank
 
-The reranker scores each candidate's title and summary against the question.
-Up to the device's `stories` are kept, best first, one telling of each story,
-leaving out those below `rerank.keep_logit`. When none reaches it, the best
-`rerank.weak_stories` are read and the model is told none answers directly. A
-follow-up keeps the last answer's cited stories in at most half the places,
-however they score. With no candidate story in the window no model runs. When
-the helper models cannot load, the retrieval order stands. On the case set the
-best story of an answerable question scored -2.7 or more, and most unanswerable
-ones -6.6 or less, so the floor sits between them.
+The reranker scores each candidate's title and summary against the question (the
+restated one when kept, else the reader's, which for a follow-up is the previous
+question and the new one) and against each planned search.
+Up to the device's `stories` are kept from those reaching `rerank.keep_logit`
+against the question and scoring within `rerank.keep_margin` of the best, and,
+once any reaches the floor, from those a search scores at
+`rerank.search_keep_logit` or more. Each story ranks at its best score, a
+search's less `rerank.search_discount`. They are taken one at a time by maximal
+marginal relevance: each is the one that answers best while adding what the
+chosen ones do not say (`rerank.mmr_lambda`, the share given to relevance; the
+rest penalises words shared with a chosen story). So a second report of an event
+is read when it adds a reason or a reaction, and left out when it only repeats.
+A follow-up keeps the last answer's cited stories in at most half the places,
+however they score. When no story reaches the floor, the chat says it does not
+know (`weak_reply`), lists the best `rerank.weak_stories` and asks no model: told
+that no story answers, small models answered anyway. With no candidate story in
+the window no model runs either. When the helper models cannot load, the
+retrieval order stands, one telling of each event. On the case set every
+answerable question had a story above the floor, and 8 of the 11 unanswerable
+ones had none.
 
 ## Write
 
-The prompt is a system turn with `prompts.answer_system`, today's date filled
-in, and then one user turn: the stories, numbered, each with its title, source,
-day and summary (whole sentences up to the device's `story_chars`), fenced as
-untrusted text; the question, after the previous one for a follow-up; the
-`weak_note` when no story answers; and the instruction for a question or an
-overview. The system prompt asks for an answer in the model's own words with the
-story number after each fact, and the instruction asks for "I don't know" when
-the stories do not contain the answer.
+The prompt is a system turn, today's date filled in, and then one user turn: the
+stories, numbered, each with its title, source, day and summary (whole sentences
+up to the device's `story_chars`), fenced as untrusted text; the question, after
+the previous one for a follow-up; and the instruction. The prompts make the model
+a thinking partner rather than a lecturer: name who claims what, set accounts
+that disagree side by side, give a cause only when a story reports one, say when
+the facts fall short, and test a view the reader offers. A model that can reason
+reads `prompts.answer_system` and the instruction for the question's type
+(`prompts.type_instructions`, ending with `prompts.closing`). A small model,
+which copies long instructions back, reads the short `prompts.plain_system` and
+instruction. Both ask for the story number after each fact, and for "I don't
+know" when the stories do not contain the answer.
 
 Story text passes through the shared
 [source-text cleaner](../contracts/schemas.md) and is joined to one line a field,
 and its bracketed numbers become round brackets, so a story can write neither a
 new story, a new question nor a citation. The model gets no tools. Each prompt is
-fresh: a follow-up carries its subject through the rewritten question, or else
+fresh: a follow-up carries its subject through the restated question, or else
 the previous question, not through history. The prompt is counted with the
 model's own tokenizer, and the last-ranked stories are left out until the answer
 fits within the device's `context_tokens`.
@@ -97,7 +128,7 @@ fits within the device's `context_tokens`.
 With `think` on, a model that can
 [reason](how-a-readers-browser-loads-a-chat-model.md#answering-and-stopping)
 works through the stories before it answers. Its reasoning tokens are added to
-the answer limit, and the reader sees only the answer.
+the answer limit. The reader sees the reasoning as a step before the answer.
 
 ### What the reader sees
 
@@ -113,17 +144,26 @@ written before a sentence moves after it, where the check and the page read it.
 A citation or word still being written is held back until whole. Nothing else is
 withheld or changed, and the page draws it as text, never as markdown or HTML.
 
+Small models often number the wrong story, or none. So once the answer is whole,
+[`cite-sentences.ts`](../../../packages/curious-chat/src/cite-sentences.ts)
+checks each sentence's words against each read story's title and summary, rarer
+words counting more. When a story holds `cite.min_share` of them, the sentence
+cites it, unless a story the model cited is within `cite.margin` of the best.
+Refusals and lead-ins are left alone, and the words never change.
+
 | Outcome | When | What the reader sees |
 | --- | --- | --- |
 | `answered` | The model wrote | The answer, its citations and its sources |
+| `declined` | No candidate story reaches `rerank.keep_logit` | `weak_reply` and the closest stories |
 | `nothing_found` | No candidate story | Which days were searched |
 | `count` | A count | The count sentence code wrote |
 
 ## Check
 
-After the answer is shown, its claims are checked. The verdicts feed the
-[measures](#measures-of-each-turn), the console and the export; they never change
-what the reader sees.
+After the answer is shown, its claims are checked. The page lists each claim as
+supported, not found or contradicted, and the verdicts feed the
+[measures](#measures-of-each-turn), the console and the export. They never change
+the answer's words.
 
 The answer is split into sentences with
 [compromise](https://github.com/spencermountain/compromise), which keeps
@@ -135,14 +175,18 @@ dropped, so what is checked is the fact. A refusal ("I don't know if ..."), talk
 about answering ("Okay, here is my response"), or a line ending in a colon claims
 nothing.
 
-The verifier is a natural language inference model: for a story's text and a
-claim, it says how likely the story entails the claim and how likely it
-contradicts it. It reads every claim against the stories it cites, and against
-every other story near it in meaning (`verify.premise_similarity_min`). A story
-disputes a claim when it contradicts it (`contradict_min`) more strongly than it
-entails it and reports every figure the claim states; a story silent on a date
-cannot contradict it. A figure written as money ("$96.65", "400 crore rupees")
-must be money in the story too, so an exchange rate cannot support a sum sold.
+The verifier is a natural language inference model: for a passage and a claim,
+it says how likely the passage entails the claim and how likely it contradicts
+it. A story is read as short passages, its title and each sentence with the one
+before it, under its source and day. Each claim is read against the
+`verify.passages` passages sharing most of its words, rarer words counting more,
+and each cited story's closest. A story entails a claim when a passage of it
+does. It disputes a claim when none does, a passage holding `contradict_share` of
+the claim's words contradicts it (`contradict_min`) more strongly than it entails
+it, and the story reports every figure the claim states; a story silent on a
+date cannot contradict it. A figure written as money ("$96.65", "400 crore
+rupees") must be money in the story too, so an exchange rate cannot support a sum
+sold.
 
 | Verdict | When |
 | --- | --- |
@@ -174,12 +218,15 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | --- | --- | --- |
 | `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a reasoning model adds its `reasoning.tokens` to the answer |
 | `think` | on | Whether a model that can reason does so before it answers |
-| `rewrite` | on, reasoning; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | What is asked, or small talk: its rules, examples and guards |
-| `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
-| `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories` | true, -5, 2 | Reranking, the score below which a story is left out, and how many are read when none reaches it |
-| `verify` | entail 0.5, strong entail 0.9, contradict 0.7, similarity 0.35 | The verifier's thresholds |
+| `intent` | on, no reasoning, started with "Intent:"; 128 tokens, 3 searches of 12 words; question 20 words, 200 characters, share 0.6, 3 new words | The planning call: its rules, examples and guards, and the words that decide a question's type |
+| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 10, 0.2 | Stories handed to the reranker from the window and from before it, and the least similar one by meaning |
+| `rerank.enabled`, `rerank.keep_logit`, `rerank.keep_margin`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 8, 2, 0.8 | Reranking, the score below which a story is left out, how far below the best it may score, how many are listed when none reaches the floor, and the share of relevance against new content |
+| `rerank.search_keep_logit`, `rerank.search_discount` | 0, 1 | The score a story needs against a planned search to be read, and how much less that score counts in the ranking |
+| `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |
+| `cite.min_share`, `cite.margin` | 0.5, 0.15 | When a sentence is re-cited from the stories' words |
+| `verify` | entail 0.5, strong entail 0.9, contradict 0.9 by a passage with 0.4 of the claim's words, 4 passages | The verifier's passages and thresholds |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
-| `prompts` | - | The answer rules, the weak-match note, the question and overview instructions and the small-talk rules |
+| `prompts` | - | The answer rules for each model style, the instruction for each question type and overview, and the small-talk rules |
 
 ## Limits
 
@@ -190,7 +237,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
   against "1,400,000" fails).
 - The verifier can miss a fair paraphrase, and it can pass a claim that swaps who
   did what, such as "prosecutors accuse" for a former official's accusation.
-- The `verify` thresholds are tuned on claims from the case set; the other
+- The `verify` thresholds are tuned on claims from a few answers; the other
   thresholds are estimates.
 
 ## Design rationale
@@ -203,8 +250,8 @@ of the 139 true ones and 13 of the 47 false ones. The reader's device picks the
 model, so the page cannot rest on a filter that rewrites each model's answer.
 The model is asked to cite, each source is one click away, and the check feeds
 the score that picks models and prompts. The cost: a small model's mistake now
-reaches the reader. Marking doubtful sentences was rejected: it shows machinery,
-and the verifier is wrong often enough to mislead.
+reaches the reader. So the checks are listed beside the answer, never marked
+inside it, with a note that the small checking model can be wrong.
 
 ### Whole summaries, not picked sentences
 
@@ -224,28 +271,35 @@ story says it: a reversed fact scores as high as a true one. A natural language
 inference model reads both and says whether one follows from the other, or
 contradicts it.
 
+### Short passages, not whole stories
+
+Against a whole story of up to 1600 characters, the small verifier missed facts
+one sentence states and called true claims contradicted. On 73 claims from five
+answers, reading the passages that share a claim's words confirmed 22 against 12,
+and the only two it called contradicted were both wrong.
+
 ### One strong entailment decides a dispute
 
 Counting the stories that entail a claim against those that contradict it went
-wrong both ways: unrelated stories read as contradicting disputed true claims, and
-two weak entailments outvoted one clear contradiction. The rules were compared on
-186 claims from case-set answers on which they disagreed, each labelled by hand.
-This one confirms 123 of the 139 true claims and 13 of the 47 false ones;
-counting, with unrelated text read from a similarity of 0.15, confirmed 74 and 41.
+wrong both ways: unrelated stories read as contradicting disputed true claims,
+and two weak entailments outvoted one clear contradiction. So one strong
+entailment carries a disputed claim.
 
-### Short instructions with the words to say
+### Short instructions for the smallest models
 
 Longer instructions failed on the smallest models: they copied them back ("You
 don't know"), and an invitation to add background produced invented facts, such
-as a statue that was never unveiled. Short positive instructions that give the
-exact words, "I don't know", cited facts and declined unanswerable questions more
-often on the case set.
+as a statue that was never unveiled. So their instructions stay short and give
+the exact words, "I don't know", which cited facts and declined unanswerable
+questions more often on the case set. Larger models can follow a structure, so
+they are asked to explain: a summary of the top stories is not an answer to why.
 
-### A query beside the question
+### Searches beside the question
 
-The model's search query only adds a ranking. A small model can lose a name or
-invent a date, so the guards reject such queries and the question's own words
-are always searched.
+A planned search only adds a ranking, and only once a story answers the question
+itself, so a wandering search cannot fill the answer alone. A small model can
+lose a name or invent a date, so the guards reject such lines and the question's
+own words are always searched.
 
 ### A library splits the sentences
 
@@ -258,11 +312,13 @@ number, so those two parts are joined again.
 ### A fresh prompt, not compressed history
 
 Compressing the conversation with the model would re-read the context on every
-pass and summarise summaries. A follow-up's rewritten question carries its
+pass and summarise summaries. A follow-up's restated question carries its
 subject, so the prompt never fills.
 
 ## See also
 
 - [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which candidate stories are found.
 - [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the chat model, the helpers, and how writing is stopped.
+- [How a digest answer suggests the next question](how-a-digest-answer-suggests-the-next-question.md) - what follows an answer.
+- [How Kurious is put together](how-curious-chat-is-put-together.md) - the parts and where they run.
 - [What the chat models score on the case set](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md) - how good the answers are.

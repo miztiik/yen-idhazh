@@ -10,8 +10,14 @@ export const SENTENCE_FLAGS = [
   "uncited_sentence", "unsupported_sentence", "unsupported_number", "contradicted_sentence",
 ] as const;
 export const VERDICTS = ["supported", "contradicted", "unconfirmed"] as const;
-/** What the reader gets: the model's answer, nothing, or a count code wrote; older files hold related too. */
-export const OUTCOMES = ["answered", "related", "nothing_found", "count"] as const;
+/**
+ * What the reader gets: the model's answer, nothing, a count code wrote, or "I don't know" from the
+ * chat itself when no story scores as answering; older files hold related too.
+ */
+export const OUTCOMES = ["answered", "related", "nothing_found", "count", "declined"] as const;
+/** What kind of answer a question asks for; it decides how the answer is written. */
+export const QUESTION_TYPES = ["fact", "why", "impact", "next", "compare", "who", "status", "what"] as const;
+export type QuestionType = (typeof QUESTION_TYPES)[number];
 export const STAGES = ["query", "retrieve", "rerank", "reason", "respond", "score"] as const;
 export type Stage = (typeof STAGES)[number];
 export type Outcome = (typeof OUTCOMES)[number];
@@ -28,7 +34,7 @@ export type Timings = z.infer<typeof TimingsSchema>;
 
 export const SentenceSchema = z.strictObject({
   text: z.string().describe("Without citation marks, list bullets, emphasis marks or a leading Yes or No."),
-  wrote: z.array(z.int()).describe("The story numbers the model wrote on it."),
+  wrote: z.array(z.int()).describe("The story numbers shown on it, the model's or the page's re-cited ones."),
   cites: z.array(z.int().positive()).describe("The stories it cites, by number in the prompt."),
   supporting: z.array(z.int().positive()).describe("Every story the verifier found to entail it."),
   assigned: z.boolean().describe("The model cited no story, and the verifier chose the one in cites."),
@@ -45,9 +51,12 @@ export const QueryStageSchema = z.strictObject({
   model_reply: z.string().nullable().describe("The model's whole reply to the query call; null when not asked."),
   reasoning: z.string().nullable().default(null).describe("What the model reasoned before that reply."),
   timings: TimingsSchema.nullable().default(null).describe("What the query call cost; null when not asked."),
+  intent: z.string().nullable().default(null).describe("What the reader wants to understand, as the model put it."),
+  type: z.enum(QUESTION_TYPES).nullable().default(null).describe("The kind of answer asked for."),
   rewrite: z.string().nullable().describe("What the reader wants to know, as the model put it, when the guards accept it."),
-  rejected: z.string().nullable().describe("Why the model's reply was not used; null when none was rejected."),
-  standalone: z.string().describe("The question the reranker and the answer prompt read."),
+  searches: z.array(z.string()).default([]).describe("The model's accepted searches."),
+  rejected: z.string().nullable().describe("Why the model's question was not used; null when none was rejected."),
+  standalone: z.string().describe("The question the reranker reads."),
   searched: z.array(z.string()).describe("The texts ranked against the stories; empty for chat."),
 });
 export type QueryStage = z.infer<typeof QueryStageSchema>;
@@ -56,7 +65,9 @@ export const CandidateSchema = z.strictObject({
   date: Day,
   item_id: z.string(),
   score: z.number().describe("The fused retrieval score."),
-  rerank: z.number().nullable().describe("The reranker's logit; null when it did not run."),
+  rerank: z.number().nullable().describe("The reranker's logit against the question; null when it did not run."),
+  search_rerank: z.number().nullable().default(null)
+    .describe("Its best logit against the model's searches; null when there were none."),
   kept: z.boolean().describe("Whether the model read it."),
 });
 export type CandidateTrace = z.infer<typeof CandidateSchema>;
@@ -81,6 +92,13 @@ export const MetricsSchema = z.strictObject({
 });
 export type Metrics = z.infer<typeof MetricsSchema>;
 
+export const FollowUpStageSchema = z.strictObject({
+  reply: z.string().describe("The model's whole reply when asked what to ask next."),
+  questions: z.array(z.string()).describe("The suggestions offered."),
+  rejected: z.array(z.strictObject({ text: z.string(), reason: z.string() })).describe("Lines left out, and why."),
+});
+export type FollowUpStage = z.infer<typeof FollowUpStageSchema>;
+
 export const TurnTraceSchema = z.strictObject({
   outcome: z.enum(OUTCOMES),
   query: QueryStageSchema.nullable().describe("Null for a count, which ranks no text."),
@@ -92,5 +110,7 @@ export const TurnTraceSchema = z.strictObject({
   helpers: z.strictObject({ reranker: z.string().nullable(), verifier: z.string().nullable() })
     .describe("The repositories of the helper models that ran; null when one did not."),
   metrics: MetricsSchema.nullable(),
+  follow_ups: FollowUpStageSchema.nullable().default(null)
+    .describe("The next questions suggested after the answer; null when none were asked for."),
 });
 export type TurnTrace = z.infer<typeof TurnTraceSchema>;

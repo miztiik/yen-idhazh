@@ -5,10 +5,12 @@
 	import Icon from '$lib/icons/Icon.svelte';
 
 	let {
+		tagline,
 		suggestions,
 		leads,
 		onpick
 	}: {
+		tagline: string;
 		suggestions: { text: string; icon: string }[];
 		/** The newest day's leading stories; null when none are offered. */
 		leads: { date: string; stories: { title: string; source_name: string }[] } | null;
@@ -18,6 +20,7 @@
 
 <div class="empty">
 	<span aria-hidden="true"><ChatGlyph size={56} /></span>
+	<p class="tagline">{tagline}</p>
 	<h2>What would you like to know?</h2>
 	<p>Answers cite their sources.</p>
 	{#if leads}
@@ -66,6 +69,22 @@
 	h3 {
 		color: var(--color-text-secondary);
 		font-size: var(--text-sm);
+	}
+	/* The brand line wears the wordmark's face and colours. */
+	.tagline {
+		background: var(--gradient-wordmark);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+		font-family: var(--font-wordmark, var(--font-display));
+		font-size: var(--text-lg);
+		letter-spacing: var(--wordmark-tracking);
+	}
+	@supports not (background-clip: text) {
+		.tagline {
+			background: none;
+			color: var(--color-text);
+		}
 	}
 	section {
 		inline-size: min(100%, 52rem);

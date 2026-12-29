@@ -17,6 +17,8 @@ import { readingKey } from '../src/lib/speech/name-reading-key';
 import { sentenceAtOffset } from '../src/lib/speech/find-pointed-sentence';
 import { barHeights, loudnessAt, measureLoudness } from '../src/lib/speech/measure-loudness';
 import { scrollFor } from '../src/lib/speech/follow-reading';
+import { shapeSoundBars } from '../src/lib/speech/shape-sound-bars';
+import { shareOfSentence } from '../src/lib/speech/share-of-sentence';
 import { splitSentences } from '../src/lib/speech/split-sentences';
 
 const VOICES = ['maeve', 'edwin', 'bryony', 'hugh'];
@@ -194,7 +196,8 @@ async function siteListening(directory: string, reader: ReturnType<typeof open>[
 	}).outputText;
 	const code = compileModule(script, { generate: 'server' })
 		.js.code.replaceAll("'./start-listening-session'", "'./session.mjs'")
-		.replaceAll("'./unlock-sound'", "'./unlock.mjs'");
+		.replaceAll("'./unlock-sound'", "'./unlock.mjs'")
+		.replaceAll("'./share-of-sentence'", JSON.stringify(pathToFileURL(resolve('src', 'lib', 'speech', 'share-of-sentence.ts')).href));
 	writeFileSync(join(directory, 'listening.mjs'), code);
 	writeFileSync(join(directory, 'session.mjs'), 'export const startListeningSession = () => globalThis.listeningSession;\n');
 	writeFileSync(join(directory, 'unlock.mjs'), 'export const unlockSound = (audio) => audio;\n');
@@ -209,6 +212,7 @@ test('a named list keeps its name while the player loads for its first story', a
 	listening.pressList('top-stories', [story('a', 'One.')]);
 	await playing(0, 0);
 	expect([listening.list, listening.story, listening.playing]).toEqual(['top-stories', 'a', true]);
+	expect([listening.sentence, listening.sentences]).toEqual([0, 1]);
 });
 
 test('"say that again" restarts a sentence heard for a while, else steps back one', async () => {
@@ -300,6 +304,22 @@ test('pointing picks the sentence under the pointer, and following scrolls only 
 	expect([sentenceAtOffset(sentences, 1, 6), sentenceAtOffset(sentences, 1, 4)]).toEqual([2, -1]);
 	const band = { top: 0.15, bottom: 0.65, aim: 0.3 };
 	expect([scrollFor(300, 800, band), scrollFor(700, 800, band), scrollFor(40, 800, band)]).toEqual([null, 460, -200]);
+});
+
+test('the five bars keep the middle below both crests and the edges lowest, at any loudness', () => {
+	for (const [now, earlier] of [[0, 0], [1, 0], [0, 1], [0.5, 0.2], [1, 1]] as const) {
+		const [edge, left, middle, right, otherEdge] = shapeSoundBars((ago) => (ago > 0.07 ? earlier : now));
+		expect(otherEdge).toBe(edge);
+		expect(edge).toBeLessThan(middle!);
+		expect(middle).toBeLessThan(Math.min(left!, right!));
+	}
+});
+
+test('a ring fills with the sound where it can be measured, else with the words said', () => {
+	const reading = { status: 'playing', sentence: 0, sentences: [{ part: 0, start: 0, end: 8, text: 'One two.' }], word: { from: 0, to: 3 } } as const;
+	expect(shareOfSentence({ loudness: new Float32Array(200), seconds: 0.5 }, reading)).toBeCloseTo(0.25);
+	expect(shareOfSentence(null, reading)).toBeCloseTo(3 / 8);
+	expect(shareOfSentence(null, { ...reading, status: 'between' })).toBe(1);
 });
 
 test('the meters read how loud the sentence is at each moment', () => {

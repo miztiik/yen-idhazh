@@ -5,10 +5,13 @@
 	import { readingKey } from '$lib/speech/name-reading-key';
 	import type { ReadAlong } from '$lib/speech/read-along';
 	import type { ReadingState, StoryReader } from '$lib/speech/read-stories-aloud';
+	import { shareOfSentence } from '$lib/speech/share-of-sentence';
 	import type { BrowserSpeechConfig } from '@idhazh/common-contracts/config-files/browser-speech-config';
 	import Notice from './Notice.svelte';
+	import SentenceRing from './SentenceRing.svelte';
 	import SentenceWave from './SentenceWave.svelte';
 	import SourceMark from './SourceMark.svelte';
+	import SpeedControl from './SpeedControl.svelte';
 	import VoiceMenu from './VoiceMenu.svelte';
 
 	const HINT_KEY = 'idhazh-listen-hint';
@@ -66,6 +69,7 @@
 	const reached = $derived(
 		waiting ? (percent ?? 0) / 100 : reading?.word && sentence ? reading.word.to / sentence.text.length : 0
 	);
+	const share = (still: boolean) => shareOfSentence(still ? null : reader.heard(), reading);
 
 	const unavailable = $derived(reading?.unavailable ?? null);
 	// Only a new failure raises the toast; later updates must not reopen a closed one.
@@ -170,9 +174,20 @@
 					<button type="button" class="round" aria-label="Say that again" disabled={waiting} onclick={reader.previousSentence}>
 						<Icon id="rotate-ccw" size={20} />
 					</button>
-					<button type="button" class="play" aria-label={reading.wantsPlay ? 'Pause' : 'Play'} disabled={waiting} onclick={reader.toggle}>
-						<Icon id={reading.wantsPlay ? 'pause' : 'play'} size={20} />
-					</button>
+					<span class="play-ring">
+						<button type="button" class="play" aria-label={reading.wantsPlay ? 'Pause' : 'Play'} disabled={waiting} onclick={reader.toggle}>
+							<Icon id={reading.wantsPlay ? 'pause' : 'play'} size={20} />
+						</button>
+						{#if !waiting && reading.sentences.length > 0}
+							<SentenceRing
+								diameter={48}
+								count={reading.sentences.length}
+								at={reading.sentence}
+								running={reading.status === 'playing'}
+								{share}
+							/>
+						{/if}
+					</span>
 					<button type="button" class="round" aria-label="Next story" disabled={waiting} onclick={reader.nextStory}>
 						<Icon id="skip-forward" size={20} />
 					</button>
@@ -180,19 +195,7 @@
 			</div>
 
 			<div class="extras">
-				<div class="speed" role="group" aria-label="Speed">
-					<button type="button" class="step" aria-label="Slower" disabled={reading.rate === config.rates[0]} onclick={() => reader.stepRate(-1)}>
-						<Icon id="minus" size={14} />
-					</button>
-					<select aria-label="Reading speed" value={reading.rate} onchange={(event) => reader.setRate(Number(event.currentTarget.value))}>
-						{#each config.rates as rate (rate)}
-							<option value={rate}>{rate}x</option>
-						{/each}
-					</select>
-					<button type="button" class="step" aria-label="Faster" disabled={reading.rate === config.rates.at(-1)} onclick={() => reader.stepRate(1)}>
-						<Icon id="plus" size={14} />
-					</button>
-				</div>
+				<SpeedControl rates={config.rates} rate={reading.rate} onpick={reader.setRate} onstep={reader.stepRate} />
 				{#if fallback !== 'unsupported'}
 					<VoiceMenu {reading} {config} onchoose={reader.chooseVoice} />
 				{/if}
@@ -340,8 +343,7 @@
 		opacity: 0.4;
 	}
 	.round,
-	.play,
-	.step {
+	.play {
 		display: inline-flex;
 		flex: none;
 		align-items: center;
@@ -356,18 +358,21 @@
 		inline-size: 2.5rem;
 		block-size: 2.75rem;
 	}
-	.round:hover:not(:disabled),
-	.step:hover:not(:disabled) {
+	.round:hover:not(:disabled) {
 		color: var(--color-accent-strong);
 		background: var(--color-tint-accent);
 	}
 	.wide {
 		display: none;
 	}
+	.play-ring {
+		position: relative;
+		display: inline-flex;
+		margin-inline: var(--space-1);
+	}
 	.play {
 		inline-size: 3rem;
 		block-size: 3rem;
-		margin-inline: var(--space-1);
 		background: var(--color-accent);
 		color: var(--color-on-accent);
 	}
@@ -379,33 +384,6 @@
 		background: var(--color-accent);
 		color: var(--color-on-accent);
 		font-weight: 600;
-	}
-	.speed {
-		display: flex;
-		align-items: center;
-		border: 1px solid var(--color-rule);
-		border-radius: var(--radius-full);
-	}
-	.step {
-		inline-size: 1.75rem;
-		block-size: 2.75rem;
-	}
-	select {
-		min-block-size: 2.5rem;
-		border: 0;
-		background: transparent;
-		color: var(--color-text);
-		font: inherit;
-		font-size: var(--text-sm);
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
-		text-align: center;
-		appearance: none;
-		cursor: pointer;
-	}
-	option {
-		background: var(--color-surface-raised);
-		color: var(--color-text);
 	}
 	.auto {
 		display: inline-flex;
@@ -442,15 +420,9 @@
 	.auto[aria-checked='true'] .track::after {
 		translate: 0.75rem 0;
 	}
-	button:focus-visible,
-	select:focus-visible {
+	button:focus-visible {
 		outline: 2px solid var(--color-accent);
 		outline-offset: 2px;
-	}
-	@container (max-width: 21.5rem) {
-		.step {
-			display: none;
-		}
 	}
 	/* A message needs the whole first row on a phone. */
 	@container (max-width: 47.99rem) {

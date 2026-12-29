@@ -1,30 +1,36 @@
 /** What does the reader want to know, and is it something to search the stories for? */
+import { findPhrase } from "./classify-question";
 import type { BrowserChatSettings } from "./declare-chat-config";
-import type { QueryStage } from "./declare-turn-trace";
-import type { LoadedChatModel } from "./load-chat-model";
+import type { QueryStage, QuestionType } from "./declare-turn-trace";
+import type { ChatReply, LoadedChatModel, ReplyOptions } from "./load-chat-model";
+import { readIntent, type ReadIntent } from "./read-intent";
 import type { RememberedTurn } from "./record-chat-turn";
-import { acceptRewrite, buildRewriteMessages } from "./rewrite-query";
+import { buildIntentMessages } from "./rewrite-query";
 import { planStories, type StoryPlan } from "./select-stories";
-
-/** What the query prompt asks the model to reply when the reader is only chatting. */
-const CHAT_REPLY = "CHAT";
+import { splitWords } from "./split-words";
 
 export interface Route {
   /** How the stories are searched; unused for plain small talk. */
   plan: StoryPlan;
-  /** Null when no model was asked. */
+  /** Null when the question is not searched by meaning: small talk, an overview or a count. */
   query: QueryStage | null;
   /**
    * "plain": small talk by the listed phrases. "if_unanswered": the model called it small talk, which
    * holds only when no story answers it, so a news question is never chatted away.
    */
   chat: "plain" | "if_unanswered" | null;
+  /** The kind of answer to write; null when there is no query. */
+  type: QuestionType | null;
+  /** The model's searches, ranked beside the question's own words. */
+  searches: string[];
 }
 
 export interface RouteRequest {
   question: string;
   /** The previous turn, which a follow-up points back to. */
   earlier: RememberedTurn | null;
+  /** True for a question suggested under the last answer. */
+  followUp?: boolean;
   /** Today's UTC day, as YYYY-MM-DD. */
   today: string;
 }
@@ -34,45 +40,50 @@ export interface QueryModel {
   reasoningTokens: LoadedChatModel["reasoningTokens"];
 }
 
-const saysChat = (reply: string) =>
-  (reply.trim().split("\n")[0] ?? "").replace(/[^\p{L}]/gu, "").toUpperCase() === CHAT_REPLY;
+/** The type the question's own words name, by the first listed group they hold. */
+function typeByWords(question: string, settings: BrowserChatSettings): QuestionType | null {
+  const words = splitWords(question);
+  return settings.intent.type_words.find(group => findPhrase(words, group.words) !== null)?.type ?? null;
+}
 
 export async function routeQuestion(
-  { question, earlier, today }: RouteRequest, model: QueryModel, settings: BrowserChatSettings, signal?: AbortSignal,
+  { question, earlier, today, followUp = false }: RouteRequest, model: QueryModel, settings: BrowserChatSettings,
+  stream: Pick<ReplyOptions, "onText" | "signal"> = {},
 ): Promise<Route> {
-  const plan = planStories(question, { earlier, today, settings });
-  if (plan.kind === "chat") return { plan, query: null, chat: "plain" };
-  if (plan.kind !== "question" && plan.kind !== "follow_up") return { plan, query: null, chat: null };
-  const followed = plan.kind === "follow_up" ? earlier : null;
-  let model_reply: string | null = null;
-  let reasoning: string | null = null;
-  let timings: QueryStage["timings"] = null;
-  let rewrite: string | null = null;
-  let rejected: string | null = null;
-  let chat: Route["chat"] = null;
-  if (settings.rewrite.enabled && plan.window) {
-    const messages = buildRewriteMessages(
-      question, followed && { question: followed.question, title: followed.title }, settings);
-    const think = settings.rewrite.think && model.reasoningTokens > 0;
-    const maxNewTokens = settings.rewrite.output_tokens + (think ? model.reasoningTokens : 0);
-    const reply = await model.reply(messages, { maxNewTokens, think, ...(signal ? { signal } : {}) });
-    [model_reply, reasoning, timings] = [reply.answer, reply.reasoning, reply.timings];
-    if (saysChat(reply.answer)) {
-      // A follow-up points back to the news.
-      if (followed) rejected = "small talk, for a follow-up";
-      else chat = "if_unanswered";
-    } else {
-      const context = followed ? `${followed.question} ${followed.title ?? ""}` : "";
-      const accepted = acceptRewrite(reply.answer, question, context, settings);
-      [rewrite, rejected] = [accepted.query, accepted.reason];
-    }
+  const plan = planStories(question, { earlier, today, settings, followUp });
+  if (plan.kind === "chat") return { plan, query: null, chat: "plain", type: null, searches: [] };
+  if (plan.kind !== "question" && plan.kind !== "follow_up") {
+    return { plan, query: null, chat: null, type: null, searches: [] };
   }
-  const searched = rewrite ? planStories(question, { earlier, today, settings, rewrite }) : plan;
-  const standalone = rewrite ?? (followed ? plan.queries.at(-1) ?? question : question);
+  const followed = plan.kind === "follow_up" ? earlier : null;
+  const context = followed ? `${followed.question} ${followed.title ?? ""}` : "";
+  let reply: ChatReply | null = null;
+  let read: ReadIntent | null = null;
+  if (settings.intent.enabled && plan.window) {
+    const messages = buildIntentMessages(
+      question, followed && { question: followed.question, title: followed.title }, settings);
+    const think = settings.intent.think && model.reasoningTokens > 0;
+    const maxNewTokens = settings.intent.output_tokens + (think ? model.reasoningTokens : 0);
+    const prefill = think ? "" : settings.intent.prefill;
+    reply = await model.reply(messages, { maxNewTokens, think, ...(prefill ? { prefill } : {}), ...stream });
+    read = readIntent(reply.answer, question, context, settings);
+  }
+  // Small talk the model names holds only when no story answers; a follow-up points back to the news.
+  const chat = read?.chat && !followed ? "if_unanswered" as const : null;
+  const rejected = read?.chat && followed ? "small talk, for a follow-up" : read?.rejected ?? null;
+  const rewrite = read?.question ?? null;
+  const searches = read?.searches ?? [];
+  const type = typeByWords(question, settings) ?? read?.type ?? "what";
+  const searched = planStories(question, {
+    earlier, today, settings, searches, followUp, ...(rewrite ? { rewrite } : {}),
+  });
   return {
-    plan: searched, chat,
+    plan: searched, chat, type, searches,
     query: {
-      original: question, model_reply, reasoning, timings, rewrite, rejected, standalone, searched: searched.queries,
+      original: question, model_reply: reply?.answer ?? null, reasoning: reply?.reasoning ?? null,
+      timings: reply?.timings ?? null, intent: read?.intent ?? null, type, rewrite, searches, rejected,
+      standalone: rewrite ?? (followed ? plan.queries.at(-1) ?? question : question),
+      searched: searched.queries,
     },
   };
 }

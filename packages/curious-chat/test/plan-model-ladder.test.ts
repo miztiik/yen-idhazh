@@ -120,15 +120,20 @@ test("a failed or abandoned load leaves no mark, and a loaded one keeps its comm
   expect(findCrashedSteps(storage, settings.ladder, new Set())).toEqual(new Set());
 });
 
-test("the device report reads the GPU's limits, and calls an iPad a mobile device", async () => {
+test("the device report reads the default GPU's limits, and calls an iPad a mobile device", async () => {
   const adapter = { features: new Set(["shader-f16"]), limits: { maxStorageBufferBindingSize: 2 ** 31 - 1 } };
+  const adapterArguments: unknown[][] = [];
   const iPad = {
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15",
     maxTouchPoints: 5,
-    gpu: { requestAdapter: async () => adapter },
+    gpu: { requestAdapter: async (...args: unknown[]) => {
+      adapterArguments.push(args);
+      return adapter;
+    } },
   };
   expect(await readDeviceReport(iPad))
     .toMatchObject({ mobile: true, webgpu: true, shader_f16: true, max_binding_bytes: 2 ** 31 - 1 });
+  expect(adapterArguments).toEqual([[]]);
   expect(await readDeviceReport({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/151" }))
     .toMatchObject({ mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0 });
 });

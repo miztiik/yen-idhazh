@@ -2,6 +2,7 @@
 import type { BrowserSpeechConfig } from '@idhazh/common-contracts/config-files/browser-speech-config';
 import type { Listening, ListeningPage } from './listening-context';
 import type { ReadingState, ReadingStory } from './read-stories-aloud';
+import { shareOfSentence } from './share-of-sentence';
 import type { ListeningSession } from './start-listening-session';
 import { unlockSound } from './unlock-sound';
 
@@ -14,7 +15,7 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 	let playing = $state(false);
 	let loading = $state(false);
 	let browserVoice = $state(false);
-	let firstUse = $state(false);
+	let latest = $state.raw<ReadingState | null>(null);
 	let session: ListeningSession | null = null;
 	let opening: Promise<ListeningSession> | null = null;
 	/** The story asked for while the player was still loading. */
@@ -25,19 +26,15 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 	const voicesRun = () =>
 		config?.enabled === true && typeof Worker === 'function' && typeof WebAssembly === 'object';
 
-	if (typeof window !== 'undefined' && voicesRun() && 'caches' in window) {
-		void caches.has(config!.cache_name).then((kept) => (firstUse = !kept), () => {});
-	}
-
 	function sync(state: ReadingState): void {
 		// The reader reports its idle state on subscribe, before the story it loaded for is read.
 		if (waiting) return;
+		latest = state;
 		story = state.story === null ? null : (session!.reader.stories()[state.story]?.id ?? null);
 		if (story === null) list = null;
 		playing = story !== null && state.wantsPlay;
 		loading = playing && state.status === 'loading';
 		browserVoice = state.fallback !== null;
-		if (state.status === 'playing' && state.fallback === null) firstUse = false;
 	}
 
 	function open(): Promise<ListeningSession> {
@@ -60,6 +57,7 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		list = null;
 		playing = false;
 		loading = false;
+		latest = null;
 		if (!session) window.speechSynthesis?.cancel();
 	}
 
@@ -91,6 +89,7 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		playing = true;
 		loading = true;
 		browserVoice = false;
+		latest = null;
 		open().then(
 			(opened) => {
 				if (waiting !== first) return;
@@ -113,9 +112,6 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		get supported() {
 			return config !== null && typeof window !== 'undefined' && (voicesRun() || 'speechSynthesis' in window);
 		},
-		get firstUse() {
-			return firstUse;
-		},
 		get story() {
 			return story;
 		},
@@ -131,6 +127,13 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		get browserVoice() {
 			return browserVoice;
 		},
+		get sentence() {
+			return latest?.sentence ?? 0;
+		},
+		get sentences() {
+			return latest?.sentences.length ?? 0;
+		},
+		sentenceShare: (still) => shareOfSentence(still ? null : (session?.reader.heard() ?? null), latest),
 		heard: () => session?.reader.heard() ?? null,
 		press(item) {
 			if (story === item.id) return toggle();
@@ -144,10 +147,6 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 			if (list === name && story !== null) return toggle();
 			list = name;
 			play(stories, 0);
-		},
-		pressAll() {
-			if (story !== null) toggle();
-			else if (page) play(page.stories, 0);
 		},
 		show(next) {
 			page = next;

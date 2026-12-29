@@ -3,12 +3,15 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>Rank a day</title>
+	<title>Rank a day - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
 	<link rel="stylesheet" href="explainer.css">
-	<script src="page-shell.js"></script>
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
 	<style>
-		.weights h2 { margin: 0 0 1rem; font-size: 1.25rem; }
-		@media (min-width: 860px) { .weights { position: sticky; top: 1rem; } }
+		.weights h2 { margin: 0 0 1rem; font-size: var(--text-lg); }
+		@media (min-width: 860px) { .weights { position: sticky; top: calc(var(--header-height) + var(--space-4)); } }
 		.lists > h2:first-child { margin-block-start: 0; }
 		.stories { display: grid; gap: 0.6rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
 		.story {
@@ -16,21 +19,21 @@
 			display: grid;
 			grid-template-columns: 2rem minmax(0, 1fr) auto;
 			gap: 0.2rem 0.75rem;
-			border: 1px solid var(--rule);
-			border-radius: 0.75rem;
-			background: var(--surface);
+			border: 1px solid var(--color-rule);
+			border-radius: var(--radius-lg);
+			background: var(--color-surface);
 			padding: 0.75rem 0.9rem;
 		}
-		#chosen .story { box-shadow: var(--lift); }
+		#chosen .story { box-shadow: var(--shadow-md); }
 		#held .story { background: transparent; border-style: dashed; }
-		#held .story .title { color: var(--text-2); font-weight: 600; }
-		.rank { grid-row: span 3; align-self: start; color: var(--accent); font-size: 1.6rem; font-weight: 700; }
+		#held .story .title { color: var(--color-text-secondary); font-weight: 600; }
+		.rank { grid-row: span 3; align-self: start; color: var(--color-accent); font-size: var(--text-xl); font-weight: 700; }
 		.title { font-weight: 650; }
 		.score { font-weight: 700; font-variant-numeric: tabular-nums; }
-		.meta, .why { grid-column: 2 / -1; margin: 0; color: var(--text-3); font-size: 0.8rem; }
+		.meta, .why { grid-column: 2 / -1; margin: 0; color: var(--color-text-tertiary); font-size: var(--text-xs); }
 		.story .parts-bar { grid-column: 2 / -1; block-size: 0.5rem; margin-block-start: 0.25rem; }
-		.why { color: var(--text-2); }
-		#held .why { color: var(--text); }
+		.why { color: var(--color-text-secondary); }
+		#held .why { color: var(--color-text); }
 	</style>
 </head>
 <body>
@@ -52,10 +55,10 @@
 				<ol class="stories" id="held"></ol>
 			</div>
 		</div>
+		<p class="reference">
+			The variety rules in full: <a href="../../architecture/publishing/how-top-stories-are-scored.md#filling-the-five-seats">filling the five seats</a>.
+		</p>
 	</main>
-	<footer>
-		The variety rules in full: <a href="../../architecture/publishing/how-top-stories-are-scored.md#filling-the-five-seats">filling the five seats</a>.
-	</footer>
 	<script src="score-top-stories.js"></script>
 	<script>
 		(function () {

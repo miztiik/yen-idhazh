@@ -49,7 +49,7 @@ export function classifyQuestion(
 }
 
 /** The words of the first listed phrase found in order, or null. An acronym never matches. */
-function findPhrase(words: readonly Word[], phrases: readonly string[]): Word[] | null {
+export function findPhrase(words: readonly Word[], phrases: readonly string[]): Word[] | null {
   const spoken = words.map(word => (word.acronym ? "" : word.text));
   for (const phrase of phrases) {
     const parts = phrase.split(" ");

@@ -27,10 +27,11 @@ export function splitReply(written: string, opened: boolean, { open, close }: Re
   if (closed >= 0) {
     return { reasoning: thought(written.slice(0, closed)), answer: written.slice(closed + close.length).trimStart() };
   }
-  if (opened) return { reasoning: thought(written), answer: "" };
-  const start = written.indexOf(open);
-  if (start >= 0) return { reasoning: thought(written.slice(start)), answer: written.slice(0, start).trimEnd() };
   const tag = written.slice(written.lastIndexOf("<"));
   const halfWritten = tag.startsWith("<") && (open.startsWith(tag) || close.startsWith(tag));
-  return { reasoning: null, answer: halfWritten ? written.slice(0, -tag.length) : written };
+  const whole = halfWritten ? written.slice(0, -tag.length) : written;
+  if (opened) return { reasoning: thought(whole), answer: "" };
+  const start = whole.indexOf(open);
+  if (start >= 0) return { reasoning: thought(whole.slice(start)), answer: whole.slice(0, start).trimEnd() };
+  return { reasoning: null, answer: whole };
 }

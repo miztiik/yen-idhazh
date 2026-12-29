@@ -15,6 +15,7 @@ const days: Record<string, PublishedDay> = {
   [TODAY]: { date: TODAY, items: [story("chip", "Chip export rules tighten"), story("wheat", "Drought wheat trial")],
     leads: [{ item_id: "wheat" }] },
   "2026-12-25": { date: "2026-12-25", items: [story("bridge", "Bridge loses a lane")], leads: [{ item_id: "bridge" }] },
+  "2026-12-02": { date: "2026-12-02", items: [story("draft", "Chip export rules drafted")], leads: [] },
 };
 const read: string[] = [];
 const reader: DigestReader = {
@@ -41,6 +42,13 @@ test("a question reads the chosen stories from their day, each day once", async 
     { item_id: "chip", summary: "Chip export rules tighten summary." },
   ]);
   expect(read).toEqual([TODAY]);
+});
+
+test("older stories give background from before the window, back to background_days", async () => {
+  const plan = planStories("What changed for chip exports?", { earlier: null, today: TODAY, settings });
+  const { stories, background } = await gatherStories(plan, { limit: 2, older: 2, today: TODAY, settings }, reader);
+  expect([background, stories.map(one => one.item_id)])
+    .toEqual([{ from: "2026-11-26", to: "2026-12-12" }, ["chip", "draft"]]);
 });
 
 test("an overview reads days newest first, and no more than its leads need", async () => {

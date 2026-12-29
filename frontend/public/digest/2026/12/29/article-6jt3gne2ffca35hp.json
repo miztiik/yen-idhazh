@@ -1,0 +1,39 @@
+{
+  "caption": null,
+  "declared_whole": {
+    "element_id": "quantity-396-408",
+    "text": "997.11 acres"
+  },
+  "declared_whole_element_id": "quantity-396-408",
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-6jt3gne2ffca35hp",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "954.77 acres private raiyati holdings","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "42.34 acres vested government land","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-440-452","quantity-396-408"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "95.75372827471392323815827742","version": "2026-10-27"},"element_id": null,"mark_id": "m2","source_text": "954.77 acres; 997.11 acres","text": null,"time": null,"unit": "%","value": "95.75372827471392323815827742"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-485-496","quantity-396-408"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "4.246271725286076761841722578","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "42.34 acres; 997.11 acres","text": null,"time": null,"unit": "%","value": "4.246271725286076761841722578"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Land areas mapped for Singur JSW EV project",
+  "type": "pie",
+  "version": "2026-11-25"
+}

@@ -178,7 +178,7 @@ These are the ones a person composing a wave by reading two plan titles would ge
 
 **A fourth edge is declared and is easy to miss.** Plan 23 rows #14, #16, #17 and #21 each add a prune to `backend/idhazh/retention.py`, which plan 24 rows #5 to #8 all rewrite. Neither side blocks the other; whichever lands second re-reads the file. Plan 23 section 0.1 says so.
 
-**A fifth is outside these five plans.** Plan 24 row #1 renamed `docs/concepts/month-partitions.md` to [`../docs/concepts/partitions.md`](../docs/concepts/partitions.md), and [`20260907-growing-reads-window-plan.md`](20260907-growing-reads-window-plan.md) carried **four of the fourteen links** to it. That plan is open work and is not scheduled here. Plan 24 row #1 decision 2a names it. **The count said seven of seventeen until 2026-09-11**, which was counting mentions rather than links; row #1 re-measured both and repointed every link in the same commit.
+**A fifth sat outside these five plans.** Plan 24 row #1 renamed `docs/concepts/month-partitions.md` to [`../docs/concepts/partitions.md`](../docs/concepts/partitions.md), and the growing-reads plan carried **four of the fourteen links** to it. That plan has since completed; its live read rules are in [`../docs/concepts/growing-reads.md`](../docs/concepts/growing-reads.md). **The count said seven of seventeen until 2026-09-11**, which was counting mentions rather than links; row #1 re-measured both and repointed every link in the same commit.
 
 ---
 
@@ -215,7 +215,7 @@ These are the ones a person composing a wave by reading two plan titles would ge
 
 ## 7. What this page does not do
 
-It schedules nothing outside these five plans. Measured 2026-09-11: **eighteen plan-docs under `TODO/` carry a live row, and this page covers five of them.** [`20260823-known-defects-plan.md`](20260823-known-defects-plan.md), [`20260827-summarizer-fine-tuning-plan.md`](20260827-summarizer-fine-tuning-plan.md) and [`20260907-growing-reads-window-plan.md`](20260907-growing-reads-window-plan.md) are open and are not on it; the one edge that reaches one of them is in section 4. Plans 12 to 22 are a chain behind plan 11 and are not on it either. Unscheduled is not closed.
+It schedules nothing outside these five plans. Measured 2026-09-11: **eighteen plan-docs under `TODO/` carry a live row, and this page covers five of them.** [`20260823-known-defects-plan.md`](20260823-known-defects-plan.md) remains active; the growing-reads and fine-tuning plans in the same snapshot were retired after their completed work moved to canonical docs. Plans 12 to 22 are a chain behind plan 11 and are not on it either. The historical snapshot is not a current dispatch list.
 
 It changes no decision, no oracle, no measurement and no vocabulary in any plan. It moves no row between groups. Where it disagrees with a plan, the plan wins.
 

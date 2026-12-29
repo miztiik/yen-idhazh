@@ -17,6 +17,8 @@ export interface StoryPlan {
   kind: QuestionKind;
   /** Null when the named dates are out of reach. */
   window: TimeWindow | null;
+  /** True when the question, or the one it points back to, names its days. */
+  dated: boolean;
   /** Texts the caller ranks by meaning, date words removed. An overview and a count need none. */
   queries: string[];
   /** The topic words of each query. A count has one set and no query. */
@@ -58,11 +60,18 @@ export interface StorySelection {
 
 export function planStories(
   question: string,
-  { earlier, today, settings, rewrite }: {
+  { earlier, today, settings, rewrite, searches: planned = [], followUp = false }: {
     earlier: ChatTurn | null; today: string; settings: BrowserChatSettings; rewrite?: string;
+    /** The model's searches, ranked beside the question's own words. */
+    searches?: readonly string[];
+    /** True for a question suggested under the last answer. */
+    followUp?: boolean;
   },
 ): StoryPlan {
-  const { kind, topic, pointsBack } = classifyQuestion(question, earlier !== null, settings);
+  const read = classifyQuestion(question, earlier !== null, settings);
+  const { kind, topic, pointsBack } = followUp && earlier && read.kind === "question"
+    ? { ...read, kind: "follow_up" as const, pointsBack: true }
+    : read;
   const asked = readDateWords(question);
   const followed = pointsBack ? earlier : null;
   const before = followed ? readDateWords(followed.question) : null;
@@ -72,7 +81,9 @@ export function planStories(
   // What happened in a period is often reported after it, so a search for it reads up to today.
   const searched = kind === "question" || kind === "follow_up";
   const window = named && searched && dated.happened ? { from: named.from, to: today } : named;
-  const plan = { kind, window, cited: kind === "follow_up" ? (followed?.cited ?? []) : [] };
+  const plan = {
+    kind, window, dated: dated.periods.length > 0, cited: kind === "follow_up" ? (followed?.cited ?? []) : [],
+  };
   if (kind === "overview" || kind === "chat") return { ...plan, queries: [], topics: [] };
   if (kind === "count") {
     // "How many mention it?" counts the previous question's subject.
@@ -80,12 +91,13 @@ export function planStories(
     return { ...plan, queries: [], topics: [counted] };
   }
   // A follow-up searches the new question alone, then with the one before it, so "what about India?"
-  // keeps its subject. The model's query is ranked beside the question's own words, never instead.
+  // keeps its subject. The model's query and searches are ranked beside the question's own words, never instead.
   const joined = before ? `${before.rest} ${asked.rest}` : null;
   const searches = [
     ...(joined !== null && topic.length === 0 ? [] : [{ text: asked.rest, topic }]),
     ...(joined === null ? [] : [{ text: joined, topic: topicWords(joined, settings) }]),
     ...(rewrite === undefined ? [] : [{ text: rewrite, topic: topicWords(rewrite, settings) }]),
+    ...planned.map(text => ({ text, topic: topicWords(text, settings) })),
   ];
   return { ...plan, queries: searches.map(search => search.text), topics: searches.map(search => search.topic) };
 }

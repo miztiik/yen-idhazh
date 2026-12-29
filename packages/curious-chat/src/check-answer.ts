@@ -4,7 +4,10 @@ import type { BrowserChatSettings } from "./declare-chat-config";
 import type { CheckedSentence, SENTENCE_FLAGS } from "./declare-turn-trace";
 import { CITATION_MARK, markedNumbers, STORY_CREDIT } from "./find-citations";
 import type { Entailment, Judges } from "./load-helper-models";
+import { shareWords } from "./share-words";
+import { splitPassages } from "./split-passages";
 import { splitSentences } from "./split-sentences";
+import { contentStems } from "./split-words";
 
 export type { CheckedSentence };
 export type SentenceFlag = (typeof SENTENCE_FLAGS)[number];
@@ -31,8 +34,8 @@ export interface CitableStory extends StoryRef {
   text: string;
 }
 
-// A mark written after the full stop belongs to the sentence before it.
-const MARKS_AFTER_STOP = new RegExp(
+/** A mark written after the full stop belongs to the sentence before it. */
+export const MARKS_AFTER_STOP = new RegExp(
   String.raw`([.!?]["'\u201d\u2019)]*)[ \t]*((?:${CITATION_MARK.source}[ \t]*)+)`, "giu");
 // A line break tag or an echoed fence marker states nothing.
 const MARKUP = /<\/?[a-z]+\s*\/?>|<<<[A-Z_]+>>>/giu;
@@ -119,12 +122,10 @@ function figuresOfStory(text: string): Set<number | string> {
   return new Set([...figuresIn(text), ...spelled]);
 }
 
-const dot = (left: readonly number[], right: readonly number[]) =>
-  left.reduce((sum, value, index) => sum + value * right[index]!, 0);
-
 // "Yes" or "No" before a stop or comma answers the question; "the evidence states that", "based on the
 // news reports," and "the answer is" point at the prompt. What follows is the fact that is checked.
-// "No new tolls" keeps its "No".
+// "No new tolls" keeps its "No". A label such as "What led up to it:" is the answer's shape.
+const LABEL = /^[\p{L}\p{N}][^.:!?"]{0,40}:\s+(?=\p{Lu})/u;
 const LEAD = /^(?:yes|no)(?:\s*[,.:;!\u2014]\s*|\s+-\s+|$)/iu;
 const POINTED = String.raw`(?:the )?(?:news )?(?:evidence|stories|story|sources?|reports?)`;
 const ATTRIBUTION = new RegExp(
@@ -134,45 +135,54 @@ const ATTRIBUTION = new RegExp(
 // Talk about the answering itself, such as "Okay, here is my response:", states nothing about the news.
 const PREAMBLE = /^(?:okay|ok|sure|certainly|alright|great)\b[^.]*\b(?:question|response|answer|instructions|guidelines|text)\b/iu;
 
-/** A written sentence without its leading words about the question; "Yes" or "No" alone claims nothing. */
+/**
+ * A written sentence without its leading words about the question. A question, a lead-in, "Yes" or "No"
+ * alone, or a lone word left by a cut answer claims nothing.
+ */
 function readSentence({ text, wrote }: AnswerSentence): AnswerSentence & { claim: boolean } {
-  const stripped = text.replace(LEAD, "").replace(ATTRIBUTION, "");
+  const stripped = text.replace(LABEL, "").replace(LEAD, "").replace(ATTRIBUTION, "");
   if (stripped === "") return { text, wrote, claim: false };
   const fact = stripped.replace(/^\p{Ll}/u, letter => letter.toUpperCase());
-  return { text: fact, wrote, claim: !isRefusal(fact) && !PREAMBLE.test(fact) && !fact.endsWith(":") };
+  const claim = /\s/u.test(fact) && !isRefusal(fact) && !PREAMBLE.test(fact) && !/[:?]$/u.test(fact);
+  return { text: fact, wrote, claim };
 }
 
 /**
- * Each claim is checked against the texts of the stories it cites, and every other story text near
- * it in meaning.
- * A story disputes a claim when it contradicts it more strongly than it entails it and reports every
- * figure the claim states: a story silent on a date cannot gainsay it. The claim is supported when the
- * entailing stories hold its figures and no story disputes it, or one entails it strongly;
- * contradicted when it is not supported and a story disputes it; else unconfirmed. A supported claim
- * cites the story the model wrote when that one entails it, else the story that entails it most and
- * holds its figures. Without a verifier every claim is unconfirmed. This scores an answer; it never
- * changes what the reader sees.
+ * Each claim is checked against the story passages that share most of its words, and each cited story's
+ * closest. A story entails a claim when a passage of it does. It disputes one when no passage entails it,
+ * a passage holding `contradict_share` of its words contradicts it more strongly than it entails it, and
+ * the story reports every figure the claim states: a story silent on a date cannot gainsay it. The claim
+ * is supported when the entailing stories hold its figures and no story disputes it, or one entails it
+ * strongly; contradicted when it is not supported and a story disputes it; else unconfirmed. A supported
+ * claim cites the story the model wrote when that one entails it, else the story that entails it most and
+ * holds its figures. Without a verifier every claim is unconfirmed. The verdicts are listed beside the
+ * answer and score it; they never change its words.
  */
 export async function checkAnswer(
   answer: string,
   stories: readonly CitableStory[],
-  { judges, embed, settings }: { judges: Judges | null; embed: Embed; settings: BrowserChatSettings["verify"] },
+  { judges, settings, stop }: {
+    judges: Judges | null; settings: BrowserChatSettings["verify"]; stop: ReadonlySet<string>;
+  },
 ): Promise<CheckedAnswer> {
   const parts = splitAnswer(answer).map(readSentence);
   const figures = stories.map(story => figuresOfStory(story.text));
-  const pairs: { claim: number; story: number; premise: string }[] = [];
+  const pairs: { claim: number; story: number; premise: string; share: number }[] = [];
   if (judges) {
-    const vectors: (readonly number[])[] = [];
-    for (const story of stories) vectors.push(await embed(story.text));
+    const passages = stories.flatMap((story, at) => splitPassages(story.text).map(premise => ({ story: at, premise })));
+    const held = passages.map(passage => contentStems(passage.premise, stop));
+    const sharesOf = shareWords(held);
     for (const [claim, part] of parts.entries()) {
       if (!part.claim) continue;
-      const vector = await embed(part.text);
-      stories.forEach((story, at) => {
-        // A cited story is always read: a short claim can be far in meaning from the story that states it.
-        if (part.wrote.includes(at + 1) || dot(vector, vectors[at]!) >= settings.premise_similarity_min) {
-          pairs.push({ claim, story: at, premise: story.text });
-        }
-      });
+      const words = [...contentStems(part.text, stop)];
+      const weighted = sharesOf(new Set(words));
+      const ranked = passages.map((passage, at) => ({
+        claim, ...passage, weighted: weighted[at]!,
+        share: words.filter(word => held[at]!.has(word)).length / Math.max(1, words.length),
+      })).sort((a, b) => b.weighted - a.weighted);
+      // A cited story is always read, at its closest passage.
+      const cited = part.wrote.flatMap(number => ranked.find(one => one.story === number - 1) ?? []);
+      pairs.push(...new Set([...ranked.slice(0, settings.passages), ...cited]));
     }
   }
   const judged: Entailment[] = judges && pairs.length > 0
@@ -185,18 +195,23 @@ export async function checkAnswer(
     }
     const entail = stories.map(() => 0);
     const contradict = stories.map(() => 0);
+    const affirms = stories.map(() => false);
+    const denies = stories.map(() => false);
     pairs.forEach((pair, at) => {
       if (pair.claim !== index) return;
-      entail[pair.story] = Math.max(entail[pair.story]!, judged[at]!.entail);
-      contradict[pair.story] = Math.max(contradict[pair.story]!, judged[at]!.contradict);
+      const read = judged[at]!;
+      entail[pair.story] = Math.max(entail[pair.story]!, read.entail);
+      contradict[pair.story] = Math.max(contradict[pair.story]!, read.contradict);
+      if (read.entail >= settings.entail_min && read.entail >= read.contradict) affirms[pair.story] = true;
+      if (read.contradict >= settings.contradict_min && read.contradict > read.entail
+        && pair.share >= settings.contradict_share) denies[pair.story] = true;
     });
     const written = part.wrote.filter(number => number >= 1 && number <= stories.length);
     const stated = figuresIn(part.text);
     const holds = (numbers: readonly number[]) => stated.every(figure => numbers.some(n => figures[n - 1]!.has(figure)));
     const supporting = stories.map((_, at) => at + 1).filter(n => entail[n - 1]! >= settings.entail_min)
       .sort((a, b) => entail[b - 1]! - entail[a - 1]!);
-    const disputed = stories.some((_, at) =>
-      contradict[at]! >= settings.contradict_min && contradict[at]! > entail[at]! && holds([at + 1]));
+    const disputed = stories.some((_, at) => denies[at] && !affirms[at] && holds([at + 1]));
     const strongest = supporting.length > 0 ? entail[supporting[0]! - 1]! : 0;
     const supported = supporting.length > 0 && holds(supporting) && (!disputed || strongest >= settings.strong_entail_min);
     let cites = written;

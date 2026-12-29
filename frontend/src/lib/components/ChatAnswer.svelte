@@ -2,13 +2,15 @@
 	/** How is one question shown with the answer to it? */
 	import { base } from '$app/paths';
 	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
+	import ChatChecks from '$lib/components/ChatChecks.svelte';
 	import ChatRunLine from '$lib/components/ChatRunLine.svelte';
 	import ChatSources from '$lib/components/ChatSources.svelte';
+	import ChatStep from '$lib/components/ChatStep.svelte';
 	import ChatTrace from '$lib/components/ChatTrace.svelte';
 	import ChatTurnActions from '$lib/components/ChatTurnActions.svelte';
-	import ChatWaiting from '$lib/components/ChatWaiting.svelte';
 	import { dayMonth, plural } from '$lib/format';
 	import { storyHref } from '$lib/links';
+	import type { BrowserChatSettings } from '../../../../packages/curious-chat/src/declare-chat-config';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
 	import { layOutAnswer, type AnswerSpan } from '../../../../packages/curious-chat/src/lay-out-answer';
 	import { orderCitedStories } from '../../../../packages/curious-chat/src/order-cited-stories';
@@ -20,7 +22,7 @@
 		turn,
 		name,
 		download,
-		stillAfterSeconds,
+		trace,
 		canAsk,
 		onrate,
 		onwiden,
@@ -32,7 +34,8 @@
 		name: string;
 		/** The model or helpers on their way down, while they are. */
 		download: { percent: number | null; mb: number } | null;
-		stillAfterSeconds: number;
+		/** Which steps are shown, and how. */
+		trace: BrowserChatSettings['trace'];
 		/** False while another question is being answered. */
 		canAsk: boolean;
 		onrate: (thumb: Feedback['thumb'], reason: Feedback['reason']) => void;
@@ -43,18 +46,22 @@
 
 	const answered = $derived(turn.outcome !== 'count' && turn.outcome !== 'nothing_found');
 	const blocks = $derived(answered ? layOutAnswer(turn.answer) : []);
-	const cited = $derived(orderCitedStories(turn.answer));
+	const ascending = (numbers: number[]) => [...numbers].sort((a, b) => a - b);
+	const cited = $derived(ascending(orderCitedStories(turn.answer)));
 	// An answer that cites nothing lists what it was written from, so it can still be checked.
-	const uncited = $derived(turn.outcome === 'answered' && turn.phase === 'done' && cited.length === 0);
-	// The stories in the order the reader meets them, so the first is [1]. A count lists every match.
+	const uncited = $derived(
+		(turn.outcome === 'answered' || turn.outcome === 'declined') && turn.phase === 'done' && cited.length === 0
+	);
+	// Numbered as in the prompt, so the sources, checks and the model's own words agree. A count lists every match.
 	const order = $derived(turn.outcome === 'count' || uncited ? turn.sources.map((_, index) => index + 1) : cited);
-	const shown = $derived(new Map(order.map((number, index) => [number, index + 1])));
 	// A list that grew under the words would push them about, so it arrives when the answer ends.
 	const listed = $derived(turn.phase === 'done' && order.length > 0);
 	const sourcesLabel = $derived(
 		turn.outcome === 'count'
 			? plural(order.length, 'newest match', 'newest matches')
-			: plural(order.length, 'source', 'sources')
+			: turn.outcome === 'declined'
+				? plural(order.length, 'closest story', 'closest stories')
+				: plural(order.length, 'source', 'sources')
 	);
 	// Naming the days searched makes asking further back visibly change something.
 	const searchedDays = $derived.by(() => {
@@ -78,7 +85,6 @@
 				? `${name} couldn't put an answer together. Try asking it another way.`
 				: null
 	);
-	const inShownOrder = (cites: number[]) => [...cites].sort((a, b) => shown.get(a)! - shown.get(b)!);
 	// A sentence's last word and its numbers wrap together, so a number never starts a line.
 	const lastWord = (text: string) => text.trimEnd().lastIndexOf(' ') + 1;
 
@@ -98,8 +104,8 @@
 		href={storyHref(base, story.date, story.item_id)}
 		target="_blank"
 		rel="noopener"
-		aria-label="Source {shown.get(number)}: {story.title} (opens in a new tab)"
-		title={story.title}>{shown.get(number)}</a
+		aria-label="Source {number}: {story.title} (opens in a new tab)"
+		title={story.title}>{number}</a
 	>
 {/snippet}
 
@@ -107,7 +113,7 @@
 	{#each spans as span, at (at)}
 		{#if span.cites.length > 0}
 			{span.text.slice(0, lastWord(span.text))}<span class="keep"
-				>{span.text.slice(lastWord(span.text)).trimEnd()}{#each inShownOrder(span.cites) as number (number)}{@render cite(
+				>{span.text.slice(lastWord(span.text)).trimEnd()}{#each ascending(span.cites) as number (number)}{@render cite(
 						number
 					)}{/each}</span
 			>
@@ -121,15 +127,11 @@
 	<h2 class="question">{turn.record.question}</h2>
 
 	<div class="answer">
+		<ChatTrace {turn} {trace} {download} />
 		{#if turn.phase === 'failed'}
 			<p role="status" class="status">That didn't work.</p>
 			<p class="caption">{turn.record.error}</p>
-		{:else if turn.phase !== 'done' && turn.answer === ''}
-			<ChatWaiting {download} openedAt={turn.openedAt} {stillAfterSeconds} steps={turn.steps} />
-		{:else}
-			{#if answered && turn.sources.length > 0}
-				<ChatTrace steps={turn.steps} read={turn.sources.length} />
-			{/if}
+		{:else if turn.phase === 'done' || turn.answer !== ''}
 			{#if turn.newestDay}
 				<p class="status">Today's stories aren't out yet. These are from {dayMonth(turn.newestDay)}.</p>
 			{/if}
@@ -159,6 +161,18 @@
 			</div>
 			{#if listed}
 				<ChatSources sources={turn.sources} {order} label={sourcesLabel} />
+			{/if}
+			<ChatChecks sentences={turn.checks} checking={turn.checking} {trace} />
+			{#if turn.writing?.reply && trace.raw_reply !== 'hidden'}
+				<ChatStep
+					label="The model's exact words"
+					live={turn.phase !== 'done'}
+					mode={trace.raw_reply}
+					lines={trace.lines}
+					version={turn.writing.reply.length}
+				>
+					<pre class="raw">{turn.writing.reply}</pre>
+				</ChatStep>
 			{/if}
 		{/if}
 	</div>
@@ -233,6 +247,11 @@
 	}
 	.keep {
 		white-space: nowrap;
+	}
+	.raw {
+		font-family: var(--font-data);
+		font-size: var(--text-xs);
+		white-space: pre-wrap;
 	}
 	.words .cite-mark,
 	.points .cite-mark {

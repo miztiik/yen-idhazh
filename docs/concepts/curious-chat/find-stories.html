@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How stories are found - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="chat.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.controls { display: grid; gap: var(--space-2) var(--space-5); }
+		@media (min-width: 700px) { .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		.controls fieldset { margin-block-end: 0; }
+		.controls .presets { margin-block-start: 0; }
+		.chart { margin-block-start: var(--space-4); padding-inline: var(--space-2); }
+		.chart svg { display: block; }
+		.chart text.head { fill: var(--color-text-secondary); font-size: 13px; font-weight: 700; }
+		.chart text.number { fill: var(--color-on-accent); font-size: 13px; font-weight: 700; }
+		.chart path.link { fill: none; stroke-width: 2.5; opacity: 0.55; }
+		.chart .floor { stroke: var(--color-text-tertiary); stroke-dasharray: 4 4; }
+		.chart text.floor-note { fill: var(--color-text-tertiary); font-size: 11px; }
+		.chart g.node.dim { opacity: 0.3; }
+		.stories { display: grid; gap: var(--space-2); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+		.stories li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-3); border: 1px solid var(--color-rule); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-2) var(--space-3); }
+		.stories li.out { background: transparent; opacity: 0.65; }
+		.stories .badge { grid-row: 1 / span 2; display: grid; place-items: center; align-self: center; inline-size: 1.75rem; block-size: 1.75rem; border-radius: var(--radius-full); background: var(--part); color: var(--color-on-accent); font-weight: 700; }
+		.stories p { margin: 0; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.stories strong { font-size: var(--text-sm); }
+		.read { color: var(--color-text); font-weight: 700; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>How stories are found</h1>
+		<p class="lead">Meaning finds stories that say the same thing; headline words find exact names. The two lists are merged, then a small model reranks them. The stories are made up; the code is the chat's own.</p>
+
+		<form class="panel controls" id="controls">
+			<fieldset>
+				<legend>Question</legend>
+				<label class="radio"><input type="radio" name="turn" value="first" checked> <span id="first-question"></span></label>
+				<label class="radio"><input type="radio" name="turn" value="follow"> <span id="follow-question"></span></label>
+			</fieldset>
+			<fieldset>
+				<legend>Device</legend>
+				<div class="presets" id="devices"></div>
+			</fieldset>
+			<div class="slider">
+				<label for="floor">Reranker score needed</label><output for="floor"></output>
+				<input type="range" id="floor" min="-11" max="5" step="0.5">
+			</div>
+			<div class="slider">
+				<label for="k">Merge constant <code>k</code></label><output for="k"></output>
+				<input type="range" id="k" min="1" max="120">
+			</div>
+		</form>
+
+		<h2>From two lists to the stories read</h2>
+		<div class="panel chart" id="chart"></div>
+		<ol class="stories" id="stories" aria-live="polite"></ol>
+
+		<h2>How the lists are merged</h2>
+		<p>Each list gives a story <code>1 / (k + rank)</code>, and the shares add up. A story near the top of both lists beats one at the top of only one. A larger <code>k</code> makes rank matter less.</p>
+		<p>After an answer, a follow-up also searches with the earlier question, and the stories that answer cited keep their place in at most half the slots.</p>
+		<p>When no story scores high enough, no model writes: the chat says it does not know and lists the closest stories.</p>
+		<p class="reference">
+			The rules and settings: <a href="../../architecture/publishing/how-a-reader-asks-the-digest.md">story choice</a> and
+			<a href="../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#rerank">reranking</a>.
+			The measured recall: <a href="../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md">what story choice finds</a>.
+		</p>
+	</main>
+	<script src="chat-rules.generated.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { settings, examples } = window.chatData;
+			const R = window.chatRules;
+			const { search, day } = examples;
+			const COLOURS = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--glyph-tone-4',
+				'--glyph-tone-6', '--glyph-tone-5', '--glyph-tone-3', '--glyph-tone-2', '--chart-5'];
+			const DEVICES = [['desktop', 'Desktop GPU'], ['phone', 'Phone GPU'], ['cpu', 'Processor only']];
+			const stories = search.stories.map((story, at) => ({ ...story, number: at + 1, colour: 'var(' + COLOURS[at] + ')' }));
+			const byId = new Map(stories.map((story) => [story.id, story]));
+			const ref = (story) => ({ date: story.date, item_id: story.id });
+			let device = 'desktop';
+
+			const floor = document.getElementById('floor');
+			const k = document.getElementById('k');
+			floor.value = settings.rerank.keep_logit;
+			k.value = settings.fusion_k;
+			document.getElementById('first-question').textContent = '"' + search.question + '"';
+			document.getElementById('follow-question').textContent = 'then "' + search.follow_up + '"';
+			for (const [key, name] of DEVICES) {
+				const button = document.createElement('button');
+				button.type = 'button';
+				button.className = 'pill';
+				button.dataset.device = key;
+				button.textContent = name + ' \u00b7 ' + settings.budgets[key].stories + ' stories';
+				button.addEventListener('click', () => {
+					device = key;
+					render();
+				});
+				document.getElementById('devices').append(button);
+			}
+
+			async function find() {
+				const followUp = document.querySelector('input[name="turn"]:checked').value === 'follow';
+				const earlier = followUp
+					? { question: search.question, cited: search.earlier_cited.map((id) => ref(byId.get(id))) }
+					: null;
+				const question = followUp ? search.follow_up : search.question;
+				const used = { ...settings, fusion_k: Number(k.value) };
+				const plan = R.planStories(question, { earlier, today: day, settings: used });
+				const hits = stories.filter((story) => story.similarity >= settings.retrieve.similarity_floor)
+					.sort((a, b) => b.similarity - a.similarity)
+					.map((story) => ({ entry: ref(story), score: story.similarity }));
+				const entries = stories.map((story) => ({ ...ref(story), title: story.title }));
+				const select = (chosenPlan, meaning, words) => R.selectStories(chosenPlan, { meaning, entries: words, days: [] },
+					{ limit: settings.retrieve.candidates, settings: used }).stories.map((story) => story.item_id);
+				const all = plan.queries.map(() => hits);
+				const meaning = select({ ...plan, cited: [] }, all, []);
+				const words = select({ ...plan, cited: [] }, plan.queries.map(() => []), entries);
+				const merged = select(plan, all, entries);
+
+				const budget = settings.budgets[device];
+				const logits = new Map(stories.map((story) => [story.title, story.logit]));
+				const judges = { relevance: async (_query, texts) => texts.map((text) => logits.get(text.split('\n')[0])) };
+				const candidates = merged.map((id) => {
+					const story = byId.get(id);
+					return { ...ref(story), title: story.title, summary: story.title + '.', same_story_as: story.same_story_as ?? null };
+				});
+				const ranked = await R.rankCandidates(question, candidates, judges, {
+					keep: budget.stories, charsMax: budget.story_chars, cited: plan.cited,
+					floor: Number(floor.value), margin: settings.rerank.keep_margin, weakKeep: settings.rerank.weak_stories,
+					lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words)
+				});
+				const kept = ranked.kept.map((story) => story.item_id);
+				const rest = merged.filter((id) => !kept.includes(id)).sort((a, b) => byId.get(b).logit - byId.get(a).logit);
+				return { meaning, words, merged, kept, reranked: [...kept, ...rest], weak: ranked.weak, cited: plan.cited.map((c) => c.item_id) };
+			}
+
+			function outcome(story, found) {
+				const at = found.kept.indexOf(story.id);
+				if (at >= 0) {
+					if (found.weak) return ['listed as closest: none answers, so no model writes', false];
+					const why = found.cited.includes(story.id) ? ', the last answer cited it' : '';
+					return ['read ' + (at + 1) + why, true];
+				}
+				if (!found.merged.includes(story.id)) return ['not found by either list', false];
+				if (story.logit < Number(floor.value)) return ['scored below what is needed', false];
+				const told = (id) => byId.get(id).same_story_as ?? id;
+				const twin = found.kept.find((id) => told(id) === told(story.id));
+				if (twin) return ['left out: story ' + byId.get(twin).number + ' tells the same event, and others add more', false];
+				return ['no place left', false];
+			}
+
+			function list(found) {
+				const order = [...found.reranked, ...stories.map((story) => story.id).filter((id) => !found.reranked.includes(id))];
+				document.getElementById('stories').replaceChildren(...order.map((id) => {
+					const story = byId.get(id);
+					const [status, read] = outcome(story, found);
+					const item = document.createElement('li');
+					item.className = read ? '' : 'out';
+					const badge = document.createElement('span');
+					badge.className = 'badge';
+					badge.style.setProperty('--part', story.colour);
+					badge.textContent = story.number;
+					const title = document.createElement('strong');
+					title.textContent = story.title;
+					const facts = document.createElement('p');
+					const state = document.createElement('span');
+					state.className = read ? 'read' : '';
+					state.textContent = status;
+					facts.append('meaning ' + story.similarity.toFixed(2) + ' \u00b7 reranker ' + story.logit.toFixed(1) + ' \u00b7 ', state);
+					item.append(badge, title, facts);
+					return item;
+				}));
+			}
+
+			let svg = null;
+			function draw(found) {
+				const holder = document.getElementById('chart');
+				if (!window.d3) {
+					holder.textContent = 'The chart needs d3 from cdn.jsdelivr.net. The list below shows the same result.';
+					return;
+				}
+				svg ??= d3.select(holder).append('svg').attr('role', 'img')
+					.attr('aria-label', 'Stories in each list, joined across the meaning, word, merged and reranked lists');
+				const width = svg.node().parentElement.clientWidth - 16;
+				const row = 32;
+				const top = 30;
+				const x = [Math.max(24, width * 0.14), width * 0.5, Math.min(width - 24, width * 0.86)];
+				const wordsTop = top + found.meaning.length * row + 26;
+				const height = Math.max(wordsTop + found.words.length * row, top + found.merged.length * row) + 8;
+				svg.transition().duration(300).attr('width', width).attr('height', height);
+
+				const place = {
+					meaning: new Map(found.meaning.map((id, at) => [id, [x[0], top + at * row + 14]])),
+					words: new Map(found.words.map((id, at) => [id, [x[0], wordsTop + at * row + 14]])),
+					merged: new Map(found.merged.map((id, at) => [id, [x[1], top + at * row + 14]])),
+					reranked: new Map(found.reranked.map((id, at) => [id, [x[2], top + at * row + 14 + (at >= found.kept.length ? 14 : 0)]]))
+				};
+				const links = [];
+				for (const [from, to] of [['meaning', 'merged'], ['words', 'merged'], ['merged', 'reranked']]) {
+					for (const [id, start] of place[from]) links.push({ key: from + id, id, source: start, target: place[to].get(id), to });
+				}
+				const curve = d3.linkHorizontal();
+				svg.selectAll('path.link').data(links, (d) => d.key).join(
+					(enter) => enter.append('path').attr('class', 'link').attr('d', curve),
+					(update) => update,
+					(exit) => exit.remove())
+					.style('stroke', (d) => byId.get(d.id).colour)
+					.style('opacity', (d) => (d.to === 'reranked' && !found.kept.includes(d.id) ? 0.2 : 0.55))
+					.transition().duration(300).attr('d', curve);
+
+				const nodes = Object.entries(place).flatMap(([column, map]) => [...map].map(([id, at]) => ({ key: column + id, column, id, at })));
+				const node = svg.selectAll('g.node').data(nodes, (d) => d.key).join((enter) => {
+					const group = enter.append('g').attr('class', 'node').attr('transform', (d) => 'translate(' + d.at + ')');
+					group.append('circle').attr('r', 13);
+					group.append('text').attr('class', 'number').attr('text-anchor', 'middle').attr('dy', '0.35em');
+					group.append('title');
+					return group;
+				});
+				node.classed('dim', (d) => d.column === 'reranked' && !found.kept.includes(d.id));
+				node.select('circle').style('fill', (d) => byId.get(d.id).colour);
+				node.select('text').text((d) => byId.get(d.id).number);
+				node.select('title').text((d) => byId.get(d.id).title);
+				node.transition().duration(300).attr('transform', (d) => 'translate(' + d.at + ')');
+
+				const heads = [['By meaning', x[0], 16], ['By headline words', x[0], wordsTop - 6], ['Merged', x[1], 16], ['Reranked', x[2], 16]];
+				svg.selectAll('text.head').data(heads).join('text').attr('class', 'head').attr('text-anchor', 'middle')
+					.text((d) => d[0]).attr('x', (d) => d[1]).transition().duration(300).attr('y', (d) => d[2]);
+				const cut = found.kept.length && found.kept.length < found.reranked.length ? [top + found.kept.length * row + 7] : [];
+				svg.selectAll('line.floor').data(cut).join('line').attr('class', 'floor')
+					.attr('x1', x[2] - 40).attr('x2', x[2] + 40).transition().duration(300).attr('y1', (d) => d).attr('y2', (d) => d);
+				svg.selectAll('text.floor-note').data(cut).join('text').attr('class', 'floor-note').attr('text-anchor', 'middle')
+					.text(found.weak ? 'listed above' : 'read above').attr('x', x[2] - 40).attr('y', (d) => d - 4);
+			}
+
+			let latest = 0;
+			async function render() {
+				const turn = ++latest;
+				for (const button of document.querySelectorAll('[data-device]')) {
+					button.setAttribute('aria-pressed', String(button.dataset.device === device));
+				}
+				document.querySelector('output[for="floor"]').textContent = Number(floor.value).toFixed(1);
+				document.querySelector('output[for="k"]').textContent = k.value;
+				const found = await find();
+				if (turn !== latest) return;
+				list(found);
+				draw(found);
+			}
+			document.getElementById('controls').addEventListener('input', render);
+			addEventListener('resize', render);
+			render();
+		})();
+	</script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How the answer is written and checked - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="chat.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.prompt + .prompt { margin-block-start: var(--space-3); }
+		.prompt span { display: block; border-radius: var(--radius-sm); padding-inline: var(--space-2); }
+		.prompt .fence { color: var(--color-text-tertiary); }
+		.prompt .stories-text { background: color-mix(in srgb, var(--chart-4) 12%, transparent); }
+		.prompt .question { background: color-mix(in srgb, var(--chart-1) 16%, transparent); font-weight: 700; }
+		.prompt .instruction { background: color-mix(in srgb, var(--chart-2) 16%, transparent); }
+		.budgets { display: grid; gap: var(--space-3); margin-block-start: var(--space-3); }
+		.budgets p { margin: 0; font-size: var(--text-sm); }
+		.budgets .parts-bar { block-size: 1.5rem; margin-block: var(--space-1); }
+		.budgets small { color: var(--color-text-tertiary); }
+		.room { --part: var(--chart-1); }
+		.reasoning { --part: var(--chart-3); }
+		.answer { --part: var(--chart-2); }
+		.key { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-xs); }
+		.key span { display: inline-flex; align-items: center; gap: var(--space-2); }
+		.compare { display: grid; gap: var(--space-3); margin-block-start: var(--space-3); }
+		@media (min-width: 800px) { .compare { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		.compare label, .compare .label { display: block; margin-block-end: var(--space-2); font-weight: 700; }
+		.compare textarea { inline-size: 100%; min-block-size: 11rem; resize: vertical; color: var(--color-text); font-size: var(--text-sm); }
+		.shown { min-block-size: 11rem; margin: 0; border: 1px solid var(--color-accent); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-4); white-space: pre-wrap; }
+		.claim { font-size: var(--text-lg); font-weight: 700; }
+		.judged { display: grid; gap: var(--space-3); margin-block-start: var(--space-3); }
+		@media (min-width: 800px) { .judged { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		.judged .panel { padding: var(--space-4); }
+		.judged h3 { font-size: var(--text-base); }
+		.judged p { font-size: var(--text-sm); }
+		.judged .slider { margin-block-end: var(--space-2); font-size: var(--text-sm); }
+		.verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-block-start: var(--space-3); }
+		.verdict strong { border-radius: var(--radius-full); border: 2px solid var(--tone); background: color-mix(in srgb, var(--tone) 18%, transparent); padding: var(--space-1) var(--space-4); text-transform: capitalize; }
+		.verdict p { margin: 0; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>How the answer is written and checked</h1>
+		<p class="lead">The model reads only the stories kept for it, writes in its own words, and a second model checks each sentence afterwards.</p>
+
+		<h2>What the model reads</h2>
+		<p class="quiet">The instructions, then the stories fenced as web text, then your question. This is the chat's own prompt for two made-up stories.</p>
+		<div class="code prompt" id="system"></div>
+		<div class="code prompt" id="user"></div>
+		<p>Story 2 carried a web address and an order to the model. The address became <code>[link]</code>; the order stays plain words inside the fence. The protections are in code, not in the wording: web text is cleaned and fenced, the model has no tools, and addresses are removed from what you see.</p>
+
+		<h2>How much it can read</h2>
+		<p class="quiet">Each device has a token budget. The answer and any reasoning are reserved first; stories are dropped from the bottom until the rest fits.</p>
+		<p class="key"><span><span class="swatch room"></span>Room for the prompt</span><span><span class="swatch reasoning"></span>Reasoning</span><span><span class="swatch answer"></span>Answer</span></p>
+		<div class="panel budgets" id="budgets"></div>
+
+		<h2>What you see</h2>
+		<p class="quiet">The model's words are cleaned as they arrive. Edit them and watch: links, story numbers it never read, chat habits and markdown go. Once the answer is whole, each sentence cites the story its words come from.</p>
+		<div class="compare">
+			<div><label for="raw">The model wrote</label><textarea class="code" id="raw" spellcheck="false"></textarea></div>
+			<div><span class="label">You see</span><p class="shown" id="shown" aria-live="polite"></p></div>
+		</div>
+
+		<h2>How a sentence is judged</h2>
+		<p class="quiet">The checker scores how strongly each story supports the sentence and how strongly it contradicts it. Move the scores.</p>
+		<p class="claim" id="claim"></p>
+		<div class="judged" id="judged"></div>
+		<div class="panel verdict" aria-live="polite"><strong id="verdict"></strong><p id="reason"></p></div>
+		<p>The verdict never changes the answer. The page lists it under the answer, and it goes into the turn's scores and the saved file.</p>
+		<p class="reference">
+			The rules in full: <a href="../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#write">writing</a>,
+			<a href="../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees">what the reader sees</a> and
+			<a href="../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#check">checking</a>.
+		</p>
+	</main>
+	<script src="chat-rules.generated.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { settings, prompt, examples } = window.chatData;
+			const R = window.chatRules;
+			const el = (tag, className, text) => {
+				const node = document.createElement(tag);
+				if (className) node.className = className;
+				if (text !== undefined) node.textContent = text;
+				return node;
+			};
+
+			document.getElementById('system').textContent = prompt[0].content;
+			const [open, ...body] = prompt[1].content.split('\n');
+			const close = body.findIndex((line) => line.startsWith('<<<END'));
+			const after = body.slice(close + 1).filter(Boolean);
+			document.getElementById('user').append(
+				el('span', 'fence', open),
+				el('span', 'stories-text', body.slice(0, close).join('\n')),
+				el('span', 'fence', body[close]),
+				el('span', 'question', after[0]),
+				el('span', 'instruction', after.slice(1).join('\n')));
+
+			const reasoning = settings.think
+				? Math.max(0, ...settings.ladder.filter((step) => step.automatic && !step.on_phones).map((step) => step.reasoning?.tokens ?? 0))
+				: 0;
+			const largest = Math.max(...Object.values(settings.budgets).map((budget) => budget.context_tokens));
+			for (const [name, key, thinking] of [
+				['Desktop, a model that reasons', 'desktop', reasoning], ['Desktop GPU', 'desktop', 0],
+				['Phone GPU', 'phone', 0], ['Processor only', 'cpu', 0]
+			]) {
+				const budget = settings.budgets[key];
+				const room = budget.context_tokens - budget.answer_tokens - thinking;
+				const bar = el('div', 'parts-bar');
+				bar.style.inlineSize = (budget.context_tokens / largest) * 100 + '%';
+				for (const [className, tokens] of [['room', room], ['reasoning', thinking], ['answer', budget.answer_tokens]]) {
+					if (!tokens) continue;
+					const part = el('span', className);
+					part.style.flex = '0 0 ' + (tokens / budget.context_tokens) * 100 + '%';
+					part.title = tokens + ' tokens';
+					bar.append(part);
+				}
+				const row = el('div');
+				const title = el('p');
+				title.append(el('strong', '', name), ' \u00b7 up to ' + budget.stories + ' stories of ' + budget.story_chars + ' characters');
+				const note = el('small', '', room + ' prompt' + (thinking ? ' + ' + thinking + ' reasoning' : '') + ' + ' +
+					budget.answer_tokens + ' answer = ' + budget.context_tokens + ' tokens');
+				row.append(title, bar, note);
+				document.getElementById('budgets').append(row);
+			}
+
+			const raw = document.getElementById('raw');
+			raw.value = examples.rawAnswer.written;
+			const show = () => (document.getElementById('shown').textContent = R.showAnswer(raw.value, examples.rawAnswer.stories));
+			raw.addEventListener('input', show);
+			show();
+
+			const { claim } = examples;
+			document.getElementById('claim').textContent = 'Sentence: "' + claim.text + '"';
+			const sliders = claim.stories.map((story, at) => {
+				const card = el('section', 'panel');
+				card.append(el('h3', '', 'Story ' + (at + 1) + ' \u00b7 ' + story.source), el('p', '', '"' + story.text + '"'),
+					el('p', 'quiet', story.reports ? 'States the figure 40.' : 'Does not state the figure 40.'));
+				const inputs = {};
+				for (const [key, label] of [['entail', 'Supports'], ['contradict', 'Contradicts']]) {
+					const id = key + at;
+					const holder = el('div', 'slider');
+					const name = el('label', '', label);
+					name.htmlFor = id;
+					const value = el('output');
+					value.htmlFor = id;
+					const input = el('input');
+					Object.assign(input, { type: 'range', id, min: 0, max: 1, step: 0.01, value: story[key] });
+					input.addEventListener('input', judge);
+					holder.append(name, value, input);
+					card.append(holder);
+					inputs[key] = { input, value };
+				}
+				document.getElementById('judged').append(card);
+				return inputs;
+			});
+
+			function judge() {
+				const scores = claim.stories.map((story, at) => ({
+					entail: Number(sliders[at].entail.input.value),
+					contradict: Number(sliders[at].contradict.input.value),
+					reports: story.reports
+				}));
+				sliders.forEach(({ entail, contradict }, at) => {
+					entail.value.textContent = scores[at].entail.toFixed(2);
+					contradict.value.textContent = scores[at].contradict.toFixed(2);
+				});
+				const { verdict, supporting, disputes } = R.judgeClaim(scores, settings.verify);
+				const word = document.getElementById('verdict');
+				word.textContent = verdict;
+				word.style.setProperty('--tone',
+					'var(' + { supported: '--band-high', contradicted: '--band-low', unconfirmed: '--band-medium' }[verdict] + ')');
+				const stories = (list) => (list.length === 1 ? 'story ' : 'stories ') + list.join(' and ');
+				const strong = settings.verify.strong_entail_min;
+				document.getElementById('reason').textContent =
+					verdict === 'supported'
+						? 'Supported by ' + stories(supporting) + (disputes.length ? '; ' + stories(disputes) + ' disputes it, but the support reaches ' + strong + '.' : '.')
+						: verdict === 'contradicted'
+							? stories(disputes).replace(/^s/, 'S') + ' disputes it' + (supporting.length ? ', and no support reaches ' + strong + '.' : ', and nothing supports it.')
+							: supporting.length
+								? 'No supporting story states the figure.'
+								: 'No story supports it enough (' + settings.verify.entail_min + ' or more), and none disputes it.';
+			}
+			judge();
+		})();
+	</script>
+</body>
+</html>

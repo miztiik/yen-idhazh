@@ -27,6 +27,10 @@ export const EVAL_RECORDS_CHANGELOG = [{
   version: "2026-12-29",
   change: "Add the chat question kind.",
   why: "Small talk is answered without stories.",
+}, {
+  version: "2026-12-29",
+  change: "Add the declined outcome.",
+  why: "The chat says it does not know when no story scores as answering.",
 }] as const;
 
 const Version = z.enum(["2026-12-28", EVAL_RECORDS_VERSION]);
