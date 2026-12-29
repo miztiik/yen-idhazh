@@ -39,6 +39,8 @@ test("an opening line about answering is not shown, even while it is written", (
 test("words about the given text go, a citation before a sentence moves after it, and offers are dropped", () => {
   expect(showAnswer("Based on the provided text, Clint Eastwood died [1].", 1)).toBe("Clint Eastwood died [1].");
   expect(showAnswer("The text explicitly states that he died.", 1)).toBe("He died.");
+  expect(showAnswer("He is not alive. The text explicitly states that he died [1].", 1))
+    .toBe("He is not alive. He died [1].");
   expect(showAnswer("According to Euronews, he died [1].", 1)).toBe("According to Euronews, he died [1].");
   expect(showAnswer("[1] It adds 300 jobs. [2] It aims for 40 launches.", 2))
     .toBe("It adds 300 jobs. [1] It aims for 40 launches. [2]");

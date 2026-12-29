@@ -12,8 +12,9 @@ const ECHO = /[^.!?\n]*UNTRUSTED[^.!?\n]*[.!?]?/gu;
 // A small model often opens by talking about answering, as in "Okay, here's my response:".
 const OPENER = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s (?:proceed|begin|start|move on|dive in))[^.:\n]*[.:]|here(?:['\u2019]s| is| are)\b[^.:\n]*\b(?:response|answer|summary|breakdown|list)\b[^.:\n]*:)\s*/iu;
 const OPENING = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s\b|here(?:['\u2019]s| is| are)\b)[^.:\n]*|(?:based on|according to|the (?:provided |given )?(?:text|stories))\b[^.:,\n]*)$/iu;
-// Words that point at the text the model was given, which the reader never sees, after any citations.
-const FROM_GIVEN = /^((?:[^\S\n]*\[\d+\])*[^\S\n]*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly))? (?:states?|says?|reports?|indicates?|shows?|confirms?) that\s+)(\p{L}?)/gimu;
+// Words that point at the text the model was given, which the reader never sees: at the start of a
+// line or a sentence, after any citations.
+const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly))? (?:states?|says?|reports?|indicates?|shows?|confirms?) that\s+)(\p{L}?)/gimu;
 // A closing offer of more help is chat habit, not part of the answer.
 const OFFER = /(?<=[.!?\]][^\S\n]*|\n)(?:let me know\b|if you(?:['\u2019]d| would) like\b|would you like\b|do you want\b|feel free to ask\b)[^\n]*$/iu;
 const LINE_MARK = /^([^\S\n]*(?:(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)?)((?:\[\d+\])+)/u;
@@ -51,7 +52,7 @@ export function showAnswer(written: string, stories: number, complete = true): s
   return withoutAddresses(plain)
     .replace(CITATION_MARK, (_, list: string) =>
       markedNumbers(list).filter(number => number >= 1 && number <= stories).map(number => `[${number}]`).join(""))
-    .replace(FROM_GIVEN, (_, marks: string, first: string) => `${marks}${first.toUpperCase()}`)
+    .replace(FROM_GIVEN, (_, lead: string, marks: string, first: string) => `${lead}${marks}${first.toUpperCase()}`)
     .split("\n").map(citeAfter).join("\n")
     .replace(OFFER, "")
     .replace(/[^\S\n]{2,}/gu, " ")
