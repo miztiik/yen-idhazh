@@ -1,6 +1,6 @@
 # Multi-document story selection and synthesis
 
-**Last Updated**: 2026-11-12
+**Last Updated**: 2026-12-29
 **Level**: 5 - selection architecture, native APIs and persisted contracts.
 
 ## 0. Operating contract
@@ -212,6 +212,7 @@ Table M - Outcome-sized increments
 | M4 | 4 | Deliver native dossier budgeting and cited generation APIs | 1 | B | PENDING | - | - | - |
 | M5 | 5 | Integrate dossier preparation into select-articles | 3, 4 | D | PENDING | - | - | - |
 | M6 | 6 | Complete evaluation, native reports and controlled activation | 5 | E | PENDING | - | - | - |
+| M7 | 7 | Settle changed-evidence publication identity | 5, 6 | F | PENDING - **Level 5** | - | - | - |
 
 ### Row #1 - Declare contracts and native API measurement boundaries
 
@@ -434,6 +435,39 @@ Table Y - Rejected alternative
 | Id | Option | Reason and cost to take it | Authority |
 | --- | --- | --- | --- |
 | Y1 | Validate only the packed text or merge graph metrics into old pair counts | Hides earlier content loss and changes denominator meanings. Separate source audits, typed tasks and compatible instruments are required. | Evaluation design |
+
+### Row #7 - Settle changed-evidence publication identity
+
+- **Scope:** Decide whether a materially changed body or evidence set may republish an address that the current planner refuses as `ALREADY_PUBLISHED`, and declare the persisted revision identity and reader behavior before any producer changes.
+- **Files touched:**
+  - packages/common-contracts/src/schemas/published-row.schema.ts
+  - packages/common-contracts/src/schemas/digest-day.schema.ts
+  - services/feed-ingest-plan/src/api/document-response.schema.ts
+  - services/feed-ingest-plan/src/read-ledger-history/read-exclusion-evidence.ts
+  - services/feed-ingest-plan/src/harvest-feeds/prepare-article.ts
+  - services/feed-ingest-plan/src/screen-article-candidates/triage-gates.ts
+  - backend/digest-publication/src/record-published-rows.ts
+  - backend/digest-publication/src/assemble-digest-day.ts
+  - services/feed-ingest-plan/test/early-age.test.ts
+  - services/feed-ingest-plan/test/ledger-history.test.ts
+  - services/feed-ingest-plan/test/triage.test.ts
+  - backend/digest-publication/test/assemble-digest-day.test.ts
+  - docs/architecture/contracts/identity.md
+  - docs/architecture/sources/freshness.md
+- **Acceptance gates:** Contract and compatibility review at Level 5; changed-address and unchanged-address cases use real serialized producer inputs; the focused planner and publication tests pass locally when needed; CI owns the full suite.
+- **Oracle:** An unchanged address/body remains excluded; a declared material evidence change follows one reader-visible revision rule and one persisted identity, without duplicate publication or silent loss. This cannot prove semantic materiality without the labelled cases row 6 measures.
+
+Table Z - Decision
+
+| Id | Decision | Authority |
+| --- | --- | --- |
+| Z1 | A clock, candidate UUID or new fetch alone cannot establish publication revision. Materiality must be evidence-backed and carried by the declared persisted identity shared by planner exclusion and publication. | Level 5 publication contract |
+
+Table AA - Rejected alternative
+
+| Id | Option | Reason and cost to take it | Authority |
+| --- | --- | --- | --- |
+| AA1 | Republish on every new fetch or body hash | It turns routine retries and non-material page churn into reader-visible updates. Testing every source change would be a new evidence instrument and policy, not a repair to the planner. | Freshness contract |
 
 ## See also
 

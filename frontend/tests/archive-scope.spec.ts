@@ -212,3 +212,25 @@ test('an archive date excludes stronger out-of-range stories before the result c
 		limit: 1, minScore: 0.35, range: { from: '2026-08-10', to: '2026-08-10' }
 	}).map((hit) => hit.entry.item_id)).toEqual([eligible.item_id]);
 });
+
+test('a late winner and exact ties survive the result cap', () => {
+	const { index } = monthShard('2026-08', 3, 1);
+	const entries = index.entries.map((entry, position) => ({
+		...entry,
+		date: '2026-08-01',
+		item_id: ['beta', 'alpha', 'winner'][position]!,
+		vector: position * index.dimensions
+	}));
+	const vectors = new Int8Array(3 * index.dimensions);
+	vectors.set([100, 90], 0);
+	vectors.set([100, 90], index.dimensions);
+	vectors.set([127, 0], 2 * index.dimensions);
+	const query = new Array<number>(index.dimensions).fill(0);
+	query[0] = 1;
+	const month = { ...index, entries };
+
+	expect(rank([{ index: month, vectors }], query, { limit: 1, minScore: 0 })
+		.map((hit) => hit.entry.item_id)).toEqual(['winner']);
+	expect(rank([{ index: month, vectors }], query, { limit: 2, minScore: 0 })
+		.map((hit) => hit.entry.item_id)).toEqual(['winner', 'alpha']);
+});
