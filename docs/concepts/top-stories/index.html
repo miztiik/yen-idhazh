@@ -3,9 +3,12 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>How a story becomes a top story</title>
+	<title>How a story becomes a top story - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
 	<link rel="stylesheet" href="explainer.css">
-	<script src="page-shell.js"></script>
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
 	<style>
 		.score-bar { display: flex; gap: 3px; margin-block: 1.5rem 0.75rem; }
 		.score-bar button {
@@ -14,8 +17,8 @@
 			block-size: 4.5rem;
 			border: 0;
 			background: var(--part);
-			color: var(--on-part);
-			font-size: 1.25rem;
+			color: var(--color-on-accent);
+			font-size: var(--text-lg);
 			font-weight: 700;
 			transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s;
 		}
@@ -27,31 +30,9 @@
 		.legend button { display: inline-flex; align-items: center; gap: 0.5rem; }
 		.legend button[aria-pressed='true'] { border-color: var(--part); }
 		.part-detail { margin-block-start: 1rem; }
-		.flow { display: grid; gap: 0.5rem; margin: 1.25rem 0 0; padding: 0; list-style: none; counter-reset: step; }
-		@media (min-width: 860px) { .flow { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-		.flow button {
-			display: flex;
-			flex-direction: column;
-			gap: 0.25rem;
-			inline-size: 100%;
-			block-size: 100%;
-			border: 1px solid var(--rule);
-			border-radius: 0.75rem;
-			background: var(--surface);
-			padding: 0.75rem;
-			color: var(--text);
-			text-align: start;
-		}
-		.flow button::before {
-			counter-increment: step;
-			content: counter(step);
-			color: var(--text-3);
-			font-size: 0.8rem;
-			font-weight: 600;
-		}
-		.flow button[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-		.flow strong { line-height: 1.3; }
-		.step-detail { min-block-size: 6rem; }
+		@media (min-width: 1100px) { .flow { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+		@media (min-width: 560px) and (max-width: 1099px) { .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		.step-detail { min-block-size: 6rem; margin-block-start: var(--space-3); }
 		.next { display: grid; gap: 0.75rem; margin: 1rem 0 0; padding: 0; list-style: none; }
 		.next a { font-weight: 650; }
 	</style>
@@ -77,12 +58,12 @@
 			<li><a href="rank-a-day.html">Rank a day</a> - change the weights and watch which stories lead, and which the variety rules hold back.</li>
 			<li><a href="count-newsrooms.html">Count newsrooms</a> - see why a card says "16 newsrooms, 8 today".</li>
 		</ul>
+		<p class="reference">
+			The exact rules: <a href="../../architecture/publishing/how-top-stories-are-scored.md">how top stories are scored</a>.
+			What a reader sees: <a href="../digest.md#the-days-leading-stories">the day's leading stories</a>.
+			The code: <a href="../../../services/top-stories/src/select-top-stories.ts">the selector</a>.
+		</p>
 	</main>
-	<footer>
-		The exact rules: <a href="../../architecture/publishing/how-top-stories-are-scored.md">how top stories are scored</a>.
-		What a reader sees: <a href="../digest.md#the-days-leading-stories">the day's leading stories</a>.
-		The code: <a href="../../../services/top-stories/src/select-top-stories.ts">the selector</a>.
-	</footer>
 	<script src="score-top-stories.js"></script>
 	<script>
 		(function () {
