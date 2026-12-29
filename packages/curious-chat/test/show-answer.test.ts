@@ -55,6 +55,16 @@ test("words about the given text go, a citation before a sentence moves after it
   }
 });
 
+test("an interjection goes but its sentence stays, and the model's story numbering is not spoken", () => {
+  expect(showAnswer("Okay, based on the provided text, Clint Eastwood is not alive. The text states that he died [1].", 1))
+    .toBe("Clint Eastwood is not alive. He died [1].");
+  expect(showAnswer("Sure, rates rose [1].", 1)).toBe("Rates rose [1].");
+  expect(showAnswer("I don't know. The text focuses on the Asian Games.", 1))
+    .toBe("I don't know. The coverage focuses on the Asian Games.");
+  expect(showAnswer("Story number [1] mentions that dogs guard the island.", 1)).toBe("Dogs guard the island. [1]");
+  expect(showAnswer("Story [1] contains the answer. It is 2,800 years old.", 1)).toBe("It is 2,800 years old. [1]");
+});
+
 test("a shown answer lays out as paragraphs and lists, each citation after its words", () => {
   expect(layOutAnswer("Rates rose [1][2]. Stocks fell [2].\n\n- Oil up [1]\n- Gold flat")).toEqual([
     { list: false, lines: [[

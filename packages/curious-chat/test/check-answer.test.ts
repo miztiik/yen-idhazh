@@ -125,6 +125,8 @@ test("an answer that only says the stories do not cover it is a refusal", async 
   expect((await check("The digest stories do not cover this.")).refused).toBe(true);
   expect((await check("The stories do not say why, but he died [1].")).refused).toBe(false);
   expect(isRefusal("The bridge is not mentioned in any story.")).toBe(true);
+  // What the page shows for "the text does not say".
+  expect(isRefusal("The coverage does not say when the bridge opens.")).toBe(true);
   expect(isRefusal("I don't know if he is alive.")).toBe(true);
   expect(isRefusal("The mayor did not say when the bridge opens.")).toBe(false);
   // Saying so first, then what is closest, still says the stories do not cover it.

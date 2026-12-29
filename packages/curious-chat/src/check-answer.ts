@@ -62,10 +62,10 @@ export function splitAnswer(answer: string): AnswerSentence[] {
 
 // The ways English says the stories hold no answer, as a closed list.
 const REFUSALS = [
-  /\b(?:digest|stories|story|articles?|sources?|evidence|text|information|summaries)\b[^.]{0,80}?\b(?:do|does|did)(?:\s+not|n['\u2019]t)\s+(?:\w+ly\s+)?(?:cover|mention|say|include|contain|answer|address|provide|discuss|report|state|specify|give|talk|tell|offer|have)\b/iu,
+  /\b(?:digest|stories|story|articles?|sources?|evidence|text|coverage|information|summaries)\b[^.]{0,80}?\b(?:do|does|did)(?:\s+not|n['\u2019]t)\s+(?:\w+ly\s+)?(?:cover|mention|say|include|contain|answer|address|provide|discuss|report|state|specify|give|talk|tell|offer|have)\b/iu,
   /\b(?:none|neither) of (?:the|these) (?:\w+ )?(?:stories|articles|sources)\b/iu,
   /\b(?:there is|there['\u2019]s) (?:no|not any) (?:information|evidence|mention|story|news|coverage)\b/iu,
-  /\b(?:is|are|was|were) not (?:covered|mentioned|discussed|included|reported|addressed)\b[^.]{0,60}\b(?:digest|stories|story|articles?|sources?|evidence|text)\b/iu,
+  /\b(?:is|are|was|were) not (?:covered|mentioned|discussed|included|reported|addressed)\b[^.]{0,60}\b(?:digest|stories|story|articles?|sources?|evidence|text|coverage)\b/iu,
   /\bnot (?:covered )?in the (?:digest|stories|evidence)\b/iu,
   /^I (?:do not|don['\u2019]t|cannot|can['\u2019]t) (?:know|tell|say|confirm|determine|answer)\b/iu,
 ];
