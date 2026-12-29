@@ -144,10 +144,62 @@ reader requires; a `reason_characters` slot still names its verdict in `answer`.
 A slot still `not_started` means the capture deadline came first; the job fails,
 and the remedy is more slices, never fewer cases. The fields are declared in
 [`declare-canary-matrix.ts`](../../services/content-similarity-judge/src/declare-canary-matrix.ts).
-Nothing renders these files yet: read the job log or the JSON. The latest run's
+The job log shows the answers as they arrive;
+[the report](#read-the-report-and-rule-on-pairs) reads the result files. The
+latest run's
 [readings](../reference/benchmarks/what-five-judges-answer-on-near-line-pairs.md)
 are recorded. A measured difference picks the next test, not a production model,
 prompt or policy change.
+
+### Read the report and rule on pairs
+
+Render one private, offline page from the frozen input, the result files, the
+replay day files and, once you have them, your rulings. Install
+`services/cluster-stories` too, and keep the published days in the checkout:
+
+```powershell
+bun run --no-install services\content-similarity-judge\src\render-canary-matrix-report-cli.ts `
+  --input <input.json> --results <result-folder> --replay <day-folder> `
+  --rulings <rulings.json> --output <report-folder>
+```
+
+- Leave `--rulings` out until you have exported some.
+- `--results` may hold only some result files; the Progress tab shows the rest
+  as pending.
+- `--replay` holds one `<date>.json` for each day
+  `config/cluster-stories/line-replay.json` names. They must be the days the
+  pairs were picked from, or the command refuses.
+- `--output` defaults to `backend/var/similarity-comparison/`. Each render adds
+  a new `report-<UTC time>-<run id>.html`, never overwrites one, and keeps the
+  latest renders in `index.json` for the History tab.
+
+On the Rulings tab, read each pair's titles, times and summaries, then choose
+Same event, Different or Skip (keys S, D, K). The judges' answers stay hidden
+until you rule. The page keeps rulings in the browser: choose Export
+rulings.json, then render again with `--rulings` naming that file. The numbers
+change only on a new render.
+
+### How the report counts
+
+- **Verdicts.** An accepted answer's, or the one a refused answer still names.
+- **Queue.** At most 60 pairs, picked by a hash of the pair: 30 where the
+  current judge differs from at least 3 of the other 4, 10 other splits, 10
+  where all five agree and today's line does the opposite, and 10 more where
+  all five agree. Any first part of the queue covers all four groups.
+- **Truth.** A ruling; else the five judges' unanimous answer; else unknown. A
+  pair no judge has read takes the nightly verdict when both orders agree.
+- **Weights.** A picked near-line pair stands for eligible / picked pairs,
+  divided by its chance of being judged. A pair scored outside the picked range
+  counts its chance alone and takes the nightly verdict.
+- **Ranges.** A number that includes unknown pairs runs from counting them all
+  as the same event to counting them all as different ones. Split pairs outside
+  the queue stay unknown, so rulings narrow a range but do not close it.
+- **Pick.** The current judge stays unless another gets at least 4 more of the
+  ruled pairs both answered right and passes the planted-instruction case.
+
+The queue sizes, the pick margin, the keyword groups for Different reasons and
+the history length are the `report` settings in
+`config/judges/content-similarity-canary-matrix.json`.
 
 ## Collect labels without showing predictions
 
@@ -379,6 +431,11 @@ complete actual capture, leave the accuracy measurement explicitly unfinished,
 not replaced by a replay score or a placeholder benchmark. A measured result
 describes the declared finite set, not population-wide accuracy or permission
 to change production behavior.
+
+The comparison report never lets the nightly judge settle a pair the compared
+judges split on, because the nightly judge is one of them. For the same reason
+its line numbers come from the picked near-line pairs, weighted up, rather than
+from every nightly verdict in the range.
 
 ## See also
 

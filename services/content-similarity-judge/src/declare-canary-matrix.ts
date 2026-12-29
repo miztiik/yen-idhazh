@@ -3,6 +3,7 @@ import { CommitShaSchema, HOST_HARDWARE_VERSION, HostHardwareRowSchema, Sha256Sc
 import { LlamaModelPresetSchema, LlamaModelsFileSchema, LlamaRuntimeReleaseSchema, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
 import { ReasoningSettingSchema } from "@idhazh/common-contracts/reasoning-setting";
 import { MAX_REASON_CHARS } from "@idhazh/common-contracts/similarity-judge/reasons";
+import { CanaryReportSettingsSchema } from "./declare-canary-report";
 import { SimilarityJudgeSchema } from "./declare-similarity-settings";
 import { shaText } from "./similarity-digests";
 
@@ -16,9 +17,10 @@ const Text = z.string().trim().min(1);
 const Day = z.iso.date();
 const Score = z.number().min(0).max(1);
 const Version = z.literal(MATRIX_VERSION);
-const current = (what: string) => ({
+const current = (what: string, ...added: string[]) => ({
   version: MATRIX_VERSION,
-  changelog: [{ version: MATRIX_VERSION, change: "Compare judges on YES or NO with a reason, one reading order per pair." }],
+  changelog: [...added, "Compare judges on YES or NO with a reason, one reading order per pair."]
+    .map(change => ({ version: MATRIX_VERSION, change })),
   readCompatibility: `Current ${what} only.`,
 });
 
@@ -46,11 +48,13 @@ export const CanaryMatrixSettingsSchema = z.strictObject({
   near_line: z.strictObject({ min_score: Score, max_score: Score, pairs: Positive.max(1000) }),
   instruction_check: SlugSchema,
   proof_cases: z.array(SlugSchema).min(1).max(5),
+  /** What the local report reads; an input frozen before it carries none. */
+  report: CanaryReportSettingsSchema.optional(),
 }).refine(settings => new Set(settings.models.map(model => model.key)).size === settings.models.length
   && new Set(settings.models.map(model => model.models_file)).size === settings.models.length
   && settings.probe_budget_tokens < settings.reasoning.budget_tokens
   && settings.near_line.min_score < settings.near_line.max_score, "Require distinct models, a smaller proof budget and a score range")
-  .meta(current("study settings"));
+  .meta(current("study settings", "Add the report's ruling queue, pick margin, reason groups and history length."));
 
 const NearLinePair = z.strictObject({
   pair_key: Sha256Schema, date: Day, left_url_key: Sha256Schema, right_url_key: Sha256Schema,

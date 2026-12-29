@@ -181,7 +181,10 @@ The frozen input carries published article text; the cases file holds only keys,
 dates and scores. Every result slot is checked against the frozen input's
 identity and its slice's exact cases, including unstarted ones, and keeps the
 visible reason with the streamed thinking and answer text. These are private CI
-artifacts; no Council ledger or published reader consumes them.
+artifacts; no Council ledger or published reader consumes them. The local
+report's settings, a person's `rulings.json` and the report's history index are
+declared in
+[`declare-canary-report.ts`](../../../services/content-similarity-judge/src/declare-canary-report.ts).
 
 `packages/common-contracts/src/schemas/similarity-judge-evaluation.schema.ts` declares
 `EvaluationSetSchema`, `EvaluationLabelsSchema`, `EvaluationRunSchema` and `EvaluationReportSchema`,
