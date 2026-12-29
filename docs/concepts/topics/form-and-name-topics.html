@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How topics are formed and named - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="topics.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		@container (min-width: 42rem) { .flow { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+		.flow button[aria-pressed='true'] { border-color: var(--part); background: color-mix(in srgb, var(--part) 14%, var(--color-surface)); box-shadow: 0 0 0 1px var(--part); }
+		.flow button { border-block-start: 3px solid var(--part); }
+		.step-detail { min-block-size: 7rem; }
+		.controls .slider output { min-inline-size: 3rem; text-align: end; }
+		.steps { margin: var(--space-3) 0; padding-inline-start: 1.4rem; }
+		.steps li { margin-block-end: var(--space-1); max-inline-size: var(--measure); }
+		.headlines { display: grid; gap: var(--space-1); margin: var(--space-2) 0 var(--space-3); padding: 0; list-style: none; font-size: var(--text-sm); line-height: var(--leading-sm); }
+		.headlines li { border-radius: var(--radius-md); background: var(--color-surface-sunken); padding: var(--space-2) var(--space-3); }
+		.name-field { display: grid; gap: var(--space-1); }
+		.name-field input { inline-size: 100%; min-inline-size: 0; border: 1px solid var(--color-rule-strong); border-radius: var(--radius-md); background: var(--color-surface-raised); padding: var(--space-2) var(--space-3); color: var(--color-text); font: inherit; font-size: var(--text-lg); }
+		.name-field label { color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.words { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+		.words li { border: 1px solid var(--color-rule-strong); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); font-size: var(--text-sm); }
+		.words li.unmet { border-color: var(--band-medium); }
+		.words span { color: var(--color-text-secondary); }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="topics">
+			<h1>How topics are formed, named and kept</h1>
+			<p class="lead">A topic is a broad subject over events. Topics are formed from meaning vectors, their names are checked word by word, and most days the saved topics stay as they are.</p>
+
+			<h2 data-rail="Forming topics">From events to topics</h2>
+			<p>A fit starts with one vector per event, the average of its reports', so a story syndicated everywhere still counts once. Press a step.</p>
+			<ol class="flow" id="flow"></ol>
+			<div class="panel detail step-detail topic-math" id="detail" aria-live="polite"></div>
+
+			<h2 id="update-or-fit" data-rail="Update or fit">Update or fit?</h2>
+			<p>Fitting every day would rename topics every day. So the daily run usually updates: saved topics stay, and new events join the closest one above its own cut-off, the <span data-setting="topics.assignPercentile"></span>th percentile of its members and never under <span data-setting="topics.assignFloor"></span>. Change what the run finds:</p>
+			<div class="try">
+				<div class="panel controls">
+					<div class="slider">
+						<label for="age">Days since the last fit</label>
+						<output id="age-value" for="age"></output>
+						<input id="age" type="range" min="0" max="10" value="3">
+					</div>
+					<div class="slider">
+						<label for="clusters">New story clusters last run</label>
+						<output id="clusters-value" for="clusters"></output>
+						<input id="clusters" type="range" min="0" max="200" step="5" value="80">
+					</div>
+					<div class="slider">
+						<label for="unplaced">Share of them in no topic</label>
+						<output id="unplaced-value" for="unplaced"></output>
+						<input id="unplaced" type="range" min="0" max="100" step="1" value="12">
+					</div>
+					<label class="check-box"><input type="checkbox" id="no-topics">There are no topics yet</label>
+					<label class="check-box"><input type="checkbox" id="changed">The encoder or a setting changed</label>
+				</div>
+				<div class="verdict" id="plan" aria-live="polite"></div>
+			</div>
+
+			<h2 id="naming" data-rail="Naming">A name says only what its stories say</h2>
+			<ol class="steps">
+				<li>One story cluster in <span id="held"></span> is kept from the namer, to test the name later.</li>
+				<li>Phrases are read from the other headlines.</li>
+				<li><span data-setting="models.writer"></span> picks or edits one, seeing the neighbouring topics as contrast.</li>
+				<li>Code checks it: at most <span data-setting="names.words"></span> words of plain text, each used by at least <span data-setting="names.wordSupport"></span> story clusters, and not another topic's name.</li>
+				<li>A refused name falls back to a headline phrase that passes, then to the keywords.</li>
+			</ol>
+			<p>Try a name for a topic with these four story clusters. Other topics already hold <strong id="taken"></strong>.</p>
+			<div class="try">
+				<div>
+					<ul class="headlines" id="headlines"></ul>
+					<div class="name-field">
+						<label for="name">Name</label>
+						<input id="name" type="text" maxlength="60" autocomplete="off" spellcheck="false">
+					</div>
+					<div class="actions" id="names" role="group" aria-label="Names to try"></div>
+				</div>
+				<div>
+					<div class="verdict" id="name-verdict" aria-live="polite"></div>
+					<ul class="words" id="words"></ul>
+				</div>
+			</div>
+
+			<h2 data-rail="Keeping them">Names and IDs hold still</h2>
+			<p>A topic's ID follows its events, never a model's words: after a fit, each saved ID goes to the new group holding most of its events. A name the model wrote stays while at least <span data-setting="cadence.keepNameShare" data-format="percent"></span> of the events it was named for remain.</p>
+			<p>An event sits in one topic. It may also be listed under a second one, but only when one of its headlines uses every word of that topic's name and it clears that topic's cut-off.</p>
+
+			<h2 data-rail="Merging topics">When two topics are one</h2>
+			<p>Between fits, two topics merge when each is the other's nearest and they share at least <span data-setting="revise.sharedNames"></span> of their <span data-setting="revise.heaviestNames"></span> heaviest names. A topic splits when the judge finds its odd one out in fewer than <span data-setting="revise.intruderFloor" data-format="percent"></span> of at least <span data-setting="revise.intruderReadings"></span> readings and clustering finds two groups in it. Either change waits until <span data-setting="revise.agreeingRuns"></span> runs propose it.</p>
+
+			<p class="reference">
+				The rules in full: <a href="../../architecture/track-topics.md#the-topic-method">the topic method</a>,
+				<a href="../../architecture/track-topics.md#how-a-topic-is-named">how a topic is named</a>,
+				<a href="../../architecture/topic-tree.md#topics-over-events">topics over events</a>,
+				<a href="../../architecture/topic-tree.md#a-second-topic">a second topic</a> and
+				<a href="../../architecture/topic-tree.md#merging-and-splitting">merging and splitting</a>.
+			</p>
+		</div>
+	</main>
+	<script src="list-topic-settings.js"></script>
+	<script src="apply-topic-rules.js"></script>
+	<script src="list-topic-examples.js"></script>
+	<script src="draw-topic-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.topicSettings;
+			const { planRun, checkName } = window.topicRules;
+			const { naming } = window.topicExamples;
+			const { element, fillSettings, offerChoices, showVerdict, listChecks, percent } = window.topicParts;
+			const byId = (id) => document.getElementById(id);
+
+			const STEPS = [
+				['Reduce', 'UMAP takes each event\u2019s vector from ' + S.encoder.dimensions + ' numbers to ' + S.topics.dimensions + ', keeping neighbours together. A fixed seed makes a run repeatable.'],
+				['Cluster', 'HDBSCAN groups the points. A topic needs at least ' + S.topics.minClusterSize + ' events, and an event in sparse space stays in no topic rather than being forced into one.'],
+				['Weigh words', 'Each topic\u2019s stories are cut into words and phrases of up to ' + S.topics.ngramMax + ' words. Ones common here and rare in other topics weigh more, and busier events count for more.'],
+				['Pick keywords', 'The ' + S.topics.keywordCandidates + ' heaviest are compared with the topic\u2019s most typical stories; ' + S.topics.keywords + ' close and varied ones are kept.'],
+				['Score', 'Silhouette and DBCV say how separate the topics are, and coherence whether their keywords appear together. Targets judge a fit; they never choose it.']
+			];
+			const flow = byId('flow');
+			const detail = byId('detail');
+			function show(at) {
+				flow.querySelectorAll('button').forEach((button, index) => button.setAttribute('aria-pressed', String(index === at)));
+				detail.replaceChildren(element('h3', '', STEPS[at][0]), element('p', '', STEPS[at][1]));
+			}
+			STEPS.forEach(([name], at) => {
+				const button = element('button', 'topic-math', element('strong', '', name));
+				button.type = 'button';
+				button.addEventListener('click', () => show(at));
+				flow.append(element('li', '', button));
+			});
+			show(1);
+
+			const REASONS = {
+				recipe_changed: 'The saved centres came from another encoder or settings, so they mean nothing now.',
+				first_run: 'There are no saved topics to keep.',
+				drift: 'At least ' + S.cadence.driftClusters + ' new story clusters, and over ' + percent(S.cadence.driftShare) + ' of them fit no topic.',
+				scheduled: S.cadence.fitEveryDays + ' days have passed since the last fit.'
+			};
+			function drawPlan() {
+				const input = {
+					daysSinceFit: Number(byId('age').value), newClusters: Number(byId('clusters').value),
+					unplacedShare: Number(byId('unplaced').value) / 100, noTopics: byId('no-topics').checked, changed: byId('changed').checked
+				};
+				byId('age-value').textContent = input.daysSinceFit;
+				byId('clusters-value').textContent = input.newClusters;
+				byId('unplaced-value').textContent = percent(input.unplacedShare);
+				const reason = planRun(input);
+				showVerdict(byId('plan'), reason ? 'no' : 'yes', reason ? 'Fit: cluster every event again' : 'Update: keep the topics',
+					element('p', '', reason ? REASONS[reason]
+						: 'New events join the closest topic above its cut-off; unclaimed ones may form a new topic.'));
+			}
+			for (const id of ['age', 'clusters', 'unplaced', 'no-topics', 'changed']) byId(id).addEventListener('input', drawPlan);
+			drawPlan();
+
+			byId('held').textContent = Math.round(1 / S.names.heldOut);
+			byId('taken').textContent = naming.taken.join(' and ');
+			byId('headlines').append(...naming.clusters.map((texts) => element('li', '', texts.join(' \u00b7 '))));
+			const nameInput = byId('name');
+			const FAILURES = {
+				refused_title: 'Refused: not a short, plain name', unsupported_word: 'Refused: a word the stories do not share',
+				duplicate_name: 'Refused: another topic holds this name'
+			};
+			function drawName() {
+				const check = checkName(nameInput.value.trim(), naming.clusters, naming.taken);
+				showVerdict(byId('name-verdict'), check.result === 'passed' ? 'yes' : 'no',
+					check.result === 'passed' ? 'Passed: a reader may see it' : FAILURES[check.result],
+					listChecks([
+						[check.short, check.count + (check.count === 1 ? ' word' : ' words') + ', at most ' + S.names.words],
+						[check.plain, 'Plain text, with no markup or address'],
+						[check.supported, 'Every word used by enough story clusters'],
+						[check.unique, 'No other topic holds the same words']
+					]));
+				byId('words').replaceChildren(...check.words.map((word) => element('li', word.ok ? 'met' : 'unmet',
+					word.word + ' ', element('span', '', 'in ' + word.clusters + ' of ' + naming.clusters.length + ' clusters'))));
+			}
+			const choices = offerChoices(byId('names'), naming.presets, (at) => {
+				nameInput.value = naming.presets[at];
+				drawName();
+			});
+			nameInput.addEventListener('input', () => {
+				choices.release();
+				drawName();
+			});
+			choices.choose(1);
+			fillSettings();
+		})();
+	</script>
+</body>
+</html>
