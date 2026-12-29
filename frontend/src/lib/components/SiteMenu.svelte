@@ -25,6 +25,7 @@
 		<a href="{base}/curious-chat/"><ChatGlyph size={20} /> {chatName}</a>
 	{/if}
 	<a href="{base}/console/"><span class="console"><Icon id="console" size={20} /></span> Console</a>
+	<a href="{base}/docs/" rel="external"><span class="docs"><Icon id="docs" size={20} /></span> Docs</a>
 	<a href="{base}/lab/small-model-tests/" rel="external">
 		<span class="lab"><Icon id="lab" size={20} /></span> Small model tests <span class="tag">Lab</span>
 	</a>
@@ -105,6 +106,9 @@
 	.console {
 		color: var(--glyph-tone-2);
 	}
+	.docs {
+		color: var(--glyph-tone-0);
+	}
 	.lab {
 		color: var(--glyph-tone-7);
 	}
@@ -114,6 +118,7 @@
 		color: var(--color-accent);
 	}
 	.console,
+	.docs,
 	.lab {
 		display: inline-flex;
 	}

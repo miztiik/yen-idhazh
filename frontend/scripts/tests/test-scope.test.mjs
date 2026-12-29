@@ -9,6 +9,13 @@ import { FRONTEND_GROUPS, groupedSpecs, groupForSpec } from '../test-groups.ts';
 import { changedPaths, ciAnswer, selectPaths, selectionForChange } from '../test-scope.ts';
 
 const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+test('a published docs page runs the site build, and a Markdown page stays documentation', () => {
+	for (const page of ['docs/index.html', 'docs/assets/draw-docs-frame.js', 'docs/concepts/curious-chat/chat.css']) {
+		assert.equal(selectPaths([page]).code, true, page);
+	}
+	assert.equal(selectPaths(['docs/reference/html-docs-pages.md']).code, false);
+});
+
 test('native services run their own Bun checks, and the search encoder listener also runs the backend suite', () => {
 	const native = ['services/feed-ingest-plan/scripts/serve-feed-apis.ts',
 		'services/host-probes/src/api/serve-machine-apis.ts',
