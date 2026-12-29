@@ -11,7 +11,7 @@
 	import { outlineOpenCard } from '$lib/stories/outline-open-card';
 	import type { Story } from '$lib/stories/read-stories';
 	import { getContext, tick } from 'svelte';
-	import SoundMeter from '../SoundMeter.svelte';
+	import ListenToList from '../ListenToList.svelte';
 	import NewsroomLine from './NewsroomLine.svelte';
 	import StoryCard from './StoryCard.svelte';
 	import StoryDetail from './StoryDetail.svelte';
@@ -59,7 +59,6 @@
 		openAt < 0 ? -1 : openAt === 0 ? 0 : Math.min(cards.length - 1, Math.ceil(openAt / columns) * columns)
 	);
 	const listed = $derived(listening?.list === LIST);
-	const listFor = $derived(listed && listening?.playing === true);
 
 	// Matches frame.breakpoints_px[1], where the four smaller cards sit two across.
 	$effect(() => {
@@ -140,31 +139,16 @@
 	}
 
 	const leadOf = (id: string): DigestLead => leads.find((lead) => lead.item_id === id) ?? { item_id: id, reason: '' };
-	const listen = () => listening?.pressList(LIST, cards.map(describeStory));
 </script>
 
 <svelte:window onkeydown={escape} />
 
 <section class="top-stories" aria-labelledby="top-stories-heading" data-leading>
 	<div class="head">
-		<h2 id="top-stories-heading">Top stories</h2>
-		{#if listening?.supported}
-			<button
-				type="button"
-				class="round listen"
-				aria-pressed={listFor}
-				aria-label={listFor ? 'Stop listening to the top stories' : 'Listen to the top stories'}
-				title="Listen to the top stories"
-				onclick={listen}
-			>
-				{#if listFor}
-					<SoundMeter />
-					<span class="on-hover"><Icon id="stop" size={16} /></span>
-				{:else}
-					<Icon id="read-aloud" size={16} />
-				{/if}
-			</button>
-		{/if}
+		<div class="title">
+			<h2 id="top-stories-heading">Top stories</h2>
+			<ListenToList list={LIST} name="the top stories" stories={() => cards.map(describeStory)} />
+		</div>
 		{#if earlier.length > 0 && knobs.earlier_max > 0}
 			<span class="which">
 				{view === 'now' ? (live ? 'Now' : 'Top five') : live ? 'Earlier today' : 'Earlier that day'}
@@ -266,11 +250,17 @@
 		min-block-size: 2.25rem;
 		margin-block-end: var(--space-3);
 	}
-	h2 {
+	/* One line of text, so the Listen button centres on the heading's lowercase letters. */
+	.title {
 		font-size: var(--text-xl);
 		font-weight: 300;
 		line-height: var(--leading-lg);
 		white-space: nowrap;
+	}
+	.title h2 {
+		display: inline;
+		margin: 0;
+		font: inherit;
 	}
 	/* The pager sits at the far end, away from the heading and its Listen button. */
 	.which {
@@ -305,34 +295,6 @@
 	.round:disabled {
 		opacity: 0.35;
 		cursor: default;
-	}
-	.listen[aria-pressed='true'] {
-		border-color: var(--color-accent);
-		background: var(--color-accent);
-		color: var(--color-on-accent);
-	}
-	.on-hover {
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-items: center;
-		opacity: 0;
-		transition: opacity var(--dur-fast) var(--ease-standard);
-	}
-	/* While playing, a pointer or the keyboard shows that a press stops it. */
-	@media (hover: hover) {
-		.listen:hover .on-hover {
-			opacity: 1;
-		}
-		.listen:hover :global(.meter) {
-			opacity: 0;
-		}
-	}
-	.listen:focus-visible .on-hover {
-		opacity: 1;
-	}
-	.listen:focus-visible :global(.meter) {
-		opacity: 0;
 	}
 	.forward :global(.icon) {
 		transform: scaleX(-1);
@@ -439,7 +401,7 @@
 		.cards {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
-		h2 {
+		.title {
 			font-size: var(--text-2xl);
 		}
 		.story-panel {

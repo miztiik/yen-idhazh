@@ -15,7 +15,6 @@
 	import FilterBar from '$lib/components/FilterBar.svelte';
 	import FoundStories from '$lib/components/FoundStories.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
-	import ListenAll from '$lib/components/ListenAll.svelte';
 	import SearchState from '$lib/components/SearchState.svelte';
 	import StoryBoard from '$lib/components/stories/StoryBoard.svelte';
 	import { developingStories } from '$lib/stories/describe-developing';
@@ -670,7 +669,6 @@
 					{complete ? 'No unread stories in this view.' : 'No unread stories among those loaded so far.'}
 				</p>
 			{:else}
-				<ListenAll count={queue.length} />
 				{#each paged as item (item.item_id)}
 					{@const section = deskOf(item)}
 					<DigestItemView
