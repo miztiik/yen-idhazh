@@ -1,6 +1,6 @@
 /** What do the rewrite owner's runs leave on origin when another writer pushes while it works, or when a push's fate is unknown? */
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { HISTORY_CONTROL_BUNDLE } from "../src/name-history-control-bundle";
@@ -65,10 +65,10 @@ describe("a commit another writer lands while the run works", () => {
     const original = (await describeMain(held, ["-C", racer])).at(-1)!;
     const { author, authored, committer, committed, tree } = original;
     expect(replayed).toMatchObject({ author, authored, committer, committed, tree });
-    // The record on top is the other writer's tree with the checkpoint stamped, and nothing else.
-    await writeFile(join(racer, CHECKPOINT), stamp(TODAY));
-    await held.git(racer, ["add", "--", CHECKPOINT]);
-    expect(recorded!.tree).toBe((await held.git(racer, ["write-tree"])).trim());
+    // The record on top changes the checkpoint and adds the pass's one Gardener row, and nothing else.
+    const changed = (await held.onOrigin(["diff", "--name-only", replayed!.sha, recorded!.sha])).split("\n").filter(Boolean);
+    expect(changed.filter(path => path !== CHECKPOINT)).toEqual([expect.stringMatching(/^state\/raw\/gardener\/\d{4}\/\d{2}\/\d{2}\/[0-9a-f-]{36}\.parquet$/)]);
+    expect(changed).toContain(CHECKPOINT);
     expect(await originCheckpoint(held)).toBe(stamp(TODAY));
     expect((await held.git(dataRoot, ["rev-parse", "HEAD"])).trim()).toBe(recorded!.sha);
   }, OWNER_TIMEOUT_MS);

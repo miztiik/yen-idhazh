@@ -15,7 +15,7 @@ import { SQUASH_DECLARATION_FILE } from "../src/get-main-history-squash-due";
 import { readGardenerServiceSettings } from "../src/read-gardener-service-settings";
 import type { HistoryRewriteStartup } from "../src/read-gardener-startup";
 import {
-  buildHistoryRewriteStartup, makeCheckoutRoot, REPOSITORY_ROOT, removeCheckoutRoots, writeServiceConfig,
+  buildHistoryRewriteStartup, makeCheckoutRoot, REPOSITORY_ROOT, removeCheckoutRoots, writeLedgerDoorConfig, writeServiceConfig,
 } from "./build-gardener-service";
 import { FIRST_COMMIT_FILES, HISTORY_TODAY, HistoryFixture, REAL_GIT_TIMEOUT_MS, shellPath } from "./build-history-repository";
 import { declareHistory, withProcessEnvironment } from "./drive-main-history-squash";
@@ -119,6 +119,7 @@ describe("the route", () => {
       }]);
       const root = await makeCheckoutRoot();
       await writeServiceConfig(root);
+      await writeLedgerDoorConfig(root);
       const dataRoot = await makeCheckoutRoot();
       await fixture.git(fixture.root, ["clone", "--quiet", pathToFileURL(fixture.origin).href, dataRoot]);
       const committed = join(fixture.root, "committed");

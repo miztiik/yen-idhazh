@@ -121,7 +121,7 @@ describe("the startup of a shard", () => {
 describe("the startups of the history runner", () => {
   const check = { ...buildHistoryCheckStartup(), lease };
   const { force: _force, ...rewriteShape } = check;
-  const rewrite = { ...rewriteShape, role: "history-rewrite", writesAllowed: true, directory: "backend/var/gardener/history/rewrite" };
+  const rewrite = { ...rewriteShape, role: "history-rewrite", writesAllowed: true, directory: "backend/var/gardener/history/rewrite", run_id: "2026-12-21-17" };
 
   test("are each read whole: the check writes nothing and states the force input, the rewrite may push and takes none", () => {
     expect(GardenerListenerStartupSchema.parse(check)).toMatchObject({ role: "history-check", writesAllowed: false, force: false, history_root: "../gardener-history", control: null });

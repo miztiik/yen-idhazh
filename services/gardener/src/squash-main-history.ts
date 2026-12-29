@@ -6,13 +6,14 @@ import { commitSquashRecord } from "./commit-squash-record";
 import { MainHistorySquashResultSchema } from "./declare-main-history-squash-result";
 import type { MainHistorySquashResult, HistoryRefusal } from "./declare-main-history-squash-result";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
-import { findMainHistoryBoundary } from "./find-main-history-boundary";
+import { countCommits, findMainHistoryBoundary } from "./find-main-history-boundary";
 import type { HistoryBoundary } from "./find-main-history-boundary";
 import { nameThrownType } from "./name-thrown-type";
 import { pushMainHistory } from "./push-main-history";
 import { readPublicationIdentity } from "./read-publication-identity";
 import { readTipToRewrite } from "./read-tip-to-rewrite";
 import { readUtcDay } from "./read-utc-day";
+import type { SquashPass } from "./record-squash-row";
 import { replayHistoryAbove } from "./replay-history-above-boundary";
 import { createHistoryGit, readCommitSha } from "./run-history-git";
 import type { HistoryGit } from "./run-history-git";
@@ -51,6 +52,9 @@ export type MainHistorySquashRequest = {
   // once per pass, so a pass after a refused push records from the new tip's copy of the file. The job's
   // recorder is `record-squash-checkpoint.ts`; a test stands another in.
   readonly recordRun: (context: RecordRunContext) => Promise<WrittenPaths>;
+  // Files the pass's row in the Gardener's record and returns the file it wrote, committed with the checkpoint.
+  // The job's is `record-squash-row.ts`, which holds the file to the record's own place, not to the task's folders.
+  readonly recordRow?: (context: RecordRunContext, pass: SquashPass) => Promise<WrittenPaths>;
   // The clock that dates the commits the rewrite makes. Whole UTC seconds are all a commit holds.
   readonly now?: () => number;
   readonly report?: (progress: MainHistorySquashProgress) => void;
@@ -129,6 +133,7 @@ export async function squashMainHistory(request: MainHistorySquashRequest): Prom
 
   for (let pass = 1; ; pass += 1) {
     request.signal?.throwIfAborted();
+    const began = performance.now();
     let head = tipBefore;
     let root: string | null = null;
     if (boundary.status === "squashable") {
@@ -145,15 +150,23 @@ export async function squashMainHistory(request: MainHistorySquashRequest): Prom
       report({ event: "collapsed", commits: boundary.behind, root });
     }
 
+    const seen = request.recordRow === undefined ? 0 : await countCommits(git, tipBefore);
     let written: WrittenPaths;
+    let row: WrittenPaths = [];
     try {
       written = await request.recordRun(context);
+      if (request.recordRow !== undefined) {
+        row = await request.recordRow(context, {
+          seen, collapsed: root !== null && boundary.status === "squashable" ? boundary.behind : 0,
+          cutDay: boundary.day, durationMs: performance.now() - began, endedAtMs: now(),
+        });
+      }
     } catch (error) {
       if (error instanceof GardenerDeclarationRefusal) throw error;
       return refused("record-failed", { errorType: nameThrownType(error) });
     }
     if (!checkWrittenPathsAreOwned(written, policy.owns)) return refused("record-wrote-unowned-path");
-    const committed = await commitSquashRecord(git, { written, today, identity, nowMs: now() });
+    const committed = await commitSquashRecord(git, { written: [...written, ...row], today, identity, nowMs: now() });
     if (committed === "unchanged") report({ event: "record-unchanged" });
     else head = await readHead(git);
 
