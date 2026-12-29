@@ -159,10 +159,10 @@ writes them, and the page shows them as they arrive.
 
 With `browser.think` on, a model with `reasoning` set reasons before it answers.
 Its template's `enable_thinking` is set on each call: the answer reasons, and so
-does the planning call when `intent.think` is on. The page keeps only what
-follows the reasoning, and the export keeps the reasoning. An answer that comes
-out empty, as when the reasoning used every token, is asked for again without
-reasoning. The token counts include the reasoning.
+does the planning call when `intent.think` is on. The page shows the reasoning
+as its own step, takes only what follows it as the answer, and the export keeps
+both. An answer that comes out empty, as when the reasoning used every token, is
+asked for again without reasoning. The token counts include the reasoning.
 
 The markers around the reasoning are the model file's `open` and `close`, or
 `<think>` tags when it names none. Gemma 4's are special tokens, so special

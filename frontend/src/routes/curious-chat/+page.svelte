@@ -60,10 +60,11 @@
 		};
 	});
 
-	// Follows an answer as it grows, but not once the reader has scrolled up to read. The question box
-	// grows too, once the model is known.
+	// Follows an answer and the steps before it as they grow, but not once the reader has scrolled up to read.
+	// The question box grows too, once the model is known.
 	let following = true;
-	const growth = () => [turns.length, latest?.phase, latest?.answer, status.kind];
+	const growth = () => [turns.length, latest?.phase, latest?.answer, latest?.planning, latest?.writing,
+		latest?.spans, latest?.checks, status.kind];
 	$effect.pre(() => {
 		growth();
 		following = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 96;
@@ -180,7 +181,7 @@
 					{turn}
 					name={data.settings.name}
 					{download}
-					stillAfterSeconds={data.settings.still_thinking_seconds}
+					trace={data.settings.trace}
 					canAsk={!talk?.busy}
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
 					onwiden={() => void send(turn.record.question, true)}

@@ -2,7 +2,7 @@
 import { findPhrase } from "./classify-question";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import type { QueryStage, QuestionType } from "./declare-turn-trace";
-import type { ChatReply, LoadedChatModel } from "./load-chat-model";
+import type { ChatReply, LoadedChatModel, ReplyOptions } from "./load-chat-model";
 import { readIntent, type ReadIntent } from "./read-intent";
 import type { RememberedTurn } from "./record-chat-turn";
 import { buildIntentMessages } from "./rewrite-query";
@@ -46,7 +46,8 @@ function typeByWords(question: string, settings: BrowserChatSettings): QuestionT
 }
 
 export async function routeQuestion(
-  { question, earlier, today }: RouteRequest, model: QueryModel, settings: BrowserChatSettings, signal?: AbortSignal,
+  { question, earlier, today }: RouteRequest, model: QueryModel, settings: BrowserChatSettings,
+  stream: Pick<ReplyOptions, "onText" | "signal"> = {},
 ): Promise<Route> {
   const plan = planStories(question, { earlier, today, settings });
   if (plan.kind === "chat") return { plan, query: null, chat: "plain", type: null, searches: [] };
@@ -62,7 +63,7 @@ export async function routeQuestion(
       question, followed && { question: followed.question, title: followed.title }, settings);
     const think = settings.intent.think && model.reasoningTokens > 0;
     const maxNewTokens = settings.intent.output_tokens + (think ? model.reasoningTokens : 0);
-    reply = await model.reply(messages, { maxNewTokens, think, ...(signal ? { signal } : {}) });
+    reply = await model.reply(messages, { maxNewTokens, think, ...stream });
     read = readIntent(reply.answer, question, context, settings);
   }
   // Small talk the model names holds only when no story answers; a follow-up points back to the news.

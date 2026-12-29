@@ -150,8 +150,8 @@ function readSentence({ text, wrote }: AnswerSentence): AnswerSentence & { claim
  * entailing stories hold its figures and no story disputes it, or one entails it strongly;
  * contradicted when it is not supported and a story disputes it; else unconfirmed. A supported claim
  * cites the story the model wrote when that one entails it, else the story that entails it most and
- * holds its figures. Without a verifier every claim is unconfirmed. This scores an answer; it never
- * changes what the reader sees.
+ * holds its figures. Without a verifier every claim is unconfirmed. The verdicts are listed beside the
+ * answer and score it; they never change its words.
  */
 export async function checkAnswer(
   answer: string,

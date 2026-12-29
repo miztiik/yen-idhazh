@@ -20,7 +20,7 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat).
 | Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words | The search encoder and code |
 | Rerank | Each candidate is scored against the question and the planned searches; those that answer and add something are kept | The reranker |
 | Write | The model reads the kept stories and answers in its own words, shown as it writes | The chat model |
-| Check | Once the answer is shown, each claim is checked against the stories, for the scores only | The verifier |
+| Check | Once the answer is shown, each claim is checked against the stories, listed under it and scored | The verifier |
 
 A count stops after retrieval: code writes its sentence and no model runs. A
 question no story answers stops after reranking, with a configured reply. Plain
@@ -124,7 +124,7 @@ fits within the device's `context_tokens`.
 With `think` on, a model that can
 [reason](how-a-readers-browser-loads-a-chat-model.md#answering-and-stopping)
 works through the stories before it answers. Its reasoning tokens are added to
-the answer limit, and the reader sees only the answer.
+the answer limit. The reader sees the reasoning as a step before the answer.
 
 ### What the reader sees
 
@@ -156,9 +156,10 @@ Refusals and lead-ins are left alone, and the words never change.
 
 ## Check
 
-After the answer is shown, its claims are checked. The verdicts feed the
-[measures](#measures-of-each-turn), the console and the export; they never change
-what the reader sees.
+After the answer is shown, its claims are checked. The page lists each claim as
+supported, not found or contradicted, and the verdicts feed the
+[measures](#measures-of-each-turn), the console and the export. They never change
+the answer's words.
 
 The answer is split into sentences with
 [compromise](https://github.com/spencermountain/compromise), which keeps
@@ -241,8 +242,8 @@ of the 139 true ones and 13 of the 47 false ones. The reader's device picks the
 model, so the page cannot rest on a filter that rewrites each model's answer.
 The model is asked to cite, each source is one click away, and the check feeds
 the score that picks models and prompts. The cost: a small model's mistake now
-reaches the reader. Marking doubtful sentences was rejected: it shows machinery,
-and the verifier is wrong often enough to mislead.
+reaches the reader. So the checks are listed beside the answer, never marked
+inside it, with a note that the small checking model can be wrong.
 
 ### Whole summaries, not picked sentences
 
