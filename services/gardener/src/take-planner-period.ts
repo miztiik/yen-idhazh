@@ -14,6 +14,7 @@ import { faultOfPlannerRefusal } from "./name-refusal-fault";
 import type { PlannerWork } from "./plan-planner-work";
 import { prepareStepFetch } from "./prepare-step-fetch";
 import { refusePeriod, type PeriodRefused } from "./refuse-period";
+import { splitHistoricalRawFiles } from "./split-historical-raw-files";
 import type { DayTaking } from "./take-day";
 
 /** What every period of a planner step is taken with: a day step's, with a planner ledger's declaration. */
@@ -60,9 +61,11 @@ export async function takePlannerPeriod(taking: PlannerTaking, work: PlannerWork
     return { listing, stop: over.stop };
   }
 
+  const sources = plannerSourcesOf(listing, folders, work);
+  const raw = await splitHistoricalRawFiles(context.repo_root, declaration, sources.raw);
   const result = await maintainLedgerPeriod({
     root: context.repo_root, declaration, registry: door.registryEntry, settings: door.ledgerSettings, period, covers,
-    sources: plannerSourcesOf(listing, folders, work), maxRawFiles: policy.max_raw_files_per_period, writer, stagingRoot,
+    sources: { raw: raw.current, compact: sources.compact }, maxRawFiles: policy.max_raw_files_per_period, writer, stagingRoot,
   });
   if (result.status === "refused") {
     return refuse({
@@ -73,5 +76,6 @@ export async function takePlannerPeriod(taking: PlannerTaking, work: PlannerWork
   }
   // Only a door period is compared with the file already there, which is all that answers `verified`.
   if (result.status === "verified") throw new Error(`${covers} of ${declaration.ledger} was answered verified`);
-  return { listing, stop: mapPlannerResult({ listing, record, changes, period, covers, reopened, previous, children, result }) };
+  const leftInPlace = raw.historical.length;
+  return { listing, stop: mapPlannerResult({ listing, record, changes, period, covers, reopened, previous, children, result, leftInPlace }) };
 }

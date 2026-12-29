@@ -5,6 +5,7 @@ import { CompactIndexSchema } from "@idhazh/common-contracts";
 import type { CompactIndex, PlannerLedgerName } from "@idhazh/common-contracts";
 import { persistLedger, serializeCompactIndex } from "@idhazh/ledger-file-writer";
 import { plannerRecordings } from "../../../packages/ledger-file-writer/test/planner-recordings";
+import { writeOlderFeedHealth } from "../../../packages/ledger-file-writer/test/write-older-feed-health";
 import { buildCompactIndex } from "../src/build-compact-index";
 import type { PeriodEntry } from "../src/declare-period-entries";
 import type { TaskContext } from "../src/declare-task-context";
@@ -29,6 +30,12 @@ export async function plantPlannerRow(root: string, ledger: PlannerLedgerName, d
   const [file] = result.files;
   if (result.status !== "written" || file === undefined) throw new Error("the planner row was not written");
   return `state/${file.path}`;
+}
+
+/** File a feed health row of `day` in the older row version. Returns its repository path. */
+export async function plantOlderFeedHealth(root: string, day: string): Promise<string> {
+  const { door } = await readDoorLedger(root, "feed-health-state");
+  return writeOlderFeedHealth(root, day, "older-feed", door.registryEntry.prefix, door.ledgerSettings.compression_raw);
 }
 
 /** All three indexes of the ledger, each empty unless its entries are given. */
