@@ -1,6 +1,6 @@
 # Per-item observability, and the spine that holds it
 
-**Last Updated**: 2026-09-15
+**Last Updated**: 2026-12-29
 
 **Level**: 5 (persisted contracts, section 6). Rows 2, 3 and 4 change shapes an earlier run already wrote.
 
@@ -131,7 +131,7 @@
 | 1 | The terms are prebaked in the plan stage, never recomputed in `work.py`. A second copy of the ranker's arithmetic is a second thing to keep in step | Guardrail #5 |
 | 2 | Terms carried: `authority_score`, `tier_score`, `feed_weight`, `feed_reliability`, `lens_bonus`, `recency_bonus`, `carriage_step`, `watchlist_bonus` | maintainer, 2026-09-14 |
 | 3 | A desk carries no score and none is invented. A desk has a per-desk ceiling and a feed floor, which are quotas | `rank.day_source_ceiling`, `rank.desks_below_floor` |
-| 4 | Slots are declared now for scores that in-flight plans will produce - `label_confidence` (plan 23), `relationship_score` and `fit_weight` (visual planning architecture), `dual_score` and `null_score` (known defects). They are nullable and read empty until a producer exists | maintainer, 2026-09-14 |
+| 4 | Slots are declared only for current or explicitly received producers: `relationship_score` and `fit_weight` from visual planning, plus `dual_score` and `null_score` from known defects. A nullable field is not a promise for an absent `label_confidence` producer | maintainer, 2026-09-14; corrected 2026-12-29 |
 
 - **Rejected alternatives:**
 

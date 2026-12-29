@@ -211,7 +211,7 @@ judgement.** A person relabelling any part of this set turns that part back into
 the stronger measurement, and the dev split is free to relabel.
 
 **There is no Cohen's kappa, and there cannot be one from this set.**
-`second_labels` is filled on 367 rows, but it is the *same* labeller's
+`second_labels` is filled on 346 rows, but it is the *same* labeller's
 alternative reading - the second-best answer where one genuinely existed - not an
 independent second rating. Agreement between one reader and itself measures
 consistency, not whether a question is answerable. So a bar that needs
@@ -357,4 +357,4 @@ kappa this set does not have.
 ## See also
 
 - [`../../docs/how-to/measure-a-classifier.md`](../../docs/how-to/measure-a-classifier.md) - the procedure, and the four verbs that built this.
-- [`../../TODO/20260910-23-article-classification-plan.md`](../../TODO/20260910-23-article-classification-plan.md) - rows #P2 and #P3.
+- [`../../docs/concepts/classification.md`](../../docs/concepts/classification.md) - what the labels mean and how current readers use them.

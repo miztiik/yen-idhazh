@@ -1,9 +1,9 @@
 # 25 - Where a story goes, decided by arithmetic an editor set
 
-**Last Updated**: 2026-10-10
+**Last Updated**: 2026-12-29
 **Level**: 5 (the ranker, the reading order and a published surface)
 
-**Chain**: previous [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md), which named this work in its section 26 and left it. Plan 23 decides what a story **is**; this plan decides where it **goes**.
+**Chain**: Classification is now owned by [`../docs/concepts/classification.md`](../docs/concepts/classification.md) and [`../docs/concepts/taxonomy.md`](../docs/concepts/taxonomy.md). This plan owns only placement: where a classified story goes and how a day is ordered.
 
 Execute per [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.md): the orchestrator dispatches one worktree-isolated worker per row; workers consult personas on ambiguity; AUTO-merge on green gates; **parallel N = 4**; honour the ESCALATE triggers in section 0. AUTHOR-AND-STOP until the user authorizes.
 
@@ -150,19 +150,19 @@ Derived 2026-09-11 in this worktree from the committed archive under `frontend/p
 
 **Rebuilding the day whole is refused, and this is the arithmetic.** Today `assemble` rebuilds parts of the day whole on every run - `collapse_same_story` over every item, `leading_stories` over every item, the whole month's search index, every desk reference - while the per-item work stays incremental. A row that extended that to the per-item work would spend, on 2026-09-09: run 1 processes 73, run 2 processes 142, run 3 215, run 4 285, run 5 360. **Item-passes go from 360 to 1,075 - 2.99x** - and run 5 alone goes from 75 items to 360, **4.8x**. Applied to the worst shard on record that is 66.9 minutes to about **321 minutes, 60 percent past the 200-minute timeout**, and a shard that times out uploads no artifact, so the day publishes nothing rather than publishing late. Row #10 resolves the two consistency models by making the whole-day passes cheap enough to keep, never by making the per-item work whole-day.
 
-### 0.4 What blocks what, and what does not
+### 0.4 Current placement status after the retired source plans
 
-**No row of this plan is blocked on plan 23, and three of them ship a branch that does nothing until it lands.** Row #7 is the row that reads most naturally as classification work and it is not: the desk floor and the desk ceiling are built against whatever field names the desk, and today that field is the feed's declared `vertical`. What plan 23 row #6 changes is the **failure mode** the floor exists to catch, and section 8 of this plan's row #7 says so. **But three rows do ship a surface that is empty until plan 23 arrives**, and the plan says so rather than implying otherwise:
-
-| Row | What is empty until plan 23 lands |
+| Row | Current ruling |
 | --- | --- |
-| #6 | The rule that an auto-created desk may be folded away. Auto-created verticals arrive from plan 23 row #16 and do not exist today, so the branch is driven by a fixture |
-| #8 | The secondary desk. It comes from the same source the primary does, which is the feed's declared vertical today - so it is empty on almost every item and the ceiling's overflow has nowhere to go until plan 23 row #6 |
-| #12 | Every figure on the `Judgement` tab. Its own text says most of them are absent on the day it lands, which is why its Reckoner row now depends on plan 23 row #14 |
+| 8a | Pending a fresh reader contract: the current `section_id`/`tags` model must state whether and how cross-filing reaches both sections |
+| 9a | Collapsed because the intended bounded counterfactual writer and consumer do not exist; a fresh plan must declare both |
+| 10 | Pending only after a fresh TypeScript assemble and reader contract is written |
+| 12 | Collapsed because current classification already belongs to `/console/voices/classification/`; do not create a second `Judgement` classification tab |
+| 14 | Pending only as a new current measurement row over today's published payload and `DayMetrics` contract |
 
-**Row #9a is blocked on plan 23 row #21**, which creates the counterfactual ledger it adds columns to (section 10). **An earlier form of this section read "Nothing in this plan is blocked on plan 23"**, which row #12's own text already contradicted; the correction is that no row is blocked on plan 23 for its *design*, and two rows are blocked on it for their *data*.
-
-**Neither `state/scores` nor `state/item-health` carries a counterfactual** - verified 2026-09-11 by reading both headers, which name 36 and 29 columns and no candidate score at any weight but the committed one. A loop that adapts without one is adapting on the outcome, which is a loop reading its own past decisions and calling them evidence.
+No active row may infer a producer, schema or dependency from the retired
+classification or ledger plans. Current `state/` registries and the receiving
+contracts in `docs/` are the authority.
 
 ---
 
@@ -178,13 +178,13 @@ Derived 2026-09-11 in this worktree from the committed archive under `frontend/p
 | 4 | Carriage becomes a tie-break | 3 | D | DONE #667 | p25-4 | #667 | worker |
 | 7 | A desk floor and a desk ceiling | 2 | D | DONE #673 | p25-7 | #673 | worker |
 | 8 | A story cross-files to a second desk | 7 | E | DONE #682 | p25-r8 | #682 | worker |
-| 8a | The second desk reaches the reader | 8 | J | PENDING | - | - | - |
-| 9a | The placement terms on the counterfactual ledger plan 23 creates | 3, plan 23 row #21 | E | PENDING | - | - | - |
+| 8a | The second desk reaches the reader | 8 | J | PENDING - requires a fresh section/tags reader contract | - | - | - |
+| 9a | The placement terms on a counterfactual ledger | 3 | E | COLLAPSED - the intended writer/contract no longer exists | - | - | - |
 | 9b | RETIRED - plan 23 row #17 is the weights loop | - | - | RETIRED | - | - | - |
-| 10 | The `assemble` consolidation | 2, 5, 7, 8 | F | PENDING | - | - | - |
+| 10 | The `assemble` consolidation | 2, 5, 7, 8 | F | PENDING - requires a current TypeScript assemble re-plan | - | - | - |
 | 11 | The console strip takes five tabs | - | G | DONE #616 | p25-r11 | #616 | worker |
-| 14 | A target distribution, and the day's distance from it | 7 | G | PENDING | - | - | - |
-| 12 | `Judgement` - what the model made of each article | 11, plan 23 row #14 | H | PENDING | - | - | - |
+| 14 | A target distribution, and the day's distance from it | 7 | G | PENDING - requires a fresh current measurement plan | - | - | - |
+| 12 | `Judgement` - what the model made of each article | 11 | H | COLLAPSED - current classification lives under `/console/voices/classification/` | - | - | - |
 | 13 | `Voices` - who supplied the day, and what it is worth | 11 | I | DONE #685 | p25-r13 | #685 | worker |
 
 **What a parallel group means, stated so a worker can check it.** **Within one group, no two rows may write the same file.** A glob counts as every file it covers, so `backend/tests/**` and `schemas/**` collide with any named file underneath them - and a row that edits any model under `backend/idhazh/contracts/` counts as writing every schema its edit regenerates, because the drift gate fails on a byte. **So there are no globs in this plan.** Every row's `Files touched` list names files. **A row that widens its file list during execution re-checks its own group before it opens a pull request**, and section 0.1 expects that widening to happen.
@@ -512,7 +512,7 @@ Ruled by Susan, 2026-09-11, with Jony on what may leave the page.
 | 2 | Let the ceiling drop the overflow | A rule that shortens the day, which row #2 decision 1 forbids and which a reader cannot see | Editor |
 | 3 | Draw a second chip so the reader sees the cross-file | The eyebrow's cap is four at every width and it is full. A fifth fact takes a slot from the source name | Jony |
 
-### Row #8a - The second desk reaches the reader. Created on execution, 2026-09-13
+### Row #8a - The second desk reaches the reader (PENDING current re-plan)
 
 Decision 6 above put the reader-facing half in the row that can test it, so this is that row. It is written here rather than in a section of its own because it is one half of row #8 and a reader of row #8 is the person who needs it.
 
@@ -528,10 +528,10 @@ Decision 6 above put the reader-facing half in the row that can test it, so this
 
 ---
 
-## 10. Row #9a - The placement terms on the counterfactual ledger plan 23 creates
+## 10. Row #9a - Collapsed counterfactual placement terms
 
-- **Scope:** The plan stage records, for the candidates it scored, what each candidate's score would have been with each tunable **placement** term at zero. **It extends the ledger [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md) row #21 creates; it mints no contract and no schema of its own.**
-- **Depends on:** plan 23 row #21. Nothing may add a column to a ledger that does not exist.
+- **Scope:** The plan stage records, for the candidates it scored, what each candidate's score would have been with each tunable **placement** term at zero. **Collapsed on 2026-12-29:** the intended counterfactual writer and contract have no current producer, so no column can be added safely.
+- **Depends on:** a fresh plan declaring a bounded counterfactual payload and its current consumer. Nothing may add a column to a historical ledger with no writer.
 - **Files touched:** `backend/idhazh/rank.py`, `backend/idhazh/cli.py`, `backend/idhazh/ledger/__init__.py`, `backend/idhazh/contracts/counterfactual_score.py`, `schemas/counterfactual-score.schema.json`, `backend/tests/test_ledger.py`, `docs/concepts/growing-reads.md`
 - **`backend/idhazh/contracts/placement_counterfactual.py` and `schemas/placement-counterfactual-row.schema.json` are gone from this row, and the reason is arithmetic rather than tidiness.** Until 2026-09-11 this row minted a second counterfactual ledger beside plan 23 row #21's, writing **one row per candidate the run scored**. Plan 23 row #21 prices exactly that shape from a live replay: **4,843 candidates from 144 feeds on 2026-09-10, about 3.6 MB a day and 1.3 GB a year** - sixty times the whole of `state/` - and calls it a plan-sized mistake. This row also named no `retention.py` and added no prune, so it would have created an unbounded growing collection while plan 23's row bounded its own. **One contract, one schema, one ledger, one prune, and they are plan 23 row #21's**: every item the run took plus `lens_weights.counterfactual_refused_per_desk` refused candidates a desk, about 180 rows a run. The placement terms arrive as columns on that row. Found 2026-09-11; neither plan named it before.
 - **Acceptance gates:** `GATE-PY` with `backend/tests/test_ledger.py`, `GATE-SCHEMA`, `GATE-SUITE`. Plus:
@@ -568,7 +568,7 @@ Verified 2026-09-11 by reading both headers. `state/scores/*.csv` carries 36 col
 
 **This row is deleted, and nothing replaces it in this plan.** It built `.github/workflows/placement-weights.yml`, `backend/utilities/propose_placement_weights.py` and `docs/how-to/tune-the-placement-weights.md`: a weekly workflow that read a bounded window of the counterfactual ledger, proposed placement weights and opened a pull request a person merged.
 
-**The maintainer ruled otherwise on 2026-09-11**, of the sibling loop in [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md) row #17: *"It should work automatically without human. Why weekly - this scoring should be every run."* That row was rewritten to run every run, with no pull request and no person in the loop, and its own rejected-alternatives table records the weekly shape as the thing it reversed - 52 pull requests a year against a pipeline that runs five times a day, and a staleness alarm invented for the queue it would build.
+**The maintainer ruled otherwise on 2026-09-11**: *"It should work automatically without human. Why weekly - this scoring should be every run."* A weekly workflow that opens a pull request was rejected; 52 pull requests a year is the wrong cadence for a pipeline that runs several times a day.
 
 **Two loops adapting two weight sets on two cadences is two answers to one question.** Both read the same counterfactual ledger, both write `backend/idhazh/contracts/app_config.py` and `config/idhazh.json`, and one of the two cadences has been overturned. **Plan 23 row #17 is the loop that survives**; a placement weight it does not cover is a row somebody writes against its shape, not a second workflow. Found 2026-09-11.
 
@@ -590,7 +590,7 @@ Verified 2026-09-11 by reading both headers. `state/scores/*.csv` carries 36 col
 
 ---
 
-## 12. Row #10 - The `assemble` consolidation
+## 12. Row #10 - The `assemble` consolidation (PENDING current re-plan)
 
 - **Scope:** One consistency model in `assemble`. The backend's ordering work stops being dead: the frontend draws the published order and `orderByTime` goes.
 - **Files touched:** `backend/idhazh/assemble.py`, `backend/idhazh/cli.py`, `frontend/src/lib/server/payload.ts`, `frontend/src/lib/components/DigestList.svelte`, `frontend/src/lib/day-shape.ts`, `backend/tests/pipeline/`, `backend/tests/test_same_story.py`, `backend/tests/test_leading_stories.py`, `frontend/tests/dated-day.spec.ts`, `frontend/tests/day-list.spec.ts`, `frontend/tests/day-seam.spec.ts`, `frontend/tests/reading-page.spec.ts`, `frontend/tests/readstate.spec.ts`, `frontend/tests/topic-day.spec.ts`, `frontend/tests/whole-day.spec.ts`, `docs/architecture/publishing/layout.md`
@@ -696,7 +696,12 @@ Measured 2026-09-12 off the built page in headless Chromium, `window.innerWidth`
 
 ---
 
-## 14. Row #12 - `Judgement`, what the model made of each article
+## 14. Row #12 - Collapsed duplicate `Judgement` classification tab
+
+**Current ruling, 2026-12-29:** classification is drawn under
+`/console/voices/classification/`. This historical row does not authorize a
+second classification route or producer. The remaining `/console/judgement/`
+route is for its own current judge evidence.
 
 - **Scope:** The fourth tab. **What the model made of each article, how sure it was, and where it disagreed with us.** Eight panels and one line, and the third clause is the reason the tab exists.
 - **Files touched:** `frontend/src/routes/console/judgement/+page.svelte`, `frontend/src/routes/console/judgement/+page.server.ts`, `frontend/src/lib/console/judgement.ts`, `backend/idhazh/publish_console_judgement.py`, `backend/idhazh/contracts/console_judgement.py`, `schemas/console-judgement.schema.json`, `tests/fixtures/contracts/console-judgement/newest-day.json`, `backend/idhazh/contracts/app_config.py`, `schemas/app-config.schema.json`, `config/idhazh.json`, `backend/tests/test_console_judgement.py`, `backend/tests/contracts/`, `backend/tests/test_marks.py`, `frontend/tests/console-judgement.spec.ts`, `docs/architecture/publishing/console.md`, `docs/architecture/publishing/console-payloads.md`, `docs/architecture/publishing/console-charts.md`, `docs/concepts/console-design.md`
@@ -912,7 +917,7 @@ The threshold is **config, and the project already has the number**: `collect.so
 
 ---
 
-## 16. Row #14 - A target distribution, and the day's distance from it
+## 16. Row #14 - Target distribution (PENDING fresh current plan)
 
 - **Scope:** A target distribution over desks, kinds, lenses and viewpoints that **a person writes into `config/`**, and a **divergence** of the published day against it, recorded per day and drawn on `Pipelines` as one `TargetBar` per desk.
 - **Files touched:** `backend/idhazh/diversity.py`, `backend/idhazh/publish_day_metrics.py`, `backend/idhazh/contracts/day_metrics.py`, `schemas/day-metrics.schema.json`, `tests/fixtures/contracts/day-metrics/full.json`, `backend/idhazh/contracts/app_config.py`, `schemas/app-config.schema.json`, `config/idhazh.json`, `backend/tests/test_diversity.py`, `backend/tests/test_day_metrics_producer.py`, `backend/tests/contracts/`, `backend/tests/test_marks.py`, `frontend/src/routes/console/+page.svelte`, `frontend/src/routes/console/+page.server.ts`, `frontend/tests/console-desk-mix.spec.ts`, `docs/concepts/placement.md`
@@ -920,7 +925,7 @@ The threshold is **config, and the project already has the number**: `collect.so
   - both schemas carry today's `version` and a `changelog` entry, and the day-metrics fields are **optional**, because 22 committed day records do not carry them;
   - `backend/tests/test_marks.py` passes, so the new module is classified;
   - `docs/concepts/placement.md` gains the target and the divergence, on the page row #2 created.
-- **A second plan writes the same two files, and so do three more rows of it.** [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md) row #14 adds a `DayTaxonomy` block to `backend/idhazh/contracts/day_metrics.py` and `backend/idhazh/publish_day_metrics.py`, and a block to the same `state/day-metrics/<YYYY>/<MM>/<DD>.json`. **Its rows #13, #1a and #1b also edit that model** - the encoder alarm's counter, the fingerprint relaxed, the fingerprint removed - which an earlier form of this note did not say. **Neither plan blocks the other and every one of the five rows may land**, because the blocks are disjoint and each is declared optional against the day files already on disk. **Whichever lands after another reads the previous `changelog` entry before adding its own**, because two entries dated the same day need the minute form (`CLAUDE.md` section 11). Found 2026-09-11; neither plan named it before, and a later note named a generated schema that no longer exists.
+- **Current correction, 2026-12-29:** the old `DayTaxonomy` and Python day-metrics files are gone. Any target-distribution work must start from the current `DayMetrics` contract and its TypeScript producer, not the retired collision list.
 - **Oracle:** **A day drawn exactly to the target scores zero, and moving one story from the largest desk to the smallest strictly lowers the score.** Both halves on a built fixture. The first is the identity every divergence must satisfy and it catches a normalisation that is off; the second is monotonicity and it catches a measure that rewards the concentration it is meant to report. **Built rather than sampled**, because no committed day is drawn to a target that did not exist when it published.
 - **What this row does not do:** **it changes no order.** It reports. The divergence reaches no score, and ESCALATE trigger 8 fires on a row that wires it into the ranker.
 
@@ -1029,9 +1034,9 @@ Named here so they are not mistaken for work this plan is doing.
 ## See also
 
 - [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.md) - resume unfinished work, check each row against the code, and update its own Reckoner.
-- [`20260911-execution-order.md`](20260911-execution-order.md) - the schedule across the five open plans. **Row #5 here is the shortest path to something a reader can see**, and row #12 is on the critical path in both directions: it waits on plan 23 row #14 and plan 23 row #15 waits on it.
-- [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md) - the plan that named this work and left it; its row #6 changes what names a desk and its row #16 is where an auto-created vertical comes from. **Four edges run between the two plans**: its row #21 owns the counterfactual ledger row #9a here extends; its row #17 is the weights loop that retired row #9b here; its row #15 supplies the classification figures row #12 here draws, and its row #14 is what row #12 waits on; and its rows #20 and #17 write `docs/concepts/placement.md`, which row #2 here creates.
-- [`20260910-24-day-sharded-ledgers-plan.md`](20260910-24-day-sharded-ledgers-plan.md) - the five month-sharded ledgers, moved to day files. Nothing in this plan writes one of them, and its row #1 is what plan 23's four new ledgers - including the one row #9a here extends - take their day-tree rule from.
+- [`20260911-execution-order.md`](20260911-execution-order.md) - the historical 2026-09-11 schedule, not a current dispatch list.
+- [`../docs/concepts/classification.md`](../docs/concepts/classification.md) - current classification behavior and label provenance.
+- [`../docs/concepts/partitions.md`](../docs/concepts/partitions.md) - current day and month grain rules.
 - [`20260911-26-retire-prerender-plan.md`](20260911-26-retire-prerender-plan.md) - the plan that took the prerender gap out of section 18, and the ruling section 0.1 now inherits.
 - [`20260911-classification-research-record.md`](20260911-classification-research-record.md) - the decision and research record for the conversation this plan split out of; its section 4 is the finding that a list like this one is graded against a target distribution rather than a learned score.
 - [`../docs/concepts/digest.md`](../docs/concepts/digest.md) - the leading block, the four why-lines, and the claim about carriage that the page refuses and the ranker made.

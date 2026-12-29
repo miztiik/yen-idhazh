@@ -1,6 +1,6 @@
 # Build and sample `corpus/reference-dataset-2`
 
-**Last Updated**: 2026-09-13
+**Last Updated**: 2026-12-29
 **Level**: 5 - new persisted records and a local utility configuration.
 
 ## 0. Operating contract
@@ -18,7 +18,7 @@ Table A - Operating contract
 | A7 | Execution | One step at a time, parallel N = 1, because the user wants to inspect and authorize individual steps. This delivery writes this plan only. Every implementation and data-producing step remains pending. |
 | A8 | Stop conditions | Pause before a new persisted shape is approved; before bulk fetching until the pilot is accepted; if existing helpers cannot meet the trust boundary or full-text requirement; before any global-config change; before changing the existing frozen dataset; or before a measured cost exceeds the accepted pilot estimate by three times. |
 | A9 | Publication | `corpus/` is not part of the site. Committing article bodies to this public repository makes those bodies publicly readable; obtain approval before publishing the collected text in git. Respect robots rules and paywalls. |
-| A10 | Successor | Classification is the final step of this work and is deliberately not a row here. It starts after step 12 hands over, under [Article classification plan](20260910-23-article-classification-plan.md). Nothing in this plan writes a label, a desk or any model verdict. |
+| A10 | Successor | Classification is the final step of this work and is deliberately not a row here. A fresh current classifier-evaluation plan is required after step 12 hands over; this plan writes no label, desk or model verdict. |
 
 Execute per [docs/how-to/execute-a-plan.md](../docs/how-to/execute-a-plan.md), with the user-directed execution override in Table A: parallel N = 1, authorize one step at a time, and AUTHOR-AND-STOP for this delivery. Creating this plan authorizes no code change, network fetch, commit, push, or merge.
 
@@ -272,8 +272,7 @@ Table F - Status Reckoner
 
 ## See also
 
-- [Article classification plan](20260910-23-article-classification-plan.md) - later labels and measurements; not authorization to execute those rows here.
-- [Measure a classifier](../docs/how-to/measure-a-classifier.md) - existing reference builder and evaluation separation.
+- [Measure a classifier](../docs/how-to/measure-a-classifier.md) - the current reference-set and evaluation boundary; a fresh plan is required for any new labels.
 - [Taxonomy](../docs/concepts/taxonomy.md) - the vocabulary and lifecycle rules.
 - [Contract schemas](../docs/architecture/contracts/schemas.md) - declaration, generation, versioning and compatibility.
 - [Repository layout](../docs/reference/repository-layout.md) - code, data and publication ownership.

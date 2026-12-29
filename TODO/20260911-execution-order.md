@@ -1,10 +1,10 @@
-# Execution order across the five open plans
+# Historical execution order across the 2026-09-11 plan set
 
-**Last Updated**: 2026-10-10
+**Last Updated**: 2026-12-29
 
-**What this is.** One schedule over the five plan-docs that are open at once. Each of them proves its own rows do not collide; **nothing proved they do not collide with each other**, and nothing said what an orchestrator may dispatch on any given morning. This document is that answer and nothing else.
+**What this is.** A historical schedule over the five plan-docs that were open on 2026-09-11. It remains as evidence of that dependency audit; it is not a current dispatch list.
 
-**What this is not.** It decides no design, moves no decision, and owns no row. Every row still belongs to its own plan and is executed from there per [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.md). Where this document and a plan disagree about a row's dependencies or its files, **the plan wins and the row that noticed fixes this page in the same pull request**.
+**What this is not.** It decides no design, moves no decision, and owns no row. Current callers must read the receiving plan or canonical doc against today's tree; this snapshot is never a substitute for that check.
 
 **Why it lives in `TODO/` and not in `docs/` or `AGENTS.md`.** It is a schedule over five working documents and it is deleted the day the last of them closes, so it is working material by `CLAUDE.md` section 3's own definition. `docs/` is the memory and a page there that named five `TODO/` files would outlive every one of them. `AGENTS.md` is a derived cache and is explicitly not authoritative, so a schedule there would be the source of truth for nothing. The research record is a frozen reading of one design conversation about classification, and four of these five plans are not classification. **A worker opens the plan it was dispatched from, and every one of the five links to this page from its own "See also"** - which is the only test that matters.
 
@@ -17,12 +17,10 @@ Derived 2026-09-11 in a worktree at `origin/main`, by parsing each row's own `Fi
 | Plan | Rows | Live rows | Groups | Parallel N it declares |
 | --- | --- | --- | --- | --- |
 | the two-call summariser plan (delivered) | 8 | 4 | 8 | 1 |
-| [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md) | 28 | 28 | 16 | 2 |
-| [`20260910-24-day-sharded-ledgers-plan.md`](20260910-24-day-sharded-ledgers-plan.md) | 8 | 8 | 6 | 2 |
 | [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md) | 15 | 14 | 9 | 2 |
 | [`20260911-26-retire-prerender-plan.md`](20260911-26-retire-prerender-plan.md) | 4 | 4 | 2 | 2 |
 
-**58 live rows.** A row is live unless its own plan marks it DONE, RETIRED or DEFERRED - so plan 11's three merged rows and its deferred row #3c are out, and plan 25's retired row #9b is out.
+**58 live rows at the 2026-09-11 measurement.** This is historical evidence, not a current dispatch list. The classification and day-ledger plans were later completed and retired.
 
 **The within-plan group discipline still holds, re-proved after this page was written.** Every group of every plan was re-checked by intersecting the rows' own file lists: **zero collisions in 41 groups across the five plans.**
 
@@ -229,7 +227,5 @@ These calculations describe the plans' Reckoners and file lists on 2026-09-11. D
 - [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.md) - how a worker runs a row, and where the no-two-rows-one-file rule comes from.
 - [`../docs/how-to/author-a-plan.md`](../docs/how-to/author-a-plan.md) - the shape every row in the five plans is written in.
 - The two-call summariser plan - one model, two calls; delivered and removed from TODO/.
-- [`20260910-23-article-classification-plan.md`](20260910-23-article-classification-plan.md) - what an article is about. 28 rows, and seven of the nine critical-path waves.
-- [`20260910-24-day-sharded-ledgers-plan.md`](20260910-24-day-sharded-ledgers-plan.md) - five ledgers file by day. Its row #1 is a prerequisite of four rows in plan 23.
-- [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md) - where a story goes. Four edges run between it and plan 23.
+- [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md) - current remaining placement work, with retired cross-plan dependencies marked in its Reckoner.
 - [`20260911-26-retire-prerender-plan.md`](20260911-26-retire-prerender-plan.md) - the guard retires, the prerendering does not. The cheapest plan on this page.
