@@ -16,6 +16,7 @@ import { loadQualitySettings } from "./declare-quality-settings";
 import { loadTrackTopicsSettings } from "./declare-topic-settings";
 import { describeTopicMap } from "./describe-topic-map";
 import { appendMetricRows } from "./hold-metric-rows";
+import { readReplayFacts, writeReplayFacts } from "./hold-replay-facts";
 import { mergeTreeDecisions, readCarriedDecisions, readTreeDecisions, writeTreeDecisions } from "./hold-tree-decisions";
 import { readTreeRevisions, writeTreeRevisions } from "./hold-tree-revisions";
 import { readHeldViewFacts, writeViewFacts } from "./hold-view-facts";
@@ -102,7 +103,7 @@ async function main(argv: readonly string[]) {
       : await readPreviousMap(resolve(root, values.previous), log);
     const carried = await readCarriedDecisions(values["carried-decisions"] ?? []);
     log(`Building a topic map from ${window.stories.length} stories, ${window.from} to ${window.to}`);
-    const { map, decisions, revisions, facts } = await runTreeBuild({
+    const { map, decisions, revisions, facts, replayFacts } = await runTreeBuild({
       root, out, to: window.to, days: window.days, previous, stories: window.stories, encoderBinding, runId, attempt,
       signal: controller.signal, mode: BuildTopicMapRequestSchema.shape.mode.parse(values.mode ?? "auto"),
       settings: window.settings, allowEmptyStart: values["allow-empty-start"] ?? false, log,
@@ -110,6 +111,7 @@ async function main(argv: readonly string[]) {
     await writeAtomic(mapFile, JSON.stringify(map));
     await writeTreeDecisions(join(root, out), mergeTreeDecisions(carried, decisions));
     await writeViewFacts(join(root, out), facts);
+    await writeReplayFacts(join(root, out), replayFacts);
     await writeTreeRevisions(join(root, out), revisions);
     process.stdout.write(`${JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages })}\n`);
   } else if (command === "place") {
@@ -199,6 +201,7 @@ async function main(argv: readonly string[]) {
       ...await judgedRun(), map: await readMap(mapFile), encoderBinding: values["encoder-binding"],
       decisions: await readTreeDecisions(join(root, out)), revisions: revisions ?? [],
       eventFacts: facts !== null && facts.window.to === map.window.to ? facts.event_facts : [],
+      frozenFacts: await readReplayFacts(join(root, out)),
     });
   } else if (command === "view") {
     const [map, facts] = await Promise.all([readMap(mapFile), readHeldViewFacts(join(root, out))]);

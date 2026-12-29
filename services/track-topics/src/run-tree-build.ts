@@ -12,6 +12,7 @@ import {
   type BuildTopicMapRequest, type PreviousTopicMap, type Story, type TopicMap,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
+import { StoryRowSchema } from "./declare-tree-records";
 import type { ViewFacts } from "./declare-view-facts";
 import { loadQualitySettings } from "./declare-quality-settings";
 import {
@@ -23,6 +24,7 @@ import {
 import { createStoryEncoder } from "./encode-story-texts";
 import type { TreeDecisions } from "./hold-tree-decisions";
 import { keepReplayVectors, REPLAY_FILE } from "./keep-replay-vectors";
+import type { KeptStoryFacts } from "./keep-story-facts";
 import { linkWithFacts, openFactGatherer } from "./link-with-story-facts";
 import { nameVectorRecipe } from "./name-vector-recipe";
 import { readStoreAccess } from "./open-store-clients";
@@ -73,7 +75,10 @@ export async function withStores<Result>(
 
 export async function runTreeBuild(
   build: TreeBuild,
-): Promise<{ map: TopicMap; decisions: TreeDecisions; revisions: TreeRevision[]; facts: ViewFacts | null }> {
+): Promise<{
+  map: TopicMap; decisions: TreeDecisions; revisions: TreeRevision[]; facts: ViewFacts | null;
+  replayFacts: KeptStoryFacts[];
+}> {
   const { root, settings, stories, to, days } = build;
   const dates = windowDates(to, days);
   const window = { from: dates[0]!, to };
@@ -89,6 +94,7 @@ export async function runTreeBuild(
   let lifecycle = { recovered: 0, retired: 0 };
   let revisions: TreeRevision[] = [];
   let renamedTopics: ReadonlySet<string> = new Set();
+  let replayFacts: KeptStoryFacts[] = [];
 
   return withStores(build, (origins, storeSignal) => superviseTopicTask({
     root, directory: `${build.out}/server`, runId: build.runId, attempt: build.attempt,
@@ -154,15 +160,18 @@ export async function runTreeBuild(
             root, settings, bindingFile: join(root, build.encoderBinding), signal,
           });
           const operation = createRootContext();
-          const kept = await keepReplayVectors({
+          const rows = await clients.vectors.read("stories", frozen.map(story => story.story_id));
+          const { facts, ...kept } = await keepReplayVectors({
             directory: join(root, loaded.directory), stories: frozen,
             recipe: nameVectorRecipe(settings.encoder, encoder.identity, access.precision),
             encoder: {
               encode: texts => encoder.encode(texts, operation, signal),
               remember: encoder.remember,
             },
+            facts: rows.flatMap(row => StoryRowSchema.parse(row).facts ?? []),
           });
-          build.log(JSON.stringify({ replay_vectors: kept }));
+          replayFacts = facts;
+          build.log(JSON.stringify({ replay_vectors: { ...kept, facts: facts.length } }));
           return { files: [REPLAY_FILE], removed: [] };
         },
       };
@@ -188,7 +197,7 @@ export async function runTreeBuild(
         writeLogLine(`::warning title=Topic view::The tree was not read for the view (${error instanceof Error ? error.name : "unknown"})`);
         return null;
       });
-      return { map: run.view, decisions, revisions, facts };
+      return { map: run.view, decisions, revisions, facts, replayFacts };
     },
   }));
 }

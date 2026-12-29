@@ -282,7 +282,7 @@ so.
 | Weekly story tables | Each story's text and meaning vector |
 | `events` and `clusters` tables | Each hot event's founder, recent and summed vectors, topic vector and signature; each cluster's mean where an event holds two or more |
 | `signatures.tar` and `cold-<month>.tar` | What [a dormant event leaves](#how-events-fade-and-come-back); a run downloads a month only when a signature names it or events retire into it |
-| `replay.tar` | The vectors of the [frozen judging windows](topic-tree-judging.md#frozen-windows-and-trials), so no run encodes them again |
+| `replay.tar` | The vectors and facts of the [frozen judging windows](topic-tree-judging.md#frozen-windows-and-trials), so no run encodes them again and a replay keeps their names |
 
 The publish is the only commit point. A run whose tree breaks a rule publishes
 nothing, and a publish refused because another run published first grows the
