@@ -1,6 +1,6 @@
 # What decides a story's prominence
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 What puts one story above another on the page, and what would make those weights
 fit themselves instead of being chosen by hand.
@@ -13,7 +13,7 @@ Anything stated as future is an intention, not a design of record.
 
 The leading block is a weighted sum of five parts, each from 0 to 1, and every
 weight in it is a number a person chose.
-[how-a-day-is-ordered-and-what-each-desk-published.md](how-a-day-is-ordered-and-what-each-desk-published.md#the-weighted-score-that-chooses-the-leading-block)
+[how-top-stories-are-scored.md](how-top-stories-are-scored.md#the-score)
 owns the table and what each part means; these are the values in
 `config/idhazh.json` as this stub is written. The five weights add to 1:
 

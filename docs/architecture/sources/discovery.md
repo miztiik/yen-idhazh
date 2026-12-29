@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition
@@ -127,192 +127,10 @@ explains what those facts mean for a reader.
 ### A second order over the same day: the leading stories
 
 The day's item order is settled above and never moves. The day also publishes a
-**second order over the same stories** - at most `ui.leading_stories` of them, in
-`DigestDay.leads` - so the page has a first screen. Nothing is removed, hidden or
-re-ranked: a lead names a story `items` already holds, in the place it already
-holds it, and every story a rule turns away still publishes in the stream. What
-the block *is* for a reader is
-[../../concepts/digest.md](../../concepts/digest.md#the-days-leading-stories).
-
-It is chosen across the whole day rather than off the head of the published
-order. The stream preserves each run's block; its first stories are not a
-fresh ranking of the whole edition.
-
-The score is one weighted sum:
-
-```
-score = lead_reach_weight     * reach
-      + lead_today_weight     * today
-      + lead_freshness_weight * freshness
-      + lead_article_weight   * article
-      + lead_watched_weight   * watched
-```
-
-Every part runs from 0 to 1. Each weight also runs from 0 to 1 and the five must
-add to 1, which config loading checks, so every score runs from 0 to 1 and a
-weight reads as the most its part can be worth. The highest score leads.
-
-| Part | What it reads | How it becomes 0 to 1 | Weight and default |
-| --- | --- | --- | --- |
-| `reach` | `story_newsrooms`: the newsrooms on today's group together with the whole group on the last earlier day the story ran | `min(1, ln(story_newsrooms) / ln(ui.lead_full_newsrooms))` | `ui.lead_reach_weight`, 0.35 |
-| `today` | `newsrooms_today`: the newsrooms on today's group | `min(1, ln(newsrooms_today) / ln(ui.lead_full_newsrooms))` | `ui.lead_today_weight`, 0.25 |
-| `freshness` | the age of the newest report in today's group | the [freshness curve](../../concepts/placement.md#the-leading-scores-freshness-curve) | `ui.lead_freshness_weight`, 0.15 |
-| `article` | the saved `rank_score` of the story's lead article | among the stories that pass eligibility and have a reason, the share of the others whose score is lower; 1 if there is no other; 0 with no saved score | `ui.lead_article_weight`, 0.15 |
-| `watched` | whether the title names a watched subject that qualifies | 1 or 0 | `ui.lead_watched_weight`, 0.10 |
-
-A newsroom is a feed's `publisher_id`, or the feed itself where it has none, so
-two feeds of one publisher count once. Counting on a log scale means the second
-newsroom moves a story far more than the twentieth: with
-`ui.lead_full_newsrooms` at 20, one newsroom scores 0, three score 0.37, five
-0.54, ten 0.77, and twenty or more score 1.
-
-`services/cluster-stories` counts both newsroom figures for each group, because
-it owns newsroom identity and reads the earlier days; a story in no group is one
-newsroom. It also writes `story_newsrooms` on the day's kept story. When
-`assemble.top_stories_api.enabled` is true, it calls the local TypeScript Top
-stories service (`services/top-stories`, bound to `listeners.top-stories` in
-`config/hono-server.json`) over loopback during `assemble-story-day` and fails
-fast on transport, contract or item-identity errors. The reply carries each
-lead's five weighted parts, which add up to its score.
-
-[`summarizeStoryClusters`](../../../services/cluster-stories/src/summarize-story-clusters.ts)
-prefers lead-eligible tellings (`high` or `medium` band, not truncated, `feed`
-clock and readable text) as a cluster's anchor ahead of ineligible tellings so
-a `low`-band item cannot hide a multi-outlet story. A story whose
-`story_newsrooms` reaches `ui.lead_multi_outlet_floor` earns the multi-outlet
-reason, and its sentence names today's share when an earlier day added
-newsrooms. A collapse guard refuses clusters with at least three outlets whose
-summaries collapsed to one identical text that is shorter than
-`ui.lead_cluster_min_summary_words` or sits at `centroid_mean_cosine >= 0.999`.
-
-**One fact earns one bonus.** A story earns the watched part once, however many
-of the day's running subjects its title names: two of them is not twice the
-story. And **lens overlap is refused outright**. Within a desk the lens that
-fires is the desk's own theme, so an overlap part would restate the per-desk
-cap - and worse, this page already pays a weight to *under-carried* lenses, so
-paying the over-carried ones a second time in the opposite direction would
-break that rule. What the reader loses is nothing: the cross-desk case it
-would have caught is already priced by those weights.
-
-**The watched part is a step, not a ramp.** A qualifying subject earns the whole
-`ui.lead_watched_weight` and any other story earns none of it. No measurement
-supports a shape between those two, and a shape nobody measured may not justify
-a design (Guardrail #10).
-
-A subject qualifies when **`ui.lead_cluster_floor` distinct feeds name the same
-watchlisted entity in their published titles.** Multiple stories from one feed
-count once. Article kind does not gate shared-subject qualification.
-
-The title, never the body and never fetched text: the matcher reads words we
-wrote and may only emit a slug the committed registry already holds, so a
-hostile page can win a tag we already publish and can never mint one (Guardrail #11).
-
-**Six eligibility rules run before any score**, and each excludes whatever the
-story ranked: a `low` band story, a `truncated` one, one whose `time_source` is
-not the feed, a folded cluster member (`same_story_as` is set), a
-punctuation-only or untitled placeholder with no readable words, and a cluster
-that trips the boilerplate-collapse guard. Article kind never gates Top stories
-eligibility. Ineligible items stay in the regular stream.
-
-**Five caps then bound the block**, and each answers a different question: a
-desk may hold `ui.leading_per_desk`, a `source_id` may hold one, a story
-**cluster** may hold one, a **subject** may hold one, and stories the feed dated
-to the previous day may take `ui.lead_max_yesterday` seats ahead of today's. The
-subject cap is the one that is not obvious. A running story crosses desks and
-sources, so the first three do not bound it - three of five would clear all of
-them - and a subject that genuinely deserves two of five means the day had fewer
-than five distinct stories worth leading. The per-desk cap matters more than it
-looks for the same reason: most of the committed registry is technology
-companies, so the watched part is structurally biased toward the AI and
-business desks and this cap is the only thing holding it.
-
-Ties break on higher `carried_by`, then `high` before `medium`, then the newer
-story, then `item_id` ascending. The last is derived from the address, so it
-cannot be gamed and two builds of one day are identical.
-
-**Below `ui.leading_min` the block does not render.** Four real leads beat five
-with one filler.
-
-**Each lead says why in two forms.** `reason` is the sentence a reader checks
-against the story. `reason_kind` names the claim it makes, and `reason_subject`
-carries the watched subject's name when the claim is about one (`shared-subject`
-or `watchlist`), so a page can write a short tag without parsing the sentence.
-
-**The publisher keeps the block's history for the day.** Each lead carries
-`first_led_at`, the UTC instant the story first led, and `earlier_leads` lists
-the stories that led earlier in the day, newest drop-out first. The previous
-version of the same day file is the only history read, so the input does not
-grow with the runs or the archive. A story keeps its time when another of its
-articles leads it, because both are matched through the day's grouping
-(`same_story_as`). A lead recorded before the field existed stays unknown rather
-than looking new.
-
-**Yesterday's stories fill the seats today has no story for.** The walk takes
-stories dated to the previous day in score order only up to
-`ui.lead_max_yesterday`. A story it sets aside for that is not refused: when the
-walk ends with the block short, the set-aside stories fill the remaining seats,
-strongest first, under the same desk, source and subject caps. They arrive after
-every story dated today has had its turn, so they never displace one, and the
-block still has to reach `ui.leading_min` to render. The build log's
-`from_yesterday` counts how many leads the feed dated to the previous day.
-
-**A full block is a property of a finished day.** The caps only bind when there
-are stories left for them to turn away, and a day is built up over several runs
-into one `date -u +%F`, so the most recent date on disk is a fraction of itself
-for most of the day - few enough candidates that the block runs short with no cap
-ever firing. So anything asking whether the block fills has to read a finished
-day, which is any date except the newest one on disk, because an earlier date can
-gain no more runs. `SelectionRunRow` records `candidate_count`, `selected_count`
-and every eligibility and diversity cap omission count per run without running
-selection a second time, so a day that ran out of stories and a cap that refused
-them cannot be read as the same failure.
-
-#### Why yesterday's stories fill a short block instead of being refused
-
-The cap exists so the block leads with today's stories, and it did, but it also
-removed the whole block in the first hours of a UTC day, when almost every story
-the feeds carry is still dated to the day before. Measured 2026-11-16 by
-replaying the committed config over the first published payload of each of the
-27 days from 2026-10-21: 8 had no block. The one that prompted the change held 58
-stories, 2 of them dated to its own day. The catch-up seat and those left 2
-leads, one under `ui.leading_min`, and four eligible stories were refused only
-for their date.
-
-With the fill, every one of those 8 first payloads gets a full block, and 15 of
-the 27 change in all (the other 7 held 3 or 4 leads and now hold 5). The 25
-finished days from 2026-10-22 to 2026-11-15 each ended on 5 leads, none dated to
-the day before, so a finished day does not change.
-
-The cost is age: of the 35 leads dated to the day before on those 8 first
-payloads, 2 were over 12 hours old at build time and the oldest was 16.9. The
-freshness part already ranks older stories lower, so a limit on the fill's
-age is the next lever and is not built.
-
-Rejected alternatives:
-
-| Option | Why rejected |
-| --- | --- |
-| Raise `ui.lead_max_yesterday` to 3 | Fixes the 8 empty days with a 3 or 4 lead block, but also changes the 7 blocks that already existed and lets yesterday's stories outrank today's on every run. |
-| Lower `ui.leading_min` to 2 | Fixes 5 of the 8, with a two-story block. |
-| Retry with the cap lifted when the block is under the minimum | Lets yesterday's stories outrank today's inside that run, which the fill never does. |
-
-#### Why a shared subject is worth less than a second carrier
-
-With the default weights a second newsroom on today's group adds about 0.14,
-reach and today together, and a qualifying watched subject adds 0.10. So of two
-otherwise equal stories, the one two newsrooms carried leads the one that only
-names a watched subject. The weights enforce that order, not this sentence:
-moving them means checking it again.
-
-**The firing rate prices a signal; it does not by itself set the weight.** What a
-weight buys has to be read against the gaps in a real day's scores, because the
-same number that moves a story five places at the top of one day would leapfrog
-the whole of another. A weight moved on evidence is moved by the per-run loop
-that measures both, never by re-running a division.
-
-The cluster floor follows the same reasoning in the other direction: raising it
-costs a few stories a week and buys a stronger claim, because a story several
-sources carried is a stronger claim than a story one did.
+second order over the same stories, at most `ui.leading_stories` of them, in
+`DigestDay.leads`, chosen across the whole day. Who may lead, the 0-to-1 score
+and the caps are on
+[how top stories are scored](../publishing/how-top-stories-are-scored.md).
 
 ## Changing the source set without breaking history
 
@@ -402,28 +220,6 @@ other way the fix is one `retired_on`.
 
 ## Design rationale
 
-**The leading score is a sum of parts that each run from 0 to 1.** A sum that
-mixes an unbounded saved score with bonuses, then scales the total by age, puts
-every day on its own scale, so a weight means something different each time.
-With each part on 0 to 1 and weights that add to 1, a score means the same thing
-on any day and each weight is the most its part can be worth. Adding rather
-than multiplying keeps the parts apart: an age multiplier would silently shrink
-every other part, so age is one part with its own weight.
-
-**The article part is a share, not the saved score.** `rank_score` has no fixed
-range, and its scale moves with how a day was planned, so no constant divides it
-onto 0 to 1, and dividing by the day's largest value would let one outlier press
-every other story toward 0. The share of stories with a lower score is 0 to 1 by
-construction and moves only when the order moves.
-
-**Reach counts two days.** A story that broke yesterday and is still being
-reported today has been carried by more newsrooms than today's group shows. So
-reach counts today's group together with the whole story on the last earlier
-day it ran, the same day `newsrooms_previous_day` counts, and a developing story
-is not ranked as though it began this morning. The `today` and `freshness` parts
-still read today alone, so a story newsrooms stopped adding to does not lead on
-yesterday's numbers. Only the last earlier day counts, so a week-long story does
-not collect a week of newsrooms.
 **Classify what a piece says, not who publishes it.** A single outlet can
 publish both reporting and its own announcements. Feed tiers still rank source
 authority, but never substitute for article evidence in the leading block.

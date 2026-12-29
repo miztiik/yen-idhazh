@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Score a story</title>
+	<link rel="stylesheet" href="explainer.css">
+	<script src="page-shell.js"></script>
+	<style>
+		fieldset { margin: 0; border: 0; padding: 0; }
+		legend { margin-block-end: 0.75rem; padding: 0; font-weight: 650; }
+		.check { display: flex; align-items: center; gap: 0.5rem; }
+		.check input { inline-size: 1.1rem; block-size: 1.1rem; accent-color: var(--part-watched); }
+		.presets { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-block-start: 1.25rem; }
+		.result h2 { display: flex; align-items: baseline; gap: 0.5rem; margin: 0 0 0.75rem; }
+		.result output.score { font-size: 2.75rem; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+		.result .parts-bar { block-size: 2.25rem; }
+		.axis { display: flex; justify-content: space-between; margin-block: 0.25rem 1rem; color: var(--text-3); font-size: 0.8rem; }
+		td .swatch { margin-inline-end: 0.5rem; }
+		tfoot td { border-block-end: 0; font-weight: 700; }
+		.chart { margin-block-start: 1rem; }
+		.chart svg { display: block; }
+		.chart text { fill: var(--text-2); font-size: 13px; }
+		.chart .domain, .chart .tick line { stroke: var(--rule-strong); }
+		.chart path.curve { fill: none; stroke-width: 3; }
+		.chart .guide { stroke: var(--rule-strong); stroke-dasharray: 4 4; }
+		.chart circle { stroke: var(--surface); stroke-width: 2; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>Score a story</h1>
+		<p class="lead">Change what is true about one story and watch each part earn its points.</p>
+
+		<div class="columns">
+			<form class="panel" id="story">
+				<fieldset>
+					<legend>The story</legend>
+					<div class="slider part-today">
+						<label for="today"><span class="swatch"></span>Newsrooms today</label><output for="today"></output>
+						<input type="range" id="today" min="1" max="30" value="8">
+					</div>
+					<div class="slider part-reach">
+						<label for="two-days"><span class="swatch"></span>Newsrooms over two days</label><output for="two-days"></output>
+						<input type="range" id="two-days" min="1" max="30" value="16">
+					</div>
+					<div class="slider part-freshness">
+						<label for="hours"><span class="swatch"></span>Hours since the newest report</label><output for="hours"></output>
+						<input type="range" id="hours" min="0" max="48" value="3">
+					</div>
+					<div class="slider part-article">
+						<label for="article"><span class="swatch"></span>Other candidates its article beats</label><output for="article"></output>
+						<input type="range" id="article" min="0" max="100" value="70">
+					</div>
+					<label class="check"><input type="checkbox" id="watched">A watched subject several feeds named</label>
+				</fieldset>
+				<div class="presets" id="presets" aria-label="Examples"></div>
+			</form>
+
+			<section class="panel result" aria-labelledby="score-title">
+				<h2 id="score-title">Score <output class="score" id="score" aria-live="polite"></output> <span class="quiet">of 1</span></h2>
+				<div class="parts-bar" id="bar" role="img"></div>
+				<div class="axis" aria-hidden="true"><span>0</span><span>0.25</span><span>0.5</span><span>0.75</span><span>1</span></div>
+				<table>
+					<thead><tr><th scope="col">Part</th><th scope="col">Share</th><th scope="col">Weight</th><th scope="col">Points</th></tr></thead>
+					<tbody id="rows"></tbody>
+					<tfoot><tr><td>Score</td><td></td><td></td><td id="total"></td></tr></tfoot>
+				</table>
+			</section>
+		</div>
+
+		<h2>The first newsrooms count the most</h2>
+		<p class="quiet">Both newsroom parts use a log scale that is full at 20 newsrooms. The dots are this story today and over two days.</p>
+		<div class="panel chart" id="newsroom-chart"></div>
+
+		<h2>Freshness fades after six hours</h2>
+		<p class="quiet">The newest report today sets the age: full for 6 hours, then a smooth fade that reaches half at 30 hours.</p>
+		<div class="panel chart" id="freshness-chart"></div>
+	</main>
+	<footer>
+		Every rule, with the settings that change these numbers: <a href="../../architecture/publishing/how-top-stories-are-scored.md#the-score">the score</a>.
+	</footer>
+	<script src="score-top-stories.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { PARTS, DEFAULTS, newsroomShare, freshnessShare, scoreParts } = window.topStoryScore;
+			const form = document.getElementById('story');
+			const field = (id) => document.getElementById(id);
+			const two = (value) => value.toFixed(2);
+			const PRESETS = [
+				['Big story, second day', { today: 8, days: 16, hours: 1, article: 75, watched: false }],
+				['Yesterday\u2019s story, one follow-up', { today: 1, days: 12, hours: 14, article: 40, watched: false }],
+				['One newsroom, brand new', { today: 1, days: 1, hours: 0, article: 95, watched: false }],
+				['Watched subject', { today: 3, days: 3, hours: 2, article: 60, watched: true }]
+			];
+
+			const bar = field('bar');
+			const rows = field('rows');
+			const cells = {};
+			for (const { key, name } of PARTS) {
+				const segment = document.createElement('span');
+				segment.className = 'part-' + key;
+				segment.title = name;
+				bar.append(segment);
+				const row = rows.insertRow();
+				row.className = 'part-' + key;
+				const label = row.insertCell();
+				const swatch = document.createElement('span');
+				swatch.className = 'swatch';
+				label.append(swatch, name);
+				cells[key] = { segment, share: row.insertCell(), weight: row.insertCell(), points: row.insertCell() };
+			}
+
+			const charts = [];
+			function read() {
+				const today = Number(field('today').value);
+				if (Number(field('two-days').value) < today) field('two-days').value = today;
+				return {
+					today,
+					days: Number(field('two-days').value),
+					hours: Number(field('hours').value),
+					article: Number(field('article').value),
+					watched: field('watched').checked
+				};
+			}
+
+			function render() {
+				const story = read();
+				const shares = {
+					reach: newsroomShare(story.days, DEFAULTS.fullNewsrooms),
+					today: newsroomShare(story.today, DEFAULTS.fullNewsrooms),
+					freshness: freshnessShare(story.hours, DEFAULTS.freshness),
+					article: story.article / 100,
+					watched: story.watched ? 1 : 0
+				};
+				const { points, score } = scoreParts(shares, DEFAULTS.weights);
+				const shown = { today: story.today, 'two-days': story.days, hours: story.hours + ' h', article: story.article + '%' };
+				for (const [id, value] of Object.entries(shown)) form.querySelector('output[for="' + id + '"]').textContent = value;
+				field('score').textContent = two(score);
+				field('total').textContent = two(score);
+				bar.setAttribute('aria-label', 'Score ' + two(score) + ': ' +
+					PARTS.map(({ key, name }) => name + ' ' + two(points[key])).join(', '));
+				for (const { key } of PARTS) {
+					cells[key].segment.style.flex = '0 0 ' + points[key] * 100 + '%';
+					cells[key].share.textContent = two(shares[key]);
+					cells[key].weight.textContent = two(DEFAULTS.weights[key]);
+					cells[key].points.textContent = two(points[key]);
+				}
+				for (const update of charts) update(story);
+			}
+
+			/** One curve with dots that follow the story, drawn at the panel's own width so its text stays readable. */
+			function drawCurve(holder, { domain, curve, ticks, label, dots, guides }) {
+				if (!window.d3) {
+					holder.textContent = 'The chart needs d3 from cdn.jsdelivr.net. The numbers above work without it.';
+					return;
+				}
+				const frame = holder.appendChild(document.createElement('div'));
+				const svg = d3.select(frame).append('svg').attr('role', 'img').attr('aria-label', label);
+				const height = 240;
+				const margin = { top: 16, right: 16, bottom: 40, left: 36 };
+				let story = null;
+				let marks = [];
+				let x;
+				let y;
+
+				function place(duration) {
+					if (!story) return;
+					dots.forEach((dot, index) => {
+						const at = Math.min(domain[1], dot.value(story));
+						const mark = duration ? marks[index].transition().duration(duration) : marks[index];
+						mark.attr('cx', x(at)).attr('cy', y(curve.value(at)));
+					});
+				}
+
+				function draw() {
+					const width = frame.clientWidth;
+					x = d3.scaleLinear(domain, [margin.left, width - margin.right]);
+					y = d3.scaleLinear([0, 1], [height - margin.bottom, margin.top]);
+					svg.attr('width', width).attr('height', height).selectAll('*').remove();
+					svg.append('g').attr('transform', `translate(0,${y(0)})`)
+						.call(d3.axisBottom(x).ticks(width < 480 ? 5 : ticks).tickSizeOuter(0));
+					svg.append('g').attr('transform', `translate(${margin.left},0)`)
+						.call(d3.axisLeft(y).ticks(4).tickSizeOuter(0));
+					svg.append('text').attr('x', width - margin.right).attr('y', height - 4).attr('text-anchor', 'end').text(label);
+					for (const guide of guides ?? []) {
+						svg.append('line').attr('class', 'guide').attr('x1', x(guide.at)).attr('x2', x(guide.at))
+							.attr('y1', y(0)).attr('y2', y(1));
+						svg.append('text').attr('x', x(guide.at) + 6).attr('y', y(0.08)).text(guide.text);
+					}
+					svg.append('path').attr('class', 'curve').style('stroke', curve.color)
+						.attr('d', d3.line((d) => x(d), (d) => y(curve.value(d)))(d3.range(domain[0], domain[1] + 0.25, 0.25)));
+					marks = dots.map((dot) => svg.append('circle').attr('r', 7).style('fill', dot.color));
+					place(0);
+				}
+
+				new ResizeObserver(draw).observe(frame);
+				charts.push((next) => {
+					story = next;
+					if (marks.length) place(250);
+				});
+			}
+
+			drawCurve(field('newsroom-chart'), {
+				domain: [1, 30],
+				ticks: 10,
+				label: 'Newsrooms',
+				curve: { color: 'var(--part-reach)', value: (n) => newsroomShare(n, DEFAULTS.fullNewsrooms) },
+				dots: [
+					{ color: 'var(--part-reach)', value: (story) => story.days },
+					{ color: 'var(--part-today)', value: (story) => story.today }
+				],
+				guides: [{ at: DEFAULTS.fullNewsrooms, text: 'full at ' + DEFAULTS.fullNewsrooms }]
+			});
+			drawCurve(field('freshness-chart'), {
+				domain: [0, 48],
+				ticks: 8,
+				label: 'Hours since the newest report',
+				curve: { color: 'var(--part-freshness)', value: (h) => freshnessShare(h, DEFAULTS.freshness) },
+				dots: [{ color: 'var(--part-freshness)', value: (story) => story.hours }],
+				guides: [
+					{ at: DEFAULTS.freshness.offsetHours, text: 'full until ' + DEFAULTS.freshness.offsetHours + ' h' },
+					{
+						at: DEFAULTS.freshness.offsetHours + DEFAULTS.freshness.scaleHours,
+						text: (DEFAULTS.freshness.decayAtScale === 0.5 ? 'half' : two(DEFAULTS.freshness.decayAtScale)) +
+							' at ' + (DEFAULTS.freshness.offsetHours + DEFAULTS.freshness.scaleHours) + ' h'
+					}
+				]
+			});
+
+			for (const [name, values] of PRESETS) {
+				const button = document.createElement('button');
+				button.type = 'button';
+				button.className = 'pill';
+				button.textContent = name;
+				button.addEventListener('click', () => {
+					field('today').value = values.today;
+					field('two-days').value = values.days;
+					field('hours').value = values.hours;
+					field('article').value = values.article;
+					field('watched').checked = values.watched;
+					render();
+				});
+				field('presets').append(button);
+			}
+			form.addEventListener('input', render);
+			render();
+		})();
+	</script>
+</body>
+</html>

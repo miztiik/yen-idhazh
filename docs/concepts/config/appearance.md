@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -445,7 +445,7 @@ the page sees it, and the page draws what it is handed.
 
 How the score is built, and why a shared subject is worth less than a second
 carrier, is
-[../../architecture/sources/discovery.md](../../architecture/sources/discovery.md#why-a-shared-subject-is-worth-less-than-a-second-carrier).
+[../../architecture/publishing/how-top-stories-are-scored.md](../../architecture/publishing/how-top-stories-are-scored.md#why-a-shared-subject-is-worth-less-than-a-second-carrier).
 
 `digest.story_board` shapes the reading page's top-story cards, their newsroom
 chart and timeline, and its Developing column. A browser reads it, so unlike the
