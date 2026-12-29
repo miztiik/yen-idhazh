@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Trace one article - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="planner.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		#path-summary { min-block-size: 3.2em; }
+		.trace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem); align-items: start; gap: var(--space-5); }
+		.path { margin: 0; padding: 0; list-style: none; counter-reset: path; }
+		.path li { position: relative; padding-block-end: var(--space-3); }
+		.path li:not(:last-child)::after { content: ''; position: absolute; inset-block: 3.25rem 0; inset-inline-start: 2.05rem; inline-size: 1px; background: var(--color-rule-strong); }
+		.path button { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: var(--space-3); align-items: start; inline-size: 100%; border: 1px solid var(--color-rule); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-3) var(--space-4); color: var(--color-text); text-align: start; transition: border-color 0.2s, background 0.2s; }
+		.path button:hover { border-color: var(--color-rule-strong); background: var(--color-surface-raised); }
+		.path button[aria-current='step'] { border-color: var(--part); background: color-mix(in srgb, var(--part) 12%, var(--color-surface)); box-shadow: 0 0 0 1px var(--part); }
+		.path button.is-stop { border-style: dashed; border-color: color-mix(in srgb, var(--band-medium) 70%, var(--color-rule)); }
+		.number { display: inline-flex; align-items: center; justify-content: center; inline-size: 2.25rem; block-size: 2.25rem; border: 1px solid var(--color-rule-strong); border-radius: 50%; background: var(--color-surface-sunken); color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: 700; }
+		.path button[aria-current='step'] .number { border-color: var(--part); background: var(--part); color: var(--color-bg); }
+		.path strong { display: block; }
+		.teaser { display: block; color: var(--color-text-secondary); font-size: var(--text-sm); line-height: var(--leading-sm); }
+		.tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
+		.handoff-tag { display: inline-flex; align-items: center; border: 1px solid color-mix(in srgb, var(--kind, var(--color-rule-strong)) 65%, var(--color-rule)); border-radius: var(--radius-full); padding: 0.1rem var(--space-2); color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: 700; line-height: var(--leading-xs); white-space: nowrap; }
+		[data-kind='SOURCE REQUEST'] { --kind: var(--chart-1); }
+		[data-kind='LOCAL API'] { --kind: var(--chart-2); }
+		[data-kind='WORKER API'] { --kind: var(--chart-3); }
+		[data-kind='PUBLISH API'] { --kind: var(--band-high); }
+		[data-kind='FILE'] { --kind: var(--band-medium); }
+		.stage-detail { position: sticky; inset-block-start: calc(var(--header-height) + var(--space-4)); border-block-start: 3px solid var(--part); }
+		.stage-detail h3 { font-size: var(--text-xl); line-height: var(--leading-xl); }
+		.stage-detail > p { color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.stage-detail dl { margin: var(--space-4) 0 0; }
+		.stage-detail dl div { border-block-start: 1px solid var(--color-rule); padding-block: var(--space-3); }
+		.stage-detail dt { color: var(--color-text-tertiary); font-size: var(--text-xs); font-weight: 700; letter-spacing: var(--tracking-label); text-transform: uppercase; }
+		.stage-detail dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+		.stage-detail .detail-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-2) 0 0; }
+
+		.api-lane { padding-block: var(--space-2); }
+		.api-row { display: grid; grid-template-columns: 2rem minmax(9rem, 14rem) minmax(0, 1fr); gap: var(--space-3); align-items: start; padding-block: var(--space-3); font-size: var(--text-sm); }
+		.api-row + .api-row { border-block-start: 1px solid var(--color-rule); }
+		.api-row-number { display: inline-flex; align-items: center; justify-content: center; inline-size: 1.6rem; block-size: 1.6rem; border: 1px solid var(--color-rule-strong); border-radius: 50%; color: var(--color-text-tertiary); font-size: var(--text-xs); font-weight: 700; }
+		.api-calls { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+		.api-calls li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+		.api-calls code { overflow-wrap: anywhere; font-size: var(--text-xs); }
+		.api-more { border-block-start: 1px solid var(--color-rule); padding-block: var(--space-3); font-size: var(--text-sm); }
+		.api-more summary { cursor: pointer; font-weight: 700; }
+		.api-more .api-calls { margin-block-start: var(--space-3); }
+
+		.ledgers { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3); margin: var(--space-4) 0; padding: 0; list-style: none; }
+		.ledgers li { border-block-start: 2px solid var(--stage-ledger, var(--chart-2)); background: var(--color-surface); padding: var(--space-3); font-size: var(--text-sm); }
+		.ledgers strong { display: block; font-family: var(--font-code); font-size: var(--text-xs); }
+		.ledgers span { color: var(--color-text-secondary); }
+
+		@container (max-width: 46rem) {
+			.trace { grid-template-columns: minmax(0, 1fr); }
+			.stage-detail { position: static; order: -1; }
+			.api-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+			.api-row-number { display: none; }
+		}
+	</style>
+</head>
+<body>
+	<main>
+		<div class="planner">
+			<h1>Trace one article</h1>
+			<p class="lead">Pick a path, then press a step: what is decided there, what is sent on and what is saved.</p>
+			<div class="actions" id="scenarios" role="group" aria-label="Choose a path"></div>
+
+			<h2 data-rail="The path">The path</h2>
+			<p class="quiet" id="path-summary" aria-live="polite"></p>
+			<div class="trace">
+				<ol class="path" id="path-flow"></ol>
+				<aside class="panel stage-detail" id="stage-detail" aria-live="polite" aria-labelledby="detail-title">
+					<p class="kicker" id="detail-family"></p>
+					<h3 id="detail-title"></h3>
+					<p id="detail-summary"></p>
+					<dl>
+						<div><dt>Why it continues or stops</dt><dd id="detail-decision"></dd></div>
+						<div><dt>What is sent next</dt><dd id="detail-operation"></dd></div>
+						<div><dt>What is saved</dt><dd id="detail-evidence"></dd></div>
+					</dl>
+					<p class="detail-links">
+						<a id="detail-link"></a>
+						<a class="pill" id="detail-scoring" href="score-an-article.html" hidden>Try the scoring formula</a>
+					</p>
+				</aside>
+			</div>
+
+			<h2 data-rail="Between steps">What moves between steps</h2>
+			<p>Source requests, local APIs and private files move work forward. Saved records show evidence after a step; a saved record is not an API.</p>
+			<div class="panel api-lane" id="api-lane"></div>
+
+			<h2 data-rail="Saved records">Saved records, not API calls</h2>
+			<p>These records hold durable evidence after a step. The private article file is a handoff to a worker, not a saved record.</p>
+			<ol class="ledgers" aria-label="Planner evidence flow">
+				<li><strong>discovered-articles</strong><span>Earliest known discovery by canonical URL.</span></li>
+				<li><strong>rejected-articles</strong><span>Screening and selection losses with the owning stage.</span></li>
+				<li><strong>selected-articles</strong><span>Winning order, score terms, timing and assignment.</span></li>
+				<li><strong>feed-health-state</strong><span>Actual reads, request counts, rest and retirement evidence.</span></li>
+				<li><strong>plan-runs</strong><span>One run's status, clocks, limits, counts and timings.</span></li>
+				<li><strong>summary-quality-evals</strong><span>Summary support scores, scorer identity and confidence reasons.</span></li>
+				<li><strong>item-health + published</strong><span>Every planned item outcome and what entered the dated digest.</span></li>
+			</ol>
+			<p class="quiet">The private selected-text artifact carries sanitized article bodies and never enters the committed selected-articles ledger. Later evaluation rows are separate evidence about the generated summary.</p>
+
+			<p class="reference">
+				The rules in full: <a href="../../architecture/sources/feed-availability.md">feed health</a>,
+				<a href="../../architecture/sources/feed-screening.md">screening</a>,
+				<a href="../../architecture/sources/feed-curation.md">selection</a>,
+				<a href="../../architecture/sources/feed-partitioning.md">partitioning</a> and
+				<a href="../evaluation.md">evaluation</a>.
+			</p>
+		</div>
+	</main>
+	<script src="list-planner-paths.js"></script>
+	<script src="draw-planner-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { PATH_STEPS, SCENARIOS } = window.plannerPaths;
+			const { element } = window.plannerParts;
+			// Which page owns each step's rule, and which decision's colour the step wears.
+			const STEPS = {
+				'ask-feed': ['../../architecture/sources/feed-plan-runner.md#entry-points-and-controls', 'Read the feed planner rule', 'stage-ask'],
+				'read-article': ['../../architecture/sources/feed-screening.md', 'Read the screening rules', 'stage-select'],
+				'choose-article': ['../../architecture/sources/feed-curation.md#current-score-and-exact-choice', 'Read the selection rule', 'stage-select'],
+				'send-worker': ['../../architecture/sources/feed-partitioning.md', 'Read the worker partition rule', 'stage-select'],
+				'write-check': ['../evaluation.md#faithfulness-scored-twice', 'Read the evaluation rule', 'stage-check'],
+				'publish-digest': ['../pipeline-loop.md#one-digest-run-job-by-job', 'Read the assembly workflow', 'stage-check'],
+				'check-feed-health': ['../../architecture/sources/feed-availability.md', 'Read feed rest and retirement', 'stage-ask'],
+				'pause-feed': ['../../reference/feed-planner-ledgers.md#c-feed-health-state', 'Read saved health calculations', 'stage-ask'],
+				'stop-feed': ['../../architecture/sources/feed-ingest-audit.md', 'Read planner completion', 'stage-ask'],
+				'reject-article': ['../../architecture/sources/feed-screening.md#rejection-persistence', 'Read rejection persistence', 'stage-select'],
+				'write-unchecked': ['../evaluation.md#bands-not-raw-numbers', 'Read not-scored publication', 'stage-check'],
+				'publish-not-scored': ['../../reference/api-routing.md#current-digest-publisher-family', 'Read the Publisher route', 'stage-check']
+			};
+
+			const byId = (id) => document.getElementById(id);
+			const setText = (id, text) => { byId(id).textContent = text; };
+			const flow = byId('path-flow');
+			const detail = byId('stage-detail');
+			let scenario = 'healthy';
+
+			const tag = (kind) => {
+				const node = element('span', 'handoff-tag', kind);
+				node.dataset.kind = kind;
+				return node;
+			};
+			const call = (handoff) => element('li', '', tag(handoff.kind), element('code', '', handoff.call));
+
+			function drawApiLane(path) {
+				const rows = path.steps.map((id, index) => element('div', 'api-row',
+					element('span', 'api-row-number', String(index + 1)),
+					element('strong', '', PATH_STEPS[id].title),
+					element('ul', 'api-calls', ...PATH_STEPS[id].handoffs.map(call))));
+				if (path.secondary) {
+					rows.push(element('details', 'api-more', element('summary', '', 'Other worker calls on this path'),
+						element('ul', 'api-calls', ...path.secondary.map(call))));
+				}
+				byId('api-lane').replaceChildren(...rows);
+			}
+
+			function showStep(index, follow) {
+				const path = SCENARIOS[scenario];
+				const id = path.steps[index];
+				const step = PATH_STEPS[id];
+				const [href, label, stage] = STEPS[id];
+				[...flow.querySelectorAll('button')].forEach((button, at) => {
+					if (at === index) button.setAttribute('aria-current', 'step');
+					else button.removeAttribute('aria-current');
+				});
+				detail.classList.remove('stage-ask', 'stage-select', 'stage-check');
+				detail.classList.add(stage);
+				setText('detail-family', `Step ${index + 1} of ${path.steps.length} / ${step.family}`);
+				setText('detail-title', step.title);
+				setText('detail-summary', step.summary);
+				setText('detail-decision', step.decision);
+				setText('detail-operation', step.operation);
+				setText('detail-evidence', step.evidence);
+				byId('detail-link').href = href;
+				setText('detail-link', label + ' \u2192');
+				byId('detail-scoring').hidden = id !== 'choose-article';
+				// Stacked above the list on a narrow page, the detail needs to be brought into view.
+				if (follow && detail.getBoundingClientRect().bottom < flow.getBoundingClientRect().top + 1) {
+					detail.scrollIntoView({ block: 'start',
+						behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+				}
+			}
+
+			function showPath(name) {
+				scenario = name;
+				const path = SCENARIOS[name];
+				byId('scenarios').querySelectorAll('button')
+					.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.scenario === name)));
+				setText('path-summary', path.summary);
+				flow.setAttribute('aria-label', path.label + ' path');
+				flow.replaceChildren(...path.steps.map((id, index) => {
+					const step = PATH_STEPS[id];
+					const button = element('button', STEPS[id][2] + (step.stop ? ' is-stop' : ''),
+						element('span', 'number', String(index + 1)),
+						element('span', '',
+							element('strong', '', step.title),
+							element('span', 'teaser', step.teaser),
+							element('span', 'tags', ...[...new Set(step.handoffs.map((handoff) => handoff.kind))].map(tag))));
+					button.type = 'button';
+					button.addEventListener('click', () => showStep(index, true));
+					return element('li', '', button);
+				}));
+				drawApiLane(path);
+				showStep(0, false);
+			}
+
+			byId('scenarios').replaceChildren(...Object.entries(SCENARIOS).map(([name, path]) => {
+				const button = element('button', 'pill', path.label);
+				button.type = 'button';
+				button.dataset.scenario = name;
+				button.addEventListener('click', () => showPath(name));
+				return button;
+			}));
+			showPath(scenario);
+		})();
+	</script>
+</body>
+</html>

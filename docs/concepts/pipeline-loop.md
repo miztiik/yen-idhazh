@@ -1,13 +1,13 @@
 # Pipeline Loop
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 The stages one article passes through, what each stage owns, and the rule that they talk in payloads rather than calls. This is the build-time equivalent of a product's core loop: it is the thing that happens over and over, and every other concept doc hangs off it.
 
 The module names and the field-level payload shapes are owned by the subsystem docs under `docs/architecture/`; this page fixes the *vocabulary*, the invariants that hold whatever the stage list becomes, and how one digest run lays the stages out across jobs ([one digest run](#one-digest-run-job-by-job)).
 
-For a local interactive view of feed requests, article selection, rejection and
-summary evaluation, open [digest-plan.html](digest-plan.html).
+For an interactive view of feed requests, article selection, rejection and
+summary evaluation, open the [planner pages](planner/index.html).
 
 ## The unit of work is one item
 
