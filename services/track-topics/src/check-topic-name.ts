@@ -2,7 +2,7 @@
 import { findsUnsupportedWords, FUNCTION_WORDS, plainWord, wordsIn } from "./check-generated-text";
 import type { NameCheck, Story, Topic } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
-import { keywordTitle } from "./label-story-topic";
+import { keywordTitle } from "./name-by-keywords";
 import { stripPublisherName } from "./strip-publisher-name";
 
 export type NameRefusal = Extract<NameCheck, "refused_title" | "unsupported_word" | "duplicate_name">;

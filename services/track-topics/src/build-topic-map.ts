@@ -11,7 +11,7 @@ import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TreeTopic } from "./declare-topic-tree";
 import { isUnweighed, lastFullFit } from "./read-fit-history";
 import { fitTreeTopics, type TreeTopicFit } from "./fit-tree-topics";
-import { keywordTitle } from "./label-story-topic";
+import { keywordTitle } from "./name-by-keywords";
 import { readTopicTree } from "./map-tree-records";
 import { markSecondTopics } from "./mark-second-topics";
 import { measureEventActivity } from "./measure-event-activity";
