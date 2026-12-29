@@ -99,11 +99,15 @@ Desk floors and ceilings live in `config/taxonomy.json`. A floor is a story coun
 - If a desk cannot be filled, leave it thin and retain the reason in the day's record.
 - If a ceiling has no eligible destination, leave the story where it is. Never shorten the day to meet a share.
 
-### A story's second desk, and where the overflow goes
+### Historical second desks, and the current one-section rule
 
-A story may have one eligible second desk. Use the article's classification, with the source desk as the fallback where applicable. The second desk must differ from the filed desk and must be available in this run.
+Current items carry one `section_id` and any number of `tags`; they do not carry
+a second section. `secondary_desk` remains readable only on historical payloads,
+and it cannot grant a current item membership in a second section.
 
-Cross-filing changes the desk assignment, not the story count. The story appears once in the stream. Without eligible alternate assignments, the bounds cannot force redistribution.
+The story appears once in the stream and under its single current section. A
+second-section reader behavior needs a fresh contract and migration before it
+can become a reader promise.
 
 ### What the number on a pill promises
 

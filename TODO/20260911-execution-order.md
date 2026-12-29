@@ -17,8 +17,6 @@ Derived 2026-09-11 in a worktree at `origin/main`, by parsing each row's own `Fi
 | Plan | Rows | Live rows | Groups | Parallel N it declares |
 | --- | --- | --- | --- | --- |
 | the two-call summariser plan (delivered) | 8 | 4 | 8 | 1 |
-| [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md) | 15 | 14 | 9 | 2 |
-| [`20260911-26-retire-prerender-plan.md`](20260911-26-retire-prerender-plan.md) | 4 | 4 | 2 | 2 |
 
 **58 live rows at the 2026-09-11 measurement.** This is historical evidence, not a current dispatch list. The classification and day-ledger plans were later completed and retired.
 
@@ -227,5 +225,5 @@ These calculations describe the plans' Reckoners and file lists on 2026-09-11. D
 - [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.md) - how a worker runs a row, and where the no-two-rows-one-file rule comes from.
 - [`../docs/how-to/author-a-plan.md`](../docs/how-to/author-a-plan.md) - the shape every row in the five plans is written in.
 - The two-call summariser plan - one model, two calls; delivered and removed from TODO/.
-- [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md) - current remaining placement work, with retired cross-plan dependencies marked in its Reckoner.
-- [`20260911-26-retire-prerender-plan.md`](20260911-26-retire-prerender-plan.md) - the guard retires, the prerendering does not. The cheapest plan on this page.
+- [`../docs/concepts/placement.md`](../docs/concepts/placement.md) - current placement and filing rules after the historical plan retired.
+- [`../docs/architecture/publishing/frontend.md`](../docs/architecture/publishing/frontend.md) - current prerender inventory, ruling and reversal cost.
