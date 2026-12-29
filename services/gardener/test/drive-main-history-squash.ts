@@ -1,10 +1,10 @@
 /** How do the history tests drive one run of the rewrite, and how do they read the history it leaves? */
 import { HistoryPolicySchema } from "@idhazh/common-contracts";
 import type { HistoryPolicy } from "@idhazh/common-contracts";
-import type { CorpusHistoryResult } from "../src/declare-corpus-history-result";
-import { recordCorpusCheckpoint } from "../src/record-corpus-checkpoint";
-import { rewriteCorpusHistory } from "../src/rewrite-corpus-history";
-import type { CorpusHistoryProgress, RecordRunContext, WrittenPaths } from "../src/rewrite-corpus-history";
+import type { MainHistorySquashResult } from "../src/declare-main-history-squash-result";
+import { recordSquashCheckpoint } from "../src/record-squash-checkpoint";
+import { squashMainHistory } from "../src/squash-main-history";
+import type { MainHistorySquashProgress, RecordRunContext, WrittenPaths } from "../src/squash-main-history";
 import { buildDeclaration } from "./build-gardener-config";
 import { HISTORY_NOW_MS, HISTORY_TODAY } from "./build-history-repository";
 import type { HistoryFixture } from "./build-history-repository";
@@ -27,8 +27,8 @@ export type RunOptions = {
 };
 
 export type Run = {
-  readonly result: CorpusHistoryResult;
-  readonly events: readonly CorpusHistoryProgress[];
+  readonly result: MainHistorySquashResult;
+  readonly events: readonly MainHistorySquashProgress[];
   // What git said, in the order it said it: the words the step log would carry.
   readonly diagnostics: readonly string[];
   // The contexts the recorder was handed, one for each pass.
@@ -37,16 +37,16 @@ export type Run = {
 
 /** One run of the rewrite in `checkout`, with the clock pinned and git kept off the machine's configuration. */
 export async function runHistory(fixture: HistoryFixture, checkout: string, options: RunOptions = {}): Promise<Run> {
-  const events: CorpusHistoryProgress[] = [];
+  const events: MainHistorySquashProgress[] = [];
   const diagnostics: string[] = options.diagnostics ?? [];
   const recorded: RecordRunContext[] = [];
-  const result = await rewriteCorpusHistory({
+  const result = await squashMainHistory({
     repo: options.repo ?? checkout,
     policy: declareHistory(options.policy),
     today: options.today ?? HISTORY_TODAY,
     recordRun: options.recordRun ?? (async context => {
       recorded.push(context);
-      return recordCorpusCheckpoint(context);
+      return recordSquashCheckpoint(context);
     }),
     now: () => HISTORY_NOW_MS,
     report: event => void events.push(event),

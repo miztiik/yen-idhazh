@@ -1,18 +1,18 @@
-/** Is the corpus squash due, and how many days of history would it keep? */
-import { CorpusSquashCheckpointSchema, TaskLifecycleStatusSchema } from "@idhazh/common-contracts";
+/** Is the squash of main's history due, and how many days of history would it keep? */
+import { MainHistorySquashCheckpointSchema, TaskLifecycleStatusSchema } from "@idhazh/common-contracts";
 import type { TaskLifecycleStatus } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
-import { nameCorpusCheckpointFile } from "./name-corpus-checkpoint";
 import { nameContractRule } from "./name-contract-rule";
+import { nameSquashCheckpointFile } from "./name-squash-checkpoint";
 import { readCommittedJson, requireJsonObject } from "./read-committed-json";
-import { readCorpusDatasetRoot, requireCorpusCheckpoint } from "./read-corpus-checkpoint-location";
+import { readCorpusDatasetRoot, requireSquashCheckpoint } from "./read-squash-checkpoint-location";
 import { daysBetween, formatUtcDay, readUtcDay, startOfDayBefore } from "./read-utc-day";
 
 // The squash's declaration under a checkout, and the one field of the checkpoint this reads. The check cannot
 // import the history contract's reader: a stamp it cannot read must stop it, where the contract would read a
 // missing one as "never run". Tests hold both names to the contracts.
-export const SQUASH_DECLARATION_FILE = "config/gardener/corpus-squash.json";
+export const SQUASH_DECLARATION_FILE = "config/gardener/squash-main-history.json";
 export const LAST_RUN_KEY = "last_run";
 // The one status that runs.
 const ACTIVE = "active";
@@ -21,7 +21,7 @@ const ACTIVE = "active";
 // refusal names the key: `invalid_value@lifecycle_status`.
 const StatusDeclarationSchema = z.object({ lifecycle_status: TaskLifecycleStatusSchema });
 
-export type CorpusSquashDue = {
+export type MainHistorySquashDue = {
   readonly due: boolean;
   readonly keep_days: number;
   // The UTC day of this wake, which every age is counted from.
@@ -52,15 +52,15 @@ async function readDeclaration(repo: string): Promise<Record<string, unknown>> {
 export function readLastRun(meta: unknown, file: string): string | null {
   const checkpoint = requireJsonObject(meta, file);
   if (!Object.hasOwn(checkpoint, LAST_RUN_KEY)) throw new GardenerDeclarationRefusal(file, "last-run-missing");
-  const day = CorpusSquashCheckpointSchema.shape.last_run.safeParse(checkpoint[LAST_RUN_KEY]);
+  const day = MainHistorySquashCheckpointSchema.shape.last_run.safeParse(checkpoint[LAST_RUN_KEY]);
   if (!day.success) throw new GardenerDeclarationRefusal(file, "last-run-not-a-day");
   return day.data;
 }
 
 async function readCheckpoint(repo: string): Promise<string | null> {
   const datasetRoot = await readCorpusDatasetRoot(repo);
-  await requireCorpusCheckpoint(repo, datasetRoot);
-  const file = nameCorpusCheckpointFile(datasetRoot);
+  await requireSquashCheckpoint(repo, datasetRoot);
+  const file = nameSquashCheckpointFile(datasetRoot);
   return readLastRun(await readCommittedJson(repo, file), file);
 }
 
@@ -74,7 +74,7 @@ async function readCheckpoint(repo: string): Promise<string | null> {
  * ways to be wrong are different sizes. A false "due" rewrites `main` every day, every clone has to be
  * fetched again and `git blame` loses its range; a false "not due" delays one squash by one wake.
  */
-export async function getCorpusSquashDue(input: { readonly repo: string; readonly force: boolean; readonly now?: () => number }): Promise<CorpusSquashDue> {
+export async function getMainHistorySquashDue(input: { readonly repo: string; readonly force: boolean; readonly now?: () => number }): Promise<MainHistorySquashDue> {
   const declared = await readDeclaration(input.repo);
   const every = requireWholeDays(declared.every_days);
   const window = declared.window;

@@ -1,6 +1,6 @@
 # Adaptive Pruning
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-29
 
 One question, asked of every file this project writes:
 
@@ -213,13 +213,13 @@ is the count of month files a console read can open, and no read opens a visual
 | `corpus/reference-dataset-*/`, `corpus/story-dataset-1/`, `corpus/event-pairs-1/`, `corpus/encoder-comparison-1/` | Keep | none | evaluation sets built by hand-run tools; no scheduled run appends to them, so question 1 stops here |
 | `<dataset_root>/active/<sha256>.jsonl` | Delete (eviction) | `capacity_rows` and monthly replacement allowance in `config/corpus-harvester/harvest-corpus.json` | clean article parts named by the snapshot, never discovered from the tree |
 | `<dataset_root>/corpus.meta.json` | Keep | none | the verified article snapshot and its frozen monthly replacement policy |
-| `<dataset_root>/corpus-squash.meta.json` | Keep | none | Gardener's separate UTC history-cleanup checkpoint |
+| `<dataset_root>/squash-main-history.meta.json` | Keep | none | Gardener's separate UTC history-cleanup checkpoint |
 
 The bytes those rows add to **git history** are a separate problem with a separate
 answer, and `CLAUDE.md` section 7 owns it: history is append-only, so bounding the
 repository means rewriting it, which is the one force-push exception in this
 project and what it costs is stated there. The squash is the gardener's one
-`history` task: `config/gardener/corpus-squash.json` declares how many days of
+`history` task: `config/gardener/squash-main-history.json` declares how many days of
 history it keeps and how often it runs, and the `history` job of
 `idhazh-gardener.yml` runs it through `services/gardener`
 ([../architecture/publishing/idhazh-gardener.md](../architecture/publishing/idhazh-gardener.md)).

@@ -1,4 +1,4 @@
-/** Does the corpus squash collapse exactly the old history, keep every later commit whole, and record the run? */
+/** Does the squash of main's history collapse exactly the old history, keep every later commit whole, and record the run? */
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import {
   PUBLICATION_IDENTITY, REAL_GIT_TIMEOUT_MS, shellPath,
 } from "./build-history-repository";
 import type { Step } from "./build-history-repository";
-import { describeMain, inCheckout, onOrigin, runHistory, withProcessEnvironment } from "./drive-corpus-history";
+import { describeMain, inCheckout, onOrigin, runHistory, withProcessEnvironment } from "./drive-main-history-squash";
 
 // Six commits either side of the cut: the root a month before it, the boundary at it.
 const SIX_COMMITS: readonly Step[] = [
@@ -18,8 +18,8 @@ const SIX_COMMITS: readonly Step[] = [
   { subject: "a recent change", at: "2026-05-01T09:00:00Z" },
   { subject: "a harvest", at: "2026-06-01T09:00:00Z", files: { [MANIFEST]: '{"rows": 1}\n' } },
 ];
-const SQUASH_SUBJECT = "corpus: squash history older than 60 days";
-const RECORD_SUBJECT = `corpus: pruned ${HISTORY_TODAY}`;
+const SQUASH_SUBJECT = "squash-main-history: squash commits older than 60 days";
+const RECORD_SUBJECT = `squash-main-history: record ${HISTORY_TODAY}`;
 const PUBLISHER = `${PUBLICATION_IDENTITY.name} <${PUBLICATION_IDENTITY.email}>`;
 const STAMPED_TODAY = `{\n  "last_run": "${HISTORY_TODAY}",\n  "version": "2026-12-06"\n}\n`;
 
@@ -104,7 +104,7 @@ describe("a wake with history older than the cut", () => {
 
     expect(result).toMatchObject({ status: "rewritten", collapsed_commits: 3 });
     expect(subjectsOf(await describeMain(fixture, onOrigin(fixture)))).toEqual([
-      SQUASH_SUBJECT, "a harvest", RECORD_SUBJECT, "a change after the first squash", "corpus: pruned 2026-07-15",
+      SQUASH_SUBJECT, "a harvest", RECORD_SUBJECT, "a change after the first squash", "squash-main-history: record 2026-07-15",
     ]);
   }, REAL_GIT_TIMEOUT_MS);
 

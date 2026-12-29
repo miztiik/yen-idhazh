@@ -1,6 +1,6 @@
 # Gardener API
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-29
 
 How does a workflow job ask the Gardener to do one piece of its work, and which of its routes exist today?
 
@@ -39,13 +39,13 @@ Table A - Routes
 
 | Id | Role | Method and path | Today |
 | --- | --- | --- | --- |
-| A1 | `plan` | `POST /api/2026-12-21/plan-gardener-shards` | Served. |
-| A2 | `run-tasks` | `POST /api/2026-12-21/run-gardener-shard` | Served. |
-| A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Served. |
-| A4 | `history-check` | `GET /api/2026-12-21/get-corpus-squash-due` | Served. |
-| A5 | `history-rewrite` | `POST /api/2026-12-21/rewrite-corpus-history` | Served. |
-| A6 | every role | `GET /api/2026-12-21/get-gardener-health` | Served. |
-| A7 | every role | `GET /api/2026-12-21/get-gardener-schema` | Served. |
+| A1 | `plan` | `POST /api/2026-12-29/plan-gardener-shards` | Served. |
+| A2 | `run-tasks` | `POST /api/2026-12-29/run-gardener-shard` | Served. |
+| A3 | `publish-fingerprints` | `POST /api/2026-12-29/publish-gardener-fingerprints` | Served. |
+| A4 | `history-check` | `GET /api/2026-12-29/get-main-history-squash-due` | Served. |
+| A5 | `history-rewrite` | `POST /api/2026-12-29/squash-main-history` | Served. |
+| A6 | every role | `GET /api/2026-12-29/get-gardener-health` | Served. |
+| A7 | every role | `GET /api/2026-12-29/get-gardener-schema` | Served. |
 
 Health returns `{version, status, role, pid, command_accepted}`. The owner checks
 that the role and the process id are the ones it started and that no command has
@@ -132,8 +132,8 @@ set, so a word of a committed file never reaches a reply or a log.
 `file` is the committed file, from the repository root with POSIX separators:
 `config/gardener/config/idhazh_gardener.json`, `config/gardener/<task>.json` for a
 task the config names, another config file a Gardener step reads, such as
-`config/data-delivery.json`, or the corpus checkpoint,
-`corpus/<slug>/corpus-squash.meta.json`. The task name has already passed the config's
+`config/data-delivery.json`, or the squash checkpoint,
+`corpus/<slug>/squash-main-history.meta.json`. The task name has already passed the config's
 slug rule, and the checkpoint's folder the pattern the harvester's contract holds
 `dataset_root` to, so no text of a file makes the path. The schema refuses any other
 file, and a `file` that is absolute, climbs with `..` or holds a backslash.
@@ -645,7 +645,7 @@ from the outputs of the jobs before it.
 
 ## Check whether the squash is due
 
-`GET get-corpus-squash-due` answers whether the history rewrite is due at this wake. It
+`GET get-main-history-squash-due` answers whether the history rewrite is due at this wake. It
 has no body and no parameter: the data root and the manual force reach the child only
 through its startup, from the owner's argument and environment. Only the
 `history-check` role is served it.
@@ -658,11 +658,11 @@ folder (a `.git` file is refused), and that is not the code root, does not hold 
 not inside it. Anything else is `INPUT`. The check then reads three files under the data
 root, and runs no git:
 
-- `config/gardener/corpus-squash.json`, for `every_days`, the `window` in days and
+- `config/gardener/squash-main-history.json`, for `every_days`, the `window` in days and
   `lifecycle_status`;
 - `config/corpus-harvester/harvest-corpus.json`, for `dataset_root`, which places the
   checkpoint;
-- `<dataset_root>/corpus-squash.meta.json`, for `last_run`, the day the squash last ran,
+- `<dataset_root>/squash-main-history.meta.json`, for `last_run`, the day the squash last ran,
   or `null` when it never ran.
 
 The squash is due when its declaration is `active` and the wake is forced, or it never
@@ -721,16 +721,16 @@ committed.
 
 ## Rewrite the history
 
-`POST rewrite-corpus-history` squashes the history of the data root older than the
+`POST squash-main-history` squashes the history of the data root older than the
 squash's `window` and force-pushes `main` with a lease, which is the one time anything in
 this project rewrites a remote. Only the `history-rewrite` role is served it. The body is
 `{}`: the data root, the day and the control run are the startup's, so no request can
 choose them. It is long running, and holds its connection open before it starts.
 
 The route judges the data root again, as [the check](#check-whether-the-squash-is-due)
-does, and reads `config/gardener/corpus-squash.json` under it and no other declaration, so
+does, and reads `config/gardener/squash-main-history.json` under it and no other declaration, so
 a broken task elsewhere cannot stop a rewrite. It then runs the rewrite
-(`rewrite-corpus-history.ts`) on the startup's `today`, recording that day in the corpus
+(`squash-main-history.ts`) on the startup's `today`, recording that day in the squash
 checkpoint. It does not ask whether the squash is due: the check decides that. A
 declaration that is not `active` refuses it before any git command, and a `dry_run`
 declaration stops it before anything is written or pushed.
@@ -757,7 +757,7 @@ waiting makes it `CANCELLED`, and no further pass or push starts. Git's own word
 no reply and no log: they go to `git-diagnostics.log` in the server's private folder,
 bounded by `max_diagnostic_bytes` (`L11`).
 
-A measured rewrite is timed as `corpus-squash`, as
+A measured rewrite is timed as `squash-main-history`, as
 [the plan is measured](#measure-the-plan) and with the failures of
 [Table E](#measure-the-plan), into the bundle the check keeps, in
 `backend/var/gardener/history/control/`. Its reading links to the opening the check kept

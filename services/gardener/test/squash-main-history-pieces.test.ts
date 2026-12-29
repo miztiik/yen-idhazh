@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { checkRewrittenTipTree } from "../src/check-rewritten-tip-tree";
 import { checkWrittenPathsAreOwned } from "../src/check-written-paths-are-owned";
 import { GardenerDeclarationRefusal } from "../src/declare-gardener-refusals";
-import { cutOfDay, findCorpusHistoryBoundary } from "../src/find-corpus-history-boundary";
+import { cutOfDay, findMainHistoryBoundary } from "../src/find-main-history-boundary";
 import { nameThrownType } from "../src/name-thrown-type";
-import { pushCorpusHistory } from "../src/push-corpus-history";
+import { pushMainHistory } from "../src/push-main-history";
 import { readPublicationIdentity } from "../src/read-publication-identity";
 import { formatUtcDay, readUtcDay } from "../src/read-utc-day";
 import { readCommitObjects, replayHistoryAbove } from "../src/replay-history-above-boundary";
@@ -100,7 +100,7 @@ describe("the cut", () => {
 
 describe("the paths a recorder wrote", () => {
   const rows: ReadonlyArray<readonly [readonly string[], readonly string[], boolean]> = [
-    [["corpus/test-history/corpus-squash.meta.json"], ["corpus"], true],
+    [["corpus/test-history/squash-main-history.meta.json"], ["corpus"], true],
     [["corpus"], ["corpus"], true],
     [["corpus/a.json", "docs/b.json"], ["corpus", "docs"], true],
     [[], ["corpus"], true],
@@ -173,7 +173,7 @@ describe("the boundary", () => {
     ]);
     const git = quietGit(held, await held.clone("job"));
     const [one, two, three] = [held.shas.get("one")!, held.shas.get("two")!, held.shas.get("three")!];
-    const ask = (today: string, keepDays: number) => findCorpusHistoryBoundary(git, { tip: three, today, keepDays });
+    const ask = (today: string, keepDays: number) => findMainHistoryBoundary(git, { tip: three, today, keepDays });
 
     expect(await ask("2026-06-15", 60)).toMatchObject({ status: "squashable", day: "2026-04-16", boundary: two, behind: 2, after: [three] });
     expect(await ask("2026-06-15", 400)).toEqual({ status: "nothing-old-enough", day: "2025-05-11" });
@@ -198,9 +198,9 @@ describe("one push", () => {
     const job = await held.clone("job");
     const base = held.shas.get("corpus: harvest 2")!;
     const parent = squashed
-      ? (await held.git(job, ["commit-tree", `${base}~1^{tree}`, "-m", "corpus: squash history older than 60 days"], { env: MADE })).trim()
+      ? (await held.git(job, ["commit-tree", `${base}~1^{tree}`, "-m", "squash-main-history: squash commits older than 60 days"], { env: MADE })).trim()
       : base;
-    const candidate = (await held.git(job, ["commit-tree", `${base}^{tree}`, "-p", parent, "-m", "corpus: pruned 2026-06-15"], { env: MADE })).trim();
+    const candidate = (await held.git(job, ["commit-tree", `${base}^{tree}`, "-p", parent, "-m", "squash-main-history: record 2026-06-15"], { env: MADE })).trim();
     await held.git(job, ["update-ref", "refs/heads/main", candidate]);
     return { held, git: quietGit(held, job), base, candidate };
   }
@@ -217,7 +217,7 @@ describe("one push", () => {
     const { held, git, base, candidate } = await checkout(true);
     const raced = await raceOrigin(held);
 
-    expect(await pushCorpusHistory(git, { tipBefore: base, candidate, rewritten: true })).toEqual({ status: "moved", read: base, now: raced });
+    expect(await pushMainHistory(git, { tipBefore: base, candidate, rewritten: true })).toEqual({ status: "moved", read: base, now: raced });
 
     expect((await held.onOrigin(["rev-parse", "main"])).trim()).toBe(raced);
     expect(await held.onOrigin(["show", `${raced}:docs/unrelated.md`])).toContain("prune was rewriting");
@@ -226,7 +226,7 @@ describe("one push", () => {
   test("lands the rewritten history when nothing moved, and the history it replaced is gone from main", async () => {
     const { held, git, base, candidate } = await checkout(true);
 
-    expect(await pushCorpusHistory(git, { tipBefore: base, candidate, rewritten: true })).toEqual({ status: "landed" });
+    expect(await pushMainHistory(git, { tipBefore: base, candidate, rewritten: true })).toEqual({ status: "landed" });
 
     expect((await held.onOrigin(["rev-parse", "main"])).trim()).toBe(candidate);
     expect(await held.onOrigin(["rev-list", "main"])).not.toContain(base);
@@ -235,7 +235,7 @@ describe("one push", () => {
   test("never forces for a run that rewrote nothing: handed a history only a force could land, it fails and origin keeps its own", async () => {
     const { held, git, base, candidate } = await checkout(true);
 
-    const failure = await pushCorpusHistory(git, { tipBefore: base, candidate, rewritten: false }).then(() => null, (error: unknown) => error);
+    const failure = await pushMainHistory(git, { tipBefore: base, candidate, rewritten: false }).then(() => null, (error: unknown) => error);
 
     expect(failure).toMatchObject({ name: "HistoryGitFailure", subcommand: "push" });
     expect((await held.onOrigin(["rev-parse", "main"])).trim()).toBe(base);
@@ -245,7 +245,7 @@ describe("one push", () => {
     const { held, git, base, candidate } = await checkout(false);
     const raced = await raceOrigin(held);
 
-    expect(await pushCorpusHistory(git, { tipBefore: base, candidate, rewritten: false })).toEqual({ status: "moved", read: base, now: raced });
+    expect(await pushMainHistory(git, { tipBefore: base, candidate, rewritten: false })).toEqual({ status: "moved", read: base, now: raced });
 
     expect((await held.onOrigin(["rev-parse", "main"])).trim()).toBe(raced);
   }, REAL_GIT_TIMEOUT_MS);
@@ -275,7 +275,7 @@ describe("the pieces of a rewrite on a repository", () => {
     const git = quietGit(held, await held.clone("job"));
     const tip = held.shas.get("change 5999")!;
 
-    const found = await findCorpusHistoryBoundary(git, { tip, today: "2026-06-15", keepDays: 60 });
+    const found = await findMainHistoryBoundary(git, { tip, today: "2026-06-15", keepDays: 60 });
     expect(found.status).toBe("squashable");
     const after = (found as { after: readonly string[] }).after;
     expect(after.length).toBeGreaterThan(5000);

@@ -26,9 +26,9 @@ type Task = { job: ControlJob; operation: ControlOperation; directory: string; b
 const PLAN_TASK: Task = { job: "plan", operation: "plan", directory: startup.directory };
 const HISTORY = "backend/var/gardener/history";
 const historyBundle = (root: string) => join(root, HISTORY, "control");
-const historyTask = (root: string, operation: "check-history-eligibility" | "corpus-squash"): Task => ({
-  job: "history", operation, directory: `${HISTORY}/${operation === "corpus-squash" ? "rewrite" : "check"}`, bundleRoot: historyBundle(root),
-  ...(operation === "corpus-squash" ? { linkKeptOpening: true } : {}),
+const historyTask = (root: string, operation: "check-history-eligibility" | "squash-main-history"): Task => ({
+  job: "history", operation, directory: `${HISTORY}/${operation === "squash-main-history" ? "rewrite" : "check"}`, bundleRoot: historyBundle(root),
+  ...(operation === "squash-main-history" ? { linkKeptOpening: true } : {}),
 });
 
 /**
@@ -70,7 +70,7 @@ async function readHistoryBundle(root: string) {
   const kept = await readControlReceipt({ root: bundle, file: opening, registry });
   const reading = (operation: ControlOperation) =>
     readControlReceipt({ root: bundle, file: nameControlTask(opening, operation), registry, hostUnit: kept?.envelope.unit_id ?? null });
-  return { opening: kept, check: await reading("check-history-eligibility"), squash: await reading("corpus-squash") };
+  return { opening: kept, check: await reading("check-history-eligibility"), squash: await reading("squash-main-history") };
 }
 
 describe("a plan measured under the machine listener", () => {
@@ -216,7 +216,7 @@ describe("the history runner's two operations share one opening", () => {
     const checked = await measure(root, { task: historyTask(root, "check-history-eligibility") });
     const opened = (await readHistoryBundle(root)).opening;
 
-    const squashed = await measure(root, { task: historyTask(root, "corpus-squash") });
+    const squashed = await measure(root, { task: historyTask(root, "squash-main-history") });
 
     expect([checked.codes, squashed.codes]).toEqual([[], []]);
     expect(squashed.outcome).toEqual({ value: { planned: true } });
@@ -234,19 +234,19 @@ describe("the history runner's two operations share one opening", () => {
     if (opening === undefined) throw new Error("The first operation must keep an opening");
     await writeFile(join(historyBundle(root), opening.path), "tampered");
 
-    const { outcome, calls, codes } = await measure(root, { task: historyTask(root, "corpus-squash") });
+    const { outcome, calls, codes } = await measure(root, { task: historyTask(root, "squash-main-history") });
 
     expect(outcome).toEqual({ value: { planned: true } });
     expect(calls).toBe(1);
     expect(codes).toEqual(["GARDENER_MEASURE_FAILED"]);
-    const named = nameControlTask(nameControlOpening("history", { run_id: CONTROL_ID, attempt: startup.run.attempt, revision: REVISION }), "corpus-squash");
+    const named = nameControlTask(nameControlOpening("history", { run_id: CONTROL_ID, attempt: startup.run.attempt, revision: REVISION }), "squash-main-history");
     expect(await exists(join(historyBundle(root), named.receipt))).toBe(false);
   }, 120_000);
 
   test("with no opening kept, the second operation is measured unlinked", async () => {
     const root = await buildMeasuredRoot();
 
-    const { codes } = await measure(root, { task: historyTask(root, "corpus-squash") });
+    const { codes } = await measure(root, { task: historyTask(root, "squash-main-history") });
 
     expect(codes).toEqual([]);
     const { opening, squash } = await readHistoryBundle(root);

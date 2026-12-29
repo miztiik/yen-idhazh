@@ -4,13 +4,13 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GardenerDeclarationRefusal } from "../src/declare-gardener-refusals";
-import { recordCorpusCheckpoint } from "../src/record-corpus-checkpoint";
-import { rewriteCorpusHistory } from "../src/rewrite-corpus-history";
+import { recordSquashCheckpoint } from "../src/record-squash-checkpoint";
+import { squashMainHistory } from "../src/squash-main-history";
 import {
   CHECKPOINT, FIRST_COMMIT_FILES, HISTORY_NOW_MS, HISTORY_TODAY, HistoryFixture, PUBLICATION_IDENTITY, REAL_GIT_TIMEOUT_MS, shellPath,
 } from "./build-history-repository";
 import type { Step } from "./build-history-repository";
-import { declareHistory, runHistory } from "./drive-corpus-history";
+import { declareHistory, runHistory } from "./drive-main-history-squash";
 
 // What a fetched page might say, planted where a refusal would quote it; and the part of it nothing we report may hold.
 const FETCHED = "Breaking: click https://example.invalid/now";
@@ -42,7 +42,7 @@ describe("a declaration that is not live", () => {
   test.each(["paused", "retired"] as const)("%s rewrites nothing, and no git command runs", async status => {
     const root = await mkdtemp(join(tmpdir(), "gd7a-no-repo-"));
     try {
-      const result = await rewriteCorpusHistory({
+      const result = await squashMainHistory({
         // Not a repository: a git command here would fail, so a clean answer proves none was run.
         repo: join(root, "nothing"), policy: declareHistory({ lifecycle_status: status }), today: HISTORY_TODAY,
         recordRun: () => Promise.reject(new Error("a refused run must not record")),
@@ -54,7 +54,7 @@ describe("a declaration that is not live", () => {
   });
 
   test("a day that is not a UTC day is a mistake of the caller, thrown and never a refusal", async () => {
-    const check = rewriteCorpusHistory({
+    const check = squashMainHistory({
       repo: ".", policy: declareHistory(), today: "2026-02-30", recordRun: () => Promise.resolve([]), now: () => HISTORY_NOW_MS,
     });
     await expect(check).rejects.toThrow(RangeError);
@@ -225,7 +225,7 @@ describe("a run the caller stops", () => {
       signal: stopper.signal,
       recordRun: context => {
         stopper.abort();
-        return recordCorpusCheckpoint(context);
+        return recordSquashCheckpoint(context);
       },
     }).then(() => null, (error: unknown) => error);
 

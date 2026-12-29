@@ -12,8 +12,8 @@ describe("the file a declaration names", () => {
   test.each([
     "config/gardener/seen.json",
     "config/gardener/config/idhazh_gardener.json",
-    "corpus/harvested-articles/corpus-squash.meta.json",
-  ])("%s is a committed config file or a corpus checkpoint", file => {
+    "corpus/harvested-articles/squash-main-history.meta.json",
+  ])("%s is a committed config file or a squash checkpoint", file => {
     expect(named({ file })).toBe(true);
   });
 
@@ -29,9 +29,9 @@ describe("the file a declaration names", () => {
     ["a line break", "config/gardener/seen.json\n"],
     ["nothing", ""],
     ["another file of the corpus", "corpus/harvested-articles/articles.json"],
-    ["a checkpoint two folders deep", "corpus/a/b/corpus-squash.meta.json"],
-    ["a checkpoint outside a dataset", "corpus/corpus-squash.meta.json"],
-    ["a checkpoint of a folder with capitals", "corpus/Harvested/corpus-squash.meta.json"],
+    ["a checkpoint two folders deep", "corpus/a/b/squash-main-history.meta.json"],
+    ["a checkpoint outside a dataset", "corpus/squash-main-history.meta.json"],
+    ["a checkpoint of a folder with capitals", "corpus/Harvested/squash-main-history.meta.json"],
   ])("%s is refused", (_label, file) => {
     expect(named({ file })).toBe(false);
   });

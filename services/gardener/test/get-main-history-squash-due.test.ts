@@ -3,11 +3,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CorpusSquashCheckpointSchema, DaysWindowSchema, HistoryPolicySchema, TaskLifecycleStatusSchema } from "@idhazh/common-contracts";
+import { DaysWindowSchema, HistoryPolicySchema, MainHistorySquashCheckpointSchema, TaskLifecycleStatusSchema } from "@idhazh/common-contracts";
 import { GardenerDeclarationRefusal } from "../src/declare-gardener-refusals";
-import { formatCorpusSquashDueOutputs } from "../src/format-corpus-squash-due-outputs";
-import { LAST_RUN_KEY, SQUASH_DECLARATION_FILE, getCorpusSquashDue, readLastRun } from "../src/get-corpus-squash-due";
-import { CHECKPOINT_NAME, DATASET_ROOT_KEY, DATASET_ROOT_PATTERN, HARVEST_SETTINGS_FILE } from "../src/read-corpus-checkpoint-location";
+import { formatMainHistorySquashDueOutputs } from "../src/format-main-history-squash-due-outputs";
+import { LAST_RUN_KEY, SQUASH_DECLARATION_FILE, getMainHistorySquashDue, readLastRun } from "../src/get-main-history-squash-due";
+import { CHECKPOINT_NAME, DATASET_ROOT_KEY, DATASET_ROOT_PATTERN, HARVEST_SETTINGS_FILE } from "../src/read-squash-checkpoint-location";
 
 // The wake every case runs at, and stamps either side of any cadence: a day far in the past and one far ahead.
 const NOW = Date.parse("2026-12-21T12:00:00Z");
@@ -38,7 +38,7 @@ async function makeCheckout(stamp: string | null, declared: Record<string, unkno
   return folder;
 }
 
-const ask = (repo: string, force = false) => getCorpusSquashDue({ repo, force, now: () => NOW });
+const ask = (repo: string, force = false) => getMainHistorySquashDue({ repo, force, now: () => NOW });
 const refusalOf = (repo: string, force = false): Promise<unknown> => ask(repo, force).then(() => null, (error: unknown) => error);
 
 describe("the stamp and the cadence", () => {
@@ -54,7 +54,7 @@ describe("the stamp and the cadence", () => {
   test("null is the contract saying never run, and the first completed run dates it", async () => {
     const answer = await ask(await makeCheckout(meta({ last_run: null })));
     expect([answer.due, answer.last_run]).toEqual([true, null]);
-    expect(formatCorpusSquashDueOutputs(answer)).toContain("last_run=never");
+    expect(formatMainHistorySquashDueOutputs(answer)).toContain("last_run=never");
   });
 
   test.each([false, true])("a forced run is due whatever the stamp says (force: %p)", async force => {
@@ -75,7 +75,7 @@ describe("the stamp and the cadence", () => {
 
   test("prints the six step-output lines the job reads, in order, as the Python check printed them", async () => {
     const answer = await ask(await makeCheckout(meta({ last_run: "2026-11-01" })));
-    expect(formatCorpusSquashDueOutputs(answer)).toEqual([
+    expect(formatMainHistorySquashDueOutputs(answer)).toEqual([
       "due=true", "keep_days=60", "today=2026-12-21", "boundary=2026-10-22", "last_run=2026-11-01", "lifecycle_status=active",
     ]);
   });
@@ -184,22 +184,22 @@ describe("the names the check spells itself", () => {
   // The check cannot import the contract's reader, because a missing key must stop it where the contract reads
   // one as "never run". So each name it spells is held to the contract that owns it.
   test("`last_run` is the checkpoint contract's field, and both read the same days", () => {
-    expect(LAST_RUN_KEY in CorpusSquashCheckpointSchema.shape).toBe(true);
+    expect(LAST_RUN_KEY in MainHistorySquashCheckpointSchema.shape).toBe(true);
     for (const payload of [{ last_run: "2026-08-30" }, { last_run: null }]) {
-      expect(readLastRun(payload, CHECKPOINT)).toBe(CorpusSquashCheckpointSchema.parse(payload).last_run);
+      expect(readLastRun(payload, CHECKPOINT)).toBe(MainHistorySquashCheckpointSchema.parse(payload).last_run);
     }
     for (const invalid of ["yesterday", "2026-13-45", "2026-02-30", "0000-01-01"]) {
-      expect(CorpusSquashCheckpointSchema.safeParse({ last_run: invalid }).success).toBe(false);
+      expect(MainHistorySquashCheckpointSchema.safeParse({ last_run: invalid }).success).toBe(false);
       expect(() => readLastRun({ last_run: invalid }, CHECKPOINT)).toThrow(`${CHECKPOINT} last-run-not-a-day`);
     }
   });
 
   test("the old name is refused by both readers, and an empty payload is where they part on purpose", () => {
-    expect(CorpusSquashCheckpointSchema.safeParse({ pruned_date: "2026-08-30" }).success).toBe(false);
+    expect(MainHistorySquashCheckpointSchema.safeParse({ pruned_date: "2026-08-30" }).success).toBe(false);
     expect(() => readLastRun({ pruned_date: "2026-08-30" }, CHECKPOINT)).toThrow(`${CHECKPOINT} last-run-missing`);
     // The contract writes the key on every save, so its default costs nothing. The check cannot tell a key that
     // was never written from one a rename lost, and a lost key read as "never run" is a rewrite of main every day.
-    expect(CorpusSquashCheckpointSchema.parse({}).last_run).toBeNull();
+    expect(MainHistorySquashCheckpointSchema.parse({}).last_run).toBeNull();
     expect(() => readLastRun({}, CHECKPOINT)).toThrow(`${CHECKPOINT} last-run-missing`);
   });
 

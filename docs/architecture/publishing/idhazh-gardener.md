@@ -45,7 +45,7 @@ cannot change which tasks a wake plans.
 | 4 | `run-tasks` | the shard | Holds every path each task touched to what that task owns |
 | 5 | `run-tasks` | the shard | Writes the shard's one record through the ledger door, and hands back what to land |
 | 6 | `run-tasks` | `services/gardener/src/land-shard-commit.ts` | Builds one commit of exactly what the shard wrote and deleted, pushes it, and tries again on a newer tip if the push failed. Lands nothing when `main` changed one of those paths after the commit the shard ran on. The owner then prints the shard's last event, writes the job page and sets the exit code |
-| 7 | `history` | `services/gardener/src/run-gardener-history-check.ts`, then, on a due day, `services/gardener/src/run-gardener-history-rewrite.ts` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. Each is the owner of the Gardener's own service ([check](../../reference/gardener-api.md#check-whether-the-squash-is-due), [rewrite](../../reference/gardener-api.md#rewrite-the-history)), run from the workflow's revision over a separate checkout of `main` |
+| 7 | `history` | `services/gardener/src/run-gardener-history-check.ts`, then, on a due day, `services/gardener/src/run-gardener-history-rewrite.ts` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the squash of `main`'s history is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. Each is the owner of the Gardener's own service ([check](../../reference/gardener-api.md#check-whether-the-squash-is-due), [rewrite](../../reference/gardener-api.md#rewrite-the-history)), run from the workflow's revision over a separate checkout of `main` |
 | 8 | `publish-fingerprints` | `services/gardener/src/run-gardener-publish.ts` | After `history` ends or is skipped, verifies and appends the control-runner openings and closed operations, even when no task shard ran and no squash was due. It is the owner of the Gardener's own service ([Gardener API](../../reference/gardener-api.md#publish-the-control-evidence)); with the machine runtime prepared it also times its own checking and lands that evidence with the rest |
 
 **The split is round-robin over sorted names.** Every task the matrix runs - an
@@ -318,8 +318,8 @@ immediately. If the tip moves on every try, the program stops unstamped after
 `push_attempts` pushes, and the squash is due again at the next wake.
 
 **History cadence is separate from article replacement.** The due check reads
-`corpus-squash.meta.json` in the [configured corpus directory](../../reference/harvest-corpus-api.md).
-`CorpusSquashCheckpoint` validates it when Gardener writes it. It carries only
+`squash-main-history.meta.json` in the [configured corpus directory](../../reference/harvest-corpus-api.md).
+`MainHistorySquashCheckpoint` validates it when Gardener writes it. It carries only
 a version and nullable UTC `last_run`. An explicit null means never run.
 A missing checkpoint, malformed date or missing key refuses the cheap due
 check rather than risking a history rewrite on a misconfigured location.
@@ -382,7 +382,7 @@ declaration.
 
 **A history task handed to a shard is refused before anything runs.** The only
 program that runs one is the history job's rewrite
-(`services/gardener/src/rewrite-corpus-history.ts`), which records the run
+(`services/gardener/src/squash-main-history.ts`), which records the run
 itself and runs its own git. A history task put in a shard would record the
 squash as done - stamping `last_run` - without squashing anything, and put the
 next real squash off by a whole `every_days`. So the shard refuses it as
@@ -771,12 +771,12 @@ and no event or summary page.
 
 The `plan`, `history` and `publish-fingerprints` runners each take one native
 opening fingerprint when enabled, and the Gardener service's own routes measure
-`plan`, `check-history-eligibility`, `corpus-squash` and
+`plan`, `check-history-eligibility`, `squash-main-history` and
 `prepare-control-append`.
 The appender closes its probe before native delivery fetches or pushes;
 that row does not say whether the append landed. An empty plan and a successful
 `due=false` check still performed work. A failed check yields an error
-observation, not a not-due decision. `corpus-squash` is profiled only if the
+observation, not a not-due decision. `squash-main-history` is profiled only if the
 existing due gate and setup steps reach the command.
 
 The Gardener service's plan route takes the `plan` evidence itself
@@ -791,7 +791,7 @@ same way ([check whether the squash is due](../../reference/gardener-api.md#chec
 with its opening under the job's name, `history`, and keeps both in one bundle under
 the code root, which the history rewrite reads the opening back from, so one
 opening serves both operations. The rewrite route times its own run as
-`corpus-squash` into the same bundle
+`squash-main-history` into the same bundle
 ([rewrite the history](../../reference/gardener-api.md#rewrite-the-history)). The
 history job asks for both and uploads the bundle.
 

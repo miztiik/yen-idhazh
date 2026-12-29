@@ -1,8 +1,8 @@
 /** Does each way a history rewrite can end read as its one `history ...` line and exit status? */
 import { describe, expect, test } from "bun:test";
 import { GARDENER_SCHEMA_VERSION } from "../src/declare-gardener-protocol";
-import { RewriteCorpusHistoryResultSchema } from "../src/declare-rewrite-corpus-history";
-import { reportCorpusHistoryOutcome } from "../src/report-corpus-history-outcome";
+import { SquashMainHistoryResultSchema } from "../src/declare-squash-main-history";
+import { reportMainHistorySquashOutcome } from "../src/report-main-history-squash-outcome";
 
 const TIP_BEFORE = "a".repeat(40);
 const TIP = "b".repeat(40);
@@ -10,7 +10,7 @@ const ROOT = "c".repeat(40);
 
 // Every outcome is one the reply's own schema accepts, so no line is asserted for a shape that cannot arrive.
 const report = (result: unknown) =>
-  reportCorpusHistoryOutcome(RewriteCorpusHistoryResultSchema.parse({ version: GARDENER_SCHEMA_VERSION, status: "ran", result }).result);
+  reportMainHistorySquashOutcome(SquashMainHistoryResultSchema.parse({ version: GARDENER_SCHEMA_VERSION, status: "ran", result }).result);
 
 describe("the closing line of a rewrite that ran", () => {
   test.each([

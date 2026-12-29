@@ -17,13 +17,13 @@ export const APPEND_JOB = "publish-fingerprints" as const satisfies ControlJob;
 /** The jobs whose bundles the append downloads, the ones that upload evidence. The append itself uploads none: its evidence is the bundle it keeps. */
 export const UPLOADING_JOBS = ["plan", "history"] as const satisfies readonly ControlJob[];
 export type UploadingJob = (typeof UPLOADING_JOBS)[number];
-export const CONTROL_OPERATIONS = ["plan", "check-history-eligibility", "corpus-squash", "prepare-control-append"] as const;
+export const CONTROL_OPERATIONS = ["plan", "check-history-eligibility", "squash-main-history", "prepare-control-append"] as const;
 export type ControlOperation = (typeof CONTROL_OPERATIONS)[number];
 
 // The named workflow operations of each job. A bundle never supplies the list it is checked against.
 export const CONTROL_OPERATIONS_OF = {
   plan: ["plan"],
-  history: ["check-history-eligibility", "corpus-squash"],
+  history: ["check-history-eligibility", "squash-main-history"],
   "publish-fingerprints": ["prepare-control-append"],
 } as const satisfies Record<ControlJob, readonly ControlOperation[]>;
 

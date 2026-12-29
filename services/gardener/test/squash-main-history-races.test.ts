@@ -3,13 +3,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HistoryPushUnconfirmed } from "../src/push-corpus-history";
+import { HistoryPushUnconfirmed } from "../src/push-main-history";
 import { HistoryGitFailure } from "../src/run-history-git";
 import {
   AT_THE_CUT, CHECKPOINT, FIRST_COMMIT_FILES, HISTORY_TODAY, HistoryFixture, MANIFEST, REAL_GIT_TIMEOUT_MS, shellPath,
 } from "./build-history-repository";
 import type { Step } from "./build-history-repository";
-import { describeMain, onOrigin, runHistory } from "./drive-corpus-history";
+import { describeMain, onOrigin, runHistory } from "./drive-main-history-squash";
 
 // Boundary, one commit above it to recreate, and a root a month before the cut.
 const OLD_AND_RECENT: readonly Step[] = [
@@ -22,8 +22,8 @@ const NOTHING_OLD: readonly Step[] = [
   { subject: "the root", at: "2026-05-01T09:00:00Z", files: { ...FIRST_COMMIT_FILES } },
   { subject: "a recent change", at: "2026-06-01T09:00:00Z" },
 ];
-const SQUASH_SUBJECT = "corpus: squash history older than 60 days";
-const RECORD_SUBJECT = `corpus: pruned ${HISTORY_TODAY}`;
+const SQUASH_SUBJECT = "squash-main-history: squash commits older than 60 days";
+const RECORD_SUBJECT = `squash-main-history: record ${HISTORY_TODAY}`;
 const stamp = (day: string | null): string => `{\n  "last_run": ${JSON.stringify(day)},\n  "version": "2026-12-06"\n}\n`;
 
 let fixture: HistoryFixture;

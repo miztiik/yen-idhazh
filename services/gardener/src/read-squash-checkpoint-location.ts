@@ -1,9 +1,9 @@
-/** Where does the configured corpus keep its history checkpoint, and is that file a plain file no link leads to? */
+/** Where does the configured corpus keep the squash checkpoint, and is that file a plain file no link leads to? */
 import { lstat } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { dirname, join } from "node:path";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
-import { CHECKPOINT_NAME, DATASET_ROOT_PATTERN, nameCorpusCheckpointFile } from "./name-corpus-checkpoint";
+import { CHECKPOINT_NAME, DATASET_ROOT_PATTERN, nameSquashCheckpointFile } from "./name-squash-checkpoint";
 import { nameReadFailure } from "./name-read-failure";
 import { readCommittedJson, requireJsonObject } from "./read-committed-json";
 
@@ -36,8 +36,8 @@ async function inspect(path: string): Promise<Stats | null> {
 }
 
 /** The checkpoint's path under `repo`, once the folder above it, its own folder and the file are all known not to be links. */
-export async function requireCorpusCheckpoint(repo: string, datasetRoot: string): Promise<string> {
-  const file = nameCorpusCheckpointFile(datasetRoot);
+export async function requireSquashCheckpoint(repo: string, datasetRoot: string): Promise<string> {
+  const file = nameSquashCheckpointFile(datasetRoot);
   const root = join(repo, datasetRoot);
   const checkpoint = join(root, CHECKPOINT_NAME);
   for (const path of [dirname(root), root, checkpoint]) {

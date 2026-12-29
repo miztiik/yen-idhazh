@@ -286,7 +286,7 @@ commitment to convert any of them.
 | Collection | Path | Writer | Why not |
 | --- | --- | --- | --- |
 | Source health view | `frontend/public/source-health.json` | Digest Publisher, at every publication | One document, written whole each time. Its read is bounded to named days, so it does not walk all history to write the same document. |
-| Clean article corpus | `<dataset_root>/corpus.meta.json` and its named `active/<sha256>.jsonl` parts | Native harvester, optional digest publication | Location, capacity and monthly replacement bounds come from dedicated harvester config. Exact LF bytes and no merge driver preserve part identities. Gardener alone writes the separate `corpus-squash.meta.json` history checkpoint. |
+| Clean article corpus | `<dataset_root>/corpus.meta.json` and its named `active/<sha256>.jsonl` parts | Native harvester, optional digest publication | Location, capacity and monthly replacement bounds come from dedicated harvester config. Exact LF bytes and no merge driver preserve part identities. Gardener alone writes the separate `squash-main-history.meta.json` history checkpoint. |
 | Published days | `frontend/public/digest/<YYYY>/<MM>/<DD>/` | Digest Publisher | Partitioned by **day**. The month partitions above are keyed off this tree, and so is the published ledger. |
 
 ## Design rationale

@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -73,8 +73,8 @@ opening residents is `no_older_articles`. An obsolete candidate is
 digest. No terminal evidence or no landed receipt means no public observation,
 not an invented failure.
 
-Corpus history cleanup is not a receipt ledger: Gardener writes the separate
-`CorpusSquashCheckpoint` at `<dataset_root>/corpus-squash.meta.json`. Its only observation
+The squash of `main`'s history is not a receipt ledger: Gardener writes the separate
+`MainHistorySquashCheckpoint` at `<dataset_root>/squash-main-history.meta.json`. Its only observation
 is the nullable UTC day of the last completed cleanup; it carries no article
 counts or monthly replacement policy. See
 [Gardener](../publishing/idhazh-gardener.md) for the leased history operation.

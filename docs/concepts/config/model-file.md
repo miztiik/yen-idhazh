@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for that source, and how a turn is written for it.
@@ -480,7 +480,7 @@ Clean article storage has no model dependency. Its capacity and monthly
 replacement policy live in
 [dedicated harvester config](../../reference/harvest-corpus-api.md).
 History cleanup cadence and retention remain in
-[Gardener's declaration](idhazh-gardener.md#the-history-declaration-corpus-squash),
+[Gardener's declaration](idhazh-gardener.md#the-history-declaration-squash-main-history),
 with a separate UTC checkpoint. The independent `reference_dataset` block keeps
 its frozen split floors.
 

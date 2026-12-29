@@ -46,7 +46,7 @@ export class PublishWorld {
     const registry = await readFile(join(COMMITTED_CONFIG, "ledgers.json"), "utf8");
     const landing = await LandingWorld.create({ ...SEEDED, ".gitignore": "*.skip\nbackend/var/\n", "config/ledgers.json": registry });
     const revision = landing.revisionOf(landing.shard());
-    const history = [{ operation: "check-history-eligibility", outcome: "success" }, { operation: "corpus-squash", outcome: "success" }] as const;
+    const history = [{ operation: "check-history-eligibility", outcome: "success" }, { operation: "squash-main-history", outcome: "success" }] as const;
     const [plan1, history1, history2] = await writeNativeJobs([
       { job: "plan", attempt: 1, revision, tasks: [{ operation: "plan", outcome: "success" }] },
       { job: "history", attempt: 1, revision, tasks: history },

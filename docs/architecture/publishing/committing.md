@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-29
 
 Start here when a workflow delivers generated files. Producers validate the
 completed work and send it to the native `main` transaction. TypeScript callers
@@ -244,7 +244,7 @@ keeps that identity across retries, even when the candidate's base changes.
 A missing or invalid file stops candidate creation without falling back to
 local Git settings or inherited identity variables. A completed batch already
 on `main` does not need a new commit identity. Live telemetry snapshots, new
-corpus squash roots and prune records use the same file. Replayed commits
+history squash roots and prune records use the same file. Replayed commits
 retain their original identities and dates.
 
 Results distinguish `landed`, `already-on-main`, `no-changes`, `stale`, `lost`,

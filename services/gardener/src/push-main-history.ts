@@ -31,7 +31,7 @@ export class HistoryPushUnconfirmed extends Error {
  * reason and the failure is thrown. When origin cannot be read at all the outcome is unconfirmed, and that is
  * thrown too.
  */
-export async function pushCorpusHistory(
+export async function pushMainHistory(
   git: HistoryGit,
   input: { readonly tipBefore: string; readonly candidate: string; readonly rewritten: boolean },
 ): Promise<PushOutcome> {

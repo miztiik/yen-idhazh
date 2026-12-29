@@ -64,7 +64,7 @@ test.each(["schedule", "workflow_run"])("%s reuses deployed code after data and 
   const tip = await commitFiles(root, {
     "frontend/public/publication.json": "{}\n",
     "state/raw/ledger/row.json": "{}\n",
-    [`${DATASET}/corpus-squash.meta.json`]: "{}\n",
+    [`${DATASET}/squash-main-history.meta.json`]: "{}\n",
     [`${DATASET}/corpus.meta.json`]: "{}\n",
     [`${DATASET}/active/${"c".repeat(64)}.jsonl`]: "{}\n",
     "docs/page.md": "# Updated\n",
