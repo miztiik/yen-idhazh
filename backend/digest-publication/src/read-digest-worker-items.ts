@@ -206,7 +206,7 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
     if (article !== null && (
       article.canonical_url !== selected.canonical_url
       || article.source_id !== selected.feed_id
-      || article.rank_score !== deriveDigestRankScore(selected.ratings.base_article_score, selection.rank_offset)
+      || article.rank_score !== deriveDigestRankScore(selected.ratings, selection.rank_offset)
     )) {
       throw new Error("worker article source, URL, or rank does not match the selection");
     }

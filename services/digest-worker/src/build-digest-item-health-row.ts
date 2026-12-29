@@ -66,7 +66,7 @@ export function digestItemStartCells(
     url_key: article.url_key, source_id: article.source_id,
     machine_job: writer.job, machine_pipeline_name: writer.pipeline_name,
     machine_task_name: writer.task_name, machine_shard: writer.shard,
-    selection_score: deriveDigestRankScore(selected.ratings.base_article_score, selection.rank_offset),
+    selection_score: deriveDigestRankScore(selected.ratings, selection.rank_offset),
     tier: selected.tier, published_at: selected.timing_at?.replace(/\.\d+Z$/u, "Z") ?? null,
     time_source: timeSource[selected.timing_basis],
     item_index: itemIndex, shard_item_count: shardItems.length,

@@ -78,6 +78,6 @@ export function projectWorkerItemToDigestItem(
     truncated: article.truncated,
     introduced_by_run: 1,
     visual: visualItem,
-    rank_score: deriveDigestRankScore(selected.ratings.base_article_score, input.workers.selection.rank_offset),
+    rank_score: deriveDigestRankScore(selected.ratings, input.workers.selection.rank_offset),
   });
 }
