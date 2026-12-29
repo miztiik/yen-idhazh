@@ -9,19 +9,20 @@
 	import DayStamp from './DayStamp.svelte';
 	import SiteMenu from './SiteMenu.svelte';
 
-	/** `pageName` names a page that is not a day, such as Curious chat, whose bar has its own actions. */
+	/** `pageName` names a page that is not a day, such as the chat, whose bar has its own actions. */
 	let {
 		title,
 		pageName = '',
 		pageMark,
-		chatPage = false,
+		chatName = null,
 		actions
 	}: {
 		title: string;
 		pageName?: string;
 		/** The page's own mark, drawn before its name. */
 		pageMark?: Snippet;
-		chatPage?: boolean;
+		/** What readers call the chat; null when the site offers none. */
+		chatName?: string | null;
 		actions?: Snippet;
 	} = $props();
 
@@ -37,7 +38,7 @@
 <div class="scroll-sentinel" data-scroll-sentinel aria-hidden="true"></div>
 <header class="site-header" class:app={!!pageName} data-site-header use:hideOnScroll>
 	<div class="identity">
-		<SiteMenu {chatPage} />
+		<SiteMenu {chatName} />
 		<a href={base || '/'} class="wordmark">
 			{title}
 		</a>
@@ -49,10 +50,10 @@
 	</div>
 	<div class="controls">
 		{@render actions?.()}
-		{#if chatPage && !pageName}
+		{#if chatName && !pageName}
 			<a href="{base}/curious-chat/" class="chat-link">
 				<ChatGlyph size={22} />
-				<span class="wide">Curious chat</span><span class="narrow">Chat</span>
+				<span class="chat-name">{chatName}</span>
 			</a>
 		{/if}
 	</div>
@@ -155,9 +156,6 @@
 		border-color: var(--color-rule-strong);
 		background: var(--color-tint-accent);
 	}
-	.wide {
-		display: none;
-	}
 	/* The bar's round buttons draw their circle only under the pointer. */
 	.app .controls :global(button) {
 		border-color: transparent;
@@ -221,16 +219,10 @@
 		.chat-link {
 			padding-inline: var(--space-3);
 		}
-		.wide {
-			display: inline;
-		}
-		.narrow {
-			display: none;
-		}
 	}
-	/* The date and its update time, "UTC" included, need the label's room. */
-	@media (max-width: 411px) {
-		.narrow {
+	/* The date and its update time, "UTC" included, need the name's room. */
+	@media (max-width: 479px) {
+		.chat-name {
 			position: absolute;
 			inline-size: 1px;
 			block-size: 1px;

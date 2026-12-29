@@ -3,7 +3,7 @@ import { listFinishedSteps } from "../src/list-finished-steps";
 
 test("each finished stage adds its finding, in the order the reader saw them", () => {
   expect(listFinishedSteps({ rewrite: "harbour strike", found: 12, kept: 6, drafted: 1 })).toEqual([
-    'Searched for "harbour strike"', "Found 12 stories", "Kept the closest 6", "Wrote a draft of 1 word",
+    'Searched for "harbour strike"', "Found 12 stories", "Kept the closest 6", "Wrote 1 word",
   ]);
 });
 

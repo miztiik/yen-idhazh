@@ -51,11 +51,21 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Add browser.placeholder, browser.follow_ups and browser.lead_stories.",
   why: "The words the empty question box invites with, the questions offered under an answer and the stories on "
     + "the start screen are the operator's to choose.",
+}, {
+  version: "2026-12-28",
+  change: "Add the chat's name and per-device budgets; rename nothing_found_logit to keep_logit; drop the "
+    + "evidence sentences, quotes and refusal settings, and add the weak-match note.",
+  why: "The model reads whole summaries and answers in its own words, and the reader sees the whole answer.",
 }] as const;
 
 const Positive = z.int().positive();
 const Share = z.number().min(0).max(1);
-const PerDevice = z.strictObject({ desktop: Positive, phone: Positive, cpu: Positive });
+const Budget = z.strictObject({
+  stories: Positive.describe("The most stories one answer reads."),
+  story_chars: Positive.describe("Characters of a story's summary, in whole sentences, the model reads."),
+  context_tokens: Positive.describe("Tokens one prompt and its answer may use; the prompt is cut to fit."),
+  answer_tokens: Positive.describe("The most tokens an answer may write, unless the model file says otherwise."),
+}).refine(budget => budget.answer_tokens < budget.context_tokens, "an answer must leave room for its prompt");
 // Questions are lower-cased and lose apostrophes and accents before matching, so another spelling never matches.
 const Words = z.array(z.string().regex(/^[a-z0-9]+$/)).min(1);
 const Phrases = z.array(z.string().regex(/^[a-z0-9]+(?: [a-z0-9]+)*$/)).min(1);
@@ -65,6 +75,7 @@ const Prompt = z.string().min(1);
 
 export const BrowserChatSettingsSchema = z.strictObject({
   enabled: z.boolean().describe("Whether the site publishes the chat page and links it."),
+  name: z.string().min(1).max(20).describe("What readers call the chat."),
   suggestions: z.array(z.strictObject({
     text: z.string().min(1),
     icon: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/).describe("The id of an icon the site ships."),
@@ -76,8 +87,9 @@ export const BrowserChatSettingsSchema = z.strictObject({
     .describe("Leading stories of the newest day the start screen offers; 0 for none."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
-  stories_per_answer: PerDevice.describe("Stories one answer reads on a desktop GPU, a phone GPU and a CPU."),
-  story_chars_max: Positive.describe("Characters of a story's summary, in whole sentences, the model and checker read."),
+  still_thinking_seconds: Positive.describe("A wait this long says the answer is still coming."),
+  budgets: z.strictObject({ desktop: Budget, phone: Budget, cpu: Budget })
+    .describe("What one answer may read and write on a desktop GPU, a phone GPU and a CPU."),
   model_host: Origin.describe("Where model files are downloaded from."),
   model_cdn_origins: z.array(Origin).describe("Origins the model host redirects large files to, for connect-src."),
   fusion_k: Positive.describe("Added to a rank before two rankings are fused; larger values flatten the ranks."),
@@ -88,8 +100,6 @@ export const BrowserChatSettingsSchema = z.strictObject({
   follow_up_words: Phrases.describe("Phrases that point back to the previous answer."),
   bare_follow_up_words: Words.describe("Words that point back to it when a question names no topic and no date."),
   count_phrases: Phrases.describe("Phrases that ask how many stories; the topic may sit inside them."),
-  context_tokens: Positive.describe("Tokens one prompt and its answer may use; the prompt is cut to fit."),
-  output_tokens: z.strictObject({ answer: Positive }).describe("The most tokens a cited answer may write."),
   rewrite: z.strictObject({
     enabled: z.boolean().describe("Whether the model writes its own search query for a question or a follow-up."),
     output_tokens: Positive,
@@ -108,11 +118,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
   }),
   rerank: z.strictObject({
     enabled: z.boolean(),
-    nothing_found_logit: z.number().describe("When every story kept scores below this logit, nothing was found."),
-  }),
-  reason: z.strictObject({
-    evidence_sentences: PerDevice.describe("Evidence sentences one answer reads."),
-    sentence_logit_floor: z.number().describe("Below this logit a sentence is read only as its story's one."),
+    keep_logit: z.number().describe("Stories scoring below this logit are left out, unless none reaches it."),
+    weak_stories: Positive.describe("Stories read when none reaches keep_logit."),
   }),
   verify: z.strictObject({
     entail_min: Share.describe("A claim is supported when a story entails it at least this strongly."),
@@ -120,23 +127,20 @@ export const BrowserChatSettingsSchema = z.strictObject({
     contradict_min: Share.describe("A story disputes a claim at least this contradicted, and more than entailed."),
     premise_similarity_min: Share.describe("The verifier reads a cited story, and other text at least this similar."),
   }),
-  quotes_max: Positive.describe("Sentences quoted when no written claim passed the check."),
   metrics: z.strictObject({
     answer_relevancy: z.boolean().describe("Whether the model writes a question from each answer to score it."),
     question_tokens: Positive,
     question_system: Prompt,
   }),
   prompts: z.strictObject({
-    answer_system: Prompt.describe("The instructions of a cited answer; {today} is replaced by today's date."),
-    refusal_instruction: Prompt.describe("Added for a model that may refuse; {not_covered} is the refusal sentence."),
+    answer_system: Prompt.describe("The instructions of an answer; {today} is replaced by today's date."),
+    weak_note: Prompt.describe("Tells the model that no story it reads scores as answering the question."),
     answer_instruction: Prompt.describe("Follows a question about the stories."),
     overview_instruction: Prompt.describe("Follows a question that asks for the leading stories."),
   }),
-  not_covered_reply: Prompt.describe("What a model that may refuse writes when the evidence does not answer."),
-}).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
-  .refine(settings => settings.output_tokens.answer < settings.context_tokens,
-    "an answer must leave room for its prompt");
+}).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;
+export type AnswerBudget = z.infer<typeof Budget>;
 export type { LadderStep };
 /** What the chat page reads: these settings, the ladder the model files make, and the helper models. */
 export type ChatPageSettings = BrowserChatSettings & { ladder: LadderStep[]; helpers: ModelStrategy["helpers"] };

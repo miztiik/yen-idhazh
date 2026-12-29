@@ -10,12 +10,6 @@
       "licence_url": "https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2"
     },
     "verifier": {
-      "repo": "Xenova/DeBERTa-v3-base-mnli-fever-anli",
-      "dtype": "q8",
-      "download_mb": 253,
-      "licence_url": "https://huggingface.co/MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
-    },
-    "phone_verifier": {
       "repo": "Xenova/nli-deberta-v3-xsmall",
       "dtype": "q8",
       "download_mb": 96,

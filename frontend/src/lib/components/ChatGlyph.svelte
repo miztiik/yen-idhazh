@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** What is the mark of Curious chat? */
+	/** What is the chat's mark? */
 	import Icon from '$lib/icons/Icon.svelte';
 
 	let { size = 18 }: { size?: number } = $props();

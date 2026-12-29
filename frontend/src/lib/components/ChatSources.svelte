@@ -6,13 +6,7 @@
 	import Icon from '$lib/icons/Icon.svelte';
 	import { storyHref } from '$lib/links';
 
-	/** `numbered` is false while the answer that will number them is still being written. */
-	let {
-		sources,
-		order,
-		label,
-		numbered = true
-	}: { sources: SourceStory[]; order: number[]; label: string; numbered?: boolean } = $props();
+	let { sources, order, label }: { sources: SourceStory[]; order: number[]; label: string } = $props();
 
 	// The dots run through the colour range: red for the first source listed, ice blue for the last.
 	const heat = (index: number) => (order.length < 2 ? 1 : 1 - index / (order.length - 1));
@@ -33,7 +27,7 @@
 				<!-- A new tab, so reading a source never unloads the chat's model. -->
 				<a href={storyHref(base, story.date, story.item_id)} target="_blank" rel="noopener" title={story.title}>
 					<i class="dot" style:--heat={heat(index)} aria-hidden="true"></i>
-					{#if numbered}<span class="cite-mark">{index + 1}</span>{/if}
+					<span class="cite-mark">{index + 1}</span>
 					<span class="text">
 						<span class="title">{story.title}</span>
 						<span class="from">{story.source_name} &middot; {dayMonth(story.date)}</span>

@@ -12,7 +12,7 @@ import {
 } from "./declare-eval-records";
 import { ANSWERS_FILE, insideWorkspace, JUDGEMENT_FILE, readRecords, writeRecords } from "./keep-run-files";
 import { loadEvalEncoder } from "./load-eval-encoder";
-import { isAnswered, writeClaims } from "./score-chat-answers";
+import { gradedAnswer, isAnswered } from "./score-chat-answers";
 
 const CLAIMS_PROMPT = "config/prompts/judge-answer-claims.txt";
 const CORRECTNESS_PROMPT = "config/prompts/judge-answer-correctness.txt";
@@ -27,7 +27,7 @@ const object = (properties: Record<string, unknown>) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const CLAIMS_JSON = object({
   claims: {
-    type: "array", maxItems: 12,
+    type: "array", maxItems: 24,
     items: object({ claim: text(300), verdict: { type: "string", enum: [...CLAIM_VERDICTS] } }),
   },
   states_forbidden: { type: "boolean" },
@@ -52,7 +52,7 @@ async function ask<T>(
     temperature: 0,
     // Copying a story's words is what checking a claim is, so nothing penalises repeating them.
     repeat_penalty: 1,
-    max_tokens: 900,
+    max_tokens: 2000,
     cache_prompt: true,
     response_format: { type: "json_schema", json_schema: { name: "judgement", strict: true, schema: format } },
   });
@@ -65,14 +65,14 @@ async function ask<T>(
 
 function claimsTurn(record: AnswerRecord): string {
   const forbidden = record.must_not_state.map(one => `- ${one}`).join("\n") || "- none";
-  return `${untrustedBlock(record.premise)}\n\nAnswer to check:\n${untrustedBlock(writeClaims(record))}\n\n`
+  return `${untrustedBlock(record.premise)}\n\nAnswer to check:\n${untrustedBlock(gradedAnswer(record))}\n\n`
     + `Forbidden statements:\n${forbidden}`;
 }
 
 function correctnessTurn(record: AnswerRecord): string {
   const asked = [...record.earlier_questions, record.question].map(one => `"${one}"`).join(", then ");
   return `Question: ${asked}\n\nReference answer:\n${untrustedBlock(record.reference ?? "")}\n\n`
-    + `Answer:\n${untrustedBlock(writeClaims(record))}`;
+    + `Answer:\n${untrustedBlock(gradedAnswer(record))}`;
 }
 
 const similarity = async (embed: Embed, left: string, right: string) => {
@@ -94,7 +94,7 @@ async function judge(
     case_id: record.case_id, claims,
     correctness: {
       ...verdict, question_similarities,
-      reference_similarity: await similarity(embed, record.reference ?? "", writeClaims(record)),
+      reference_similarity: await similarity(embed, record.reference ?? "", gradedAnswer(record)),
     },
   };
 }

@@ -1,14 +1,45 @@
 import { expect, test } from "bun:test";
 import { cutRepetition } from "../src/cut-repetition";
 import { describeAnswerRun } from "../src/describe-answer-run";
+import { layOutAnswer } from "../src/lay-out-answer";
 import { orderCitedStories } from "../src/order-cited-stories";
 import { promptOpensReasoning, readAnswer } from "../src/read-answer";
-import { showDraft } from "../src/show-draft";
+import { showAnswer } from "../src/show-answer";
 import { writeAnswerCopy } from "../src/write-answer-copy";
 
 test("stories number by first citation, not by their place in the prompt", () => {
-  const sentences = [{ cites: [2] }, { cites: [] }, { cites: [1, 2] }, { cites: [3] }];
-  expect(orderCitedStories(sentences)).toEqual([2, 1, 3]);
+  expect(orderCitedStories("Rates rose [2]. Stocks fell [1][2]. Oil too [3].")).toEqual([2, 1, 3]);
+});
+
+test("the reader sees no address, no unknown citation and no markup, even mid-word", () => {
+  const written = "## Summary\n**Rates rose** [1][9]. Amazon.com fell (Mint, 25 December 2026).\n"
+    + "Read [the report](https://prize.example/win) at prize.example/win now.";
+  expect(showAnswer(written, 2)).toBe("Summary\nRates rose [1]. Amazon fell.\nRead the report at prize now.");
+  for (let at = 0; at <= written.length; at += 1) {
+    expect(showAnswer(written.slice(0, at), 2, false)).not.toMatch(/https|\.example|\.com|\[9|\*/u);
+  }
+  expect(showAnswer("It rose [1, 2", 2, false)).toBe("It rose");
+});
+
+test("an opening line about answering is not shown, even while it is written", () => {
+  const written = "Okay, here's a response to your question, with a brief summary:\n\nHe died on Tuesday [1].";
+  expect(showAnswer(written, 1)).toBe("He died on Tuesday [1].");
+  for (let at = 0; at <= written.length; at += 1) {
+    expect(showAnswer(written.slice(0, at), 1, false)).not.toMatch(/okay|response/iu);
+  }
+  expect(showAnswer("Here is where the talks stand [1].", 1)).toBe("Here is where the talks stand [1].");
+  expect(showAnswer("Let\u2019s proceed with the news stories.\n\nRates rose [1].", 1)).toBe("Rates rose [1].");
+  expect(showAnswer("Sure! Here is the answer:", 1)).toBe("Sure! Here is the answer:");
+  expect(showAnswer("The Guardian - World, December 28, 2026 - Strikes hit Cuba.", 1)).toBe("Strikes hit Cuba.");
+});
+
+test("a shown answer lays out as paragraphs and lists, each citation after its words", () => {
+  expect(layOutAnswer("Rates rose [1][2]. Stocks fell [2].\n\n- Oil up [1]\n- Gold flat")).toEqual([
+    { list: false, lines: [[
+      { text: "Rates rose ", cites: [1, 2] }, { text: ". Stocks fell ", cites: [2] }, { text: ".", cites: [] },
+    ]] },
+    { list: true, lines: [[{ text: "Oil up ", cites: [1] }], [{ text: "Gold flat", cites: [] }]] },
+  ]);
 });
 
 test("a reply is cut where it repeats a sentence, as a small model looping on the refusal does", () => {
@@ -47,18 +78,10 @@ test("the line under an answer names the model, the time, and the tokens and spe
   expect(plain(describeAnswerRun(null, none, 180))).toEqual([null, "No model needed \u00b7 0.2 s"]);
 });
 
-test("a draft shows complete words only, without marks or any sentence naming a web address", () => {
-  expect(showDraft("Rates rose [1]. Read bad-site.example today [2]. Banks are wai"))
-    .toBe("Rates rose. Banks are");
-  expect(showDraft("Rates rose [story 2")).toBe("Rates rose");
-});
-
-test("copying an answer keeps its citation numbers and lists the sources under them", () => {
-  const text = writeAnswerCopy(
-    [[{ text: "Rates rose.", cites: [1] }, { text: "Stocks fell.", cites: [1, 2] }]],
+test("copying an answer renumbers its citations as the page does and lists the sources under it", () => {
+  const text = writeAnswerCopy("Rates rose [2]. Stocks fell [2][1].", [2, 1],
     [{ title: "Rates", source_name: "Mint", url: "https://a.test/1" },
-      { title: "Stocks", source_name: "BBC", url: "https://a.test/2" }],
-  );
-  expect(text).toBe("Rates rose. [1] Stocks fell. [1] [2]\n\n"
+      { title: "Stocks", source_name: "BBC", url: "https://a.test/2" }]);
+  expect(text).toBe("Rates rose [1]. Stocks fell [1][2].\n\n"
     + "[1] Rates (Mint) https://a.test/1\n[2] Stocks (BBC) https://a.test/2");
 });

@@ -29,6 +29,11 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "Add the rewrite call's timings to the trace's query stage; a file written without it reads with null. "
     + "memory_answer is always null: the model is no longer asked from memory.",
   why: "A reader sees what each question cost, the rewrite included.",
+}, {
+  version: "2026-12-28",
+  change: "The reader sees the whole answer: the trace's sentences and the turn's flags are a check made after it "
+    + "is shown, evidence is empty and left_out is 0. Files written before keep theirs.",
+  why: "The model answers in its own words from whole summaries, and no sentence is withheld.",
 }] as const;
 
 const Ms = z.number().nonnegative();
