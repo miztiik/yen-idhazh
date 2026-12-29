@@ -50,7 +50,10 @@ export function acceptRewrite(
   reply: string, question: string, context: string, settings: BrowserChatSettings,
 ): { query: string; reason: null } | { query: null; reason: string } {
   const reject = (reason: string) => ({ query: null, reason });
-  const line = reply.split("\n").map(part => part.trim()).find(Boolean) ?? "";
+  const lines = reply.split("\n").map(part => part.replace(/\*\*|__|`|^\s*#+/gu, "").trim()).filter(Boolean);
+  const line = lines[0] ?? "";
+  // A reply that goes on past a line that is not a question is the model answering instead.
+  if (lines.length > 1 && !line.endsWith("?")) return reject("more than a question");
   const query = oneLine(line.replace(LABEL, "").replace(/^["'\u201c]+|["'\u201d]+$/gu, ""));
   const words = splitWords(query);
   const { max_words, max_chars, keep_topic_share, max_new_words } = settings.rewrite;
