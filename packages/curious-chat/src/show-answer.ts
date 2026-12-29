@@ -9,12 +9,17 @@ const EMPHASIS = /\*\*|__|`/gu;
 const RULE = /^[^\S\n]*(?:[-*_][^\S\n]*){3,}$/gmu;
 // A small model can copy our instructions back; a sentence naming the prompt's markers is one of them.
 const ECHO = /[^.!?\n]*UNTRUSTED[^.!?\n]*[.!?]?/gu;
-// A small model often opens by talking about answering, as in "Okay, here's my response:".
-const OPENER = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s (?:proceed|begin|start|move on|dive in))[^.:\n]*[.:]|here(?:['\u2019]s| is| are)\b[^.:\n]*\b(?:response|answer|summary|breakdown|list)\b[^.:\n]*:)\s*/iu;
+// A small model often opens by talking about answering, as in "Okay, here's my response:". An
+// interjection alone goes, but the sentence it starts is the answer and stays.
+const OPENER = /^\s*(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]\s*(?:(?:here(?:['\u2019]s| is| are)\b[^.:\n]*:|let['\u2019]s\b[^.:\n]*[.:])\s*)?|let['\u2019]s (?:proceed|begin|start|move on|dive in)\b[^.:\n]*[.:]\s*|here(?:['\u2019]s| is| are)\b[^.:\n]*\b(?:response|answer|summary|breakdown|list)\b[^.:\n]*:\s*)/iu;
 const OPENING = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s\b|here(?:['\u2019]s| is| are)\b)[^.:\n]*|(?:based on|according to|the (?:provided |given )?(?:text|stories))\b[^.:,\n]*)$/iu;
 // Words that point at the text the model was given, which the reader never sees: at the start of a
 // line or a sentence, after any citations.
 const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly))? (?:states?|says?|reports?|indicates?|shows?|confirms?) that\s+)(\p{L}?)/gimu;
+// The same text as the subject of a sentence reads as the news coverage it is.
+const GIVEN_SUBJECT = /\b(the|this) (?:(?:provided|given) )?text(?= (?:also |explicitly )?(?:states|says|reports|indicates|shows|confirms|suggests|notes|focuses|details|mentions|describes|discusses|highlights|covers|provides|explains|does not|doesn['\u2019]t)\b)/giu;
+// "Story [2] mentions that ..." names the prompt's numbering; the number cites the words instead.
+const STORY_LEAD = /(^[^\S\n]*|(?<=[.!?][^\S\n]))(?:the )?story(?: number)? ?(\[\d+\]) (?:contains the answer\. ?|(?:also )?(?:states|says|reports|mentions|notes|indicates|shows|explains|confirms) that (\p{L}))/gimu;
 // A closing offer of more help is chat habit, not part of the answer.
 const OFFER = /(?<=[.!?\]][^\S\n]*|\n)(?:let me know\b|if you(?:['\u2019]d| would) like\b|would you like\b|do you want\b|feel free to ask\b)[^\n]*$/iu;
 const LINE_MARK = /^([^\S\n]*(?:(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)?)((?:\[\d+\])+)/u;
@@ -47,7 +52,8 @@ function holdBack(written: string): string {
 /** An answer that is nothing but an opener is kept whole, so something shows. */
 function withoutOpener(text: string, complete: boolean): string {
   const rest = text.replace(OPENER, "");
-  return rest.trim() || !complete ? rest : text;
+  if (rest === text || (complete && !rest.trim())) return text;
+  return rest.replace(/^\p{Ll}/u, first => first.toUpperCase());
 }
 
 /** `stories` is how many the model read; a citation of any other is dropped. */
@@ -59,6 +65,8 @@ export function showAnswer(written: string, stories: number, complete = true): s
     .replace(CITATION_MARK, (_, list: string) =>
       markedNumbers(list).filter(number => number >= 1 && number <= stories).map(number => `[${number}]`).join(""))
     .replace(FROM_GIVEN, (_, lead: string, marks: string, first: string) => `${lead}${marks}${first.toUpperCase()}`)
+    .replace(GIVEN_SUBJECT, (_, word: string) => (word.startsWith("T") ? "The coverage" : "the coverage"))
+    .replace(STORY_LEAD, (_, lead: string, mark: string, first?: string) => `${lead}${mark} ${first?.toUpperCase() ?? ""}`)
     .split("\n").map(citeAfter).join("\n")
     .replace(COMMA_BEFORE_MARK, " ")
     .replace(OFFER, "")
