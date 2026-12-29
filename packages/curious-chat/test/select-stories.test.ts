@@ -68,6 +68,10 @@ test("a follow-up searches with the previous question too and keeps the cited st
     .toEqual({ from: "2026-12-14", to: "2026-12-20" });
   // "Why?" has no words of its own to rank, so only the two questions together are searched.
   expect(plan("Why?", earlier).queries).toEqual(["What did Nvidia announce? Why?"]);
+  // A question suggested under the answer follows it, though no word points back.
+  const tapped = planStories("Will exports resume?", { earlier, today: TODAY, settings, followUp: true });
+  expect([plan("Will exports resume?", earlier).kind, tapped.kind, tapped.cited])
+    .toEqual(["question", "follow_up", earlier.cited]);
 });
 
 test("cited stories take at most half the places while new matches exist", () => {

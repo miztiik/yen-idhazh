@@ -49,10 +49,6 @@ test("why or how alone follows up an earlier answer", () => {
   expect(read("What happened today?", true)).toEqual(["overview", []]);
 });
 
-test("every configured follow-up reads as one", () => {
-  expect(settings.follow_ups.map(text => read(text, true)[0])).toEqual(settings.follow_ups.map(() => "follow_up"));
-});
-
 test("a capitalised acronym is a topic where the same letters are a stop word", () => {
   expect(read("Tell us about US tariffs")).toEqual(["question", ["US", "tariffs"]]);
   expect(read("What is new in IT?", true)).toEqual(["question", ["IT"]]);

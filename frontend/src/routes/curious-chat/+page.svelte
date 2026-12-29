@@ -19,7 +19,6 @@
 	import ChatModelPicker from '$lib/components/ChatModelPicker.svelte';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
-	import { saysOnlyNotCovered } from '../../../../packages/curious-chat/src/check-answer';
 	import { createChatRecorder } from '../../../../packages/curious-chat/src/declare-chat-events';
 
 	let { data } = $props();
@@ -35,10 +34,9 @@
 	const latest = $derived(turns.at(-1));
 	const status = $derived(held?.status ?? { kind: 'reading' as const });
 	const lastAnswered = $derived(turns.findLast((turn) => turn.phase === 'done'));
-	// Follow-ups sit under the newest answer only, and only one with something to follow.
+	// Follow-ups sit under the newest answer only, while nothing else is being asked.
 	const followable = $derived(
-		latest?.phase === 'done' && latest.outcome === 'answered' && latest.record.kind !== 'chat'
-			&& !saysOnlyNotCovered(latest.answer) && !talk?.busy && status.kind !== 'loading'
+		latest?.phase === 'done' && !talk?.busy && status.kind !== 'loading' ? latest : null
 	);
 
 	onMount(() => {
@@ -64,7 +62,7 @@
 	// The question box grows too, once the model is known.
 	let following = true;
 	const growth = () => [turns.length, latest?.phase, latest?.answer, latest?.planning, latest?.writing,
-		latest?.spans, latest?.checks, status.kind];
+		latest?.spans, latest?.checks, latest?.suggesting, latest?.followUps, status.kind];
 	$effect.pre(() => {
 		growth();
 		following = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 96;
@@ -90,12 +88,12 @@
 	);
 
 	/** `furthest` searches as far back as the chat reaches. */
-	async function send(text = question, furthest = false) {
+	async function send(text = question, { furthest = false, followUp = false } = {}) {
 		text = text.trim();
 		if (!held || !judges || !talk || !text || talk.busy || held.loading || !held.target) return;
 		// Asking again from an answer leaves what the reader is typing.
 		if (text === question.trim()) question = '';
-		const turn = talk.open(text);
+		const turn = talk.open(text, followUp);
 		await tick();
 		scrollToEnd();
 		const model = await held.prepare();
@@ -112,10 +110,10 @@
 		await held.refreshKept();
 	}
 
-	function pick(text: string) {
+	function pick(text: string, followUp = false) {
 		// A tap on a suggestion never starts a first download; it fills the box beside the size.
 		if (status.kind === 'ready' || (status.kind === 'offer' && status.kept)) {
-			void send(text);
+			void send(text, { followUp });
 			return;
 		}
 		question = text;
@@ -184,13 +182,14 @@
 					trace={data.settings.trace}
 					canAsk={!talk?.busy}
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
-					onwiden={() => void send(turn.record.question, true)}
-					onretry={() => void send(turn.record.question)}
+					onwiden={() => void send(turn.record.question, { furthest: true, followUp: turn.followUp })}
+					onretry={() => void send(turn.record.question, { followUp: turn.followUp })}
 					onsave={turn === lastAnswered && held?.device ? save : undefined}
 				/>
 			{/each}
-			{#if followable && data.settings.follow_ups.length > 0}
-				<ChatFollowUps questions={data.settings.follow_ups} onpick={pick} />
+			{#if followable && (followable.suggesting || followable.followUps.length > 0)}
+				<ChatFollowUps thinking={followable.suggesting} questions={followable.followUps}
+					onpick={(text) => pick(text, true)} />
 			{/if}
 		{/if}
 	</div>

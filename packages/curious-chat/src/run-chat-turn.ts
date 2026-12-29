@@ -27,6 +27,8 @@ export interface TurnRequest {
   question: string;
   /** The previous turn, which a follow-up points back to. */
   earlier: RememberedTurn | null;
+  /** True when the question was suggested under the last answer, so it follows it whatever its words. */
+  followUp?: boolean;
   /** Today's UTC day, as YYYY-MM-DD. */
   today: string;
   /** What this answer may read and write. */
@@ -114,7 +116,7 @@ export async function runChatTurn(
   }));
   if (query) onStage?.({ stage: "query", query });
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
-    query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null,
+    query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null, follow_ups: null,
     helpers: judges?.models ?? { reranker: null, verifier: null }, ...over,
   });
   const unread = {

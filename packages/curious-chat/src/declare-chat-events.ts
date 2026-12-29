@@ -4,7 +4,7 @@ import { createChildContext, createRootContext } from "@idhazh/common-contracts/
 import { z } from "zod";
 import { ExportedModelSchema, ExportedTurnSchema, LoadAttemptSchema } from "./declare-chat-export";
 import {
-  CandidateSchema, MetricsSchema, OUTCOMES, QueryStageSchema, SentenceSchema,
+  CandidateSchema, FollowUpStageSchema, MetricsSchema, OUTCOMES, QueryStageSchema, SentenceSchema,
 } from "./declare-turn-trace";
 
 export const CHAT_EVENT_SOURCE = "/packages/curious-chat";
@@ -20,6 +20,7 @@ export const CHAT_EVENT_DATA = {
   "curious-chat.answer.completed": ExportedTurnSchema,
   "curious-chat.answer.failed": ExportedTurnSchema,
   "curious-chat.turn.scored": MetricsSchema,
+  "curious-chat.questions.suggested": FollowUpStageSchema,
   "curious-chat.feedback.recorded": ExportedTurnSchema,
 } as const;
 export type ChatEventType = keyof typeof CHAT_EVENT_DATA;

@@ -319,5 +319,6 @@ subject, so the prompt never fills.
 
 - [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which candidate stories are found.
 - [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the chat model, the helpers, and how writing is stopped.
+- [How a digest answer suggests the next question](how-a-digest-answer-suggests-the-next-question.md) - what follows an answer.
 - [How Kurious is put together](how-curious-chat-is-put-together.md) - the parts and where they run.
 - [What the chat models score on the case set](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md) - how good the answers are.
