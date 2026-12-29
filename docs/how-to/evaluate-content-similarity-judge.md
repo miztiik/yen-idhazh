@@ -144,8 +144,10 @@ reader requires; a `reason_characters` slot still names its verdict in `answer`.
 A slot still `not_started` means the capture deadline came first; the job fails,
 and the remedy is more slices, never fewer cases. The fields are declared in
 [`declare-canary-matrix.ts`](../../services/content-similarity-judge/src/declare-canary-matrix.ts).
-Nothing renders these files yet: read the job log or the JSON. A measured
-difference picks the next test, not a production model, prompt or policy change.
+Nothing renders these files yet: read the job log or the JSON. The latest run's
+[readings](../reference/benchmarks/what-five-judges-answer-on-near-line-pairs.md)
+are recorded. A measured difference picks the next test, not a production model,
+prompt or policy change.
 
 ## Collect labels without showing predictions
 
