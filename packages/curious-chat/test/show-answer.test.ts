@@ -63,6 +63,9 @@ test("an interjection goes but its sentence stays, and the model's story numberi
     .toBe("I don't know. The coverage focuses on the Asian Games.");
   expect(showAnswer("Story number [1] mentions that dogs guard the island.", 1)).toBe("Dogs guard the island. [1]");
   expect(showAnswer("Story [1] contains the answer. It is 2,800 years old.", 1)).toBe("It is 2,800 years old. [1]");
+  expect(showAnswer("None of the provided stories name it, nor does the provided text.", 1))
+    .toBe("None of the stories name it, nor does the coverage.");
+  expect(showAnswer("Based on the information provided, the bill passed [1].", 1)).toBe("The bill passed [1].");
 });
 
 test("a shown answer lays out as paragraphs and lists, each citation after its words", () => {

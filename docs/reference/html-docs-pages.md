@@ -1,0 +1,49 @@
+# The HTML docs pages
+
+**Last Updated**: 2026-12-29
+
+Which files make up the interactive HTML docs, and what does a page need to join
+them? Open [docs/index.html](../index.html) in a browser from a checkout; there
+is no build and no server.
+
+## Files
+
+| File | What it answers |
+| --- | --- |
+| [index.html](../index.html) | The docs home. |
+| [assets/list-docs-pages.js](../assets/list-docs-pages.js) | Which pages there are, in which section and order. |
+| [assets/draw-docs-frame.js](../assets/draw-docs-frame.js) | Theme, header, contents bar, breadcrumbs, previous and next, footer. |
+| [assets/draw-docs-rail.js](../assets/draw-docs-rail.js) | The left rail: every page, and the headings of the page on screen. |
+| [assets/docs-frame.css](../assets/docs-frame.css) | Layout, type and shared parts, on the site's tokens. |
+
+Charts load d3 from cdn.jsdelivr.net. Without it, the pages' numbers still work.
+
+## What a page gives the frame
+
+- A `<title>` ending in `- Docs`.
+- In `<head>`: `docs-frame.css`, then the page's own CSS, then the three scripts
+  in this order: list, rail, frame.
+- One `<main>` with one `<h1>`. Each `<h2>` becomes a rail entry; `data-rail`
+  gives a heading that changes on screen a steady name.
+- A closing `<p class="reference">` linking the Markdown page that owns the rules.
+- Its path and name in `list-docs-pages.js`.
+
+A page whose examples restate code is held to the code by a test. For the Top
+stories pages,
+[explain-top-stories.test.ts](../../services/top-stories/test/explain-top-stories.test.ts)
+runs their example day through the real selector.
+
+## Design rationale
+
+- The site's tokens, fonts and theme key are linked rather than copied, so the
+  docs change with the site, and one theme choice covers both on one origin.
+- The scripts are plain scripts, not modules, because a browser will not load a
+  module from a file on disk.
+- The frame is apart from each page's content, so a page's `<main>` and its
+  script can sit inside another frame unchanged.
+
+## See also
+
+- [documentation-structure.md](documentation-structure.md) - where each kind of doc lives.
+- [repository-layout.md](repository-layout.md) - directory purposes and writers.
+- [how-top-stories-are-scored.md](../architecture/publishing/how-top-stories-are-scored.md) - the rules behind the Top stories pages.

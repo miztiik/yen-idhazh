@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checkAnswer, isRefusal, saysNotCovered, splitAnswer, type CitableStory } from "../src/check-answer";
+import { checkAnswer, isRefusal, saysNotCovered, saysOnlyNotCovered, splitAnswer, type CitableStory } from "../src/check-answer";
 import { ChatConfigSchema } from "../src/declare-chat-config";
 import type { Judges } from "../src/load-helper-models";
 
@@ -133,4 +133,7 @@ test("an answer that only says the stories do not cover it is a refusal", async 
   expect(saysNotCovered("None of these stories cover that. The closest report says he died [1].")).toBe(true);
   expect(saysNotCovered("He died at 96 [1]. The stories do not say where.")).toBe(true);
   expect(saysNotCovered("He died at 96 [1]. He directed films. The stories do not say where.")).toBe(false);
+  // Only a whole answer of refusals leaves nothing to follow up.
+  expect(saysOnlyNotCovered("I don't know. None of the stories mention the 1950 World Cup.")).toBe(true);
+  expect(saysOnlyNotCovered("I don't know. India won the T20 World Cup [1].")).toBe(false);
 });

@@ -15,9 +15,11 @@ const OPENER = /^\s*(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]\s
 const OPENING = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s\b|here(?:['\u2019]s| is| are)\b)[^.:\n]*|(?:based on|according to|the (?:provided |given )?(?:text|stories))\b[^.:,\n]*)$/iu;
 // Words that point at the text the model was given, which the reader never sees: at the start of a
 // line or a sentence, after any citations.
-const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly))? (?:states?|says?|reports?|indicates?|shows?|confirms?) that\s+)(\p{L}?)/gimu;
+const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|(?:text|stories|news|information|articles|sources) (?:provided|given)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly))? (?:states?|says?|reports?|indicates?|shows?|confirms?) that\s+)(\p{L}?)/gimu;
 // The same text as the subject of a sentence reads as the news coverage it is.
 const GIVEN_SUBJECT = /\b(the|this) (?:(?:provided|given) )?text(?= (?:also |explicitly )?(?:states|says|reports|indicates|shows|confirms|suggests|notes|focuses|details|mentions|describes|discusses|highlights|covers|provides|explains|does not|doesn['\u2019]t)\b)/giu;
+// "The provided stories" are just the stories to a reader, and "the provided text" the coverage.
+const GIVEN_ADJECTIVE = /\b(the|these|this) (?:provided|given) (?:(text)\b|(?=(?:news )?(?:stories|articles|sources|information)\b))/giu;
 // "Story [2] mentions that ..." names the prompt's numbering; the number cites the words instead.
 const STORY_LEAD = /(^[^\S\n]*|(?<=[.!?][^\S\n]))(?:the )?story(?: number)? ?(\[\d+\]) (?:contains the answer\. ?|(?:also )?(?:states|says|reports|mentions|notes|indicates|shows|explains|confirms) that (\p{L}))/gimu;
 // A closing offer of more help is chat habit, not part of the answer.
@@ -66,6 +68,7 @@ export function showAnswer(written: string, stories: number, complete = true): s
       markedNumbers(list).filter(number => number >= 1 && number <= stories).map(number => `[${number}]`).join(""))
     .replace(FROM_GIVEN, (_, lead: string, marks: string, first: string) => `${lead}${marks}${first.toUpperCase()}`)
     .replace(GIVEN_SUBJECT, (_, word: string) => (word.startsWith("T") ? "The coverage" : "the coverage"))
+    .replace(GIVEN_ADJECTIVE, (_, word: string, text?: string) => `${word} ${text ? "coverage" : ""}`)
     .replace(STORY_LEAD, (_, lead: string, mark: string, first?: string) => `${lead}${mark} ${first?.toUpperCase() ?? ""}`)
     .split("\n").map(citeAfter).join("\n")
     .replace(COMMA_BEFORE_MARK, " ")
