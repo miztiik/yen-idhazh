@@ -17,6 +17,8 @@ export interface Ranked<T extends Candidate> {
   weak: boolean;
   /** Each candidate's logit by date and item id; null when the reranker did not run. */
   logits: Map<string, number> | null;
+  /** Each candidate's best logit against the searches; null when there were none. */
+  searchLogits: Map<string, number> | null;
 }
 
 export const storyKey = (story: StoryRef) => `${story.date}/${story.item_id}`;
@@ -63,42 +65,57 @@ function pickDiverse<T extends Candidate>(
 
 /**
  * At most `keep` stories that reach `floor`, chosen for relevance and for saying what the others do
- * not; else the best `weakKeep`. The stories the last answer cited keep their place in at most half
- * the slots, however the follow-up's words score them. Without a reranker the retrieval order stands.
+ * not; else the best `weakKeep`. Once a story answers the question, one a search scores at `search.keep`
+ * is read too, ranked at that score less `search.discount`. The stories the last answer cited keep their
+ * place in at most half the slots, however the follow-up's words score them. Without a reranker the
+ * retrieval order stands.
  */
 export async function rankCandidates<T extends Candidate>(
   query: string, candidates: readonly T[], judges: Judges | null,
-  { keep, charsMax, cited, floor, weakKeep, lambda, stop }: {
+  { keep, charsMax, cited, floor, weakKeep, lambda, stop, search }: {
     keep: number; charsMax: number; cited: readonly StoryRef[]; floor: number; weakKeep: number;
     /** 1 takes stories by relevance alone; lower favours one that says what the chosen ones do not. */
     lambda: number;
     /** Words that say nothing, left out of the overlap between stories. */
     stop: ReadonlySet<string>;
+    /** The model's searches beside the question. */
+    search?: { queries: readonly string[]; keep: number; discount: number };
   },
 ): Promise<Ranked<T>> {
   let logits: Map<string, number> | null = null;
+  let searchLogits: Map<string, number> | null = null;
   if (judges && candidates.length > 0) {
-    const scores = await judges.relevance(
-      query, candidates.map(one => `${one.title}\n${one.summary.slice(0, charsMax)}`));
-    logits = new Map(candidates.map((one, at) => [storyKey(one), scores[at]!]));
+    const passages = candidates.map(one => `${one.title}\n${one.summary.slice(0, charsMax)}`);
+    const scoreAll = async (text: string) => {
+      const scores = await judges.relevance(text, passages);
+      return new Map(candidates.map((one, at) => [storyKey(one), scores[at]!]));
+    };
+    logits = await scoreAll(query);
+    for (const text of search?.queries ?? []) {
+      const scores = await scoreAll(text);
+      searchLogits = new Map([...scores].map(([key, score]) => [key, Math.max(score, searchLogits?.get(key) ?? score)]));
+    }
   }
-  const ordered = logits ? [...candidates].sort((a, b) => logits.get(storyKey(b))! - logits.get(storyKey(a))!)
-    : candidates;
+  const logit = (one: T) => logits!.get(storyKey(one))!;
+  const searched = (one: T) => searchLogits?.get(storyKey(one)) ?? Number.NEGATIVE_INFINITY;
+  const best = (one: T) => Math.max(logit(one), searched(one) - (search?.discount ?? 0));
+  const ordered = logits ? [...candidates].sort((a, b) => best(b) - best(a)) : candidates;
   const seen = new Set<string>();
   const unique = ordered.filter(one => !seen.has(one.item_id) && Boolean(seen.add(one.item_id)));
   const wanted = new Set(cited.map(storyKey));
   const followed = unique.filter(one => wanted.has(storyKey(one))).slice(0, Math.ceil(keep / 2));
-  if (!logits) return { kept: oneTellingEach([...followed, ...unique], keep), weak: false, logits };
+  if (!logits) return { kept: oneTellingEach([...followed, ...unique], keep), weak: false, logits, searchLogits };
 
-  const logit = (one: T) => logits.get(storyKey(one))!;
-  const answering = unique.filter(one => !followed.includes(one) && logit(one) >= floor);
+  const gated = unique.some(one => logit(one) >= floor);
+  const answering = unique.filter(one => !followed.includes(one)
+    && (logit(one) >= floor || (gated && searched(one) >= (search?.keep ?? Number.POSITIVE_INFINITY))));
   // Relevance from 0 at the floor to 1 at the best story, so overlap weighs against a comparable scale.
-  const span = Math.max(Number.EPSILON, ...answering.map(one => logit(one) - floor));
+  const span = Math.max(Number.EPSILON, ...answering.map(one => best(one) - floor));
   const held = new Map(unique.map(one =>
     [one, contentStems(`${one.title} ${one.summary.slice(0, charsMax)}`, stop)]));
   const kept = pickDiverse([...followed], answering, keep,
-    { relevance: one => (logit(one) - floor) / span, words: one => held.get(one)!, lambda });
-  return kept.length > 0
-    ? { kept, weak: false, logits }
-    : { kept: oneTellingEach(unique, weakKeep), weak: unique.length > 0, logits };
+    { relevance: one => (best(one) - floor) / span, words: one => held.get(one)!, lambda });
+  if (kept.length > 0) return { kept, weak: false, logits, searchLogits };
+  const closest = oneTellingEach([...unique].sort((a, b) => logit(b) - logit(a)), weakKeep);
+  return { kept: closest, weak: unique.length > 0, logits, searchLogits };
 }

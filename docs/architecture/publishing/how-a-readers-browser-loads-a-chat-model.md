@@ -22,8 +22,11 @@ Each file under `models/` describes one build of one model, as
 [`declare-chat-models.ts`](../../../packages/curious-chat/src/declare-chat-models.ts)
 declares it: the repository, the weight format, the device, whether phones get
 it, the download size, the licence and, for a GPU, the largest buffer it binds.
-Six optional fields tune how it writes and what the picker says:
+Seven optional fields tune how it writes and what the picker says:
 
+- `planning: model` has the model read a question's intent and plan its
+  searches before it answers. The default, `rules`, leaves that to code, as the
+  smallest models do it badly.
 - `chat_template_kwargs` are switches the model's chat template reads.
 - `system_suffix` is added at the end of every system message. SmolLM3's
   template closes the system turn only when the message carries its
@@ -151,11 +154,11 @@ counts their tokens, one request at a time. Words reach the page as the model
 writes them, and the page shows them as they arrive.
 
 With `browser.think` on, a model with `reasoning` set reasons before it answers.
-Its template's `enable_thinking` is set on each call, so only the answer is
-reasoned about and the search query is not. The page keeps only what follows the
-reasoning, and the export keeps the reasoning. An answer that comes out empty,
-as when the reasoning used every token, is asked for again without reasoning.
-The token counts include the reasoning.
+Its template's `enable_thinking` is set on each call: the answer reasons, and so
+does the planning call when `intent.think` is on. The page keeps only what
+follows the reasoning, and the export keeps the reasoning. An answer that comes
+out empty, as when the reasoning used every token, is asked for again without
+reasoning. The token counts include the reasoning.
 
 The markers around the reasoning are the model file's `open` and `close`, or
 `<think>` tags when it names none. Gemma 4's are special tokens, so special
@@ -179,7 +182,7 @@ The chat page saves a [chat export](../../../packages/curious-chat/src/declare-c
 when the reader asks for one: the app build, the model held, the device, every
 load attempt, and each question with its stories, prompt, answer, the model that
 wrote it, memory answer, flags, timings, the reader's verdict and a trace of
-each stage - the query and its rewrite, every candidate with its scores, each
+each stage - the query with its intent and searches, every candidate with its scores, each
 sentence's verdict, stage times, helper models and the turn's
 measures. The [events](../../../packages/curious-chat/src/declare-chat-events.ts)
 for the same facts are CloudEvents written to the browser console. Neither is

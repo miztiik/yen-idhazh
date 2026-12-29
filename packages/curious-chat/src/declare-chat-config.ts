@@ -1,6 +1,7 @@
 /** Which settings shape asking the digest, and which values does each one accept? */
 import { z } from "zod";
 import type { LadderStep, ModelStrategy } from "./declare-chat-models";
+import { QUESTION_TYPES, type QuestionType } from "./declare-turn-trace";
 
 export const CHAT_CONFIG_VERSION = "2026-12-29";
 export const CHAT_CONFIG_CHANGELOG = [{
@@ -83,6 +84,12 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Add rerank.mmr_lambda: stories are chosen for relevance and for saying what the others do not, "
     + "instead of one per event.",
   why: "A second report of an event often adds a reason or a reaction an answer needs.",
+}, {
+  version: "2026-12-29",
+  change: "Replace rewrite with intent (the model states what the reader wants to understand, its type, the "
+    + "question and searches), add rerank.search_keep_logit and search_discount, and answer prompts that explain "
+    + "by question type, keeping the short ones for a model that code plans for.",
+  why: "Readers want the context of an issue explained, not stories repeated back.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -133,19 +140,21 @@ export const BrowserChatSettingsSchema = z.strictObject({
     phrases: Phrases,
     reply: z.string().min(1).describe("Shown without asking the model; {name} is replaced by the chat's name."),
   })).describe("A message made only of these phrases is small talk; the last phrase's group gives the reply."),
-  rewrite: z.strictObject({
-    enabled: z.boolean().describe(
-      "Whether the model states what a question or a follow-up asks, and whether it is only small talk."),
-    think: z.boolean().describe("Whether a model that can reason does so before stating it."),
+  intent: z.strictObject({
+    enabled: z.boolean().describe("Whether a model that plans reads each question's intent and plans its searches."),
+    think: z.boolean().describe("Whether a model that can reason does so before it states the intent."),
     output_tokens: Positive,
+    max_searches: z.int().nonnegative().describe("The most searches the model may add to the question."),
+    max_search_words: Positive,
     max_words: Positive,
     max_chars: Positive,
-    keep_topic_share: Share.describe("The share of the question's topic words the query must keep."),
-    max_new_words: z.int().nonnegative().describe("Words the query may add that the question and its context lack."),
-    system: Prompt.describe("Asks for the question on one line, or CHAT for a greeting or a question about the model."),
-    examples: z.array(z.strictObject({ question: Prompt, query: Prompt })),
-    follow_up_system: Prompt,
-    follow_up_examples: z.array(z.strictObject({ earlier: Prompt, title: Prompt, question: Prompt, query: Prompt })),
+    keep_topic_share: Share.describe("The share of the question's topic words its restatement must keep."),
+    max_new_words: z.int().nonnegative().describe("Words the restatement may add that the question lacks."),
+    type_words: z.array(z.strictObject({ type: z.enum(QUESTION_TYPES), words: Phrases })).describe(
+      "The first group whose phrase a question holds names its type, whatever the model says."),
+    system: Prompt.describe("Asks for the intent, type, restated question and searches, or Type: chat."),
+    examples: z.array(z.strictObject({ question: Prompt, reply: Prompt })),
+    follow_up_examples: z.array(z.strictObject({ earlier: Prompt, title: Prompt, question: Prompt, reply: Prompt })),
   }),
   retrieve: z.strictObject({
     candidates: Positive.describe("Stories retrieval hands the reranker."),
@@ -157,6 +166,10 @@ export const BrowserChatSettingsSchema = z.strictObject({
     weak_stories: Positive.describe("Stories listed when none reaches keep_logit."),
     mmr_lambda: Share.describe(
       "1 reads stories by relevance alone; lower favours one that says what the others do not."),
+    search_keep_logit: z.number().describe(
+      "Once one story answers the question, a story scoring this high against a search is read too."),
+    search_discount: z.number().nonnegative().describe(
+      "Taken from a search's logit before it ranks a story beside the question's own."),
   }),
   weak_reply: z.string().min(1).describe(
     "Said when no story reaches keep_logit, without asking the model."),
@@ -176,9 +189,17 @@ export const BrowserChatSettingsSchema = z.strictObject({
     question_system: Prompt,
   }),
   prompts: z.strictObject({
-    answer_system: Prompt.describe("The instructions of an answer; {today} is replaced by today's date."),
-    answer_instruction: Prompt.describe("Follows a question about the stories."),
-    overview_instruction: Prompt.describe("Follows a question that asks for the leading stories."),
+    answer_system: Prompt.describe(
+      "The instructions of an explanation, for a model that plans; {today} is replaced by today's date."),
+    type_instructions: z.strictObject(
+      Object.fromEntries(QUESTION_TYPES.map(type => [type, Prompt])) as Record<QuestionType, typeof Prompt>)
+      .describe("What an explanation of each question type must cover."),
+    closing: Prompt.describe("Follows a type instruction."),
+    plain_system: Prompt.describe("The instructions of a short answer, for a model that code plans for."),
+    plain_instruction: Prompt.describe("Follows a question for a short answer."),
+    plain_why_instruction: Prompt.describe("Follows a why question for a short answer."),
+    explain_overview_instruction: Prompt.describe("Follows an overview question for a model that plans."),
+    overview_instruction: Prompt.describe("Follows an overview question for a short answer."),
     chat_system: Prompt.describe("The instructions of a small-talk reply; {name} is replaced by the chat's name."),
   }),
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days");

@@ -36,6 +36,10 @@ export const CHAT_MODELS_CHANGELOG = [{
   change: "Add each model's reasoning: the markers it writes around its reasoning and the tokens it gets for it. "
     + "Drop max_output_tokens: the settings' answer limit and the reasoning tokens decide.",
   why: "A model that reasons over what it read answers better, and each family marks its reasoning differently.",
+}, {
+  version: "2026-12-29",
+  change: "Add each model's planning: whether it reads the question's intent and plans the searches itself.",
+  why: "A capable model finds what the reader is after; a small one does better when code decides.",
 }] as const;
 
 export const ModelIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -69,6 +73,9 @@ export const ChatModelSchema = z.strictObject({
   system_suffix: z.string().min(1).max(40).optional()
     .describe("Text added at the end of every system message, such as a chat template's own switch."),
   note: z.string().min(1).max(60).optional().describe("A measured weakness the model picker shows with the model."),
+  planning: z.enum(["model", "rules"]).default("rules").describe(
+    "model: it reads the question's intent, plans the searches and explains; rules: code reads the question "
+    + "and it answers briefly."),
 }).refine(model => model.device === "webgpu" || model.gpu_block_bytes === 0, "a CPU build cannot ask anything of a GPU");
 export type ChatModel = z.infer<typeof ChatModelSchema>;
 

@@ -17,7 +17,10 @@ export function collectDocsData() {
   return {
     settings,
     prompt: buildAnswerMessages(
-      { question: SEARCH.question, earlier: null, kind: "question", stories: PROMPT_STORIES, today: EXAMPLE_DAY },
+      {
+        question: SEARCH.question, earlier: null, kind: "question", stories: PROMPT_STORIES, today: EXAMPLE_DAY,
+        style: "explain", type: "why",
+      },
       settings, settings.budgets.desktop.story_chars),
     events: Object.keys(CHAT_EVENT_DATA),
     storage: { model_choice: MODEL_CHOICE_KEY, load_marks: LOAD_MARKS_KEY },

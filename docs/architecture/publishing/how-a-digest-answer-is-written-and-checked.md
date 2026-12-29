@@ -1,6 +1,6 @@
 # How a digest answer is written and checked
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Once [story choice](how-a-reader-asks-the-digest.md) has found candidate
 stories, how does a model in the reader's browser answer from them, and how is
@@ -16,9 +16,9 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat).
 
 | Stage | What happens | Who does it |
 | --- | --- | --- |
-| Query | Rules decide the kind of question; the chat model states what is asked, or that it is small talk | Rules, then the chat model |
+| Query | Rules decide the kind of question; a larger model also reads what the reader wants and plans searches, or calls it small talk | Rules, then the chat model |
 | Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words | The search encoder and code |
-| Rerank | Each candidate is scored against the question, and those that answer it and add something are kept | The reranker |
+| Rerank | Each candidate is scored against the question and the planned searches; those that answer and add something are kept | The reranker |
 | Write | The model reads the kept stories and answers in its own words, shown as it writes | The chat model |
 | Check | Once the answer is shown, each claim is checked against the stories, for the scores only | The verifier |
 
@@ -40,63 +40,83 @@ beside the chat model.
 
 [Rules decide the kind](how-a-reader-asks-the-digest.md#each-kind-of-question-reads-differently).
 A message made only of `small_talk` phrases ("hi, who are you") gets its group's
-`reply`, with no model and no story. For a question or a follow-up, the chat
-model then writes what the reader wants to know as one question that stands on
-its own, in at most `rewrite.output_tokens` tokens, from a few examples. It
-does not reason first (`rewrite.think` is off): on a slow device that took
-minutes, and reasoning turned the call into an answer. A follow-up's call also reads
-the previous question and the title of the first story its answer cited, fenced
-as untrusted text, so "when does it reopen" can name what "it" is.
+`reply`, with no model and no story. For a question or a follow-up, a model
+whose `planning` is `model` (the larger ones) then reads what the reader wants
+and plans the search, in at most `intent.output_tokens` tokens after any
+reasoning (`intent.think`), from a few examples. It replies with labelled lines:
 
-For a greeting, thanks or a question about the assistant, the model may reply
-`CHAT` instead. A small model can say so of a news question, so it holds only
-when no story [answers the question](#rerank). Then the model replies in a
-sentence or two under `prompts.chat_system`, with no story and no check.
+- `Intent:` what the reader wants to understand;
+- `Type:` fact, why, impact, next, compare, who, status, what or chat;
+- `Question:` the question as one sentence that stands on its own;
+- `Search:` up to `max_searches` short searches: the answer, the cause, and
+  reactions or what comes next.
 
-The model's question is used only when it is one line, or a question followed by
-more, within `max_words` and
-`max_chars`, keeps every number and acronym of the question and
-`keep_topic_share` of its topic words, adds at most `max_new_words` new words,
-none a number or a name, does not end in a full stop or colon, and does not
-speak to the reader ("you", "I"): a statement or a new name is the model
-answering from memory. The question's own words are always searched as well, so
-a rejected reply loses nothing. The export keeps the model's whole reply, its
-reasoning and why a reply was rejected. The reranker reads the model's question
-when it was kept, and otherwise the reader's, which for a follow-up is the
-previous question and the new one.
+A follow-up's call also reads the previous question and the title of the first
+story its answer cited, fenced as untrusted text, so "who does that affect" can
+name what "that" is. A question typed all in capitals is read lower-cased. A
+model whose `planning` is `rules` (the small ones) is not asked: the question is
+searched as typed. For every model, the type words in `intent.type_words` ("why",
+"affect", "what next") decide the type first, then the model's `Type:`, else
+`what`.
+
+The labelled lines are the only ones read, and nothing after the searches is.
+`Type: chat` marks a greeting, thanks or a question about the assistant. A small
+model can say so of a news question, so it holds only when no story
+[answers the question](#rerank). Then the model replies in a sentence or two
+under `prompts.chat_system`, with no story and no check.
+
+The restated question is used only when it is one line, or a question followed
+by more, within `max_words` and `max_chars`, keeps every number and acronym of
+the question and `keep_topic_share` of its topic words, adds at most
+`max_new_words` new words, none a number or a name, does not end in a full stop
+or colon, and does not speak to the reader ("you", "I"): a statement or a new
+name is the model answering from memory. A search is used only when it is within
+`max_search_words` and `max_chars`, carries no address and names at least one of
+the question's topic words. The question's own words are always searched, so a
+rejected line loses nothing. The export keeps the whole reply, its reasoning,
+and why a question was rejected.
 
 ## Rerank
 
-The reranker scores each candidate's title and summary against the question.
-Up to the device's `stories` are kept from those reaching `rerank.keep_logit`,
-one at a time by maximal marginal relevance: each is the one that answers best
-while adding what the chosen ones do not say (`rerank.mmr_lambda`, the share
-given to relevance; the rest penalises words shared with a chosen story). So a
-second report of an event is read when it adds a reason or a reaction, and left
-out when it only repeats. A follow-up keeps the last answer's cited stories in
-at most half the places, however they score. When no story reaches the floor,
-the chat says it does not know (`weak_reply`), lists the best
-`rerank.weak_stories` and asks no model: told that no story answers, small
-models answered anyway. With no candidate story in the window no model runs
-either. When the helper models cannot load, the retrieval order stands, one
-telling of each event. On the case set every answerable question had a story
-above the floor, and 8 of the 11 unanswerable ones had none.
+The reranker scores each candidate's title and summary against the question (the
+restated one when kept, else the reader's, which for a follow-up is the previous
+question and the new one) and against each planned search.
+Up to the device's `stories` are kept from those reaching `rerank.keep_logit`
+against the question, and, once any does, from those a search scores at
+`rerank.search_keep_logit` or more. Each story ranks at its best score, a
+search's less `rerank.search_discount`. They are taken one at a time by maximal
+marginal relevance: each is the one that answers best while adding what the
+chosen ones do not say (`rerank.mmr_lambda`, the share given to relevance; the
+rest penalises words shared with a chosen story). So a second report of an event
+is read when it adds a reason or a reaction, and left out when it only repeats.
+A follow-up keeps the last answer's cited stories in at most half the places,
+however they score. When no story reaches the floor, the chat says it does not
+know (`weak_reply`), lists the best `rerank.weak_stories` and asks no model: told
+that no story answers, small models answered anyway. With no candidate story in
+the window no model runs either. When the helper models cannot load, the
+retrieval order stands, one telling of each event. On the case set every
+answerable question had a story above the floor, and 8 of the 11 unanswerable
+ones had none.
 
 ## Write
 
-The prompt is a system turn with `prompts.answer_system`, today's date filled
-in, and then one user turn: the stories, numbered, each with its title, source,
-day and summary (whole sentences up to the device's `story_chars`), fenced as
-untrusted text; the question, after the previous one for a follow-up; and the
-instruction for a question or an overview. The system prompt asks for an answer
-in the model's own words with the story number after each fact, and the
-instruction asks for "I don't know" when the stories do not contain the answer.
+The prompt is a system turn, today's date filled in, and then one user turn: the
+stories, numbered, each with its title, source, day and summary (whole sentences
+up to the device's `story_chars`), fenced as untrusted text; the question, after
+the previous one for a follow-up; and the instruction. A model that plans reads
+`prompts.answer_system`, which asks it to explain the news behind the question,
+and the instruction for the question's type (`prompts.type_instructions`, ending
+with `prompts.closing`): a why question asks for reasons, what led up to them,
+the other side, and what the stories do not tell. A small model reads the short
+`prompts.plain_system` and a short instruction. Both ask for the story number
+after each fact, and for "I don't know" when the stories do not contain the
+answer.
 
 Story text passes through the shared
 [source-text cleaner](../contracts/schemas.md) and is joined to one line a field,
 and its bracketed numbers become round brackets, so a story can write neither a
 new story, a new question nor a citation. The model gets no tools. Each prompt is
-fresh: a follow-up carries its subject through the rewritten question, or else
+fresh: a follow-up carries its subject through the restated question, or else
 the previous question, not through history. The prompt is counted with the
 model's own tokenizer, and the last-ranked stories are left out until the answer
 fits within the device's `context_tokens`.
@@ -189,14 +209,15 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | --- | --- | --- |
 | `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a reasoning model adds its `reasoning.tokens` to the answer |
 | `think` | on | Whether a model that can reason does so before it answers |
-| `rewrite` | on, no reasoning; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | What is asked, or small talk: its rules, examples and guards |
-| `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
+| `intent` | on, reasoning; 160 tokens, 3 searches of 12 words; question 20 words, 200 characters, share 0.6, 3 new words | The planning call: its rules, examples and guards, and the words that decide a question's type |
+| `retrieve.candidates`, `retrieve.similarity_floor` | 40, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 2, 0.8 | Reranking, the score below which a story is left out, how many are listed when none reaches it, and the share of relevance against new content |
+| `rerank.search_keep_logit`, `rerank.search_discount` | 0, 1 | The score a story needs against a planned search to be read, and how much less that score counts in the ranking |
 | `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |
 | `cite.min_share`, `cite.margin` | 0.5, 0.15 | When a sentence is re-cited from the stories' words |
 | `verify` | entail 0.5, strong entail 0.9, contradict 0.7, similarity 0.35 | The verifier's thresholds |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
-| `prompts` | - | The answer rules, the question and overview instructions and the small-talk rules |
+| `prompts` | - | The answer rules for each model style, the instruction for each question type and overview, and the small-talk rules |
 
 ## Limits
 
@@ -250,19 +271,21 @@ two weak entailments outvoted one clear contradiction. The rules were compared o
 This one confirms 123 of the 139 true claims and 13 of the 47 false ones;
 counting, with unrelated text read from a similarity of 0.15, confirmed 74 and 41.
 
-### Short instructions with the words to say
+### Short instructions for the smallest models
 
 Longer instructions failed on the smallest models: they copied them back ("You
 don't know"), and an invitation to add background produced invented facts, such
-as a statue that was never unveiled. Short positive instructions that give the
-exact words, "I don't know", cited facts and declined unanswerable questions more
-often on the case set.
+as a statue that was never unveiled. So their instructions stay short and give
+the exact words, "I don't know", which cited facts and declined unanswerable
+questions more often on the case set. Larger models can follow a structure, so
+they are asked to explain: a summary of the top stories is not an answer to why.
 
-### A query beside the question
+### Searches beside the question
 
-The model's search query only adds a ranking. A small model can lose a name or
-invent a date, so the guards reject such queries and the question's own words
-are always searched.
+A planned search only adds a ranking, and only once a story answers the question
+itself, so a wandering search cannot fill the answer alone. A small model can
+lose a name or invent a date, so the guards reject such lines and the question's
+own words are always searched.
 
 ### A library splits the sentences
 
@@ -275,7 +298,7 @@ number, so those two parts are joined again.
 ### A fresh prompt, not compressed history
 
 Compressing the conversation with the model would re-read the context on every
-pass and summarise summaries. A follow-up's rewritten question carries its
+pass and summarise summaries. A follow-up's restated question carries its
 subject, so the prompt never fills.
 
 ## See also

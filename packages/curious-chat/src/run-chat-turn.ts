@@ -21,6 +21,7 @@ export interface AnswerModel {
   reply: LoadedChatModel["reply"];
   countTokens(messages: ChatMessage[]): number | Promise<number>;
   reasoningTokens: LoadedChatModel["reasoningTokens"];
+  planning: LoadedChatModel["planning"];
 }
 
 export interface TurnRequest {
@@ -100,7 +101,8 @@ export async function runChatTurn(
     return done;
   }
 
-  const { plan, query, chat } = await timed("query", () => routeQuestion(request, model, settings, signal));
+  const { plan, query, chat, type, searches } = await timed(
+    "query", () => routeQuestion(request, model, settings, signal));
   if (query) onStage?.({ stage: "query", query });
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
     query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null,
@@ -145,11 +147,15 @@ export async function runChatTurn(
       keep: budget.stories, charsMax: budget.story_chars, cited: plan.cited,
       floor: settings.rerank.keep_logit, weakKeep: settings.rerank.weak_stories,
       lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words),
+      search: {
+        queries: searches, keep: settings.rerank.search_keep_logit, discount: settings.rerank.search_discount,
+      },
     }));
   const kept = new Set(ranked.kept.map(storyKey));
   const candidates = gathered.stories.map((story): CandidateTrace => ({
     date: story.date, item_id: story.item_id, score: story.score,
-    rerank: ranked.logits?.get(storyKey(story)) ?? null, kept: kept.has(storyKey(story)),
+    rerank: ranked.logits?.get(storyKey(story)) ?? null,
+    search_rerank: ranked.searchLogits?.get(storyKey(story)) ?? null, kept: kept.has(storyKey(story)),
   }));
   if (chat === "if_unanswered" && (ranked.weak || ranked.kept.length === 0)) return talk(candidates);
   onStage?.({ stage: "rerank", stories: ranked.kept, candidates });
@@ -170,7 +176,7 @@ export async function runChatTurn(
     const roomFor = answerLimit(budget, reasoningTokens);
     const prompt = await fitAnswerPrompt({
       question, earlier: plan.kind === "follow_up" ? request.earlier?.question ?? null : null,
-      kind: plan.kind, stories: ranked.kept, today,
+      kind: plan.kind, stories: ranked.kept, today, type, style: model.planning === "model" ? "explain" : "plain",
     }, settings, budget, messages => model.countTokens(messages), roomFor);
     const stories = ranked.kept.slice(0, prompt.stories);
     const written = showSoFar(stories.length);

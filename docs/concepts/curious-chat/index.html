@@ -73,12 +73,12 @@
 				['helper', 'Helper models', 'their own worker, CPU']
 			];
 			const STEPS = [
-				{ name: 'Read the question', href: 'read-a-question.html', jobs: { page: ['Apply the rules'], chat: ['Restate the question'] },
-					text: 'Rules decide the kind of question and the days it asks about. For a question, the chat model also restates it.' },
+				{ name: 'Read the question', href: 'read-a-question.html', jobs: { page: ['Apply the rules'], chat: ['Plan the searches'] },
+					text: 'Rules decide the kind of question and the days it asks about. For a question, a larger model also reads what you want to understand and plans searches.' },
 				{ name: 'Find stories', href: 'find-stories.html', jobs: { page: ['Search by meaning', 'Match headline words', 'Merge the two lists'] },
 					text: 'Up to ' + settings.retrieve.candidates + ' stories are ranked by meaning and by headline words, and the two lists are merged.' },
 				{ name: 'Rank them', href: 'find-stories.html', jobs: { helper: ['Score each story'] },
-					text: 'A small reranker scores each story against the question, and keeps the ones that answer it and add something. If none answers, the chat says it does not know, and no model writes.' },
+					text: 'A small reranker scores each story against the question and the planned searches, and keeps the ones that answer it and add something. If none answers, the chat says it does not know, and no model writes.' },
 				{ name: 'Write', href: 'write-and-check.html', jobs: { page: ['Build the prompt', 'Clean the answer'], chat: ['Write the answer'] },
 					text: 'The model reads only the kept stories, fenced as web text, and answers in its own words.' },
 				{ name: 'Check', href: 'what-is-kept.html', jobs: { helper: ['Check each claim'], chat: ['Write a question from the answer'], page: ['Score the turn'] },
