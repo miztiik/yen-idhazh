@@ -79,7 +79,7 @@ question, and the four answers do not mix.
 | `frontend/` | The published site, plus the digest payloads under `public/` | a person, and the pipeline under `public/` | yes |
 | `tests/` | Cross-cutting fixtures: captured pages, golden summaries, injection canaries | a person | no |
 | `notebooks/` | Committed notebooks a person runs off this machine, on hardware the runner does not have. Instructions only - never weights, never a token, and nothing in CI runs them (Guardrail #2) | a person | no |
-| `docs/` | The canonical knowledge. Agent memory | a person | no |
+| `docs/` | The canonical knowledge. Agent memory. Its interactive HTML pages share the frame in `docs/assets/` ([HTML docs pages](html-docs-pages.md)) | a person | no |
 | `TODO/` | Active plan-docs. Working material, never authoritative | a person | no |
 
 `backend/tests/conftest.py` owns pytest lifecycle isolation and shared

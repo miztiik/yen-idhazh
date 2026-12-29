@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Docs - Yen Idhazh</title>
+	<link rel="stylesheet" href="assets/docs-frame.css">
+	<link rel="stylesheet" href="concepts/top-stories/explainer.css">
+	<script src="assets/list-docs-pages.js"></script>
+	<script src="assets/draw-docs-rail.js"></script>
+	<script src="assets/draw-docs-frame.js"></script>
+	<style>
+		.strip { display: flex; gap: 3px; margin-block: var(--space-4); text-decoration: none; }
+		.strip span {
+			flex: var(--share) 1 0;
+			overflow: hidden;
+			background: var(--part);
+			padding-block: var(--space-3);
+			color: var(--color-on-accent);
+			font-weight: 700;
+			text-align: center;
+		}
+		.strip span:first-child { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
+		.strip span:last-child { border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
+		.links { display: grid; gap: var(--space-2); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+		.links a { font-weight: 600; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>How this digest works</h1>
+		<p class="lead">What leads the day, and why. Each page is one question, with something to try.</p>
+
+		<h2>Top stories</h2>
+		<p>Every story that may lead gets a score from 0 to 1, made of five parts. The five highest that pass the variety rules lead the day.</p>
+		<a class="strip" id="strip" href="concepts/top-stories/index.html"></a>
+		<ul class="links">
+			<li><a href="concepts/top-stories/index.html">Overview</a> - the parts of the score and the path from articles to the five.</li>
+			<li><a href="concepts/top-stories/score-a-story.html">Score a story</a> - change what is true about one story and watch it earn points.</li>
+			<li><a href="concepts/top-stories/rank-a-day.html">Rank a day</a> - change the weights and see which stories lead.</li>
+			<li><a href="concepts/top-stories/count-newsrooms.html">Count newsrooms</a> - why a card says "16 newsrooms, 8 today".</li>
+		</ul>
+
+		<h2>Reference</h2>
+		<p>The exact rules and settings are Markdown pages in this folder:</p>
+		<ul class="links">
+			<li><a href="architecture/publishing/how-top-stories-are-scored.md">How top stories are scored</a></li>
+			<li><a href="concepts/digest.md">What the digest is</a></li>
+			<li><a href="architecture/overview.md">Architecture overview</a></li>
+		</ul>
+	</main>
+	<script src="concepts/top-stories/score-top-stories.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { PARTS, DEFAULTS } = window.topStoryScore;
+			const strip = document.getElementById('strip');
+			const shares = PARTS.map(({ key, name }) => {
+				const percent = Math.round(DEFAULTS.weights[key] * 100) + '%';
+				const segment = document.createElement('span');
+				segment.className = 'part-' + key;
+				segment.style.setProperty('--share', DEFAULTS.weights[key]);
+				segment.textContent = percent;
+				segment.title = name;
+				strip.append(segment);
+				return name + ' ' + percent;
+			});
+			strip.setAttribute('aria-label', 'What the score is made of: ' + shares.join(', '));
+		})();
+	</script>
+</body>
+</html>
