@@ -29,6 +29,8 @@ export interface RouteRequest {
   question: string;
   /** The previous turn, which a follow-up points back to. */
   earlier: RememberedTurn | null;
+  /** True for a question suggested under the last answer. */
+  followUp?: boolean;
   /** Today's UTC day, as YYYY-MM-DD. */
   today: string;
 }
@@ -45,10 +47,10 @@ function typeByWords(question: string, settings: BrowserChatSettings): QuestionT
 }
 
 export async function routeQuestion(
-  { question, earlier, today }: RouteRequest, model: QueryModel, settings: BrowserChatSettings,
+  { question, earlier, today, followUp = false }: RouteRequest, model: QueryModel, settings: BrowserChatSettings,
   stream: Pick<ReplyOptions, "onText" | "signal"> = {},
 ): Promise<Route> {
-  const plan = planStories(question, { earlier, today, settings });
+  const plan = planStories(question, { earlier, today, settings, followUp });
   if (plan.kind === "chat") return { plan, query: null, chat: "plain", type: null, searches: [] };
   if (plan.kind !== "question" && plan.kind !== "follow_up") {
     return { plan, query: null, chat: null, type: null, searches: [] };
@@ -72,7 +74,9 @@ export async function routeQuestion(
   const rewrite = read?.question ?? null;
   const searches = read?.searches ?? [];
   const type = typeByWords(question, settings) ?? read?.type ?? "what";
-  const searched = planStories(question, { earlier, today, settings, searches, ...(rewrite ? { rewrite } : {}) });
+  const searched = planStories(question, {
+    earlier, today, settings, searches, followUp, ...(rewrite ? { rewrite } : {}),
+  });
   return {
     plan: searched, chat, type, searches,
     query: {

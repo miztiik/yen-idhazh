@@ -19,6 +19,7 @@ import {
 	type ModelCall,
 	type StageEvent
 } from '../../../../packages/curious-chat/src/run-chat-turn';
+import { offersFollowUps, suggestQuestions } from '../../../../packages/curious-chat/src/suggest-questions';
 import type { HeldChatJudges } from './hold-chat-judges.svelte';
 import { reasonOf, type ChatRecorder, type HeldModel } from './hold-chat-model.svelte';
 
@@ -94,10 +95,17 @@ export class ShownTurn {
 	checking = $state(false);
 	/** Each sentence's check; null when nothing was checked. */
 	checks = $state.raw<CheckedSentence[] | null>(null);
+	/** True while the model writes what the reader might ask next. */
+	suggesting = $state(false);
+	/** The questions offered under the answer. */
+	followUps = $state.raw<string[]>([]);
 	readonly id: number;
+	/** True when the question was suggested under the answer before it. */
+	readonly followUp: boolean;
 
-	constructor(id: number, question: string) {
+	constructor(id: number, question: string, followUp = false) {
 		this.id = id;
+		this.followUp = followUp;
 		this.record = recordTurn(question, null);
 	}
 
@@ -125,8 +133,8 @@ export class Conversation {
 	private readonly record: ChatRecorder;
 	private previous: RememberedTurn | null = null;
 	private writing = new AbortController();
-	/** The last answer's check, which the model takes before it is asked anything else. */
-	private scoring: Promise<void> = Promise.resolve();
+	/** What the model still does for the last answer, which ends before it is asked anything else. */
+	private finishing: Promise<void> = Promise.resolve();
 	private asked = 0;
 
 	constructor(settings: BrowserChatSettings, reader: DigestReader, record: ChatRecorder) {
@@ -141,8 +149,8 @@ export class Conversation {
 	}
 
 	/** Shows the question at once, before any model is ready to answer it. */
-	open(question: string): ShownTurn {
-		const turn = new ShownTurn(this.asked++, question);
+	open(question: string, followUp = false): ShownTurn {
+		const turn = new ShownTurn(this.asked++, question, followUp);
 		this.turns = [...this.turns, turn];
 		return turn;
 	}
@@ -176,7 +184,7 @@ export class Conversation {
 		const started = performance.now();
 		try {
 			turn.waiting = true;
-			await this.scoring;
+			await this.finishing;
 			turn.waiting = false;
 			const judges = await helpers.prepare(signal);
 			if (signal.aborted) return false;
@@ -185,7 +193,10 @@ export class Conversation {
 				: this.settings;
 			turn.begin('plan');
 			const result = await runChatTurn(
-				{ question, earlier: this.previous, today: new Date().toISOString().slice(0, 10), budget },
+				{
+					question, earlier: this.previous, followUp: turn.followUp,
+					today: new Date().toISOString().slice(0, 10), budget
+				},
 				{
 					model: held.worker, judges, reader: this.reader, signal,
 					onStage: (event) => this.follow(turn, event),
@@ -205,9 +216,10 @@ export class Conversation {
 			this.previous = rememberTurn(question, result, this.previous);
 			turn.phase = 'done';
 			this.record('curious-chat.answer.completed', $state.snapshot(turn.record));
-			// Checked after the answer is shown, so the reader never waits for it; chat states no news to check.
+			// Suggested and checked after the answer is shown, so the reader never waits; chat states no news.
 			if (result.prompt !== null && result.kind !== 'chat') {
-				this.scoring = this.score(turn, held, result, judges, budget, signal);
+				this.finishing = this.suggest(turn, held, result, judges, budget, signal)
+					.then(() => this.score(turn, held, result, judges, budget, signal));
 			}
 		} catch (error) {
 			turn.record.error = reasonOf(error);
@@ -267,6 +279,30 @@ export class Conversation {
 			({ date, item_id, title, source_name, source_id }));
 		turn.outcome = result.trace.outcome;
 		turn.answer = result.shown;
+	}
+
+	/** The questions the reader might ask next, offered under the answer once the model has them. */
+	private async suggest(
+		turn: ShownTurn, held: HeldModel, result: ChatTurnResult, judges: Judges | null, budget: AnswerBudget,
+		signal: AbortSignal
+	): Promise<void> {
+		if (signal.aborted || !offersFollowUps(result, this.settings)) return;
+		turn.suggesting = true;
+		try {
+			const stage = await suggestQuestions(
+				{ question: turn.record.question, result, charsMax: budget.story_chars },
+				{ model: held.worker, judges, signal },
+				this.settings
+			);
+			turn.followUps = stage.questions;
+			if (turn.record.trace) turn.record.trace.follow_ups = stage;
+			this.record('curious-chat.questions.suggested', stage);
+		} catch (error) {
+			// An answer with no next question is still an answer.
+			console.warn('[chat] no next question could be suggested', error);
+		} finally {
+			turn.suggesting = false;
+		}
 	}
 
 	/** The answer's check and measures, shown and written into its record when they land. */

@@ -46,3 +46,9 @@ export function contentStems(text: string, stop: ReadonlySet<string>): Set<strin
     .filter(word => !stop.has(word.text) && (word.text.length > 2 || /\d/u.test(word.text)))
     .map(word => stemWord(word.text)));
 }
+
+/** How much two texts say the same thing: the share of their words they hold in common. */
+export const overlap = (a: ReadonlySet<string>, b: ReadonlySet<string>) => {
+  const shared = [...a].filter(word => b.has(word)).length;
+  return shared === 0 ? 0 : shared / (a.size + b.size - shared);
+};

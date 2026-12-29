@@ -13,7 +13,7 @@ const result: ChatTurnResult = {
   cited: [{ date: DATE, item_id: "wheat" }], timings: null,
   trace: {
     outcome: "answered", query: null, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms: {},
-    helpers: { reranker: null, verifier: null }, metrics: null,
+    helpers: { reranker: null, verifier: null }, metrics: null, follow_ups: null,
   },
 };
 

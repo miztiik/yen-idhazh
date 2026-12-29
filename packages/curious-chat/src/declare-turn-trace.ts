@@ -92,6 +92,13 @@ export const MetricsSchema = z.strictObject({
 });
 export type Metrics = z.infer<typeof MetricsSchema>;
 
+export const FollowUpStageSchema = z.strictObject({
+  reply: z.string().describe("The model's whole reply when asked what to ask next."),
+  questions: z.array(z.string()).describe("The suggestions offered."),
+  rejected: z.array(z.strictObject({ text: z.string(), reason: z.string() })).describe("Lines left out, and why."),
+});
+export type FollowUpStage = z.infer<typeof FollowUpStageSchema>;
+
 export const TurnTraceSchema = z.strictObject({
   outcome: z.enum(OUTCOMES),
   query: QueryStageSchema.nullable().describe("Null for a count, which ranks no text."),
@@ -103,5 +110,7 @@ export const TurnTraceSchema = z.strictObject({
   helpers: z.strictObject({ reranker: z.string().nullable(), verifier: z.string().nullable() })
     .describe("The repositories of the helper models that ran; null when one did not."),
   metrics: MetricsSchema.nullable(),
+  follow_ups: FollowUpStageSchema.nullable().default(null)
+    .describe("The next questions suggested after the answer; null when none were asked for."),
 });
 export type TurnTrace = z.infer<typeof TurnTraceSchema>;

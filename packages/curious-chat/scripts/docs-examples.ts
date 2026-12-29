@@ -89,6 +89,7 @@ export const EVENT_NOTES: Record<ChatEventType, string> = {
   "curious-chat.answer.completed": "The finished turn: prompt, answer, stories and timings.",
   "curious-chat.answer.failed": "A turn that ended in an error.",
   "curious-chat.turn.scored": "Faithfulness, context precision, relevancy and the turn's score.",
+  "curious-chat.questions.suggested": "The next questions the model suggested, and those left out with why.",
   "curious-chat.feedback.recorded": "A thumb up or down, with its reason.",
 };
 
@@ -151,6 +152,11 @@ export const SAVED_CONVERSATION: ChatExport = {
         faithfulness: 1, context_precision: 1, answer_relevancy: 0.86,
         generated_question: "What changed in the chip export rules?",
         question_reply: "What changed in the chip export rules?", contradicted: false, score: 0.9247,
+      },
+      follow_ups: {
+        reply: "1. Why did the government widen the chip export rules?\n2. Will exporters get longer to adjust?",
+        questions: ["Why did the government widen the chip export rules?", "Will exporters get longer to adjust?"],
+        rejected: [],
       },
     },
   }],

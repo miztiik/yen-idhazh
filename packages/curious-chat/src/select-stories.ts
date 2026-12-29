@@ -60,13 +60,18 @@ export interface StorySelection {
 
 export function planStories(
   question: string,
-  { earlier, today, settings, rewrite, searches: planned = [] }: {
+  { earlier, today, settings, rewrite, searches: planned = [], followUp = false }: {
     earlier: ChatTurn | null; today: string; settings: BrowserChatSettings; rewrite?: string;
     /** The model's searches, ranked beside the question's own words. */
     searches?: readonly string[];
+    /** True for a question suggested under the last answer. */
+    followUp?: boolean;
   },
 ): StoryPlan {
-  const { kind, topic, pointsBack } = classifyQuestion(question, earlier !== null, settings);
+  const read = classifyQuestion(question, earlier !== null, settings);
+  const { kind, topic, pointsBack } = followUp && earlier && read.kind === "question"
+    ? { ...read, kind: "follow_up" as const, pointsBack: true }
+    : read;
   const asked = readDateWords(question);
   const followed = pointsBack ? earlier : null;
   const before = followed ? readDateWords(followed.question) : null;

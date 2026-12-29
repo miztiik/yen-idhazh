@@ -115,6 +115,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Rewrite the answer prompts as a thinking partner that separates what is reported from what is claimed "
     + "and gives causes only when reported.",
   why: "Readers want to reason about the news, not be told an explanation.",
+}, {
+  version: "2026-12-29",
+  change: "Replace the fixed follow_ups list with follow_ups settings: the model suggests at most two questions "
+    + "about each answer, and code checks them before they are offered.",
+  why: "A next question worth asking comes from the answer just read.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -144,8 +149,20 @@ export const BrowserChatSettingsSchema = z.strictObject({
     icon: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/).describe("The id of an icon the site ships."),
   })).max(4).describe("Questions the chat page offers before the first one."),
   placeholder: z.string().min(1).max(60).describe("The words the empty question box invites with."),
-  follow_ups: z.array(z.string().min(1).max(60)).max(3)
-    .describe("Questions offered under the newest answer; each must read as a follow-up."),
+  follow_ups: z.strictObject({
+    max_questions: z.int().min(0).max(3).describe("The most questions offered under an answer; 0 for none."),
+    prefill: z.string().describe("The words the model's suggestions start with; may be empty."),
+    output_tokens: Positive,
+    answer_chars: Positive.describe("Characters of the answer, in whole sentences, the model reads."),
+    min_words: Positive,
+    max_words: Positive,
+    question_words: Words.describe("A suggestion starts with one of these words."),
+    max_overlap: Share.describe(
+      "A suggestion sharing this much of its content words with the question asked, or with another, is left out."),
+    system: Prompt.describe("Asks what a curious reader would ask next about an answer."),
+    example: z.strictObject({ question: Prompt, answer: Prompt, reply: Prompt }),
+    closing: Prompt.describe("Follows the answer."),
+  }),
   lead_stories: z.int().min(0).max(5)
     .describe("Leading stories of the newest day the start screen offers; 0 for none."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
