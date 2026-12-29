@@ -96,6 +96,8 @@ test("an answer is what follows the reasoning, and none shows while it is unfini
   expect(splitReply("<think>Weigh it", promptOpensReasoning("<think></think>\n<|assistant|>\n")))
     .toEqual({ reasoning: "Weigh it", answer: "" });
   expect(splitReply("Weigh it", true).answer).toBe("");
+  // The reasoning shown while it is written holds back the closing marker's first letters.
+  expect(splitReply("Weigh it</th", true).reasoning).toBe("Weigh it");
   expect(splitReply("Rates rose <thi", false)).toEqual({ reasoning: null, answer: "Rates rose " });
   expect(splitReply("2 < 3", false)).toEqual({ reasoning: null, answer: "2 < 3" });
   // A model file names its own markers; its thought channel is held back from its first token.
@@ -121,10 +123,10 @@ test("the line under an answer names the model, the time, and the tokens and spe
   expect(plain(describeAnswerRun(null, none, 180))).toEqual([null, "No model needed \u00b7 0.2 s"]);
 });
 
-test("copying an answer renumbers its citations as the page does and lists the sources under it", () => {
-  const text = writeAnswerCopy("Rates rose [2]. Stocks fell [2][1].", [2, 1],
+test("copying an answer keeps its story numbers and lists the sources under it by them", () => {
+  const text = writeAnswerCopy("Rates rose [2]. Stocks fell [5][2].", [2, 5],
     [{ title: "Rates", source_name: "Mint", url: "https://a.test/1" },
       { title: "Stocks", source_name: "BBC", url: "https://a.test/2" }]);
-  expect(text).toBe("Rates rose [1]. Stocks fell [1][2].\n\n"
-    + "[1] Rates (Mint) https://a.test/1\n[2] Stocks (BBC) https://a.test/2");
+  expect(text).toBe("Rates rose [2]. Stocks fell [5][2].\n\n"
+    + "[2] Rates (Mint) https://a.test/1\n[5] Stocks (BBC) https://a.test/2");
 });

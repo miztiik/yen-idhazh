@@ -22,8 +22,8 @@ export interface ReplyOptions {
   maxNewTokens: number;
   /** Lets a model that can reason do so before it answers. */
   think?: boolean;
-  /** The answer so far, its reasoning left out. */
-  onText?: (answer: string) => void;
+  /** The answer so far, its reasoning left out, and that reasoning. */
+  onText?: (answer: string, reasoning: string | null) => void;
   /**
    * Stops after the token being written; the reply holds the words written until then. It is
    * checked between tokens, so a signal raised by a message is heard only where writing a token
@@ -103,6 +103,7 @@ export async function loadChatModel(
     const opened = promptOpensReasoning(prompt, markers);
     let written = "";
     let answer = "";
+    let thought: string | null = null;
     let decoded = 0;
     let firstTokenAt: number | null = null;
     let firstWordAt: number | null = null;
@@ -117,14 +118,15 @@ export async function loadChatModel(
       callback_function: text => {
         if (dropped.has(text)) return;
         written += text;
-        const { read, cut } = split();
+        const { reasoning, read, cut } = split();
         // A reply repeating itself would only go on doing it.
         if (cut !== null) stopping.interrupt();
         const next = cut ?? read;
-        if (next === answer) return;
+        if (next === answer && reasoning === thought) return;
         answer = next;
+        thought = reasoning;
         if (answer) firstWordAt ??= performance.now();
-        onText?.(answer);
+        onText?.(answer, thought);
       },
       token_callback_function: tokens => {
         firstTokenAt ??= performance.now();

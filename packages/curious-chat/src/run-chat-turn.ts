@@ -36,8 +36,11 @@ export interface TurnRequest {
 
 export type StageEvent =
   | { stage: "query"; query: QueryStage }
-  | { stage: "retrieve"; candidates: number; newest_day: string | null }
-  | { stage: "rerank"; stories: GatheredStory[]; candidates: CandidateTrace[] };
+  | { stage: "retrieve"; candidates: number; newest_day: string | null; window: TimeWindow | null }
+  | { stage: "rerank"; stories: GatheredStory[]; candidates: CandidateTrace[] }
+  /** What the model is sent, before it writes. */
+  | { stage: "reason"; messages: ChatMessage[] };
+export type ModelCall = "query" | "answer";
 
 export interface TurnServices {
   model: AnswerModel;
@@ -47,6 +50,8 @@ export interface TurnServices {
   onStage?: (event: StageEvent) => void;
   /** The answer so far, as the reader sees it. */
   onText?: (shown: string) => void;
+  /** What the model is writing, its reasoning beside it: first the plan, then the answer. */
+  onWriting?: (call: ModelCall, reply: string, reasoning: string | null) => void;
   /** Stops the writing; the words written until then are still shown and cited. */
   signal?: AbortSignal;
 }
@@ -92,7 +97,7 @@ export async function runChatTurn(
   request: TurnRequest, services: TurnServices, settings: BrowserChatSettings,
 ): Promise<ChatTurnResult> {
   const { question, today, budget } = request;
-  const { model, judges, reader, onStage, onText, signal } = services;
+  const { model, judges, reader, onStage, onText, onWriting, signal } = services;
   const stage_ms: TurnTrace["stage_ms"] = {};
   async function timed<T>(stage: Stage, work: () => Promise<T>): Promise<T> {
     const started = performance.now();
@@ -101,8 +106,10 @@ export async function runChatTurn(
     return done;
   }
 
-  const { plan, query, chat, type, searches } = await timed(
-    "query", () => routeQuestion(request, model, settings, signal));
+  const { plan, query, chat, type, searches } = await timed("query", () => routeQuestion(request, model, settings, {
+    ...(signal ? { signal } : {}),
+    ...(onWriting ? { onText: (reply: string, reasoning: string | null) => onWriting("query", reply, reasoning) } : {}),
+  }));
   if (query) onStage?.({ stage: "query", query });
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
     query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null,
@@ -132,7 +139,7 @@ export async function runChatTurn(
 
   const gathered = await timed("retrieve", () => gatherStories(
     plan, { limit: ranksText(plan.kind) ? settings.retrieve.candidates : budget.stories, today, settings }, reader));
-  onStage?.({ stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day });
+  onStage?.({ stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day, window: gathered.window });
   const base = { ...unread, window: gathered.window, newest_day: gathered.newest_day, count: gathered.count };
   if (gathered.count) {
     const { sentence } = gathered.count;
@@ -179,15 +186,21 @@ export async function runChatTurn(
       kind: plan.kind, stories: ranked.kept, today, type, style: model.planning === "model" ? "explain" : "plain",
     }, settings, budget, messages => model.countTokens(messages), roomFor);
     const stories = ranked.kept.slice(0, prompt.stories);
+    onStage?.({ stage: "reason", messages: prompt.messages });
     const written = showSoFar(stories.length);
-    const ask = (think: boolean, tokens: number) => model.reply(prompt.messages, replyOptions(tokens, {
-      think, ...(written ? { onText: written } : {}), ...(signal ? { signal } : {}),
-    }));
+    const ask = (think: boolean, tokens: number, reasoned: string | null) => model.reply(prompt.messages, replyOptions(
+      tokens, {
+        think, ...(signal ? { signal } : {}),
+        onText: (text, reasoning) => {
+          written?.(text);
+          onWriting?.("answer", text, reasoned ?? reasoning);
+        },
+      }));
     const think = reasoningTokens > 0;
-    const reply = await ask(think, roomFor);
+    const reply = await ask(think, roomFor, null);
     // A model that ran out of room while reasoning, or wrote nothing after it, is asked to answer at once.
     if (!think || signal?.aborted || showAnswer(reply.answer, stories.length)) return { stories, reply, limit: roomFor };
-    const again = await ask(false, budget.answer_tokens);
+    const again = await ask(false, budget.answer_tokens, reply.reasoning);
     return { stories, reply: { ...again, reasoning: reply.reasoning }, limit: budget.answer_tokens };
   });
 

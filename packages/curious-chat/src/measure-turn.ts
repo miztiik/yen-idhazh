@@ -23,15 +23,18 @@ export interface TurnToMeasure {
  */
 export async function measureTurn(
   { question, shown, stories }: TurnToMeasure,
-  { model, embed, judges, settings, charsMax, signal }: {
+  { model, embed, judges, settings, charsMax, signal, onChecked }: {
     model: AnswerModel; embed: Embed; judges: Judges | null; settings: BrowserChatSettings;
     /** The summary characters the model read, so the verifier reads the same. */
     charsMax: number; signal?: AbortSignal;
+    /** The verdicts, before the slower relevancy call. */
+    onChecked?: (checked: CheckedAnswer) => void;
   },
 ): Promise<{ checked: CheckedAnswer; metrics: Metrics }> {
   const citable = stories.map(story =>
     ({ date: story.date, item_id: story.item_id, title: story.title, text: writeStoryText(story, charsMax) }));
   const checked = await checkAnswer(shown, citable, { judges, embed, settings: settings.verify });
+  onChecked?.(checked);
   const claims = checked.sentences.filter(sentence => sentence.claim);
   const supported = claims.filter(sentence => sentence.verdict === "supported");
   const contradicted = claims.some(sentence => sentence.verdict === "contradicted");

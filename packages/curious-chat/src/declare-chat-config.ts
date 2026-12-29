@@ -90,6 +90,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
     + "question and searches), add rerank.search_keep_logit and search_discount, and answer prompts that explain "
     + "by question type, keeping the short ones for a model that code plans for.",
   why: "Readers want the context of an issue explained, not stories repeated back.",
+}, {
+  version: "2026-12-29",
+  change: "Add browser.trace, which of the chat's steps are shown and how; remove still_thinking_seconds, as "
+    + "each step now shows its own time.",
+  why: "A reader wants to see what was understood, searched, sent, thought and checked.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -106,6 +111,9 @@ const Phrases = z.array(z.string().regex(/^[a-z0-9]+(?: [a-z0-9]+)*$/)).min(1);
 // An origin only, so the same value names a fetch host and a connect-src source.
 const Origin = z.string().regex(/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
 const Prompt = z.string().min(1);
+const TraceMode = z.enum(["open", "folded", "hidden"]).describe(
+  "open: always expanded; folded: previewed while it runs, then one line; hidden: only the line while it runs.");
+export type TraceMode = z.infer<typeof TraceMode>;
 
 export const BrowserChatSettingsSchema = z.strictObject({
   enabled: z.boolean().describe("Whether the site publishes the chat page and links it."),
@@ -122,8 +130,16 @@ export const BrowserChatSettingsSchema = z.strictObject({
     .describe("Leading stories of the newest day the start screen offers; 0 for none."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
-  still_thinking_seconds: Positive.describe("A wait this long says the answer is still coming."),
   think: z.boolean().describe("Whether a model that can reason does so before it answers."),
+  trace: z.strictObject({
+    intent: TraceMode.describe("What the model understood, and its planned searches."),
+    search: TraceMode.describe("What was searched, and the stories read."),
+    prompt: TraceMode.describe("What the model was sent."),
+    thinking: TraceMode.describe("The model's reasoning before its answer."),
+    checks: TraceMode.describe("Whether the stories support each sentence."),
+    raw_reply: TraceMode.describe("The model's answer as it wrote it."),
+    lines: Positive.describe("The lines a long text in a step shows before it scrolls."),
+  }),
   budgets: z.strictObject({ desktop: Budget, phone: Budget, cpu: Budget })
     .describe("What one answer may read and write on a desktop GPU, a phone GPU and a CPU."),
   model_host: Origin.describe("Where model files are downloaded from."),

@@ -50,18 +50,25 @@ crafted link cannot put its own text in front of the model.
   come, a suggestion or a leading story fills the box instead of sending, so a
   tap never starts one. The chip turns into the download's progress, and Stop
   cancels it.
-- While it works, the page ticks each finished stage above moving dots beside
-  "Reading the news", "Still thinking" after `still_thinking_seconds`, or the
-  share of a download with a bar. The answer then appears as the model writes
-  it. The page never shows claim checks, stage times or scores.
+- While it works, the page shows each step with its time, its words streaming
+  in: what the model understood and searched for, the days and stories searched,
+  what the model was sent, and its thinking. `browser.trace` shows each step
+  `open`, `folded` (previewed while it runs) or `hidden`; long text scrolls after
+  `lines` lines. A download shows its share with a bar. The answer then appears
+  as the model writes it.
 - The answer is the model's own words, with
   [addresses and unread citations removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
-  Each citation is a small number linking its story, numbered in the order the
-  answer first cites them. When the answer ends, the cited stories fold behind a
-  "N sources" pill under it, or every story read when it cites none. A count
-  leads with its number. With no story in the window, the page names the days
-  searched. A source opens in a new tab, so reading it never unloads the chat's
-  model.
+  Each citation is a small number linking its story, numbered as the model was
+  given the stories, so the answer, the sources, the checks and the model's
+  thinking agree. When the answer ends, the cited stories fold behind a
+  "N sources" pill under it, or every story read when it cites none. Every
+  source wears a dot, running from red for the first to ice blue for the last.
+  A count leads with its number. With no story in the window, the page names the
+  days searched. A source opens in a new tab, so reading it never unloads the
+  chat's model.
+- Once checked, each sentence that states something is listed as supported by
+  its story, not found in the stories or contradicted by them, and the model's
+  words as it wrote them are one tap away. The page shows no scores.
 - Under each answer, a row holds Copy (the shown words, their numbers and each
   story's address), the thumbs, with a reason on a thumb down, and how long it
   took: the model by its `name` ("on processor" for a CPU build), the total time
@@ -69,10 +76,6 @@ crafted link cannot put its own text in front of the model.
   call and the answer together, the writing speed and the time to the first
   word. A count says "No model needed". Only what was measured is shown, and an
   answer that used all its tokens says it was cut off.
-- Above an answer that read stories, its finished stages fold, closed, behind a
-  "N steps, read N stories" line: the restated question when it was used,
-  the stories found and kept, and the answer's length. Every source wears a dot,
-  running from red for the first to ice blue for the last.
 - When a question with no dates found nothing, or only stories that do not answer
   it, "Search further back" asks it again over the whole `max_window_days`. A
   failed question offers "Try again".
@@ -156,7 +159,7 @@ published day instead, and the answer says so.
 | --- | --- | --- |
 | `name`, `tagline`, `suggestions`, `placeholder` | Kurious; Stay Kurious; three questions | What readers call the chat, and what the empty page offers |
 | `window_days`, `max_window_days` | 14, 92 | The default window, and the oldest day date words reach |
-| `still_thinking_seconds` | 15 | A wait this long says "Still thinking" |
+| `trace` | every step open but the model's exact words, 8 lines | Which [steps](#the-chat-page) the page shows, and how |
 | `budgets` | [by device](how-a-digest-answer-is-written-and-checked.md#settings) | Stories read after [reranking](how-a-digest-answer-is-written-and-checked.md#rerank), and each summary's characters |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 40, 0.2 | Candidates handed to the reranker, and the least similar one by meaning |
 | `headline_words` | `fuse` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |

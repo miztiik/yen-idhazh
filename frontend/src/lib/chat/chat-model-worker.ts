@@ -22,7 +22,7 @@ export type ChatWorkerAnswer =
 	| { type: 'progress'; bytes: number }
 	| { type: 'loaded'; revision: string | null }
 	| { type: 'counted'; tokens: number }
-	| { type: 'text'; text: string }
+	| { type: 'text'; text: string; reasoning: string | null }
 	| { type: 'replied'; reply: ChatReply }
 	| { type: 'failed'; reason: string };
 
@@ -59,7 +59,7 @@ scope.onmessage = async ({ data }) => {
 		const reply = await model.reply(data.messages, {
 			maxNewTokens: data.maxNewTokens,
 			think: data.think,
-			onText: (text) => scope.postMessage({ type: 'text', text }),
+			onText: (text, reasoning) => scope.postMessage({ type: 'text', text, reasoning }),
 			signal: stopping.signal
 		});
 		scope.postMessage({ type: 'replied', reply });

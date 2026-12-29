@@ -139,3 +139,9 @@ export function plural(count: number, one: string, many: string): string {
 export function downloadSize(mb: number): string {
 	return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`;
 }
+
+/** How long something took, as a reader says it: "40 s", "1 min 40 s". */
+export function waited(ms: number): string {
+	const seconds = Math.round(ms / 1000);
+	return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+}

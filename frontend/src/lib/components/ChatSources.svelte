@@ -27,7 +27,7 @@
 				<!-- A new tab, so reading a source never unloads the chat's model. -->
 				<a href={storyHref(base, story.date, story.item_id)} target="_blank" rel="noopener" title={story.title}>
 					<i class="dot" style:--heat={heat(index)} aria-hidden="true"></i>
-					<span class="cite-mark">{index + 1}</span>
+					<span class="cite-mark">{number}</span>
 					<span class="text">
 						<span class="title">{story.title}</span>
 						<span class="from">{story.source_name} &middot; {dayMonth(story.date)}</span>

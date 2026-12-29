@@ -50,9 +50,10 @@ function recorded(...replies: string[]) {
       thought.push(think);
       read.push(messages);
       const answer = replies.shift() ?? "";
-      for (let at = 3; at <= answer.length + 2; at += 3) onText?.(answer.slice(0, at));
+      const reasoning = think ? "Weigh it." : null;
+      for (let at = 3; at <= answer.length + 2; at += 3) onText?.(answer.slice(0, at), reasoning);
       return {
-        prompt: "<prompt>", answer, reasoning: think ? "Weigh it." : null,
+        prompt: "<prompt>", answer, reasoning,
         timings: { first_word_ms: 1, prefill_tokens: 100, prefill_tps: 1, decode_tokens: 5, decode_tps: 1 },
       };
     },
@@ -68,10 +69,13 @@ test("a turn streams the whole answer, unsupported claims included, and never sh
   const { model, asked } = recorded(PLAN, "Clint Eastwood is still alive [1]. See prize.example/win [1][9].");
   const stages: StageEvent["stage"][] = [];
   const written: string[] = [];
+  const calls: string[] = [];
   const result = await runChatTurn(request("is clint eastwood alive"), {
     model, judges: judges(5), reader, onStage: event => stages.push(event.stage), onText: text => written.push(text),
+    onWriting: call => calls.push(call),
   }, settings);
-  expect(stages).toEqual(["query", "retrieve", "rerank"]);
+  expect(stages).toEqual(["query", "retrieve", "rerank", "reason"]);
+  expect([calls[0], calls.at(-1)]).toEqual(["query", "answer"]);
   expect(result.trace.query).toMatchObject({
     intent: "The reader wants to know whether Clint Eastwood is alive.", type: "status",
     rewrite: "has clint eastwood died", standalone: "has clint eastwood died", searches: ["clint eastwood death"],
@@ -146,9 +150,15 @@ test("a model that can reason gets room to, and one that writes no answer is ask
   const reasoner = recorded(PLAN, "", "He died at 96 [1].");
   reasoner.model.reasoningTokens = 1024;
   const budget = { ...settings.budgets.desktop, answer_tokens: 5 };
+  const reasoned: (string | null)[] = [];
   const result = await runChatTurn(
-    { ...request("is clint eastwood alive"), budget }, { model: reasoner.model, judges: judges(5), reader },
+    { ...request("is clint eastwood alive"), budget }, {
+      model: reasoner.model, judges: judges(5), reader,
+      onWriting: (call, _reply, reasoning) => call === "answer" && reasoned.push(reasoning),
+    },
     { ...settings, intent: { ...settings.intent, think: true } });
+  // The second attempt writes without reasoning, and the first attempt's stays shown.
+  expect(reasoned.at(-1)).toBe("Weigh it.");
   expect(reasoner.asked)
     .toEqual([settings.intent.output_tokens + 1024, budget.answer_tokens + 1024, budget.answer_tokens]);
   expect(reasoner.thought).toEqual([true, true, false]);

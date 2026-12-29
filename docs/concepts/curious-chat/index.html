@@ -82,7 +82,7 @@
 				{ name: 'Write', href: 'write-and-check.html', jobs: { page: ['Build the prompt', 'Clean the answer'], chat: ['Write the answer'] },
 					text: 'The model reads only the kept stories, fenced as web text, and answers in its own words.' },
 				{ name: 'Check', href: 'what-is-kept.html', jobs: { helper: ['Check each claim'], chat: ['Write a question from the answer'], page: ['Score the turn'] },
-					text: 'A second model checks each sentence against the stories. The result goes into scores, never into what you read.' }
+					text: 'A second model checks each sentence against the stories. The page lists what it found; the answer itself never changes.' }
 			];
 
 			const flow = document.getElementById('flow');
