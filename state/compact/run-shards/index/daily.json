@@ -56,7 +56,8 @@
     {"bytes": 6029,"covers": "2026-12-23","file_sha256": "27f13f71e352408da38e546f3585cdcc4392a50a11d6d0bb7ca29ec5d4199cab","rows": 12},
     {"bytes": 5788,"covers": "2026-12-24","file_sha256": "d371052e079e79e566f41200dadb5c6a1738b17dc6c862c973fd09d60acdf8ca","rows": 8},
     {"bytes": 5794,"covers": "2026-12-25","file_sha256": "c771745895ae41077b5dd14afbc0ed4f53607e2ce99806a7cec28e25ac3402cc","rows": 8},
-    {"bytes": 5933,"covers": "2026-12-26","file_sha256": "dd5db5355eae80b4471f5f60546a733507a364b8f9c8d0e27ce44a9a035b7595","rows": 10}
+    {"bytes": 5933,"covers": "2026-12-26","file_sha256": "dd5db5355eae80b4471f5f60546a733507a364b8f9c8d0e27ce44a9a035b7595","rows": 10},
+    {"bytes": 5790,"covers": "2026-12-27","file_sha256": "ca08485b85f10056cf98c91bf2e0955328d42624c2a6125bc6153d1b47d080e6","rows": 8}
   ],
   "ledger": "run-shards",
   "period": "daily",

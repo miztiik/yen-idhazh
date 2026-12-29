@@ -1,6 +1,8 @@
 {
   "coverage": [],
-  "entries": [],
+  "entries": [
+    {"bytes": 51274,"covers": "2026-12-27","file_sha256": "0c8f1f946e03f260e902886099fda7a4fcbd0614eac22da558f57cd37b744e7e","rows": 171}
+  ],
   "ledger": "topic-tree-cases",
   "period": "daily",
   "version": "2026-11-25"
