@@ -368,6 +368,26 @@
       ]
     },
     {
+      "id": "next-day-of-prices",
+      "task": "event_join",
+      "expected": "NO",
+      "basis": "Two days of one town's petrol price are two events, though the headlines differ by one word",
+      "reports": [
+        {
+          "role": "founder",
+          "day": "2026-12-07",
+          "headline": "Petrol price rises in Varnholm",
+          "summary": "Petrol in Varnholm rose by 1.20 on Monday to 104.10 a litre, fuel retailers said."
+        },
+        {
+          "role": "new_report",
+          "day": "2026-12-08",
+          "headline": "Petrol price rises again in Varnholm",
+          "summary": "Varnholm motorists paid more again on Tuesday as petrol rose to 105.00 a litre."
+        }
+      ]
+    },
+    {
       "id": "odd-report-in-event",
       "task": "odd_story",
       "basis": "Five reports of one earthquake, with reactions, and one wine fair in the same town",
