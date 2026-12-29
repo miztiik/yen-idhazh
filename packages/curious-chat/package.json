@@ -37,6 +37,7 @@
     "./read-device-report": "./src/read-device-report.ts"
   },
   "scripts": {
+    "bundle:docs": "bun scripts/bundle-docs-rules.ts",
     "check": "tsc --noEmit",
     "test": "bun test"
   },

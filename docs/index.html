@@ -6,6 +6,7 @@
 	<title>Docs - Yen Idhazh</title>
 	<link rel="stylesheet" href="assets/docs-frame.css">
 	<link rel="stylesheet" href="concepts/top-stories/explainer.css">
+	<link rel="stylesheet" href="concepts/curiosity/curiosity.css">
 	<script src="assets/list-docs-pages.js"></script>
 	<script src="assets/draw-docs-rail.js"></script>
 	<script src="assets/draw-docs-frame.js"></script>
@@ -22,6 +23,11 @@
 		}
 		.strip span:first-child { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
 		.strip span:last-child { border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
+		.pipeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; margin-block: var(--space-4); counter-reset: step; text-decoration: none; }
+		.pipeline span { counter-increment: step; border-block-end: 4px solid var(--part); background: color-mix(in srgb, var(--part) 16%, var(--color-surface)); padding-block: var(--space-3); color: var(--color-text); font-weight: 700; text-align: center; }
+		.pipeline span::before { content: counter(step); display: block; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.pipeline span:first-child { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
+		.pipeline span:last-child { border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
 		.links { display: grid; gap: var(--space-2); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
 		.links a { font-weight: 600; }
 	</style>
@@ -29,7 +35,7 @@
 <body>
 	<main>
 		<h1>How this digest works</h1>
-		<p class="lead">What leads the day, and why. Each page is one question, with something to try.</p>
+		<p class="lead">What leads the day, and how Curiosity answers. Each page is one question, with something to try.</p>
 
 		<h2>Top stories</h2>
 		<p>Every story that may lead gets a score from 0 to 1, made of five parts. The five highest that pass the variety rules lead the day.</p>
@@ -41,10 +47,25 @@
 			<li><a href="concepts/top-stories/count-newsrooms.html">Count newsrooms</a> - why a card says "16 newsrooms, 8 today".</li>
 		</ul>
 
+		<h2>Curiosity</h2>
+		<p>The chat that answers questions about recent news, inside your browser. Nothing you type leaves your device.</p>
+		<a class="pipeline" href="concepts/curiosity/index.html" aria-label="How Curiosity answers: read, find, rank, write, check">
+			<span class="lane-page">Read</span><span class="lane-page">Find</span><span class="lane-helper">Rank</span><span class="lane-chat">Write</span><span class="lane-helper">Check</span>
+		</a>
+		<ul class="links">
+			<li><a href="concepts/curiosity/index.html">Overview</a> - the steps from a question to an answer, and where each runs.</li>
+			<li><a href="concepts/curiosity/read-a-question.html">Read a question</a> - type one and see how it is read.</li>
+			<li><a href="concepts/curiosity/find-stories.html">Find stories</a> - two rankings merged, then reranked.</li>
+			<li><a href="concepts/curiosity/write-and-check.html">Write and check</a> - the prompt, the clean-up and the verdicts.</li>
+			<li><a href="concepts/curiosity/models.html">Models</a> - which model loads on which device.</li>
+			<li><a href="concepts/curiosity/what-is-kept.html">What is kept</a> - scores, events and the saved file.</li>
+		</ul>
+
 		<h2>Reference</h2>
 		<p>The exact rules and settings are Markdown pages in this folder:</p>
 		<ul class="links">
 			<li><a href="architecture/publishing/how-top-stories-are-scored.md">How top stories are scored</a></li>
+			<li><a href="architecture/publishing/how-curiosity-is-put-together.md">How Curiosity is put together</a></li>
 			<li><a href="concepts/digest.md">What the digest is</a></li>
 			<li><a href="architecture/overview.md">Architecture overview</a></li>
 		</ul>

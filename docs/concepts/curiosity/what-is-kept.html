@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>What is measured and kept - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="curiosity.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		td:not(:first-child), th:not(:first-child) { text-align: start; }
+		td { vertical-align: top; }
+		td code { overflow-wrap: anywhere; }
+		.table-scroll { overflow-x: auto; }
+		.score { display: grid; gap: var(--space-5); margin-block-start: var(--space-3); }
+		@media (min-width: 720px) { .score { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+		.result { display: grid; align-content: center; justify-items: start; gap: var(--space-2); }
+		.result output { font-family: var(--font-story); font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+		.result p { font-size: var(--text-sm); }
+		.tree { font-family: ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace; font-size: var(--text-sm); overflow-wrap: anywhere; }
+		.tree details { margin-inline-start: var(--space-4); }
+		.tree > details { margin-inline-start: 0; }
+		.tree summary { cursor: pointer; }
+		.tree div { margin-inline-start: var(--space-5); }
+		.tree .key-name { color: var(--color-accent); }
+		.tree .note { color: var(--color-text-tertiary); font-family: var(--font-display); }
+		.events { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+		.events li { border-block-end: 1px solid var(--color-rule); padding-block-end: var(--space-2); }
+		.events code { color: var(--color-accent); }
+		.events p { margin: 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>What is measured and kept</h1>
+		<p class="lead">No server takes part. Your questions and answers are never sent anywhere, and a file is written only when you ask for one.</p>
+
+		<h2>Where things live</h2>
+		<div class="table-scroll">
+			<table>
+				<thead><tr><th scope="col">What</th><th scope="col">Where</th><th scope="col">Until</th></tr></thead>
+				<tbody>
+					<tr><td>Model files</td><td>The browser's cache storage</td><td>You clear the site's data</td></tr>
+					<tr><td>Your model choice</td><td>Local storage, <code id="choice-key"></code></td><td>You change it or clear data</td></tr>
+					<tr><td>Loads that closed the tab</td><td>Local storage, <code id="marks-key"></code></td><td>You ask to try again</td></tr>
+					<tr><td>Conversation, thumbs and events</td><td>The tab's memory and console</td><td>A reload or "New chat"</td></tr>
+					<tr><td>A saved conversation</td><td>A JSON file, from "Save this conversation"</td><td>You delete it</td></tr>
+				</tbody>
+			</table>
+		</div>
+
+		<h2>How a turn is scored</h2>
+		<p class="quiet">The score joins how well the stories support the answer with how close the answer stays to the question. A contradicted claim scores 0.</p>
+		<div class="panel score">
+			<form id="score-inputs">
+				<div class="slider"><label for="claims">Claims in the answer</label><output for="claims"></output><input type="range" id="claims" min="1" max="8" value="4"></div>
+				<div class="slider"><label for="supported">Claims the stories support</label><output for="supported"></output><input type="range" id="supported" min="0" max="8" value="3"></div>
+				<div class="slider"><label for="relevancy">Answer relevancy</label><output for="relevancy"></output><input type="range" id="relevancy" min="0" max="1" step="0.01" value="0.86"></div>
+				<label class="check"><input type="checkbox" id="contradicted"> A claim is contradicted</label>
+			</form>
+			<div class="result" aria-live="polite">
+				<span class="quiet">Turn score</span>
+				<output id="turn-score"></output>
+				<p id="formula"></p>
+			</div>
+		</div>
+		<p>Relevancy is the similarity between your question and one the model writes from its own answer, so the model judges itself; the case set is graded by an independent judge. Context precision, also kept, says whether the stories that support a claim came first.</p>
+
+		<h2>What a saved conversation holds</h2>
+		<p class="quiet">A made-up example with one question, in the real export's shape. Open a key to look inside.</p>
+		<div class="panel tree" id="tree"></div>
+
+		<h2>Events written to the console</h2>
+		<p class="quiet">Each is a CloudEvent kept in the tab. Nothing collects them.</p>
+		<ul class="events" id="events"></ul>
+		<p class="reference">
+			In full: <a href="../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#measures-of-each-turn">measures of each turn</a> and
+			<a href="../../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md#what-is-recorded">what is recorded</a>.
+			The shape of the file: <a href="../../../packages/curious-chat/src/declare-chat-export.ts">declare-chat-export.ts</a>.
+		</p>
+	</main>
+	<script src="curiosity-rules.generated.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { storage, events, examples } = window.curiosityData;
+			const R = window.curiosityRules;
+			document.getElementById('choice-key').textContent = storage.model_choice;
+			document.getElementById('marks-key').textContent = storage.load_marks;
+
+			const field = (id) => document.getElementById(id);
+			const out = (id) => document.querySelector('output[for="' + id + '"]');
+			function score() {
+				const claims = Number(field('claims').value);
+				field('supported').max = claims;
+				const supported = Number(field('supported').value);
+				const relevancy = Number(field('relevancy').value);
+				const faithful = R.faithfulness(supported, claims);
+				const contradicted = field('contradicted').checked;
+				const value = contradicted ? 0 : R.harmonicMean(faithful, relevancy);
+				out('claims').textContent = claims;
+				out('supported').textContent = supported;
+				out('relevancy').textContent = relevancy.toFixed(2);
+				field('turn-score').textContent = value.toFixed(2);
+				field('formula').textContent = contradicted
+					? 'A claim the stories contradict scores the whole turn 0.'
+					: 'Faithfulness ' + supported + ' / ' + claims + ' = ' + faithful.toFixed(2) + ', joined with relevancy ' +
+						relevancy.toFixed(2) + ' by their harmonic mean.';
+			}
+			field('score-inputs').addEventListener('input', score);
+			score();
+
+			const NOTES = {
+				version: 'the shape of the file',
+				app_build: 'the site build that made it',
+				model: 'the model held when saved',
+				device: 'what the browser reports',
+				load_attempts: 'every model step tried or passed over',
+				turns: 'one per question: stories, prompt, answer, thumbs, timings and each stage'
+			};
+			const el = (tag, className, text) => {
+				const node = document.createElement(tag);
+				if (className) node.className = className;
+				if (text !== undefined) node.textContent = text;
+				return node;
+			};
+			function branch(name, value, open, note) {
+				if (value === null || typeof value !== 'object') {
+					const row = el('div');
+					row.append(el('span', 'key-name', name + ': '), JSON.stringify(value));
+					return row;
+				}
+				const node = el('details');
+				node.open = open;
+				const entries = Array.isArray(value) ? value.map((item, at) => [String(at), item]) : Object.entries(value);
+				const summary = el('summary');
+				summary.append(el('span', 'key-name', name), ' ' + (Array.isArray(value) ? '[' + entries.length + ']' : '{' + entries.length + '}'));
+				if (note) summary.append(el('span', 'note', ' \u2013 ' + note));
+				node.append(summary, ...entries.map(([key, item]) => branch(key, item, key === '0' && name === 'turns')));
+				return node;
+			}
+			const tree = field('tree');
+			for (const [name, value] of Object.entries(examples.savedConversation)) {
+				tree.append(branch(name, value, name === 'turns', NOTES[name]));
+			}
+
+			field('events').replaceChildren(...events.map((type) => {
+				const item = el('li');
+				item.append(el('code', '', type), el('p', '', examples.eventNotes[type]));
+				return item;
+			}));
+		})();
+	</script>
+</body>
+</html>
