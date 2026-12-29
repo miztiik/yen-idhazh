@@ -18,7 +18,7 @@ import { judgeTreeCases, readTreePrompt, type TreePrompt, type TreeTransport } f
 import { prepareTreeCases } from "../src/prepare-tree-cases";
 import { DRAW_COLUMNS, similaritySlots, VERDICT_COLUMNS } from "../src/read-prepared-pairs";
 import { SimilarityJudgeSchema } from "../src/read-similarity-config";
-import type { TreeSubjectText } from "../src/render-tree-question";
+import { renderTreeReadings, type TreeSubjectText } from "../src/render-tree-question";
 import { prepareSimilarityJudge } from "../src/score-prepared-pairs";
 import { settleTreeVerdicts } from "../src/settle-tree-verdicts";
 import { verifySimilarityOutput } from "../src/verify-similarity-output";
@@ -155,6 +155,19 @@ test("a relation question shows two reports both ways round and the recorded ans
   expect(second!.indexOf(collapse!)).toBeLessThan(second!.indexOf(inquiry!));
   expect(model_.asked.map(one => one.task)).toEqual(["relation", "relation"]);
   expect(result.readings).toMatchObject([{ answer: "YES", answer_swapped: "YES", readings_agree: true }]);
+});
+
+test("an event question names the first report in both readings, apart from the event's other reports", () => {
+  const [founder, later, next] = ["Dam bursts in Alba", "Alba opens shelters", "Alba dam inquiry ordered"];
+  const readings = renderTreeReadings("event_join", "join-1",
+    [report("new_report", next), report("founder", founder), report("newest", later)], "Again?");
+  for (const { user } of readings) {
+    expect(user).toMatch(new RegExp(`First report:\\nPublished ${day}:\\n[^\\n]*\\n${founder}`));
+    expect(user.indexOf("Other reports:")).toBeGreaterThan(user.indexOf(founder));
+    expect(user.indexOf(later)).toBeGreaterThan(user.indexOf("Other reports:"));
+  }
+  expect(readings[0].user.indexOf("First report:")).toBeLessThan(readings[0].user.indexOf("New report:"));
+  expect(readings[1].user.indexOf("New report:")).toBeLessThan(readings[1].user.indexOf("First report:"));
 });
 
 test("a night counts only when every planted case came back right both ways", async () => {

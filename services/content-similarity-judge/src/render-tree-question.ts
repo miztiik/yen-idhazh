@@ -73,9 +73,12 @@ function userTurn(
     return `First:\n${block(left, task)}\n\nSecond:\n${block(right, task)}`;
   }
   if (task === "event_join") {
-    const event = [...role("founder"), ...role("newest").sort((a, b) => a.day.localeCompare(b.day))];
-    const shown = (swapped ? [...event].reverse() : event).map(subject => block(subject, task)).join("\n\n");
-    const parts = [`Event:\n${shown}`, `New report:\n${block(role("new_report")[0]!, task)}`];
+    // The first report is named, so an event whose later reports drifted is judged against what started it.
+    const others = role("newest").sort((a, b) => a.day.localeCompare(b.day));
+    const shown = (swapped ? others.reverse() : others).map(subject => block(subject, task)).join("\n\n");
+    const event = `First report:\n${block(role("founder")[0]!, task)}`
+      + (shown === "" ? "" : `\n\nOther reports:\n${shown}`);
+    const parts = [event, `New report:\n${block(role("new_report")[0]!, task)}`];
     return (swapped ? parts.reverse() : parts).join("\n\n");
   }
   const [a, b] = swapped ? [role("group_b"), role("group_a")] : [role("group_a"), role("group_b")];

@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import {
   deriveUrlKey, listPlantedTreeCases, TopicTreeCasesRowContract, TopicTreeCasesRowReadContracts,
   TreeSettingTrialsRowContract, TreeSettingTrialsRowReadContracts, type HotStories, type TopicTreeCasesRow,
+  type TopicTreeVerdictsRow,
 } from "@idhazh/common-contracts";
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { auditJudgedCases } from "../src/audit-judged-cases";
@@ -507,6 +508,22 @@ test("a second model family audits the judge's answers, and a judge of its own f
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
+});
+
+test("an answer counts only while its task's question is the one now asked", () => {
+  const case_ = (case_id: string, task: string, planted_expected: string | null = null) =>
+    ({ case_id, task, planted_expected }) as TopicTreeCasesRow;
+  const cases = [case_("planted-join", "event_join", "YES"), case_("planted-pair", "same_occurrence", "YES"),
+    case_("old-join", "event_join"), case_("new-join", "event_join"), case_("old-pair", "same_occurrence")];
+  const verdict = (run: number, case_id: string, question: string) => ({
+    date: `2026-12-2${run}`, run_id: `2026-12-2${run}-1`, case_id, prompt_digest: key(question),
+    answer: "YES", answer_swapped: "YES",
+  }) as TopicTreeVerdictsRow;
+  const answers = resolveVerdicts(cases, [
+    verdict(6, "planted-join", "join v1"), verdict(6, "planted-pair", "pair"), verdict(6, "old-join", "join v1"),
+    verdict(6, "old-pair", "pair"), verdict(7, "planted-join", "join v2"), verdict(7, "new-join", "join v2"),
+  ]);
+  expect([...answers.keys()].sort()).toEqual(["new-join", "old-pair"]);
 });
 
 const firstDay = (window: { from: string }) => Number(window.from.slice(8));

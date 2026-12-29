@@ -21,6 +21,8 @@ import { shaText } from "./similarity-digests";
 
 /** Changes when a question's rendering or its answer's shape changes, so the two can be told apart. */
 export const TREE_QUESTION_VERSION = "2026-12-27";
+/** A task whose rendering changed alone, so the other tasks' answers still count. */
+const TASK_QUESTION_VERSIONS: Partial<Record<TreeJudgeTask, string>> = { event_join: "2026-12-29" };
 
 export type TreePrompt = { system: string; reask: string };
 
@@ -54,7 +56,7 @@ function treeControls(config: TreeJudgeConfig, task: TreeJudgeTask) {
 
 export function treePromptDigest(config: TreeJudgeConfig, task: TreeJudgeTask, prompt: TreePrompt): string {
   return shaText(canonicalSimilarityJson({
-    version: TREE_QUESTION_VERSION, task, prompt, controls: treeControls(config, task),
+    version: TASK_QUESTION_VERSIONS[task] ?? TREE_QUESTION_VERSION, task, prompt, controls: treeControls(config, task),
   }, false));
 }
 
