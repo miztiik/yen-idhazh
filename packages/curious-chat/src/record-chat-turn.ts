@@ -37,12 +37,13 @@ export function recordTurn(question: string, result: ChatTurnResult | null): Exp
 
 /**
  * What the next follow-up reads. A follow-up keeps the words it pointed back to, and, when it cited
- * nothing, the stories cited before, so the next one still has its subject. Only the reader's words
- * are kept: a model's rewrite may echo a story's title.
+ * nothing, the stories cited before, so the next one still has its subject. Chat keeps the earlier
+ * turn. Only the reader's words are kept: a model's rewrite may echo a story's title.
  */
 export function rememberTurn(
   question: string, result: ChatTurnResult, earlier: RememberedTurn | null,
-): RememberedTurn {
+): RememberedTurn | null {
+  if (result.kind === "chat") return earlier;
   const followed = result.kind === "follow_up" ? earlier : null;
   const asked = followed ? `${followed.question} ${question}` : question;
   const first = result.cited[0];

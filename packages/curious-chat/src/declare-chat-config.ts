@@ -60,6 +60,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-29",
   change: "Add browser.think.",
   why: "Whether a model that can reason does so before answering is the operator's to choose.",
+}, {
+  version: "2026-12-29",
+  change: "Add rewrite.think, small_talk (phrases and their replies) and prompts.chat_system; rewrite.system asks "
+    + "what the reader wants to know, or CHAT.",
+  why: "The model states the reader's intent instead of keywords, and answers small talk without a search.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -105,14 +110,20 @@ export const BrowserChatSettingsSchema = z.strictObject({
   follow_up_words: Phrases.describe("Phrases that point back to the previous answer."),
   bare_follow_up_words: Words.describe("Words that point back to it when a question names no topic and no date."),
   count_phrases: Phrases.describe("Phrases that ask how many stories; the topic may sit inside them."),
+  small_talk: z.array(z.strictObject({
+    phrases: Phrases,
+    reply: z.string().min(1).describe("Shown without asking the model; {name} is replaced by the chat's name."),
+  })).describe("A message made only of these phrases is small talk; the last phrase's group gives the reply."),
   rewrite: z.strictObject({
-    enabled: z.boolean().describe("Whether the model writes its own search query for a question or a follow-up."),
+    enabled: z.boolean().describe(
+      "Whether the model states what a question or a follow-up asks, and whether it is only small talk."),
+    think: z.boolean().describe("Whether a model that can reason does so before stating it."),
     output_tokens: Positive,
     max_words: Positive,
     max_chars: Positive,
     keep_topic_share: Share.describe("The share of the question's topic words the query must keep."),
     max_new_words: z.int().nonnegative().describe("Words the query may add that the question and its context lack."),
-    system: Prompt,
+    system: Prompt.describe("Asks for the question on one line, or CHAT for a greeting or a question about the model."),
     examples: z.array(z.strictObject({ question: Prompt, query: Prompt })),
     follow_up_system: Prompt,
     follow_up_examples: z.array(z.strictObject({ earlier: Prompt, title: Prompt, question: Prompt, query: Prompt })),
@@ -142,6 +153,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
     weak_note: Prompt.describe("Tells the model that no story it reads scores as answering the question."),
     answer_instruction: Prompt.describe("Follows a question about the stories."),
     overview_instruction: Prompt.describe("Follows a question that asks for the leading stories."),
+    chat_system: Prompt.describe("The instructions of a small-talk reply; {name} is replaced by the chat's name."),
   }),
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;

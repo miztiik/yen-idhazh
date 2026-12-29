@@ -76,7 +76,8 @@ flowchart TD
   HOST["Model host"] -->|"chat model and two helpers"| BROWSER
 
   subgraph BROWSER["The reader's browser"]
-    ASKED["A question"] --> QUERY["Query: rules pick the kind,<br/>the chat model adds a search query"]
+    ASKED["A question"] --> QUERY["Understand: rules pick the kind; the model<br/>states what is asked, or that it is small talk"]
+    QUERY -.->|"small talk"| ANSWER
     QUERY --> RETRIEVE["Retrieve: up to 30 stories<br/>by meaning and headline words"]
     RETRIEVE --> RERANK["Rerank: keep the stories that answer"]
     RERANK --> WRITE["Write: the chat model reasons if it can,<br/>then answers in its own words"]

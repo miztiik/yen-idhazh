@@ -39,6 +39,11 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "Add each turn's reasoning, what the model wrote before its answer; a file written without it reads "
     + "with null.",
   why: "A saved file shows how an answer was reached.",
+}, {
+  version: "2026-12-29",
+  change: "Add the chat kind, small talk answered without stories, and the query call's reasoning; a file "
+    + "written without it reads with null.",
+  why: "A greeting is not a search, and a wrong reading of a question is diagnosed from the model's reasoning.",
 }] as const;
 
 const Ms = z.number().nonnegative();
@@ -74,7 +79,7 @@ export type LoadAttempt = z.infer<typeof LoadAttemptSchema>;
 
 export const ExportedTurnSchema = z.strictObject({
   question: z.string(),
-  kind: z.enum(["question", "overview", "follow_up", "count"] satisfies QuestionKind[]),
+  kind: z.enum(["question", "overview", "follow_up", "count", "chat"] satisfies QuestionKind[]),
   window: z.strictObject({ from: Day, to: Day }).nullable().describe("UTC days searched, both included."),
   stories: z.array(z.strictObject({ date: Day, item_id: z.string(), score: z.number(), cited: z.boolean() })),
   prompt: z.string(),

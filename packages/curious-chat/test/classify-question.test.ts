@@ -11,6 +11,13 @@ const read = (question: string, hasEarlierTurn = false) => {
   return [kind, topic.map(word => word.written)];
 };
 
+test("a question made only of listed phrases is small talk, even after an answer", () => {
+  expect(read("Thank you!", true)).toEqual(["chat", []]);
+  expect(read("hello, how are you", true)).toEqual(["chat", []]);
+  expect(read("thanks for the chip story", true)[0]).toBe("question");
+  expect(read("how did he do that", true)[0]).toBe("follow_up");
+});
+
 test("a count phrase wins, with the topic inside or after it", () => {
   expect(read("How many Nvidia stories were there this week?", true)).toEqual(["count", ["Nvidia"]]);
   expect(read("How often did the Fed raise rates?")).toEqual(["count", ["Fed", "raise", "rates"]]);

@@ -167,8 +167,10 @@ export class Conversation {
 			this.previous = rememberTurn(question, result, this.previous);
 			turn.phase = 'done';
 			this.record('curious-chat.answer.completed', $state.snapshot(turn.record));
-			// Checked after the answer is shown, so the reader never waits for it.
-			if (result.prompt !== null) this.scoring = this.score(turn, held, result, judges, budget, signal);
+			// Checked after the answer is shown, so the reader never waits for it; chat states no news to check.
+			if (result.prompt !== null && result.kind !== 'chat') {
+				this.scoring = this.score(turn, held, result, judges, budget, signal);
+			}
 		} catch (error) {
 			turn.record.error = reasonOf(error);
 			turn.record.model = held.model;

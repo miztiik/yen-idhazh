@@ -39,6 +39,8 @@ export function buildRewriteMessages(
 }
 
 const LABEL = /^\s*(?:search query|query|rewritten question|question)\s*:\s*/iu;
+// Lower-case "us" only: "US" is a country.
+const SPEAKS = /\b(?:I|[Mm]e|[Mm]y|[Yy]ou|[Yy]our|[Ww]e|[Oo]ur|us)\b/u;
 
 /**
  * The model's line when it keeps the question's subject and adds little: every number and acronym,
@@ -54,9 +56,12 @@ export function acceptRewrite(
   const { max_words, max_chars, keep_topic_share, max_new_words } = settings.rewrite;
   if (words.length === 0) return reject("empty");
   if (words.length > max_words || query.length > max_chars) return reject("too long");
-  // A statement is the model answering from memory, not a search.
-  if (query.endsWith(".")) return reject("a statement");
-  if (query.toLowerCase() === oneLine(question).toLowerCase()) return reject("the question, unchanged");
+  // A statement is the model answering from memory, and words to the reader are the model chatting back.
+  if (/[.:]$/u.test(query)) return reject("a statement");
+  if (SPEAKS.test(query) && !SPEAKS.test(question)) return reject("speaks to the reader");
+  // Adding a question mark changes nothing worth a second search.
+  const bare = (text: string) => oneLine(text).toLowerCase().replace(/[?!\s]+$/u, "");
+  if (bare(query) === bare(question)) return reject("the question, unchanged");
   const kept = new Set(stemsOf(query));
   const required = splitWords(question).filter(word => word.acronym || /\p{N}/u.test(word.text));
   if (required.some(word => !kept.has(stemWord(word.text)))) return reject("drops a number or a name");

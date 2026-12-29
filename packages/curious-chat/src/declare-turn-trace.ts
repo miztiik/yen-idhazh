@@ -42,12 +42,13 @@ export type CheckedSentence = z.infer<typeof SentenceSchema>;
 
 export const QueryStageSchema = z.strictObject({
   original: z.string(),
-  model_reply: z.string().nullable().describe("The model's whole reply to the rewrite call; null when not asked."),
-  timings: TimingsSchema.nullable().default(null).describe("What the rewrite call cost; null when not asked."),
-  rewrite: z.string().nullable().describe("The model's search query, when the guards accept it."),
-  rejected: z.string().nullable().describe("Why the model's query was not used; null when none was rejected."),
+  model_reply: z.string().nullable().describe("The model's whole reply to the query call; null when not asked."),
+  reasoning: z.string().nullable().default(null).describe("What the model reasoned before that reply."),
+  timings: TimingsSchema.nullable().default(null).describe("What the query call cost; null when not asked."),
+  rewrite: z.string().nullable().describe("What the reader wants to know, as the model put it, when the guards accept it."),
+  rejected: z.string().nullable().describe("Why the model's reply was not used; null when none was rejected."),
   standalone: z.string().describe("The question the reranker and the answer prompt read."),
-  searched: z.array(z.string()).describe("The texts ranked against the stories."),
+  searched: z.array(z.string()).describe("The texts ranked against the stories; empty for chat."),
 });
 export type QueryStage = z.infer<typeof QueryStageSchema>;
 

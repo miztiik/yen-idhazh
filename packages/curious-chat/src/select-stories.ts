@@ -73,7 +73,7 @@ export function planStories(
   const searched = kind === "question" || kind === "follow_up";
   const window = named && searched && dated.happened ? { from: named.from, to: today } : named;
   const plan = { kind, window, cited: kind === "follow_up" ? (followed?.cited ?? []) : [] };
-  if (kind === "overview") return { ...plan, queries: [], topics: [] };
+  if (kind === "overview" || kind === "chat") return { ...plan, queries: [], topics: [] };
   if (kind === "count") {
     // "How many mention it?" counts the previous question's subject.
     const counted = topic.length === 0 && followed ? topicWords(followed.question, settings) : topic;
