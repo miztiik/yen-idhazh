@@ -135,12 +135,12 @@
    the body is what the reader came for. Self-hosted rather than fetched -
    Guardrail #1 permits a third-party static asset, but the HTTP cache is
    partitioned per site so the shared-cache argument is dead, and script-src is
-   'self' only.
+   'self' only. The cached stylesheet loads it on first use; a global preload
+   is unused on some shell states and browsers report the wasted request.
 
    `swap` because a heading a reader cannot see is worse than one in the
    fallback face for 40ms. The rule is here rather than inline in app.html so it
-   is bytes in one cached stylesheet instead of in every prerendered page; the
-   preload link stays in the head, where it has to be to start the fetch early.
+   is bytes in one cached stylesheet instead of in every prerendered page.
 
    The URL is relative to this file, which is what makes it correct under the
    GitHub Pages project path without knowing what that path is.

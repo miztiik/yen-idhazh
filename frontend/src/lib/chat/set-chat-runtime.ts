@@ -22,6 +22,10 @@ export function setChatRuntime(
 	env.remoteHost = `${modelHost}/`;
 	// Left on, the library imports the runtime from a `blob:` URL, which `script-src` refuses.
 	env.useWasmCache = false;
+	// Transformers.js prefers a high-performance adapter. Windows ignores that
+	// preference and warns for every request, so the probe and runtime use the
+	// browser's default adapter instead.
+	if (env.backends.onnx.webgpu) delete env.backends.onnx.webgpu.powerPreference;
 	const wasm = env.backends.onnx.wasm;
 	if (wasm) {
 		const file = (path: string) => new URL(path, siteUrl).href;
