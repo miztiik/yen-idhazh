@@ -45,10 +45,13 @@ afterEach(async () => {
   await harness.close();
 });
 
-const run = (runId: string, stories: Story[], placed: Record<string, string>, scorer?: JoinScorer) =>
-  runTreeJob(harness, {
-    stories, placed, recipe: RECIPE, encode, settings, revise: runId, ...scorer === undefined ? {} : { scorer },
-  });
+const run = (
+  runId: string, stories: Story[], placed: Record<string, string>, scorer?: JoinScorer,
+  confirmed: [string, string][] = [],
+) => runTreeJob(harness, {
+  stories, placed, recipe: RECIPE, encode, settings, revise: runId, confirmed,
+  ...scorer === undefined ? {} : { scorer },
+});
 const published = () => readPublished(harness, RECIPE);
 const resolve = (ids: string[]) => harness.withJob(async clients => {
   const load = await clients.state.load({ allow_empty_start: false });
@@ -188,15 +191,22 @@ describe("events", () => {
   ];
   const widenedInto = { "news-01": C1, "news-02": C2, "news-03": C2, "news-04": C2 };
 
-  test("two founders grouped together merge after two agreeing runs, the other ID kept as an alias", async () => {
+  test("two agreeing founders merge only once the judge confirms them, the other ID kept as an alias", async () => {
     await run("run-1", founders, { "news-01": C1, "news-02": C2 });
     const before = (await published()).tree;
     const [first, second] = [eventOf(before, "news-01"), eventOf(before, "news-02")];
     expect(first).not.toBe(second);
     const proposed = await run("run-2", widened, widenedInto);
-    expect(proposed.revised).toMatchObject({ proposed: { merges: 1, splits: 0 }, revisions: [] });
+    expect(proposed.revised).toMatchObject({ proposed: { merges: 1, splits: 0 }, revisions: [], questions: [] });
 
-    const merged = await run("run-3", widened, widenedInto);
+    // Two runs agree, so the later founding report is asked against the earlier one, and nothing merges yet.
+    const waiting = await run("run-3", widened, widenedInto);
+    expect(waiting.revised).toMatchObject({ revisions: [], questions: [{
+      kind: "proposal", event_id: first, other_event_id: second, report: { story_id: "news-02" },
+      members: [{ story_id: "news-01" }],
+    }] });
+
+    const merged = await run("run-4", widened, widenedInto, undefined, [[second, first]]);
     const { tree, eventRows } = await published();
     expect(tree.events.has(first)).toBe(false);
     expect([...tree.events.get(second)!.cluster_ids].sort()).toEqual([C1, C2]);
@@ -241,7 +251,8 @@ describe("events", () => {
     expect(proposed.revised).toMatchObject({ proposed: { merges: 2, splits: 0 }, revisions: [] });
 
     // The middle event is close to both ends, which are far apart from each other.
-    const merged = await run("run-3", grown, into(grown));
+    const merged = await run("run-3", grown, into(grown), undefined,
+      [[left!, middle!], [middle!, right!], [left!, right!]]);
     const { tree } = await published();
     expect(merged.revised!.revisions).toMatchObject([{ kind: "merge", event_id: left, other_event_id: middle }]);
     expect([...tree.events.get(left!)!.cluster_ids].sort()).toEqual([C1, C2]);

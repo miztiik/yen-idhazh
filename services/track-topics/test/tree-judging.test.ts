@@ -17,7 +17,7 @@ import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story, type TopicMap } from "../src/declare-topic-contracts";
 import type { TreeDecision, TreeRelation } from "../src/declare-tree-stage-contracts";
 import { digestTreeSetting } from "../src/digest-tree-setting";
-import { drawTreeCases } from "../src/draw-tree-cases";
+import { drawTreeCases, treeCaseId } from "../src/draw-tree-cases";
 import { persistRunRows } from "../src/file-run-rows";
 import { listRevisionStrata } from "../src/judge-tree-revisions";
 import {
@@ -30,6 +30,7 @@ import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { liveQuotas } from "../src/plan-tree-draw";
 import { labelsOfRow, listAnsweredCases, readTreeHistory, resolveVerdicts } from "../src/read-judged-cases";
+import { listConfirmedMerges } from "../src/read-confirmed-merges";
 import { readSettingsInForce } from "../src/read-settings-in-force";
 import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
 import { listScorerExamples } from "../src/run-scorer-versions";
@@ -213,29 +214,38 @@ function liveDecisions(first = 22): TreeDecision[] {
   }];
 }
 
-test("a run's merge and split questions score only whether the revision was right", async () => {
-  const [floodA, floodB, vote] = windowStories(22);
+test("a run's merge, split and proposal questions score only whether each was right", async () => {
+  const [floodA, floodB, vote, fire] = windowStories(22);
   const ref = (held: Story) => ({ cluster_id: held.story_id, story_id: held.story_id, day: held.date });
-  const revision = (kind: "merge" | "split", moved: Story, kept: Story) => ({
+  const revision = (kind: "merge" | "split" | "proposal", moved: Story, kept: Story) => ({
     kind, event_id: "kept", other_event_id: `other-${kind}`, cluster_ids: [moved.story_id], reverses_merge: false,
     report: ref(moved), members: [ref(kept)],
   });
-  const strata = await listRevisionStrata([revision("merge", floodB!, floodA!), revision("split", vote!, floodA!)],
+  const strata = await listRevisionStrata(
+    [revision("merge", floodB!, floodA!), revision("split", vote!, floodA!), revision("proposal", fire!, floodA!)],
     async days => windowStories(22).filter(held => days.includes(held.date)));
   const rows = drawTreeCases({
     strata, quotas: liveQuotas(registry, judged, 0), window: "live", date: "2026-12-27", runId: "2026-12-27-1",
     exclude: new Set(),
   });
-  // The judge says the absorbed report belongs, and that the split one did not.
+  // A join already asked of the same two reports does not stand in for the proposal.
+  const subjects = [{ story: fire!, role: "new_report" as const, story_cluster_id: fire!.story_id, event_id: null },
+    { story: floodA!, role: "founder" as const, story_cluster_id: floodA!.story_id, event_id: null }];
+  expect(drawTreeCases({
+    strata, quotas: liveQuotas(registry, judged, 0), window: "live", date: "2026-12-27", runId: "2026-12-27-1",
+    exclude: new Set([treeCaseId({ task: "event_join", subjects, features: [] })]),
+  })).toHaveLength(rows.length);
+  // The judge says the absorbed report belongs, the split one did not, and the proposed pair is one happening.
   const answers = new Map(rows.map(row => {
-    const answer = row.features.some(feature => feature.name === "revision_merge") ? "YES" : "NO";
+    const answer = row.features.some(feature => feature.name === "revision_split") ? "NO" : "YES";
     return [row.case_id, { case_id: row.case_id, answer, answer_swapped: answer, readings_agree: true } as never];
   }));
-  const tallies = listAnsweredCases(rows, answers, "live")
-    .map(held => tallyCase(held.judged, labelsOfRow(held.row)));
-  expect(tallies.flatMap(tally => Object.keys(tally)).sort()).toEqual(["event_merge", "event_split"]);
+  const answered = listAnsweredCases(rows, answers, "live");
+  const tallies = answered.map(held => tallyCase(held.judged, labelsOfRow(held.row)));
+  expect(tallies.flatMap(tally => Object.keys(tally)).sort()).toEqual(["event_merge", "event_proposal", "event_split"]);
   expect(measureWithIntervals(tallies, bootstrap).map(value => [value.metric_id, value.numerator, value.denominator]))
-    .toEqual([["event_merge_precision", 1, 1], ["event_split_precision", 1, 1]]);
+    .toEqual([["event_merge_precision", 1, 1], ["event_split_precision", 1, 1], ["event_merge_proposal_precision", 1, 1]]);
+  expect(listConfirmedMerges(answered)).toEqual([["other-proposal", "kept"]]);
 });
 
 test("joins made by placement runs are asked beside the run's own, each cluster once, on the map's events", async () => {

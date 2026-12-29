@@ -148,6 +148,8 @@ export type TreeJobInput<View> = {
   view?: (clients: Clients, loaded: LoadedTree & { recipe_changed: boolean }) => Promise<View>;
   /** Runs the merge and split passes as one workflow run of this id, as the nightly job does. */
   revise?: string;
+  /** With `revise`, the pairs of events the judge confirmed. */
+  confirmed?: readonly (readonly [string, string])[];
   /** With `revise`, the topic pass runs too, keeping the saved topics. */
   topics?: { intruder: IntruderResult[] };
   /** Published days a run may read again beside its own window's. */
@@ -175,7 +177,7 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
           },
           scorer: input.scorer ?? null,
           readDays, encode, prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },
-          baseSnapshotId: loaded.base_snapshot_id, now: now.toISOString(),
+          baseSnapshotId: loaded.base_snapshot_id, now: now.toISOString(), confirmedMerges: input.confirmed ?? [],
         });
       },
       ...input.topics === undefined ? {} : {

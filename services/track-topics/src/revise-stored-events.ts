@@ -50,6 +50,7 @@ export async function reviseStoredEvents(input: {
   prefixes: { event: string; topic: string };
   baseSnapshotId: string | null;
   now: string;
+  confirmedMerges: readonly (readonly [string, string])[];
 }): Promise<EventRevisionOutcome> {
   const { clients: { graph, vectors }, settings, scorer, now, baseSnapshotId } = input;
   const tree = await readTopicTree(graph);
@@ -71,6 +72,7 @@ export async function reviseStoredEvents(input: {
   const outcome = await reviseEventTree({
     tree, run, changes, graph, readVectors, recentMembers: settings.tree.recent_members, baseSnapshotId, now,
     ruleVersion, window: input.window, runId: input.runId, settings, scoreJoins,
+    confirmedMerges: input.confirmedMerges,
     holdsEdition: createEditionCheck({ rule: settings.events.series, tree, stories: [], readDays: input.readDays }),
   });
   restateRevisedEvents(tree, outcome.revisions, now, settings.tree);

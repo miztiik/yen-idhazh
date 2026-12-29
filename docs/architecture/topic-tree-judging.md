@@ -45,16 +45,20 @@ A run's [event merges and splits](topic-tree.md#merging-and-splitting) are asked
 as `event_join` too: does the moved part's founding report belong to the event,
 shown its founder and newest reports? A merge is right on YES and a split on NO.
 These cases score only that change's precision, and a run draws up to 5 of each
-kind.
+kind. A proposed merge that enough runs agree on is asked the same way, the later
+event's founding report against the earlier event's alone: only a YES lets it
+merge, and the answers score the merge rule. A run draws up to 15.
 
 A question never shows a score, the current grouping or a role. Both readings
 swap the sides or reshuffle the items. A case's id comes from its task and its
-stories, so one question keeps one id. The judge reads each story's text from
-the published days by story key, inside the untrusted fence. A `name_coverage`
-question also shows the topic's name, fenced too because a model wrote it from
-strangers' headlines; its readings swap the name and the headline, and its id
-includes the name, so a renamed topic is asked again. Its case row holds the
-name in `topic_name`, as a `pill_check` row does; every other row holds null. A
+stories, so one question keeps one id; a merge, split or proposal question keeps
+its own, so a join asked of the same reports never takes its place. The judge
+reads each story's text from the published days by story key, inside the
+untrusted fence. A `name_coverage` question also shows the topic's name, fenced
+too because a model wrote it from strangers' headlines; its readings swap the
+name and the headline, and its id includes the name, so a renamed topic is asked
+again. Its case row holds the name in `topic_name`, as a `pill_check` row does;
+every other row holds null. A
 `pill_check` question shows the hot name and the other reports' headlines, then
 the pilled story, and its readings swap the two. Its id keys on the story and
 the name only, so a story is asked once under one name. A `fact_check` shows the
@@ -178,7 +182,7 @@ bound a share by the cases' effective number. Every version is filed in
 | `config/judges/content-similarity-judge.json` `tree_cases` | Cases a night, lookback, reasoning budgets, repeat penalty, one prompt file a task |
 
 A night draws about 150 live and 35 frozen cases, plus up to 10 about the run's
-merges and splits and up to 20 for the trials.
+merges and splits, up to 15 proposed merges and up to 20 for the trials.
 Tree cases run after the pair draw and stop at the shard's deadline; what is
 left is asked on a later night.
 

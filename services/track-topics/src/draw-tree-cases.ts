@@ -4,21 +4,27 @@ import {
   TopicTreeCasesRowContract, type MetricPopulation, type PlantedTreeCase, type TopicTreeCasesRow,
 } from "@idhazh/common-contracts";
 import { createUuidV5 } from "@idhazh/ledger-file-writer";
+import { REVISION_FEATURES } from "./judge-tree-revisions";
 import { holdsMeasures, type CaseCandidate, type CaseStratum } from "./list-tree-candidates";
 import { storyKey } from "./replay-tree-setting";
 
 // A namespace constant: changing it would give every question a new id and ask judged questions again.
 const TREE_CASE_NAMESPACE = "5b7a3c2e-9d41-4f6a-8c1b-2e7d9a4f6c13";
+const SCORED_ALONE: ReadonlySet<string> = new Set(Object.values(REVISION_FEATURES));
 
 /**
  * The question itself: its task, who plays which part and any topic name or answer it asks about, so the same question
- * keeps one id in every window. A pill check asks only about its story, whichever other reports showed the subject.
+ * keeps one id in every window. A pill check asks only about its story, whichever other reports showed the subject. A
+ * merge, split or proposal question scores only itself, so it keeps an id apart from a join of the same reports.
  */
-export function treeCaseId(candidate: Pick<CaseCandidate, "task" | "subjects" | "topic_name" | "claim">): string {
+export function treeCaseId(
+  candidate: Pick<CaseCandidate, "task" | "subjects" | "topic_name" | "claim" | "features">,
+): string {
   const shown = candidate.task === "pill_check"
     ? candidate.subjects.filter(subject => subject.role === "new_report") : candidate.subjects;
   const parts = shown.map(subject => `${subject.role}:${storyKey(subject.story)}`).sort();
-  const asked = candidate.topic_name ?? candidate.claim;
+  const asked = candidate.topic_name ?? candidate.claim
+    ?? candidate.features.find(feature => SCORED_ALONE.has(feature.name))?.name;
   const question = asked === undefined ? [candidate.task, parts] : [candidate.task, parts, asked];
   return createUuidV5(TREE_CASE_NAMESPACE, JSON.stringify(question));
 }

@@ -30,6 +30,7 @@ import { listStoreListeners, ownStoreListener, type StoreService } from "./own-s
 import { createStoreCall } from "./post-store-operation";
 import { readIntruderResults } from "./read-intruder-results";
 import { readClusterObservations } from "./read-story-clusters";
+import { readConfirmedMerges } from "./read-confirmed-merges";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import { readViewFacts } from "./read-view-facts";
 import { encodeMembership, resolveClusterMembership } from "./resolve-cluster-membership";
@@ -114,12 +115,14 @@ export async function runTreeBuild(
         reviseEvents: async loaded => {
           const revised = await post(REVISE_EVENT_TREE_PATH, ReviseEventTreeRequestSchema.parse({
             version: TRACK_TOPICS_VERSION, base_snapshot_id: loaded.base_snapshot_id, window, run_id: build.runId,
+            confirmed_merges: await readConfirmedMerges(root, now.toISOString().slice(0, 10)),
           }), ReviseEventTreeResponseSchema);
-          revisions = revised.revisions;
+          revisions = [...revised.revisions, ...revised.merge_questions];
           const { checked_events, proposed_merges, proposed_splits, held_splits } = revised;
           build.log(JSON.stringify({ checked_events, proposed_merges, proposed_splits, held_splits,
             event_merges: revisions.filter(one => one.kind === "merge").length,
-            event_splits: revisions.filter(one => one.kind === "split").length }));
+            event_splits: revisions.filter(one => one.kind === "split").length,
+            merge_questions: revised.merge_questions.length }));
         },
         place: async loaded => post(ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsRequestSchema.parse({
           version: TRACK_TOPICS_VERSION, base_snapshot_id: loaded.base_snapshot_id, window,

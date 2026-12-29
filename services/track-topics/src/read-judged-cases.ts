@@ -50,7 +50,7 @@ export function resolveVerdicts(cases: readonly TopicTreeCasesRow[], verdicts: r
 
 export type AnsweredCase = { row: TopicTreeCasesRow; verdict: TopicTreeVerdictsRow; judged: JudgedCase };
 
-const revisionOf = (row: TopicTreeCasesRow) => (["merge", "split"] as const)
+const revisionOf = (row: TopicTreeCasesRow) => (["merge", "split", "proposal"] as const)
   .find(kind => row.features.some(feature => feature.name === REVISION_FEATURES[kind]));
 
 /** The answered questions drawn for one window, each once. */

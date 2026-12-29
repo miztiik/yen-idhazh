@@ -220,13 +220,14 @@ file the share of events in a topic that have one.
 
 After linking, each daily [map run](track-topics.md#running-every-day) checks
 again the events and topics that hold a story of its window; a placement run
-checks none. It only proposes a change; the graph store holds the proposal, and
-the change is applied once `tree.merge_split_agreeing_runs` (10, its maximum)
-workflow runs have proposed it. It is at the maximum because the merge rule still
-proposes events that are different happenings, and a merge is permanent. A run
-that checks the same events and does not propose it again drops it. A split's
-proposal names every story cluster or event that would leave, so runs agree only
-on the same split.
+checks none. It only proposes a change; the graph store holds the proposal until
+`tree.merge_split_agreeing_runs` (2) workflow runs have proposed it. A split or a
+topic change then applies. An event merge applies only once
+[the judge](topic-tree-judging.md#the-questions) has also said the two events'
+founding reports tell one happening; until then each run asks that question about
+the pair. A run that checks the same events and does not propose it again drops
+it. A split's proposal names every story cluster or event that would leave, so
+runs agree only on the same split.
 
 **Events.** Average-link clustering (`@gmod/hclust`) of story clusters, whatever
 order they arrived in. While a
@@ -238,14 +239,14 @@ own. Otherwise they score their meaning cosine.
 | Change | Proposed when | What happens |
 | --- | --- | --- |
 | Split | Average link keeps a part of the event apart from its founding cluster, at the scorer's cut, or else at `tree.founder_floor` (0.75), and the part's centre is below that floor against the founder | The part becomes a new event, founded by its earliest report; the old event keeps its ID. While a leaving part holds more reports than the founder's part, the whole split waits, since the ID would have to follow it |
-| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.9, with the join rule's lift for shared names), and that hold no [editions of one series](#editions-of-a-recurring-series) | The event with more reports keeps its ID and founder; the other becomes its alias |
+| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, whose founding clusters average link puts together, at the scorer's cut, or else at `events.link_similarity` (0.9, with the join rule's lift for shared names), and that hold no [editions of one series](#editions-of-a-recurring-series) | Once the judge confirms the pair, the event with more reports keeps its ID and founder; the other becomes its alias |
 
 A pair is compared for a merge when the two share at least
 `tree.merge_shared_names` (1) name that at most `tree.merge_name_max_events` (5)
 events use, or a [link](#links-between-story-clusters) joins their story
 clusters. Agreed pairs can chain three or more events together. The one with the
 most reports keeps its ID and takes only the events that would merge with it on
-their own; the others stay as they are.
+their own and that the judge confirmed with it; the others stay as they are.
 
 **Topics**, on runs that keep the saved topics:
 
@@ -260,7 +261,7 @@ model names it. A full fit never splits a saved topic into parts this merge rule
 would join again.
 
 Every merge and split is a tree change with its evidence. The judge is asked
-about each event merge and split, which gives their
+about each event merge and split again after it applies, which gives their
 [precision](topic-tree-judging.md#the-scores); a split that moves out clusters a
 merge moved in within `tree.reversal_days` (30) counts as a reversal.
 
@@ -377,6 +378,12 @@ the founding story.
 
 **A change waits for a second run.** One day's reports can tip a grouping, and a
 change made on one run could be undone the next.
+
+**A merge waits for the judge.** Of the 192 merges queued on 2026-12-28, read by
+eye, 43 joined one happening, 128 joined different ones and 21 could not be told.
+No rule on similarity, shared names or size that kept half of the right merges was
+right more than one time in three, and an alias is never taken back. So the merge
+rule only decides what is worth asking.
 
 **Founders decide merges and splits.** Average link alone would let a chain of
 overlapping reports join two stories that began apart, and a part that only
