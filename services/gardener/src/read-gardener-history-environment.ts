@@ -6,6 +6,7 @@ import { GardenerTaskError } from "./capture-gardener-failure";
 import { readGardenerControlRun } from "./read-gardener-control-run";
 import type { GardenerControlRun } from "./read-gardener-control-run";
 import { MANUAL_DISPATCH_EVENT } from "./read-gardener-dispatch";
+import { readGardenerWakeRunId } from "./read-gardener-wake-run-id";
 import { readRepository } from "./read-repository-slug";
 import { readRunAttempt } from "./read-run-attempt";
 import { daysBetween, formatUtcDay, readUtcDay } from "./read-utc-day";
@@ -28,7 +29,11 @@ type GardenerHistoryRun = {
 
 export type GardenerHistoryCheckEnvironment = GardenerHistoryRun & { readonly force: boolean };
 
-export type GardenerHistoryRewriteEnvironment = GardenerHistoryRun & { readonly today: string };
+export type GardenerHistoryRewriteEnvironment = GardenerHistoryRun & {
+  readonly today: string;
+  // The wake's run id, which the squash's row is filed under.
+  readonly wake_run_id: string;
+};
 
 // What both owners read the same way. A local run has no run identity and takes `local` and attempt 1; the revision
 // is always required.
@@ -81,7 +86,10 @@ function readCutDay(text: string | undefined, clockDay: string): string {
 export function readGardenerHistoryRewriteEnvironment(env: Readonly<Record<string, string | undefined>>, clockDay: string): GardenerHistoryRewriteEnvironment {
   try {
     requireHistoryJob(env);
-    return { ...readHistoryRun(env), today: readCutDay(env.TODAY, clockDay) };
+    const run = readHistoryRun(env);
+    const today = readCutDay(env.TODAY, clockDay);
+    const wake_run_id = readGardenerWakeRunId(env.RUN_ID || `${today}-${run.run_id}`, run.run_id);
+    return { ...run, today, wake_run_id };
   } catch (error) {
     throw new GardenerTaskError("INPUT", error);
   }

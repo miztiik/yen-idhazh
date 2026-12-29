@@ -29,9 +29,14 @@ function expectRefused(changes: Record<string, string | undefined>, clockDay: st
 
 describe("the environment of the step that rewrites", () => {
   test("is read whole for a scheduled wake and for a manual dispatch", () => {
-    const whole = { revision: REVISION, run_id: "17", attempt: 2, today: "2026-12-22", control: null, unprepared: true };
+    const whole = { revision: REVISION, run_id: "17", attempt: 2, today: "2026-12-22", wake_run_id: "2026-12-22-17", control: null, unprepared: true };
     expect(read()).toEqual(whole);
     expect(read({ GITHUB_EVENT_NAME: "workflow_dispatch" })).toEqual(whole);
+  });
+
+  test("files the row under the wake's run id the plan job named, and refuses another run's", () => {
+    expect(read({ RUN_ID: "2026-12-21-17" })).toMatchObject({ wake_run_id: "2026-12-21-17", control: null });
+    expectRefused({ RUN_ID: "2026-12-22-18" });
   });
 
   test("measures under the control run id when the runner prepared the machine runtime", () => {

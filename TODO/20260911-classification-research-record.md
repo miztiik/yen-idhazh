@@ -10,9 +10,10 @@ is a row anybody is executing.
 ## 1. What this records
 
 This is the decision and research record for the design conversation of
-2026-09-10 and 2026-09-11. It produced the now-retired classification and
-day-ledger plans and the remaining placement plan,
-[`20260910-25-placement-plan.md`](20260910-25-placement-plan.md).
+2026-09-10 and 2026-09-11. It produced the now-retired classification,
+day-ledger and placement plans. The current outcomes live in
+[`../docs/concepts/classification.md`](../docs/concepts/classification.md) and
+[`../docs/concepts/placement.md`](../docs/concepts/placement.md).
 Its job is to let a future agent reconstruct **why** those three plans say what
 they say, without the conversation: every decision, who took it and on what day,
 the measurement behind it, and the alternatives that were rejected and the
@@ -371,8 +372,7 @@ Named here so they are not lost. None of them is a row of plan 23, 24 or 25.
   comment explaining what prerendering used to give for free before the reading
   routes were split on 2026-09-01. **The app UI should not use it.**
   **Superseded the same day.** No UI shell plan-doc exists or is planned, and
-  [`20260911-26-retire-prerender-plan.md`](20260911-26-retire-prerender-plan.md)
-  took the gap. Reading the tree changed the answer: the dated reading routes
+  The completed prerender cleanup took the gap. Reading the tree changed the answer: the dated reading routes
   stopped prerendering on 2026-09-09 and six routes deliberately did not, with
   the reasons written beside the code, so the guard is legacy and the routes are
   a live decision. That plan rules the six stay, deletes the guard, and prices
@@ -420,8 +420,8 @@ Three consequences, stated plainly:
 
 - [`../docs/concepts/classification.md`](../docs/concepts/classification.md) - the current classification contract and reader treatment.
 - [`../docs/concepts/partitions.md`](../docs/concepts/partitions.md) - the current day/month partition rule that replaced the retired ledger plan.
-- [`20260910-25-placement-plan.md`](20260910-25-placement-plan.md) - the placement work the same conversation split out; section 4's synthesis is the finding it should be read against.
-- [`20260911-26-retire-prerender-plan.md`](20260911-26-retire-prerender-plan.md) - the plan that took the prerender finding in section 8 and, having read the tree, ruled the opposite way on half of it.
+- [`../docs/concepts/placement.md`](../docs/concepts/placement.md) - current placement, filing and legacy cross-file treatment.
+- [`../docs/architecture/publishing/frontend.md#design-rationale`](../docs/architecture/publishing/frontend.md#design-rationale) - the current prerender ruling after the guard retired.
 - [Summary and plan call](../docs/architecture/summarize/prompt.md#the-second-call-writes-this-summary-and-the-article-is-read-once) - the current two-call behavior.
 - [`../docs/reference/pipeline-cost.md`](../docs/reference/pipeline-cost.md) - the instrument log section 3 cites rather than restates.
 - [`../docs/architecture/contracts/determinism.md`](../docs/architecture/contracts/determinism.md) - the page the determinism decision rewrites.

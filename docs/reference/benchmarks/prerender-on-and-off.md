@@ -1,13 +1,14 @@
 # What prerendering weighs, on and off, 2026-09-12
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-29
 Living, one question one answer. The reading below was taken on one day and
 the date is in the title; a re-run of this measurement REPLACES this page and
 moves **Last Updated**, and git history holds what it said.
 
-Plan 26 ruled that the prerendered routes stay, on four facts written in prose
-([`../../../TODO/20260911-26-retire-prerender-plan.md`](../../../TODO/20260911-26-retire-prerender-plan.md)
-section 0.2). A ruling defended only in prose can be argued with; a ruling with
+The current prerender ruling and its reasons live in
+[`frontend.md`](../../architecture/publishing/frontend.md#design-rationale).
+The inventory and byte reading below are the fixed 2026-09-12 case, not a
+claim about today's route count. A ruling defended only in prose can be argued with; a ruling with
 a number beside it can be overturned by a better number. This run is that
 number. One tree was built both ways - as it stands, and with the seven
 `export const prerender = true` declarations deleted and nothing else changed -
@@ -215,4 +216,4 @@ root document.
 - [`../site-weight.md`](../site-weight.md) - current size controls and loading trade-offs.
 - [`../agent-notes/gates-and-builds.md`](../agent-notes/gates-and-builds.md) - the pin, the `EPERM` trap, and why `vite build` alone is not the build.
 - [`../../architecture/publishing/frontend.md`](../../architecture/publishing/frontend.md) - what the prerendered routes are for.
-- [`../../../TODO/20260911-26-retire-prerender-plan.md`](../../../TODO/20260911-26-retire-prerender-plan.md) - section 0.2 is the ruling this priced, section 6 is the reversal it prices.
+- [`../../architecture/publishing/frontend.md`](../../architecture/publishing/frontend.md#rejected-alternatives) - the current ruling and reversal cost.

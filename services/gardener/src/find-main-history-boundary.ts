@@ -32,6 +32,13 @@ export function cutOfDay(today: string, keepDays: number): { readonly seconds: n
   return { seconds: cut / 1000, day: formatUtcDay(cut) };
 }
 
+/** How many commits `sha` reaches, itself included. */
+export async function countCommits(git: HistoryGit, sha: string): Promise<number> {
+  const counted = Number((await git.readText({ subcommand: "rev-list", args: ["--count", sha, "--"] })).trim());
+  if (!Number.isSafeInteger(counted) || counted < 1) throw new HistoryGitOutputRefused("rev-list");
+  return counted;
+}
+
 /**
  * The boundary is the last commit of the unbroken run, from the root along first parents, whose author dates
  * are all at or before the cut. So a commit near the tip that was authored long before it landed cannot pull
@@ -60,8 +67,7 @@ export async function findMainHistoryBoundary(
   if (boundary === undefined) return { status: "nothing-old-enough", day: cut.day };
   if (boundary.sha === input.tip) return { status: "boundary-is-tip", day: cut.day };
 
-  const counted = Number((await git.readText({ subcommand: "rev-list", args: ["--count", boundary.sha, "--"] })).trim());
-  if (!Number.isSafeInteger(counted) || counted < 1) throw new HistoryGitOutputRefused("rev-list");
+  const counted = await countCommits(git, boundary.sha);
   if (counted <= 1) return { status: "already-pruned", day: cut.day, boundary: boundary.sha, behind: counted };
   return {
     status: "squashable",

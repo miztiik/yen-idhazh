@@ -17,6 +17,7 @@ import { SHARD_JOB, SYSTEM_CLOCK, ShardIdentitySchema } from "./declare-shard-ru
 import type { FinishedTask, ShardClock, ShardIdentity, ShardRun } from "./declare-shard-run";
 import type { TaskContext } from "./declare-task-context";
 import { TaskInputError } from "./declare-task-errors";
+import { formatUtcInstant } from "./format-utc-instant";
 import { FileListing } from "./list-task-files";
 import type { GardenerDeclarations } from "./read-gardener-declarations";
 import { readDownloadBudget } from "./read-download-budget";
@@ -68,8 +69,6 @@ export type TimeTask = (name: string, run: () => Promise<RanTask>) => Promise<Ra
 
 type DoneTask = Readonly<{ held: BoundTask; context: TaskContext; ran: RanTask }>;
 
-// A UTC instant to the second, which is the one shape the instants of a record take.
-const instantOf = (milliseconds: number): string => new Date(milliseconds).toISOString().replace(/\.\d{3}Z$/, "Z");
 const sorted = (paths: Iterable<string>): string[] => [...new Set(paths)].sort();
 
 // What a task changed in the tree, and so lands. A dry run's writes and deletions are only reported, so they land
@@ -168,7 +167,7 @@ export async function runShardTasks(input: RunShardTasksInput): Promise<ShardRun
     ));
   }
   // Read once, after the last check: every row of the record says the same instant its work ended.
-  const workEndedAt = instantOf(clock.now());
+  const workEndedAt = formatUtcInstant(clock.now());
   const rows = done.map(each => rowOfPass(each.ran.pass, {
     task: each.held.name, context: each.context, durationMs: each.ran.durationMs, workEndedAt,
     downloadedBytes: budget.downloaded_bytes,

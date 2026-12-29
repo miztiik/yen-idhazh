@@ -1,6 +1,6 @@
 # The served day, and the documents that stopped being written
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-29
 
 A dated address used to be answered by a document a build wrote for that date.
 It is answered by one shell and one fetched file now. This page holds that
@@ -220,7 +220,7 @@ So (b) is a persisted-contract change that buys a cleaner diagram and zero bytes
 - [what-a-published-item-says-about-itself.md](what-a-published-item-says-about-itself.md) - the item fields the nine names above carry.
 - [what-a-month-shard-holds-and-how-it-reaches-a-browser.md](what-a-month-shard-holds-and-how-it-reaches-a-browser.md) - the staging step, and the index a search result comes back through.
 - [what-the-site-weighs-and-when-it-stops-fitting.md](what-the-site-weighs-and-when-it-stops-fitting.md) - the instrument every runway figure here came off.
-- [frontend.md](frontend.md) - the shell that answers a dated address, and the eight routes still prerendered.
+- [frontend.md](frontend.md) - the shell that answers a dated address, the sixteen current prerendered addresses and the six generated browser entries.
 - [retention.md](retention.md) - the next lever, now that the document tricks are spent.
 - [../contracts/schemas.md](../contracts/schemas.md) - `DigestView`, its version stamp and the read-side migration rule.
 - [../../reference/site-weight.md](../../reference/site-weight.md#growth-estimates) - the inputs and units for a site-growth estimate.

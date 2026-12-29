@@ -327,6 +327,7 @@ jobs:
       - name: Install what the history job imports
         run: |
           bun install --frozen-lockfile --cwd gardener-instrument/packages/common-contracts
+          bun install --frozen-lockfile --cwd gardener-instrument/packages/ledger-file-writer
           bun install --frozen-lockfile --cwd gardener-instrument/services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd gardener-instrument/services/gardener
 
