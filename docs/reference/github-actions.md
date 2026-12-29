@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -666,6 +666,15 @@ and [weight rules](site-weight.md).
   a dropped optional step fail a test would give that step a second behaviour
   production must not have. The scorer is off by default there because those
   runs did not carry its download and memory and nobody asked them to test it.
+- A job downloads only the folders it reads, because committed data outweighs
+  code by more than ten to one. A job that reads none of `corpus/`, `state/` or
+  `frontend/public/` leaves all three out. Any other frequent job leaves out
+  `corpus/story-dataset-1/`, which only the offline study tools read. On
+  `ubuntu-latest` a full checkout took about 31 s, without the story dataset
+  23 s and without any data folder 5 s (2026-12-29, three runs each). A job
+  that starts reading an excluded folder removes that line from its checkout.
+  A job that runs `git archive` keeps the full tree, because Git then reads
+  every file in the commit and fails when an excluded one is missing.
 
 ## See also
 
