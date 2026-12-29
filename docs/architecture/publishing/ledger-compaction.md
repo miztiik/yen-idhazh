@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-29
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -295,6 +295,15 @@ daily mark, then the due days - under one cap of `max_periods_per_run`, and
 written is left out of that list, since it holds its raw files. A planner index
 is never rebuilt from its files.
 
+**An older-version planner raw file is left where it is.** A raw file with the
+current envelope but an older row version cannot join a current compact file, so
+it is not compaction input, and no step moves or deletes it; feed history still
+reads it. Its day packs from the current files, counts the files left in
+`set_aside` and notes `set-aside`. A day holding only such files is recorded
+`empty` with that count, so a reader sees a short count rather than a missing day,
+and it is not taken again for them. An older-version compact file, like any other
+file that cannot be read, still refuses its period.
+
 ### Host fingerprint packing
 
 Host settlement keys a generic capture on UTC date, run, pipeline, task and
@@ -340,8 +349,10 @@ finished event names the stage and a code, never the cause's text
 A planner source written under an old native envelope or row schema is answered
 `refused` with `reason: "unsupported-member"` and its path, not thrown as a
 failure. The Gardener refuses that period as `packed-file-unreadable`; it does
-not convert, rewrite or delete the old file. Maintenance recognizes the reader's
-typed format error before handling other malformed-file errors.
+not convert, rewrite or delete the old file. A raw file with only an older row
+version never reaches the writer ([the planner ledgers](#a-day)).
+Maintenance recognizes the reader's typed format error before handling other
+malformed-file errors.
 
 Before a shard lands, it compares every file it wrote or deleted with the
 commit it ran on, and lands nothing when `main` has changed one
@@ -378,7 +389,8 @@ refuses, moves to the ledger's set-aside folder
 counts it in `set_aside`, and the pass notes `set-aside` with the day. A day
 taken again keeps the count its entry had and adds to it. The host-fingerprint
 and planner ledgers are the exception: the pass moves none of their files and
-refuses the day instead. **A day holding more than
+refuses the day instead, except for an older-version planner raw file, which it
+leaves in place. **A day holding more than
 `max_raw_files_per_period` readable files packs its oldest that many**, the
 order settling relies on. The rest stay in its folder, the mark moves past the
 day, the pass ends `ceiling` at it with the note `carried-over`, and the next
@@ -787,7 +799,8 @@ entry that calls the period whole while it holds only the rows that ran again.
 
 **`host-fingerprint` and the planner ledgers move nothing aside.** A file they
 cannot read, or one an index names and the tree lacks, refuses its period, and
-every file stays where it is. For a planner ledger the fault is
+every file stays where it is; an older-version planner raw file is left out of
+its period instead. For a planner ledger the fault is
 `packed-file-unreadable`. For `host-fingerprint` it is `manual-action` for a raw
 file, `raised` for a month file its year cannot read, and
 `packed-file-unreadable` otherwise.

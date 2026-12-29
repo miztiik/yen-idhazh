@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-29
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -477,7 +477,7 @@ the cause in `fault`, one closed word of `GardenerFaultSchema`
 | 3 | `api-unavailable` | `deferred` | GitHub's API answered 429, 5xx, or a 403 with `x-ratelimit-remaining: 0` or any `retry-after` header; or a connection failed or timed out | The next wake asks again; nothing inside a wake does |
 | 4 | `range-starts-late` | `deferred` | A range a person named starts after a period that is ready before it | The person widens the range |
 | 5 | `no-month-to-reopen` | `deferred` | A raw day sits in a month the monthly mark is past that no monthly entry names | Its files wait for a person ([ledger-compaction.md](ledger-compaction.md#a-late-file)) |
-| 6 | `packed-file-unreadable` | `deferred` | A packed day or month file a pass needs cannot be read or is not there, or a planner ledger's source file cannot be used | A person restores the file from git history |
+| 6 | `packed-file-unreadable` | `deferred` | A packed day or month file a pass needs cannot be read or is not there, or a planner ledger's source file cannot be used (an older-version raw file is left in place instead) | A person restores the file from git history |
 
 `recovered` lists every fault the pass recorded instead of stopping, one note for
 each period or member it took or adopted, in the order it met them:

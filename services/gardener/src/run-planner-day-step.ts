@@ -2,13 +2,31 @@
 import { classifyRawDays } from "./classify-raw-days";
 import { collectDecodedGarbage } from "./collect-decoded-garbage";
 import { stopAtCeiling, type Stop } from "./declare-compaction-stop";
+import type { FileListing } from "./list-task-files";
 import { nameDaysBeforeFirst } from "./name-days-before-first";
 import { compactPathOf } from "./name-ledger-folders";
 import { dayFilePathsOf, namePeriodPaths } from "./name-period-paths";
+import { plannerRawFilesOf } from "./name-planner-sources";
 import { daysFromTo } from "./name-utc-periods";
 import { planPlannerWork } from "./plan-planner-work";
 import { refusePeriod } from "./refuse-period";
+import { splitHistoricalRawFiles } from "./split-historical-raw-files";
 import { takePlannerPeriod, type PlannerStep } from "./take-planner-period";
+
+// A day at or below the mark whose raw files are all an older row version has nothing left to take.
+async function rawDaysToTake({ context, declaration, folders, record }: PlannerStep, listing: FileListing) {
+  const mark = record.marks.daily;
+  const days: string[] = [];
+  for (const day of record.rawDays) {
+    if (mark !== null && day <= mark) {
+      const files = plannerRawFilesOf(listing, folders, day);
+      const { current, historical } = await splitHistoricalRawFiles(context.repo_root, declaration, files);
+      if (historical.length > 0 && current.length === 0) continue;
+    }
+    days.push(day);
+  }
+  return days;
+}
 
 /**
  * A closed period that raw files landed in, the days that wait to be taken again, the new days and the days that move
@@ -30,14 +48,15 @@ export async function runPlannerDayStep(step: PlannerStep): Promise<readonly Sto
   const entries = record.entriesNow();
   const monthlyEntries = new Set(entries.monthly.keys());
   const yearlyEntries = new Set(entries.yearly.keys());
-  const { again } = classifyRawDays({ rawDays: record.rawDays, marks: record.marks, monthlyEntries, yearlyEntries });
+  const rawDays = await rawDaysToTake(step, listing);
+  const { again } = classifyRawDays({ rawDays, marks: record.marks, monthlyEntries, yearlyEntries });
   const backfill = nameDaysBeforeFirst(again, entries);
   listing = await namePeriodPaths({ listing, folders, record, emit, days: backfill, paths: dayFilePathsOf(folders, backfill) });
 
   // A period this pass already wrote holds its raw files, which are on disk and staged for deletion until the commit.
   const written = new Set(changes.writes.map(write => write.path));
   const plan = planPlannerWork({
-    rawDays: record.rawDays, days: [...newDays, ...backfill], marks: record.marks, monthlyEntries, yearlyEntries,
+    rawDays, days: [...newDays, ...backfill], marks: record.marks, monthlyEntries, yearlyEntries,
     isWritten: (period, covers) => written.has(compactPathOf(folders, period, covers)),
   });
   if (plan.status === "refused") {

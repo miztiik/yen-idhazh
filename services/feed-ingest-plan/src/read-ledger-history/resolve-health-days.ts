@@ -138,11 +138,10 @@ export async function resolveHealthDays(input: {
   }
   const selected = [...days.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-input.health_window_days);
   const from = selected[0]?.day;
+  // set_aside is not a gap here: a planner period counts older raw files left in place, which this history reads.
   if (from !== undefined && compact.some(index => compactPeriods(index).some(entry =>
     (entry.state === "lost" && entry.covers >= from && entry.covers <= input.now.slice(0, 10))
-      || entry.lost_days.some(day => day >= from && day <= input.now.slice(0, 10))
-      || (entry.set_aside > 0 && entry.covers >= from.slice(0, entry.covers.length)
-        && entry.covers <= input.now.slice(0, entry.covers.length))))) {
+      || entry.lost_days.some(day => day >= from && day <= input.now.slice(0, 10))))) {
     notices.push("health_coverage_gap");
   }
   for (const [position, day] of selected.entries()) {

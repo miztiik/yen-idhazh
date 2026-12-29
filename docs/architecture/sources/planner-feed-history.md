@@ -1,6 +1,6 @@
 # Feed history used by the TypeScript planner
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Which saved observations can change feed rest and measured reliability?
 The isolated planner reads required `feed-health-state` fields from intact
@@ -114,7 +114,10 @@ identity and canonical digest over every stored column before projection. Extra
 columns do not affect a calculation, but remain part of that integrity check.
 Required-field gaps are partial evidence, not a migration or a failed planning
 request. Full-row reads, new writes, compaction, publication and current-run
-delivery still require the complete current row schema and stamp. Live
+delivery still require the complete current row schema and stamp. The Gardener
+leaves an older-version raw file in place and counts it in its day's
+`set_aside` ([compaction](../publishing/ledger-compaction.md)); health history
+reads that file itself, so the count is not a history gap. Live
 telemetry omits a valid file with the current envelope but a historical row
 stamp, reports that path and preserves a per-day data gap. The expected format
 omission does not make the workflow a `partial_failure`; corrupt current files

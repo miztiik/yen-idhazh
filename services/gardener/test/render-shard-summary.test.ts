@@ -200,7 +200,7 @@ describe("no text of a file or an exception", () => {
     const escaped = "&lt;b&gt;\\*\\_\\[x\\]\\|\\\\\\`&amp;";
 
     expect(page).toContain(`stopped while it worked on ${escaped} |`);
-    expect(page).toContain(`- \`slow\`, ${escaped} and 1 more: a file it could not read moved to the set-aside folder (set-aside)`);
+    expect(page).toContain(`- \`slow\`, ${escaped} and 1 more: a file it could not read was set aside: moved to the set-aside folder, or left where it is in a planner ledger (set-aside)`);
     expect(page).not.toContain("<b>");
   });
 

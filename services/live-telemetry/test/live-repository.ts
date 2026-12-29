@@ -5,22 +5,13 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   COMPACT_INDEX_VERSION, createCandidateId, deriveUrlKey, FeedHealthStateRowContract,
-  FeedHealthStateRowSchema, PLANNER_ENVELOPE_VERSION, PlannerStoredFileEnvelopeSchema,
-  RejectedArticleRowContract, RejectedArticleRowSchema, StrictPublishedRowContract,
+  FeedHealthStateRowSchema, RejectedArticleRowContract, RejectedArticleRowSchema, StrictPublishedRowContract,
 } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import type { LedgerRowContract } from "@idhazh/ledger-file-writer";
-import { z } from "zod";
-import { buildArrowTable } from "../../../packages/ledger-file-writer/src/parquet/arrow-builder";
-import { LEDGER_PARQUET_WRITER } from "../../../packages/ledger-file-writer/src/parquet/envelope-footer";
-import { digestRows } from "../../../packages/ledger-file-writer/src/parquet/row-digest";
-import {
-  readParquetEngineVersion, serializeParquet,
-} from "../../../packages/ledger-file-writer/src/parquet/wasm-serializer";
-import { describeObjectSchema } from "../../../packages/ledger-file-writer/src/row-schema";
-import { createPlannerFileId } from "../../../packages/ledger-file-writer/src/uuid/file-id";
 import { plannerRecordings } from "../../../packages/ledger-file-writer/test/planner-recordings";
+import { writeOlderFeedHealth } from "../../../packages/ledger-file-writer/test/write-older-feed-health";
 import { loadLiveConfig } from "../src/load-live-config";
 import { readLiveSettings } from "../src/read-live-settings";
 import { createGitRunner } from "../src/run-git";
@@ -82,12 +73,6 @@ export async function commitAndPush(work: string, paths: readonly string[], bran
 
 export const gitRunner = (root: string) => createGitRunner({ root, timeoutMs: config.git_timeout_ms });
 
-const HistoricalFeedHealthStateRowSchema = z.strictObject(Object.fromEntries(
-  Object.entries(FeedHealthStateRowSchema.shape).filter(
-    ([name]) => name !== "publisher_id" && name !== "article_request_outcomes",
-  ),
-) as Omit<typeof FeedHealthStateRowSchema.shape, "publisher_id" | "article_request_outcomes">);
-
 async function writeRaw<Row extends object>(
   work: string, ledger: string, day: string, rowContract: LedgerRowContract<Row>, rows: readonly Row[],
   writerContext?: WriterIdentity,
@@ -123,39 +108,10 @@ export async function writeFeedHealth(
 ): Promise<string> {
   const settings = await readLiveSettings(work);
   const ledger = settings.ledgers.find(entry => entry.registration.name === "feed-health-state")!;
-  const seed = plannerRecordings(day).find(entry => entry.name === "feed-health-state")!.row;
   if (rowVersion !== FeedHealthStateRowContract.schemaVersion) {
-    const historicalInput = Object.fromEntries(Object.entries({ ...seed, feed_id: feedId }).filter(
-      ([name]) => name !== "publisher_id" && name !== "article_request_outcomes",
-    ));
-    const row = HistoricalFeedHealthStateRowSchema.parse(historicalInput);
-    const columns = describeObjectSchema(HistoricalFeedHealthStateRowSchema).fields;
-    const writtenAtMs = Date.parse(`${day}T10:00:00Z`);
-    const writerVersion = await readParquetEngineVersion();
-    const envelope = PlannerStoredFileEnvelopeSchema.parse({
-      version: PLANNER_ENVELOPE_VERSION, row_schema_version: rowVersion,
-      tier: "raw", ledger: "feed-health-state", covers: day, period: null,
-      file_id: createPlannerFileId(writtenAtMs), content_sha256: digestRows([row], columns),
-      writer: LEDGER_PARQUET_WRITER, writer_version: writerVersion,
-      compression: settings.writer.compression_raw, updated_at: new Date(writtenAtMs).toISOString(),
-    });
-    const metadata = new Map<string, string>([
-      ["envelope_version", envelope.version], ["schema_version", envelope.row_schema_version],
-      ["tier", envelope.tier], ["ledger", envelope.ledger], ["covers", envelope.covers],
-      ["file_id", envelope.file_id], ["content_sha256", envelope.content_sha256],
-      ["writer", envelope.writer], ["writer_version", envelope.writer_version],
-      ["compression", envelope.compression], ["updated_at", envelope.updated_at!],
-    ]);
-    const rendered = await serializeParquet(
-      buildArrowTable(columns, [row]), metadata, settings.writer.compression_raw,
-    );
-    const path = `state/raw/${ledger.registration.prefix.join("/")}/${day.slice(0, 4)}/${day.slice(5, 7)}/${
-      day.slice(8, 10)}/${envelope.file_id}.parquet`;
-    const target = join(work, path);
-    await mkdir(dirname(target), { recursive: true });
-    await Bun.write(target, rendered.data);
-    return path;
+    return writeOlderFeedHealth(work, day, feedId, ledger.registration.prefix, settings.writer.compression_raw, rowVersion);
   }
+  const seed = plannerRecordings(day).find(entry => entry.name === "feed-health-state")!.row;
   const row = FeedHealthStateRowSchema.parse({
     ...seed, feed_id: feedId,
     publisher_id: `${feedId}-publisher`,
