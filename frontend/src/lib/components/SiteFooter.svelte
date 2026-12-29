@@ -62,6 +62,12 @@
 							<span>Console</span>
 						</a>
 					</li>
+					<li>
+						<a href="{base}/docs/" rel="external">
+							<span class="glyph docs"><Icon id="docs" size={16} /></span>
+							<span>Docs</span>
+						</a>
+					</li>
 					<li>{@render sourceCode(true)}</li>
 				</ul>
 			{/if}
@@ -156,6 +162,9 @@
 	}
 	.console {
 		color: var(--glyph-tone-2);
+	}
+	.docs {
+		color: var(--glyph-tone-0);
 	}
 	.code {
 		color: var(--glyph-tone-7);

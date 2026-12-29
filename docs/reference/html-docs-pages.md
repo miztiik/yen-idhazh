@@ -2,9 +2,10 @@
 
 **Last Updated**: 2026-12-29
 
-Which files make up the interactive HTML docs, and what does a page need to join
-them? Open [docs/index.html](../index.html) in a browser from a checkout; there
-is no build and no server.
+Which files make up the interactive HTML docs, what does a page need to join
+them, and how does the site serve them? The site serves them under `/docs/`,
+linked from its menu and footer. From a checkout, open
+[docs/index.html](../index.html) in a browser; there is no build and no server.
 
 ## Files
 
@@ -15,8 +16,26 @@ is no build and no server.
 | [assets/draw-docs-frame.js](../assets/draw-docs-frame.js) | Theme, header, contents bar, breadcrumbs, previous and next, footer. |
 | [assets/draw-docs-rail.js](../assets/draw-docs-rail.js) | The left rail: every page, and the headings of the page on screen. |
 | [assets/docs-frame.css](../assets/docs-frame.css) | Layout, type and shared parts, on the site's tokens. |
+| [stage-docs-pages.ts](../../frontend/scripts/stage-docs-pages.ts) | Which of these files the site build copies into its `docs/`. |
+| [publish-docs-file.ts](../../frontend/scripts/publish-docs-file.ts) | What changes in each copy, so it works on the site. |
 
-Charts load d3 from cdn.jsdelivr.net. Without it, the pages' numbers still work.
+Charts load d3 from cdn.jsdelivr.net from a checkout. Without it, the pages'
+numbers still work.
+
+## What the site build changes
+
+The build copies only the pages `list-docs-pages.js` names and the files they
+load, and changes the copies:
+
+- Links to Markdown and code open the file in the repository. A link to a file
+  that does not exist fails the build.
+- d3 is served by the site. A page loading any other third-party script fails
+  the build.
+- Each page gets a content policy that runs only the site's files and the page's
+  own inline scripts.
+- The frame links back to the digest and to the repository.
+
+A change to a page, style or script here runs the site build in CI.
 
 ## What a page gives the frame
 
@@ -44,7 +63,9 @@ bun run --cwd packages/curious-chat bundle:docs
 ## Design rationale
 
 - The site's tokens, fonts and theme key are linked rather than copied, so the
-  docs change with the site, and one theme choice covers both on one origin.
+  docs change with the site, and one theme choice covers both.
+- Only the named pages reach the site, so a build reads a fixed set of files and
+  nothing reaches readers unlisted.
 - Text is set in Manrope, the face of the home page's top stories, so the docs
   read as one family with them; the wordmark keeps the site's own face.
 - The scripts are plain scripts, not modules, because a browser will not load a

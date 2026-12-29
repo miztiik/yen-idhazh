@@ -11,6 +11,8 @@
 		moon: '<g transform="scale(0.09375)" fill="currentColor"><path d="M227.89,147.89A96,96,0,1,1,108.11,28.11,96.09,96.09,0,0,0,227.89,147.89Z" opacity="0.2"/><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></g>',
 		contents: '<path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 		home: '<path d="M3 11 12 4l9 7v9H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+		back: '<path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+		source: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 		top: '<path d="m18 15-6-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
 	};
 
@@ -91,11 +93,14 @@
 		const at = findCurrentPage(pages);
 		const page = pages[at];
 		const home = new URL('index.html', docsRoot).href;
+		// Only the site's copy of the page list names the site around the docs; a checkout has none.
+		const site = window.docsSite;
+		const siteHome = site ? new URL(site.home, docsRoot).href : null;
 
 		const header = el('header', { class: 'docs-header' },
 			el('div', { class: 'identity' },
-				el('a', { class: 'wordmark', href: home }, 'Yen Idhazh'),
-				el('span', { class: 'page-name' }, 'Docs')),
+				el('a', { class: 'wordmark', href: siteHome ?? home }, 'Yen Idhazh'),
+				el('a', { class: 'page-name', href: home }, 'Docs')),
 			themeButton());
 
 		const rail = el('nav', { id: 'docs-rail', class: 'docs-rail', popover: '', 'aria-label': 'Docs' });
@@ -106,10 +111,15 @@
 			...trail.map((name, index) => el('li', {}, index === 0 ? el('a', { href: home }, name) : name)));
 		const bar = el('div', { class: 'docs-bar' }, contents, el('nav', { 'aria-label': 'Breadcrumb' }, crumbs));
 
+		const footerLink = (href, name, label) =>
+			el('a', { href }, el('span', { class: 'glyph ' + name }, icon(name, 16)), label);
 		const footer = el('footer', { class: 'docs-footer' },
-			el('nav', { 'aria-label': 'End of page' },
-				el('a', { href: home }, el('span', { class: 'glyph home' }, icon('home', 16)), 'Docs home'),
-				el('a', { href: '#top' }, el('span', { class: 'glyph top' }, icon('top', 16)), 'Back to top')));
+			el('nav', { 'aria-label': 'End of page' }, ...[
+				siteHome && footerLink(siteHome, 'back', 'Back to the digest'),
+				footerLink(home, 'home', 'Docs home'),
+				site && footerLink(site.source, 'source', 'Source code'),
+				footerLink('#top', 'top', 'Back to top')
+			].filter(Boolean)));
 
 		document.body.id = 'top';
 		document.body.prepend(header, rail, bar);

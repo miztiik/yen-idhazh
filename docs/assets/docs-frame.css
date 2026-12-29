@@ -120,6 +120,7 @@ a {
 	color: var(--color-text-secondary);
 	font-size: var(--text-sm);
 	font-weight: 600;
+	text-decoration: none;
 }
 
 .icon-button {
@@ -320,8 +321,9 @@ a {
 
 .docs-footer nav {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: center;
-	gap: var(--space-4);
+	gap: 0 var(--space-4);
 }
 
 .docs-footer a {
@@ -338,8 +340,16 @@ a {
 	display: inline-flex;
 }
 
+.glyph.back {
+	color: var(--glyph-tone-3);
+}
+
 .glyph.home {
 	color: var(--glyph-tone-1);
+}
+
+.glyph.source {
+	color: var(--glyph-tone-7);
 }
 
 .glyph.top {
