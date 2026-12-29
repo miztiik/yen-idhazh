@@ -1,7 +1,7 @@
 /** What do the Overview and Line tabs show: the judge the pick rule names, each judge's results and each fold line? */
 import { html } from "hono/html";
 import type { LineReplayArm } from "../../cluster-stories/src/declare-line-replay";
-import type { ArmChange } from "./estimate-fold-lines";
+import type { ArmChange, Range } from "./estimate-fold-lines";
 import { count, scoreBound, share, signed, span, type Html } from "./render-report-parts";
 import type { JudgeScore } from "./score-canary-matrix";
 import { isProvisional, type ReportModel } from "./summarize-canary-report";
@@ -80,6 +80,15 @@ export function renderOverview(model: ReportModel): Html {
     </dl>`;
 }
 
+/** The share-wrong range drawn on a 0 to 100 scale shared by every row; a single value keeps a visible sliver. */
+function shareBar({ low, high }: Range, of: number): Html | "" {
+  if (of <= 0) return "";
+  const from = 100 * low / of;
+  const width = Math.max(100 * (high - low) / of, 1);
+  return html`<svg class="share-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+    <rect class="scale" x="0" y="3" width="100" height="2"></rect><rect class="range" x="${from.toFixed(1)}" y="0" width="${width.toFixed(1)}" height="8"></rect></svg>`;
+}
+
 function lineTable(model: ReportModel, arm: LineReplayArm): Html {
   return html`<div class="scroll"><table class="lines">
     <thead><tr><th scope="col" class="num">Line</th><th scope="col" class="num">Stories folded</th><th scope="col" class="num">Pairs folded</th>
@@ -92,7 +101,7 @@ function lineTable(model: ReportModel, arm: LineReplayArm): Html {
         <td class="num">${count(line.stories)}</td>
         <td class="num">${count(line.folded)}<small>${line.checked} checked</small></td>
         <td class="num">${span(line.wrong)}</td>
-        <td class="num">${share(line.wrong, line.folded)}</td>
+        <td class="num">${share(line.wrong, line.folded)}${shareBar(line.wrong, line.folded)}</td>
         <td class="num">${span(line.repeats)}</td>
         <td class="num">${today ? "-" : span(line.against_today.wrong, signed)}</td>
         <td class="num">${today ? "-" : span(line.against_today.repeats, signed)}</td>
@@ -112,7 +121,8 @@ export function renderLines(model: ReportModel): Html {
       each judged pair is divided by its chance of being judged, and pairs scored outside ${scoreBound(picked.min_score)} to
       ${scoreBound(picked.max_score)} take the nightly verdict.</p>
     <p>A pair is what you ruled it, else what every judge answered. Where the judges split, it is unknown, and a range runs
-      from counting every unknown pair as the same event to counting every one as two events.</p>
+      from counting every unknown pair as the same event to counting every one as two events. The bar under each share
+      wrong draws its range on a 0 to 100% scale.</p>
     <h2>Today's rules with the floor moved to the line</h2>
     ${lineTable(model, "rules")}
     <h2>One line on plain similarity: every pair in a card must clear it</h2>

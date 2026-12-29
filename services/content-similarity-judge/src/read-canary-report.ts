@@ -8,10 +8,10 @@ import { RulingsSchema } from "./declare-canary-report";
 import { SimilarityCanariesSchema } from "./declare-similarity-canaries";
 import { DEFAULT_CONFIG_DIR, REPO_ROOT } from "./freeze-similarity-evaluation";
 import { matrixInputDigest, readMatrixEvidence, readMatrixSettings } from "./read-canary-matrix";
-import { readPublishedDay, type PublishedDay } from "./read-published-sides";
+import { findPublishedSides, readPublishedDay, type PublishedDay } from "./read-published-sides";
 import { decodeUtf8 } from "./read-similarity-config";
 import { CANARY_FILE } from "./read-similarity-preparation-settings";
-import type { ReportFiles } from "./summarize-canary-report";
+import { unreadRuleFolds, type ReportFiles } from "./summarize-canary-report";
 
 export type ReportPaths = { input: string; results: string; replay: string; rulings?: string };
 
@@ -70,9 +70,13 @@ export async function readCanaryReport(
     paths.rulings === undefined ? null : Bun.file(paths.rulings).json().then(raw => RulingsSchema.parse(raw)),
     Bun.file(join(roots.config, CANARY_FILE)).bytes().then(decodeUtf8),
   ]);
+  const readDay = (date: string) => readPublishedDay(roots.repo, date);
+  const outside = unreadRuleFolds(days, input.settings.near_line);
   return {
     input, input_sha256: matrixInputDigest(input), results, days, rulings, settings: report,
     today: recipe.policy.floor_min,
-    cases: await titleKnownCases(input.cases, canaryText, date => readPublishedDay(roots.repo, date)),
+    cases: await titleKnownCases(input.cases, canaryText, readDay),
+    outsideSides: new Map([...await findPublishedSides(outside, recipe.window_hours, readDay)]
+      .map(([key, { left, right }]) => [key, [left, right] as const])),
   };
 }

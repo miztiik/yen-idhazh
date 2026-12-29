@@ -7,7 +7,7 @@ export type AnswerState = "pending" | "accepted" | "refused" | "timeout" | "tran
 export type Answer = { state: AnswerState; verdict: Verdict | null; reason: string | null; seconds: number | null };
 
 const RefusedReply = z.object({ verdict: MatrixVerdictSchema, reason: z.string().optional() });
-const PENDING: Answer = { state: "pending", verdict: null, reason: null, seconds: null };
+export const NOT_READ: Answer = { state: "pending", verdict: null, reason: null, seconds: null };
 
 function parseJson(text: string): unknown {
   try {
@@ -20,7 +20,7 @@ function parseJson(text: string): unknown {
 
 /** A refused reason still leaves its verdict, which the model writes first, in the answer text. */
 export function readAnswer(reading: MatrixReading): Answer {
-  if (reading.state === "not_started") return PENDING;
+  if (reading.state === "not_started") return NOT_READ;
   const seconds = reading.wall_ms / 1000;
   if (reading.state === "accepted") return { state: "accepted", verdict: reading.verdict, reason: reading.reason, seconds };
   if (reading.state !== "invalid") return { state: reading.state, verdict: null, reason: null, seconds };
@@ -34,6 +34,6 @@ export function readAnswers(input: MatrixInput, results: readonly MatrixResult[]
     result.slots.map(slot => [`${slot.model}:${slot.case_id}`, slot.reading] as const)));
   return new Map(input.cases.map(one => [one.id, input.settings.models.map(model => {
     const reading = readings.get(`${model.key}:${one.id}`);
-    return reading ? readAnswer(reading) : PENDING;
+    return reading ? readAnswer(reading) : NOT_READ;
   })]));
 }

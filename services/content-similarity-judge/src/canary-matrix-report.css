@@ -348,9 +348,48 @@ progress {
   border-color: var(--accent);
   color: var(--on-accent);
 }
+.actions button[aria-disabled="true"] {
+  cursor: default;
+}
+.actions button[aria-disabled="true"]:not([aria-pressed="true"]) {
+  opacity: 0.45;
+  border-color: var(--rule);
+}
 .actions .status {
   margin: 0 0 0 8px;
   color: var(--muted);
+}
+.definition-inline {
+  margin-left: auto;
+  color: var(--muted);
+}
+.definition-inline[open] {
+  flex-basis: 100%;
+  max-height: 40vh;
+  overflow: auto;
+}
+.definition-inline p {
+  margin: 8px 0 0;
+  color: var(--ink);
+}
+.narrows {
+  max-width: none;
+  margin: -4px 0 16px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.share-bar {
+  display: block;
+  width: 120px;
+  height: 8px;
+  margin: 4px 0 0 auto;
+}
+.share-bar .scale {
+  fill: var(--rule);
+}
+.share-bar .range {
+  fill: var(--bad-ink);
 }
 kbd {
   margin-left: 6px;
@@ -385,6 +424,10 @@ kbd {
 }
 .blind .veil {
   display: inline;
+}
+/* A listed reason says which way its judge answered, so a hidden pair's reasons are not listed at all. */
+.reasons li.blind {
+  display: none;
 }
 details summary {
   cursor: pointer;

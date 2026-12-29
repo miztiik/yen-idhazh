@@ -11,11 +11,8 @@ const Keyword = z.string().regex(/^[a-z0-9]+(?:[ '-][a-z0-9]+)*$/u);
 
 export const CanaryReportSettingsSchema = z.strictObject({
   history_runs: Positive.max(100),
-  /** The most pairs each ruling-queue group holds; `dissent_min` other judges against the current one is its group. */
-  queue: z.strictObject({
-    current_against_rest: Count, other_split: Count, unanimous_against_fold: Count, unanimous_other: Count,
-    dissent_min: Positive,
-  }),
+  /** The most pairs the ruling queue holds. */
+  queue_limit: Positive.max(1000),
   /** The ruled pairs another judge must get right beyond the current one before it replaces it. */
   pick_margin: Positive,
   /** A NO reason joins the first group holding one of its words; the rest are "other". */

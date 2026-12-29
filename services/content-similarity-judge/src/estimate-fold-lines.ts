@@ -52,6 +52,23 @@ export function estimateFoldLines({ pairs, days, lineValues, today }: {
   }));
 }
 
+/**
+ * The width, in percentage points, of the share-wrong range at today's line after ruling each queued pair and every
+ * pair before it. A ruling either way makes that pair known.
+ */
+export function narrowByRuling(
+  pairs: readonly (LinePair & { key: string })[], todayAt: number, order: readonly string[],
+): number[] {
+  const folded = new Map(pairs.filter(pair => pair.together.rules[todayAt]).map(pair => [pair.key, pair]));
+  const total = weigh([...folded.values()], () => true);
+  let unknown = weigh([...folded.values()], truth => truth === "unknown");
+  return order.map(key => {
+    const pair = folded.get(key);
+    if (pair?.truth === "unknown") unknown -= pair.weight;
+    return total > 0 ? Math.max(0, 100 * unknown / total) : 0;
+  });
+}
+
 /** At each value: the pairs the one-line arm folds that the rules do not, and the ones it gives up. */
 export function compareArms(pairs: readonly LinePair[], lineValues: readonly number[]): ArmDifference[] {
   const change = (moved: readonly LinePair[]): ArmChange => {

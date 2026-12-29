@@ -27,10 +27,7 @@
   ],
   "report": {
     "history_runs": 20,
-    "queue": {
-      "current_against_rest": 30, "other_split": 10, "unanimous_against_fold": 10, "unanimous_other": 10,
-      "dissent_min": 3
-    },
+    "queue_limit": 60,
     "pick_margin": 4,
     "reason_groups": [
       {"name": "number", "words": ["number", "numbers", "figure", "figures", "toll", "tolls", "tally", "counts"]},

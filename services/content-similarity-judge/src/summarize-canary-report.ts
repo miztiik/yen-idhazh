@@ -1,11 +1,15 @@
 /** What numbers and rows does the comparison report show, computed from its named files? */
 import { isDeepStrictEqual } from "node:util";
 import { LINE_REPLAY_ARMS, type LineReplayDay } from "../../cluster-stories/src/declare-line-replay";
-import type { MatrixCase, MatrixInput, MatrixResult } from "./declare-canary-matrix";
+import {
+  readingOrderFor, type MatrixCase, type MatrixInput, type MatrixResult, type ReadingOrder,
+} from "./declare-canary-matrix";
 import { isDecided, type CanaryReportSettings, type ReportRun, type Ruling, type Rulings } from "./declare-canary-report";
-import { compareArms, estimateFoldLines, type ArmDifference, type LineFigure, type LinePair } from "./estimate-fold-lines";
-import { queueRulings, type QueueGroup } from "./queue-canary-rulings";
-import { readAnswers, type Answer, type Verdict } from "./read-canary-answers";
+import {
+  compareArms, estimateFoldLines, narrowByRuling, type ArmDifference, type LineFigure, type LinePair,
+} from "./estimate-fold-lines";
+import { queueRulings } from "./queue-canary-rulings";
+import { NOT_READ, readAnswers, type Answer, type Verdict } from "./read-canary-answers";
 import { matrixSchedule } from "./read-canary-matrix";
 import { resolvePairTruth, type NightlyReading, type TruthSource } from "./resolve-pair-truth";
 import { pickJudge, scoreJudges, type JudgePick, type JudgeScore } from "./score-canary-matrix";
@@ -22,6 +26,14 @@ export type CaseView = {
   sides: readonly [Side, Side];
   answers: readonly Answer[]; pair: PairView | null; queue_at: number | null; split: boolean;
 };
+export type QueueEntry = {
+  key: string; pair: PairView;
+  /** In the order the judges read them, or would have. */
+  sides: readonly [Side, Side];
+  answers: readonly Answer[];
+  /** The share-wrong range width at today's line, in points, once this pair and those before it are ruled. */
+  narrows_to: number;
+};
 export type ReasonItem = { group: string; model: number; case_id: string; reason: string; refused: boolean };
 export type ProgressCell = {
   model: string; slice: number; total: number; done: number; refused: number; failed: number; pending: number;
@@ -37,8 +49,7 @@ export type ReportModel = {
   days: LineReplayDay[];
   line_values: number[]; today: number;
   picked: { eligible: number; picked: number; min_score: number; max_score: number };
-  queue: { key: string; group: QueueGroup }[];
-  queue_caps: CanaryReportSettings["queue"];
+  queue: QueueEntry[];
   rulings: Record<string, Ruling>; unmatched_rulings: number;
   judges: JudgeScore[]; pick: JudgePick;
   lines: LineFigure[]; arm_changes: ArmDifference[];
@@ -51,6 +62,8 @@ export type ReportFiles = {
   rulings: Rulings | null; settings: CanaryReportSettings; today: number;
   /** Cases with any title and time the input lacks filled from the published digests. */
   cases: readonly MatrixCase[];
+  /** Published left and right sides of the unread pairs a person may rule. */
+  outsideSides: ReadonlyMap<string, readonly [Side, Side]>;
 };
 type ReplayPair = LineReplayDay["pairs"][number] & { date: string };
 
@@ -66,6 +79,14 @@ function splitReplayPairs(days: readonly LineReplayDay[], minScore: number, maxS
   }
   return { eligible, outside: [...other.values()].filter(pair => !eligible.has(pair.pair_key)) };
 }
+
+/** Pairs no judge could read that fold under today's rules at some value: their published text is needed. */
+export const unreadRuleFolds = (days: readonly LineReplayDay[], range: MatrixInput["settings"]["near_line"]) =>
+  splitReplayPairs(days, range.min_score, range.max_score).outside
+    .filter(pair => pair.together.rules.some(Boolean));
+
+const inReadingOrder = (order: ReadingOrder, [left, right]: readonly [Side, Side]) =>
+  order === "as_filed" ? [left, right] as const : [right, left] as const;
 
 function readDefinition(prompt: string) {
   const line = (verdict: Verdict) => {
@@ -104,7 +125,6 @@ export function summarizeCanaryReport(files: ReportFiles, renderedAt: Date): Rep
   const { min_score, max_score } = input.settings.near_line;
   const models = input.settings.models.map(({ key, name, models_file }) =>
     ({ key, name, current: models_file === input.judge.models_file }));
-  const currentAt = models.findIndex(model => model.current);
   const lineValues = days[0]!.line_values;
   if (days.some(day => !isDeepStrictEqual(day.line_values, lineValues))) {
     throw new Error("The replay days were run at different line values");
@@ -133,9 +153,9 @@ export function summarizeCanaryReport(files: ReportFiles, renderedAt: Date): Rep
   const cases: CaseView[] = files.cases.map(one => {
     const own = answers.get(one.id)!;
     const verdicts = own.map(answer => answer.verdict);
-    const sides = one.reading_order === "as_filed" ? [one.left, one.right] as const : [one.right, one.left] as const;
     return {
-      id: one.id, cohort: one.cohort, expected: one.expected, ruling: rulings.get(one.id) ?? null, sides, answers: own,
+      id: one.id, cohort: one.cohort, expected: one.expected, ruling: rulings.get(one.id) ?? null,
+      sides: inReadingOrder(one.reading_order, [one.left, one.right]), answers: own,
       pair: one.pair ? view(eligible.get(one.id)!, selected.eligible / nearLine.length, verdicts) : null,
       queue_at: null, split: new Set(verdicts.filter(verdict => verdict !== null)).size > 1,
     };
@@ -145,16 +165,28 @@ export function summarizeCanaryReport(files: ReportFiles, renderedAt: Date): Rep
 
   const todayAt = lineValues.indexOf(today);
   if (todayAt < 0) throw new Error(`Today's line ${today} is not one of the replayed line values`);
-  const queue = queueRulings(cases.flatMap(one => one.pair ? [{
-    key: one.id, current: one.answers[currentAt]?.verdict ?? null,
-    others: one.answers.filter((_, at) => at !== currentAt).map(answer => answer.verdict),
-    folds_today: one.pair.together.rules[todayAt]!,
-  }] : []), settings.queue);
-  const queuedAt = new Map(queue.map((entry, at) => [entry.key, at]));
+  const pairs = [...cases.flatMap(one => one.pair ?? []), ...outsideFolds];
+  const byPair = new Map(pairs.map(pair => [pair.key, pair]));
+  const byCase = new Map(cases.map(one => [one.id, one]));
+  const order = queueRulings(pairs.map(pair => ({
+    key: pair.key, weight: pair.weight, folds: pair.together.rules.some(Boolean),
+    all_same: byCase.get(pair.key)?.answers.every(answer => answer.verdict === "YES") ?? false,
+  })), settings.queue_limit);
+  const narrowsTo = narrowByRuling(pairs, todayAt, order);
+  const queue = order.map((key, at): QueueEntry => {
+    const one = byCase.get(key);
+    const published = files.outsideSides.get(key);
+    if (!one && !published) throw new Error(`No published text for queued pair ${key}`);
+    return {
+      key, pair: byPair.get(key)!, narrows_to: narrowsTo[at]!,
+      sides: one?.sides ?? inReadingOrder(readingOrderFor(key), published!),
+      answers: one?.answers ?? models.map(() => NOT_READ),
+    };
+  });
+  const queuedAt = new Map(order.map((key, at) => [key, at]));
   for (const one of cases) one.queue_at = queuedAt.get(one.id) ?? null;
 
   const judges = scoreJudges(models, cases, input.settings.instruction_check);
-  const pairs = [...cases.flatMap(one => one.pair ?? []), ...outsideFolds];
   const groups = [...settings.reason_groups.map(group => group.name), "other"];
   const reasons = cases.flatMap(one => one.answers.flatMap((answer, model) =>
     answer.verdict === "NO" && answer.reason ? [{
@@ -173,7 +205,7 @@ export function summarizeCanaryReport(files: ReportFiles, renderedAt: Date): Rep
     definition: readDefinition(input.prompt.system),
     models, cases, outside: outsideFolds, days: [...days], line_values: lineValues, today,
     picked: { eligible: selected.eligible, picked: nearLine.length, min_score, max_score },
-    queue, queue_caps: settings.queue,
+    queue,
     rulings: Object.fromEntries(rulings), unmatched_rulings: [...rulings.keys()].filter(key => !lineKeys.has(key)).length,
     judges, pick: pickJudge(judges, settings.pick_margin),
     lines: estimateFoldLines({ pairs, days: trusted, lineValues, today }),

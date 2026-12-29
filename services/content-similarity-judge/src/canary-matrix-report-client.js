@@ -69,8 +69,25 @@
 
   const cards = $("[data-card]");
   let at = Math.max(0, cards.findIndex(card => !rulings[card.dataset.card]));
+  // The one ruled pair whose ruling may be changed; every other ruled pair ignores new rulings.
+  let changing = null;
+  const locked = key => revealed(key) && changing !== key;
+  const unchosen = () => cards.filter(card => !rulings[card.dataset.card]).length;
+  const filters = {
+    all: () => true,
+    // A hidden pair listed as split would give away that its judges disagree.
+    split: row => row.dataset.split === "true" && !row.classList.contains("blind"),
+    queued: row => row.dataset.queued === "true",
+    known: row => row.dataset.cohort === "known",
+  };
+  function filterCases() {
+    for (const select of $("[data-case-filter]")) {
+      for (const row of $("[data-row]")) row.hidden = !filters[select.value](row);
+    }
+  }
   function draw() {
     for (const element of $("[data-mask]")) element.classList.toggle("blind", !revealed(element.dataset.mask));
+    filterCases();
     const ruled = cards.filter(card => revealed(card.dataset.card)).length;
     const skipped = cards.filter(card => rulings[card.dataset.card] === "skip").length;
     for (const node of $("[data-tab-count]")) node.textContent = `${ruled}/${cards.length}`;
@@ -83,24 +100,32 @@
         + "export rulings.json on the Rulings tab, then render again."
         + (storable ? "" : " This browser cannot keep them, so export before closing the page.");
     }
+    const open = unchosen();
     cards.forEach((card, index) => {
       card.hidden = index !== at;
-      const value = rulings[card.dataset.card];
+      const key = card.dataset.card;
+      const value = rulings[key];
       for (const button of card.querySelectorAll("[data-rule]")) {
         button.setAttribute("aria-pressed", String(button.dataset.rule === value));
+        button.setAttribute("aria-disabled", String(locked(key)));
       }
-      card.querySelector("[data-reveal]").hidden = !revealed(card.dataset.card);
-      card.querySelector("[data-status]").textContent = value === "skip" ? "Skipped. The answers stay hidden."
-        : value ? "Ruled. The answers are below." : "";
+      card.querySelector("[data-reveal]").hidden = !revealed(key);
+      card.querySelector("[data-status]").textContent = changing === key ? "Choose the new ruling."
+        : revealed(key) ? "Ruled." : value === "skip" ? "Skipped. The answers stay hidden." : "";
+      card.querySelector("[data-next-open]").hidden = !value || open === 0;
+      card.querySelector("[data-all-done]").hidden = open > 0;
+      card.querySelector("[data-unlock]").hidden = !locked(key);
     });
   }
   const show = () => cards[at]?.scrollIntoView({ block: "start" });
   const move = step => {
+    changing = null;
     at = Math.min(cards.length - 1, Math.max(0, at + step));
     draw();
     show();
   };
   function nextOpen() {
+    changing = null;
     const open = [...cards.keys()].map(offset => (at + 1 + offset) % cards.length)
       .find(index => !rulings[cards[index].dataset.card]);
     if (open !== undefined) at = open;
@@ -109,27 +134,39 @@
   }
   function rule(value) {
     const card = cards[at];
-    if (!card) return;
+    if (!card || locked(card.dataset.card)) return;
     rulings[card.dataset.card] = value;
+    changing = null;
     save();
     if (value === "skip") return nextOpen();
     draw();
     card.querySelector("[data-reveal]").scrollIntoView({ block: "nearest" });
   }
+  function unlock() {
+    changing = cards[at].dataset.card;
+    draw();
+    cards[at].querySelector('[data-rule][aria-pressed="true"]')?.focus();
+  }
   for (const button of $("[data-rule]")) button.addEventListener("click", () => rule(button.dataset.rule));
   for (const button of $("[data-step]")) button.addEventListener("click", () => move(Number(button.dataset.step)));
   for (const button of $("[data-next-open]")) button.addEventListener("click", nextOpen);
+  for (const button of $("[data-unlock]")) button.addEventListener("click", unlock);
+  const keys = {
+    s: () => rule("same"), d: () => rule("different"), k: () => rule("skip"), n: nextOpen,
+    arrowright: () => move(1), arrowleft: () => move(-1),
+  };
   document.addEventListener("keydown", event => {
     if (document.getElementById("panel-rulings").hidden || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target.closest("input, select, textarea")) return;
     const key = event.key.toLowerCase();
-    const choice = { s: "same", d: "different", k: "skip" }[key];
-    if (choice) rule(choice);
-    else if (event.target.closest("[role=tab]")) return;
-    else if (key === "arrowright") move(1);
-    else if (key === "arrowleft") move(-1);
-    else return;
+    // A held key must not rule or step through several pairs, nor keep pressing a focused button.
+    if (event.repeat) {
+      if (Object.hasOwn(keys, key) || key === "enter" || key === " ") event.preventDefault();
+      return;
+    }
+    if (!Object.hasOwn(keys, key) || (key.startsWith("arrow") && event.target.closest("[role=tab]"))) return;
     event.preventDefault();
+    keys[key]();
   });
 
   for (const button of $("[data-export]")) {
@@ -145,17 +182,7 @@
     });
   }
 
-  for (const select of $("[data-case-filter]")) {
-    select.addEventListener("change", () => {
-      const keep = {
-        all: () => true,
-        split: row => row.dataset.split === "true",
-        queued: row => row.dataset.queued === "true",
-        known: row => row.dataset.cohort === "known",
-      }[select.value];
-      for (const row of $("[data-row]")) row.hidden = !keep(row);
-    });
-  }
+  for (const select of $("[data-case-filter]")) select.addEventListener("change", filterCases);
 
   showTab(location.hash.slice(1));
   draw();

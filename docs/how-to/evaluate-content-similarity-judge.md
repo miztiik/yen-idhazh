@@ -175,17 +175,20 @@ bun run --no-install services\content-similarity-judge\src\render-canary-matrix-
 
 On the Rulings tab, read each pair's titles, times and summaries, then choose
 Same event, Different or Skip (keys S, D, K). The judges' answers stay hidden
-until you rule. The page keeps rulings in the browser: choose Export
-rulings.json, then render again with `--rulings` naming that file. The numbers
-change only on a new render.
+until you rule. A ruled pair then ignores new rulings until you choose Change
+ruling, and N moves to the next pair without a ruling. The page keeps rulings
+in the browser: choose Export rulings.json, then render again with `--rulings`
+naming that file. The numbers change only on a new render.
 
 ### How the report counts
 
 - **Verdicts.** An accepted answer's, or the one a refused answer still names.
-- **Queue.** At most 60 pairs, picked by a hash of the pair: 30 where the
-  current judge differs from at least 3 of the other 4, 10 other splits, 10
-  where all five agree and today's line does the opposite, and 10 more where
-  all five agree. Any first part of the queue covers all four groups.
+- **Queue.** Pairs that fold at some line value under today's rules, except
+  those all five judges call the same, the heaviest weight first and a hash of
+  the pair breaking ties, at most `queue_limit` of them. A pair no judge read
+  shows its published titles and summaries. Each card says how wide the range
+  of the share of wrong folds at today's line is once that pair and every pair
+  before it are ruled.
 - **Truth.** A ruling; else the five judges' unanimous answer; else unknown. A
   pair no judge has read takes the nightly verdict when both orders agree.
 - **Weights.** A picked near-line pair stands for eligible / picked pairs,
@@ -197,7 +200,7 @@ change only on a new render.
 - **Pick.** The current judge stays unless another gets at least 4 more of the
   ruled pairs both answered right and passes the planted-instruction case.
 
-The queue sizes, the pick margin, the keyword groups for Different reasons and
+The queue limit, the pick margin, the keyword groups for Different reasons and
 the history length are the `report` settings in
 `config/judges/content-similarity-canary-matrix.json`.
 
@@ -435,7 +438,9 @@ to change production behavior.
 The comparison report never lets the nightly judge settle a pair the compared
 judges split on, because the nightly judge is one of them. For the same reason
 its line numbers come from the picked near-line pairs, weighted up, rather than
-from every nightly verdict in the range.
+from every nightly verdict in the range. It queues rulings heaviest first
+because a few heavy pairs carry most of each range, so the first rulings narrow
+it most.
 
 ## See also
 

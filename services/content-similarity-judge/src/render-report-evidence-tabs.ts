@@ -52,7 +52,7 @@ function caseRow(model: ReportModel, one: CaseView): Html {
       ${answer.reason ? html`<details><summary>why</summary>${answer.reason}</details>` : ""}
       ${answer.seconds === null ? "" : html`<small>${count(answer.seconds)} s</small>`}`)}</td>`)}
     <td>${secret(one.pair ? truthCell(model, one.pair) : html`${verdictBadge(one.expected, "none")}<small>known answer</small>`)}</td>
-    <td class="num">${one.pair ? weight.format(one.pair.weight) : "-"}</td>
+    <td class="num">${one.pair ? secret(html`${weight.format(one.pair.weight)}`) : "-"}</td>
   </tr>`;
 }
 
@@ -78,11 +78,11 @@ export function renderCases(model: ReportModel): Html {
     <div class="scroll"><table class="cases">
       <thead><tr><th scope="col">Judged</th><th scope="col" class="num">Publishing score</th><th scope="col">Folds at</th>
         <th scope="col">Truth</th><th scope="col" class="num">Weight</th></tr></thead>
-      <tbody>${model.outside.map(pair => html`<tr>
+      <tbody>${model.outside.map(pair => html`<tr${mask(model, pair.key)}>
         <td>${pair.date}<small>${pair.key.slice(0, 12)}</small></td>
         <td class="num">${pair.rescaled.toFixed(3)}<small>cosine ${pair.cosine.toFixed(3)}</small></td>
-        <td>${folds(model, pair)}</td><td>${truthCell(model, pair)}</td>
-        <td class="num">${weight.format(pair.weight)}</td></tr>`)}</tbody>
+        <td>${secret(folds(model, pair))}</td><td>${secret(truthCell(model, pair))}</td>
+        <td class="num">${secret(html`${weight.format(pair.weight)}`)}</td></tr>`)}</tbody>
     </table></div>
     <h2>Stories folded on each replayed day</h2>
     <div class="scroll"><table class="days">
@@ -99,7 +99,8 @@ export function renderReasons(model: ReportModel): Html {
   const byId = new Map(model.cases.map(one => [one.id, one]));
   return html`
     <p class="note">Why each judge answered Different, grouped by the keyword rules in config; the first matching group wins.
-      Most reasons name two different events, which no keyword group catches.</p>
+      Most reasons name two different events, which no keyword group catches. A queued pair's reasons are listed once you
+      rule it.</p>
     <div class="scroll"><table>
       <thead><tr><th scope="col">Group</th>${model.models.map(judge => html`<th scope="col" class="num" title="${judge.name}">${judge.key}</th>`)}
         <th scope="col" class="num">All</th></tr></thead>
@@ -113,8 +114,8 @@ export function renderReasons(model: ReportModel): Html {
       const own = items.filter(item => item.group === group);
       return own.length === 0 ? "" : html`<details class="reasons"><summary>${group} (${own.length})</summary>
         <ul>${own.map(item => html`<li${mask(model, item.case_id)}>
-          <b>${model.models[item.model]!.key}</b>${item.refused ? html` <small>refused</small>` : ""}
-          ${secret(html`${item.reason}`)}
+          <b>${model.models[item.model]!.key}</b>${item.refused ? html` <span class="tag">refused</span>` : ""}
+          ${item.reason}
           <small>${byId.get(item.case_id)!.sides[0].title ?? item.case_id}</small></li>`)}</ul>
       </details>`;
     })}`;
