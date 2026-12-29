@@ -1,6 +1,6 @@
 # The topic tree
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 How does each topic run grow one strict tree of published stories, keep its IDs,
 and publish it for the next run? The [topic service](track-topics.md) does the
@@ -66,16 +66,15 @@ centre and no recent member.
 ## Editions of a recurring series
 
 A daily price column, a dated bulletin or a numbered listicle repeats its
-headline with new figures, and each edition is a different event. Two reports
-are two editions when one publisher filed them on different days, their
-headlines state different counts or dates, both name a series
-(`events.series.series_words`), neither names a casualty
+headline with new figures or wording, and each edition is a different event. Two
+reports are two editions when one publisher filed them on different days, both
+headlines name a series (`events.series.series_words`), neither names a casualty
 (`events.series.casualty_words`), and one of these holds:
 
 | Sign | Example |
 | --- | --- |
-| The same words once numbers and dates are set aside | "Morning Briefing: Nov. 13" and "Morning Briefing: Nov. 14, 2026" |
-| Both name their day and share an opening of at least `events.series.lead_words` (3) words that names the series | "Petrol and diesel prices stayed flat on November 12" and "Petrol and diesel prices remained steady on November 21" |
+| The same words once numbers and dates are set aside, with new counts or dates | "Morning Briefing: Nov. 13" and "Morning Briefing: Nov. 14, 2026" |
+| Other words after a shared opening that names the series | "Gold prices fall in Indian cities" and "Gold prices rise across Indian metros" |
 | Each states the same number of new counts or readings, and at least `events.series.headline_overlap` (0.4) of the other words are shared | "Mettur Dam water level recorded at 92.01 feet on Wednesday" and "... stands at 92.14 feet" |
 
 A sum of money is never a count or a date: a deal's price or a box-office total
@@ -319,19 +318,21 @@ differ, so requiring every member would split one event.
 
 **Editions are told apart by headlines.** Two editions of a price column read as
 alike as two reports of one event, so no similarity floor separates them. Their
-headlines do: a publisher's own template, filled with new figures, which is why
-only one publisher's headlines are compared, and only those that name a series.
-Without that, any developing story whose headline returns with a new figure
-reads as an edition: a case count, acres burnt, or two live blogs of one war
-dated on different days. Money is left out because a deal or a box office
-revises its sum under much the same headline, and casualty words stay because a
-protest over prices counts its dead. On the
+headlines do: a publisher's own template, which is why only one publisher's
+headlines are compared, and only those that name a series. Without that, any
+developing story whose headline returns with a new figure reads as an edition: a
+case count, acres burnt, or two live blogs of one war dated on different days.
+A shared opening needs no date or figure, because a price column often states
+neither: one gold column had run as a single event of 18 reports over 12 days.
+Money is left out because a deal or a box office revises its sum under much the
+same headline, and casualty words stay because a protest over prices counts its
+dead. On the
 [labelled pairs](../../corpus/encoder-comparison-1/README.md#event-labels), the
-signs flag eight pairs labelled two events and none labelled one, and the replay
-reads 33 of 294 wrong joins against 40 without the rule, with missed joins at 102
-of 552 either way. The counted sign finds six of the eight and the dated opening
-two; the identical template finds none of them, and stays for date-only series
-such as a morning briefing, which only it finds.
+signs flag ten pairs labelled two events and none labelled one, and the replay
+reads 31 of 294 wrong joins against 40 without the rule, with missed joins at 102
+of 552 either way. The shared opening and the counted sign each find seven of the
+ten, four of them both; the identical template finds none of them, and stays for
+date-only series such as a morning briefing, which only it finds.
 
 **The founder floor stays under the scorer.** Drift builds join by join, and a
 scorer adds up evidence, so names or words a page can stuff could outvote a weak
