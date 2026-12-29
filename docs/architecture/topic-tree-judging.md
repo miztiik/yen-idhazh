@@ -1,6 +1,6 @@
 # Judging the topic tree
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 How do judged cases score the topic tree, fit its join scorer, move its join
 floors and try its topic clustering? The topic run asks questions about
@@ -24,7 +24,7 @@ and the answers score any setting by replaying it. No step waits for a person.
 | Task | Asks | Cases drawn from |
 | --- | --- | --- |
 | `same_occurrence` | Do two reports tell the same occurrence? | Pairs inside a story cluster, every pair weighing the same, with identical headlines sampled on their own; a cluster and its closest other cluster |
-| `event_join` | Does a new report belong to an event, shown its founder and up to three newest reports? | The joins, near misses and rejections of the run's new story clusters, and reports sharing only a rare name, each split by days since the event's newest report (0-1, 2-4, 5-14, 15 or more) |
+| `event_join` | Does a new report belong to the event its first report started, shown that report, named as first, and up to three newest reports? | The joins, near misses and rejections of the run's new story clusters, and reports sharing only a rare name, each split by days since the event's newest report (0-1, 2-4, 5-14, 15 or more) |
 | `block_grouping` | How do up to six related reports group into events and occurrences? | A cluster with a copy and its neighbours; reports whose pair answers contradict each other |
 | `odd_story`, `odd_event` | Which of six reports or headlines does not belong? Chance is 1 in 6 | Five from an event or topic and one from the nearest; a topic gets up to three different draws |
 | `duplicate_topic` | Are two groups of headlines one subject? | Each topic beside its nearest one |
@@ -69,6 +69,10 @@ it was asked came out as expected both ways. One miss voids the whole run's tree
 verdicts; the cases are asked again. So a planted case must be one a working
 judge gets right. A fire against the arrest over it is not planted: every model
 compared answered "same occurrence" both ways.
+
+A verdict keeps the digest of its task's prompt, answer shape and request
+settings. Once a task is answered under a newer digest, its older answers stop
+counting: a changed question is a new question.
 
 **A second model family audits.** Each day the topic run asks its own model a
 sample of up to 10 of the judge's trusted yes-or-no answers (`audit_cases`),
