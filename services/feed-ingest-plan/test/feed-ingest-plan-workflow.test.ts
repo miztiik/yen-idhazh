@@ -257,6 +257,22 @@ test("bounded health history preserves covered-day membership", async () => {
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test("older raw health files that compaction left in place are not a history gap", async () => {
+  const result = await resolveHealthDays({
+    ledger: "feed-health-state", prefix: ["feed-ingest-plan", "feed-health-state"], now: "2026-12-29T12:00:00Z",
+    health_window_days: 14, request_report_closed_days: 2, period_limit: 3, authored: [],
+    raw_files: async day => day === "2026-12-27"
+      ? ["state/raw/feed-ingest-plan/feed-health-state/2026/12/27/00000000-0000-8000-8000-000000000001.parquet"] : [],
+    read: async path => path.endsWith("/index/daily.json")
+      ? { version: COMPACT_INDEX_VERSION, ledger: "feed-health-state", period: "daily", entries: [],
+        coverage: [{ covers: "2026-12-27", state: "empty", set_aside: 8 }] }
+      : undefined,
+    read_period: async () => [],
+  });
+  expect(result.represented_days).toContain("2026-12-27");
+  expect(result.notices).not.toContain("health_coverage_gap");
+});
+
 test("hostile dispatch strings fail in the actual adapter before loading inputs or making requests", async () => {
   const child = Bun.spawn([process.execPath, join(root, "services", "feed-ingest-plan", "scripts", "run-feed-ingest-plan.ts")], {
     cwd: root, stdout: "pipe", stderr: "pipe",

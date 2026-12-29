@@ -1,6 +1,6 @@
 # How a reader asks the digest
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Which stories does an answer to a question about the digest read? A model in the
 reader's browser writes the answer from those stories and no others, so the
@@ -32,7 +32,8 @@ model and the send button; Enter sends and Shift+Enter starts a line. It invites
 with `browser.placeholder`, and while the reader is in it its outline takes the
 wordmark's colours, turning very slowly. The reader's words sit in a tinted
 bubble and the answer is read straight off the page. Before the first question it
-offers the newest day's first `browser.lead_stories` leading stories, each asking
+shows `browser.tagline` under the chat's glyph, then offers the newest day's first
+`browser.lead_stories` leading stories, each asking
 "What happened: " and its headline, and `browser.suggestions`. Under the newest
 answer that cites stories it offers `browser.follow_ups`.
 
@@ -152,7 +153,7 @@ published day instead, and the answer says so.
 
 | Key under `browser` | Default | Meaning |
 | --- | --- | --- |
-| `name`, `suggestions`, `placeholder` | Curiosity; four questions | What readers call the chat, and what the empty page offers |
+| `name`, `tagline`, `suggestions`, `placeholder` | Kurious; Stay Kurious; three questions | What readers call the chat, and what the empty page offers |
 | `window_days`, `max_window_days` | 14, 92 | The default window, and the oldest day date words reach |
 | `still_thinking_seconds` | 15 | A wait this long says "Still thinking" |
 | `budgets` | [by device](how-a-digest-answer-is-written-and-checked.md#settings) | Stories read after [reranking](how-a-digest-answer-is-written-and-checked.md#rerank), and each summary's characters |
@@ -209,6 +210,7 @@ that holds the reader's words.
 
 - [How a digest answer is written and checked](how-a-digest-answer-is-written-and-checked.md) - the reranking, the prompt, the shown answer and its scores.
 - [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the model that writes the answer.
+- [How Kurious is put together](how-curious-chat-is-put-together.md) - the parts and where they run.
 - [How a reader finds a story](how-a-reader-finds-a-story.md) - archive search, whose encoder and index this reads.
 - [Search quality](../../concepts/search-quality.md) - the labelled queries and the recall rule.
 - [Repository layout](../../reference/repository-layout.md) - where the package sits.

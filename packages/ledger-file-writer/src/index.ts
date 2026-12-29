@@ -26,6 +26,7 @@ export type { LogicalField, LogicalType } from "./parquet/row-digest";
 export { describeObjectSchema, appendIdentityColumns } from "./row-schema";
 export { judgeLedgerContract, JUDGE_LEDGER_BRIDGE_VERSION, similarityJudgeLedgerContract } from "./judge-ledger-contract";
 export { PlannerLedgerFileError, PlannerUnsupportedFormatError, readPlannerParquet, readStoredPlannerParquet } from "./read-planner-file";
+export { isHistoricalPlannerFile } from "./judge-historical-planner-file";
 export { validatePlannerFiles } from "./validate-planner-files";
 export { initializeParquetWasm } from "./parquet/wasm-serializer";
 export { countParquetRows } from "./parquet/count-footer-rows";

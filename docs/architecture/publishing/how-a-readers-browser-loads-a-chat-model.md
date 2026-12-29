@@ -252,5 +252,6 @@ grade it.
 ## See also
 
 - [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which stories an answer reads.
+- [How Kurious is put together](how-curious-chat-is-put-together.md) - the parts and where they run.
 - [The on-device encoder and its vectors](the-on-device-encoder-and-its-vectors.md) - search's model and runtime.
 - [What a browser takes to run the chat models](../../reference/benchmarks/what-a-browser-takes-to-run-the-chat-models.md) - load and speed readings.

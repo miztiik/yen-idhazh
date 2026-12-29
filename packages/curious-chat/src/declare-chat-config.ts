@@ -67,6 +67,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   why: "The model states the reader's intent instead of keywords, and answers small talk without a search.",
 }, {
   version: "2026-12-29",
+  change: "Add browser.tagline.",
+  why: "The empty chat invites with the chat's own line, and what readers see is config.",
+}, {
+  version: "2026-12-29",
   change: "Replace prompts.weak_note with weak_reply: when no story scores as answering, the chat says it does not "
     + "know and asks no model.",
   why: "Told that no story answers, small models answered anyway, from memory or unrelated stories.",
@@ -90,6 +94,7 @@ const Prompt = z.string().min(1);
 export const BrowserChatSettingsSchema = z.strictObject({
   enabled: z.boolean().describe("Whether the site publishes the chat page and links it."),
   name: z.string().min(1).max(20).describe("What readers call the chat."),
+  tagline: z.string().min(1).max(40).describe("The line under the chat's glyph before the first question."),
   suggestions: z.array(z.strictObject({
     text: z.string().min(1),
     icon: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/).describe("The id of an icon the site ships."),

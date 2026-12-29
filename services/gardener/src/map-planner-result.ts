@@ -22,10 +22,12 @@ export type PlannerOutcome = Readonly<{
   /** The entries the period takes in: a month its days, a year its months. */
   children: readonly PeriodEntry[];
   result: Extract<PeriodMaintenanceResult, { status: "written" | "empty" | "unchanged" }>;
+  /** Raw files of an older row version the period read around and left where they are. */
+  leftInPlace: number;
 }>;
 
 export function mapPlannerResult(outcome: PlannerOutcome): Stop | null {
-  const { listing, record, changes, period, covers, reopened, previous, children, result } = outcome;
+  const { listing, record, changes, period, covers, reopened, previous, children, result, leftInPlace } = outcome;
   if (result.status === "unchanged") return null;
   changes.look(result.input_files.map(file => file.path));
   // The entry the period already has says all an empty result would.
@@ -46,8 +48,10 @@ export function mapPlannerResult(outcome: PlannerOutcome): Stop | null {
     ...(written === null ? {} : { file_sha256: written.target_file_sha256 }),
     state: written === null ? "empty" : "packed",
     lost_days: [...new Set(lost)].sort(),
-    set_aside: previous?.set_aside ?? children.reduce((sum, child) => sum + child.set_aside, 0),
+    // A day counts the files left in it now; a month or year keeps the count its days held.
+    set_aside: period === "daily" ? leftInPlace : previous?.set_aside ?? children.reduce((sum, child) => sum + child.set_aside, 0),
   });
+  if (period === "daily" && leftInPlace > 0) changes.note({ note: "set-aside", subject: covers });
   record.markIndex(period);
   for (const finer of FINER_PERIODS[period]) {
     for (const each of record.entriesNow()[finer].keys()) {

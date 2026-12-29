@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { PlannerLedgerNameSchema } from "@idhazh/common-contracts";
 import { monthsBetween } from "../src/name-utc-periods";
 import { removeCheckouts } from "./make-checkout";
-import { plannerPathOf, plantPlannerRow, readPlannerIndex, wakePlanner, writePlannerIndexes } from "./plant-planner-ledger";
+import { plannerPathOf, plantOlderFeedHealth, plantPlannerRow, readPlannerIndex, wakePlanner, writePlannerIndexes } from "./plant-planner-ledger";
 import { dataOf } from "./record-gardener-events";
 import { at, emptyPeriod, makeCompactionCheckout, packedPeriod } from "./wake-compaction";
 
@@ -78,6 +78,26 @@ describe("the planner ledgers", () => {
 
     expect([pass.fault, pass.recovered, events.filter(event => event.type === "gardener_period_refused")]).toEqual([null, [], []]);
     expect([await yearRows(root), existsSync(at(root, raw))]).toEqual([[["2026", 1]], false]);
+  });
+});
+
+describe("raw planner files of an older row version", () => {
+  test("stay where they are while their days are recorded, and never make those days wait again", async () => {
+    const root = await makeCompactionCheckout();
+    const older = [await plantOlderFeedHealth(root, "2026-10-21"), await plantOlderFeedHealth(root, "2026-10-22")];
+    const current = await plantPlannerRow(root, "feed-health-state", "2026-10-22");
+
+    const { pass } = await wakePlanner(root, "feed-health-state", { today: "2026-10-24" });
+
+    expect([pass.fault, older.every(path => existsSync(at(root, path))), existsSync(at(root, current))]).toEqual([null, true, false]);
+    const index = await readPlannerIndex(root, "feed-health-state", "daily");
+    expect(index.coverage).toEqual([{ covers: "2026-10-21", state: "empty", lost_days: [], set_aside: 1 }]);
+    expect(index.entries).toMatchObject([{ covers: "2026-10-22", rows: 1, set_aside: 1 }]);
+
+    await plantPlannerRow(root, "feed-health-state", "2026-10-23");
+    const next = await wakePlanner(root, "feed-health-state", { today: "2026-10-25" }, { max_periods_per_run: 1 });
+
+    expect(next.pass.periods).toMatchObject({ days_packed: ["2026-10-23"] });
   });
 });
 

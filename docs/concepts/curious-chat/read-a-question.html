@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How a question is read - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="chat.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.ask-label { display: block; margin-block-end: var(--space-2); font-weight: 700; }
+		.ask { inline-size: 100%; margin-block-end: var(--space-3); border: 1px solid var(--color-rule-strong); border-radius: var(--radius-lg); background: var(--color-surface-sunken); padding: var(--space-3) var(--space-4); color: var(--color-text); font: inherit; font-size: var(--text-lg); }
+		.rules { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; counter-reset: rule; }
+		.rules li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--space-3); border: 1px solid var(--color-rule); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-3) var(--space-4); opacity: 0.55; transition: opacity 0.2s, background 0.2s, border-color 0.2s; }
+		.rules li::before { counter-increment: rule; content: counter(rule); grid-column: 1; grid-row: 1 / span 3; display: grid; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; border: 2px solid var(--tone); border-radius: var(--radius-full); color: var(--tone); font-weight: 700; }
+		.rules li strong { grid-column: 2; }
+		.rules li p { grid-column: 2; margin: 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.rules li em { grid-column: 3; grid-row: 1 / span 3; align-self: center; color: var(--color-text-tertiary); font-size: var(--text-xs); font-style: normal; font-weight: 700; }
+		.rules li.matched { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, var(--color-surface)); opacity: 1; }
+		.rules li.matched::before { background: var(--tone); color: var(--color-surface); }
+		.rules li.matched em { color: var(--color-text); }
+		.rules li.passed { opacity: 0.8; }
+		.words { display: flex; flex-wrap: wrap; gap: var(--space-2); min-block-size: 4.5rem; align-items: center; }
+		.word { border-radius: var(--radius-md); padding: var(--space-1) var(--space-3); }
+		.topic { --part: var(--chart-1); border: 1px solid var(--part); background: color-mix(in srgb, var(--part) 20%, transparent); font-weight: 700; }
+		.date { --part: var(--chart-2); border: 1px dashed var(--part); background: color-mix(in srgb, var(--part) 16%, transparent); }
+		.plain { border: 1px solid var(--color-rule); color: var(--color-text-tertiary); }
+		.legend-row { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-sm); }
+		.legend-row .word { font-size: var(--text-xs); }
+		.timeline { position: relative; block-size: 1.5rem; margin-block-start: var(--space-3); border-radius: var(--radius-full); background: var(--color-surface-sunken); overflow: hidden; }
+		.timeline span { position: absolute; inset-block: 0; background: var(--gradient-wordmark); transition: inset-inline-start 0.3s, inline-size 0.3s; }
+		.timeline i { position: absolute; inset-block: 0; inline-size: 2px; background: var(--color-text-tertiary); }
+		.axis { display: flex; justify-content: space-between; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>How a question is read</h1>
+		<p class="lead">Before any model runs, plain rules decide what kind of question it is and which days it asks about. These are the chat's own rules: type a question.</p>
+
+		<div class="panel">
+			<label class="ask-label" for="question">Your question</label>
+			<input class="ask" type="text" id="question" autocomplete="off" spellcheck="false">
+			<label class="check"><input type="checkbox" id="earlier"> There is an earlier answer to follow up</label>
+			<div class="presets" id="presets" aria-label="Examples"></div>
+		</div>
+
+		<h2>Which kind it is</h2>
+		<p class="quiet">The rules run in this order, and the first match wins.</p>
+		<ol class="rules" id="rules"></ol>
+
+		<h2>Which words count</h2>
+		<div class="panel words" id="words" aria-live="polite"></div>
+		<p class="legend-row">
+			<span><span class="word topic">word</span> topic</span>
+			<span><span class="word date">word</span> a date</span>
+			<span><span class="word plain">word</span> not part of the topic</span>
+		</p>
+
+		<h2>Which days it reads</h2>
+		<div class="panel">
+			<p id="days" aria-live="polite"></p>
+			<div class="timeline" aria-hidden="true"><span id="range"></span><i id="default-start"></i></div>
+			<div class="axis" aria-hidden="true"><span id="reach"></span><span>today</span></div>
+		</div>
+
+		<h2>Then the model restates it</h2>
+		<p>For a question or a follow-up, the chat model writes what you want to know as one question that stands on its own. It is used only when it keeps your numbers and names, adds a few words at most and states no fact. Your own words are always searched too.</p>
+		<p class="reference">
+			The rules in full: <a href="../../architecture/publishing/how-a-reader-asks-the-digest.md#each-kind-of-question-reads-differently">each kind of question</a>,
+			<a href="../../architecture/publishing/how-a-reader-asks-the-digest.md#which-days-it-reads">which days it reads</a> and
+			<a href="../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#query">the restated query</a>.
+		</p>
+	</main>
+	<script src="chat-rules.generated.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { settings, examples } = window.chatData;
+			const R = window.chatRules;
+			const RULES = [
+				['chat', 6, 'Small talk', 'Only greetings, thanks or questions about the chat.', 'A reply, with no stories.'],
+				['count', 4, 'Count', 'Phrases such as "how many stories" or "how often".', 'Code counts the headlines. No model runs.'],
+				['follow_up', 7, 'Follow-up', 'After an answer: "it", "they", "about that", "what about", or a bare "why?".', 'Searches with the previous question and keeps its stories.'],
+				['overview', 3, 'Overview', 'Phrases such as "front page", or no topic word left.', 'Reads the leading stories of each day.'],
+				['question', 0, 'Question', 'Everything else.', 'Ranks stories by meaning and headline words.']
+			];
+			const input = document.getElementById('question');
+			const box = document.getElementById('earlier');
+			const list = document.getElementById('rules');
+			const rows = RULES.map(([, tone, name, when, reads]) => {
+				const row = document.createElement('li');
+				row.style.setProperty('--tone', 'var(--glyph-tone-' + tone + ')');
+				const title = document.createElement('strong');
+				title.textContent = name;
+				const match = document.createElement('p');
+				match.textContent = when;
+				const then = document.createElement('p');
+				then.textContent = '\u2192 ' + reads;
+				const state = document.createElement('em');
+				row.append(title, match, then, state);
+				list.append(row);
+				return row;
+			});
+
+			const today = new Date().toISOString().slice(0, 10);
+			const day = (iso) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB',
+				{ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+			const dayIndex = (iso) => Math.round((Date.parse(iso) - Date.parse(today)) / 86400000) + settings.max_window_days - 1;
+			const reach = settings.max_window_days;
+			document.getElementById('reach').textContent = reach + ' days ago';
+			document.getElementById('default-start').style.insetInlineStart = ((reach - settings.window_days) / reach) * 100 + '%';
+
+			function words(question, reading) {
+				const rest = R.splitWords(R.readDateWords(question).rest);
+				const topic = new Set(reading.topic.map((word) => word.written));
+				let next = 0;
+				return R.splitWords(question).map((word) => {
+					const kept = next < rest.length && rest[next].written === word.written;
+					if (kept) next += 1;
+					const role = reading.kind === 'chat' ? 'plain' : !kept ? 'date' : topic.has(word.written) ? 'topic' : 'plain';
+					const chip = document.createElement('span');
+					chip.className = 'word ' + role;
+					chip.textContent = word.written;
+					return chip;
+				});
+			}
+
+			function render() {
+				const question = input.value.trim();
+				const earlier = box.checked ? { question: 'What changed in the chip export rules?', cited: [] } : null;
+				const reading = R.classifyQuestion(question, earlier !== null, settings);
+				const plan = R.planStories(question, { earlier, today, settings });
+				const matched = RULES.findIndex(([kind]) => kind === plan.kind);
+				rows.forEach((row, at) => {
+					row.classList.toggle('matched', Boolean(question) && at === matched);
+					row.classList.toggle('passed', Boolean(question) && at < matched);
+					row.querySelector('em').textContent = !question ? '' : at === matched ? 'matches' : at < matched ? 'no match' : 'not checked';
+				});
+				document.getElementById('words').replaceChildren(...(question ? words(question, reading) : ['Type a question.']));
+
+				const range = document.getElementById('range');
+				const text = document.getElementById('days');
+				const window_ = plan.window;
+				range.hidden = !question || plan.kind === 'chat' || !window_;
+				if (!question) text.textContent = '';
+				else if (plan.kind === 'chat') text.textContent = 'Small talk reads no days.';
+				else if (!window_) text.textContent = 'Those dates are further back than ' + reach + ' days, so nothing is read.';
+				else {
+					const dated = R.readDateWords(question);
+					const later = dated.happened && (plan.kind === 'question' || plan.kind === 'follow_up') && dated.periods.length;
+					text.textContent = day(window_.from) + ' to ' + day(window_.to) + ' (UTC)' +
+						(dated.periods.length ? '' : ', the last ' + settings.window_days + ' days') +
+						(later ? '. "In" a period reads up to today, because news about it is often published later.' : '.');
+					range.style.insetInlineStart = (dayIndex(window_.from) / reach) * 100 + '%';
+					range.style.inlineSize = ((dayIndex(window_.to) - dayIndex(window_.from) + 1) / reach) * 100 + '%';
+				}
+			}
+
+			for (const { question, earlier } of examples.questions) {
+				const button = document.createElement('button');
+				button.type = 'button';
+				button.className = 'pill';
+				button.textContent = question;
+				button.addEventListener('click', () => {
+					input.value = question;
+					box.checked = earlier;
+					render();
+				});
+				document.getElementById('presets').append(button);
+			}
+			input.addEventListener('input', render);
+			box.addEventListener('change', render);
+			input.value = examples.questions[0].question;
+			render();
+		})();
+	</script>
+</body>
+</html>

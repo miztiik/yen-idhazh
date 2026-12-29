@@ -22,7 +22,8 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat).
 | Write | The model reads the kept stories and answers in its own words, shown as it writes | The chat model |
 | Check | Once the answer is shown, each claim is checked against the stories, for the scores only | The verifier |
 
-A count stops after retrieval: code writes its sentence and no model runs. Plain
+A count stops after retrieval: code writes its sentence and no model runs. A
+question no story answers stops after reranking, with a configured reply. Plain
 small talk stops after the query, with a configured reply. An
 overview keeps the days' leads without reranking. `runChatTurn` takes the
 request (question, the previous turn, today's UTC day and the device's
@@ -66,24 +67,24 @@ previous question and the new one.
 
 The reranker scores each candidate's title and summary against the question.
 Up to the device's `stories` are kept, best first, one telling of each story,
-leaving out those below `rerank.keep_logit`. When none reaches it, the best
-`rerank.weak_stories` are read and the model is told none answers directly. A
-follow-up keeps the last answer's cited stories in at most half the places,
-however they score. With no candidate story in the window no model runs. When
-the helper models cannot load, the retrieval order stands. On the case set the
-best story of an answerable question scored -2.7 or more, and most unanswerable
-ones -6.6 or less, so the floor sits between them.
+leaving out those below `rerank.keep_logit`. A follow-up keeps the last answer's
+cited stories in at most half the places, however they score. When no story
+reaches the floor, the chat says it does not know (`weak_reply`), lists the best
+`rerank.weak_stories` and asks no model: told that no story answers, small
+models answered anyway. With no candidate story in the window no model runs
+either. When the helper models cannot load, the retrieval order stands. On the
+case set every answerable question had a story above the floor, and 8 of the 11
+unanswerable ones had none.
 
 ## Write
 
 The prompt is a system turn with `prompts.answer_system`, today's date filled
 in, and then one user turn: the stories, numbered, each with its title, source,
 day and summary (whole sentences up to the device's `story_chars`), fenced as
-untrusted text; the question, after the previous one for a follow-up; the
-`weak_note` when no story answers; and the instruction for a question or an
-overview. The system prompt asks for an answer in the model's own words with the
-story number after each fact, and the instruction asks for "I don't know" when
-the stories do not contain the answer.
+untrusted text; the question, after the previous one for a follow-up; and the
+instruction for a question or an overview. The system prompt asks for an answer
+in the model's own words with the story number after each fact, and the
+instruction asks for "I don't know" when the stories do not contain the answer.
 
 Story text passes through the shared
 [source-text cleaner](../contracts/schemas.md) and is joined to one line a field,
@@ -116,6 +117,7 @@ withheld or changed, and the page draws it as text, never as markdown or HTML.
 | Outcome | When | What the reader sees |
 | --- | --- | --- |
 | `answered` | The model wrote | The answer, its citations and its sources |
+| `declined` | No candidate story reaches `rerank.keep_logit` | `weak_reply` and the closest stories |
 | `nothing_found` | No candidate story | Which days were searched |
 | `count` | A count | The count sentence code wrote |
 
@@ -176,10 +178,11 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `think` | on | Whether a model that can reason does so before it answers |
 | `rewrite` | on, reasoning; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | What is asked, or small talk: its rules, examples and guards |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
-| `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories` | true, -5, 2 | Reranking, the score below which a story is left out, and how many are read when none reaches it |
+| `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories` | true, -5, 2 | Reranking, the score below which a story is left out, and how many are listed when none reaches it |
+| `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |
 | `verify` | entail 0.5, strong entail 0.9, contradict 0.7, similarity 0.35 | The verifier's thresholds |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
-| `prompts` | - | The answer rules, the weak-match note, the question and overview instructions and the small-talk rules |
+| `prompts` | - | The answer rules, the question and overview instructions and the small-talk rules |
 
 ## Limits
 
@@ -265,4 +268,5 @@ subject, so the prompt never fills.
 
 - [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which candidate stories are found.
 - [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the chat model, the helpers, and how writing is stopped.
+- [How Kurious is put together](how-curious-chat-is-put-together.md) - the parts and where they run.
 - [What the chat models score on the case set](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md) - how good the answers are.
