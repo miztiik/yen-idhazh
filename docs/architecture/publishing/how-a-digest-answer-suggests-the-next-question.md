@@ -35,6 +35,7 @@ Each line of the reply is checked in order, and the first rule it breaks drops i
 | `quotes the answer` | It puts words in double quotes |
 | `too short or too long` | It is outside `min_words` to `max_words` |
 | `speaks to the reader` | It says "you", "your" or "I" |
+| `asks about the text` | It asks about "the article", "the story" or "the coverage" |
 | `names a web address` | It holds a link or a domain |
 | `names something the answer does not` | A capitalised name or a number is in neither the question nor the answer |
 | `off the subject` | It shares no content word with them |
