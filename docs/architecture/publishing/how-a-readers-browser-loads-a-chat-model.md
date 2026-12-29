@@ -61,7 +61,9 @@ where the GPU can run it; its ONNX build is another publisher's conversion.
 Gemma 4's per-layer table is one block of over 1 GB, and the browser's CPU engine
 cannot read its lookup tables, so it needs a GPU that binds it whole. The CPU
 engine reads Gemma 3's 4-bit build but writes about 0.2 tokens a second with it,
-and cannot read its 8-bit block tables, so the CPU build takes `int8`. Gemma 4
+and cannot read its 8-bit block tables, so the CPU build takes `int8`. Qwen3.8
+2B's 4-bit build answers on that engine too, at about 0.1 tokens a second, 14
+minutes an answer, so a processor keeps Gemma 3 1B. Gemma 4
 E2B and Qwen3.8 2B reason before they answer. Gemma 4 E2B and LFM3 1.7B are
 choices only, off phones; LFM3 1.7B's model file turns its reasoning off.
 [Their figures](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#current-figures)

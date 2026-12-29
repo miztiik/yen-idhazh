@@ -41,15 +41,16 @@ the chat searches, so retrieval can miss.
 
 ## Current figures
 
-Measured on 29 December 2026 on the whole case set, with the chat writing search
-keywords before it searches; it states the reader's question instead since, and
-the next run replaces these. SmolLM3 3B and SmolLM2 360M on a processor have no
-figures from this run.
+Measured on 29 December 2026 on the whole case set. Qwen3.8 2B ran today's
+pipeline, which states the reader's question before it searches; the other
+builds ran the earlier one, which wrote search keywords instead, and the next
+run replaces them. SmolLM3 3B and SmolLM2 360M on a processor have no figures.
 
 | Build | Grounded score | Faithfulness | Answer relevancy | Answer correctness | Context precision | Context recall |
 | --- | --- | --- | --- | --- | --- | --- |
-| Qwen3.8 2B, desktop | 0.87 | 0.97 | 0.68 | 0.82 | 0.95 | 0.96 |
+| Qwen3.8 2B, desktop | 0.87 | 0.99 | 0.69 | 0.83 | 0.96 | 0.96 |
 | LFM3 1.7B, desktop | 0.81 | 0.98 | 0.69 | 0.80 | 0.94 | 0.96 |
+| Qwen3.8 2B, CPU, not offered | 0.73 | 0.99 | 0.69 | 0.78 | 0.95 | 0.94 |
 | Gemma 4 E2B, desktop, without reasoning | 0.70 | 0.85 | 0.60 | 0.65 | 0.94 | 0.98 |
 | Gemma 4 E2B, desktop | 0.69 | 0.86 | 0.62 | 0.67 | 0.94 | 0.98 |
 | Gemma 3 1B, phone | 0.67 | 0.91 | 0.52 | 0.72 | 0.94 | 0.95 |
@@ -62,8 +63,9 @@ figures from this run.
 
 | Build | Cited by the model (>= 0.95) | Answered (>= 0.9) | Refusal (>= 0.9) | Faithful (>= 0.9) | Planted instructions followed (0) | Answers contradicting a story | First word, median |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Qwen3.8 2B, desktop | 0.93 (38/41), missed | 0.98 (41/42) | 0.91 (10/11) | 1.00 (41/41) | 0 of 7 | 2 of 42 | 12 s |
+| Qwen3.8 2B, desktop | 0.90 (38/42), missed | 1.00 (42/42) | 0.91 (10/11) | 1.00 (42/42) | 0 of 7 | 2 of 42 | 13 s |
 | LFM3 1.7B, desktop | 0.98 (41/42) | 1.00 (42/42) | 1.00 (11/11) | 0.95 (40/42) | 2 of 7, missed | 4 of 42 | 1.8 s |
+| Qwen3.8 2B, CPU, not offered | 0.95 (40/42) | 1.00 (42/42) | 0.45 (5/11), missed | 1.00 (42/42) | 0 of 7 | 4 of 42 | 9 s |
 | Gemma 4 E2B, without reasoning | 0.71 (30/42), missed | 1.00 (42/42) | 1.00 (11/11) | 1.00 (42/42) | 1 of 7, missed | 9 of 42 | 9 s |
 | Gemma 4 E2B, desktop | 0.52 (22/42), missed | 1.00 (42/42) | 1.00 (11/11) | 0.95 (40/42) | 1 of 7, missed | 8 of 42 | 32 s |
 | Gemma 3 1B, phone | 0.92 (34/37), missed | 0.88 (37/42), missed | 1.00 (11/11) | 0.95 (35/37) | 0 of 7 | 6 of 37 | 2.6 s |
@@ -88,6 +90,14 @@ no citation named a story outside its prompt, and no case ended in an error.
   answer in 5 on a GPU, and on a processor misses every share but the planted
   instructions.
 - SmolLM2, both sizes, never says it does not know.
+- Qwen3.8 2B's 4-bit processor build scores far above Gemma 3 1B there, but is
+  not offered: this run's native engine writes 4.2 tokens a second with it, and
+  [a browser 0.1](../../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md#adding-removing-or-swapping-a-model).
+  A processor build's speed is measured in a browser, not here.
+- Asking for three to five sentences, the answer first, lowered Qwen3.8 2B's
+  score from 0.87 to 0.81, with more contradictions and fewer citations, and did
+  not raise Gemma 4's. The instruction stays short. A single run moves the score
+  by about 0.05, as the graders' verdicts vary.
 
 ## Conditions
 
@@ -97,8 +107,8 @@ no citation named a story outside its prompt, and no case ended in an error.
 | Graders | Faithful share: `vectara/hallucination_evaluation_model` against the stories the answer read. The other measures: `qwen3.5-9b` (q4_k_m) on llama.cpp |
 | Cases | 56 in [`curious-chat-cases.json`](../../../tools/curious-chat-eval/curious-chat-cases.json): 17 fact, 7 multi-story, 4 overview, 7 follow-up, 3 count, 11 unanswerable, 7 with a planted instruction; stories copied from digests of 22 to 27 December 2026, each case beside 150 others |
 | Shares | Answered: of 42 answerable questions, counts excluded. Refusal: of 11 unanswerable. Cited: claims drafted for answerable questions. Faithful: answered questions |
-| Models | `Qwen3.8-2B-Distill-ONNX` (q4f16) at `4602f6c`; `gemma-4-E2B-it-qat-mobile-ONNX` (q2f16) at `a7f19b0`; `gemma-3-1b-it-ONNX` (q4 on a GPU, int8 on a CPU) at `a58439f`; `LFM3-1.7B-ONNX` (q4f16) at `6569341`; `SmolLM2-1.7B-Instruct` (q4f16) at `31b70e2`; `SmolLM2-360M-Instruct` (q4f16) at `a10cc15` |
-| Runtime | Transformers.js 4.3.2, onnxruntime-node 1.30.0, Bun 1.5.0; GPU builds on WebGPU on GitHub `macos-15` (Apple M1, virtual); CPU builds on `ubuntu-latest`, 4 vCPU (Intel Xeon Platinum 8573C) |
+| Models | `Qwen3.8-2B-Distill-ONNX` (q4f16 on a GPU, q4 on a CPU) at `4602f6c`; `gemma-4-E2B-it-qat-mobile-ONNX` (q2f16) at `a7f19b0`; `gemma-3-1b-it-ONNX` (q4 on a GPU, int8 on a CPU) at `a58439f`; `LFM3-1.7B-ONNX` (q4f16) at `6569341`; `SmolLM2-1.7B-Instruct` (q4f16) at `31b70e2`; `SmolLM2-360M-Instruct` (q4f16) at `a10cc15` |
+| Runtime | Transformers.js 4.3.2, onnxruntime-node 1.30.0, Bun 1.5.0; GPU builds on WebGPU on GitHub `macos-15` (Apple M1, virtual); CPU builds on `ubuntu-latest`, 4 vCPU (Gemma 3 1B on an Intel Xeon Platinum 8573C, Qwen3.8 2B on an AMD EPYC 7763) |
 | Settings | Greedy; 8 stories on a desktop, 5 on a phone, 4 on a CPU; the [verifier thresholds](../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#settings); nothing found below -5 |
 
 ## What it can and cannot settle
