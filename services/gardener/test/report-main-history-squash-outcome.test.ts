@@ -14,10 +14,10 @@ const report = (result: unknown) =>
 
 describe("the closing line of a rewrite that ran", () => {
   test.each([
-    [{ status: "rewritten", tip_before: TIP_BEFORE, tip: TIP, root: ROOT, collapsed_commits: 3, pushes: 2 },
-      `history rewritten tip_before=${TIP_BEFORE} tip=${TIP} root=${ROOT} collapsed_commits=3 pushes=2`, 0],
-    [{ status: "recorded-without-rewrite", tip_before: TIP_BEFORE, tip: TIP, pushes: 1 },
-      `history recorded-without-rewrite tip_before=${TIP_BEFORE} tip=${TIP} pushes=1`, 0],
+    [{ status: "rewritten", tip_before: TIP_BEFORE, tip: TIP, root: ROOT, collapsed_commits: 3, pushes: 2, stale_branches: [] },
+      `history rewritten tip_before=${TIP_BEFORE} tip=${TIP} root=${ROOT} collapsed_commits=3 pushes=2 stale_branches=0`, 0],
+    [{ status: "recorded-without-rewrite", tip_before: TIP_BEFORE, tip: TIP, pushes: 1, stale_branches: null },
+      `history recorded-without-rewrite tip_before=${TIP_BEFORE} tip=${TIP} pushes=1 stale_branches=unknown`, 0],
     [{ status: "dry-run", would_collapse: { boundary: ROOT, commits: 2, authored: "2026-10-01T00:00:00+05:30" } },
       `history dry-run boundary=${ROOT} commits=2 authored=2026-10-01T00:00:00+05:30`, 0],
     [{ status: "dry-run", would_collapse: null }, "history dry-run would_collapse=none", 0],
@@ -30,6 +30,15 @@ describe("the closing line of a rewrite that ran", () => {
     [{ status: "refused", reason: "record-failed", pushes: 0, commit: null, error_type: "TypeError" },
       "history refused reason=record-failed pushes=0 error_type=TypeError", 2],
   ])("%j reads as %s with exit %i", (result, line, exitCode) => {
-    expect(report(result)).toEqual({ line, exitCode: exitCode as 0 | 1 | 2 });
+    expect(report(result)).toEqual({ line, warning: null, exitCode: exitCode as 0 | 1 | 2 });
+  });
+
+  test("warns by name about each branch that keeps old history", () => {
+    const { line, warning } = report({
+      status: "recorded-without-rewrite", tip_before: TIP_BEFORE, tip: TIP, pushes: 1, stale_branches: ["compare/judges", "old-probe"],
+    });
+
+    expect(line).toEndWith(" stale_branches=2");
+    expect(warning).toBe("::warning title=Old history kept::Delete or move these branches, or full clones stay large: compare/judges, old-probe");
   });
 });

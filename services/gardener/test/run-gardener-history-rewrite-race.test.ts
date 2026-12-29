@@ -58,7 +58,7 @@ describe("a commit another writer lands while the run works", () => {
     expect(chain.map(commit => commit.subject)).toEqual([SQUASH_SUBJECT, "a recent change", "a racing change", RECORD_SUBJECT]);
     const [root, , replayed, recorded] = chain;
     expect(owner).toMatchObject({
-      stdout: `history rewritten tip_before=${raced[0]} tip=${recorded!.sha} root=${root!.sha} collapsed_commits=3 pushes=2\n`, exitCode: 0,
+      stdout: `history rewritten tip_before=${raced[0]} tip=${recorded!.sha} root=${root!.sha} collapsed_commits=3 pushes=2 stale_branches=0\n`, exitCode: 0,
     });
     // The other writer's push first, then this run's one push that reached origin, on the lease of the new tip.
     expect((await readFile(received, "utf8")).trim().split("\n")).toEqual([`${tip} ${raced[0]}`, `${raced[0]} ${recorded!.sha}`]);

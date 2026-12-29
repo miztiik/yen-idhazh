@@ -53,6 +53,7 @@ async function runGardenerHistoryRewrite(root: string, args: readonly string[], 
     return report.exitCode;
   }
   const report = reportMainHistorySquashOutcome(reply.result);
+  if (report.warning !== null) writeLogLine(report.warning);
   process.stdout.write(`${report.line}\n`);
   return report.exitCode;
 }
