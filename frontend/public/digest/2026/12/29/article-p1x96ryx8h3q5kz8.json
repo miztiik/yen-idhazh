@@ -1,0 +1,70 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Group or scenario",
+    "y": "Share of respondents (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m12",
+      "m13",
+      "m14",
+      "m15",
+      "m16",
+      "m17"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-p1x96ryx8h3q5kz8",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Would let agent invest within set limits","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Would give agent free rein to invest","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "18-24 year-olds who used a personal AI agent","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "All adults who used a personal AI agent","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Expected no protection if investment lost money","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Did not know what protection might apply","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-553-555","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "8"},
+    {"derived": null,"element_id": "quantity-631-633","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "4"},
+    {"derived": null,"element_id": "quantity-676-679","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "30"},
+    {"derived": null,"element_id": "quantity-765-768","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "16"},
+    {"derived": null,"element_id": "quantity-1059-1062","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "32"},
+    {"derived": null,"element_id": "quantity-1128-1131","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "18"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m12","source_text": null,"text": "Investment autonomy - limited approval","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m13","source_text": null,"text": "Investment autonomy - unlimited","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m14","source_text": null,"text": "Personal AI agent use by age group 18-24","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m15","source_text": null,"text": "Personal AI agent use across all adults","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m16","source_text": null,"text": "Perceived lack of protection after loss","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m17","source_text": null,"text": "Uncertainty about applicable protection","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "UK adults' comfort with AI agents",
+  "type": "bar",
+  "version": "2026-11-25"
+}

@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Vote margin (votes against)",
+    "y": "Chamber"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-kbeb410q3j6m62xd",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "House votes for the bill","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "House votes against the bill","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4676-4679","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "415"},
+    {"derived": null,"element_id": "quantity-4683-4684","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "5"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Senate and House vote totals on Epstein Files Transparency Act II veto override","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Senate and House vote totals on Epstein Files Transparency Act II veto override","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Veto Override Vote on Epstein Files Transparency Act II",
+  "type": "bar",
+  "version": "2026-11-25"
+}
