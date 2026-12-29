@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Pending cases as of year-end",
+    "y": "Number of pending cases"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-g9vjjxyv7q68mx3m",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "92,101 (end-2025)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "86,988 (Dec 29, 2026)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-59-65","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "92101"},
+    {"derived": null,"element_id": "quantity-571-577","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "92101"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Supreme Court pendency, 2025\u201326",
+  "type": "bar",
+  "version": "2026-11-25"
+}

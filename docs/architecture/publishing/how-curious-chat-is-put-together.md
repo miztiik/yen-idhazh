@@ -21,7 +21,8 @@ flowchart TD
   RANK --> WRITE["Chat worker: write from the kept stories"]
   RANK -.->|"no story answers"| SHOW
   WRITE --> SHOW["Page: clean and show the answer"]
-  SHOW --> CHECK["Helper worker: check each claim"]
+  SHOW --> NEXT["Chat worker: suggest next questions"]
+  NEXT --> CHECK["Helper worker: check each claim"]
   CHECK --> KEEP[("Tab memory: trace, scores and thumbs")]
   HOST["Model host"] --> CACHE[("Browser cache: model files")]
   CACHE --- WRITE
@@ -30,7 +31,7 @@ flowchart TD
   classDef ledger fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a;
   classDef ext fill:#faf5ff,stroke:#7e22ce,stroke-width:1.5px,stroke-dasharray:5 3,color:#581c87;
 
-  class ASK,RULES,PLAN,FIND,RANK,WRITE,SHOW,CHECK stage;
+  class ASK,RULES,PLAN,FIND,RANK,WRITE,SHOW,NEXT,CHECK stage;
   class SITE,KEEP,CACHE ledger;
   class HOST ext;
 ```
@@ -46,7 +47,7 @@ say which work each kind skips.
 | --- | --- | --- | --- |
 | Rules, date words, story choice, the prompt, the shown answer | Page | None | [Story choice](how-a-reader-asks-the-digest.md) |
 | Ranking by meaning | Page | The search encoder, all-MiniLM-L6-v2 | [The encoder](the-on-device-encoder-and-its-vectors.md) |
-| Planning and writing | Chat worker | The chosen chat model, Transformers.js on WebGPU or the CPU | [Models](how-a-readers-browser-loads-a-chat-model.md) |
+| Planning, writing and suggesting | Chat worker | The chosen chat model, Transformers.js on WebGPU or the CPU | [Models](how-a-readers-browser-loads-a-chat-model.md) |
 | Reranking and checking | Helper worker | A MiniLM cross-encoder and a DeBERTa entailment model, on the CPU | [Helpers](how-a-readers-browser-loads-a-chat-model.md#the-helper-models) |
 
 The code is [`packages/curious-chat`](../../../packages/curious-chat), which
@@ -78,6 +79,9 @@ Story text is web text, so the controls are in code:
   past [guards](how-a-digest-answer-is-written-and-checked.md#query).
 - The answer is drawn as plain text, never markdown or HTML, with
   [addresses removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
+- A suggested question is offered only past
+  [guards](how-a-digest-answer-suggests-the-next-question.md#what-is-offered),
+  and is asked only when the reader taps it.
 - A story's Ask link carries a date and an item id, never words, so a crafted
   link cannot put text in front of the model.
 
@@ -106,6 +110,7 @@ The other choices are recorded where they act: the
 
 - [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which stories an answer reads.
 - [How a digest answer is written and checked](how-a-digest-answer-is-written-and-checked.md) - the prompt, the shown answer and its scores.
+- [How a digest answer suggests the next question](how-a-digest-answer-suggests-the-next-question.md) - what may be asked next.
 - [Which model answers on a reader's device](how-a-readers-browser-loads-a-chat-model.md) - models, loading and stopping.
 - [What the chat models score on the case set](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md) - how good the answers are.
 - [The HTML docs pages](../../reference/html-docs-pages.md) - how the interactive pages are built.

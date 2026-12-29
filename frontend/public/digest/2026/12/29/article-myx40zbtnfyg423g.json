@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share of respondents (%)",
+    "y": "Viewpoint"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-myx40zbtnfyg423g",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Opposed the strikes","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Supported the strikes","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Unsure","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-6792-6795","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "58"},
+    {"derived": null,"element_id": "quantity-6826-6829","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "27"},
+    {"derived": null,"element_id": "quantity-6849-6852","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "15"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "US public opinion on the strikes",
+  "type": "dot",
+  "version": "2026-11-25"
+}

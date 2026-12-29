@@ -35,7 +35,8 @@ bubble and the answer is read straight off the page. Before the first question i
 shows `browser.tagline` under the chat's glyph, then offers the newest day's first
 `browser.lead_stories` leading stories, each asking
 "What happened: " and its headline, and `browser.suggestions`. Under the newest
-answer that cites stories it offers `browser.follow_ups`.
+answer it offers the
+[next questions the model suggests](how-a-digest-answer-suggests-the-next-question.md).
 
 A story's Ask link on a reading page arrives as `?story=<date>/<item id>`. The
 page reads that published day and puts "What happened: " and the story's headline
@@ -79,10 +80,9 @@ crafted link cannot put its own text in front of the model.
 - When a question with no dates found nothing, or only stories that do not answer
   it, "Search further back" asks it again over the whole `max_window_days`. A
   failed question offers "Try again".
-- A follow-up keeps the last answer's cited stories, and a model that plans
-  restates it to stand on its own. Each question gets a fresh prompt, so the
-  model's context never fills. "New chat" clears the conversation and what a
-  follow-up reads.
+- A follow-up keeps the last answer's cited stories, and the model restates it
+  to stand on its own. Each question gets a fresh prompt, so the model's context
+  never fills. "New chat" clears the conversation and what a follow-up reads.
 - "Save this conversation", in the newest answer's row, downloads the
   [chat export](../../../packages/curious-chat/src/declare-chat-export.ts),
   which holds each turn's trace and
@@ -103,7 +103,7 @@ so a long window does not download every day in it.
 ## Each kind of question reads differently
 
 Rules decide the kind, and the first that matches wins. For a question or a
-follow-up, a model that plans then
+follow-up, the chat model then
 [reads what is asked and plans the searches](how-a-digest-answer-is-written-and-checked.md#query),
 and may find that it is only small talk.
 
@@ -111,7 +111,7 @@ and may find that it is only small talk.
 | --- | --- | --- |
 | `chat` | Only `small_talk` phrases ("thank you", "who are you"), or the model calls it small talk and no story answers | Nothing. Plain phrases get their configured reply; otherwise the model replies briefly |
 | `count` | A count phrase ("how many stories", "how often"). A topic may sit inside it: "how many Nvidia stories" | Every headline in the window holding every topic word. Code writes the sentence, so a model never states a count |
-| `follow_up` | An earlier turn, and a follow-up word ("it", "what about") - or "why" or "how" alone, with no topic word and no date | The new question, the previous plus the new, and the model's question and searches. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
+| `follow_up` | An earlier turn, and a follow-up word ("it", "what about"), "why" or "how" alone with no topic word and no date, or a tapped suggestion | The new question, the previous plus the new, and the model's question and searches. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
 | `overview` | An overview phrase ("front page"), or no topic word left | The window's day leads, newest day first, then the highest `rank_score`. Days with too few leads give their other stories, never a second telling of a kept one |
 | `question` | Everything else | Meaning ranking over the month index above `retrieve.similarity_floor`, fused with headline words, for the question and the model's question and searches |
 
@@ -150,6 +150,12 @@ today. A count and an overview keep the named days.
 Before today's first publication, a question about today alone reads the newest
 published day instead, and the answer says so.
 
+A question or follow-up that names no date also reads up to
+`retrieve.background_candidates` stories from before the window, back to
+`background_days`, for the background a cause or a forecast needs. A month's
+index and vectors are only read when the days reach into it, and each extra day
+one kept candidate needs is one more download.
+
 ## Settings
 
 [`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json), declared in
@@ -158,10 +164,10 @@ published day instead, and the answer says so.
 | Key under `browser` | Default | Meaning |
 | --- | --- | --- |
 | `name`, `tagline`, `suggestions`, `placeholder` | Kurious; Stay Kurious; three questions | What readers call the chat, and what the empty page offers |
-| `window_days`, `max_window_days` | 14, 92 | The default window, and the oldest day date words reach |
+| `window_days`, `background_days`, `max_window_days` | 14, 31, 92 | The default window, how far back background reaches, and the oldest day date words reach |
 | `trace` | every step open but the model's exact words, 8 lines | Which [steps](#the-chat-page) the page shows, and how |
 | `budgets` | [by device](how-a-digest-answer-is-written-and-checked.md#settings) | Stories read after [reranking](how-a-digest-answer-is-written-and-checked.md#rerank), and each summary's characters |
-| `retrieve.candidates`, `retrieve.similarity_floor` | 40, 0.2 | Candidates handed to the reranker, and the least similar one by meaning |
+| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 10, 0.2 | Candidates handed to the reranker from the window and from before it, and the least similar one by meaning |
 | `headline_words` | `fuse` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
 | `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
 | `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases` | English lists; `why` and `how` alone follow up | The words the rules read |

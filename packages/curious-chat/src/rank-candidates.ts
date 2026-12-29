@@ -1,7 +1,7 @@
 /** Which candidate stories does the model read, and does any of them score as answering the question? */
 import type { StoryRef } from "./count-headline-matches";
 import type { Judges } from "./load-helper-models";
-import { contentStems } from "./split-words";
+import { contentStems, overlap } from "./split-words";
 
 export interface Candidate extends StoryRef {
   title: string;
@@ -23,11 +23,9 @@ export interface Ranked<T extends Candidate> {
 
 export const storyKey = (story: StoryRef) => `${story.date}/${story.item_id}`;
 
-/** How much two stories say the same thing: the share of their words they hold in common. */
-const overlap = (a: ReadonlySet<string>, b: ReadonlySet<string>) => {
-  const shared = [...a].filter(word => b.has(word)).length;
-  return shared === 0 ? 0 : shared / (a.size + b.size - shared);
-};
+/** What the reranker reads of a story. */
+export const passageOf = (story: Pick<Candidate, "title" | "summary">, charsMax: number) =>
+  `${story.title}\n${story.summary.slice(0, charsMax)}`;
 
 /** The first `keep` stories of `ordered`, one telling of each: what stands without a reranker. */
 function oneTellingEach<T extends Candidate>(ordered: readonly T[], keep: number): T[] {
@@ -87,7 +85,7 @@ export async function rankCandidates<T extends Candidate>(
   let logits: Map<string, number> | null = null;
   let searchLogits: Map<string, number> | null = null;
   if (judges && candidates.length > 0) {
-    const passages = candidates.map(one => `${one.title}\n${one.summary.slice(0, charsMax)}`);
+    const passages = candidates.map(one => passageOf(one, charsMax));
     const scoreAll = async (text: string) => {
       const scores = await judges.relevance(text, passages);
       return new Map(candidates.map((one, at) => [storyKey(one), scores[at]!]));
@@ -114,8 +112,7 @@ export async function rankCandidates<T extends Candidate>(
     && (logit(one) >= near || (gated && searched(one) >= (search?.keep ?? Number.POSITIVE_INFINITY))));
   // Relevance from 0 at the floor to 1 at the best story, so overlap weighs against a comparable scale.
   const span = Math.max(Number.EPSILON, ...answering.map(one => best(one) - floor));
-  const held = new Map(unique.map(one =>
-    [one, contentStems(`${one.title} ${one.summary.slice(0, charsMax)}`, stop)]));
+  const held = new Map(unique.map(one => [one, contentStems(passageOf(one, charsMax), stop)]));
   const kept = pickDiverse([...followed], answering, keep,
     { relevance: one => (best(one) - floor) / span, words: one => held.get(one)!, lambda });
   if (kept.length > 0) return { kept, weak: false, logits, searchLogits };

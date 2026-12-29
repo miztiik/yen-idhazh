@@ -29,6 +29,8 @@ export interface RouteRequest {
   question: string;
   /** The previous turn, which a follow-up points back to. */
   earlier: RememberedTurn | null;
+  /** True for a question suggested under the last answer. */
+  followUp?: boolean;
   /** Today's UTC day, as YYYY-MM-DD. */
   today: string;
 }
@@ -36,7 +38,6 @@ export interface RouteRequest {
 export interface QueryModel {
   reply: LoadedChatModel["reply"];
   reasoningTokens: LoadedChatModel["reasoningTokens"];
-  planning: LoadedChatModel["planning"];
 }
 
 /** The type the question's own words name, by the first listed group they hold. */
@@ -46,10 +47,10 @@ function typeByWords(question: string, settings: BrowserChatSettings): QuestionT
 }
 
 export async function routeQuestion(
-  { question, earlier, today }: RouteRequest, model: QueryModel, settings: BrowserChatSettings,
+  { question, earlier, today, followUp = false }: RouteRequest, model: QueryModel, settings: BrowserChatSettings,
   stream: Pick<ReplyOptions, "onText" | "signal"> = {},
 ): Promise<Route> {
-  const plan = planStories(question, { earlier, today, settings });
+  const plan = planStories(question, { earlier, today, settings, followUp });
   if (plan.kind === "chat") return { plan, query: null, chat: "plain", type: null, searches: [] };
   if (plan.kind !== "question" && plan.kind !== "follow_up") {
     return { plan, query: null, chat: null, type: null, searches: [] };
@@ -58,7 +59,7 @@ export async function routeQuestion(
   const context = followed ? `${followed.question} ${followed.title ?? ""}` : "";
   let reply: ChatReply | null = null;
   let read: ReadIntent | null = null;
-  if (model.planning === "model" && settings.intent.enabled && plan.window) {
+  if (settings.intent.enabled && plan.window) {
     const messages = buildIntentMessages(
       question, followed && { question: followed.question, title: followed.title }, settings);
     const think = settings.intent.think && model.reasoningTokens > 0;
@@ -73,7 +74,9 @@ export async function routeQuestion(
   const rewrite = read?.question ?? null;
   const searches = read?.searches ?? [];
   const type = typeByWords(question, settings) ?? read?.type ?? "what";
-  const searched = planStories(question, { earlier, today, settings, searches, ...(rewrite ? { rewrite } : {}) });
+  const searched = planStories(question, {
+    earlier, today, settings, searches, followUp, ...(rewrite ? { rewrite } : {}),
+  });
   return {
     plan: searched, chat, type, searches,
     query: {

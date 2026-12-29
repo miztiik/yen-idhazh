@@ -105,6 +105,21 @@ export const CHAT_CONFIG_CHANGELOG = [{
     + "premise_similarity_min. Add intent.prefill, the words each plan starts with.",
   why: "The verifier read true claims as unconfirmed or contradicted against whole stories, and the planning "
     + "model answered instead of planning.",
+}, {
+  version: "2026-12-29",
+  change: "Add background_days and retrieve.background_candidates: a question naming no date also reads older "
+    + "stories as background.",
+  why: "Why something happened, and what may follow, is often in reports from before the default window.",
+}, {
+  version: "2026-12-29",
+  change: "Rewrite the answer prompts as a thinking partner that separates what is reported from what is claimed "
+    + "and gives causes only when reported.",
+  why: "Readers want to reason about the news, not be told an explanation.",
+}, {
+  version: "2026-12-29",
+  change: "Replace the fixed follow_ups list with follow_ups settings: the model suggests at most two questions "
+    + "about each answer, and code checks them before they are offered.",
+  why: "A next question worth asking comes from the answer just read.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -134,11 +149,25 @@ export const BrowserChatSettingsSchema = z.strictObject({
     icon: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/).describe("The id of an icon the site ships."),
   })).max(4).describe("Questions the chat page offers before the first one."),
   placeholder: z.string().min(1).max(60).describe("The words the empty question box invites with."),
-  follow_ups: z.array(z.string().min(1).max(60)).max(3)
-    .describe("Questions offered under the newest answer; each must read as a follow-up."),
+  follow_ups: z.strictObject({
+    max_questions: z.int().min(0).max(3).describe("The most questions offered under an answer; 0 for none."),
+    prefill: z.string().describe("The words the model's suggestions start with; may be empty."),
+    output_tokens: Positive,
+    answer_chars: Positive.describe("Characters of the answer, in whole sentences, the model reads."),
+    min_words: Positive,
+    max_words: Positive,
+    question_words: Words.describe("A suggestion starts with one of these words."),
+    max_overlap: Share.describe(
+      "A suggestion sharing this much of its content words with the question asked, or with another, is left out."),
+    system: Prompt.describe("Asks what a curious reader would ask next about an answer."),
+    example: z.strictObject({ question: Prompt, answer: Prompt, reply: Prompt }),
+    closing: Prompt.describe("Follows the answer."),
+  }),
   lead_stories: z.int().min(0).max(5)
     .describe("Leading stories of the newest day the start screen offers; 0 for none."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
+  background_days: Positive.describe(
+    "Days back from today (UTC) searched for background when a question names no date."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   think: z.boolean().describe("Whether a model that can reason does so before it answers."),
   trace: z.strictObject({
@@ -167,7 +196,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
     reply: z.string().min(1).describe("Shown without asking the model; {name} is replaced by the chat's name."),
   })).describe("A message made only of these phrases is small talk; the last phrase's group gives the reply."),
   intent: z.strictObject({
-    enabled: z.boolean().describe("Whether a model that plans reads each question's intent and plans its searches."),
+    enabled: z.boolean().describe("Whether the model reads each question's intent and plans its searches."),
     think: z.boolean().describe("Whether a model that can reason does so before it states the intent."),
     prefill: z.string().describe(
       "The words each plan starts with when it does not reason, so a model that would rather answer plans; may be empty."),
@@ -186,6 +215,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
   }),
   retrieve: z.strictObject({
     candidates: Positive.describe("Stories retrieval hands the reranker."),
+    background_candidates: z.int().nonnegative().describe(
+      "Stories from before the window, back to background_days, handed to the reranker too; 0 for none."),
     similarity_floor: Share.describe("Stories less similar in meaning than this are not candidates by meaning."),
   }),
   rerank: z.strictObject({
@@ -220,19 +251,20 @@ export const BrowserChatSettingsSchema = z.strictObject({
   }),
   prompts: z.strictObject({
     answer_system: Prompt.describe(
-      "The instructions of an explanation, for a model that plans; {today} is replaced by today's date."),
+      "The instructions of an explanation, for a model that can reason; {today} is replaced by today's date."),
     type_instructions: z.strictObject(
       Object.fromEntries(QUESTION_TYPES.map(type => [type, Prompt])) as Record<QuestionType, typeof Prompt>)
       .describe("What an explanation of each question type must cover."),
     closing: Prompt.describe("Follows a type instruction."),
-    plain_system: Prompt.describe("The instructions of a short answer, for a model that code plans for."),
+    plain_system: Prompt.describe("The instructions of a short answer, for a small model."),
     plain_instruction: Prompt.describe("Follows a question for a short answer."),
     plain_why_instruction: Prompt.describe("Follows a why question for a short answer."),
-    explain_overview_instruction: Prompt.describe("Follows an overview question for a model that plans."),
+    explain_overview_instruction: Prompt.describe("Follows an overview question for a model that can reason."),
     overview_instruction: Prompt.describe("Follows an overview question for a short answer."),
     chat_system: Prompt.describe("The instructions of a small-talk reply; {name} is replaced by the chat's name."),
   }),
-}).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days");
+}).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
+  .refine(settings => settings.background_days <= settings.max_window_days, "background_days cannot exceed max_window_days");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;
 export type AnswerBudget = z.infer<typeof Budget>;
 export type { LadderStep };

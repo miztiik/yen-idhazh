@@ -93,7 +93,6 @@ async function openWorker(
 	return {
 		revision,
 		reasoningTokens: step.reasoning?.tokens ?? 0,
-		planning: step.planning,
 		async countTokens(messages) {
 			await ready();
 			const answer = await ask({ type: 'count', messages });

@@ -21,13 +21,14 @@ export interface AnswerModel {
   reply: LoadedChatModel["reply"];
   countTokens(messages: ChatMessage[]): number | Promise<number>;
   reasoningTokens: LoadedChatModel["reasoningTokens"];
-  planning: LoadedChatModel["planning"];
 }
 
 export interface TurnRequest {
   question: string;
   /** The previous turn, which a follow-up points back to. */
   earlier: RememberedTurn | null;
+  /** True when the question was suggested under the last answer, so it follows it whatever its words. */
+  followUp?: boolean;
   /** Today's UTC day, as YYYY-MM-DD. */
   today: string;
   /** What this answer may read and write. */
@@ -36,7 +37,10 @@ export interface TurnRequest {
 
 export type StageEvent =
   | { stage: "query"; query: QueryStage }
-  | { stage: "retrieve"; candidates: number; newest_day: string | null; window: TimeWindow | null }
+  | {
+    stage: "retrieve"; candidates: number; newest_day: string | null; window: TimeWindow | null;
+    background: TimeWindow | null;
+  }
   | { stage: "rerank"; stories: GatheredStory[]; candidates: CandidateTrace[] }
   /** What the model is sent, before it writes. */
   | { stage: "reason"; messages: ChatMessage[] };
@@ -112,7 +116,7 @@ export async function runChatTurn(
   }));
   if (query) onStage?.({ stage: "query", query });
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
-    query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null,
+    query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null, follow_ups: null,
     helpers: judges?.models ?? { reranker: null, verifier: null }, ...over,
   });
   const unread = {
@@ -138,8 +142,16 @@ export async function runChatTurn(
   }
 
   const gathered = await timed("retrieve", () => gatherStories(
-    plan, { limit: ranksText(plan.kind) ? settings.retrieve.candidates : budget.stories, today, settings }, reader));
-  onStage?.({ stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day, window: gathered.window });
+    plan, {
+      limit: ranksText(plan.kind) ? settings.retrieve.candidates : budget.stories,
+      // Older stories give background, unless the question names its own days.
+      older: ranksText(plan.kind) && !plan.dated ? settings.retrieve.background_candidates : 0,
+      today, settings,
+    }, reader));
+  onStage?.({
+    stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day, window: gathered.window,
+    background: gathered.background,
+  });
   const base = { ...unread, window: gathered.window, newest_day: gathered.newest_day, count: gathered.count };
   if (gathered.count) {
     const { sentence } = gathered.count;
@@ -183,7 +195,8 @@ export async function runChatTurn(
     const roomFor = answerLimit(budget, reasoningTokens);
     const prompt = await fitAnswerPrompt({
       question, earlier: plan.kind === "follow_up" ? request.earlier?.question ?? null : null,
-      kind: plan.kind, stories: ranked.kept, today, type, style: model.planning === "model" ? "explain" : "plain",
+      // A model that can reason follows the longer instructions; a small one copies them back.
+      kind: plan.kind, stories: ranked.kept, today, type, style: model.reasoningTokens > 0 ? "explain" : "plain",
     }, settings, budget, messages => model.countTokens(messages), roomFor);
     const stories = ranked.kept.slice(0, prompt.stories);
     onStage?.({ stage: "reason", messages: prompt.messages });

@@ -59,6 +59,11 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "Add the query stage's intent, type and searches, and each candidate's search_rerank; a file written "
     + "without them reads with null or none.",
   why: "A saved file shows what the model thought the reader wanted and what it searched.",
+}, {
+  version: "2026-12-29",
+  change: "Add the trace's follow_ups: the model's reply, the questions offered and those left out; a file written "
+    + "without it reads with null.",
+  why: "A saved file shows why a next question was or was not offered.",
 }] as const;
 
 const Ms = z.number().nonnegative();

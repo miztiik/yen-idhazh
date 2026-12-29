@@ -10,7 +10,7 @@ import { readDeviceReport } from "../src/read-device-report";
 const step = (id: string, name: string, over: Partial<LadderStep> = {}): LadderStep => ({
   id, name, repo: `org/${name.toLowerCase()}`, device: "webgpu", dtype: "q4", external_data: true, on_phones: true,
   gpu_block_bytes: 0, download_mb: 100, licence_url: "https://example.test/licence", automatic: true,
-  needs_shader_f16: false, chat_template_kwargs: {}, planning: "rules", ...over,
+  needs_shader_f16: false, chat_template_kwargs: {}, ...over,
 });
 // A big GPU model that needs 16-bit floats, then a small model with a GPU and a CPU build.
 const big = step("big", "Big", { dtype: "q2f16", on_phones: false, needs_shader_f16: true,

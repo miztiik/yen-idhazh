@@ -42,9 +42,9 @@ their unavailable coverage, not historical repository files or other families.
 ## Seven documents, and an eighth that answers every dated address
 
 The home page, archive and existing Console route shells render at build time.
-Operations gets a generated app entry document with no rendered content, so its
-known address does not give the Pages fallback a 404 status. The fallback
-`404.html` still answers Data explorer and dated reading addresses. SvelteKit
+Operations and Data explorer get generated app entry documents with no rendered
+content, so their known addresses do not give the Pages fallback a 404 status.
+The fallback `404.html` still answers dated reading addresses. SvelteKit
 uses `adapter-static` with no `entries` reading the digest tree. Published-ledger
 panels fetch native Parquet at view time; private build-time exceptions are
 named in [console.md](console.md#rendering-direction). `/archive/` and `/404`

@@ -1,7 +1,7 @@
 /** What is the model asked about a question, and may its restatement of it be used? */
 import { untrustedBlock } from "@idhazh/common-contracts/source-text/fence-untrusted-text";
-import { sanitizeText } from "@idhazh/common-contracts/source-text/sanitize-text";
 import { topicWords } from "./classify-question";
+import { cleanLine } from "./clean-line";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import type { ChatMessage } from "./load-chat-model";
 import { splitWords, stemWord } from "./split-words";
@@ -12,7 +12,6 @@ export interface EarlierQuestion {
   title: string | null;
 }
 
-const oneLine = (text: string) => sanitizeText(text).replace(/\s+/gu, " ").trim();
 const stemsOf = (text: string) => splitWords(text).map(word => stemWord(word.text));
 /** A question typed all in capitals reads to a small model as names and acronyms, so it reads it lower-cased. */
 export const spoken = (question: string) => (/\p{Ll}/u.test(question) ? question : question.toLowerCase());
@@ -33,9 +32,9 @@ export function buildIntentMessages(
 ): ChatMessage[] {
   const { intent } = settings;
   const turn = (asked: string, before: EarlierQuestion | null) => before === null
-    ? `Question: ${oneLine(asked)}`
-    : `Earlier question: ${oneLine(before.question)}\nStory title: ${untrustedBlock(oneLine(before.title ?? ""))}\n`
-      + `Last question: ${oneLine(asked)}`;
+    ? `Question: ${cleanLine(asked)}`
+    : `Earlier question: ${cleanLine(before.question)}\nStory title: ${untrustedBlock(cleanLine(before.title ?? ""))}\n`
+      + `Last question: ${cleanLine(asked)}`;
   const examples = [
     ...intent.examples.map(({ question: asked, reply }) => ({ asked, before: null, reply })),
     ...intent.follow_up_examples.map(({ question: asked, earlier: before, title, reply }) =>
@@ -53,7 +52,7 @@ export function buildIntentMessages(
 
 const LABEL = /^\s*(?:search query|query|rewritten question|question)\s*:\s*/iu;
 // Lower-case "us" only: "US" is a country.
-const SPEAKS = /\b(?:I|[Mm]e|[Mm]y|[Yy]ou|[Yy]our|[Ww]e|[Oo]ur|us)\b/u;
+export const SPEAKS = /\b(?:I|[Mm]e|[Mm]y|[Yy]ou|[Yy]our|[Ww]e|[Oo]ur|us)\b/u;
 
 /**
  * The model's line when it keeps the question's subject and adds little: every number and acronym,
@@ -67,7 +66,7 @@ export function acceptRewrite(
   const line = lines[0] ?? "";
   // A reply that goes on past a line that is not a question is the model answering instead.
   if (lines.length > 1 && !line.endsWith("?")) return reject("more than a question");
-  const query = oneLine(line.replace(LABEL, "").replace(/^["'\u201c]+|["'\u201d]+$/gu, ""));
+  const query = cleanLine(line.replace(LABEL, "").replace(/^["'\u201c]+|["'\u201d]+$/gu, ""));
   const words = splitWords(query);
   const { max_words, max_chars, keep_topic_share, max_new_words } = settings.intent;
   if (words.length === 0) return reject("empty");
@@ -76,7 +75,7 @@ export function acceptRewrite(
   if (/[.:]$/u.test(query)) return reject("a statement");
   if (SPEAKS.test(query) && !SPEAKS.test(question)) return reject("speaks to the reader");
   // Adding a question mark changes nothing worth a second search.
-  const bare = (text: string) => oneLine(text).toLowerCase().replace(/[?!\s]+$/u, "");
+  const bare = (text: string) => cleanLine(text).toLowerCase().replace(/[?!\s]+$/u, "");
   if (bare(query) === bare(question)) return reject("the question, unchanged");
   const kept = new Set(stemsOf(query));
   const required = splitWords(question).filter(word => word.acronym || /\p{N}/u.test(word.text));

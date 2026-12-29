@@ -16,8 +16,8 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat).
 
 | Stage | What happens | Who does it |
 | --- | --- | --- |
-| Query | Rules decide the kind of question; a larger model also reads what the reader wants and plans searches, or calls it small talk | Rules, then the chat model |
-| Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words | The search encoder and code |
+| Query | Rules decide the kind of question; the chat model also reads what the reader wants and plans searches, or calls it small talk | Rules, then the chat model |
+| Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words, plus older ones for [background](how-a-reader-asks-the-digest.md#which-days-it-reads) | The search encoder and code |
 | Rerank | Each candidate is scored against the question and the planned searches; those that answer and add something are kept | The reranker |
 | Write | The model reads the kept stories and answers in its own words, shown as it writes | The chat model |
 | Check | Once the answer is shown, each claim is checked against the stories, listed under it and scored | The verifier |
@@ -40,12 +40,12 @@ beside the chat model.
 
 [Rules decide the kind](how-a-reader-asks-the-digest.md#each-kind-of-question-reads-differently).
 A message made only of `small_talk` phrases ("hi, who are you") gets its group's
-`reply`, with no model and no story. For a question or a follow-up, a model
-whose `planning` is `model` (the larger ones) then reads what the reader wants
-and plans the search, in at most `intent.output_tokens` tokens, from a few
-examples. It does not reason first (`intent.think`), and its reply is started
-with `intent.prefill`: asked alone, a small reasoning model answered the question
-instead of planning. It replies with labelled lines:
+`reply`, with no model and no story. For a question or a follow-up, the chat
+model then reads what the reader wants and plans the search, on every device, in
+at most `intent.output_tokens` tokens, from a few examples. It does not reason
+first (`intent.think`), and its reply is started with `intent.prefill`: asked
+alone, a small reasoning model answered the question instead of planning. It
+replies with labelled lines:
 
 - `Intent:` what the reader wants to understand;
 - `Type:` fact, why, impact, next, compare, who, status, what or chat;
@@ -55,11 +55,9 @@ instead of planning. It replies with labelled lines:
 
 A follow-up's call also reads the previous question and the title of the first
 story its answer cited, fenced as untrusted text, so "who does that affect" can
-name what "that" is. A question typed all in capitals is read lower-cased. A
-model whose `planning` is `rules` (the small ones) is not asked: the question is
-searched as typed. For every model, the type words in `intent.type_words` ("why",
-"affect", "what next") decide the type first, then the model's `Type:`, else
-`what`.
+name what "that" is. A question typed all in capitals is read lower-cased. The
+type words in `intent.type_words` ("why", "affect", "what next") decide the type
+first, then the model's `Type:`, else `what`.
 
 The labelled lines are the only ones read, and nothing after the searches is.
 `Type: chat` marks a greeting, thanks or a question about the assistant. A small
@@ -108,14 +106,15 @@ ones had none.
 The prompt is a system turn, today's date filled in, and then one user turn: the
 stories, numbered, each with its title, source, day and summary (whole sentences
 up to the device's `story_chars`), fenced as untrusted text; the question, after
-the previous one for a follow-up; and the instruction. A model that plans reads
-`prompts.answer_system`, which asks it to explain the news behind the question,
-and the instruction for the question's type (`prompts.type_instructions`, ending
-with `prompts.closing`): a why question asks for reasons, what led up to them,
-the other side, and what the stories do not tell. A small model reads the short
-`prompts.plain_system` and a short instruction. Both ask for the story number
-after each fact, and for "I don't know" when the stories do not contain the
-answer.
+the previous one for a follow-up; and the instruction. The prompts make the model
+a thinking partner rather than a lecturer: name who claims what, set accounts
+that disagree side by side, give a cause only when a story reports one, say when
+the facts fall short, and test a view the reader offers. A model that can reason
+reads `prompts.answer_system` and the instruction for the question's type
+(`prompts.type_instructions`, ending with `prompts.closing`). A small model,
+which copies long instructions back, reads the short `prompts.plain_system` and
+instruction. Both ask for the story number after each fact, and for "I don't
+know" when the stories do not contain the answer.
 
 Story text passes through the shared
 [source-text cleaner](../contracts/schemas.md) and is joined to one line a field,
@@ -220,7 +219,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a reasoning model adds its `reasoning.tokens` to the answer |
 | `think` | on | Whether a model that can reason does so before it answers |
 | `intent` | on, no reasoning, started with "Intent:"; 128 tokens, 3 searches of 12 words; question 20 words, 200 characters, share 0.6, 3 new words | The planning call: its rules, examples and guards, and the words that decide a question's type |
-| `retrieve.candidates`, `retrieve.similarity_floor` | 40, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
+| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 10, 0.2 | Stories handed to the reranker from the window and from before it, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.keep_margin`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 8, 2, 0.8 | Reranking, the score below which a story is left out, how far below the best it may score, how many are listed when none reaches the floor, and the share of relevance against new content |
 | `rerank.search_keep_logit`, `rerank.search_discount` | 0, 1 | The score a story needs against a planned search to be read, and how much less that score counts in the ranking |
 | `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |
@@ -320,5 +319,6 @@ subject, so the prompt never fills.
 
 - [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which candidate stories are found.
 - [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the chat model, the helpers, and how writing is stopped.
+- [How a digest answer suggests the next question](how-a-digest-answer-suggests-the-next-question.md) - what follows an answer.
 - [How Kurious is put together](how-curious-chat-is-put-together.md) - the parts and where they run.
 - [What the chat models score on the case set](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md) - how good the answers are.

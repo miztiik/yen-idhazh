@@ -17,6 +17,7 @@
     "./measure-turn": "./src/measure-turn.ts",
     "./load-helper-models": "./src/load-helper-models.ts",
     "./run-chat-turn": "./src/run-chat-turn.ts",
+    "./suggest-questions": "./src/suggest-questions.ts",
     "./load-sentence-encoder": "./src/load-sentence-encoder.ts",
     "./gather-stories": "./src/gather-stories.ts",
     "./record-chat-turn": "./src/record-chat-turn.ts",

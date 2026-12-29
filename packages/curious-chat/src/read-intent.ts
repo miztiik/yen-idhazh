@@ -1,6 +1,6 @@
 /** What did the model's plan say the reader wants to understand, and what should be searched? */
-import { sanitizeText } from "@idhazh/common-contracts/source-text/sanitize-text";
 import { topicWords } from "./classify-question";
+import { cleanLine } from "./clean-line";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import { QUESTION_TYPES, type QuestionType } from "./declare-turn-trace";
 import { namesAddress, withoutAddresses } from "./find-address";
@@ -22,7 +22,7 @@ export interface ReadIntent {
 const LINE = /^(?:[-*]\s*)?(intent|type|question|search)\s*\d*\s*:\s*(.*)$/iu;
 const INTENT_CHARS = 200;
 
-const oneLine = (text: string) => sanitizeText(text).replace(/\s+/gu, " ").replace(/^["'\u201c]+|["'\u201d]+$/gu, "").trim();
+const oneLine = (text: string) => cleanLine(text).replace(/^["'\u201c]+|["'\u201d]+$/gu, "").trim();
 
 /**
  * Only the labelled lines are read, so a model that goes on to answer is cut off at the first other line

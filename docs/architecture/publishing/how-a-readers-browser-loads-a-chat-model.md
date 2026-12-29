@@ -22,11 +22,8 @@ Each file under `models/` describes one build of one model, as
 [`declare-chat-models.ts`](../../../packages/curious-chat/src/declare-chat-models.ts)
 declares it: the repository, the weight format, the device, whether phones get
 it, the download size, the licence and, for a GPU, the largest buffer it binds.
-Seven optional fields tune how it writes and what the picker says:
+Six optional fields tune how it writes and what the picker says:
 
-- `planning: model` has the model read a question's intent and plan its
-  searches before it answers. The default, `rules`, leaves that to code, as the
-  smallest models do it badly.
 - `chat_template_kwargs` are switches the model's chat template reads.
 - `system_suffix` is added at the end of every system message. SmolLM3's
   template closes the system turn only when the message carries its
