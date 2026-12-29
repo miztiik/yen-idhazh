@@ -17,7 +17,7 @@ import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story, type TopicMap } from "../src/declare-topic-contracts";
 import type { TreeDecision, TreeRelation } from "../src/declare-tree-stage-contracts";
 import { digestTreeSetting } from "../src/digest-tree-setting";
-import { drawTreeCases } from "../src/draw-tree-cases";
+import { drawTreeCases, treeCaseId } from "../src/draw-tree-cases";
 import { persistRunRows } from "../src/file-run-rows";
 import { listRevisionStrata } from "../src/judge-tree-revisions";
 import {
@@ -228,6 +228,13 @@ test("a run's merge, split and proposal questions score only whether each was ri
     strata, quotas: liveQuotas(registry, judged, 0), window: "live", date: "2026-12-27", runId: "2026-12-27-1",
     exclude: new Set(),
   });
+  // A join already asked of the same two reports does not stand in for the proposal.
+  const subjects = [{ story: fire!, role: "new_report" as const, story_cluster_id: fire!.story_id, event_id: null },
+    { story: floodA!, role: "founder" as const, story_cluster_id: floodA!.story_id, event_id: null }];
+  expect(drawTreeCases({
+    strata, quotas: liveQuotas(registry, judged, 0), window: "live", date: "2026-12-27", runId: "2026-12-27-1",
+    exclude: new Set([treeCaseId({ task: "event_join", subjects, features: [] })]),
+  })).toHaveLength(rows.length);
   // The judge says the absorbed report belongs, the split one did not, and the proposed pair is one happening.
   const answers = new Map(rows.map(row => {
     const answer = row.features.some(feature => feature.name === "revision_split") ? "NO" : "YES";
