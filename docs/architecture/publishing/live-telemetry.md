@@ -1,6 +1,6 @@
 # Live telemetry snapshots
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-28
 
 How uncompacted intraday ledger rows reach the Data explorer and eligible
 Console panels before daily compaction runs, without duplicating packed days.
@@ -30,8 +30,14 @@ and records it ([routes](../../reference/api-routing.md#current-live-telemetry-f
      `state/live/<prefix>/<YYYY>/<MM>/<DD>.parquet` with the shared ledger writer,
      the packer compaction uses, so planner and other ledgers settle by the same
      declared rules. Source raw files are never modified.
-   - A file the packer cannot read is left out, counted in `set_aside` and named
-     in a `live_snapshot_input_skipped` event; the rest of the day is packed.
+   - A planner file with the current envelope and an older row-version
+     stamp is omitted by the current full-row reader. A mixed day's index still
+     counts it in per-day `set_aside`, and the path is named in a
+     `live_snapshot_input_skipped` event, but it is not an operational run
+     failure. The remaining current rows are packed.
+   - An unexpected unreadable file is left out, counted in run-wide
+     `set_aside_count` and per-day `set_aside`, and named in a skipped-input
+     event. The rest of the day is packed.
    - Writes `state/live/index.json`, validated through
      [`LiveIndexSchema`](../../../packages/common-contracts/src/schemas/live-index.schema.ts),
      omitting ledgers that have no settled live days.
@@ -163,6 +169,15 @@ its first publish result, then makes a final pass to include that record even
 if no content ledger changed. The final pass writes no run record, and neither
 pass starts another workflow. Open Console pages keep their read session
 until **Refresh telemetry** is used; publishing does not push updates to a tab.
+
+**An expected historical row format is a data gap, not a workflow fault.**
+Live telemetry follows the planner's current-only full-row rule: a stored file
+with the current envelope but an older row version cannot contribute rows
+to the live Parquet. That deterministic omission remains visible in the day's
+`set_aside` count and can be certified from the exact inputs; it does not
+inflate the run's operational `set_aside_count`. Corrupt current files,
+unreadable indexes and genuine settlement failures still prevent complete
+delivery certification.
 
 **An unchanged day keeps the file the branch already holds.** The shared Parquet
 writer orders footer keys at random, and planner files carry random file ids, so
