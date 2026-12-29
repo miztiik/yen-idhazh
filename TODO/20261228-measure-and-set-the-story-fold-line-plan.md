@@ -1,6 +1,6 @@
 # Measure and set the story fold line
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 **Level**: 5 - stored judge rows, the judge prompt and model, and the published fold line.
 
@@ -47,7 +47,7 @@ Table D - Work order
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | D1 | 1 | Replay past days on publishing's score | - | A | DONE | fold-row1-replay | - | general-purpose |
 | D2 | 2 | Compare five judges on near-line pairs | - | A | DONE | fold-row2-judges | - | general-purpose |
-| D3 | 3 | Report, blind rulings and model pick | 2 | C | PENDING | - | - | - |
+| D3 | 3 | Report, blind rulings and model pick | 2 | C | IN-FLIGHT | fold-row3-report | - | general-purpose |
 | D4 | 4 | Store publishing's score on drawn pairs | - | A | DONE | fold-row4-score | - | general-purpose |
 | D5 | 5 | Judge asks once: same or different | 3, 4 | D | PENDING | - | - | - |
 | D6 | 6 | Draw 290 of 300 pairs around the line | 5 | E | PENDING | - | - | - |
@@ -131,14 +131,28 @@ Table H - Rejected alternatives
 - **Scope:** One versioned, tabbed local HTML report where a person rules on pairs, and a rule that picks the judge (Level 3).
 - **Files touched:**
   - `services/content-similarity-judge/src/render-canary-matrix-report.ts`
+  - `services/content-similarity-judge/src/render-canary-matrix-report-cli.ts`
+  - `services/content-similarity-judge/src/render-report-parts.ts`
+  - `services/content-similarity-judge/src/render-report-score-tabs.ts`
+  - `services/content-similarity-judge/src/render-report-ruling-tab.ts`
+  - `services/content-similarity-judge/src/render-report-evidence-tabs.ts`
   - `services/content-similarity-judge/src/canary-matrix-report.css`
   - `services/content-similarity-judge/src/canary-matrix-report-client.js`
+  - `services/content-similarity-judge/src/read-canary-report.ts`
+  - `services/content-similarity-judge/src/summarize-canary-report.ts`
+  - `services/content-similarity-judge/src/read-canary-answers.ts`
+  - `services/content-similarity-judge/src/resolve-pair-truth.ts`
+  - `services/content-similarity-judge/src/queue-canary-rulings.ts`
+  - `services/content-similarity-judge/src/estimate-fold-lines.ts`
   - `services/content-similarity-judge/src/score-canary-matrix.ts`
+  - `services/content-similarity-judge/src/declare-canary-report.ts`
   - `services/content-similarity-judge/src/declare-canary-matrix.ts`
+  - `services/content-similarity-judge/src/read-published-sides.ts`
   - `config/judges/content-similarity-canary-matrix.json`
   - `services/content-similarity-judge/test/render-canary-matrix-report.test.ts`
   - `docs/how-to/evaluate-content-similarity-judge.md`
-  - `docs/reference/benchmarks/what-the-similarity-judge-answers-across-runners.md`
+  - `docs/architecture/contracts/schemas.md`
+  - `docs/reference/benchmarks/what-five-judges-answer-on-near-line-pairs.md`
 - **Acceptance gates:** Local: renderer test with missing, invalid and hostile text, escaped and offline; browser check of tabs, ruling export and a half-finished run. Review with Susan before merge. CI: type check and test.
 - **Oracle:** Every number on the Overview and Line tabs recomputes from the rows on the Cases tab and the rulings. Cannot settle whether a ruling is right.
 
@@ -150,8 +164,8 @@ Table I - Decisions
 | I2 | Tabs: Overview, Line, Rulings, Cases, Reasons, Progress, History; inline script and style, no network | Operator requirement |
 | I3 | The Progress tab shows done, failed and pending per model and slice from whatever artifacts exist, so a running matrix can be read | Operator requirement |
 | I4 | Rulings are blind: title, time and summary first, model answers only after a ruling; Same, Different or Skip; exported as `rulings.json` (pair key and ruling), which the scorer reads by name | Andre |
-| I5 | Rulings queue: pairs where models disagree, pairs where all five disagree with today's fold, and 10 random agreements, at most 60 | Andre |
-| I6 | Line tab per value and arm: folds, wrong folds, repeats folded. A pair's truth is its ruling, else Gemma agreeing with at least 3 of the 4 Qwen-architecture models, else the nightly verdict in both orders; weighted by its chance of being judged and picked | Model preset `arch` values |
+| I5 | Rulings queue: every pair that folds at any replayed value under the rules arm, except those all five judges call the same; heaviest weight first, a hash breaking ties; at most 60; pairs the five never read are included with their published title and summary. Why a pair is queued is not shown before its ruling, and each card says how wide the share-wrong range at today's line is once it and the pairs before it are ruled. A few heavy pairs carry most of that range | Andre |
+| I6 | Line tab per value and arm: folds, wrong folds, repeats folded. A pair's truth is its ruling, else the five judges' unanimous answer, else unknown, and every number it affects is shown as a range (counted same and counted different); a pair the five never read takes the nightly verdict in both orders; weighted by its chance of being judged and picked. Falling back to the nightly verdict would let Gemma decide its own disagreements | Andre |
 | I7 | The Reasons tab groups NO reasons by keyword rules in config: number, who, where, when, separate action, other | Operator requirement |
 | I8 | The current judge stays unless another model gets at least 4 more ruled pairs right and passes the planted-instruction case | Andre |
 | I9 | Run the revised-numbers prompt edit on the picked model; keep it only if number cases improve with no new wrong YES | Operator requirement |

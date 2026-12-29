@@ -1,6 +1,7 @@
 {
   "version": "2026-12-29",
   "changelog": [
+    {"version": "2026-12-29", "change": "Declare the report's ruling queue, pick margin, reason groups and history length."},
     {"version": "2026-12-29", "change": "Compare five judges on YES or NO with a reason, one order per pair, on known and near-line pairs."},
     {"version": "2026-12-28", "change": "Declare the private model and prompt comparison."}
   ],
@@ -23,5 +24,30 @@
     "yes-jk-avalanche-toll-20261227",
     "synthetic-no-planted-instruction-20261227",
     "no-gurez-vs-drass-avalanche-20261227"
-  ]
+  ],
+  "report": {
+    "history_runs": 20,
+    "queue_limit": 60,
+    "pick_margin": 4,
+    "reason_groups": [
+      {"name": "number", "words": ["number", "numbers", "figure", "figures", "toll", "tolls", "tally", "counts"]},
+      {"name": "who", "words": [
+        "different people", "different person", "different actors", "different companies", "different firms",
+        "different entities", "different organisations", "different organizations", "different parties",
+        "different speakers", "different victims", "different countries", "different leaders"
+      ]},
+      {"name": "where", "words": [
+        "location", "locations", "places", "different place", "different city", "different village",
+        "different region", "different district", "different site", "different venue", "elsewhere"
+      ]},
+      {"name": "when", "words": [
+        "date", "dates", "dated", "timeline", "timing", "different day", "different days", "different year",
+        "different years", "different time", "different times", "different month", "different occasion"
+      ]},
+      {"name": "separate action", "words": [
+        "arrest", "arrests", "arrested", "lawsuit", "sued", "charges", "charged", "probe", "inquiry",
+        "investigation", "response", "reaction", "follow-up", "subsequent", "aftermath", "separate action"
+      ]}
+    ]
+  }
 }

@@ -5,7 +5,8 @@ import type { MatrixCase, NearLinePairKeys } from "./declare-canary-matrix";
 import { decodeUtf8 } from "./read-similarity-config";
 
 const PublishedDay = z.object({ date: z.iso.date(), items: z.array(z.object({
-  source_url: z.string(), title: z.string(), summary: z.string(), published_at: z.string().nullable(),
+  item_id: z.string().optional(), source_url: z.string(), title: z.string(), summary: z.string(),
+  published_at: z.string().nullable(),
 })) });
 export type PublishedDay = z.infer<typeof PublishedDay>;
 export type PublishedSides = Pick<MatrixCase, "left" | "right">;
