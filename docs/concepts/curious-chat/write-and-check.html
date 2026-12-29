@@ -5,7 +5,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>How the answer is written and checked - Docs</title>
 	<link rel="stylesheet" href="../../assets/docs-frame.css">
-	<link rel="stylesheet" href="curiosity.css">
+	<link rel="stylesheet" href="chat.css">
 	<script src="../../assets/list-docs-pages.js"></script>
 	<script src="../../assets/draw-docs-rail.js"></script>
 	<script src="../../assets/draw-docs-frame.js"></script>
@@ -77,12 +77,12 @@
 			<a href="../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md#check">checking</a>.
 		</p>
 	</main>
-	<script src="curiosity-rules.generated.js"></script>
+	<script src="chat-rules.generated.js"></script>
 	<script>
 		(function () {
 			'use strict';
-			const { settings, prompt, examples } = window.curiosityData;
-			const R = window.curiosityRules;
+			const { settings, prompt, examples } = window.chatData;
+			const R = window.chatRules;
 			const el = (tag, className, text) => {
 				const node = document.createElement(tag);
 				if (className) node.className = className;

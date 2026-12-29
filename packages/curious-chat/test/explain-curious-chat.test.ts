@@ -1,4 +1,4 @@
-/** Do the Curiosity docs pages run the chat's current rules, settings and examples? */
+/** Do the chat docs pages run the chat's current rules, settings and examples? */
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { collectDocsData } from "../scripts/collect-docs-data";
@@ -20,17 +20,17 @@ type Rules = {
 };
 
 // The pages load this script in the browser; the test runs the same bytes.
-const sandbox = {} as { curiosityData: unknown; curiosityRules: Rules };
+const sandbox = {} as { chatData: unknown; chatRules: Rules };
 new Function("globalThis", readFileSync(
-  new URL("../../../docs/concepts/curiosity/curiosity-rules.generated.js", import.meta.url), "utf8",
+  new URL("../../../docs/concepts/curious-chat/chat-rules.generated.js", import.meta.url), "utf8",
 ))(sandbox);
-const page = sandbox.curiosityRules;
+const page = sandbox.chatRules;
 const data = collectDocsData();
 const { settings } = data;
 const STALE = "run: bun run --cwd packages/curious-chat bundle:docs";
 
 test("the docs bundle holds the current settings, prompt and examples", () => {
-  expect(sandbox.curiosityData, STALE).toEqual(JSON.parse(JSON.stringify(data)));
+  expect(sandbox.chatData, STALE).toEqual(JSON.parse(JSON.stringify(data)));
 });
 
 test("the docs bundle reads questions, picks stories and cleans answers as the chat does", async () => {

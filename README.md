@@ -30,8 +30,8 @@ initial download; the page tells you which dates it searched.
 
 ## Ask the digest
 
-Open **Curiosity** from the header and ask about the news. It reads the digest's
-own stories, answers in its own words and links the stories it used. Check the
+Stay Kurious: open **Kurious** from the header and ask about the news. It reads the
+digest's own stories, answers in its own words and links the stories it used. Check the
 linked stories before you rely on an answer. It runs in your browser: your first
 question downloads a model, after the page tells you its size.
 

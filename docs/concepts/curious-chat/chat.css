@@ -1,4 +1,4 @@
-/* Which colours and shared shapes do the Curiosity pages add to the docs frame? */
+/* Which colours and shared shapes do the chat pages add to the docs frame? */
 .lane-page {
 	--part: var(--chart-1);
 }
