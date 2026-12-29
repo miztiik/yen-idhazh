@@ -98,7 +98,7 @@ export async function resumeDigestShard(input: {
     const expectedTimeSource = {
       published_at: "feed", first_seen: "first_seen", unavailable: "unknown",
     } as const;
-    if (saved.health.selection_score !== deriveDigestRankScore(item.selected.ratings.base_article_score, input.selection.rank_offset)
+    if (saved.health.selection_score !== deriveDigestRankScore(item.selected.ratings, input.selection.rank_offset)
       || saved.health.tier !== item.selected.tier
       || saved.health.published_at !== (item.selected.timing_at?.replace(/\.\d+Z$/u, "Z") ?? null)
       || saved.health.time_source !== expectedTimeSource[item.selected.timing_basis]) {

@@ -61,7 +61,7 @@ export function prepareDigestShardArticles(input: {
           canonical_url: selected.canonical_url,
           source_id: selected.feed_id,
           tier: selected.tier,
-          rank_score: deriveDigestRankScore(selected.ratings.base_article_score, selection.rank_offset),
+          rank_score: deriveDigestRankScore(selected.ratings, selection.rank_offset),
           title: selected.title,
           title_source: "feed",
           text,
