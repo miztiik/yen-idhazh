@@ -1,8 +1,11 @@
 /** Which one live daily file do a ledger's raw files of one UTC day settle to? */
 import { copyFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { PLANNER_ENVELOPE_VERSION, PlannerLedgerNameSchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
-import { maintainLedgerPeriod } from "@idhazh/ledger-file-writer";
+import {
+  maintainLedgerPeriod, PlannerUnsupportedFormatError, readPlannerParquet,
+} from "@idhazh/ledger-file-writer";
 import type { LedgerSettings, PeriodMaintenanceResult } from "@idhazh/ledger-file-writer";
 import type { LiveLedger } from "./read-live-settings";
 
@@ -20,8 +23,10 @@ export type SettledFile = Readonly<{
 
 export type SettledDay = Readonly<{
   file: SettledFile | null;
-  /** Raw files that could not be read and were left out. */
+  /** Unexpected raw files the current packer omitted as faults. */
   unreadable: readonly string[];
+  /** Stored planner files whose row version predates the current full-row contract. */
+  historical: readonly string[];
   failed: boolean;
 }>;
 
@@ -40,6 +45,25 @@ export type SettleDayInput = Readonly<{
 }>;
 
 const segments = (path: string): string[] => path.split("/");
+
+async function isHistoricalPlannerRow(
+  input: SettleDayInput, file: string, result: PeriodMaintenanceResult,
+): Promise<boolean> {
+  const declaration = input.ledger.declaration;
+  if (result.status !== "refused" || result.reason !== "unsupported-member" || result.path !== file
+    || declaration.storage !== "planner") return false;
+  const ledger = PlannerLedgerNameSchema.parse(declaration.ledger);
+  try {
+    await readPlannerParquet(
+      join(input.workspace, ...segments(file)), ledger, declaration.contract,
+    );
+  } catch (error) {
+    return error instanceof PlannerUnsupportedFormatError
+      && error.envelopeVersion === PLANNER_ENVELOPE_VERSION
+      && error.rowSchemaVersion < declaration.contract.schemaVersion;
+  }
+  return false;
+}
 
 export async function settleLiveDay(input: SettleDayInput): Promise<SettledDay> {
   const { workspace, ledger, day, files } = input;
@@ -61,25 +85,27 @@ export async function settleLiveDay(input: SettleDayInput): Promise<SettledDay> 
     });
   };
 
-  let readable: readonly string[] = files;
+  const historical: string[] = [];
+  const unreadable: string[] = [];
   let result = await pack(files, "staging");
   if (result.status === "refused") {
     // One unreadable file refuses the whole day, so each is packed alone to find which ones to leave out.
     const kept: string[] = [];
     for (const [at, file] of files.entries()) {
-      if ((await pack([file], `probe-${at}`)).status !== "refused") kept.push(file);
+      const probe = await pack([file], `probe-${at}`);
+      if (probe.status !== "refused") kept.push(file);
+      else if (await isHistoricalPlannerRow(input, file, probe)) historical.push(file);
+      else unreadable.push(file);
     }
-    readable = kept;
-    if (kept.length === 0) return { file: null, unreadable: files, failed: false };
-    if (kept.length === files.length) return { file: null, unreadable: [], failed: true };
+    if (kept.length === 0) return { file: null, unreadable, historical, failed: false };
+    if (kept.length === files.length) return { file: null, unreadable: [], historical: [], failed: true };
     result = await pack(kept, "staging-readable");
   }
-  const unreadable = files.filter(file => !readable.includes(file));
-  if (result.status === "empty") return { file: null, unreadable, failed: false };
-  if (result.status === "refused") return { file: null, unreadable, failed: true };
+  if (result.status === "empty") return { file: null, unreadable, historical, failed: false };
+  if (result.status === "refused") return { file: null, unreadable, historical, failed: true };
   if (result.status !== "written") throw new Error(`a day of raw files was answered ${result.status}`);
   return {
-    unreadable, failed: false,
+    unreadable, historical, failed: false,
     file: {
       path: join(workspace, ...segments(result.output_path)), rows: result.row_count, bytes: result.target_bytes,
       file_sha256: result.target_file_sha256, content_sha256: result.content_sha256,

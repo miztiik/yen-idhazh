@@ -24,12 +24,12 @@ test('each ledger says what it is missing, lost days first, in the order the led
 		{
 			kind: 'set-aside',
 			ledger: 'item-health',
-			text: '2 item-health files were set aside unread when this data was packed, so this answer may be missing their rows. They wait in state/raw/item-health/set-aside/ for a person to read.'
+			text: '2 item-health files could not be included when this data was packed, so this answer may be missing their rows. Check the raw files in state/raw/item-health/ first. Files compaction could not read are kept in state/raw/item-health/set-aside/ for review.'
 		},
 		{
 			kind: 'set-aside',
 			ledger: 'published',
-			text: '1 published file was set aside unread when this data was packed, so this answer may be missing its rows. It waits in state/raw/published/set-aside/ for a person to read.'
+			text: '1 published file could not be included when this data was packed, so this answer may be missing its rows. Check the raw files in state/raw/published/ first. Files compaction could not read are kept in state/raw/published/set-aside/ for review.'
 		}
 	]);
 });

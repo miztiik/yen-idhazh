@@ -4,23 +4,39 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FeedHealthStateRowContract, FeedHealthStateRowSchema, LiveIndexSchema } from "@idhazh/common-contracts";
-import { persistLedger, readPlannerParquet } from "@idhazh/ledger-file-writer";
+import {
+  persistLedger, PlannerUnsupportedFormatError, readPlannerParquet,
+} from "@idhazh/ledger-file-writer";
 import { plannerRecordings } from "../../../packages/ledger-file-writer/test/planner-recordings";
 import type { SkippedInput } from "../src/build-live-snapshot";
-import { LIVE_CONTRACT_VERSION, PublishLiveSnapshotRequestSchema } from "../src/declare-live-contracts";
+import { buildLiveRunRow } from "../src/build-live-run-row";
+import {
+  LIVE_CONTRACT_VERSION, PublishLiveSnapshotRequestSchema, RecordLiveRunRequestSchema,
+} from "../src/declare-live-contracts";
 import { publishLiveSnapshot } from "../src/publish-live-snapshot";
 import { RefusedBranchError } from "../src/push-live-snapshot";
 import { readLiveSettings } from "../src/read-live-settings";
+import { recordLiveRun } from "../src/record-live-run";
 import { settleLiveDay } from "../src/settle-live-day";
 import {
-  commitAndPush, git, gitRunner, liveRepository, removeRepositories, writeDailyIndex, writePublished, writeRejected,
+  commitAndPush, git, gitRunner, liveRepository, removeRepositories, writeDailyIndex, writeFeedHealth,
+  writePublished, writeRejected,
 } from "./live-repository";
 
 afterEach(removeRepositories);
 
-function publish(work: string, today: string, at: string, dryRun = false, skipped: SkippedInput[] = []) {
+function publish(
+  work: string, today: string, at: string, dryRun = false, skipped: SkippedInput[] = [],
+  record?: Awaited<ReturnType<typeof recordLiveRun>>,
+) {
   return publishLiveSnapshot({ root: work, git: gitRunner(work) },
-    PublishLiveSnapshotRequestSchema.parse({ version: LIVE_CONTRACT_VERSION, today, dry_run: dryRun }),
+    PublishLiveSnapshotRequestSchema.parse({
+      version: LIVE_CONTRACT_VERSION, today, dry_run: dryRun,
+      ...(record === undefined ? {} : {
+        record_file: record.file,
+        record_commit: { base: record.delivery!.base!, commit: record.delivery!.commit! },
+      }),
+    }),
     { now: new Date(at), report: entry => skipped.push(entry) });
 }
 
@@ -56,6 +72,70 @@ test("live packing keeps the recorded publisher and article request outcomes wit
     expect(await readFile(join(root, path))).toEqual(before);
   } finally { await rm(root, { recursive: true, force: true }); }
 }, 120_000);
+
+test("historical planner rows leave a visible gap without making the live run fail", async () => {
+  const repo = await liveRepository();
+  const historical = await writeFeedHealth(repo.work, "2026-11-12", "historical-feed", "2026-11-03");
+  const current = await writeFeedHealth(repo.work, "2026-11-12", "current-feed");
+  await commitAndPush(repo.work, [historical, current]);
+  await expect(readPlannerParquet(
+    join(repo.work, historical), "feed-health-state", FeedHealthStateRowContract,
+  )).rejects.toBeInstanceOf(PlannerUnsupportedFormatError);
+
+  const skipped: SkippedInput[] = [];
+  const { snapshot } = await publish(repo.work, "2026-11-12", "2026-11-12T10:50:00Z", false, skipped);
+  expect(snapshot).toMatchObject({
+    status: "pushed", set_aside_count: 0, failed_ledger_count: 0, rows_packed: 1, file_count: 1,
+  });
+  const index = LiveIndexSchema.parse(JSON.parse(await repo.bare("show", "live-telemetry:state/live/index.json")));
+  expect(index.ledgers["feed-health-state"]!.days).toMatchObject([
+    { covers: "2026-11-12", rows: 1, set_aside: 1 },
+  ]);
+  expect(skipped).toContainEqual({
+    ledger: "feed-health-state", day: "2026-11-12", reason: "unreadable_raw_file", paths: [historical],
+  });
+  const row = buildLiveRunRow(RecordLiveRunRequestSchema.parse({
+    version: LIVE_CONTRACT_VERSION, workflow_run_id: 100, workflow_run_attempt: 1,
+    trigger_event: "schedule", publish_outcome: "success", snapshot,
+  }), { now: new Date("2026-11-12T10:51:00Z"), checkout: "c".repeat(40) });
+  expect(row.status).toBe("pushed");
+}, 180_000);
+
+test("a newer planner row version remains an unexpected unreadable input", async () => {
+  const repo = await liveRepository();
+  const day = "2026-11-12";
+  const future = await writeFeedHealth(repo.work, day, "future-feed", "2026-12-29");
+  const settings = await readLiveSettings(repo.work);
+  const ledger = settings.ledgers.find(entry => entry.registration.name === "feed-health-state")!;
+  const settled = await settleLiveDay({
+    root: repo.work, workspace: join(repo.work, "live"), ledger, writer: settings.writer,
+    day, files: [future], checkoutSha: "a".repeat(40),
+  });
+  expect(settled).toMatchObject({ file: null, unreadable: [future], historical: [], failed: false });
+}, 120_000);
+
+test("an unsupported-only day is certification-complete and names a reusable delivery key", async () => {
+  const repo = await liveRepository();
+  const historical = await writeFeedHealth(repo.work, "2026-11-12", "historical-feed", "2026-11-03");
+  await commitAndPush(repo.work, [historical]);
+  const now = new Date("2026-11-12T10:50:00Z");
+  const first = await publish(repo.work, "2026-11-12", now.toISOString());
+  expect(first.snapshot).toMatchObject({
+    set_aside_count: 0, failed_ledger_count: 0, ledger_count: 0, file_count: 0,
+  });
+  const request = RecordLiveRunRequestSchema.parse({
+    version: LIVE_CONTRACT_VERSION, workflow_run_id: 101, workflow_run_attempt: 1,
+    trigger_event: "schedule", publish_outcome: "success", snapshot: first.snapshot,
+  });
+  const recorded = await recordLiveRun(
+    { root: repo.work, stateRoot: "state", deliver: true, git: gitRunner(repo.work) }, request, now,
+  );
+  expect(recorded.status).toBe("pushed");
+  const final = await publish(repo.work, "2026-11-12", now.toISOString(), false, [], recorded);
+  expect(final.key).not.toBeNull();
+  const index = LiveIndexSchema.parse(JSON.parse(await repo.bare("show", "live-telemetry:state/live/index.json")));
+  expect(index.ledgers["feed-health-state"]).toBeUndefined();
+}, 180_000);
 
 test("a snapshot is one parentless commit, left alone while its rows are unchanged and replaced after compaction", async () => {
   const repo = await liveRepository();
