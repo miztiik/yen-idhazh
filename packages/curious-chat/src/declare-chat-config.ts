@@ -110,6 +110,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Add background_days and retrieve.background_candidates: a question naming no date also reads older "
     + "stories as background.",
   why: "Why something happened, and what may follow, is often in reports from before the default window.",
+}, {
+  version: "2026-12-29",
+  change: "Rewrite the answer prompts as a thinking partner that separates what is reported from what is claimed "
+    + "and gives causes only when reported.",
+  why: "Readers want to reason about the news, not be told an explanation.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -174,7 +179,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
     reply: z.string().min(1).describe("Shown without asking the model; {name} is replaced by the chat's name."),
   })).describe("A message made only of these phrases is small talk; the last phrase's group gives the reply."),
   intent: z.strictObject({
-    enabled: z.boolean().describe("Whether a model that plans reads each question's intent and plans its searches."),
+    enabled: z.boolean().describe("Whether the model reads each question's intent and plans its searches."),
     think: z.boolean().describe("Whether a model that can reason does so before it states the intent."),
     prefill: z.string().describe(
       "The words each plan starts with when it does not reason, so a model that would rather answer plans; may be empty."),
@@ -229,15 +234,15 @@ export const BrowserChatSettingsSchema = z.strictObject({
   }),
   prompts: z.strictObject({
     answer_system: Prompt.describe(
-      "The instructions of an explanation, for a model that plans; {today} is replaced by today's date."),
+      "The instructions of an explanation, for a model that can reason; {today} is replaced by today's date."),
     type_instructions: z.strictObject(
       Object.fromEntries(QUESTION_TYPES.map(type => [type, Prompt])) as Record<QuestionType, typeof Prompt>)
       .describe("What an explanation of each question type must cover."),
     closing: Prompt.describe("Follows a type instruction."),
-    plain_system: Prompt.describe("The instructions of a short answer, for a model that code plans for."),
+    plain_system: Prompt.describe("The instructions of a short answer, for a small model."),
     plain_instruction: Prompt.describe("Follows a question for a short answer."),
     plain_why_instruction: Prompt.describe("Follows a why question for a short answer."),
-    explain_overview_instruction: Prompt.describe("Follows an overview question for a model that plans."),
+    explain_overview_instruction: Prompt.describe("Follows an overview question for a model that can reason."),
     overview_instruction: Prompt.describe("Follows an overview question for a short answer."),
     chat_system: Prompt.describe("The instructions of a small-talk reply; {name} is replaced by the chat's name."),
   }),

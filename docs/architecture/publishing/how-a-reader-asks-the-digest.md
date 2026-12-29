@@ -79,10 +79,9 @@ crafted link cannot put its own text in front of the model.
 - When a question with no dates found nothing, or only stories that do not answer
   it, "Search further back" asks it again over the whole `max_window_days`. A
   failed question offers "Try again".
-- A follow-up keeps the last answer's cited stories, and a model that plans
-  restates it to stand on its own. Each question gets a fresh prompt, so the
-  model's context never fills. "New chat" clears the conversation and what a
-  follow-up reads.
+- A follow-up keeps the last answer's cited stories, and the model restates it
+  to stand on its own. Each question gets a fresh prompt, so the model's context
+  never fills. "New chat" clears the conversation and what a follow-up reads.
 - "Save this conversation", in the newest answer's row, downloads the
   [chat export](../../../packages/curious-chat/src/declare-chat-export.ts),
   which holds each turn's trace and
@@ -103,7 +102,7 @@ so a long window does not download every day in it.
 ## Each kind of question reads differently
 
 Rules decide the kind, and the first that matches wins. For a question or a
-follow-up, a model that plans then
+follow-up, the chat model then
 [reads what is asked and plans the searches](how-a-digest-answer-is-written-and-checked.md#query),
 and may find that it is only small talk.
 

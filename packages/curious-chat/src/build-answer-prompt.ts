@@ -34,7 +34,7 @@ export interface PromptTurn {
   stories: readonly PromptStory[];
   /** Today's UTC day, as YYYY-MM-DD. */
   today: string;
-  /** "explain" for a model that plans; "plain" for one that code plans for. */
+  /** "explain" for a model that can reason; "plain" for a small one, which copies long instructions back. */
   style: "explain" | "plain";
   /** The kind of answer asked for; null for an overview. */
   type: QuestionType | null;

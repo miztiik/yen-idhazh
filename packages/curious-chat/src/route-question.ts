@@ -36,7 +36,6 @@ export interface RouteRequest {
 export interface QueryModel {
   reply: LoadedChatModel["reply"];
   reasoningTokens: LoadedChatModel["reasoningTokens"];
-  planning: LoadedChatModel["planning"];
 }
 
 /** The type the question's own words name, by the first listed group they hold. */
@@ -58,7 +57,7 @@ export async function routeQuestion(
   const context = followed ? `${followed.question} ${followed.title ?? ""}` : "";
   let reply: ChatReply | null = null;
   let read: ReadIntent | null = null;
-  if (model.planning === "model" && settings.intent.enabled && plan.window) {
+  if (settings.intent.enabled && plan.window) {
     const messages = buildIntentMessages(
       question, followed && { question: followed.question, title: followed.title }, settings);
     const think = settings.intent.think && model.reasoningTokens > 0;
