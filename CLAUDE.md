@@ -1,6 +1,6 @@
 # Yen Idhazh: Engineering Contract
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-29
 
 Non-negotiable contract for any human or AI agent working in this repo.
 
@@ -206,7 +206,7 @@ Avoid `git stash`, `git reset --hard`, `git clean -fd`, broad checkout/restore, 
 
 ### History Exception
 
-Only the `history` job in [.github/workflows/idhazh-gardener.yml](.github/workflows/idhazh-gardener.yml) may perform scheduled history rewrites. Its retention and cadence come from [config/gardener/corpus-squash.json](config/gardener/corpus-squash.json). Deleting corpus files alone does not remove their historical bytes.
+Only the `history` job in [.github/workflows/idhazh-gardener.yml](.github/workflows/idhazh-gardener.yml) may perform scheduled history rewrites. Its retention and cadence come from the [Gardener config](docs/concepts/config/idhazh-gardener.md). Deleting corpus files alone does not remove their historical bytes.
 
 - Push with `--force-with-lease=refs/heads/main:<tip>`, using the tip read **before rewriting**.
 - If rejected, fetch the new tip and rebuild the squash. Allow at most `push_attempts` total pushes.
