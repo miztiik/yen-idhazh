@@ -64,6 +64,7 @@ const clientEntryAdapter = {
 		await staticAdapter.adapt(builder);
 		// Known browser-only destinations need an entry document, not the host's 404.
 		const entries = [
+			'build/console/data-explorer/index.html',
 			'build/console/operations/index.html',
 			...OPERATIONS_TABS.map((tab) => `build/console/operations/${tab}/index.html`)
 		];
