@@ -5,7 +5,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>How stories are found - Docs</title>
 	<link rel="stylesheet" href="../../assets/docs-frame.css">
-	<link rel="stylesheet" href="curiosity.css">
+	<link rel="stylesheet" href="chat.css">
 	<script src="../../assets/list-docs-pages.js"></script>
 	<script src="../../assets/draw-docs-rail.js"></script>
 	<script src="../../assets/draw-docs-frame.js"></script>
@@ -69,13 +69,13 @@
 			The measured recall: <a href="../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md">what story choice finds</a>.
 		</p>
 	</main>
-	<script src="curiosity-rules.generated.js"></script>
+	<script src="chat-rules.generated.js"></script>
 	<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 	<script>
 		(function () {
 			'use strict';
-			const { settings, examples } = window.curiosityData;
-			const R = window.curiosityRules;
+			const { settings, examples } = window.chatData;
+			const R = window.chatRules;
 			const { search, day } = examples;
 			const COLOURS = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--glyph-tone-4',
 				'--glyph-tone-6', '--glyph-tone-5', '--glyph-tone-3', '--glyph-tone-2', '--chart-5'];

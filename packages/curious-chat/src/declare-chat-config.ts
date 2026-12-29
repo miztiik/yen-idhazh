@@ -65,6 +65,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Add rewrite.think, small_talk (phrases and their replies) and prompts.chat_system; rewrite.system asks "
     + "what the reader wants to know, or CHAT.",
   why: "The model states the reader's intent instead of keywords, and answers small talk without a search.",
+}, {
+  version: "2026-12-29",
+  change: "Add browser.tagline.",
+  why: "The empty chat invites with the chat's own line, and what readers see is config.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -85,6 +89,7 @@ const Prompt = z.string().min(1);
 export const BrowserChatSettingsSchema = z.strictObject({
   enabled: z.boolean().describe("Whether the site publishes the chat page and links it."),
   name: z.string().min(1).max(20).describe("What readers call the chat."),
+  tagline: z.string().min(1).max(40).describe("The line under the chat's glyph before the first question."),
   suggestions: z.array(z.strictObject({
     text: z.string().min(1),
     icon: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/).describe("The id of an icon the site ships."),

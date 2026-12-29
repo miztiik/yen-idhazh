@@ -17,13 +17,13 @@
 			['concepts/top-stories/rank-a-day.html', 'Rank a day'],
 			['concepts/top-stories/count-newsrooms.html', 'Count newsrooms']
 		]),
-		section('Curiosity', 6, [
-			['concepts/curiosity/index.html', 'Overview'],
-			['concepts/curiosity/read-a-question.html', 'Read a question'],
-			['concepts/curiosity/find-stories.html', 'Find stories'],
-			['concepts/curiosity/write-and-check.html', 'Write and check'],
-			['concepts/curiosity/models.html', 'Models'],
-			['concepts/curiosity/what-is-kept.html', 'What is kept']
+		section('Kurious', 6, [
+			['concepts/curious-chat/index.html', 'Overview'],
+			['concepts/curious-chat/read-a-question.html', 'Read a question'],
+			['concepts/curious-chat/find-stories.html', 'Find stories'],
+			['concepts/curious-chat/write-and-check.html', 'Write and check'],
+			['concepts/curious-chat/models.html', 'Models'],
+			['concepts/curious-chat/what-is-kept.html', 'What is kept']
 		])
 	]);
 })(globalThis);

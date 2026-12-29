@@ -31,10 +31,10 @@ Charts load d3 from cdn.jsdelivr.net. Without it, the pages' numbers still work.
 A page whose examples restate code is held to the code by a test. For the Top
 stories pages,
 [explain-top-stories.test.ts](../../services/top-stories/test/explain-top-stories.test.ts)
-runs their example day through the real selector. The Curiosity pages run the
+runs their example day through the real selector. The Kurious pages run the
 chat's own rules and settings, bundled into
-[curiosity-rules.generated.js](../concepts/curiosity/curiosity-rules.generated.js);
-[explain-curiosity.test.ts](../../packages/curious-chat/test/explain-curiosity.test.ts)
+[chat-rules.generated.js](../concepts/curious-chat/chat-rules.generated.js);
+[explain-curious-chat.test.ts](../../packages/curious-chat/test/explain-curious-chat.test.ts)
 fails when the chat moves on. Regenerate the bundle with:
 
 ```text
@@ -55,4 +55,4 @@ bun run --cwd packages/curious-chat bundle:docs
 - [documentation-structure.md](documentation-structure.md) - where each kind of doc lives.
 - [repository-layout.md](repository-layout.md) - directory purposes and writers.
 - [how-top-stories-are-scored.md](../architecture/publishing/how-top-stories-are-scored.md) - the rules behind the Top stories pages.
-- [how-curiosity-is-put-together.md](../architecture/publishing/how-curiosity-is-put-together.md) - the design behind the Curiosity pages.
+- [how-curious-chat-is-put-together.md](../architecture/publishing/how-curious-chat-is-put-together.md) - the design behind the Kurious pages.

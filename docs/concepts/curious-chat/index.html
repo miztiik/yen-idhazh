@@ -3,13 +3,15 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>How Curiosity answers - Docs</title>
+	<title>How Kurious answers - Docs</title>
 	<link rel="stylesheet" href="../../assets/docs-frame.css">
-	<link rel="stylesheet" href="curiosity.css">
+	<link rel="stylesheet" href="chat.css">
 	<script src="../../assets/list-docs-pages.js"></script>
 	<script src="../../assets/draw-docs-rail.js"></script>
 	<script src="../../assets/draw-docs-frame.js"></script>
 	<style>
+		.brand-line { inline-size: fit-content; margin-block: var(--space-3) 0; background: var(--gradient-wordmark); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: var(--text-lg); letter-spacing: var(--wordmark-tracking); }
+		.brand-line + h1 { margin-block-start: var(--space-1); }
 		@media (min-width: 640px) { .flow { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 		.lanes { display: grid; gap: var(--space-3); margin-block-start: var(--space-3); }
 		@media (min-width: 640px) { .lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -28,8 +30,9 @@
 </head>
 <body>
 	<main>
-		<h1>How Curiosity answers</h1>
-		<p class="lead">Curiosity answers questions about recent news inside your browser. Nothing you type leaves your device.</p>
+		<p class="brand-line" id="tagline"></p>
+		<h1>How Kurious answers</h1>
+		<p class="lead">Kurious answers questions about recent news inside your browser. Nothing you type leaves your device.</p>
 
 		<h2>From question to answer</h2>
 		<ol class="flow" id="flow"></ol>
@@ -52,17 +55,18 @@
 			<li><a href="what-is-kept.html">What is measured and kept</a> - scores, events and the saved file.</li>
 		</ul>
 		<p class="reference">
-			The design: <a href="../../architecture/publishing/how-curiosity-is-put-together.md">how Curiosity is put together</a>.
+			The design: <a href="../../architecture/publishing/how-curious-chat-is-put-together.md">how Kurious is put together</a>.
 			The rules in full: <a href="../../architecture/publishing/how-a-reader-asks-the-digest.md">story choice</a>,
 			<a href="../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md">writing and checking</a> and
 			<a href="../../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md">models</a>.
 		</p>
 	</main>
-	<script src="curiosity-rules.generated.js"></script>
+	<script src="chat-rules.generated.js"></script>
 	<script>
 		(function () {
 			'use strict';
-			const { settings } = window.curiosityData;
+			const { settings } = window.chatData;
+			document.getElementById('tagline').textContent = settings.tagline;
 			const LANES = [
 				['page', 'The page', 'your browser tab'],
 				['chat', 'Chat model', 'its own worker, GPU or CPU'],

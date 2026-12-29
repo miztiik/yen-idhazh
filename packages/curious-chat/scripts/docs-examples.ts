@@ -1,4 +1,4 @@
-/** Which made-up stories, questions and devices do the Curiosity docs pages run the chat's rules on? */
+/** Which made-up stories, questions and devices do the chat docs pages run the chat's rules on? */
 import type { ChatExport, DeviceReport } from "../src/declare-chat-export";
 import type { ChatEventType } from "../src/declare-chat-events";
 import type { PromptStory } from "../src/build-answer-prompt";

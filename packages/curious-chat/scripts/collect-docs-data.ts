@@ -1,4 +1,4 @@
-/** What do the Curiosity docs pages show that comes from the chat's code, settings and models? */
+/** What do the chat docs pages show that comes from the chat's code, settings and models? */
 import { readFileSync } from "node:fs";
 import { buildAnswerMessages } from "../src/build-answer-prompt";
 import { buildChatSettings } from "../src/build-chat-settings";

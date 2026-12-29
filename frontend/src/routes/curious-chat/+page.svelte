@@ -155,7 +155,7 @@
 	<title>{data.settings.name} - {data.ui.site_title}</title>
 	<meta
 		name="description"
-		content="Ask about the latest stories in {data.ui.site_title}. Answers cite their sources." />
+		content="{data.settings.tagline}. Ask about the latest stories in {data.ui.site_title}. Answers cite their sources." />
 </svelte:head>
 
 <section data-surface="chat" class="chat">
@@ -173,7 +173,7 @@
 
 	<div class="thread">
 		{#if turns.length === 0}
-			<ChatEmptyState suggestions={data.settings.suggestions} leads={data.leads} onpick={pick} />
+			<ChatEmptyState tagline={data.settings.tagline} suggestions={data.settings.suggestions} leads={data.leads} onpick={pick} />
 		{:else}
 			{#each turns as turn (turn.id)}
 				<ChatAnswer

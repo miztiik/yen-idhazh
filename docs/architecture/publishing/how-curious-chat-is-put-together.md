@@ -1,11 +1,11 @@
-# How Curiosity is put together
+# How Kurious is put together
 
 **Last Updated**: 2026-12-29
 
-What runs where when a reader asks Curiosity, what does it read, and what does it
-keep? Curiosity is what readers call the chat at `/curious-chat/`
+What runs where when a reader asks Kurious, what does it read, and what does it
+keep? Kurious is what readers call the chat at `/curious-chat/`
 (`browser.name`). No server takes part. The same design as interactive pages:
-[How Curiosity answers](../../concepts/curiosity/index.html), opened in a browser
+[How Kurious answers](../../concepts/curious-chat/index.html), opened in a browser
 from a checkout.
 
 ## One question, start to end
