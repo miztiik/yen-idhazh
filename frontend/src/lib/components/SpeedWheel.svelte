@@ -1,5 +1,7 @@
 <script lang="ts">
 	/** Which speed has the reader rolled the wheel to? */
+	import { untrack } from 'svelte';
+
 	let {
 		rates,
 		rate,
@@ -15,12 +17,21 @@
 	const id = $props.id();
 	let drum: HTMLDivElement | undefined = $state();
 	let turned = 0;
+	let swiped = false;
 	let settle: ReturnType<typeof setTimeout> | undefined;
 
 	const row = () => (drum!.firstElementChild as HTMLElement).offsetHeight;
+
+	// A speed chosen outright ends any swipe, so nothing pending can replace it.
+	function pick(option: number): void {
+		swiped = false;
+		clearTimeout(settle);
+		onpick(option);
+	}
+
 	const step = (by: number) => {
 		const next = rates[rates.indexOf(rate) + by];
-		if (next !== undefined) onpick(next);
+		if (next !== undefined) pick(next);
 	};
 
 	function centre(behavior: ScrollBehavior): void {
@@ -41,12 +52,19 @@
 
 	function onscroll(): void {
 		shade();
+		// Only a swipe is picked from where the wheel rests; the wheel's own centring never is.
+		if (!swiped) return;
 		clearTimeout(settle);
 		// Applied once the roll stops, because the browser's voice restarts its sentence on every change.
 		settle = setTimeout(() => {
 			// A closed wheel reads its position as zero, which would pick the first speed.
 			if (drum?.clientHeight) onpick(rates[Math.round(drum.scrollTop / row())]!);
 		}, 150);
+	}
+
+	// A finger or a pen can roll the wheel; a mouse cannot drag it.
+	function onpointerdown(event: PointerEvent): void {
+		swiped = event.pointerType !== 'mouse';
 	}
 
 	function onkeydown(event: KeyboardEvent): void {
@@ -73,13 +91,17 @@
 		};
 	});
 
+	// Re-centred only when the speed itself changes: every spoken word updates the player.
+	const current = $derived(rate);
 	$effect(() => {
-		void rate;
-		centre('smooth');
+		void current;
+		untrack(() => centre('smooth'));
 	});
 
 	/** Called once the wheel is on screen, when its position can be set. */
 	export function show(): void {
+		swiped = false;
+		clearTimeout(settle);
 		centre('instant');
 		shade();
 		drum?.focus({ preventScroll: true });
@@ -96,6 +118,7 @@
 		aria-label="Reading speed"
 		aria-activedescendant="{id}-{rates.indexOf(rate)}"
 		{onkeydown}
+		{onpointerdown}
 		{onscroll}
 	>
 		{#each rates as option, index (option)}
@@ -106,7 +129,7 @@
 				tabindex="-1"
 				aria-selected={option === rate}
 				onclick={() => {
-					onpick(option);
+					pick(option);
 					ondone();
 				}}
 			>
