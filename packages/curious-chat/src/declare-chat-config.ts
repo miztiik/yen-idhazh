@@ -120,6 +120,16 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Replace the fixed follow_ups list with follow_ups settings: the model suggests at most two questions "
     + "about each answer, and code checks them before they are offered.",
   why: "A next question worth asking comes from the answer just read.",
+}, {
+  version: "2026-12-29",
+  change: "Add prompts.dispute_words and prompts.dispute_note; rewrite the answer instructions to join stories "
+    + "into one account and put a denial beside its claim; add down to stop_words.",
+  why: "Answers listed one story after another, left out denials, and a search for the wrong subject passed on "
+    + "the word down.",
+}, {
+  version: "2026-12-29",
+  change: "Add follow_ups.lookup_openings; suggestions start with a why question and may run to 18 words.",
+  why: "Suggestions looked a fact up or asked again what the reader had just asked.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -157,6 +167,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
     min_words: Positive,
     max_words: Positive,
     question_words: Words.describe("A suggestion starts with one of these words."),
+    lookup_openings: z.array(z.string().regex(/^[a-z]+(?:'[a-z]+)?(?: [a-z]+)*$/)).describe(
+      "A suggestion starting with one of these only looks a fact up, so it is left out."),
     max_overlap: Share.describe(
       "A suggestion sharing this much of its content words with the question asked, or with another, is left out."),
     system: Prompt.describe("Asks what a curious reader would ask next about an answer."),
@@ -256,6 +268,10 @@ export const BrowserChatSettingsSchema = z.strictObject({
       Object.fromEntries(QUESTION_TYPES.map(type => [type, Prompt])) as Record<QuestionType, typeof Prompt>)
       .describe("What an explanation of each question type must cover."),
     closing: Prompt.describe("Follows a type instruction."),
+    dispute_words: Phrases.describe("Phrases by which a story's sentence denies or doubts a claim."),
+    dispute_note: Prompt.describe(
+      "Follows the instructions of an explanation when a story read denies or doubts something about the question; "
+      + "{stories} is replaced by their numbers."),
     plain_system: Prompt.describe("The instructions of a short answer, for a small model."),
     plain_instruction: Prompt.describe("Follows a question for a short answer."),
     plain_why_instruction: Prompt.describe("Follows a why question for a short answer."),
