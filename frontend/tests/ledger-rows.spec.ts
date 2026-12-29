@@ -358,7 +358,7 @@ test.describe('what a route says about the records it read', () => {
 			{
 				kind: 'set-aside',
 				records: ['machine'],
-				text: '2 machine record files were set aside unread when this data was packed, so anything below that uses this record may be missing their rows. They wait in state/raw/host-fingerprint/set-aside/ for a person to read.',
+				text: '2 machine record files could not be included when this data was packed, so anything below that uses this record may be missing their rows. Check the raw files in state/raw/host-fingerprint/ first. Files compaction could not read are kept in state/raw/host-fingerprint/set-aside/ for review.',
 				emptiesWindow: false
 			}
 		]);
@@ -371,7 +371,7 @@ test.describe('what a route says about the records it read', () => {
 		);
 		expect(notes.map((note) => note.text)).toEqual([
 			'There is no article record for 14 Aug to 16 Aug and 19 Aug 2026, so nothing below that uses this record shows those days. The record for those days was lost and could not be recovered; they were not quiet days.',
-			'1 article record file was set aside unread when this data was packed, so anything below that uses this record may be missing its rows. It waits in state/raw/item-health/set-aside/ for a person to read.'
+			'1 article record file could not be included when this data was packed, so anything below that uses this record may be missing its rows. Check the raw files in state/raw/item-health/ first. Files compaction could not read are kept in state/raw/item-health/set-aside/ for review.'
 		]);
 		// "31 Dec to 1 Jan 2027" would name the wrong December.
 		const [turn] = notesFor([{ record: 'score', read: read('2027-01-02', ['2026-12-31', '2027-01-01']) }], '2027-01-02');
