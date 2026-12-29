@@ -1,6 +1,8 @@
 {
   "coverage": [],
-  "entries": [],
+  "entries": [
+    {"bytes": 7883,"covers": "2026-12-27","file_sha256": "670d90b08ecbfc2192b6ae5fd7a7074b0420124a88a243ef8577c676d61278dc","rows": 2}
+  ],
   "ledger": "tree-setting-trials",
   "period": "daily",
   "version": "2026-11-25"

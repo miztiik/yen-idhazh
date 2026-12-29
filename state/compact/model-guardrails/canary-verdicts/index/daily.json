@@ -21,7 +21,8 @@
     {"bytes": 15146,"covers": "2026-12-23","file_sha256": "191ee6e12e6ce594b929e074766173b1cd24da8ab6b61f7f7399f2afe4856e8b","rows": 58},
     {"bytes": 14925,"covers": "2026-12-24","file_sha256": "8d5f67c7970a4b735d87f54d915c83b07591c2cffca4caeaad2ca95b143f1920","rows": 25},
     {"bytes": 14924,"covers": "2026-12-25","file_sha256": "3c0cf1219101a7298534680d243c6c19e27cda920a4cce8d4fa468992dfe03b1","rows": 25},
-    {"bytes": 16190,"covers": "2026-12-26","file_sha256": "a5e4e18e99f701cf632016ce0ceb0e8869b642f7245972f7866a8f5149befed7","rows": 50}
+    {"bytes": 16190,"covers": "2026-12-26","file_sha256": "a5e4e18e99f701cf632016ce0ceb0e8869b642f7245972f7866a8f5149befed7","rows": 50},
+    {"bytes": 15144,"covers": "2026-12-27","file_sha256": "7c5dcbde34429b9665fa690745bc26b558e6c50b78c1ca83a6c45edbd617a4ff","rows": 31}
   ],
   "ledger": "canary-verdicts",
   "period": "daily",
