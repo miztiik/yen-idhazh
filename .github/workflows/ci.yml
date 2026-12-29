@@ -72,6 +72,8 @@ jobs:
           fetch-depth: 0
           # History is only compared by commit and file name; old contents arrive if a command reads them.
           filter: blob:none
+          # Only the change selector and its imports run here.
+          sparse-checkout: frontend/scripts
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -137,6 +139,11 @@ jobs:
           # The config check reads which files the change adds under config/.
           fetch-depth: 0
           filter: blob:none
+          # Every folder but the story dataset, which only the offline study tools read.
+          sparse-checkout: &without_story_dataset |
+            /*
+            !/corpus/story-dataset-1/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -283,6 +290,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: *without_story_dataset
+          sparse-checkout-cone-mode: false
 
       - uses: actions/setup-node@v7
         with:
@@ -329,6 +338,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # Code and config only: this job reads no data folder.
+          sparse-checkout: &without_data |
+            /*
+            !/corpus/
+            !/state/
+            !/frontend/public/
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '>=1.5.0'
@@ -351,6 +367,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: *without_data
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -426,6 +444,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: *without_story_dataset
+          sparse-checkout-cone-mode: false
 
       - uses: ./.github/actions/digest-publisher-runtime
 
@@ -470,6 +490,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: *without_story_dataset
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '>=1.5.0'
@@ -501,6 +523,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: *without_story_dataset
+          sparse-checkout-cone-mode: false
 
       - uses: actions/setup-node@v7
         with:

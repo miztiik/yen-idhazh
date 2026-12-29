@@ -43,6 +43,11 @@ jobs:
         with:
           ref: main
           fetch-depth: 1
+          # Every folder but the story dataset, which only the offline study tools read.
+          sparse-checkout: |
+            /*
+            !/corpus/story-dataset-1/
+          sparse-checkout-cone-mode: false
 
       - uses: ./.github/actions/publication-runtime
 
