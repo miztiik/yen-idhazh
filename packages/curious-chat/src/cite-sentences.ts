@@ -34,6 +34,8 @@ export function citeSentences(
     const best = Math.max(...shares);
     if (best < settings.min_share) return sentence;
     const written = [...new Set([...sentence.matchAll(CITATION_MARK)].flatMap(mark => markedNumbers(mark[1]!)))];
+    // Two sources on one sentence set accounts side by side, so both stay.
+    if (written.length > 1) return sentence;
     const close = written.filter(number => (shares[number - 1] ?? 0) >= best - settings.margin);
     const chosen = close.length > 0 ? close : [shares.indexOf(best) + 1];
     if (chosen.length === written.length && chosen.every(number => written.includes(number))) return sentence;

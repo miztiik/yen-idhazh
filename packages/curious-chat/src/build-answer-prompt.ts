@@ -1,12 +1,13 @@
 /** Which messages does a model read for one question, and do they fit the token budget? */
 import { untrustedBlock } from "@idhazh/common-contracts/source-text/fence-untrusted-text";
-import type { QuestionKind } from "./classify-question";
+import { findPhrase, topicWords, type QuestionKind } from "./classify-question";
 import { cleanLine } from "./clean-line";
 import type { AnswerBudget, BrowserChatSettings } from "./declare-chat-config";
 import type { QuestionType } from "./declare-turn-trace";
 import type { ChatMessage } from "./load-chat-model";
 import { spoken } from "./rewrite-query";
 import { splitSentences } from "./split-sentences";
+import { splitWords, stemWord } from "./split-words";
 
 /** One published story, as the day payload holds it. */
 export interface PromptStory {
@@ -85,17 +86,41 @@ export function buildChatMessages(question: string, settings: BrowserChatSetting
   ];
 }
 
+/** "[4]", "[4] and [5]", "[4], [5] and [7]". */
+const listNumbers = (numbers: readonly number[]) => {
+  const marks = numbers.map(number => `[${number}]`);
+  return marks.length < 2 ? marks.join("") : `${marks.slice(0, -1).join(", ")} and ${marks.at(-1)}`;
+};
+
+/**
+ * The stories whose own sentences deny or doubt something about the question, so an explanation sets
+ * that beside the claim. Only their numbers reach the instruction, never their words.
+ */
+function disputeNote(turn: PromptTurn, settings: BrowserChatSettings, charsMax: number): string {
+  const { dispute_words, dispute_note } = settings.prompts;
+  const subject = new Set(topicWords(`${turn.earlier ?? ""} ${turn.question}`, settings).map(word => stemWord(word.text)));
+  const disputing = turn.stories.flatMap((story, at) =>
+    [story.title, ...wholeSentences(cleanLine(story.summary), charsMax)].some(sentence => {
+      const words = splitWords(sentence);
+      return findPhrase(words, dispute_words) !== null && words.some(word => subject.has(stemWord(word.text)));
+    }) ? [at + 1] : []);
+  return disputing.length === 0 ? "" : ` ${dispute_note.replace("{stories}", listNumbers(disputing))}`;
+}
+
 /** What the answer must do: cover what its question type needs, or give a short answer. */
-function instructionFor(turn: PromptTurn, { prompts }: BrowserChatSettings): string {
+function instructionFor(turn: PromptTurn, settings: BrowserChatSettings, charsMax: number): string {
+  const { prompts } = settings;
   const explain = turn.style === "explain";
   if (turn.kind === "overview") return explain ? prompts.explain_overview_instruction : prompts.overview_instruction;
-  if (explain) return `${prompts.type_instructions[turn.type ?? "what"]} ${prompts.closing}`;
-  return turn.type === "why" ? prompts.plain_why_instruction : prompts.plain_instruction;
+  if (!explain) return turn.type === "why" ? prompts.plain_why_instruction : prompts.plain_instruction;
+  return `${prompts.type_instructions[turn.type ?? "what"]} ${prompts.closing}${disputeNote(turn, settings, charsMax)}`;
 }
 
 export function buildAnswerMessages(turn: PromptTurn, settings: BrowserChatSettings, charsMax: number): ChatMessage[] {
   const { prompts } = settings;
   const blocks = turn.stories.map((story, at) => writeStoryBlock(story, at + 1, charsMax));
+  // A small model leans on the story it read last, so the best one can sit next to the question.
+  if (turn.style === "plain" && turn.kind !== "overview" && prompts.plain_best_last) blocks.reverse();
   // Only the reader's words sit beside the question: a model's rewrite may echo a story's title.
   const context = turn.earlier ? `\n(Asked after: ${cleanLine(spoken(turn.earlier))})` : "";
   const system = turn.style === "explain" ? prompts.answer_system : prompts.plain_system;
@@ -104,7 +129,7 @@ export function buildAnswerMessages(turn: PromptTurn, settings: BrowserChatSetti
     {
       role: "user",
       content: `${untrustedBlock(blocks.join("\n\n"))}\n\nQuestion: ${cleanLine(spoken(turn.question))}${context}\n`
-        + instructionFor(turn, settings),
+        + instructionFor(turn, settings, charsMax),
     },
   ];
 }

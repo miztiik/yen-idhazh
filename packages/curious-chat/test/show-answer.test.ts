@@ -55,6 +55,23 @@ test("words about the given text go, a citation before a sentence moves after it
   }
 });
 
+test("a first line that only repeats the question is not shown, even while it is written", () => {
+  const written = "**Why Trump attacked Cuba** [1]\n\nTrump cited weapons [1].";
+  expect(showAnswer(written, 1, true, "WHY TRUMP ATTACKED CUBA")).toBe("Trump cited weapons [1].");
+  for (let at = 0; at <= written.length; at += 1) {
+    expect(showAnswer(written.slice(0, at), 1, false, "WHY TRUMP ATTACKED CUBA")).not.toMatch(/why/iu);
+  }
+  expect(showAnswer("Clint Eastwood died [1].\nHe was 96 [1].", 1, true, "clint eastwood died"))
+    .toBe("Clint Eastwood died [1].\nHe was 96 [1].");
+});
+
+test("instruction labels copied back as headings, and words about the stories, are not shown", () => {
+  expect(showAnswer("Main Point: China warned of countermeasures [1].\n\nFacts:\n\n- It passed 331-0 [1].", 1))
+    .toBe("China warned of countermeasures [1].\n\n- It passed 331-0 [1].");
+  expect(showAnswer("The stories collectively suggest that cash demand rose [1].", 1)).toBe("Cash demand rose [1].");
+  expect(showAnswer("The story is: the strikes drew protests [1].", 1)).toBe("The strikes drew protests [1].");
+});
+
 test("an interjection goes but its sentence stays, and the model's story numbering is not spoken", () => {
   expect(showAnswer("Okay, based on the provided text, Clint Eastwood is not alive. The text states that he died [1].", 1))
     .toBe("Clint Eastwood is not alive. He died [1].");

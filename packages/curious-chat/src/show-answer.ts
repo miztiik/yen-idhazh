@@ -1,6 +1,7 @@
 /** What of a model's words does the reader see, while they arrive and once they are all in? */
 import { withoutAddresses } from "./find-address";
 import { CITATION_MARK, markedNumbers, STORY_CREDIT } from "./find-citations";
+import { splitWords } from "./split-words";
 
 // The page shows paragraphs and lists as text, so headings, emphasis and link targets are dropped.
 const LINK = /\[(?!\s*(?:(?:story|stories)\s+)?\d)([^\]\n]*)\]\([^)\n]*\)/giu;
@@ -11,11 +12,11 @@ const RULE = /^[^\S\n]*(?:[-*_][^\S\n]*){3,}$/gmu;
 const ECHO = /[^.!?\n]*UNTRUSTED[^.!?\n]*[.!?]?/gu;
 // A small model often opens by talking about answering, as in "Okay, here's my response:". An
 // interjection alone goes, but the sentence it starts is the answer and stays.
-const OPENER = /^\s*(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]\s*(?:(?:here(?:['\u2019]s| is| are)\b[^.:\n]*:|let['\u2019]s\b[^.:\n]*[.:])\s*)?|let['\u2019]s (?:proceed|begin|start|move on|dive in)\b[^.:\n]*[.:]\s*|here(?:['\u2019]s| is| are)\b[^.:\n]*\b(?:response|answer|summary|breakdown|list)\b[^.:\n]*:\s*)/iu;
+const OPENER = /^\s*(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]\s*(?:(?:here(?:['\u2019]s| is| are)\b[^.:\n]*:|let['\u2019]s\b[^.:\n]*[.:])\s*)?|let['\u2019]s (?:proceed|begin|start|move on|dive in)\b[^.:\n]*[.:]\s*|here(?:['\u2019]s| is| are)\b[^.:\n]*\b(?:response|answer|summary|breakdown|list)\b[^.:\n]*:\s*|the (?:story|article) is:\s*)/iu;
 const OPENING = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s\b|here(?:['\u2019]s| is| are)\b)[^.:\n]*|(?:based on|according to|the (?:provided |given )?(?:text|stories))\b[^.:,\n]*)$/iu;
 // Words that point at the text the model was given, which the reader never sees: at the start of a
 // line or a sentence, after any citations.
-const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|(?:text|stories|news|information|articles|sources) (?:provided|given)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly))? (?:states?|says?|reports?|indicates?|shows?|confirms?) that\s+)(\p{L}?)/gimu;
+const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|(?:text|stories|news|information|articles|sources) (?:provided|given)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly|collectively|together|all|overall))? (?:states?|says?|reports?|indicates?|shows?|confirms?|suggests?) that\s+)(\p{L}?)/gimu;
 // The same text as the subject of a sentence reads as the news coverage it is.
 const GIVEN_SUBJECT = /\b(the|this) (?:(?:provided|given) )?text(?= (?:also |explicitly )?(?:states|says|reports|indicates|shows|confirms|suggests|notes|focuses|details|mentions|describes|discusses|highlights|covers|provides|explains|does not|doesn['\u2019]t)\b)/giu;
 // "The provided stories" are just the stories to a reader, and "the provided text" the coverage.
@@ -24,6 +25,8 @@ const GIVEN_ADJECTIVE = /\b(the|these|this) (?:provided|given) (?:(text)\b|(?=(?
 const STORY_LEAD = /(^[^\S\n]*|(?<=[.!?][^\S\n]))(?:the )?story(?: number)? ?(\[\d+\]) (?:contains the answer\. ?|(?:also )?(?:states|says|reports|mentions|notes|indicates|shows|explains|confirms) that (\p{L}))/gimu;
 // A closing offer of more help is chat habit, not part of the answer.
 const OFFER = /(?<=[.!?\]][^\S\n]*|\n)(?:let me know\b|if you(?:['\u2019]d| would) like\b|would you like\b|do you want\b|feel free to ask\b)[^\n]*$/iu;
+// A label such as "Main point:" or "Facts:" is our instruction copied back as a heading.
+const SHAPE_LABEL = /^[^\S\n]*(?:(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)?(?:(?:direct )?answer|main point|key points?|facts|reasons(?: given)?(?: in the stories)?|summary|conclusion|background|what (?:happened|others say|the stories (?:say|do not say)))[^\S\n]*:[^\S\n]*/gimu;
 const LINE_MARK = /^([^\S\n]*(?:(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)?)((?:\[\d+\])+)/u;
 const SENTENCE_END = /[.!?]["'\u201d)]?$/u;
 // "due to tariffs, [1]." reads as "due to tariffs [1]."
@@ -58,11 +61,22 @@ function withoutOpener(text: string, complete: boolean): string {
   return rest.replace(/^\p{Ll}/u, first => first.toUpperCase());
 }
 
+/** A first line that only repeats the question, as a heading would, is not part of the answer. */
+function withoutEcho(text: string, question: string, complete: boolean): string {
+  const [first = "", ...rest] = text.trimStart().split("\n");
+  const words = (line: string) => splitWords(line.replace(CITATION_MARK, " ")).map(word => word.text).join(" ");
+  const [asked, said] = [words(question), words(first)];
+  // While it streams, a line still spelling the question out is held back.
+  if (rest.length === 0) return !complete && asked.startsWith(said) ? "" : text;
+  return said === asked && !/[.!]\s*$/u.test(first) ? rest.join("\n") : text;
+}
+
 /** `stories` is how many the model read; a citation of any other is dropped. */
-export function showAnswer(written: string, stories: number, complete = true): string {
+export function showAnswer(written: string, stories: number, complete = true, question = ""): string {
   const arrived = (complete ? written : holdBack(written)).replace(ECHO, "").replace(RULE, "");
-  const plain = withoutOpener(arrived, complete)
-    .replace(LINK, "$1").replace(HEADING, "").replace(EMPHASIS, "").replace(STORY_CREDIT, "");
+  const answer = withoutOpener(arrived, complete).replace(LINK, "$1").replace(HEADING, "").replace(EMPHASIS, "");
+  const plain = (question ? withoutEcho(answer, question, complete) : answer).replace(STORY_CREDIT, "")
+    .replace(SHAPE_LABEL, "").replace(/\n{3,}/gu, "\n\n");
   return withoutAddresses(plain)
     .replace(CITATION_MARK, (_, list: string) =>
       markedNumbers(list).filter(number => number >= 1 && number <= stories).map(number => `[${number}]`).join(""))
