@@ -3,7 +3,7 @@ import type { BrowserChatSettings } from "./declare-chat-config";
 import { readDateWords } from "./parse-time-window";
 import { splitWords, type Word } from "./split-words";
 
-export type QuestionKind = "question" | "overview" | "follow_up" | "count";
+export type QuestionKind = "question" | "overview" | "follow_up" | "count" | "chat";
 
 export interface QuestionReading {
   kind: QuestionKind;
@@ -11,6 +11,8 @@ export interface QuestionReading {
   topic: Word[];
   /** A follow-up points back to an earlier turn. A count can do this too. */
   pointsBack: boolean;
+  /** An overview phrase, such as "front page", asks for the leading stories by name. */
+  namesOverview: boolean;
 }
 
 export function topicWords(text: string, settings: BrowserChatSettings): Word[] {
@@ -27,6 +29,7 @@ export function classifyQuestion(
   const stop = new Set(settings.stop_words);
   const carriesTopic = (word: Word) => word.acronym || !stop.has(word.text);
   const pointsBack = hasEarlierTurn && findPhrase(words, settings.follow_up_words) !== null;
+  const namesOverview = findPhrase(words, settings.overview_words) !== null;
 
   // A topic may sit inside a count phrase ("how many Nvidia stories"), so the phrase is matched without it.
   const phraseWords = new Set(settings.count_phrases.flatMap(phrase => phrase.split(" ")));
@@ -34,16 +37,16 @@ export function classifyQuestion(
   const counted = findPhrase(frame, settings.count_phrases);
   if (counted) {
     const topic = words.filter(word => !counted.includes(word) && carriesTopic(word));
-    return { kind: "count", topic, pointsBack };
+    return { kind: "count", topic, pointsBack, namesOverview };
   }
 
   const topic = words.filter(carriesTopic);
   // "Why?" alone asks about the last answer, but a named date makes it a question of its own.
   const bareWhy = hasEarlierTurn && topic.length === 0 && asked.periods.length === 0
     && findPhrase(words, settings.bare_follow_up_words) !== null;
-  if (pointsBack || bareWhy) return { kind: "follow_up", topic, pointsBack: true };
-  if (findPhrase(words, settings.overview_words) || topic.length === 0) return { kind: "overview", topic, pointsBack };
-  return { kind: "question", topic, pointsBack };
+  if (pointsBack || bareWhy) return { kind: "follow_up", topic, pointsBack: true, namesOverview };
+  const kind = namesOverview || topic.length === 0 ? "overview" : "question";
+  return { kind, topic, pointsBack, namesOverview };
 }
 
 /** The words of the first listed phrase found in order, or null. An acronym never matches. */

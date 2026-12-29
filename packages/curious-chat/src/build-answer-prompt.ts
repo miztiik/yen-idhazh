@@ -75,6 +75,14 @@ const writeStoryBlock = (story: PromptStory, number: number, charsMax: number) =
   [`[${number}] ${unbracket(oneLine(story.title))} (${bylineOf(story)})`, summaryOf(story, charsMax)]
     .filter(Boolean).join("\n");
 
+/** A greeting, or a question about the assistant: answered without stories. */
+export function buildChatMessages(question: string, settings: BrowserChatSettings): ChatMessage[] {
+  return [
+    { role: "system", content: settings.prompts.chat_system.replaceAll("{name}", settings.name) },
+    { role: "user", content: oneLine(question) },
+  ];
+}
+
 export function buildAnswerMessages(turn: PromptTurn, settings: BrowserChatSettings, charsMax: number): ChatMessage[] {
   const { prompts } = settings;
   const blocks = turn.stories.map((story, at) => writeStoryBlock(story, at + 1, charsMax));

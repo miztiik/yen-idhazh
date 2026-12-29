@@ -1,5 +1,5 @@
-/** How does one question become an answer the reader reads as it is written: query, retrieve, rank, write? */
-import { fitAnswerPrompt } from "./build-answer-prompt";
+/** How does one question become an answer the reader reads as it is written: route, retrieve, rank, write? */
+import { buildChatMessages, fitAnswerPrompt } from "./build-answer-prompt";
 import type { QuestionKind } from "./classify-question";
 import type { HeadlineCount, StoryRef } from "./count-headline-matches";
 import type { AnswerBudget, BrowserChatSettings } from "./declare-chat-config";
@@ -11,8 +11,7 @@ import { orderCitedStories } from "./order-cited-stories";
 import type { TimeWindow } from "./parse-time-window";
 import { rankCandidates, storyKey } from "./rank-candidates";
 import type { RememberedTurn } from "./record-chat-turn";
-import { acceptRewrite, buildRewriteMessages } from "./rewrite-query";
-import { planStories, type StoryPlan } from "./select-stories";
+import { routeQuestion } from "./route-question";
 import { showAnswer } from "./show-answer";
 
 /** The model a turn writes with: a `LoadedChatModel`, or a worker that holds one. */
@@ -86,36 +85,6 @@ export const answerLimit = (budget: AnswerBudget, reasoningTokens: number) => bu
 
 const ranksText = (kind: QuestionKind) => kind === "question" || kind === "follow_up";
 
-/** The question's search plan, with the model's own query added when the guards accept it. */
-async function writeQuery(
-  request: TurnRequest, { model, signal }: TurnServices, settings: BrowserChatSettings,
-): Promise<{ plan: StoryPlan; query: QueryStage | null }> {
-  const { question, earlier, today } = request;
-  const plan = planStories(question, { earlier, today, settings });
-  if (!ranksText(plan.kind)) return { plan, query: null };
-  const followed = plan.kind === "follow_up" ? earlier : null;
-  let model_reply: string | null = null;
-  let timings: QueryStage["timings"] = null;
-  let rewrite: string | null = null;
-  let rejected: string | null = null;
-  if (settings.rewrite.enabled && plan.window) {
-    const messages = buildRewriteMessages(
-      question, followed && { question: followed.question, title: followed.title }, settings);
-    const reply = await model.reply(messages, replyOptions(settings.rewrite.output_tokens, signal ? { signal } : {}));
-    model_reply = reply.answer;
-    timings = reply.timings;
-    const context = followed ? `${followed.question} ${followed.title ?? ""}` : "";
-    const accepted = acceptRewrite(reply.answer, question, context, settings);
-    [rewrite, rejected] = [accepted.query, accepted.reason];
-  }
-  const searched = rewrite ? planStories(question, { earlier, today, settings, rewrite }) : plan;
-  const standalone = rewrite ?? (followed ? plan.queries.at(-1) ?? question : question);
-  return {
-    plan: searched,
-    query: { original: question, model_reply, timings, rewrite, rejected, standalone, searched: searched.queries },
-  };
-}
-
 export async function runChatTurn(
   request: TurnRequest, services: TurnServices, settings: BrowserChatSettings,
 ): Promise<ChatTurnResult> {
@@ -129,19 +98,33 @@ export async function runChatTurn(
     return done;
   }
 
-  const { plan, query } = await timed("query", () => writeQuery(request, services, settings));
+  const { plan, query, chat } = await timed("query", () => routeQuestion(request, model, settings, signal));
   if (query) onStage?.({ stage: "query", query });
-  const gathered = await timed("retrieve", () => gatherStories(
-    plan, { limit: ranksText(plan.kind) ? settings.retrieve.candidates : budget.stories, today, settings }, reader));
-  onStage?.({ stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day });
-  const base = {
-    kind: plan.kind, window: gathered.window, newest_day: gathered.newest_day, count: gathered.count, weak: false,
-    prompt: null, answer: "", reasoning: null, cut_off: false, shown: "", cited: [], timings: null,
-  };
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
     query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null,
     helpers: judges?.models ?? { reranker: null, verifier: null }, ...over,
   });
+  const unread = {
+    kind: plan.kind, window: null, newest_day: null, count: null, stories: [], weak: false, prompt: null, answer: "",
+    reasoning: null, cut_off: false, shown: "", cited: [], timings: null,
+  };
+  const showSoFar = (stories: number) => onText && ((text: string) => onText(showAnswer(text, stories, false)));
+
+  if (chat) {
+    const written = showSoFar(0);
+    const reply = await timed("reason", () => model.reply(buildChatMessages(question, settings),
+      replyOptions(budget.answer_tokens, { ...(written ? { onText: written } : {}), ...(signal ? { signal } : {}) })));
+    return {
+      ...unread, kind: "chat", prompt: reply.prompt, answer: reply.answer, shown: showAnswer(reply.answer, 0),
+      cut_off: !signal?.aborted && (reply.timings.decode_tokens ?? 0) >= budget.answer_tokens,
+      timings: reply.timings, trace: trace({ outcome: "answered" }),
+    };
+  }
+
+  const gathered = await timed("retrieve", () => gatherStories(
+    plan, { limit: ranksText(plan.kind) ? settings.retrieve.candidates : budget.stories, today, settings }, reader));
+  onStage?.({ stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day });
+  const base = { ...unread, window: gathered.window, newest_day: gathered.newest_day, count: gathered.count };
   if (gathered.count) {
     const { sentence } = gathered.count;
     return { ...base, stories: gathered.stories, answer: sentence, shown: sentence, trace: trace({ outcome: "count" }) };
@@ -173,9 +156,9 @@ export async function runChatTurn(
       kind: plan.kind, stories: ranked.kept, weak: ranked.weak, today,
     }, settings, budget, messages => model.countTokens(messages), roomFor);
     const stories = ranked.kept.slice(0, prompt.stories);
-    const showSoFar = onText && ((text: string) => onText(showAnswer(text, stories.length, false)));
+    const written = showSoFar(stories.length);
     const ask = (think: boolean, tokens: number) => model.reply(prompt.messages, replyOptions(tokens, {
-      think, ...(showSoFar ? { onText: showSoFar } : {}), ...(signal ? { signal } : {}),
+      think, ...(written ? { onText: written } : {}), ...(signal ? { signal } : {}),
     }));
     const think = reasoningTokens > 0;
     const reply = await ask(think, roomFor);

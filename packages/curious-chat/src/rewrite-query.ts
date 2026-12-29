@@ -56,7 +56,9 @@ export function acceptRewrite(
   if (words.length > max_words || query.length > max_chars) return reject("too long");
   // A statement is the model answering from memory, not a search.
   if (query.endsWith(".")) return reject("a statement");
-  if (query.toLowerCase() === oneLine(question).toLowerCase()) return reject("the question, unchanged");
+  // Adding a question mark changes nothing worth a second search.
+  const bare = (text: string) => oneLine(text).toLowerCase().replace(/[?!\s]+$/u, "");
+  if (bare(query) === bare(question)) return reject("the question, unchanged");
   const kept = new Set(stemsOf(query));
   const required = splitWords(question).filter(word => word.acronym || /\p{N}/u.test(word.text));
   if (required.some(word => !kept.has(stemWord(word.text)))) return reject("drops a number or a name");

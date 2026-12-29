@@ -97,16 +97,19 @@ so a long window does not download every day in it.
 
 ## Each kind of question reads differently
 
-Rules decide the kind, and the first that matches wins. No model is asked for
-the kind; for a question or a follow-up, the chat model then
-[adds a search query](how-a-digest-answer-is-written-and-checked.md#query).
+Rules decide the kind, and the first that matches wins. For a question or a
+follow-up, and a question naming no topic, date or overview phrase, the chat
+model then
+[states what is asked](how-a-digest-answer-is-written-and-checked.md#query), and
+may find that it is only small talk.
 
 | Kind | When | What it reads |
 | --- | --- | --- |
 | `count` | A count phrase ("how many stories", "how often"). A topic may sit inside it: "how many Nvidia stories" | Every headline in the window holding every topic word. Code writes the sentence, so a model never states a count |
-| `follow_up` | An earlier turn, and a follow-up word ("it", "what about") - or "why" or "how" alone, with no topic word and no date | The new question, the previous plus the new, and the model's query. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
+| `follow_up` | An earlier turn, and a follow-up word ("it", "what about") - or "why" or "how" alone, with no topic word and no date | The new question, the previous plus the new, and the model's question. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
 | `overview` | An overview phrase ("front page"), or no topic word left | The window's day leads, newest day first, then the highest `rank_score`. Days with too few leads give their other stories, never a second telling of a kept one |
-| `question` | Everything else | Meaning ranking over the month index above `retrieve.similarity_floor`, fused with headline words, for the question and the model's query |
+| `question` | Everything else | Meaning ranking over the month index above `retrieve.similarity_floor`, fused with headline words, for the question and the model's question |
+| `chat` | The model finds small talk ("thanks", "who are you") in a question naming no date, number or name | Nothing. The model replies briefly and offers help with the news |
 
 **Topic words** are what remains after date words, stop words and the count
 phrase. Words written in capitals inside mixed-case text are never stop words, so

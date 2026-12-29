@@ -125,19 +125,36 @@ test("without the helper models the answer is still shown", async () => {
 });
 
 test("a model that can reason gets room to, and one that writes no answer is asked to answer at once", async () => {
-  // The rewrite does not reason; the answer does, comes back empty, and is asked again without.
+  // The query call reasons too; the answer comes back empty, and is asked again without.
   const reasoner = recorded("clint eastwood death", "", "He died at 96 [1].");
   reasoner.model.reasoningTokens = 1024;
   const budget = { ...settings.budgets.desktop, answer_tokens: 5 };
   const result = await runChatTurn(
     { ...request("is clint eastwood alive"), budget }, { model: reasoner.model, judges: judges(5), reader }, settings);
-  expect(reasoner.asked).toEqual([settings.rewrite.output_tokens, budget.answer_tokens + 1024, budget.answer_tokens]);
-  expect(reasoner.thought).toEqual([false, true, false]);
+  expect(reasoner.asked)
+    .toEqual([settings.rewrite.output_tokens + 1024, budget.answer_tokens + 1024, budget.answer_tokens]);
+  expect(reasoner.thought).toEqual([true, true, false]);
   // The reasoning that led nowhere is still kept, and the second reply used all 5 of its tokens.
-  expect([result.shown, result.reasoning, result.cut_off]).toEqual(["He died at 96 [1].", "Weigh it.", true]);
+  expect([result.shown, result.reasoning, result.trace.query!.reasoning, result.cut_off])
+    .toEqual(["He died at 96 [1].", "Weigh it.", "Weigh it.", true]);
   const off = recorded("clint eastwood death", "He died at 96 [1].");
   off.model.reasoningTokens = 1024;
   await runChatTurn(request("is clint eastwood alive"), { model: off.model, judges: judges(5), reader },
-    { ...settings, think: false });
+    { ...settings, think: false, rewrite: { ...settings.rewrite, think: false } });
   expect([off.asked[1], off.thought]).toEqual([settings.budgets.desktop.answer_tokens, [false, false]]);
+});
+
+test("small talk reads no story, unless it names something the stories may hold", async () => {
+  for (const greeting of ["hello, how are you", "who are you"]) {
+    const chatter = recorded("CHAT", "Hello! Ask me about today's news.");
+    const greeted = await runChatTurn(request(greeting), { model: chatter.model, judges: judges(5), reader }, settings);
+    expect([greeted.kind, greeted.stories, greeted.shown])
+      .toEqual(["chat", [], "Hello! Ask me about today's news."]);
+    expect(chatter.read[1]![0]!.content).toContain(settings.name);
+  }
+  const named = recorded("CHAT", "He died at 96 [1].");
+  const asked = await runChatTurn(
+    request("is Clint Eastwood alive"), { model: named.model, judges: judges(5), reader }, settings);
+  expect([asked.kind, asked.stories.length, asked.trace.query!.rejected])
+    .toEqual(["question", 1, "small talk, for a question about the news"]);
 });

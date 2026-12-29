@@ -28,7 +28,9 @@ test("a follow-up's rewrite reads the question and the first cited story's title
 });
 
 test("a follow-up that cites nothing keeps the earlier subject and stories for the next one", () => {
-  const before = rememberTurn("chip bill", result, null);
+  const before = rememberTurn("chip bill", result, null)!;
   const after = rememberTurn("why?", { ...result, kind: "follow_up", cited: [] }, before);
   expect(after).toEqual({ ...before, question: "chip bill why?" });
+  // Thanks is not a new subject.
+  expect(rememberTurn("thanks", { ...result, kind: "chat", cited: [] }, before)).toBe(before);
 });
