@@ -22,8 +22,8 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat).
 | Write | The model reads the kept stories and answers in its own words, shown as it writes | The chat model |
 | Check | Once the answer is shown, each claim is checked against the stories, for the scores only | The verifier |
 
-A count stops after retrieval: code writes its sentence and no model runs. Small
-talk stops after the query: the model replies with no stories. An
+A count stops after retrieval: code writes its sentence and no model runs. Plain
+small talk stops after the query, with a configured reply. An
 overview keeps the days' leads without reranking. `runChatTurn` takes the
 request (question, the previous turn, today's UTC day and the device's
 `budgets` entry) and the services (the model, the helper models and the digest
@@ -38,18 +38,18 @@ beside the chat model.
 ## Query
 
 [Rules decide the kind](how-a-reader-asks-the-digest.md#each-kind-of-question-reads-differently).
-A question made only of `small_talk` phrases ("hello, how are you") is small talk
-without asking the model. For a question or a follow-up, the chat model then
-writes what the reader wants to know as one question that stands on its own, in
-at most `rewrite.output_tokens` tokens, from a few examples. A model that can
-reason does so first (`rewrite.think`). A follow-up's call also reads the
-previous question and the title of the first story its answer cited, fenced as
-untrusted text, so "when does it reopen" can name what "it" is.
+A message made only of `small_talk` phrases ("hi, who are you") gets its group's
+`reply`, with no model and no story. For a question or a follow-up, the chat
+model then writes what the reader wants to know as one question that stands on
+its own, in at most `rewrite.output_tokens` tokens, from a few examples. A model
+that can reason does so first (`rewrite.think`). A follow-up's call also reads
+the previous question and the title of the first story its answer cited, fenced
+as untrusted text, so "when does it reopen" can name what "it" is.
 
 For a greeting, thanks or a question about the assistant, the model may reply
-`CHAT` instead. That is accepted only for a question with no date, number or
-name. Small talk gets a reply of a sentence or two under `prompts.chat_system`,
-with no story read and nothing checked.
+`CHAT` instead. A small model can say so of a news question, so it holds only
+when no story [answers the question](#rerank). Then the model replies in a
+sentence or two under `prompts.chat_system`, with no story and no check.
 
 The model's question is used only when it is one line within `max_words` and
 `max_chars`, keeps every number and acronym of the question and

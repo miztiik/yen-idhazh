@@ -89,9 +89,18 @@
       "number of stories", "number of articles", "number of headlines", "count the stories", "count the headlines"
     ],
     "small_talk": [
-      "hi", "hello", "hey", "there", "good morning", "good afternoon", "good evening", "good night",
-      "thanks", "thank you", "thanks a lot", "great", "cool", "ok", "okay", "bye", "goodbye", "that helps",
-      "how are you", "who are you", "what are you", "what can you do", "how do you work"
+      {
+        "phrases": ["hi", "hello", "hey", "there", "good morning", "good afternoon", "good evening", "good night", "how are you"],
+        "reply": "Hello! Ask me anything about the news."
+      },
+      {
+        "phrases": ["thanks", "thank you", "thanks a lot", "great", "cool", "ok", "okay", "that helps", "bye", "goodbye"],
+        "reply": "You're welcome. Ask me anything else about the news."
+      },
+      {
+        "phrases": ["who are you", "what are you", "what can you do", "how do you work"],
+        "reply": "I'm {name}. I answer questions about the stories in this digest and show which stories each answer comes from."
+      }
     ],
     "rewrite": {
       "enabled": true,

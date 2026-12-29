@@ -1,23 +1,24 @@
-/** What does the reader want to know, and do the stories answer it or is it just chat? */
+/** What does the reader want to know, and is it something to search the stories for? */
 import type { BrowserChatSettings } from "./declare-chat-config";
 import type { QueryStage } from "./declare-turn-trace";
 import type { LoadedChatModel } from "./load-chat-model";
-import { readDateWords } from "./parse-time-window";
 import type { RememberedTurn } from "./record-chat-turn";
 import { acceptRewrite, buildRewriteMessages } from "./rewrite-query";
 import { planStories, type StoryPlan } from "./select-stories";
-import { splitWords } from "./split-words";
 
 /** What the query prompt asks the model to reply when the reader is only chatting. */
 const CHAT_REPLY = "CHAT";
 
 export interface Route {
-  /** How the stories are searched; unused for chat. */
+  /** How the stories are searched; unused for plain small talk. */
   plan: StoryPlan;
   /** Null when no model was asked. */
   query: QueryStage | null;
-  /** A greeting, or a question about the assistant, which reads no story. */
-  chat: boolean;
+  /**
+   * "plain": small talk by the listed phrases. "if_unanswered": the model called it small talk, which
+   * holds only when no story answers it, so a news question is never chatted away.
+   */
+  chat: "plain" | "if_unanswered" | null;
 }
 
 export interface RouteRequest {
@@ -36,24 +37,19 @@ export interface QueryModel {
 const saysChat = (reply: string) =>
   (reply.trim().split("\n")[0] ?? "").replace(/[^\p{L}]/gu, "").toUpperCase() === CHAT_REPLY;
 
-// Small talk names nothing, so a chat reply is refused for a question with a date, a number or a name.
-const namesSomething = (question: string) => readDateWords(question).periods.length > 0
-  || splitWords(question).some((word, at) => word.acronym || /\p{N}/u.test(word.written)
-    || (at > 0 && word.text !== "i" && /^\p{Lu}/u.test(word.written)));
-
 export async function routeQuestion(
   { question, earlier, today }: RouteRequest, model: QueryModel, settings: BrowserChatSettings, signal?: AbortSignal,
 ): Promise<Route> {
   const plan = planStories(question, { earlier, today, settings });
-  if (plan.kind === "chat") return { plan, query: null, chat: true };
-  if (plan.kind !== "question" && plan.kind !== "follow_up") return { plan, query: null, chat: false };
+  if (plan.kind === "chat") return { plan, query: null, chat: "plain" };
+  if (plan.kind !== "question" && plan.kind !== "follow_up") return { plan, query: null, chat: null };
   const followed = plan.kind === "follow_up" ? earlier : null;
   let model_reply: string | null = null;
   let reasoning: string | null = null;
   let timings: QueryStage["timings"] = null;
   let rewrite: string | null = null;
   let rejected: string | null = null;
-  let chat = false;
+  let chat: Route["chat"] = null;
   if (settings.rewrite.enabled && plan.window) {
     const messages = buildRewriteMessages(
       question, followed && { question: followed.question, title: followed.title }, settings);
@@ -62,9 +58,9 @@ export async function routeQuestion(
     const reply = await model.reply(messages, { maxNewTokens, think, ...(signal ? { signal } : {}) });
     [model_reply, reasoning, timings] = [reply.answer, reply.reasoning, reply.timings];
     if (saysChat(reply.answer)) {
-      // A follow-up points back to the news, and a name or a date is something to look up.
-      chat = !followed && !namesSomething(question);
-      if (!chat) rejected = "small talk, for a question about the news";
+      // A follow-up points back to the news.
+      if (followed) rejected = "small talk, for a follow-up";
+      else chat = "if_unanswered";
     } else {
       const context = followed ? `${followed.question} ${followed.title ?? ""}` : "";
       const accepted = acceptRewrite(reply.answer, question, context, settings);
@@ -76,8 +72,7 @@ export async function routeQuestion(
   return {
     plan: searched, chat,
     query: {
-      original: question, model_reply, reasoning, timings, rewrite, rejected, standalone,
-      searched: chat ? [] : searched.queries,
+      original: question, model_reply, reasoning, timings, rewrite, rejected, standalone, searched: searched.queries,
     },
   };
 }

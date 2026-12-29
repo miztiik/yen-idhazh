@@ -7,6 +7,7 @@ import type { CandidateTrace, QueryStage, Stage, TurnTrace } from "./declare-tur
 import { gatherStories, type DigestReader, type GatheredStory } from "./gather-stories";
 import type { ChatMessage, ChatReply, LoadedChatModel, ReplyOptions } from "./load-chat-model";
 import type { Judges } from "./load-helper-models";
+import { smallTalkReply } from "./match-small-talk";
 import { orderCitedStories } from "./order-cited-stories";
 import type { TimeWindow } from "./parse-time-window";
 import { rankCandidates, storyKey } from "./rank-candidates";
@@ -109,16 +110,21 @@ export async function runChatTurn(
     reasoning: null, cut_off: false, shown: "", cited: [], timings: null,
   };
   const showSoFar = (stories: number) => onText && ((text: string) => onText(showAnswer(text, stories, false)));
-
-  if (chat) {
+  /** Small talk the model judged and no story answers: it replies without stories. */
+  const talk = async (candidates: CandidateTrace[]): Promise<ChatTurnResult> => {
     const written = showSoFar(0);
-    const reply = await timed("reason", () => model.reply(buildChatMessages(question, settings),
-      replyOptions(budget.answer_tokens, { ...(written ? { onText: written } : {}), ...(signal ? { signal } : {}) })));
+    const reply = await timed("reason", () => model.reply(buildChatMessages(question, settings), replyOptions(
+      budget.answer_tokens, { ...(written ? { onText: written } : {}), ...(signal ? { signal } : {}) })));
     return {
       ...unread, kind: "chat", prompt: reply.prompt, answer: reply.answer, shown: showAnswer(reply.answer, 0),
       cut_off: !signal?.aborted && (reply.timings.decode_tokens ?? 0) >= budget.answer_tokens,
-      timings: reply.timings, trace: trace({ outcome: "answered" }),
+      timings: reply.timings, trace: trace({ outcome: "answered", candidates }),
     };
+  };
+
+  if (chat === "plain") {
+    const sentence = smallTalkReply(question, settings.small_talk)!.replaceAll("{name}", settings.name);
+    return { ...unread, kind: "chat", answer: sentence, shown: sentence, trace: trace({ outcome: "answered" }) };
   }
 
   const gathered = await timed("retrieve", () => gatherStories(
@@ -143,6 +149,7 @@ export async function runChatTurn(
     date: story.date, item_id: story.item_id, score: story.score,
     rerank: ranked.logits?.get(storyKey(story)) ?? null, kept: kept.has(storyKey(story)),
   }));
+  if (chat === "if_unanswered" && (ranked.weak || ranked.kept.length === 0)) return talk(candidates);
   onStage?.({ stage: "rerank", stories: ranked.kept, candidates });
   if (ranked.kept.length === 0) {
     return { ...base, stories: [], trace: trace({ outcome: "nothing_found", candidates }) };

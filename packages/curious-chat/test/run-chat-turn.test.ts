@@ -144,23 +144,22 @@ test("a model that can reason gets room to, and one that writes no answer is ask
   expect([off.asked[1], off.thought]).toEqual([settings.budgets.desktop.answer_tokens, [false, false]]);
 });
 
-test("small talk reads no story, unless it names something the stories may hold", async () => {
-  // A listed greeting asks the model nothing but its reply.
-  const listed = recorded("Hello! Ask me about today's news.");
-  const greeted = await runChatTurn(
-    request("hello, how are you"), { model: listed.model, judges: judges(5), reader }, settings);
-  expect([greeted.kind, greeted.stories, greeted.shown, listed.asked.length])
-    .toEqual(["chat", [], "Hello! Ask me about today's news.", 1]);
-  expect(listed.read[0]![0]!.content).toContain(settings.name);
+test("plain small talk is answered without the model; the model's CHAT holds only when no story answers", async () => {
+  const listed = recorded();
+  const greeted = await runChatTurn(request("hi, who are you"), { model: listed.model, judges: judges(5), reader }, settings);
+  expect([greeted.kind, greeted.stories, greeted.prompt, listed.asked]).toEqual(["chat", [], null, []]);
+  expect(greeted.shown).toContain(settings.name);
+  // "thanks a lot for the help" is not listed; the model calls it small talk and no story answers it.
   const judged = recorded("CHAT", "You are welcome.");
   const thanked = await runChatTurn(
-    request("thanks a lot for the help"), { model: judged.model, judges: judges(5), reader }, settings);
-  expect([thanked.kind, thanked.trace.query!.model_reply]).toEqual(["chat", "CHAT"]);
-  const named = recorded("CHAT", "He died at 96 [1].");
+    request("thanks a lot for the help"), { model: judged.model, judges: judges(-20), reader }, settings);
+  expect([thanked.kind, thanked.stories, thanked.shown]).toEqual(["chat", [], "You are welcome."]);
+  expect(judged.read[1]![0]!.content).toContain(settings.name);
+  // A news question the model wrongly calls small talk is answered, as a story answers it.
+  const wrong = recorded("CHAT", "He died at 96 [1].");
   const asked = await runChatTurn(
-    request("is Clint Eastwood alive"), { model: named.model, judges: judges(5), reader }, settings);
-  expect([asked.kind, asked.stories.length, asked.trace.query!.rejected])
-    .toEqual(["question", 1, "small talk, for a question about the news"]);
+    request("is clint eastwood alive"), { model: wrong.model, judges: judges(5), reader }, settings);
+  expect([asked.kind, asked.stories.length, asked.shown]).toEqual(["question", 1, "He died at 96 [1]."]);
   const chatty = recorded("I am doing well, how can I help you?", "He died at 96 [1].");
   const searched = await runChatTurn(
     request("is clint eastwood alive"), { model: chatty.model, judges: judges(5), reader }, settings);
