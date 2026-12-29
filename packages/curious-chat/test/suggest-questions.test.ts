@@ -34,6 +34,7 @@ test("a suggestion is offered only when it asks, names what was said and a story
     "Is example.com the ferry site?",
     "What is the repair plan for the ferry?",
     "Why did the ferry \"fail\" last week?",
+    "Will the article say the ferry is back?",
     "Are traders losing money while the ferry is docked?",
     "How long could the engine repairs take?",
     "Who pays for the harbour repairs?",
@@ -61,7 +62,8 @@ test("a suggestion is offered only when it asks, names what was said and a story
   expect(stage.questions).toEqual(["What caused the ferry engines to fail?", "How long could the engine repairs take?"]);
   expect(stage.rejected.map(one => one.reason)).toEqual([
     "repeats the question", "names something the answer does not", "speaks to the reader", "not one question",
-    "names a web address", "only looks something up", "quotes the answer", "no story answers it", "one too many",
+    "names a web address", "only looks something up", "quotes the answer", "asks about the text", "no story answers it",
+    "one too many",
   ]);
   // The model reads the question as spoken and the answer without its story numbers, fenced.
   const asked = read.at(-1)!.content;
