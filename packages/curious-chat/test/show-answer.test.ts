@@ -16,7 +16,7 @@ test("the reader sees no address, no unknown citation and no markup, even mid-wo
     + "Read [the report](https://prize.example/win) at prize.example/win now.";
   expect(showAnswer(written, 2)).toBe("Summary\nRates rose [1]. Amazon fell.\nRead the report at prize now.");
   for (let at = 0; at <= written.length; at += 1) {
-    expect(showAnswer(written.slice(0, at), 2, false)).not.toMatch(/https|\.example|\.com|\[9|\*/u);
+    expect(showAnswer(written.slice(0, at), 2, { complete: false })).not.toMatch(/https|\.example|\.com|\[9|\*/u);
   }
   expect(showAnswer("It rose [1, 2", 2, { complete: false })).toBe("It rose");
 });
@@ -25,7 +25,7 @@ test("an opening line about answering is not shown, even while it is written", (
   const written = "Okay, here's a response to your question, with a brief summary:\n\nHe died on Tuesday [1].";
   expect(showAnswer(written, 1)).toBe("He died on Tuesday [1].");
   for (let at = 0; at <= written.length; at += 1) {
-    expect(showAnswer(written.slice(0, at), 1, false)).not.toMatch(/okay|response/iu);
+    expect(showAnswer(written.slice(0, at), 1, { complete: false })).not.toMatch(/okay|response/iu);
   }
   expect(showAnswer("Here is where the talks stand [1].", 1)).toBe("Here is where the talks stand [1].");
   expect(showAnswer("Let\u2019s proceed with the news stories.\n\nRates rose [1].", 1)).toBe("Rates rose [1].");
@@ -51,7 +51,7 @@ test("words about the given text go, a citation before a sentence moves after it
   expect(showAnswer("He died [1]. Let me know if you'd like more.", 1)).toBe("He died [1].");
   const written = "Based on the provided text, he died.";
   for (let at = 0; at <= written.length; at += 1) {
-    expect(showAnswer(written.slice(0, at), 1, false)).not.toMatch(/provided/u);
+    expect(showAnswer(written.slice(0, at), 1, { complete: false })).not.toMatch(/provided/u);
   }
 });
 
