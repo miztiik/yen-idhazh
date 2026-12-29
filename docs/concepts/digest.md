@@ -1,6 +1,6 @@
 # Digest
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 What a reader actually gets: the published surface, the item, and the rule that decides whether an item gets a picture. This page fixes the vocabulary and the invariants; the concrete layout and typography are Jony's territory and live in [ui-shell.md](ui-shell.md) and [design-system.md](design-system.md).
 
@@ -151,8 +151,10 @@ lens is an editorial subsidy for a theme we think is under-carried, and "this is
 here because it mentions tariffs" tells the reader about our config rather than
 about the news.
 
-How a lead is chosen, what a cap costs and where the weight came from is
-[../architecture/sources/discovery.md](../architecture/sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories).
+Who can lead, how a lead is scored and what a cap costs is
+[how top stories are scored](../architecture/publishing/how-top-stories-are-scored.md),
+also drawn as interactive pages:
+[Top stories, explained](top-stories/index.html).
 
 ## Developing stories
 

@@ -1,6 +1,6 @@
 # What decides that a mention is a known entity
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-29
 
 When a name in an article is the entity we already know about, when two entities
 are related, and what would make those thresholds fit themselves instead of being
@@ -18,7 +18,7 @@ entity only when the configured name or alias appears in the sanitized text.
 Similarity and ambiguity thresholds are provisional config estimates, not
 measured accuracy. Separately, the leading block's shared-subject rule uses term
 matching on published titles;
-[../sources/discovery.md](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories)
+[how top stories are scored](how-top-stories-are-scored.md)
 owns how that match reaches ranking arithmetic.
 
 ## Relationships have no maintainer yet, and that is the larger gap
@@ -42,7 +42,7 @@ so any work here starts as an operator surface rather than a reader-facing one.
 
 ## See also
 
-- [../sources/discovery.md](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories) - how a watchlisted entity reaches the leading block.
+- [how-top-stories-are-scored.md](how-top-stories-are-scored.md) - how a watchlisted entity reaches the leading block.
 - [../../concepts/taxonomy.md](../../concepts/taxonomy.md) - what an entity is, and how it differs from a desk and a lens.
 - [../../concepts/classification.md](../../concepts/classification.md) - what is labelled today, and which fields never reach a reader.
 - [llm-council.md](llm-council.md) - the room a fitted threshold would be judged in.

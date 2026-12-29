@@ -1,12 +1,12 @@
 # How a day is ordered, and what each desk published
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Two orders run over one day and they answer different questions: the stream is
 every story in the order each run added it, and the leading block is the day's
 best few chosen across the whole day. Neither removes anything. This page holds
-both, the weighted score behind the block, and the three fields each desk
-carries saying why it ran what it ran. What one story says about itself is
+both orders and the three fields each desk carries saying why it ran what it
+ran. What one story says about itself is
 [what-a-published-item-says-about-itself.md](what-a-published-item-says-about-itself.md).
 
 ## Where the page order comes from
@@ -52,58 +52,10 @@ in an earlier run is ever weighed against one found in a later run.
 
 ### The weighted score that chooses the leading block
 
-When `assemble.top_stories_api.enabled` is true, Digest assembly sends the
-day's placed items, cluster signals from `services/cluster-stories`, active
-watchlist entries and selection policy to the local TypeScript service
-(`services/top-stories`, bound to `listeners.top-stories` in
-`config/hono-server.json`). The request carries each recorded section, or the
-recorded desk then feed cohort for a legacy item. An unsectioned item can lead
-on a real signal, but does not consume a section slot or get a section
-fallback. All other caps and the rank signal are unchanged. Each assemble
-run that selects leads records one
-`SelectedTopStoryRow` per lead (keyed by `(date, run_id, position)`, carrying
-the five score terms, the two newsroom counts, `age_hours` and
-`primary_subject_id`, with zero rows on zero-lead runs, a legacy desk only for
-legacy items, and no untrusted prose) under
-`state/raw/top-stories/selected-top-stories/`. A run that performs selection
-records one `SelectionRunRow` (keyed by `(date, run_id)`, carrying funnel,
-multi-outlet recall, closed refusal, overflow, and cap-tax boundary metrics on
-API runs, or always-known counts with null API fields on historical `fallback-legacy`
-rows) under `state/raw/top-stories/selection-runs/`
-([state-ledgers.md](../contracts/state-ledgers.md)). Both shapes are enforced by
-their TypeScript Zod schemas. Disabling `assemble.top_stories_api.enabled`
-leaves the lead block empty. The score is a weighted sum of five parts, each
-from 0 to 1, so it runs from 0 to 1.
-
-Assemble reads the five weights, `lead_full_newsrooms`, the multi-outlet floor
-and the minimum summary length only from `ui` in
-[`config/idhazh.json`](../../../config/idhazh.json).
-The digest renders the chosen leads without scoring them, so
-`config/appearance.json` does not set these knobs. Each lead reaches the
-digest day with its sentence, the claim the sentence makes (`reason_kind`) and,
-for `shared-subject` and `watchlist` only, the watched subject it names
-(`reason_subject`), so a page can tag a story without parsing the sentence. A
-day published before these were recorded reads as unknown.
-
-| Part | Knob | Ships at | What it is |
-| --- | --- | ---: | --- |
-| Reach | `ui.lead_reach_weight`, `ui.lead_full_newsrooms` | 0.35, 20 | Newsrooms on the story today and on the last earlier day it ran, on a log scale that fills at `lead_full_newsrooms` |
-| Today | `ui.lead_today_weight` | 0.25 | Newsrooms on today's group, on the same scale |
-| Freshness | `ui.lead_freshness_weight` | 0.15 | The freshness curve read on the newest report in today's group; [placement.md](../../concepts/placement.md) owns the curve and its `placement.freshness_*` knobs |
-| Article | `ui.lead_article_weight` | 0.15 | The share of the other stories that could lead whose `rank_score` is below this one |
-| Watched | `ui.lead_watched_weight` | 0.10 | 1 where distinct feeds naming one watched subject reach `ui.lead_cluster_floor`, else 0; see the [shared-subject rule](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories) |
-
-**The five weights must add to 1.** Each part runs from 0 to 1, so that keeps
-every score on 0 to 1 and lets a weight read as the most its part can be worth.
-Config loading refuses weights that do not add to 1.
-
-**Age is one part among five, not a multiplier.** It can add at most its
-weight, so it separates stories that are close on the other parts and cannot by
-itself lift a one-newsroom story over a widely carried one.
-
-The default weights were chosen by replaying published days through the Top
-stories service. The score's formula, and why each part is shaped as it is, are
-in [the discovery page](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories).
+The leading block is picked on the whole day after grouping: a story that may
+lead gets a score from 0 to 1, and the five highest that pass the variety caps
+lead. The rules, the score, its settings and what each run records are on
+[how top stories are scored](how-top-stories-are-scored.md).
 
 ## Legacy feed cohorts explain what ran
 
@@ -193,9 +145,6 @@ The copy, its three clauses and where the threshold lives are in
 | --- | --- |
 | Re-ranking a day on a later run | Contradicts the memory of a reader who already read it. A day is published five times and run 4 can score higher than anything run 1 found, so one sort over the combined day moves a story a reader read at breakfast down the page at lunchtime. |
 | Reading a clock in the stream's own order | The same day placed again at a later hour would re-order a block somebody has already read. Only the leading block reads one, because it is the only order taken across the whole day. |
-| Age as a multiplier on the whole leading score | It shrinks every other part as a story ages, so the parts no longer add up to the score and a score has no fixed scale to compare across runs. |
-| Leading weights that need not add to 1 | The score would have no fixed range, two days could not be compared, and a weight would not say how much its part can be worth. |
-| A linear count of newsrooms in the leading score | One very large story would set the scale for every other, and the twentieth newsroom would move a story as much as the second. |
 | Adding a day's runs together for `considered`, `too_old` or `below_feed_floor` | A later run drops what the day has already published before it counts anything, so it sees a smaller pool of the same stories - and adding the runs would print a number the feeds never offered. |
 | A pill for a desk with a `desk_count` of 0 | A pill is a way in, and one leading to an empty room is a dead end. |
 

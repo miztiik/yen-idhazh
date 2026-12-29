@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How a story becomes a top story</title>
+	<link rel="stylesheet" href="explainer.css">
+	<script src="page-shell.js"></script>
+	<style>
+		.score-bar { display: flex; gap: 3px; margin-block: 1.5rem 0.75rem; }
+		.score-bar button {
+			flex: var(--share) 1 0;
+			min-inline-size: 0;
+			block-size: 4.5rem;
+			border: 0;
+			background: var(--part);
+			color: var(--on-part);
+			font-size: 1.25rem;
+			font-weight: 700;
+			transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s;
+		}
+		.score-bar button:first-child { border-radius: 0.75rem 0 0 0.75rem; }
+		.score-bar button:last-child { border-radius: 0 0.75rem 0.75rem 0; }
+		.score-bar button[aria-pressed='false'] { opacity: 0.75; }
+		.score-bar button[aria-pressed='true'] { transform: translateY(-4px); }
+		.legend { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+		.legend button { display: inline-flex; align-items: center; gap: 0.5rem; }
+		.legend button[aria-pressed='true'] { border-color: var(--part); }
+		.part-detail { margin-block-start: 1rem; }
+		.flow { display: grid; gap: 0.5rem; margin: 1.25rem 0 0; padding: 0; list-style: none; counter-reset: step; }
+		@media (min-width: 860px) { .flow { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+		.flow button {
+			display: flex;
+			flex-direction: column;
+			gap: 0.25rem;
+			inline-size: 100%;
+			block-size: 100%;
+			border: 1px solid var(--rule);
+			border-radius: 0.75rem;
+			background: var(--surface);
+			padding: 0.75rem;
+			color: var(--text);
+			text-align: start;
+		}
+		.flow button::before {
+			counter-increment: step;
+			content: counter(step);
+			color: var(--text-3);
+			font-size: 0.8rem;
+			font-weight: 600;
+		}
+		.flow button[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+		.flow strong { line-height: 1.3; }
+		.step-detail { min-block-size: 6rem; }
+		.next { display: grid; gap: 0.75rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+		.next a { font-weight: 650; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>How a story becomes a top story</h1>
+		<p class="lead">Every story that may lead gets a score from 0 to 1. The five highest that pass a few variety rules make the block at the top of the page.</p>
+
+		<h2>Five parts make up the score</h2>
+		<p class="quiet">Each part runs from 0 to 1 and is multiplied by its weight. The weights add up to 1, so the score runs from 0 to 1 too. Press a part to see what it reads.</p>
+		<div class="score-bar" id="score-bar" aria-label="The five parts, sized by their weight"></div>
+		<ul class="legend" id="legend"></ul>
+		<div class="panel part-detail" id="part-detail" aria-live="polite"></div>
+
+		<h2>From articles to the five</h2>
+		<ol class="flow" id="flow"></ol>
+		<div class="panel step-detail" id="step-detail" aria-live="polite"></div>
+
+		<h2>See it work</h2>
+		<ul class="next">
+			<li><a href="score-a-story.html">Score a story</a> - move what is true about one story and watch each part earn its points.</li>
+			<li><a href="rank-a-day.html">Rank a day</a> - change the weights and watch which stories lead, and which the variety rules hold back.</li>
+			<li><a href="count-newsrooms.html">Count newsrooms</a> - see why a card says "16 newsrooms, 8 today".</li>
+		</ul>
+	</main>
+	<footer>
+		The exact rules: <a href="../../architecture/publishing/how-top-stories-are-scored.md">how top stories are scored</a>.
+		What a reader sees: <a href="../digest.md#the-days-leading-stories">the day's leading stories</a>.
+		The code: <a href="../../../services/top-stories/src/select-top-stories.ts">the selector</a>.
+	</footer>
+	<script src="score-top-stories.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { PARTS, DEFAULTS } = window.topStoryScore;
+			const PART_TEXT = {
+				reach: ['How many newsrooms carried the story today and on the last earlier day it ran, each counted once.',
+					'On a log scale, so the first few count most: 1 newsroom earns 0, 3 earn 0.37, 8 earn 0.69, 20 or more earn 1.'],
+				today: ['How many newsrooms carried it today.',
+					'The same log scale. It keeps a story newsrooms have dropped from leading on yesterday\u2019s numbers.'],
+				freshness: ['How long ago the newest report today appeared.',
+					'Full for the first 6 hours, then fades: half at 30 hours.'],
+				article: ['How strong the story\u2019s main article is against the other candidates.',
+					'The share of candidates it beats: 0.70 means it beats 70% of them.'],
+				watched: ['Whether it is about a subject we watch that several feeds named in headlines today.',
+					'All or nothing: 1 when three or more feeds name the subject, otherwise 0.']
+			};
+			const STEPS = [
+				['Articles', 'Each run reads the feeds and summarizes the articles it picks.', '../digest.md', 'What the digest is'],
+				['Stories', 'Reports of one event are grouped into a single story.', '../../architecture/cluster-stories.md', 'How stories are grouped'],
+				['Newsrooms', 'Each story counts its newsrooms, today and on the last earlier day it ran.', 'count-newsrooms.html', 'Count newsrooms'],
+				['Gates', 'A low-confidence, cut-off or unreadable story cannot lead, and neither can one with nothing true to say about why.', '../../architecture/publishing/how-top-stories-are-scored.md#who-can-lead', 'Who can lead'],
+				['Score', 'Five weighted parts give each remaining story a score from 0 to 1.', 'score-a-story.html', 'Score a story'],
+				['Variety', 'Five seats: at most two per section, one per feed and one per watched subject. Fewer than three and the block is hidden.', 'rank-a-day.html', 'Rank a day']
+			];
+
+			const bar = document.getElementById('score-bar');
+			const legend = document.getElementById('legend');
+			const detail = document.getElementById('part-detail');
+			const percent = (value) => Math.round(value * 100) + '%';
+
+			function showPart(key) {
+				for (const button of document.querySelectorAll('[data-part]')) {
+					button.setAttribute('aria-pressed', String(button.dataset.part === key));
+				}
+				const part = PARTS.find((one) => one.key === key);
+				detail.innerHTML = '';
+				const title = document.createElement('h3');
+				title.textContent = part.name + ' \u00b7 weight ' + DEFAULTS.weights[key].toFixed(2);
+				const reads = document.createElement('p');
+				reads.textContent = PART_TEXT[key][0];
+				const scale = document.createElement('p');
+				scale.className = 'quiet';
+				scale.textContent = PART_TEXT[key][1];
+				detail.append(title, reads, scale);
+			}
+
+			for (const { key, name } of PARTS) {
+				const segment = document.createElement('button');
+				segment.type = 'button';
+				segment.className = 'part-' + key;
+				segment.dataset.part = key;
+				segment.style.setProperty('--share', DEFAULTS.weights[key]);
+				segment.textContent = percent(DEFAULTS.weights[key]);
+				segment.setAttribute('aria-label', name + ', ' + percent(DEFAULTS.weights[key]));
+				bar.append(segment);
+				const item = document.createElement('li');
+				const chip = document.createElement('button');
+				chip.type = 'button';
+				chip.className = 'pill part-' + key;
+				chip.dataset.part = key;
+				const swatch = document.createElement('span');
+				swatch.className = 'swatch';
+				chip.append(swatch, name);
+				item.append(chip);
+				legend.append(item);
+			}
+			for (const button of document.querySelectorAll('[data-part]')) {
+				button.addEventListener('click', () => showPart(button.dataset.part));
+			}
+			showPart('reach');
+
+			const flow = document.getElementById('flow');
+			const step = document.getElementById('step-detail');
+			function showStep(index) {
+				flow.querySelectorAll('button').forEach((button, at) => button.setAttribute('aria-pressed', String(at === index)));
+				const [name, text, href, label] = STEPS[index];
+				step.innerHTML = '';
+				const title = document.createElement('strong');
+				title.textContent = name;
+				const body = document.createElement('p');
+				body.textContent = text;
+				const link = document.createElement('a');
+				link.href = href;
+				link.textContent = label + ' \u2192';
+				step.append(title, body, link);
+			}
+			STEPS.forEach(([name], index) => {
+				const item = document.createElement('li');
+				const button = document.createElement('button');
+				button.type = 'button';
+				const label = document.createElement('strong');
+				label.textContent = name;
+				button.append(label);
+				button.addEventListener('click', () => showStep(index));
+				item.append(button);
+				flow.append(item);
+			});
+			showStep(0);
+		})();
+	</script>
+</body>
+</html>
