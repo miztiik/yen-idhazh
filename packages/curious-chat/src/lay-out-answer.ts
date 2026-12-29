@@ -12,7 +12,8 @@ export interface AnswerBlock {
   lines: AnswerSpan[][];
 }
 
-const ITEM = /^\s*(?:[-*\u2022]|\d{1,2}[.)])\s+/u;
+/** The bullet or number that opens a list item. */
+export const LIST_ITEM = /^\s*(?:[-*\u2022]|\d{1,2}[.)])\s+/u;
 
 function readSpans(line: string): AnswerSpan[] {
   const parts = line.split(/\[(\d{1,3})\]/u);
@@ -29,8 +30,8 @@ function readSpans(line: string): AnswerSpan[] {
 export function layOutAnswer(shown: string): AnswerBlock[] {
   const blocks: AnswerBlock[] = [];
   for (const line of shown.split("\n")) {
-    const list = ITEM.test(line);
-    const spans = readSpans(line.replace(ITEM, ""));
+    const list = LIST_ITEM.test(line);
+    const spans = readSpans(line.replace(LIST_ITEM, ""));
     if (spans.length === 0) continue;
     const last = blocks.at(-1);
     if (list && last?.list) last.lines.push(spans);

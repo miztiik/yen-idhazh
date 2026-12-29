@@ -116,6 +116,13 @@ written before a sentence moves after it, where the check and the page read it.
 A citation or word still being written is held back until whole. Nothing else is
 withheld or changed, and the page draws it as text, never as markdown or HTML.
 
+Small models often number the wrong story, or none. So once the answer is whole,
+[`cite-sentences.ts`](../../../packages/curious-chat/src/cite-sentences.ts)
+checks each sentence's words against each read story's title and summary, rarer
+words counting more. When a story holds `cite.min_share` of them, the sentence
+cites it, unless a story the model cited is within `cite.margin` of the best.
+Refusals and lead-ins are left alone, and the words never change.
+
 | Outcome | When | What the reader sees |
 | --- | --- | --- |
 | `answered` | The model wrote | The answer, its citations and its sources |
@@ -182,6 +189,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories` | true, -5, 2 | Reranking, the score below which a story is left out, and how many are listed when none reaches it |
 | `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |
+| `cite.min_share`, `cite.margin` | 0.5, 0.15 | When a sentence is re-cited from the stories' words |
 | `verify` | entail 0.5, strong entail 0.9, contradict 0.7, similarity 0.35 | The verifier's thresholds |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
 | `prompts` | - | The answer rules, the question and overview instructions and the small-talk rules |

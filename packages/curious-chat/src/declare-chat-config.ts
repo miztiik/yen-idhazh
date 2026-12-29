@@ -74,6 +74,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Replace prompts.weak_note with weak_reply: when no story scores as answering, the chat says it does not "
     + "know and asks no model.",
   why: "Told that no story answers, small models answered anyway, from memory or unrelated stories.",
+}, {
+  version: "2026-12-29",
+  change: "Add browser.cite: once an answer is whole, each sentence cites the story its words come from.",
+  why: "Small models often number the wrong story, so the page shows the wrong source.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -149,6 +153,10 @@ export const BrowserChatSettingsSchema = z.strictObject({
   }),
   weak_reply: z.string().min(1).describe(
     "Said when no story reaches keep_logit, without asking the model."),
+  cite: z.strictObject({
+    min_share: Share.describe("A sentence is re-cited only when a story holds this share of its words."),
+    margin: Share.describe("A story the model cited stays while its share is this close to the best."),
+  }).describe("How a finished answer's citations are checked against the words of the stories read."),
   verify: z.strictObject({
     entail_min: Share.describe("A claim is supported when a story entails it at least this strongly."),
     strong_entail_min: Share.describe("A disputed claim is supported only when a story entails it this strongly."),

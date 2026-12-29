@@ -49,6 +49,11 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "Add the declined outcome: the chat says it does not know, as no story scores as answering, and no "
     + "model is asked.",
   why: "A saved file shows which answers code wrote.",
+}, {
+  version: "2026-12-29",
+  change: "A sentence's wrote holds the numbers shown on it, which the page may move to the stories its words come "
+    + "from; the turn's answer keeps the model's own.",
+  why: "A saved file shows what the reader saw and what the model wrote.",
 }] as const;
 
 const Ms = z.number().nonnegative();
