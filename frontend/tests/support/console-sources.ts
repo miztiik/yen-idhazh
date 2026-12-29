@@ -56,7 +56,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'SoundMeter.svelte',
 		'ShapeSwitch.svelte', 'ShareMeter.svelte', 'ShareStory.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SiteMenu.svelte',
 		'SlidingGroove.svelte',
-		'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte',
+		'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte', 'SpeedControl.svelte', 'SpeedWheel.svelte',
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
 		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte', 'VoiceMenu.svelte',
 		'ConsoleSources.svelte', 'WindowControl.svelte', 'WindowControlSource.svelte', 'WindowCoverage.svelte'

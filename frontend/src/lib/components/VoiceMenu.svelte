@@ -32,8 +32,11 @@
 	function closeOnTap(event: MouseEvent) {
 		if (event.detail > 0) queueMicrotask(() => sheet?.hidePopover());
 	}
+	// Without preventDefault, Enter lands on the opener as focus returns and reopens the menu.
 	function closeOnEnter(event: KeyboardEvent) {
-		if (event.key === 'Enter') sheet?.hidePopover();
+		if (event.key !== 'Enter') return;
+		event.preventDefault();
+		sheet?.hidePopover();
 	}
 </script>
 

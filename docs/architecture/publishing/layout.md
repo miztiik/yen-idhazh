@@ -173,7 +173,13 @@ tags do not depend on section membership.
 
 The consequence worth protecting: **rendering any page costs at most two requests, no matter how old the archive is.** Any scheme whose request count or index size grows with total history is rejected on sight, at any granularity. A per-item file multiplies requests and defeats compression - a small body never warms the gzip dictionary, where a whole day reaches the measured prose ratio. A global index of everything ever published grows without bound on the hot path.
 
-**One page already breaks that rule, and there is now a number on it.** `/archive/` inlines every committed day so on-device search can see the whole corpus, which is the global-index alternative below in everything but name. Measured 2026-08-26 over the six committed days, 2,121 items, at the gzip level the Pages edge actually serves: a browse entry - item id, date, vertical, title - costs **45.5 bytes**, and one committed int8 vector costs **249.8 bytes** ([Current archive sizing guidance](../../reference/site-weight.md)). A 30-day month is therefore 482 KB of browse entries and 2.6 MB of vectors at the rate those six days ran. Recompute the former schedule-based stress projection from the current workflow schedule and configured run ceilings. The granularity and budget that answer it are in [what-a-month-shard-holds-and-how-it-reaches-a-browser.md](what-a-month-shard-holds-and-how-it-reaches-a-browser.md).
+**The archive does not inline historical days.** Its prerendered shell carries
+registered month names and date bounds. Browsing reads month metadata in
+bounded requests, search reads only the selected months, and only result days
+open a day payload. An explicit all-history search intentionally transfers
+history-sized index data. The current index shape and byte budget live in
+[what-a-month-shard-holds-and-how-it-reaches-a-browser.md](what-a-month-shard-holds-and-how-it-reaches-a-browser.md)
+and [site-weight.md](../../reference/site-weight.md).
 
 ## Two rules a reading page owes an address
 

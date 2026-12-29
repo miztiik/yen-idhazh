@@ -530,4 +530,17 @@ test('Listen reads with the browser voice when the downloaded voice cannot be fe
 	await expect(page.locator('[data-notice]')).toContainText("browser's voice");
 	expect(asked).not.toEqual([]);
 	expect(blocked).toEqual([]);
+
+	// A speed tapped on the wheel survives the wheel closing.
+	const speed = page.locator('[data-listen-dock]').getByRole('button', { name: /^Speed / });
+	await speed.click();
+	await page.getByRole('option', { name: '1.5x' }).click();
+	await expect(page.getByRole('listbox', { name: 'Reading speed' })).toBeHidden();
+	await page.waitForTimeout(600);
+	await expect(speed).toHaveAccessibleName('Speed 1.5x. Choose a speed');
+
+	// Enter on a voice closes the menu instead of reopening it.
+	await page.getByRole('button', { name: /Change voice/ }).press('Enter');
+	await page.getByRole('radio', { checked: true }).press('Enter');
+	await expect(page.getByRole('dialog', { name: 'Voice' })).toBeHidden();
 });
