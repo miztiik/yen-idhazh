@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category of item resold or returned",
+    "y": "Share of discarded items (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-gfa9mrjxwxevpkz1",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Food and wine (48%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Books and stationery (22%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Wearable accessories (20%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Toys (10%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2283-2286","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "48"},
+    {"derived": null,"element_id": "quantity-2516-2519","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "22"},
+    {"derived": null,"element_id": "quantity-2655-2658","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "20"},
+    {"derived": null,"element_id": "quantity-2695-2698","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "10"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "How Italians Handle Unwanted Christmas Gifts",
+  "type": "bar",
+  "version": "2026-11-25"
+}
