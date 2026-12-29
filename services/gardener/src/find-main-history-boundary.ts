@@ -40,7 +40,7 @@ export function cutOfDay(today: string, keepDays: number): { readonly seconds: n
  * commits the last squash kept. Every command that names a commit ends in `--`, so a file in the working tree
  * named like the commit's id cannot make the name ambiguous.
  */
-export async function findCorpusHistoryBoundary(
+export async function findMainHistoryBoundary(
   git: HistoryGit, input: { readonly tip: string; readonly today: string; readonly keepDays: number },
 ): Promise<HistoryBoundary> {
   const cut = cutOfDay(input.today, input.keepDays);

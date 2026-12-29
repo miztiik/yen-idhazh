@@ -3,7 +3,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { GIT_DIAGNOSTICS_FILE } from "../src/create-git-diagnostics-sink";
-import { SQUASH_DECLARATION_FILE } from "../src/get-corpus-squash-due";
+import { SQUASH_DECLARATION_FILE } from "../src/get-main-history-squash-due";
 import { writeCommittedFile } from "./build-gardener-config";
 import { COMMITTED_CONFIG, removeCheckoutRoots } from "./build-gardener-service";
 import { CHECKPOINT, REAL_GIT_TIMEOUT_MS, shellPath } from "./build-history-repository";

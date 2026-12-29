@@ -1,9 +1,9 @@
-/** What does one run of the corpus history rewrite report: how it ended, and the commits that prove it? */
+/** What does one run of the squash of main's history report: how it ended, and the commits that prove it? */
 import { CommitShaSchema, ErrorTypeSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { GIT_ISO_DATE } from "./format-git-instant";
 
-export const CORPUS_HISTORY_RESULT_VERSION = "2026-12-22" as const;
+export const MAIN_HISTORY_SQUASH_RESULT_VERSION = "2026-12-22" as const;
 
 // Why a run would not rewrite or record. Every word is ours: none is text a repository or a file held.
 export const HistoryRefusalSchema = z.enum([
@@ -69,18 +69,18 @@ const RefusedSchema = z.strictObject({
 });
 
 // One of five ways the run ended. A git command that failed is not a result: it throws.
-export const CorpusHistoryResultSchema = z.discriminatedUnion("status", [
+export const MainHistorySquashResultSchema = z.discriminatedUnion("status", [
   RewrittenSchema, RecordedWithoutRewriteSchema, PushesExhaustedSchema, DryRunSchema, RefusedSchema,
 ]).meta({
-  version: CORPUS_HISTORY_RESULT_VERSION,
+  version: MAIN_HISTORY_SQUASH_RESULT_VERSION,
   readCompatibility: "current_only; the process that writes a result and the one that reads it are one run at one commit",
   changelog: [
     {
-      version: CORPUS_HISTORY_RESULT_VERSION,
+      version: MAIN_HISTORY_SQUASH_RESULT_VERSION,
       change: "Drop identity-unusable: an unusable identity is a declaration refusal.",
       why: "The refusal now names the identity file and the rule it broke.",
     },
     { version: "2026-12-21", change: "Declare the native corpus history rewrite result." },
   ],
 });
-export type CorpusHistoryResult = z.infer<typeof CorpusHistoryResultSchema>;
+export type MainHistorySquashResult = z.infer<typeof MainHistorySquashResultSchema>;

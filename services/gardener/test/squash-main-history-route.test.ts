@@ -4,27 +4,27 @@ import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { rewriteCorpusHistoryRoute } from "../src/answer-rewrite-corpus-history";
+import { squashMainHistoryRoute } from "../src/answer-squash-main-history";
 import { createGardenerApp } from "../src/create-gardener-app";
 import {
   GARDENER_LEASE_BYTES, GARDENER_LEASE_HEADER, GARDENER_ROUTES, GARDENER_SCHEMA_VERSION, GardenerRefusalSchema,
 } from "../src/declare-gardener-protocol";
-import { RewriteCorpusHistoryResultSchema } from "../src/declare-rewrite-corpus-history";
-import type { RewriteOutcome } from "../src/declare-rewrite-corpus-history";
-import { SQUASH_DECLARATION_FILE } from "../src/get-corpus-squash-due";
+import { SquashMainHistoryResultSchema } from "../src/declare-squash-main-history";
+import type { RewriteOutcome } from "../src/declare-squash-main-history";
+import { SQUASH_DECLARATION_FILE } from "../src/get-main-history-squash-due";
 import { readGardenerServiceSettings } from "../src/read-gardener-service-settings";
 import type { HistoryRewriteStartup } from "../src/read-gardener-startup";
 import {
   buildHistoryRewriteStartup, makeCheckoutRoot, REPOSITORY_ROOT, removeCheckoutRoots, writeServiceConfig,
 } from "./build-gardener-service";
 import { FIRST_COMMIT_FILES, HISTORY_TODAY, HistoryFixture, REAL_GIT_TIMEOUT_MS, shellPath } from "./build-history-repository";
-import { declareHistory, withProcessEnvironment } from "./drive-corpus-history";
+import { declareHistory, withProcessEnvironment } from "./drive-main-history-squash";
 
 afterAll(removeCheckoutRoots);
 
 const settings = await readGardenerServiceSettings(REPOSITORY_ROOT);
 const SHA = "0123456789abcdef0123456789abcdef01234567";
-const PATH = GARDENER_ROUTES["rewrite-corpus-history"].path;
+const PATH = GARDENER_ROUTES["squash-main-history"].path;
 
 const ENDINGS: ReadonlyArray<[string, RewriteOutcome]> = [
   ["rewritten", { status: "rewritten", tip_before: SHA, tip: SHA, root: SHA, collapsed_commits: 2, pushes: 1 }],
@@ -37,7 +37,7 @@ const ENDINGS: ReadonlyArray<[string, RewriteOutcome]> = [
 
 describe("the reply", () => {
   test.each(ENDINGS)("holds a %s ending, and is not read as a refused request", (_status, result) => {
-    const reply = RewriteCorpusHistoryResultSchema.parse({ version: GARDENER_SCHEMA_VERSION, status: "ran", result });
+    const reply = SquashMainHistoryResultSchema.parse({ version: GARDENER_SCHEMA_VERSION, status: "ran", result });
 
     expect(reply.result).toEqual(result);
     expect(GardenerRefusalSchema.safeParse(reply).success).toBe(false);
@@ -46,14 +46,14 @@ describe("the reply", () => {
   test("names only a git subcommand the rewrite runs", () => {
     const failed = { status: "git-failed", command: "gc", exit_code: 1 };
 
-    expect(RewriteCorpusHistoryResultSchema.safeParse({ version: GARDENER_SCHEMA_VERSION, status: "ran", result: failed }).success).toBe(false);
+    expect(SquashMainHistoryResultSchema.safeParse({ version: GARDENER_SCHEMA_VERSION, status: "ran", result: failed }).success).toBe(false);
   });
 });
 
 /** The rewrite's process as its owner starts it in `root`, and a way to send it the one command. */
 function serveRewrite(root: string, startup: HistoryRewriteStartup) {
   const lease = randomBytes(GARDENER_LEASE_BYTES).toString("hex");
-  const app = createGardenerApp({ root, startup, lease, settings, routes: { "rewrite-corpus-history": rewriteCorpusHistoryRoute } });
+  const app = createGardenerApp({ root, startup, lease, settings, routes: { "squash-main-history": squashMainHistoryRoute } });
   const origin = `http://127.0.0.1:${startup.server.port}`;
   const headers = { host: `127.0.0.1:${startup.server.port}`, [GARDENER_LEASE_HEADER]: lease };
   const send = (body: unknown, signal?: AbortSignal) => app.fetch(new Request(`${origin}${PATH}`, {
@@ -84,7 +84,7 @@ describe("the route", () => {
       GARDENER_ROUTES["get-gardener-health"].path, GARDENER_ROUTES["get-gardener-schema"].path, PATH,
     ].sort());
     expect(Object.keys(schema.components.schemas).sort()).toEqual([
-      "GardenerHealth", "GardenerRefusal", "RewriteCorpusHistoryRequest", "RewriteCorpusHistoryResult",
+      "GardenerHealth", "GardenerRefusal", "SquashMainHistoryRequest", "SquashMainHistoryResult",
     ]);
     expect(app.idleTimeoutMode).toBe("per_request_opt_out");
   });
@@ -106,7 +106,7 @@ describe("the route", () => {
     expect(answered.status).toBe(422);
     expect(await answered.json()).toEqual({
       version: GARDENER_SCHEMA_VERSION, status: "refused", code: "CONFIG_REFUSED",
-      declaration: { file: "config/gardener/corpus-squash.json", rule: "missing" },
+      declaration: { file: "config/gardener/squash-main-history.json", rule: "missing" },
     });
   });
 
@@ -144,7 +144,7 @@ describe("the route", () => {
         expect(reply.status).toBe(503);
         expect(await reply.json()).toEqual({ version: GARDENER_SCHEMA_VERSION, status: "refused", code: "CANCELLED" });
       });
-      expect(await fixture.git(dataRoot, ["log", "-1", "--format=%s"])).toBe(`corpus: pruned ${HISTORY_TODAY}\n`);
+      expect(await fixture.git(dataRoot, ["log", "-1", "--format=%s"])).toBe(`squash-main-history: record ${HISTORY_TODAY}\n`);
       expect(await Bun.file(received).exists()).toBe(false);
       expect(await fixture.onOrigin(["rev-parse", "main"])).toBe(`${fixture.shas.get("the first commit")}\n`);
     } finally {

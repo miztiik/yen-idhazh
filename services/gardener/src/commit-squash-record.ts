@@ -7,7 +7,7 @@ import type { HistoryGit } from "./run-history-git";
 
 // The message of the commit that records the run.
 export function formatRecordMessage(today: string): string {
-  return `corpus: pruned ${today}`;
+  return `squash-main-history: record ${today}`;
 }
 
 /**
@@ -15,7 +15,7 @@ export function formatRecordMessage(today: string): string {
  * A run already recorded today stages nothing new, so it commits nothing and the push that follows has nothing
  * to add.
  */
-export async function commitCorpusHistoryRecord(
+export async function commitSquashRecord(
   git: HistoryGit,
   input: { readonly written: readonly string[]; readonly today: string; readonly identity: PublicationIdentity; readonly nowMs: number },
 ): Promise<"committed" | "unchanged"> {

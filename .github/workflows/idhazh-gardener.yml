@@ -12,11 +12,11 @@ name: Idhazh Gardener
 #              service, which also times itself and keeps what that leaves
 #   run-tasks  one job a shard. Each runs its tasks, writes one record under
 #              state/raw/gardener/ and pushes it, trying again on a newer tip
-#   history    the corpus squash, once every shard has ended, unless cancelled or
-#              dispatched for telemetry proof. The Gardener's own service, which
-#              also times itself, decides if a squash is due and runs it. It is
-#              the one job in this repository that force-pushes main, the
-#              exception CLAUDE.md section 7 allows
+#   history    the squash of main's history, once every shard has ended, unless
+#              cancelled or dispatched for telemetry proof. The Gardener's own
+#              service, which also times itself, decides if a squash is due and
+#              runs it. It is the one job in this repository that force-pushes
+#              main, the exception CLAUDE.md section 7 allows
 #   publish-fingerprints appends verified control evidence after history ends,
 #              with the Gardener's own service, which also times itself
 #
@@ -33,7 +33,7 @@ name: Idhazh Gardener
 # range those bytes are in. What it costs: a squash boundary is per-commit and
 # not per-path, so the range it collapses carries `backend/`, `docs/` and
 # `state/` as well as `corpus/`. After a squash `git blame` and `git bisect`
-# reach back the `window` of `config/gardener/corpus-squash.json`, a commit SHA
+# reach back the `window` of `config/gardener/squash-main-history.json`, a commit SHA
 # older than the boundary stops resolving, and a clone taken before the squash
 # has to be re-fetched.
 #
@@ -50,7 +50,7 @@ on:
     # Daily. The squash's CADENCE is not here and cannot be: `on.schedule` is
     # parsed before any step runs, so no value in `config/` can reach a cron
     # line, and 5-field cron has no every-N-days field to write one with.
-    # `every_days` in `config/gardener/corpus-squash.json` is the cadence and
+    # `every_days` in `config/gardener/squash-main-history.json` is the cadence and
     # this cron is only the wake-up. Every other task runs at every wake, and
     # its own window decides what it takes.
     #
@@ -376,7 +376,7 @@ jobs:
         if: steps.due.outputs.due != 'true'
         run: |
           echo "last run: ${{ steps.due.outputs.last_run }}, and the squash is ${{ steps.due.outputs.lifecycle_status }}"
-          echo "nothing to squash - fewer than every_days in config/gardener/corpus-squash.json have passed"
+          echo "nothing to squash - fewer than every_days in config/gardener/squash-main-history.json have passed"
 
       # Everything below only runs on the day the squash is due, which is why the
       # full clone happens about fifty-two times a year rather than daily.

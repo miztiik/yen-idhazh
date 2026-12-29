@@ -2,12 +2,12 @@
 import { HistoryPolicySchema } from "@idhazh/common-contracts";
 import type { HistoryPolicy } from "@idhazh/common-contracts";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
-import { SQUASH_DECLARATION_FILE } from "./get-corpus-squash-due";
+import { SQUASH_DECLARATION_FILE } from "./get-main-history-squash-due";
 import { nameContractRule } from "./name-contract-rule";
 import { readCommittedJson } from "./read-committed-json";
 
 /**
- * Read `config/gardener/corpus-squash.json` under `repo`, the checkout being rewritten, and no other declaration, so
+ * Read `config/gardener/squash-main-history.json` under `repo`, the checkout being rewritten, and no other declaration, so
  * a broken task elsewhere cannot stop a rewrite. It is read as data and judged by the code root's contract.
  */
 export async function readHistoryPolicy(repo: string): Promise<HistoryPolicy> {

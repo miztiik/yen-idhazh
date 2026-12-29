@@ -10,10 +10,10 @@ export type SquashBelow =
   | { readonly status: "squashed"; readonly root: string }
   | { readonly status: "refused"; readonly reason: "boundary-unresolved" };
 
-// The new root's message: the one line a person greps rewritten history for. Changing it would hide every
-// earlier squash from that search.
+// The new root's message names the task that made it, so a person reading history sees where it came from. An
+// earlier squash root is folded into the next one, so no older spelling stays behind.
 export function formatSquashMessage(keepDays: number): string {
-  return `corpus: squash history older than ${keepDays} days`;
+  return `squash-main-history: squash commits older than ${keepDays} days`;
 }
 
 /**

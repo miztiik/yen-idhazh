@@ -1,6 +1,6 @@
 # Harvest corpus API
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-29
 
 How one native operation prepares a bounded collection of saved cleaned
 articles without writing the active corpus or making the digest depend on it.
@@ -19,7 +19,7 @@ unchanged. Assembly recovery does not harvest.
 
 `dataset_root` names one lower-case folder directly under `corpus/`. The
 current collection is `corpus/harvested-articles/` on `main`: `corpus.meta.json`
-and its named `active/` parts. The separate `corpus-squash.meta.json` records the
+and its named `active/` parts. The separate `squash-main-history.meta.json` records the
 [Gardener history job's](../architecture/publishing/idhazh-gardener.md) last
 cleanup, not the last harvest. The API writes only to private scratch under
 `backend/var`; requests cannot choose the committed destination. There is no

@@ -1,8 +1,8 @@
-/** Do the corpus-squash checkpoint and the publication receipt keep their persisted shapes? */
+/** Do the squash-main-history checkpoint and the publication receipt keep their persisted shapes? */
 import { expect, test } from "bun:test";
 import type { z } from "zod";
 import {
-  CORPUS_SQUASH_CHECKPOINT_VERSION, CorpusSquashCheckpointSchema, PUBLICATION_RECEIPT_VERSION, PublicationReceiptSchema,
+  MAIN_HISTORY_SQUASH_CHECKPOINT_VERSION, MainHistorySquashCheckpointSchema, PUBLICATION_RECEIPT_VERSION, PublicationReceiptSchema,
 } from "../src/index";
 
 type Issue = { code: string; path: PropertyKey[] };
@@ -12,27 +12,27 @@ function issuesOf(schema: z.ZodType, value: unknown): Issue[] {
 }
 
 test("a checkpoint with no last run reads as null, and an older stamp still reads", () => {
-  expect(CorpusSquashCheckpointSchema.parse({})).toEqual({ version: CORPUS_SQUASH_CHECKPOINT_VERSION, last_run: null });
-  expect(CorpusSquashCheckpointSchema.parse({ last_run: "2026-12-06" })).toEqual({ version: "2026-12-06", last_run: "2026-12-06" });
-  expect(CorpusSquashCheckpointSchema.parse({ version: "2026-12-01", last_run: null }).version).toBe("2026-12-01");
-  expect(issuesOf(CorpusSquashCheckpointSchema, { version: "someday" })).toEqual([{ code: "invalid_format", path: ["version"] }]);
+  expect(MainHistorySquashCheckpointSchema.parse({})).toEqual({ version: MAIN_HISTORY_SQUASH_CHECKPOINT_VERSION, last_run: null });
+  expect(MainHistorySquashCheckpointSchema.parse({ last_run: "2026-12-06" })).toEqual({ version: "2026-12-06", last_run: "2026-12-06" });
+  expect(MainHistorySquashCheckpointSchema.parse({ version: "2026-12-01", last_run: null }).version).toBe("2026-12-01");
+  expect(issuesOf(MainHistorySquashCheckpointSchema, { version: "someday" })).toEqual([{ code: "invalid_format", path: ["version"] }]);
 });
 
 test("a checkpoint's last run is a real UTC calendar day", () => {
   for (const day of ["2024-02-29", "2026-12-31", "0001-01-01"]) {
-    expect(issuesOf(CorpusSquashCheckpointSchema, { last_run: day }), day).toEqual([]);
+    expect(issuesOf(MainHistorySquashCheckpointSchema, { last_run: day }), day).toEqual([]);
   }
   for (const day of ["2026-02-29", "2026-02-30", "2026-13-01", "2026-00-10", "2026-01-00", "0000-01-01"]) {
-    expect(issuesOf(CorpusSquashCheckpointSchema, { last_run: day }), day).toEqual([{ code: "custom", path: ["last_run"] }]);
+    expect(issuesOf(MainHistorySquashCheckpointSchema, { last_run: day }), day).toEqual([{ code: "custom", path: ["last_run"] }]);
   }
-  expect(issuesOf(CorpusSquashCheckpointSchema, { last_run: "2026-12-6" })).toEqual([{ code: "invalid_format", path: ["last_run"] }]);
-  expect(issuesOf(CorpusSquashCheckpointSchema, { last_run: "2026-12-06T00:00:00Z" })).toEqual([{ code: "invalid_format", path: ["last_run"] }]);
-  expect(issuesOf(CorpusSquashCheckpointSchema, { last_run: "2026-12-06", cadence: 30 })).toEqual([{ code: "unrecognized_keys", path: [] }]);
+  expect(issuesOf(MainHistorySquashCheckpointSchema, { last_run: "2026-12-6" })).toEqual([{ code: "invalid_format", path: ["last_run"] }]);
+  expect(issuesOf(MainHistorySquashCheckpointSchema, { last_run: "2026-12-06T00:00:00Z" })).toEqual([{ code: "invalid_format", path: ["last_run"] }]);
+  expect(issuesOf(MainHistorySquashCheckpointSchema, { last_run: "2026-12-06", cadence: 30 })).toEqual([{ code: "unrecognized_keys", path: [] }]);
 });
 
 test("a checkpoint names its stamp, its reading rule and its one-line changelog", () => {
-  const metadata = CorpusSquashCheckpointSchema.meta() as { version: string; readCompatibility: string; changelog: object[] };
-  expect(metadata.version).toBe(CORPUS_SQUASH_CHECKPOINT_VERSION);
+  const metadata = MainHistorySquashCheckpointSchema.meta() as { version: string; readCompatibility: string; changelog: object[] };
+  expect(metadata.version).toBe(MAIN_HISTORY_SQUASH_CHECKPOINT_VERSION);
   expect(metadata.readCompatibility).toBe("Initial shape; missing last_run defaults to null.");
   expect(metadata.changelog).toEqual([{
     version: "2026-12-06", change: "Separate the history-cleanup stamp from the article snapshot.",

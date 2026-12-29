@@ -1,20 +1,20 @@
-/** Rewrite the data root's history once, measured when the runner can be, and say how it ended. */
+/** Squash main's history on the data root once, measured when the runner can be, and say how it ended. */
 import { join } from "node:path";
 import { createGitDiagnosticsSink, GIT_DIAGNOSTICS_FILE } from "./create-git-diagnostics-sink";
 import { createConfigRefusal, createGardenerRefusal, createUnconfirmedRefusal, GARDENER_SCHEMA_VERSION } from "./declare-gardener-protocol";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
 import type { GardenerRouteImplementation } from "./declare-gardener-route";
-import { RewriteCorpusHistoryRequestSchema, RewriteCorpusHistoryResultSchema } from "./declare-rewrite-corpus-history";
-import type { RewriteOutcome } from "./declare-rewrite-corpus-history";
+import { SquashMainHistoryRequestSchema, SquashMainHistoryResultSchema } from "./declare-squash-main-history";
+import type { RewriteOutcome } from "./declare-squash-main-history";
 import { HISTORY_CONTROL_BUNDLE } from "./name-history-control-bundle";
-import { HistoryPushUnconfirmed } from "./push-corpus-history";
+import { HistoryPushUnconfirmed } from "./push-main-history";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
 import { readHistoryPolicy } from "./read-history-policy";
-import { recordCorpusCheckpoint } from "./record-corpus-checkpoint";
+import { recordSquashCheckpoint } from "./record-squash-checkpoint";
 import { HistoryRootRefused, resolveHistoryRoot } from "./resolve-history-root";
-import { rewriteCorpusHistory } from "./rewrite-corpus-history";
 import { HistoryGitFailure } from "./run-history-git";
 import { runMeasuredControlTask } from "./run-measured-control-task";
+import { squashMainHistory } from "./squash-main-history";
 
 // An ending in which the squash did not happen. It is thrown out of the measured work, so its row records an error,
 // and caught outside it, so the reply still says which ending it was.
@@ -27,14 +27,14 @@ class HistoryNotCompleted extends Error {
 
 const NOT_COMPLETED: ReadonlySet<RewriteOutcome["status"]> = new Set(["pushes-exhausted", "refused", "git-failed"]);
 
-export const rewriteCorpusHistoryRoute: GardenerRouteImplementation = {
-  request: RewriteCorpusHistoryRequestSchema,
-  result: RewriteCorpusHistoryResultSchema,
+export const squashMainHistoryRoute: GardenerRouteImplementation = {
+  request: SquashMainHistoryRequestSchema,
+  result: SquashMainHistoryResultSchema,
   longRunning: true,
   async answer(body, { root, startup, signal, holdOpen }) {
     // Served to the history-rewrite role alone, the one startup that may force-push.
     if (startup.role !== "history-rewrite") throw new Error("The rewrite is served to the history-rewrite role only");
-    if (!RewriteCorpusHistoryRequestSchema.safeParse(body).success) return createGardenerRefusal("INPUT");
+    if (!SquashMainHistoryRequestSchema.safeParse(body).success) return createGardenerRefusal("INPUT");
     // A rewrite sends nothing until it ends, which can be minutes past the listener's idle timeout.
     holdOpen();
 
@@ -46,8 +46,8 @@ export const rewriteCorpusHistoryRoute: GardenerRouteImplementation = {
       const { max_diagnostic_bytes: maxBytes } = await readGardenerServiceSettings(root);
       let outcome: RewriteOutcome;
       try {
-        outcome = await rewriteCorpusHistory({
-          repo: dataRoot, policy, today: startup.today, recordRun: recordCorpusCheckpoint, signal,
+        outcome = await squashMainHistory({
+          repo: dataRoot, policy, today: startup.today, recordRun: recordSquashCheckpoint, signal,
           writeGitDiagnostic: createGitDiagnosticsSink(join(root, startup.directory, GIT_DIAGNOSTICS_FILE), maxBytes),
         });
       } catch (error) {
@@ -58,10 +58,10 @@ export const rewriteCorpusHistoryRoute: GardenerRouteImplementation = {
       return outcome;
     };
 
-    const reply = (result: RewriteOutcome) => RewriteCorpusHistoryResultSchema.parse({ version: GARDENER_SCHEMA_VERSION, status: "ran", result });
+    const reply = (result: RewriteOutcome) => SquashMainHistoryResultSchema.parse({ version: GARDENER_SCHEMA_VERSION, status: "ran", result });
     try {
       return reply(startup.control === null ? await rewrite() : await runMeasuredControlTask({
-        root, startup, control: startup.control, job: "history", operation: "corpus-squash", signal,
+        root, startup, control: startup.control, job: "history", operation: "squash-main-history", signal,
         bundleRoot: join(root, HISTORY_CONTROL_BUNDLE), linkKeptOpening: true, work: rewrite,
       }));
     } catch (error) {

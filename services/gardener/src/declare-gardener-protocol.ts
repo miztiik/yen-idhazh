@@ -8,7 +8,7 @@ import type { BrokenDeclaration } from "./declare-gardener-refusals";
 
 // The date of the HTTP route family: a protocol constant, never read from a clock. A breaking route change
 // advances it and retires the old paths, so every real client and this service switch together.
-export const GARDENER_ROUTE_VERSION = "2026-12-21" as const;
+export const GARDENER_ROUTE_VERSION = "2026-12-29" as const;
 // The stamp on every payload this service declares. It is a date of its own, so a payload can change under
 // the same paths.
 export const GARDENER_SCHEMA_VERSION = "2026-12-21" as const;
@@ -19,8 +19,8 @@ export const GARDENER_ROUTES = {
   "plan-gardener-shards": { method: "POST", path: `${API_PREFIX}/plan-gardener-shards` },
   "run-gardener-shard": { method: "POST", path: `${API_PREFIX}/run-gardener-shard` },
   "publish-gardener-fingerprints": { method: "POST", path: `${API_PREFIX}/publish-gardener-fingerprints` },
-  "get-corpus-squash-due": { method: "GET", path: `${API_PREFIX}/get-corpus-squash-due` },
-  "rewrite-corpus-history": { method: "POST", path: `${API_PREFIX}/rewrite-corpus-history` },
+  "get-main-history-squash-due": { method: "GET", path: `${API_PREFIX}/get-main-history-squash-due` },
+  "squash-main-history": { method: "POST", path: `${API_PREFIX}/squash-main-history` },
   "get-gardener-health": { method: "GET", path: `${API_PREFIX}/get-gardener-health` },
   "get-gardener-schema": { method: "GET", path: `${API_PREFIX}/get-gardener-schema` },
 } as const satisfies Record<string, { readonly method: "GET" | "POST"; readonly path: string }>;
@@ -38,8 +38,8 @@ export type GardenerRole = z.infer<typeof GardenerRoleSchema>;
 export const GARDENER_ROLE_ROUTES: Readonly<Record<GardenerRole, readonly GardenerCommandRoute[]>> = {
   plan: ["plan-gardener-shards"],
   "run-tasks": ["run-gardener-shard"],
-  "history-check": ["get-corpus-squash-due"],
-  "history-rewrite": ["rewrite-corpus-history"],
+  "history-check": ["get-main-history-squash-due"],
+  "history-rewrite": ["squash-main-history"],
   "publish-fingerprints": ["publish-gardener-fingerprints"],
 };
 

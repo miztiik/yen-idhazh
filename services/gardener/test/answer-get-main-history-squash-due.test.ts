@@ -1,6 +1,6 @@
 /** Does the due check hold its connection open before it starts when it is measured, and keep the listener's timeout when it is not? */
 import { afterAll, describe, expect, test } from "bun:test";
-import { getCorpusSquashDueRoute } from "../src/answer-get-corpus-squash-due";
+import { getMainHistorySquashDueRoute } from "../src/answer-get-main-history-squash-due";
 import { buildHistoryCheckStartup, makeCheckoutRoot, removeCheckoutRoots } from "./build-gardener-service";
 
 afterAll(removeCheckoutRoots);
@@ -9,7 +9,7 @@ async function answerFor(changes: Record<string, unknown>, holdOpen: () => void)
   // A root that holds no config and no data root beside it: an answer is a refusal, and nothing is read or written.
   const root = await makeCheckoutRoot();
   const startup = buildHistoryCheckStartup({ history_root: "../no-history-root-here", ...changes });
-  return getCorpusSquashDueRoute.answer(undefined, { root, startup, signal: new AbortController().signal, holdOpen });
+  return getMainHistorySquashDueRoute.answer(undefined, { root, startup, signal: new AbortController().signal, holdOpen });
 }
 
 describe("the due check's connection", () => {

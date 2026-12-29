@@ -187,11 +187,11 @@ a run has an hourly allowance, so the ceiling bounds what one wake spends of it.
 `mark_lookback_days: 7`, so it finds the day its last pass handled through and
 reads its pages from the oldest end.
 
-## The history declaration: `corpus-squash`
+## The history declaration: `squash-main-history`
 
-`config/gardener/corpus-squash.json` is the corpus squash, which the `history`
-job of `.github/workflows/idhazh-gardener.yml` runs on its own and never in the
-matrix.
+`config/gardener/squash-main-history.json` is the squash of `main`'s history, which the
+`history` job of `.github/workflows/idhazh-gardener.yml` runs on its own and never in the
+matrix. It collapses every folder of `main` older than its window, not one folder.
 
 | Key | Committed | What it decides |
 | --- | --- | --- |
@@ -199,11 +199,11 @@ matrix.
 | `every_days` | `7` | How many whole days apart two squashes may run |
 | `push_attempts` | `3` | How many pushes one run makes in all. Only a moved `main` triggers a retry. If it moves on every try, no checkpoint lands and the squash is due again at the next daily wake |
 | `push_retry_delay_seconds` | `60` | How long to wait before fetching the moved tip of `main` and squashing again |
-| `owns` | `["corpus"]` | Permission ceiling; the task writes only `corpus-squash.meta.json` in the configured article collection |
+| `owns` | `["corpus"]` | Permission ceiling; the task writes only `squash-main-history.meta.json` in the configured article collection |
 | `dry_run` | `false` | Runs the squash when due rather than only reporting what it would do |
 
 History cadence and retention belong only to this declaration. The UTC
-`last_run` is read from the separately versioned `CorpusSquashCheckpoint`,
+`last_run` is read from the separately versioned `MainHistorySquashCheckpoint`,
 never the article snapshot.
 
 Use the history job's step timings from a due run with one push to budget its
@@ -215,7 +215,7 @@ retries do not fit, reduce `push_attempts` (less tolerance for concurrent pushes
 or review the job's `timeout-minutes`. After a timeout, check the committed
 checkpoint to see whether the cleanup landed.
 
-**Which switches are live.** `corpus-squash` ships `dry_run: false`, and so do
+**Which switches are live.** `squash-main-history` ships `dry_run: false`, and so do
 the two live retention tasks above and every compaction, each compaction with
 `yearly_prune_enable: true` too;
 `services/gardener/test/bind-committed-declarations.test.ts` holds the compactions to that.
@@ -294,13 +294,13 @@ hold the declarations as a set, such as two tasks owning one folder, name one
 word of the closed list each, in the last column of the table above.
 
 **The history job reads three files by hand.** The due check reads three keys of
-`config/gardener/corpus-squash.json` without the history contract, because a stamp it
+`config/gardener/squash-main-history.json` without the history contract, because a stamp it
 cannot read must stop it. A fault in the shape of the file, or in either day count,
 is a word of the closed list. The status is the one key it checks with the contract's
 own check, so its id is the contract's, `invalid_value@lifecycle_status`. It then
 reads one key, `dataset_root`, of `config/corpus-harvester/harvest-corpus.json`, and
 the `last_run` of the checkpoint in the folder that key names,
-`corpus/<slug>/corpus-squash.meta.json`. A fault in either is refused the same way,
+`corpus/<slug>/squash-main-history.meta.json`. A fault in either is refused the same way,
 naming that file, and a checkpoint that is not there, or is a folder, is `missing`.
 
 | Word | What it refuses |
@@ -313,7 +313,7 @@ naming that file, and a checkpoint that is not there, or is a folder, is `missin
 | `ledger-not-raw-and-compact` | A `config/ledgers.json` that does not hold the ledger a report is filed into as a raw-and-compact ledger, whether it names no such ledger or gives it another grain. The fix is the same for both, so they share one word |
 | `shard-budget-past-owner-timeout` | A `max_shard_minutes` in the Gardener config that is not below `shard_timeout_ms` in `config/gardener-service.json`, the wait of the shard owner, so the owner would stop a shard that still has time. The shard route reads both files and refuses it before the first task runs, naming the config |
 | `dataset-root-not-a-corpus-folder` | A `dataset_root` in the harvester's settings that is not one lowercase folder directly under `corpus/`, or none at all |
-| `through-a-link` | A corpus checkpoint reached through a link: the `corpus` folder, the dataset folder or the file itself |
+| `through-a-link` | A squash checkpoint reached through a link: the `corpus` folder, the dataset folder or the file itself |
 | `last-run-missing` | A checkpoint that names no `last_run`. Unlike the contract, the check never reads a missing key as never run |
 | `last-run-not-a-day` | A `last_run` that is neither a calendar day spelt `YYYY-MM-DD` nor null |
 

@@ -89,8 +89,8 @@ test("a plan-role child serves its owner one command and nothing of another job,
       // Routing is exact, and a role is served only its own routes: another job's work is a 404 even though it is declared.
       await refusedAs(await send("POST", `${PLAN_PATH}?force=true`, command), 404);
       await refusedAs(await send("POST", `${PLAN_PATH}/`, command), 404);
-      await refusedAs(await get("/api/2026-12-21/get-nothing"), 404);
-      for (const name of ["run-gardener-shard", "publish-gardener-fingerprints", "rewrite-corpus-history", "get-corpus-squash-due"] as const) {
+      await refusedAs(await get("/api/2026-12-29/get-nothing"), 404);
+      for (const name of ["run-gardener-shard", "publish-gardener-fingerprints", "squash-main-history", "get-main-history-squash-due"] as const) {
         const { method, path } = GARDENER_ROUTES[name];
         expect(GARDENER_ROLE_ROUTES.plan).not.toContain(name);
         await refusedAs(method === "GET" ? await get(path) : await send(method, path, command), 404);

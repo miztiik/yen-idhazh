@@ -16,9 +16,9 @@ const NAMES: readonly { job: ControlJob; operation: ControlOperation; opening: s
   { job: "history", operation: "check-history-eligibility",
     opening: "machine-receipts/2026-12-22/history-0-host-fingerprint.json",
     task: "machine-receipts/2026-12-22/gardener-check-history-eligibility-0-task-performance.json" },
-  { job: "history", operation: "corpus-squash",
+  { job: "history", operation: "squash-main-history",
     opening: "machine-receipts/2026-12-22/history-0-host-fingerprint.json",
-    task: "machine-receipts/2026-12-22/gardener-corpus-squash-0-task-performance.json" },
+    task: "machine-receipts/2026-12-22/gardener-squash-main-history-0-task-performance.json" },
   { job: "publish-fingerprints", operation: "prepare-control-append",
     opening: "machine-receipts/2026-12-22/publish-fingerprints-0-host-fingerprint.json",
     task: "machine-receipts/2026-12-22/gardener-prepare-control-append-0-task-performance.json" },
@@ -34,14 +34,14 @@ describe("the names of every job's evidence", () => {
 
   test("an opening carries its job as its task, and a task reading carries no job and the recorder's producer", () => {
     const opening = nameControlOpening("history", RUN);
-    const task = nameControlTask(opening, "corpus-squash");
+    const task = nameControlTask(opening, "squash-main-history");
 
     expect(opening).toMatchObject({ date: "2026-12-22", ledger: "host-fingerprint", writer: {
       run_id: "2026-12-22-17", attempt: 2, job: "history", pipeline_name: "gardener", task_name: "history", shard: 0,
       producer: "telemetry.silicon", git_sha: REVISION,
     } });
     expect(task).toMatchObject({ date: "2026-12-22", ledger: "task-performance", writer: {
-      run_id: "2026-12-22-17", attempt: 2, job: null, pipeline_name: "gardener", task_name: "corpus-squash", shard: 0,
+      run_id: "2026-12-22-17", attempt: 2, job: null, pipeline_name: "gardener", task_name: "squash-main-history", shard: 0,
       producer: "host-probes", git_sha: REVISION,
     } });
   });

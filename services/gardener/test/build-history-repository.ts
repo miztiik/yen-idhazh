@@ -1,4 +1,4 @@
-/** Which repositories do the corpus history tests build, and how do they pin every date and identity? */
+/** Which repositories do the main-history squash tests build, and how do they pin every date and identity? */
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,7 +13,7 @@ export const AT_THE_CUT = "2026-04-16T00:00:00Z";
 export const JUST_AFTER_THE_CUT = "2026-04-16T00:00:01Z";
 
 export const DATASET = "corpus/test-history";
-export const CHECKPOINT = `${DATASET}/corpus-squash.meta.json`;
+export const CHECKPOINT = `${DATASET}/squash-main-history.meta.json`;
 export const MANIFEST = `${DATASET}/corpus.meta.json`;
 
 // Each case that runs the rewrite spawns a few dozen git processes. The budget is for a machine where

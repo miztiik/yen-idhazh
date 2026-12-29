@@ -1,7 +1,7 @@
 /** Which one line and exit status does a history rewrite that ran leave for the step log? */
-import type { RewriteOutcome } from "./declare-rewrite-corpus-history";
+import type { RewriteOutcome } from "./declare-squash-main-history";
 
-export type CorpusHistoryOutcomeReport = {
+export type MainHistorySquashOutcomeReport = {
   readonly line: string;
   // 0 when the run ended as it meant to, 1 when nothing was published, and 2 when the rewrite refused.
   readonly exitCode: 0 | 1 | 2;
@@ -30,7 +30,7 @@ function listFacts(outcome: RewriteOutcome): readonly (readonly [string, string 
   }
 }
 
-const EXIT_CODES: Readonly<Record<RewriteOutcome["status"], CorpusHistoryOutcomeReport["exitCode"]>> = {
+const EXIT_CODES: Readonly<Record<RewriteOutcome["status"], MainHistorySquashOutcomeReport["exitCode"]>> = {
   "rewritten": 0, "recorded-without-rewrite": 0, "dry-run": 0,
   "pushes-exhausted": 1, "git-failed": 1,
   "refused": 2,
@@ -40,7 +40,7 @@ const EXIT_CODES: Readonly<Record<RewriteOutcome["status"], CorpusHistoryOutcome
  * `history <status> key=value ...`. Every value is a closed word, a commit id, a count or a date the schema checked,
  * so the line can hold no `::` that a step log would read as a command.
  */
-export function reportCorpusHistoryOutcome(outcome: RewriteOutcome): CorpusHistoryOutcomeReport {
+export function reportMainHistorySquashOutcome(outcome: RewriteOutcome): MainHistorySquashOutcomeReport {
   const facts = listFacts(outcome).map(([key, value]) => `${key}=${value}`);
   return { line: ["history", outcome.status, ...facts].join(" "), exitCode: EXIT_CODES[outcome.status] };
 }

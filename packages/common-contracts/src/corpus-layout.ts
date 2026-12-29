@@ -6,4 +6,4 @@ export const CORPUS_DIRECTORY = "corpus";
 export const CORPUS_DATASET_ROOT_PATTERN = /^corpus\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 export const CORPUS_ACTIVE_DIRECTORY = "active";
 export const CORPUS_MANIFEST_NAME = "corpus.meta.json";
-export const CORPUS_CHECKPOINT_NAME = "corpus-squash.meta.json";
+export const SQUASH_CHECKPOINT_NAME = "squash-main-history.meta.json";

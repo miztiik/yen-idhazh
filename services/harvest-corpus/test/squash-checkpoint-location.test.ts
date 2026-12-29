@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { CORPUS_SETTINGS_PATH, CorpusSettingsSchema } from "../src/load-corpus-settings";
 import {
   DATASET_ROOT_KEY, DATASET_ROOT_PATTERN, HARVEST_SETTINGS_FILE, readCorpusDatasetRoot,
-} from "../../gardener/src/read-corpus-checkpoint-location";
+} from "../../gardener/src/read-squash-checkpoint-location";
 
-// The Gardener's history check locates the corpus checkpoint through one key of these settings, and it
+// The Gardener's history check locates the squash checkpoint through one key of these settings, and it
 // reads that key by name and does not parse the settings through this contract: a setting it does not use
 // must be free to change. So the name, the file and the folder pattern it spells are held to this contract here.
 test("the file, the key and the pattern the Gardener reads are this contract's", () => {

@@ -80,7 +80,7 @@ export * from "./schemas/gardener-shard-budget-events.schema";
 export * from "./schemas/gardener-collection-events.schema";
 export * from "./schemas/gardener-compaction-events.schema";
 export * from "./declare-gardener-event-types";
-export * from "./schemas/corpus-squash-checkpoint.schema";
+export * from "./schemas/main-history-squash-checkpoint.schema";
 export * from "./schemas/publication-receipt.schema";
 export * from "./schemas/live-index.schema";
 export * from "./escape-workflow-command";
