@@ -88,6 +88,11 @@
       "how many of the stories", "how many of the headlines", "how many times", "how often",
       "number of stories", "number of articles", "number of headlines", "count the stories", "count the headlines"
     ],
+    "small_talk": [
+      "hi", "hello", "hey", "there", "good morning", "good afternoon", "good evening", "good night",
+      "thanks", "thank you", "thanks a lot", "great", "cool", "ok", "okay", "bye", "goodbye", "that helps",
+      "how are you", "who are you", "what are you", "what can you do", "how do you work"
+    ],
     "rewrite": {
       "enabled": true,
       "think": true,

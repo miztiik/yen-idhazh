@@ -98,18 +98,17 @@ so a long window does not download every day in it.
 ## Each kind of question reads differently
 
 Rules decide the kind, and the first that matches wins. For a question or a
-follow-up, and a question naming no topic, date or overview phrase, the chat
-model then
+follow-up, the chat model then
 [states what is asked](how-a-digest-answer-is-written-and-checked.md#query), and
 may find that it is only small talk.
 
 | Kind | When | What it reads |
 | --- | --- | --- |
+| `chat` | Only `small_talk` phrases ("thank you", "who are you"), or the model finds small talk in a question naming no date, number or name | Nothing. The model replies briefly and offers help with the news |
 | `count` | A count phrase ("how many stories", "how often"). A topic may sit inside it: "how many Nvidia stories" | Every headline in the window holding every topic word. Code writes the sentence, so a model never states a count |
 | `follow_up` | An earlier turn, and a follow-up word ("it", "what about") - or "why" or "how" alone, with no topic word and no date | The new question, the previous plus the new, and the model's question. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
 | `overview` | An overview phrase ("front page"), or no topic word left | The window's day leads, newest day first, then the highest `rank_score`. Days with too few leads give their other stories, never a second telling of a kept one |
 | `question` | Everything else | Meaning ranking over the month index above `retrieve.similarity_floor`, fused with headline words, for the question and the model's question |
-| `chat` | The model finds small talk ("thanks", "who are you") in a question naming no date, number or name | Nothing. The model replies briefly and offers help with the news |
 
 **Topic words** are what remains after date words, stop words and the count
 phrase. Words written in capitals inside mixed-case text are never stop words, so
@@ -160,7 +159,7 @@ published day instead, and the answer says so.
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Candidates handed to the reranker, and the least similar one by meaning |
 | `headline_words` | `fuse` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
 | `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
-| `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases` | English lists; `why` and `how` alone follow up | The words the rules read |
+| `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases`, `small_talk` | English lists; `why` and `how` alone follow up | The words the rules read |
 
 ## Limits
 

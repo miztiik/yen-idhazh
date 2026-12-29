@@ -38,28 +38,29 @@ beside the chat model.
 ## Query
 
 [Rules decide the kind](how-a-reader-asks-the-digest.md#each-kind-of-question-reads-differently).
-For a question or a follow-up, and a question naming no topic, date or overview
-phrase ("who are you"), the chat model then writes what the reader wants to know
-as one question that stands on its own, in at most `rewrite.output_tokens`
-tokens, from a few examples. A model that can reason does so first
-(`rewrite.think`). A follow-up's call also reads the previous question and the
-title of the first story its answer cited, fenced as untrusted text, so "when
-does it reopen" can name what "it" is.
+A question made only of `small_talk` phrases ("hello, how are you") is small talk
+without asking the model. For a question or a follow-up, the chat model then
+writes what the reader wants to know as one question that stands on its own, in
+at most `rewrite.output_tokens` tokens, from a few examples. A model that can
+reason does so first (`rewrite.think`). A follow-up's call also reads the
+previous question and the title of the first story its answer cited, fenced as
+untrusted text, so "when does it reopen" can name what "it" is.
 
-For a greeting, thanks or a question about the assistant, the model replies
-`CHAT`. That is accepted only when the question names no date, number or name;
-the model then replies in a sentence or two under `prompts.chat_system`, no
-story is read and nothing is checked.
+For a greeting, thanks or a question about the assistant, the model may reply
+`CHAT` instead. That is accepted only for a question with no date, number or
+name. Small talk gets a reply of a sentence or two under `prompts.chat_system`,
+with no story read and nothing checked.
 
 The model's question is used only when it is one line within `max_words` and
 `max_chars`, keeps every number and acronym of the question and
 `keep_topic_share` of its topic words, adds at most `max_new_words` new words,
-none a number or a name, and does not end in a full stop: a statement or a new
-name is the model answering from memory. The question's own words are always
-searched as well, so a rejected reply loses nothing. The export keeps the
-model's whole reply, its reasoning and why a reply was rejected. The reranker
-reads the model's question when it was kept, and otherwise the reader's, which
-for a follow-up is the previous question and the new one.
+none a number or a name, does not end in a full stop or colon, and does not
+speak to the reader ("you", "I"): a statement or a new name is the model
+answering from memory. The question's own words are always searched as well, so
+a rejected reply loses nothing. The export keeps the model's whole reply, its
+reasoning and why a reply was rejected. The reranker reads the model's question
+when it was kept, and otherwise the reader's, which for a follow-up is the
+previous question and the new one.
 
 ## Rerank
 

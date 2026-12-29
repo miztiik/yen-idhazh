@@ -1,5 +1,4 @@
 /** What does the reader want to know, and do the stories answer it or is it just chat? */
-import { classifyQuestion } from "./classify-question";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import type { QueryStage } from "./declare-turn-trace";
 import type { LoadedChatModel } from "./load-chat-model";
@@ -46,12 +45,8 @@ export async function routeQuestion(
   { question, earlier, today }: RouteRequest, model: QueryModel, settings: BrowserChatSettings, signal?: AbortSignal,
 ): Promise<Route> {
   const plan = planStories(question, { earlier, today, settings });
-  const { topic, namesOverview } = classifyQuestion(question, earlier !== null, settings);
-  const searches = plan.kind === "question" || plan.kind === "follow_up";
-  // "Who are you?" reads like a request for the front page, so the model is asked about it too.
-  const open = plan.kind === "overview" && topic.length === 0 && !namesOverview
-    && readDateWords(question).periods.length === 0;
-  if (!searches && !open) return { plan, query: null, chat: false };
+  if (plan.kind === "chat") return { plan, query: null, chat: true };
+  if (plan.kind !== "question" && plan.kind !== "follow_up") return { plan, query: null, chat: false };
   const followed = plan.kind === "follow_up" ? earlier : null;
   let model_reply: string | null = null;
   let reasoning: string | null = null;
@@ -70,7 +65,7 @@ export async function routeQuestion(
       // A follow-up points back to the news, and a name or a date is something to look up.
       chat = !followed && !namesSomething(question);
       if (!chat) rejected = "small talk, for a question about the news";
-    } else if (searches) {
+    } else {
       const context = followed ? `${followed.question} ${followed.title ?? ""}` : "";
       const accepted = acceptRewrite(reply.answer, question, context, settings);
       [rewrite, rejected] = [accepted.query, accepted.reason];

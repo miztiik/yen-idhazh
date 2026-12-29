@@ -62,7 +62,8 @@ export const CHAT_CONFIG_CHANGELOG = [{
   why: "Whether a model that can reason does so before answering is the operator's to choose.",
 }, {
   version: "2026-12-29",
-  change: "Add rewrite.think and prompts.chat_system; rewrite.system asks what the reader wants to know, or CHAT.",
+  change: "Add rewrite.think, small_talk and prompts.chat_system; rewrite.system asks what the reader wants to "
+    + "know, or CHAT.",
   why: "The model states the reader's intent instead of keywords, and answers small talk without a search.",
 }] as const;
 
@@ -109,6 +110,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
   follow_up_words: Phrases.describe("Phrases that point back to the previous answer."),
   bare_follow_up_words: Words.describe("Words that point back to it when a question names no topic and no date."),
   count_phrases: Phrases.describe("Phrases that ask how many stories; the topic may sit inside them."),
+  small_talk: Phrases.describe("A question made only of these phrases is small talk, answered without stories."),
   rewrite: z.strictObject({
     enabled: z.boolean().describe(
       "Whether the model states what a question or a follow-up asks, and whether it is only small talk."),

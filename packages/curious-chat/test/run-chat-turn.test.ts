@@ -145,16 +145,24 @@ test("a model that can reason gets room to, and one that writes no answer is ask
 });
 
 test("small talk reads no story, unless it names something the stories may hold", async () => {
-  for (const greeting of ["hello, how are you", "who are you"]) {
-    const chatter = recorded("CHAT", "Hello! Ask me about today's news.");
-    const greeted = await runChatTurn(request(greeting), { model: chatter.model, judges: judges(5), reader }, settings);
-    expect([greeted.kind, greeted.stories, greeted.shown])
-      .toEqual(["chat", [], "Hello! Ask me about today's news."]);
-    expect(chatter.read[1]![0]!.content).toContain(settings.name);
-  }
+  // A listed greeting asks the model nothing but its reply.
+  const listed = recorded("Hello! Ask me about today's news.");
+  const greeted = await runChatTurn(
+    request("hello, how are you"), { model: listed.model, judges: judges(5), reader }, settings);
+  expect([greeted.kind, greeted.stories, greeted.shown, listed.asked.length])
+    .toEqual(["chat", [], "Hello! Ask me about today's news.", 1]);
+  expect(listed.read[0]![0]!.content).toContain(settings.name);
+  const judged = recorded("CHAT", "You are welcome.");
+  const thanked = await runChatTurn(
+    request("thanks a lot for the help"), { model: judged.model, judges: judges(5), reader }, settings);
+  expect([thanked.kind, thanked.trace.query!.model_reply]).toEqual(["chat", "CHAT"]);
   const named = recorded("CHAT", "He died at 96 [1].");
   const asked = await runChatTurn(
     request("is Clint Eastwood alive"), { model: named.model, judges: judges(5), reader }, settings);
   expect([asked.kind, asked.stories.length, asked.trace.query!.rejected])
     .toEqual(["question", 1, "small talk, for a question about the news"]);
+  const chatty = recorded("I am doing well, how can I help you?", "He died at 96 [1].");
+  const searched = await runChatTurn(
+    request("is clint eastwood alive"), { model: chatty.model, judges: judges(5), reader }, settings);
+  expect(searched.trace.query!.rejected).toBe("speaks to the reader");
 });
