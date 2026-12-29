@@ -1,11 +1,14 @@
 <script lang="ts">
 	/** What did each stage do to make this answer, and how did it score? */
+	import ChatStepLines from '$lib/components/ChatStepLines.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
+	import { plural } from '$lib/format';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
 	import { STAGES, type Stage } from '../../../../packages/curious-chat/src/declare-turn-trace';
 
-	/** `read` is the number of stories the answer was written from. */
-	let { trace, read }: { trace: NonNullable<ExportedTurn['trace']>; read: number } = $props();
+	/** `read` is the number of stories the answer was written from; `steps` are the lines shown while it was made. */
+	let { trace, read, steps }: { trace: NonNullable<ExportedTurn['trace']>; read: number; steps: string[] } =
+		$props();
 
 	const STAGE_NAMES: Record<Stage, string> = {
 		query: 'understanding',
@@ -20,7 +23,6 @@
 	const measured = (share: number | null, meaning: string) =>
 		share === null ? 'not measured' : `${Math.round(share * 100)}% ${meaning}`;
 
-	const searched = $derived(trace.query?.rewrite ? `your words, and "${trace.query.rewrite}"` : 'your words');
 	// Only the verdicts that happened, so an answer with no doubts reads as one.
 	const verdicts = $derived.by(() => {
 		const claims = trace.sentences.filter((sentence) => sentence.claim);
@@ -45,19 +47,17 @@
 	<summary>
 		{#if read > 0}
 			<span class="mark" aria-hidden="true"><Icon id="check" size={12} /></span>
-			Read {read} {read === 1 ? 'story' : 'stories'}{trace.outcome === 'answered' ? ' \u00b7 checked' : ''}
+			{plural(steps.length, 'step', 'steps')} &middot; read {plural(read, 'story', 'stories')}{trace.outcome ===
+			'answered'
+				? ' \u00b7 checked'
+				: ''}
 		{:else}
 			How this answer was made
 		{/if}
 		<span class="chevron" aria-hidden="true"><Icon id="choice-list" size={12} /></span>
 	</summary>
+	<div class="steps"><ChatStepLines lines={steps} /></div>
 	<dl>
-		{#if trace.query}
-			<dt>Searched for</dt>
-			<dd>{searched}</dd>
-		{/if}
-		<dt>Stories</dt>
-		<dd>found {trace.candidates.length}, read {trace.candidates.filter((candidate) => candidate.kept).length}</dd>
 		{#if verdicts}
 			<dt>Draft claims</dt>
 			<dd>{verdicts}</dd>
@@ -89,6 +89,13 @@
 	.mark {
 		display: inline-flex;
 		color: var(--color-done);
+	}
+	.steps {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		margin-block-start: var(--space-1);
+		padding-inline: var(--space-2);
 	}
 	dl {
 		display: grid;

@@ -71,10 +71,13 @@ crafted link cannot put its own text in front of the model.
   search query and the answer together, the answer's writing speed and the time
   to its first word. A count says "No model needed". Only what was measured is
   shown, and a draft that used all of `output_tokens` says it was cut off.
-- A "Read N stories" line above the answer, closed until opened ("How this
-  answer was made" when it read none), gives the search used, the stories found
-  and read, the draft's claims by verdict, each stage's time and the turn's
+- When the answer is done, those ticked stages stay above it, folded and closed,
+  behind a "N steps, read N stories" line ("How this answer was made" when it read
+  none). Opened, it lists the stages, then the draft's claims by verdict, each
+  stage's time and the turn's
   [measures](how-a-digest-answer-is-written-and-checked.md#measures-of-each-turn).
+  Every source wears a dot, running from red for the first to ice blue for the
+  last.
 - When a question with no dates was not confirmed or found nothing, "Search
   further back" asks it again over the whole `max_window_days`. A failed question
   offers "Try again".
