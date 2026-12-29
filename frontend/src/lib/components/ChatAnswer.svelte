@@ -2,10 +2,8 @@
 	/** How is one question shown with the answer to it? */
 	import { base } from '$app/paths';
 	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
-	import ChatChecks from '$lib/components/ChatChecks.svelte';
 	import ChatRunLine from '$lib/components/ChatRunLine.svelte';
 	import ChatSources from '$lib/components/ChatSources.svelte';
-	import ChatStep from '$lib/components/ChatStep.svelte';
 	import ChatTrace from '$lib/components/ChatTrace.svelte';
 	import ChatTurnActions from '$lib/components/ChatTurnActions.svelte';
 	import { dayMonth, plural } from '$lib/format';
@@ -22,7 +20,7 @@
 		turn,
 		name,
 		download,
-		trace,
+		settings,
 		canAsk,
 		onrate,
 		onwiden,
@@ -34,8 +32,8 @@
 		name: string;
 		/** The model or helpers on their way down, while they are. */
 		download: { percent: number | null; mb: number } | null;
-		/** Which steps are shown, and how. */
-		trace: BrowserChatSettings['trace'];
+		/** How each step is named and shown. */
+		settings: BrowserChatSettings;
 		/** False while another question is being answered. */
 		canAsk: boolean;
 		onrate: (thumb: Feedback['thumb'], reason: Feedback['reason']) => void;
@@ -98,7 +96,7 @@
 	<h2 class="question">{turn.record.question}</h2>
 
 	<div class="answer">
-		<ChatTrace {turn} {trace} {download} />
+		<ChatTrace {turn} {settings} {download} listed={order} />
 		{#if turn.phase === 'failed'}
 			<p role="status" class="status">That didn't work.</p>
 			<p class="caption">{turn.record.error}</p>
@@ -132,18 +130,6 @@
 			</div>
 			{#if listed}
 				<ChatSources sources={order.map((number) => turn.sources[number - 1])} label={sourcesLabel} />
-			{/if}
-			<ChatChecks sentences={turn.checks} checking={turn.checking} {trace} listed={order} />
-			{#if turn.writing?.reply && trace.raw_reply !== 'hidden'}
-				<ChatStep
-					label="The model's exact words"
-					live={turn.phase !== 'done'}
-					mode={trace.raw_reply}
-					lines={trace.lines}
-					version={turn.writing.reply.length}
-				>
-					<pre class="raw">{turn.writing.reply}</pre>
-				</ChatStep>
 			{/if}
 		{/if}
 	</div>
@@ -215,11 +201,6 @@
 		gap: var(--space-1);
 		padding-inline-start: var(--space-5);
 		list-style: disc;
-	}
-	.raw {
-		font-family: var(--font-data);
-		font-size: var(--text-xs);
-		white-space: pre-wrap;
 	}
 	.status,
 	.caption {

@@ -15,6 +15,7 @@ import { rankCandidates, storyKey } from "./rank-candidates";
 import type { RememberedTurn } from "./record-chat-turn";
 import { routeQuestion } from "./route-question";
 import { showAnswer } from "./show-answer";
+import { summariseRanking, type Ranking } from "./summarise-ranking";
 
 /** The model a turn writes with: a `LoadedChatModel`, or a worker that holds one. */
 export interface AnswerModel {
@@ -41,7 +42,7 @@ export type StageEvent =
     stage: "retrieve"; candidates: number; newest_day: string | null; window: TimeWindow | null;
     background: TimeWindow | null;
   }
-  | { stage: "rerank"; stories: GatheredStory[]; candidates: CandidateTrace[] }
+  | { stage: "rerank"; stories: GatheredStory[]; candidates: CandidateTrace[]; ranking: Ranking | null }
   /** What the model is sent, before it writes. */
   | { stage: "reason"; messages: ChatMessage[] };
 export type ModelCall = "query" | "answer";
@@ -124,7 +125,7 @@ export async function runChatTurn(
     reasoning: null, cut_off: false, shown: "", cited: [], timings: null,
   };
   const showSoFar = (stories: number) =>
-    onText && ((text: string) => onText(showAnswer(text, stories, false, question)));
+    onText && ((text: string) => onText(showAnswer(text, stories, { complete: false, question })));
   /** Small talk the model judged and no story answers: it replies without stories. */
   const talk = async (candidates: CandidateTrace[]): Promise<ChatTurnResult> => {
     const written = showSoFar(0);
@@ -178,7 +179,13 @@ export async function runChatTurn(
     search_rerank: ranked.searchLogits?.get(storyKey(story)) ?? null, kept: kept.has(storyKey(story)),
   }));
   if (chat === "if_unanswered" && (ranked.weak || ranked.kept.length === 0)) return talk(candidates);
-  onStage?.({ stage: "rerank", stories: ranked.kept, candidates });
+  // An overview takes the days' leads in order, so there is no ranking to show.
+  const ranking = ranksText(plan.kind)
+    ? summariseRanking(gathered.stories, ranked.kept, candidates, {
+      windowFrom: gathered.window?.from ?? null, listed: settings.trace.passed_over,
+    })
+    : null;
+  onStage?.({ stage: "rerank", stories: ranked.kept, candidates, ranking });
   if (ranked.kept.length === 0) {
     return { ...base, stories: [], trace: trace({ outcome: "nothing_found", candidates }) };
   }
@@ -219,7 +226,7 @@ export async function runChatTurn(
   });
 
   // Small models often number the wrong story, so each sentence cites the story its words come from.
-  const shown = citeSentences(showAnswer(reply.answer, stories.length, true, question),
+  const shown = citeSentences(showAnswer(reply.answer, stories.length, { question }),
     stories.map(story => `${story.title}\n${story.summary}`), new Set(settings.stop_words), settings.cite);
   const cited = orderCitedStories(shown).map(number => {
     const { date, item_id } = stories[number - 1]!;
