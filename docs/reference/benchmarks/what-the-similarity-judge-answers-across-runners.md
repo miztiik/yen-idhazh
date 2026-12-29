@@ -98,6 +98,38 @@ orders, versus 5 for Ornith and 3 for Gemma. Gemma led by one correct pair
 overall but gave the most wrong YES answers. This screen selects a model for
 prompt tests, not for production.
 
+### What the wording changes did
+
+The same hosted run wrote `p0.json`, `p1.json` and `p2.json` in each
+`matrix-prompt-gemma` shard artifact. It held weights, reasoning, reply limits
+and inputs fixed and rotated the order of the three wordings. Each case was
+compared on one host, across EPYC 9V74, Xeon 6975P-C and Xeon Platinum 8370C
+runners. The two synthetic tally controls are separate from the 14 canaries.
+
+Table D - Gemma wording trials. Correct pairs require both orders to match.
+
+| ID | Wording | Correct canaries | Correct UNCLEAR | Correct tally controls | Wrong YES orders on canaries | Median change vs original, per matched call |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| D1 | Original | 8/14 | 2/4 | 2/2 | 7/28 | Reference |
+| D2 | Revised numbers can describe the same event | 9/14 | 2/4 | 2/2 | 6/28 | +5.0 s across 32 calls |
+| D3 | Missing information is not a contradiction | 8/14 | 2/4 | 2/2 | 7/28 | +6.7 s across 32 calls |
+
+Gemma got the avalanche update and both tally controls right under all three
+wordings: the same collapse at over 100 then 112 deaths was YES, and two
+different collapses with similar tolls were NO. The numbers edit fixed only
+the unrelated recall-versus-lawsuit case; the original had already got it
+right in the separate model baseline. The missing-information edit changed
+no verdict, including the order-dependent decisions on layoffs and grass
+fires. Neither edit met its target, so the combined version was not run.
+
+All 96 prompt calls returned valid answers; none ended at the total reply
+limit. The runtime did not supply a separate thinking token count, so this
+does not measure how often thinking reached its cap. Keep the original
+wording and 128-token thinking budget. The stronger next test is whether
+the judge can reject a shared background mention or a separate follow-up
+without losing genuine matches. The canaries alone do not justify changing
+production.
+
 ## See also
 
 - [How the content similarity judge follows its thresholds](../../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md) - the judge these readings belong to.

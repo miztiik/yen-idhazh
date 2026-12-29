@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { RunLogSettingsSchema } from "../../../../packages/common-contracts/src/load-run-log-settings";
 import { FeedIngestConfigSchema } from "@idhazh/common-contracts";
 import { ChatConfigSchema } from "../../../../packages/curious-chat/src/declare-chat-config";
+import { buildLineRecipe } from "../../../../services/cluster-stories/src/build-line-recipe";
+import { LINE_REPLAY_ARMS, LineReplaySettings } from "../../../../services/cluster-stories/src/declare-line-replay";
 import { loadClusterRecipe, loadClusterSettings } from "../../../../services/cluster-stories/src/load-cluster-settings";
 import {
   loadDataDeliveryConfig, loadDataDeliveryServiceConfig,
@@ -30,7 +32,7 @@ import { SpeechSettingsSchema } from "../../../../services/synthesize-speech/src
 import { TopStoriesServiceConfigSchema } from "../../../../services/top-stories/src/load-top-stories-config";
 import { TopicFactSettingsSchema } from "../../../../services/track-topics/src/declare-fact-settings";
 import { NarrationSettingsSchema, NewsReadingCasesSchema } from "../../../narrate-digest/src/declare-narration-config";
-import { type ConfigCheck, hold } from "../declare-config-check";
+import { type ConfigCheck, hold, refuse } from "../declare-config-check";
 
 /** One file, one schema. */
 const SERVICE_SCHEMAS = {
@@ -62,18 +64,26 @@ const SERVICE_SCHEMAS = {
   "narrate-digest/news-reading-cases.json": NewsReadingCasesSchema,
 };
 const CLUSTER_FILES = ["cluster-stories/settings.json", "cluster-stories/presets/initial.json"];
+const LINE_REPLAY = "cluster-stories/line-replay.json";
 const DELIVERY_FILES = ["data-delivery.json", "data-delivery-service.json", "push-retry.json"];
 const INTAKE = "digest-publisher-intake.json";
 
 export const serviceSettingsCheck: ConfigCheck = {
   name: "service settings",
-  files: () => [...Object.keys(SERVICE_SCHEMAS), ...CLUSTER_FILES, ...DELIVERY_FILES, INTAKE],
+  files: () => [...Object.keys(SERVICE_SCHEMAS), ...CLUSTER_FILES, LINE_REPLAY, ...DELIVERY_FILES, INTAKE],
   async run(tree) {
     for (const [file, schema] of Object.entries(SERVICE_SCHEMAS)) await hold<unknown>(tree, file, schema);
     await loadDataDeliveryConfig(tree.root);
     await loadDataDeliveryServiceConfig(tree.root);
     const cluster = await loadClusterSettings(join(tree.configRoot, "cluster-stories", "settings.json"));
-    await loadClusterRecipe(tree.root, cluster);
+    const recipe = await loadClusterRecipe(tree.root, cluster);
+    const replay = await hold(tree, LINE_REPLAY, LineReplaySettings);
+    for (const arm of LINE_REPLAY_ARMS) {
+      for (const line of replay.line_values) {
+        try { buildLineRecipe(recipe, arm, line); }
+        catch { refuse(LINE_REPLAY, `line_values: ${line} makes no valid ${arm} recipe`); }
+      }
+    }
     parseDigestIntakeSettings(await tree.json(INTAKE));
   },
 };

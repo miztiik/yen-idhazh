@@ -21,12 +21,16 @@ const PART_MAXIMA: Readonly<Record<ScorePart, Maximum>> = {
   novelty_bonus: config => config.curate_articles.diversity.novelty_bonus,
 };
 
-/** Saved scores keep three decimals. The validator recomputes them, so this is part of the saved format. */
-const toThreeDecimals = (value: number) => Math.round(value * 1000) / 1000;
+/** Saved scores keep four decimals. The validator recomputes them, so this is part of the saved format. */
+export function roundScore(value: number, decimals = 4): number {
+  const factor = 10 ** decimals;
+  const rounded = Math.round(value * factor) / factor;
+  return rounded === 0 ? 0 : rounded;
+}
 
 export const maximumSelectionScore = (config: FeedIngestConfig): number =>
-  toThreeDecimals(Object.values(PART_MAXIMA).reduce((total, maximum) => total + maximum(config), 0));
+  roundScore(Object.values(PART_MAXIMA).reduce((total, maximum) => total + maximum(config), 0));
 
 /** Points below zero score 0. */
-export const toSelectionScore = (points: number, ceiling: number): number =>
-  toThreeDecimals(Math.min(1, Math.max(0, points) / ceiling));
+export const toSelectionScore = (points: number, ceiling: number, decimals?: number): number =>
+  roundScore(Math.min(1, Math.max(0, points) / ceiling), decimals);
