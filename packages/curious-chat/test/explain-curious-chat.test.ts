@@ -63,6 +63,7 @@ test("the docs bundle reads questions, picks stories and cleans answers as the c
     const options = {
       keep: budget.stories, charsMax: budget.story_chars, cited: plan.cited,
       floor: settings.rerank.keep_logit, weakKeep: settings.rerank.weak_stories,
+      lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words),
     };
     expect(await page.rankCandidates(SEARCH.question, candidates, judges, options), STALE)
       .toEqual(await rankCandidates(SEARCH.question, candidates, judges, options));

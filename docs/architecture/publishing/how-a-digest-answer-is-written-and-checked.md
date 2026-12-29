@@ -18,7 +18,7 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat).
 | --- | --- | --- |
 | Query | Rules decide the kind of question; the chat model states what is asked, or that it is small talk | Rules, then the chat model |
 | Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words | The search encoder and code |
-| Rerank | Each candidate is scored against the question, and those that answer it are kept, one telling of each story | The reranker |
+| Rerank | Each candidate is scored against the question, and those that answer it and add something are kept | The reranker |
 | Write | The model reads the kept stories and answers in its own words, shown as it writes | The chat model |
 | Check | Once the answer is shown, each claim is checked against the stories, for the scores only | The verifier |
 
@@ -68,15 +68,19 @@ previous question and the new one.
 ## Rerank
 
 The reranker scores each candidate's title and summary against the question.
-Up to the device's `stories` are kept, best first, one telling of each story,
-leaving out those below `rerank.keep_logit`. A follow-up keeps the last answer's
-cited stories in at most half the places, however they score. When no story
-reaches the floor, the chat says it does not know (`weak_reply`), lists the best
+Up to the device's `stories` are kept from those reaching `rerank.keep_logit`,
+one at a time by maximal marginal relevance: each is the one that answers best
+while adding what the chosen ones do not say (`rerank.mmr_lambda`, the share
+given to relevance; the rest penalises words shared with a chosen story). So a
+second report of an event is read when it adds a reason or a reaction, and left
+out when it only repeats. A follow-up keeps the last answer's cited stories in
+at most half the places, however they score. When no story reaches the floor,
+the chat says it does not know (`weak_reply`), lists the best
 `rerank.weak_stories` and asks no model: told that no story answers, small
 models answered anyway. With no candidate story in the window no model runs
-either. When the helper models cannot load, the retrieval order stands. On the
-case set every answerable question had a story above the floor, and 8 of the 11
-unanswerable ones had none.
+either. When the helper models cannot load, the retrieval order stands, one
+telling of each event. On the case set every answerable question had a story
+above the floor, and 8 of the 11 unanswerable ones had none.
 
 ## Write
 
@@ -187,7 +191,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `think` | on | Whether a model that can reason does so before it answers |
 | `rewrite` | on, no reasoning; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | What is asked, or small talk: its rules, examples and guards |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
-| `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories` | true, -5, 2 | Reranking, the score below which a story is left out, and how many are listed when none reaches it |
+| `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 2, 0.8 | Reranking, the score below which a story is left out, how many are listed when none reaches it, and the share of relevance against new content |
 | `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |
 | `cite.min_share`, `cite.margin` | 0.5, 0.15 | When a sentence is re-cited from the stories' words |
 | `verify` | entail 0.5, strong entail 0.9, contradict 0.7, similarity 0.35 | The verifier's thresholds |

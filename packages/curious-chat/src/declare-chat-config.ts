@@ -78,6 +78,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-29",
   change: "Add browser.cite: once an answer is whole, each sentence cites the story its words come from.",
   why: "Small models often number the wrong story, so the page shows the wrong source.",
+}, {
+  version: "2026-12-29",
+  change: "Add rerank.mmr_lambda: stories are chosen for relevance and for saying what the others do not, "
+    + "instead of one per event.",
+  why: "A second report of an event often adds a reason or a reaction an answer needs.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -150,6 +155,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
     enabled: z.boolean(),
     keep_logit: z.number().describe("Stories scoring below this logit are left out, unless none reaches it."),
     weak_stories: Positive.describe("Stories listed when none reaches keep_logit."),
+    mmr_lambda: Share.describe(
+      "1 reads stories by relevance alone; lower favours one that says what the others do not."),
   }),
   weak_reply: z.string().min(1).describe(
     "Said when no story reaches keep_logit, without asking the model."),

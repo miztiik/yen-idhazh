@@ -3,7 +3,7 @@ import { isRefusal, MARKS_AFTER_STOP } from "./check-answer";
 import { CITATION_MARK, markedNumbers } from "./find-citations";
 import { LIST_ITEM } from "./lay-out-answer";
 import { splitSentences } from "./split-sentences";
-import { splitWords, stemWord } from "./split-words";
+import { contentStems } from "./split-words";
 
 export interface CiteSettings {
   /** A sentence is re-cited only when a story holds this share of its words, rarer words counting more. */
@@ -21,15 +21,12 @@ const FINAL_STOP = /(?:[.!?]["'\u201d\u2019)]*)?$/u;
 export function citeSentences(
   shown: string, stories: readonly string[], stop: ReadonlySet<string>, settings: CiteSettings,
 ): string {
-  const stemsOf = (text: string) => new Set(splitWords(text)
-    .filter(word => !stop.has(word.text) && (word.text.length > 2 || /\d/u.test(word.text)))
-    .map(word => stemWord(word.text)));
-  const held = stories.map(stemsOf);
+  const held = stories.map(story => contentStems(story, stop));
   const weightOf = (stem: string) => Math.log(1 + held.length / (1 + held.filter(one => one.has(stem)).length));
 
   const recite = (sentence: string): string => {
     const bare = sentence.replace(CITATION_MARK, " ").replace(/\s+/gu, " ").replace(/ ([.,;:!?])/gu, "$1").trim();
-    const words = [...stemsOf(bare)];
+    const words = [...contentStems(bare, stop)];
     const total = words.reduce((sum, stem) => sum + weightOf(stem), 0);
     if (total === 0 || bare.endsWith(":") || isRefusal(bare)) return sentence;
     const shares = held.map(one => words.reduce((sum, stem) => sum + (one.has(stem) ? weightOf(stem) : 0), 0) / total);

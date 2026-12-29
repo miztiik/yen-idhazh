@@ -40,25 +40,33 @@ const judges: Judges = {
   relevance: async (_query, passages) => passages.map(passage => logits[passage.split(/[\s.]/u)[0]!] ?? -9),
   entailment: async () => [],
 };
-const candidate = (item_id: string, same_story_as: string | null = null): Candidate =>
-  ({ date: "2026-12-23", item_id, title: item_id, summary: "", same_story_as });
+const candidate = (item_id: string, summary = "", same_story_as: string | null = null): Candidate =>
+  ({ date: "2026-12-23", item_id, title: item_id, summary, same_story_as });
 const rank = (candidates: Candidate[], over: Partial<Parameters<typeof rankCandidates>[3]> = {}, by = judges) =>
-  rankCandidates(EASTWOOD, candidates, by, { keep: 3, charsMax: 800, cited: [], floor: -8, weakKeep: 2, ...over });
+  rankCandidates(EASTWOOD, candidates, by, {
+    keep: 3, charsMax: 800, cited: [], floor: -8, weakKeep: 2, lambda: 0.7, stop: new Set<string>(), ...over,
+  });
 const ids = (ranked: Awaited<ReturnType<typeof rank>>) => ranked.kept.map(one => one.item_id);
 
-test("the reranker orders candidates, keeps one telling of a story and leaves out those that do not answer", async () => {
-  const candidates = [candidate("old"), candidate("retold", "old"), candidate("far"), candidate("near")];
+test("the reranker orders candidates and leaves out those that do not answer", async () => {
+  const candidates = [candidate("old"), candidate("retold", "", "old"), candidate("far"), candidate("near")];
   const ranked = await rank(candidates);
-  expect([ids(ranked), ranked.weak]).toEqual([["retold", "near"], false]);
-  // None answers: the best few are read, and the answer is told so.
+  expect([ids(ranked), ranked.weak]).toEqual([["retold", "near", "old"], false]);
+  // None answers: the best few are listed.
   const none = await rank([candidate("far"), candidate("gone")], { weakKeep: 1 });
   expect([ids(none), none.weak]).toEqual([["gone"], true]);
   // A follow-up's cited story leads, however its words score.
   const followed = await rank(candidates, { keep: 2, cited: [candidate("far")] });
   expect([ids(followed), followed.weak]).toEqual([["far", "retold"], false]);
-  // Without a reranker the retrieval order stands, and nothing is ruled out.
-  const plain = await rankCandidates(
-    EASTWOOD, candidates, null, { keep: 2, charsMax: 800, cited: [], floor: -8, weakKeep: 2 });
+  // Without a reranker the retrieval order stands, one telling of each event, and nothing is ruled out.
+  const plain = await rank(candidates, { keep: 2 }, null as unknown as Judges);
   expect([ids(plain), plain.weak]).toEqual([["old", "far"], false]);
   expect((await rank([])).weak).toBe(false);
+});
+
+test("a story that only repeats another is read after one that says something new", async () => {
+  const strike = "drones missiles shipyard strike";
+  const candidates = [candidate("retold", strike), candidate("near", strike), candidate("old", "embargo history talks")];
+  expect(ids(await rank(candidates, { keep: 2 }))).toEqual(["retold", "old"]);
+  expect(ids(await rank(candidates, { keep: 2, lambda: 1 }))).toEqual(["retold", "near"]);
 });
