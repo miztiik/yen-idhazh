@@ -42,8 +42,9 @@ beside the chat model.
 A message made only of `small_talk` phrases ("hi, who are you") gets its group's
 `reply`, with no model and no story. For a question or a follow-up, the chat
 model then writes what the reader wants to know as one question that stands on
-its own, in at most `rewrite.output_tokens` tokens, from a few examples. A model
-that can reason does so first (`rewrite.think`). A follow-up's call also reads
+its own, in at most `rewrite.output_tokens` tokens, from a few examples. It
+does not reason first (`rewrite.think` is off): on a slow device that took
+minutes, and reasoning turned the call into an answer. A follow-up's call also reads
 the previous question and the title of the first story its answer cited, fenced
 as untrusted text, so "when does it reopen" can name what "it" is.
 
@@ -52,7 +53,8 @@ For a greeting, thanks or a question about the assistant, the model may reply
 when no story [answers the question](#rerank). Then the model replies in a
 sentence or two under `prompts.chat_system`, with no story and no check.
 
-The model's question is used only when it is one line within `max_words` and
+The model's question is used only when it is one line, or a question followed by
+more, within `max_words` and
 `max_chars`, keeps every number and acronym of the question and
 `keep_topic_share` of its topic words, adds at most `max_new_words` new words,
 none a number or a name, does not end in a full stop or colon, and does not
@@ -176,7 +178,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | --- | --- | --- |
 | `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a reasoning model adds its `reasoning.tokens` to the answer |
 | `think` | on | Whether a model that can reason does so before it answers |
-| `rewrite` | on, reasoning; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | What is asked, or small talk: its rules, examples and guards |
+| `rewrite` | on, no reasoning; 32 tokens, 20 words, 200 characters, share 0.6, 3 new words | What is asked, or small talk: its rules, examples and guards |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 30, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories` | true, -5, 2 | Reranking, the score below which a story is left out, and how many are listed when none reaches it |
 | `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |

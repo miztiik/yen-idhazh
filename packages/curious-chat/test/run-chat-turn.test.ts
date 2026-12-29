@@ -132,7 +132,8 @@ test("a model that can reason gets room to, and one that writes no answer is ask
   reasoner.model.reasoningTokens = 1024;
   const budget = { ...settings.budgets.desktop, answer_tokens: 5 };
   const result = await runChatTurn(
-    { ...request("is clint eastwood alive"), budget }, { model: reasoner.model, judges: judges(5), reader }, settings);
+    { ...request("is clint eastwood alive"), budget }, { model: reasoner.model, judges: judges(5), reader },
+    { ...settings, rewrite: { ...settings.rewrite, think: true } });
   expect(reasoner.asked)
     .toEqual([settings.rewrite.output_tokens + 1024, budget.answer_tokens + 1024, budget.answer_tokens]);
   expect(reasoner.thought).toEqual([true, true, false]);

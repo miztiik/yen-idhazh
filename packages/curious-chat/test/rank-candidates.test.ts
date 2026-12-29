@@ -11,7 +11,9 @@ const EASTWOOD = "is clint eastwood alive";
 
 test("a rewrite must keep the question's subject and add little", () => {
   const accept = (reply: string) => acceptRewrite(reply, EASTWOOD, "", settings);
-  expect(accept("Search query: \"clint eastwood death\"\nmore")).toEqual({ query: "clint eastwood death", reason: null });
+  expect(accept("Search query: \"clint eastwood death\"")).toEqual({ query: "clint eastwood death", reason: null });
+  expect(accept("Has Clint Eastwood died?\nHe was 96.").query).toBe("Has Clint Eastwood died?");
+  expect(accept("**Clint Eastwood**\n\nClint Eastwood is an American actor.").reason).toBe("more than a question");
   expect(accept("clint eastwood death 2026").reason).toBe("adds a number");
   expect(accept("harbour bridge closure").reason).toBe("drops the question's subject");
   expect(accept(EASTWOOD).reason).toBe("the question, unchanged");

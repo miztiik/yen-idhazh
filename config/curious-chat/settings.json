@@ -113,7 +113,7 @@
     ],
     "rewrite": {
       "enabled": true,
-      "think": true,
+      "think": false,
       "output_tokens": 32,
       "max_words": 20,
       "max_chars": 200,
