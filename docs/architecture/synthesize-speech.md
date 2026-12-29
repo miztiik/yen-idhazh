@@ -1,6 +1,6 @@
 # Speech synthesis service
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-29
 
 How does text become speech on the runner, how good is it, and what does the
 service report?
@@ -135,14 +135,17 @@ downloaded voices again.
 
 While a story plays, a player docked to the bottom of the screen draws the sound
 wave of the sentence being read, filling as it plays, above say again, play or
-pause, next story, speed, voice and autoplay. The button that started the story
-shows five bars that move with the voice, and a pause glyph under the pointer.
-Each sentence's loudness is measured once from its samples, so drawing costs
-under a millisecond a frame. The browser's own voice cannot be measured: the bars
-breathe and the line fills word by word. The keyboard works too: Space or K, the
-left and right arrows for sentences, P and N for stories, minus and equals for
-speed, and Escape to close. Keys never act while the reader is typing, choosing
-in a menu or pressing a focused button.
+pause, next story, speed, voice and autoplay. A thin ring round Play, and round
+the button that started the story, has one arc for each of the story's sentences
+(its title is the first) and fills the current arc as that sentence is read. The
+story's button also shows five bars that move with the voice, two tall ones
+either side of a lower middle and short edges, and a pause glyph under the
+pointer. Each sentence's loudness is measured once from its samples, so drawing
+costs under a millisecond a frame. The browser's own voice cannot be measured:
+the bars breathe, and the line and the arc fill word by word. The keyboard works
+too: Space or K, the left and right arrows for sentences, P and N for stories,
+minus and equals for speed, and Escape to close. Keys never act while the reader
+is typing, choosing in a menu or pressing a focused button.
 
 The sentence being read is highlighted and its current word boxed. The
 page scrolls to keep the sentence in view until the reader scrolls by hand;
@@ -215,6 +218,10 @@ bounds where it can reach; GitHub Pages sends no policy with the worker's own
 script. The voice cache is named outside the offline worker's `idhazh-` prefix,
 because that worker clears every such cache on each new build, and the schema
 refuses a name that would bring it back.
+
+The ring and the wave answer different questions, so both stay: the ring says how
+many sentences the story has and how many are read, and the wave shows only the
+sentence sounding now.
 
 ## See also
 
