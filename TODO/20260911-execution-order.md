@@ -215,7 +215,7 @@ These are the ones a person composing a wave by reading two plan titles would ge
 
 ## 7. What this page does not do
 
-It schedules nothing outside these five plans. Measured 2026-09-11: **eighteen plan-docs under `TODO/` carry a live row, and this page covers five of them.** [`20260823-known-defects-plan.md`](20260823-known-defects-plan.md), [`20260827-summarizer-fine-tuning-plan.md`](20260827-summarizer-fine-tuning-plan.md) and [`20260907-growing-reads-window-plan.md`](20260907-growing-reads-window-plan.md) are open and are not on it; the one edge that reaches one of them is in section 4. Plans 12 to 22 are a chain behind plan 11 and are not on it either. Unscheduled is not closed.
+It schedules nothing outside these five plans. Measured 2026-09-11: **eighteen plan-docs under `TODO/` carry a live row, and this page covers five of them.** [`20260823-known-defects-plan.md`](20260823-known-defects-plan.md) and [`20260907-growing-reads-window-plan.md`](20260907-growing-reads-window-plan.md) were open and are not on it; the fine-tuning plan in the same 2026-09-11 snapshot was retired on 2026-12-29. The one edge that reaches the remaining open records is in section 4. Plans 12 to 22 are a chain behind plan 11 and are not on it either. Unscheduled is not closed.
 
 It changes no decision, no oracle, no measurement and no vocabulary in any plan. It moves no row between groups. Where it disagrees with a plan, the plan wins.
 

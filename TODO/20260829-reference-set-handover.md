@@ -1,9 +1,13 @@
-# Handover: write the 500 reference summaries
+# Historical handover: the completed reference-summary pass
 
-**Last Updated**: 2026-08-29
+**Last Updated**: 2026-12-29
 
-A prompt for a fresh editor session with a strong model. It is self-contained:
-read this file, then work. Nothing here needs the rest of the plan in your head.
+Completed on 2026-08-29. The training-only helper, queue, reference output and
+`tests/fixtures/reference/` directory were retired on 2026-12-29. The commands
+below describe the old pass and do not run against the current tree.
+
+Historical record of the completed pass. The original instructions remain below
+for audit only; they are not current operator guidance.
 
 ## What you are doing
 
@@ -153,8 +157,6 @@ them if that is too much, and the harness follows.
 
 ## See also
 
-- [`docs/how-to/fine-tune-a-model.md`](../docs/how-to/fine-tune-a-model.md) - what
-  the reference set is for, and the rest of the training path.
-- [`TODO/20260827-summarizer-fine-tuning-plan.md`](20260827-summarizer-fine-tuning-plan.md) -
-  row 5, which owns this task, and the decisions behind it.
+- [`docs/concepts/config/model-file.md`](../docs/concepts/config/model-file.md) -
+  the current model selection and the retirement of the training-only config.
 - [`CLAUDE.md`](../CLAUDE.md) - section 0b for voice, Guardrail #11 for the fence.
