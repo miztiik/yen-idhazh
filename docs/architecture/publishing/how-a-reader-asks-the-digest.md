@@ -59,19 +59,20 @@ crafted link cannot put its own text in front of the model.
   as the model writes it.
 - The answer is the model's own words, with
   [addresses and unread citations removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
-  Each citation is a small number linking its story, numbered as the model was
-  given the stories, so the answer, the sources, the checks and the model's
-  thinking agree. When the answer ends, the cited stories fold behind a
-  "N sources" pill under it, or every story read when it cites none. Every
-  source wears a dot, running from red for the first to ice blue for the last.
-  A count leads with its number. With no story in the window, the page names the
-  days searched. A source opens in a new tab, so reading it never unloads the
-  chat's model.
+  The words carry no source numbers. When the answer ends, the stories it cites,
+  or every story read when it cites none, fold behind an "N sources" pill under
+  it, numbered from 1 in the order the model was given them. Each source wears a
+  numbered seal, running from red for the first to ice blue for the last. Under
+  the pointer or keyboard focus its row takes the seal's tint, the seal fills and
+  the arrow flies. The checks name sources by these numbers; the model's exact
+  words keep the numbers it was given. A count leads with its number. With no
+  story in the window, the page names the days searched. A source opens in a new
+  tab, so reading it never unloads the chat's model.
 - Once checked, each sentence that states something is listed as supported by
   its story, not found in the stories or contradicted by them, and the model's
   words as it wrote them are one tap away. The page shows no scores.
-- Under each answer, a row holds Copy (the shown words, their numbers and each
-  story's address), the thumbs, with a reason on a thumb down, and how long it
+- Under each answer, a row holds Copy (the shown words, then each listed source
+  with its number and address), the thumbs, with a reason on a thumb down, and how long it
   took: the model by its `name` ("on processor" for a CPU build), the total time
   from the question to the finished answer, the tokens in and out of the planning
   call and the answer together, the writing speed and the time to the first

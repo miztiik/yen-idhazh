@@ -58,7 +58,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'SlidingGroove.svelte',
 		'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte', 'SpeedControl.svelte', 'SpeedWheel.svelte',
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
-		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte', 'VoiceMenu.svelte',
+		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte', 'VoiceMenu.svelte', 'WayOutArrow.svelte',
 		'ConsoleSources.svelte', 'WindowControl.svelte', 'WindowControlSource.svelte', 'WindowCoverage.svelte'
 	],
 	'src/lib/components/stories': [

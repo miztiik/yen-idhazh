@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -438,13 +438,14 @@ secondary links quieter than the action that continues the current task.
 
 The chat page reads as a conversation: the question in a tinted bubble on the
 right, the answer straight on the page at the reading measure, one reading font,
-and each citation a small warm number (`--chat-cite-*`), so the words come
-first. Above an answer, its steps are one quiet column that can be opened:
-what was understood, searched, sent and thought. Below it, each checked
-sentence carries its verdict in words with a `--band-*` icon, and the colour only
-repeats the words. Sources fold behind a pill of dots that run through the colour
-range, red for the first and ice blue for the last (`--thermal-hot` to
-`--thermal-cold`), and a foldaway part shows its outline only while open. A count
+and no source numbers inside the words, so the words come first. Above an answer,
+its steps are one quiet column that can be opened: what was understood, searched,
+sent and thought. Below it, each checked sentence carries its verdict in words
+with a `--band-*` icon, and the colour only repeats the words. Sources fold behind
+a pill of three rings; opened, each row carries one tinted, numbered seal that
+runs through the colour range, red for the first and ice blue for the last
+(`--thermal-hot` to `--thermal-cold`), and the same way-out arrow as
+`Read the original`. A foldaway part shows its outline only while open. A count
 leads with its number.
 The wordmark gradient marks the chat itself - its spark, the send button, the
 waiting dots, the download bar and the question box's outline while the reader

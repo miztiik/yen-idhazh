@@ -1,37 +1,43 @@
 <script lang="ts">
-	/** Which stories does an answer cite, and where does each live? */
+	/** Which stories does an answer list as its sources, and where does each live? */
 	import { base } from '$app/paths';
 	import type { SourceStory } from '$lib/chat/hold-conversation.svelte';
+	import WayOutArrow from '$lib/components/WayOutArrow.svelte';
 	import { dayMonth } from '$lib/format';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { storyHref } from '$lib/links';
 
-	let { sources, order, label }: { sources: SourceStory[]; order: number[]; label: string } = $props();
+	let { sources, label }: { sources: SourceStory[]; label: string } = $props();
 
-	// The dots run through the colour range: red for the first source listed, ice blue for the last.
-	const heat = (index: number) => (order.length < 2 ? 1 : 1 - index / (order.length - 1));
+	// The seals run through the colour range: red for the first source listed, ice blue for the last.
+	const heat = (index: number) => (sources.length < 2 ? 1 : 1 - index / (sources.length - 1));
 </script>
 
 <details class="chat-disclosure cited">
 	<summary>
 		<span class="stack" aria-hidden="true">
-			{#each order.slice(0, 3) as number, index (number)}<i class="dot" style:--heat={heat(index)}></i>{/each}
+			{#each sources.slice(0, 3) as story, index (story)}<i class="seal" style:--heat={heat(index)}></i>{/each}
 		</span>
 		{label}
 		<span class="chevron" aria-hidden="true"><Icon id="choice-list" size={12} /></span>
 	</summary>
 	<ol class="sources" aria-label="Sources">
-		{#each order as number, index (number)}
-			{@const story = sources[number - 1]}
+		{#each sources as story, index (`${story.date}/${story.item_id}`)}
 			<li>
 				<!-- A new tab, so reading a source never unloads the chat's model. -->
-				<a href={storyHref(base, story.date, story.item_id)} target="_blank" rel="noopener" title={story.title}>
-					<i class="dot" style:--heat={heat(index)} aria-hidden="true"></i>
-					<span class="cite-mark">{number}</span>
+				<a
+					href={storyHref(base, story.date, story.item_id)}
+					target="_blank"
+					rel="noopener"
+					title={story.title}
+					style:--heat={heat(index)}
+				>
+					<span class="seal">{index + 1}</span>
 					<span class="text">
 						<span class="title">{story.title}</span>
 						<span class="from">{story.source_name} &middot; {dayMonth(story.date)}</span>
 					</span>
+					<WayOutArrow />
 				</a>
 			</li>
 		{/each}
@@ -46,23 +52,44 @@
 	summary:hover {
 		color: var(--color-text);
 	}
-	.dot {
-		flex: none;
-		inline-size: 0.625rem;
-		block-size: 0.625rem;
-		border-radius: var(--radius-full);
-		background: color-mix(in oklch longer hue, var(--thermal-hot) calc(var(--heat) * 100%), var(--thermal-cold));
+	a,
+	.stack .seal {
+		--seal: color-mix(in oklch longer hue, var(--thermal-hot) calc(var(--heat) * 100%), var(--thermal-cold));
 	}
-	/* The first three stories as overlapping dots. */
+	/* A tinted, ringed mark that carries the source's number. */
+	.seal {
+		display: inline-grid;
+		flex: none;
+		place-items: center;
+		inline-size: 1.125rem;
+		block-size: 1.125rem;
+		border: 1px solid color-mix(in oklab, var(--seal) 55%, transparent);
+		border-radius: var(--radius-full);
+		background: color-mix(in oklab, var(--seal) 18%, transparent);
+		color: color-mix(in oklab, var(--seal) 65%, var(--color-text));
+		font-size: 0.625rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
+		transition:
+			background-color var(--dur-fast) var(--ease-standard),
+			border-color var(--dur-fast) var(--ease-standard),
+			color var(--dur-fast) var(--ease-standard);
+	}
+	/* The first three sources as overlapping rings, until the list shows them all. */
 	.stack {
 		display: inline-flex;
 	}
-	.stack .dot {
-		box-sizing: content-box;
-		border: 2px solid var(--color-bg);
+	.stack .seal {
+		inline-size: 0.625rem;
+		block-size: 0.625rem;
+		background: color-mix(in oklab, var(--seal) 30%, var(--color-bg));
 	}
-	.stack .dot + .dot {
+	.stack .seal + .seal {
 		margin-inline-start: -0.3rem;
+	}
+	.cited[open] .stack {
+		display: none;
 	}
 	.sources {
 		padding-inline: var(--space-2);
@@ -72,15 +99,27 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		min-block-size: 1.75rem;
+		min-block-size: 2rem;
+		border-radius: var(--radius-md);
+		padding-inline: var(--space-2);
 		color: var(--color-text-secondary);
 		line-height: var(--leading-sm);
+		transition: background-color var(--dur-fast) var(--ease-standard);
 	}
-	a:hover {
+	a:hover,
+	a:focus-visible {
+		background: color-mix(in oklab, var(--seal) 10%, transparent);
 		color: var(--color-text);
 	}
-	a:hover .title {
+	a:hover .title,
+	a:focus-visible .title {
 		text-decoration: underline;
+	}
+	a:hover .seal,
+	a:focus-visible .seal {
+		border-color: var(--seal);
+		background: var(--seal);
+		color: var(--color-bg);
 	}
 	.text {
 		display: flex;
@@ -111,11 +150,9 @@
 			align-items: flex-start;
 			padding-block: var(--space-1);
 		}
-		a .dot {
-			margin-block-start: 0.4rem;
-		}
-		.cite-mark {
-			margin-block-start: 0.15rem;
+		a .seal,
+		a :global(.way-out) {
+			margin-block-start: 0.1rem;
 		}
 		.text {
 			flex-direction: column;

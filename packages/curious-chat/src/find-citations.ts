@@ -10,3 +10,7 @@ export const STORY_CREDIT = new RegExp(
   String.raw`\s*\([^()]*${CREDIT_DAY}\)|^[^.!?()\n]{1,60}${CREDIT_DAY}\s+[\u2013\u2014-]\s+`, "gmu");
 
 export const markedNumbers = (list: string) => list.match(/\d+/gu)!.map(Number);
+
+/** A shown answer's words without its "[n]" citations, for a reader who gets the stories as a list. */
+export const withoutCitations = (shown: string) =>
+  shown.replace(/^(?:\[\d{1,3}\])+[^\S\n]*|[^\S\n]*\[\d{1,3}\]/gmu, "");
