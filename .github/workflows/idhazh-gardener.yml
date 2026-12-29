@@ -349,7 +349,7 @@ jobs:
           set -euo pipefail
           echo "run_id=${PLANNED_RUN_ID:-$(date -u +%F)-$GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
 
-      # Shallow, because 29 wakes out of 30 only read one committed file. The
+      # Shallow, because six wakes out of seven only read one committed file. The
       # full history is fetched below, and only when there is something to do.
       # Both checkouts take `main` as it is now rather than the commit this run
       # was created at: the shards pushed after that, and a rewrite of the old
@@ -379,7 +379,7 @@ jobs:
           echo "nothing to squash - fewer than every_days in config/gardener/corpus-squash.json have passed"
 
       # Everything below only runs on the day the squash is due, which is why the
-      # full clone happens about twelve times a year rather than daily.
+      # full clone happens about fifty-two times a year rather than daily.
       - uses: actions/checkout@v6
         if: steps.due.outputs.due == 'true'
         with:

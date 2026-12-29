@@ -1,6 +1,6 @@
 {
   "dry_run": false,
-  "every_days": 30,
+  "every_days": 7,
   "kind": "history",
   "lifecycle_status": "active",
   "max_deletes_per_run": null,

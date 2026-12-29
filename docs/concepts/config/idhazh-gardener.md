@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-29
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -196,7 +196,7 @@ matrix.
 | Key | Committed | What it decides |
 | --- | --- | --- |
 | `window` | `{unit: days, value: 7}` | How many days of history a squash keeps |
-| `every_days` | `30` | How many whole days apart two squashes may run |
+| `every_days` | `7` | How many whole days apart two squashes may run |
 | `push_attempts` | `3` | How many pushes one run makes in all. Only a moved `main` triggers a retry. If it moves on every try, no checkpoint lands and the squash is due again at the next daily wake |
 | `push_retry_delay_seconds` | `60` | How long to wait before fetching the moved tip of `main` and squashing again |
 | `owns` | `["corpus"]` | Permission ceiling; the task writes only `corpus-squash.meta.json` in the configured article collection |
@@ -223,6 +223,14 @@ The other retention declarations and the collection declaration ship
 `dry_run: true`. A compaction's `month_deletes_dry_run` is `false` in some and
 `true` in the rest, and no month is dropped either way, because every monthly
 window is forever. The commit that turns a switch live says why.
+
+## Design rationale
+
+The history task runs weekly and keeps seven days. This bounds the history
+added between rewrites more tightly than a 30-day cadence, but each rewrite
+still force-pushes `main` and recreates the retained commit IDs. Stale branches
+must be removed separately because one branch on the pre-squash history keeps
+the full clone large.
 
 ## What the loader refuses
 

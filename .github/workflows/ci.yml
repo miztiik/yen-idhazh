@@ -70,6 +70,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          # History is only compared by commit and file name; old contents arrive if a command reads them.
+          filter: blob:none
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -134,6 +136,7 @@ jobs:
         with:
           # The config check reads which files the change adds under config/.
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - uses: actions/setup-node@v7
