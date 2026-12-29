@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Rank a day</title>
+	<link rel="stylesheet" href="explainer.css">
+	<script src="page-shell.js"></script>
+	<style>
+		.weights h2 { margin: 0 0 1rem; font-size: 1.25rem; }
+		@media (min-width: 860px) { .weights { position: sticky; top: 1rem; } }
+		.lists > h2:first-child { margin-block-start: 0; }
+		.stories { display: grid; gap: 0.6rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
+		.story {
+			position: relative;
+			display: grid;
+			grid-template-columns: 2rem minmax(0, 1fr) auto;
+			gap: 0.2rem 0.75rem;
+			border: 1px solid var(--rule);
+			border-radius: 0.75rem;
+			background: var(--surface);
+			padding: 0.75rem 0.9rem;
+		}
+		#chosen .story { box-shadow: var(--lift); }
+		#held .story { background: transparent; border-style: dashed; }
+		#held .story .title { color: var(--text-2); font-weight: 600; }
+		.rank { grid-row: span 3; align-self: start; color: var(--accent); font-size: 1.6rem; font-weight: 700; }
+		.title { font-weight: 650; }
+		.score { font-weight: 700; font-variant-numeric: tabular-nums; }
+		.meta, .why { grid-column: 2 / -1; margin: 0; color: var(--text-3); font-size: 0.8rem; }
+		.story .parts-bar { grid-column: 2 / -1; block-size: 0.5rem; margin-block-start: 0.25rem; }
+		.why { color: var(--text-2); }
+		#held .why { color: var(--text); }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>Rank a day</h1>
+		<p class="lead">Thirteen made-up stories from one day. Move the weights and watch the order change. The rules that hold a story back stay the same.</p>
+
+		<div class="columns">
+			<aside class="panel weights" aria-labelledby="weights-title">
+				<h2 id="weights-title">Weights</h2>
+				<form id="weights"></form>
+				<button type="button" class="pill" id="reset">Default weights</button>
+			</aside>
+			<div class="lists">
+				<h2>Top stories</h2>
+				<p class="quiet" id="too-few" hidden>Fewer than three stories would lead, so the block would not show.</p>
+				<ol class="stories" id="chosen" aria-live="polite"></ol>
+				<h2>Held back</h2>
+				<ol class="stories" id="held"></ol>
+			</div>
+		</div>
+	</main>
+	<footer>
+		The variety rules in full: <a href="../../architecture/publishing/how-top-stories-are-scored.md#filling-the-five-seats">filling the five seats</a>.
+	</footer>
+	<script src="score-top-stories.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { PARTS, DEFAULTS, EXAMPLE_DAY, rankStories } = window.topStoryScore;
+			const HELD = {
+				'block-full': 'All five seats are taken.',
+				'section-full': 'Its section already has two.',
+				'same-feed': 'Its feed already leads a story.',
+				'same-subject': 'Another story on this subject already leads.',
+				'not-confident': 'Its summary is not trusted enough to lead.',
+				'no-reason': 'There is nothing true to say about why it would lead.'
+			};
+			const form = document.getElementById('weights');
+			const chosenList = document.getElementById('chosen');
+			const heldList = document.getElementById('held');
+			const rows = new Map();
+			let weights = { ...DEFAULTS.weights };
+
+			for (const { key, name } of PARTS) {
+				const holder = document.createElement('div');
+				holder.className = 'slider part-' + key;
+				holder.innerHTML = '<label for="w-' + key + '"><span class="swatch"></span></label><output for="w-' + key + '"></output>' +
+					'<input type="range" id="w-' + key + '" min="0" max="100">';
+				holder.querySelector('label').append(name);
+				form.append(holder);
+			}
+
+			function el(tag, className, text) {
+				const node = document.createElement(tag);
+				if (className) node.className = className;
+				if (text !== undefined) node.textContent = text;
+				return node;
+			}
+
+			function rowFor(story) {
+				let row = rows.get(story.id);
+				if (!row) {
+					row = el('li', 'story');
+					const bar = el('div', 'parts-bar');
+					for (const { key } of PARTS) bar.append(el('span', 'part-' + key));
+					const facts = [
+						story.section.replace('-', ' and '),
+						story.newsrooms === story.newsroomsToday
+							? story.newsrooms + (story.newsrooms === 1 ? ' newsroom' : ' newsrooms')
+							: story.newsrooms + ' newsrooms, ' + story.newsroomsToday + ' today',
+						'newest ' + story.hoursOld + ' h ago'
+					];
+					if (story.headlineFromYesterday) facts.push('headline from yesterday');
+					if (story.subject) facts.push('watched: ' + story.subject);
+					row.append(el('span', 'rank'), el('span', 'title', story.title), el('span', 'score'),
+						el('p', 'meta', facts.join(' \u00b7 ')), bar, el('p', 'why'));
+					rows.set(story.id, row);
+				}
+				return row;
+			}
+
+			function show(list, entries, ranked) {
+				list.replaceChildren(...entries.map((entry, index) => {
+					const row = rowFor(entry.story);
+					row.querySelector('.rank').textContent = ranked ? String(index + 1) : '';
+					row.querySelector('.score').textContent = entry.score === undefined ? '' : entry.score.toFixed(2);
+					row.querySelector('.why').textContent = !entry.refusal
+						? entry.reason + '.'
+						: entry.setAside
+							? 'Yesterday\u2019s one seat is taken, and no seat is left.'
+							: HELD[entry.refusal];
+					const bar = row.querySelector('.parts-bar');
+					bar.hidden = entry.points === undefined;
+					if (entry.points) {
+						PARTS.forEach(({ key }, at) => (bar.children[at].style.flex = '0 0 ' + entry.points[key] * 100 + '%'));
+					}
+					return row;
+				}));
+			}
+
+			function render() {
+				const result = rankStories(EXAMPLE_DAY, { ...DEFAULTS, weights });
+				const before = new Map([...rows].map(([id, row]) => [id, row.getBoundingClientRect().top]));
+				show(chosenList, result.chosen, true);
+				const held = [...result.held].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+				show(heldList, held, false);
+				document.getElementById('too-few').hidden = !result.belowMinimum;
+				if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+				for (const [id, row] of rows) {
+					const was = before.get(id);
+					const moved = was === undefined ? 0 : was - row.getBoundingClientRect().top;
+					if (moved) {
+						row.animate([{ transform: 'translateY(' + moved + 'px)' }, { transform: 'none' }],
+							{ duration: 420, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+					}
+				}
+			}
+
+			/** The sliders hold points; the scorer needs shares that add up to 1. */
+			function readWeights() {
+				const points = PARTS.map(({ key }) => Number(document.getElementById('w-' + key).value));
+				const total = points.reduce((sum, value) => sum + value, 0);
+				if (total > 0) weights = Object.fromEntries(PARTS.map(({ key }, at) => [key, points[at] / total]));
+				for (const { key } of PARTS) {
+					form.querySelector('output[for="w-' + key + '"]').textContent = Math.round(weights[key] * 100) + '%';
+				}
+			}
+
+			function reset() {
+				for (const { key } of PARTS) document.getElementById('w-' + key).value = DEFAULTS.weights[key] * 100;
+				weights = { ...DEFAULTS.weights };
+				readWeights();
+				render();
+			}
+
+			form.addEventListener('input', () => {
+				readWeights();
+				render();
+			});
+			document.getElementById('reset').addEventListener('click', reset);
+			reset();
+		})();
+	</script>
+</body>
+</html>

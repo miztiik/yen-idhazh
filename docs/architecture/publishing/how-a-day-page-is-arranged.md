@@ -1,6 +1,6 @@
 # How a day page is arranged
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 A day page from top to bottom: the header that names the day, the topic row, the
 leading block, the story stream and the footer that is its links and nothing
@@ -23,7 +23,7 @@ carrying why it leads. Below `ui.leading_min` the block does not render and the
 day goes straight to the stream. What the block shows a reader is
 [../../concepts/digest.md](../../concepts/digest.md#the-days-leading-stories);
 how a lead is chosen is
-[../sources/discovery.md](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories).
+[how-top-stories-are-scored.md](how-top-stories-are-scored.md).
 Its cards, their newsroom squares and the panel that opens under a row are
 `frontend/src/lib/components/stories/`, tuned by `digest.story_board`. A card's
 reports come from the day file itself; only opening a story that ran before reads
@@ -260,5 +260,5 @@ Grouping the all-topics page by topic is hierarchy, not truncation, and the dist
 - [how-a-reader-finds-a-story.md](how-a-reader-finds-a-story.md) - the filter panel that spans both columns.
 - [layout.md](layout.md) - the frame, the routes and the rule against re-ordering a published day.
 - [../../concepts/digest.md](../../concepts/digest.md) - what the leading block is for a reader.
-- [../sources/discovery.md](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories) - how a lead is chosen.
+- [how-top-stories-are-scored.md](how-top-stories-are-scored.md) - how a lead is chosen.
 - [../../concepts/config/appearance.md](../../concepts/config/appearance.md) - the `ui.*` and `frame.*` knobs this page reads.

@@ -1,6 +1,6 @@
 # Placement
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 How admitted stories are ordered and filed in a published day.
 
@@ -39,7 +39,7 @@ For a current run, keep the order delivered by the verified selection.
 
 Keep run blocks in publication order. `introduced_by_run` must never decrease down the day's items. Sorting the whole day would move stories a reader had already read, so sorting and head constraints apply within each run's block.
 
-The leading block is separate. Assemble chooses it across the finished day and may refresh it each run without reordering the stream. It scores each story from 0 to 1 on how many newsrooms carried it, today and on the last earlier day it ran, on how new its newest report is, on where its article stands on the selection score, and on whether it names a watched subject. [The published order](../architecture/publishing/how-a-day-is-ordered-and-what-each-desk-published.md#the-weighted-score-that-chooses-the-leading-block) owns that formula.
+The leading block is separate. Assemble chooses it across the finished day and may refresh it each run without reordering the stream. It scores each story from 0 to 1 on how many newsrooms carried it, today and on the last earlier day it ran, on how new its newest report is, on where its article stands on the selection score, and on whether it names a watched subject. [how top stories are scored](../architecture/publishing/how-top-stories-are-scored.md) owns that formula.
 
 ### The leading score's freshness curve
 

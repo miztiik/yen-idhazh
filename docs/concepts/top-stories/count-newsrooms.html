@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Count newsrooms</title>
+	<link rel="stylesheet" href="explainer.css">
+	<script src="page-shell.js"></script>
+	<style>
+		td input { inline-size: 1.15rem; block-size: 1.15rem; accent-color: var(--part-reach); }
+		td.today input { accent-color: var(--part-today); }
+		th:not(:first-child), td:not(:first-child) { inline-size: 7rem; text-align: center; }
+		.feed { color: var(--text-3); font-size: 0.8rem; }
+		.groups { display: grid; gap: 0.75rem; margin-block-start: 1rem; }
+		@media (min-width: 720px) { .groups { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+		.group { border: 1px solid var(--rule); border-radius: 0.75rem; background: var(--surface); padding: 0.75rem; }
+		.group.both { background: color-mix(in srgb, var(--part-reach) 12%, var(--surface)); }
+		.group h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+		.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; min-block-size: 2rem; margin: 0; padding: 0; list-style: none; }
+		.chips li { border-radius: 999px; background: var(--sunken); padding: 0.2rem 0.7rem; font-size: 0.8rem; }
+		.card-line { margin: 0 0 1rem; font-size: 1.6rem; font-weight: 700; }
+		.shares { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 0.5rem 0.75rem; align-items: center; }
+		.track { block-size: 0.75rem; border-radius: 999px; background: var(--sunken); overflow: hidden; }
+		.track span { display: block; block-size: 100%; background: var(--part); transition: inline-size 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+		.value { font-variant-numeric: tabular-nums; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>Count newsrooms</h1>
+		<p class="lead">A story's headline number counts every newsroom that ran it today or on the last earlier day it ran, each one once. Tick who reported it.</p>
+
+		<div class="panel">
+			<table>
+				<thead><tr><th scope="col">Feed</th><th scope="col">Last earlier day</th><th scope="col">Today</th></tr></thead>
+				<tbody id="feeds"></tbody>
+			</table>
+			<p class="quiet">Two feeds of one publisher are one newsroom. Only the last earlier day counts, so a story that runs all week does not collect a week of newsrooms.</p>
+		</div>
+
+		<h2>Who reported when</h2>
+		<div class="groups">
+			<section class="group"><h3>Only the earlier day</h3><ul class="chips" id="only-earlier"></ul></section>
+			<section class="group both"><h3>Both days</h3><ul class="chips" id="both"></ul></section>
+			<section class="group"><h3>Only today</h3><ul class="chips" id="only-today"></ul></section>
+		</div>
+
+		<h2>What the card says</h2>
+		<div class="panel" aria-live="polite">
+			<p class="card-line" id="card-line"></p>
+			<p class="quiet" id="note"></p>
+			<div class="shares">
+				<span class="part-reach">Two days part</span><span class="track part-reach"><span id="reach-bar"></span></span><span class="value" id="reach-share"></span>
+				<span class="part-today">Today part</span><span class="track part-today"><span id="today-bar"></span></span><span class="value" id="today-share"></span>
+			</div>
+		</div>
+	</main>
+	<footer>
+		The exact rule: <a href="../../architecture/publishing/how-top-stories-are-scored.md#counting-newsrooms">counting newsrooms</a>.
+	</footer>
+	<script src="score-top-stories.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const { DEFAULTS, newsroomShare } = window.topStoryScore;
+			// Newsroom, feed note, ran it on the earlier day, ran it today.
+			const FEEDS = [
+				['World Wire', '', true, true],
+				['Global Desk', '', true, true],
+				['Metro News', 'city feed', true, false],
+				['Metro News', 'business feed', false, true],
+				['Harbour Post', '', true, false],
+				['Coast Times', '', true, false],
+				['District Post', '', false, true],
+				['Tech Daily', '', false, true]
+			];
+			const body = document.getElementById('feeds');
+			FEEDS.forEach(([newsroom, note, earlier, today], index) => {
+				const row = body.insertRow();
+				const name = row.insertCell();
+				name.append(newsroom);
+				if (note) {
+					const feed = document.createElement('span');
+					feed.className = 'feed';
+					feed.textContent = ' \u00b7 ' + note;
+					name.append(feed);
+				}
+				for (const [day, ticked] of [['earlier', earlier], ['today', today]]) {
+					const cell = row.insertCell();
+					cell.className = day;
+					const box = document.createElement('input');
+					box.type = 'checkbox';
+					box.checked = ticked;
+					box.dataset.day = day;
+					box.dataset.feed = index;
+					box.setAttribute('aria-label', [newsroom, note, day === 'today' ? 'today' : 'earlier day'].filter(Boolean).join(', '));
+					cell.append(box);
+				}
+			});
+
+			const ticked = (day) => new Set([...body.querySelectorAll('input[data-day="' + day + '"]:checked')]
+				.map((box) => FEEDS[Number(box.dataset.feed)][0]));
+			const chips = (id, names) => document.getElementById(id).replaceChildren(...[...names].map((name) => {
+				const chip = document.createElement('li');
+				chip.textContent = name;
+				return chip;
+			}));
+			const rooms = (count) => count + (count === 1 ? ' newsroom' : ' newsrooms');
+
+			function render() {
+				const earlier = ticked('earlier');
+				const today = ticked('today');
+				const all = new Set([...earlier, ...today]);
+				chips('only-earlier', [...earlier].filter((name) => !today.has(name)));
+				chips('both', [...today].filter((name) => earlier.has(name)));
+				chips('only-today', [...today].filter((name) => !earlier.has(name)));
+				const line = document.getElementById('card-line');
+				const note = document.getElementById('note');
+				const reach = today.size ? newsroomShare(all.size, DEFAULTS.fullNewsrooms) : 0;
+				const now = today.size ? newsroomShare(today.size, DEFAULTS.fullNewsrooms) : 0;
+				if (!today.size) {
+					line.textContent = 'Not on today\u2019s page';
+					note.textContent = 'With no report today, the story cannot lead today.';
+				} else {
+					line.textContent = all.size > today.size ? rooms(all.size) + ' \u00b7 ' + today.size + ' today' : rooms(today.size);
+					const shared = earlier.size + today.size - all.size;
+					note.textContent = all.size > today.size
+						? today.size + ' today + ' + earlier.size + ' earlier \u2212 ' + shared + ' on both days = ' + all.size
+						: 'No newsroom ran it only on the earlier day, so today\u2019s count is the whole count.';
+				}
+				for (const [id, share] of [['reach', reach], ['today', now]]) {
+					document.getElementById(id + '-bar').style.inlineSize = share * 100 + '%';
+					document.getElementById(id + '-share').textContent = share.toFixed(2);
+				}
+			}
+
+			body.addEventListener('change', render);
+			render();
+		})();
+	</script>
+</body>
+</html>
