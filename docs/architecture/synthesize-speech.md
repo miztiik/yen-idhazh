@@ -158,12 +158,13 @@ refuses insecure addresses and unsafe paths before the page can start.
 
 ## On the published site
 
-Each card's **Listen** button, and **Listen to N stories** above the list, open
-the same player, which reads the page's stories in the order it shows them.
-Nothing loads until a press: the player is its own chunk, and the voice downloads
-on the first one. Reading carries on while the reader moves between the home page,
-a day and its sections for the same day, and stops on any other page. A story the
-pager has not drawn yet is drawn when the voice reaches it.
+Each card's **Listen** button opens the player, which reads the page's stories
+from that card on, in the order it shows them; the speaker beside **Top stories**
+reads just those. Nothing loads until a press: the player is its own chunk, and
+the voice downloads on the first one, its size shown while it arrives. Reading
+carries on while the reader moves between the home page, a day and its sections
+for the same day, and stops on any other page. A story the pager has not drawn
+yet is drawn when the voice reaches it.
 
 Where the voices cannot run or download, the browser's own voice reads in the same
 player, and if the player itself cannot load, it reads that one story. With no

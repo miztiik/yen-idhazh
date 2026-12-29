@@ -15,7 +15,6 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 	let playing = $state(false);
 	let loading = $state(false);
 	let browserVoice = $state(false);
-	let firstUse = $state(false);
 	let latest = $state.raw<ReadingState | null>(null);
 	let session: ListeningSession | null = null;
 	let opening: Promise<ListeningSession> | null = null;
@@ -27,10 +26,6 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 	const voicesRun = () =>
 		config?.enabled === true && typeof Worker === 'function' && typeof WebAssembly === 'object';
 
-	if (typeof window !== 'undefined' && voicesRun() && 'caches' in window) {
-		void caches.has(config!.cache_name).then((kept) => (firstUse = !kept), () => {});
-	}
-
 	function sync(state: ReadingState): void {
 		// The reader reports its idle state on subscribe, before the story it loaded for is read.
 		if (waiting) return;
@@ -40,7 +35,6 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		playing = story !== null && state.wantsPlay;
 		loading = playing && state.status === 'loading';
 		browserVoice = state.fallback !== null;
-		if (state.status === 'playing' && state.fallback === null) firstUse = false;
 	}
 
 	function open(): Promise<ListeningSession> {
@@ -118,9 +112,6 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 		get supported() {
 			return config !== null && typeof window !== 'undefined' && (voicesRun() || 'speechSynthesis' in window);
 		},
-		get firstUse() {
-			return firstUse;
-		},
 		get story() {
 			return story;
 		},
@@ -156,10 +147,6 @@ export function createSiteListening(config: BrowserSpeechConfig | null): Listeni
 			if (list === name && story !== null) return toggle();
 			list = name;
 			play(stories, 0);
-		},
-		pressAll() {
-			if (story !== null) toggle();
-			else if (page) play(page.stories, 0);
 		},
 		show(next) {
 			page = next;

@@ -1,6 +1,6 @@
 # Icon provenance
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 ## Source
 
@@ -44,6 +44,9 @@ that added them.
 The listening player's `play`, `pause`, `rotate-ccw`, `skip-forward`,
 `skip-back`, `shuffle`, `user-round`, `minus` and `plus` are unmodified Lucide
 0.544.0 sources of the same names.
+`speaker-waves` is original project artwork: the speaker shape of Lucide
+`volume-2` with three arcs, so they can light one after another while the top
+stories are read.
 
 Each vendored file keeps its upstream geometry, 24-unit box and `currentColor`
 stroke. The filename is a semantic id this project chose - `topic-ai`, not
