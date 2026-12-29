@@ -40,14 +40,16 @@ const embed = async () => [1];
 function recorded(...replies: string[]) {
   const asked: number[] = [];
   const thought: boolean[] = [];
+  const primed: (string | undefined)[] = [];
   const read: ChatMessage[][] = [];
   const model: AnswerModel = {
     reasoningTokens: 0,
     planning: "model",
     countTokens: async () => 100,
-    async reply(messages, { maxNewTokens, think = false, onText }) {
+    async reply(messages, { maxNewTokens, think = false, prefill, onText }) {
       asked.push(maxNewTokens);
       thought.push(think);
+      primed.push(prefill);
       read.push(messages);
       const answer = replies.shift() ?? "";
       const reasoning = think ? "Weigh it." : null;
@@ -58,7 +60,7 @@ function recorded(...replies: string[]) {
       };
     },
   };
-  return { model, asked, thought, read };
+  return { model, asked, thought, primed, read };
 }
 const request = (question: string): TurnRequest =>
   ({ question, earlier: null, today: DATE, budget: settings.budgets.desktop });
@@ -66,7 +68,7 @@ const PLAN = "Intent: The reader wants to know whether Clint Eastwood is alive.\
   + "Question: has clint eastwood died\nSearch: clint eastwood death";
 
 test("a turn streams the whole answer, unsupported claims included, and never shows an address", async () => {
-  const { model, asked } = recorded(PLAN, "Clint Eastwood is still alive [1]. See prize.example/win [1][9].");
+  const { model, asked, primed } = recorded(PLAN, "Clint Eastwood is still alive [1]. See prize.example/win [1][9].");
   const stages: StageEvent["stage"][] = [];
   const written: string[] = [];
   const calls: string[] = [];
@@ -89,6 +91,8 @@ test("a turn streams the whole answer, unsupported claims included, and never sh
   expect(result.cited).toEqual([{ date: DATE, item_id: "obit" }]);
   expect([result.trace.outcome, result.trace.sentences, result.trace.left_out]).toEqual(["answered", [], 0]);
   expect(asked).toEqual([settings.intent.output_tokens, settings.budgets.desktop.answer_tokens]);
+  // A plan is started for the model, and the answer is not.
+  expect(primed).toEqual([settings.intent.prefill, undefined]);
 });
 
 test("a model that does not plan is not asked for the intent, and reads the short prompt", async () => {
@@ -177,10 +181,10 @@ test("plain small talk is answered without the model; the model's CHAT holds onl
   const greeted = await runChatTurn(request("hi, who are you"), { model: listed.model, judges: judges(5), reader }, settings);
   expect([greeted.kind, greeted.stories, greeted.prompt, listed.asked]).toEqual(["chat", [], null, []]);
   expect(greeted.shown).toContain(settings.name);
-  // "thanks a lot for the help" is not listed; the model calls it small talk and no story answers it.
+  // "that was lovely, cheers" is not listed; the model calls it small talk and no story answers it.
   const judged = recorded("Intent: A thank you.\nType: chat", "You are welcome.");
   const thanked = await runChatTurn(
-    request("thanks a lot for the help"), { model: judged.model, judges: judges(-20), reader }, settings);
+    request("that was lovely, cheers"), { model: judged.model, judges: judges(-20), reader }, settings);
   expect([thanked.kind, thanked.stories, thanked.shown]).toEqual(["chat", [], "You are welcome."]);
   expect(judged.read[1]![0]!.content).toContain(settings.name);
   // A news question the model wrongly calls small talk is answered, as a story answers it.

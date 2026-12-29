@@ -42,8 +42,10 @@ beside the chat model.
 A message made only of `small_talk` phrases ("hi, who are you") gets its group's
 `reply`, with no model and no story. For a question or a follow-up, a model
 whose `planning` is `model` (the larger ones) then reads what the reader wants
-and plans the search, in at most `intent.output_tokens` tokens after any
-reasoning (`intent.think`), from a few examples. It replies with labelled lines:
+and plans the search, in at most `intent.output_tokens` tokens, from a few
+examples. It does not reason first (`intent.think`), and its reply is started
+with `intent.prefill`: asked alone, a small reasoning model answered the question
+instead of planning. It replies with labelled lines:
 
 - `Intent:` what the reader wants to understand;
 - `Type:` fact, why, impact, next, compare, who, status, what or chat;
@@ -72,9 +74,11 @@ the question and `keep_topic_share` of its topic words, adds at most
 or colon, and does not speak to the reader ("you", "I"): a statement or a new
 name is the model answering from memory. A search is used only when it is within
 `max_search_words` and `max_chars`, carries no address and names at least one of
-the question's topic words. The question's own words are always searched, so a
-rejected line loses nothing. The export keeps the whole reply, its reasoning,
-and why a question was rejected.
+the question's topic words. A follow-up's question and searches must instead
+name the earlier subject, two of its topic words or all of fewer, or they wander
+to whatever shares a common name. The question's own words are always searched,
+so a rejected line loses nothing. The export keeps the whole reply, its
+reasoning, and why a question was rejected.
 
 ## Rerank
 
@@ -82,7 +86,8 @@ The reranker scores each candidate's title and summary against the question (the
 restated one when kept, else the reader's, which for a follow-up is the previous
 question and the new one) and against each planned search.
 Up to the device's `stories` are kept from those reaching `rerank.keep_logit`
-against the question, and, once any does, from those a search scores at
+against the question and scoring within `rerank.keep_margin` of the best, and,
+once any reaches the floor, from those a search scores at
 `rerank.search_keep_logit` or more. Each story ranks at its best score, a
 search's less `rerank.search_discount`. They are taken one at a time by maximal
 marginal relevance: each is the one that answers best while adding what the
@@ -171,14 +176,18 @@ dropped, so what is checked is the fact. A refusal ("I don't know if ..."), talk
 about answering ("Okay, here is my response"), or a line ending in a colon claims
 nothing.
 
-The verifier is a natural language inference model: for a story's text and a
-claim, it says how likely the story entails the claim and how likely it
-contradicts it. It reads every claim against the stories it cites, and against
-every other story near it in meaning (`verify.premise_similarity_min`). A story
-disputes a claim when it contradicts it (`contradict_min`) more strongly than it
-entails it and reports every figure the claim states; a story silent on a date
-cannot contradict it. A figure written as money ("$96.65", "400 crore rupees")
-must be money in the story too, so an exchange rate cannot support a sum sold.
+The verifier is a natural language inference model: for a passage and a claim,
+it says how likely the passage entails the claim and how likely it contradicts
+it. A story is read as short passages, its title and each sentence with the one
+before it, under its source and day. Each claim is read against the
+`verify.passages` passages sharing most of its words, rarer words counting more,
+and each cited story's closest. A story entails a claim when a passage of it
+does. It disputes a claim when none does, a passage holding `contradict_share` of
+the claim's words contradicts it (`contradict_min`) more strongly than it entails
+it, and the story reports every figure the claim states; a story silent on a
+date cannot contradict it. A figure written as money ("$96.65", "400 crore
+rupees") must be money in the story too, so an exchange rate cannot support a sum
+sold.
 
 | Verdict | When |
 | --- | --- |
@@ -210,13 +219,13 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | --- | --- | --- |
 | `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a reasoning model adds its `reasoning.tokens` to the answer |
 | `think` | on | Whether a model that can reason does so before it answers |
-| `intent` | on, reasoning; 160 tokens, 3 searches of 12 words; question 20 words, 200 characters, share 0.6, 3 new words | The planning call: its rules, examples and guards, and the words that decide a question's type |
+| `intent` | on, no reasoning, started with "Intent:"; 128 tokens, 3 searches of 12 words; question 20 words, 200 characters, share 0.6, 3 new words | The planning call: its rules, examples and guards, and the words that decide a question's type |
 | `retrieve.candidates`, `retrieve.similarity_floor` | 40, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
-| `rerank.enabled`, `rerank.keep_logit`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 2, 0.8 | Reranking, the score below which a story is left out, how many are listed when none reaches it, and the share of relevance against new content |
+| `rerank.enabled`, `rerank.keep_logit`, `rerank.keep_margin`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 8, 2, 0.8 | Reranking, the score below which a story is left out, how far below the best it may score, how many are listed when none reaches the floor, and the share of relevance against new content |
 | `rerank.search_keep_logit`, `rerank.search_discount` | 0, 1 | The score a story needs against a planned search to be read, and how much less that score counts in the ranking |
 | `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |
 | `cite.min_share`, `cite.margin` | 0.5, 0.15 | When a sentence is re-cited from the stories' words |
-| `verify` | entail 0.5, strong entail 0.9, contradict 0.7, similarity 0.35 | The verifier's thresholds |
+| `verify` | entail 0.5, strong entail 0.9, contradict 0.9 by a passage with 0.4 of the claim's words, 4 passages | The verifier's passages and thresholds |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
 | `prompts` | - | The answer rules for each model style, the instruction for each question type and overview, and the small-talk rules |
 
@@ -229,7 +238,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
   against "1,400,000" fails).
 - The verifier can miss a fair paraphrase, and it can pass a claim that swaps who
   did what, such as "prosecutors accuse" for a former official's accusation.
-- The `verify` thresholds are tuned on claims from the case set; the other
+- The `verify` thresholds are tuned on claims from a few answers; the other
   thresholds are estimates.
 
 ## Design rationale
@@ -263,14 +272,19 @@ story says it: a reversed fact scores as high as a true one. A natural language
 inference model reads both and says whether one follows from the other, or
 contradicts it.
 
+### Short passages, not whole stories
+
+Against a whole story of up to 1600 characters, the small verifier missed facts
+one sentence states and called true claims contradicted. On 73 claims from five
+answers, reading the passages that share a claim's words confirmed 22 against 12,
+and the only two it called contradicted were both wrong.
+
 ### One strong entailment decides a dispute
 
 Counting the stories that entail a claim against those that contradict it went
-wrong both ways: unrelated stories read as contradicting disputed true claims, and
-two weak entailments outvoted one clear contradiction. The rules were compared on
-186 claims from case-set answers on which they disagreed, each labelled by hand.
-This one confirms 123 of the 139 true claims and 13 of the 47 false ones;
-counting, with unrelated text read from a similarity of 0.15, confirmed 74 and 41.
+wrong both ways: unrelated stories read as contradicting disputed true claims,
+and two weak entailments outvoted one clear contradiction. So one strong
+entailment carries a disputed claim.
 
 ### Short instructions for the smallest models
 

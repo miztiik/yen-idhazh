@@ -100,7 +100,7 @@ async function openWorker(
 			if (answer.type !== 'counted') throw new Error(`the model worker answered ${answer.type}`);
 			return answer.tokens;
 		},
-		async reply(messages, { maxNewTokens, think = false, onText: onReplyText, signal }) {
+		async reply(messages, { maxNewTokens, think = false, prefill = '', onText: onReplyText, signal }) {
 			await ready();
 			if (signal?.aborted) return stoppedReply('', null);
 			let written = '';
@@ -121,7 +121,7 @@ async function openWorker(
 			};
 			signal?.addEventListener('abort', stop, { once: true });
 			try {
-				const answer = await ask({ type: 'reply', messages, maxNewTokens, think });
+				const answer = await ask({ type: 'reply', messages, maxNewTokens, think, prefill });
 				if (answer.type !== 'replied') throw new Error(`the model worker answered ${answer.type}`);
 				return answer.reply;
 			} finally {

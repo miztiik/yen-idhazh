@@ -17,6 +17,16 @@ const stemsOf = (text: string) => splitWords(text).map(word => stemWord(word.tex
 /** A question typed all in capitals reads to a small model as names and acronyms, so it reads it lower-cased. */
 export const spoken = (question: string) => (/\p{Ll}/u.test(question) ? question : question.toLowerCase());
 
+/**
+ * Whether a follow-up's line names the earlier subject: two of its topic words, or all of fewer. A line
+ * without it wanders to whatever shares a common name.
+ */
+export function namesSubject(line: string, context: string, settings: BrowserChatSettings): boolean {
+  const subject = new Set(topicWords(context, settings).map(word => stemWord(word.text)));
+  const named = new Set(stemsOf(line).filter(stem => subject.has(stem)));
+  return named.size >= Math.min(2, subject.size);
+}
+
 /** Asks for the intent, type, restated question and searches; a follow-up also reads what it points back to. */
 export function buildIntentMessages(
   question: string, earlier: EarlierQuestion | null, settings: BrowserChatSettings,
@@ -75,6 +85,7 @@ export function acceptRewrite(
   if (topic.length > 0 && topic.filter(stem => kept.has(stem)).length / topic.length < keep_topic_share) {
     return reject("drops the question's subject");
   }
+  if (context !== "" && !namesSubject(query, context, settings)) return reject("drops the earlier subject");
   const known = new Set([...stemsOf(question), ...stemsOf(context)]);
   const stop = new Set(settings.stop_words);
   const added = words.filter(word => !stop.has(word.text) && !known.has(stemWord(word.text)));

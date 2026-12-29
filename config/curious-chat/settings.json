@@ -103,7 +103,7 @@
         "reply": "Hello! Ask me anything about the news."
       },
       {
-        "phrases": ["thanks", "thank you", "thanks a lot", "that helps"],
+        "phrases": ["thanks", "thank you", "thanks a lot", "that helps", "for the help", "for your help"],
         "reply": "You're welcome. Ask me anything else about the news."
       },
       {
@@ -121,8 +121,9 @@
     ],
     "intent": {
       "enabled": true,
-      "think": true,
-      "output_tokens": 160,
+      "think": false,
+      "prefill": "Intent:",
+      "output_tokens": 128,
       "max_searches": 3,
       "max_search_words": 12,
       "max_words": 20,
@@ -161,6 +162,7 @@
     "rerank": {
       "enabled": true,
       "keep_logit": -5,
+      "keep_margin": 8,
       "weak_stories": 2,
       "mmr_lambda": 0.8,
       "search_keep_logit": 0,
@@ -168,7 +170,9 @@
     },
     "weak_reply": "I don't know. None of the stories answer that.",
     "cite": { "min_share": 0.5, "margin": 0.15 },
-    "verify": { "entail_min": 0.5, "strong_entail_min": 0.9, "contradict_min": 0.7, "premise_similarity_min": 0.35 },
+    "verify": {
+      "entail_min": 0.5, "strong_entail_min": 0.9, "contradict_min": 0.9, "contradict_share": 0.4, "passages": 4
+    },
     "metrics": {
       "answer_relevancy": true,
       "question_tokens": 40,

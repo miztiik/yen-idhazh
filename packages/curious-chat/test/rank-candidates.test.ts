@@ -20,9 +20,11 @@ test("a rewrite must keep the question's subject and add little", () => {
   // An answer is no search, and a name the reader never gave is a guess.
   expect(accept("clint eastwood is dead.").reason).toBe("a statement");
   expect(accept("clint eastwood died in Carmel").reason).toBe("adds a name");
-  // A follow-up may take its names from the earlier question and story title.
-  expect(acceptRewrite("when does the Harbour Bridge reopen", "when does it reopen",
-    "what did the council decide about the harbour bridge", settings).reason).toBeNull();
+  // A follow-up may take its names from the earlier question and story title, and must keep that subject.
+  const bridge = "what did the council decide about the harbour bridge";
+  expect(acceptRewrite("when does the Harbour Bridge reopen", "when does it reopen", bridge, settings).reason).toBeNull();
+  expect(acceptRewrite("what does the council affect", "who does it affect", bridge, settings).reason)
+    .toBe("drops the earlier subject");
 });
 
 test("the planning turns alternate, a story title arrives fenced and capitals read as speech", () => {
@@ -48,7 +50,7 @@ const candidate = (item_id: string, summary = "", same_story_as: string | null =
   ({ date: "2026-12-23", item_id, title: item_id, summary, same_story_as });
 const rank = (candidates: Candidate[], over: Partial<Parameters<typeof rankCandidates>[3]> = {}, by = judges) =>
   rankCandidates(EASTWOOD, candidates, by, {
-    keep: 3, charsMax: 800, cited: [], floor: -8, weakKeep: 2, lambda: 0.7, stop: new Set<string>(), ...over,
+    keep: 3, charsMax: 800, cited: [], floor: -8, margin: 30, weakKeep: 2, lambda: 0.7, stop: new Set<string>(), ...over,
   });
 const ids = (ranked: Awaited<ReturnType<typeof rank>>) => ranked.kept.map(one => one.item_id);
 
@@ -59,6 +61,8 @@ test("the reranker orders candidates and leaves out those that do not answer", a
   // None answers: the best few are listed.
   const none = await rank([candidate("far"), candidate("gone")], { weakKeep: 1 });
   expect([ids(none), none.weak]).toEqual([["gone"], true]);
+  // A story far below the best one is noise beside it.
+  expect(ids(await rank(candidates, { margin: 3 }))).toEqual(["retold", "near"]);
   // A follow-up's cited story leads, however its words score.
   const followed = await rank(candidates, { keep: 2, cited: [candidate("far")] });
   expect([ids(followed), followed.weak]).toEqual([["far", "retold"], false]);

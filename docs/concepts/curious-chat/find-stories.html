@@ -133,7 +133,7 @@
 				});
 				const ranked = await R.rankCandidates(question, candidates, judges, {
 					keep: budget.stories, charsMax: budget.story_chars, cited: plan.cited,
-					floor: Number(floor.value), weakKeep: settings.rerank.weak_stories,
+					floor: Number(floor.value), margin: settings.rerank.keep_margin, weakKeep: settings.rerank.weak_stories,
 					lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words)
 				});
 				const kept = ranked.kept.map((story) => story.item_id);

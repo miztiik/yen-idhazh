@@ -18,7 +18,7 @@ test("a sentence cites the story its words come from, keeping the model's number
   expect(cite("- Crowds protested across Havana [1]")).toBe("- Crowds protested across Havana [3]");
 });
 
-test("a refusal, a lead-in and words no story holds keep their marks", () => {
+test("a refusal, a lead-in, a question heading and words no story holds keep their marks", () => {
   for (const shown of ["I don't know. None of the stories answer that.", "Here are the latest stories:",
-    "Markets in Tokyo rallied sharply [2]."]) expect(cite(shown)).toBe(shown);
+    "Why did Trump strike the shipyard?", "Markets in Tokyo rallied sharply [2]."]) expect(cite(shown)).toBe(shown);
 });
