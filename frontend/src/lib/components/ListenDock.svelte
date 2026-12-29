@@ -5,8 +5,10 @@
 	import { readingKey } from '$lib/speech/name-reading-key';
 	import type { ReadAlong } from '$lib/speech/read-along';
 	import type { ReadingState, StoryReader } from '$lib/speech/read-stories-aloud';
+	import { shareOfSentence } from '$lib/speech/share-of-sentence';
 	import type { BrowserSpeechConfig } from '@idhazh/common-contracts/config-files/browser-speech-config';
 	import Notice from './Notice.svelte';
+	import SentenceRing from './SentenceRing.svelte';
 	import SentenceWave from './SentenceWave.svelte';
 	import SourceMark from './SourceMark.svelte';
 	import VoiceMenu from './VoiceMenu.svelte';
@@ -66,6 +68,7 @@
 	const reached = $derived(
 		waiting ? (percent ?? 0) / 100 : reading?.word && sentence ? reading.word.to / sentence.text.length : 0
 	);
+	const share = (still: boolean) => shareOfSentence(still ? null : reader.heard(), reading);
 
 	const unavailable = $derived(reading?.unavailable ?? null);
 	// Only a new failure raises the toast; later updates must not reopen a closed one.
@@ -170,9 +173,20 @@
 					<button type="button" class="round" aria-label="Say that again" disabled={waiting} onclick={reader.previousSentence}>
 						<Icon id="rotate-ccw" size={20} />
 					</button>
-					<button type="button" class="play" aria-label={reading.wantsPlay ? 'Pause' : 'Play'} disabled={waiting} onclick={reader.toggle}>
-						<Icon id={reading.wantsPlay ? 'pause' : 'play'} size={20} />
-					</button>
+					<span class="play-ring">
+						<button type="button" class="play" aria-label={reading.wantsPlay ? 'Pause' : 'Play'} disabled={waiting} onclick={reader.toggle}>
+							<Icon id={reading.wantsPlay ? 'pause' : 'play'} size={20} />
+						</button>
+						{#if !waiting && reading.sentences.length > 0}
+							<SentenceRing
+								diameter={48}
+								count={reading.sentences.length}
+								at={reading.sentence}
+								running={reading.status === 'playing'}
+								{share}
+							/>
+						{/if}
+					</span>
 					<button type="button" class="round" aria-label="Next story" disabled={waiting} onclick={reader.nextStory}>
 						<Icon id="skip-forward" size={20} />
 					</button>
@@ -364,10 +378,14 @@
 	.wide {
 		display: none;
 	}
+	.play-ring {
+		position: relative;
+		display: inline-flex;
+		margin-inline: var(--space-1);
+	}
 	.play {
 		inline-size: 3rem;
 		block-size: 3rem;
-		margin-inline: var(--space-1);
 		background: var(--color-accent);
 		color: var(--color-on-accent);
 	}

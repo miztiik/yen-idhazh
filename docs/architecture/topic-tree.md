@@ -301,6 +301,16 @@ fingerprint.
 bar still admits late developments, while a chain that only resembles its latest
 link starts a new event.
 
+**Live joins are wrong far more often than the labelled replay shows.** Each
+labelled set is linked alone, so it holds few of the look-alike reports a 14-day
+tree compares. On 2026-12-29, of 40 later joins in the live tree read by eye, 20
+were different happenings and 4 unclear, while the replay reads 31 of 294 wrong
+joins. Only 1 of those 20 had a founder similarity of 0.90 or more, against 12 of
+the 16 right ones. Raising `tree.founder_floor` trades missed joins for wrong
+ones on the [labelled pairs](../../corpus/encoder-comparison-1/README.md#event-labels):
+from 0.75, wrong joins of 294 and missed joins of 552 are 31 and 102; 0.88 gives
+25 and 138; 0.90 gives 20 and 190.
+
 **One parent, at most one more.** A tree keeps every count and merge rule simple.
 A second link needs the topic's name in a headline, because a wrong link reads as
 a wrong fact and no similarity bar separated right from wrong: topic names are
