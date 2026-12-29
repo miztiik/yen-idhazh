@@ -28,6 +28,23 @@ describe("digest worker item admission", () => {
     expect(result.inputsBytes).toEqual(jsonBytes(pipelineInputs()));
   });
 
+  test("accepts the rank a worker saves, rounded to four decimals", () => {
+    const zero = ["article_pass_rate", "substance_quality_score", "domain_diversity_penalty", "feed_diversity_penalty", "novelty_bonus"];
+    const first = { ...selectedArticle(1), ratings: {
+      base_article_score: 0.0174, marginal_score: 0.0174, recency_score: 0, feed_authority_score: 0.0174,
+      adjustments: zero.map(term => ({ term, value: 0 })),
+    } };
+    // 0.0174 + 0.25 is 0.26739999999999997; the worker saves 0.2674.
+    const worker = workerPayloads(first).map(member => member.name.endsWith(".article.json")
+      ? { ...member, bytes: jsonBytes({ ...JSON.parse(new TextDecoder().decode(member.bytes)), rank_score: 0.2674 }) }
+      : member);
+    const result = readDigestWorkerItems({
+      selection: { ...selection([first]), rank_offset: 0.25 }, dispatchCount: 1, accountingDate: DATE,
+      completedShards: [shard(0, worker)],
+    });
+    expect(result.items[0]?.article?.rank_score).toBe(0.2674);
+  });
+
   test("refuses output filed under the wrong shard or a foreign source", () => {
     const first = selectedArticle(1, { worker: 0 });
     const other = selectedArticle(2, { worker: 1 });
