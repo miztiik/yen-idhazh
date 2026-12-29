@@ -24,13 +24,13 @@ declares it: the repository, the weight format, the device, whether phones get
 it, the download size, the licence and, for a GPU, the largest buffer it binds.
 Six optional fields tune how it writes and what the picker says:
 
-- `chat_template_kwargs` are switches the model's chat template reads, such as
-  `enable_thinking`.
+- `chat_template_kwargs` are switches the model's chat template reads.
 - `system_suffix` is added at the end of every system message. SmolLM3's
   template closes the system turn only when the message carries its
   `/system_override` switch.
-- `max_output_tokens` is the most one reply may write, reasoning included.
-  Without it, the device's `answer_tokens` in `settings.json` decides. It must
+- `reasoning` marks a model that can [reason before it answers](#answering-and-stopping):
+  the text it writes before and after its reasoning (`open`, `close`), and the
+  `tokens` added to its answer limit for it. The answer limit and `tokens` must
   leave room in every device's `context_tokens` for the prompt.
 - `repetition_penalty`, above 1, makes every token already in the prompt or the
   answer less likely, story words and citation marks included. Without it, the
@@ -60,9 +60,10 @@ Today's builds: Gemma 4's per-layer table is one block of over 1 GB, and the
 browser's CPU engine cannot read its lookup tables, so it needs a GPU that binds
 it whole. The CPU engine reads Gemma 3's 4-bit build but writes about 0.2 tokens
 a second with it, and cannot read its 8-bit block tables, so the CPU build takes
-`int8`. LFM3 1.7B is a choice only, off phones: it reasons before it answers,
-so its model file turns its thinking switch off and lets it write 2048 tokens.
-[Its figures](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#current-figures)
+`int8`. Gemma 4 E2B and Qwen3.8 2B reason before they answer. Qwen3.8 2B and
+LFM3 1.7B are choices only, off phones; Qwen3.8 2B's ONNX build is another
+publisher's conversion, and LFM3 1.7B's model file turns its reasoning off.
+[Their figures](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#current-figures)
 are with the others.
 SmolLM3 3B, SmolLM2 1.7B and SmolLM2 360M are choices too. SmolLM2 360M is the
 smallest download and the only one of the three offered to phones and to
@@ -146,9 +147,16 @@ The page talks to the worker as `runChatTurn` needs: it answers messages and
 counts their tokens, one request at a time. Words reach the page as the model
 writes them, and the page shows them as they arrive.
 
-A model may write its reasoning first, between `<think>` tags. The page keeps
-only what follows the reasoning. A model still thinking when it reaches its limit
-leaves no answer. The token count includes the reasoning.
+With `browser.think` on, a model with `reasoning` set reasons before it answers.
+Its template's `enable_thinking` is set on each call, so only the answer is
+reasoned about and the search query is not. The page keeps only what follows the
+reasoning, and the export keeps the reasoning. An answer that comes out empty,
+as when the reasoning used every token, is asked for again without reasoning.
+The token counts include the reasoning.
+
+The markers around the reasoning are the model file's `open` and `close`, or
+`<think>` tags when it names none. Gemma 4's are special tokens, so special
+tokens are decoded and every one the markers do not use is dropped.
 
 A small model can loop, writing one sentence until its limit. A reply that
 repeats a finished sentence stops there, and the repeat is dropped.

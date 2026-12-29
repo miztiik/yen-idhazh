@@ -79,7 +79,7 @@ flowchart TD
     ASKED["A question"] --> QUERY["Query: rules pick the kind,<br/>the chat model adds a search query"]
     QUERY --> RETRIEVE["Retrieve: up to 30 stories<br/>by meaning and headline words"]
     RETRIEVE --> RERANK["Rerank: keep the stories that answer"]
-    RERANK --> WRITE["Write: the chat model answers from<br/>their summaries, in its own words"]
+    RERANK --> WRITE["Write: the chat model reasons if it can,<br/>then answers in its own words"]
     WRITE --> ANSWER["Show it as it is written, with sources"]
     ANSWER -.->|"after"| CHECK["Check: the verifier scores each claim<br/>for the console and the export"]
   end

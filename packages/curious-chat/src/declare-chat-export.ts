@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { QuestionKind } from "./classify-question";
 import { SENTENCE_FLAGS, TimingsSchema, TurnTraceSchema } from "./declare-turn-trace";
 
-export const CHAT_EXPORT_VERSION = "2026-12-28";
+export const CHAT_EXPORT_VERSION = "2026-12-29";
 export const CHAT_EXPORT_CHANGELOG = [{
   version: "2026-12-26",
   change: "Declare the export: app build, model and device, load attempts, and each turn with its stories, "
@@ -34,6 +34,11 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "The reader sees the whole answer: the trace's sentences and the turn's flags are a check made after it "
     + "is shown, evidence is empty and left_out is 0. Files written before keep theirs.",
   why: "The model answers in its own words from whole summaries, and no sentence is withheld.",
+}, {
+  version: "2026-12-29",
+  change: "Add each turn's reasoning, what the model wrote before its answer; a file written without it reads "
+    + "with null.",
+  why: "A saved file shows how an answer was reached.",
 }] as const;
 
 const Ms = z.number().nonnegative();
@@ -74,6 +79,8 @@ export const ExportedTurnSchema = z.strictObject({
   stories: z.array(z.strictObject({ date: Day, item_id: z.string(), score: z.number(), cited: z.boolean() })),
   prompt: z.string(),
   answer: z.string(),
+  reasoning: z.string().nullable().default(null)
+    .describe("What the model reasoned before answering; null when it did not reason."),
   memory_answer: z.string().nullable().describe("A model-memory answer kept by older files; always null now."),
   flags: z.array(z.enum(SENTENCE_FLAGS)),
   timings: TimingsSchema.describe("What the answer's call cost; the rewrite's is in the trace."),
@@ -91,7 +98,7 @@ export const ExportedTurnSchema = z.strictObject({
 export type ExportedTurn = z.infer<typeof ExportedTurnSchema>;
 
 export const ChatExportSchema = z.strictObject({
-  version: z.enum(["2026-12-26", CHAT_EXPORT_VERSION]),
+  version: z.enum(["2026-12-26", "2026-12-28", CHAT_EXPORT_VERSION]),
   app_build: z.string(),
   model: ExportedModelSchema.nullable().describe("The model held when the file was saved; null when none was."),
   device: DeviceReportSchema,

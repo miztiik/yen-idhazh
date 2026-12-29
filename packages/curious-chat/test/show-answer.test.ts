@@ -3,8 +3,8 @@ import { cutRepetition } from "../src/cut-repetition";
 import { describeAnswerRun } from "../src/describe-answer-run";
 import { layOutAnswer } from "../src/lay-out-answer";
 import { orderCitedStories } from "../src/order-cited-stories";
-import { promptOpensReasoning, readAnswer } from "../src/read-answer";
 import { showAnswer } from "../src/show-answer";
+import { promptOpensReasoning, splitReply } from "../src/split-reply";
 import { writeAnswerCopy } from "../src/write-answer-copy";
 
 test("stories number by first citation, not by their place in the prompt", () => {
@@ -53,13 +53,21 @@ test("a reply is cut where it repeats a sentence, as a small model looping on th
 });
 
 test("an answer is what follows the reasoning, and none shows while it is unfinished", () => {
-  expect(readAnswer("<think>Weigh it.</think>\nRates rose.", false)).toBe("Rates rose.");
-  expect(readAnswer("Weigh it.</think>Rates rose.", promptOpensReasoning("<|assistant|>\n<think>\n"))).toBe("Rates rose.");
+  expect(splitReply("<think>Weigh it.</think>\nRates rose.", false))
+    .toEqual({ reasoning: "Weigh it.", answer: "Rates rose." });
+  expect(splitReply("Weigh it.</think>Rates rose.", promptOpensReasoning("<|assistant|>\n<think>\n")))
+    .toEqual({ reasoning: "Weigh it.", answer: "Rates rose." });
   // Out of room while thinking: no answer, whether the model or its template opened the block.
-  expect(readAnswer("<think>Weigh it", promptOpensReasoning("<think></think>\n<|assistant|>\n"))).toBe("");
-  expect(readAnswer("Weigh it", true)).toBe("");
-  expect(readAnswer("Rates rose <thi", false)).toBe("Rates rose ");
-  expect(readAnswer("2 < 3", false)).toBe("2 < 3");
+  expect(splitReply("<think>Weigh it", promptOpensReasoning("<think></think>\n<|assistant|>\n")))
+    .toEqual({ reasoning: "Weigh it", answer: "" });
+  expect(splitReply("Weigh it", true).answer).toBe("");
+  expect(splitReply("Rates rose <thi", false)).toEqual({ reasoning: null, answer: "Rates rose " });
+  expect(splitReply("2 < 3", false)).toEqual({ reasoning: null, answer: "2 < 3" });
+  // A model file names its own markers; its thought channel is held back from its first token.
+  const channel = { open: "<|channel>thought", close: "<channel|>" };
+  expect(splitReply("<|channel>", false, channel).answer).toBe("");
+  expect(splitReply("<|channel>thought\nWeigh it.<channel|>Rates rose.", false, channel))
+    .toEqual({ reasoning: "Weigh it.", answer: "Rates rose." });
 });
 
 test("the line under an answer names the model, the time, and the tokens and speed of both calls", () => {

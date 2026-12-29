@@ -14,7 +14,6 @@ import {
 	type RememberedTurn
 } from '../../../../packages/curious-chat/src/record-chat-turn';
 import {
-	outputLimit,
 	runChatTurn,
 	type ChatTurnResult,
 	type StageEvent
@@ -157,7 +156,7 @@ export class Conversation {
 			);
 			// The reader left while it was being written, so it is not remembered.
 			if (!this.turns.includes(turn)) return true;
-			this.show(turn, held, result, budget);
+			this.show(turn, held, result);
 			const further = result.kind === 'question' && (result.weak || turn.outcome === 'nothing_found')
 				&& canLookFurther(question, result.window, settings);
 			turn.widerDays = further ? settings.max_window_days : null;
@@ -194,12 +193,11 @@ export class Conversation {
 		}
 	}
 
-	private show(turn: ShownTurn, held: HeldModel, result: ChatTurnResult, budget: AnswerBudget): void {
+	private show(turn: ShownTurn, held: HeldModel, result: ChatTurnResult): void {
 		turn.record = recordTurn(turn.record.question, result);
 		turn.count = result.count?.count ?? null;
 		turn.record.model = result.prompt === null ? null : held.model;
-		const maxTokens = outputLimit(held.worker.maxOutputTokens, budget);
-		turn.cutOff = !this.writing.signal.aborted && (result.timings?.decode_tokens ?? 0) >= maxTokens;
+		turn.cutOff = result.cut_off;
 		turn.sources = result.stories.map(({ date, item_id, title, source_name, source_id }) =>
 			({ date, item_id, title, source_name, source_id }));
 		turn.outcome = result.trace.outcome;
