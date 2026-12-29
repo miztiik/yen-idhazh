@@ -135,7 +135,10 @@ downloaded voices again.
 
 While a story plays, a player docked to the bottom of the screen draws the sound
 wave of the sentence being read, filling as it plays, above say again, play or
-pause, next story, speed, voice and autoplay. A thin ring round Play, and round
+pause, next story, speed, voice and autoplay. Speed has a slower and a faster
+button either side of the current value; pressing the value opens a wheel of
+every speed that rolls up and down. A narrow phone keeps the value alone, so
+nothing covers Next. A thin ring round Play, and round
 the button that started the story, has one arc for each of the story's sentences
 (its title is the first) and fills the current arc as that sentence is read. The
 story's button also shows five bars that move with the voice, two tall ones
