@@ -23,6 +23,7 @@ import { adviceGrid, decimalAdd, drawableAdvice, type Interval } from "./cut-adv
 import { compareInvocations, PAIR_LEDGER, THRESHOLD_LEDGER } from "./declare-similarity-history";
 import {
   numericallyEqual,
+  PAIR_ROW_VERSION,
   SimilarityPairRowSchema,
   type SimilarityPairRow,
 } from "./declare-similarity-pair-row";
@@ -57,7 +58,7 @@ const LedgerRegistrySchema = z.object({
   })),
 });
 
-const KNOWN_PAIR_ROW_VERSIONS = ["2026-12-11", "2026-12-10", "2026-11-30", "2026-11-18"] as const;
+const KNOWN_PAIR_ROW_VERSIONS = [PAIR_ROW_VERSION, "2026-12-11", "2026-12-10", "2026-11-30", "2026-11-18"] as const;
 const KNOWN_THRESHOLD_ROW_VERSIONS = ["2026-12-11", "2026-12-10", "2026-11-30", "2026-11-29", "2026-11-18"] as const;
 
 function makeVersionedContracts<T extends object>(

@@ -26,16 +26,11 @@
 			type="font/woff2"
 			crossorigin
 		/>
-		<!-- The one inline script this site carries. Configure browser validation
-		     before route chunks load, then apply a stored light choice before the
+		<!-- The one inline script this site carries. The stylesheet already paints
+		     dark, so this exists only to apply a stored light choice before the
 		     first frame. Anything else, storage included, is dark. -->
 		<script>
 			(function () {
-				// A Zod copy reads this shared setting before it probes its optional compiler.
-				var zodConfig = globalThis.__zod_globalConfig || {};
-				zodConfig.jitless = true;
-				globalThis.__zod_globalConfig = zodConfig;
-
 				var choice = 'dark';
 				try {
 					if (localStorage.getItem('idhazh:theme') === 'light') choice = 'light';

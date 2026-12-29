@@ -7,7 +7,7 @@ import { SameEventVerdictSchema as VerdictSchema } from "../schemas/similarity-j
 import { shaText } from "./digests";
 import { ReasonText } from "./reasons";
 
-export const PAIR_ROW_VERSION = "2026-12-21";
+export const PAIR_ROW_VERSION = "2026-12-28";
 export const PAIR_ROW_SCHEMA_STEM = "story-similarity-pair-verdict";
 export const RECOMPUTED_TOLERANCE = 1e-6;
 export const numericallyEqual = (a: number, b: number) => Math.abs(a - b) <= RECOMPUTED_TOLERANCE;
@@ -40,6 +40,7 @@ export const SimilarityPairRowSchema = z.strictObject({
   right_url_key: Sha256Schema,
   similarity_score: Score,
   cosine: Score,
+  rescaled_score: nullable(Score),
   headline: z.boolean(),
   scorer_model: SlugSchema,
   cosine_weight: Share,
@@ -78,6 +79,7 @@ export const SimilarityPairRowSchema = z.strictObject({
   config_versions: ConfigVersionsText,
 }).refine(row => row.left_url_key < row.right_url_key && row.pair_key === shaText(row.left_url_key + row.right_url_key)
   && numericallyEqual(row.similarity_score, row.headline ? 1 : row.cosine * row.cosine_weight)
+  && (row.rescaled_score === null || !row.headline || numericallyEqual(row.rescaled_score, 1))
   && row.slice_low < row.slice_high && row.slice_low - RECOMPUTED_TOLERANCE <= row.similarity_score
   && row.similarity_score <= row.slice_high + RECOMPUTED_TOLERANCE && row.lower_threshold_in_force < row.upper_threshold_in_force
   && (row.bucket !== "fully_dissimilar" || row.slice_high <= row.lower_threshold_in_force + RECOMPUTED_TOLERANCE)
@@ -134,7 +136,11 @@ export const SimilarityPairRowSchema = z.strictObject({
     && (row.verdict_swapped_reason === null || row.verdict_swapped === "NO" || row.verdict_swapped === "UNCLEAR"),
   "A reason needs a NO or UNCLEAR reading").meta({
     $id: `${PAIR_ROW_SCHEMA_STEM}.schema.json`, version: PAIR_ROW_VERSION,
-    changelog: [{ version: PAIR_ROW_VERSION, change: "Accept nullable display-only reasons for each non-YES reading." }],
+    changelog: [
+      { version: PAIR_ROW_VERSION, change: "Add nullable rescaled_score, the score the grouping pass compares with floor_min.",
+        why: "The fold line is set against this score, and a row cannot rebuild it from its plain similarity." },
+      { version: "2026-12-21", change: "Accept nullable display-only reasons for each non-YES reading." },
+    ],
   });
 export type SimilarityPairRow = z.infer<typeof SimilarityPairRowSchema>;
 export const SimilarityPairRowContract = { schemaVersion: PAIR_ROW_VERSION, schema: SimilarityPairRowSchema };

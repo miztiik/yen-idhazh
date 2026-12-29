@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-28
 
 The persisted-shape subsystem: where the schemas live, how a JSON Schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -78,8 +78,8 @@ For Content refresh, the digest workers read the planner's selected-articles
 file against `DigestSelectedArticlesArtifactSchema`
 (`packages/common-contracts/src/schemas/selected-article.schema.ts`); nothing
 persists a second plan from it. The TypeScript ledger retains signed scores;
-publication adds the file's `rank_offset` to each article's base score for a
-nonnegative published score without changing selected order.
+publication adds the file's `rank_offset` to each article's base score, to four
+decimals, for a nonnegative published score without changing selected order.
 
 [`digest-content-labels.schema.ts`](../../../packages/common-contracts/src/schemas/digest-content-labels.schema.ts)
 owns the new digest content-label shapes. Import it directly from
@@ -1002,7 +1002,7 @@ Where a field is a function of other fields on the same payload, the schema reco
 - `hhem_delta` is `hhem - hhem_full`. The truncation signal cannot be silently wrong.
 - `output_digest` is the sha256 of the summary and the title - the published words only, so a re-run that produced the same text in a different wall-clock does not read as drift. Key points were in that payload until 2026-09-24, so a digest taken before then cannot recompute; the one place that recomputes against committed data is the corpus join, which stops matching rather than failing.
 - `pipeline_fingerprint` was the sha256 of the `PipelineInputs` model's own serialization. Nothing has written it since 2026-09-12, and on 2026-09-13 it was removed from every shape except `EvalRow`, which keeps it because the console still reads that column for days committed before the cutover. The same inputs are recorded by name on the run record. See [determinism.md](determinism.md).
-- On the judge's `pair-verdicts` and `threshold-history` rows, the cells that follow from their own row are recomputed. A pair's `similarity_score` is its cosine at the row's `cosine_weight` (1.0 outright for a shared headline), and its `sampling_chance` is its slice's usable pairs over its available pairs. On a night's row, `gap` is `estimate` minus `threshold_before`, and `disagreement_rate` is the share of valid pairs that disagreed. Each is checked within one millionth, so a writer rounds none of them below six decimal places.
+- On the judge's `pair-verdicts` and `threshold-history` rows, the cells that follow from their own row are recomputed. A pair's `similarity_score` is its cosine at the row's `cosine_weight` (1.0 outright for a shared headline), a shared headline's `rescaled_score` is 1.0 whenever the row holds one, and its `sampling_chance` is its slice's usable pairs over its available pairs. On a night's row, `gap` is `estimate` minus `threshold_before`, and `disagreement_rate` is the share of valid pairs that disagreed. Each is checked within one millionth, so a writer rounds none of them below six decimal places.
 
 The alternative - trusting the stored value - makes a stale derived field indistinguishable from a correct one, and the mismatch surfaces months later as a dedupe that quietly stopped working.
 
@@ -1133,12 +1133,14 @@ panel bindings retain frontend field-set and vocabulary checks, including
 nested JSON diagnostics. The existing five named contract fixtures belong to
 these native tests and remain unchanged. Python declares no row for these
 ledgers.
-Their current schema stamp is `2026-12-21`; older stamps remain readable.
+`pair-verdicts` is stamped `2026-12-28` and `threshold-history` `2026-12-21`;
+older stamps remain readable.
 
-Missing `verdict_reason`, `verdict_swapped_reason` and `canary_reasons` cells
-default to null. Historical files need no rewrite. Known pre-reason CSV headers
-are expanded with empty reason cells at intake; unknown headers still fail.
-The native publication schema includes the nullable text columns.
+Missing `rescaled_score`, `verdict_reason`, `verdict_swapped_reason` and
+`canary_reasons` cells default to null. Historical files need no rewrite. Known CSV
+headers written before these columns are expanded with empty cells at intake;
+unknown headers still fail. The native publication schema includes the nullable
+columns.
 
 Current threshold-history declarations omit the unused tail totals, move deltas,
 pull spreads, timeout and decode-clock copies, and merge-floor support. The

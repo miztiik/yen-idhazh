@@ -4,7 +4,7 @@ import { config, z } from 'zod';
 
 test('browser validation does not probe the Function constructor', async () => {
 	const previous = config().jitless;
-	await import('../src/lib/configure-browser-validation');
+	await import('../src/lib/skip-zod-eval');
 	const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'Function');
 	if (!descriptor) throw new Error('The Function global must be configurable.');
 	let probes = 0;

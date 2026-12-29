@@ -20,6 +20,11 @@ test.each(["0.0.0.0", "localhost", "example.com", "192.168.1.5"])("a listener on
   }
 });
 
+test("a replay line the recipe checks refuse is refused", async () => {
+  await expectRefused(serviceSettingsCheck, "cluster-stories/line-replay.json",
+    (replay: Json) => { replay.line_values = [0.5]; }, "line_values: 0.5 makes no valid rules recipe");
+});
+
 const studyRefused: [knob: string, file: string, edit: (document: Json) => void][] = [
   ["encoders.0.slug", "encoder-comparison.json", (study) => { study.encoders[0].slug = "qwen3-embedding-0.6b"; }],
   ["encode.threads", "encoder-comparison.json", (study) => { study.encode.threads = -1; }],

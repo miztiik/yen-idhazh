@@ -2,16 +2,19 @@
 	/** How does a reader ask the digest, and read the answers? */
 	import { onMount, tick } from 'svelte';
 	import { version } from '$app/environment';
+	import { afterNavigate } from '$app/navigation';
 	import { loadDay } from '$lib/assist/day';
 	import { DOWNLOAD_MB } from '$lib/assist/loader';
 	import { HeldChatJudges } from '$lib/chat/hold-chat-judges.svelte';
 	import { HeldChatModel } from '$lib/chat/hold-chat-model.svelte';
 	import { Conversation } from '$lib/chat/hold-conversation.svelte';
+	import { keepConversation, keptConversation } from '$lib/chat/keep-conversation';
 	import { readPublishedDigest } from '$lib/chat/read-published-digest';
 	import { saveChatExport } from '$lib/chat/save-chat-export';
 	import ChatAnswer from '$lib/components/ChatAnswer.svelte';
 	import ChatComposer from '$lib/components/ChatComposer.svelte';
 	import ChatEmptyState from '$lib/components/ChatEmptyState.svelte';
+	import ChatFollowUps from '$lib/components/ChatFollowUps.svelte';
 	import ChatGlyph from '$lib/components/ChatGlyph.svelte';
 	import ChatModelPicker from '$lib/components/ChatModelPicker.svelte';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
@@ -22,7 +25,8 @@
 
 	let held = $state.raw<HeldChatModel | null>(null);
 	let judges = $state.raw<HeldChatJudges | null>(null);
-	let talk = $state.raw<Conversation | null>(null);
+	// A kept chat is there from the first paint, so the back button finds the reader's place.
+	let talk = $state.raw<Conversation | null>(keptConversation());
 	let question = $state('');
 	let input: HTMLTextAreaElement | undefined = $state();
 
@@ -30,6 +34,10 @@
 	const latest = $derived(turns.at(-1));
 	const status = $derived(held?.status ?? { kind: 'reading' as const });
 	const lastAnswered = $derived(turns.findLast((turn) => turn.phase === 'done'));
+	// Follow-ups sit under the newest answer only, and only one that cites stories to follow.
+	const followable = $derived(
+		latest?.phase === 'done' && latest.outcome === 'answered' && !talk?.busy && status.kind !== 'loading'
+	);
 
 	onMount(() => {
 		// Events stay in this tab; the console is the only place they are written.
@@ -39,33 +47,40 @@
 			webgpu: data.runtimeMb.webgpu + DOWNLOAD_MB,
 			wasm: data.runtimeMb.wasm + DOWNLOAD_MB
 		}, judges);
-		talk = new Conversation(data.settings,
-			readPublishedDigest(data.months, data.settings.retrieve.similarity_floor), judges, record);
+		talk = keepConversation(() => new Conversation(data.settings,
+			readPublishedDigest(data.months, data.settings.retrieve.similarity_floor), record));
 		void held.read();
 		void fillFromStoryLink();
 		return () => {
+			talk?.leave();
 			held?.close();
 			judges?.close();
 		};
 	});
 
-	// Follows an answer as it grows, but not once the reader has scrolled up to read.
+	// Follows an answer as it grows, but not once the reader has scrolled up to read. The question box
+	// grows too, once the model is known.
 	let following = true;
-	const growth = () => [turns.length, latest?.phase, latest?.words, latest?.sentences];
+	const growth = () => [turns.length, latest?.phase, latest?.words, latest?.sentences, status.kind];
 	$effect.pre(() => {
 		growth();
 		following = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 96;
 	});
 	$effect(() => {
 		growth();
-		if (following) scrollToEnd();
+		// The start screen is read from its top.
+		if (following && turns.length > 0) scrollToEnd();
 	});
 	const scrollToEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+	// A link back to a kept chat opens it at the newest turn.
+	afterNavigate(({ type }) => {
+		if (type === 'link' && turns.length > 0) scrollToEnd();
+	});
 
 	/** `furthest` searches as far back as the chat reaches. */
 	async function send(text = question, furthest = false) {
 		text = text.trim();
-		if (!held || !talk || !text || talk.busy || held.loading || !held.target) return;
+		if (!held || !judges || !talk || !text || talk.busy || held.loading || !held.target) return;
 		// Asking again from an answer leaves what the reader is typing.
 		if (text === question.trim()) question = '';
 		const turn = talk.open(text);
@@ -77,7 +92,7 @@
 			question ||= text;
 			return;
 		}
-		const answered = await talk.answer(turn, model, {
+		const answered = await talk.answer(turn, model, judges, {
 			limit: held.storiesPerAnswer,
 			sentences: held.evidenceSentences,
 			mobile: held.device?.mobile ?? false,
@@ -114,7 +129,8 @@
 	function startOver() {
 		talk?.clear();
 		question = '';
-		input?.focus();
+		window.scrollTo({ top: 0 });
+		input?.focus({ preventScroll: true });
 	}
 
 	function save() {
@@ -151,7 +167,7 @@
 
 	<div class="thread">
 		{#if turns.length === 0}
-			<ChatEmptyState suggestions={data.settings.suggestions} onpick={pick} />
+			<ChatEmptyState suggestions={data.settings.suggestions} leads={data.leads} onpick={pick} />
 		{:else}
 			{#each turns as turn (turn.id)}
 				<ChatAnswer
@@ -165,6 +181,9 @@
 					onsave={turn === lastAnswered ? save : undefined}
 				/>
 			{/each}
+			{#if followable && data.settings.follow_ups.length > 0}
+				<ChatFollowUps questions={data.settings.follow_ups} onpick={pick} />
+			{/if}
 		{/if}
 	</div>
 

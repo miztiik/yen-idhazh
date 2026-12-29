@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Coaching era (W-L record)",
+    "y": "Record"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-p7sgrd4znk2tjr9n",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "McCarthy 49-35 (W-L)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Phillips 34-22 (W-L)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "McCarthy final season 7-10 (W-L)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Phillips opening 2010 1-7 (W-L)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1362-1364","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "49"},
+    {"derived": null,"element_id": "quantity-2860-2862","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "34"},
+    {"derived": null,"element_id": "quantity-1317-1318","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "7"},
+    {"derived": null,"element_id": "quantity-2310-2311","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "1"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "How Jerry Jones ended each Cowboys coaching tenure",
+  "type": "bar",
+  "version": "2026-11-25"
+}
