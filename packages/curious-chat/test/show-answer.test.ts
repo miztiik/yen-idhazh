@@ -44,21 +44,8 @@ test("words about the given text go, a citation before a sentence moves after it
   expect(showAnswer("According to Euronews, he died [1].", 1)).toBe("According to Euronews, he died [1].");
   expect(showAnswer("[1] It adds 300 jobs. [2] It aims for 40 launches.", 2))
     .toBe("It adds 300 jobs. [1] It aims for 40 launches. [2]");
-  expect(showAnswer("- [2] Oil fell.\nRates rose. [1] Stocks too.", 2))
-    .toBe("- Oil fell. [2]\nRates rose. [1] Stocks too.");
-  expect(showAnswer("He died [1]. Let me know if you'd like more.", 1)).toBe("He died [1].");
-  const written = "Based on the provided text, he died.";
-  for (let at = 0; at <= written.length; at += 1) {
-    expect(showAnswer(written.slice(0, at), 1, false)).not.toMatch(/provided/u);
-  }
-});
-
-test("words about the given text go, a citation before a sentence moves after it, and offers are dropped", () => {
-  expect(showAnswer("Based on the provided text, Clint Eastwood died [1].", 1)).toBe("Clint Eastwood died [1].");
-  expect(showAnswer("The text explicitly states that he died.", 1)).toBe("He died.");
-  expect(showAnswer("According to Euronews, he died [1].", 1)).toBe("According to Euronews, he died [1].");
-  expect(showAnswer("[1] It adds 300 jobs. [2] It aims for 40 launches.", 2))
-    .toBe("It adds 300 jobs. [1] It aims for 40 launches. [2]");
+  expect(showAnswer("[1] Trump defended the strikes, [1].\n[2] Google limited Gemini, [2].", 2))
+    .toBe("Trump defended the strikes [1].\nGoogle limited Gemini [2].");
   expect(showAnswer("- [2] Oil fell.\nRates rose. [1] Stocks too.", 2))
     .toBe("- Oil fell. [2]\nRates rose. [1] Stocks too.");
   expect(showAnswer("He died [1]. Let me know if you'd like more.", 1)).toBe("He died [1].");
