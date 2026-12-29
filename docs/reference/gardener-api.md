@@ -731,7 +731,9 @@ The route judges the data root again, as [the check](#check-whether-the-squash-i
 does, and reads `config/gardener/squash-main-history.json` under it and no other declaration, so
 a broken task elsewhere cannot stop a rewrite. It then runs the rewrite
 (`squash-main-history.ts`) on the startup's `today`, recording that day in the squash
-checkpoint. It does not ask whether the squash is due: the check decides that. A
+checkpoint and, for a pass it pushes, [one row in the Gardener's record](../architecture/publishing/idhazh-gardener.md).
+The row's place comes from the code root's `config/ledgers.json` and
+`config/idhazh.json`. It does not ask whether the squash is due: the check decides that. A
 declaration that is not `active` refuses it before any git command, and a `dry_run`
 declaration stops it before anything is written or pushed.
 
@@ -776,7 +778,9 @@ bun run services/gardener/src/run-gardener-history-rewrite.ts --history-root <pa
 It runs only in the history job of the committed Gardener workflow on `main`. Table N is
 what it asks of the runner before it starts a child. It reads `GITHUB_SHA`, a commit,
 required, and `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` and the variables that measure a run as
-[the check owner](#the-history-check-owner) reads them. Anything wrong is `INPUT`.
+[the check owner](#the-history-check-owner) reads them. `RUN_ID`, the wake's id the plan
+job made, names the squash's row; when it is empty the owner makes it from `TODAY` and the
+run, as the workflow does. Anything wrong is `INPUT`.
 
 Table N - What a rewrite asks of the runner
 

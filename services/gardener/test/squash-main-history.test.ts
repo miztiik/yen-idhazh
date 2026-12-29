@@ -1,13 +1,19 @@
 /** Does the squash of main's history collapse exactly the old history, keep every later commit whole, and record the run? */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { recordSquashRow } from "../src/record-squash-row";
+import type { MainHistorySquashRequest } from "../src/squash-main-history";
 import {
   AT_THE_CUT, CHECKPOINT, FIRST_COMMIT_FILES, HISTORY_NOW_MS, HISTORY_TODAY, HistoryFixture, JUST_AFTER_THE_CUT, MANIFEST,
   PUBLICATION_IDENTITY, REAL_GIT_TIMEOUT_MS, shellPath,
 } from "./build-history-repository";
 import type { Step } from "./build-history-repository";
+import { plantGarden, readShardRecord } from "./build-shard-garden";
 import { describeMain, inCheckout, onOrigin, runHistory, withProcessEnvironment } from "./drive-main-history-squash";
+import { removeCheckouts } from "./make-checkout";
+
+afterAll(removeCheckouts);
 
 // Six commits either side of the cut: the root a month before it, the boundary at it.
 const SIX_COMMITS: readonly Step[] = [
@@ -33,6 +39,19 @@ async function build(steps: readonly Step[]): Promise<string> {
 }
 
 const subjectsOf = (commits: readonly { subject: string }[]): string[] => commits.map(commit => commit.subject);
+
+/** The job's row recorder over the committed registry, with the paths it filed. */
+async function fileRows() {
+  const garden = await plantGarden();
+  const filed: string[] = [];
+  const recordRow: MainHistorySquashRequest["recordRow"] = async ({ repo, today, policy }, pass) => {
+    const identity = { run_id: `${today}-17`, attempt: 1, shard: 0, revision: "d".repeat(40), today };
+    const paths = await recordSquashRow({ repoRoot: repo, configRoot: join(garden, "config"), identity }, policy, pass);
+    filed.push(...paths);
+    return paths;
+  };
+  return { recordRow, garden, filed };
+}
 
 describe("a wake with history older than the cut", () => {
   test("collapses what is at or before the cut into one root and recreates every later commit as it was", async () => {
@@ -106,6 +125,36 @@ describe("a wake with history older than the cut", () => {
     expect(subjectsOf(await describeMain(fixture, onOrigin(fixture)))).toEqual([
       SQUASH_SUBJECT, "a harvest", RECORD_SUBJECT, "a change after the first squash", "squash-main-history: record 2026-07-15",
     ]);
+  }, REAL_GIT_TIMEOUT_MS);
+
+  test("files one row for the pass in the Gardener's record, committed and pushed with the checkpoint", async () => {
+    const job = await build(SIX_COMMITS);
+    const { recordRow, garden, filed } = await fileRows();
+
+    await runHistory(fixture, job, { recordRow });
+
+    const [record] = filed;
+    expect((await fixture.onOrigin(["diff", "--name-only", "main~1", "main"])).split("\n").filter(Boolean).sort())
+      .toEqual([CHECKPOINT, record!].sort());
+    const [held] = await readShardRecord(garden, record!, job);
+    expect(held?.row).toMatchObject({
+      date: HISTORY_TODAY, task: "squash-main-history", job: "history", shard: 0, run_id: `${HISTORY_TODAY}-17`,
+      candidates_seen: 6, selected: 3, deleted: 3, stopped_because: "exhausted", dry_run: false,
+      until: "2026-04-15", handled_through: "2026-04-15", work_ended_at: "2026-06-15T12:00:00Z",
+    });
+  }, REAL_GIT_TIMEOUT_MS);
+
+  test("files a row that took nothing when nothing was old enough", async () => {
+    const job = await build([
+      { subject: "the root", at: "2026-05-01T09:00:00Z", files: { ...FIRST_COMMIT_FILES } },
+      { subject: "a recent change", at: "2026-06-01T09:00:00Z" },
+    ]);
+    const { recordRow, garden, filed } = await fileRows();
+
+    await runHistory(fixture, job, { recordRow });
+
+    const [held] = await readShardRecord(garden, filed[0]!, job);
+    expect(held?.row).toMatchObject({ candidates_seen: 2, selected: 0, deleted: 0 });
   }, REAL_GIT_TIMEOUT_MS);
 
   test("is not pulled past newer work by a commit that was authored long before it landed", async () => {

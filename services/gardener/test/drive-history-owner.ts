@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServerEvidenceSchema, serverEvidenceFilename } from "@idhazh/serve-pipeline-apis/evidence";
 import { z } from "zod";
 import { SQUASH_DECLARATION_FILE } from "../src/get-main-history-squash-due";
-import { makeCheckoutRoot, REVISION, writeServiceConfig } from "./build-gardener-service";
+import { makeCheckoutRoot, REVISION, writeLedgerDoorConfig, writeServiceConfig } from "./build-gardener-service";
 import { FIRST_COMMIT_FILES, HistoryFixture, shellPath } from "./build-history-repository";
 import type { Step } from "./build-history-repository";
 import { declareHistory } from "./drive-main-history-squash";
@@ -70,6 +70,7 @@ export async function buildOwnedHistory(steps: readonly Step[] = buildAgedSteps(
 export async function buildCodeRoot(): Promise<string> {
   const root = await makeCheckoutRoot();
   await writeServiceConfig(root);
+  await writeLedgerDoorConfig(root);
   return root;
 }
 
