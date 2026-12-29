@@ -539,6 +539,21 @@ test('Listen reads with the browser voice when the downloaded voice cannot be fe
 	await page.waitForTimeout(600);
 	await expect(speed).toHaveAccessibleName('Speed 1.5x. Choose a speed');
 
+	// The wheel's own scrolling never picks a speed, and other player updates never move it.
+	await speed.click();
+	const wheel = page.getByRole('listbox', { name: 'Reading speed' });
+	await wheel.evaluate((drum) => (drum.scrollTop = 0));
+	await page.locator('[data-listen-dock] [role="switch"]').evaluate((autoplay: HTMLElement) => autoplay.click());
+	await page.waitForTimeout(600);
+	// Still on the first speed, not pulled back to the chosen one.
+	expect(await wheel.evaluate((drum) => drum.scrollTop)).toBeLessThan(18);
+	await expect(speed).toHaveAccessibleName('Speed 1.5x. Choose a speed');
+	// A swipe picks where it comes to rest.
+	await wheel.dispatchEvent('pointerdown', { pointerType: 'touch' });
+	await wheel.evaluate((drum) => (drum.scrollTop = drum.scrollHeight));
+	await expect(speed).toHaveAccessibleName('Speed 2x. Choose a speed');
+	await page.keyboard.press('Escape');
+
 	// Enter on a voice closes the menu instead of reopening it.
 	await page.getByRole('button', { name: /Change voice/ }).press('Enter');
 	await page.getByRole('radio', { checked: true }).press('Enter');
