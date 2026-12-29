@@ -8,8 +8,8 @@ the chat model suggests questions about it, and code offers only the ones it can
 stand behind.
 
 [`suggest-questions.ts`](../../../packages/curious-chat/src/suggest-questions.ts)
-does both. The page calls it after the answer is shown and before the answer is
-checked, so the reader never waits for it.
+does both. The page calls it once the answer's check has run, so the steps read
+in order and the model is free by then.
 
 ## When it runs
 

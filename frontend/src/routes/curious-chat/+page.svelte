@@ -179,7 +179,7 @@
 					{turn}
 					name={data.settings.name}
 					{download}
-					trace={data.settings.trace}
+					settings={data.settings}
 					canAsk={!talk?.busy}
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
 					onwiden={() => void send(turn.record.question, { furthest: true, followUp: turn.followUp })}
@@ -189,6 +189,7 @@
 			{/each}
 			{#if followable && (followable.suggesting || followable.followUps.length > 0)}
 				<ChatFollowUps thinking={followable.suggesting} questions={followable.followUps}
+					words={data.settings.step_words.suggest} seconds={data.settings.step_word_seconds}
 					onpick={(text) => pick(text, true)} />
 			{/if}
 		{/if}
