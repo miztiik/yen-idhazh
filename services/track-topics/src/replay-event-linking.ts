@@ -11,7 +11,7 @@ import { holdRunVectors } from "./hold-run-vectors";
 import { nameJoinRule } from "./join-story-cluster";
 import { createEditionCheck } from "./keep-editions-apart";
 import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
-import { listStoryNames } from "./list-story-names";
+import { listStoryNames, type NameFacts } from "./list-story-names";
 import { measureOwnTauDays } from "./measure-join-tau";
 import { documentText } from "./read-story-document";
 import { createStoryTextsReader } from "./read-story-texts";
@@ -50,7 +50,9 @@ export const weighReplayTerms = (stories: readonly Story[], settings: Pick<Appli
 export async function replayEventLinking(input: {
   clusters: readonly ReplayCluster[];
   vectorsOf: (storyId: string) => ReplayVectors;
-  settings: Pick<AppliedSettings, "events" | "tree" | "topics" | "scorer">;
+  /** The kept facts of a story, whose names join it as a live run's did; none reads headline and summary alone. */
+  factsOf?: ((storyId: string) => NameFacts | undefined) | undefined;
+  settings: Pick<AppliedSettings, "events" | "tree" | "topics" | "scorer" | "fact_names">;
   /** How the words weigh; weighed over the replayed stories alone when not given. */
   weigh?: TermWeigher;
   /** The settings whose fixed rule each measured pair records, when they are not the replayed ones. */
@@ -66,7 +68,8 @@ export async function replayEventLinking(input: {
     const at = new Date(story.published_at ?? `${story.date}T00:00:00Z`).toISOString();
     return {
       id: story.story_id, cluster_id: cluster.id, created_at: at, published_at: at, day: story.date,
-      url_key: deriveUrlKey(story.url), text_sha: markText(text), names: listStoryNames(story),
+      url_key: deriveUrlKey(story.url), text_sha: markText(text),
+      names: listStoryNames(story, input.factsOf?.(story.story_id), input.settings.fact_names),
       title: story.title, text, ...input.vectorsOf(story.story_id),
     };
   }));

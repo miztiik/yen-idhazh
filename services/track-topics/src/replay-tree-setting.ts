@@ -8,12 +8,17 @@ import type { Story, TopicMap } from "./declare-topic-contracts";
 import type { AppliedSettings } from "./decide-tree-trial";
 import { weighDecision, toCaseDecision } from "./describe-link-decisions";
 import { groupStoryReports } from "./group-story-reports";
+import type { NameFacts } from "./list-story-names";
 import { replayEventLinking, type ReplayVectors } from "./replay-event-linking";
 import { documentText, storyTime } from "./read-story-document";
 
 /** Vectors for texts that already carry their encoder prefix; null for a text the encoder skipped. */
 export type Encode = (texts: readonly string[]) => Promise<(number[] | null)[]>;
-export type FrozenGroups = { groups: TreeGroup[]; vectorsOf: (storyId: string) => ReplayVectors };
+export type FrozenGroups = {
+  groups: TreeGroup[];
+  vectorsOf: (storyId: string) => ReplayVectors;
+  factsOf?: ((storyId: string) => NameFacts | undefined) | undefined;
+};
 export type ReplayedTree = CaseTree & {
   /** Event ID -> the stories that count towards its vectors. */
   contributing: ReadonlyMap<string, string[]>;
@@ -60,14 +65,15 @@ export async function listStoryGroups(
 }
 
 export async function replayTreeSetting(
-  frozen: FrozenGroups, settings: Pick<AppliedSettings, "events" | "tree" | "topics" | "scorer">,
+  frozen: FrozenGroups,
+  settings: Pick<AppliedSettings, "events" | "tree" | "topics" | "scorer" | "fact_names">,
   /** The settings in force, when the replayed ones are a trial's: a measured pair records their fixed rule. */
   inForce?: Pick<AppliedSettings, "events" | "tree">,
 ): Promise<ReplayedTree> {
   const groups = new Map(frozen.groups.map(group => [group.group_id, group]));
   const linked = await replayEventLinking({
     clusters: frozen.groups.map(group => ({ id: group.group_id, stories: group.stories })),
-    vectorsOf: frozen.vectorsOf, settings, ...inForce === undefined ? {} : { inForce },
+    vectorsOf: frozen.vectorsOf, factsOf: frozen.factsOf, settings, ...inForce === undefined ? {} : { inForce },
   });
   const events: CaseEvent[] = linked.events.map(event => ({
     event_id: event.event_id,

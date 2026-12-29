@@ -16,9 +16,10 @@ import { createGenerator } from "./generate-text";
 import { appendMetricRows, readMetricRows } from "./hold-metric-rows";
 import type { TreeDecisions } from "./hold-tree-decisions";
 import { writeTreeRows } from "./hold-tree-rows";
+import type { KeptStoryFacts } from "./keep-story-facts";
 import { loadMetricRegistry } from "./load-metric-registry";
 import { readTreeHistory } from "./read-judged-cases";
-import { readSettingsInForce } from "./read-settings-in-force";
+import { addFactNames, readSettingsInForce } from "./read-settings-in-force";
 import { scoreJudgedTree } from "./score-judged-tree";
 
 type RunInput = { root: string; telemetry: string; map: TopicMap; date: string; runId: string; signal: AbortSignal };
@@ -58,14 +59,15 @@ export const addAuditRows = (input: RunInput) => orWarn("The second-family audit
 export const addJudgedRows = (
   input: RunInput & {
     encoderBinding: string; decisions: TreeDecisions; revisions?: readonly TreeRevision[];
-    eventFacts?: readonly EventFacts[];
+    eventFacts?: readonly EventFacts[]; frozenFacts?: readonly KeptStoryFacts[];
   },
 ) =>
   orWarn("Scoring the judged tree", input.signal, async () => {
     const { root, signal } = input;
     const quality = await loadQualitySettings(root);
     if (quality.judged === null) return;
-    const settings = await loadTrackTopicsSettings(root);
+    // The replay joins names as the live tree did.
+    const settings = await addFactNames(root, await loadTrackTopicsSettings(root));
     const audited = (await readMetricRows(input.telemetry))
       ?.find(row => row.metric_id === SCORER_AUDIT_METRIC && row.run_id === input.runId);
     const judging = await scoreJudgedTree({
@@ -73,7 +75,7 @@ export const addJudgedRows = (
       revisions: input.revisions ?? [], settings, quality,
       registry: await loadMetricRegistry(root), date: input.date, runId: input.runId, signal,
       audit: audited === undefined ? null : { numerator: audited.numerator, denominator: audited.denominator },
-      eventFacts: input.eventFacts ?? [],
+      eventFacts: input.eventFacts ?? [], frozenFacts: input.frozenFacts ?? [],
       encoder: await createStoryEncoder({ root, settings, bindingFile: join(root, input.encoderBinding), signal }),
     });
     if (judging === null) return;

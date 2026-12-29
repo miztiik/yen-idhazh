@@ -117,11 +117,15 @@ whether a row scored the live tree or a frozen window.
 
 ## Frozen windows and trials
 
-`tune` (2026-12-10 to 13) and `holdout` (2026-12-14 to 17) hold fixed published
-days. A replay groups their reports by the published links, takes names from the
-text and links them from an empty tree. Their story vectors stay in the
-[state snapshot](topic-tree.md#the-state), so each is encoded once. A level runs
-one trial at a time, and the two share up to 20 new questions a night.
+`tune` (2026-12-29 to 2027-01-01) and `holdout` (2027-01-02 to 05) hold fixed
+published days, chosen after stories began to carry
+[facts](track-topics.md#how-a-topic-run-reads-them). Each is replayed only once
+its last day has ended, so its tree does not change under a trial. A replay
+groups their reports by the published links, takes names from the text and the
+kept facts as a live run does, and links them from an empty tree; only answers
+about its own stories count. Their vectors and facts stay in the
+[state snapshot](topic-tree.md#the-state), so each story is encoded once. A level
+runs one trial at a time, and the two share up to 20 new questions a night.
 
 **Event join floors.** A candidate moves `link_similarity`, `anchored_similarity`
 or the founder floor by 0.02; while a [join scorer](#the-join-scorer) joins, only

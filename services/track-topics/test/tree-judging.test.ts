@@ -11,6 +11,7 @@ import {
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { auditJudgedCases } from "../src/audit-judged-cases";
 import { applyTreeSetting, decideEventTrial, encodeTreeSetting, listEventCandidates } from "../src/decide-tree-trial";
+import type { StoryNameRule } from "../src/declare-fact-settings";
 import { loadJoinScorerSettings, readJoinFeatures, type JoinScorer } from "../src/declare-join-scorer";
 import { loadQualitySettings } from "../src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
@@ -19,7 +20,9 @@ import type { TreeDecision, TreeRelation } from "../src/declare-tree-stage-contr
 import { digestTreeSetting } from "../src/digest-tree-setting";
 import { drawTreeCases, treeCaseId } from "../src/draw-tree-cases";
 import { persistRunRows } from "../src/file-run-rows";
+import { freezeReplaySet, labelsOfTree } from "../src/freeze-replay-set";
 import { listRevisionStrata } from "../src/judge-tree-revisions";
+import type { KeptStoryFacts } from "../src/keep-story-facts";
 import {
   mergeTreeDecisions, readCarriedDecisions, TREE_DECISIONS_FILE, writeTreeDecisions, type TreeDecisions,
 } from "../src/hold-tree-decisions";
@@ -32,6 +35,7 @@ import { liveQuotas } from "../src/plan-tree-draw";
 import { labelsOfRow, listAnsweredCases, readTreeHistory, resolveVerdicts } from "../src/read-judged-cases";
 import { listConfirmedMerges } from "../src/read-confirmed-merges";
 import { readSettingsInForce } from "../src/read-settings-in-force";
+import { replayTreeSetting, storyKey } from "../src/replay-tree-setting";
 import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
 import { listScorerExamples } from "../src/run-scorer-versions";
 import { scoreEventJoin } from "../src/score-event-join";
@@ -45,7 +49,9 @@ const settings = { ...committedSettings, events: { ...committedSettings.events, 
 const scorerSettings = await loadJoinScorerSettings(root);
 const registry = await loadMetricRegistry(root);
 const committed = (await loadQualitySettings(root)).judged!;
+// The December stories below sit in these windows, whatever days config freezes.
 const judged = { ...committed, min_trial_cases: 1, min_different_event_cases: 1,
+  tune: { from: "2026-12-10", to: "2026-12-13" }, holdout: { from: "2026-12-14", to: "2026-12-17" },
   bootstrap: { resamples: 200, confidence: 0.95 } };
 const planted = listPlantedTreeCases(SimilarityCanariesSchema.parse(JSON.parse(
   await readFile(join(root, "config/judges/content-similarity-canaries.json"), "utf8"))).tree_cases);
@@ -213,6 +219,40 @@ function liveDecisions(first = 22): TreeDecision[] {
     },
   }];
 }
+
+test("a window still being published is not replayed", async () => {
+  const early = await night("2026-12-14", { cases: [], verdicts: [], trials: [] });
+  expect(new Set(early.cases.map(row => row.window))).toEqual(new Set(["live", "tune"]));
+  expect(early.trials).toEqual([]);
+});
+
+test("a replay joins by the kept facts' names and counts only answers about its own stories", async () => {
+  const [floodA, floodB] = windowStories(10);
+  const named = (held: Story) => ({
+    story_key: held.story_id, who: ["Asha Rao", "Delta Dam"], whom: [], where: [],
+    entities: [{ text: "Asha Rao", label: "PERSON" }, { text: "Delta Dam", label: "FAC" }],
+  }) as unknown as KeptStoryFacts;
+  const fact_names: StoryNameRule = { name_labels: ["PERSON", "FAC"], name_words: 8, name_fields: ["who"] };
+  const asked = (case_id: string, subjects: Story[]) => ({
+    case_id, task: "event_join", window: "tune", planted_expected: null, features: [], day_gap: 1,
+    sampling_probability: 1, subject_ids: subjects.map((held, at) =>
+      ({ story_key: storyKey(held), role: at === 0 ? "new_report" : "founder" })),
+  }) as unknown as TopicTreeCasesRow;
+  const cases = [asked("own", [floodB!, floodA!]), asked("moved", [story("2026-12-01", "old"), floodA!])];
+  const answers = new Map(cases.map(row => [row.case_id,
+    { answer: "YES", answer_swapped: "YES", readings_agree: true } as TopicTreeVerdictsRow]));
+  const freeze = (facts: KeptStoryFacts[]) => freezeReplaySet({
+    window: "tune", days: judged.tune, readStories: async () => windowStories(10),
+    encode: async texts => texts.map(vectorOf), prefixes: { topic: "", event: "" }, cases, answers, facts,
+  });
+  const joins = async (facts: KeptStoryFacts[]) => {
+    const tree = labelsOfTree(await replayTreeSetting(await freeze(facts), { ...settings, fact_names }));
+    return tree.event(storyKey(floodA!)) === tree.event(storyKey(floodB!));
+  };
+  expect((await freeze([])).answered.map(held => held.judged.case_id)).toEqual(["own"]);
+  expect(await joins([])).toBe(false);
+  expect(await joins([named(floodA!), named(floodB!)])).toBe(true);
+});
 
 test("a run's merge, split and proposal questions score only whether each was right", async () => {
   const [floodA, floodB, vote, fire] = windowStories(22);

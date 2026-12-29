@@ -1,11 +1,11 @@
 {
   "version": "2026-12-29",
   "changelog": [
+    {"version": "2026-12-29", "change": "Move the frozen windows onto days with story facts, so a replay joins names as a live run did."},
     {"version": "2026-12-29", "change": "Switch topic setting trials off, so their judge time checks live joins."},
     {"version": "2026-12-28", "change": "Score the labelled replay on event labels; cap missed joins from fixed floors, and need different-event cases to adopt."},
     {"version": "2026-12-27", "change": "Declare how a topic setting trial is judged."},
-    {"version": "2026-12-27", "change": "Declare the judged cases drawn each night, the frozen tune and holdout windows and the setting trials."},
-    {"version": "2026-12-26", "change": "Declare the labelled pairs replayed for event linking and the report's trend length."}
+    {"version": "2026-12-27", "change": "Declare the judged cases drawn each night, the frozen tune and holdout windows and the setting trials."}
   ],
   "labelled_pairs": {
     "pairs_file": "corpus/encoder-comparison-1/judgments/pairs.json",
@@ -17,8 +17,8 @@
     "lookback_days": 45,
     "verdict_lag_days": 2,
     "redraw_after_days": 7,
-    "tune": {"from": "2026-12-10", "to": "2026-12-13"},
-    "holdout": {"from": "2026-12-14", "to": "2026-12-17"},
+    "tune": {"from": "2026-12-29", "to": "2027-01-01"},
+    "holdout": {"from": "2027-01-02", "to": "2027-01-05"},
     "frozen_nightly": {"tune_joins": 10, "holdout_joins": 15, "tune_blocks": 5, "holdout_blocks": 5},
     "miss_split": {"near": 0.5, "rejected": 0.25, "rare": 0.25},
     "near_miss_margin": 0.03,

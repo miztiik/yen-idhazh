@@ -2,6 +2,7 @@
 import type { TopicTreeCasesRow, TopicTreeVerdictsRow } from "@idhazh/common-contracts";
 import type { CaseTree } from "./declare-case-tree";
 import type { Story } from "./declare-topic-contracts";
+import type { KeptStoryFacts } from "./keep-story-facts";
 import { listAnsweredCases, type AnsweredCase } from "./read-judged-cases";
 import { listStoryGroups, storyKey, type Encode, type FrozenGroups } from "./replay-tree-setting";
 import type { TreeLabels } from "./score-reference-groups";
@@ -16,12 +17,20 @@ export async function freezeReplaySet(input: {
   prefixes: { topic: string; event: string };
   cases: readonly TopicTreeCasesRow[];
   answers: ReadonlyMap<string, TopicTreeVerdictsRow>;
+  /** The facts the run kept of the frozen stories. */
+  facts?: readonly KeptStoryFacts[];
 }): Promise<ReplaySet> {
   const stories = await input.readStories(input.days);
+  const facts = new Map((input.facts ?? []).map(one => [one.story_key, one]));
+  const grouped = await listStoryGroups(stories, input.encode, input.prefixes);
+  const held = new Set(grouped.groups.flatMap(group => group.stories.map(storyKey)));
   return {
     window: input.window,
-    ...await listStoryGroups(stories, input.encode, input.prefixes),
-    answered: listAnsweredCases(input.cases, input.answers, input.window),
+    ...grouped,
+    factsOf: storyId => facts.get(storyId),
+    // A case drawn before the window moved asks about stories this set does not hold.
+    answered: listAnsweredCases(input.cases, input.answers, input.window)
+      .filter(one => one.judged.subjects.every(subject => held.has(subject.story_key))),
   };
 }
 

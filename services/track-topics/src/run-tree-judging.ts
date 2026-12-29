@@ -24,6 +24,7 @@ import { digestTreeSetting } from "./digest-tree-setting";
 import { drawTreeCases, listPlantedRows, treeCaseId } from "./draw-tree-cases";
 import { checkJoinScorer } from "./fit-join-scorer";
 import { freezeReplaySet, labelsOfTree } from "./freeze-replay-set";
+import type { KeptStoryFacts } from "./keep-story-facts";
 import { listFactStrata } from "./list-fact-cases";
 import { listNameStrata } from "./list-name-cases";
 import { listPillStrata } from "./list-pill-cases";
@@ -70,6 +71,8 @@ export type TreeJudgingInput = {
   history: Awaited<ReturnType<typeof readTreeHistory>>;
   /** What each multi-report event's reports state, which the judge checks beside its why and how. */
   eventFacts?: readonly EventFacts[];
+  /** The facts the run kept of the frozen windows' stories, whose names their replay joins by. */
+  frozenFacts?: readonly KeptStoryFacts[];
   /** The committed hot list, whose pilled stories the judge checks; null when there is none. */
   hotList: HotStories | null;
   date: string;
@@ -151,8 +154,11 @@ export async function runTreeJudging(input: TreeJudgingInput): Promise<TreeJudgi
   const referenceSettings = applyReferenceFloors(input.settings, judged.missed_join_ceiling.reference_floors);
   const reference = new Map<"tune" | "holdout", TreeLabels>();
   for (const window of ["tune", "holdout"] as const) {
+    // A window still being published is not yet fixed.
+    if (judged[window].to >= date) continue;
     const set = await freezeReplaySet({
       window, days: judged[window], readStories: input.readStories, encode, prefixes, cases: history.cases, answers,
+      facts: input.frozenFacts ?? [],
     });
     if (set.groups.length === 0) continue;
     const replayed = await replayTreeSetting(set, settings);
