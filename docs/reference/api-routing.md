@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -512,6 +512,14 @@ Table S - Llama serving operations
 | S4 | POST | `/api/2026-12-23/generate-model-completion` | One bounded, non-streaming generation request. |
 | S5 | GET | `/api/2026-12-23/read-model-slots` | Read the admitted slot projection, or report it unavailable. |
 | S6 | GET | `/api/2026-12-23/get-llama-serving-schema` | Describe the native contracts without a UI. |
+| S7 | POST | `/api/2026-12-23/stream-model-completion` | S4's completion, sent as server-sent events while it is written. |
+
+A stream (S7) takes S4's controls with `stream: true`, one choice and no
+probabilities. Each `data:` event is one validated chunk; `[DONE]` marks a whole
+reply. A failure before the first event has its usual status; a later one ends
+the stream with a `failure` event carrying only the safe code. The leased client
+hands each piece of text to its caller as it arrives, then returns the same
+reply shape as S4. All of a stream's bytes count against `max_response_bytes`.
 
 Completion replies preserve the native probability values and token bytes
 when reported. A sampled `prob` is not rewritten into a `logprob`, and a

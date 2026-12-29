@@ -79,10 +79,9 @@ const ResponseFormat = z.discriminatedUnion("type", [
   }),
 ]);
 
-export const GenerateModelCompletionRequestSchema = z.strictObject({
+const CompletionFields = {
   ...TemplateFields,
   model: SlugSchema,
-  stream: z.literal(false).optional(),
   cache_prompt: z.boolean().optional(),
   max_tokens: Positive.optional(),
   max_completion_tokens: Positive.optional(),
@@ -112,8 +111,10 @@ export const GenerateModelCompletionRequestSchema = z.strictObject({
   top_logprobs: Count.optional(),
   n_probs: Count.optional(),
   post_sampling_probs: z.boolean().optional(),
-}).superRefine((request, ctx) => {
-  const atMostOne = (keys: readonly (keyof typeof request)[]) => {
+};
+
+function refuseConflictingControls(request: Record<string, unknown>, ctx: z.RefinementCtx) {
+  const atMostOne = (keys: readonly string[]) => {
     if (keys.filter(key => request[key] !== undefined).length > 1) {
       ctx.addIssue({ code: "custom", path: [keys[0]!], message: `Choose only one of ${keys.join(", ")}` });
     }
@@ -125,8 +126,25 @@ export const GenerateModelCompletionRequestSchema = z.strictObject({
   if (request.top_logprobs !== undefined && request.logprobs !== true) {
     ctx.addIssue({ code: "custom", path: ["top_logprobs"], message: "top_logprobs requires logprobs: true" });
   }
-});
+}
+
+export const GenerateModelCompletionRequestSchema = z.strictObject({
+  ...CompletionFields,
+  stream: z.literal(false).optional(),
+}).superRefine(refuseConflictingControls);
 export type GenerateModelCompletionRequest = z.infer<typeof GenerateModelCompletionRequestSchema>;
+
+export const StreamModelCompletionRequestSchema = z.strictObject({
+  ...CompletionFields,
+  stream: z.literal(true),
+  stream_options: z.strictObject({ include_usage: z.boolean() }).optional(),
+}).superRefine(refuseConflictingControls).superRefine((request, ctx) => {
+  // The streamed reply is put back together from text alone: one choice, no probability windows.
+  if ((request.n ?? 1) !== 1 || (request.n_cmpl ?? 1) !== 1 || request.logprobs === true || request.n_probs !== undefined) {
+    ctx.addIssue({ code: "custom", path: ["stream"], message: "A streamed completion takes one choice and no probabilities" });
+  }
+});
+export type StreamModelCompletionRequest = z.infer<typeof StreamModelCompletionRequestSchema>;
 
 const ProbabilityTokenIdentity = z.object({
   id: Count.optional(),
@@ -147,6 +165,24 @@ const ProbabilityPosition = z.object({
 
 // Preserve the signal that a reply is not a plain answer, never a tool payload.
 const CompletionMarker = z.object({});
+const CompletionUsage = z.object({
+  prompt_tokens: Count.nullish(),
+  completion_tokens: Count.nullish(),
+  total_tokens: Count.nullish(),
+  prompt_tokens_details: z.object({ cached_tokens: Count.nullish() }).nullish(),
+  completion_tokens_details: z.object({ reasoning_tokens: Count.nullish() }).nullish(),
+});
+const CompletionTimings = z.object({
+  cache_n: Count.nullish(),
+  prompt_n: Count.nullish(),
+  prompt_ms: Nonnegative.nullish(),
+  prompt_per_token_ms: Nonnegative.nullish(),
+  prompt_per_second: Nonnegative.nullish(),
+  predicted_n: Count.nullish(),
+  predicted_ms: Nonnegative.nullish(),
+  predicted_per_token_ms: Nonnegative.nullish(),
+  predicted_per_second: Nonnegative.nullish(),
+});
 export const GenerateModelCompletionResponseSchema = z.object({
   model: SlugSchema.optional(),
   error: CompletionMarker.nullish(),
@@ -163,29 +199,34 @@ export const GenerateModelCompletionResponseSchema = z.object({
     }),
     logprobs: z.object({ content: z.array(ProbabilityPosition).nullable() }).nullish(),
   })).min(1),
-  usage: z.object({
-    prompt_tokens: Count.nullish(),
-    completion_tokens: Count.nullish(),
-    total_tokens: Count.nullish(),
-    prompt_tokens_details: z.object({ cached_tokens: Count.nullish() }).nullish(),
-    completion_tokens_details: z.object({ reasoning_tokens: Count.nullish() }).nullish(),
-  }).nullish(),
-  timings: z.object({
-    cache_n: Count.nullish(),
-    prompt_n: Count.nullish(),
-    prompt_ms: Nonnegative.nullish(),
-    prompt_per_token_ms: Nonnegative.nullish(),
-    prompt_per_second: Nonnegative.nullish(),
-    predicted_n: Count.nullish(),
-    predicted_ms: Nonnegative.nullish(),
-    predicted_per_token_ms: Nonnegative.nullish(),
-    predicted_per_second: Nonnegative.nullish(),
-  }).nullish(),
+  usage: CompletionUsage.nullish(),
+  timings: CompletionTimings.nullish(),
   completion_probabilities: z.array(ProbabilityPosition).optional(),
   id_slot: Count.nullish(),
   tokens_cached: Count.nullish(),
 });
 export type GenerateModelCompletionResponse = z.infer<typeof GenerateModelCompletionResponseSchema>;
+
+/** One `data:` event of a streamed completion. */
+export const ModelCompletionChunkSchema = z.object({
+  model: SlugSchema.optional(),
+  choices: z.array(z.object({
+    index: Count.optional(),
+    finish_reason: z.string().nullish(),
+    delta: z.object({
+      role: z.literal("assistant").optional(),
+      content: z.string().nullish(),
+      reasoning_content: z.string().nullish(),
+      refusal: z.string().nullish(),
+      tool_calls: z.array(CompletionMarker).nullish(),
+      function_call: CompletionMarker.nullish(),
+    }),
+  })).max(1),
+  usage: CompletionUsage.nullish(),
+  timings: CompletionTimings.nullish(),
+});
+export type ModelCompletionChunk = z.infer<typeof ModelCompletionChunkSchema>;
+export const STREAM_END = "[DONE]";
 
 export const ReadModelSlotsResponseSchema = z.discriminatedUnion("state", [
   z.strictObject({ state: z.literal("idle") }),
@@ -219,6 +260,8 @@ export const ServingFailureSchema = z.discriminatedUnion("code", [
   }),
 ]);
 export type ServingFailure = z.infer<typeof ServingFailureSchema>;
+/** The event that ends a stream that failed after its first event. */
+export const ServingStreamFailureSchema = z.strictObject({ failure: ServingFailureSchema });
 
 export class ServingApiError extends Error {
   readonly status: (typeof SERVING_FAILURE_STATUS)[ServingFailure["code"]];
@@ -260,6 +303,10 @@ export const SERVING_ROUTES = {
     name: "generate-model-completion", method: "POST",
     request: GenerateModelCompletionRequestSchema, response: GenerateModelCompletionResponseSchema,
   },
+  stream: {
+    name: "stream-model-completion", method: "POST",
+    request: StreamModelCompletionRequestSchema, response: ModelCompletionChunkSchema, media: "text/event-stream",
+  },
   slots: { name: "read-model-slots", method: "GET", response: ReadModelSlotsResponseSchema },
   schema: { name: "get-llama-serving-schema", method: "GET" },
 } as const;
@@ -285,7 +332,7 @@ export function describeServingSchemas() {
         200: {
           description: "Serving result",
           ...("response" in route ? {
-            content: { "application/json": { schema: z.toJSONSchema(route.response) } },
+            content: { ["media" in route ? route.media : "application/json"]: { schema: z.toJSONSchema(route.response) } },
           } : {}),
         },
         ...errors,

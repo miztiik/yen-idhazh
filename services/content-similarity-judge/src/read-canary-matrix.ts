@@ -1,53 +1,84 @@
-/** Freeze the named study inputs and verify that each saved slot belongs to them. */
+/** Which frozen cases does each model and slice answer, and does a saved result match them? */
 import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
-import { SimilarityCanariesSchema } from "./declare-similarity-canaries";
 import {
-  CanaryMatrixInputSchema, CanaryMatrixResultSchema, CanaryMatrixSettingsSchema, MATRIX_FILE, MatrixOrder,
-  type MatrixArm, type MatrixInput, type MatrixPhase, type MatrixResult,
+  CanaryMatrixInputSchema, CanaryMatrixResultSchema, CanaryMatrixSettingsSchema, MATRIX_FILE, MatrixCasesSchema,
+  readingOrderFor, type MatrixCase, type MatrixInput, type MatrixResult, type MatrixSettings,
 } from "./declare-canary-matrix";
+import { SimilarityCanariesSchema } from "./declare-similarity-canaries";
+import { SimilarityJudgeSchema } from "./declare-similarity-settings";
+import { findPublishedSides, type PublishedDay } from "./read-published-sides";
 import { decodeUtf8 } from "./read-similarity-config";
-import { CANARY_FILE } from "./read-similarity-preparation-settings";
+import { CANARY_FILE, JUDGE_FILE } from "./read-similarity-preparation-settings";
 import { shaText } from "./similarity-digests";
 
-export async function readMatrixInput(configRoot: string, gitSha: string): Promise<MatrixInput> {
-  const [settingsBytes, canaryBytes] = await Promise.all([
-    readCouncilFile(configRoot, MATRIX_FILE), readCouncilFile(configRoot, CANARY_FILE),
+const ClusterPointer = z.object({ recipe_file: z.string().regex(/^config\/cluster-stories\/presets\/[a-z0-9-]+\.json$/u) });
+const Window = z.object({ window_hours: z.number().nonnegative() });
+const readText = async (configRoot: string, file: string) => decodeUtf8(await readCouncilFile(configRoot, file));
+
+export async function readMatrixSettings(configRoot: string): Promise<MatrixSettings> {
+  return CanaryMatrixSettingsSchema.parse(JSON.parse(await readText(configRoot, MATRIX_FILE)));
+}
+
+export function readTrialPrompt(source: string, maxChars: number) {
+  const parts = source.replace(/\r\n?/gu, "\n").split("[reask]\n");
+  if (parts.length !== 2 || !parts.every(part => part.trim()) || !parts[0]!.includes("{max_chars}")) {
+    throw new Error("The trial prompt needs its system text with {max_chars}, then one [reask] line");
+  }
+  return { system: parts[0]!.trim().replaceAll("{max_chars}", String(maxChars)), reask: parts[1]!.trim() };
+}
+
+/** `casesText` is the near-line cases file; without one, only the named proof cases are asked. */
+export async function readMatrixInput(input: {
+  configRoot: string; gitSha: string; casesText: string | null;
+  readDay: (date: string) => Promise<PublishedDay | null>;
+}): Promise<MatrixInput> {
+  const { configRoot, gitSha, casesText, readDay } = input;
+  const [settings, canaryText, judgeText, clusterText] = await Promise.all([
+    readMatrixSettings(configRoot), readText(configRoot, CANARY_FILE), readText(configRoot, JUDGE_FILE),
+    readText(configRoot, "cluster-stories/settings.json"),
   ]);
-  const settings = CanaryMatrixSettingsSchema.parse(JSON.parse(decodeUtf8(settingsBytes)));
-  const canaryText = decodeUtf8(canaryBytes);
-  const canaries = SimilarityCanariesSchema.parse(JSON.parse(canaryText));
+  const known = SimilarityCanariesSchema.parse(JSON.parse(canaryText)).pairs.flatMap(pair => {
+    const { id, expected, basis, left, right } = pair;
+    const side = (one: typeof left) => ({ summary: one.summary, title: null, published_at: null });
+    return expected === "UNCLEAR" ? [] : [{
+      id, cohort: "known" as const, expected, basis: basis ?? null, reading_order: readingOrderFor(id),
+      left: side(left), right: side(right), pair: null,
+    }];
+  });
+  let cases: MatrixCase[] = known;
+  if (casesText === null) {
+    cases = settings.proof_cases.map(id => {
+      const one = known.find(candidate => candidate.id === id);
+      if (!one) throw new Error(`Proof case ${id} is not a YES or NO known-answer pair`);
+      return one;
+    });
+  } else {
+    const selected = MatrixCasesSchema.parse(JSON.parse(casesText));
+    const { min_score, max_score, pairs: limit } = settings.near_line;
+    if (selected.min_score !== min_score || selected.max_score !== max_score || selected.pairs.length > limit) {
+      throw new Error("The cases file was selected under other near-line settings");
+    }
+    const recipeFile = ClusterPointer.parse(JSON.parse(clusterText)).recipe_file.slice("config/".length);
+    const { window_hours } = Window.parse(JSON.parse(await readText(configRoot, recipeFile)));
+    const sides = await findPublishedSides(selected.pairs, window_hours, readDay);
+    cases = [...known, ...selected.pairs.map(pair => ({
+      id: pair.pair_key, cohort: "near_line" as const, expected: null, basis: null,
+      reading_order: readingOrderFor(pair.pair_key), ...sides.get(pair.pair_key)!, pair,
+    }))];
+  }
   return CanaryMatrixInputSchema.parse({
-    version: settings.version, settings, canary_sha256: shaText(canaryText),
-    git_sha: gitSha,
-    cases: [
-      ...canaries.pairs.map(({ id, expected, left, right, basis }) => ({
-        id, expected, left: left.summary, right: right.summary,
-        title: id.replace(/^(synthetic-)?(yes|no|unclear)-/u, "").replace(/-\d{8}$/u, "").replaceAll("-", " "),
-        basis: basis ?? null, cohort: "canary",
-      })),
-      ...settings.numeric_controls.map(one => ({ ...one, basis: null, cohort: "numeric" })),
-    ],
+    version: settings.version, settings, git_sha: gitSha, canary_sha256: shaText(canaryText),
+    cases_sha256: casesText === null ? null : shaText(casesText),
+    judge: SimilarityJudgeSchema.parse(JSON.parse(judgeText)),
+    prompt: readTrialPrompt(await readText(configRoot, settings.prompt_file), settings.reason_max_chars),
+    slices: casesText === null ? 1 : settings.slices,
+    cases,
   });
 }
 
 export const matrixInputDigest = (input: MatrixInput) => shaText(JSON.stringify(input));
-export const matrixResultDigest = (result: MatrixResult) => shaText(JSON.stringify(result));
-export const armsForPhase = (phase: MatrixPhase): readonly MatrixArm[] =>
-  phase === "baseline" ? ["p0"] : phase === "prompt" ? ["p0", "p1", "p2"] : ["p0", "p3"];
-export const shardsForPhase = (input: MatrixInput, phase: MatrixPhase) =>
-  phase === "baseline" ? 1 : input.settings.prompt_shards;
-
-export function matrixSchedule(input: MatrixInput, phase: MatrixPhase, shard: number) {
-  const width = shardsForPhase(input, phase);
-  if (!Number.isInteger(shard) || shard < 0 || shard >= width) throw new Error("Unlisted comparison shard");
-  return input.cases.filter(one => phase !== "baseline" || one.cohort === "canary")
-    .flatMap((one, index) => {
-      if (index % width !== shard) return [];
-      const orders = MatrixOrder.options;
-      return orders.map((_, offset) => ({ one, order: orders[(offset + index) % orders.length]!, index }));
-    });
-}
 
 export function selectMatrixModel(input: MatrixInput, key: string) {
   const selected = input.settings.models.find(model => model.key === key);
@@ -55,20 +86,31 @@ export function selectMatrixModel(input: MatrixInput, key: string) {
   return selected;
 }
 
+export function matrixSchedule(input: MatrixInput, slice: number): MatrixCase[] {
+  if (!Number.isInteger(slice) || slice < 0 || slice >= input.slices) throw new Error("Unlisted comparison slice");
+  return input.cases.filter((_, index) => index % input.slices === slice);
+}
+
 export function admitMatrixResult(input: MatrixInput, raw: unknown): MatrixResult {
   const result = CanaryMatrixResultSchema.parse(raw);
   const model = selectMatrixModel(input, result.model);
-  const slots = matrixSchedule(input, result.phase, result.shard)
-    .map(({ one, order }) => `${one.id}:${order}`);
+  const slots = matrixSchedule(input, result.slice).map(one => [one.id, one.cohort, one.reading_order]);
   if (result.input_sha256 !== matrixInputDigest(input) || result.git_sha !== input.git_sha
-    || !result.host.run_id.endsWith(`-${result.run_id}`) || result.host.shard !== result.shard
-    || model.models_file !== result.model_observation.models_file
-    || result.runtime.sha256 === null
+    || result.slices !== input.slices || result.host.shard !== result.slice
+    || !result.host.run_id.endsWith(`-${result.run_id}`)
+    || model.models_file !== result.model_observation.models_file || result.runtime.sha256 === null
     || !isDeepStrictEqual(result.reasoning, input.settings.reasoning)
-    || !isDeepStrictEqual(result.explanation, input.settings.explanation)
-    || !armsForPhase(result.phase).includes(result.arm)
-    || !isDeepStrictEqual(result.slots.map(slot => `${slot.case_id}:${slot.order}`), slots)) {
-    throw new Error("Comparison result does not match the declared inputs and order slots");
+    || result.reason_max_chars !== input.settings.reason_max_chars
+    || !isDeepStrictEqual(result.slots.map(slot => [slot.case_id, slot.cohort, slot.reading_order]), slots)) {
+    throw new Error("Comparison result does not match the frozen input and its slice");
   }
   return result;
+}
+
+export function readMatrixEvidence(input: MatrixInput, documents: readonly unknown[]): MatrixResult[] {
+  const results = documents.map(document => admitMatrixResult(input, document));
+  if (new Set(results.map(result => `${result.model}:${result.slice}`)).size !== results.length) {
+    throw new Error("Duplicate comparison result; choose one attempt for each model and slice");
+  }
+  return results;
 }

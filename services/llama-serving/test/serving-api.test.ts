@@ -120,7 +120,10 @@ test("the leased client preserves native controls and validated evidence, includ
     headers: { Host: new URL(origin).host, [SERVING_LEASE_HEADER]: lease },
   }));
   expect(await schema.json()).toMatchObject({
-    openapi: "3.1.0", paths: { [servingPath("complete")]: { post: { requestBody: { required: true } } } },
+    openapi: "3.1.0", paths: {
+      [servingPath("complete")]: { post: { requestBody: { required: true } } },
+      [servingPath("stream")]: { post: { responses: { 200: { content: { "text/event-stream": {} } } } } },
+    },
   });
   expect(await client.render({ messages, add_generation_prompt: false })).toEqual({ prompt: "Rendered text." });
   expect(await client.tokenize({ content: "Rendered text.", add_special: true, parse_special: false })).toEqual({ tokens: [0, 7] });
@@ -297,6 +300,97 @@ test("a running completion logs the slot's counts until it settles", async () =>
     expect(slotReads).toBe(readsAtCompletion);
     await app.close();
   } finally { report.mockRestore(); }
+});
+
+const streamed = {
+  messages, model: readiness.model_id, stream: true as const, stream_options: { include_usage: true }, max_tokens: 32,
+};
+const chunk = (delta: object, finish_reason: string | null = null) => ({
+  choices: [{ index: 0, finish_reason, delta }], model: readiness.model_id, id: "native-id",
+});
+
+// Native events cut at byte boundaries that split lines and JSON, as a socket may.
+function events(list: readonly (object | string)[], open = false) {
+  const bytes = new TextEncoder().encode(list.map(event =>
+    typeof event === "string" ? event : `data: ${JSON.stringify(event)}\n\n`).join(""));
+  const cancelled = Promise.withResolvers<void>();
+  let at = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (at < bytes.length) controller.enqueue(bytes.slice(at, at += 11));
+      else if (!open) controller.close();
+    },
+    cancel() { cancelled.resolve(); },
+  });
+  return { response: new Response(body, { headers: { "Content-Type": "text/event-stream" } }), cancelled: cancelled.promise };
+}
+
+test("a streamed completion hands on each piece of text and adds up to the whole reply", async () => {
+  const { app, client, post } = fixture(async (target, init) => {
+    expect(target.pathname).toBe("/v1/chat/completions");
+    expect(JSON.parse(init.body!)).toEqual(streamed);
+    return events([
+      chunk({ role: "assistant", content: null }), ":\n\n",
+      chunk({ reasoning_content: "Same " }), chunk({ reasoning_content: "day." }),
+      chunk({ content: "{\"verdict\":" }), chunk({ content: "\"YES\"}" }), chunk({}, "stop"),
+      { choices: [], usage: { prompt_tokens: 9, completion_tokens: 4, extra: 1 }, timings: { predicted_ms: 2 } },
+      "data: [DONE]\n\n",
+    ]).response;
+  });
+  const deltas: unknown[] = [];
+  expect(await client.stream(streamed, delta => deltas.push(delta))).toEqual({
+    model: readiness.model_id,
+    choices: [{ index: 0, finish_reason: "stop", message: {
+      role: "assistant", content: "{\"verdict\":\"YES\"}", reasoning_content: "Same day.",
+    } }],
+    usage: { prompt_tokens: 9, completion_tokens: 4 }, timings: { predicted_ms: 2 },
+  });
+  expect(deltas).toEqual([
+    { reasoning_content: "Same " }, { reasoning_content: "day." }, { content: "{\"verdict\":" }, { content: "\"YES\"}" },
+  ]);
+  for (const body of [{ ...streamed, stream: false }, { ...streamed, logprobs: true }, { ...streamed, n: 2 }]) {
+    const reply = await app.fetch(new Request(`${origin}${servingPath("stream")}`, {
+      method: "POST", body: JSON.stringify(body),
+      headers: { Host: new URL(origin).host, "Content-Type": "application/json", [SERVING_LEASE_HEADER]: lease },
+    }));
+    expect(reply.status).toBe(400);
+  }
+  expect((await post(streamed)).status).toBe(400);
+  await app.close();
+});
+
+test("a failed stream rejects with its safe class after the text that did arrive", async () => {
+  const cases = [
+    { events: [chunk({ content: "partial" }), { error: { code: 500, type: "server_error", message: "private" } }],
+      code: "MODEL_UNREACHABLE", text: "partial" },
+    { events: [chunk({ content: "partial" })], code: "BAD_REPLY", text: "partial" },
+    { events: [{ error: { code: 400, type: "exceed_context_size_error", n_ctx: 8192 } }],
+      code: "CONTEXT_EXCEEDED", text: "" },
+  ];
+  for (const failing of cases) {
+    const { app, client } = fixture(async () => events(failing.events).response);
+    let text = "";
+    const error = await client.stream(streamed, delta => { text += delta.content ?? ""; }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: failing.code });
+    expect(JSON.stringify(error)).not.toContain("private");
+    expect(text).toBe(failing.text);
+    await app.close();
+  }
+});
+
+test("aborting a stream part way cancels the native reply and keeps the text already handed on", async () => {
+  const native = events([chunk({ reasoning_content: "Thinking" })], true);
+  const { app, client } = fixture(async () => native.response);
+  const stop = new AbortController();
+  let thought = "";
+  const reply = client.stream(streamed, delta => {
+    thought += delta.reasoning_content ?? "";
+    stop.abort(new Error("Deadline"));
+  }, stop.signal);
+  await expect(reply).rejects.toThrow("Deadline");
+  await native.cancelled;
+  expect(thought).toBe("Thinking");
+  await app.close();
 });
 
 test("a stalled native reply is cancelled by its body deadline or by application close", async () => {
