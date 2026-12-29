@@ -28,7 +28,7 @@ export async function bindRecordedCouncilServing(env: NodeJS.ProcessEnv, signal:
       host, lease: binding.lease, context, signal, limits: binding.limits,
       readiness: { model_id, preset_sha256, weights_sha256: files[0].content_id.digest, runtime_build: build,
         context_tokens: 16_384, slots: 1, chat_template: null },
-      transport: { render: refuse, tokenize: refuse, slots: refuse, complete },
+      transport: { render: refuse, tokenize: refuse, slots: refuse, complete, stream: refuse },
     });
   }
   const port = 18_084, origin = `http://127.0.0.1:${port}`;

@@ -1,6 +1,6 @@
 # The model on a runner
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-29
 
 How a pipeline selects, prepares, proves and releases the llama.cpp model it
 uses. Model sources and inference settings live in the
@@ -113,6 +113,11 @@ clients. One owner can check the child that answers, record its final
 counters, and confirm it exited. Keeping per-workflow launchers would
 duplicate those checks; a shared hosted server would give up job isolation.
 The native inference engine did not change.
+
+Streamed completions read server-sent events with `eventsource-parser` (MIT, no
+dependencies, about 124 KB installed) on both sides of the serving API, rather
+than a hand-written parser that would have to handle split lines, comments and
+multi-line data. Its user is the live judge comparison log.
 
 ## See also
 

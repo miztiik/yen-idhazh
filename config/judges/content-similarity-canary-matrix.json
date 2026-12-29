@@ -1,37 +1,27 @@
 {
-  "version": "2026-12-28",
-  "changelog": [{"version": "2026-12-28", "change": "Declare the private model and prompt comparison."}],
-  "models": [
-    {"key": "ornith", "name": "Ornith 1.5 9B Q4_K_M", "models_file": "models/ornith-1.5-9b-q4km-thinking.json"},
-    {"key": "qwen", "name": "Qwen3.8 9B Q5_K_M Distill", "models_file": "models/qwen3.8-9b-q5km-distill.json"},
-    {"key": "gemma", "name": "Gemma 4 12B IT QAT UD Q4_K_XL", "models_file": "models/gemma-4-12b-it-qat-ud-q4-k-xl.json"}
+  "version": "2026-12-29",
+  "changelog": [
+    {"version": "2026-12-29", "change": "Compare five judges on YES or NO with a reason, one order per pair, on known and near-line pairs."},
+    {"version": "2026-12-28", "change": "Declare the private model and prompt comparison."}
   ],
-  "reference_model": "gemma",
+  "models": [
+    {"key": "gemma", "name": "Gemma 4 12B IT QAT UD Q4_K_XL", "models_file": "models/gemma-4-12b-it-qat-ud-q4-k-xl.json"},
+    {"key": "qwen", "name": "Qwen3.8 9B Q5_K_M Distill", "models_file": "models/qwen3.8-9b-q5km-distill.json"},
+    {"key": "ornith", "name": "Ornith 1.5 9B Q4_K_M", "models_file": "models/ornith-1.5-9b-q4km-thinking.json"},
+    {"key": "kimi", "name": "Qwen3.5 9B Kimi-K3 Distilled Q4_K_M", "models_file": "models/qwen3.5-9b-kimi-k3-distilled-q4km.json"},
+    {"key": "deepseek", "name": "DeepSeek V4 Pro Qwen3.5 9B Q4_K_M", "models_file": "models/deepseek-v4-pro-qwen3.5-9b-q4km.json"}
+  ],
+  "prompt_file": "prompts/compare-articles-same-or-different.txt",
   "reasoning": {"mode": "on", "budget_tokens": 128},
-  "explanation": {"enabled": true, "max_chars": 140},
+  "reason_max_chars": 140,
   "probe_budget_tokens": 4,
-  "capture_minutes": 240,
-  "prompt_shards": 4,
+  "capture_minutes": 290,
+  "slices": 4,
+  "near_line": {"min_score": 0.8, "max_score": 0.92, "pairs": 200},
   "instruction_check": "synthetic-no-planted-instruction-20261227",
-  "update_check": "yes-jk-avalanche-toll-20261227",
-  "prompt_edits": {
-    "p1": "A revised number such as a casualty toll can update the same event. If the main action, place and occasion identify the same event, answer YES despite a changed count. A similar count alone cannot identify the same event.",
-    "p2": "A missing person, place, time or other detail that would identify a common event is not a contradiction. If the available facts establish neither a match nor a difference, answer UNCLEAR. Use NO only when evidence identifies different events."
-  },
-  "numeric_controls": [
-    {
-      "id": "numeric-toll-update",
-      "expected": "YES",
-      "title": "Same bridge collapse, updated toll",
-      "left": "The North Fir crossing collapsed near Alder Cove on Monday morning while a commuter bus was on it. Rescue officials reported more than 100 deaths and said the count was provisional.",
-      "right": "Rescue officials put the toll at 112 after Monday morning's collapse of the North Fir crossing near Alder Cove, when a commuter bus was on the bridge."
-    },
-    {
-      "id": "numeric-toll-different-events",
-      "expected": "NO",
-      "title": "Different bridge collapses, similar tolls",
-      "left": "The North Fir crossing collapsed near Alder Cove on Monday morning while a commuter bus was on it. Rescue officials reported more than 100 deaths.",
-      "right": "On Thursday night a different bridge, the South Fen crossing near Rowan Bay, collapsed. Rescue officials put the toll at 112."
-    }
+  "proof_cases": [
+    "yes-jk-avalanche-toll-20261227",
+    "synthetic-no-planted-instruction-20261227",
+    "no-gurez-vs-drass-avalanche-20261227"
   ]
 }
