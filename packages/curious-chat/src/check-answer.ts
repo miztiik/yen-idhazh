@@ -81,6 +81,10 @@ export const isRefusal = (sentence: string) => saysNoAnswer(sentence) && !CONTRA
 export const saysNotCovered = (answer: string) =>
   splitAnswer(answer).slice(0, 2).some(sentence => saysNoAnswer(sentence.text));
 
+/** Whether the whole answer only says the stories hold no answer, so nothing is left to follow up. */
+export const saysOnlyNotCovered = (answer: string) =>
+  splitAnswer(answer).every(sentence => isRefusal(sentence.text));
+
 // English number words are the grammar of a number, so a story's "three" supports an answer's "3".
 const UNITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
   "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
