@@ -56,7 +56,8 @@
     {"bytes": 339741,"covers": "2026-12-23","file_sha256": "de35f1c7f9c47089e8d513f764f696d24b8132aafda44e6cdea7cfad8589c232","rows": 917},
     {"bytes": 301076,"covers": "2026-12-24","file_sha256": "a8c595bc9e49cb100451d6768ed71e2ea5bb0488dcde0458ec5984618d06038e","rows": 800},
     {"bytes": 138437,"covers": "2026-12-25","file_sha256": "bf7e454e0ba9540bf16835658f45943d8bd71b25f2407595a35526edba09f807","rows": 800},
-    {"bytes": 151066,"covers": "2026-12-26","file_sha256": "ca50c45231fabafba5c5de4fe6cacd63932903024eb516b8a880a4bdfff0577c","rows": 903}
+    {"bytes": 151066,"covers": "2026-12-26","file_sha256": "ca50c45231fabafba5c5de4fe6cacd63932903024eb516b8a880a4bdfff0577c","rows": 903},
+    {"bytes": 139245,"covers": "2026-12-27","file_sha256": "3d2b765797a7053a22f0aa6e3fe2a5486a4f77f59b637fdf3a26fdb802598c08","rows": 800}
   ],
   "ledger": "item-health",
   "period": "daily",
