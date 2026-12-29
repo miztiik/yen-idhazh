@@ -167,6 +167,11 @@ moves with it without being asked.
 
 A seven-line inline script applies a stored `light` before first paint. It is the one inline script this site carries, and it now exists only for that reader: everyone else is already dark from the stylesheet, so the script has nothing to correct. Its failure branch sets `dark`.
 
+Client startup and the voice worker configure browser validation for
+interpreted execution before the first schema read. The page allows WebAssembly
+compilation, not generated JavaScript, because even a caught compiler probe is
+reported as a content-policy violation.
+
 **A theme is exactly one `[data-theme="x"]` block supplying the token names in `frontend/src/styles/tokens.css` and nothing else.** The mechanism ships; two themes ship. A third means re-picking three band colours, eight source swatches and a focus colour and carrying them forever for a reader nobody has met.
 
 `system` was a third toggle state until 2026-08-31. It was removed with `ThemeChoice.SYSTEM` and `watchSystem` on the decision that the site starts dark. What a reader loses is a theme that follows their device at sunset; what they get is a control with one obvious action instead of three. `config/appearance.json` still names the default in `digest.theme_default`, and a config that still says `system` reads as `dark` (`CLAUDE.md` section 10).
