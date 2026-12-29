@@ -144,6 +144,16 @@ export function resolveTimeWindow(
   return first <= last ? { from: isoDay(first), to: isoDay(last) } : null;
 }
 
+/**
+ * The days before `window`, back to `days` ending today, whose stories give background; null when the
+ * window already reaches that far.
+ */
+export function resolveBackgroundWindow(window: TimeWindow, today: string, days: number): TimeWindow | null {
+  const from = isoDay(Date.parse(`${today}T00:00:00Z`) / DAY_MS - (days - 1));
+  const to = isoDay(Date.parse(`${window.from}T00:00:00Z`) / DAY_MS - 1);
+  return from <= to ? { from, to } : null;
+}
+
 export function inWindow(date: string, window: TimeWindow | null): boolean {
   return window !== null && date >= window.from && date <= window.to;
 }

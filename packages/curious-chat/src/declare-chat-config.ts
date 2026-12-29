@@ -105,6 +105,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
     + "premise_similarity_min. Add intent.prefill, the words each plan starts with.",
   why: "The verifier read true claims as unconfirmed or contradicted against whole stories, and the planning "
     + "model answered instead of planning.",
+}, {
+  version: "2026-12-29",
+  change: "Add background_days and retrieve.background_candidates: a question naming no date also reads older "
+    + "stories as background.",
+  why: "Why something happened, and what may follow, is often in reports from before the default window.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -139,6 +144,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
   lead_stories: z.int().min(0).max(5)
     .describe("Leading stories of the newest day the start screen offers; 0 for none."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
+  background_days: Positive.describe(
+    "Days back from today (UTC) searched for background when a question names no date."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   think: z.boolean().describe("Whether a model that can reason does so before it answers."),
   trace: z.strictObject({
@@ -186,6 +193,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
   }),
   retrieve: z.strictObject({
     candidates: Positive.describe("Stories retrieval hands the reranker."),
+    background_candidates: z.int().nonnegative().describe(
+      "Stories from before the window, back to background_days, handed to the reranker too; 0 for none."),
     similarity_floor: Share.describe("Stories less similar in meaning than this are not candidates by meaning."),
   }),
   rerank: z.strictObject({
@@ -232,7 +241,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
     overview_instruction: Prompt.describe("Follows an overview question for a short answer."),
     chat_system: Prompt.describe("The instructions of a small-talk reply; {name} is replaced by the chat's name."),
   }),
-}).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days");
+}).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
+  .refine(settings => settings.background_days <= settings.max_window_days, "background_days cannot exceed max_window_days");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;
 export type AnswerBudget = z.infer<typeof Budget>;
 export type { LadderStep };

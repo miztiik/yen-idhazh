@@ -17,7 +17,7 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat).
 | Stage | What happens | Who does it |
 | --- | --- | --- |
 | Query | Rules decide the kind of question; a larger model also reads what the reader wants and plans searches, or calls it small talk | Rules, then the chat model |
-| Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words | The search encoder and code |
+| Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words, plus older ones for [background](how-a-reader-asks-the-digest.md#which-days-it-reads) | The search encoder and code |
 | Rerank | Each candidate is scored against the question and the planned searches; those that answer and add something are kept | The reranker |
 | Write | The model reads the kept stories and answers in its own words, shown as it writes | The chat model |
 | Check | Once the answer is shown, each claim is checked against the stories, listed under it and scored | The verifier |
@@ -220,7 +220,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a reasoning model adds its `reasoning.tokens` to the answer |
 | `think` | on | Whether a model that can reason does so before it answers |
 | `intent` | on, no reasoning, started with "Intent:"; 128 tokens, 3 searches of 12 words; question 20 words, 200 characters, share 0.6, 3 new words | The planning call: its rules, examples and guards, and the words that decide a question's type |
-| `retrieve.candidates`, `retrieve.similarity_floor` | 40, 0.2 | Stories handed to the reranker, and the least similar one by meaning |
+| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 10, 0.2 | Stories handed to the reranker from the window and from before it, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.keep_margin`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 8, 2, 0.8 | Reranking, the score below which a story is left out, how far below the best it may score, how many are listed when none reaches the floor, and the share of relevance against new content |
 | `rerank.search_keep_logit`, `rerank.search_discount` | 0, 1 | The score a story needs against a planned search to be read, and how much less that score counts in the ranking |
 | `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |

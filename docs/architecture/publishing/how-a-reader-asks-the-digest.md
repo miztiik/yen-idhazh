@@ -150,6 +150,12 @@ today. A count and an overview keep the named days.
 Before today's first publication, a question about today alone reads the newest
 published day instead, and the answer says so.
 
+A question or follow-up that names no date also reads up to
+`retrieve.background_candidates` stories from before the window, back to
+`background_days`, for the background a cause or a forecast needs. A month's
+index and vectors are only read when the days reach into it, and each extra day
+one kept candidate needs is one more download.
+
 ## Settings
 
 [`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json), declared in
@@ -158,10 +164,10 @@ published day instead, and the answer says so.
 | Key under `browser` | Default | Meaning |
 | --- | --- | --- |
 | `name`, `tagline`, `suggestions`, `placeholder` | Kurious; Stay Kurious; three questions | What readers call the chat, and what the empty page offers |
-| `window_days`, `max_window_days` | 14, 92 | The default window, and the oldest day date words reach |
+| `window_days`, `background_days`, `max_window_days` | 14, 31, 92 | The default window, how far back background reaches, and the oldest day date words reach |
 | `trace` | every step open but the model's exact words, 8 lines | Which [steps](#the-chat-page) the page shows, and how |
 | `budgets` | [by device](how-a-digest-answer-is-written-and-checked.md#settings) | Stories read after [reranking](how-a-digest-answer-is-written-and-checked.md#rerank), and each summary's characters |
-| `retrieve.candidates`, `retrieve.similarity_floor` | 40, 0.2 | Candidates handed to the reranker, and the least similar one by meaning |
+| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 10, 0.2 | Candidates handed to the reranker from the window and from before it, and the least similar one by meaning |
 | `headline_words` | `fuse` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
 | `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
 | `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases` | English lists; `why` and `how` alone follow up | The words the rules read |
