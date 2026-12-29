@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Avocado volume shipped (kg)",
+    "y": "Year-on-year change (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-a9tarhze03b8ysr7",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1847-1857","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "63"},
+    {"derived": null,"element_id": "quantity-2057-2067","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "97"},
+    {"derived": null,"element_id": "quantity-1776-1788","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "kilogram","value": "3760000"},
+    {"derived": null,"element_id": "quantity-1863-1875","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "kilogram","value": "2310000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Kenya avocado volume (May\u2013Aug 2026)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Kenya avocado value (May\u2013Aug 2026)","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Kenya's avocado exports to China, May\u2013Aug vs same period in 2025",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
