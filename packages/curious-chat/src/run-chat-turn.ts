@@ -152,7 +152,7 @@ export async function runChatTurn(
     ranksText(plan.kind) && settings.rerank.enabled ? judges : null,
     {
       keep: budget.stories, charsMax: budget.story_chars, cited: plan.cited,
-      floor: settings.rerank.keep_logit, weakKeep: settings.rerank.weak_stories,
+      floor: settings.rerank.keep_logit, margin: settings.rerank.keep_margin, weakKeep: settings.rerank.weak_stories,
       lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words),
       search: {
         queries: searches, keep: settings.rerank.search_keep_logit, discount: settings.rerank.search_discount,

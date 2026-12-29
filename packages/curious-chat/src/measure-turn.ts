@@ -33,7 +33,7 @@ export async function measureTurn(
 ): Promise<{ checked: CheckedAnswer; metrics: Metrics }> {
   const citable = stories.map(story =>
     ({ date: story.date, item_id: story.item_id, title: story.title, text: writeStoryText(story, charsMax) }));
-  const checked = await checkAnswer(shown, citable, { judges, embed, settings: settings.verify });
+  const checked = await checkAnswer(shown, citable, { judges, settings: settings.verify, stop: new Set(settings.stop_words) });
   onChecked?.(checked);
   const claims = checked.sentences.filter(sentence => sentence.claim);
   const supported = claims.filter(sentence => sentence.verdict === "supported");

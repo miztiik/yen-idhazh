@@ -62,7 +62,7 @@ test("the docs bundle reads questions, picks stories and cleans answers as the c
   for (const budget of Object.values(settings.budgets)) {
     const options = {
       keep: budget.stories, charsMax: budget.story_chars, cited: plan.cited,
-      floor: settings.rerank.keep_logit, weakKeep: settings.rerank.weak_stories,
+      floor: settings.rerank.keep_logit, margin: settings.rerank.keep_margin, weakKeep: settings.rerank.weak_stories,
       lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words),
       search: { queries: ["export rules"], keep: settings.rerank.search_keep_logit, discount: settings.rerank.search_discount },
     };
@@ -105,7 +105,9 @@ test("the docs page judges its example claim as check-answer does", async () => 
         return { entail: entail!, contradict: contradict! };
       }),
     };
-    const checked = await checkAnswer(CLAIM.text, stories, { judges, embed: async () => [1], settings: settings.verify });
+    const checked = await checkAnswer(CLAIM.text, stories, {
+      judges, settings: settings.verify, stop: new Set(settings.stop_words),
+    });
     const judged = judgeClaim(scores.map(([entail, contradict], at) =>
       ({ entail: entail!, contradict: contradict!, reports: CLAIM.stories[at]!.reports })), settings.verify);
     const [sentence] = checked.sentences;

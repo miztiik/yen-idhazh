@@ -4,7 +4,7 @@ import { topicWords } from "./classify-question";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import { QUESTION_TYPES, type QuestionType } from "./declare-turn-trace";
 import { namesAddress, withoutAddresses } from "./find-address";
-import { acceptRewrite } from "./rewrite-query";
+import { acceptRewrite, namesSubject } from "./rewrite-query";
 import { splitWords, stemWord } from "./split-words";
 
 export interface ReadIntent {
@@ -52,13 +52,15 @@ export function readIntent(
     : acceptRewrite(fields.question, question, context, settings);
 
   const { max_searches, max_search_words, max_chars } = settings.intent;
-  const subject = new Set(topicWords(`${question} ${context}`, settings).map(word => stemWord(word.text)));
+  const subject = new Set(topicWords(question, settings).map(word => stemWord(word.text)));
+  // A search names the question's subject, or for a follow-up the earlier one, else the model wandered off.
+  const onSubject = (search: string) => (context === ""
+    ? splitWords(search).some(word => subject.has(stemWord(word.text))) : namesSubject(search, context, settings));
   const seen = new Set([question.toLowerCase()]);
   const accepted = searches.map(oneLine).filter(search => {
     const words = splitWords(search);
-    // A search that names none of the question's subject is the model wandering off it.
     if (words.length === 0 || words.length > max_search_words || search.length > max_chars || namesAddress(search)
-      || seen.has(search.toLowerCase()) || !words.some(word => subject.has(stemWord(word.text)))) return false;
+      || seen.has(search.toLowerCase()) || !onSubject(search)) return false;
     seen.add(search.toLowerCase());
     return true;
   }).slice(0, max_searches);

@@ -17,7 +17,7 @@
 
 	const VERDICTS = [
 		{ verdict: 'supported', icon: 'band-high', counted: 'supported' },
-		{ verdict: 'unconfirmed', icon: 'band-medium', counted: 'not found' },
+		{ verdict: 'unconfirmed', icon: 'band-medium', counted: 'not confirmed' },
 		{ verdict: 'contradicted', icon: 'band-low', counted: 'contradicted' }
 	] as const;
 	const claims = $derived((sentences ?? []).filter((one) => one.claim));
@@ -32,7 +32,7 @@
 	const marks = (numbers: number[]) => numbers.map((number) => `[${number}]`).join(' ');
 	function says({ verdict, supporting }: CheckedSentence): string {
 		if (verdict === 'supported') return `Supported by ${marks(supporting)}`;
-		return verdict === 'contradicted' ? 'Contradicted by the stories' : 'Not found in the stories';
+		return verdict === 'contradicted' ? 'Contradicted by the stories' : 'Not confirmed by the stories';
 	}
 	const iconOf = (verdict: CheckedSentence['verdict']) =>
 		VERDICTS.find((one) => one.verdict === verdict)?.icon ?? 'band-medium';

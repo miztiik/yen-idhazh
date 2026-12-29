@@ -63,7 +63,8 @@ export async function routeQuestion(
       question, followed && { question: followed.question, title: followed.title }, settings);
     const think = settings.intent.think && model.reasoningTokens > 0;
     const maxNewTokens = settings.intent.output_tokens + (think ? model.reasoningTokens : 0);
-    reply = await model.reply(messages, { maxNewTokens, think, ...stream });
+    const prefill = think ? "" : settings.intent.prefill;
+    reply = await model.reply(messages, { maxNewTokens, think, ...(prefill ? { prefill } : {}), ...stream });
     read = readIntent(reply.answer, question, context, settings);
   }
   // Small talk the model names holds only when no story answers; a follow-up points back to the news.

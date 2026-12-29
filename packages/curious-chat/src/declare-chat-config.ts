@@ -95,6 +95,16 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Add browser.trace, which of the chat's steps are shown and how; remove still_thinking_seconds, as "
     + "each step now shows its own time.",
   why: "A reader wants to see what was understood, searched, sent, thought and checked.",
+}, {
+  version: "2026-12-29",
+  change: "Add rerank.keep_margin: a story scoring far below the best one is not read.",
+  why: "Unrelated stories beside one strong match gave the model noise to mix in.",
+}, {
+  version: "2026-12-29",
+  change: "Check claims against short story passages: add verify.passages and contradict_share, drop "
+    + "premise_similarity_min. Add intent.prefill, the words each plan starts with.",
+  why: "The verifier read true claims as unconfirmed or contradicted against whole stories, and the planning "
+    + "model answered instead of planning.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -159,6 +169,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
   intent: z.strictObject({
     enabled: z.boolean().describe("Whether a model that plans reads each question's intent and plans its searches."),
     think: z.boolean().describe("Whether a model that can reason does so before it states the intent."),
+    prefill: z.string().describe(
+      "The words each plan starts with when it does not reason, so a model that would rather answer plans; may be empty."),
     output_tokens: Positive,
     max_searches: z.int().nonnegative().describe("The most searches the model may add to the question."),
     max_search_words: Positive,
@@ -179,6 +191,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
   rerank: z.strictObject({
     enabled: z.boolean(),
     keep_logit: z.number().describe("Stories scoring below this logit are left out, unless none reaches it."),
+    keep_margin: z.number().nonnegative().describe("A story scoring this far below the best one is not read."),
     weak_stories: Positive.describe("Stories listed when none reaches keep_logit."),
     mmr_lambda: Share.describe(
       "1 reads stories by relevance alone; lower favours one that says what the others do not."),
@@ -196,8 +209,9 @@ export const BrowserChatSettingsSchema = z.strictObject({
   verify: z.strictObject({
     entail_min: Share.describe("A claim is supported when a story entails it at least this strongly."),
     strong_entail_min: Share.describe("A disputed claim is supported only when a story entails it this strongly."),
-    contradict_min: Share.describe("A story disputes a claim at least this contradicted, and more than entailed."),
-    premise_similarity_min: Share.describe("The verifier reads a cited story, and other text at least this similar."),
+    contradict_min: Share.describe("A passage disputes a claim at least this contradicted, and more than entailed."),
+    contradict_share: Share.describe("Only a passage holding this share of a claim's words can dispute it."),
+    passages: Positive.describe("The story passages sharing most of a claim's words the verifier reads for it."),
   }),
   metrics: z.strictObject({
     answer_relevancy: z.boolean().describe("Whether the model writes a question from each answer to score it."),
