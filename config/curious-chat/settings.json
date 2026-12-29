@@ -36,9 +36,23 @@
     "background_days": 31,
     "max_window_days": 92,
     "think": true,
+    "step_words": {
+      "load": ["Waking the model", "Warming up", "Stretching its legs"],
+      "plan": ["Working out what you're asking", "Pondering your question", "Chin-stroking"],
+      "search": ["Searching the news", "Rummaging through headlines", "Leafing back"],
+      "rank": ["Weighing the stories", "Sorting wheat from chaff", "Skipping repeats"],
+      "read": ["Handing over the stories", "Poring over them", "Taking it in"],
+      "think": ["Thinking it through", "Mulling it over", "Connecting the dots"],
+      "write": ["Writing it up", "Finding the words", "Drafting"],
+      "check": ["Checking each claim", "Looking for receipts", "Cross-examining"],
+      "suggest": ["Wondering what's next", "Lining up follow-ups"]
+    },
+    "step_word_seconds": 5,
     "trace": {
       "intent": "open",
       "search": "open",
+      "rank": "open",
+      "passed_over": 5,
       "prompt": "open",
       "thinking": "open",
       "checks": "open",

@@ -130,6 +130,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-29",
   change: "Add follow_ups.lookup_openings; suggestions start with a why question and may run to 18 words.",
   why: "Suggestions looked a fact up or asked again what the reader had just asked.",
+}, {
+  version: "2026-12-29",
+  change: "Add step_words, step_word_seconds, trace.rank and trace.passed_over.",
+  why: "Each step says what it is doing in its own words, and ranking shows what it read and left out.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -146,6 +150,7 @@ const Phrases = z.array(z.string().regex(/^[a-z0-9]+(?: [a-z0-9]+)*$/)).min(1);
 // An origin only, so the same value names a fetch host and a connect-src source.
 const Origin = z.string().regex(/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
 const Prompt = z.string().min(1);
+const StepTitles = z.array(z.string().min(1).max(40)).min(1);
 const TraceMode = z.enum(["open", "folded", "hidden"]).describe(
   "open: always expanded; folded: previewed while it runs, then one line; hidden: only the line while it runs.");
 export type TraceMode = z.infer<typeof TraceMode>;
@@ -182,9 +187,16 @@ export const BrowserChatSettingsSchema = z.strictObject({
     "Days back from today (UTC) searched for background when a question names no date."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   think: z.boolean().describe("Whether a model that can reason does so before it answers."),
+  step_words: z.strictObject({
+    load: StepTitles, plan: StepTitles, search: StepTitles, rank: StepTitles, read: StepTitles, think: StepTitles,
+    write: StepTitles, check: StepTitles, suggest: StepTitles,
+  }).describe("What each step is called while it runs: the first at once, then each in turn."),
+  step_word_seconds: Positive.describe("Seconds each of a running step's names shows."),
   trace: z.strictObject({
     intent: TraceMode.describe("What the model understood, and its planned searches."),
-    search: TraceMode.describe("What was searched, and the stories read."),
+    search: TraceMode.describe("What was searched."),
+    rank: TraceMode.describe("Which stories ranking read, and the closest it left out."),
+    passed_over: z.int().nonnegative().describe("The most stories left out that the ranking step names."),
     prompt: TraceMode.describe("What the model was sent."),
     thinking: TraceMode.describe("The model's reasoning before its answer."),
     checks: TraceMode.describe("Whether the stories support each sentence."),

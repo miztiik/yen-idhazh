@@ -51,12 +51,14 @@ crafted link cannot put its own text in front of the model.
   come, a suggestion or a leading story fills the box instead of sending, so a
   tap never starts one. The chip turns into the download's progress, and Stop
   cancels it.
-- While it works, the page shows each step with its time, its words streaming
-  in: what the model understood and searched for, the days and stories searched,
-  what the model was sent, and its thinking. `browser.trace` shows each step
-  `open`, `folded` (previewed while it runs) or `hidden`; long text scrolls after
-  `lines` lines. A download shows its share with a bar. The answer then appears
-  as the model writes it.
+- While it works, the page lists each step above the answer, with its time and its
+  words streaming in: what the model understood, the searches, what ranking read
+  and left out, what the model was sent, its thinking, what it wrote, then the
+  check. A running step names itself from `browser.step_words`, one name every
+  `step_word_seconds` seconds. `browser.trace` shows each step `open`, `folded`
+  (previewed while it runs) or `hidden`; long text scrolls after `lines` lines. A
+  download shows its share with a bar. The answer then appears as the model
+  writes it.
 - The answer is the model's own words, with
   [addresses and unread citations removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
   Each citation is a small number linking its story, numbered as the model was
@@ -67,9 +69,10 @@ crafted link cannot put its own text in front of the model.
   A count leads with its number. With no story in the window, the page names the
   days searched. A source opens in a new tab, so reading it never unloads the
   chat's model.
-- Once checked, each sentence that states something is listed as supported by
-  its story, not found in the stories or contradicted by them, and the model's
-  words as it wrote them are one tap away. The page shows no scores.
+- Once checked, the check step lists each sentence that states something as
+  supported by its story, not found in the stories or contradicted by them, and
+  the writing step keeps the model's words as it wrote them. The page shows no
+  scores.
 - Under each answer, a row holds Copy (the shown words, their numbers and each
   story's address), the thumbs, with a reason on a thumb down, and how long it
   took: the model by its `name` ("on processor" for a CPU build), the total time

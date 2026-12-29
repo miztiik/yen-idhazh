@@ -32,6 +32,10 @@ const SENTENCE_END = /[.!?]["'\u201d)]?$/u;
 // "due to tariffs, [1]." reads as "due to tariffs [1]."
 const COMMA_BEFORE_MARK = /,[^\S\n]*(?=(?:\[\d+\])+[.!?])/gu;
 
+/** A model's reasoning can name the prompt's markers, which mean nothing to a reader. */
+export const showReasoning = (reasoning: string) =>
+  reasoning.replace(/(?:<<<)?(?:BEGIN_|END_)?UNTRUSTED_SOURCE_TEXT(?:>>>)?/gu, "stories");
+
 /** A line that cites before each sentence cites after it instead, which is how the page reads citations. */
 function citeAfter(line: string): string {
   const lead = LINE_MARK.exec(line);

@@ -20,7 +20,7 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat).
 | Retrieve | Up to `retrieve.candidates` stories are ranked by meaning and headline words, plus older ones for [background](how-a-reader-asks-the-digest.md#which-days-it-reads) | The search encoder and code |
 | Rerank | Each candidate is scored against the question and the planned searches; those that answer and add something are kept | The reranker |
 | Write | The model reads the kept stories and answers in its own words, shown as it writes | The chat model |
-| Check | Once the answer is shown, each claim is checked against the stories, listed under it and scored | The verifier |
+| Check | Once the answer is shown, each claim is checked against the stories, listed with the steps above it and scored | The verifier |
 
 A count stops after retrieval: code writes its sentence and no model runs. A
 question no story answers stops after reranking, with a configured reply. Plain

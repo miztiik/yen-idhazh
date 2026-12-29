@@ -21,9 +21,9 @@ flowchart TD
   RANK --> WRITE["Chat worker: write from the kept stories"]
   RANK -.->|"no story answers"| SHOW
   WRITE --> SHOW["Page: clean and show the answer"]
-  SHOW --> NEXT["Chat worker: suggest next questions"]
-  NEXT --> CHECK["Helper worker: check each claim"]
-  CHECK --> KEEP[("Tab memory: trace, scores and thumbs")]
+  SHOW --> CHECK["Helper worker: check each claim"]
+  CHECK --> NEXT["Chat worker: suggest next questions"]
+  NEXT --> KEEP[("Tab memory: trace, scores and thumbs")]
   HOST["Model host"] --> CACHE[("Browser cache: model files")]
   CACHE --- WRITE
 

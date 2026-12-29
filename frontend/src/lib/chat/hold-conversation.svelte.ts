@@ -20,6 +20,7 @@ import {
 	type StageEvent
 } from '../../../../packages/curious-chat/src/run-chat-turn';
 import { offersFollowUps, suggestQuestions } from '../../../../packages/curious-chat/src/suggest-questions';
+import type { Ranking } from '../../../../packages/curious-chat/src/summarise-ranking';
 import type { HeldChatJudges } from './hold-chat-judges.svelte';
 import { reasonOf, type ChatRecorder, type HeldModel } from './hold-chat-model.svelte';
 
@@ -41,8 +42,8 @@ export interface TurnSize {
 	furthest: boolean;
 }
 
-/** The steps before an answer, in order: plan the search, search, read what was found, think. */
-const STEPS = ['plan', 'search', 'read', 'think'] as const;
+/** The steps of one answer, in order: plan the search, search, rank, read, think, write, check. */
+const STEPS = ['plan', 'search', 'rank', 'read', 'think', 'write', 'check'] as const;
 export type StepName = (typeof STEPS)[number];
 /** When a step started and ended, in `performance.now()` milliseconds; `to` is null while it runs. */
 export interface Span {
@@ -60,6 +61,10 @@ export class ShownTurn {
 	phase = $state<TurnPhase>('answering');
 	/** The stories the model reads, in prompt order: the first is [1]. */
 	sources = $state.raw<SourceStory[]>([]);
+	/** What ranking read and left out; null when nothing was ranked. */
+	ranking = $state.raw<Ranking | null>(null);
+	/** True when this answer's sentences will be checked, so their step is held before it runs. */
+	checkable = $state(false);
 	/** Candidate stories retrieval found. */
 	found = $state<number | null>(null);
 	/** The days searched. */
@@ -188,6 +193,7 @@ export class Conversation {
 			turn.waiting = false;
 			const judges = await helpers.prepare(signal);
 			if (signal.aborted) return false;
+			turn.checkable = judges !== null;
 			const settings = furthest
 				? { ...this.settings, window_days: this.settings.max_window_days }
 				: this.settings;
@@ -216,10 +222,10 @@ export class Conversation {
 			this.previous = rememberTurn(question, result, this.previous);
 			turn.phase = 'done';
 			this.record('curious-chat.answer.completed', $state.snapshot(turn.record));
-			// Suggested and checked after the answer is shown, so the reader never waits; chat states no news.
+			// Checked, then suggested, after the answer is shown, so the reader never waits; chat states no news.
 			if (result.prompt !== null && result.kind !== 'chat') {
-				this.finishing = this.suggest(turn, held, result, judges, budget, signal)
-					.then(() => this.score(turn, held, result, judges, budget, signal));
+				this.finishing = this.score(turn, held, result, judges, budget, signal)
+					.then(() => this.suggest(turn, held, result, judges, budget, signal));
 			}
 		} catch (error) {
 			turn.record.error = reasonOf(error);
@@ -243,6 +249,8 @@ export class Conversation {
 		} else if (event.stage === 'retrieve') {
 			turn.end('plan');
 			turn.begin('search');
+			turn.end('search');
+			turn.begin('rank');
 			turn.found = event.candidates;
 			turn.window = event.window;
 			turn.background = event.background;
@@ -250,7 +258,8 @@ export class Conversation {
 		} else if (event.stage === 'rerank') {
 			turn.sources = event.stories.map(({ date, item_id, title, source_name, source_id }) =>
 				({ date, item_id, title, source_name, source_id }));
-			turn.end('search');
+			turn.ranking = event.ranking;
+			turn.end('rank');
 			this.record('curious-chat.stories.reranked', { candidates: event.candidates });
 		} else {
 			turn.sent = event.messages;
@@ -267,6 +276,7 @@ export class Conversation {
 		turn.end('read');
 		if (writing.reasoning && !writing.reply) turn.begin('think');
 		else turn.end('think');
+		if (writing.reply) turn.begin('write');
 	}
 
 	private show(turn: ShownTurn, held: HeldModel, result: ChatTurnResult): void {
@@ -312,6 +322,7 @@ export class Conversation {
 	): Promise<void> {
 		const started = performance.now();
 		turn.checking = judges !== null;
+		if (judges) turn.begin('check');
 		try {
 			const { checked, metrics } = await measureTurn(
 				{ question: turn.record.question, shown: result.shown, stories: result.stories },
@@ -320,6 +331,7 @@ export class Conversation {
 					charsMax: budget.story_chars, signal,
 					onChecked: ({ sentences }) => {
 						turn.checking = false;
+						turn.end('check');
 						// Without a verifier every claim reads unconfirmed, which is no check to show.
 						if (judges) turn.checks = sentences;
 					}

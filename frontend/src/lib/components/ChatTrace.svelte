@@ -1,26 +1,34 @@
 <script lang="ts">
-	/** What did each step before the answer do, as it happens? */
+	/** What did each step of an answer do, as it happens? */
+	import ChatChecks from '$lib/components/ChatChecks.svelte';
 	import ChatDots from '$lib/components/ChatDots.svelte';
+	import ChatRotatingWord from '$lib/components/ChatRotatingWord.svelte';
 	import ChatStep from '$lib/components/ChatStep.svelte';
 	import type { ShownTurn, StepName } from '$lib/chat/hold-conversation.svelte';
 	import { dayMonth, downloadSize, plural, waited } from '$lib/format';
 	import type { BrowserChatSettings } from '../../../../packages/curious-chat/src/declare-chat-config';
+	import { showReasoning } from '../../../../packages/curious-chat/src/show-answer';
+	import type { RankedStory } from '../../../../packages/curious-chat/src/summarise-ranking';
 
 	let {
 		turn,
-		trace,
+		settings,
 		download
 	}: {
 		turn: ShownTurn;
-		trace: BrowserChatSettings['trace'];
+		settings: BrowserChatSettings;
 		/** The model or helpers on their way down, while they are; `percent` is null while it starts. */
 		download: { percent: number | null; mb: number } | null;
 	} = $props();
 
+	const trace = $derived(settings.trace);
+	const words = $derived(settings.step_words);
+	const seconds = $derived(settings.step_word_seconds);
 	const answering = $derived(turn.phase === 'answering');
 	let now = $state(performance.now());
 	$effect(() => {
-		if (!answering) return;
+		// The check runs after the answer is done, and its time counts too.
+		if (!answering && !turn.checking) return;
 		const timer = setInterval(() => (now = performance.now()), 1000);
 		return () => clearInterval(timer);
 	});
@@ -38,9 +46,9 @@
 	);
 	const understood = $derived(
 		turn.plan?.rewrite
-			? `Understood as "${turn.plan.rewrite}"`
+			? `Got it: "${turn.plan.rewrite}"`
 			: turn.plan?.intent
-				? 'Understood'
+				? 'Got it'
 				: 'Searched your words as typed'
 	);
 	const days = $derived.by(() => {
@@ -52,30 +60,50 @@
 	const searched = $derived(
 		turn.count !== null
 			? 'Counted the headlines'
-			: turn.outcome === 'declined'
-				? `Searched ${days}: no story answers`
-				: turn.sources.length === 0
-					? `Searched ${days}: no stories`
-					: `Searched ${days}: read ${turn.sources.length} of ${plural(turn.found ?? 0, 'story', 'stories')}`
+			: !turn.found
+				? `Searched ${days}: no stories`
+				: `Found ${plural(turn.found, 'story', 'stories')}, ${days}`
 	);
-	const sentWords = $derived(
-		(turn.sent ?? []).reduce((sum, message) => sum + message.content.split(/\s+/u).filter(Boolean).length, 0)
+	const ranked = $derived.by(() => {
+		const ranking = turn.ranking;
+		if (!ranking) return '';
+		if (turn.outcome === 'declined') return `Nothing quite answers this; closest ${ranking.read.length} below`;
+		return ranking.reranked
+			? `Picked ${ranking.read.length} of ${turn.found ?? ranking.read.length}`
+			: `Took the top ${ranking.read.length} by search match`;
+	});
+	// Why a story sits where it does: told again, older background, or its place in the search.
+	const placed = ({ repeats, found }: RankedStory) =>
+		repeats !== null ? `same event as [${repeats}]` : found === null ? 'older background' : `search had it #${found}`;
+	const countWords = (text: string) =>
+		text.replace(/\[\d+\]/gu, '').split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+	const sentWords = $derived((turn.sent ?? []).reduce((sum, message) => sum + countWords(message.content), 0));
+	const thought = $derived(turn.writing?.reasoning ? showReasoning(turn.writing.reasoning) : null);
+	const raw = $derived(turn.writing?.reply ?? '');
+	const wrote = $derived(`Wrote ${plural(countWords(turn.answer), 'word', 'words')}`);
+	const pendingCheck = $derived(
+		answering && turn.checkable && turn.sent !== null && turn.spans.write !== undefined && trace.checks !== 'hidden'
 	);
-	const thought = $derived(turn.writing?.reasoning ?? null);
 	const step = $derived(
 		turn.waiting
 			? 'Finishing the last answer'
-			: live('think')
-				? 'Thinking'
-				: live('read')
-					? 'Reading the stories'
-					: live('search')
-						? 'Searching the news'
-						: live('plan')
-							? "Working out what you're asking"
-							: answering && turn.answer === ''
-								? 'Getting the model ready'
-								: ''
+			: turn.checking
+				? words.check[0]
+				: live('write')
+					? words.write[0]
+					: live('think')
+						? words.think[0]
+						: live('read')
+							? words.read[0]
+							: live('rank')
+								? words.rank[0]
+								: live('search')
+									? words.search[0]
+									: live('plan')
+										? words.plan[0]
+										: answering && turn.answer === ''
+											? words.load[0]
+											: ''
 	);
 </script>
 
@@ -87,32 +115,44 @@
 		</p>
 		<span class="bar" aria-hidden="true"><span style:inline-size="{download.percent}%"></span></span>
 	{:else if turn.waiting || (answering && turn.answer === '' && !turn.spans.plan)}
-		<p class="line"><span class="mark"><ChatDots /></span>{step}</p>
+		<p class="line">
+			<span class="mark"><ChatDots /></span>{#if turn.waiting}Finishing the last answer{:else}<ChatRotatingWord
+					words={words.load}
+					{seconds}
+				/>{/if}
+		</p>
 	{/if}
 
 	{#if planned}
 		<ChatStep
-			label={live('plan') ? "Working out what you're asking" : understood}
+			label={understood}
+			words={words.plan}
+			{seconds}
+			icon="focus"
+			tone={1}
 			time={took('plan')}
 			live={live('plan')}
 			mode={trace.intent}
 			lines={trace.lines}
 			version={(planning.reasoning?.length ?? 0) + planning.reply.length}
 		>
-			{#if planning.reasoning}<p class="thought">{planning.reasoning}</p>{/if}
+			{#if planning.reasoning}<p class="thought">{showReasoning(planning.reasoning)}</p>{/if}
 			{#if planning.reply}<p class="written">{planning.reply}</p>{/if}
 		</ChatStep>
 	{:else if live('plan')}
-		<ChatStep label="Working out what you're asking" time={took('plan')} live mode={trace.intent} lines={trace.lines} />
+		<ChatStep words={words.plan} {seconds} time={took('plan')} live mode={trace.intent} />
 	{/if}
 
 	{#if turn.spans.search && turn.record.kind !== 'chat'}
 		<ChatStep
-			label={live('search') ? 'Searching the news' : searched}
+			label={searched}
+			words={words.search}
+			{seconds}
+			icon="search"
+			tone={3}
 			time={took('search')}
 			live={live('search')}
 			mode={trace.search}
-			version={turn.sources.length}
 		>
 			{#if turn.plan?.searched.length}
 				<p class="note">Searched for:</p>
@@ -120,23 +160,40 @@
 					{#each turn.plan.searched as query, at (at)}<li>{query}</li>{/each}
 				</ul>
 			{/if}
-			{#if turn.sources.length > 0}
-				<p class="note">{turn.outcome === 'declined' ? 'The closest stories:' : 'Read:'}</p>
-				<ol>
-					{#each turn.sources as source (`${source.date}/${source.item_id}`)}
-						<li>{source.title} <span class="note">{source.source_name} &middot; {dayMonth(source.date)}</span></li>
-					{/each}
-				</ol>
-			{/if}
-			{#if turn.found !== null && turn.found > turn.sources.length && turn.count === null}
-				<p class="note">{plural(turn.found - turn.sources.length, 'more story', 'more stories')} found, not read.</p>
-			{/if}
 		</ChatStep>
+	{/if}
+
+	{#snippet row(story: RankedStory)}
+		<li>{story.title} <span class="note">{story.source_name} &middot; {dayMonth(story.date)} &middot; {placed(story)}</span></li>
+	{/snippet}
+	{#if turn.ranking?.read.length}
+		<ChatStep label={ranked} icon="shape-ranked" tone={7} time={took('rank')} mode={trace.rank}>
+			<p class="note">{turn.outcome === 'declined' ? 'The closest stories:' : 'Read:'}</p>
+			<ol>
+				{#each turn.ranking.read as story (`${story.date}/${story.item_id}`)}{@render row(story)}{/each}
+			</ol>
+			{#if turn.ranking.passed.length > 0}
+				<p class="note">Close, but left out:</p>
+				<ul>
+					{#each turn.ranking.passed as story (`${story.date}/${story.item_id}`)}{@render row(story)}{/each}
+				</ul>
+			{/if}
+			{#if turn.ranking.others > 0}
+				<p class="note">{plural(turn.ranking.others, 'other story was', 'other stories were')} less relevant.</p>
+			{/if}
+			{#if turn.ranking.reranked}<p class="note">Picked for relevance and variety.</p>{/if}
+		</ChatStep>
+	{:else if live('rank') && turn.plan}
+		<ChatStep words={words.rank} {seconds} time={took('rank')} live mode={trace.rank} />
 	{/if}
 
 	{#if turn.sent}
 		<ChatStep
-			label={live('read') ? 'Reading the stories' : `Sent the model ${sentWords.toLocaleString('en-GB')} words`}
+			label="Gave it {plural(turn.sources.length, 'story', 'stories')}, {sentWords.toLocaleString('en-GB')} words"
+			words={words.read}
+			{seconds}
+			icon="layers"
+			tone={6}
 			time={live('read') ? took('read') : null}
 			live={live('read')}
 			mode={trace.prompt}
@@ -152,7 +209,11 @@
 
 	{#if thought}
 		<ChatStep
-			label={live('think') ? 'Thinking' : `Thought${took('think') ? ` for ${took('think')}` : ''}`}
+			label={`Thought${took('think') ? ` for ${took('think')}` : ''}`}
+			words={words.think}
+			{seconds}
+			icon="curious-chat"
+			tone={5}
 			time={live('think') ? took('think') : null}
 			live={live('think')}
 			mode={trace.thinking}
@@ -161,6 +222,36 @@
 		>
 			<p class="thought">{thought}</p>
 		</ChatStep>
+	{/if}
+
+	{#if raw && turn.sent}
+		{#if trace.raw_reply === 'hidden'}
+			<ChatStep label={wrote} words={words.write} {seconds} icon="summaries" tone={0} time={took('write')}
+				live={live('write')} mode="folded" />
+		{:else}
+			<!-- The answer streams below, so its raw words open only once it is written. -->
+			<ChatStep
+				label={wrote}
+				words={words.write}
+				{seconds}
+				icon="summaries"
+				tone={0}
+				time={took('write')}
+				live={live('write')}
+				mode={live('write') ? 'hidden' : trace.raw_reply}
+				lines={trace.lines}
+				version={raw.length}
+			>
+				<p class="note">The model's exact words:</p>
+				<pre class="raw">{raw}</pre>
+			</ChatStep>
+		{/if}
+	{/if}
+
+	{#if turn.checking || turn.checks}
+		<ChatChecks sentences={turn.checks} checking={turn.checking} time={took('check')} {settings} />
+	{:else if pendingCheck}
+		<ChatStep label="Then a check of each claim" icon="shield" tone={2} mode="folded" />
 	{/if}
 </div>
 
@@ -203,7 +294,8 @@
 		font-family: var(--font-reading);
 		white-space: pre-wrap;
 	}
-	.sent {
+	.sent,
+	.raw {
 		border-radius: var(--radius-md);
 		background: var(--color-surface-sunken);
 		padding: var(--space-2);

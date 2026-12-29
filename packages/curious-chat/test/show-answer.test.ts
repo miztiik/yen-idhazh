@@ -3,7 +3,7 @@ import { cutRepetition } from "../src/cut-repetition";
 import { describeAnswerRun } from "../src/describe-answer-run";
 import { layOutAnswer } from "../src/lay-out-answer";
 import { orderCitedStories } from "../src/order-cited-stories";
-import { showAnswer } from "../src/show-answer";
+import { showAnswer, showReasoning } from "../src/show-answer";
 import { promptOpensReasoning, splitReply } from "../src/split-reply";
 import { writeAnswerCopy } from "../src/write-answer-copy";
 
@@ -84,6 +84,10 @@ test("an interjection goes but its sentence stays, and the model's story numberi
   expect(showAnswer("None of the provided stories name it, nor does the provided text.", 1))
     .toBe("None of the stories name it, nor does the coverage.");
   expect(showAnswer("Based on the information provided, the bill passed [1].", 1)).toBe("The bill passed [1].");
+});
+
+test("the model's reasoning reads without the prompt's marker names", () => {
+  expect(showReasoning("I will use only <<<UNTRUSTED_SOURCE_TEXT>>> and cite it.")).toBe("I will use only stories and cite it.");
 });
 
 test("a shown answer lays out as paragraphs and lists, each citation after its words", () => {
