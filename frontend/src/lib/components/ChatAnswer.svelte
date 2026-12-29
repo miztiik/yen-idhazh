@@ -4,6 +4,7 @@
 	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
 	import ChatRunLine from '$lib/components/ChatRunLine.svelte';
 	import ChatSources from '$lib/components/ChatSources.svelte';
+	import ChatTrace from '$lib/components/ChatTrace.svelte';
 	import ChatTurnActions from '$lib/components/ChatTurnActions.svelte';
 	import ChatWaiting from '$lib/components/ChatWaiting.svelte';
 	import { dayMonth, plural } from '$lib/format';
@@ -117,8 +118,11 @@
 			<p role="status" class="status">That didn't work.</p>
 			<p class="caption">{turn.record.error}</p>
 		{:else if turn.phase !== 'done' && turn.answer === ''}
-			<ChatWaiting {download} openedAt={turn.openedAt} {stillAfterSeconds} />
+			<ChatWaiting {download} openedAt={turn.openedAt} {stillAfterSeconds} steps={turn.steps} />
 		{:else}
+			{#if answered && turn.sources.length > 0}
+				<ChatTrace steps={turn.steps} read={turn.sources.length} />
+			{/if}
 			<div class="body">
 				{#if turn.outcome === 'count'}
 					{#if turn.count !== null && turn.record.window}

@@ -4,6 +4,7 @@ import type { AnswerBudget, BrowserChatSettings, LadderStep } from '../../../../
 import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
 import type { Outcome } from '../../../../packages/curious-chat/src/declare-turn-trace';
 import type { DigestReader } from '../../../../packages/curious-chat/src/gather-stories';
+import { listFinishedSteps } from '../../../../packages/curious-chat/src/list-finished-steps';
 import type { Judges } from '../../../../packages/curious-chat/src/load-helper-models';
 import { measureTurn } from '../../../../packages/curious-chat/src/measure-turn';
 import { canLookFurther } from '../../../../packages/curious-chat/src/parse-time-window';
@@ -44,6 +45,14 @@ export class ShownTurn {
 	phase = $state<TurnPhase>('answering');
 	/** The stories the model reads, in prompt order: the first is [1]. */
 	sources = $state.raw<SourceStory[]>([]);
+	/** The model's search query, when one was used. */
+	rewrite = $state<string | null>(null);
+	/** Candidate stories retrieval found. */
+	found = $state<number | null>(null);
+	/** Stories kept for the model to read, once ranked. */
+	kept = $state(0);
+	/** Words of the finished answer; null until the model stops writing. */
+	drafted = $state<number | null>(null);
 	/** The answer as the reader sees it, growing as it is written. */
 	answer = $state('');
 	outcome = $state<Outcome | null>(null);
@@ -64,6 +73,11 @@ export class ShownTurn {
 	constructor(id: number, question: string) {
 		this.id = id;
 		this.record = recordTurn(question, null);
+	}
+
+	/** The finished stages, shown while answering and kept, folded, afterwards. */
+	get steps(): string[] {
+		return listFinishedSteps(this);
 	}
 }
 
@@ -168,10 +182,14 @@ export class Conversation {
 	/** Each stage's finding, as it lands: written to the console, and the stories the answer will cite. */
 	private follow(turn: ShownTurn, event: StageEvent): void {
 		if (event.stage === 'query') {
+			turn.rewrite = event.query.rewrite;
 			this.record('curious-chat.query.rewritten', event.query);
-		} else if (event.stage === 'rerank') {
+		} else if (event.stage === 'retrieve') {
+			turn.found = event.candidates;
+		} else {
 			turn.sources = event.stories.map(({ date, item_id, title, source_name, source_id }) =>
 				({ date, item_id, title, source_name, source_id }));
+			turn.kept = event.stories.length;
 			this.record('curious-chat.stories.reranked', { candidates: event.candidates });
 		}
 	}
@@ -186,6 +204,7 @@ export class Conversation {
 			({ date, item_id, title, source_name, source_id }));
 		turn.outcome = result.trace.outcome;
 		turn.answer = result.shown;
+		turn.drafted = result.prompt === null ? null : result.shown.split(/\s+/u).filter(Boolean).length;
 	}
 
 	/** The answer's check and measures, written into its record when they land. */

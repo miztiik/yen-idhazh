@@ -7,12 +7,15 @@
 	import { storyHref } from '$lib/links';
 
 	let { sources, order, label }: { sources: SourceStory[]; order: number[]; label: string } = $props();
+
+	// The dots run through the colour range: red for the first source listed, ice blue for the last.
+	const heat = (index: number) => (order.length < 2 ? 1 : 1 - index / (order.length - 1));
 </script>
 
 <details class="chat-disclosure cited">
 	<summary>
 		<span class="stack" aria-hidden="true">
-			{#each order.slice(0, 3) as number (number)}<i></i>{/each}
+			{#each order.slice(0, 3) as number, index (number)}<i class="dot" style:--heat={heat(index)}></i>{/each}
 		</span>
 		{label}
 		<span class="chevron" aria-hidden="true"><Icon id="choice-list" size={12} /></span>
@@ -23,6 +26,7 @@
 			<li>
 				<!-- A new tab, so reading a source never unloads the chat's model. -->
 				<a href={storyHref(base, story.date, story.item_id)} target="_blank" rel="noopener" title={story.title}>
+					<i class="dot" style:--heat={heat(index)} aria-hidden="true"></i>
 					<span class="cite-mark">{index + 1}</span>
 					<span class="text">
 						<span class="title">{story.title}</span>
@@ -42,24 +46,23 @@
 	summary:hover {
 		color: var(--color-text);
 	}
-	/* The first three stories as overlapping warm dots. */
+	.dot {
+		flex: none;
+		inline-size: 0.625rem;
+		block-size: 0.625rem;
+		border-radius: var(--radius-full);
+		background: color-mix(in oklch longer hue, var(--thermal-hot) calc(var(--heat) * 100%), var(--thermal-cold));
+	}
+	/* The first three stories as overlapping dots. */
 	.stack {
 		display: inline-flex;
 	}
-	.stack i {
+	.stack .dot {
 		box-sizing: content-box;
-		inline-size: 0.625rem;
-		block-size: 0.625rem;
 		border: 2px solid var(--color-bg);
-		border-radius: var(--radius-full);
-		background: var(--chat-dot-0);
 	}
-	.stack i + i {
+	.stack .dot + .dot {
 		margin-inline-start: -0.3rem;
-		background: var(--chat-dot-1);
-	}
-	.stack i + i + i {
-		background: var(--chat-dot-2);
 	}
 	.sources {
 		padding-inline: var(--space-2);
@@ -107,6 +110,9 @@
 		a {
 			align-items: flex-start;
 			padding-block: var(--space-1);
+		}
+		a .dot {
+			margin-block-start: 0.4rem;
 		}
 		.cite-mark {
 			margin-block-start: 0.15rem;

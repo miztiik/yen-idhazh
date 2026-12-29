@@ -49,10 +49,10 @@ crafted link cannot put its own text in front of the model.
   come, a suggestion or a leading story fills the box instead of sending, so a
   tap never starts one. The chip turns into the download's progress, and Stop
   cancels it.
-- While it works, the page shows moving dots beside "Reading the news", "Still
-  thinking" after `still_thinking_seconds`, or the share of a download with a
-  bar. The answer then appears as the model writes it, and the page never says
-  how it was made.
+- While it works, the page ticks each finished stage above moving dots beside
+  "Reading the news", "Still thinking" after `still_thinking_seconds`, or the
+  share of a download with a bar. The answer then appears as the model writes
+  it. The page never shows claim checks, stage times or scores.
 - The answer is the model's own words, with
   [addresses and unread citations removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
   Each citation is a small number linking its story, numbered in the order the
@@ -68,6 +68,10 @@ crafted link cannot put its own text in front of the model.
   query and the answer together, the writing speed and the time to the first
   word. A count says "No model needed". Only what was measured is shown, and an
   answer that used all its tokens says it was cut off.
+- Above an answer that read stories, its finished stages fold, closed, behind a
+  "N steps, read N stories" line: the search query when the model's was used,
+  the stories found and kept, and the answer's length. Every source wears a dot,
+  running from red for the first to ice blue for the last.
 - When a question with no dates found nothing, or only stories that do not answer
   it, "Search further back" asks it again over the whole `max_window_days`. A
   failed question offers "Try again".
