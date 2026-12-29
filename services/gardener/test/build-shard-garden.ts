@@ -84,10 +84,10 @@ export async function runGarden(
 }
 
 /** The rows and file identity of the record at this repository path, read back through the ledger reader the Gardener's own record is read with. */
-export async function readShardRecord(root: string, record: string): Promise<readonly StoredLedgerRow<CollectionPruneRow>[]> {
+export async function readShardRecord(root: string, record: string, checkout = root): Promise<readonly StoredLedgerRow<CollectionPruneRow>[]> {
   const catalog = parseLedgerCatalog(JSON.parse(await readFile(join(root, "config", "ledgers.json"), "utf8")));
   const file = await readStoredLedgerFile({
-    root: join(root, "state"), path: record.slice("state/".length), registration: declareGardenerRecord(catalog).registration,
+    root: join(checkout, "state"), path: record.slice("state/".length), registration: declareGardenerRecord(catalog).registration,
     admission: LEDGER_DECLARATIONS.gardener.admission,
   });
   return file.rows.map(held => ({ ...held, row: CollectionPruneRowSchema.parse(held.row) }));

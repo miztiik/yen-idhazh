@@ -12,7 +12,8 @@ import { daysBetween, formatUtcDay, readUtcDay, startOfDayBefore } from "./read-
 // The squash's declaration under a checkout, and the one field of the checkpoint this reads. The check cannot
 // import the history contract's reader: a stamp it cannot read must stop it, where the contract would read a
 // missing one as "never run". Tests hold both names to the contracts.
-export const SQUASH_DECLARATION_FILE = "config/gardener/squash-main-history.json";
+export const SQUASH_TASK_NAME = "squash-main-history";
+export const SQUASH_DECLARATION_FILE = `config/gardener/${SQUASH_TASK_NAME}.json`;
 export const LAST_RUN_KEY = "last_run";
 // The one status that runs.
 const ACTIVE = "active";

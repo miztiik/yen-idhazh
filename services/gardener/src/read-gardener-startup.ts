@@ -43,6 +43,7 @@ const HistoryRewriteStartupSchema = z.strictObject({
   role: z.literal("history-rewrite"),
   writesAllowed: z.literal(true).describe("The rewrite force-pushes main under a lease and writes nothing else to a remote."),
   history_root: HistoryRootField,
+  run_id: RunIdSchema.describe("The wake's run id, `<UTC day>-<workflow run id>`, which the squash's row is filed under."),
   control: ControlRunSchema.nullable().describe("Measure the rewrite under this control run id, or null when the runner has no machine runtime to measure with."),
 });
 
