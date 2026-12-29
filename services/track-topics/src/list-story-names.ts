@@ -46,8 +46,11 @@ function anchorNames(story: Pick<Story, "title" | "summary" | "source_id" | "sou
   });
 }
 
+/** The facts the names come from, which a story row keeps of them too. */
+export type NameFacts = Pick<StoryFacts, "entities" | "who" | "whom" | "where">;
+
 /** Named mentions that take part in the main action; one elsewhere in the article is background. */
-function factNames(story: Pick<Story, "source_id" | "source_name">, facts: StoryFacts, rule: StoryNameRule): Name[] {
+function factNames(story: Pick<Story, "source_id" | "source_name">, facts: NameFacts, rule: StoryNameRule): Name[] {
   const publisher = [story.source_id, story.source_name].map(normalizeName).filter(name => name !== "");
   const participants = rule.name_fields.flatMap(field => facts[field]).map(normalizeName);
   return nameEntities(facts, rule)
@@ -60,7 +63,7 @@ function factNames(story: Pick<Story, "source_id" | "source_name">, facts: Story
 
 export function listStoryNames(
   story: Pick<Story, "title" | "summary" | "source_id" | "source_name">,
-  facts?: StoryFacts,
+  facts?: NameFacts,
   rule?: StoryNameRule | null,
 ): string[][] {
   const stated = facts === undefined || !rule ? [] : factNames(story, facts, rule);

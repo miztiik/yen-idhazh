@@ -12,6 +12,7 @@ import type { TreeDecision, TreeRelation, TreeRevision } from "./declare-tree-st
 import type { EventFacts } from "./declare-view-facts";
 import type { StoryEncoder } from "./encode-story-texts";
 import { readMetricHistory } from "./file-metric-rows";
+import type { KeptStoryFacts } from "./keep-story-facts";
 import { readTreeHistory } from "./read-judged-cases";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import type { ScorerAudit } from "./run-scorer-versions";
@@ -42,6 +43,8 @@ export async function scoreJudgedTree(input: {
   signal: AbortSignal;
   /** The multi-report events' facts, whose answers the judge checks; none when the run kept none. */
   eventFacts?: readonly EventFacts[];
+  /** The facts the build kept of the frozen windows' stories. */
+  frozenFacts?: readonly KeptStoryFacts[];
 }): Promise<TreeJudging | null> {
   const { root, settings, quality, encoder, signal } = input;
   const judged = quality.judged;
@@ -58,7 +61,7 @@ export async function scoreJudgedTree(input: {
     map: input.map, decisions: input.decisions, relations: input.relations, revisions: input.revisions ?? [],
     audit: input.audit, pastRows, settings, judged, scorerSettings, registry: input.registry, hotList,
     planted: listPlantedTreeCases(canaries.tree_cases), history, date: input.date, runId: input.runId, signal,
-    eventFacts: input.eventFacts ?? [],
+    eventFacts: input.eventFacts ?? [], frozenFacts: input.frozenFacts ?? [],
     encode: texts => encoder.encode([...texts], operation, signal),
     readStories: ({ from, to }) => readPublishedStories(root, settings.published_root,
       windowDates(to, (Date.parse(to) - Date.parse(from)) / DAY_MS + 1)),

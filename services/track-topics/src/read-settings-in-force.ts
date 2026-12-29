@@ -10,14 +10,18 @@ import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { readDayRows } from "./file-run-rows";
 import { utcDayBefore } from "./read-judged-cases";
 
+/** The committed settings, with the facts name rule added while any workflow reads facts. */
+export async function addFactNames(root: string, committed: TrackTopicsSettings): Promise<AppliedSettings> {
+  const facts = await loadTopicFactSettings(root);
+  return facts.workflows.length === 0 ? committed : { ...committed, fact_names: {
+    name_labels: facts.name_labels, name_words: facts.name_words, name_fields: facts.name_fields,
+  } };
+}
+
 export async function readSettingsInForce(
   root: string, committed: TrackTopicsSettings, today = new Date().toISOString().slice(0, 10),
 ): Promise<AppliedSettings> {
-  const facts = await loadTopicFactSettings(root);
-  const settings: AppliedSettings = facts.workflows.length === 0 ? committed
-    : { ...committed, fact_names: {
-      name_labels: facts.name_labels, name_words: facts.name_words, name_fields: facts.name_fields,
-    } };
+  const settings = await addFactNames(root, committed);
   const { judged } = await loadQualitySettings(root);
   if (judged === null) return settings;
   const days = Array.from({ length: judged.lookback_days + 1 }, (_, back) => utcDayBefore(today, judged.lookback_days - back));
