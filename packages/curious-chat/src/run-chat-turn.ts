@@ -34,7 +34,7 @@ export interface TurnRequest {
 
 export type StageEvent =
   | { stage: "query"; query: QueryStage }
-  | { stage: "retrieve"; candidates: number }
+  | { stage: "retrieve"; candidates: number; newest_day: string | null }
   | { stage: "rerank"; stories: GatheredStory[]; candidates: CandidateTrace[] };
 
 export interface TurnServices {
@@ -53,6 +53,8 @@ export interface ChatTurnResult {
   kind: QuestionKind;
   /** Null when the named dates are out of reach. */
   window: TimeWindow | null;
+  /** The newest published day, read because today has nothing yet; else null. */
+  newest_day: string | null;
   count: HeadlineCount | null;
   /** The stories the model read, in prompt order; a count's newest matches. */
   stories: GatheredStory[];
@@ -130,11 +132,11 @@ export async function runChatTurn(
   const { plan, query } = await timed("query", () => writeQuery(request, services, settings));
   if (query) onStage?.({ stage: "query", query });
   const gathered = await timed("retrieve", () => gatherStories(
-    plan, { limit: ranksText(plan.kind) ? settings.retrieve.candidates : budget.stories, settings }, reader));
-  onStage?.({ stage: "retrieve", candidates: gathered.stories.length });
+    plan, { limit: ranksText(plan.kind) ? settings.retrieve.candidates : budget.stories, today, settings }, reader));
+  onStage?.({ stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day });
   const base = {
-    kind: plan.kind, window: plan.window, count: gathered.count, weak: false, prompt: null, answer: "",
-    reasoning: null, cut_off: false, shown: "", cited: [], timings: null,
+    kind: plan.kind, window: gathered.window, newest_day: gathered.newest_day, count: gathered.count, weak: false,
+    prompt: null, answer: "", reasoning: null, cut_off: false, shown: "", cited: [], timings: null,
   };
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
     query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null,

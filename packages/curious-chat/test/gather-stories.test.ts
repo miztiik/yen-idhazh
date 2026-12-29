@@ -32,7 +32,7 @@ const reader: DigestReader = {
   },
 };
 const gather = (question: string, limit: number) => gatherStories(
-  planStories(question, { earlier: null, today: TODAY, settings }), { limit, settings }, reader);
+  planStories(question, { earlier: null, today: TODAY, settings }), { limit, today: TODAY, settings }, reader);
 
 test("a question reads the chosen stories from their day, each day once", async () => {
   read.length = 0;
@@ -48,4 +48,16 @@ test("an overview reads days newest first, and no more than its leads need", asy
   const { stories } = await gather("Summarise the front page", 1);
   expect(stories.map(one => one.item_id)).toEqual(["wheat"]);
   expect(read).toEqual([TODAY]);
+});
+
+test("before today is published, a question about today reads the newest published day", async () => {
+  const today = "2026-12-27";
+  const asked = await gatherStories(
+    planStories("what happened today", { earlier: null, today, settings }), { limit: 1, today, settings }, reader);
+  expect([asked.newest_day, asked.window]).toEqual([TODAY, { from: TODAY, to: TODAY }]);
+  expect(asked.stories.map(one => one.item_id)).toEqual(["wheat"]);
+  // A named day with nothing published stays as it was asked.
+  const dated = await gatherStories(
+    planStories("what happened on 1 December", { earlier: null, today, settings }), { limit: 1, today, settings }, reader);
+  expect([dated.newest_day, dated.stories]).toEqual([null, []]);
 });
