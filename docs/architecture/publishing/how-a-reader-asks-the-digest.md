@@ -209,6 +209,7 @@ that holds the reader's words.
 
 - [How a digest answer is written and checked](how-a-digest-answer-is-written-and-checked.md) - the reranking, the prompt, the shown answer and its scores.
 - [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the model that writes the answer.
+- [How Curiosity is put together](how-curiosity-is-put-together.md) - the parts and where they run.
 - [How a reader finds a story](how-a-reader-finds-a-story.md) - archive search, whose encoder and index this reads.
 - [Search quality](../../concepts/search-quality.md) - the labelled queries and the recall rule.
 - [Repository layout](../../reference/repository-layout.md) - where the package sits.
