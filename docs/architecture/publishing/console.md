@@ -19,8 +19,8 @@ item facts and day metrics; Summaries keeps its retained cards, daily model-work
 figures and bounded publication dates. Those inputs
 are not newly published by removing the chart engine. Hardware's page carries
 configuration and words, then asks its three native ledgers in the browser.
-Existing route shells remain prerendered; Operations uses a static app shell and Data explorer uses the fallback
-document. New data panels follow browser-owned delivery, not these exceptions.
+Existing route shells remain prerendered; Operations and Data explorer use a static app shell. New data panels
+follow browser-owned delivery, not these exceptions.
 
 The detailed requirements are in [Telemetry Intent](../../concepts/telemetry-intent.md),
 [how a console chart gets its data](../../concepts/console-design/how-a-console-chart-gets-its-data.md)
@@ -84,11 +84,11 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/voices/` | **Voices** | Who supplied the published articles? Classification (`classification/`) shows what the model said they are. Content Curation (`ranking/`) shows feed checks, recovery, selection and publication outcomes. |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
 
-**Operations and Data explorer draw in the browser.** Operations has its own
-static entry shell so a direct visit returns HTTP 200. The shell contains no
-chart or evidence; the browser reads the existing staged records. Data explorer
-uses the shared fallback and fetches its registry, indexes and files after the
-operator chooses a question. Operations is not a verdict in the saved Console band.
+**Operations and Data explorer draw in the browser.** Each has its own static
+entry shell so a direct visit returns HTTP 200. The shell contains no chart or
+evidence; the browser reads the existing staged records. Data explorer fetches
+its registry, indexes and files after the operator chooses a question.
+Operations is not a verdict in the saved Console band.
 
 Feed and source panels belong to Voices, not Pipelines. Keep `/console/` as the
 Pipelines address; renaming a label is not a reason to break an existing bookmark.
