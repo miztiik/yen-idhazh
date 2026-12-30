@@ -103,6 +103,14 @@ export const FollowUpStageSchema = z.strictObject({
 });
 export type FollowUpStage = z.infer<typeof FollowUpStageSchema>;
 
+export const RetrievalTimingsSchema = z.strictObject({
+  windows_ms: z.number().nonnegative().describe("Month indexes and vectors read."),
+  rank_ms: z.number().nonnegative().describe("Queries embedded and ranked; the first also loads the search encoder."),
+  days_ms: z.number().nonnegative().describe("Day files read, one after another."),
+  days_read: Count,
+});
+export type RetrievalTimings = z.infer<typeof RetrievalTimingsSchema>;
+
 export const TurnTraceSchema = z.strictObject({
   outcome: z.enum(OUTCOMES),
   query: QueryStageSchema.nullable().describe("Null for a count, which ranks no text."),
@@ -116,5 +124,10 @@ export const TurnTraceSchema = z.strictObject({
   metrics: MetricsSchema.nullable(),
   follow_ups: FollowUpStageSchema.nullable().default(null)
     .describe("The next questions suggested after the answer; null when none were asked for."),
+  retrieval: RetrievalTimingsSchema.nullable().default(null)
+    .describe("Where retrieval's time went; null when nothing was retrieved."),
+  check_ms: Ms.default(null).describe("The verifier's check, inside the score stage."),
+  queued_ms: Ms.default(null).describe("Waiting on the previous answer's check and suggestions before this turn."),
+  helpers_ms: Ms.default(null).describe("Loading the reranker and verifier."),
 });
 export type TurnTrace = z.infer<typeof TurnTraceSchema>;

@@ -46,9 +46,10 @@ test("a question reads the chosen stories from their day, each day once", async 
 
 test("older stories give background from before the window, back to background_days", async () => {
   const plan = planStories("What changed for chip exports?", { earlier: null, today: TODAY, settings });
-  const { stories, background } = await gatherStories(plan, { limit: 2, older: 2, today: TODAY, settings }, reader);
-  expect([background, stories.map(one => one.item_id)])
-    .toEqual([{ from: "2026-11-26", to: "2026-12-12" }, ["chip", "draft"]]);
+  const { stories, background, timings } = await gatherStories(
+    plan, { limit: 2, older: 2, today: TODAY, settings }, reader);
+  expect([background, stories.map(one => one.item_id), timings.days_read])
+    .toEqual([{ from: "2026-11-26", to: "2026-12-12" }, ["chip", "draft"], 2]);
 });
 
 test("an overview reads days newest first, and no more than its leads need", async () => {

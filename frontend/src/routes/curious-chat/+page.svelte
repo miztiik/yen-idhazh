@@ -142,6 +142,7 @@
 		if (!held?.device || !talk) return;
 		saveChatExport({
 			app_build: version,
+			app_commit: __APP_COMMIT__,
 			model: held.ready?.model ?? null,
 			device: held.device,
 			load_attempts: held.attempts,

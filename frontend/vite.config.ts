@@ -1,5 +1,6 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
@@ -14,6 +15,15 @@ import { trialLedgerSources } from './scripts/trial-ledger-sources';
 const chart = chartConfig();
 const consoleKnobs = consoleConfig();
 const browserSpeech = browserSpeechConfig();
+
+/** The commit being built, so a saved file names the code that made it; null outside a git checkout. */
+function readAppCommit(): string | null {
+	try {
+		return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+	} catch {
+		return null;
+	}
+}
 // From the `onnxruntime-web` the installed Transformers.js depends on, so the two always match.
 const fromLibrary = createRequire(createRequire(import.meta.url).resolve('@huggingface/transformers'));
 const onnxRuntimeFile = (name: string) => fromLibrary.resolve(`onnxruntime-web/${name}`);
@@ -96,6 +106,7 @@ export default defineConfig({
 	// The chat worker splits its code, which only an ES module worker can.
 	worker: { format: 'es' },
 	define: {
+		__APP_COMMIT__: JSON.stringify(readAppCommit()),
 		// Where a drawing is asked for. A build-time constant and not a fetch,
 		// because it cannot change between builds and a reader should not spend a
 		// round trip learning it (docs/concepts/config.md, "Build-time config

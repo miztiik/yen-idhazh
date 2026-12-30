@@ -190,8 +190,10 @@ export class Conversation {
 		try {
 			turn.waiting = true;
 			await this.finishing;
+			const queued = performance.now();
 			turn.waiting = false;
 			const judges = await helpers.prepare(signal);
+			const ready = performance.now();
 			if (signal.aborted) return false;
 			turn.checkable = judges !== null;
 			const settings = furthest
@@ -214,6 +216,10 @@ export class Conversation {
 			// The reader left while it was being written, so it is not remembered.
 			if (!this.turns.includes(turn)) return true;
 			this.show(turn, held, result);
+			if (turn.record.trace) {
+				turn.record.trace.queued_ms = Math.round(queued - started);
+				turn.record.trace.helpers_ms = Math.round(ready - queued);
+			}
 			const further = result.kind === 'question' && (result.weak || turn.outcome === 'nothing_found')
 				&& canLookFurther(question, result.window, settings);
 			turn.widerDays = further ? settings.max_window_days : null;
@@ -333,7 +339,9 @@ export class Conversation {
 						turn.checking = false;
 						turn.end('check');
 						// Without a verifier every claim reads unconfirmed, which is no check to show.
-						if (judges) turn.checks = sentences;
+						if (!judges) return;
+						turn.checks = sentences;
+						if (turn.record.trace) turn.record.trace.check_ms = Math.round(performance.now() - started);
 					}
 				}
 			);
