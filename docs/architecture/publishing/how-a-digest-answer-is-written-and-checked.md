@@ -296,11 +296,12 @@ inside it, with a note that the small checking model can be wrong.
 Picking the sentences closest to the question dropped the context a reason
 needs. Summaries are short, so every device's budget holds several whole.
 
-### A poor match is still answered
+### A poor match is declined
 
-Ending the turn below a floor refused questions the stories partly answered.
-Reading the best two with a note lets the model say what is missing and offer
-what is close.
+When no story reached the floor, small models told so still answered, from
+memory or unrelated stories. So the chat says it does not know and lists the
+closest stories. The cost: a question the stories only partly answer, but score
+below the floor on, gets no answer.
 
 ### Entailment, not similarity
 
