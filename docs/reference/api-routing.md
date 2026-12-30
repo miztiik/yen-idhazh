@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -538,6 +538,13 @@ with the tokens read and written.
 paths and contracts are declared in
 `services/serve-litert/src/declare-serving-contracts.ts`; the
 [architecture page](../architecture/serve-litert.md) lists the operations.
+
+## Current serve-onnx family
+
+`services/serve-onnx` answers for one ONNX model on the job's loopback under
+`/api/2026-12-30`, with a private lease per launch. Its paths and contracts are
+declared in `services/serve-onnx/src/declare-serving-contracts.ts`; the
+[architecture page](../architecture/serve-onnx.md) lists the operations.
 
 ## Current pages publication family
 

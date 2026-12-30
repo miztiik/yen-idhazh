@@ -4,6 +4,7 @@ import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { FailureSchema, ServingError } from "./declare-serving-failures";
 import type { FailureCode } from "./declare-serving-failures";
@@ -19,6 +20,8 @@ export type ModelOperation = { name: string; path: string } & (
 
 export function createCompletionApp(input: {
   host: string;
+  /** A private token every request must carry in `header`; left out, the host check alone admits. */
+  lease?: { header: string; value: string };
   version: string;
   eventSource: string;
   eventType: string;
@@ -26,6 +29,12 @@ export function createCompletionApp(input: {
   requestTimeoutMs: number;
   operations: readonly ModelOperation[];
 }) {
+  const lease = input.lease === undefined ? null : Buffer.from(input.lease.value);
+  const holdsLease = (c: Context) => {
+    if (lease === null) return true;
+    const supplied = Buffer.from(c.req.header(input.lease!.header) ?? "");
+    return supplied.length === lease.length && timingSafeEqual(supplied, lease);
+  };
   const outcomeSchema = z.strictObject({
     version: z.literal(input.version),
     operation: z.string().min(1),
@@ -45,7 +54,9 @@ export function createCompletionApp(input: {
     let response: Response;
     try {
       // A browser page sends Origin, and a rebound DNS name sends a foreign Host.
-      if (c.req.header("origin") !== undefined || c.req.header("host") !== input.host) throw new ServingError("NOT_OWNED");
+      if (c.req.header("origin") !== undefined || c.req.header("host") !== input.host || !holdsLease(c)) {
+        throw new ServingError("NOT_OWNED");
+      }
       response = c.json(await execute(signal));
     } catch (error) {
       const failure = error instanceof ServingError ? error

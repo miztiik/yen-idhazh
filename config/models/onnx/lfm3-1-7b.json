@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-30",
   "name": "LFM3 1.7B",
   "repo": "onnx-community/LFM3-1.7B-ONNX",
   "device": "webgpu",

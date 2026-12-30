@@ -1,6 +1,6 @@
 # Agent Bootstrap
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-30
 
 What to read before answering. Not a ritual - a routing table. Read the page
 that owns what you are about to change, and stop.
@@ -29,6 +29,7 @@ Then read the one page that owns the thing you are changing.
 | What still runs in Python, what keeping it costs, and what would move it to TypeScript | [`../architecture/what-still-runs-in-python.md`](../architecture/what-still-runs-in-python.md) |
 | Which model runs, or which settings belong to it | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | Serving a LiteRT model beside llama.cpp | [`../architecture/serve-litert.md`](../architecture/serve-litert.md) |
+| Serving an ONNX model, or adding a build a server runs | [`../architecture/serve-onnx.md`](../architecture/serve-onnx.md) |
 | Turning text into speech, voice models, or their measurements | [`../architecture/synthesize-speech.md`](../architecture/synthesize-speech.md) |
 | The classification reference sets (`services/label-items`) | [`../how-to/measure-a-classifier.md`](../how-to/measure-a-classifier.md) |
 | Narrating the day's digest, its news-reading cases, or its run summary | [`../how-to/narrate-the-digest.md`](../how-to/narrate-the-digest.md) |
