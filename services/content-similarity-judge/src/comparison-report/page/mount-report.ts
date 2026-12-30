@@ -47,7 +47,7 @@ export function mountReport(root: HTMLElement, page: ReportPage, storage: Storag
     },
   };
 
-  const runs = page.about.runs.map(run => run.run_id).join(", ");
+  const runs = [...new Set(page.about.runs.map(run => run.run_id))].join(", ");
   const masthead = el("header", { class: "masthead" },
     el("div", { class: "brand" }, foldMark(), el("div", {}, el("h1", {}, "Judge comparison"),
       el("p", {}, `Runs ${runs}, rendered ${utcTime(page.rendered_at)}`))),

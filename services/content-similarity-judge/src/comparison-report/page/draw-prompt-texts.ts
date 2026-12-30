@@ -22,6 +22,9 @@ function columns(ctx: ReportContext): { list: Column[]; proposed: Column | undef
   return { list, proposed };
 }
 
+/** A canary id without its date, or a pair key's first 8 characters. */
+const shortCase = (id: string) => /^[0-9a-f]{64}$/u.test(id) ? id.slice(0, 8) : id.replace(/-\d{8}$/u, "");
+
 export function createPromptTexts(ctx: ReportContext, container: HTMLElement) {
   const { list, proposed } = columns(ctx);
   const old = list[0]!;
@@ -30,18 +33,17 @@ export function createPromptTexts(ctx: ReportContext, container: HTMLElement) {
   const line = (column: Column, text: string) => {
     const trimmed = text.trim();
     const removed = column === old && newLines !== null && !newLines.has(trimmed);
-    const baseline = column.title === "live nightly prompt" ? newLines ?? oldLines : oldLines;
-    const added = column !== old && !baseline.has(trimmed);
+    const added = column !== old && !oldLines.has(trimmed);
     const copied = column.title === "live nightly prompt" ? [] : mirrors.filter(mirror => text.includes(mirror.prompt_text));
     const classes = ["line", trimmed && removed ? "removed" : "", trimmed && added ? "added" : "", copied.length ? "in-prompt" : ""];
     return el("p", { class: classes.filter(Boolean).join(" ") }, text || " ",
       copied.length ? el("span", { class: "chip in-prompt", title: copied.map(one => one.id).join(", ") },
-        `in prompt: ${copied.map(one => one.id.slice(0, 8)).join(", ")}`) : null);
+        `in prompt: ${copied.map(one => shortCase(one.id)).join(", ")}`) : null);
   };
   container.append(el("section", { class: "card" }, el("h2", {}, "The prompts, side by side"),
     el("p", { class: "note" }, proposed
-      ? "An accent rule marks added lines and struck lines were dropped, against the old prompt; the live column is compared with the new one. Dashed lines copy a test case."
-      : "An accent rule marks lines the live prompt adds. Dashed lines copy a test case."),
+      ? "An accent rule marks a line the old prompt does not have; struck lines are gone from the new one. Dashed lines copy a test case."
+      : "An accent rule marks a line the first prompt does not have. Dashed lines copy a test case."),
     el("div", { class: "prompt-columns" }, ...list.map(column => el("div", { class: "prompt-column" },
       el("h3", {}, column.title), el("p", { class: "note mono" }, column.source),
       el("div", { class: "prompt-text" }, ...column.parts.flatMap(([heading, text]) => [

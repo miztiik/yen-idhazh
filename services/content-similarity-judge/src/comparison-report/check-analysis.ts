@@ -1,10 +1,9 @@
 /** Do the analysis file's names point at this report's cases, and do its numbers match what the data says? */
-import { quantile } from "d3-array";
 import { AnalysisSchema, type Analysis, type AnalysisNumber } from "./declare-analysis";
-import type { PageAnalysis, PageClaim, PageClaimNumber, PageReading, ReportPage } from "./declare-report-page";
+import type { PageAnalysis, PageClaim, PageClaimNumber, ReportPage } from "./declare-report-page";
 import { deriveFacts, foldFigures, type ReportFacts } from "./derive-report-facts";
 import { shortCpu } from "./format-values";
-import { askedCases, comparePrompts, readingsOf, summarizeSeconds, tallyCases } from "./score-judges";
+import { askedCases, comparePrompts, medianTokenRate, readingsOf, summarizeSeconds, tallyCases } from "./score-judges";
 
 class AnalysisProblem extends Error {}
 
@@ -13,8 +12,8 @@ function resolvers(page: ReportPage, buckets: Analysis["buckets"]) {
     if (value === undefined) throw new AnalysisProblem(what);
     return value;
   };
-  const arm = (run: string) => found([...page.arms.keys()].find(at => page.arms[at]!.run_ids.includes(run)),
-    `No prompt in this report was asked by run ${run}; its runs are ${page.arms.flatMap(one => one.run_ids).join(", ")}`);
+  const arm = (id: string) => found([...page.arms.keys()].find(at => page.arms[at]!.id === id),
+    `No prompt in this report is ${id}; its prompts are ${page.arms.map(one => `${one.id} (${one.label})`).join(", ")}`);
   const judge = (key: string) => found([...page.judges.keys()].find(at => page.judges[at]!.key === key),
     `No judge is named ${key}; the judges are ${page.judges.map(one => one.key).join(", ")}`);
   const at = (ref: string) => {
@@ -27,14 +26,6 @@ function resolvers(page: ReportPage, buckets: Analysis["buckets"]) {
   const bucket = (id: string) => found(buckets.find(one => one.id === id)?.id, `No bucket ${id} is declared`);
   return { arm, judge, at, bucket };
 }
-
-const perSecond = (readings: readonly PageReading[], tokens: "prompt" | "predicted") => {
-  const rates = readings.flatMap(one => {
-    const [n, ms] = [one.timings?.[`${tokens}_n`], one.timings?.[`${tokens}_ms`]];
-    return n && ms ? [1000 * n / ms] : [];
-  }).sort((a, b) => a - b);
-  return rates.length ? quantile(rates, 0.5)! : null;
-};
 
 /** The number as the report computes it, or null when nothing was measured. */
 function computeNumber(
@@ -67,8 +58,8 @@ function computeNumber(
     case "known_right": return tallyCases(page, facts, arm, judge, askedCases(page, facts, arm, judge, "known").filter(keep)).right;
     case "median_seconds": return summarizeSeconds(readings)?.median ?? null;
     case "p95_seconds": return summarizeSeconds(readings)?.p95 ?? null;
-    case "median_prompt_tps": return perSecond(readings, "prompt");
-    case "median_answer_tps": return perSecond(readings, "predicted");
+    case "median_prompt_tps": return medianTokenRate(readings, "prompt");
+    case "median_answer_tps": return medianTokenRate(readings, "predicted");
     case "refused_reasons": return readings.filter(one => one.refusal === "reason_characters").length;
     case "cleaned_reasons": return readings.filter(one => one.state === "accepted" && one.changes.length > 0).length;
     case "bucket_reasons": return assignments.filter(one => one.arm === arm && one.judge === judge
@@ -117,7 +108,7 @@ function resolveAnalysis(analysis: Analysis, page: ReportPage): PageAnalysis {
     const key = `${resolved.arm}:${resolved.judge}:${resolved.case}`;
     if (seen.has(key)) throw new AnalysisProblem(`${one.judge} on case ${one.case} is put in two buckets`);
     if (!facts.reading(resolved.arm, resolved.judge, resolved.case)) {
-      throw new AnalysisProblem(`${one.judge} was not asked case ${one.case} under run ${one.arm}'s prompt`);
+      throw new AnalysisProblem(`${one.judge} was not asked case ${one.case} under prompt ${one.arm}`);
     }
     seen.add(key);
     return resolved;

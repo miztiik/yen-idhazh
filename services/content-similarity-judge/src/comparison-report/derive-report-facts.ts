@@ -16,7 +16,7 @@ export type ReportFacts = {
   sealed: boolean[];
   /** The judge the nightly job runs today, when it was compared. */
   current: number | null;
-  /** The newest prompt the current judge read, where judges are compared. */
+  /** The newest prompt today's judge has read, where the judges are compared. */
   primaryArm: number;
   ruledPairs: number;
 };
@@ -34,8 +34,8 @@ export function deriveFacts(page: ReportPage, rulings: Readonly<Record<string, R
   });
   const currentAt = page.judges.findIndex(judge => judge.current);
   const current = currentAt < 0 ? null : currentAt;
-  const newest = page.arms.length - 1;
-  const withCurrent = page.arms.map((arm, at) => current !== null && arm.judges.includes(current) ? at : -1);
+  // A run that has only started does not take over the comparison until today's judge has read some of it.
+  const readByCurrent = page.readings.filter(one => one.judge === current && one.state !== "pending").map(one => one.arm);
   return {
     rulings,
     reading: (arm, judge, at) => index.get(`${arm}:${judge}:${at}`),
@@ -43,7 +43,7 @@ export function deriveFacts(page: ReportPage, rulings: Readonly<Record<string, R
     truth, queued,
     sealed: page.cases.map((one, at) => queued[at]! && truth[at] === null),
     current,
-    primaryArm: Math.max(...withCurrent) >= 0 ? Math.max(...withCurrent) : newest,
+    primaryArm: readByCurrent.length ? Math.max(...readByCurrent) : page.arms.length - 1,
     ruledPairs: page.cases.filter((one, at) => one.kind === "pair" && truth[at] !== null).length,
   };
 }

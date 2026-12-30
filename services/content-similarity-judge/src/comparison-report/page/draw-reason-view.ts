@@ -92,7 +92,7 @@ export function createReasonView(ctx: ReportContext, panel: HTMLElement): View {
     const key = page.judges[entry.judge]!.key;
     const total = entry.readings.length;
     const head = el("header", {}, judgeTag(page, entry.judge, "name"),
-      el("span", { class: "note" }, `${total} ${mode === "changed" ? "reasons refused or cleaned" : "reasons"}`));
+      el("span", { class: "note" }, `${total} ${mode === "changed" ? "refused or cleaned" : "reasons"}`));
     if (total === 0) return el("section", { class: "card reason-panel" }, head, el("p", { class: "note" }, "None."));
     if (!entry.written) {
       return el("section", { class: "card reason-panel" }, head,

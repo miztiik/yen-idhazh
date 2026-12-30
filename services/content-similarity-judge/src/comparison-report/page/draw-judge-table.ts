@@ -2,7 +2,7 @@
 import { quantile } from "d3-array";
 import type { PageReading } from "../declare-report-page";
 import { count, decimal, shortCpu } from "../format-values";
-import { countReadings, readingsOf, summarizeSeconds } from "../score-judges";
+import { countReadings, medianTokenRate, readingsOf, summarizeSeconds } from "../score-judges";
 import { el, redraw } from "./build-elements";
 import type { ReportContext } from "./declare-report-context";
 import { judgeTag } from "./draw-reading-parts";
@@ -10,10 +10,6 @@ import { judgeTag } from "./draw-reading-parts";
 const median = (values: number[]) => values.length ? quantile(values.sort((a, b) => a - b), 0.5)! : null;
 const tokens = (readings: PageReading[], key: "prompt_tokens" | "completion_tokens") =>
   median(readings.flatMap(one => one[key] === null ? [] : [one[key]!]));
-const rate = (readings: PageReading[], stage: "prompt" | "predicted") => median(readings.flatMap(one => {
-  const [n, ms] = [one.timings?.[`${stage}_n`], one.timings?.[`${stage}_ms`]];
-  return n && ms ? [1000 * n / ms] : [];
-}));
 
 export function createJudgeTable(ctx: ReportContext, container: HTMLElement) {
   const body = el("div", { class: "scroll-x" });
@@ -30,7 +26,7 @@ export function createJudgeTable(ctx: ReportContext, container: HTMLElement) {
         const counts = countReadings(readings);
         const seconds = summarizeSeconds(readings);
         const [prompt, answer] = [tokens(readings, "prompt_tokens"), tokens(readings, "completion_tokens")];
-        const [promptRate, answerRate] = [rate(readings, "prompt"), rate(readings, "predicted")];
+        const [promptRate, answerRate] = [medianTokenRate(readings, "prompt"), medianTokenRate(readings, "predicted")];
         const cpus = [...new Set(readings.flatMap(one => one.cpu === null ? [] : [shortCpu(one.cpu)]))].sort();
         const one = page.judges[judge]!;
         return el("tr", {},

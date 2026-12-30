@@ -4,7 +4,8 @@ import { z } from "zod";
 
 export const ANALYSIS_VERSION = "2026-12-30";
 
-const RunId = z.string().regex(/^[1-9]\d*$/u);
+/** The 12 characters the report gives a prompt, shown in its "About this data". */
+const PromptId = z.string().regex(/^[0-9a-f]{12}$/u);
 /** A case id, or at least its first 8 characters when no other case starts the same way. */
 const CaseRef = z.string().regex(/^[a-z0-9][a-z0-9-]{7,127}$/u);
 const Line = z.number().min(0).max(1);
@@ -28,9 +29,9 @@ const ClaimNumber = z.strictObject({
   value: z.number(),
   metric: Metric,
   judge: SlugSchema.optional(),
-  /** A run of the prompt the number is about; the compared prompt when absent. */
-  arm: RunId.optional(),
-  from_arm: RunId.optional(),
+  /** The prompt the number is about; the compared prompt when absent. */
+  arm: PromptId.optional(),
+  from_arm: PromptId.optional(),
   bucket: SlugSchema.optional(),
   verdict: Verdict.optional(),
   without_in_prompt: z.boolean().optional(),
@@ -47,7 +48,7 @@ const ClaimNumber = z.strictObject({
 
 const ClaimFilter = z.strictObject({
   judge: SlugSchema.optional(),
-  arm: RunId.optional(),
+  arm: PromptId.optional(),
   outcome: z.enum(["right", "missed_repeat", "wrong_merge", "unread"]).optional(),
   /** `changed` lists the reasons refused or cleaned. */
   verdict: z.enum(["YES", "NO", "changed"]).optional(),
@@ -77,7 +78,7 @@ export const AnalysisSchema = z.strictObject({
     id: SlugSchema, name: z.string().trim().min(1).max(60), definition: z.string().trim().min(1).max(300),
   })).max(40).default([]),
   /** One bucket for one judge's reason on one case under one prompt. */
-  assignments: z.array(z.strictObject({ arm: RunId, judge: SlugSchema, case: CaseRef, bucket: SlugSchema }))
+  assignments: z.array(z.strictObject({ arm: PromptId, judge: SlugSchema, case: CaseRef, bucket: SlugSchema }))
     .max(20_000).default([]),
 }).refine(file => new Set(file.claims.map(claim => claim.id)).size === file.claims.length, "Name each claim once")
   .refine(file => new Set(file.buckets.map(bucket => bucket.id)).size === file.buckets.length, "Name each bucket once")

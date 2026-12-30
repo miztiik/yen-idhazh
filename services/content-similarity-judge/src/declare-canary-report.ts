@@ -3,6 +3,7 @@ import { Sha256Schema } from "@idhazh/common-contracts";
 import { z } from "zod";
 
 export const RULINGS_VERSION = "2026-12-29";
+const REPORT_SETTINGS_VERSION = "2026-12-30";
 const Positive = z.int().positive();
 const Keyword = z.string().regex(/^[a-z0-9]+(?:[ '-][a-z0-9]+)*$/u);
 
@@ -22,6 +23,11 @@ export const CanaryReportSettingsSchema = z.strictObject({
   prompt_mirrors: z.array(z.strictObject({
     case: z.string().regex(/^[a-z0-9][a-z0-9-]{7,127}$/u), prompt_text: z.string().trim().min(1).max(200),
   })).max(50).optional(),
+}).meta({
+  version: REPORT_SETTINGS_VERSION,
+  changelog: [{ version: REPORT_SETTINGS_VERSION, change: "Name the cases a prompt copies.",
+    why: "The report no longer keeps a history or groups reasons by keywords, so those two are optional and unread." }],
+  readCompatibility: "Settings frozen with history_runs and reason_groups still read.",
 });
 
 export const RulingSchema = z.enum(["same", "different", "skip"]);

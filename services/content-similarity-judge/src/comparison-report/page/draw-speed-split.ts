@@ -3,7 +3,7 @@ import { max, quantile } from "d3-array";
 import { scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
 import { count, decimal, duration } from "../format-values";
-import { summarizeSeconds } from "../score-judges";
+import { medianTokenRate, summarizeSeconds } from "../score-judges";
 import type { PageReading } from "../declare-report-page";
 import { el, redraw } from "./build-elements";
 import type { ReportContext } from "./declare-report-context";
@@ -17,13 +17,11 @@ const median = (values: number[]) => values.length ? quantile(values.sort((a, b)
 function split(readings: readonly PageReading[]) {
   const timed = readings.flatMap(one => one.timings?.prompt_ms != null && one.timings.predicted_ms != null ? [one.timings] : []);
   if (timed.length === 0) return null;
-  const rate = (n: (at: number) => number | null, ms: (at: number) => number | null) =>
-    median(timed.flatMap((_, at) => n(at) && ms(at) ? [1000 * n(at)! / ms(at)!] : []));
   return {
     prompt: median(timed.map(one => one.prompt_ms! / 1000))!,
     answer: median(timed.map(one => one.predicted_ms! / 1000))!,
-    promptRate: rate(at => timed[at]!.prompt_n, at => timed[at]!.prompt_ms),
-    answerRate: rate(at => timed[at]!.predicted_n, at => timed[at]!.predicted_ms),
+    promptRate: medianTokenRate(readings, "prompt"),
+    answerRate: medianTokenRate(readings, "predicted"),
   };
 }
 

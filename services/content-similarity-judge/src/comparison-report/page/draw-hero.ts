@@ -9,7 +9,7 @@ import { judgeSymbol } from "./draw-symbols";
 function provisional(ctx: ReportContext) {
   const { page } = ctx;
   const facts = ctx.facts();
-  const readings = countReadings(page.readings.filter(one => one.arm === facts.primaryArm));
+  const readings = countReadings(page.readings.filter(one => one.arm >= facts.primaryArm));
   if (readings.pending > 0) return { text: "readings in", done: readings.done, total: readings.scheduled };
   const unruled = page.queue.filter(at => facts.truth[at] === null).length;
   const target = Math.min(page.queue_limit, facts.ruledPairs + unruled);

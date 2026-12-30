@@ -1,8 +1,7 @@
 {
   "version": "2026-12-29",
   "changelog": [
-    {"version": "2026-12-29", "change": "The report marks cases a prompt copies; keyword reason groups and history length are gone."},
-    {"version": "2026-12-29", "change": "Declare the report's ruling queue, pick margin, reason groups and history length."},
+    {"version": "2026-12-29", "change": "Declare the report's ruling queue, pick margin and the cases a prompt copies; history length and keyword reason groups are gone."},
     {"version": "2026-12-29", "change": "Compare five judges on YES or NO with a reason, one order per pair, on known and near-line pairs."},
     {"version": "2026-12-28", "change": "Declare the private model and prompt comparison."}
   ],

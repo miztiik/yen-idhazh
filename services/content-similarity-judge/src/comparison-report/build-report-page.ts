@@ -8,7 +8,7 @@ import type { SimilarityCanariesSchema } from "../declare-similarity-canaries";
 import { findPublishedSides, type PublishedDay } from "../read-published-sides";
 import { selectNearLinePairs } from "../select-canary-matrix-cli";
 import type {
-  PageArm, PageCase, PagePair, PageReading, PageSide, PageTimings, ReportPage, Verdict,
+  PageArm, PageCase, PagePair, PageReading, PageSide, ReportPage, Verdict,
 } from "./declare-report-page";
 import { isDecided } from "./grade-reading";
 import { listReasonChanges } from "./mark-reason-characters";
@@ -109,18 +109,17 @@ export function readPageReading(
     thinking: "", answer: "",
   };
   if (reading.state === "not_started") return { ...empty, state: "pending" };
-  // Server timings and reason cleaning are recorded from 2026-12-30 results on.
-  const extra = reading as { timings?: PageTimings | null; reason_cleaned?: boolean };
   const measured = {
     ...empty, finish: reading.finish, seconds: reading.wall_ms / 1000, prompt_tokens: reading.prompt_tokens,
-    completion_tokens: reading.completion_tokens, thought_tokens: reading.thought_tokens, timings: extra.timings ?? null,
+    completion_tokens: reading.completion_tokens, thought_tokens: reading.thought_tokens, timings: reading.timings,
     thinking: reading.thinking, answer: reading.answer,
   };
   if (reading.state === "accepted") {
-    const raw = extra.reason_cleaned ? parseAnswer(reading.answer).reason : null;
+    // A cleaned reason keeps the model's own words in the answer text.
+    const raw = reading.reason_cleaned ? parseAnswer(reading.answer).reason : null;
     return {
       ...measured, state: "accepted", verdict: reading.verdict, reason: reading.reason || null, raw_reason: raw,
-      changes: extra.reason_cleaned ? listReasonChanges(raw, reading.reason, maxChars) : [],
+      changes: reading.reason_cleaned ? listReasonChanges(raw, reading.reason, maxChars) : [],
     };
   }
   if (reading.state === "invalid") {
@@ -162,7 +161,7 @@ function markMirrored(cases: PageCase[], mirrors: NonNullable<CanaryReportSettin
 }
 
 export async function buildReportPage(sources: ReportSources, renderedAt: Date): Promise<ReportPage> {
-  const merged = mergeReportRuns(sources.runs);
+  const merged = mergeReportRuns(sources.runs, sources.prompts.trial);
   const lineValues = sources.days[0]!.line_values;
   if (sources.days.some(day => !isDeepStrictEqual(day.line_values, lineValues))) {
     throw new Error("The replay days were run at different line values");
@@ -232,6 +231,11 @@ export async function buildReportPage(sources: ReportSources, renderedAt: Date):
   const ruled = (id: string) => isDecided(rulings.get(id));
   const verdicts = new Map<number, (Verdict | null)[]>();
   for (const one of readings) verdicts.set(one.case, [...verdicts.get(one.case) ?? [], one.verdict]);
+  const verdictOf = (reading: MatrixReading) => readPageReading(reading, Infinity).verdict;
+  const repeated = {
+    total: merged.repeats.length,
+    same_verdict: merged.repeats.filter(([first, again]) => verdictOf(first) === verdictOf(again)).length,
+  };
   const unruled = queueRulings(cases.flatMap((one, at) =>
     !one.pair || one.pair.weight <= 0 || ruled(one.id) ? [] : [{
       key: one.id, weight: one.pair.weight, folds: one.pair.together.rules.some(Boolean),
@@ -268,6 +272,6 @@ export async function buildReportPage(sources: ReportSources, renderedAt: Date):
       live: sources.prompts.live,
     },
     mirrors, analysis: { state: "none" },
-    about: { runs: merged.runs, unmatched_rulings: unmatched },
+    about: { runs: merged.runs, unmatched_rulings: unmatched, repeated },
   };
 }

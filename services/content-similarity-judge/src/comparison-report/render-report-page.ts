@@ -28,7 +28,7 @@ export function renderReportHtml(page: ReportPage, assets: PageAssets): string {
   const data = JSON.stringify(page).replaceAll("<", "\\u003c");
   const policy = `default-src 'none'; script-src ${sourceHash(script)}; style-src ${sourceHash(style)}; `
     + "base-uri 'none'; form-action 'none'";
-  const runs = page.about.runs.map(run => run.run_id).filter(id => /^\d+$/u.test(id)).join(", ");
+  const runs = [...new Set(page.about.runs.map(run => run.run_id).filter(id => /^\d+$/u.test(id)))].join(", ");
   return `<!doctype html>
 <html lang="en">
 <head>

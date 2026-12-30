@@ -49,7 +49,8 @@ if (import.meta.main) {
     const pick = pickJudge(page, facts);
     writeEventLine({ event: "canary_matrix_report", pick: pick.leader === null ? null : page.judges[pick.leader]!.key,
       replaces: pick.replaces, ruled: facts.ruledPairs, readings: page.readings.filter(one => one.state !== "pending").length,
-      scheduled: page.readings.length, analysis: page.analysis.state });
+      scheduled: page.readings.length, analysis: page.analysis.state,
+      prompts: page.arms.map(arm => ({ id: arm.id, label: arm.label, runs: arm.run_ids })) });
     console.log(`Report: ${relative(process.cwd(), reportPath).split(sep).join("/")}`);
     for (const line of mismatchedNumbers(page.analysis)) writeLogLine(`The analysis disagrees with the data: ${line}`);
     if (page.analysis.state === "rejected") {

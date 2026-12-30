@@ -23,7 +23,7 @@ export type PageJudge = {
 };
 
 export type PageArm = {
-  /** The first run that asked this prompt. */
+  /** 12 hex characters of the prompt's digest, which the analysis names it by. */
   id: string;
   label: string;
   run_ids: string[];
@@ -149,5 +149,7 @@ export type ReportPage = {
   about: {
     runs: { run_id: string; arm: number; git_sha: string; runtime: string; judges: string[]; folder: string }[];
     unmatched_rulings: number;
+    /** Readings asked twice under one prompt, and how many gave the same verdict. */
+    repeated: { total: number; same_verdict: number };
   };
 };

@@ -72,6 +72,15 @@ export function summarizeSeconds(readings: readonly PageReading[]) {
   };
 }
 
+/** Median tokens a second by the server's own prompt or answer timings; null when none were recorded. */
+export function medianTokenRate(readings: readonly PageReading[], stage: "prompt" | "predicted"): number | null {
+  const rates = readings.flatMap(one => {
+    const [n, ms] = [one.timings?.[`${stage}_n`], one.timings?.[`${stage}_ms`]];
+    return n && ms ? [1000 * n / ms] : [];
+  }).sort((a, b) => a - b);
+  return rates.length ? quantile(rates, 0.5)! : null;
+}
+
 /** Ruled pairs both judges answered: how many more the first got right than the second. */
 export function compareOnShared(
   page: ReportPage, facts: ReportFacts, arm: number, judge: number, other: number,
