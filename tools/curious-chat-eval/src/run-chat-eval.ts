@@ -39,7 +39,7 @@ function earlierTurns(one: ChatCase, settings: BrowserChatSettings): TurnRequest
       .flatMap(number => one.stories[number - 1] ?? []);
     const { kind } = classifyQuestion(turn.question, earlier !== null, settings);
     const cited = stories.map(({ date, item_id }) => ({ date, item_id }));
-    return rememberTurn(turn.question, { kind, cited, stories }, earlier);
+    return rememberTurn(turn.question, { kind, cited, stories }, earlier, settings);
   }, null);
 }
 
