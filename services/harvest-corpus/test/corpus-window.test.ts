@@ -4,6 +4,8 @@ import { ROLLING_CORPUS_VERSION } from "../src/declare-rolling-corpus";
 import type { RollingCorpusRow } from "../src/declare-rolling-corpus";
 import { rotateCorpusArticles } from "../src/rotate-corpus-articles";
 import type { RollingCandidate } from "../src/rotate-corpus-articles";
+import { namedCorpusPart, readRollingCorpus } from "../src/read-rolling-corpus";
+import { packRollingCorpus } from "../src/pack-rolling-corpus";
 
 const signal = new AbortController().signal;
 const now = "2026-12-30T00:00:00Z";
@@ -47,7 +49,23 @@ test("force bypasses quality and empty credit without expanding capacity or stor
     residents, candidates: [candidate(" council  MET on Monday in the main hall ", 3), candidate("a distinct short import", 3)],
     policy, credit: { version: ROLLING_CORPUS_VERSION, accounted_at: now, available: 0 }, now, force: true, signal,
   });
+
   expect(result).toMatchObject({ newRows: 1, evictedRows: 1, duplicates: 1 });
   expect(result.members.size).toBe(policy.capacityRows);
   expect([...result.members].at(-1)?.text).toBe("a distinct short import");
+});
+
+test("an unchanged hand-edited part counts its actual bytes against the store limit", async () => {
+  const slot = namedCorpusPart(1);
+  const original = Buffer.from(`      ${JSON.stringify(resident("Previously edited article text."))}\r\n`);
+  const limits = { slots: 2, capacityRows: 2, maxPartBytes: 1024, maxTotalBytes: 2048 };
+  const before = await readRollingCorpus(async () => new Map([[slot, original]]), limits, signal);
+  const credit = { version: ROLLING_CORPUS_VERSION, accounted_at: now, available: 0 } as const;
+  const members = new Set([before.parts.get(slot)![0]!, resident("A different article for a second slot.")]);
+  const ready = packRollingCorpus({ before, members, credit, limits, signal });
+  expect(ready.writes.has(slot)).toBe(false);
+  const expectedBytes = original.length + [...ready.writes.values()].reduce((total, bytes) => total + bytes.byteLength, 0);
+  expect(ready.storedBytes).toBe(expectedBytes);
+  expect(() => packRollingCorpus({ before, members, credit, signal,
+    limits: { ...limits, maxTotalBytes: expectedBytes - 1 } })).toThrow();
 });

@@ -12,6 +12,7 @@ const decode = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: true }).
 
 export type RollingCorpus = {
   parts: Map<string, RollingCorpusRow[]>;
+  partBytes: Map<string, number>;
   credit: RotationCredit | null;
   readPaths: string[];
   oldPaths: string[];
@@ -29,6 +30,7 @@ export async function readRollingCorpus(
   const manifest = initial.get(CORPUS_MANIFEST_NAME);
   const credit = initial.get(ROTATION_CREDIT_FILE);
   const parts = new Map<string, RollingCorpusRow[]>();
+  const partBytes = new Map<string, number>();
   const oldPaths: string[] = [];
   let storedBytes = (manifest?.byteLength ?? 0) + (credit?.byteLength ?? 0);
   let rows = 0;
@@ -47,6 +49,7 @@ export async function readRollingCorpus(
       return row;
     });
     parts.set(name, parsed);
+    partBytes.set(name, bytes.byteLength);
   }
   try {
     signal.throwIfAborted();
@@ -73,7 +76,7 @@ export async function readRollingCorpus(
       }
     }
     if (storedBytes > limits.maxTotalBytes) throw new CorpusFault("snapshot_limit");
-    return { parts, oldPaths, readPaths, storedBytes,
+    return { parts, partBytes, oldPaths, readPaths, storedBytes,
       credit: credit === undefined ? null : RotationCreditSchema.parse(JSON.parse(decode(credit))) };
   } catch (error) {
     signal.throwIfAborted();

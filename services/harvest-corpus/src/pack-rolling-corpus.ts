@@ -35,7 +35,7 @@ export function packRollingCorpus(input: {
   let storedBytes = 0;
   for (const part of groups) {
     signal.throwIfAborted();
-    storedBytes += part.bytes;
+    storedBytes += part.changed ? part.bytes : before.partBytes.get(part.name) ?? 0;
     if (!part.changed) continue;
     if (part.rows.length === 0) deletions.push(part.name);
     else writes.set(part.name, Buffer.from(`${part.rows.map(row => JSON.stringify(row)).join("\n")}\n`));
