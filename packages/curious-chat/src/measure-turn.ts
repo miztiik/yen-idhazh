@@ -43,12 +43,14 @@ export async function measureTurn(
   let relevancy: number | null = null;
   let generated: string | null = null;
   let question_reply: string | null = null;
+  let question_timings: Metrics["question_timings"] = null;
   if (claims.length > 0 && settings.metrics.answer_relevancy && !signal?.aborted) {
     const reply = await model.reply([
       { role: "system", content: settings.metrics.question_system },
       { role: "user", content: untrustedBlock(claims.map(sentence => sentence.text).join(" ")) },
     ], { maxNewTokens: settings.metrics.question_tokens, ...(signal ? { signal } : {}) });
     question_reply = reply.answer;
+    question_timings = reply.timings;
     // A small model can echo its prompt instead; only a question is measured.
     generated = reply.answer.split("\n").map(line => line.trim()).find(line => line.includes("?")) ?? null;
     if (generated && !signal?.aborted) {
@@ -62,6 +64,7 @@ export async function measureTurn(
     answer_relevancy: relevancy === null ? null : Math.min(1, relevancy),
     generated_question: generated,
     question_reply,
+    question_timings,
     contradicted,
     // A contradicted claim scores 0 whether or not relevancy could be measured.
     score: contradicted ? 0 : faithful === null || relevancy === null ? null

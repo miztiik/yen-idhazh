@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { splitAnswer } from "../src/check-answer";
 import { cutRepetition } from "../src/cut-repetition";
+import { NO_TIMINGS } from "../src/declare-turn-trace";
 import { describeAnswerRun } from "../src/describe-answer-run";
 import { splitEmphasis } from "../src/emphasis";
 import { layOutAnswer } from "../src/lay-out-answer";
@@ -161,9 +162,14 @@ test("an answer is what follows the reasoning, and none shows while it is unfini
 });
 
 test("the line under an answer names the model, the time, and the tokens and speed of both calls", () => {
-  const timings = { first_word_ms: 2140, prefill_tokens: 1612, prefill_tps: 280, decode_tokens: 84, decode_tps: 12.4 };
-  const rewrite = { first_word_ms: 300, prefill_tokens: 188, prefill_tps: 300, decode_tokens: 8, decode_tps: 20 };
-  const none = { first_word_ms: null, prefill_tokens: null, prefill_tps: null, decode_tokens: null, decode_tps: null };
+  const timings = {
+    first_word_ms: 2140, prefill_tokens: 1612, prefill_tps: 280, decode_tokens: 84, decode_tps: 12.4,
+    token_gap_ms: null,
+  };
+  const rewrite = {
+    first_word_ms: 300, prefill_tokens: 188, prefill_tps: 300, decode_tokens: 8, decode_tps: 20, token_gap_ms: null,
+  };
+  const none = NO_TIMINGS;
   const plain = (run: ReturnType<typeof describeAnswerRun>) =>
     [run.model, run.facts].map(part => part?.replaceAll("\u00a0", " ") ?? null);
   expect(plain(describeAnswerRun({ name: "Gemma 3 1B", device: "webgpu" }, timings, 14_600, rewrite))).toEqual([

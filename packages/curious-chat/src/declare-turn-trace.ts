@@ -29,11 +29,14 @@ export const TimingsSchema = z.strictObject({
   prefill_tps: z.number().nonnegative().nullable(),
   decode_tokens: Count.nullable(),
   decode_tps: z.number().nonnegative().nullable(),
+  token_gap_ms: z.strictObject({ p50: Count, p95: Count, max: Count }).nullable().default(null)
+    .describe("Milliseconds between the tokens written; null when fewer than two were."),
 });
 export type Timings = z.infer<typeof TimingsSchema>;
 /** The timings of a call that was never made, or whose worker ended before it answered. */
 export const NO_TIMINGS: Timings = {
   first_word_ms: null, prefill_tokens: null, prefill_tps: null, decode_tokens: null, decode_tps: null,
+  token_gap_ms: null,
 };
 
 export const SentenceSchema = z.strictObject({
@@ -89,6 +92,8 @@ export const MetricsSchema = z.strictObject({
   answer_relevancy: Unit.nullable().describe("RAGAS: similarity of the question to one written from the answer."),
   generated_question: z.string().nullable(),
   question_reply: z.string().nullable().describe("The model's whole reply when asked for that question."),
+  question_timings: TimingsSchema.nullable().default(null)
+    .describe("What writing that question cost; null when not asked."),
   contradicted: z.boolean().describe("A claim the model wrote that its stories contradict."),
   score: Unit.nullable().describe(
     "The hill-climbing score of this turn: the harmonic mean of faithfulness and answer relevancy, 0 when a claim "
@@ -100,6 +105,7 @@ export const FollowUpStageSchema = z.strictObject({
   reply: z.string().describe("The model's whole reply when asked what to ask next."),
   questions: z.array(z.string()).describe("The suggestions offered."),
   rejected: z.array(z.strictObject({ text: z.string(), reason: z.string() })).describe("Lines left out, and why."),
+  timings: TimingsSchema.nullable().default(null).describe("What suggesting them cost; null in older files."),
 });
 export type FollowUpStage = z.infer<typeof FollowUpStageSchema>;
 
@@ -116,6 +122,8 @@ export const TurnTraceSchema = z.strictObject({
   query: QueryStageSchema.nullable().describe("Null for a count, which ranks no text."),
   candidates: z.array(CandidateSchema),
   evidence: z.array(EvidenceSchema).describe("The sentences an older file's model read; empty now."),
+  first_try: z.strictObject({ answer: z.string(), timings: TimingsSchema }).nullable().default(null)
+    .describe("The first reply, when it showed nothing and the model was asked again; null otherwise."),
   sentences: z.array(SentenceSchema).describe("The answer's check, made after it is shown; empty until then."),
   left_out: Count.describe("Claims an older file's reader was not shown; 0 now."),
   stage_ms: z.partialRecord(z.enum(STAGES), Ms),

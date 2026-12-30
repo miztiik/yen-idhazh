@@ -16,7 +16,8 @@ const result: ChatTurnResult = {
   weak: false, prompt: "p", answer: "a", reasoning: null, cut_off: false, shown: "a",
   cited: [{ date: DATE, item_id: "wheat" }], timings: null,
   trace: {
-    outcome: "answered", query: null, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms: {},
+    outcome: "answered", query: null, candidates: [], evidence: [], first_try: null, sentences: [], left_out: 0,
+    stage_ms: {},
     helpers: { reranker: null, verifier: null }, metrics: null, follow_ups: null,
     retrieval: null, check_ms: null, queued_ms: null, helpers_ms: null,
   },

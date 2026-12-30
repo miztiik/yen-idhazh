@@ -1,5 +1,6 @@
 /** How do the scores of one evaluation run read as a report? */
 import type { ChatEvaluationSettings } from "@idhazh/curious-chat/chat-config";
+import { findQuantile } from "@idhazh/curious-chat/find-quantile";
 import type { AnswerRecord, AnswerRun, FaithfulnessFile, JudgementFile } from "./declare-eval-records";
 import {
   checkLimits, claimsOf, measureCase, shareOf, shownAnswer, type CaseMeasures, type ProfileScore, type Share,
@@ -19,12 +20,6 @@ const asShare = (share: Share) => {
   return value === null ? "-" : `${two(value)} (${share.part}/${share.whole})`;
 };
 
-/** The q-th quantile of a list, or null when it is empty. */
-function quantile(values: readonly number[], q: number): number | null {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted.length === 0 ? null : sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
-}
-
 /** The best reranker logit of each question's candidates, apart for questions the stories answer. */
 function bestLogits(run: AnswerRun): { answerable: number[]; unanswerable: number[] } {
   const best = (expect: AnswerRecord["expect"]) => run.records
@@ -38,7 +33,7 @@ function bestLogits(run: AnswerRun): { answerable: number[]; unanswerable: numbe
 
 function describeSpread(values: number[], quantiles: number[]): string {
   if (values.length === 0) return "-";
-  return `${quantiles.map(q => `p${q * 100} ${two(quantile(values, q)!)}`).join(", ")} of ${values.length}`;
+  return `${quantiles.map(q => `p${q * 100} ${two(findQuantile(values, q)!)}`).join(", ")} of ${values.length}`;
 }
 
 function caseLines(
@@ -101,11 +96,11 @@ export function writeReport(runs: readonly ScoredRun[], limits: ChatEvaluationSe
     row("Errors", "-", one => String(one.score.errors)),
     row("First word, median", "-", one => {
       const times = one.run.records.flatMap(record => record.timings?.first_word_ms ?? []);
-      return times.length ? `${two(quantile(times, 0.5)! / 1000)} s` : "-";
+      return times.length ? `${two(findQuantile(times, 0.5)! / 1000)} s` : "-";
     }),
     row("Tokens a second, median", "-", one => {
       const speeds = one.run.records.flatMap(record => record.timings?.decode_tps ?? []);
-      return speeds.length ? two(quantile(speeds, 0.5)!) : "-";
+      return speeds.length ? two(findQuantile(speeds, 0.5)!) : "-";
     }),
   ];
   const models = runs.map(({ run, judgement }) =>

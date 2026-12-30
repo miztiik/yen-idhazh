@@ -121,7 +121,8 @@ export async function runChatTurn(
   if (query) onStage?.({ stage: "query", query });
   let retrieval: TurnTrace["retrieval"] = null;
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
-    query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null, follow_ups: null,
+    query, candidates: [], evidence: [], first_try: null, sentences: [], left_out: 0, stage_ms, metrics: null,
+    follow_ups: null,
     retrieval, check_ms: null, queued_ms: null, helpers_ms: null,
     helpers: judges?.models ?? { reranker: null, verifier: null }, ...over,
   });
@@ -209,7 +210,7 @@ export async function runChatTurn(
   }
 
   const reasoningTokens = settings.think ? model.reasoningTokens : 0;
-  const { stories, reply, limit } = await timed("reason", async () => {
+  const { stories, reply, limit, first_try } = await timed("reason", async () => {
     const roomFor = answerLimit(budget, reasoningTokens);
     const prompt = await fitAnswerPrompt({
       question, earlier: plan.kind === "follow_up" ? request.earlier?.question ?? null : null,
@@ -228,14 +229,16 @@ export async function runChatTurn(
       }));
     const think = reasoningTokens > 0;
     const reply = await ask(think, roomFor, null);
-    if (signal?.aborted || showAnswer(reply.answer, stories.length)) return { stories, reply, limit: roomFor };
+    if (signal?.aborted || showAnswer(reply.answer, stories.length)) {
+      return { stories, reply, limit: roomFor, first_try: null };
+    }
     // A model that ran out of room while reasoning, or wrote nothing, is asked again with its answer started.
     const { reply_start } = settings.prompts;
     const again = await ask(false, budget.answer_tokens, reply.reasoning, reply_start);
     const wrote = showAnswer(again.answer.replace(reply_start, ""), stories.length);
     return {
       stories, reply: { ...again, answer: wrote ? again.answer : "", reasoning: reply.reasoning },
-      limit: budget.answer_tokens,
+      limit: budget.answer_tokens, first_try: { answer: reply.answer, timings: reply.timings },
     };
   });
 
@@ -250,6 +253,6 @@ export async function runChatTurn(
   return {
     ...base, stories, prompt: reply.prompt, answer: reply.answer, reasoning: reply.reasoning,
     cut_off: !signal?.aborted && (reply.timings.decode_tokens ?? 0) >= limit, shown, cited,
-    timings: reply.timings, trace: trace({ outcome: "answered", candidates }),
+    timings: reply.timings, trace: trace({ outcome: "answered", candidates, first_try }),
   };
 }

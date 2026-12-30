@@ -5,7 +5,7 @@ import {
 } from "@idhazh/curious-chat/turn-trace";
 import { z } from "zod";
 
-export const EVAL_RECORDS_VERSION = "2026-12-29";
+export const EVAL_RECORDS_VERSION = "2026-12-30";
 export const EVAL_RECORDS_CHANGELOG = [{
   version: "2026-12-28",
   change: "Record each answer's outcome, rewrite, candidates, turn measures and stage times, and the run's arm, "
@@ -31,6 +31,10 @@ export const EVAL_RECORDS_CHANGELOG = [{
   version: "2026-12-29",
   change: "Add the declined outcome.",
   why: "The chat says it does not know when no story scores as answering.",
+}, {
+  version: "2026-12-30",
+  change: "Add token gaps to each call's timings, and the relevancy question's timings; older files read them as null.",
+  why: "A stall between tokens shows in the gaps, which the speed averages away.",
 }] as const;
 
 // Every version the changelog names stays readable.

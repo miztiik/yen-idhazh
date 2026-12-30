@@ -66,9 +66,10 @@ export const CHAT_EXPORT_CHANGELOG = [{
   why: "A saved file shows why a next question was or was not offered.",
 }, {
   version: "2026-12-30",
-  change: "Add app_commit and device.gpu; each trace's retrieval splits and the check, queued and helper-load "
-    + "times; files written without them read with null. total_ms is described as what it holds.",
-  why: "A saved file names the code that wrote it and the GPU that ran it, and shows where the time went.",
+  change: "Add app_commit and device.gpu; each trace's retrieval splits, check, queued and helper-load times and "
+    + "thrown-away first_try; the relevancy and next-question calls' timings and every timing's token gaps; older "
+    + "files read them as null.",
+  why: "A saved file names the code and GPU that wrote it, and shows where the time went and what a retry threw away.",
 }] as const;
 
 const Ms = z.number().nonnegative();
