@@ -7,7 +7,7 @@ import type { PublisherBaseSnapshot, PublisherWrite } from "@idhazh/data-deliver
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { CORPUS_LEDGER, corpusReceiptRow } from "./corpus-receipt-row";
 import type { CorpusSeal } from "./declare-corpus-contracts";
-import { CORPUS_MANIFEST_NAME, corpusPartPath, readBoundedFile } from "./read-corpus-snapshot";
+import { readBoundedFile } from "./read-corpus-snapshot";
 import { corpusReceiptDayPath, readCorpusReceiptConfig } from "./read-corpus-receipts";
 
 export async function stageCorpusDelivery(input: {
@@ -33,13 +33,10 @@ export async function stageCorpusDelivery(input: {
   if (receiptPath !== `state/${file.path}`) throw new Error("Corpus receipt path differs from its registration");
 
   const writes: PublisherWrite[] = [{ kind: "add", path: receiptPath, sourcePath: receiptPath }];
-  const deletions = seal.update?.delete_part_sha256s.map(hash => `${input.datasetRoot}/${corpusPartPath(hash)}`) ?? [];
+  const deletions = seal.update?.deletions.map(name => `${input.datasetRoot}/${name}`) ?? [];
   if (seal.update !== null) {
-    const files = [
-      { kind: "replace" as const, name: CORPUS_MANIFEST_NAME },
-      ...seal.update.write_part_sha256s.map(hash => ({ kind: "add" as const, name: corpusPartPath(hash) })),
-    ];
-    for (const { kind, name } of files) {
+    const held = await snapshot.git.entries(seal.update.writes.map(name => `${input.datasetRoot}/${name}`));
+    for (const name of seal.update.writes) {
       signal.throwIfAborted();
       const path = `${input.datasetRoot}/${name}`;
       const target = join(snapshot.outputRoot, path);
@@ -47,7 +44,7 @@ export async function stageCorpusDelivery(input: {
       const bytes = await readBoundedFile(join(input.scratch, "corpus", name), snapshot.git.limits.maxFileBytes,
         signal, "snapshot_limit");
       await writeFile(target, bytes, { flag: "wx", mode: 0o600, signal });
-      writes.push({ kind, path, sourcePath: path });
+      writes.push({ kind: held.get(path) ? "replace" : "add", path, sourcePath: path });
     }
   }
   const permissions = {

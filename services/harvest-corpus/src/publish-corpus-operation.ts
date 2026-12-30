@@ -11,7 +11,6 @@ import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { CORPUS_JOB, CORPUS_PUSH_RETRY_PATH, CorpusFault, CorpusSealSchema } from "./declare-corpus-contracts";
 import type { CorpusSeal } from "./declare-corpus-contracts";
 import { describeCorpusSnapshot } from "./describe-corpus-snapshot";
-import { CORPUS_MANIFEST_NAME, corpusPartPath } from "./read-corpus-snapshot";
 import { hasCorpusAttemptReceipt, readCorpusReceiptConfig } from "./read-corpus-receipts";
 import { runCorpusOperation } from "./run-corpus-operation";
 import { readCorpusBase } from "./read-corpus-base";
@@ -27,7 +26,7 @@ export async function publishCorpusOperation(input: Parameters<typeof runCorpusO
   if (startup.publication === undefined) throw new CorpusFault("invalid_input");
   const paths = await resolveCorpusPaths(root, startup.harvest, startup.directory);
   const limits = {
-    maxFiles: settings.capacity_rows + settings.max_items_per_run,
+    maxFiles: settings.capacity_rows + settings.max_items_per_run + settings.rotation.part_slots,
     maxFileBytes: Math.max(settings.max_part_bytes, settings.max_input_bytes),
     maxTotalBytes: settings.max_snapshot_bytes,
   };
@@ -50,14 +49,16 @@ export async function publishCorpusOperation(input: Parameters<typeof runCorpusO
   await mkdir(scratchParent, { recursive: true, mode: 0o700 });
   const snapshot = await PublisherBaseSnapshot.create({ repository: root, scratchParent, control, limits });
   try {
+    if (startup.import_file !== undefined) await snapshot.git.requireAncestor(startup.harvest.git_sha);
     const baseline = await readCorpusBase({ git: snapshot.git, settings, signal });
     const prepared = await runCorpusOperation({ ...input, signal, baseline });
     const writer = WriterIdentitySchema.parse({
       run_id: startup.harvest.run_id, attempt: startup.harvest.attempt, git_sha: startup.harvest.git_sha,
       job: CORPUS_JOB, pipeline_name: "digest", task_name: CORPUS_JOB, shard: 0, producer: "services.harvest_corpus",
     });
+    const day = prepared.observation.observed_at_utc.slice(0, 10);
     const existing = await hasCorpusAttemptReceipt({
-      snapshot, registration: receipt.registration, day: prepared.observation.observed_at_utc.slice(0, 10), writer, signal,
+      snapshot, registration: receipt.registration, day, writer, signal,
     });
     let result: CorpusSeal;
     const noWrite = (status: "unchanged" | "corpus_changed") => CorpusSealSchema.parse({
@@ -67,15 +68,10 @@ export async function publishCorpusOperation(input: Parameters<typeof runCorpusO
     else {
       const delivery = await stageCorpusDelivery({ snapshot, datasetRoot: settings.dataset_root,
         scratch: paths.scratch, seal: prepared, writer, receipt, signal });
-      const manifest = `${settings.dataset_root}/${CORPUS_MANIFEST_NAME}`;
-      const expected = [manifest, ...baseline.snapshot.parts.map(part => `${settings.dataset_root}/${corpusPartPath(part.sha256)}`)];
+      const expected = baseline.readPaths.map(path => `${settings.dataset_root}/${path}`);
       const held = await snapshot.git.entries(expected);
       let git = snapshot.git;
       for (;;) {
-        if (prepared.update !== null && prepared.update.prepared_month !== new Date().toISOString().slice(0, 7)) {
-          result = noWrite("corpus_changed");
-          break;
-        }
         try {
           await commitPreparedBatch({
             sourceRoot: snapshot.outputRoot, repository: root, permittedPaths: delivery.paths, committer,
@@ -88,11 +84,20 @@ export async function publishCorpusOperation(input: Parameters<typeof runCorpusO
           break;
         } catch (error) {
           if (!(error instanceof PreparedBatchDeliveryError) || error.code !== "base_moved") throw error;
-          git = await PublisherBaseGit.fetch(root, control, limits);
-          const current = await git.entries(expected);
-          if (expected.some(path => current.get(path)?.oid !== held.get(path)?.oid)) {
-            result = noWrite("corpus_changed");
-            break;
+          const refreshed = await PublisherBaseSnapshot.create({ repository: root, scratchParent, control, limits });
+          try {
+            git = refreshed.git;
+            if (await hasCorpusAttemptReceipt({ snapshot: refreshed, registration: receipt.registration, day, writer, signal })) {
+              result = noWrite("unchanged");
+              break;
+            }
+            const current = await git.entries(expected);
+            if (expected.some(path => current.get(path)?.oid !== held.get(path)?.oid)) {
+              result = noWrite("corpus_changed");
+              break;
+            }
+          } finally {
+            await refreshed.dispose();
           }
         }
       }

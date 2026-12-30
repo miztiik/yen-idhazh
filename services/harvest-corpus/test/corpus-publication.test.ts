@@ -10,9 +10,9 @@ import { selectedArticle, selection } from "../../../backend/digest-publication/
 import { CORPUS_LEASE_HEADER, createCorpusApp, PUBLISH_CORPUS_PATH } from "../src/create-corpus-app";
 import { CORPUS_VERSION, CorpusSealSchema, CorpusStartupSchema } from "../src/declare-corpus-contracts";
 import { loadCorpusSettings } from "../src/load-corpus-settings";
-import { corpusPartPath } from "../src/read-corpus-snapshot";
+import { namedCorpusPart } from "../src/read-rolling-corpus";
 
-test("publishes planner articles once, atomically with the readable Parquet receipt", async () => {
+test("publishes planner and forced operator articles with one readable Parquet receipt per attempt", async () => {
   const root = await mkdtemp(join(tmpdir(), "publish-corpus-"));
   const local = join(root, "checkout");
   const origin = join(root, "origin.git");
@@ -29,7 +29,7 @@ test("publishes planner articles once, atomically with the readable Parquet rece
     await mkdir(local);
     git("init", "--bare", "--initial-branch=main", origin);
     git("init", "--initial-branch=main");
-    const settings = await loadCorpusSettings();
+    const settings = { ...await loadCorpusSettings(), capacity_rows: 1 };
     const manifest = `${settings.dataset_root}/corpus.meta.json`;
     await file(manifest, JSON.stringify({
       version: CORPUS_VERSION, rows: 0, parts: [], rotation_month: null, month_capacity_rows: null,
@@ -56,31 +56,34 @@ test("publishes planner articles once, atomically with the readable Parquet rece
       ...selection([{ ...article, fetched_at: now }]), run_id: runId, date,
       producer_sha: revision, evaluated_at: now,
     }));
-    const attempt = (suffix: string) => CorpusStartupSchema.parse({
+    const importFile = "backend/var/elsewhere.jsonl";
+    await file(importFile, '{"text":"An operator-selected article, not in the planner selection."}\n');
+    const attempt = (suffix: string, manual: boolean) => CorpusStartupSchema.parse({
       group: "corpus", nonce: crypto.randomUUID(), directory: `backend/var/host-${suffix}`,
       server: { hostname: "127.0.0.1", port: 8792, idle_timeout_seconds: 30,
         supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 } },
-      run: { run_id: runId, attempt: 1, started_at: now, context: createRootContext() },
-      harvest: { run_id: runId, attempt: 1, git_sha: revision, digest_date: date, trigger: "scheduled",
+      run: { run_id: runId, attempt: manual ? 2 : 1, started_at: now, context: createRootContext() },
+      harvest: { run_id: runId, attempt: manual ? 2 : 1, git_sha: revision, digest_date: date, trigger: manual ? "manual" : "scheduled",
         input_root: null, snapshot_root: `backend/var/base-${suffix}`, scratch_root: `backend/var/result-${suffix}` },
-      publication: { selection_path: selectionPath, dispatch_count: 1, lease: crypto.randomUUID() },
+      ...(manual ? { import_file: importFile, publication: { lease: crypto.randomUUID() } }
+        : { publication: { selection_path: selectionPath, dispatch_count: 1, lease: crypto.randomUUID() } }),
     });
-    async function publish(suffix: string) {
-      const startup = attempt(suffix);
+    async function publish(suffix: string, manual = false) {
+      const startup = attempt(suffix, manual);
       const app = createCorpusApp({ root: local, startup, settings, writeEvent: () => {} });
       try {
         const url = `http://localhost${PUBLISH_CORPUS_PATH}`;
         expect((await app.fetch(new Request(url, { method: "POST" }))).status).toBe(403);
-        const response = await app.fetch(new Request(url, { method: "POST", body: "{}",
+        const response = await app.fetch(new Request(url, { method: "POST", body: JSON.stringify({ force_add: manual }),
           headers: { "Content-Type": "application/json", [CORPUS_LEASE_HEADER]: startup.publication!.lease } }));
         return CorpusSealSchema.parse(await response.json()).observation;
       } finally { await app.close(); }
     }
     expect(await publish("first")).toMatchObject({ status: "applied", new_rows: 1 });
     const tip = git("--git-dir", origin, "rev-parse", "main");
-    const stored = JSON.parse(git("show", `${tip}:${manifest}`));
-    const part = `${settings.dataset_root}/${corpusPartPath(stored.parts[0].sha256)}`;
+    const part = `${settings.dataset_root}/${namedCorpusPart(1)}`;
     expect(JSON.parse(git("show", `${tip}:${part}`)).text).toBe(article.article_text);
+    expect(git("ls-tree", "--name-only", tip, "--", manifest)).toBe("");
     const prefix = `state/raw/harvest-corpus-runs/${date.replaceAll("-", "/")}`;
     const path = git("diff-tree", "--no-commit-id", "--name-only", "-r", tip, "--", prefix);
     const bytes = execFileSync("git", ["show", `${tip}:${path}`], { cwd: local });
@@ -89,5 +92,10 @@ test("publishes planner articles once, atomically with the readable Parquet rece
     expect(readback.rows[0]!.row).toMatchObject({ status: "applied", new_rows: 1 });
     expect(await publish("repeat")).toMatchObject({ status: "unchanged" });
     expect(git("--git-dir", origin, "rev-parse", "main")).toBe(tip);
+    expect(await publish("force", true)).toMatchObject({ status: "applied", new_rows: 1, evicted_rows: 1, rows_after: 1 });
+    const importedTip = git("--git-dir", origin, "rev-parse", "main");
+    expect(JSON.parse(git("show", `${importedTip}:${part}`))).toMatchObject({
+      text: "An operator-selected article, not in the planner selection.", url_key: null,
+    });
   } finally { await rm(root, { recursive: true, force: true }); }
 }, 120_000);

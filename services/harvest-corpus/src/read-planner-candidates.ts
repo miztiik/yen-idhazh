@@ -1,6 +1,6 @@
 /** Read the current planner's sanitized article evidence without waiting for model Work. */
 import { readDigestSelection } from "@idhazh/common-contracts";
-import { CORPUS_VERSION, CorpusFault } from "./declare-corpus-contracts";
+import { CorpusFault } from "./declare-corpus-contracts";
 import type { CorpusStartup } from "./declare-corpus-contracts";
 import type { CorpusSettings } from "./load-corpus-settings";
 import { readBoundedFile } from "./read-corpus-snapshot";
@@ -12,13 +12,14 @@ export async function readPlannerCandidates(input: {
 }): Promise<SavedArticleIntake> {
   const { root, startup, settings, maxItems, signal } = input;
   const { publication, harvest } = startup;
-  if (publication === undefined) throw new CorpusFault("invalid_input");
+  if (!publication?.selection_path || publication.dispatch_count === undefined) throw new CorpusFault("invalid_input");
+  const { selection_path, dispatch_count } = publication;
   const selection = await (async () => {
     try {
-      const path = await resolvePrivatePath(root, publication.selection_path);
+      const path = await resolvePrivatePath(root, selection_path);
       const bytes = await readBoundedFile(path, settings.max_input_bytes, signal, "input_limit");
       return readDigestSelection(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
-        publication.dispatch_count);
+        dispatch_count);
     } catch (error) {
       signal.throwIfAborted();
       if (error instanceof CorpusFault && error.code === "input_limit") throw error;
@@ -34,9 +35,11 @@ export async function readPlannerCandidates(input: {
     signal.throwIfAborted();
     if (Buffer.byteLength(article.article_text, "utf8") > settings.max_article_bytes) return [];
     return [{
-      row: { version: CORPUS_VERSION, url_key: article.url_key, captured_at: article.fetched_at,
-        text: article.article_text, truncated: false },
-      sourceId: article.feed_id, wordCount: article.word_count,
+      row: { url_key: article.url_key, captured_at: article.fetched_at, text: article.article_text, truncated: false,
+        publisher_id: article.publisher_id,
+        substance_share: article.word_count === 0 ? null : article.substance_word_count / article.word_count },
+      substanceScore: article.ratings.adjustments.find(term => term.term === "substance_quality_score")!.value,
+      substanceWords: article.substance_word_count,
     }];
   });
   return {

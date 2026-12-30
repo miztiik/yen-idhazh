@@ -66,9 +66,9 @@ private `git_sha`; the normal file envelope retains writer revision provenance.
 of the matching verified candidate can claim applied counts.
 
 An assessed empty batch is `no_eligible_articles`; confirmed missing input is
-`no_input`; eligible input adding nothing is `unchanged`. An exhausted monthly
-allowance is `monthly_limit_reached`, while an allowance with no remaining
-opening residents is `no_older_articles`. An obsolete candidate is
+`no_input`; eligible input adding nothing is `unchanged`. Historical
+`monthly_limit_reached` and `no_older_articles` describe the retired monthly
+allowance; rolling receipts leave those monthly fields null. An obsolete candidate is
 `corpus_changed`. A failed collection may record `failed` alongside a valid
 digest. No terminal evidence or no landed receipt means no public observation,
 not an invented failure.
