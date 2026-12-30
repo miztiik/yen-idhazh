@@ -1,5 +1,5 @@
 /** Which settings and model ladder does the chat page read from its config files? */
-import { OnnxModelSchema, onnxModelFile } from "@idhazh/common-contracts/config-files/onnx-model";
+import { BrowserOnnxModelSchema, onnxModelFile } from "@idhazh/common-contracts/config-files/onnx-model";
 import { z } from "zod";
 import { ChatConfigSchema, type ChatPageSettings } from "./declare-chat-config";
 import { ModelStrategySchema, type LadderStep } from "./declare-chat-models";
@@ -19,7 +19,7 @@ export function buildChatSettings(read: (file: string) => unknown): ChatPageSett
 export function buildModelLadder(strategy: unknown, readModel: (id: string) => unknown): LadderStep[] {
   const { automatic, also_offered } = ModelStrategySchema.parse(strategy);
   const ladder = [...automatic, ...also_offered].map((id): LadderStep => {
-    const parsed = OnnxModelSchema.safeParse(readModel(id));
+    const parsed = BrowserOnnxModelSchema.safeParse(readModel(id));
     if (!parsed.success) throw new Error(`${onnxModelFile(id)}: ${z.prettifyError(parsed.error)}`);
     const { version, ...model } = parsed.data;
     const needs_shader_f16 = model.device === "webgpu" && /(?:f16|fp16)$/.test(model.dtype);

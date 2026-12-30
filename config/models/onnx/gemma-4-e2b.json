@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-30",
   "name": "Gemma 4 E2B",
   "repo": "onnx-community/gemma-4-E2B-it-qat-mobile-ONNX",
   "device": "webgpu",

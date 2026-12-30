@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-30",
   "name": "SmolLM3 3B",
   "repo": "HuggingFaceTB/SmolLM3-3B-ONNX",
   "device": "webgpu",

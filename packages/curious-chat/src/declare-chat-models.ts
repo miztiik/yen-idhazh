@@ -1,6 +1,6 @@
 /** Which models can the chat load, and which of them does Automatic try? */
 import {
-  DownloadMegabytesSchema, LicenceUrlSchema, OnnxDtypeSchema, OnnxModelIdSchema, OnnxRepoSchema, type OnnxModel,
+  DownloadMegabytesSchema, LicenceUrlSchema, OnnxDtypeSchema, OnnxModelIdSchema, OnnxRepoSchema, type BrowserOnnxModel,
 } from "@idhazh/common-contracts/config-files/onnx-model";
 import { z } from "zod";
 
@@ -69,4 +69,4 @@ export const ModelStrategySchema = z.strictObject({
 export type ModelStrategy = z.infer<typeof ModelStrategySchema>;
 
 /** One model file as the ladder holds it; its id is the file's name. */
-export type LadderStep = Omit<OnnxModel, "version"> & { id: string; automatic: boolean; needs_shader_f16: boolean };
+export type LadderStep = Omit<BrowserOnnxModel, "version"> & { id: string; automatic: boolean; needs_shader_f16: boolean };

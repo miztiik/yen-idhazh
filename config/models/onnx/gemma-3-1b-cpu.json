@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-30",
   "name": "Gemma 3 1B",
   "repo": "onnx-community/gemma-3-1b-it-ONNX",
   "device": "wasm",
