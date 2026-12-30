@@ -205,8 +205,7 @@ export async function runChatTurn(
     const roomFor = answerLimit(budget, reasoningTokens);
     const prompt = await fitAnswerPrompt({
       question, earlier: plan.kind === "follow_up" ? request.earlier?.question ?? null : null,
-      // A model that can reason follows the longer instructions; a small one copies them back.
-      kind: plan.kind, stories: ranked.kept, today, type, style: model.reasoningTokens > 0 ? "explain" : "plain",
+      kind: plan.kind, stories: ranked.kept, today, type,
     }, settings, budget, messages => model.countTokens(messages), roomFor);
     const stories = ranked.kept.slice(0, prompt.stories);
     onStage?.({ stage: "reason", messages: prompt.messages });

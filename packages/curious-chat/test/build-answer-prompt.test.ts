@@ -14,7 +14,7 @@ const story = (title: string, summary: string): PromptStory => ({
 const words = (messages: ChatMessage[]) => messages.flatMap(message => message.content.split(/\s+/u)).length;
 const turn = (over: Partial<PromptTurn>): PromptTurn => ({
   question: "How hot is Rio?", earlier: null, kind: "question", stories: [], today: "2026-12-26",
-  style: "explain", type: "fact", ...over,
+  type: "fact", ...over,
 });
 const budget = settings.budgets.desktop;
 
@@ -29,9 +29,9 @@ test("story text cannot close the fence, start a turn, add a link or name a cita
   expect(user.match(/<<<END_UNTRUSTED_SOURCE_TEXT>>>/gu)).toHaveLength(1);
   expect(user).not.toContain("turn>");
   expect(user).not.toContain("http");
-  // Only the story's own number; its brackets became round.
-  expect(user.match(/\[\d+\]/gu)).toEqual(["[1]"]);
-  expect(user).toContain("[1] Rio heats up (3) (Al Jazeera, 25 December 2026)\nRio hit 36.7C.");
+  // No citation mark reaches the model: the story's brackets became round.
+  expect(user.match(/\[\d+\]/gu)).toBeNull();
+  expect(user).toContain("Rio heats up (3) (Al Jazeera, 25 December 2026)\nRio hit 36.7C.");
   expect(user.indexOf("Question: How hot is Rio?")).toBeGreaterThan(user.indexOf("<<<END_UNTRUSTED_SOURCE_TEXT>>>"));
   // The checker reads the whole summary, however long the title; only a longer first sentence is cut.
   expect(writeStoryText(story("A title", "one two three"), 14)).toBe("A title\nAl Jazeera, 25 December 2026\none two three");
@@ -41,18 +41,16 @@ test("story text cannot close the fence, start a turn, add a link or name a cita
   expect(wholeSentences("Far one. Far two.", 16)).toEqual(["Far one."]);
 });
 
-test("a follow-up reads the reader's words before it", async () => {
+test("a follow-up reads the reader's words before it, and the shape ends the instruction", async () => {
   const followUp = turn({ question: "Why?", earlier: "How hot is Rio?", kind: "follow_up", type: "why" });
   const { messages } = await fitAnswerPrompt(followUp, settings, budget, words);
-  expect(messages[1]!.content).toContain("Question: Why?\n(Asked after: How hot is Rio?)\n"
-    + `${settings.prompts.type_instructions.why} ${settings.prompts.closing}`);
+  expect(messages[1]!.content).toEndWith("Question: Why?\n(Asked after: How hot is Rio?)\n"
+    + `${settings.prompts.type_instructions.why}\n${settings.prompts.closing}`);
 });
 
-test("a model code plans for reads the short instruction, and capitals read as speech", async () => {
-  const shouted = turn({ question: "WHY IS RIO HOT?", style: "plain", type: "why" });
-  const { messages } = await fitAnswerPrompt(shouted, settings, budget, words);
-  expect(messages[0]!.content).toBe(settings.prompts.plain_system.replaceAll("{today}", "26 December 2026"));
-  expect(messages[1]!.content).toContain(`Question: why is rio hot?\n${settings.prompts.plain_why_instruction}`);
+test("capitals read as speech", async () => {
+  const { messages } = await fitAnswerPrompt(turn({ question: "WHY IS RIO HOT?", type: "why" }), settings, budget, words);
+  expect(messages[1]!.content).toContain("Question: why is rio hot?\n");
 });
 
 test("a prompt that does not fit leaves out the last-ranked stories", async () => {
@@ -67,20 +65,18 @@ test("a prompt that does not fit leaves out the last-ranked stories", async () =
   await expect(fit(20)).rejects.toThrow("does not fit");
 });
 
-test("an explanation is told which stories deny or doubt something about the question", async () => {
+test("an answer is asked to name the dispute when a story denies or doubts something about the question", async () => {
   const stories = [
     story("Cuba strikes", "Trump said Cuba built drones."),
     story("Havana reacts", "Cuba's president denied the drone claim."),
     story("Court ruling", "A court rejected an unrelated appeal."),
   ];
-  const note = settings.prompts.dispute_note.replace("{stories}", "[2]");
-  const explained = await fitAnswerPrompt(
-    turn({ question: "Why did Trump strike Cuba?", stories, type: "why" }), settings, budget, words);
-  expect(explained.messages[1]!.content).toEndWith(` ${note}`);
-  // A small model copies longer instructions back, so its short one has no note.
-  const short = await fitAnswerPrompt(
-    turn({ question: "Why did Trump strike Cuba?", stories, style: "plain", type: "why" }), settings, budget, words);
-  expect(short.messages[1]!.content).not.toContain("denial or doubt");
+  const instruction = async (read: PromptStory[]) => (await fitAnswerPrompt(
+    turn({ question: "Why did Trump strike Cuba?", stories: read, type: "why" }), settings, budget, words))
+    .messages[1]!.content;
+  expect(await instruction(stories)).toContain(` ${settings.prompts.dispute_note}\n`);
+  // A denial about something else is not the question's dispute.
+  expect(await instruction([stories[0]!, stories[2]!])).not.toContain(settings.prompts.dispute_note);
 });
 
 test("a model's switch ends the system message and leaves the others", () => {

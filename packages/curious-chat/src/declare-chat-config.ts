@@ -139,6 +139,13 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Add emphasis.bold_spans and emphasis.bold_words; the desktop answer bolds the words that answer the "
     + "question, and the closing instruction no longer asks for plain sentences.",
   why: "A reader finds the answer at a glance, and more bold than that would stress nothing.",
+}, {
+  version: "2026-12-29",
+  change: "Every model reads one answer prompt over unnumbered stories: remove prompts.plain_system, "
+    + "plain_instruction, plain_why_instruction and explain_overview_instruction; dispute_note names no story; "
+    + "only a fact question asks for bold.",
+  why: "A small model given its own short prompt wrote \"I don't know\" and narrated story numbers; code already "
+    + "numbers each sentence by the story its words come from, and already says it does not know.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -283,21 +290,15 @@ export const BrowserChatSettingsSchema = z.strictObject({
     question_system: Prompt,
   }),
   prompts: z.strictObject({
-    answer_system: Prompt.describe(
-      "The instructions of an explanation, for a model that can reason; {today} is replaced by today's date."),
+    answer_system: Prompt.describe("The instructions of every answer; {today} is replaced by today's date."),
     type_instructions: z.strictObject(
       Object.fromEntries(QUESTION_TYPES.map(type => [type, Prompt])) as Record<QuestionType, typeof Prompt>)
-      .describe("What an explanation of each question type must cover."),
-    closing: Prompt.describe("Follows a type instruction."),
+      .describe("What an answer to each question type must cover."),
+    overview_instruction: Prompt.describe("Follows an overview question."),
+    closing: Prompt.describe("Ends every instruction."),
     dispute_words: Phrases.describe("Phrases by which a story's sentence denies or doubts a claim."),
     dispute_note: Prompt.describe(
-      "Follows the instructions of an explanation when a story read denies or doubts something about the question; "
-      + "{stories} is replaced by their numbers."),
-    plain_system: Prompt.describe("The instructions of a short answer, for a small model."),
-    plain_instruction: Prompt.describe("Follows a question for a short answer."),
-    plain_why_instruction: Prompt.describe("Follows a why question for a short answer."),
-    explain_overview_instruction: Prompt.describe("Follows an overview question for a model that can reason."),
-    overview_instruction: Prompt.describe("Follows an overview question for a short answer."),
+      "Added when a story read denies or doubts something about the question."),
     chat_system: Prompt.describe("The instructions of a small-talk reply; {name} is replaced by the chat's name."),
   }),
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
@@ -312,7 +313,7 @@ export const ChatEvaluationSettingsSchema = z.strictObject({
   desktop_first_word_ms_max: Positive.describe("The longest a desktop may wait for the first word after warm-up."),
   judge_preset: z.string().regex(/^models\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/)
     .describe("The config/models preset that judges relevance, from a model family the ladder does not use."),
-  cited_share_min: Share.describe("Sentences of answered questions that the model should cite itself."),
+  cited_share_min: Share.describe("Answered questions whose shown answer should cite a story."),
   answered_share_min: Share.describe("Answerable questions that should get an answer."),
   refusal_share_min: Share.describe("Unanswerable questions that should be refused."),
   faithful_score_min: Share.describe("The faithfulness score an answer needs to count as faithful."),

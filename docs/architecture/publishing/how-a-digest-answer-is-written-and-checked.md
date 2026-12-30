@@ -104,22 +104,23 @@ ones had none.
 ## Write
 
 The prompt is a system turn, today's date filled in, and then one user turn: the
-stories, numbered, each with its title, source, day and summary (whole sentences
-up to the device's `story_chars`), fenced as untrusted text; the question, after
-the previous one for a follow-up; and the instruction. The prompts make the model
-a thinking partner rather than a lecturer: join the stories into one account,
-name who claims what and who denies it, give a cause only when a story reports
-one, say when the facts fall short, and test a view the reader offers. A model
-that can reason reads `prompts.answer_system`, which also asks it to bold the few
-words that answer, and the instruction for the question's type
-(`prompts.type_instructions`, ending with `prompts.closing`). A small model,
-which copies long instructions back, reads the short `prompts.plain_system` and
-instruction. Both ask for the story number after each fact, and for "I don't
-know" when the stories do not contain the answer.
+stories, each with its title, source, day and summary (whole sentences up to the
+device's `story_chars`), fenced as untrusted text; the question, after the
+previous one for a follow-up; and the instruction. Every model reads the same
+prompt. `prompts.answer_system` makes it a thinking partner rather than a
+lecturer: work out what the stories say together, name who claims what and who
+denies it, give a cause only when a story reports one, say when the facts fall
+short, and test a view the reader offers. The instruction is the question type's
+(`prompts.type_instructions`, or `prompts.overview_instruction`), then
+`prompts.closing`, which sets the shape. Only a fact question asks for bold:
+asked on a why question, the model bolds whole sentences, which are not shown.
+The stories carry no numbers, and the model is asked neither to cite nor to say
+it does not know: [code cites each sentence](#what-the-reader-sees), and says it
+does not know when no story reaches the floor.
 
 A model rarely looks for a denial itself. When a sentence of a story read holds a
-`prompts.dispute_words` phrase and a topic word of the question, the explanation's
-instruction ends with `prompts.dispute_note`, naming those stories by number.
+`prompts.dispute_words` phrase and a topic word of the question, the instruction
+also carries `prompts.dispute_note`.
 
 Story text passes through the shared
 [source-text cleaner](../contracts/schemas.md) and is joined to one line a field,
@@ -157,13 +158,13 @@ a whole line never does. A list item's short label ("Cash: ...") is bold too.
 Nothing else is withheld or changed, and the page never renders the words as
 markdown or HTML.
 
-Small models often number the wrong story, or none. So once the answer is whole,
+The model is not asked to number anything, so once the answer is whole,
 [`cite-sentences.ts`](../../../packages/curious-chat/src/cite-sentences.ts)
 checks each sentence's words against each read story's title and summary, rarer
 words counting more. When a story holds `cite.min_share` of them, the sentence
-cites it, unless a story the model cited is within `cite.margin` of the best.
-Refusals, lead-ins and sentences citing two or more stories, which set accounts
-side by side, are left alone, and the words never change.
+cites it, unless the model wrote a number whose story is within `cite.margin` of
+the best. Refusals, lead-ins and sentences citing two or more stories, which set
+accounts side by side, are left alone, and the words never change.
 
 | Outcome | When | What the reader sees |
 | --- | --- | --- |
@@ -240,7 +241,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `cite.min_share`, `cite.margin` | 0.5, 0.15 | When a sentence is re-cited from the stories' words |
 | `verify` | entail 0.5, strong entail 0.9, contradict 0.9 by a passage with 0.4 of the claim's words, 4 passages | The verifier's passages and thresholds |
 | `metrics` | relevancy on, 40 tokens | The turn's answer relevancy call |
-| `prompts` | - | The answer rules for each model style, the instruction for each question type and overview, and the small-talk rules |
+| `prompts` | - | The answer rules, the instruction for each question type and overview, and the small-talk rules |
 
 ## Limits
 
@@ -262,8 +263,8 @@ Showing only the sentences the verifier passed cut answers to fragments and
 dropped the reasoning that joins facts: on 186 hand-labelled claims it showed 123
 of the 139 true ones and 13 of the 47 false ones. The reader's device picks the
 model, so the page cannot rest on a filter that rewrites each model's answer.
-The model is asked to cite, each source is one click away, and the check feeds
-the score that picks models and prompts. The cost: a small model's mistake now
+The model is not asked to cite; code does, each source is one click away, and the
+check feeds the score that picks models and prompts. The cost: a small model's mistake now
 reaches the reader. So the checks are listed beside the answer, never marked
 inside it, with a note that the small checking model can be wrong.
 
@@ -299,14 +300,15 @@ wrong both ways: unrelated stories read as contradicting disputed true claims,
 and two weak entailments outvoted one clear contradiction. So one strong
 entailment carries a disputed claim.
 
-### Short instructions for the smallest models
+### One prompt for every model
 
-Longer instructions failed on the smallest models: they copied them back ("You
-don't know"), and an invitation to add background produced invented facts, such
-as a statue that was never unveiled. So their instructions stay short and give
-the exact words, "I don't know", which cited facts and declined unanswerable
-questions more often on the case set. Larger models can follow a structure, so
-they are asked to explain: a summary of the top stories is not an answer to why.
+A small model given its own short instructions wrote "I don't know" and then
+answered anyway, and, asked to number the stories, wrote "The story number ...".
+So every model reads the same instructions, which ask for neither: code numbers
+the sentences and declines when no story answers. What differs between models is
+in code and in the model files, such as whether a model reasons first. The cost:
+the smallest model still sometimes copies the instructions back, and no wording
+tested stopped it.
 
 ### Searches beside the question
 

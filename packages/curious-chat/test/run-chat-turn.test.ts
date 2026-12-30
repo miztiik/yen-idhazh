@@ -94,12 +94,12 @@ test("a turn streams the whole answer, unsupported claims included, and never sh
   expect(primed).toEqual([settings.intent.prefill, undefined]);
 });
 
-test("a model that cannot reason plans too, and reads the short prompt", async () => {
+test("every model plans, then reads the same answer prompt", async () => {
   const { model, asked, read } = recorded(PLAN.replace("status", "why"), "He died at 96 [1].");
   const result = await runChatTurn(request("why did clint eastwood die"), { model, judges: judges(5), reader }, settings);
   expect([asked.length, result.trace.query!.type]).toEqual([2, "why"]);
-  expect(read[1]![1]!.content).toContain(settings.prompts.plain_why_instruction);
-  expect(read[1]![0]!.content).toContain("You are Kurious.");
+  expect(read[1]![1]!.content).toContain(settings.prompts.type_instructions.why);
+  expect(read[1]![0]!.content).toContain("You are Kurious, a thinking partner");
 });
 
 test("when no story answers, the chat says so itself; with no story at all, there is nothing to say", async () => {
