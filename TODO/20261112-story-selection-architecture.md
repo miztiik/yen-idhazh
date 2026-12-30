@@ -1822,7 +1822,7 @@ measurements or authorize implementation from this document.
 - [Narrative graph research](ghapp://sessions/65469655-a97a-401c-b840-9ab7449806a6) - comparative context, graph structure, incremental retrieval and measurement populations.
 - [Consolidated earlier event design](unsupervised-topic-detection-event-clustering.md) - article identities, clocks, copy contributions and cold recovery.
 - [Plan 65](20261011-65-summary-fidelity-judge-plan.md) and [plan 65.2](20261012-65.2-summary-fidelity-judge-plan.md) - independent sampled summary quality and instrument evolution.
-- [Classification research](20260911-classification-research-record.md) - earlier labels/summary task boundary; current architecture changes the work unit explicitly.
+- [Classification](../docs/concepts/classification.md) and [summary contract](../docs/architecture/summarize/prompt.md) - current label and summary boundaries; this architecture changes the work unit explicitly.
 - [Existing implementation draft](20261112-multi-document-story-synthesis-plan.md) - unchanged until architecture review.
 - [Operator APIs](../docs/architecture/sources/feed-operator-api.md), [curation](../docs/architecture/sources/feed-curation.md) and [extraction quality](../docs/architecture/sources/extraction-quality.md) - observed current behavior.
 - [Native API identity](../docs/architecture/contracts/identity.md), [Python hosting](../docs/architecture/local-api-host.md) and [model boundary](../docs/architecture/summarize/model-boundary.md) - controls retained by the target.

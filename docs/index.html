@@ -6,107 +6,207 @@
 	<title>Docs - Yen Idhazh</title>
 	<link rel="stylesheet" href="assets/docs-frame.css">
 	<link rel="stylesheet" href="concepts/top-stories/explainer.css">
-	<link rel="stylesheet" href="concepts/topics/topics.css">
-	<link rel="stylesheet" href="concepts/curious-chat/chat.css">
-	<link rel="stylesheet" href="concepts/planner/planner.css">
 	<script src="assets/list-docs-pages.js"></script>
 	<script src="assets/draw-docs-rail.js"></script>
 	<script src="assets/draw-docs-frame.js"></script>
 	<style>
-		.strip { display: flex; gap: 3px; margin-block: var(--space-4); text-decoration: none; }
-		.strip span {
-			flex: var(--share) 1 0;
-			overflow: hidden;
-			background: var(--part);
-			padding-block: var(--space-3);
-			color: var(--color-on-accent);
-			font-weight: 700;
-			text-align: center;
-		}
-		.strip span:first-child { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
-		.strip span:last-child { border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
-		.pipeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; margin-block: var(--space-4); counter-reset: step; text-decoration: none; }
-		.pipeline span { counter-increment: step; border-block-end: 4px solid var(--part); background: color-mix(in srgb, var(--part) 16%, var(--color-surface)); padding-block: var(--space-3); color: var(--color-text); font-weight: 700; text-align: center; }
-		.pipeline span::before { content: counter(step); display: block; color: var(--color-text-tertiary); font-size: var(--text-xs); }
-		.pipeline span:first-child { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
-		.pipeline span:last-child { border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
+		[data-section] { --tone: var(--color-text-tertiary); }
+		.flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-4); margin: var(--space-5) 0 var(--space-7); padding: 0; list-style: none; counter-reset: flow; }
+		.flow li { position: relative; counter-increment: flow; }
+		.flow li + li::before { content: '\2192'; position: absolute; inset-block-start: 50%; inset-inline-start: calc(var(--space-4) / -2); transform: translate(-50%, -50%); color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.flow a { display: flex; flex-direction: column; block-size: 100%; border: 1px solid var(--color-rule); border-block-start: 4px solid var(--tone); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-3); color: var(--color-text); font-weight: 700; text-decoration: none; }
+		.flow a::before { content: counter(flow); color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.flow a:hover { border-color: var(--tone); }
+		.flow small { color: var(--color-text-tertiary); font-size: var(--text-xs); font-weight: 600; }
+
+		.journey { container-type: inline-size; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+		.journey > li { position: relative; padding-block-end: var(--space-6); padding-inline-start: 3.25rem; counter-increment: step; }
+		.journey > li::before { content: counter(step); position: absolute; inset-block-start: 0; inset-inline-start: 0; display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border-radius: 50%; background: var(--tone); color: var(--color-on-accent); font-weight: 700; }
+		.journey > li:not(:last-child)::after { content: ''; position: absolute; inset-block: 2.75rem 0.5rem; inset-inline-start: calc(1.125rem - 1px); border-inline-start: 2px solid var(--color-rule-strong); }
+		.journey h2 { margin-block: 0.2rem var(--space-3); }
+		.step-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+		@container (max-width: 44rem) { .step-body { grid-template-columns: minmax(0, 1fr); } }
+		.step-body p { margin-block-start: 0; }
+		.in-out { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+		.in-out dt { color: var(--color-text-tertiary); font-weight: 700; }
+		.in-out dd { margin: 0; }
+
+		.now { margin: 0; border: 1px solid var(--color-rule); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--tone) 7%, var(--color-surface)); padding: var(--space-4); font-size: var(--text-sm); }
+		.now figcaption { margin-block-end: var(--space-2); color: var(--color-text-tertiary); font-size: var(--text-xs); font-weight: 700; }
+		.now p { margin: 0 0 var(--space-2); }
+		.now .headline { font-weight: 700; }
+		.now .muted { color: var(--color-text-tertiary); }
+		.now ul { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+		.tag { display: inline-block; border: 1px solid var(--color-rule-strong); border-radius: var(--radius-full); padding: 0 var(--space-2); font-size: var(--text-xs); font-weight: 700; }
+		.tag.good { border-color: var(--band-high); background: color-mix(in srgb, var(--band-high) 14%, var(--color-surface)); }
+		.tree ul { margin-inline-start: var(--space-3); border-inline-start: 2px solid var(--color-rule-strong); padding-inline-start: var(--space-3); }
+		.ask { justify-self: end; max-inline-size: 90%; border-radius: var(--radius-lg); background: var(--color-surface-sunken); padding: var(--space-2) var(--space-3); font-weight: 600; }
+		.now .answer { margin-block-start: var(--space-2); }
+
+		.pages { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+		.pages a { display: inline-block; border: 1px solid var(--color-rule-strong); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); font-size: var(--text-sm); font-weight: 600; text-decoration: none; }
+		.pages a:hover { border-color: var(--tone); }
+		.pages li:first-child a { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, var(--color-surface)); }
+
+		.strip { display: flex; gap: 3px; margin-block: var(--space-3); text-decoration: none; }
+		.strip span { flex: var(--share) 1 0; overflow: hidden; background: var(--part); padding-block: var(--space-1); color: var(--color-on-accent); font-size: var(--text-xs); font-weight: 700; text-align: center; }
+		.strip span:first-child { border-radius: var(--radius-full) 0 0 var(--radius-full); }
+		.strip span:last-child { border-radius: 0 var(--radius-full) var(--radius-full) 0; }
 		.links { display: grid; gap: var(--space-2); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
 		.links a { font-weight: 600; }
+		@media (max-width: 40rem) {
+			.flow { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); }
+			.flow li { grid-column: span 2; }
+			.flow li:nth-child(n + 4) { grid-column: span 3; }
+			.flow li + li::before { content: none; }
+			.flow a { padding: var(--space-2) var(--space-3); font-size: var(--text-sm); }
+		}
 	</style>
 </head>
 <body>
 	<main>
 		<h1>How this digest works</h1>
-		<p class="lead">What leads the day, how stories become topics, how Kurious answers, and how the planner picks articles. Each page is one question, with something to try.</p>
+		<p class="lead">One story, five steps: from a link in a newsroom's feed to an answer about it. Follow a made-up story, or jump to a step.</p>
 
-		<h2>Top stories</h2>
-		<p>Every story that may lead gets a score from 0 to 1, made of five parts. The five highest that pass the variety rules lead the day.</p>
-		<a class="strip" id="strip" href="concepts/top-stories/index.html"></a>
-		<ul class="links">
-			<li><a href="concepts/top-stories/index.html">Overview</a> - the parts of the score and the path from articles to the five.</li>
-			<li><a href="concepts/top-stories/score-a-story.html">Score a story</a> - change what is true about one story and watch it earn points.</li>
-			<li><a href="concepts/top-stories/rank-a-day.html">Rank a day</a> - change the weights and see which stories lead.</li>
-			<li><a href="concepts/top-stories/count-newsrooms.html">Count newsrooms</a> - why a card says "16 newsrooms, 8 today".</li>
-		</ul>
+		<ol class="flow" aria-label="The five steps">
+			<li data-section="Planner"><a href="#pick">Pick<small>Planner</small></a></li>
+			<li data-section=""><a href="#summarise">Summarise<small>and check</small></a></li>
+			<li data-section="Top stories"><a href="#publish">Publish<small>Top stories</small></a></li>
+			<li data-section="Topics"><a href="#group">Group<small>Topics</small></a></li>
+			<li data-section="Kurious"><a href="#ask">Read and ask<small>Kurious</small></a></li>
+		</ol>
 
-		<h2>Topics</h2>
-		<p>Across days, reports of one happening are joined into events, and events into broad topics. A topic or event that is busy now can mark a story as hot.</p>
-		<a class="pipeline" href="concepts/topics/index.html" aria-label="How topics work: read, join, group, name, check">
-			<span class="topic-code">Read</span><span class="topic-math">Join</span><span class="topic-math">Group</span><span class="topic-writer">Name</span><span class="topic-judge">Check</span>
-		</a>
-		<ul class="links">
-			<li><a href="concepts/topics/index.html">Overview</a> - four levels, and each step of a run.</li>
-			<li><a href="concepts/topics/join-an-event.html">Join an event</a> - is this the same news?</li>
-			<li><a href="concepts/topics/fade-and-return.html">Fade and return</a> - how long an event stays alive.</li>
-			<li><a href="concepts/topics/form-and-name-topics.html">Form and name topics</a> - why they stay put most days.</li>
-			<li><a href="concepts/topics/write-summaries.html">Write summaries</a> - what the model writes, and what is refused.</li>
-			<li><a href="concepts/topics/pick-hot-topics.html">Mark hot topics</a> - why a story wears the pill.</li>
-			<li><a href="concepts/topics/check-the-grouping.html">Check the grouping</a> - measures, a blind judge and trials.</li>
-		</ul>
-
-		<h2>Kurious</h2>
-		<p>Stay Kurious: the chat that answers questions about recent news, inside your browser. Nothing you type leaves your device.</p>
-		<a class="pipeline" href="concepts/curious-chat/index.html" aria-label="How Kurious answers: read, find, rank, write, check">
-			<span class="lane-page">Read</span><span class="lane-page">Find</span><span class="lane-helper">Rank</span><span class="lane-chat">Write</span><span class="lane-helper">Check</span>
-		</a>
-		<ul class="links">
-			<li><a href="concepts/curious-chat/index.html">Overview</a> - the steps from a question to an answer, and where each runs.</li>
-			<li><a href="concepts/curious-chat/read-a-question.html">Read a question</a> - type one and see how it is read.</li>
-			<li><a href="concepts/curious-chat/find-stories.html">Find stories</a> - two rankings merged, then reranked.</li>
-			<li><a href="concepts/curious-chat/write-and-check.html">Write and check</a> - the prompt, the clean-up and the verdicts.</li>
-			<li><a href="concepts/curious-chat/models.html">Models</a> - which model loads on which device.</li>
-			<li><a href="concepts/curious-chat/what-is-kept.html">What is kept</a> - scores, events and the saved file.</li>
-		</ul>
-
-		<h2>Planner</h2>
-		<p>Before anything is summarized, the planner asks the feeds and picks each run's articles: gates first, then one score and one pick at a time.</p>
-		<a class="pipeline" href="concepts/planner/index.html" aria-label="How the planner works: ask, screen, score, pick, check">
-			<span class="stage-ask">Ask</span><span class="stage-select">Screen</span><span class="stage-select">Score</span><span class="stage-select">Pick</span><span class="stage-check">Check</span>
-		</a>
-		<ul class="links">
-			<li><a href="concepts/planner/index.html">Overview</a> - three decisions, and the numbers behind them.</li>
-			<li><a href="concepts/planner/trace-an-article.html">Trace an article</a> - what each step decides, sends on and saves.</li>
-			<li><a href="concepts/planner/score-an-article.html">Score an article</a> - the live formula and the re-ranking.</li>
-			<li><a href="concepts/planner/carry-into-run-2.html">Run 1 to run 2</a> - who competes again, and who cannot.</li>
-			<li><a href="concepts/planner/read-a-run.html">Read a real run</a> - eight winners from one recorded run.</li>
-			<li><a href="concepts/planner/where-a-path-stops.html">Where a path stops</a> - every reason, and what follows a summary.</li>
-		</ul>
+		<ol class="journey">
+			<li data-section="Planner">
+				<h2 id="pick" data-rail="1. Pick">Pick the articles</h2>
+				<div class="step-body">
+					<div>
+						<p>The planner asks the newsroom feeds, reads each new link and drops what is old, too short, unreadable or already published. It scores the rest and picks one at a time, marking down repeats from one website, up to <span id="limit">100</span> articles a run.</p>
+						<dl class="in-out"><dt>In</dt><dd>Links the newsroom feeds offer</dd><dt>Out</dt><dd>The run's articles, in order</dd></dl>
+					</div>
+					<figure class="now">
+						<figcaption>The story now</figcaption>
+						<p class="headline">Alba dam bursts after heavy rain</p>
+						<p><span class="tag good">Picked</span></p>
+						<ul class="muted">
+							<li>Cabinet reshuffle announced - too old</li>
+							<li>Stocks end flat - too short</li>
+						</ul>
+					</figure>
+				</div>
+				<ul class="pages"></ul>
+			</li>
+			<li data-section="">
+				<h2 id="summarise" data-rail="2. Summarise">Summarise and check</h2>
+				<div class="step-body">
+					<div>
+						<p>A language model on the build machine writes a short summary of each article. A second model checks how well the article supports it, and a chart is drawn only when it helps the story.</p>
+						<dl class="in-out"><dt>In</dt><dd>The article's text</dd><dt>Out</dt><dd>A summary with a support score</dd></dl>
+					</div>
+					<figure class="now">
+						<figcaption>The story now</figcaption>
+						<p>Heavy rain broke the Alba dam on Monday night and flooded three villages. Rescue teams moved families to higher ground.</p>
+						<p><span class="tag good">Supported by the article</span></p>
+					</figure>
+				</div>
+				<ul class="pages">
+					<li><a href="architecture/summarize/prompt.md">How summaries are written</a></li>
+					<li><a href="concepts/evaluation.md">How they are checked</a></li>
+					<li><a href="architecture/publishing/visuals.md">When a chart appears</a></li>
+				</ul>
+			</li>
+			<li data-section="Top stories">
+				<h2 id="publish" data-rail="3. Publish">Publish the day</h2>
+				<div class="step-body">
+					<div>
+						<p>Reports of one occurrence are grouped, so many newsrooms make one story. Stories that may lead get a score from 0 to 1; the best that pass the variety rules lead the day, and the site is published.</p>
+						<a class="strip" id="strip" href="concepts/top-stories/index.html"></a>
+						<dl class="in-out"><dt>In</dt><dd>The checked summaries</dd><dt>Out</dt><dd>The day's digest, led by its top stories</dd></dl>
+					</div>
+					<figure class="now">
+						<figcaption>The story now</figcaption>
+						<p><span class="tag">Top story</span></p>
+						<p class="headline">Alba dam bursts after heavy rain</p>
+						<p class="muted">3 newsrooms: Outlet A, Outlet B, Outlet D</p>
+					</figure>
+				</div>
+				<ul class="pages"></ul>
+			</li>
+			<li data-section="Topics">
+				<h2 id="group" data-rail="4. Group">Group into topics</h2>
+				<div class="step-body">
+					<div>
+						<p>Across days, reports of one happening are followed as an event, and events sit under broad topics. This runs after each digest run and once a day. A busy topic can mark its stories as hot, once that mark has proved itself.</p>
+						<dl class="in-out"><dt>In</dt><dd>The published stories</dd><dt>Out</dt><dd>Events, topics and the hot list</dd></dl>
+					</div>
+					<figure class="now tree">
+						<figcaption>The story now</figcaption>
+						<p><span class="tag">Topic</span> Monsoon Floods</p>
+						<ul>
+							<li><span class="tag">Event</span> Dam bursts near Alba
+								<ul class="muted">
+									<li>Day 1: Alba dam bursts after heavy rain</li>
+									<li>Day 2: Inquiry ordered into the dam failure</li>
+								</ul>
+							</li>
+						</ul>
+					</figure>
+				</div>
+				<ul class="pages"></ul>
+			</li>
+			<li data-section="Kurious">
+				<h2 id="ask" data-rail="5. Read and ask">Read and ask</h2>
+				<div class="step-body">
+					<div>
+						<p>You read the day on the site, or ask Kurious. It finds the stories that answer and writes a reply with its sources, inside your browser. Nothing you type leaves your device.</p>
+						<dl class="in-out"><dt>In</dt><dd>The published days and your question</dd><dt>Out</dt><dd>An answer with its sources</dd></dl>
+					</div>
+					<figure class="now">
+						<figcaption>The story now</figcaption>
+						<p class="ask">What happened at the Alba dam?</p>
+						<p class="answer">It burst after heavy rain and flooded three villages [1]. An inquiry was ordered the next day [2].</p>
+						<p class="muted">[1] Outlet A &middot; [2] Outlet C</p>
+					</figure>
+				</div>
+				<ul class="pages"></ul>
+			</li>
+		</ol>
 
 		<h2>Reference</h2>
 		<p>The exact rules and settings are Markdown pages in the repository:</p>
 		<ul class="links">
+			<li><a href="architecture/overview.md">Architecture overview</a></li>
+			<li><a href="concepts/pipeline-loop.md">The pipeline, stage by stage</a></li>
+			<li><a href="concepts/digest.md">What the digest is</a></li>
+			<li><a href="architecture/sources/feed-curation.md">How the planner selects articles</a></li>
 			<li><a href="architecture/publishing/how-top-stories-are-scored.md">How top stories are scored</a></li>
 			<li><a href="architecture/track-topics.md">Topics, events and consolidated digests</a></li>
 			<li><a href="architecture/publishing/how-curious-chat-is-put-together.md">How Kurious is put together</a></li>
-			<li><a href="architecture/sources/feed-curation.md">How the planner selects articles</a></li>
-			<li><a href="concepts/digest.md">What the digest is</a></li>
-			<li><a href="architecture/overview.md">Architecture overview</a></li>
 		</ul>
 	</main>
 	<script src="concepts/top-stories/score-top-stories.js"></script>
+	<script src="concepts/planner/score-planner-articles.js"></script>
 	<script>
 		(function () {
 			'use strict';
+			const sections = new Map(window.docsSections.map((section) => [section.title, section]));
+			for (const step of document.querySelectorAll('[data-section]')) {
+				const section = step.dataset.section ? sections.get(step.dataset.section) : null;
+				if (!section) continue;
+				step.style.setProperty('--tone', 'var(--glyph-tone-' + section.tone + ')');
+				const list = step.querySelector('.pages');
+				for (const page of list ? section.pages : []) {
+					const item = document.createElement('li');
+					const link = document.createElement('a');
+					link.href = page.path;
+					link.textContent = page.name;
+					item.append(link);
+					list.append(item);
+				}
+			}
+
+			document.getElementById('limit').textContent = window.plannerScore.SETTINGS.articleLimit;
+
 			const { PARTS, DEFAULTS } = window.topStoryScore;
 			const strip = document.getElementById('strip');
 			const shares = PARTS.map(({ key, name }) => {
