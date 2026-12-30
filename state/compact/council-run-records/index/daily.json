@@ -57,7 +57,8 @@
     {"bytes": 8989,"covers": "2026-12-24","file_sha256": "1c15b7f55abce4bf43f7a65ad14547bfd821681a803ea30943ccd7608357abd8","rows": 13},
     {"bytes": 9014,"covers": "2026-12-25","file_sha256": "13def5ef0be72ea1cfc0fdbd2f0e5f0ab65e68e4b36cd8f9409788392b6e0152","rows": 13},
     {"bytes": 9098,"covers": "2026-12-26","file_sha256": "7e59e3cd8f75c873a307d4dcf82a4968cf3aa5a6cd2c60de1983ce7b5b6cb6c2","rows": 16},
-    {"bytes": 9032,"covers": "2026-12-27","file_sha256": "0b0352c47097caa7b79967920aa0c4b0ac2d0688c120cac19508be3ea3be37cd","rows": 13}
+    {"bytes": 9032,"covers": "2026-12-27","file_sha256": "0b0352c47097caa7b79967920aa0c4b0ac2d0688c120cac19508be3ea3be37cd","rows": 13},
+    {"bytes": 8944,"covers": "2026-12-28","file_sha256": "b399633fd3942bb4e19453a8ebc449f6a4868fd1cdfb62e995ed0ab0e0f0c9ca","rows": 12}
   ],
   "ledger": "council-run-records",
   "period": "daily",

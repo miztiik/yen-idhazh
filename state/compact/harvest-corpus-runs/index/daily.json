@@ -22,7 +22,8 @@
     {"bytes": 12877,"covers": "2026-12-24","file_sha256": "f9b49030146951cd09697fac4c0edddc0f2e1c14ac53923196136e2bbbe693ca","rows": 8},
     {"bytes": 12755,"covers": "2026-12-25","file_sha256": "68e7bce6d47779216a90a11ce619b2c2aa1f1a4990783fe40719dacf5527eafa","rows": 8},
     {"bytes": 12836,"covers": "2026-12-26","file_sha256": "3ab9a7119f8c15ca4c935e04e2c4014f3e2b00c6312962dbddad6c0ade19ea0a","rows": 9},
-    {"bytes": 12761,"covers": "2026-12-27","file_sha256": "1d0f6f51ac65de80563af336aa3ce63bb8eb71cbe9439926f5cfa382a8770554","rows": 8}
+    {"bytes": 12761,"covers": "2026-12-27","file_sha256": "1d0f6f51ac65de80563af336aa3ce63bb8eb71cbe9439926f5cfa382a8770554","rows": 8},
+    {"bytes": 12630,"covers": "2026-12-28","file_sha256": "e8053fa8cd84c0c1aee7fb6f83433b03da95dbb289b89ae7345fe9bab37c7585","rows": 5}
   ],
   "ledger": "harvest-corpus-runs",
   "period": "daily",
