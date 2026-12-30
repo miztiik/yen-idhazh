@@ -202,7 +202,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           imported=(
-            packages/{common-contracts,curious-chat,data-delivery,ledger-file-writer}
+            packages/{common-contracts,curious-chat,data-delivery,ledger-file-writer,serve-model-completions}
             services/{cluster-stories,content-similarity-judge,data-delivery,digest-publisher,digest-worker}
             services/{feed-ingest-plan,gardener,harvest-corpus,host-fingerprints,host-probes,live-telemetry}
             services/{llama-serving,model-guardrails,pages-publication,persist-state,serve-litert,serve-pipeline-apis}
@@ -223,6 +223,9 @@ jobs:
           ONNXRUNTIME_NODE_INSTALL: skip
         run: |
           bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
+          # The shared model server parts have no tests of their own; serve-litert's tests run them.
+          bun install --frozen-lockfile --cwd packages/serve-model-completions
+          bun run --cwd packages/serve-model-completions check
           other_services=(
             services/content-similarity-judge
             services/data-delivery

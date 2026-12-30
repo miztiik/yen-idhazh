@@ -1,6 +1,6 @@
 # Serving a LiteRT model
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-30
 
 How does a job run a LiteRT model behind the same request shape as llama-serving?
 
@@ -32,6 +32,9 @@ The contracts live in
 [declare-serving-contracts.ts](../../services/serve-litert/src/declare-serving-contracts.ts);
 the server and its engine process exchange the messages in
 [declare-engine-messages.ts](../../services/serve-litert/src/declare-engine-messages.ts).
+Request admission, the one-at-a-time queue, failures, the request event and the
+engine process come from
+[packages/serve-model-completions](../../packages/serve-model-completions/src/create-completion-app.ts).
 A completion request takes `model`, `messages`, `max_tokens`, `temperature`,
 `top_p`, `top_k`, `seed` and a `json_schema` response format, with the same names
 llama-serving uses. Any other field is refused with `INVALID_REQUEST`, because
@@ -66,6 +69,7 @@ library runs on Linux x86-64; the service runs with:
 
 ```bash
 bun install --frozen-lockfile --cwd packages/common-contracts
+bun install --frozen-lockfile --cwd packages/serve-model-completions
 bun install --frozen-lockfile --cwd services/serve-litert
 bun run --no-install services/serve-litert/src/start-serving.ts --preset models/gemma-4-e2b-it-litert.json
 ```
