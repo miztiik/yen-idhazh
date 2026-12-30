@@ -1,6 +1,6 @@
 /** The reasons tab: why each judge answered different or same, and which reasons broke the writing rule. */
 import type { PageReading, ReasonChange } from "../declare-report-page";
-import { gradeVerdict } from "../grade-reading";
+import { gradeVerdict, OUTCOME_WORDS } from "../grade-reading";
 import { el, redraw, segmented } from "./build-elements";
 import type { ReportContext, View } from "./declare-report-context";
 import { tabClaims } from "./draw-claims";
@@ -48,7 +48,7 @@ function sortReasons(ctx: ReportContext) {
   const share = (id: string) => judges.reduce((sum, { readings, bucketsOf }) => sum
     + (readings.length ? readings.filter(one => bucketsOf(one).includes(id)).length / readings.length : 0), 0);
   const buckets = declared.filter(bucket => share(bucket.id) > 0).sort((a, b) => share(b.id) - share(a.id));
-  return { arm, judges, buckets };
+  return { arm, judges, buckets, declared };
 }
 
 export function createReasonView(ctx: ReportContext, panel: HTMLElement): View {
@@ -118,7 +118,7 @@ export function createReasonView(ctx: ReportContext, panel: HTMLElement): View {
       const button = el("button", {
         type: "button", class: `mark reason-row${picked ? " picked" : ""}`, "data-row": row, "data-x": 0,
         "data-key": `bucket:${key}:${bucket.id}`, "aria-pressed": String(picked),
-        on: { click: () => view.set(picked ? { judge: null, bucket: null } : { judge: key, bucket: bucket.id, claim: null }) },
+        on: { click: () => view.set(picked ? { judge: null, bucket: null, claim: null } : { judge: key, bucket: bucket.id, claim: null }) },
       }, el("span", { class: "reason-name" }, bucket.name), el("span", { class: "bar-track" }, ...segments),
       el("span", { class: "reason-value" }, own.length ? `${percent}% (${own.length})` : "0"));
       tip.hint(button, () => [el("strong", {}, bucket.name), el("span", {}, bucket.definition),
@@ -131,8 +131,8 @@ export function createReasonView(ctx: ReportContext, panel: HTMLElement): View {
 
   return () => {
     const { page, view } = ctx;
-    const { mode, judge, bucket } = view.get();
-    const { arm, judges, buckets } = sortReasons(ctx);
+    const { mode, judge, bucket, claim, outcome: filtered } = view.get();
+    const { arm, judges, buckets, declared } = sortReasons(ctx);
     redraw(claims, tabClaims(ctx, "reasons"));
     redraw(controls,
       segmented("Answer", [["NO", "Said different"], ["YES", "Said same"], ["changed", "Refused or cleaned"]], mode,
@@ -148,13 +148,24 @@ export function createReasonView(ctx: ReportContext, panel: HTMLElement): View {
         : "No judge gave this answer under this prompt."));
     } else redraw(chart, ...panels);
     for (const refresh of refreshers) refresh();
-    const chosen = judges.find(entry => page.judges[entry.judge]!.key === judge);
-    const picked = bucket === null ? undefined : buckets.find(one => one.id === bucket);
-    quotes.hidden = !chosen || !picked || !chosen.written;
-    if (chosen && picked && chosen.written) {
-      redraw(quotes, el("h2", {}, `${page.judges[chosen.judge]!.name}: ${picked.name}`),
-        el("p", { class: "note" }, picked.definition),
-        ...quoteList(chosen.readings.filter(one => chosen.bucketsOf(one).includes(picked.id))));
-    } else redraw(quotes);
+    // A picked bar lists one judge's quotes; a claim's bucket or outcome may list every judge's.
+    const outcome = claim === null ? null : filtered;
+    quotes.hidden = bucket === null && outcome === null;
+    if (quotes.hidden) {
+      redraw(quotes);
+      return;
+    }
+    const picked = declared.find(one => one.id === bucket);
+    const groups = judges.filter(entry => judge === null || page.judges[entry.judge]!.key === judge).map(entry => ({
+      judge: entry.judge,
+      readings: entry.readings.filter(one => (bucket === null || entry.bucketsOf(one).includes(bucket))
+        && (outcome === null || (page.cases[one.case]!.kind === "pair" && outcomeOf(one) === outcome))),
+    })).filter(group => group.readings.length > 0);
+    const who = judge === null ? "Every judge" : page.judges.find(one => one.key === judge)?.name ?? judge;
+    const what = [picked?.name ?? bucket, outcome === null ? null : OUTCOME_WORDS[outcome]].filter(Boolean).join(", ");
+    redraw(quotes, el("h2", {}, `${who}: ${what}`), picked ? el("p", { class: "note" }, picked.definition) : null,
+      ...groups.length === 0 ? [el("p", { class: "note" }, `No reason under the ${page.arms[arm]!.label} matches.`)]
+        : groups.flatMap(group => [judge === null ? el("h3", {}, judgeTag(page, group.judge, "name")) : null,
+          ...quoteList(group.readings)]));
   };
 }

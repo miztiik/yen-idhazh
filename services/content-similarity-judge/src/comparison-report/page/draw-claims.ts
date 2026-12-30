@@ -1,19 +1,26 @@
 /** What did the assistant claim after the run, and does each number it states match the data? */
 import type { PageClaim } from "../declare-report-page";
-import { decimal, count } from "../format-values";
+import { decimal, count, shortCpu } from "../format-values";
 import { el } from "./build-elements";
 import type { ReportContext } from "./declare-report-context";
+import { sharedCpu } from "./draw-reading-seconds";
 import { emptyState } from "./draw-reading-parts";
 
 const value = (number: number) => Number.isInteger(number) ? count(number) : decimal(number);
 
 export function showEvidence(ctx: ReportContext, claim: PageClaim) {
   const { judge, arm, outcome, verdict, bucket, line, line_arm, cpu } = claim.filter;
+  const shared = sharedCpu(ctx.page.readings.filter(one => one.arm === (arm ?? ctx.facts().primaryArm)));
   ctx.view.set({
     tab: claim.tab, claim: claim.id, judge: judge === null ? null : ctx.page.judges[judge]!.key, outcome,
-    arm: arm === null ? null : ctx.page.arms[arm]!.id, mode: verdict ?? "NO", bucket, line,
-    by: line_arm ?? "rules", cpu: cpu === null ? null : "shared",
+    // A wrong merge is a "same" answer; every other outcome starts from the "different" answers.
+    arm: arm === null ? null : ctx.page.arms[arm]!.id, mode: verdict ?? (outcome === "wrong_merge" ? "YES" : "NO"),
+    bucket, line, by: line_arm ?? "rules",
+    // The CPU control only narrows to the shared CPU, so a claim about another CPU shows them all.
+    cpu: cpu !== null && shared === shortCpu(cpu) ? "shared" : null,
   });
+  // Only the verdict and fold-line views point at pairs themselves; elsewhere the pairs open beside the view.
+  if (claim.cases.length > 0 && claim.tab !== "verdict" && claim.tab !== "line") ctx.openPair(claim.cases[0]!, claim.cases);
 }
 
 function claimItem(ctx: ReportContext, claim: PageClaim) {

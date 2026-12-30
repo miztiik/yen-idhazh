@@ -102,6 +102,27 @@ test("comparing prompts says which judges changed a verdict when the same prompt
   expect(panel("prompts").textContent).toContain(`${page.judges[0]!.short} 1 of ${input.cases.length})`);
 });
 
+test("a claim's evidence lists the answers it is about and opens its pairs", async () => {
+  const input = await frozenInput();
+  const run = runFolder(input, (judge) => accepted(judge === 0 ? "YES" : "NO", HOSTILE_REASON));
+  const read = await buildReportPage(await reportSources([run]), new Date("2026-12-29T08:00:00Z"));
+  const apart = read.cases.find((one, at) => one.kind === "pair" && read.readings.some(reading => reading.case === at))!.id;
+  const page = await fullRun({ [apart]: "different" });
+  const claim = { text: "t", numbers: [] };
+  const analysis = { version: "2026-12-30", written_at: "2026-12-30T00:00:00Z", rulings_seen: 1, headline: "h", claims: [
+    { ...claim, id: "merge", tab: "reasons", filter: { judge: page.judges[0]!.key, outcome: "wrong_merge" } },
+    { ...claim, id: "pair", tab: "prompts", pairs: [apart] },
+  ] };
+  open({ ...page, analysis: checkAnalysis(JSON.stringify(analysis), "analysis.json", page) });
+  press("3");
+  panel("reasons").querySelector<HTMLButtonElement>('[data-key="evidence:merge"]')!.click();
+  expect(panel("reasons").querySelectorAll("section.quotes .quote")).toHaveLength(1);
+  press("2");
+  panel("prompts").querySelector<HTMLButtonElement>('[data-key="evidence:pair"]')!.click();
+  await window!.happyDOM.waitUntilComplete();
+  expect(document.querySelector("dialog.sheet")!.textContent).toContain(HOSTILE_TITLE);
+});
+
 test("a rejected analysis shows why in its own panel and leaves the rest working", async () => {
   const page = await fullRun();
   const root = open({ ...page, analysis: checkAnalysis("{}", "analysis.json", page) });
