@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Annual cost to own and operate cars (USD)",
+    "y": "Household"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-9ejcrxpg142w5nzm",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$18,600 per year (Georgia two-gas-vehicle family)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$17,200 per year (average American family)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$27,700 over 10 years (Dougherty's one-gas-vehicle family)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2017-2024","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "18600"},
+    {"derived": null,"element_id": "quantity-2115-2122","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "17200"},
+    {"derived": null,"element_id": "quantity-3248-3255","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "27700"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Annual car costs by household type",
+  "type": "bar",
+  "version": "2026-11-25"
+}
