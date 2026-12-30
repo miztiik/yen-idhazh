@@ -157,11 +157,11 @@ of two rolls is a file holding rows the roll already threw out. It is not under
 window has to survive a fresh checkout.
 
 `corpus/harvested-articles/` is the configured root of the live collection.
-Its `corpus.meta.json` names the verified, LF content-addressed parts under
-`active/`. Its `squash-main-history.meta.json` is the separate Gardener-only history
+Its `active/` folder holds configured JSONL slots and a rolling allowance.
+Its `squash-main-history.meta.json` is the separate Gardener-only history
 checkpoint. Frozen examples and reference datasets are siblings, not part of
 this collection. The [API reference](harvest-corpus-api.md) owns the location,
-admission and monthly replacement rules.
+admission and rolling replacement rules.
 
 The Pages workflow uploads `frontend/build` and nothing else, so `state/` cannot
 reach a reader even by accident. Ordinary panels use their staged compact

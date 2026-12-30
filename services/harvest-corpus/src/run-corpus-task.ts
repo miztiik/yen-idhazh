@@ -15,6 +15,7 @@ import type { CorpusSeal, CorpusStartup } from "./declare-corpus-contracts";
 import { CorpusSettingsSchema, loadCorpusSettings } from "./load-corpus-settings";
 import { CORPUS_HEALTH_PATH, CORPUS_LEASE_HEADER, PREPARE_CORPUS_UPDATE_PATH, PUBLISH_CORPUS_PATH } from "./create-corpus-app";
 import { createWorkflowStartup } from "./create-workflow-startup";
+import { createImportStartup } from "./create-import-startup";
 import { readCorpusDiagnostic } from "./create-corpus-event";
 import { captureCorpusFailure } from "./capture-corpus-failure";
 import { resolveCorpusPaths, resolvePrivatePath } from "./write-corpus-parts";
@@ -23,7 +24,7 @@ import { readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-comman
 import { CORPUS_PUBLICATION_EVIDENCE } from "./publish-corpus-operation";
 
 export async function runCorpusTask(input: {
-  root: string; startup: CorpusStartup; maxItems?: number;
+  root: string; startup: CorpusStartup; maxItems?: number; force?: boolean;
   signal?: AbortSignal;
   measurePrepare?: (execute: () => Promise<CorpusSeal>) => Promise<CorpusSeal>;
 }): Promise<CorpusSeal> {
@@ -73,7 +74,7 @@ export async function runCorpusTask(input: {
       },
       request: (origin, signal) => {
         signal.throwIfAborted();
-        const body = JSON.stringify(HarvestCorpusRequestSchema.parse({ max_items: input.maxItems }));
+        const body = JSON.stringify(HarvestCorpusRequestSchema.parse({ max_items: input.maxItems, force_add: input.force }));
         const execute = async () => {
           const requestSignal = AbortSignal.any([
             signal, AbortSignal.timeout(timeout),
@@ -125,16 +126,18 @@ if (import.meta.main) {
     const { values } = parseArgs({
       args: Bun.argv.slice(2),
       options: {
-        startup: { type: "string" }, selection: { type: "string" }, "permit-push": { type: "boolean" },
-        "max-items": { type: "string" },
+        startup: { type: "string" }, selection: { type: "string" }, "import-file": { type: "string" },
+        "permit-push": { type: "boolean" },
+        "max-items": { type: "string" }, "force-add": { type: "boolean" },
         "log-level": { type: "string" }, quiet: { type: "boolean", default: false },
       },
     });
-    if ((values.startup === undefined) === (values.selection === undefined)) {
-      throw new Error("Specify either a trusted startup file or a workflow selection");
+    if ([values.startup, values.selection, values["import-file"]].filter(value => value !== undefined).length !== 1) {
+      throw new Error("Specify one trusted startup, workflow selection or operator import file");
     }
     const startup = values.selection !== undefined ? await createWorkflowStartup(process.cwd(), values.selection)
-      : await (async () => {
+      : values["import-file"] !== undefined
+        ? await createImportStartup(process.cwd(), values["import-file"], values["permit-push"] === true) : await (async () => {
         const path = await resolvePrivatePath(process.cwd(), values.startup!);
         const settings = await loadCorpusSettings();
         return CorpusStartupSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(
@@ -152,6 +155,7 @@ if (import.meta.main) {
     }
     const seal = await runCorpusTask({
       root: process.cwd(), startup, ...(values["max-items"] === undefined ? {} : { maxItems: Number(values["max-items"]) }),
+      ...(values["force-add"] === undefined ? {} : { force: values["force-add"] }),
     });
     process.stdout.write(`${JSON.stringify(seal)}\n`);
     process.exitCode = seal.observation.status === "failed" ? 2 : 0;

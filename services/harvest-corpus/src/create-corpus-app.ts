@@ -64,14 +64,18 @@ export function createCorpusApp(input: {
       return c.json({ code: status === 413 ? "REQUEST_TOO_LARGE" : "INVALID_REQUEST" }, status, headers);
     }
     const parsed = HarvestCorpusRequestSchema.safeParse(raw);
-    if (!parsed.success) { refuse("INVALID_REQUEST", 400); return c.json({ code: "INVALID_REQUEST" }, 400, headers); }
+    if (!parsed.success || (parsed.data.force_add && input.startup.import_file === undefined)) {
+      refuse("INVALID_REQUEST", 400);
+      return c.json({ code: "INVALID_REQUEST" }, 400, headers);
+    }
     if (consumed) { refuse("WORK_ALREADY_ACCEPTED", 409); return c.json({ code: "WORK_ALREADY_ACCEPTED" }, 409, headers); }
     consumed = true;
     c.env?.disableIdleTimeout?.();
     // An HTTP disconnect must not interrupt confirmation of an admitted push.
     const signal = publication === undefined ? AbortSignal.any([cancellation.signal, c.req.raw.signal]) : cancellation.signal;
     const operation = (publication === undefined ? runCorpusOperation : publishCorpusOperation)({
-      ...input, ...(parsed.data.max_items === undefined ? {} : { maxItems: parsed.data.max_items }), signal,
+      ...input, ...(parsed.data.max_items === undefined ? {} : { maxItems: parsed.data.max_items }),
+      force: parsed.data.force_add ?? false, signal,
     });
     work = operation;
     try {

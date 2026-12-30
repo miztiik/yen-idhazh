@@ -3,8 +3,6 @@ import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { CorpusFault, CorpusSealSchema } from "./declare-corpus-contracts";
 import type { CorpusSeal, CorpusStartup } from "./declare-corpus-contracts";
-import type { CorpusPreparation } from "./prepare-corpus-update";
-import { CORPUS_MANIFEST_NAME, corpusPartPath, hashBytes } from "./read-corpus-snapshot";
 
 export async function resolvePrivatePath(root: string, path: string): Promise<string> {
   if (isAbsolute(path) || path.includes("\\") || path.includes(":") || path.split("/").some(p => p === ".." || p === "")) {
@@ -66,21 +64,16 @@ async function writeAtomic(path: string, bytes: Uint8Array | string, signal?: Ab
 }
 
 export async function writeCorpusParts(
-  scratch: string, preparation: CorpusPreparation, signal: AbortSignal,
-): Promise<{ manifest_sha256: string; write_part_sha256s: string[]; delete_part_sha256s: string[] }> {
+  scratch: string, preparation: { writes: ReadonlyMap<string, Uint8Array>; deletions: string[] }, signal: AbortSignal,
+): Promise<NonNullable<CorpusSeal["update"]>> {
   try {
     const destination = join(scratch, "corpus");
-    await mkdir(join(destination, "active"), { recursive: true });
-    for (const part of preparation.writeParts) {
-      await writeAtomic(join(destination, ...corpusPartPath(part.sha256).split("/")), part.bytes, signal);
+    for (const [path, bytes] of preparation.writes) {
+      const target = join(destination, path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeAtomic(target, bytes, signal);
     }
-    const manifest = JSON.stringify(preparation.snapshot);
-    await writeAtomic(join(destination, CORPUS_MANIFEST_NAME), manifest, signal);
-    return {
-      manifest_sha256: hashBytes(new TextEncoder().encode(manifest)),
-      write_part_sha256s: preparation.writeParts.map(part => part.sha256),
-      delete_part_sha256s: preparation.deleteParts,
-    };
+    return { writes: [...preparation.writes.keys()], deletions: preparation.deletions };
   } catch (error) {
     if (signal.aborted) throw signal.reason;
     throw new CorpusFault("write_failed");

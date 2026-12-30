@@ -19,7 +19,9 @@ import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 import { CORPUS_SETTINGS_PATH, loadCorpusSettings } from "@idhazh/harvest-corpus/config";
 import { CORPUS_VERSION, CorpusSnapshotSchema } from "@idhazh/harvest-corpus/contracts";
-import { CORPUS_MANIFEST_NAME, corpusPartPath, hashBytes } from "@idhazh/harvest-corpus/snapshot";
+import { CORPUS_MANIFEST_NAME } from "@idhazh/harvest-corpus/snapshot";
+import { namedCorpusPart } from "../../harvest-corpus/src/read-rolling-corpus";
+import { RollingCorpusRowSchema } from "../../harvest-corpus/src/declare-rolling-corpus";
 import { ZipFile } from "yazl";
 import { persistLedger } from "../../../packages/ledger-file-writer/src/index";
 import { readLedgerFile } from "../../../packages/ledger-file-writer/src/read-ledger-file";
@@ -336,10 +338,9 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
       });
       if (result.status === "refused" || result.observed_tip === null) throw new Error(`Scheduled command did not land: ${JSON.stringify(result)}`);
       const delivered = result.observed_tip;
-      const tree = CorpusSnapshotSchema.parse(JSON.parse(blob(root, delivered, corpusManifest).toString("utf8")));
-      expect(tree.rows).toBe(1);
-      const newPartPath = `${corpusSettings.dataset_root}/${corpusPartPath(tree.parts[0]!.sha256)}`;
-      expect(hashBytes(blob(root, delivered, newPartPath))).toBe(tree.parts[0]!.sha256);
+      const newPartPath = `${corpusSettings.dataset_root}/${namedCorpusPart(1)}`;
+      expect(RollingCorpusRowSchema.parse(JSON.parse(blob(root, delivered, newPartPath).toString("utf8"))).url_key)
+        .toBe(chosen.url_key);
       const receipt = PublishDigestReceiptSchema.parse(await Bun.file(join(prepared.directory, "publisher-receipt.json")).json());
       expect(receipt.writes.some(row => row.path === newPartPath || row.path === corpusManifest || row.path === corpusReceipt)).toBe(false);
       const inputs = await resolvePublishedSiteStateInputs({

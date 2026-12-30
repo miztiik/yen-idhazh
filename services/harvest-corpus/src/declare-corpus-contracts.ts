@@ -9,6 +9,7 @@ import { ApiHostStartupSchema, PrivatePathSchema } from "@idhazh/serve-pipeline-
 
 // The stamp lives in common-contracts; corpus callers keep importing it beside these contracts.
 export { CORPUS_VERSION };
+export const CORPUS_SEAL_VERSION = "2026-12-30";
 export const CORPUS_JOB = "harvest-corpus";
 export const CORPUS_PUSH_RETRY_PATH = "config/push-retry.json";
 const metadata = {
@@ -129,17 +130,14 @@ export const CorpusObservationSchema = z.strictObject({
 export type CorpusObservation = z.infer<typeof CorpusObservationSchema>;
 
 export const CorpusSealSchema = z.strictObject({
-  version: z.literal(CORPUS_VERSION),
+  version: z.literal(CORPUS_SEAL_VERSION),
   observation: CorpusObservationSchema,
-  baseline_manifest_sha256: Sha256Schema.nullable(),
   update: z.strictObject({
-    prepared_month: MonthSchema,
-    manifest_sha256: Sha256Schema,
-    write_part_sha256s: z.array(Sha256Schema),
-    delete_part_sha256s: z.array(Sha256Schema),
+    writes: z.array(PrivatePathSchema),
+    deletions: z.array(PrivatePathSchema),
   }).superRefine((value, ctx) => {
-    const writes = new Set(value.write_part_sha256s), deletes = new Set(value.delete_part_sha256s);
-    if (writes.size !== value.write_part_sha256s.length || deletes.size !== value.delete_part_sha256s.length) {
+    const writes = new Set(value.writes), deletes = new Set(value.deletions);
+    if (writes.size !== value.writes.length || deletes.size !== value.deletions.length) {
       ctx.addIssue({ code: "custom", message: "Part changes must be distinct" });
     }
     if ([...writes].some(key => deletes.has(key))) ctx.addIssue({ code: "custom", message: "Part changes must be disjoint" });
@@ -148,14 +146,16 @@ export const CorpusSealSchema = z.strictObject({
   if ((value.update !== null) !== (value.observation.status === "prepared")) {
     ctx.addIssue({ code: "custom", message: "Only a prepared observation carries an update" });
   }
-  if (value.update !== null && value.baseline_manifest_sha256 === null) {
-    ctx.addIssue({ code: "custom", message: "An update requires a verified baseline" });
-  }
-}).meta(metadata);
+}).meta({
+  version: CORPUS_SEAL_VERSION,
+  readCompatibility: "Current invocation only; historical seals are not replayed.",
+  changelog: [{ version: CORPUS_SEAL_VERSION, change: "Name staged files instead of storing content digests." }],
+});
 export type CorpusSeal = z.infer<typeof CorpusSealSchema>;
 
 export const HarvestCorpusRequestSchema = z.strictObject({
   max_items: PositiveCountSchema.optional(),
+  force_add: z.boolean().optional(),
 }).meta({
   ...metadata, readCompatibility: "current_only; requests contain no source or writer controls",
 });
@@ -178,18 +178,26 @@ export const CorpusStartupSchema = z.strictObject({
     snapshot_root: PrivatePathSchema,
     scratch_root: PrivatePathSchema,
   }),
+  import_file: PrivatePathSchema.optional(),
   publication: z.strictObject({
-    selection_path: PrivatePathSchema,
-    dispatch_count: PositiveCountSchema,
+    selection_path: PrivatePathSchema.optional(),
+    dispatch_count: PositiveCountSchema.optional(),
     lease: z.uuid(),
   }).optional(),
 }).superRefine((value, ctx) => {
   if (value.harvest.run_id !== value.run.run_id || value.harvest.attempt !== value.run.attempt) {
     ctx.addIssue({ code: "custom", message: "Harvest identity must match the shared listener run" });
   }
+  if (value.import_file !== undefined && (value.harvest.trigger !== "manual"
+    || !value.import_file.startsWith("backend/var/") || !value.import_file.endsWith(".jsonl")
+    || value.harvest.input_root !== null || value.publication?.selection_path !== undefined
+    || value.publication?.dispatch_count !== undefined)) {
+    ctx.addIssue({ code: "custom", message: "Only a manual invocation may own one private JSONL import file" });
+  }
   if (value.publication !== undefined && (value.harvest.input_root !== null
-    || !value.publication.selection_path.startsWith("backend/var/"))) {
-    ctx.addIssue({ code: "custom", message: "Publication requires a private planner selection instead of worker inputs" });
+    || (value.import_file === undefined && (value.publication.selection_path === undefined
+      || !value.publication.selection_path.startsWith("backend/var/") || value.publication.dispatch_count === undefined)))) {
+    ctx.addIssue({ code: "custom", message: "Publication requires a private planner selection or operator import" });
   }
 }).meta({
   ...metadata, readCompatibility: "current_only; private operator startup fixes one invocation",

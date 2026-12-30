@@ -1,35 +1,21 @@
-/** Read the verified manifest and its named parts from one fetched Git revision. */
-import type { CorpusSettings } from "./load-corpus-settings";
-import type { CorpusSnapshot } from "./declare-corpus-contracts";
-import { CORPUS_MANIFEST_NAME, corpusPartPath, verifyCorpusSnapshot } from "./read-corpus-snapshot";
+/** Read a bounded corpus from the exact Git base chosen for publication. */
 import type { PublisherBaseGit } from "@idhazh/data-delivery/publication-base-git";
+import { corpusStorageLimits } from "./load-corpus-settings";
+import type { CorpusSettings } from "./load-corpus-settings";
+import { readRollingCorpus } from "./read-rolling-corpus";
 
-export async function readCorpusBase(input: {
-  git: PublisherBaseGit;
-  settings: CorpusSettings;
-  signal: AbortSignal;
+export function readCorpusBase({ git, settings, signal }: {
+  git: PublisherBaseGit; settings: CorpusSettings; signal: AbortSignal;
 }) {
-  const { git, settings, signal } = input;
-  const manifestPath = `${settings.dataset_root}/${CORPUS_MANIFEST_NAME}`;
-  const entry = await git.entry(manifestPath);
-  if (entry === null) throw new Error("Committed corpus manifest is absent");
-  const manifest = await git.read(entry, Math.min(settings.max_snapshot_bytes, git.limits.maxFileBytes));
-  const partPath = (sha256: string) => `${settings.dataset_root}/${corpusPartPath(sha256)}`;
-  async function readParts(parts: readonly CorpusSnapshot["parts"][number][]) {
-    const paths = parts.map(part => partPath(part.sha256));
-    const entries = await git.entries(paths);
-    const sizes = new Map<string, number>();
-    const names = paths.map((path, index) => {
-      const part = entries.get(path);
-      if (part === undefined || part === null) throw new Error("Committed corpus part is absent");
-      sizes.set(part.oid, parts[index]!.bytes);
-      return part;
-    });
-    const blobs = await git.readMany(names, settings.max_part_bytes, sizes);
-    return new Map(parts.map((part, index) => [part.sha256, blobs.get(names[index]!.oid)!]));
-  }
-  let parts: ReturnType<typeof readParts> | undefined;
-  return verifyCorpusSnapshot(manifest,
-    async (sha256, _, names) => (await (parts ??= readParts(names))).get(sha256)!,
-    settings, signal);
+  return readRollingCorpus(async names => {
+    const entries = await git.entries(names.map(name => `${settings.dataset_root}/${name}`));
+    const blobs = await git.readMany([...entries.values()].flatMap(value => value === null ? [] : [value]),
+      settings.max_part_bytes);
+    const files = new Map<string, Uint8Array>();
+    for (const name of names) {
+      const entry = entries.get(`${settings.dataset_root}/${name}`);
+      if (entry) files.set(name, blobs.get(entry.oid)!);
+    }
+    return files;
+  }, corpusStorageLimits(settings), signal);
 }

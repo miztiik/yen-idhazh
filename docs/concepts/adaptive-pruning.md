@@ -211,8 +211,8 @@ is the count of month files a console read can open, and no read opens a visual
 | Artefact | Policy | Age | Why that policy |
 | --- | --- | --- | --- |
 | `corpus/reference-dataset-*/`, `corpus/story-dataset-1/`, `corpus/event-pairs-1/`, `corpus/encoder-comparison-1/` | Keep | none | evaluation sets built by hand-run tools; no scheduled run appends to them, so question 1 stops here |
-| `<dataset_root>/active/<sha256>.jsonl` | Delete (eviction) | `capacity_rows` and monthly replacement allowance in `config/corpus-harvester/harvest-corpus.json` | clean article parts named by the snapshot, never discovered from the tree |
-| `<dataset_root>/corpus.meta.json` | Keep | none | the verified article snapshot and its frozen monthly replacement policy |
+| `<dataset_root>/active/part-<slot>.jsonl` | Delete (eviction) | capacity and rolling residence in `config/corpus-harvester/harvest-corpus.json` | clean articles in configured slot names, never discovered from the tree |
+| `<dataset_root>/active/rotation.json` | Replace | when a harvest changes the corpus | the elapsed-time replacement allowance; the former `corpus.meta.json` is removed on cutover |
 | `<dataset_root>/squash-main-history.meta.json` | Keep | none | Gardener's separate UTC history-cleanup checkpoint |
 
 The bytes those rows add to **git history** are a separate problem with a separate
@@ -392,7 +392,7 @@ happened. That is evidence rather than measurement, and evidence does not expire
 - [../architecture/publishing/console-payloads.md](../architecture/publishing/console-payloads.md) -
   the published copies and the windows the console draws over them.
 - [../reference/harvest-corpus-api.md](../reference/harvest-corpus-api.md) - the
-  clean article window and its monthly replacement policy.
+  clean article window and its rolling replacement policy.
 - [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #2 (the Pages ceiling),
   Guardrail #12 (nothing costs more as the repository grows), section 7 (the one
   force-push exception), section 12 (what a test may read).

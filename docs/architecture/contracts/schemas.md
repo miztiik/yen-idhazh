@@ -728,8 +728,8 @@ A path with no folder is under `packages/common-contracts/src/schemas/`:
 | `RunManifest` | `digest-run-manifest.schema.ts` | `.../<DD>/run.json`, append-only per date |
 | `DigestDay` | `digest-day.schema.ts` | `.../<DD>/digest.json` and each `run-<N>.json` |
 | `SearchIndex` | `digest-search-index.schema.ts` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
-| `CorpusRow` | `services/harvest-corpus/src/declare-corpus-contracts.ts` | one line of a manifest-named `<dataset_root>/active/<sha256>.jsonl` part |
-| `CorpusSnapshot` | `services/harvest-corpus/src/declare-corpus-contracts.ts` | `<dataset_root>/corpus.meta.json` |
+| `RollingCorpusRow` | `services/harvest-corpus/src/declare-rolling-corpus.ts` | one row in a configured `<dataset_root>/active/part-<slot>.jsonl` file |
+| `RotationCredit` | `services/harvest-corpus/src/declare-rolling-corpus.ts` | `<dataset_root>/active/rotation.json` |
 | `MainHistorySquashCheckpointSchema` | `main-history-squash-checkpoint.schema.ts` | `<dataset_root>/squash-main-history.meta.json` |
 | `LiveIndexSchema` | `live-index.schema.ts` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
@@ -772,7 +772,9 @@ this migration only while a committed band still carries `months`.
 
 `EvidenceItem` is short-lived workflow evidence whose shape changes require a
 fresh run. Clean article rows and snapshots are committed contracts:
-incompatible changes require a read-side migration. The retired Python
+incompatible changes require a read-side migration. The named-slots reader
+migrates the old corpus manifest and rows on the first changed harvest.
+The retired Python
 training format is not an accepted article format. History cadence belongs
 only to `MainHistorySquashCheckpoint`, whose UTC `last_run` the Gardener's due check
 reads (`services/gardener/src/get-main-history-squash-due.ts`). The check refuses a

@@ -616,7 +616,6 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	await expect(panel.locator('[data-corpus-month]')).toHaveCount(0);
 	await panel.locator('[data-chart-name="corpus-cadence"]').focus();
 	await page.keyboard.press('ArrowLeft');
-	await page.keyboard.press('Enter');
 	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
 	absent = true;
 	await page.reload();
