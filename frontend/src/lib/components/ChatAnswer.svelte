@@ -52,7 +52,8 @@
 	const uncited = $derived(
 		(turn.outcome === 'answered' || turn.outcome === 'declined') && turn.phase === 'done' && cited.length === 0
 	);
-	// The listed stories' numbers in the prompt, in its order; the list and checks count them from 1. A count lists every match.
+	// The listed stories' numbers in the prompt; the sources, the checks and a copy name each by its own, as the
+	// picked list does. A count lists every match.
 	const order = $derived(turn.outcome === 'count' || uncited ? turn.sources.map((_, index) => index + 1) : cited);
 	// A list that grew under the words would push them about, so it arrives when the answer ends.
 	const listed = $derived(turn.phase === 'done' && order.length > 0);
@@ -88,11 +89,11 @@
 	function copyText(): string {
 		const sources = order.map((number) => {
 			const { title, source_name, date, item_id } = turn.sources[number - 1];
-			return { title, source_name, url: new URL(storyHref(base, date, item_id), location.href).href };
+			return { number, title, source_name, url: new URL(storyHref(base, date, item_id), location.href).href };
 		});
 		return writeAnswerCopy(notice ?? turn.answer, sources);
 	}
-	// A wide screen keeps the sources open beside the answer.
+	// A wide screen shows the sources open.
 	const wide = new MediaQuery('(min-width: 64rem)');
 </script>
 
@@ -145,18 +146,9 @@
 
 	{#if listed}
 		<div class="sources">
-			<ChatSources sources={order.map((number) => turn.sources[number - 1])} label={sourcesLabel} open={wide.current} />
+			<ChatSources sources={order.map((number) => turn.sources[number - 1])} numbers={order} label={sourcesLabel}
+				open={wide.current} />
 		</div>
-	{:else if turn.phase === 'answering' && turn.sources.length > 0}
-		<!-- Beside the steps on a wide screen, so the wait has something to read; the ranking step covers a narrow one. -->
-		<aside class="sources reading">
-			<p>Reading these</p>
-			<ul>
-				{#each turn.sources as source (`${source.date}/${source.item_id}`)}
-					<li>{source.title}<span>{source.source_name} &middot; {dayMonth(source.date)}</span></li>
-				{/each}
-			</ul>
-		</aside>
 	{/if}
 
 	{#if turn.phase === 'done'}
@@ -259,46 +251,6 @@
 		font-size: var(--text-xs);
 	}
 	.sources {
-		container-type: inline-size;
-	}
-	.reading {
-		display: none;
-		color: var(--color-text-secondary);
-		font-size: var(--text-sm);
-		line-height: var(--leading-sm);
-	}
-	.reading li {
-		padding-block: var(--space-1);
-	}
-	.reading p,
-	.reading span {
-		display: block;
-		color: var(--color-text-tertiary);
-		font-size: var(--text-xs);
-	}
-	/* A wide screen puts the sources beside the answer, which keeps its reading width. */
-	@media (min-width: 64rem) {
-		.turn {
-			display: grid;
-			grid-template-columns: minmax(0, var(--measure)) minmax(16rem, 1fr);
-			grid-template-rows: auto auto 1fr;
-			column-gap: var(--space-6);
-		}
-		.turn > :global(*) {
-			grid-column: 1;
-		}
-		.question {
-			justify-self: end;
-		}
-		.turn > .sources {
-			grid-column: 2;
-			grid-row: 1 / span 3;
-			position: sticky;
-			inset-block-start: calc(var(--header-height) + var(--space-3));
-			align-self: start;
-		}
-		.reading {
-			display: block;
-		}
+		margin-block-start: var(--space-2);
 	}
 </style>
