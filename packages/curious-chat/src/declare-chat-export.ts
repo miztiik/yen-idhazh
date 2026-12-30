@@ -123,7 +123,8 @@ export const ExportedTurnSchema = z.strictObject({
 export type ExportedTurn = z.infer<typeof ExportedTurnSchema>;
 
 export const ChatExportSchema = z.strictObject({
-  version: z.enum(["2026-12-26", "2026-12-28", CHAT_EXPORT_VERSION]),
+  // Every version the changelog names stays readable.
+  version: z.literal(CHAT_EXPORT_CHANGELOG.map(entry => entry.version)),
   app_build: z.string(),
   model: ExportedModelSchema.nullable().describe("The model held when the file was saved; null when none was."),
   device: DeviceReportSchema,
