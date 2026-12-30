@@ -1,0 +1,39 @@
+{
+  "caption": null,
+  "declared_whole": {
+    "element_id": "quantity-72-78",
+    "text": "291 MW"
+  },
+  "declared_whole_element_id": "quantity-72-78",
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-mz2af1wa0j0vvkkx",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "139 MW to Axpo at larger plant","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "152 MW across two other projects","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-654-660","quantity-72-78"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "47.76632302405498281786941581","version": "2026-10-27"},"element_id": null,"mark_id": "m2","source_text": "139 MW; 291 MW","text": null,"time": null,"unit": "%","value": "47.76632302405498281786941581"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-1057-1063","quantity-72-78"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "52.23367697594501718213058419","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "152 MW; 291 MW","text": null,"time": null,"unit": "%","value": "52.23367697594501718213058419"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Zelestra\u2013Axpo Spanish hybrid deals",
+  "type": "pie",
+  "version": "2026-11-25"
+}
