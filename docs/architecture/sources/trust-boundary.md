@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-30
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -175,10 +175,10 @@ continue reading", records `paywalled` and stops the item. A metered or
 login-walled source is out of scope, so the pipeline does not summarize what it
 cannot lawfully or fairly read.
 
-The item-health `detail` field is ours by construction. It is written only by
-the failure classifier, only for `unknown`, and it is sanitized before it reaches
-the ledger. It is never copied from a page. That keeps diagnostic text from
-becoming a second channel for fetched prose.
+The digest worker keeps a note for every failed summary, in the item-health
+`detail` field, in fixed wording and counts. An article's own error text is
+treated as untrusted. Every note is cleaned before it is saved. That keeps
+diagnostic text from becoming a second channel for fetched prose.
 
 ### The page's own headline is the second untrusted string, and it is asked second
 
