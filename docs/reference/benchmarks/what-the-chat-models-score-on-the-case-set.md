@@ -191,6 +191,13 @@ each build as the processor it uses, and the first GPU build phones are offered
 also as a phone. It keeps the
 answers, the grades and the report, with every case, as artifacts.
 
+- A CPU build runs on whichever processor the runner has (`machine.cpu` in the
+  answers file), so compare two CPU runs only when it matches.
+- GPU builds run on `macos-15`, which GitHub sometimes cannot supply; the job
+  then ends with "not acquired by Runner". Re-run the failed jobs.
+- `Judge answers` has stopped after its first answer (`STARTUP_FAILED`) on some
+  runs and not others. The faithfulness grades are still kept.
+
 ## See also
 
 - [How a digest answer is written and checked](../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md) - the prompt and checks scored here.
