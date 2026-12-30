@@ -5,7 +5,6 @@ import { NO_TIMINGS } from "../src/declare-turn-trace";
 import { describeAnswerRun } from "../src/describe-answer-run";
 import { splitEmphasis } from "../src/emphasis";
 import { layOutAnswer } from "../src/lay-out-answer";
-import { numberListedSources } from "../src/number-listed-sources";
 import { orderCitedStories } from "../src/order-cited-stories";
 import { showAnswer, showReasoning } from "../src/show-answer";
 import { promptOpensReasoning, splitReply } from "../src/split-reply";
@@ -134,10 +133,6 @@ test("a shown answer lays out as paragraphs and lists, without its citations", (
   ]);
 });
 
-test("the checks name a source by its number on the list", () => {
-  expect(numberListedSources([5, 2, 3], [2, 5])).toEqual([1, 2]);
-});
-
 test("a reply is cut where it repeats a sentence, as a small model looping on the refusal does", () => {
   const refusal = "The digest stories do not cover this.";
   expect(cutRepetition(`${refusal} ${refusal} ${refusal}\n${refusal}`)).toBe(refusal);
@@ -189,10 +184,10 @@ test("the line under an answer names the model, the time, and the tokens and spe
   expect(plain(describeAnswerRun(null, none, 180))).toEqual([null, "No model needed \u00b7 0.2 s"]);
 });
 
-test("copying an answer drops its citations and numbers the sources under it as the list does", () => {
+test("copying an answer drops its citations and lists each source under its own number", () => {
   const text = writeAnswerCopy("Rates rose [2]. Stocks fell [5][2].",
-    [{ title: "Rates", source_name: "Mint", url: "https://a.test/1" },
-      { title: "Stocks", source_name: "BBC", url: "https://a.test/2" }]);
+    [{ number: 2, title: "Rates", source_name: "Mint", url: "https://a.test/1" },
+      { number: 5, title: "Stocks", source_name: "BBC", url: "https://a.test/2" }]);
   expect(text).toBe("Rates rose. Stocks fell.\n\n"
-    + "1. Rates (Mint) https://a.test/1\n2. Stocks (BBC) https://a.test/2");
+    + "2. Rates (Mint) https://a.test/1\n5. Stocks (BBC) https://a.test/2");
 });

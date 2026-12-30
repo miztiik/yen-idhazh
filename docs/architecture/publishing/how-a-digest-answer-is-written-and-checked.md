@@ -288,8 +288,8 @@ of the 139 true ones and 13 of the 47 false ones. The reader's device picks the
 model, so the page cannot rest on a filter that rewrites each model's answer.
 The model is not asked to cite; code does, each source is one click away, and the
 check feeds the score that picks models and prompts. The cost: a small model's mistake now
-reaches the reader. So the checks are listed beside the answer, never marked
-inside it, with a note that the small checking model can be wrong.
+reaches the reader. So the checks are listed in their own step, never marked
+inside the answer, with a note that the small checking model can be wrong.
 
 ### Whole summaries, not picked sentences
 

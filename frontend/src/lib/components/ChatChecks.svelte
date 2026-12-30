@@ -2,27 +2,28 @@
 	/** Do the stories support each sentence of the answer? */
 	import ChatStep from '$lib/components/ChatStep.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
-	import type { BrowserChatSettings } from '../../../../packages/curious-chat/src/declare-chat-config';
+	import type { BrowserChatSettings, TraceMode } from '../../../../packages/curious-chat/src/declare-chat-config';
 	import type { CheckedSentence } from '../../../../packages/curious-chat/src/declare-turn-trace';
-	import { numberListedSources } from '../../../../packages/curious-chat/src/number-listed-sources';
 
 	let {
 		sentences,
 		checking,
 		listed,
 		time = null,
+		mode,
 		settings
 	}: {
 		sentences: CheckedSentence[] | null;
 		checking: boolean;
-		/** The listed sources' story numbers in the prompt, in list order. */
+		/** The listed sources' story numbers in the prompt. */
 		listed: number[];
 		/** How long the check has run, or took. */
 		time?: string | null;
+		mode: TraceMode;
 		settings: BrowserChatSettings;
 	} = $props();
 
-	const { trace, step_words, step_word_seconds } = $derived(settings);
+	const { step_words, step_word_seconds } = $derived(settings);
 
 	const VERDICTS = [
 		{ verdict: 'supported', icon: 'band-high', counted: 'supported' },
@@ -38,10 +39,18 @@
 			.filter((part) => part !== null)
 			.join(', ')
 	);
+	// The folded step warns with its worst verdict, so a problem is not folded out of sight.
+	const worst = $derived(
+		claims.some((one) => one.verdict === 'contradicted')
+			? 'contradicted'
+			: claims.some((one) => one.verdict !== 'supported')
+				? 'unconfirmed'
+				: null
+	);
 	function says({ verdict, supporting }: CheckedSentence): string {
 		if (verdict === 'contradicted') return 'Contradicted by the stories';
 		if (verdict !== 'supported') return 'Not confirmed by the stories';
-		const numbers = numberListedSources(supporting, listed);
+		const numbers = supporting.filter((number) => listed.includes(number)).sort((a, b) => a - b);
 		if (numbers.length === 0) return 'Supported by the stories';
 		return `Supported by ${numbers.length === 1 ? 'source' : 'sources'} ${numbers.join(', ')}`;
 	}
@@ -50,9 +59,9 @@
 </script>
 
 {#if checking}
-	<ChatStep words={step_words.check} seconds={step_word_seconds} {time} live mode={trace.checks} />
+	<ChatStep words={step_words.check} seconds={step_word_seconds} {time} live {mode} />
 {:else if claims.length > 0}
-	<ChatStep label="Checked: {tally}" {time} icon="shield" tone={2} mode={trace.checks}>
+	<ChatStep label="Checked: {tally}" {time} icon={worst ? iconOf(worst) : 'shield'} tone={2} warning={worst} {mode}>
 		<ul>
 			{#each claims as claim, at (at)}
 				<li class={claim.verdict}>
