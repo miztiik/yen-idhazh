@@ -91,13 +91,13 @@ export function createOutcomeBars(ctx: ReportContext, container: HTMLElement) {
       ...today === undefined || weighted ? [] : [{ name: `switch at +${page.pick_margin}`, at: today + page.pick_margin, kind: "switch" }],
     ].filter(line => line.at >= 0 && line.at <= total).sort((a, b) => a.at - b.at);
     const comparedBottom = y(compared.length - 1) + rowH - 6;
-    lines.forEach((line, at) => {
-      const px = x(line.at);
-      const ty = 14 + (at % 2) * 14;
-      root.append("line").attr("class", `reference ${line.kind}`).attr("x1", px).attr("x2", px).attr("y1", ty + 4).attr("y2", comparedBottom);
-      root.append("text").attr("class", `reference-label ${line.kind}`).attr("x", px).attr("y", ty)
-        .attr("text-anchor", px > labelW + barsW - 60 ? "end" : "middle").text(`${line.name} ${count(line.at)}`);
-    });
+    // Each label has its own row, so values a few pairs apart stay readable; labels are drawn over every line.
+    const labelY = (at: number) => 12 + 13 * at;
+    lines.forEach((line, at) => root.append("line").attr("class", `reference ${line.kind}`)
+      .attr("x1", x(line.at)).attr("x2", x(line.at)).attr("y1", labelY(at) + 4).attr("y2", comparedBottom));
+    lines.forEach((line, at) => root.append("text").attr("class", `reference-label ${line.kind}`)
+      .attr("x", x(line.at)).attr("y", labelY(at))
+      .attr("text-anchor", x(line.at) > labelW + barsW - 60 ? "end" : "middle").text(`${line.name} ${count(line.at)}`));
 
     if (firstOld > 0) {
       const at = y(firstOld) - dividerH / 2 - 4;

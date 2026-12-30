@@ -251,6 +251,7 @@ main, footer { max-width: 1440px; margin: 0 auto; padding: 24px 32px; }
 .swatch.split-prompt { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .swatch.split-answer { background: var(--accent); }
 .swatch.split-whole { background: color-mix(in srgb, var(--accent) 60%, transparent); }
+.swatch.median-mark { width: 2px; border-radius: 0; background: var(--text); }
 .icon { fill: currentcolor; }
 .icon .line { fill: none; stroke: currentcolor; stroke-width: 1.6; }
 .symbol path, .judge-mark { fill: var(--judge); }
@@ -316,7 +317,8 @@ h2.verdict { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.2; }
 .reference.current { stroke: var(--text); stroke-dasharray: none; }
 .reference.switch, .reference.today { stroke: var(--accent); stroke-dasharray: 6 4; }
 .reference.chosen { stroke: var(--text); stroke-dasharray: none; }
-.reference-label { font-size: 12px; fill: var(--text-3); }
+/* A halo in the card colour keeps a reference line that passes behind a label from striking it through. */
+.reference-label { font-size: 12px; fill: var(--text-3); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
 .reference-label.current { fill: var(--text); }
 .reference-label.switch, .reference-label.today { fill: var(--accent); font-weight: 600; }
 .seg rect, .change rect { fill: var(--tone); }

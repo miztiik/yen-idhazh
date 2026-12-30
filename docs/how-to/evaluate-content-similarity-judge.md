@@ -179,8 +179,9 @@ bun run --no-install services\content-similarity-judge\src\render-canary-matrix-
 ```
 
 - Runs that sent the same prompt text are one prompt. A later run fills what an
-  earlier one did not read; a repeated reading keeps the first and is counted in
-  "About this data".
+  earlier one did not read; a repeated reading keeps the first. The Prompts tab
+  says how often a verdict changed when the same prompt asked again, which is how
+  small a difference between prompts may be noise.
 - A folder may hold only some result files. The missing readings show as not
   read, and the verdict is marked provisional.
 - `--replay` holds one `<date>.json` for each day

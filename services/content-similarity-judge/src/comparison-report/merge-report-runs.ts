@@ -15,7 +15,7 @@ export type MergedRun = { run_id: string; arm: number; git_sha: string; runtime:
 export type MergedRuns = {
   judges: MergedJudge[]; arms: MergedArm[]; cases: MergedCase[]; readings: MergedReading[]; runs: MergedRun[];
   /** Readings asked again under the same prompt: the first is shown, the second kept beside it. */
-  repeats: [first: MatrixReading, again: MatrixReading][];
+  repeats: { judge: number; first: MatrixReading; again: MatrixReading }[];
 };
 type Prompt = MatrixInput["prompt"];
 
@@ -97,7 +97,7 @@ export function mergeReportRuns(folders: readonly ReportRunFolder[], trial: Prom
           const held = readings.get(key);
           if (!held || held.reading.state === "not_started") {
             readings.set(key, { arm: armAt, judge, case_id: one.id, reading, cpu: slot?.host ?? null });
-          } else if (reading.state !== "not_started") repeats.push([held.reading, reading]);
+          } else if (reading.state !== "not_started") repeats.push({ judge, first: held.reading, again: reading });
         }
       }
     }

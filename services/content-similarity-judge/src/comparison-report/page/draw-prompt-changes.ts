@@ -33,6 +33,16 @@ const moved = (change: PromptChange, side: "newly_right" | "newly_wrong") =>
   ERRORS.reduce((sum, error) => sum + change[side][error].length, 0);
 const score = (change: PromptChange) => `${change.before} -> ${change.after} of ${change.cases.length}`;
 
+/** Verdicts also change when the same prompt asks again, so a difference that small is no evidence. */
+function noiseNote({ page }: ReportContext) {
+  const { repeated } = page.about;
+  if (repeated.length === 0) return "";
+  const flipped = repeated.filter(one => one.changed > 0);
+  if (flipped.length === 0) return "Asked again with the same prompt, no verdict changed.";
+  const counts = flipped.map(one => `${page.judges[one.judge]!.short} ${one.changed} of ${one.total}`).join(", ");
+  return `Asked again with the same prompt, some verdicts changed (${counts}), so a difference of a pair or two between prompts may be noise.`;
+}
+
 export function createPromptChanges(ctx: ReportContext, container: HTMLElement) {
   const chart = el("div", { class: "chart diverging" });
   const list = el("div", { class: "scroll-x" });
@@ -40,7 +50,8 @@ export function createPromptChanges(ctx: ReportContext, container: HTMLElement) 
     el("span", { class: "chip" }, el("span", { class: "swatch o-wrong_merge" }), "new wrong merge"),
     el("span", { class: "chip" }, el("span", { class: "swatch fixed o-missed_repeat" }), "missed repeat fixed"),
     el("span", { class: "chip" }, el("span", { class: "swatch fixed o-wrong_merge" }), "wrong merge fixed"));
-  const section = el("section", { class: "card" }, el("h2", {}, "What the new prompt changed"), chart, legend, list);
+  const noise = el("p", { class: "note" });
+  const section = el("section", { class: "card" }, el("h2", {}, "What the new prompt changed"), noise, chart, legend, list);
   container.append(section);
   const refresh = roveMarks(chart);
 
@@ -71,6 +82,7 @@ export function createPromptChanges(ctx: ReportContext, container: HTMLElement) 
   return () => {
     const { page, tip, view } = ctx;
     legend.hidden = page.arms.length < 2;
+    noise.textContent = page.arms.length < 2 ? "" : noiseNote(ctx);
     if (page.arms.length < 2) {
       redraw(chart, emptyState("chart", "Only one prompt has been run, so nothing has changed yet. Run the new prompt and render again."));
       redraw(list);

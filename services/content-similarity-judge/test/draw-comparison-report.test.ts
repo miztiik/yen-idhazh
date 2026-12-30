@@ -89,6 +89,19 @@ test("each missing piece says so: no rulings, half a run, one prompt, no analysi
   expect(panel("prompts").textContent).toContain("Only one prompt has been run");
 });
 
+test("comparing prompts says which judges changed a verdict when the same prompt asked again", async () => {
+  const input = await frozenInput();
+  const reworded = { ...input, prompt: { ...input.prompt, system: `${input.prompt.system}\nExamples first.` } };
+  const same = () => accepted("YES");
+  const flipsOnce = (judge: number, caseId: string) => accepted(judge === 0 && caseId === input.cases[0]!.id ? "NO" : "YES");
+  const page = await buildReportPage(await reportSources([
+    runFolder(input, same, { runId: "1" }), runFolder(input, flipsOnce, { runId: "2" }), runFolder(reworded, same, { runId: "3" }),
+  ]), new Date("2026-12-29T08:00:00Z"));
+  open(page);
+  press("2");
+  expect(panel("prompts").textContent).toContain(`${page.judges[0]!.short} 1 of ${input.cases.length})`);
+});
+
 test("a rejected analysis shows why in its own panel and leaves the rest working", async () => {
   const page = await fullRun();
   const root = open({ ...page, analysis: checkAnalysis("{}", "analysis.json", page) });

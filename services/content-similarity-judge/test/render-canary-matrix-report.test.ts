@@ -79,7 +79,8 @@ test("each prompt is one arm, the first reading of a repeat is kept, and agreeme
   expect(page.arms.map(arm => [arm.label, arm.run_ids])).toEqual([["old prompt", ["1", "2"]], ["new prompt", ["3"]]]);
   expect(page.arms[0]!.id).not.toBe(page.arms[1]!.id);
   expect(page.readings.filter(one => one.arm === 0).every(one => one.verdict === "NO")).toBe(true);
-  expect(page.about.repeated).toEqual({ total: input.cases.length * input.settings.models.length, same_verdict: 0 });
+  expect(page.about.repeated).toEqual(input.settings.models.map((_, judge) =>
+    ({ judge, total: input.cases.length, changed: input.cases.length })));
 });
 
 test("cleaned reasons and server timings are read, and each kind of changed character is named", () => {

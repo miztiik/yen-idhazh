@@ -149,7 +149,7 @@ export type ReportPage = {
   about: {
     runs: { run_id: string; arm: number; git_sha: string; runtime: string; judges: string[]; folder: string }[];
     unmatched_rulings: number;
-    /** Readings asked twice under one prompt, and how many gave the same verdict. */
-    repeated: { total: number; same_verdict: number };
+    /** For each judge asked again under one prompt: how often, and how often its verdict changed. */
+    repeated: { judge: number; total: number; changed: number }[];
   };
 };

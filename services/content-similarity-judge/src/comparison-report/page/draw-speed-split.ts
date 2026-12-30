@@ -30,7 +30,8 @@ export function createSpeedSplit(ctx: ReportContext, container: HTMLElement) {
   container.append(el("section", { class: "card" }, el("h2", {}, "Median time per reading, and what it costs"), chart,
     el("div", { class: "legend" }, el("span", { class: "chip" }, el("span", { class: "swatch split-prompt" }), "reading the prompt"),
       el("span", { class: "chip" }, el("span", { class: "swatch split-answer" }), "thinking and answering"),
-      el("span", { class: "chip" }, el("span", { class: "swatch split-whole" }), "whole reading, split not recorded"))));
+      el("span", { class: "chip" }, el("span", { class: "swatch split-whole" }), "whole reading, split not recorded"),
+      el("span", { class: "chip" }, el("span", { class: "swatch median-mark" }), "median whole reading (the two parts' medians need not add up to it)"))));
   const refresh = roveMarks(chart);
 
   return (arm: number, only: string | null) => {
@@ -78,12 +79,18 @@ export function createSpeedSplit(ctx: ReportContext, container: HTMLElement) {
         ? `prompt ${row.split.promptRate === null ? "?" : decimal(row.split.promptRate)} tokens/s, answer ${row.split.answerRate === null ? "?" : decimal(row.split.answerRate)} tokens/s`
         : "prompt and answer split not recorded";
       const cost = `${duration(row.seconds.total)} total, ${count(row.seconds.mean * 100 / 60)} runner-min per 100 readings`;
-      bars.attr("aria-label", `${judge.short}: median ${count(row.seconds.median)} s, ${cost}, ${rates}`);
-      group.append("text").attr("class", "end-label").attr("x", x(from) + 8).attr("y", y + 25).text(`${count(row.seconds.median)} s`);
+      const parted = row.split ? `median prompt ${count(row.split.prompt)} s, answer ${count(row.split.answer)} s` : null;
+      bars.attr("aria-label", [`${judge.short}: median ${count(row.seconds.median)} s`, parted, cost, rates].filter(Boolean).join(", "));
+      if (row.split) {
+        bars.append("line").attr("class", "median-tick").attr("x1", x(row.seconds.median)).attr("x2", x(row.seconds.median))
+          .attr("y1", y + 6).attr("y2", y + 34);
+      }
+      group.append("text").attr("class", "end-label").attr("x", x(Math.max(from, row.seconds.median)) + 8).attr("y", y + 25)
+        .text(`${count(row.seconds.median)} s`);
       group.append("text").attr("class", "row-note").attr("x", width - rightW + 50).attr("y", y + 18).text(cost);
       group.append("text").attr("class", "row-note").attr("x", width - rightW + 50).attr("y", y + 36).text(rates);
       tip.hint(bars.node()!, () => [el("strong", {}, judge.name), el("span", {}, `median ${count(row.seconds!.median)} s, p95 ${count(row.seconds!.p95)} s over ${row.seconds!.n} readings`),
-        el("span", {}, cost), el("span", {}, rates)]);
+        parted ? el("span", {}, parted) : null, el("span", {}, cost), el("span", {}, rates)]);
     });
     redraw(chart, ...holder.childNodes);
     refresh();

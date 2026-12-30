@@ -232,10 +232,13 @@ export async function buildReportPage(sources: ReportSources, renderedAt: Date):
   const verdicts = new Map<number, (Verdict | null)[]>();
   for (const one of readings) verdicts.set(one.case, [...verdicts.get(one.case) ?? [], one.verdict]);
   const verdictOf = (reading: MatrixReading) => readPageReading(reading, Infinity).verdict;
-  const repeated = {
-    total: merged.repeats.length,
-    same_verdict: merged.repeats.filter(([first, again]) => verdictOf(first) === verdictOf(again)).length,
-  };
+  const repeated = merged.judges.flatMap((_, judge) => {
+    const flips = merged.repeats.flatMap(one => {
+      const [first, again] = [verdictOf(one.first), verdictOf(one.again)];
+      return one.judge === judge && first !== null && again !== null ? [first !== again] : [];
+    });
+    return flips.length ? [{ judge, total: flips.length, changed: flips.filter(Boolean).length }] : [];
+  });
   const unruled = queueRulings(cases.flatMap((one, at) =>
     !one.pair || one.pair.weight <= 0 || ruled(one.id) ? [] : [{
       key: one.id, weight: one.pair.weight, folds: one.pair.together.rules.some(Boolean),
