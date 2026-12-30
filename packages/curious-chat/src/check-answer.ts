@@ -193,27 +193,36 @@ export async function checkAnswer(
   const sentences = parts.map((part, index): CheckedSentence => {
     const base = { text: part.text, wrote: part.wrote, claim: part.claim };
     if (!part.claim) {
-      return { ...base, cites: [], supporting: [], assigned: false, verdict: null, entail: null, contradict: null, flags: [] };
+      return {
+        ...base, cites: [], supporting: [], assigned: false, verdict: null, entail: null, contradict: null,
+        entail_from: null, contradict_from: null, disputing: [], flags: [],
+      };
     }
     const entail = stories.map(() => 0);
     const contradict = stories.map(() => 0);
     const affirms = stories.map(() => false);
     const denies = stories.map(() => false);
-    pairs.forEach((pair, at) => {
-      if (pair.claim !== index) return;
-      const read = judged[at]!;
-      entail[pair.story] = Math.max(entail[pair.story]!, read.entail);
-      contradict[pair.story] = Math.max(contradict[pair.story]!, read.contradict);
-      if (read.entail >= settings.entail_min && read.entail >= read.contradict) affirms[pair.story] = true;
+    const readings = pairs.flatMap((pair, at) => (pair.claim === index ? [{ ...pair, ...judged[at]! }] : []));
+    for (const read of readings) {
+      entail[read.story] = Math.max(entail[read.story]!, read.entail);
+      contradict[read.story] = Math.max(contradict[read.story]!, read.contradict);
+      if (read.entail >= settings.entail_min && read.entail >= read.contradict) affirms[read.story] = true;
       if (read.contradict >= settings.contradict_min && read.contradict > read.entail
-        && pair.share >= settings.contradict_share) denies[pair.story] = true;
-    });
+        && read.share >= settings.contradict_share) denies[read.story] = true;
+    }
+    // The passage behind a score, so a wrong verdict can be traced to it.
+    const passageBehind = (score: "entail" | "contradict") => {
+      const [top] = [...readings].sort((a, b) => b[score] - a[score]);
+      return top ? { story: top.story + 1, passage: top.premise } : null;
+    };
     const written = part.wrote.filter(number => number >= 1 && number <= stories.length);
     const stated = figuresIn(part.text);
     const holds = (numbers: readonly number[]) => stated.every(figure => numbers.some(n => figures[n - 1]!.has(figure)));
     const supporting = stories.map((_, at) => at + 1).filter(n => entail[n - 1]! >= settings.entail_min)
       .sort((a, b) => entail[b - 1]! - entail[a - 1]!);
-    const disputed = stories.some((_, at) => denies[at] && !affirms[at] && holds([at + 1]));
+    const disputing = stories.map((_, at) => at + 1)
+      .filter(n => denies[n - 1] && !affirms[n - 1] && holds([n]));
+    const disputed = disputing.length > 0;
     const strongest = supporting.length > 0 ? entail[supporting[0]! - 1]! : 0;
     const supported = supporting.length > 0 && holds(supporting) && (!disputed || strongest >= settings.strong_entail_min);
     let cites = written;
@@ -229,10 +238,11 @@ export async function checkAnswer(
     if (!holds(supported ? cites : written)) flags.push("unsupported_number");
     if (!supported) flags.push("unsupported_sentence");
     if (verdict === "contradicted") flags.push("contradicted_sentence");
-    const checked = pairs.some(pair => pair.claim === index);
+    const checked = readings.length > 0;
     return {
       ...base, cites, supporting, assigned: written.length === 0 && cites.length > 0, verdict,
-      entail: checked ? Math.max(...entail) : null, contradict: checked ? worst : null, flags,
+      entail: checked ? Math.max(...entail) : null, contradict: checked ? worst : null,
+      entail_from: passageBehind("entail"), contradict_from: passageBehind("contradict"), disputing, flags,
     };
   });
   return {
