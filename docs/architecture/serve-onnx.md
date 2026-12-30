@@ -99,6 +99,18 @@ and stops when the command ends. A TypeScript caller uses
 `createOnnxServingClient` from `@idhazh/serve-onnx/client`. Model files are
 cached under `backend/var/serve-onnx/`, or under `--home`.
 
+## Cost on a runner
+
+Two runs on GitHub `ubuntu-latest` (4 vCPU) with two CPU threads. Writing speed
+differs by about two times between runners.
+
+| Build | Download | Peak memory of 16 GB | Download and load | Writing |
+| --- | --- | --- | --- | --- |
+| `qwen3-8-2b-server` | 1.5 GB | 4.1-4.3 GB | 12-28 s | 3.8-6.5 tokens/s |
+| `gemma-4-e2b-server` | 3.6 GB | 4.5-5.1 GB | 43-51 s | 3.3-7.0 tokens/s |
+
+The service's `node_modules` takes 567 MB.
+
 ## Safety
 
 - The listener binds `127.0.0.1` and refuses a request with an `Origin` header,
