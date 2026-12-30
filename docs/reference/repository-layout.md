@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -68,6 +68,7 @@ question, and the four answers do not mix.
 | `services/text_analysis/` | Container for the independent spaCy provider project. New spaCy files belong under `services/text_analysis/spacy/`, never directly at this root. | a person | no |
 | `services/text_analysis/spacy/` | Complete installed Python multilingual spaCy feature API, its manifest/lock, process-pool/model runtime, tests and model preparation script. The parent `services/text_analysis/` is a container with no loose spaCy project files. Production settings live in `config/text-analysis/`; the API writes only HTTP responses and stderr CloudEvents. [API architecture](../architecture/text-analysis/text-analysis-api.md) | a person | no |
 | `packages/assign-heir-ids/` | Which new group of members keeps each earlier ID: most shared members, then earliest member, then ID order. The story-cluster service and the topic tree use it | a person | no |
+| `packages/serve-model-completions/` | What every job-local model server shares: admitted routes answered one request at a time, named failures, the request CloudEvent, the child process that holds the model and the caller's client | a person | no |
 | `packages/feed-probe/` | The standalone TypeScript feed access and article readability probe, its CLI, machine-readable reports and package-local tests | a person | no |
 | `packages/curious-chat/` | Asking the digest in the reader's browser: which stories an answer reads, which model writes it and how it loads, how the answer is written and checked, and the export, events and case set, with settings and the model strategy in `config/curious-chat/`. No `node:` imports in `src/`, so a browser can load it; `scripts/` builds the rules the Kurious docs pages run. Architecture of [the parts](../architecture/publishing/how-curious-chat-is-put-together.md), [story choice](../architecture/publishing/how-a-reader-asks-the-digest.md), [model loading](../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md) and [answers](../architecture/publishing/how-a-digest-answer-is-written-and-checked.md) | a person | the unlinked model check page |
 | `.github/agents/` | The seven persona advisors (`CLAUDE.md` section 13) | a person | no |

@@ -1,0 +1,25 @@
+{
+  "name": "@idhazh/serve-model-completions",
+  "version": "2026.12.30",
+  "private": true,
+  "type": "module",
+  "description": "Shared parts of a job-local model server: admitted HTTP operations answered one request at a time, named failures, CloudEvents, the child process that holds the model, and the client that calls it. Hono routes, Zod validates. No browser bundle.",
+  "exports": {
+    "./app": "./src/create-completion-app.ts",
+    "./client": "./src/request-model-server.ts",
+    "./engine-process": "./src/own-engine-process.ts",
+    "./failures": "./src/declare-serving-failures.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../common-contracts",
+    "hono": "^4.10.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}
