@@ -2,12 +2,14 @@
 import { FailureSchema, ServingError } from "./declare-serving-failures";
 
 export async function requestModelServer(input: {
-  origin: string; path: string; body: object; signal: AbortSignal; headers?: Record<string, string>;
+  origin: string; path: string; signal: AbortSignal; headers?: Record<string, string>;
+  /** Sent with POST; left out, the request reads with GET. */
+  body?: object;
 }): Promise<unknown> {
   const init = {
-    method: "POST",
+    method: input.body === undefined ? "GET" : "POST",
     headers: { "Content-Type": "application/json", ...input.headers },
-    body: JSON.stringify(input.body),
+    body: input.body === undefined ? undefined : JSON.stringify(input.body),
     signal: input.signal,
     // A reply can take minutes, so the client sets no limit of its own; the caller's signal does.
     timeout: false,

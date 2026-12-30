@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-30",
   "name": "SmolLM2 1.7B",
   "repo": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
   "device": "webgpu",

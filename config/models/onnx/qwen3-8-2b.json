@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-30",
   "name": "Qwen3.8 2B",
   "repo": "CavoraPartnersGmbH/Qwen3.8-2B-Distill-ONNX",
   "device": "webgpu",
