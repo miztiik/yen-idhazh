@@ -219,7 +219,7 @@ export class Conversation {
 			turn.widerDays = further ? settings.max_window_days : null;
 			turn.record.total_ms = Math.round(performance.now() - started);
 			turn.stopped = signal.aborted;
-			this.previous = rememberTurn(question, result, this.previous);
+			this.previous = rememberTurn(question, result, this.previous, this.settings);
 			turn.phase = 'done';
 			this.record('curious-chat.answer.completed', $state.snapshot(turn.record));
 			// Checked, then suggested, after the answer is shown, so the reader never waits; chat states no news.
