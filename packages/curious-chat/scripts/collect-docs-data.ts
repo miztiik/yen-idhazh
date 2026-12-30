@@ -19,7 +19,7 @@ export function collectDocsData() {
     prompt: buildAnswerMessages(
       {
         question: SEARCH.question, earlier: null, kind: "question", stories: PROMPT_STORIES, today: EXAMPLE_DAY,
-        style: "explain", type: "why",
+        type: "why",
       },
       settings, settings.budgets.desktop.story_chars),
     events: Object.keys(CHAT_EVENT_DATA),
