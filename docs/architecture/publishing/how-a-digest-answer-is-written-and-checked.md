@@ -150,10 +150,14 @@ read, copied story credits, an opening line about answering ("Okay, here's my
 response:"), a first line that only repeats the question, labels copied from the
 instructions ("Main point:", "Facts:"), words about the given text ("Based on the
 provided text, ..."), a sentence naming the prompt's own markers, a closing offer
-of more help, and headings, rules and link targets. A citation
+of more help, and rules and link targets. A citation
 written before a sentence moves after it, where the check and the page read it.
 The page draws no citations: it reads them to choose the sources it lists.
 A citation or word still being written is held back until whole.
+
+A markdown heading, or a short line of nothing but bold with words after it, is
+shown as a section heading; a heading with nothing under it is dropped. The
+check, the citations and the copy pass over headings, which state nothing.
 
 Bold and italics stay, as pairs: the page draws them as elements, never as HTML
 from the model, and drops any stray mark. More bold would stress nothing, so at

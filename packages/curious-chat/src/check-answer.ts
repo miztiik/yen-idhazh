@@ -4,6 +4,7 @@ import type { BrowserChatSettings } from "./declare-chat-config";
 import type { CheckedSentence, SENTENCE_FLAGS } from "./declare-turn-trace";
 import { readEmphasis, withoutEmphasis } from "./emphasis";
 import { CITATION_MARK, markedNumbers, STORY_CREDIT } from "./find-citations";
+import { HEADING_LINE } from "./lay-out-answer";
 import type { Entailment, Judges } from "./load-helper-models";
 import { shareWords } from "./share-words";
 import { splitPassages } from "./split-passages";
@@ -42,7 +43,8 @@ export const MARKS_AFTER_STOP = new RegExp(
 const MARKUP = /<\/?[a-z]+\s*\/?>|<<<[A-Z_]+>>>/giu;
 
 export function splitAnswer(answer: string): AnswerSentence[] {
-  const joined = readEmphasis(answer.replace(MARKUP, " "))
+  const body = answer.split("\n").filter(line => !HEADING_LINE.test(line)).join("\n");
+  const joined = readEmphasis(body.replace(MARKUP, " "))
     .replace(MARKS_AFTER_STOP, (_, stop: string, marks: string) => ` ${marks.trim()}${stop} `);
   const sentences: AnswerSentence[] = [];
   for (const part of splitSentences(joined)) {

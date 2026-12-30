@@ -130,6 +130,8 @@
 									<li>{@render words(line)}</li>
 								{/each}
 							</svelte:element>
+						{:else if block.heading}
+							<h3 class="section">{@render words(block.lines[0])}</h3>
 						{:else}
 							<p class="words" class:lede={at === 0 && blocks.length > 1}>{@render words(block.lines[0])}</p>
 						{/if}
@@ -210,6 +212,18 @@
 	.lede {
 		font-size: var(--text-lg);
 		line-height: var(--leading-lg);
+	}
+	/* A section heading: weight and space set it apart, and the lede stays the largest line. */
+	.section {
+		margin-block: var(--space-4) 0;
+		max-inline-size: var(--measure);
+		color: var(--color-text);
+		font-size: var(--text-base);
+		line-height: var(--leading-base);
+		font-weight: 700;
+	}
+	.section:first-child {
+		margin-block-start: 0;
 	}
 	.body {
 		display: flex;
