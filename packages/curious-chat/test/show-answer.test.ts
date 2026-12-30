@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { splitAnswer } from "../src/check-answer";
 import { cutRepetition } from "../src/cut-repetition";
+import { NO_TIMINGS } from "../src/declare-turn-trace";
 import { describeAnswerRun } from "../src/describe-answer-run";
 import { splitEmphasis } from "../src/emphasis";
 import { layOutAnswer } from "../src/lay-out-answer";
@@ -44,6 +45,7 @@ test("words about the given text go, a citation before a sentence moves after it
   expect(showAnswer("The text explicitly states that he died.", 1)).toBe("He died.");
   expect(showAnswer("He is not alive. The text explicitly states that he died [1].", 1))
     .toBe("He is not alive. He died [1].");
+  expect(showAnswer("The story also confirms that he died [1].", 1)).toBe("He died [1].");
   expect(showAnswer("According to Euronews, he died [1].", 1)).toBe("According to Euronews, he died [1].");
   expect(showAnswer("[1] It adds 300 jobs. [2] It aims for 40 launches.", 2))
     .toBe("It adds 300 jobs. [1] It aims for 40 launches. [2]");
@@ -91,6 +93,13 @@ test("an interjection goes but its sentence stays, and the model's story numberi
 
 test("the model's reasoning reads without the prompt's marker names", () => {
   expect(showReasoning("I will use only <<<UNTRUSTED_SOURCE_TEXT>>> and cite it.")).toBe("I will use only stories and cite it.");
+  expect(showReasoning("This UNTRUSTED source says so.")).toBe("The coverage says so.");
+});
+
+test("the stories the model calls the UNTRUSTED source read as the coverage, and their sentences stay", () => {
+  expect(showAnswer("**What the UNTRUSTED source says:**\nThe UNTRUSTED source text reports two developments [1]. "
+    + "No one in the UNTRUSTED_SOURCE_TEXT disputes it [1].", 1)).toBe("**What the coverage says**:\n"
+    + "The coverage reports two developments [1]. No one in the coverage disputes it [1].");
 });
 
 test("bold and italics stay as pairs, within limits, and stray marks go, even while written", () => {
@@ -160,9 +169,14 @@ test("an answer is what follows the reasoning, and none shows while it is unfini
 });
 
 test("the line under an answer names the model, the time, and the tokens and speed of both calls", () => {
-  const timings = { first_word_ms: 2140, prefill_tokens: 1612, prefill_tps: 280, decode_tokens: 84, decode_tps: 12.4 };
-  const rewrite = { first_word_ms: 300, prefill_tokens: 188, prefill_tps: 300, decode_tokens: 8, decode_tps: 20 };
-  const none = { first_word_ms: null, prefill_tokens: null, prefill_tps: null, decode_tokens: null, decode_tps: null };
+  const timings = {
+    first_word_ms: 2140, prefill_tokens: 1612, prefill_tps: 280, decode_tokens: 84, decode_tps: 12.4,
+    token_gap_ms: null,
+  };
+  const rewrite = {
+    first_word_ms: 300, prefill_tokens: 188, prefill_tps: 300, decode_tokens: 8, decode_tps: 20, token_gap_ms: null,
+  };
+  const none = NO_TIMINGS;
   const plain = (run: ReturnType<typeof describeAnswerRun>) =>
     [run.model, run.facts].map(part => part?.replaceAll("\u00a0", " ") ?? null);
   expect(plain(describeAnswerRun({ name: "Gemma 3 1B", device: "webgpu" }, timings, 14_600, rewrite))).toEqual([

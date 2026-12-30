@@ -149,7 +149,17 @@ export const CHAT_CONFIG_CHANGELOG = [{
 }, {
   version: "2026-12-30",
   change: "Add prompts.reply_start: a model that writes no answer is asked again with the answer started.",
-  why: "A small model sometimes ends its turn without writing a word.",
+}, {
+  version: "2026-12-30",
+  change: "Add rerank.search_share and rerank.older_share: the places stories only a search admitted, and those "
+    + "from before the window, may take.",
+  why: "A search could fill the answer with stories the question itself scored far below, and older, longer "
+    + "background stories could crowd out newer ones.",
+}, {
+  version: "2026-12-30",
+  change: "Add prompts.part_words and prompts.parts_note: a question that asks more than one thing is told to answer "
+    + "each part.",
+  why: "A question such as \"why ... and who benefits\" was answered for its first part only.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -274,6 +284,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
       "Once one story answers the question, a story scoring this high against a search is read too."),
     search_discount: z.number().nonnegative().describe(
       "Taken from a search's logit before it ranks a story beside the question's own."),
+    search_share: Share.describe("The most places stories only a search admitted may take."),
+    older_share: Share.describe("The most places stories from before the window take while a newer story answers."),
   }),
   weak_reply: z.string().min(1).describe(
     "Said when no story reaches keep_logit, without asking the model."),
@@ -300,6 +312,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
       .describe("What an answer to each question type must cover."),
     overview_instruction: Prompt.describe("Follows an overview question."),
     closing: Prompt.describe("Ends every instruction."),
+    part_words: Words.describe("Words that open a part of a question, at its start or after punctuation, and or or."),
+    parts_note: Prompt.describe("Added when a question opens more than one part."),
     dispute_words: Phrases.describe("Phrases by which a story's sentence denies or doubts a claim."),
     dispute_note: Prompt.describe(
       "Added when a story read denies or doubts something about the question."),

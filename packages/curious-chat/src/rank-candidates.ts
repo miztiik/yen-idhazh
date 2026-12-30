@@ -47,16 +47,22 @@ function oneTellingEach<T extends Candidate>(ordered: readonly T[], keep: number
  */
 function pickDiverse<T extends Candidate>(
   chosen: T[], pool: readonly T[], keep: number,
-  { relevance, words, lambda }: {
+  { relevance, words, lambda, may }: {
     relevance: (one: T) => number; words: (one: T) => ReadonlySet<string>; lambda: number;
+    /** Whether a story may join those chosen so far. */
+    may: (one: T, chosen: readonly T[]) => boolean;
   },
 ): T[] {
   const left = [...pool];
-  while (chosen.length < keep && left.length > 0) {
+  while (chosen.length < keep) {
+    const open = left.filter(one => may(one, chosen));
+    if (open.length === 0) break;
     const value = (one: T) => lambda * relevance(one)
       - (1 - lambda) * Math.max(0, ...chosen.map(other => overlap(words(one), words(other))));
-    const values = left.map(value);
-    chosen.push(...left.splice(values.indexOf(Math.max(...values)), 1));
+    const values = open.map(value);
+    const next = open[values.indexOf(Math.max(...values))]!;
+    left.splice(left.indexOf(next), 1);
+    chosen.push(next);
   }
   return chosen;
 }
@@ -64,13 +70,15 @@ function pickDiverse<T extends Candidate>(
 /**
  * At most `keep` stories that reach `floor` and come within `margin` of the best, chosen for relevance
  * and for saying what the others do not; else the best `weakKeep`. Once a story answers the question,
- * one a search scores at `search.keep` is read too, ranked at that score less `search.discount`. The
- * stories the last answer cited keep their place in at most half the slots, however the follow-up's
- * words score them. Without a reranker the retrieval order stands.
+ * one a search scores at `search.keep` is read too, ranked at that score less `search.discount`; such
+ * stories take at most `search.share` of the places. While a newer story answers, stories from before
+ * `older.before` take at most `older.share` of them. The stories the last answer cited
+ * keep their place in at most half the slots, however the follow-up's words score them. Without a
+ * reranker the retrieval order stands.
  */
 export async function rankCandidates<T extends Candidate>(
   query: string, candidates: readonly T[], judges: Judges | null,
-  { keep, charsMax, cited, floor, margin, weakKeep, lambda, stop, search }: {
+  { keep, charsMax, cited, floor, margin, weakKeep, lambda, stop, search, older }: {
     keep: number; charsMax: number; cited: readonly StoryRef[]; floor: number; weakKeep: number;
     /** A story scoring this far below the best one is not read. */
     margin: number;
@@ -79,7 +87,9 @@ export async function rankCandidates<T extends Candidate>(
     /** Words that say nothing, left out of the overlap between stories. */
     stop: ReadonlySet<string>;
     /** The model's searches beside the question. */
-    search?: { queries: readonly string[]; keep: number; discount: number };
+    search?: { queries: readonly string[]; keep: number; discount: number; share?: number };
+    /** Stories published before this UTC day are background. */
+    older?: { before: string | null; share: number };
   },
 ): Promise<Ranked<T>> {
   let logits: Map<string, number> | null = null;
@@ -113,8 +123,18 @@ export async function rankCandidates<T extends Candidate>(
   // Relevance from 0 at the floor to 1 at the best story, so overlap weighs against a comparable scale.
   const span = Math.max(Number.EPSILON, ...answering.map(one => best(one) - floor));
   const held = new Map(unique.map(one => [one, contentStems(passageOf(one, charsMax), stop)]));
+  const value = { relevance: (one: T) => (best(one) - floor) / span, words: (one: T) => held.get(one)!, lambda };
+  // A group's places are counted over the stories picked here, not the cited ones that keep theirs.
+  const within = (group: (one: T) => boolean, share: number) => (one: T, chosen: readonly T[]) =>
+    !group(one) || chosen.filter(other => !followed.includes(other) && group(other)).length < Math.ceil(keep * share);
+  const searchOnly = within(one => logit(one) < near, search?.share ?? 1);
+  const before = older?.before ?? null;
+  const isOlder = (one: T) => before !== null && one.date < before;
+  // While a newer story answers, older ones are only its background; when none does, they are the answer.
+  const newerAnswers = answering.some(one => !isOlder(one) && logit(one) >= near);
+  const background = within(isOlder, newerAnswers ? older?.share ?? 1 : 1);
   const kept = pickDiverse([...followed], answering, keep,
-    { relevance: one => (best(one) - floor) / span, words: one => held.get(one)!, lambda });
+    { ...value, may: (one, chosen) => searchOnly(one, chosen) && background(one, chosen) });
   if (kept.length > 0) return { kept, weak: false, logits, searchLogits };
   const closest = oneTellingEach([...unique].sort((a, b) => logit(b) - logit(a)), weakKeep);
   return { kept: closest, weak: unique.length > 0, logits, searchLogits };

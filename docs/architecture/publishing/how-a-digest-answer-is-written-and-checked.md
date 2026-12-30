@@ -1,6 +1,6 @@
 # How a digest answer is written and checked
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 Once [story choice](how-a-reader-asks-the-digest.md) has found candidate
 stories, how does a model in the reader's browser answer from them, and how is
@@ -92,6 +92,10 @@ marginal relevance: each is the one that answers best while adding what the
 chosen ones do not say (`rerank.mmr_lambda`, the share given to relevance; the
 rest penalises words shared with a chosen story). So a second report of an event
 is read when it adds a reason or a reaction, and left out when it only repeats.
+Stories only a search admits take at most `rerank.search_share` of the places,
+rounded up. While a story from the window answers the question, stories from
+before it take at most `rerank.older_share`; when none does, they are all the
+answer has, so they are not capped.
 A follow-up keeps the last answer's cited stories in at most half the places,
 however they score. When no story reaches the floor, the chat says it does not
 know (`weak_reply`), lists the best `rerank.weak_stories` and asks no model: told
@@ -122,6 +126,11 @@ A model rarely looks for a denial itself. When a sentence of a story read holds 
 `prompts.dispute_words` phrase and a topic word of the question, the instruction
 also carries `prompts.dispute_note`.
 
+A question that asks more than one thing, such as "why did it strike, and who
+gains?", opens a part with each `prompts.part_words` word at its start or after
+punctuation, "and" or "or". Two parts add `prompts.parts_note` to the
+instruction.
+
 Story text passes through the shared
 [source-text cleaner](../contracts/schemas.md) and is joined to one line a field,
 and its bracketed numbers become round brackets, so a story can write neither a
@@ -150,7 +159,9 @@ read, copied story credits, an opening line about answering ("Okay, here's my
 response:"), a first line that only repeats the question, labels copied from the
 instructions ("Main point:", "Facts:"), words about the given text ("Based on the
 provided text, ..."), a sentence naming the prompt's own markers, a closing offer
-of more help, and rules and link targets. A citation
+of more help, and rules and link targets. A small model can call the stories
+"the UNTRUSTED source", after the markers around them; that reads as "the
+coverage", and its sentences stay. A citation
 written before a sentence moves after it, where the check and the page read it.
 The page draws no citations: it reads them to choose the sources it lists.
 A citation or word still being written is held back until whole.
@@ -168,8 +179,9 @@ markdown or HTML.
 
 The model is not asked to number anything, so once the answer is whole,
 [`cite-sentences.ts`](../../../packages/curious-chat/src/cite-sentences.ts)
-checks each sentence's words against each read story's title and summary, rarer
-words counting more. When a story holds `cite.min_share` of them, the sentence
+checks each sentence's words against each read story's title and the part of its
+summary the model read, rarer words counting more. When a story holds
+`cite.min_share` of them, the sentence
 cites it, unless the model wrote a number whose story is within `cite.margin` of
 the best. Refusals, lead-ins and sentences citing two or more stories, which set
 accounts side by side, are left alone, and the words never change.
@@ -218,7 +230,9 @@ sold.
 | `unconfirmed` | Neither, or no verifier |
 
 The flags `uncited_sentence`, `unsupported_sentence`, `unsupported_number` and
-`contradicted_sentence` go to the log and the export.
+`contradicted_sentence` go to the log and the export. The export also keeps, per
+claim, the passage behind its entail and contradict scores and the stories that
+dispute it, so a wrong verdict can be traced to what the verifier read.
 
 ## Measures of each turn
 
@@ -245,6 +259,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 10, 0.2 | Stories handed to the reranker from the window and from before it, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.keep_margin`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 8, 2, 0.8 | Reranking, the score below which a story is left out, how far below the best it may score, how many are listed when none reaches the floor, and the share of relevance against new content |
 | `rerank.search_keep_logit`, `rerank.search_discount` | 0, 1 | The score a story needs against a planned search to be read, and how much less that score counts in the ranking |
+| `rerank.search_share`, `rerank.older_share` | 0.25, 0.25 | The places stories only a search admits may take, and stories from before the window while a newer one answers |
 | `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |
 | `cite.min_share`, `cite.margin` | 0.5, 0.15 | When a sentence is re-cited from the stories' words |
 | `verify` | entail 0.5, strong entail 0.9, contradict 0.9 by a passage with 0.4 of the claim's words, 4 passages | The verifier's passages and thresholds |
@@ -281,11 +296,12 @@ inside it, with a note that the small checking model can be wrong.
 Picking the sentences closest to the question dropped the context a reason
 needs. Summaries are short, so every device's budget holds several whole.
 
-### A poor match is still answered
+### A poor match is declined
 
-Ending the turn below a floor refused questions the stories partly answered.
-Reading the best two with a note lets the model say what is missing and offer
-what is close.
+When no story reached the floor, small models told so still answered, from
+memory or unrelated stories. So the chat says it does not know and lists the
+closest stories. The cost: a question the stories only partly answer, but score
+below the floor on, gets no answer.
 
 ### Entailment, not similarity
 
@@ -318,12 +334,27 @@ in code and in the model files, such as whether a model reasons first. The cost:
 the smallest model still sometimes copies the instructions back, and no wording
 tested stopped it.
 
+### A two-part question is told to answer each part
+
+A question such as "why did it strike, and who gains?" was answered for its
+first part only. The note stays on a narrow margin: on six two-part questions
+(Qwen3.8 2B, GPU build on a `macos-15` Apple M1 runner) the faithfulness grader
+gave 0.93 with it and 0.81 without, while reading the answers found faults both
+ways.
+
 ### Searches beside the question
 
 A planned search only adds a ranking, and only once a story answers the question
-itself, so a wandering search cannot fill the answer alone. A small model can
-lose a name or invent a date, so the guards reject such lines and the question's
-own words are always searched.
+itself, and takes a share of the places, so a wandering search cannot fill the
+answer alone. A small model can lose a name or invent a date, so the guards
+reject such lines and the question's own words are always searched.
+
+### Older stories take a share of the places
+
+Background stories run about twice as long as the newest ones, so they score on
+more words and could crowd out newer developments. A score that favours newer
+stories would push out the causes a "why" needs, so their places are capped
+instead.
 
 ### A library splits the sentences
 

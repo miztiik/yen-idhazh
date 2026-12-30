@@ -1,6 +1,6 @@
 # Autotuning summary quality: the metrics and the loop
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-30
 
 How yen-idhazh measures whether a summary is good, and how the thresholds tune themselves with no human
 in the loop.
@@ -110,7 +110,7 @@ visible and recoverable and a watch touches no reader at all.
 
 ## The publish gate - "content decides its future"
 
-Today HHEM sets a display badge and the item publishes anyway. The loop promotes that to a decision,
+Today HHEM sets a saved band and the item publishes anyway, with no mark for the reader. The loop promotes that to a decision,
 and the decision is a **veto chain, never a composite** - averaging these axes into one number would
 dilute the one reliable signal (HHEM) with different instruments and erase which axis fired, so the
 gate reads each metric separately and takes the most severe action any of them earns. A displayed
@@ -150,7 +150,7 @@ sample.
 
 | Option | Why it was rejected | What would bring it back |
 | --- | --- | --- |
-| UniEval, a learned judge scoring all four axes at once (T5-base, about 220 MB) | It is an encoder-decoder, so llama.cpp cannot serve it as it stands. Adopting it means either a GGUF conversion path nobody has walked or a second inference runtime on a 4 vCPU runner beside the one already there, and it was never measured against the retained instruments. | The retained instruments failing to separate a good summary from a bad one, which is a question the recorded-only columns answer before any of them gates anything. Authority: Andre on the quality case, Carmack on the runtime cost, 2026-09-18. |
+| UniEval, a learned judge scoring four axes at once (T5-base) | It now exists as a standalone saved-summary comparison service and workflow, not as a Digest selector or gate. It has its own schemas and runtime, but no human-rated Digest sample, persisted publication evidence or Council/console contract. | A measured sampled evaluation gain over retained HHEM and the current saved-summary instrument. Do not call standalone execution adoption. |
 
 ## See also
 

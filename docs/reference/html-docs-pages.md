@@ -1,6 +1,6 @@
 # The HTML docs pages
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 Which files make up the interactive HTML docs, what does a page need to join
 them, and how does the site serve them? The site serves them under `/docs/`,
@@ -62,7 +62,9 @@ stories pages,
 [explain-top-stories.test.ts](../../services/top-stories/test/explain-top-stories.test.ts)
 runs their example day through the real selector. For the planner pages,
 [explain-digest-plan.test.ts](../../services/feed-ingest-plan/test/explain-digest-plan.test.ts)
-runs their examples and recorded runs through the planner's code. For the Topics
+runs their examples and recorded runs through the planner's code. The Summaries
+pages take the confidence band thresholds from the planner pages' script, so the
+same test holds them. For the Topics
 pages,
 [explain-topic-pages.test.ts](../../services/track-topics/test/explain-topic-pages.test.ts)
 holds their numbers to the topic run's config and runs their examples through its

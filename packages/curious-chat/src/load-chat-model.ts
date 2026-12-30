@@ -2,6 +2,7 @@
 import { cutRepetition } from "./cut-repetition";
 import type { LadderStep } from "./declare-chat-config";
 import type { ExportedTurn } from "./declare-chat-export";
+import { findQuantile } from "./find-quantile";
 import { promptOpensReasoning, splitReply, THINK_TAGS } from "./split-reply";
 
 type Transformers = typeof import("@huggingface/transformers");
@@ -107,7 +108,7 @@ export async function loadChatModel(
     let answer = "";
     let thought: string | null = null;
     let decoded = 0;
-    let firstTokenAt: number | null = null;
+    const tokenAt: number[] = [];
     let firstWordAt: number | null = null;
     const stopping = new InterruptableStoppingCriteria();
     const split = () => {
@@ -131,7 +132,7 @@ export async function loadChatModel(
         onText?.(answer, thought);
       },
       token_callback_function: tokens => {
-        firstTokenAt ??= performance.now();
+        tokenAt.push(performance.now());
         decoded += tokens.length;
       },
     });
@@ -151,6 +152,7 @@ export async function loadChatModel(
       signal?.removeEventListener("abort", stop);
     }
     const ended = performance.now();
+    const firstTokenAt = tokenAt[0] ?? null;
     const firstTokenMs = firstTokenAt === null ? null : firstTokenAt - started;
     const prompt_tokens = inputs.input_ids.dims.at(-1) ?? 0;
     const decodeSeconds = firstTokenAt === null ? 0 : (ended - firstTokenAt) / 1000;
@@ -165,12 +167,20 @@ export async function loadChatModel(
         prefill_tps: firstTokenMs ? round(prompt_tokens / (firstTokenMs / 1000)) : null,
         decode_tokens: decoded,
         decode_tps: decoded > 1 && decodeSeconds > 0 ? round((decoded - 1) / decodeSeconds) : null,
+        token_gap_ms: readTokenGaps(tokenAt),
       },
     };
   }
 
   if (step.device === "webgpu") await reply([{ role: "user", content: "Say hello." }], { maxNewTokens: 4 });
   return { revision: commit, reasoningTokens: step.reasoning?.tokens ?? 0, reply, countTokens };
+}
+
+/** The gaps between tokens: a stall shows in the p95 and longest gap, which the speed averages away. */
+export function readTokenGaps(at: readonly number[]): ChatReply["timings"]["token_gap_ms"] {
+  const gaps = at.slice(1).map((time, index) => Math.round(time - at[index]!));
+  if (gaps.length === 0) return null;
+  return { p50: findQuantile(gaps, 0.5)!, p95: findQuantile(gaps, 0.95)!, max: Math.max(...gaps) };
 }
 
 /** The system message with a model's own switch at its end. */

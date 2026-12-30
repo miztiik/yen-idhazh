@@ -1,6 +1,6 @@
 # How a reader asks the digest
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 Which stories does an answer to a question about the digest read? A model in the
 reader's browser writes the answer from those stories and no others, so the
@@ -118,7 +118,7 @@ and may find that it is only small talk.
 | --- | --- | --- |
 | `chat` | Only `small_talk` phrases ("thank you", "who are you"), or the model calls it small talk and no story answers | Nothing. Plain phrases get their configured reply; otherwise the model replies briefly |
 | `count` | A count phrase ("how many stories", "how often"). A topic may sit inside it: "how many Nvidia stories" | Every headline in the window holding every topic word. Code writes the sentence, so a model never states a count |
-| `follow_up` | An earlier turn, and a follow-up word ("it", "what about"), "why" or "how" alone with no topic word and no date, or a tapped suggestion | The new question, the previous plus the new, and the model's question and searches. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
+| `follow_up` | An earlier turn, and a follow-up word ("it", "what about"), "why" or "how" alone with no topic word and no date, or a tapped suggestion | The new question, the carried earlier ones plus the new, and the model's question and searches. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
 | `overview` | An overview phrase ("front page"), or no topic word left | The window's day leads, newest day first, then the highest `rank_score`. Days with too few leads give their other stories, never a second telling of a kept one |
 | `question` | Everything else | Meaning ranking over the month index above `retrieve.similarity_floor`, fused with headline words, for the question and the model's question and searches |
 
@@ -126,6 +126,11 @@ and may find that it is only small talk.
 phrase. Words written in capitals inside mixed-case text are never stop words, so
 "US tariffs" keeps "US" while "tell us" drops "us". Headline matching compares
 word stems, so "tariffs" finds "Tariff".
+
+A follow-up carries the conversation's first question and the last two after it
+that name a topic or a date, so a long chain never glues every question
+together. Only the reader's words are carried: a model's rewrite may echo a
+story's title.
 
 A count that points back, such as "how many mention it?", counts the previous
 question's topic.
@@ -147,7 +152,8 @@ it, and can reach back `max_window_days` days:
 - "since" runs the named period to today.
 
 Several dates span from the first to the last. Dates wholly outside reach read
-nothing. A follow-up that names no date keeps the previous question's. Date words
+nothing. A follow-up that names no date keeps the dates its carried questions
+name. Date words
 leave the text that is ranked. Weekday names are not read as dates.
 
 What happened in a period is often reported after it, so a question or a

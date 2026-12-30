@@ -15,11 +15,14 @@ test("the committed settings are accepted, and a budget with no room for its pro
 const exported: ChatExport = {
   version: CHAT_EXPORT_VERSION,
   app_build: "1766736000000",
+  app_commit: null,
   model: {
     id: "gemma-3-1b-cpu", repo: "onnx-community/gemma-3-1b-it-ONNX",
     revision: "a58439f40017d3b99c7d378ff525e54e0ba08ebf", dtype: "int8", device: "wasm",
   },
-  device: { user_agent: "Mozilla/5.0", mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0 },
+  device: {
+    user_agent: "Mozilla/5.0", mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0, gpu: null,
+  },
   load_attempts: [
     { step_id: "gemma-4-e2b", outcome: "skipped", reason: "this browser has no WebGPU", ms: null },
     { step_id: "gemma-3-1b-cpu", outcome: "ready", reason: null, ms: 12150.5 },
@@ -28,7 +31,10 @@ const exported: ChatExport = {
     question: "When will the library stay open later?", kind: "question", window: null, stories: [],
     prompt: "<start_of_turn>user\n...", answer: "From March [1].", reasoning: "The notice says March.",
     memory_answer: null, flags: [],
-    timings: { first_word_ms: 11000, prefill_tokens: 250, prefill_tps: 22.7, decode_tokens: 40, decode_tps: 4.8 },
+    timings: {
+      first_word_ms: 11000, prefill_tokens: 250, prefill_tps: 22.7, decode_tokens: 40, decode_tps: 4.8,
+      token_gap_ms: { p50: 200, p95: 260, max: 900 },
+    },
     total_ms: 21000, feedback: null, error: null, model: null, trace: null,
   }],
 };
@@ -47,6 +53,16 @@ test("an export survives being saved and read back, and one saved before a turn 
     helpers: { reranker: null, verifier: null }, metrics: null,
   } };
   expect(ChatExportSchema.parse({ ...exported, turns: [traced] }).turns[0]!.trace!.query!.timings).toBeNull();
+  // A file saved before the commit, the GPU, the time splits and the token gaps were kept.
+  const { app_commit: _commit, ...before } = exported;
+  const { gpu: _gpu, ...device } = exported.device;
+  const { token_gap_ms: _gap, ...timings } = exported.turns[0]!.timings;
+  const old = ChatExportSchema.parse(
+    { ...before, device, version: "2026-12-29", turns: [{ ...traced, timings }] });
+  const [turn0] = old.turns;
+  expect([old.app_commit, old.device.gpu, turn0!.timings.token_gap_ms,
+    turn0!.trace!.retrieval, turn0!.trace!.queued_ms, turn0!.trace!.first_try])
+    .toEqual([null, null, null, null, null, null]);
 });
 
 test("each event is a CloudEvent that carries the matching export object", () => {

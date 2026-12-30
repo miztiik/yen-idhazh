@@ -1,6 +1,7 @@
 /** Which fresh worker holds one ladder step's model, and how does the page talk to it? */
 import { base } from '$app/paths';
 import type { LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
+import { NO_TIMINGS } from '../../../../packages/curious-chat/src/declare-turn-trace';
 import type { ChatMessage, ChatReply } from '../../../../packages/curious-chat/src/load-chat-model';
 import type { AnswerModel } from '../../../../packages/curious-chat/src/run-chat-turn';
 import type { ChatWorkerAnswer, ChatWorkerRequest } from './chat-model-worker';
@@ -133,10 +134,5 @@ async function openWorker(
 
 /** The reply of a stop that ended its worker, or came first: no prompt or timings are known. */
 function stoppedReply(answer: string, reasoning: string | null): ChatReply {
-	return {
-		prompt: '',
-		answer,
-		reasoning,
-		timings: { first_word_ms: null, prefill_tokens: null, prefill_tps: null, decode_tokens: null, decode_tps: null }
-	};
+	return { prompt: '', answer, reasoning, timings: NO_TIMINGS };
 }

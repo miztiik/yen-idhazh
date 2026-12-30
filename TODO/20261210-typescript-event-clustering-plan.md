@@ -451,7 +451,6 @@ Table O - Rejected alternatives
     - `docs/concepts/partitions.md`
     - `docs/concepts/placement.md`
     - `docs/reference/repository-layout.md`
-    - `TODO/20261008-63-topic-event-story-clustering-plan.md`
     - `TODO/20261210-typescript-event-clustering-plan.md`
 - **Acceptance gates:**
   - Local: `npm --prefix frontend run test:changed -- --list`, `npm --prefix frontend run test:changed -- --group all`, and bounded repository search across `backend/`, `frontend/`, `services/`, `packages/`, `tools/`, `config/`, `.github/`, and `docs/` confirming zero remaining imports or references to `idhazh.similarity`, `idhazh.content_similarity_judge`, `cluster_stories`, `group_story_window`, `assemble.same_story`, `build_title_vectors`, or `leading_stories`.
@@ -465,7 +464,7 @@ Table P - Decisions
 | P1 | Move `vector_bytes` into `backend/idhazh/embed.py` before deleting `group_story_window.py` so monthly browser-search index construction (`assemble.py` + `backfill_vectors.py`) retains its int8 byte serializer with zero clustering imports. | Fowler |
 | P2 | Remove `assemble.same_story` and `assemble.same_story_window_hours` from `config/idhazh.json` and `SameStoryConfig` from `backend/idhazh/contracts/knobs/placement.py` only in Row #7 after Row #3 (Python runtime consumers) and Row #6 (`frontend/src/lib/server/config.ts` `committedFloor()`) have both cut over to `config/cluster-stories/` (reader-before-writer ordering). | Fowler |
 | P3 | Keep non-clustering `backend/idhazh/story_dataset/` archive/checkpoint/retrieval modules (`.github/workflows/story-archive-encoding.yml`), removing only `predictions.py` connected-components clustering and `metrics.py` once Row #1 and Row #2 replace them in TypeScript. | Fowler |
-| P4 | Update the status banner on `TODO/20261008-63-topic-event-story-clustering-plan.md` so it no longer points readers at `backend/idhazh/assemble.py` as the live clustering owner. | Fowler |
+| P4 | The old Python-clustering plan is historical and retired. Current story/event clustering ownership is `services/cluster-stories/` and `services/track-topics/`; no living status banner needs updating. | Fowler |
 
 Table Q - Rejected alternatives
 

@@ -1,6 +1,6 @@
 # Which model answers on a reader's device
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 Which model writes an answer about the digest in this reader's browser, and what
 happens when it cannot load? A worker loads the reader's choice, or else the
@@ -180,14 +180,16 @@ A stop given during an answer ends it with the words written so far:
 ## What is recorded
 
 The chat page saves a [chat export](../../../packages/curious-chat/src/declare-chat-export.ts)
-when the reader asks for one: the app build, the model held, the device, every
-load attempt, and each question with its stories, prompt, answer, the model that
-wrote it, memory answer, flags, timings, the reader's verdict and a trace of
-each stage - the query with its intent and searches, every candidate with its scores, each
-sentence's verdict, stage times, helper models and the turn's
-measures. The [events](../../../packages/curious-chat/src/declare-chat-events.ts)
-for the same facts are CloudEvents written to the browser console. Neither is
-sent anywhere.
+when the reader asks for one: the app build and the commit it came from, the model
+held, the device and its GPU, every load attempt, and each question with its
+stories, prompt, answer, the model that wrote it, memory answer, flags, timings,
+the reader's verdict and a trace of each stage - the query with its intent and
+searches, every candidate with its scores, a first answer that showed nothing,
+each sentence's verdict, stage times, where retrieval, the check and any wait went,
+helper models and the turn's measures. Every call to the chat model keeps its
+timings, with the gaps between the tokens it wrote. The
+[events](../../../packages/curious-chat/src/declare-chat-events.ts) for the same
+facts are CloudEvents written to the browser console. Neither is sent anywhere.
 
 ## Limits
 

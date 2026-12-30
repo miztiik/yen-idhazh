@@ -202,7 +202,9 @@
       "weak_stories": 2,
       "mmr_lambda": 0.8,
       "search_keep_logit": 0,
-      "search_discount": 1
+      "search_discount": 1,
+      "search_share": 0.25,
+      "older_share": 0.25
     },
     "weak_reply": "I don't know. None of the stories answer that.",
     "cite": { "min_share": 0.5, "margin": 0.15 },
@@ -228,6 +230,8 @@
       },
       "overview_instruction": "Give each separate development its own list item, a sentence or two each.",
       "closing": "At most three short paragraphs, or a short list.",
+      "part_words": ["why", "who", "what", "how", "when", "where", "which"],
+      "parts_note": "Answer every part of the question.",
       "dispute_words": [
         "denied", "denies", "deny", "denial", "disputed", "disputes", "dispute", "rejected", "rejects", "doubt",
         "doubts", "unverified", "unconfirmed", "no evidence", "without evidence", "no direct evidence",

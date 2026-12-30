@@ -7,9 +7,11 @@ import { writeStoryText } from "@idhazh/curious-chat/build-answer-prompt";
 import { ChatBackgroundSchema, ChatCasesSchema, type ChatCase } from "@idhazh/curious-chat/chat-cases";
 import type { BrowserChatSettings } from "@idhazh/curious-chat/chat-config";
 import { splitAnswer, type Embed } from "@idhazh/curious-chat/check-answer";
+import { classifyQuestion } from "@idhazh/curious-chat/classify-question";
 import { loadChatModel, type LoadedChatModel, type ModelRuntimeEnv } from "@idhazh/curious-chat/load-chat-model";
 import { loadJudges, type Judges } from "@idhazh/curious-chat/load-helper-models";
 import { measureTurn } from "@idhazh/curious-chat/measure-turn";
+import { rememberTurn } from "@idhazh/curious-chat/record-chat-turn";
 import { answerLimit, runChatTurn, type TurnRequest } from "@idhazh/curious-chat/run-chat-turn";
 import {
   AnswerRunSchema, DeviceClassSchema, EVAL_RECORDS_VERSION, RuntimeSchema, type AnswerRecord,
@@ -30,17 +32,15 @@ interface AnswerParts {
   settings: BrowserChatSettings;
 }
 
-/** The previous turn as the page remembers it: its answer's [n] marks cite the case's stories in order. */
-function earlierTurn(one: ChatCase): TurnRequest["earlier"] {
-  const previous = one.earlier_turns.at(-1);
-  if (!previous) return null;
-  const cited = [...new Set(splitAnswer(previous.answer).flatMap(sentence => sentence.wrote))]
-    .flatMap(number => one.stories[number - 1] ?? []);
-  return {
-    question: previous.question,
-    cited: cited.map(({ date, item_id }) => ({ date, item_id })),
-    title: cited[0]?.title ?? null,
-  };
+/** What the page remembers after the case's earlier turns: each answer's [n] marks cite its stories in order. */
+function earlierTurns(one: ChatCase, settings: BrowserChatSettings): TurnRequest["earlier"] {
+  return one.earlier_turns.reduce<TurnRequest["earlier"]>((earlier, turn) => {
+    const stories = [...new Set(splitAnswer(turn.answer).flatMap(sentence => sentence.wrote))]
+      .flatMap(number => one.stories[number - 1] ?? []);
+    const { kind } = classifyQuestion(turn.question, earlier !== null, settings);
+    const cited = stories.map(({ date, item_id }) => ({ date, item_id }));
+    return rememberTurn(turn.question, { kind, cited, stories }, earlier, settings);
+  }, null);
 }
 
 async function answerCase(
@@ -48,7 +48,7 @@ async function answerCase(
   reader: Parameters<typeof runChatTurn>[1]["reader"], { model, embed, judges, settings }: AnswerParts,
 ): Promise<AnswerRecord> {
   const result = await runChatTurn({
-    budget, question: one.question, earlier: earlierTurn(one),
+    budget, question: one.question, earlier: earlierTurns(one, settings),
     // The case's newest story day stands for today.
     today: one.stories.map(story => story.date).sort().at(-1)!,
   }, { model, judges, reader }, settings);

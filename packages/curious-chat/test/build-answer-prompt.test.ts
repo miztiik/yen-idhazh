@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fitAnswerPrompt, wholeSentences, writeStoryText, type PromptStory, type PromptTurn } from "../src/build-answer-prompt";
 import { ChatConfigSchema } from "../src/declare-chat-config";
-import { appendSystemSuffix, type ChatMessage } from "../src/load-chat-model";
+import { appendSystemSuffix, readTokenGaps, type ChatMessage } from "../src/load-chat-model";
 
 const { browser: settings } = ChatConfigSchema.parse(
   await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
@@ -79,9 +79,27 @@ test("an answer is asked to name the dispute when a story denies or doubts somet
   expect(await instruction([stories[0]!, stories[2]!])).not.toContain(settings.prompts.dispute_note);
 });
 
+test("a question that asks two things is told to answer each", async () => {
+  for (const [question, parts] of [
+    ["why did trump attack cuba - who benefits?", true],
+    ["How much is it investing, and how many jobs will that create?", true],
+    ["What happened when the court ruled?", false],
+  ] as const) {
+    const { messages } = await fitAnswerPrompt(turn({ question }), settings, budget, words);
+    expect(messages[1]!.content.includes(settings.prompts.parts_note)).toBe(parts);
+  }
+});
+
 test("a model's switch ends the system message and leaves the others", () => {
   const messages: ChatMessage[] = [{ role: "system", content: "Rules." }, { role: "user", content: "Question?" }];
   expect(appendSystemSuffix(messages, "/system_override"))
     .toEqual([{ role: "system", content: "Rules.\n/system_override" }, { role: "user", content: "Question?" }]);
   expect(appendSystemSuffix(messages, undefined)).toBe(messages);
+});
+
+test("a stall between tokens shows in the longest gap; one token has no gap", () => {
+  // Twenty gaps of 10 ms and one of 500 ms.
+  const at = [0, ...Array.from({ length: 20 }, (_, i) => (i + 1) * 10), 700];
+  expect(readTokenGaps(at)).toEqual({ p50: 10, p95: 10, max: 500 });
+  expect(readTokenGaps([42])).toBeNull();
 });

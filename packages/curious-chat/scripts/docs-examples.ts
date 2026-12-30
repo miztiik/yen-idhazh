@@ -70,10 +70,10 @@ export const CLAIM = {
 const GIGABYTES_2 = 2_147_483_644;
 
 export const DEVICES: readonly (DeviceReport & { label: string })[] = [
-  { label: "Recent laptop or desktop", user_agent: "", mobile: false, webgpu: true, shader_f16: true, max_binding_bytes: GIGABYTES_2 },
-  { label: "Older graphics card", user_agent: "", mobile: false, webgpu: true, shader_f16: false, max_binding_bytes: GIGABYTES_2 },
-  { label: "Phone with WebGPU", user_agent: "", mobile: true, webgpu: true, shader_f16: true, max_binding_bytes: 268_435_456 },
-  { label: "No WebGPU", user_agent: "", mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0 },
+  { label: "Recent laptop or desktop", user_agent: "", mobile: false, webgpu: true, shader_f16: true, max_binding_bytes: GIGABYTES_2, gpu: null },
+  { label: "Older graphics card", user_agent: "", mobile: false, webgpu: true, shader_f16: false, max_binding_bytes: GIGABYTES_2, gpu: null },
+  { label: "Phone with WebGPU", user_agent: "", mobile: true, webgpu: true, shader_f16: true, max_binding_bytes: 268_435_456, gpu: null },
+  { label: "No WebGPU", user_agent: "", mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0, gpu: null },
 ];
 
 /** What each console event says happened; the type keeps one note per event. */
@@ -95,13 +95,15 @@ export const EVENT_NOTES: Record<ChatEventType, string> = {
 
 /** What "Save this conversation" writes, for one made-up question. */
 export const SAVED_CONVERSATION: ChatExport = {
-  version: "2026-12-29",
+  version: "2026-12-30",
   app_build: "example",
+  app_commit: null,
   model: {
     id: "gemma-3-1b-gpu", repo: "onnx-community/gemma-3-1b-it-ONNX", revision: null, dtype: "q4", device: "webgpu",
   },
   device: {
     user_agent: "example browser", mobile: false, webgpu: true, shader_f16: false, max_binding_bytes: GIGABYTES_2,
+    gpu: { vendor: "example", architecture: "example" },
   },
   load_attempts: [
     { step_id: "qwen3-8-2b", outcome: "skipped", reason: "the GPU has no 16-bit float support (shader-f16)", ms: null },
@@ -117,7 +119,10 @@ export const SAVED_CONVERSATION: ChatExport = {
     reasoning: null,
     memory_answer: null,
     flags: [],
-    timings: { first_word_ms: 900, prefill_tokens: 1450, prefill_tps: 420, decode_tokens: 62, decode_tps: 18 },
+    timings: {
+      first_word_ms: 900, prefill_tokens: 1450, prefill_tps: 420, decode_tokens: 62, decode_tps: 18,
+      token_gap_ms: { p50: 54, p95: 71, max: 320 },
+    },
     total_ms: 6100,
     feedback: { thumb: "up", reason: null },
     error: null,
@@ -141,9 +146,12 @@ export const SAVED_CONVERSATION: ChatExport = {
       },
       candidates: [{ date: "2026-12-29", item_id: "chips", score: 0.0328, rerank: 4.2, search_rerank: null, kept: true }],
       evidence: [],
+      first_try: null,
       sentences: [{
         text: "Officials widened the rules to a third country.", wrote: [1], cites: [1], supporting: [1],
-        assigned: false, claim: true, verdict: "supported", entail: 0.97, contradict: 0.01, flags: [],
+        assigned: false, claim: true, verdict: "supported", entail: 0.97, contradict: 0.01,
+        entail_from: { story: 1, passage: "The passage that entails it most." },
+        contradict_from: { story: 1, passage: "The passage that contradicts it most." }, disputing: [], flags: [],
       }],
       left_out: 0,
       stage_ms: { query: 2, retrieve: 80, rerank: 310, respond: 4200, score: 700 },
@@ -151,13 +159,26 @@ export const SAVED_CONVERSATION: ChatExport = {
       metrics: {
         faithfulness: 1, context_precision: 1, answer_relevancy: 0.86,
         generated_question: "What changed in the chip export rules?",
-        question_reply: "What changed in the chip export rules?", contradicted: false, score: 0.9247,
+        question_reply: "What changed in the chip export rules?",
+        question_timings: {
+          first_word_ms: 300, prefill_tokens: 120, prefill_tps: 420, decode_tokens: 9, decode_tps: 18,
+          token_gap_ms: { p50: 54, p95: 60, max: 60 },
+        },
+        contradicted: false, score: 0.9247,
       },
       follow_ups: {
         reply: "1. Why did the government widen the chip export rules?\n2. Will exporters get longer to adjust?",
         questions: ["Why did the government widen the chip export rules?", "Will exporters get longer to adjust?"],
         rejected: [],
+        timings: {
+          first_word_ms: 310, prefill_tokens: 180, prefill_tps: 420, decode_tokens: 24, decode_tps: 18,
+          token_gap_ms: { p50: 55, p95: 62, max: 64 },
+        },
       },
+      retrieval: { windows_ms: 40, rank_ms: 25, days_ms: 15, days_read: 1 },
+      check_ms: 600,
+      queued_ms: 0,
+      helpers_ms: 2,
     },
   }],
 };
