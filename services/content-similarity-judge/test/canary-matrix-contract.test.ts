@@ -15,6 +15,7 @@ import {
 } from "../src/read-canary-matrix";
 import type { PublishedDay } from "../src/read-published-sides";
 import { selectNearLinePairs } from "../src/select-canary-matrix-cli";
+import { selectNamedPairs } from "../src/select-named-pairs-cli";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const key = (name: string) => sha(`https://example.test/${name}`);
@@ -78,6 +79,22 @@ test("a full run asks the ten YES or NO canaries and each near-line pair once, s
   expect(sliced.map(one => one.id).sort()).toEqual(input.cases.map(one => one.id).sort());
 });
 
+test("a named list asks exactly its pairs, whatever their score, beside the known cases", async () => {
+  const days = [day("2026-12-19", [pair("fire", 0.95)], false),
+    day("2026-12-20", [pair("fire", 0.95), pair("vote", 0.5), pair("other", 0.86)])];
+  const named = selectNamedPairs(days, [sha("vote"), sha("fire")]);
+  expect(named).toMatchObject({ selection: "named", min_score: 0.5, max_score: 0.95, eligible: 2 });
+  expect(named.days).toEqual([{ date: "2026-12-19", trusted: false, eligible: 0 },
+    { date: "2026-12-20", trusted: true, eligible: 2 }]);
+  expect(() => selectNamedPairs(days, [sha("vote"), sha("gone")])).toThrow(sha("gone"));
+  const sides = published("2026-12-20", ["fire-a", "fire-b", "vote-a", "vote-b"]);
+  const input = await readMatrixInput({ configRoot: DEFAULT_CONFIG_DIR, gitSha: "a".repeat(40),
+    casesText: JSON.stringify(named), readDay: async date => date === sides.date ? sides : null });
+  expect(input.cases.filter(one => one.cohort === "known")).toHaveLength(10);
+  expect(input.cases.filter(one => one.cohort === "named").map(one => [one.id, one.left.summary, one.pair?.date]))
+    .toEqual([[sha("vote"), "vote-a as of 2026-12-20.", "2026-12-20"], [sha("fire"), "fire-a as of 2026-12-20.", "2026-12-20"]]);
+});
+
 async function proofInput() {
   const input = await readMatrixInput({ configRoot: DEFAULT_CONFIG_DIR, gitSha: "a".repeat(40), casesText: null,
     readDay: async () => null });
@@ -94,8 +111,10 @@ test("each reading streams the fenced summaries in the pair's order and asks for
     const request = buildMatrixRequest(input, entry, { ...one, reading_order });
     expect(request).toMatchObject({ stream: true, stream_options: { include_usage: true }, reasoning_budget_tokens: 128 });
     const [system, user] = request.messages;
-    expect(system!.content).toContain("at most 140 characters");
+    expect(system!.content).toContain("under 140 characters");
     expect(user!.content).not.toContain("UNCLEAR");
+    expect(user!.content).toContain("under 140 characters");
+    expect(user!.content).not.toContain("{max_chars}");
     const [first, second] = reading_order === "as_filed" ? [one.left, one.right] : [one.right, one.left];
     expect(user!.content.indexOf(first.summary.slice(0, 80))).toBeGreaterThan(0);
     expect(user!.content.indexOf(second.summary.slice(0, 80))).toBeGreaterThan(user!.content.indexOf(first.summary.slice(0, 80)));
@@ -111,18 +130,30 @@ test("each reading streams the fenced summaries in the pair's order and asks for
 const reply = (content: string, finish_reason = "stop") => ({
   choices: [{ index: 0, finish_reason, message: { role: "assistant" as const, content, reasoning_content: "Thought." } }],
   usage: { prompt_tokens: 9, completion_tokens: 4 },
+  timings: { prompt_n: 7, prompt_ms: 140.5, predicted_n: 4, predicted_ms: 800, cache_n: 2 },
 });
 
-test("an answer needs a verdict and a printable reason, and a failed stream keeps what arrived", async () => {
+test("a readable verdict stands whatever its reason, and a failed stream keeps what arrived", async () => {
   const { input, entry } = await proofInput();
   const request = buildMatrixRequest(input, entry, input.cases[0]!);
   const ask = (stream: MatrixClient["stream"], signal = new AbortController().signal) => askMatrixPair({ stream }, request,
     { maxChars: 140, timeoutMs: 1000, signal, log: streamedReplyLog("test", () => {}) });
-  expect(await ask(async () => reply('{"verdict":"YES","reason":"Same fire."}')))
-    .toMatchObject({ state: "accepted", verdict: "YES", reason: "Same fire.", finish: "stop", completion_tokens: 4 });
+  expect(await ask(async () => reply('{"verdict":"YES","reason":"Same fire."}'))).toMatchObject({
+    state: "accepted", verdict: "YES", reason: "Same fire.", reason_cleaned: false, finish: "stop", completion_tokens: 4,
+    timings: { prompt_n: 7, prompt_ms: 140.5, predicted_n: 4, predicted_ms: 800 },
+  });
+  for (const [content, reason, reason_cleaned, reason_other_characters] of [
+    ['{"verdict":"NO"}', "", false, false],
+    [JSON.stringify({ verdict: "NO", reason: "Caf\u00e9 \u2014 fire\u2019s." }), "Cafe - fire's.", true, false],
+    [JSON.stringify({ verdict: "NO", reason: "\u706b fire." }), "? fire.", true, true],
+    [JSON.stringify({ verdict: "NO", reason: "x".repeat(141) }), "x".repeat(140), true, false],
+  ] as const) {
+    expect(await ask(async () => reply(content))).toMatchObject(
+      { state: "accepted", verdict: "NO", reason, reason_cleaned, reason_other_characters });
+  }
   for (const [content, finish, refusal] of [
-    ['{"verdict":"NO"}', "stop", "answer_shape"], ['{"verdict":"UNCLEAR","reason":"No date."}', "stop", "answer_shape"],
-    [JSON.stringify({ verdict: "NO", reason: "Caf\u00e9 fire." }), "stop", "reason_characters"],
+    ['{"verdict":"UNCLEAR","reason":"No date."}', "stop", "answer_shape"],
+    ['{"verdict":"NO","reason":"A.","more":1}', "stop", "answer_shape"],
     ['{"verdict":"NO","reason":"Cut', "length", "finish"],
   ] as const) {
     expect(await ask(async () => reply(content, finish))).toMatchObject({ state: "invalid", refusal, answer: "" });
@@ -133,7 +164,7 @@ test("an answer needs a verdict and a printable reason, and a failed stream keep
     throw new ServingApiError("MODEL_UNREACHABLE");
   };
   expect(await ask(broken)).toMatchObject({
-    state: "transport_error", failure: "MODEL_UNREACHABLE", thinking: "Half a thought", answer: '{"verdict":',
+    state: "transport_error", failure: "MODEL_UNREACHABLE", thinking: "Half a thought", answer: '{"verdict":', timings: null,
   });
   const stop = new AbortController();
   expect(await ask(async (_request, onDelta) => {
@@ -181,9 +212,16 @@ test("a saved result must hold its slice's cases in their order, with nothing re
   const saved = result(input, "not_run");
   expect(() => admitMatrixResult(input, { ...saved, slots: saved.slots.slice(1) })).toThrow("frozen input");
   const read = { ...saved.slots[0]!, reading: { state: "timeout" as const, request_sha256: "e".repeat(64), wall_ms: 1,
-    finish: null, prompt_tokens: null, completion_tokens: null, thought_tokens: null, thinking: "partial", answer: "" } };
+    finish: null, prompt_tokens: null, completion_tokens: null, thought_tokens: null, timings: null,
+    thinking: "partial", answer: "" } };
   expect(() => admitMatrixResult(input, { ...saved, slots: [read, ...saved.slots.slice(1)] })).toThrow("reasoning proof");
   expect(admitMatrixResult(input, { ...saved, proof: "proved", slots: [read, ...saved.slots.slice(1)] }).slots[0])
     .toEqual(read);
+  // A 2026-12-29 reading has no server timings or reason flags; it reads back with none.
+  const { timings: _timings, ...before } = read.reading;
+  const earlier = { ...read, reading: { ...before, state: "accepted" as const, verdict: "NO" as const, reason: "Other." } };
+  expect(admitMatrixResult(input, {
+    ...saved, version: "2026-12-29", proof: "proved", slots: [earlier, ...saved.slots.slice(1)],
+  }).slots[0]!.reading).toMatchObject({ timings: null, reason_cleaned: false, reason_other_characters: false });
   expect(() => readMatrixEvidence(input, [saved, saved])).toThrow("Duplicate comparison result");
 });

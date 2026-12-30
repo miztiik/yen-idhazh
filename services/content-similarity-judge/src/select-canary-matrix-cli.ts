@@ -12,26 +12,36 @@ import { DEFAULT_CONFIG_DIR } from "./freeze-similarity-evaluation";
 import { readMatrixSettings } from "./read-canary-matrix";
 import { shaText } from "./similarity-digests";
 
+/** Each wanted pair once, from its earliest trusted day, beside how many wanted pairs each day holds. */
+export function collectReplayPairs(
+  days: readonly LineReplayDay[], wanted: (pair: LineReplayDay["pairs"][number]) => boolean,
+) {
+  const byDate = [...days].sort((a, b) => a.date.localeCompare(b.date));
+  if (new Set(byDate.map(day => day.date)).size !== byDate.length) throw new Error("Name each replay day once");
+  const found = new Map<string, NearLinePairKeys>();
+  const counted = byDate.map(day => {
+    let eligible = 0;
+    for (const pair of day.trusted ? day.pairs : []) {
+      if (!wanted(pair)) continue;
+      eligible++;
+      const { pair_key, left_url_key, right_url_key, cosine, rescaled_score } = pair;
+      if (!found.has(pair_key)) {
+        found.set(pair_key, { pair_key, date: day.date, left_url_key, right_url_key, cosine, rescaled_score });
+      }
+    }
+    return { date: day.date, trusted: day.trusted, eligible };
+  });
+  return { found, days: counted };
+}
+
 /**
  * Untrusted days are skipped, a pair judged on two days counts once from its earliest, and the pick is the pairs
  * whose key hashes lowest, so a rerun over the same files picks the same pairs.
  */
 export function selectNearLinePairs(days: readonly LineReplayDay[], nearLine: MatrixSettings["near_line"]): MatrixCases {
   const { min_score, max_score, pairs: limit } = nearLine;
-  const byDate = [...days].sort((a, b) => a.date.localeCompare(b.date));
-  if (new Set(byDate.map(day => day.date)).size !== byDate.length) throw new Error("Name each replay day once");
-  const eligible = new Map<string, NearLinePairKeys>();
-  const counted = byDate.map(day => {
-    let found = 0;
-    for (const { pair_key, left_url_key, right_url_key, cosine, rescaled_score } of day.trusted ? day.pairs : []) {
-      if (rescaled_score < min_score || rescaled_score > max_score) continue;
-      found++;
-      if (!eligible.has(pair_key)) {
-        eligible.set(pair_key, { pair_key, date: day.date, left_url_key, right_url_key, cosine, rescaled_score });
-      }
-    }
-    return { date: day.date, trusted: day.trusted, eligible: found };
-  });
+  const { found: eligible, days: counted } = collectReplayPairs(days,
+    pair => pair.rescaled_score >= min_score && pair.rescaled_score <= max_score);
   if (eligible.size === 0) throw new Error("The named replay days hold no trusted pair in the near-line range");
   const picked = [...eligible.values()]
     .map(pair => ({ pair, rank: shaText(pair.pair_key) }))

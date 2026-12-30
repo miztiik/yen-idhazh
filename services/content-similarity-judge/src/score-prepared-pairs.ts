@@ -25,6 +25,18 @@ const oldestDay = Date.parse("0001-01-01T00:00:00Z");
 const canaryRunner = (index: number, date: string, shards: number) =>
   (index + 1 + (Date.parse(`${date}T00:00:00Z`) - oldestDay) / 86_400_000) % shards;
 
+/** The stored row keeps the cleaned note; the run log records which reading's note was changed. */
+function reportCleanedReasons(
+  subject: Record<string, string>,
+  readings: Record<"forward" | "swapped", { reason_cleaned: boolean; reason_other_characters: boolean }>,
+) {
+  for (const [order, { reason_cleaned, reason_other_characters }] of Object.entries(readings)) {
+    if (reason_cleaned) {
+      writeEventLine({ event: "similarity_reason_cleaned", ...subject, order, other_characters: reason_other_characters });
+    }
+  }
+}
+
 function addCost(total: Meter, slice: Meter) {
   total.calls += slice.calls;
   total.tokensIn += slice.tokensIn;
@@ -88,6 +100,7 @@ export async function prepareSimilarityJudge(
           try {
             const { forward, swapped, spent } = await reader.readPair(pair.left.summary, pair.right.summary);
             addCost(canaryCost, spent);
+            reportCleanedReasons({ canary_id: pair.id }, { forward, swapped });
             canaries.set(pair.id, [forward.verdict, swapped.verdict, null, null, forward.sent || null, shard]);
             if (forward.reason !== null || swapped.reason !== null) {
               canaryReasons.set(pair.id, [forward.reason, swapped.reason]);
@@ -118,6 +131,7 @@ export async function prepareSimilarityJudge(
           }
           const { forward, swapped, spent } = pair;
           addCost(drawnCost, spent);
+          reportCleanedReasons({ pair_key: row.pair_key }, { forward, swapped });
           const held = forward.verdict !== null && swapped.verdict !== null;
           const agrees = held && forward.verdict === swapped.verdict;
           if (held) valid++; else refused++;

@@ -48,7 +48,7 @@ function caseRow(model: ReportModel, one: CaseView): Html {
     </td>
     <td class="num">${one.pair ? html`${one.pair.rescaled.toFixed(3)}<small>cosine ${one.pair.cosine.toFixed(3)}</small>` : "-"}</td>
     <td>${one.pair ? secret(folds(model, one.pair)) : "-"}</td>
-    ${one.answers.map(answer => html`<td>${secret(html`${verdictBadge(answer.verdict, answer.state)}${answer.state === "refused" ? html`<small>reason refused</small>` : ""}
+    ${one.answers.map(answer => html`<td>${secret(html`${verdictBadge(answer.verdict, answer.state)}${answer.state === "refused" ? html`<small>answer refused</small>` : ""}
       ${answer.reason ? html`<details><summary>why</summary>${answer.reason}</details>` : ""}
       ${answer.seconds === null ? "" : html`<small>${count(answer.seconds)} s</small>`}`)}</td>`)}
     <td>${secret(one.pair ? truthCell(model, one.pair) : html`${verdictBadge(one.expected, "none")}<small>known answer</small>`)}</td>
@@ -123,7 +123,7 @@ export function renderReasons(model: ReportModel): Html {
 
 export function renderProgress(model: ReportModel): Html {
   return html`
-    <p class="note">Built from whatever result files exist. Done answers were accepted; refused ones broke the reason rule.</p>
+    <p class="note">Built from whatever result files exist. Done answers were accepted; refused ones were not a finished answer in the asked shape, or, in older results, broke the reason rule.</p>
     <div class="scroll"><table>
       <thead><tr><th scope="col">Judge</th><th scope="col" class="num">Slice</th><th scope="col" class="num">Done</th><th scope="col" class="num">Refused</th>
         <th scope="col" class="num">Failed</th><th scope="col" class="num">Pending</th><th scope="col" class="num">Cases</th>

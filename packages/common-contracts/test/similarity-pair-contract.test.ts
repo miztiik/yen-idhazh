@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import { SimilarityPairRowSchema } from "../src/similarity-judge/pair-row";
 import { admitSimilarityJudgeRow } from "../src/similarity-judge/admit-row";
+import { cleanReason, ReasonText } from "../src/similarity-judge/reasons";
 
 const fixture = await Bun.file(new URL(
   "../../../tests/fixtures/contracts/story-similarity-pair-verdict/a-judged-pair-with-its-slice-and-chance.json",
@@ -86,4 +87,20 @@ test("config revisions stay one canonical object of relative paths and date stam
   const row = SimilarityPairRowSchema.parse({ ...pair(), config_versions });
   expect(row.config_versions).toBe(config_versions);
   expect(Object.keys(row)).toEqual(Object.keys(pair()));
+});
+
+test("a model's reason is spelled in printable ASCII, and another script shows as question marks", () => {
+  const typography = " It\u2019s the \u201csame\u201d fire \u2014 5\u20137 hurt\u00a0on\u3000Mon\u00adday, caf\u00e9\u200b\u2026\n";
+  const cleaned = cleanReason(typography, 140);
+  expect(cleaned).toEqual({ reason: 'It\'s the "same" fire - 5-7 hurt on Monday, cafe...',
+    reason_cleaned: true, reason_other_characters: false });
+  expect(ReasonText.safeParse(cleaned.reason).success).toBe(true);
+  expect(cleanReason("Same \u5730\u9707 toll\u2033 \u22122", 140))
+    .toEqual({ reason: "Same ?? toll'' -2", reason_cleaned: true, reason_other_characters: true });
+  for (const [raw, maxChars, reason, reason_cleaned] of [
+    ["Same fire.", 140, "Same fire.", false], ["", 140, "", false], [" \t", 140, "", true],
+    [undefined, 140, "", false], [3, 140, "", true], ["Cut here", 4, "Cut", true],
+  ] as const) {
+    expect(cleanReason(raw, maxChars)).toEqual({ reason, reason_cleaned, reason_other_characters: false });
+  }
 });

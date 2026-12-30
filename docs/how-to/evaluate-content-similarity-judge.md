@@ -1,6 +1,6 @@
 # Evaluate the content-similarity judge offline
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 Freeze explicit published comparisons, collect independent annotations, capture
 the unchanged production judge, then score its saved replies without inference.
@@ -106,19 +106,28 @@ keep raw run data out of Git.
 `config/judges/content-similarity-canary-matrix.json` names the models, the trial
 prompt, the near-line score range and the slice count of one private comparison.
 Inference runs only on a disposable hosted CI branch. Each model answers the ten
-YES and NO known-answer pairs and, on a full run, the near-line pairs, once
-each: a hash of the pair picks the order of its two summaries, so every model
-reads it the same way. Every answer is YES or NO with a reason of at most 140
-characters, verdict first, after at most 128 thinking tokens.
+YES and NO known-answer pairs and, on a full run, the picked pairs, once each: a
+hash of the pair picks the order of its two summaries, so every model reads it
+the same way. Every answer is YES or NO with a reason of at most 140 characters,
+verdict first, after at most 128 thinking tokens.
 
-Pick the near-line pairs from named day files written by the fold-line replay;
-the pick reads its contract, so install `services/cluster-stories` too.
-Untrusted days are skipped, and the cases file holds keys, dates and scores,
-never article text:
+Pick the pairs from named day files written by the fold-line replay; the pick
+reads its contract, so install `services/cluster-stories` too. Untrusted days are
+skipped, and the cases file holds keys, dates and scores, never article text. Take
+a near-line sample:
 
 ```powershell
 bun run --no-install services\content-similarity-judge\src\select-canary-matrix-cli.ts `
   --day <replay-day.json> --day <another-replay-day.json> --output <cases.json>
+```
+
+Or name the pairs, for example those a person ruled. The keys come from a file in
+the shape of `rulings.json`; each pair is taken from its earliest trusted day,
+whatever its score, and a key no trusted day holds is refused:
+
+```powershell
+bun run --no-install services\content-similarity-judge\src\select-named-pairs-cli.ts `
+  --pairs <rulings.json> --day <replay-day.json> --day <another-replay-day.json> --output <cases.json>
 ```
 
 On the disposable branch a plan job freezes the input with
@@ -138,23 +147,29 @@ each line labelled and escaped so model text cannot start a workflow command.
 Each `<model>-slice-<n>.json` result file is saved after every reading. A slot
 holds the model, case id or pair key, reading order, host, verdict and reason,
 the thinking and answer text (on a failure, what arrived before it), finish
-reason, token counts and wall time. It ends `accepted`, `invalid`, `timeout` or
-`transport_error`. The reason must be printable ASCII, as the nightly judge's
-reader requires; a `reason_characters` slot still names its verdict in `answer`.
+reason, token counts, the model server's prompt and generation counts and
+milliseconds (`timings`), and wall time. It ends `accepted`, `invalid`,
+`timeout` or `transport_error`. A readable verdict is accepted whatever its
+reason holds: the reason is
+[cleaned to printable ASCII](../architecture/contracts/schemas.md#similarity-reason-compatibility),
+`reason_cleaned` and `reason_other_characters` say what changed, and `answer`
+keeps the reply as it came. Results stamped `2026-12-29` refused such reasons as
+`reason_characters` slots, which still name their verdict in `answer`.
 A slot still `not_started` means the capture deadline came first; the job fails,
 and the remedy is more slices, never fewer cases. The fields are declared in
 [`declare-canary-matrix.ts`](../../services/content-similarity-judge/src/declare-canary-matrix.ts).
 The job log shows the answers as they arrive;
-[the report](#read-the-report-and-rule-on-pairs) reads the result files. The
-latest run's
+[the report](#read-the-report-and-rule-on-pairs) reads a near-line run's result
+files. The latest run's
 [readings](../reference/benchmarks/what-five-judges-answer-on-near-line-pairs.md)
 are recorded. A measured difference picks the next test, not a production model,
 prompt or policy change.
 
 ### Read the report and rule on pairs
 
-Render one private, offline page from the frozen input, the result files, the
-replay day files and, once you have them, your rulings. Install
+Render one private, offline page from a near-line run's frozen input, its result
+files, the replay day files and, once you have them, your rulings. A named list of
+pairs has no sample to weigh, so the report refuses it. Install
 `services/cluster-stories` too, and keep the published days in the checkout:
 
 ```powershell

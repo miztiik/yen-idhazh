@@ -430,12 +430,17 @@ enable the same request for drawn and known-answer pairs in both orders. With
 `explanation.enabled: true`, the schema has two branches: YES with only
 `verdict`, or NO/UNCLEAR with `verdict` first and a required `reason` second.
 The prompt asks for a short plain sentence of about twenty words or fewer.
-The grammar's JSON-string length bound enforces `explanation.max_chars`;
-the reader separately checks printable ASCII, nonblank text and that same
-cap. Patterns are not attached to the string schema because the decoder's
-pattern conversion bypasses its native length bound. Invalid, missing,
-oversized, non-ASCII or YES notes refuse the entire reading, never just the
-note. Length-stopped answers are still refused.
+The grammar's JSON-string length bound enforces `explanation.max_chars`.
+Patterns are not attached to the string schema because the decoder's pattern
+conversion bypasses its native length bound.
+
+**A note never refuses a verdict.** A normally finished answer whose verdict is
+readable keeps it, whatever its note holds. The reader
+[cleans the note](../contracts/schemas.md#similarity-reason-compatibility) to
+printable ASCII and cuts it at `explanation.max_chars`, stores a blank note as
+none, drops a note written beside YES, and logs which reading's note it
+changed. An answer of the wrong shape and a length-stopped answer are still
+refused.
 
 The output allowance adds six bytes per permitted reason character, plus the
 formatted reason field, covering the worst-case JSON unicode escape. This is

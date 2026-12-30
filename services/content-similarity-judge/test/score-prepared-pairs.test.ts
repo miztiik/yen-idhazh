@@ -26,7 +26,8 @@ test("only one normally finished assistant verdict object is admitted, without n
   for (const word of ["YES", "NO", "UNCLEAR"] as const) {
     for (const content of [JSON.stringify({ verdict: word }), JSON.stringify({ verdict: word }, null, 2)]) {
       expect(readChatVerdict({ ...reply(content), logprobs: { content: "not native evidence" } }))
-        .toEqual({ verdict: word, reason: null, margin: null, window: null });
+        .toEqual({ verdict: word, reason: null, reason_cleaned: false, reason_other_characters: false,
+          margin: null, window: null });
     }
   }
   for (const content of ["YES", '"YES"', '{"verdict":"Yes"}', '{"verdict":"YES","explanation":"same"}',
@@ -54,24 +55,25 @@ test("only one normally finished assistant verdict object is admitted, without n
   }
 });
 
-test("explained replies admit only bounded printable notes on non-YES answers, without repairing a reading", () => {
+test("a noted verdict stands whatever its note holds, and only NO or UNCLEAR keeps the cleaned note", () => {
   const explanation = { enabled: true, max_chars: 8 };
   for (const verdict of ["NO", "UNCLEAR"] as const) {
     for (const reason of ["Distinct", '"\\{a}!.?']) {
       expect(readChatVerdict(reply(JSON.stringify({ verdict, reason })), explanation))
-        .toEqual({ verdict, reason, margin: null, window: null });
+        .toMatchObject({ verdict, reason, reason_cleaned: false });
     }
     expect(readChatVerdict(reply(`{"verdict":"${verdict}","reason":"\\u0041"}`), explanation).reason).toBe("A");
-    for (const reason of ["", " ", "x".repeat(9), "\n", "a\tb", "\u007f", "\u00e9", null, 3]) {
-      expect(readChatVerdict(reply(JSON.stringify({ verdict, reason })), explanation).verdict).toBeNull();
+    for (const [reason, kept] of [["", null], [" ", null], ["x".repeat(9), "x".repeat(8)], ["\n", null],
+      ["a\tb", "a b"], ["\u007f", "?"], ["\u00e9", "e"], [null, null], [3, null]] as const) {
+      expect(readChatVerdict(reply(JSON.stringify({ verdict, reason })), explanation))
+        .toMatchObject({ verdict, reason: kept });
     }
-    for (const content of [{ verdict }, { verdict, reason: "Valid.", extra: true }]) {
-      expect(readChatVerdict(reply(JSON.stringify(content)), explanation).verdict).toBeNull();
-    }
+    expect(readChatVerdict(reply(JSON.stringify({ verdict })), explanation)).toMatchObject({ verdict, reason: null });
+    expect(readChatVerdict(reply(JSON.stringify({ verdict, reason: "Valid.", extra: true })), explanation).verdict)
+      .toBeNull();
   }
-  expect(readChatVerdict(reply('{"verdict":"YES"}'), explanation).reason).toBeNull();
-  for (const reason of [null, "", "Same."]) {
-    expect(readChatVerdict(reply(JSON.stringify({ verdict: "YES", reason })), explanation).verdict).toBeNull();
+  for (const content of [{ verdict: "YES" }, { verdict: "YES", reason: "Same." }]) {
+    expect(readChatVerdict(reply(JSON.stringify(content)), explanation)).toMatchObject({ verdict: "YES", reason: null });
   }
   const valid = '{"verdict":"NO","reason":"Distinct"}';
   expect(readChatVerdict(reply(valid, "length"), explanation).verdict).toBeNull();

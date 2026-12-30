@@ -21,7 +21,7 @@ export type PairView = LinePair & {
   source: TruthSource; ruling: Ruling | null;
 };
 export type CaseView = {
-  id: string; cohort: "known" | "near_line"; expected: Verdict | null; ruling: Ruling | null;
+  id: string; cohort: MatrixCase["cohort"]; expected: Verdict | null; ruling: Ruling | null;
   /** In the order the judges read them. */
   sides: readonly [Side, Side];
   answers: readonly Answer[]; pair: PairView | null; queue_at: number | null; split: boolean;
@@ -89,8 +89,10 @@ const inReadingOrder = (order: ReadingOrder, [left, right]: readonly [Side, Side
   order === "as_filed" ? [left, right] as const : [right, left] as const;
 
 function readDefinition(prompt: string) {
+  // Each verdict's meaning is one prompt line, with or without a list marker.
+  const lines = prompt.split("\n").map(one => one.replace(/^- /u, ""));
   const line = (verdict: Verdict) => {
-    const found = prompt.split("\n").find(one => one.startsWith(`${verdict}: `));
+    const found = lines.find(one => one.startsWith(`${verdict}: `));
     if (!found) throw new Error(`The judge prompt has no ${verdict} line to state the definition`);
     return found.slice(verdict.length + 2);
   };

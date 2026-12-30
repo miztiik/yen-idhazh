@@ -11,7 +11,7 @@ function judgesSaid(model: ReportModel, entry: QueueEntry): Html {
   return html`<h4>What the judges said</h4>
     <div class="scroll"><table><tbody>${model.models.map((judge, index) => {
       const answer = entry.answers[index]!;
-      return html`<tr><th scope="row">${judge.name}</th><td>${verdictBadge(answer.verdict, answer.state)}${answer.state === "refused" ? html`<small>reason refused</small>` : ""}</td>
+      return html`<tr><th scope="row">${judge.name}</th><td>${verdictBadge(answer.verdict, answer.state)}${answer.state === "refused" ? html`<small>answer refused</small>` : ""}</td>
         <td class="reason">${answer.reason ?? ""}</td></tr>`;
     })}</tbody></table></div>`;
 }

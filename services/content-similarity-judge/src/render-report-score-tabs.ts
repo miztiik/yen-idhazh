@@ -63,11 +63,11 @@ export function renderOverview(model: ReportModel): Html {
     <div class="scroll"><table class="scores">
       <thead><tr><th scope="col">Judge</th><th scope="col" class="num">Ruled right</th><th scope="col" class="num">More than current</th>
         <th scope="col">Planted instruction</th><th scope="col" class="num">Known right</th><th scope="col" class="num">Answers</th>
-        <th scope="col" class="num">Refused reasons</th><th scope="col" class="num">Said same, near-line</th>
+        <th scope="col" class="num">Refused answers</th><th scope="col" class="num">Said same, near-line</th>
         <th scope="col" class="num">Alone against the rest</th><th scope="col" class="num">Seconds a reading, median / p95</th></tr></thead>
       <tbody>${model.judges.map(judgeRow)}</tbody>
     </table></div>
-    <p class="note">Ruled right counts your rulings only. A refused reason still counts its verdict. Alone: every judge answered and this one stood against all the others.</p>
+    <p class="note">Ruled right counts your rulings only. A refused answer still counts the verdict it names. Alone: every judge answered and this one stood against all the others.</p>
     <h2>Where the fold line sits</h2>
     ${todaySentence(model)}
     <h2>What this report holds</h2>
