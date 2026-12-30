@@ -149,7 +149,12 @@ export const CHAT_CONFIG_CHANGELOG = [{
 }, {
   version: "2026-12-30",
   change: "Add prompts.reply_start: a model that writes no answer is asked again with the answer started.",
-  why: "A small model sometimes ends its turn without writing a word.",
+}, {
+  version: "2026-12-30",
+  change: "Add rerank.search_share and rerank.older_share: the places stories only a search admitted, and those "
+    + "from before the window, may take.",
+  why: "A search could fill the answer with stories the question itself scored far below, and older, longer "
+    + "background stories could crowd out newer ones.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -274,6 +279,9 @@ export const BrowserChatSettingsSchema = z.strictObject({
       "Once one story answers the question, a story scoring this high against a search is read too."),
     search_discount: z.number().nonnegative().describe(
       "Taken from a search's logit before it ranks a story beside the question's own."),
+    search_share: Share.describe("The most places stories only a search admitted may take."),
+    older_share: Share.describe(
+      "The most places stories from before the window may take while others are left to take them."),
   }),
   weak_reply: z.string().min(1).describe(
     "Said when no story reaches keep_logit, without asking the model."),

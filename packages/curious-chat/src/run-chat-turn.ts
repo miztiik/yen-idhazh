@@ -175,7 +175,9 @@ export async function runChatTurn(
       lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words),
       search: {
         queries: searches, keep: settings.rerank.search_keep_logit, discount: settings.rerank.search_discount,
+        share: settings.rerank.search_share,
       },
+      older: { before: gathered.window?.from ?? null, share: settings.rerank.older_share },
     }));
   const kept = new Set(ranked.kept.map(storyKey));
   const candidates = gathered.stories.map((story): CandidateTrace => ({

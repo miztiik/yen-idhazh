@@ -202,7 +202,9 @@
       "weak_stories": 2,
       "mmr_lambda": 0.8,
       "search_keep_logit": 0,
-      "search_discount": 1
+      "search_discount": 1,
+      "search_share": 0.25,
+      "older_share": 0.25
     },
     "weak_reply": "I don't know. None of the stories answer that.",
     "cite": { "min_share": 0.5, "margin": 0.15 },
