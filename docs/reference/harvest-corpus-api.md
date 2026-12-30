@@ -94,6 +94,7 @@ bun services\harvest-corpus\src\run-corpus-task.ts --import-file backend/var/you
 ```
 
 Omit `--permit-push` for a scratch preview against the current checkout.
+Publishing an import requires a checkout whose code has landed on `main`.
 Omit `--force-add` to apply ordinary quality and pacing. Only a manual
 JSONL import may set `force_add`. It bypasses the quality floor and rotation
 budget for that invocation, not the row or byte ceilings, cleaning, schema,

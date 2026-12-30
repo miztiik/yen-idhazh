@@ -49,6 +49,7 @@ export async function publishCorpusOperation(input: Parameters<typeof runCorpusO
   await mkdir(scratchParent, { recursive: true, mode: 0o700 });
   const snapshot = await PublisherBaseSnapshot.create({ repository: root, scratchParent, control, limits });
   try {
+    if (startup.import_file !== undefined) await snapshot.git.requireAncestor(startup.harvest.git_sha);
     const baseline = await readCorpusBase({ git: snapshot.git, settings, signal });
     const prepared = await runCorpusOperation({ ...input, signal, baseline });
     const writer = WriterIdentitySchema.parse({

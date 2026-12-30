@@ -260,6 +260,11 @@ export class PublisherBaseGit {
     return new PublisherBaseGit(this.repository, commit, this.control, this.limits, this.allowLazyFetch);
   }
 
+  async requireAncestor(revision: string): Promise<void> {
+    if (!objectId.test(revision)) throw new Error("A full publication revision is required");
+    await this.run(["merge-base", "--is-ancestor", revision, this.commit]);
+  }
+
   private async lookup(path: string, kind: "file" | "directory"): Promise<BaseEntry | null> {
     return (await this.namedEntries([path], kind)).get(path) ?? null;
   }
