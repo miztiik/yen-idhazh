@@ -285,8 +285,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
     search_discount: z.number().nonnegative().describe(
       "Taken from a search's logit before it ranks a story beside the question's own."),
     search_share: Share.describe("The most places stories only a search admitted may take."),
-    older_share: Share.describe(
-      "The most places stories from before the window may take while others are left to take them."),
+    older_share: Share.describe("The most places stories from before the window take while a newer story answers."),
   }),
   weak_reply: z.string().min(1).describe(
     "Said when no story reaches keep_logit, without asking the model."),

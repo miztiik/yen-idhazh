@@ -71,8 +71,8 @@ function pickDiverse<T extends Candidate>(
  * At most `keep` stories that reach `floor` and come within `margin` of the best, chosen for relevance
  * and for saying what the others do not; else the best `weakKeep`. Once a story answers the question,
  * one a search scores at `search.keep` is read too, ranked at that score less `search.discount`; such
- * stories take at most `search.share` of the places. Stories from before `older.before` take at most
- * `older.share` of them, and more only when no other story is left. The stories the last answer cited
+ * stories take at most `search.share` of the places. While a newer story answers, stories from before
+ * `older.before` take at most `older.share` of them. The stories the last answer cited
  * keep their place in at most half the slots, however the follow-up's words score them. Without a
  * reranker the retrieval order stands.
  */
@@ -129,10 +129,12 @@ export async function rankCandidates<T extends Candidate>(
     !group(one) || chosen.filter(other => !followed.includes(other) && group(other)).length < Math.ceil(keep * share);
   const searchOnly = within(one => logit(one) < near, search?.share ?? 1);
   const before = older?.before ?? null;
-  const background = within(one => before !== null && one.date < before, older?.share ?? 1);
+  const isOlder = (one: T) => before !== null && one.date < before;
+  // While a newer story answers, older ones are only its background; when none does, they are the answer.
+  const newerAnswers = answering.some(one => !isOlder(one) && logit(one) >= near);
+  const background = within(isOlder, newerAnswers ? older?.share ?? 1 : 1);
   const kept = pickDiverse([...followed], answering, keep,
     { ...value, may: (one, chosen) => searchOnly(one, chosen) && background(one, chosen) });
-  pickDiverse(kept, answering.filter(one => !kept.includes(one)), keep, { ...value, may: searchOnly });
   if (kept.length > 0) return { kept, weak: false, logits, searchLogits };
   const closest = oneTellingEach([...unique].sort((a, b) => logit(b) - logit(a)), weakKeep);
   return { kept: closest, weak: unique.length > 0, logits, searchLogits };
