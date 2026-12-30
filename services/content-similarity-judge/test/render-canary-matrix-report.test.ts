@@ -55,9 +55,9 @@ async function freezeTwoOfThree() {
 }
 
 const measured = { request_sha256: "e".repeat(64), wall_ms: 1000, finish: "stop", prompt_tokens: 1,
-  completion_tokens: 1, thought_tokens: null, thinking: "" };
-const accepted = (verdict: Verdict, reason = "Different dates."): MatrixReading =>
-  ({ state: "accepted", ...measured, answer: JSON.stringify({ verdict, reason }), verdict, reason });
+  completion_tokens: 1, thought_tokens: null, timings: null, thinking: "" };
+const accepted = (verdict: Verdict, reason = "Different dates."): MatrixReading => ({ state: "accepted", ...measured,
+  answer: JSON.stringify({ verdict, reason }), verdict, reason, reason_cleaned: false, reason_other_characters: false });
 const refused = (verdict: Verdict, reason: string): MatrixReading =>
   ({ state: "invalid", ...measured, answer: JSON.stringify({ verdict, reason }), refusal: "reason_characters" });
 

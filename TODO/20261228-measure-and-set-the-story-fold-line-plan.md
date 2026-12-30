@@ -1,6 +1,6 @@
 # Measure and set the story fold line
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 **Level**: 5 - stored judge rows, the judge prompt and model, and the published fold line.
 
@@ -168,7 +168,7 @@ Table I - Decisions
 | I6 | Line tab per value and arm: folds, wrong folds, repeats folded. A pair's truth is its ruling, else the five judges' unanimous answer, else unknown, and every number it affects is shown as a range (counted same and counted different); a pair the five never read takes the nightly verdict in both orders; weighted by its chance of being judged and picked. Falling back to the nightly verdict would let Gemma decide its own disagreements | Andre |
 | I7 | The Reasons tab groups NO reasons by keyword rules in config: number, who, where, when, separate action, other | Operator requirement |
 | I8 | The current judge stays unless another model gets at least 4 more ruled pairs right and passes the planted-instruction case | Andre |
-| I9 | Run the revised-numbers prompt edit on the picked model; keep it only if number cases improve with no new wrong YES | Operator requirement |
+| I9 | Rerun the revised prompt on Gemma, Qwen3.8 and Ornith over the ruled pairs and known cases, and report it beside the old prompt | Operator requirement |
 
 Table J - Rejected alternative
 

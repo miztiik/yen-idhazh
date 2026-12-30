@@ -61,6 +61,9 @@ export async function readCanaryReport(
 ): Promise<ReportFiles> {
   const input = CanaryMatrixInputSchema.parse(await Bun.file(paths.input).json());
   if (input.cases_sha256 === null) throw new Error("The report needs a full-run input, not a thinking proof's");
+  if (input.cases.some(one => one.cohort === "named")) {
+    throw new Error("The report weighs a near-line sample, not a named list of pairs");
+  }
   const { report } = await readMatrixSettings(roots.config);
   if (!report) throw new Error("The comparison settings declare no report section");
   const recipe = await loadClusterRecipe(roots.repo, await loadClusterSettings(join(roots.repo, SETTINGS_FILE)));

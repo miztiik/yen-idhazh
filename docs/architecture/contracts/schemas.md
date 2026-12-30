@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 The persisted-shape subsystem: where the schemas live, how a JSON Schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -174,13 +174,15 @@ transport. This also keeps every newly filed row's stamp equal to its footer.
 
 ## Private judge evaluation documents
 
-The judge comparison's current-only settings, replayed-day input, selected
-cases, frozen input and result files are declared in
+The judge comparison's settings, replayed-day input, selected cases, frozen input
+and result files are declared in
 [`declare-canary-matrix.ts`](../../../services/content-similarity-judge/src/declare-canary-matrix.ts).
 The frozen input carries published article text; the cases file holds only keys,
 dates and scores. Every result slot is checked against the frozen input's
 identity and its slice's exact cases, including unstarted ones, and keeps the
-visible reason with the streamed thinking and answer text. These are private CI
+visible reason with the streamed thinking and answer text. Cases, inputs and
+results stamped `2026-12-29` are still read: their cases are a near-line sample,
+and their readings carry no server timings or reason flags. These are private CI
 artifacts; no Council ledger or published reader consumes them. The local
 report's settings, a person's `rulings.json` and the report's history index are
 declared in
@@ -1163,6 +1165,16 @@ recorded NO or UNCLEAR in that order. `canary_reasons` is canonical compact JSON
 text mapping an existing canary ID to exactly `[forward_reason, swapped_reason]`;
 each cell may be null. It does not alter the six-cell `canary_answers`.
 
+One cleaner,
+[`cleanReason`](../../../packages/common-contracts/src/similarity-judge/reasons.ts),
+turns a model's reason into stored text, for the live judge and the judge
+comparison alike. It decomposes to NFKD and drops combining marks, spells
+dashes, the minus sign, curly quotes, primes and Unicode spaces in ASCII,
+removes zero-width characters and soft hyphens, writes every other character
+outside printable ASCII as `?`, collapses spaces, trims and cuts at the reason
+length. It reports whether it changed the text and whether any character became
+`?`. It does not transliterate: Chinese text in a reason must stay visible.
+
 ### Design rationale
 
 Read-time contracts cannot depend on today's decoding configuration: a later
@@ -1175,7 +1187,7 @@ the full bounded set even when every quote or backslash needs JSON escaping.
 These ceilings bound persisted input; they are not tunable decode budgets.
 
 The [judge's `explanation.max_chars`](../../concepts/config/content-similarity-judge.md) is the smaller operational cap enforced
-by the request grammar and reply validator, within the format ceiling. No reason
+by the request grammar and the reason cleaner, within the format ceiling. No reason
 generation is enabled by default. A separate nullable
 column preserves old positional answers; a seventh answer cell would require a
 dual-format reader and change the console boundary.

@@ -1,10 +1,11 @@
 /** How did each judge do on the readings and the rulings, and which judge does the pick rule name? */
 import { isDecided, type Ruling } from "./declare-canary-report";
+import type { MatrixCase } from "./declare-canary-matrix";
 import { percentile } from "./measure-judge-call-cli";
 import type { Answer, AnswerState, Verdict } from "./read-canary-answers";
 
 export type ScoredCase = {
-  id: string; cohort: "known" | "near_line"; expected: Verdict | null; ruling: Ruling | null;
+  id: string; cohort: MatrixCase["cohort"]; expected: Verdict | null; ruling: Ruling | null;
   answers: readonly Answer[];
 };
 export type Tally = { right: number; read: number };
