@@ -216,10 +216,8 @@ index (`backend/idhazh/contracts/observation_index.py`), which carries date,
 item id, title, vertical and the vector - and **no keyphrase field**. The thing
 keyphrases existed to avoid is the thing that shipped.
 
-[`TODO/20260914-27-pipeline-observability-plan.md`](20260914-27-pipeline-observability-plan.md)
-line 28 already lists retiring it as out of scope, blocked on "a reading of what
-those two arrays cost in decoded tokens". **That reading now exists and is in
-this file.** The block is cleared.
+Retiring these fields had been held out of scope until a decode-token reading
+existed. **That reading now exists in this file.** The block is cleared.
 
 ### Useless for dedup, and you were right about why
 
