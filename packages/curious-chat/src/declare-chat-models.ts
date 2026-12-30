@@ -1,4 +1,7 @@
 /** Which models can the chat load, and which of them does Automatic try? */
+import {
+  DownloadMegabytesSchema, LicenceUrlSchema, OnnxDtypeSchema, OnnxModelIdSchema, OnnxRepoSchema, type OnnxModel,
+} from "@idhazh/common-contracts/config-files/onnx-model";
 import { z } from "zod";
 
 export const CHAT_MODELS_VERSION = "2026-12-29";
@@ -47,47 +50,16 @@ export const CHAT_MODELS_CHANGELOG = [{
   why: "Readers want reasoning over the news on every device, not a search that code decides.",
 }] as const;
 
-export const ModelIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-const Repo = z.string().regex(/^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/).describe(
-  "The model repository on the model host.");
-const Dtype = z.enum(["fp32", "fp16", "q8", "int8", "uint8", "q4", "bnb4", "q4f16", "q2", "q2f16", "q1", "q1f16"]);
-const Megabytes = z.int().positive().describe("Model files a first load downloads, in decimal megabytes.");
-const LicenceUrl = z.url({ protocol: /^https$/ });
-
-export const ChatModelSchema = z.strictObject({
-  version: z.literal(CHAT_MODELS_VERSION),
-  name: z.string().min(1).max(24).describe("The model's name as readers see it; builds of one model share it."),
-  repo: Repo,
-  device: z.enum(["webgpu", "wasm"]),
-  dtype: Dtype.describe("The weight format, which names the files read; on a GPU, one ending in f16 needs shader-f16."),
-  external_data: z.boolean().describe("Whether the weights sit in .onnx_data files beside each graph."),
-  on_phones: z.boolean().describe("Whether a phone or tablet is offered this build."),
-  gpu_block_bytes: z.int().nonnegative().default(0)
-    .describe("The largest buffer the build binds at once; a GPU that binds less skips it. 0 skips no GPU."),
-  download_mb: Megabytes,
-  licence_url: LicenceUrl,
-  chat_template_kwargs: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({})
-    .describe("Values the model's chat template reads."),
-  reasoning: z.strictObject({
-    open: z.string().min(1).describe("What the model writes before its reasoning."),
-    close: z.string().min(1).describe("What the model writes after its reasoning."),
-    tokens: z.int().positive().describe("Tokens added to an answer's limit, for reasoning before it."),
-  }).optional().describe("Set for a model whose template switches reasoning with enable_thinking."),
-  repetition_penalty: z.number().min(1).max(2).optional().describe(
-    "Above 1, a token already in the prompt or the answer is less likely; without it, the model repo's default."),
-  system_suffix: z.string().min(1).max(40).optional()
-    .describe("Text added at the end of every system message, such as a chat template's own switch."),
-  note: z.string().min(1).max(60).optional().describe("A measured weakness the model picker shows with the model."),
-}).refine(model => model.device === "webgpu" || model.gpu_block_bytes === 0, "a CPU build cannot ask anything of a GPU");
-export type ChatModel = z.infer<typeof ChatModelSchema>;
-
-const HelperSchema = z.strictObject({ repo: Repo, dtype: Dtype, download_mb: Megabytes, licence_url: LicenceUrl });
+const HelperSchema = z.strictObject({
+  repo: OnnxRepoSchema, dtype: OnnxDtypeSchema, download_mb: DownloadMegabytesSchema, licence_url: LicenceUrlSchema,
+});
 export type Helper = z.infer<typeof HelperSchema>;
 
 export const ModelStrategySchema = z.strictObject({
   version: z.literal(CHAT_MODELS_VERSION),
-  automatic: z.array(ModelIdSchema).min(1).describe("Model files Automatic tries, in order, until one loads."),
-  also_offered: z.array(ModelIdSchema).describe("Further model files a reader can choose; Automatic never loads them."),
+  automatic: z.array(OnnxModelIdSchema).min(1).describe("Model files Automatic tries, in order, until one loads."),
+  also_offered: z.array(OnnxModelIdSchema)
+    .describe("Further model files a reader can choose; Automatic never loads them."),
   helpers: z.strictObject({
     reranker: HelperSchema.describe("Scores how well a story answers a question."),
     verifier: HelperSchema.describe("Says whether a story entails or contradicts a sentence, to score an answer."),
@@ -97,4 +69,4 @@ export const ModelStrategySchema = z.strictObject({
 export type ModelStrategy = z.infer<typeof ModelStrategySchema>;
 
 /** One model file as the ladder holds it; its id is the file's name. */
-export type LadderStep = Omit<ChatModel, "version"> & { id: string; automatic: boolean; needs_shader_f16: boolean };
+export type LadderStep = Omit<OnnxModel, "version"> & { id: string; automatic: boolean; needs_shader_f16: boolean };
