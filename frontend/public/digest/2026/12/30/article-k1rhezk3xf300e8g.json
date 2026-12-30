@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Location",
+    "y": "Distance"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-k1rhezk3xf300e8g",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "35km to 42km (22 to 26 miles)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "35km to 42km (22 to 26 miles)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2131-2135","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "km","value": "35"},
+    {"derived": null,"element_id": "quantity-2139-2143","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "km","value": "42"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Distance from Geidam to Maine-Soroa","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Distance from Geidam to Maine-Soroa","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Distance Between Geidam and Maine-Soroa",
+  "type": "dot",
+  "version": "2026-11-25"
+}
