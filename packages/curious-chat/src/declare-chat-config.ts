@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { LadderStep, ModelStrategy } from "./declare-chat-models";
 import { QUESTION_TYPES, type QuestionType } from "./declare-turn-trace";
 
-export const CHAT_CONFIG_VERSION = "2026-12-29";
+export const CHAT_CONFIG_VERSION = "2026-12-30";
 export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add the browser block (date window, stories per answer on a desktop, a phone and a CPU, rank fusion, "
@@ -140,12 +140,16 @@ export const CHAT_CONFIG_CHANGELOG = [{
     + "question, and the closing instruction no longer asks for plain sentences.",
   why: "A reader finds the answer at a glance, and more bold than that would stress nothing.",
 }, {
-  version: "2026-12-29",
+  version: "2026-12-30",
   change: "Every model reads one answer prompt over unnumbered stories: remove prompts.plain_system, "
     + "plain_instruction, plain_why_instruction and explain_overview_instruction; dispute_note names no story; "
     + "only a fact question asks for bold.",
   why: "A small model given its own short prompt wrote \"I don't know\" and narrated story numbers; code already "
     + "numbers each sentence by the story its words come from, and already says it does not know.",
+}, {
+  version: "2026-12-30",
+  change: "Add prompts.reply_start: a model that writes no answer is asked again with the answer started.",
+  why: "A small model sometimes ends its turn without writing a word.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -299,6 +303,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
     dispute_words: Phrases.describe("Phrases by which a story's sentence denies or doubts a claim."),
     dispute_note: Prompt.describe(
       "Added when a story read denies or doubts something about the question."),
+    reply_start: Prompt.describe("Starts the answer of a model that wrote none, when it is asked again."),
     chat_system: Prompt.describe("The instructions of a small-talk reply; {name} is replaced by the chat's name."),
   }),
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")

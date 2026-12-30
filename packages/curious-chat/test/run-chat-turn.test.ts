@@ -175,6 +175,19 @@ test("a model that can reason gets room to, and one that writes no answer is ask
   expect([off.asked[1], off.thought]).toEqual([settings.budgets.desktop.answer_tokens, [false, false]]);
 });
 
+test("a model that writes nothing is asked again with its answer started", async () => {
+  const { reply_start } = settings.prompts;
+  const silent = recorded(PLAN, "", `${reply_start} he died at 96 [1].`);
+  const result = await runChatTurn(
+    request("is clint eastwood alive"), { model: silent.model, judges: judges(5), reader }, settings);
+  expect([result.shown, silent.primed[2]]).toEqual([`${reply_start} he died at 96 [1].`, reply_start]);
+  // A second reply that adds nothing leaves no answer.
+  const mute = recorded(PLAN, "", reply_start);
+  const none = await runChatTurn(
+    request("is clint eastwood alive"), { model: mute.model, judges: judges(5), reader }, settings);
+  expect(none.shown).toBe("");
+});
+
 test("plain small talk is answered without the model; the model's CHAT holds only when no story answers", async () => {
   const listed = recorded();
   const greeted = await runChatTurn(request("hi, who are you"), { model: listed.model, judges: judges(5), reader }, settings);

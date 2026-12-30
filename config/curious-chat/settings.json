@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-30",
   "browser": {
     "enabled": true,
     "name": "Kurious",
@@ -234,6 +234,7 @@
         "no public evidence"
       ],
       "dispute_note": "If you use a disputed claim, say who disputes it in the same sentence.",
+      "reply_start": "According to the reports,",
       "chat_system": "You are {name}, a thinking partner for the news. Reply to the reader in one or two friendly sentences, and offer to reason about a story together. State no news."
     }
   },

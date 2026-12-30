@@ -88,9 +88,12 @@ export interface ChatTurnResult {
   trace: TurnTrace;
 }
 
-const replyOptions = (maxNewTokens: number, { think, onText, signal }: Pick<ReplyOptions, "think" | "onText" | "signal">) =>
+const replyOptions = (
+  maxNewTokens: number, { think, prefill, onText, signal }: Pick<ReplyOptions, "think" | "prefill" | "onText" | "signal">,
+) =>
   ({
-    maxNewTokens, ...(think ? { think } : {}), ...(onText ? { onText } : {}), ...(signal ? { signal } : {}),
+    maxNewTokens, ...(think ? { think } : {}), ...(prefill ? { prefill } : {}), ...(onText ? { onText } : {}),
+    ...(signal ? { signal } : {}),
   }) satisfies ReplyOptions;
 
 /** The most tokens one answer may write: the device's answer limit, and room to reason before it. */
@@ -210,9 +213,9 @@ export async function runChatTurn(
     const stories = ranked.kept.slice(0, prompt.stories);
     onStage?.({ stage: "reason", messages: prompt.messages });
     const written = showSoFar(stories.length);
-    const ask = (think: boolean, tokens: number, reasoned: string | null) => model.reply(prompt.messages, replyOptions(
-      tokens, {
-        think, ...(signal ? { signal } : {}),
+    const ask = (think: boolean, tokens: number, reasoned: string | null, prefill = "") =>
+      model.reply(prompt.messages, replyOptions(tokens, {
+        think, prefill, ...(signal ? { signal } : {}),
         onText: (text, reasoning) => {
           written?.(text);
           onWriting?.("answer", text, reasoned ?? reasoning);
@@ -220,10 +223,15 @@ export async function runChatTurn(
       }));
     const think = reasoningTokens > 0;
     const reply = await ask(think, roomFor, null);
-    // A model that ran out of room while reasoning, or wrote nothing after it, is asked to answer at once.
-    if (!think || signal?.aborted || showAnswer(reply.answer, stories.length)) return { stories, reply, limit: roomFor };
-    const again = await ask(false, budget.answer_tokens, reply.reasoning);
-    return { stories, reply: { ...again, reasoning: reply.reasoning }, limit: budget.answer_tokens };
+    if (signal?.aborted || showAnswer(reply.answer, stories.length)) return { stories, reply, limit: roomFor };
+    // A model that ran out of room while reasoning, or wrote nothing, is asked again with its answer started.
+    const { reply_start } = settings.prompts;
+    const again = await ask(false, budget.answer_tokens, reply.reasoning, reply_start);
+    const wrote = showAnswer(again.answer.replace(reply_start, ""), stories.length);
+    return {
+      stories, reply: { ...again, answer: wrote ? again.answer : "", reasoning: reply.reasoning },
+      limit: budget.answer_tokens,
+    };
   });
 
   // Small models often number the wrong story, so each sentence cites the story its words come from.

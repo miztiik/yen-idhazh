@@ -136,6 +136,10 @@ With `think` on, a model that can
 works through the stories before it answers. Its reasoning tokens are added to
 the answer limit. The reader sees the reasoning as a step before the answer.
 
+A model that writes no answer is asked once more, without reasoning, with the
+answer started for it (`prompts.reply_start`): a small model sometimes ends its
+turn without writing a word.
+
 ### What the reader sees
 
 [`show-answer.ts`](../../../packages/curious-chat/src/show-answer.ts) turns the
