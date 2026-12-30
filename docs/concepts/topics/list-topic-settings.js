@@ -4,7 +4,7 @@
 
 	root.topicSettings = Object.freeze({
 		windowDays: 14,
-		models: { encoder: 'EmbeddingGemma-2', writer: 'Ornith 1.5 9B', judge: 'Gemma 4 12B' },
+		models: { encoder: 'EmbeddingGemma-2', writer: 'Ornith 1.5 9B', judge: 'Qwen3.8 9B' },
 		encoder: { dimensions: 768, tokens: 8192 },
 		join: {
 			founderFloor: 0.75, recentReports: 5, linkSimilarity: 0.9, anchoredSimilarity: 0.85, anchoredShared: 2,

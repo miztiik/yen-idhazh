@@ -559,13 +559,15 @@ test("a second model family audits the judge's answers, and a judge of its own f
         return JSON.stringify({ verdict });
       } },
     });
-    const first = await audit("qwen35", "NO");
+    const judgeArch: string = JSON.parse(await readFile(join(root, `config/${judge.models_file}`), "utf8")).summarizer.arch;
+    const otherArch = judgeArch.startsWith("qwen") ? "gemma4" : "qwen35";
+    const first = await audit(otherArch, "NO");
     expect(first).toMatchObject({ values: [{ metric_id: "judge_audit_agreement", numerator: 0, denominator: 1 }],
       fingerprint: "judge-a audited by auditor" });
     expect(asked).toHaveLength(2);
     expect(asked[0]).toContain("Ferry resumes");
-    expect((await audit("qwen35", "YES"))!.values[0]).toMatchObject({ numerator: 1, denominator: 1 });
-    expect(await audit("gemma4", "YES")).toBeNull();
+    expect((await audit(otherArch, "YES"))!.values[0]).toMatchObject({ numerator: 1, denominator: 1 });
+    expect(await audit(judgeArch, "YES")).toBeNull();
 
     // Only a join the scorer in force made is audited: another version's gave its pair another probability.
     const scorer: JoinScorer = { features: ["similarity"], means: [0], scales: [1], weights: [40], intercept: -30, cut: 0.5 };
@@ -575,9 +577,9 @@ test("a second model family audits the judge's answers, and a judge of its own f
         { name: "join_probability", value: probability }] });
     const made = scoreEventJoin(scorer, readJoinFeatures(new Map([["similarity", 0.8]])));
     const joins = { trials: [], verdicts: [], cases: [join_("join-now", made), join_("join-before", 0.6)] } as never;
-    expect((await audit("qwen35", "YES", joins, scorer))!.values)
+    expect((await audit(otherArch, "YES", joins, scorer))!.values)
       .toEqual([{ metric_id: "event_join_audit_precision", numerator: 1, denominator: 1 }]);
-    expect(await audit("qwen35", "YES", joins)).toBeNull();
+    expect(await audit(otherArch, "YES", joins)).toBeNull();
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
