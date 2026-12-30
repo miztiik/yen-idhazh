@@ -409,6 +409,13 @@ identity, planned counts, failed items and verticals must still match.
 
 ## Design rationale
 
+**Long-article scoring is a geometry decision.** A score taken from one
+truncated or retained window is not a score of the whole article. Fine-grained
+checks should bind each unit of the summary to the relevant source window, then
+aggregate those checks explicitly. This is why the production scorer's retained
+window geometry and score loss are documented beside the faithfulness result
+rather than hidden in one scalar.
+
 **Fresh confidence and historical decisions are different facts.** One shared
 verdict grades HHEM alone for newly written bands. An old score row can supply
 its raw HHEM for fresh publication, but an old published item cannot. Reader

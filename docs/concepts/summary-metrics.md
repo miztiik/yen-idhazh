@@ -1,6 +1,6 @@
 # Summary Metrics
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-30
 
 What a retained measurement says about a summary, an extraction or a run.
 
@@ -66,6 +66,21 @@ not an independent reporting knob. The extraction classes and their limits
 remain defined by the [element contract](../architecture/extraction/elements.md).
 
 ## Design rationale
+
+Reference-free metrics do not all answer the same question. Faithfulness asks
+whether a sentence is supported by the source; completeness asks whether the
+important facts survived; conciseness asks whether the retained sentences earn
+their place. A metric that combines them can hide one failed dimension, and a
+copying-oriented metric can reward extraction without proving factual support.
+Long inputs also need sentence-level checks over source windows rather than one
+whole-summary score, because whole-summary scoring mixes missing coverage into
+faithfulness.
+
+Judge and model metrics remain measurements, not labels of truth. Position,
+verbosity and familiar wording can bias a judge, and a self-judged fluent reply
+can be wrong without looking wrong. Current publication therefore retains HHEM
+and drops the retired heuristic cells; any future sampled judge must carry its
+own evidence and cannot silently recreate those cells or gates.
 
 The checker bundle is `metrics-6`. Removing heuristic measurements changes
 which cells a row carries, not the HHEM model, weights, window or confidence
