@@ -1,4 +1,4 @@
-/** Verify bounded batches of named plain Git blobs against their object IDs. */
+/** Verify a bounded set of named Git blobs. */
 import { createHash } from "node:crypto";
 import type { BaseEntry, PublisherBaseLimits } from "./publisher-base-git";
 

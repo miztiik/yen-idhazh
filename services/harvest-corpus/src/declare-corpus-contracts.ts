@@ -9,6 +9,8 @@ import { ApiHostStartupSchema, PrivatePathSchema } from "@idhazh/serve-pipeline-
 
 // The stamp lives in common-contracts; corpus callers keep importing it beside these contracts.
 export { CORPUS_VERSION };
+export const CORPUS_JOB = "harvest-corpus";
+export const CORPUS_PUSH_RETRY_PATH = "config/push-retry.json";
 const metadata = {
   version: CORPUS_VERSION,
   readCompatibility: "initial_format; preserve historical files; incompatible changes require a read-side migration",
@@ -89,7 +91,7 @@ export const CorpusObservationSchema = z.strictObject({
   observed_at_utc: RecordedInstantSchema,
   status: z.enum([
     "prepared", "unchanged", "no_eligible_articles", "no_older_articles",
-    "monthly_limit_reached", "no_input", "corpus_changed", "failed",
+    "monthly_limit_reached", "no_input", "corpus_changed", "failed", "applied",
   ]),
   input_coverage: z.enum(["read", "partial", "unknown", "not_read"]),
   fault_reason: CorpusFaultReasonSchema.nullable().default(null),
@@ -176,9 +178,18 @@ export const CorpusStartupSchema = z.strictObject({
     snapshot_root: PrivatePathSchema,
     scratch_root: PrivatePathSchema,
   }),
+  publication: z.strictObject({
+    selection_path: PrivatePathSchema,
+    dispatch_count: PositiveCountSchema,
+    lease: z.uuid(),
+  }).optional(),
 }).superRefine((value, ctx) => {
   if (value.harvest.run_id !== value.run.run_id || value.harvest.attempt !== value.run.attempt) {
     ctx.addIssue({ code: "custom", message: "Harvest identity must match the shared listener run" });
+  }
+  if (value.publication !== undefined && (value.harvest.input_root !== null
+    || !value.publication.selection_path.startsWith("backend/var/"))) {
+    ctx.addIssue({ code: "custom", message: "Publication requires a private planner selection instead of worker inputs" });
   }
 }).meta({
   ...metadata, readCompatibility: "current_only; private operator startup fixes one invocation",

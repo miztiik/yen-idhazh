@@ -15,13 +15,13 @@ export type VerifiedPart = { sha256: string; rows: CorpusRow[]; bytes: Uint8Arra
 export type VerifiedCorpus = { snapshot: CorpusSnapshot; manifestSha256: string; parts: VerifiedPart[] };
 
 export async function readBoundedFile(
-  path: string, limit: number, signal: AbortSignal, code: "invalid_snapshot" | "snapshot_limit",
+  path: string, limit: number, signal: AbortSignal, code: "invalid_snapshot" | "snapshot_limit" | "input_limit",
 ): Promise<Uint8Array> {
   signal.throwIfAborted();
   const stat = await lstat(path);
   if (!stat.isFile() || stat.isSymbolicLink()) throw new CorpusFault("invalid_snapshot");
   if (stat.size > limit) throw new CorpusFault(code);
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
     const bytes = Buffer.alloc(stat.size + 1);
     let length = 0;

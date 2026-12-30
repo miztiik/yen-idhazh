@@ -1,13 +1,10 @@
-/** Materialize the verified manifest and its exact named parts from one fetched Git revision. */
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import type { CorpusSettings } from "@idhazh/harvest-corpus/config";
-import type { CorpusSnapshot } from "@idhazh/harvest-corpus/contracts";
-import { CORPUS_MANIFEST_NAME, corpusPartPath, verifyCorpusSnapshot } from "@idhazh/harvest-corpus/snapshot";
-import type { PublisherBaseGit } from "./publisher-base-git";
+/** Read the verified manifest and its named parts from one fetched Git revision. */
+import type { CorpusSettings } from "./load-corpus-settings";
+import type { CorpusSnapshot } from "./declare-corpus-contracts";
+import { CORPUS_MANIFEST_NAME, corpusPartPath, verifyCorpusSnapshot } from "./read-corpus-snapshot";
+import type { PublisherBaseGit } from "@idhazh/data-delivery/publication-base-git";
 
-export async function stageCorpusBaseline(input: {
-  root: string;
+export async function readCorpusBase(input: {
   git: PublisherBaseGit;
   settings: CorpusSettings;
   signal: AbortSignal;
@@ -32,15 +29,7 @@ export async function stageCorpusBaseline(input: {
     return new Map(parts.map((part, index) => [part.sha256, blobs.get(names[index]!.oid)!]));
   }
   let parts: ReturnType<typeof readParts> | undefined;
-  const baseline = await verifyCorpusSnapshot(manifest,
+  return verifyCorpusSnapshot(manifest,
     async (sha256, _, names) => (await (parts ??= readParts(names))).get(sha256)!,
     settings, signal);
-  const write = async (path: string, bytes: Uint8Array) => {
-    signal.throwIfAborted();
-    const target = join(input.root, ...path.split("/"));
-    await mkdir(dirname(target), { recursive: true, mode: 0o700 });
-    await writeFile(target, bytes, { flag: "wx", mode: 0o600, signal });
-  };
-  await write(manifestPath, manifest);
-  for (const part of baseline.parts) await write(partPath(part.sha256), part.bytes);
 }

@@ -6,9 +6,9 @@ import type { WriterIdentity } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { readLedgerDay } from "@idhazh/ledger-file-writer";
 import type { LedgerDay, LedgerRegistration } from "@idhazh/ledger-file-writer";
-import { CORPUS_LEDGER, corpusAttemptProjection } from "./digest-corpus-receipt-row";
-import type { PublisherBaseGit } from "./publisher-base-git";
-import type { PublisherBaseSnapshot } from "./publisher-base-snapshot";
+import { CORPUS_LEDGER, corpusAttemptProjection } from "./corpus-receipt-row";
+import type { PublisherBaseGit } from "@idhazh/data-delivery/publication-base-git";
+import type { PublisherBaseSnapshot } from "@idhazh/data-delivery/publication-base";
 
 const registryPath = "config/ledgers.json";
 const appPath = "config/idhazh.json";

@@ -4,6 +4,7 @@ import type { CorpusObservation, CorpusSeal, CorpusStartup } from "./declare-cor
 import { describeCorpusSnapshot } from "./describe-corpus-snapshot";
 import type { CorpusSettings } from "./load-corpus-settings";
 import { loadCorpusPublishers } from "./load-corpus-publishers";
+import { readPlannerCandidates } from "./read-planner-candidates";
 import { readSavedArticles } from "./read-saved-articles";
 import { readCorpusSnapshot } from "./read-corpus-snapshot";
 import type { VerifiedCorpus } from "./read-corpus-snapshot";
@@ -14,6 +15,7 @@ import {
 
 export async function runCorpusOperation(input: {
   root: string; startup: CorpusStartup; settings: CorpusSettings; maxItems?: number; signal: AbortSignal;
+  baseline?: VerifiedCorpus;
 }): Promise<CorpusSeal> {
   const { startup, settings } = input;
   const paths = await resolveCorpusPaths(input.root, startup.harvest, startup.directory);
@@ -33,12 +35,13 @@ export async function runCorpusOperation(input: {
   });
   let update: CorpusSeal["update"] = null;
   try {
-    baseline = await readCorpusSnapshot(paths.snapshot, settings, signal);
+    baseline = input.baseline ?? await readCorpusSnapshot(paths.snapshot, settings, signal);
     observation = CorpusObservationSchema.parse({ ...observation, ...describeCorpusSnapshot(baseline) });
-    const intake = await readSavedArticles({
-      root: paths.input, checkoutRoot: input.root, startup: startup.harvest, settings,
-      maxItems: Math.min(input.maxItems ?? settings.max_items_per_run, settings.max_items_per_run), signal,
-    });
+    const maxItems = Math.min(input.maxItems ?? settings.max_items_per_run, settings.max_items_per_run);
+    const intake = startup.publication === undefined
+      ? await readSavedArticles({ root: paths.input, checkoutRoot: input.root,
+        startup: startup.harvest, settings, maxItems, signal })
+      : await readPlannerCandidates({ root: input.root, startup, settings, maxItems, signal });
     observation = CorpusObservationSchema.parse({
       ...observation, ...(intake.noInput ? {} : intake.counts), input_coverage: intake.coverage,
     });

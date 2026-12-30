@@ -229,11 +229,9 @@ and does not choose the raw folder.
 Pausing the writer does not pause packing or erase its history. The public
 index ceiling is 2,200 gzip-5 bytes per index, matching the task-performance
 ceiling; registering consent does not create data or a second public writer.
-Scheduled and manually started Digest assemble publication files only its
-independently verified attempt receipt through the optional corpus group.
-Native preparation alone grants no mandatory ledger staging authority; a valid
-digest can publish without a corpus update. See
-[publication policy](../publishing/committing.md#the-caller-owns-recovery-policy).
+The Corpus API files one receipt for its independently verified attempt.
+An applied receipt lands with the corpus changes, not with digest publication.
+See [harvest receipts](../../reference/harvest-corpus-api.md).
 
 ### The rule a judge ledger follows
 
