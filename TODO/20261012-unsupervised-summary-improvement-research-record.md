@@ -1,6 +1,6 @@
 # Improving the news summarizer without human labels: evidence and a staged plan
 
-**Last Updated**: 2026-10-12
+**Last Updated**: 2026-12-30
 
 Research record for plan 65 (Table Q, Q65), grounded in the plan's North Star. Evidence, not rulings: the maintainer rules on what plan 65.2 takes from it.
 
@@ -8,7 +8,10 @@ Research record for plan 65 (Table Q, Q65), grounded in the plan's North Star. E
 
 Brief D1. Written 2026-10-12. Scope: the digest's summarizer (Qwen3.5-9B, Q4_K_M GGUF, pinned llama.cpp, 4-vCPU CPU runners), the nightly council (4 jobs of up to 200 minutes), and the approved second model (Granite Guardian 3.3 8B).
 
-**How to read this.** Confidence tags are [high], [moderate] and [low]. "(estimate)" marks a number I derived; nobody measured or published it. Citations are numbered links; the full list is at the end. Facts about this system come from the brief or from the project record (TODO/20261012-summary-fidelity-judge-hard-look-record.md section 4, docs/how-to/fine-tune-a-model.md, TODO/20261011-65-summary-fidelity-judge-plan.md; source 65) and are labelled "project record". North Star lines are named:
+**How to read this.** Confidence tags are [high], [moderate] and [low]. "(estimate)" marks a number I derived; nobody measured or published it. Citations are numbered links; the full list is at the end. Facts about this system come from the brief or from the current project record
+(`docs/concepts/evaluation.md`, `docs/concepts/summary-metrics.md`, and
+`TODO/20261011-65-summary-fidelity-judge-plan.md`; source 65) and are labelled
+"project record". North Star lines are named:
 
 - NS1 unsupervised; every automatic step bounded, recorded, with an off switch.
 - NS2 quality over brevity; length recorded, never targeted or penalised.
@@ -433,4 +436,4 @@ The binding constraint is measurement, not optimisation. A judge's informedness 
 62. GitHub Docs. Actions runner pricing; Larger runners reference. https://docs.github.com/en/billing/reference/actions-runner-pricing and https://docs.github.com/en/actions/reference/runners/larger-runners
 63. Modal. Pricing (accessed 2026-10-12). https://modal.com/pricing
 64. RunPod. GPU Cloud Pricing (updated 2026-09-27). https://www.runpod.io/pricing
-65. Project record: TODO/20261012-summary-fidelity-judge-hard-look-record.md (section 4); docs/how-to/fine-tune-a-model.md; TODO/20261011-65-summary-fidelity-judge-plan.md.
+65. Project record: docs/concepts/evaluation.md; docs/concepts/summary-metrics.md; TODO/20261011-65-summary-fidelity-judge-plan.md.
