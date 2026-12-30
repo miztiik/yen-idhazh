@@ -9,17 +9,18 @@ first step of a ladder the device can run, and steps down when one fails. The
 
 The code is in [`packages/curious-chat`](../../../packages/curious-chat) and
 [`frontend/src/lib/chat/`](../../../frontend/src/lib/chat). The settings are in
-[`config/curious-chat/`](../../../config/curious-chat): the models in
-[`model-strategy.json`](../../../config/curious-chat/model-strategy.json) and one
-file each under `models/`, and the rest in `settings.json`.
+[`config/curious-chat/`](../../../config/curious-chat): the model lists in
+[`model-strategy.json`](../../../config/curious-chat/model-strategy.json) and
+the rest in `settings.json`. The model files are the shared ONNX builds under
+[`config/models/onnx/`](../../../config/models/onnx).
 
 ## The models
 
 `model-strategy.json` names model files in two lists. **`automatic`** is the
 ladder Automatic walks, in order, stepping down when a load fails.
 **`also_offered`** are models a reader can choose that Automatic never loads.
-Each file under `models/` describes one build of one model, as
-[`declare-chat-models.ts`](../../../packages/curious-chat/src/declare-chat-models.ts)
+Each file under `config/models/onnx/` describes one build of one model, as
+[`onnx-model.schema.ts`](../../../packages/common-contracts/src/schemas/config-files/onnx-model.schema.ts)
 declares it: the repository, the weight format, the device, whether phones get
 it, the download size, the licence and, for a GPU, the largest buffer it binds.
 Six optional fields tune how it writes and what the picker says:
@@ -50,7 +51,7 @@ Six optional fields tune how it writes and what the picker says:
 
 ### Adding, removing or swapping a model
 
-1. To add one, write `models/<id>.json` and name `<id>` in one of the two lists.
+1. To add one, write `config/models/onnx/<id>.json` and name `<id>` in one of the two lists.
 2. To remove one, take its id out of the list. The file can stay.
 3. To change what Automatic uses, reorder or edit `automatic`.
 

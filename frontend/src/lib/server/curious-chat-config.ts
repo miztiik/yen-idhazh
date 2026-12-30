@@ -5,7 +5,7 @@ import { buildChatSettings } from '../../../../packages/curious-chat/src/build-c
 import type { ChatPageSettings } from '../../../../packages/curious-chat/src/declare-chat-config';
 import { REPO_ROOT } from './payload';
 
-/** The chat settings and model ladder of `config/curious-chat/`; a value a contract refuses fails the build. */
+/** The chat settings of `config/curious-chat/` and the model ladder it names; a refused value fails the build. */
 export function curiousChatConfig(): ChatPageSettings {
-	return buildChatSettings((file) => JSON.parse(readFileSync(join(REPO_ROOT, 'config', 'curious-chat', file), 'utf8')));
+	return buildChatSettings((file) => JSON.parse(readFileSync(join(REPO_ROOT, 'config', file), 'utf8')));
 }
