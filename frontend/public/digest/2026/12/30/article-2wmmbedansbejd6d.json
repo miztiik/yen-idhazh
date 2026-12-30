@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Current shareholding level",
+    "y": "Percentage of shares"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-2wmmbedansbejd6d",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Target stake after deal","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Current stake before deal","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-171-174","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "62"},
+    {"derived": null,"element_id": "quantity-186-189","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "25"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Sumitomo Mitsui shareholding","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Sumitomo Mitsui shareholding","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Sumitomo Mitsui's stake in Yes Bank",
+  "type": "dot",
+  "version": "2026-11-25"
+}
