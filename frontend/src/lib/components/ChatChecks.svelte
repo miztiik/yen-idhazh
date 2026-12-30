@@ -9,15 +9,20 @@
 	let {
 		sentences,
 		checking,
-		trace,
-		listed
+		listed,
+		time = null,
+		settings
 	}: {
 		sentences: CheckedSentence[] | null;
 		checking: boolean;
-		trace: BrowserChatSettings['trace'];
 		/** The listed sources' story numbers in the prompt, in list order. */
 		listed: number[];
+		/** How long the check has run, or took. */
+		time?: string | null;
+		settings: BrowserChatSettings;
 	} = $props();
+
+	const { trace, step_words, step_word_seconds } = $derived(settings);
 
 	const VERDICTS = [
 		{ verdict: 'supported', icon: 'band-high', counted: 'supported' },
@@ -45,9 +50,9 @@
 </script>
 
 {#if checking}
-	<ChatStep label="Checking each sentence" live mode={trace.checks} />
+	<ChatStep words={step_words.check} seconds={step_word_seconds} {time} live mode={trace.checks} />
 {:else if claims.length > 0}
-	<ChatStep label="Checked: {tally}" mode={trace.checks}>
+	<ChatStep label="Checked: {tally}" {time} icon="shield" tone={2} mode={trace.checks}>
 		<ul>
 			{#each claims as claim, at (at)}
 				<li class={claim.verdict}>

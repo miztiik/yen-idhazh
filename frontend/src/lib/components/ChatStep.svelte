@@ -2,11 +2,17 @@
 	/** How is one step of an answer shown: what it does or did, how long, and what it holds? */
 	import type { Snippet } from 'svelte';
 	import ChatDots from '$lib/components/ChatDots.svelte';
+	import ChatRotatingWord from '$lib/components/ChatRotatingWord.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
+	import type { IconId } from '$lib/icons/generated';
 	import type { TraceMode } from '../../../../packages/curious-chat/src/declare-chat-config';
 
 	let {
-		label,
+		label = '',
+		words = null,
+		seconds = 5,
+		icon = 'check',
+		tone = null,
 		time = null,
 		live = false,
 		mode,
@@ -14,7 +20,13 @@
 		version = 0,
 		children
 	}: {
-		label: string;
+		label?: string;
+		/** While live, the names it takes in turn instead of `label`, each for `seconds`. */
+		words?: string[] | null;
+		seconds?: number;
+		/** What marks it once done, in the colour `--glyph-tone-{tone}`; a green tick when unset. */
+		icon?: IconId;
+		tone?: number | null;
 		/** How long it has run, or took. */
 		time?: string | null;
 		live?: boolean;
@@ -45,10 +57,10 @@
 </script>
 
 {#snippet head()}
-	<span class="mark" aria-hidden="true">
-		{#if live}<ChatDots />{:else}<Icon id="check" size={12} />{/if}
+	<span class="mark" aria-hidden="true" style:--tone={tone === null ? null : `var(--glyph-tone-${tone})`}>
+		{#if live}<ChatDots />{:else}<Icon id={icon} size={12} />{/if}
 	</span>
-	<span>{label}</span>
+	<span>{#if live && words}<ChatRotatingWord {words} {seconds} />{:else}{label}{/if}</span>
 	{#if time}<span class="time">{time}</span>{/if}
 {/snippet}
 
@@ -108,7 +120,7 @@
 		display: inline-flex;
 		justify-content: center;
 		inline-size: 0.75rem;
-		color: var(--color-done);
+		color: var(--tone, var(--color-done));
 	}
 	.time {
 		color: var(--color-text-tertiary);
@@ -125,6 +137,8 @@
 	.capped {
 		max-block-size: calc(var(--lines) * var(--leading-sm));
 		overflow: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--color-rule-strong) transparent;
 	}
 	.preview {
 		overflow: hidden;

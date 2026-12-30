@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year of round",
+    "y": "Valuation (RMB million)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m2",
+      "m3"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-t0xe23ej1rrb4bc7",
+  "marks": [
+    {"derived": null,"element_id": "quantity-334-343","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": null,"value": "2000000000"},
+    {"derived": null,"element_id": "quantity-394-405","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "200000000"},
+    {"derived": null,"element_id": "date-302-306","mark_id": "m2","source_text": null,"text": "2026","time": "2026","unit": null,"value": null},
+    {"derived": null,"element_id": "date-2248-2252","mark_id": "m3","source_text": null,"text": "2023","time": "2023","unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "M Stand valuation growth",
+  "type": "line",
+  "version": "2026-11-25"
+}

@@ -218,7 +218,7 @@ is the count of month files a console read can open, and no read opens a visual
 The bytes those rows add to **git history** are a separate problem with a separate
 answer, and `CLAUDE.md` section 7 owns it: history is append-only, so bounding the
 repository means rewriting it, which is the one force-push exception in this
-project and what it costs is stated there. The squash is the gardener's one
+project. The squash is the gardener's one
 `history` task: `config/gardener/squash-main-history.json` declares how many days of
 history it keeps and how often it runs, and the `history` job of
 `idhazh-gardener.yml` runs it through `services/gardener`

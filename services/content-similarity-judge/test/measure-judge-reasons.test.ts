@@ -47,7 +47,8 @@ test("raw property order and duplicate keys are measured independently from pars
   });
   expect(inspectReasonReading(reading('{"reason":"Different events.","verdict":"NO"}'), 140)).toMatchObject({ verdict: "NO", order: false });
   expect(inspectReasonReading(reading('{"verdict":"YES","verdict":"NO","reason":"Different events."}'), 140).order).toBe(false);
-  expect(inspectReasonReading(reading(`{"verdict":"NO","reason":"${"x".repeat(141)}"}`), 140).verdict).toBeNull();
+  expect(inspectReasonReading(reading(`{"verdict":"NO","reason":"${"x".repeat(141)}"}`), 140))
+    .toMatchObject({ verdict: "NO", reason: "x".repeat(140) });
   expect(inspectReasonReading({ ...reading(""), raw: "[]" }, 140).verdict).toBeNull();
 });
 

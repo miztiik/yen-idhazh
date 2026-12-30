@@ -1,6 +1,6 @@
 # Judging the topic tree
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 How do judged cases score the topic tree, fit its join scorer, move its join
 floors and try its topic clustering? The topic run asks questions about
@@ -86,7 +86,12 @@ counting: a changed question is a new question.
 **A second model family audits.** Each day the topic run asks its own model a
 sample of up to 10 of the judge's trusted yes-or-no answers (`audit_cases`),
 both ways, and records `judge_audit_agreement`. A judge and auditor of one
-family are not compared.
+family are not compared. That is the case while the
+[judge](publishing/how-the-content-similarity-judge-follows-its-thresholds.md#how-the-judge-reads-a-pair)
+runs Qwen3.8 9B: the topic run's own model, Ornith 1.5 9B, has the same `qwen35`
+architecture, so each run logs `tree_audit_skipped` with `same_family`, records
+no agreement, and also skips the audit of the live joins of a
+[join scorer](#the-join-scorer), which its rollback depends on.
 
 ## The scores
 
@@ -237,8 +242,9 @@ windows under committed reference floors and measures the candidate against them
 on the same cases; only a commit moves them.
 
 **The committed judge stays the similarity judge.** A second tenant would
-duplicate its shard, settle and report code. Its model was compared with two
-others on these questions and kept
+duplicate its shard, settle and report code. While research on the judge
+continues it runs Qwen3.8 9B, which on these questions matched 2 fewer of 60
+labels than Gemma 4 12B, a gap inside the noise
 ([readings](../reference/benchmarks/what-candidate-judges-answer-on-tree-questions.md)).
 
 **A second family rolls a scorer back.** The scorer learned from the judge's

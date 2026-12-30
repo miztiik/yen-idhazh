@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-30
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -430,12 +430,17 @@ enable the same request for drawn and known-answer pairs in both orders. With
 `explanation.enabled: true`, the schema has two branches: YES with only
 `verdict`, or NO/UNCLEAR with `verdict` first and a required `reason` second.
 The prompt asks for a short plain sentence of about twenty words or fewer.
-The grammar's JSON-string length bound enforces `explanation.max_chars`;
-the reader separately checks printable ASCII, nonblank text and that same
-cap. Patterns are not attached to the string schema because the decoder's
-pattern conversion bypasses its native length bound. Invalid, missing,
-oversized, non-ASCII or YES notes refuse the entire reading, never just the
-note. Length-stopped answers are still refused.
+The grammar's JSON-string length bound enforces `explanation.max_chars`.
+Patterns are not attached to the string schema because the decoder's pattern
+conversion bypasses its native length bound.
+
+**A note never refuses a verdict.** A normally finished answer whose verdict is
+readable keeps it, whatever its note holds. The reader
+[cleans the note](../contracts/schemas.md#similarity-reason-compatibility) to
+printable ASCII and cuts it at `explanation.max_chars`, stores a blank note as
+none, drops a note written beside YES, and logs which reading's note it
+changed. An answer of the wrong shape and a length-stopped answer are still
+refused.
 
 The output allowance adds six bytes per permitted reason character, plus the
 formatted reason field, covering the worst-case JSON unicode escape. This is
@@ -473,10 +478,12 @@ out of the evidence and the window restarts by itself. No prompt edit is used to
 evidence.
 
 **The judge selects its own served model.** Its `models_file` is required and
-never falls back to Digest. The committed selection is
-`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, the preset the guardrails judge also
-runs; [its readings across hosted runners](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)
-record what it answers and how long a pair takes. The judge uses that preset's served entry
+never falls back to Digest. The committed selection is Qwen3.8 9B,
+`models/qwen3.8-9b-q5km-distill.json`, while research on which judge to keep
+continues; the guardrails judge runs Gemma 4 12B. The
+[readings across hosted runners](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)
+were taken on Gemma 4 12B, so they are not the committed judge's answers or pair
+times. The judge uses the selected preset's served entry
 for template, reasoning and sampling settings, while its own `judge_temperature`
 still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model

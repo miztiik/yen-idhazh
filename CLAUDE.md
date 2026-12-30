@@ -1,6 +1,6 @@
 # Yen Idhazh: Engineering Contract
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-29
 
 Non-negotiable contract for any human or AI agent working in this repo.
 
@@ -111,7 +111,7 @@ These operationalize the guardrails and shape every subsystem.
 - **Atomic, resumable units.** One work item is one content-addressed file written with a temp-file-plus-rename. A failed item never damages a sibling, and a re-run costs only the unfinished items.
 - **A source file answers one narrow question, and its first sentence states which one.** Read that sentence before you add to the file. If what you add requires widening it, the file now holds two answers - put yours in a new file beside it. A sentence that names a tier, layer, or subsystem names no question, turning the file into a dumping ground. Keep files short and focused: an answer should not sprawl. If answering the question requires a long file, the question is too broad - decompose it into smaller, composable units. A file must never hold two answers, nor should it grow long when it can be split. A router is the sharpest case: a file that dispatches work contains only the routing logic, while the execution lives strictly in the unit's own module. A file every change touches is a file no change owns; its bloat remains hidden from the author and penalizes the next reader.
 - **Config-driven, sane defaults.** Producers and the site read tunable behaviour from `config/`; every knob has a sane default; a fresh clone runs on the defaults (Guardrail #6).
-- **Schema-first.** Every config file and every persisted payload conforms to the contract that declares it; a config or payload that fails validation fails the build (Guardrail #3). The one exception is `config/run-log.json`, which only changes how console lines look: a broken one warns and prints whole lines.
+- **Schema-first.** Every config file and every persisted payload conforms to the contract that declares it; a config or payload that fails validation fails the build (Guardrail #3). Only a console-formatting setting may warn instead.
 - **Degrade, do not fail.** A missing visual, a failed extraction, or an unreachable source degrades that item and records why. It never takes down the run.
 - **LLM-as-judge evaluation** LLM-as-judge is primary evaluation where applicable. Model verdicts are no longer restricted to offline write-critique loops, non-reader-facing environments, or human triage queues; they may operate directly in production workflows, score live content, and determine publication without constituting a section 0a deviation (`docs/concepts/evaluation.md`).
 - **Naming Conventions:** All files, modules, configs, variables, functions and actions must be self-descriptive verb-nouns.
@@ -120,7 +120,7 @@ These operationalize the guardrails and shape every subsystem.
 
 - **Producers.** Structured records to stderr, set up once at each entry point.
 - **Frontend.** The browser console, and only the browser console. A published page logs what a reader would need to hand back when something looks wrong. No SDK, no beacon, no request to a collector.
-- **Every log record is the event payload.** A stage logs the same structured envelope it emits (section 1a), so a log line and a persisted payload never disagree about what happened. The shared logger is optional: it keeps each envelope whole in the run log, and the console may then show fewer of its fields (`config/run-log.json`), never a different value.
+- **Every log record is the event payload.** A stage logs the same structured envelope it emits (section 1a), so a log line and a persisted payload never disagree about what happened.
 - **Secrets never reach a log record.** Not a token, not a signed URL, not a request header.
 - **Observability telemetry** Producer telemetry collated and persisted through commits under `/state`, sharded by time granularity - preferably daily, or falling back to month or year.
 
@@ -200,18 +200,13 @@ When in doubt, choose the higher level. Counting files is not the test: four fil
 - **Commit only intended changes.** Stage explicit paths and verify them with `git diff --cached --name-only`. Keep commits small and reversible. Branch names and commit messages describe the change.
 - **Preserve published history.** Update pushed branches by merging, not rebasing or amending. Merge only after required checks pass.
 - **Verify before cleanup.** Confirm the PR is merged and no local work will be lost. Delete its remote branch, remove only your clean worktree, and prune its obsolete local branch. A `: gone` marker alone does not prove a merge.
-- **Use one commit identity:** `miztiik <miztiik@users.noreply.github.com>`. No attribution tags. [.mailmap](.mailmap) normalizes GitHub's squash-merge identity.
+- **Use one commit identity:** `miztiik <miztiik@users.noreply.github.com>`. No attribution tags.
 
 Avoid `git stash`, `git reset --hard`, `git clean -fd`, broad checkout/restore, `git add .`, `git add -A`, force pushes and amendments to pushed commits.
 
 ### History Exception
 
-Only the `history` job in [.github/workflows/idhazh-gardener.yml](.github/workflows/idhazh-gardener.yml) may perform scheduled history rewrites. Its retention and cadence come from [config/gardener/corpus-squash.json](config/gardener/corpus-squash.json). Deleting corpus files alone does not remove their historical bytes.
-
-- Push with `--force-with-lease=refs/heads/main:<tip>`, using the tip read **before rewriting**.
-- If rejected, fetch the new tip and rebuild the squash. Allow at most `push_attempts` total pushes.
-- On exhaustion, write no success stamp; retry at the next daily wake.
-- This permission does not extend to other jobs or manual force pushes.
+Only the `history` job in [.github/workflows/idhazh-gardener.yml](.github/workflows/idhazh-gardener.yml) may perform scheduled history rewrites, and it pushes only under a lease on the tip it read before rewriting. This permission does not extend to other jobs or manual force pushes. Details: [Gardener architecture](docs/architecture/publishing/idhazh-gardener.md) and [Gardener config](docs/concepts/config/idhazh-gardener.md).
 
 ## 8. Definition of Done
 
@@ -248,7 +243,7 @@ The commands behind these gates are in [`docs/how-to/run-the-gates.md`](docs/how
 - Add frameworks, libraries or build tools without naming their cost and beneficiary feature.
 - Add persisted fields without a schema `version` date, `changelog` entry and the family's read-side compatibility rule in the same commit.
 - Raise platform limits to fit a feature: GitHub kills a 6 h job, and Pages refuses a site over 1 GB. Name a viable design and its trade-offs; scope changes require user approval.
-- Use runner figures as a refusal without stating their consequences. Cache eviction costs a re-download, not a failed run (Guardrail #2).
+- Use runner figures as a refusal without stating their consequences.
 - Treat `TODO/`, chat logs or private memory as authority. They are caches of `docs/`.
 - Make a domain-neutral process document project-specific (section 5).
 - Create empty modules for later.

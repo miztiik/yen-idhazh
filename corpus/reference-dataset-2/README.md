@@ -64,8 +64,8 @@ A collection built from a URL list supplied by hand, not drawn from what this
 pipeline published. It exists so that the article classifier can later be run
 over a balanced sample of outlets this project does not already read.
 
-This is the datasheet. [`TODO/20260913-reference-dataset-2-plan.md`](../../TODO/20260913-reference-dataset-2-plan.md)
-is the plan that builds it.
+This is the datasheet for the completed collection. Labelling it is a direct
+operator action and does not require a plan.
 
 **It is not [`reference-dataset-1/`](../reference-dataset-1/README.md).** That is
 the frozen hand-label set drawn from the digest archive, with its own rows,
@@ -106,6 +106,10 @@ files it wrote.
   `64dc5e2787d08aae67faef31fd32b6309bf81b902edbeaf17062ca11ad54e071`, which is
   byte-identical to the supplied file. The list already used LF and carried no
   duplicate and no malformed address, so the snapshot changed nothing.
+- This collection is frozen at the 1,661-line snapshot. The source
+  [`TODO/REFERENCE_SET_1_URLS.txt`](../../TODO/REFERENCE_SET_1_URLS.txt) later
+  grew to 1,991 lines. Its 330 later rows were not imported into this
+  collection and do not acquire labels or selections by being present there.
 - **55 publishers against 16 registered domains** is the grouping decision doing
   its work: 1,075 of the 1,661 URLs sit under `substack.com`, and they are 40
   separate newsletters rather than one outlet.

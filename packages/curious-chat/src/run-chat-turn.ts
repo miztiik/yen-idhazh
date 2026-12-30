@@ -15,6 +15,7 @@ import { rankCandidates, storyKey } from "./rank-candidates";
 import type { RememberedTurn } from "./record-chat-turn";
 import { routeQuestion } from "./route-question";
 import { showAnswer } from "./show-answer";
+import { summariseRanking, type Ranking } from "./summarise-ranking";
 
 /** The model a turn writes with: a `LoadedChatModel`, or a worker that holds one. */
 export interface AnswerModel {
@@ -41,7 +42,7 @@ export type StageEvent =
     stage: "retrieve"; candidates: number; newest_day: string | null; window: TimeWindow | null;
     background: TimeWindow | null;
   }
-  | { stage: "rerank"; stories: GatheredStory[]; candidates: CandidateTrace[] }
+  | { stage: "rerank"; stories: GatheredStory[]; candidates: CandidateTrace[]; ranking: Ranking | null }
   /** What the model is sent, before it writes. */
   | { stage: "reason"; messages: ChatMessage[] };
 export type ModelCall = "query" | "answer";
@@ -87,9 +88,12 @@ export interface ChatTurnResult {
   trace: TurnTrace;
 }
 
-const replyOptions = (maxNewTokens: number, { think, onText, signal }: Pick<ReplyOptions, "think" | "onText" | "signal">) =>
+const replyOptions = (
+  maxNewTokens: number, { think, prefill, onText, signal }: Pick<ReplyOptions, "think" | "prefill" | "onText" | "signal">,
+) =>
   ({
-    maxNewTokens, ...(think ? { think } : {}), ...(onText ? { onText } : {}), ...(signal ? { signal } : {}),
+    maxNewTokens, ...(think ? { think } : {}), ...(prefill ? { prefill } : {}), ...(onText ? { onText } : {}),
+    ...(signal ? { signal } : {}),
   }) satisfies ReplyOptions;
 
 /** The most tokens one answer may write: the device's answer limit, and room to reason before it. */
@@ -124,7 +128,9 @@ export async function runChatTurn(
     reasoning: null, cut_off: false, shown: "", cited: [], timings: null,
   };
   const showSoFar = (stories: number) =>
-    onText && ((text: string) => onText(showAnswer(text, stories, false, question)));
+    onText && ((text: string) => onText(showAnswer(text, stories, {
+      complete: false, question, bold: settings.emphasis,
+    })));
   /** Small talk the model judged and no story answers: it replies without stories. */
   const talk = async (candidates: CandidateTrace[]): Promise<ChatTurnResult> => {
     const written = showSoFar(0);
@@ -178,7 +184,13 @@ export async function runChatTurn(
     search_rerank: ranked.searchLogits?.get(storyKey(story)) ?? null, kept: kept.has(storyKey(story)),
   }));
   if (chat === "if_unanswered" && (ranked.weak || ranked.kept.length === 0)) return talk(candidates);
-  onStage?.({ stage: "rerank", stories: ranked.kept, candidates });
+  // An overview takes the days' leads in order, so there is no ranking to show.
+  const ranking = ranksText(plan.kind)
+    ? summariseRanking(gathered.stories, ranked.kept, candidates, {
+      windowFrom: gathered.window?.from ?? null, listed: settings.trace.passed_over,
+    })
+    : null;
+  onStage?.({ stage: "rerank", stories: ranked.kept, candidates, ranking });
   if (ranked.kept.length === 0) {
     return { ...base, stories: [], trace: trace({ outcome: "nothing_found", candidates }) };
   }
@@ -196,15 +208,14 @@ export async function runChatTurn(
     const roomFor = answerLimit(budget, reasoningTokens);
     const prompt = await fitAnswerPrompt({
       question, earlier: plan.kind === "follow_up" ? request.earlier?.question ?? null : null,
-      // A model that can reason follows the longer instructions; a small one copies them back.
-      kind: plan.kind, stories: ranked.kept, today, type, style: model.reasoningTokens > 0 ? "explain" : "plain",
+      kind: plan.kind, stories: ranked.kept, today, type,
     }, settings, budget, messages => model.countTokens(messages), roomFor);
     const stories = ranked.kept.slice(0, prompt.stories);
     onStage?.({ stage: "reason", messages: prompt.messages });
     const written = showSoFar(stories.length);
-    const ask = (think: boolean, tokens: number, reasoned: string | null) => model.reply(prompt.messages, replyOptions(
-      tokens, {
-        think, ...(signal ? { signal } : {}),
+    const ask = (think: boolean, tokens: number, reasoned: string | null, prefill = "") =>
+      model.reply(prompt.messages, replyOptions(tokens, {
+        think, prefill, ...(signal ? { signal } : {}),
         onText: (text, reasoning) => {
           written?.(text);
           onWriting?.("answer", text, reasoned ?? reasoning);
@@ -212,14 +223,19 @@ export async function runChatTurn(
       }));
     const think = reasoningTokens > 0;
     const reply = await ask(think, roomFor, null);
-    // A model that ran out of room while reasoning, or wrote nothing after it, is asked to answer at once.
-    if (!think || signal?.aborted || showAnswer(reply.answer, stories.length)) return { stories, reply, limit: roomFor };
-    const again = await ask(false, budget.answer_tokens, reply.reasoning);
-    return { stories, reply: { ...again, reasoning: reply.reasoning }, limit: budget.answer_tokens };
+    if (signal?.aborted || showAnswer(reply.answer, stories.length)) return { stories, reply, limit: roomFor };
+    // A model that ran out of room while reasoning, or wrote nothing, is asked again with its answer started.
+    const { reply_start } = settings.prompts;
+    const again = await ask(false, budget.answer_tokens, reply.reasoning, reply_start);
+    const wrote = showAnswer(again.answer.replace(reply_start, ""), stories.length);
+    return {
+      stories, reply: { ...again, answer: wrote ? again.answer : "", reasoning: reply.reasoning },
+      limit: budget.answer_tokens,
+    };
   });
 
   // Small models often number the wrong story, so each sentence cites the story its words come from.
-  const shown = citeSentences(showAnswer(reply.answer, stories.length, true, question),
+  const shown = citeSentences(showAnswer(reply.answer, stories.length, { question, bold: settings.emphasis }),
     stories.map(story => `${story.title}\n${story.summary}`), new Set(settings.stop_words), settings.cite);
   const cited = orderCitedStories(shown).map(number => {
     const { date, item_id } = stories[number - 1]!;

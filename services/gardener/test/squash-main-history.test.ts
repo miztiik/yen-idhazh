@@ -98,6 +98,7 @@ describe("a wake with history older than the cut", () => {
 
     expect(result).toEqual({
       status: "rewritten", tip_before: before.at(-1)!.sha, tip: recorded.sha, root: root.sha, collapsed_commits: 3, pushes: 1,
+      stale_branches: [],
     });
     expect(events).toContainEqual({ event: "boundary-resolved", day: "2026-04-16", boundary: original("a change at the cut").sha });
     expect(events).toContainEqual({ event: "collapsed", commits: 3, root: root.sha });
@@ -125,6 +126,19 @@ describe("a wake with history older than the cut", () => {
     expect(subjectsOf(await describeMain(fixture, onOrigin(fixture)))).toEqual([
       SQUASH_SUBJECT, "a harvest", RECORD_SUBJECT, "a change after the first squash", "squash-main-history: record 2026-07-15",
     ]);
+  }, REAL_GIT_TIMEOUT_MS);
+
+  test("names the branches that still hold the history it dropped, and only those", async () => {
+    // Both side branches are cut before the squash; `live` is a history of its own, made after the cut.
+    const job = await build([
+      ...SIX_COMMITS,
+      { subject: "an experiment", at: "2026-06-02T09:00:00Z", branch: "experiment/old", from: "an old change" },
+      { subject: "a live snapshot", at: "2026-06-10T09:00:00Z", branch: "live" },
+    ]);
+
+    const { result } = await runHistory(fixture, job);
+
+    expect(result).toMatchObject({ status: "rewritten", stale_branches: ["experiment/old"] });
   }, REAL_GIT_TIMEOUT_MS);
 
   test("files one row for the pass in the Gardener's record, committed and pushed with the checkpoint", async () => {

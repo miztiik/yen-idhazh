@@ -43,7 +43,8 @@
     {"bytes": 40817,"covers": "2026-12-24","file_sha256": "c3f0c86970c7a4e3697fd944cd8e24f52c13df7b4ff0ee18e17892d193a6e3d9","rows": 150},
     {"bytes": 40814,"covers": "2026-12-25","file_sha256": "49333fd9208a3234363be610c5e675901f5962bcb7b6fa8347e8a5a78653398d","rows": 150},
     {"bytes": 41009,"covers": "2026-12-26","file_sha256": "f6c4b2418f13582a05e8f29b6a3377dda458874772b897fd5944d1d0939aa1fa","rows": 150},
-    {"bytes": 40879,"covers": "2026-12-27","file_sha256": "b252f6b81b9f162a97774260457831a4fcda5a9b5b0a6b53adbc9e295609759e","rows": 150}
+    {"bytes": 40879,"covers": "2026-12-27","file_sha256": "b252f6b81b9f162a97774260457831a4fcda5a9b5b0a6b53adbc9e295609759e","rows": 150},
+    {"bytes": 38825,"covers": "2026-12-28","file_sha256": "498e07166bf3847775526ab0c490c2c53f023903bb73df5fb9aa7edbc7e636d8","rows": 132}
   ],
   "ledger": "pair-verdicts",
   "period": "daily",

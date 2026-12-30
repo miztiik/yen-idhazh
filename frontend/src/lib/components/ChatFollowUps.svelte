@@ -1,15 +1,21 @@
 <script lang="ts">
 	/** What could the reader ask next? */
-	let { questions, thinking, onpick }: {
+	import ChatRotatingWord from '$lib/components/ChatRotatingWord.svelte';
+
+	let { questions, thinking, words, seconds, onpick }: {
 		questions: string[];
 		/** True while the model writes the questions. */
 		thinking: boolean;
+		/** What it is doing meanwhile, a name at a time. */
+		words: string[];
+		seconds: number;
 		onpick: (text: string) => void;
 	} = $props();
 </script>
 
 {#if thinking}
-	<p role="status">Thinking of what to ask next...</p>
+	<p class="sr-only" role="status">{words[0]}</p>
+	<p aria-hidden="true"><ChatRotatingWord {words} {seconds} />...</p>
 {:else}
 	<ul aria-label="Ask next">
 		{#each questions as text (text)}
@@ -19,7 +25,7 @@
 {/if}
 
 <style>
-	p {
+	p:not(.sr-only) {
 		color: var(--color-text-secondary);
 		font-size: var(--text-sm);
 	}

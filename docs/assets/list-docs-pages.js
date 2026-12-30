@@ -11,11 +11,28 @@
 
 	root.docsSections = Object.freeze([
 		section('', 0, [['index.html', 'Docs home']]),
+		section('Planner', 0, [
+			['concepts/planner/index.html', 'Overview'],
+			['concepts/planner/trace-an-article.html', 'Trace an article'],
+			['concepts/planner/score-an-article.html', 'Score an article'],
+			['concepts/planner/carry-into-run-2.html', 'Run 1 to run 2'],
+			['concepts/planner/read-a-run.html', 'Read a real run'],
+			['concepts/planner/where-a-path-stops.html', 'Where a path stops']
+		]),
 		section('Top stories', 4, [
 			['concepts/top-stories/index.html', 'Overview'],
 			['concepts/top-stories/score-a-story.html', 'Score a story'],
 			['concepts/top-stories/rank-a-day.html', 'Rank a day'],
 			['concepts/top-stories/count-newsrooms.html', 'Count newsrooms']
+		]),
+		section('Topics', 1, [
+			['concepts/topics/index.html', 'Overview'],
+			['concepts/topics/join-an-event.html', 'Join an event'],
+			['concepts/topics/fade-and-return.html', 'Fade and return'],
+			['concepts/topics/form-and-name-topics.html', 'Form and name topics'],
+			['concepts/topics/write-summaries.html', 'Write summaries'],
+			['concepts/topics/pick-hot-topics.html', 'Mark hot topics'],
+			['concepts/topics/check-the-grouping.html', 'Check the grouping']
 		]),
 		section('Kurious', 6, [
 			['concepts/curious-chat/index.html', 'Overview'],
@@ -24,14 +41,6 @@
 			['concepts/curious-chat/write-and-check.html', 'Write and check'],
 			['concepts/curious-chat/models.html', 'Models'],
 			['concepts/curious-chat/what-is-kept.html', 'What is kept']
-		]),
-		section('Planner', 0, [
-			['concepts/planner/index.html', 'Overview'],
-			['concepts/planner/trace-an-article.html', 'Trace an article'],
-			['concepts/planner/score-an-article.html', 'Score an article'],
-			['concepts/planner/carry-into-run-2.html', 'Run 1 to run 2'],
-			['concepts/planner/read-a-run.html', 'Read a real run'],
-			['concepts/planner/where-a-path-stops.html', 'Where a path stops']
 		])
 	]);
 })(globalThis);

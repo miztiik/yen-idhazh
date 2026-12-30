@@ -21,9 +21,9 @@ flowchart TD
   RANK --> WRITE["Chat worker: write from the kept stories"]
   RANK -.->|"no story answers"| SHOW
   WRITE --> SHOW["Page: clean and show the answer"]
-  SHOW --> NEXT["Chat worker: suggest next questions"]
-  NEXT --> CHECK["Helper worker: check each claim"]
-  CHECK --> KEEP[("Tab memory: trace, scores and thumbs")]
+  SHOW --> CHECK["Helper worker: check each claim"]
+  CHECK --> NEXT["Chat worker: suggest next questions"]
+  NEXT --> KEEP[("Tab memory: trace, scores and thumbs")]
   HOST["Model host"] --> CACHE[("Browser cache: model files")]
   CACHE --- WRITE
 
@@ -77,7 +77,8 @@ Story text is web text, so the controls are in code:
   bracketed numbers cannot pose as citations ([writing](how-a-digest-answer-is-written-and-checked.md#write)).
 - The model has no tools, and its restated question and searches are used only
   past [guards](how-a-digest-answer-is-written-and-checked.md#query).
-- The answer is drawn as plain text, never markdown or HTML, with
+- The answer is drawn as text with bold and italics, never as the model's
+  markdown or HTML, with
   [addresses removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
 - A suggested question is offered only past
   [guards](how-a-digest-answer-suggests-the-next-question.md#what-is-offered),

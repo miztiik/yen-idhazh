@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How long an event stays alive - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="topics.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.state-emerging { --part: var(--glyph-tone-3); }
+		.state-active { --part: var(--glyph-tone-4); }
+		.state-fading { --part: var(--glyph-tone-1); }
+		.state-dormant { --part: var(--color-text-tertiary); }
+		.calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-block: var(--space-3); }
+		.calendar button { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: var(--space-1); min-block-size: 3.25rem; border: 1px solid var(--color-rule); border-block-end: 3px solid var(--part, var(--color-rule)); border-radius: var(--radius-md); background: var(--color-surface); padding: var(--space-1) 0; color: var(--color-text-tertiary); font-size: var(--text-xs); line-height: var(--leading-xs); font-variant-numeric: tabular-nums; }
+		.calendar button.shown { border-color: var(--color-accent); border-block-end-color: var(--part, var(--color-accent)); box-shadow: 0 0 0 1px var(--color-accent); }
+		.calendar .dots { display: flex; gap: 2px; min-block-size: 0.5rem; }
+		.calendar .dots span { inline-size: 0.45rem; block-size: 0.45rem; border-radius: 50%; background: var(--color-text); }
+		.chart { inline-size: 100%; block-size: 15rem; margin-block-start: var(--space-2); border-radius: var(--radius-lg); background: var(--color-surface); }
+		.chart svg { display: block; overflow: visible; }
+		.chart text { fill: var(--color-text-secondary); font-family: var(--font-story); font-size: var(--text-xs); }
+		.chart .band { fill: var(--part); fill-opacity: 0.16; }
+		.chart .limit { stroke: var(--color-rule-strong); stroke-dasharray: 4 3; }
+		.chart .line { fill: none; stroke: var(--color-accent); stroke-width: 2.5; stroke-linejoin: round; }
+		.chart .dot { fill: var(--color-accent); }
+		.chart .marker { stroke: var(--color-text); stroke-width: 1.5; }
+		.readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-5); margin-block-start: var(--space-3); border-inline-start: 0; border-block-start: 3px solid var(--part); }
+		.readout p { margin: 0; }
+		.readout strong { font-size: var(--text-xl); }
+		.states { display: grid; gap: var(--space-2); margin-block: var(--space-3); }
+		.states div { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: var(--space-3); border-block-start: 1px solid var(--color-rule); padding-block-start: var(--space-2); }
+		.states dt { display: flex; align-items: baseline; gap: var(--space-2); color: var(--color-text); }
+		@container (max-width: 30rem) { .states div { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); } }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="topics">
+			<h1>How long does an event stay alive?</h1>
+			<p class="lead">Each report gives an event a push of activity that wears off. An event that goes quiet for long enough leaves the tree, and can come back under the same ID.</p>
+
+			<h2>Try a timeline</h2>
+			<p>Press a day to add a report, up to three, then none again. Pick an example to start from.</p>
+			<div class="actions" id="presets" role="group" aria-label="Examples"></div>
+			<div class="calendar" id="calendar"></div>
+			<div class="chart" id="chart" role="img" aria-label="Activity of the event, day by day"></div>
+			<ul class="legend" id="legend" aria-label="States"></ul>
+			<div class="panel readout" id="readout" aria-live="polite"></div>
+			<p class="quiet">Dashed lines mark where an event turns active, starts fading and can go dormant. Each report lands at noon UTC and is measured at 23:00, and the page takes the tree's usual gap between report days to be one day; a run measures it.</p>
+
+			<h2>What each state means</h2>
+			<dl class="states">
+				<div class="state-emerging"><dt><span class="swatch"></span>Emerging</dt><dd>New, and its activity has not yet reached <span data-setting="fade.activeEnter"></span>.</dd></div>
+				<div class="state-active"><dt><span class="swatch"></span>Active</dt><dd>It reached <span data-setting="fade.activeEnter"></span>, and stays active until it falls below <span data-setting="fade.activeExit"></span>. Two different bars stop it flickering between states.</dd></div>
+				<div class="state-fading"><dt><span class="swatch"></span>Fading</dt><dd>Below <span data-setting="fade.activeExit"></span> after being active.</dd></div>
+				<div class="state-dormant"><dt><span class="swatch"></span>Dormant</dt><dd>Below <span data-setting="fade.dormantBelow"></span> and silent longer than <span data-setting="fade.dormantAfterDays"></span> days, or <span data-setting="fade.dormantAfterTaus"></span> fading times if that is longer. Never while a report is within the run's <span data-setting="windowDays"></span> days.</dd></div>
+			</dl>
+
+			<h2 data-rail="Fading time">How fast it wears off</h2>
+			<p>Activity is the sum over the event's reports of <code>exp(-age / fading time)</code>, age in days since each was first accepted. The fading time is <span data-setting="fade.tauMultiple"></span> times the event's usual gap between report days, leaning on the whole tree's gap until it has about <span data-setting="fade.tauPriorGaps"></span> of its own, and kept between <span data-setting="fade.tauMin"></span> and <span data-setting="fade.tauMax"></span> days. So a story that moves every week is not buried like one that moves every hour.</p>
+
+			<h2 data-rail="Coming back">Gone, not forgotten</h2>
+			<p>A dormant event leaves the tree. One with at least <span data-setting="fade.signatureReports"></span> reports keeps a signature, its names, frequent words and first story, for <span data-setting="fade.signatureMonths"></span> months, and its vectors for <span data-setting="fade.anchorMonths"></span>. A new story cluster that no living event takes looks there. It must share a name and pass the <a href="join-an-event.html">join rule</a>; then the event returns under its old ID and topic. Smaller events keep only their history.</p>
+
+			<p class="reference">
+				The rules in full: <a href="../../architecture/topic-tree.md#how-events-fade-and-come-back">how events fade and come back</a>.
+			</p>
+		</div>
+	</main>
+	<script src="list-topic-settings.js"></script>
+	<script src="apply-topic-rules.js"></script>
+	<script src="list-topic-examples.js"></script>
+	<script src="draw-topic-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.topicSettings;
+			const { followEvent } = window.topicRules;
+			const { timelines } = window.topicExamples;
+			const { element, svg, fillSettings, offerChoices } = window.topicParts;
+			const NAMES = { emerging: 'Emerging', active: 'Active', fading: 'Fading', dormant: 'Dormant' };
+			const DAYS = 35;
+			const MAX_REPORTS = 3;
+			const calendar = document.getElementById('calendar');
+			const chart = document.getElementById('chart');
+			const readout = document.getElementById('readout');
+			let counts = [];
+			let rows = [];
+			let shown = 0;
+			let presets;
+
+			const cells = Array.from({ length: DAYS }, (_, day) => {
+				const button = element('button', '');
+				button.type = 'button';
+				button.addEventListener('click', () => {
+					counts[day] = (counts[day] + 1) % (MAX_REPORTS + 1);
+					presets.release();
+					shown = day;
+					draw();
+				});
+				button.addEventListener('focus', () => look(day));
+				button.addEventListener('pointerenter', () => look(day));
+				calendar.append(button);
+				return button;
+			});
+
+			function look(day) {
+				shown = day;
+				draw();
+			}
+
+			function draw() {
+				rows = followEvent(counts);
+				cells.forEach((button, day) => {
+					const row = rows[day];
+					button.className = (row.state ? 'state-' + row.state : '') + (day === shown ? ' shown' : '');
+					button.replaceChildren(element('span', '', String(day + 1)),
+						element('span', 'dots', ...Array.from({ length: counts[day] }, () => element('span', ''))));
+					button.setAttribute('aria-label', 'Day ' + (day + 1) + ': ' + counts[day] + (counts[day] === 1 ? ' report' : ' reports')
+						+ (row.state ? ', ' + NAMES[row.state] : ''));
+				});
+				drawChart();
+				drawReadout();
+			}
+
+			function drawReadout() {
+				const row = rows[shown];
+				readout.className = 'panel readout ' + (row.state ? 'state-' + row.state : '');
+				const state = row.state ? NAMES[row.state] : 'Not started';
+				const facts = [element('p', '', 'Day ' + (shown + 1) + ': ', element('strong', '', state))];
+				if (row.activity !== null) {
+					facts.push(element('p', '', 'activity ' + row.activity.toFixed(2)),
+						element('p', '', 'fading time ' + row.tau.toFixed(1) + ' days'));
+				} else if (row.state === 'dormant') {
+					facts.push(element('p', 'quiet', 'It has left the tree.'));
+				}
+				if (row.note === 'returned') facts.push(element('p', '', 'It came back under the same ID.'));
+				if (row.note === 'restarted') facts.push(element('p', '', 'Too small to keep a signature: a new event starts.'));
+				readout.replaceChildren(...facts);
+			}
+
+			function drawChart() {
+				const width = chart.clientWidth;
+				const height = chart.clientHeight;
+				const left = 8;
+				const right = width - 40;
+				const top = 22;
+				const bottom = height - 24;
+				const peak = Math.max(S.fade.activeEnter * 1.4, ...rows.map((row) => row.activity ?? 0));
+				const step = (right - left) / DAYS;
+				const x = (day) => left + step * (day + 0.5);
+				// A square-root scale keeps the low dormant bar visible beside busy days.
+				const y = (value) => bottom - Math.sqrt(value / peak) * (bottom - top);
+				const bands = rows.filter((row) => row.state).map((row) =>
+					svg('rect', { class: 'band state-' + row.state, x: left + step * row.day, y: top, width: step + 0.5, height: bottom - top }));
+				const limits = [S.fade.activeEnter, S.fade.activeExit, S.fade.dormantBelow].flatMap((value) => [
+					svg('line', { class: 'limit', x1: left, x2: right, y1: y(value), y2: y(value) }),
+					svg('text', { x: right + 5, y: y(value) + 4 }, String(value))]);
+				const paths = [];
+				let points = [];
+				const flush = () => {
+					if (points.length > 1) paths.push(svg('polyline', { class: 'line', points: points.join(' ') }));
+					points = [];
+				};
+				for (const row of rows) {
+					if (row.activity === null || row.note) flush();
+					if (row.activity !== null) points.push(x(row.day) + ',' + y(row.activity));
+				}
+				flush();
+				const dots = rows.filter((row) => row.activity !== null).map((row) =>
+					svg('circle', { class: 'dot', cx: x(row.day), cy: y(row.activity), r: row.count ? 3.5 : 1.5 }));
+				const marker = svg('line', { class: 'marker', x1: x(shown), x2: x(shown), y1: top - 4, y2: bottom });
+				const axis = [0, 6, 13, 20, 27, 34].map((day) => svg('text', { x: x(day), y: height - 8, 'text-anchor': 'middle' }, String(day + 1)));
+				chart.replaceChildren(svg('svg', { width, height, 'aria-hidden': 'true' },
+					...bands, ...limits, marker, ...paths, ...dots, ...axis,
+					svg('text', { x: left, y: 14 }, 'Activity, by day')));
+			}
+
+			document.getElementById('legend').append(...Object.entries(NAMES).map(([state, name]) =>
+				element('li', 'state-' + state, element('span', 'swatch'), name)));
+			presets = offerChoices(document.getElementById('presets'), timelines.map((one) => one.label), (at) => {
+				counts = Array.from({ length: DAYS }, (_, day) => timelines[at].days[day] ?? 0);
+				shown = timelines[at].days.length - 1;
+				draw();
+			});
+			presets.choose(1);
+			addEventListener('resize', drawChart);
+			// The frame's header and rail land after this script, and change the chart's width.
+			addEventListener('load', drawChart);
+			fillSettings();
+		})();
+	</script>
+</body>
+</html>

@@ -39,10 +39,11 @@ A change to a page, style or script here runs the site build in CI.
 
 ## Where a page goes
 
-The left rail mirrors the parts of the app: one section for each part (Top
-stories, Kurious, Planner), added once it has real pages. A section opens with
-an overview, then gives one page per question. The Markdown folders keep their
-own order, by kind of question
+The home page follows one story through the app, from a newsroom's feed to an
+answer about it, and the left rail lists the sections in that order: one for
+each part of the app, added once it has real pages. A section opens with an
+overview, then gives one page per question. The Markdown folders keep their own
+order, by kind of question
 ([documentation-structure.md](documentation-structure.md)): the rail is for
 finding a topic, and the folders are for keeping its rules.
 
@@ -61,8 +62,11 @@ stories pages,
 [explain-top-stories.test.ts](../../services/top-stories/test/explain-top-stories.test.ts)
 runs their example day through the real selector. For the planner pages,
 [explain-digest-plan.test.ts](../../services/feed-ingest-plan/test/explain-digest-plan.test.ts)
-runs their examples and recorded runs through the planner's code. The Kurious
-pages run the chat's own rules and settings, bundled into
+runs their examples and recorded runs through the planner's code. For the Topics
+pages,
+[explain-topic-pages.test.ts](../../services/track-topics/test/explain-topic-pages.test.ts)
+holds their numbers to the topic run's config and runs their examples through its
+code. The Kurious pages run the chat's own rules and settings, bundled into
 [chat-rules.generated.js](../concepts/curious-chat/chat-rules.generated.js);
 [explain-curious-chat.test.ts](../../packages/curious-chat/test/explain-curious-chat.test.ts)
 fails when the chat moves on. Regenerate the bundle with:
@@ -83,10 +87,11 @@ bun run --cwd packages/curious-chat bundle:docs
   module from a file on disk.
 - The frame is apart from each page's content, so a page's `<main>` and its
   script can sit inside another frame unchanged.
-- The rail follows the app's parts, not the Markdown folders, so a reader need
-  not know the kinds of document. It is one list, so regrouping moves no
-  Markdown; past about seven sections, group them by what readers see, how the
-  digest is made and how it is run.
+- The home and the rail follow the order a story passes through the app, so a
+  page has one obvious place and a reader knows what came before it. They do not
+  follow the Markdown folders, so a reader need not know the kinds of document.
+  The order is one list, so regrouping moves no Markdown; past about seven
+  sections, group them by stage.
 
 ## See also
 

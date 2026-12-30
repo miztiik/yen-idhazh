@@ -8,7 +8,7 @@ import { requireMatchingModelObservation } from "@idhazh/llama-serving/model-obs
 import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { askMatrixPair, buildMatrixRequest } from "./ask-matrix-pair";
 import {
-  CanaryMatrixInputSchema, type MatrixInput, type MatrixReading, type MatrixResult,
+  CanaryMatrixInputSchema, MATRIX_VERSION, type MatrixInput, type MatrixReading, type MatrixResult,
 } from "./declare-canary-matrix";
 import { DEFAULT_CONFIG_DIR, REPO_ROOT } from "./freeze-similarity-evaluation";
 import { streamedReplyLog } from "./log-streamed-reply";
@@ -50,7 +50,7 @@ export async function measureCanaryMatrix(options: {
   });
   const cases = matrixSchedule(input, slice);
   const result: MatrixResult = {
-    version: input.version, input_sha256: matrixInputDigest(input), git_sha: input.git_sha,
+    version: MATRIX_VERSION, input_sha256: matrixInputDigest(input), git_sha: input.git_sha,
     run_id: options.runId, attempt: options.attempt, model, slice, slices: input.slices,
     model_observation: observation, runtime: binding.llama_cpp_release, host,
     runner_image: process.env.ImageVersion ?? null, server: preset.entry.server, context_tokens: ready.context_tokens,

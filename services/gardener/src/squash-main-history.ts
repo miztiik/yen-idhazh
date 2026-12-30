@@ -6,6 +6,7 @@ import { commitSquashRecord } from "./commit-squash-record";
 import { MainHistorySquashResultSchema } from "./declare-main-history-squash-result";
 import type { MainHistorySquashResult, HistoryRefusal } from "./declare-main-history-squash-result";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
+import { findBranchesOnOldHistory } from "./find-branches-on-old-history";
 import { countCommits, findMainHistoryBoundary } from "./find-main-history-boundary";
 import type { HistoryBoundary } from "./find-main-history-boundary";
 import { nameThrownType } from "./name-thrown-type";
@@ -174,9 +175,10 @@ export async function squashMainHistory(request: MainHistorySquashRequest): Prom
     pushes += 1;
     const pushed = await pushMainHistory(git, { tipBefore, candidate: head, rewritten: root !== null });
     if (pushed.status === "landed") {
+      const stale_branches = await findBranchesOnOldHistory(git, { tip: head, cutDay: boundary.day });
       return MainHistorySquashResultSchema.parse(root !== null && boundary.status === "squashable"
-        ? { status: "rewritten", tip_before: tipBefore, tip: head, root, collapsed_commits: boundary.behind, pushes }
-        : { status: "recorded-without-rewrite", tip_before: tipBefore, tip: head, pushes });
+        ? { status: "rewritten", tip_before: tipBefore, tip: head, root, collapsed_commits: boundary.behind, pushes, stale_branches }
+        : { status: "recorded-without-rewrite", tip_before: tipBefore, tip: head, pushes, stale_branches });
     }
 
     const last = pass >= policy.push_attempts;

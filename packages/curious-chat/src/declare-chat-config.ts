@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { LadderStep, ModelStrategy } from "./declare-chat-models";
 import { QUESTION_TYPES, type QuestionType } from "./declare-turn-trace";
 
-export const CHAT_CONFIG_VERSION = "2026-12-29";
+export const CHAT_CONFIG_VERSION = "2026-12-30";
 export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add the browser block (date window, stories per answer on a desktop, a phone and a CPU, rank fusion, "
@@ -130,6 +130,26 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-29",
   change: "Add follow_ups.lookup_openings; suggestions start with a why question and may run to 18 words.",
   why: "Suggestions looked a fact up or asked again what the reader had just asked.",
+}, {
+  version: "2026-12-29",
+  change: "Add step_words, step_word_seconds, trace.rank and trace.passed_over.",
+  why: "Each step says what it is doing in its own words, and ranking shows what it read and left out.",
+}, {
+  version: "2026-12-29",
+  change: "Add emphasis.bold_spans and emphasis.bold_words; the desktop answer bolds the words that answer the "
+    + "question, and the closing instruction no longer asks for plain sentences.",
+  why: "A reader finds the answer at a glance, and more bold than that would stress nothing.",
+}, {
+  version: "2026-12-30",
+  change: "Every model reads one answer prompt over unnumbered stories: remove prompts.plain_system, "
+    + "plain_instruction, plain_why_instruction and explain_overview_instruction; dispute_note names no story; "
+    + "only a fact question asks for bold.",
+  why: "A small model given its own short prompt wrote \"I don't know\" and narrated story numbers; code already "
+    + "numbers each sentence by the story its words come from, and already says it does not know.",
+}, {
+  version: "2026-12-30",
+  change: "Add prompts.reply_start: a model that writes no answer is asked again with the answer started.",
+  why: "A small model sometimes ends its turn without writing a word.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -146,6 +166,7 @@ const Phrases = z.array(z.string().regex(/^[a-z0-9]+(?: [a-z0-9]+)*$/)).min(1);
 // An origin only, so the same value names a fetch host and a connect-src source.
 const Origin = z.string().regex(/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
 const Prompt = z.string().min(1);
+const StepTitles = z.array(z.string().min(1).max(40)).min(1);
 const TraceMode = z.enum(["open", "folded", "hidden"]).describe(
   "open: always expanded; folded: previewed while it runs, then one line; hidden: only the line while it runs.");
 export type TraceMode = z.infer<typeof TraceMode>;
@@ -182,9 +203,20 @@ export const BrowserChatSettingsSchema = z.strictObject({
     "Days back from today (UTC) searched for background when a question names no date."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   think: z.boolean().describe("Whether a model that can reason does so before it answers."),
+  step_words: z.strictObject({
+    load: StepTitles, plan: StepTitles, search: StepTitles, rank: StepTitles, read: StepTitles, think: StepTitles,
+    write: StepTitles, check: StepTitles, suggest: StepTitles,
+  }).describe("What each step is called while it runs: the first at once, then each in turn."),
+  step_word_seconds: Positive.describe("Seconds each of a running step's names shows."),
+  emphasis: z.strictObject({
+    bold_spans: z.int().nonnegative().describe("The most bold phrases one answer shows; 0 for none."),
+    bold_words: Positive.describe("The most words one bold phrase, or a list item's bold label, may hold."),
+  }),
   trace: z.strictObject({
     intent: TraceMode.describe("What the model understood, and its planned searches."),
-    search: TraceMode.describe("What was searched, and the stories read."),
+    search: TraceMode.describe("What was searched."),
+    rank: TraceMode.describe("Which stories ranking read, and the closest it left out."),
+    passed_over: z.int().nonnegative().describe("The most stories left out that the ranking step names."),
     prompt: TraceMode.describe("What the model was sent."),
     thinking: TraceMode.describe("The model's reasoning before its answer."),
     checks: TraceMode.describe("Whether the stories support each sentence."),
@@ -262,21 +294,16 @@ export const BrowserChatSettingsSchema = z.strictObject({
     question_system: Prompt,
   }),
   prompts: z.strictObject({
-    answer_system: Prompt.describe(
-      "The instructions of an explanation, for a model that can reason; {today} is replaced by today's date."),
+    answer_system: Prompt.describe("The instructions of every answer; {today} is replaced by today's date."),
     type_instructions: z.strictObject(
       Object.fromEntries(QUESTION_TYPES.map(type => [type, Prompt])) as Record<QuestionType, typeof Prompt>)
-      .describe("What an explanation of each question type must cover."),
-    closing: Prompt.describe("Follows a type instruction."),
+      .describe("What an answer to each question type must cover."),
+    overview_instruction: Prompt.describe("Follows an overview question."),
+    closing: Prompt.describe("Ends every instruction."),
     dispute_words: Phrases.describe("Phrases by which a story's sentence denies or doubts a claim."),
     dispute_note: Prompt.describe(
-      "Follows the instructions of an explanation when a story read denies or doubts something about the question; "
-      + "{stories} is replaced by their numbers."),
-    plain_system: Prompt.describe("The instructions of a short answer, for a small model."),
-    plain_instruction: Prompt.describe("Follows a question for a short answer."),
-    plain_why_instruction: Prompt.describe("Follows a why question for a short answer."),
-    explain_overview_instruction: Prompt.describe("Follows an overview question for a model that can reason."),
-    overview_instruction: Prompt.describe("Follows an overview question for a short answer."),
+      "Added when a story read denies or doubts something about the question."),
+    reply_start: Prompt.describe("Starts the answer of a model that wrote none, when it is asked again."),
     chat_system: Prompt.describe("The instructions of a small-talk reply; {name} is replaced by the chat's name."),
   }),
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
@@ -291,7 +318,7 @@ export const ChatEvaluationSettingsSchema = z.strictObject({
   desktop_first_word_ms_max: Positive.describe("The longest a desktop may wait for the first word after warm-up."),
   judge_preset: z.string().regex(/^models\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/)
     .describe("The config/models preset that judges relevance, from a model family the ladder does not use."),
-  cited_share_min: Share.describe("Sentences of answered questions that the model should cite itself."),
+  cited_share_min: Share.describe("Answered questions whose shown answer should cite a story."),
   answered_share_min: Share.describe("Answerable questions that should get an answer."),
   refusal_share_min: Share.describe("Unanswerable questions that should be refused."),
   faithful_score_min: Share.describe("The faithfulness score an answer needs to count as faithful."),

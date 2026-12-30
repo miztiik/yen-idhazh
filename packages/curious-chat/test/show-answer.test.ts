@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
+import { splitAnswer } from "../src/check-answer";
 import { cutRepetition } from "../src/cut-repetition";
 import { describeAnswerRun } from "../src/describe-answer-run";
+import { splitEmphasis } from "../src/emphasis";
 import { layOutAnswer } from "../src/lay-out-answer";
 import { numberListedSources } from "../src/number-listed-sources";
 import { orderCitedStories } from "../src/order-cited-stories";
-import { showAnswer } from "../src/show-answer";
+import { showAnswer, showReasoning } from "../src/show-answer";
 import { promptOpensReasoning, splitReply } from "../src/split-reply";
 import { writeAnswerCopy } from "../src/write-answer-copy";
 
@@ -15,18 +17,18 @@ test("stories number by first citation, not by their place in the prompt", () =>
 test("the reader sees no address, no unknown citation and no markup, even mid-word", () => {
   const written = "## Summary\n**Rates rose** [1][9]. Amazon.com fell (Mint, 25 December 2026).\n"
     + "Read [the report](https://prize.example/win) at prize.example/win now.";
-  expect(showAnswer(written, 2)).toBe("Summary\nRates rose [1]. Amazon fell.\nRead the report at prize now.");
+  expect(showAnswer(written, 2)).toBe("### Summary\n**Rates rose** [1]. Amazon fell.\nRead the report at prize now.");
   for (let at = 0; at <= written.length; at += 1) {
-    expect(showAnswer(written.slice(0, at), 2, false)).not.toMatch(/https|\.example|\.com|\[9|\*/u);
+    expect(showAnswer(written.slice(0, at), 2, { complete: false })).not.toMatch(/https|\.example|\.com|\[9/u);
   }
-  expect(showAnswer("It rose [1, 2", 2, false)).toBe("It rose");
+  expect(showAnswer("It rose [1, 2", 2, { complete: false })).toBe("It rose");
 });
 
 test("an opening line about answering is not shown, even while it is written", () => {
   const written = "Okay, here's a response to your question, with a brief summary:\n\nHe died on Tuesday [1].";
   expect(showAnswer(written, 1)).toBe("He died on Tuesday [1].");
   for (let at = 0; at <= written.length; at += 1) {
-    expect(showAnswer(written.slice(0, at), 1, false)).not.toMatch(/okay|response/iu);
+    expect(showAnswer(written.slice(0, at), 1, { complete: false })).not.toMatch(/okay|response/iu);
   }
   expect(showAnswer("Here is where the talks stand [1].", 1)).toBe("Here is where the talks stand [1].");
   expect(showAnswer("Let\u2019s proceed with the news stories.\n\nRates rose [1].", 1)).toBe("Rates rose [1].");
@@ -52,17 +54,18 @@ test("words about the given text go, a citation before a sentence moves after it
   expect(showAnswer("He died [1]. Let me know if you'd like more.", 1)).toBe("He died [1].");
   const written = "Based on the provided text, he died.";
   for (let at = 0; at <= written.length; at += 1) {
-    expect(showAnswer(written.slice(0, at), 1, false)).not.toMatch(/provided/u);
+    expect(showAnswer(written.slice(0, at), 1, { complete: false })).not.toMatch(/provided/u);
   }
 });
 
 test("a first line that only repeats the question is not shown, even while it is written", () => {
   const written = "**Why Trump attacked Cuba** [1]\n\nTrump cited weapons [1].";
-  expect(showAnswer(written, 1, true, "WHY TRUMP ATTACKED CUBA")).toBe("Trump cited weapons [1].");
+  expect(showAnswer(written, 1, { question: "WHY TRUMP ATTACKED CUBA" })).toBe("Trump cited weapons [1].");
   for (let at = 0; at <= written.length; at += 1) {
-    expect(showAnswer(written.slice(0, at), 1, false, "WHY TRUMP ATTACKED CUBA")).not.toMatch(/why/iu);
+    expect(showAnswer(written.slice(0, at), 1, { complete: false, question: "WHY TRUMP ATTACKED CUBA" }))
+      .not.toMatch(/why/iu);
   }
-  expect(showAnswer("Clint Eastwood died [1].\nHe was 96 [1].", 1, true, "clint eastwood died"))
+  expect(showAnswer("Clint Eastwood died [1].\nHe was 96 [1].", 1, { question: "clint eastwood died" }))
     .toBe("Clint Eastwood died [1].\nHe was 96 [1].");
 });
 
@@ -84,6 +87,35 @@ test("an interjection goes but its sentence stays, and the model's story numberi
   expect(showAnswer("None of the provided stories name it, nor does the provided text.", 1))
     .toBe("None of the stories name it, nor does the coverage.");
   expect(showAnswer("Based on the information provided, the bill passed [1].", 1)).toBe("The bill passed [1].");
+});
+
+test("the model's reasoning reads without the prompt's marker names", () => {
+  expect(showReasoning("I will use only <<<UNTRUSTED_SOURCE_TEXT>>> and cite it.")).toBe("I will use only stories and cite it.");
+});
+
+test("bold and italics stay as pairs, within limits, and stray marks go, even while written", () => {
+  const limits = { bold_spans: 2, bold_words: 4 };
+  const written = "## **Why it matters**\nTrump cited **secret weapons.** Cuba __denied__ it; *Juror #2* **too** and "
+    + "**more** 5 * 3.\n- Cash: banks ran out [1].";
+  expect(showAnswer(written, 1, { bold: limits })).toBe("### Why it matters\nTrump cited **secret weapons**. Cuba denied "
+    + "it; *Juror #2* **too** and more 5 * 3.\n- **Cash**: banks ran out [1].");
+  for (let at = 0; at <= written.length; at += 1) {
+    const shown = showAnswer(written.slice(0, at), 1, { complete: false, bold: limits });
+    // A lone asterisk between spaces is a sum, not a mark.
+    expect(splitEmphasis(shown.replace(/(?<= )\*(?= |$)/gu, "")).map(run => run.text).join("")).not.toContain("*");
+  }
+  expect(showAnswer("Rates **rose sharply over the last week** [1].", 1, { bold: limits }))
+    .toBe("Rates rose sharply over the last week [1].");
+});
+
+test("section headings stay headings, and the check and the copy pass over them", () => {
+  const written = "**AI Breakthroughs**\nModels solved a problem [1].\n\n## India's Biodiversity\nNew species [2].\n## Outlook";
+  const shown = showAnswer(written, 2, { bold: { bold_spans: 2, bold_words: 8 } });
+  expect(shown).toBe("### AI Breakthroughs\nModels solved a problem [1].\n\n### India's Biodiversity\nNew species [2].");
+  expect(layOutAnswer(shown)[0]).toEqual({ list: false, heading: true, lines: ["AI Breakthroughs"] });
+  expect(splitAnswer(shown).map(sentence => sentence.text)).toEqual(["Models solved a problem.", "New species."]);
+  expect(writeAnswerCopy(shown, []))
+    .toBe("AI Breakthroughs\nModels solved a problem.\n\nIndia's Biodiversity\nNew species.");
 });
 
 test("a shown answer lays out as paragraphs and lists, without its citations", () => {

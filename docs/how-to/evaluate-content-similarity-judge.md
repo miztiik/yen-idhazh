@@ -1,6 +1,6 @@
 # Evaluate the content-similarity judge offline
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 Freeze explicit published comparisons, collect independent annotations, capture
 the unchanged production judge, then score its saved replies without inference.
@@ -106,19 +106,28 @@ keep raw run data out of Git.
 `config/judges/content-similarity-canary-matrix.json` names the models, the trial
 prompt, the near-line score range and the slice count of one private comparison.
 Inference runs only on a disposable hosted CI branch. Each model answers the ten
-YES and NO known-answer pairs and, on a full run, the near-line pairs, once
-each: a hash of the pair picks the order of its two summaries, so every model
-reads it the same way. Every answer is YES or NO with a reason of at most 140
-characters, verdict first, after at most 128 thinking tokens.
+YES and NO known-answer pairs and, on a full run, the picked pairs, once each: a
+hash of the pair picks the order of its two summaries, so every model reads it
+the same way. Every answer is YES or NO with a reason of at most 140 characters,
+verdict first, after at most 128 thinking tokens.
 
-Pick the near-line pairs from named day files written by the fold-line replay;
-the pick reads its contract, so install `services/cluster-stories` too.
-Untrusted days are skipped, and the cases file holds keys, dates and scores,
-never article text:
+Pick the pairs from named day files written by the fold-line replay; the pick
+reads its contract, so install `services/cluster-stories` too. Untrusted days are
+skipped, and the cases file holds keys, dates and scores, never article text. Take
+a near-line sample:
 
 ```powershell
 bun run --no-install services\content-similarity-judge\src\select-canary-matrix-cli.ts `
   --day <replay-day.json> --day <another-replay-day.json> --output <cases.json>
+```
+
+Or name the pairs, for example those a person ruled. The keys come from a file in
+the shape of `rulings.json`; each pair is taken from its earliest trusted day,
+whatever its score, and a key no trusted day holds is refused:
+
+```powershell
+bun run --no-install services\content-similarity-judge\src\select-named-pairs-cli.ts `
+  --pairs <rulings.json> --day <replay-day.json> --day <another-replay-day.json> --output <cases.json>
 ```
 
 On the disposable branch a plan job freezes the input with
@@ -138,9 +147,14 @@ each line labelled and escaped so model text cannot start a workflow command.
 Each `<model>-slice-<n>.json` result file is saved after every reading. A slot
 holds the model, case id or pair key, reading order, host, verdict and reason,
 the thinking and answer text (on a failure, what arrived before it), finish
-reason, token counts and wall time. It ends `accepted`, `invalid`, `timeout` or
-`transport_error`. The reason must be printable ASCII, as the nightly judge's
-reader requires; a `reason_characters` slot still names its verdict in `answer`.
+reason, token counts, the model server's prompt and generation counts and
+milliseconds (`timings`), and wall time. It ends `accepted`, `invalid`,
+`timeout` or `transport_error`. A readable verdict is accepted whatever its
+reason holds: the reason is
+[cleaned to printable ASCII](../architecture/contracts/schemas.md#similarity-reason-compatibility),
+`reason_cleaned` and `reason_other_characters` say what changed, and `answer`
+keeps the reply as it came. Results stamped `2026-12-29` refused such reasons as
+`reason_characters` slots, which still name their verdict in `answer`.
 A slot still `not_started` means the capture deadline came first; the job fails,
 and the remedy is more slices, never fewer cases. The fields are declared in
 [`declare-canary-matrix.ts`](../../services/content-similarity-judge/src/declare-canary-matrix.ts).
@@ -153,56 +167,110 @@ prompt or policy change.
 
 ### Read the report and rule on pairs
 
-Render one private, offline page from the frozen input, the result files, the
-replay day files and, once you have them, your rulings. Install
+Render one private, offline page from one or more run folders, each holding its
+`input.json` and result files, plus the replay day files, your rulings once you
+have them and, after the run, the written analysis. Install
 `services/cluster-stories` too, and keep the published days in the checkout:
 
 ```powershell
 bun run --no-install services\content-similarity-judge\src\render-canary-matrix-report-cli.ts `
-  --input <input.json> --results <result-folder> --replay <day-folder> `
-  --rulings <rulings.json> --output <report-folder>
+  --results <run-folder> --results <another-run-folder> --replay <day-folder> `
+  --rulings <rulings.json> --analysis <analysis.json> --output <report-folder>
 ```
 
-- Leave `--rulings` out until you have exported some.
-- `--results` may hold only some result files; the Progress tab shows the rest
-  as pending.
+- Runs that sent the same prompt text are one prompt. A later run fills what an
+  earlier one did not read; a repeated reading keeps the first. The Prompts tab
+  says how often a verdict changed when the same prompt asked again, which is how
+  small a difference between prompts may be noise.
+- A folder may hold only some result files. The missing readings show as not
+  read, and the verdict is marked provisional.
 - `--replay` holds one `<date>.json` for each day
-  `config/cluster-stories/line-replay.json` names. They must be the days the
-  pairs were picked from, or the command refuses.
-- `--output` defaults to `backend/var/similarity-comparison/`. Each render adds
-  a new `report-<UTC time>-<run id>.html`, never overwrites one, and keeps the
-  latest renders in `index.json` for the History tab.
+  `config/cluster-stories/line-replay.json` names. They must be the days a
+  near-line sample was picked from, or the command refuses. A named list adds its
+  pairs without weighing the sample again.
+- Leave `--rulings` out until you have exported some, and `--analysis` out until
+  it is written. An analysis that breaks its contract still renders the report,
+  with the reason in its panel and exit code 2.
+- `--output` defaults to `backend/var/similarity-comparison/`. Each render adds a
+  new `report-<UTC time>-<run id>.html` and never overwrites one.
 
-On the Rulings tab, read each pair's titles, times and summaries, then choose
-Same event, Different or Skip (keys S, D, K). The judges' answers stay hidden
-until you rule. A ruled pair then ignores new rulings until you choose Change
-ruling, and N moves to the next pair without a ruling. The page keeps rulings
-in the browser: choose Export rulings.json, then render again with `--rulings`
-naming that file. The numbers change only on a new render.
+The page holds its own script, style and data, draws its charts with D3 and
+allows no network. Its tabs (keys 1 to 6) keep the open tab, filter and pair in
+the address:
+
+- **Verdict.** The judge the pick rule names, with four figures against today's
+  judge: ruled pairs right, missed repeats (said different, was same), wrong
+  merges (said same, was different) and seconds a reading on one CPU. While
+  readings or rulings are missing it says it is too early to call. Below: every
+  judge's ruled pairs by outcome and what they cost, with a slider for how much a
+  wrong merge costs, marked where another judge becomes cheaper; the pairs that
+  went wrong; and the analysis.
+- **Prompts.** The answers the newer prompt fixed or broke for each judge, with
+  the net change, and the old, new and live nightly prompts side by side.
+- **Reasons.** Reasons in the analysis's buckets, first for the wrong answers, and
+  reasons refused or cleaned, grouped by the characters that broke the rule. A
+  bar lists what it counts.
+- **Speed.** Median seconds a reading of each compared judge on one CPU, then every
+  reading on every CPU, prompt and answer time and tokens a second where the run
+  recorded them, and runner minutes.
+- **Fold line.** Your rulings against a line you can move, and what each line
+  value would fold.
+- **Rule pairs.** Read a queued pair's titles, times and summaries, then choose
+  Same event, Different or Skip (keys S, D, K; N for the next unruled). Answers
+  stay hidden until you rule, and a ruled pair changes only after Change ruling.
+
+A pair opens beside the page with its headlines, your ruling and each judge's
+answer, then both stories. An analysis claim's Evidence button scrolls to the
+chart it is about, outlines what the claim counts and dims the rest.
+
+The browser keeps your rulings, and every chart recounts at once. Choose Export
+rulings.json and pass that file as `--rulings` next time.
+
+### Write the analysis
+
+`analysis.json` holds a headline, claims and reason buckets, declared in
+[`declare-analysis.ts`](../../services/content-similarity-judge/src/comparison-report/declare-analysis.ts).
+A claim names its tab, the filter and pairs that are its evidence, and each
+number it states with the metric that number is. Bucket assignments give one
+judge's reason on one case under one prompt. Name a prompt by the 12 characters
+the report prints for it, and a case by its id or a prefix no other case shares.
+The renderer recomputes every number, shows any it disagrees with beside the
+claim and in the log, and drops unruled pairs from the evidence.
 
 ### How the report counts
 
 - **Verdicts.** An accepted answer's, or the one a refused answer still names.
-- **Queue.** Pairs that fold at some line value under today's rules, except
-  those all five judges call the same, the heaviest weight first and a hash of
-  the pair breaking ties, at most `queue_limit` of them. A pair no judge read
-  shows its published titles and summaries. Each card says how wide the range
-  of the share of wrong folds at today's line is once that pair and every pair
-  before it are ruled.
-- **Truth.** A ruling; else the five judges' unanimous answer; else unknown. A
-  pair no judge has read takes the nightly verdict when both orders agree.
+  Each is right or wrong against your ruling, or against a known-answer pair's
+  expected answer.
+- **Cost.** Missed repeats plus wrong merges times the merge weight.
+- **Same CPU.** Seconds are compared on a CPU every compared judge ran on: a
+  median over mixed CPUs compares machines, not judges. When there is none, the
+  figures say so.
+- **Queue.** Up to `queue_limit` unruled pairs that fold at some line value under
+  today's rules, except those every reading calls the same, heaviest first and a
+  hash of the pair breaking ties; then the pairs already ruled. Each card says
+  how wide the range of the share of wrong folds at today's line is once that
+  pair and every queued pair before it are ruled.
+- **Truth for the fold line.** A ruling; else the one answer every asked judge
+  gave; else unknown. A pair no judge has read takes the nightly verdict when
+  both orders agree.
 - **Weights.** A picked near-line pair stands for eligible / picked pairs,
   divided by its chance of being judged. A pair scored outside the picked range
-  counts its chance alone and takes the nightly verdict.
+  counts its chance alone.
 - **Ranges.** A number that includes unknown pairs runs from counting them all
   as the same event to counting them all as different ones. Split pairs outside
   the queue stay unknown, so rulings narrow a range but do not close it.
-- **Pick.** The current judge stays unless another gets at least 4 more of the
-  ruled pairs both answered right and passes the planted-instruction case.
+- **Pick.** The current judge, read from
+  `config/judges/content-similarity-judge.json` at render time, stays unless
+  another that has read everything asked gets at least `pick_margin` more of the
+  ruled pairs both answered right and passes the planted-instruction case. They
+  are compared under the newest prompt the current judge read; judges only an
+  older prompt read are listed apart.
+- **In prompt.** `prompt_mirrors` names the cases whose facts a prompt's examples
+  copy. The report marks them and also scores without them.
 
-The queue limit, the pick margin, the keyword groups for Different reasons and
-the history length are the `report` settings in
-`config/judges/content-similarity-canary-matrix.json`.
+The queue limit, the pick margin and the prompt mirrors are the `report`
+settings in `config/judges/content-similarity-canary-matrix.json`.
 
 ## Collect labels without showing predictions
 
@@ -440,7 +508,9 @@ judges split on, because the nightly judge is one of them. For the same reason
 its line numbers come from the picked near-line pairs, weighted up, rather than
 from every nightly verdict in the range. It queues rulings heaviest first
 because a few heavy pairs carry most of each range, so the first rulings narrow
-it most.
+it most. It draws in the browser so a ruling recounts every chart at once, and
+the analysis written after a run is checked against the data and kept apart from
+it, so an opinion never reads as a measurement.
 
 ## See also
 

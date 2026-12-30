@@ -1,6 +1,6 @@
 # Taxonomy
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-30
 
 A section says what a story is mainly about; tags identify other subjects that
 matter to the story. The source catalog decides neither. Source tiers and
@@ -19,6 +19,19 @@ Events record what happened, separately from section and tags. They remain in
 internal records and are stripped from the published payload. Article kind,
 sentiment and stance have their own vocabulary and do not change a source ID
 or a section assignment.
+
+## Why viewpoint is five independent axes
+
+One political line would force unrelated arguments onto one score and would
+make most articles look silent on all of it. The stance vocabulary therefore
+uses five independent axes, each with its own `not_applicable`. A piece can be
+clear on one question and silent on the other four.
+
+The state-power and personal-sphere axes need one explicit tie-break:
+`constitutionalism` asks whether an accepted state power is checked; the
+personal-sphere axis asks whether the power should exist at all. Judicial
+oversight on an accepted database is constitutionalism. Rejecting the
+database's existence is civil libertarianism.
 
 ## Reading older articles
 
@@ -204,6 +217,11 @@ tombstoned `source_id` that stops resolving shows its slug rather than
 relabelling the item.
 
 ## Design rationale
+
+**A US left-right axis is not the project vocabulary.** It collapses several
+independent questions and returns empty on most non-US reporting. Separate
+fields preserve one article's actual arguments without forcing unrelated
+issues onto a borrowed political line.
 
 **The topic belongs to the article.** A shared feed can carry unrelated subjects,
 so tying section coverage to a feed list suppressed good articles on a thin

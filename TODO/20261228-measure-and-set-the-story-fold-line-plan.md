@@ -1,6 +1,6 @@
 # Measure and set the story fold line
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 **Level**: 5 - stored judge rows, the judge prompt and model, and the published fold line.
 
@@ -52,6 +52,8 @@ Table D - Work order
 | D5 | 5 | Judge asks once: same or different | 3, 4 | D | PENDING | - | - | - |
 | D6 | 6 | Draw 290 of 300 pairs around the line | 5 | E | PENDING | - | - | - |
 | D7 | 7 | Set the fold line by hand | 3 | D | PENDING | - | - | - |
+| D8 | 8 | Nightly judge on Qwen3.8 while research continues | - | F | DONE | fold-judge-swap | - | general-purpose |
+| D9 | 9 | Comparison report with charts, reason buckets and analysis | 3 | F | DONE | fold-report-v2 | - | general-purpose |
 
 ### Row #1 - Replay past days on publishing's score
 
@@ -168,7 +170,7 @@ Table I - Decisions
 | I6 | Line tab per value and arm: folds, wrong folds, repeats folded. A pair's truth is its ruling, else the five judges' unanimous answer, else unknown, and every number it affects is shown as a range (counted same and counted different); a pair the five never read takes the nightly verdict in both orders; weighted by its chance of being judged and picked. Falling back to the nightly verdict would let Gemma decide its own disagreements | Andre |
 | I7 | The Reasons tab groups NO reasons by keyword rules in config: number, who, where, when, separate action, other | Operator requirement |
 | I8 | The current judge stays unless another model gets at least 4 more ruled pairs right and passes the planted-instruction case | Andre |
-| I9 | Run the revised-numbers prompt edit on the picked model; keep it only if number cases improve with no new wrong YES | Operator requirement |
+| I9 | Rerun the revised prompt on Gemma, Qwen3.8 and Ornith over the ruled pairs and known cases, and report it beside the old prompt | Operator requirement |
 
 Table J - Rejected alternative
 
@@ -322,3 +324,15 @@ Table R - Rejected alternative
 | ID | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
 | R1 | Take the value from the judge's fit on plain similarity | It is a different score from the one `floor_min` compares | Nothing to run, and the value would be wrong | Andre |
+
+### Row #8 - Nightly judge on Qwen3.8 while research continues
+
+- **Scope:** Point the nightly judge at `qwen3.8-9b-q5km-distill`; prompts unchanged (Level 3).
+- **Acceptance gates:** CI: every planted topic-tree case passes both ways.
+- **Oracle:** The committed judge selection names Qwen3.8. Cannot settle accuracy.
+
+### Row #9 - Comparison report with charts, reason buckets and analysis
+
+- **Scope:** One offline HTML report over several comparison runs: judge, prompt, reason, speed and fold-line charts, blind rulings, and a post-run analysis whose numbers are recomputed (Level 3; takes up J1 with that check).
+- **Acceptance gates:** Local: type checks and the report tests, including hostile text, no network, missing data and claim numbers; browser check of both themes, keyboard paths, sealed, half-finished and error states. CI: type check and test.
+- **Oracle:** Run 1 alone renders the judges' counts recorded in its readings and the rulings; every analysis number is recomputed. Cannot settle whether a ruling is right.

@@ -1,6 +1,6 @@
 # What bounds one story-judge reading?
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-30
 
 Which settings control the story judge's request and optional note?
 `config/judges/content-similarity-judge.json` is checked by the
@@ -28,7 +28,8 @@ only for NO and UNCLEAR, using the same request for drawn pairs and
 known-answer pairs in both orders. `explanation.max_chars` defaults to
 140 characters and accepts integers from 1 through the fixed historical
 format ceiling of 1024 characters. The grammar enforces this generation
-cap; the reader refuses invalid notes as part of the whole reading.
+cap, and the reader [cleans each note](../../architecture/contracts/schemas.md#similarity-reason-compatibility)
+and cuts it there, keeping the verdict whatever the note holds.
 The cap does not revalidate historical notes.
 
 With the flag off, changing the cap changes neither request bytes nor

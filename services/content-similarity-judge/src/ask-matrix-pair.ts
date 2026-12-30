@@ -1,5 +1,6 @@
 /** How is one pair asked, and which streamed reply counts as an answer? */
 import { z } from "zod";
+import { cleanReason } from "@idhazh/common-contracts/similarity-judge/reasons";
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import type { LlamaModelPreset } from "@idhazh/common-contracts/schemas/llama-serving";
 import type { createServingClient } from "@idhazh/llama-serving/client";
@@ -44,15 +45,14 @@ export function buildMatrixRequest(
   });
 }
 
+// The grammar asks for a bounded reason, but any reason keeps a readable verdict.
+const ReadAnswer = z.strictObject({ verdict: MatrixVerdictSchema, reason: z.unknown().optional() });
+
 export function readMatrixAnswer(reply: GenerateModelCompletionResponse, maxChars: number) {
   if (reply.choices[0]?.finish_reason !== "stop") return { refusal: "finish" as const };
-  const content = readChatContent(reply);
-  const answer = matrixAnswerSchema(maxChars).safeParse(content);
-  const reason = content && typeof content === "object" && "reason" in content ? content.reason : null;
-  if (typeof reason === "string" && (/[^\x20-\x7e]/u.test(reason) || !reason.trim())) {
-    return { refusal: "reason_characters" as const };
-  }
-  return answer.success ? answer.data : { refusal: "answer_shape" as const };
+  const answer = ReadAnswer.safeParse(readChatContent(reply));
+  if (!answer.success) return { refusal: "answer_shape" as const };
+  return { verdict: answer.data.verdict, ...cleanReason(answer.data.reason, maxChars) };
 }
 
 /** One streamed reading; a timeout or a failed reply keeps the text that arrived before it. */
@@ -69,6 +69,10 @@ export async function askMatrixPair(client: MatrixClient, request: StreamModelCo
     prompt_tokens: reply?.usage?.prompt_tokens ?? null,
     completion_tokens: reply?.usage?.completion_tokens ?? null,
     thought_tokens: reply?.usage?.completion_tokens_details?.reasoning_tokens ?? null,
+    timings: reply?.timings ? {
+      prompt_n: reply.timings.prompt_n ?? null, prompt_ms: reply.timings.prompt_ms ?? null,
+      predicted_n: reply.timings.predicted_n ?? null, predicted_ms: reply.timings.predicted_ms ?? null,
+    } : null,
     thinking: text.thinking.slice(0, MATRIX_TEXT_CHARS), answer: text.answer.slice(0, MATRIX_TEXT_CHARS),
   });
   const clock = AbortSignal.timeout(timeoutMs);
@@ -89,7 +93,7 @@ export async function askMatrixPair(client: MatrixClient, request: StreamModelCo
     log.end();
   }
   const answer = readMatrixAnswer(reply, maxChars);
-  return "refusal" in answer
+  return answer.refusal
     ? { state: "invalid", ...measured(reply), refusal: answer.refusal }
-    : { state: "accepted", ...measured(reply), verdict: answer.verdict, reason: answer.reason };
+    : { state: "accepted", ...measured(reply), ...answer };
 }

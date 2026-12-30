@@ -1,6 +1,6 @@
 # Measure a classifier
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 How `corpus/reference-dataset-1/` is built, why it is built that way, and what a
 person does with it. It exists so that an accuracy figure for the article
@@ -161,6 +161,20 @@ every time reach about 80 percent raw agreement at a kappa near zero.
 the *same* labeller's alternative reading, which measures consistency rather than
 answerability. A second, independent reader labelling 60 dev items is what
 would unlock it; no current approval or receiving plan assigns that pass.
+
+## Diagnose stance vocabulary silence on the item
+
+One stance field returning `not_applicable` is expected: a wealth-tax article
+may have no border position. An item is silent only when all five stance fields
+return their decline value.
+
+Use a blind, hand-labelled sample of 100 gate-opened items. The vocabulary is
+under-labelling if the model returns all-five silence on more than 25 percent
+of cleanly labelled items, or if the person writes "no value fits" on more than
+10 percent of items judged political. Treat the second result as the stronger
+instrument because only a person can distinguish a missing word from a correct
+decline. The model is over-labelling if all-five silence falls below 15 percent,
+or if labelled items average more than 2.0 live stance fields.
 
 ## What a model verdict here does and does not mean
 

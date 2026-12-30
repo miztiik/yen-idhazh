@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Delay (minutes)",
+    "y": "Train"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-cqeg6ze97sme71g6",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Puri-Anand Vihar (12801)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Rajgir-New Delhi (12391)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Raxaul-Anand Vihar (14015)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Mumbai-Amritsar (11057)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Vaishno Devi Katra-New Delhi (04694)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-997-1002","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "12801"},
+    {"derived": null,"element_id": "quantity-1289-1294","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "12391"},
+    {"derived": null,"element_id": "quantity-1447-1452","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "14015"},
+    {"derived": null,"element_id": "quantity-1143-1148","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "11057"},
+    {"derived": null,"element_id": "quantity-1380-1385","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "4694"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Train Delays in Delhi",
+  "type": "bar",
+  "version": "2026-11-25"
+}

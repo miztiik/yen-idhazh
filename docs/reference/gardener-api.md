@@ -744,8 +744,8 @@ Table M - How a rewrite ends
 
 | Id | `result.status` | Meaning and fields | Measured row |
 | --- | --- | --- | --- |
-| M1 | `rewritten` | The old history was squashed, the day recorded and the result pushed: `tip_before`, `tip`, `root`, `collapsed_commits`, `pushes`. | `success` |
-| M2 | `recorded-without-rewrite` | Nothing was old enough, so only the day was recorded and pushed: `tip_before`, `tip`, `pushes`. | `success` |
+| M1 | `rewritten` | The old history was squashed, the day recorded and the result pushed: `tip_before`, `tip`, `root`, `collapsed_commits`, `pushes`, `stale_branches`. | `success` |
+| M2 | `recorded-without-rewrite` | Nothing was old enough, so only the day was recorded and pushed: `tip_before`, `tip`, `pushes`, `stale_branches`. | `success` |
 | M3 | `dry-run` | A rehearsal: nothing written or pushed. `would_collapse`, a count or null. | `success` |
 | M4 | `pushes-exhausted` | `main` moved before every one of the pushes, so nothing is stamped: `tip_read`, `tip_now`, `pushes`. | `error` |
 | M5 | `refused` | A rule stopped it: `reason`, a closed word, with `commit` and `error_type` where they apply. | `error` |
@@ -797,7 +797,9 @@ It prints one line to stdout for a rewrite that ran, `history <status> key=value
 the fields of [Table M](#rewrite-the-history); a `dry-run` reads `would_collapse=none`, or
 `boundary=`, `commits=` and `authored=` when it found a squash to make. Every value is a
 closed word, a commit id, a count or a date, so the line holds no `::` that a step log
-would read as a command.
+would read as a command. `stale_branches` is how many branches still hold old history,
+or `unknown` when git could not list them; their names go in a `::warning` on stderr,
+escaped, which the runner shows on the run's page.
 
 Table O - How the rewrite owner ends
 

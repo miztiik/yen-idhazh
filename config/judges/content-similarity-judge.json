@@ -1,7 +1,7 @@
 {
   "lifecycle_status": "active",
   "runs_model": true,
-  "models_file": "models/gemma-4-12b-it-qat-ud-q4-k-xl.json",
+  "models_file": "models/qwen3.8-9b-q5km-distill.json",
   "server_overrides": {
     "--ctx-size": 16384,
     "--cache-ram": 0
@@ -68,5 +68,5 @@
       "fact_check": "prompts/judge-topic-tree/fact-check.txt"
     }
   },
-  "version": "2026-12-27"
+  "version": "2026-12-29"
 }

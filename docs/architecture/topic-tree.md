@@ -4,7 +4,9 @@
 
 How does each topic run grow one strict tree of published stories, keep its IDs,
 and publish it for the next run? The [topic service](track-topics.md) does the
-grouping; the site shows nothing of it yet.
+grouping. The console's [Topics tab](publishing/what-the-topics-tab-draws.md)
+draws the tree, and the home page's [hot-topic pill](track-topics.md#hot-topics)
+reads it.
 
 ## The tree
 
@@ -185,7 +187,7 @@ as the view's days reach it.
 | When | What happens |
 | --- | --- |
 | Every run | A new event joins the saved topic whose centre is closest, above that topic's own cut-off |
-| Every map run without a fit | The events in no topic are clustered again; a cluster becomes a topic only when it holds an event no fit has weighed |
+| Every map run without a fit | The events in no topic are clustered again; a cluster becomes a topic only when most of its events are ones no fit has weighed |
 | Weekly, a new recipe or setting, drift, or a first run | [The topic method](track-topics.md#the-topic-method) clusters one vector per event: the mean of its contributions' topic vectors |
 
 A topic's words weigh each event by its activity, so they follow what is
@@ -353,9 +355,9 @@ resemblance to the founder.
 a same-event score is not relation strength, so nothing is linked just to fill
 the fan-out.
 
-**A nightly pass needs a new event.** Clustering the events a full fit left out
-on their own would turn its noise into topics, and a second run on the same days
-would change the tree.
+**A nightly pass needs mostly new events.** Clustering the events a full fit left
+out on their own would turn its noise into topics, and a second run on the same
+days would change the tree.
 
 **IDs are anchored on the first member.** Deriving them from the earliest current
 member would rename an event whenever a late report arrived.

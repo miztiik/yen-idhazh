@@ -1,12 +1,15 @@
 /** What of a model's words does the reader see, while they arrive and once they are all in? */
+import { readEmphasis, withoutEmphasis } from "./emphasis";
 import { withoutAddresses } from "./find-address";
 import { CITATION_MARK, markedNumbers, STORY_CREDIT } from "./find-citations";
+import { LIST_ITEM } from "./lay-out-answer";
 import { splitWords } from "./split-words";
 
-// The page shows paragraphs and lists as text, so headings, emphasis and link targets are dropped.
+// The page shows paragraphs, section headings, lists, bold and italics, so link targets are dropped.
 const LINK = /\[(?!\s*(?:(?:story|stories)\s+)?\d)([^\]\n]*)\]\([^)\n]*\)/giu;
 const HEADING = /^[ \t]*#{1,6}[ \t]+/gmu;
-const EMPHASIS = /\*\*|__|`/gu;
+// A heading with nothing after it heads nothing, so it is not shown; while streaming it waits for its words.
+const TRAILING_HEADING = /\n+### [^\n]*$/u;
 const RULE = /^[^\S\n]*(?:[-*_][^\S\n]*){3,}$/gmu;
 // A small model can copy our instructions back; a sentence naming the prompt's markers is one of them.
 const ECHO = /[^.!?\n]*UNTRUSTED[^.!?\n]*[.!?]?/gu;
@@ -25,12 +28,16 @@ const GIVEN_ADJECTIVE = /\b(the|these|this) (?:provided|given) (?:(text)\b|(?=(?
 const STORY_LEAD = /(^[^\S\n]*|(?<=[.!?][^\S\n]))(?:the )?story(?: number)? ?(\[\d+\]) (?:contains the answer\. ?|(?:also )?(?:states|says|reports|mentions|notes|indicates|shows|explains|confirms) that (\p{L}))/gimu;
 // A closing offer of more help is chat habit, not part of the answer.
 const OFFER = /(?<=[.!?\]][^\S\n]*|\n)(?:let me know\b|if you(?:['\u2019]d| would) like\b|would you like\b|do you want\b|feel free to ask\b)[^\n]*$/iu;
-// A label such as "Main point:" or "Facts:" is our instruction copied back as a heading.
-const SHAPE_LABEL = /^[^\S\n]*(?:(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)?(?:(?:direct )?answer|main point|key points?|facts|reasons(?: given)?(?: in the stories)?|summary|conclusion|background|what (?:happened|others say|the stories (?:say|do not say)))[^\S\n]*:[^\S\n]*/gimu;
+// A label such as "Main point:" or "Facts:", bold or not, is our instruction copied back as a heading.
+const SHAPE_LABEL = /^[^\S\n]*(?:(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)?\*{0,2}(?:(?:direct )?answer|main point|key points?|facts|reasons(?: given)?(?: in the stories)?|summary|conclusion|background|what (?:happened|others say|the stories (?:say|do not say)))\*{0,2}[^\S\n]*:\*{0,2}[^\S\n]*/gimu;
 const LINE_MARK = /^([^\S\n]*(?:(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)?)((?:\[\d+\])+)/u;
-const SENTENCE_END = /[.!?]["'\u201d)]?$/u;
+const SENTENCE_END = /[.!?]["'\u201d)*]*$/u;
 // "due to tariffs, [1]." reads as "due to tariffs [1]."
 const COMMA_BEFORE_MARK = /,[^\S\n]*(?=(?:\[\d+\])+[.!?])/gu;
+
+/** A model's reasoning can name the prompt's markers, which mean nothing to a reader. */
+export const showReasoning = (reasoning: string) =>
+  reasoning.replace(/(?:<<<)?(?:BEGIN_|END_)?UNTRUSTED_SOURCE_TEXT(?:>>>)?/gu, "stories");
 
 /** A line that cites before each sentence cites after it instead, which is how the page reads citations. */
 function citeAfter(line: string): string {
@@ -71,13 +78,56 @@ function withoutEcho(text: string, question: string, complete: boolean): string 
   return said === asked && !/[.!]\s*$/u.test(first) ? rest.join("\n") : text;
 }
 
+export interface ShowOptions {
+  /** False while the answer is still being written. */
+  complete?: boolean;
+  /** The question, so a first line repeating it is dropped. */
+  question?: string;
+  /** How much bold is kept; unset keeps all of it. */
+  bold?: BoldLimits;
+}
+
+export interface BoldLimits {
+  /** The most bold phrases one answer keeps. */
+  bold_spans: number;
+  /** The most words one bold phrase or list label may hold. */
+  bold_words: number;
+}
+
+/** More bold stresses nothing. A short line of nothing but bold, with words after it, is a section heading. */
+function limitBold(text: string, { bold_spans, bold_words }: BoldLimits): string {
+  let kept = 0;
+  const lines = text.split("\n");
+  return lines.map((line, at) => {
+    const alone = line.replace(LIST_ITEM, "").replace(/\[\d+\]/gu, "").trim().replace(/[.!?:]+$/u, "").trim();
+    const title = /^\*\*([^*\n]*[^*\n.!:])\*\*:?$/u.exec(line.trim())?.[1];
+    if (title && title.split(/\s+/u).length <= bold_words && lines.slice(at + 1).some(next => next.trim())) {
+      return `### ${title}`;
+    }
+    return line.replace(/\*\*([^*\n]+)\*\*/gu, (marked, words: string) => {
+      if (marked === alone || kept >= bold_spans || words.split(/\s+/u).length > bold_words) return words;
+      kept += 1;
+      return marked;
+    });
+  }).join("\n");
+}
+
+/** A list item's short label, "Cash: banks ran out", reads as one in bold, whether or not the model marked it. */
+const boldLabels = (text: string, words: number) => text.split("\n").map(line => line.replace(
+  /^([^\S\n]*(?:[-*\u2022]|\d{1,2}[.)])[^\S\n]+)([^:*[\]\n]{2,60}):(?=\s)/u,
+  (match, bullet: string, label: string) => (label.split(/\s+/u).length <= words ? `${bullet}**${label}**:` : match),
+)).join("\n");
+
 /** `stories` is how many the model read; a citation of any other is dropped. */
-export function showAnswer(written: string, stories: number, complete = true, question = ""): string {
+export function showAnswer(
+  written: string, stories: number, { complete = true, question = "", bold }: ShowOptions = {},
+): string {
   const arrived = (complete ? written : holdBack(written)).replace(ECHO, "").replace(RULE, "");
-  const answer = withoutOpener(arrived, complete).replace(LINK, "$1").replace(HEADING, "").replace(EMPHASIS, "");
+  const answer = readEmphasis(withoutOpener(arrived, complete).replace(LINK, "$1").replace(HEADING, "### "))
+    .replace(/^### .*$/gmu, withoutEmphasis);
   const plain = (question ? withoutEcho(answer, question, complete) : answer).replace(STORY_CREDIT, "")
     .replace(SHAPE_LABEL, "").replace(/\n{3,}/gu, "\n\n");
-  return withoutAddresses(plain)
+  const shown = withoutAddresses(plain)
     .replace(CITATION_MARK, (_, list: string) =>
       markedNumbers(list).filter(number => number >= 1 && number <= stories).map(number => `[${number}]`).join(""))
     .replace(FROM_GIVEN, (_, lead: string, marks: string, first: string) => `${lead}${marks}${first.toUpperCase()}`)
@@ -89,5 +139,7 @@ export function showAnswer(written: string, stories: number, complete = true, qu
     .replace(OFFER, "")
     .replace(/[^\S\n]{2,}/gu, " ")
     .replace(/ ([.,;:!?])/gu, "$1")
-    .trim();
+    .trim()
+    .replace(TRAILING_HEADING, "");
+  return bold ? boldLabels(limitBold(shown, bold), bold.bold_words) : shown;
 }

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Is this the same news? - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="topics.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.rules { margin: var(--space-3) 0; padding-inline-start: 1.4rem; }
+		.rules li { margin-block-end: var(--space-2); max-inline-size: var(--measure); }
+		.controls .slider { margin-block-end: var(--space-2); }
+		.controls .slider output { min-inline-size: 3.5rem; text-align: end; }
+		.member { border-block-start: 1px solid var(--color-rule); padding-block-start: var(--space-3); }
+		.member label.names { display: inline-flex; align-items: center; gap: var(--space-2); margin-block-end: var(--space-3); color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.member select { border: 1px solid var(--color-rule-strong); border-radius: var(--radius-md); background: var(--color-surface-raised); padding: var(--space-1) var(--space-2); color: var(--color-text); font: inherit; }
+		.member .mark { display: inline-block; inline-size: 1.25rem; font-weight: 700; }
+		.member .mark.met { color: var(--band-high); }
+		.member .mark.unmet { color: var(--band-medium); }
+		.pair { display: grid; gap: var(--space-2); margin: var(--space-3) 0; padding: 0; list-style: none; }
+		.pair li { border-radius: var(--radius-md); background: var(--color-surface-sunken); padding: var(--space-2) var(--space-3); }
+		.pair small { display: block; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.thread { display: grid; justify-items: start; gap: var(--space-1); margin: var(--space-4) 0; padding: 0; list-style: none; }
+		.thread li.report { border: 1px solid var(--color-rule); border-radius: var(--radius-md); background: var(--color-surface); padding: var(--space-2) var(--space-3); }
+		.thread li.link { padding-inline-start: var(--space-5); color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.thread code { color: var(--color-accent); }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="topics">
+			<h1>Is this the same news?</h1>
+			<p class="lead">Reports of one occurrence arrive together as a story cluster. For each new one, the run asks whether it belongs to an event it already follows, or starts a new one.</p>
+
+			<h2>The rule</h2>
+			<p>A cluster joins the closest event that passes both:</p>
+			<ol class="rules">
+				<li><strong>Close to the start.</strong> At least <span data-setting="join.founderFloor"></span> similar to the event's first report, so a chain cannot drift away from where it began.</li>
+				<li><strong>Close to the latest.</strong> More than half of its newest <span data-setting="join.recentReports"></span> reports are <span data-setting="join.linkSimilarity"></span> similar or more, or <span data-setting="join.anchoredSimilarity"></span> with <span data-setting="join.anchoredShared"></span> names in common.</li>
+			</ol>
+			<p class="quiet">Similarity compares two meaning vectors: 1 means the same direction, and unrelated news sits far below.</p>
+
+			<h2 data-rail="Try it">Try a story</h2>
+			<div class="actions" id="presets" role="group" aria-label="Examples"></div>
+			<div class="try">
+				<div class="panel controls">
+					<div class="slider">
+						<label for="founder">To the first report</label>
+						<output id="founder-value" for="founder"></output>
+						<input id="founder" type="range" min="0.6" max="1" step="0.01">
+					</div>
+					<div id="members"></div>
+					<div class="actions">
+						<button type="button" class="pill" id="add">Add a report</button>
+						<button type="button" class="pill" id="remove">Remove one</button>
+					</div>
+				</div>
+				<div>
+					<div class="verdict" id="verdict" aria-live="polite"></div>
+					<p class="quiet">Once a scorer learned from the judge's answers passes its checks, it replaces the second rule for events still in play. The first stays. <a href="check-the-grouping.html#the-join-scorer">The join scorer</a></p>
+				</div>
+			</div>
+
+			<h2 id="editions" data-rail="Editions">Two editions are not one event</h2>
+			<p>A daily price column or a dated bulletin repeats its headline with new figures, and each edition is its own happening. Pick a pair of headlines filed on two different days.</p>
+			<div class="actions" id="pairs" role="group" aria-label="Headline pairs"></div>
+			<div class="try">
+				<ul class="pair" id="pair"></ul>
+				<div class="verdict" id="edition" aria-live="polite"></div>
+			</div>
+
+			<h2 data-rail="Linked events">Related, but not the same</h2>
+			<p>Story clusters that share a name and are at least <span data-setting="links.floor"></span> similar are linked, inside an event or across two, at most <span data-setting="links.fanout"></span> from each. A link says <em>follows</em> only when a published earlier telling puts one before the other; otherwise it says <em>related</em>.</p>
+			<ul class="thread" aria-label="An example thread">
+				<li class="report">Alba dam bursts after heavy rain</li>
+				<li class="link">&uarr; <code>follows</code></li>
+				<li class="report">Inquiry ordered into Alba dam failure</li>
+				<li class="link">&mdash; <code>related</code></li>
+				<li class="report">Southern towns on alert as rivers rise near Alba</li>
+			</ul>
+
+			<h2 id="merging-and-splitting" data-rail="Merging and splitting">Fixing earlier joins</h2>
+			<p>Once a day the run looks again at events with a story in its window. Two that began apart but tell one happening, at most <span data-setting="revise.mergeGapDays"></span> days apart, can merge; a part that drifted from its first report can split off. Either change waits until <span data-setting="revise.agreeingRuns"></span> runs propose it, and a merge also waits for the judge to confirm it. An event's ID never changes, and a merged-away ID never returns.</p>
+
+			<p class="reference">
+				The rules in full: <a href="../../architecture/topic-tree.md#how-a-new-story-cluster-finds-its-event">how a cluster finds its event</a>,
+				<a href="../../architecture/topic-tree.md#editions-of-a-recurring-series">editions</a>,
+				<a href="../../architecture/topic-tree.md#links-between-story-clusters">links</a>,
+				<a href="../../architecture/topic-tree.md#merging-and-splitting">merging and splitting</a> and
+				<a href="../../architecture/cluster-stories.md">story clusters</a>.
+			</p>
+		</div>
+	</main>
+	<script src="list-topic-settings.js"></script>
+	<script src="apply-topic-rules.js"></script>
+	<script src="list-topic-examples.js"></script>
+	<script src="draw-topic-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.topicSettings;
+			const { decideJoin } = window.topicRules;
+			const { joins, editions } = window.topicExamples;
+			const { element, fillSettings, offerChoices, showVerdict, listChecks } = window.topicParts;
+			const byId = (id) => document.getElementById(id);
+			const founder = byId('founder');
+			const membersBox = byId('members');
+			let members = [];
+			let presets;
+
+			function draw() {
+				const answer = decideJoin(Number(founder.value), members);
+				byId('founder-value').textContent = Number(founder.value).toFixed(2);
+				membersBox.querySelectorAll('.member').forEach((row, at) => {
+					row.querySelector('output').textContent = members[at].similarity.toFixed(2);
+					const mark = row.querySelector('.mark');
+					mark.className = 'mark ' + (answer.passes[at] ? 'met' : 'unmet');
+					mark.textContent = answer.passes[at] ? '\u2713' : '\u2717';
+					mark.setAttribute('aria-label', answer.passes[at] ? 'close' : 'not close');
+				});
+				showVerdict(byId('verdict'), answer.joins ? 'yes' : 'no', answer.joins ? 'Joins the event' : 'Starts a new event',
+					listChecks([
+						[answer.founderOk, 'Close to the first report: ' + Number(founder.value).toFixed(2) + ', needs ' + S.join.founderFloor],
+						[answer.majority, 'Close to most recent reports: ' + answer.passed + ' of ' + members.length + ', needs more than half']
+					]));
+				byId('add').disabled = members.length >= S.join.recentReports;
+				byId('remove').disabled = members.length <= 1;
+			}
+
+			function row(member, at) {
+				const id = 'member-' + at;
+				const range = element('input', '');
+				Object.assign(range, { id, type: 'range', min: '0.6', max: '1', step: '0.01', value: member.similarity });
+				range.addEventListener('input', () => {
+					member.similarity = Number(range.value);
+					presets.release();
+					draw();
+				});
+				const names = element('select', '', ...[0, 1, 2, 3].map((count) => new Option(String(count), String(count))));
+				names.value = String(member.shared);
+				names.addEventListener('change', () => {
+					member.shared = Number(names.value);
+					presets.release();
+					draw();
+				});
+				const label = element('label', '', element('span', 'mark'), 'Recent report ' + (at + 1));
+				label.firstChild.setAttribute('role', 'img');
+				label.htmlFor = id;
+				const output = element('output', '');
+				output.htmlFor = id;
+				return element('div', 'member', element('div', 'slider', label, output, range),
+					element('label', 'names', 'Names in common', names));
+			}
+
+			function rebuild() {
+				membersBox.replaceChildren(...members.map(row));
+				draw();
+			}
+
+			founder.addEventListener('input', () => {
+				presets.release();
+				draw();
+			});
+			byId('add').addEventListener('click', () => {
+				members.push({ similarity: 0.9, shared: 1 });
+				presets.release();
+				rebuild();
+			});
+			byId('remove').addEventListener('click', () => {
+				members.pop();
+				presets.release();
+				rebuild();
+			});
+			presets = offerChoices(byId('presets'), joins.map((one) => one.label), (at) => {
+				founder.value = joins[at].founder;
+				members = joins[at].members.map(([similarity, shared]) => ({ similarity, shared }));
+				rebuild();
+			});
+			presets.choose(0);
+
+			offerChoices(byId('pairs'), editions.map((one) => one.label), (at) => {
+				const pair = editions[at];
+				const first = pair.otherOutlet ? 'Outlet A' : 'Same outlet';
+				byId('pair').replaceChildren(
+					element('li', '', element('small', '', first + ', day 1'), pair.a),
+					element('li', '', element('small', '', (pair.otherOutlet ? 'Outlet B' : 'Same outlet') + ', day 2'), pair.b));
+				showVerdict(byId('edition'), pair.editions ? 'no' : 'yes',
+					pair.editions ? 'Two editions, kept apart' : 'May be one event',
+					element('p', '', pair.why + (pair.editions ? '' : ' The rule above still has to pass.')));
+			}).choose(1);
+			fillSettings();
+		})();
+	</script>
+</body>
+</html>
