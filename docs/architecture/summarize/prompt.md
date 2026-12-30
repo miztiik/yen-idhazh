@@ -1,10 +1,12 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-30
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
-enforce the boundary.
+enforce the boundary. For a plain-English walk through the same rules, see the
+interactive [Summaries pages](../../concepts/summaries/index.html), served by
+the site under `/docs/`.
 
 ## The prompt is a template, not a text
 

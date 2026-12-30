@@ -1,8 +1,8 @@
 # Evaluation
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-30
 
-How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
+How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`. For a plain-English version, see the interactive page [how a summary is checked](summaries/check-a-summary.html).
 
 **It is one of three, and a person arrives holding one question of the three:**
 

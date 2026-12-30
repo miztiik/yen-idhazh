@@ -19,6 +19,13 @@
 			['concepts/planner/read-a-run.html', 'Read a real run'],
 			['concepts/planner/where-a-path-stops.html', 'Where a path stops']
 		]),
+		section('Summaries', 7, [
+			['concepts/summaries/index.html', 'Overview'],
+			['concepts/summaries/write-a-summary.html', 'How it is written'],
+			['concepts/summaries/check-a-summary.html', 'How it is checked'],
+			['concepts/summaries/draw-a-chart.html', 'When a chart appears'],
+			['concepts/summaries/when-a-step-fails.html', 'When a step fails']
+		]),
 		section('Top stories', 4, [
 			['concepts/top-stories/index.html', 'Overview'],
 			['concepts/top-stories/score-a-story.html', 'Score a story'],
