@@ -17,7 +17,7 @@ const FINAL_STOP = /(?:[.!?]["'\u201d\u2019)]*)?$/u;
 
 /**
  * Small models often number the wrong story, so a sentence cites the read story its words come from.
- * `stories` holds each story's title and summary in prompt order; `stop` the words that say nothing.
+ * `stories` holds each story's title and the summary the model read, in prompt order; `stop` the words that say nothing.
  */
 export function citeSentences(
   shown: string, stories: readonly string[], stop: ReadonlySet<string>, settings: CiteSettings,

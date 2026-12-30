@@ -168,8 +168,9 @@ markdown or HTML.
 
 The model is not asked to number anything, so once the answer is whole,
 [`cite-sentences.ts`](../../../packages/curious-chat/src/cite-sentences.ts)
-checks each sentence's words against each read story's title and summary, rarer
-words counting more. When a story holds `cite.min_share` of them, the sentence
+checks each sentence's words against each read story's title and the part of its
+summary the model read, rarer words counting more. When a story holds
+`cite.min_share` of them, the sentence
 cites it, unless the model wrote a number whose story is within `cite.margin` of
 the best. Refusals, lead-ins and sentences citing two or more stories, which set
 accounts side by side, are left alone, and the words never change.
