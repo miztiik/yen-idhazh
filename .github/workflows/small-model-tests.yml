@@ -45,6 +45,7 @@ jobs:
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
+            packages/serve-model-completions
             services/data-delivery
             services/host-fingerprints
             services/host-probes
@@ -62,6 +63,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DIGEST_RUN: ${{ inputs.digest_run }}
         run: |
+          bun install --frozen-lockfile --cwd packages/serve-model-completions
           bun install --frozen-lockfile --cwd services/serve-litert
           bun install --frozen-lockfile --cwd tools/small-model-tests
           bun run --no-install tools/small-model-tests/src/pick-articles.ts --digest-run "$DIGEST_RUN" --out "$RUNNER_TEMP/small-model-articles"
@@ -93,6 +95,7 @@ jobs:
       - name: Install the model server and the test tool
         run: |
           # Bun links each local package, so each needs its own install.
+          bun install --frozen-lockfile --cwd packages/serve-model-completions
           bun install --frozen-lockfile --cwd services/serve-litert
           bun install --frozen-lockfile --cwd tools/small-model-tests
       - uses: actions/download-artifact@v8
@@ -136,6 +139,7 @@ jobs:
           sparse-checkout: *small_model_sources
       - uses: ./.github/actions/machine-apis
       - run: |
+          bun install --frozen-lockfile --cwd packages/serve-model-completions
           bun install --frozen-lockfile --cwd services/serve-litert
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd services/data-delivery

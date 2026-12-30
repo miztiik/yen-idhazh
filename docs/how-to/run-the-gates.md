@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -692,7 +692,8 @@ The serve-litert server checks its replies against llama-serving's contract, and
 the test tool links the machine APIs, so install each local package they reach:
 
 ```powershell
-'packages/common-contracts','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/llama-serving','services/serve-litert','tools/small-model-tests' | ForEach-Object { bun install --frozen-lockfile --cwd $_ }
+'packages/common-contracts','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/llama-serving','packages/serve-model-completions','services/serve-litert','tools/small-model-tests' | ForEach-Object { bun install --frozen-lockfile --cwd $_ }
+bun run --cwd packages/serve-model-completions check
 bun run --cwd services/serve-litert check
 bun run --cwd services/serve-litert test
 bun run --cwd tools/small-model-tests check

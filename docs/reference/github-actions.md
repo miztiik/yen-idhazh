@@ -232,8 +232,9 @@ and supervises its story services and optional search encoder. It runs the
 real named-day and built-site checks before delivery. On confirmed publish,
 the caller imports the exact observed tip without moving the checkout's HEAD
 or index; the job then runs the ordinary build and bundle gate. This command
-and retained recovery need no Python setup. The current command tries
-[corpus preparation](harvest-corpus-api.md) before starting the Publisher.
+and retained recovery need no Python setup. The separate
+[corpus job](harvest-corpus-api.md) reads the planner's saved articles and
+publishes without Work or assembly.
 The separate [review utility](../concepts/evaluation.md#how-a-reviewer-gets-the-tree)
 runs after the build and bundle gate, cannot change the digests, and uploads
 only private artifacts. Neither optional operation can gate publication.

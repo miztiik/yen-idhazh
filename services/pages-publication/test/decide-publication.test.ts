@@ -66,7 +66,8 @@ test.each(["schedule", "workflow_run"])("%s reuses deployed code after data and 
     "state/raw/ledger/row.json": "{}\n",
     [`${DATASET}/squash-main-history.meta.json`]: "{}\n",
     [`${DATASET}/corpus.meta.json`]: "{}\n",
-    [`${DATASET}/active/${"c".repeat(64)}.jsonl`]: "{}\n",
+    [`${DATASET}/active/part-1.jsonl`]: "{}\n",
+    [`${DATASET}/active/rotation.json`]: "{}\n",
     "docs/page.md": "# Updated\n",
   });
   expect(await decide(root, tip, { event, evidence: { deployed: first } }))

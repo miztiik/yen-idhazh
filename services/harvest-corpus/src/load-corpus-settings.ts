@@ -6,25 +6,14 @@ import { PositiveCountSchema } from "@idhazh/common-contracts";
 import { CORPUS_DATASET_ROOT_PATTERN, CORPUS_SETTINGS_PATH } from "@idhazh/common-contracts/corpus-layout";
 
 export { CORPUS_SETTINGS_PATH };
-export const CORPUS_SETTINGS_VERSION = "2026-12-08" as const;
+export const CORPUS_SETTINGS_VERSION = "2026-12-30" as const;
 const REPOSITORY_ROOT = new URL("../../../", import.meta.url);
 const BytesSchema = PositiveCountSchema.max(constants.MAX_LENGTH - 1);
 const TimeoutSchema = PositiveCountSchema.max(2 ** 31 - 1);
-const LengthBandSchema = z.enum(["short", "medium", "long"]);
-
-const CorpusSelectionSchema = z.strictObject({
-  max_per_publisher: PositiveCountSchema.default(1),
-  length_spread_percent: z.int().min(1).max(99).default(50),
-  length_order: z.tuple([LengthBandSchema, LengthBandSchema, LengthBandSchema, LengthBandSchema])
-    .refine(order => new Set(order).size === LengthBandSchema.options.length, "Length order must include every band")
-    .default(["medium", "short", "medium", "long"]),
-});
-
 export const CorpusSettingsSchema = z.strictObject({
   version: z.literal(CORPUS_SETTINGS_VERSION),
   dataset_root: z.string().regex(CORPUS_DATASET_ROOT_PATTERN),
   capacity_rows: PositiveCountSchema,
-  monthly_refresh_percent: z.int().min(0).max(100),
   max_items_per_run: PositiveCountSchema,
   max_request_bytes: BytesSchema,
   body_read_timeout_ms: TimeoutSchema,
@@ -37,17 +26,32 @@ export const CorpusSettingsSchema = z.strictObject({
     level: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]),
     max_event_bytes: PositiveCountSchema.max(65536),
   }),
-  selection: CorpusSelectionSchema.prefault({}),
+  rotation: z.strictObject({
+    residence_days: z.number().positive().default(30),
+    grace_days: z.number().nonnegative().default(7),
+    headroom_rows: z.int().nonnegative().default(50),
+    part_slots: z.int().min(1).max(256).default(32),
+    min_substance_words: PositiveCountSchema.default(100),
+    near_copy_share: z.number().gt(0).max(1).default(0.9),
+    near_copy_probe_words: PositiveCountSchema.max(1024).default(120),
+    near_copy_phrase_words: PositiveCountSchema.default(5),
+  }).refine(value => value.near_copy_phrase_words <= value.near_copy_probe_words,
+    "The copy probe must hold at least one phrase").prefault({}),
 }).meta({
   version: CORPUS_SETTINGS_VERSION,
-  readCompatibility: "current_only; missing selection settings use their declared defaults",
+  readCompatibility: "Current checkout settings; old corpus and Parquet receipts stay readable.",
   changelog: [
-    { version: CORPUS_SETTINGS_VERSION, change: "Declare the committed corpus directory and article selection controls." },
+    { version: CORPUS_SETTINGS_VERSION, change: "Replace monthly selection with rolling residence, headroom and named slots." },
+    { version: "2026-12-08", change: "Declare the committed corpus directory and article selection controls." },
     { version: "2026-12-06", change: "Declare corpus harvest resource and logging bounds." },
   ],
 });
 export type CorpusSettings = z.infer<typeof CorpusSettingsSchema>;
-export type CorpusSelectionSettings = CorpusSettings["selection"];
+
+export function corpusStorageLimits(settings: CorpusSettings) {
+  return { slots: settings.rotation.part_slots, capacityRows: settings.capacity_rows,
+    maxPartBytes: settings.max_part_bytes, maxTotalBytes: settings.max_snapshot_bytes };
+}
 
 export async function loadCorpusSettings(
   path: string = fileURLToPath(new URL(CORPUS_SETTINGS_PATH, REPOSITORY_ROOT)),

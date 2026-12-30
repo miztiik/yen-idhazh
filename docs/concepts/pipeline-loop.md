@@ -148,6 +148,7 @@ Neither Plan nor Work writes to Git in this mode. See
 | A5 | `run-model-canaries` | The fixed-text cases in `config/model-guardrails-canaries.json` | The `guardrails` listener's `run-model-canaries`; the shared serving API; the `machine` and `delivery` listeners | `canary-runs` rows for those cases, committed. It starts no model when every case already has a row for the day |
 | A6 | `run-model-guardrails-canaries` | The planted pages in `config/canaries/model-guardrails/` and the recent `canary-runs` rows | The `guardrails` listener's `get-canaries` and `persist-canary-results`; the planner over the picked pages; the shared serving API and native Work shard without faithfulness scoring | One `canary-runs` row per picked page, committed. The planner's and worker's own files stay on the runner: nothing else is committed or uploaded |
 | A7 | `model-guardrails-judge`, a Council tenant of `llm-council.yml`, nightly | The day's `canary-runs` rows | Its own model, named in `config/judges/model-guardrails-judge.json`; Council collection | `canary-verdicts` rows |
+| A8 | `harvest-corpus`, independent of Work | The planner's completed text artifact and the current corpus | The leased [Corpus listener](../reference/harvest-corpus-api.md) | Optional corpus changes committed with their `harvest-corpus-runs` receipt |
 
 **Table B - Where the measurements live**
 

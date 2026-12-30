@@ -4,7 +4,7 @@ import type { OwnedHttpTiming } from "@idhazh/serve-pipeline-apis/response";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
 
 type PublisherPhase = "restore-digest-inputs" | "assemble" | "publish-digest-day"
-  | "prepare-digest-corpus" | "review-digest-day";
+  | "review-digest-day";
 type NativeTask = "assemble-story-day" | "record-story-clusters" | "select-top-stories" | "encode-search-texts";
 type Timing = Pick<TaskPerformanceRow, "outcome" | "started_at" | "finished_at"> & { elapsed_ms: number };
 

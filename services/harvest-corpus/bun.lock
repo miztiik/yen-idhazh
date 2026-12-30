@@ -6,6 +6,8 @@
       "name": "@idhazh/harvest-corpus",
       "dependencies": {
         "@idhazh/common-contracts": "link:../../packages/common-contracts",
+        "@idhazh/data-delivery": "link:../../packages/data-delivery",
+        "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
         "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
         "hono": "^4.10.0",
         "zod": "^4.1.12",
@@ -18,6 +20,10 @@
   },
   "packages": {
     "@idhazh/common-contracts": ["@idhazh/common-contracts@link:../../packages/common-contracts", {}],
+
+    "@idhazh/data-delivery": ["@idhazh/data-delivery@link:../../packages/data-delivery", {}],
+
+    "@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@link:../../packages/ledger-file-writer", {}],
 
     "@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@link:../serve-pipeline-apis", {}],
 
