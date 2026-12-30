@@ -126,6 +126,11 @@ A model rarely looks for a denial itself. When a sentence of a story read holds 
 `prompts.dispute_words` phrase and a topic word of the question, the instruction
 also carries `prompts.dispute_note`.
 
+A question that asks more than one thing, such as "why did it strike, and who
+gains?", opens a part with each `prompts.part_words` word at its start or after
+punctuation, "and" or "or". Two parts add `prompts.parts_note` to the
+instruction.
+
 Story text passes through the shared
 [source-text cleaner](../contracts/schemas.md) and is joined to one line a field,
 and its bracketed numbers become round brackets, so a story can write neither a
