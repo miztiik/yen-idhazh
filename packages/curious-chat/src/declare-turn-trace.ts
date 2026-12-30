@@ -31,6 +31,10 @@ export const TimingsSchema = z.strictObject({
   decode_tps: z.number().nonnegative().nullable(),
 });
 export type Timings = z.infer<typeof TimingsSchema>;
+/** The timings of a call that was never made, or whose worker ended before it answered. */
+export const NO_TIMINGS: Timings = {
+  first_word_ms: null, prefill_tokens: null, prefill_tps: null, decode_tokens: null, decode_tps: null,
+};
 
 export const SentenceSchema = z.strictObject({
   text: z.string().describe("Without citation marks, list bullets, emphasis marks or a leading Yes or No."),

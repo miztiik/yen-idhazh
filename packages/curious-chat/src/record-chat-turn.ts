@@ -3,6 +3,7 @@ import { topicWords } from "./classify-question";
 import type { StoryRef } from "./count-headline-matches";
 import type { BrowserChatSettings } from "./declare-chat-config";
 import type { ExportedTurn } from "./declare-chat-export";
+import { NO_TIMINGS } from "./declare-turn-trace";
 import { readDateWords } from "./parse-time-window";
 import type { ChatTurnResult } from "./run-chat-turn";
 import type { ChatTurn } from "./select-stories";
@@ -14,9 +15,6 @@ export type RememberedTurn = ChatTurn & {
   asked: readonly string[];
 };
 
-const NO_TIMINGS: ExportedTurn["timings"] = {
-  first_word_ms: null, prefill_tokens: null, prefill_tps: null, decode_tokens: null, decode_tps: null,
-};
 const keyOf = (story: StoryRef) => `${story.date}/${story.item_id}`;
 
 /** A turn's record: the question alone until its result is in; the check fills its flags and trace later. */export function recordTurn(question: string, result: ChatTurnResult | null): ExportedTurn {
