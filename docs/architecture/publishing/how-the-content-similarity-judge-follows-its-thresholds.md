@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-30
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -473,10 +473,12 @@ out of the evidence and the window restarts by itself. No prompt edit is used to
 evidence.
 
 **The judge selects its own served model.** Its `models_file` is required and
-never falls back to Digest. The committed selection is
-`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, the preset the guardrails judge also
-runs; [its readings across hosted runners](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)
-record what it answers and how long a pair takes. The judge uses that preset's served entry
+never falls back to Digest. The committed selection is Qwen3.8 9B,
+`models/qwen3.8-9b-q5km-distill.json`, while research on which judge to keep
+continues; the guardrails judge runs Gemma 4 12B. The
+[readings across hosted runners](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)
+were taken on Gemma 4 12B, so they are not the committed judge's answers or pair
+times. The judge uses the selected preset's served entry
 for template, reasoning and sampling settings, while its own `judge_temperature`
 still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model
