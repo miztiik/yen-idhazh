@@ -6,6 +6,7 @@ import { ServingError } from "@idhazh/serve-model-completions/failures";
 import { ReasoningCap } from "./cap-reasoning";
 import type { GeneratedAnswer } from "./declare-engine-messages";
 import type { CompletionRequest, RenderRequest } from "./declare-serving-contracts";
+import { Utf8Guard } from "./guard-reply-utf8";
 import type { LoadedModel } from "./load-model";
 
 /** The values the chat template reads: the model file's, then thinking, then the request's own. */
@@ -41,14 +42,19 @@ class TokenClock extends BaseStreamer {
 
 type ResponseSchema = NonNullable<CompletionRequest["response_format"]>["json_schema"]["schema"];
 
-function constraint(loaded: LoadedModel, schema: ResponseSchema, thinking: boolean): LogitsProcessorList {
+function constraint(
+  loaded: LoadedModel, schema: ResponseSchema, thinking: boolean, promptTokens: number,
+): LogitsProcessorList {
+  let processors: LogitsProcessorList;
   try {
-    return new StructuredOutputProcessor(
+    processors = new StructuredOutputProcessor(
       loaded.tokenizer, { type: "json_schema", json_schema: schema }, { enable_thinking: thinking });
   } catch {
     // A schema the grammar cannot compile is the caller's mistake.
     throw new ServingError("MODEL_REFUSED");
   }
+  processors.push(new Utf8Guard({ promptTokens, partial: loaded.partialTokens }));
+  return processors;
 }
 
 function findRun(tokens: readonly number[], run: readonly number[]): number {
@@ -68,7 +74,7 @@ export async function generateReply(loaded: LoadedModel, request: CompletionRequ
   const maxNewTokens = Math.min(request.max_tokens, model.context_tokens - promptTokens);
 
   const processors = request.response_format
-    ? constraint(loaded, request.response_format.json_schema.schema, thinking)
+    ? constraint(loaded, request.response_format.json_schema.schema, thinking, promptTokens)
     : new LogitsProcessorList();
   const markers = thinking ? model.reasoning : undefined;
   const open = markers ? tokenizer.encode(markers.open, { add_special_tokens: false }) : [];

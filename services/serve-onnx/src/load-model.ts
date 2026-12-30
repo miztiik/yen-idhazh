@@ -8,6 +8,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { buildReplyTemplate } from "./build-reply-template";
+import { listPartialTokens } from "./guard-reply-utf8";
 
 async function hashFile(path: string): Promise<string> {
   const hash = createHash("sha256");
@@ -45,6 +46,7 @@ export async function loadModel(model: ServerOnnxModel, cacheDir: string) {
     session_options: { intraOpNumThreads: model.cpu_threads },
   });
   StructuredOutputProcessor.warmup(tokenizer);
+  const partialTokens = listPartialTokens(tokenizer);
   const files = [];
   for (const file of [...weights].sort()) {
     const path = join(cacheDir, model.repo, sha, file);
@@ -53,7 +55,7 @@ export async function loadModel(model: ServerOnnxModel, cacheDir: string) {
   const onnxruntime = env.backends.onnx.versions?.node;
   if (!onnxruntime) throw new Error("The native ONNX Runtime version is unavailable");
   return {
-    model, tokenizer, lm,
+    model, tokenizer, lm, partialTokens,
     identity: {
       revision: sha, files, runtime_versions: { transformers_js: env.version, onnxruntime_node: onnxruntime },
     },

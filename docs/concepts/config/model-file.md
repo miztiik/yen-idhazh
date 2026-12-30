@@ -52,7 +52,10 @@ here. The chat names its ladder in
 Each file holds what the
 [shared contract](../../../packages/common-contracts/src/schemas/config-files/onnx-model.schema.ts)
 declares; [what the chat reads in it](../../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md#the-models)
-says what each field does there.
+says what each field does there. A build with `device` set to `cpu` can instead
+be a server build for [serve-onnx](../../architecture/serve-onnx.md), which also
+states `context_tokens`, `cpu_threads` and, for an export with no reply template,
+`reply_start`.
 
 ## Council selects its own preset
 

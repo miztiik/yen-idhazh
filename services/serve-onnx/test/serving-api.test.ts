@@ -7,7 +7,7 @@ import { GENERATED } from "./recorded-engine-answers";
 
 const host = "127.0.0.1:8806";
 const lease = "b".repeat(64);
-const model = "qwen3-8-2b-cpu";
+const model = "qwen3-8-2b-server";
 const request = { model, max_tokens: 64, messages: [{ role: "user", content: "What is 2 plus 2?" }] };
 
 function serve(reasons = true) {
@@ -50,7 +50,7 @@ describe("ONNX API", () => {
     expect(ServingFailureSchema.parse(await refused.json()).code).toBe("NOT_OWNED");
     expect((await post(app, ROUTES.complete, { ...request, top_k: 40 })).status).toBe(400);
     expect((await post(app, ROUTES.complete, { ...request, min_p: 0.05 })).status).toBe(400);
-    expect((await post(app, ROUTES.complete, { ...request, model: "gemma-4-e2b-cpu" })).status).toBe(400);
+    expect((await post(app, ROUTES.complete, { ...request, model: "gemma-4-e2b-server" })).status).toBe(400);
     const thinking = { ...request, chat_template_kwargs: { enable_thinking: true } };
     expect((await post(serve(false), ROUTES.complete, thinking)).status).toBe(400);
   });

@@ -2,9 +2,10 @@
 import { createCompletionApp } from "@idhazh/serve-model-completions/app";
 import { ServingError } from "@idhazh/serve-model-completions/failures";
 import type { z } from "zod";
+import { ONNX_EVENT_SOURCE } from "./declare-event-source";
 import {
-  CompletionRequestSchema, describeSchemas, ONNX_API_VERSION, ONNX_EVENT_SOURCE, ONNX_LEASE_HEADER,
-  ReadinessSchema, RenderRequestSchema, ROUTES, TokenizeRequestSchema,
+  CompletionRequestSchema, describeSchemas, ONNX_API_VERSION, ONNX_LEASE_HEADER, ReadinessSchema,
+  RenderRequestSchema, ROUTES, TokenizeRequestSchema,
 } from "./declare-serving-contracts";
 import type { Readiness } from "./declare-serving-contracts";
 import type { Engine } from "./own-engine";

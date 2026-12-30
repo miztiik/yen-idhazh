@@ -3,9 +3,8 @@ import { createCloudEvent, createRootContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { z } from "zod";
-import {
-  CompletionEventSchema, ModelLoadedEventSchema, ONNX_API_VERSION, ONNX_EVENT_SOURCE,
-} from "./declare-serving-contracts";
+import { ONNX_EVENT_SOURCE } from "./declare-event-source";
+import { CompletionEventSchema, ModelLoadedEventSchema, ONNX_API_VERSION } from "./declare-serving-contracts";
 
 function write<Data>(type: string, data: unknown, schema: z.ZodType<Data>, context: OperationMetadata) {
   writeEventLine(createCloudEvent({

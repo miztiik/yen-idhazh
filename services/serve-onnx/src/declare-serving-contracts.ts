@@ -12,7 +12,6 @@ export const ONNX_CHANGELOG = [{
   why: "Serve ONNX chat models behind llama-serving-shaped requests and replies.",
 }] as const;
 export const ONNX_LEASE_HEADER = "x-idhazh-onnx-serving-lease";
-export const ONNX_EVENT_SOURCE = "/services/serve-onnx";
 
 const Count = z.int().nonnegative();
 const Positive = z.int().positive();

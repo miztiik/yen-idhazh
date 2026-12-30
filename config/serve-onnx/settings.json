@@ -1,8 +1,8 @@
 {
   "version": "2026-12-30",
   "listener": { "hostname": "127.0.0.1", "port": 8806 },
-  "default_model": "qwen3-8-2b-cpu",
-  "models": ["qwen3-8-2b-cpu", "gemma-4-e2b-cpu"],
+  "default_model": "qwen3-8-2b-server",
+  "models": ["qwen3-8-2b-server", "gemma-4-e2b-server"],
   "startup_timeout_seconds": 1800,
   "request_timeout_seconds": 1800,
   "max_request_bytes": 1048576,
