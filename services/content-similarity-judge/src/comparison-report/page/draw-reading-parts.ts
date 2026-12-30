@@ -8,6 +8,9 @@ import { emptyIcon, judgeSymbol, lockIcon, outcomeMark, verdictIcon } from "./dr
 export const judgeTag = (page: ReportPage, judge: number, name: "short" | "name" = "short") =>
   el("span", { class: `judge-tag j${judge % 5}` }, judgeSymbol(judge, 14), page.judges[judge]![name]);
 
+/** A table row that is one judge's, lightly tinted in its hue. */
+export const judgeRow = (judge: number) => `judge-row j${judge % 5}`;
+
 export const caseTitles = (page: ReportPage, at: number): [string, string] => {
   const one = page.cases[at]!;
   return one.sides

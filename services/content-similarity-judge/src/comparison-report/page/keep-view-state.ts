@@ -5,12 +5,14 @@ export const TABS = ["verdict", "prompts", "reasons", "speed", "line", "rules"] 
 export type Tab = (typeof TABS)[number];
 const OUTCOMES = ["right", "missed_repeat", "wrong_merge", "unread"] as const;
 
+export type ReasonMode = VerdictFilter | "wrong";
+
 export type ViewState = {
   tab: Tab;
   judge: string | null;
   outcome: PageClaimFilter["outcome"];
   arm: string | null;
-  mode: VerdictFilter;
+  mode: ReasonMode;
   bucket: string | null;
   cpu: "shared" | null;
   line: number | null;
@@ -23,7 +25,7 @@ export type ViewState = {
 };
 
 const DEFAULTS: ViewState = {
-  tab: "verdict", judge: null, outcome: null, arm: null, mode: "NO", bucket: null, cpu: null, line: null,
+  tab: "verdict", judge: null, outcome: null, arm: null, mode: "wrong", bucket: null, cpu: null, line: null,
   by: "rules", claim: null, pair: null, mergeCost: 1, weighted: false,
 };
 
@@ -36,7 +38,7 @@ function parseHash(hash: string): Partial<ViewState> {
   const line = Number(found.get("line") ?? "");
   return {
     tab: one("tab", TABS) ?? "verdict", judge: found.get("judge"), outcome: one("outcome", OUTCOMES),
-    arm: found.get("arm"), mode: one("mode", ["NO", "YES", "changed"] as const) ?? "NO", bucket: found.get("bucket"),
+    arm: found.get("arm"), mode: one("mode", ["wrong", "NO", "YES", "changed"] as const) ?? "wrong", bucket: found.get("bucket"),
     cpu: one("cpu", ["shared"] as const), line: found.has("line") && Number.isFinite(line) ? line : null,
     by: one("by", ["rules", "one_line"] as const) ?? "rules", claim: found.get("claim"), pair: found.get("pair"),
   };

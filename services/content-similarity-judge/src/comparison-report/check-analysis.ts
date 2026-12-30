@@ -88,7 +88,11 @@ function resolveClaim(
   const { judge, arm, outcome = null, verdict = null, bucket, line = null, line_arm = null, cpu = null } = claim.filter;
   const numbers = claim.numbers.map((number): PageClaimNumber => {
     const actual = computeNumber(page, facts, names, number, cases, assignments);
-    return { label: number.label, value: number.value, actual, matches: matches(number.value, actual) };
+    return {
+      label: number.label, value: number.value, actual, matches: matches(number.value, actual), metric: number.metric,
+      judge: number.judge === undefined ? null : names.judge(number.judge),
+      arm: number.arm === undefined ? null : names.arm(number.arm), cpu: number.cpu ?? null, bucket: number.bucket ?? null,
+    };
   });
   return {
     id: claim.id, tab: claim.tab, text: claim.text, cases, unruled_skipped: named.length - cases.length, numbers,

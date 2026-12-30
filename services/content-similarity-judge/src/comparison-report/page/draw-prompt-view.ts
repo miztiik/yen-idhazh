@@ -6,9 +6,10 @@ import { createPromptChanges } from "./draw-prompt-changes";
 import { createPromptTexts } from "./draw-prompt-texts";
 
 export function createPromptView(ctx: ReportContext, panel: HTMLElement): View {
+  const chartSlot = el("div");
   const claims = el("div");
-  panel.append(claims);
-  const changes = createPromptChanges(ctx, panel);
+  panel.append(chartSlot, claims);
+  const changes = createPromptChanges(ctx, chartSlot);
   createPromptTexts(ctx, panel);
   return () => {
     redraw(claims, tabClaims(ctx, "prompts"));

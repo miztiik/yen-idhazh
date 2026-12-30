@@ -2,13 +2,15 @@
 import { max } from "d3-array";
 import { scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
-import { count } from "../format-values";
+import { amount, count } from "../format-values";
 import { OUTCOME_WORDS } from "../grade-reading";
 import {
   askedCases, countReadings, plantedResult, readingsOf, summarizeSeconds, tallyCases, withoutMirrored,
 } from "../score-judges";
 import { el, redraw } from "./build-elements";
+import { chosenClaim, citeClass, citedSegments } from "./cite-claim";
 import type { ReportContext } from "./declare-report-context";
+import { cpuOf, pairedCpu } from "./draw-reading-seconds";
 import { judgePath, outcomeGlyphPath } from "./draw-symbols";
 import { roveMarks } from "./rove-marks";
 
@@ -32,7 +34,7 @@ export function outcomeRows(ctx: ReportContext) {
       judge, arm, comparable, cases, tally,
       plain: kept.length < cases.length ? tallyCases(page, facts, arm, judge, kept, weighted) : null,
       known: tallyCases(page, facts, arm, judge, known), planted: plantedResult(page, facts, arm, judge),
-      seconds: summarizeSeconds(readings), counts: countReadings(readings),
+      readings, counts: countReadings(readings),
       cost: tally.missed_repeat + mergeCost * tally.wrong_merge,
     };
   }).sort((a, b) => Number(b.comparable) - Number(a.comparable)
@@ -47,10 +49,21 @@ export function createOutcomeBars(ctx: ReportContext, container: HTMLElement) {
   function draw() {
     const { page, view, tip } = ctx;
     const facts = ctx.facts();
-    const { weighted, judge: chosen, outcome: chosenOutcome } = view.get();
+    const { weighted, mergeCost, judge: chosen, outcome: chosenOutcome } = view.get();
+    const claim = chosenClaim(ctx);
+    const cited = claim ? citedSegments(claim, facts.primaryArm) : new Set<string>();
     const rows = outcomeRows(ctx);
+    const compared = rows.filter(row => row.comparable);
+    // A cost is only cheapest once every compared judge has read everything.
+    const cheapest = compared.every(row => row.counts.pending === 0) ? Math.min(...compared.map(row => row.cost)) : null;
+    // Seconds on one CPU, as the tiles show them: medians over mixed CPUs compare machines, not judges.
+    const cpu = pairedCpu(page.readings.filter(one => one.arm === facts.primaryArm), compared.map(row => row.judge));
+    const median = (row: (typeof rows)[number]) =>
+      summarizeSeconds(cpu === null ? row.readings : row.readings.filter(one => cpuOf(one) === cpu))?.median ?? null;
     const width = Math.max(720, ctx.widthOf(container));
-    const columns = width >= 1040 ? ["median s", "known right", "planted"] : [];
+    const wide = width >= 1040;
+    const columns: string[][] = [[`cost at ${mergeCost.toFixed(1)}x`],
+      ...wide ? [["median s", cpu ?? "all CPUs"], ["known right"], ["planted"]] : []];
     const [labelW, endW, columnW, rowH, top] = [
       Math.max(230, Math.min(360, 40 + 7.6 * max(page.judges, judge => judge.name.length)!)), 188, 86, 50, 46];
     const barsW = width - labelW - endW - columnW * columns.length - 12;
@@ -75,29 +88,27 @@ export function createOutcomeBars(ctx: ReportContext, container: HTMLElement) {
     }
     root.append("text").attr("class", "axis").attr("x", labelW + barsW + 8).attr("y", height - 10)
       .text(weighted ? "pairs stood for" : "ruled pairs");
-    columns.forEach((title, at) => root.append("text").attr("class", "column-title")
-      .attr("x", labelW + barsW + endW + columnW * (at + 1)).attr("y", top - 14).attr("text-anchor", "end").text(title));
+    columns.forEach((lines, at) => {
+      const x = labelW + barsW + endW + columnW * (at + 1);
+      const title = root.append("text").attr("class", "column-title").attr("text-anchor", "end");
+      lines.forEach((line, order) => title.append("tspan").attr("x", x)
+        .attr("y", top - 14 - 13 * (lines.length - 1 - order)).text(line));
+    });
 
-    // Reference lines over the compared rows: always answering same, today's judge, and what would replace it.
-    const compared = rows.filter(row => row.comparable);
+    // Behind the rows: what a switch needs, on the compared judges' scale.
     const asked = [...new Set(compared.flatMap(row => row.cases))];
     const weight = (at: number) => weighted ? page.cases[at]!.pair!.weight : 1;
-    const alwaysSame = asked.filter(at => facts.truth[at] === "same").reduce((sum, at) => sum + weight(at), 0);
-    // A half-read current judge is no baseline yet, so its lines wait for its last reading.
+    const alwaysSame = asked.length === 0 ? null
+      : asked.filter(at => facts.truth[at] === "same").reduce((sum, at) => sum + weight(at), 0);
+    // A half-read current judge is no baseline yet, so the line waits for its last reading.
     const today = compared.find(row => row.judge === facts.current && row.counts.pending === 0)?.tally.right;
-    const lines = [
-      { name: "always same", at: alwaysSame, kind: "always" },
-      ...today === undefined ? [] : [{ name: "today's judge", at: today, kind: "current" }],
-      ...today === undefined || weighted ? [] : [{ name: `switch at +${page.pick_margin}`, at: today + page.pick_margin, kind: "switch" }],
-    ].filter(line => line.at >= 0 && line.at <= total).sort((a, b) => a.at - b.at);
-    const comparedBottom = y(compared.length - 1) + rowH - 6;
-    // Each label has its own row, so values a few pairs apart stay readable; labels are drawn over every line.
-    const labelY = (at: number) => 12 + 13 * at;
-    lines.forEach((line, at) => root.append("line").attr("class", `reference ${line.kind}`)
-      .attr("x1", x(line.at)).attr("x2", x(line.at)).attr("y1", labelY(at) + 4).attr("y2", comparedBottom));
-    lines.forEach((line, at) => root.append("text").attr("class", `reference-label ${line.kind}`)
-      .attr("x", x(line.at)).attr("y", labelY(at))
-      .attr("text-anchor", x(line.at) > labelW + barsW - 60 ? "end" : "middle").text(`${line.name} ${count(line.at)}`));
+    const needed = today === undefined || weighted ? null : today + page.pick_margin;
+    if (needed !== null && needed <= total) {
+      const comparedBottom = y(compared.length - 1) + rowH - 6;
+      root.append("line").attr("class", "reference switch").attr("x1", x(needed)).attr("x2", x(needed)).attr("y1", 20).attr("y2", comparedBottom);
+      root.append("text").attr("class", "reference-label switch").attr("x", x(needed)).attr("y", 14)
+        .attr("text-anchor", x(needed) > labelW + barsW - 80 ? "end" : "middle").text(`${count(needed)} needed to switch`);
+    }
 
     if (firstOld > 0) {
       const at = y(firstOld) - dividerH / 2 - 4;
@@ -112,11 +123,14 @@ export function createOutcomeBars(ctx: ReportContext, container: HTMLElement) {
       const top0 = y(at);
       const partial = row.counts.pending > 0;
       const group = root.append("g").attr("class", `row j${row.judge % 5}${row.comparable ? "" : " incomparable"}${partial ? " partial" : ""}`);
+      group.append("rect").attr("class", "row-tint").attr("x", 0).attr("y", top0 + 3).attr("width", width).attr("height", rowH - 6).attr("rx", 8);
       group.append("path").attr("class", "judge-mark").attr("d", judgePath(row.judge, 6)).attr("transform", `translate(12,${top0 + 18})`);
       group.append("text").attr("class", "row-label").attr("x", 26).attr("y", top0 + 22).text(judge.name);
-      const stats = `median ${row.seconds ? count(row.seconds.median) : "-"} s, known ${row.known.right} of ${row.known.total}, planted ${row.planted}`;
+      const took = median(row);
+      const summary = (where: string) => `median ${took === null ? "-" : count(took)} s${where}, known ${row.known.right} of ${row.known.total}, planted ${row.planted}`;
+      const stats = summary(cpu === null ? "" : ` on ${cpu}`);
       const note = partial ? `${judge.current ? "today's judge, " : ""}partial: ${row.counts.done} of ${row.counts.scheduled} read`
-        : columns.length === 0 ? stats : judge.current ? "today's judge" : "";
+        : !wide ? summary("") : judge.current ? "today's judge" : "";
       if (note) group.append("text").attr("class", "row-note").attr("x", 26).attr("y", top0 + 38).text(note);
 
       const clip = `outcome-row-${at}`;
@@ -131,9 +145,11 @@ export function createOutcomeBars(ctx: ReportContext, container: HTMLElement) {
         const [left, right] = [x(from), x(from + size)];
         from += size;
         const picked = chosen === judge.key && chosenOutcome === outcome;
-        const dim = (chosen !== null || chosenOutcome !== null)
-          && !((chosen === null || chosen === judge.key) && (chosenOutcome === null || chosenOutcome === outcome));
-        const mark = bars.append("g").attr("class", `mark seg o-${outcome}${picked ? " picked" : ""}${dim ? " dim" : ""}`)
+        const marked = cited.size > 0
+          ? citeClass(true, cited.has(`${row.arm}:${row.judge}:${outcome}`))
+          : (chosen !== null || chosenOutcome !== null)
+            && !((chosen === null || chosen === judge.key) && (chosenOutcome === null || chosenOutcome === outcome)) ? " dim" : "";
+        const mark = bars.append("g").attr("class", `mark seg o-${outcome}${picked ? " picked" : ""}${marked}`)
           .attr("data-key", `${judge.key}:${outcome}`).attr("data-row", at).attr("data-x", order)
           .attr("data-judge", row.judge).attr("data-outcome", outcome).attr("role", "button")
           .attr("aria-pressed", String(picked))
@@ -162,12 +178,15 @@ export function createOutcomeBars(ctx: ReportContext, container: HTMLElement) {
         group.append("text").attr("class", "row-note").attr("x", labelW + barsW + 10).attr("y", top0 + 37)
           .text(`${count(row.plain.right)} of ${count(row.plain.total)} without in-prompt`);
       }
-      const values = [row.seconds ? count(row.seconds.median) : "-", `${row.known.right} of ${row.known.total}`, row.planted];
-      columns.forEach((_, index) => group.append("text").attr("class", `column-value${index === 2 ? ` planted ${row.planted.replace(" ", "-")}` : ""}`)
+      const values = [amount(row.cost),
+        ...wide ? [took === null ? "-" : count(took), `${row.known.right} of ${row.known.total}`, row.planted] : []];
+      columns.forEach((_, index) => group.append("text")
+        .attr("class", `column-value${index === 0 && row.comparable && row.cost === cheapest && !partial ? " cheapest" : ""}${index === 3 ? ` planted ${row.planted.replace(" ", "-")}` : ""}`)
         .attr("x", labelW + barsW + endW + columnW * (index + 1)).attr("y", top0 + 25).attr("text-anchor", "end").text(values[index]!));
     });
     redraw(chart, ...holder.childNodes);
     refresh();
+    return { alwaysSame };
   }
 
   return {

@@ -6,6 +6,7 @@ import { select } from "d3-selection";
 import type { Truth } from "../declare-report-page";
 import { count } from "../format-values";
 import { el, redraw } from "./build-elements";
+import { chosenClaim, citeClass } from "./cite-claim";
 import type { ReportContext } from "./declare-report-context";
 import { caseTitles, emptyState, inPromptChip } from "./draw-reading-parts";
 import { roveMarks } from "./rove-marks";
@@ -26,7 +27,7 @@ export function createScoreSwarm(ctx: ReportContext, container: HTMLElement, cho
   container.append(chart, sides, el("div", { class: "legend" },
     ...[["right", "repeat folded"], ["wrong_merge", "wrong fold"], ["missed_repeat", "repeat missed"], ["apart", "rightly apart"]]
       .map(([kind, words]) => el("span", { class: "chip" }, el("span", { class: `swatch round o-${kind}` }), words!)),
-    el("span", { class: "chip" }, "filled = folds at this line; bigger dot = stands for more pairs")));
+    el("span", { class: "chip" }, "filled = ends in one story, sometimes via a third; bigger dot = stands for more pairs")));
   const refresh = roveMarks(chart);
   let built: { key: string; move: (value: number, at: number) => void } | null = null;
 
@@ -100,10 +101,12 @@ export function createScoreSwarm(ctx: ReportContext, container: HTMLElement, cho
     const move = (value: number, at: number) => {
       handle.attr("transform", `translate(${x(value)},0)`).attr("aria-valuenow", value);
       label.text(value.toFixed(2));
+      const claim = chosenClaim(ctx);
+      const cited = new Set(claim?.tab === "line" ? claim.cases : []);
       marks.each(function (dot) {
         const folds = page.cases[dot.at]!.pair!.together[arm][at]!;
         const outcome = foldOutcome(dot.truth, folds);
-        select(this).attr("class", `mark swarm-dot o-${outcome.kind}${folds ? " folds" : ""}`)
+        select(this).attr("class", `mark swarm-dot o-${outcome.kind}${folds ? " folds" : ""}${citeClass(cited.size > 0, cited.has(dot.at))}`)
           .attr("aria-label", `${caseTitles(page, dot.at)[0]}: you ruled ${dot.truth}, ${outcome.words}`);
       });
       const below = (truth: Truth, side: boolean) => dots.filter(dot => dot.truth === truth && (dot.value < value) === side).length;

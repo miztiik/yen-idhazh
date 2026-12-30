@@ -30,7 +30,7 @@ export function createLineView(ctx: ReportContext, panel: HTMLElement): View {
   const figuresSlot = el("div");
   const changed = el("div");
   const table = el("div", { class: "scroll-x" });
-  const swarmCard = el("section", { class: "card" }, el("h2", {}, "Your rulings against the line"));
+  const swarmCard = el("section", { class: "card", "data-evidence": true }, el("h2", {}, "Your rulings against the line"));
   const bandCard = el("section", { class: "card" }, el("h2", {}, "What each line value would fold"), figuresSlot);
   panel.append(claims, controls, swarmCard, bandCard, el("section", { class: "card" }, changed),
     el("details", { class: "card table-card" }, el("summary", {}, "Every value"), table));

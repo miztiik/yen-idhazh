@@ -6,7 +6,7 @@ import { gradeVerdict, verdictWord } from "../grade-reading";
 import type { Ruling } from "../../declare-canary-report";
 import { el, redraw } from "./build-elements";
 import type { ReportContext, View } from "./declare-report-context";
-import { answerBadge, emptyState, inPromptChip, judgeTag, outcomeChip, reasonNodes, sealedCard } from "./draw-reading-parts";
+import { answerBadge, emptyState, inPromptChip, judgeRow, judgeTag, outcomeChip, reasonNodes, sealedCard } from "./draw-reading-parts";
 import { roveMarks } from "./rove-marks";
 
 /** The judged definition of same and different, as the compared prompt states it. */
@@ -69,7 +69,7 @@ export function createRuleView(ctx: ReportContext, panel: HTMLElement): View & {
       readings.length === 0 ? el("p", { class: "note" }, "No judge read this pair.") : el("div", { class: "scroll-x" }, el("table", {},
         el("thead", {}, el("tr", {}, ...["Judge", "Prompt", "Answer", "Against your ruling", "Reason", "Seconds"]
           .map(title => el("th", { scope: "col" }, title)))),
-        el("tbody", {}, ...readings.map(reading => el("tr", {},
+        el("tbody", {}, ...readings.map(reading => el("tr", { class: judgeRow(reading.judge) },
           el("th", { scope: "row" }, judgeTag(page, reading.judge)),
           el("td", {}, page.arms[reading.arm]!.label),
           el("td", {}, answerBadge(reading)),

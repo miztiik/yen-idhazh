@@ -5,7 +5,7 @@ import { count, decimal, shortCpu } from "../format-values";
 import { countReadings, medianTokenRate, readingsOf, summarizeSeconds } from "../score-judges";
 import { el, redraw } from "./build-elements";
 import type { ReportContext } from "./declare-report-context";
-import { judgeTag } from "./draw-reading-parts";
+import { judgeRow, judgeTag } from "./draw-reading-parts";
 
 const median = (values: number[]) => values.length ? quantile(values.sort((a, b) => a - b), 0.5)! : null;
 const tokens = (readings: PageReading[], key: "prompt_tokens" | "completion_tokens") =>
@@ -29,7 +29,7 @@ export function createJudgeTable(ctx: ReportContext, container: HTMLElement) {
         const [promptRate, answerRate] = [medianTokenRate(readings, "prompt"), medianTokenRate(readings, "predicted")];
         const cpus = [...new Set(readings.flatMap(one => one.cpu === null ? [] : [shortCpu(one.cpu)]))].sort();
         const one = page.judges[judge]!;
-        return el("tr", {},
+        return el("tr", { class: judgeRow(judge) },
           el("th", { scope: "row" }, judgeTag(page, judge, "name")),
           el("td", {}, page.arms[arm]!.label),
           el("td", { title: one.weights }, one.quant ?? "-"),

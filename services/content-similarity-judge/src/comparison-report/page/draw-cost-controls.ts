@@ -1,25 +1,30 @@
-/** How much does a wrong merge cost against a missed repeat, and at what cost does the order of judges flip? */
-import { askedCases, breakEven, countReadings, readingsOf, tallyCases } from "../score-judges";
+/** What does a wrong merge cost against a missed repeat, which judge costs least, and where does that change? */
+import { askedCases, breakEven, countReadings, pickJudge, readingsOf, tallyCases } from "../score-judges";
 import { el, redraw, segmented } from "./build-elements";
+import { familyName } from "./cite-claim";
 import type { ReportContext } from "./declare-report-context";
+import { outcomeRows } from "./draw-outcome-bars";
 
 const [MIN, MAX] = [1, 10];
-const at = (cost: number) => `${(100 * (cost - MIN) / (MAX - MIN)).toFixed(1)}%`;
+const times = (cost: number) => `${+cost.toFixed(1)}x`;
 
-/** Where each complete judge's order against today's judge changes, on the pairs both answered. */
-function crossings(ctx: ReportContext) {
+/** Merge costs at which a complete judge and the reference judge swap places, on the pairs both answered. */
+function passings(ctx: ReportContext, reference: number) {
   const { page } = ctx;
   const facts = ctx.facts();
   const arm = facts.primaryArm;
-  const current = facts.current;
-  if (current === null || !page.arms[arm]!.judges.includes(current)) return [];
-  return page.arms[arm]!.judges.filter(judge => judge !== current
-    && countReadings(readingsOf(page, arm, judge)).pending === 0).flatMap(judge => {
+  const complete = (judge: number) => page.arms[arm]!.judges.includes(judge)
+    && countReadings(readingsOf(page, arm, judge)).pending === 0;
+  if (!complete(reference)) return [];
+  return page.arms[arm]!.judges.filter(judge => judge !== reference && complete(judge)).flatMap(judge => {
     const shared = askedCases(page, facts, arm, judge, "pair").filter(one =>
-      facts.reading(arm, judge, one)?.verdict != null && facts.reading(arm, current, one)?.verdict != null);
-    const flip = breakEven(tallyCases(page, facts, arm, current, shared, ctx.view.get().weighted),
-      tallyCases(page, facts, arm, judge, shared, ctx.view.get().weighted));
-    return flip && flip.cost > MIN && flip.cost < MAX ? [{ judge, current, ...flip }] : [];
+      facts.reading(arm, judge, one)?.verdict != null && facts.reading(arm, reference, one)?.verdict != null);
+    const { weighted } = ctx.view.get();
+    const flip = breakEven(tallyCases(page, facts, arm, reference, shared, weighted),
+      tallyCases(page, facts, arm, judge, shared, weighted));
+    if (!flip || flip.cost <= MIN || flip.cost >= MAX) return [];
+    const [winner, loser] = flip.above === "challenger" ? [judge, reference] : [reference, judge];
+    return [{ cost: flip.cost, label: `${times(flip.cost)} ${familyName(page, winner)} passes ${familyName(page, loser)}` }];
   }).sort((a, b) => a.cost - b.cost);
 }
 
@@ -30,38 +35,53 @@ export function createCostControls(ctx: ReportContext, container: HTMLElement) {
     on: { input: () => ctx.view.set({ mergeCost: Number(slider.value) }) },
   });
   const value = el("output", { for: "merge-cost" });
-  const marks = el("div", { class: "slider-marks", "aria-hidden": "true" });
-  const note = el("p", { class: "crossings" });
+  const unitName = el("span");
+  const marks = el("div", { class: "slider-marks" });
+  const live = el("p", { class: "cheapest-line", "aria-live": "polite" });
   const unit = el("div");
   container.append(el("div", { class: "cost-controls" },
-    el("label", { for: "merge-cost" }, "A wrong merge costs as much as ", value, " missed repeats"),
-    el("div", { class: "slider" }, slider, marks), unit), note);
+    el("label", { for: "merge-cost" }, "A wrong merge costs as much as ", value, unitName), unit),
+  el("div", { class: "slider" }, slider, marks), live,
+  el("p", { class: "note" }, "Cost = missed repeats + wrong merges x that weight; the lowest is best."));
 
   return () => {
+    const { page } = ctx;
     const { mergeCost, weighted } = ctx.view.get();
     slider.value = String(mergeCost);
-    value.textContent = mergeCost.toFixed(1);
+    value.textContent = String(+mergeCost.toFixed(1));
+    unitName.textContent = mergeCost === 1 ? " missed repeat" : " missed repeats";
     redraw(unit, segmented("Count", [["count", "Count pairs"], ["weigh", "Weigh by pairs stood for"]],
       weighted ? "weigh" : "count", choice => ctx.view.set({ weighted: choice === "weigh" })));
-    const found = crossings(ctx);
-    const name = (judge: number) => ctx.page.judges[judge]!.short;
-    // A mark close to the one before it drops to a second row so both stay readable.
-    let last = -Infinity;
-    let low = false;
+
+    const compared = outcomeRows(ctx).filter(row => row.comparable);
+    // Half-read judges would make "costs least" a guess.
+    const rows = compared.every(row => row.counts.pending === 0) ? compared : [];
+    const low = Math.min(...rows.map(row => row.cost));
+    const cheapest = rows.filter(row => row.cost === low).map(row => row.judge);
+    const { leader } = pickJudge(page, ctx.facts());
+    live.textContent = cheapest.length === 0 ? "" : `At ${times(mergeCost)}, `
+      + `${cheapest.map(judge => familyName(page, judge)).join(" and ")} ${cheapest.length > 1 ? "cost" : "costs"} least.`
+      + (leader === null || cheapest.includes(leader) ? "" : " The headline counts every error alike.");
+
+    const reference = leader ?? cheapest[0];
+    const found = reference === undefined ? [] : passings(ctx, reference);
+    const width = Math.max(320, ctx.widthOf(container));
+    // A label that would run into the one before it drops a row; its tick line reaches down to it.
+    const rowEnds: number[] = [];
     redraw(marks, ...found.map(one => {
-      low = one.cost - last < 1 ? !low : false;
-      last = one.cost;
-      const mark = el("span", { class: `slider-mark j${one.judge % 5}${low ? " low" : ""}` }, `${one.cost.toFixed(1)}x`);
-      mark.style.left = at(one.cost);
+      const at = (one.cost - MIN) / (MAX - MIN);
+      const size = one.label.length * 6.5 + 12;
+      const x = 8 + at * (width - 16);
+      const fromEnd = x + size > width;
+      const start = fromEnd ? x - size : x;
+      const free = rowEnds.findIndex(end => end + 8 <= start);
+      const row = free < 0 ? rowEnds.length : free;
+      rowEnds[row] = start + size;
+      const mark = el("span", { class: fromEnd ? "slider-mark from-end" : "slider-mark" }, one.label);
+      mark.style.setProperty("--at", String(at));
+      mark.style.setProperty("--row", String(row));
       return mark;
     }));
-    const current = found[0] ? name(found[0].current) : "";
-    const flips = (above: "challenger" | "current") => found.filter(one => one.above === above)
-      .map(one => `${name(one.judge)} above ${one.cost.toFixed(1)}x`).join(", ");
-    const [theirs, ours] = [flips("challenger"), flips("current")];
-    note.textContent = [
-      theirs && `Costs less than today's ${current}: ${theirs}.`,
-      ours && `Today's ${current} costs less than: ${ours}.`,
-    ].filter(Boolean).join(" ");
+    marks.style.setProperty("--rows", String(rowEnds.length));
   };
 }

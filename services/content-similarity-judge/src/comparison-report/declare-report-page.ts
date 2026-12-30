@@ -87,7 +87,11 @@ export type PageReading = {
 
 export type PageDay = { date: string; trusted: boolean; folded_items: Record<LineReplayArm, number[]> };
 
-export type PageClaimNumber = { label: string; value: number; actual: number | null; matches: boolean };
+/** A claim's number as checked, with what it measures so the charts can mark it. */
+export type PageClaimNumber = {
+  label: string; value: number; actual: number | null; matches: boolean;
+  metric: string; judge: number | null; arm: number | null; cpu: string | null; bucket: string | null;
+};
 
 export type PageClaimFilter = {
   judge: number | null;

@@ -67,9 +67,10 @@ export type Answering = (judge: number, caseId: string, slice: number) => Matrix
 
 /** One result file per judge and slice; `slices` names the files a half-finished run has written. */
 export function runFolder(
-  input: MatrixInput, answer: Answering, options: { runId?: string; slices?: number[] } = {},
+  input: MatrixInput, answer: Answering,
+  options: { runId?: string; slices?: number[]; cpu?: (judge: number, slice: number) => string } = {},
 ): ReportRunFolder {
-  const { runId = "1", slices = [...Array(input.slices).keys()] } = options;
+  const { runId = "1", slices = [...Array(input.slices).keys()], cpu = () => "AMD EPYC 7763 64-Core Processor" } = options;
   const results = input.settings.models.flatMap((model, at) => slices.map((slice): MatrixResult => admitMatrixResult(input, {
     version: MATRIX_VERSION, input_sha256: matrixInputDigest(input), git_sha: input.git_sha, run_id: runId, attempt: 1,
     model: model.key, slice, slices: input.slices, model_observation: {
@@ -79,11 +80,11 @@ export function runFolder(
     },
     runtime: { build: "b1", asset: "llama-b1-bin-ubuntu-x64.tar.gz", sha256: "d".repeat(64) },
     host: { version: HOST_HARDWARE_VERSION, date: "2026-12-29", run_id: `2026-12-29-${runId}`, job: "measure",
-      pipeline_name: "test", task_name: "case-matrix", shard: slice, cpu_model: "AMD EPYC 7763 64-Core Processor" },
+      pipeline_name: "test", task_name: "case-matrix", shard: slice, cpu_model: cpu(at, slice) },
     runner_image: null, server: { "--ctx-size": 16384 }, context_tokens: 16384, reasoning: input.settings.reasoning,
     reason_max_chars: 140, max_tokens: 1022, proof: "proved",
     slots: matrixSchedule(input, slice).map(one => ({ model: model.key, case_id: one.id, cohort: one.cohort,
-      reading_order: one.reading_order, host: "AMD EPYC 7763 64-Core Processor", reading: answer(at, one.id, slice) })),
+      reading_order: one.reading_order, host: cpu(at, slice), reading: answer(at, one.id, slice) })),
   })));
   return { folder: `run-${runId}`, input, results };
 }

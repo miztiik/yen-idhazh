@@ -2,6 +2,7 @@
 import { select } from "d3-selection";
 import { gradeVerdict, OUTCOME_WORDS, verdictWord } from "../grade-reading";
 import { el, redraw } from "./build-elements";
+import { chosenClaim, citedSegments } from "./cite-claim";
 import type { ReportContext } from "./declare-report-context";
 import { caseTitles, emptyState, outcomeChip } from "./draw-reading-parts";
 import { judgePath, outcomeGlyphPath, verdictIcon } from "./draw-symbols";
@@ -29,20 +30,34 @@ function judgeRows(ctx: ReportContext) {
     .flatMap(arm => [...page.arms[arm]!.judges].sort((a, b) => a - b).map(judge => ({ arm, judge })));
 }
 
-/** Columns a chosen bar segment or claim names; null when nothing filters them. */
-function matching(ctx: ReportContext): Set<number> | null {
+/** Which cells a chosen claim or bar segment points at. */
+function pointed(ctx: ReportContext) {
   const { page } = ctx;
   const facts = ctx.facts();
-  const { judge, outcome, claim } = ctx.view.get();
-  const chosen = page.judges.findIndex(one => one.key === judge);
-  if (chosen >= 0 && outcome !== null) {
-    const arm = page.arms[facts.primaryArm]!.judges.includes(chosen) ? facts.primaryArm
-      : Math.max(...page.arms.flatMap((one, at) => one.judges.includes(chosen) ? [at] : []));
-    return new Set(page.cases.flatMap((_, at) => facts.truth[at] !== null && facts.reading(arm, chosen, at)
-      && gradeVerdict(facts.reading(arm, chosen, at)!.verdict, facts.truth[at]!) === outcome ? [at] : []));
+  const { judge, outcome } = ctx.view.get();
+  const claim = chosenClaim(ctx);
+  if (claim) {
+    const columns = new Set(claim.cases);
+    const segments = citedSegments(claim, facts.primaryArm);
+    if (columns.size === 0 && segments.size === 0) return null;
+    return {
+      columns,
+      dims: (at: number, row: number, cited: boolean) => columns.size > 0 ? !columns.has(at) : row > 0 && !cited,
+      // The counts a claim cites are of ruled pairs, so a known-answer cell is never one of them.
+      cell: (at: number, arm: number, who: number, result: string) => columns.size === 0
+        && page.cases[at]!.kind === "pair" && segments.has(`${arm}:${who}:${result}`),
+    };
   }
-  const named = page.analysis.state === "ready" ? page.analysis.claims.find(one => one.id === claim) : undefined;
-  return named && named.cases.length > 0 ? new Set(named.cases) : null;
+  const chosen = page.judges.findIndex(one => one.key === judge);
+  if (chosen < 0 || outcome === null) return null;
+  const arm = page.arms[facts.primaryArm]!.judges.includes(chosen) ? facts.primaryArm
+    : Math.max(...page.arms.flatMap((one, at) => one.judges.includes(chosen) ? [at] : []));
+  const columns = new Set(page.cases.flatMap((_, at) => facts.truth[at] !== null && facts.reading(arm, chosen, at)
+    && gradeVerdict(facts.reading(arm, chosen, at)!.verdict, facts.truth[at]!) === outcome ? [at] : []));
+  return {
+    columns: new Set<number>(), dims: (at: number) => !columns.has(at),
+    cell: (at: number, of: number, who: number) => columns.has(at) && of === arm && who === chosen,
+  };
 }
 
 export function createPairStrip(ctx: ReportContext, container: HTMLElement, light: (judge: number | null, outcome: string | null) => void) {
@@ -72,7 +87,7 @@ export function createPairStrip(ctx: ReportContext, container: HTMLElement, ligh
     const width = labelW + gap + cell * all.length + 4;
     const height = top + rowH * (rows.length + 1) + 6;
     const x = (at: number) => labelW + at * cell + (at >= pairs.length ? gap : 0);
-    const matched = matching(ctx);
+    const points = pointed(ctx);
     const chosen = page.judges.findIndex(one => one.key === view.get().judge);
 
     const holder = el("div");
@@ -86,12 +101,13 @@ export function createPairStrip(ctx: ReportContext, container: HTMLElement, ligh
         .attr("width", cell - 3).attr("height", 12).attr("rx", 3);
     });
 
-    const cellAt = (row: number, column: number, outcome: string, label: string) => {
-      const dim = matched !== null && !matched.has(all[column]!);
-      return root.append("g").attr("class", `mark cell o-${outcome}${dim ? " dim" : ""}`)
+    const cellAt = (row: number, column: number, outcome: string, label: string, cited = false) => {
+      const at = all[column]!;
+      const dim = points?.dims(at, row, cited) ?? false;
+      return root.append("g").attr("class", `mark cell o-${outcome}${cited ? " cited" : ""}${dim ? " dim" : ""}`)
         .attr("data-row", row).attr("data-x", column).attr("data-key", `strip:${row}:${column}`)
         .attr("role", "button").attr("aria-label", label)
-        .on("click", () => ctx.openPair(all[column]!, all));
+        .on("click", () => ctx.openPair(at, all));
     };
     const titles = (at: number) => caseTitles(page, at).map(title => el("span", { class: "tip-title" }, title));
 
@@ -115,6 +131,8 @@ export function createPairStrip(ctx: ReportContext, container: HTMLElement, ligh
       const row = index + 1;
       const y = top + row * rowH;
       const dimRow = chosen >= 0 && chosen !== judge;
+      root.append("rect").attr("class", `row-tint j${judge % 5}`).attr("x", 0).attr("y", y - 1).attr("width", width)
+        .attr("height", rowH - 1).attr("rx", 4);
       const label = root.append("g").attr("class", `row-head j${judge % 5}${dimRow ? " dim" : ""}`);
       label.append("path").attr("class", "judge-mark").attr("d", judgePath(judge, 5)).attr("transform", `translate(12,${y + 9})`);
       const name = label.append("text").attr("class", "row-label").attr("x", 24).attr("y", y + 14).text(page.judges[judge]!.short);
@@ -124,7 +142,8 @@ export function createPairStrip(ctx: ReportContext, container: HTMLElement, ligh
         if (!reading) return;
         const outcome = gradeVerdict(reading.verdict, facts.truth[at]!);
         const words = `${page.judges[judge]!.short} (${page.arms[arm]!.label}): ${reading.state === "pending" ? "not read" : verdictWord(reading.verdict)}, ${OUTCOME_WORDS[outcome]}`;
-        const mark = cellAt(row, column, outcome, `${caseTitles(page, at)[0]}: ${words}`);
+        const mark = cellAt(row, column, outcome, `${caseTitles(page, at)[0]}: ${words}`,
+          points?.cell(at, arm, judge, outcome) ?? false);
         mark.append("rect").attr("x", x(column) + 1).attr("y", y).attr("width", cell - 2).attr("height", rowH - 3).attr("rx", 3);
         if (outcome !== "right") {
           mark.append("path").attr("class", "glyph").attr("d", outcomeGlyphPath(outcome))
@@ -137,6 +156,11 @@ export function createPairStrip(ctx: ReportContext, container: HTMLElement, ligh
           page.cases[at]!.in_prompt !== null ? el("span", { class: "chip in-prompt" }, "in prompt") : null],
           on => light(on ? judge : null, on ? outcome : null));
       });
+    });
+    all.forEach((at, column) => {
+      if (!points?.columns.has(at)) return;
+      root.append("rect").attr("class", "cited cited-column").attr("x", x(column)).attr("y", top - 2)
+        .attr("width", cell).attr("height", rowH * (rows.length + 1) + 2).attr("rx", 4);
     });
     redraw(chart, ...holder.childNodes);
     refresh();

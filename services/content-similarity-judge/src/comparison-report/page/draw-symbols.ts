@@ -44,6 +44,11 @@ export const outcomeMark = (outcome: Outcome) =>
     svg("rect", { class: "back", x: -7, y: -7, width: 14, height: 14, rx: 3 }),
     svg("path", { class: "glyph", d: outcomeGlyphPath(outcome) }));
 
+/** An error's shape alone, for charts whose colour means something else. */
+export const glyphKey = (outcome: Outcome) =>
+  svg("svg", { class: "glyph-key", width: 14, height: 14, viewBox: "-7 -7 14 14", "aria-hidden": "true" },
+    svg("path", { d: outcomeGlyphPath(outcome) }));
+
 export const lockIcon = (size = 14) =>
   svg("svg", { class: "icon", width: size, height: size, viewBox: "0 0 16 16", "aria-hidden": "true" },
     svg("rect", { x: 3, y: 7, width: 10, height: 7.5, rx: 1.5 }), svg("path", { class: "line", d: "M5 7V5a3 3 0 0 1 6 0v2" }));

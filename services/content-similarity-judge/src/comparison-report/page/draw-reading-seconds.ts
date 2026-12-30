@@ -7,6 +7,7 @@ import { count, shortCpu } from "../format-values";
 import { gradeVerdict, OUTCOME_WORDS, verdictWord } from "../grade-reading";
 import { summarizeSeconds } from "../score-judges";
 import { el, redraw } from "./build-elements";
+import { chosenClaim, citeClass, citedCpuRows } from "./cite-claim";
 import type { ReportContext } from "./declare-report-context";
 import { caseTitles, outcomeChip } from "./draw-reading-parts";
 import { judgePath } from "./draw-symbols";
@@ -25,6 +26,15 @@ export function sharedCpu(readings: readonly PageReading[]): string | null {
     counts.set(cpu, (counts.get(cpu) ?? 0) + 1);
   }
   return [...judges.keys()].sort((a, b) => judges.get(b)!.size - judges.get(a)!.size || counts.get(b)! - counts.get(a)!)[0] ?? null;
+}
+
+/** A CPU every one of these judges ran on: the tab's shared CPU when it is one, else the busiest they all ran on. */
+export function pairedCpu(readings: readonly PageReading[], judges: readonly number[]): string | null {
+  const ran = (cpu: string, judge: number) => readings.some(one => one.judge === judge && one.seconds !== null && cpuOf(one) === cpu);
+  const everyone = (cpu: string) => judges.every(judge => ran(cpu, judge));
+  const overall = sharedCpu(readings);
+  return overall !== null && everyone(overall) ? overall
+    : sharedCpu(readings.filter(one => judges.includes(one.judge) && one.cpu !== null && everyone(cpuOf(one))));
 }
 
 export function createReadingSeconds(ctx: ReportContext, container: HTMLElement) {
@@ -50,7 +60,7 @@ export function createReadingSeconds(ctx: ReportContext, container: HTMLElement)
         : cpus.map((cpu, at) => ({ judge, cpu, first: at === 0,
           dots: own.filter(one => cpuOf(one) === cpu).sort((a, b) => a.seconds! - b.seconds!) }));
     });
-    const width = Math.max(720, ctx.widthOf(container));
+    const width = Math.max(720, ctx.widthOf(chart));
     const [labelW, rightW, rowH, groupGap, top] = [300, 90, 24, 10, 30];
     const x = scaleLinear([0, max(shown, one => one.seconds!) || 1], [labelW, width - rightW]).nice();
     const rowY: number[] = [];
@@ -75,10 +85,17 @@ export function createReadingSeconds(ctx: ReportContext, container: HTMLElement)
       root.append("text").attr("class", "reference-label current").attr("x", x(baseline.median) + 4).attr("y", 14)
         .text(`today's judge, median ${count(baseline.median)} s`);
     }
+    const claim = chosenClaim(ctx);
+    // The claim's CPU rows, when its numbers are about the prompt shown.
+    const cited = claim?.tab === "speed" && (claim.filter.arm ?? claim.numbers[0]?.arm ?? facts.primaryArm) === arm
+      ? citedCpuRows(claim) : new Set<string>();
+    const citing = rows.some(row => row.cpu !== null && cited.has(`${row.judge}:${row.cpu}`));
     rows.forEach((row, index) => {
       const y = rowY[index]!;
       const judge = page.judges[row.judge]!;
-      const group = root.append("g").attr("class", `strip-row j${row.judge % 5}`);
+      const group = root.append("g")
+        .attr("class", `strip-row j${row.judge % 5}${citeClass(citing, row.cpu !== null && cited.has(`${row.judge}:${row.cpu}`))}`);
+      group.append("rect").attr("class", "row-tint").attr("x", 0).attr("y", y - 1).attr("width", width).attr("height", rowH - 2).attr("rx", 4);
       if (row.first) {
         group.append("path").attr("class", "judge-mark").attr("d", judgePath(row.judge, 6)).attr("transform", `translate(12,${y + 11})`);
         group.append("text").attr("class", "row-label").attr("x", 24).attr("y", y + 15).text(judge.short);

@@ -89,6 +89,17 @@ test("each missing piece says so: no rulings, half a run, one prompt, no analysi
   expect(panel("prompts").textContent).toContain("Only one prompt has been run");
 });
 
+test("a half-read run is too early to call, and crowns no judge", async () => {
+  const input = await frozenInput();
+  const read = await buildReportPage(await reportSources([runFolder(input, () => accepted("NO"))]), new Date("2026-12-29T08:00:00Z"));
+  const judged = read.cases.find((one, at) => one.kind === "pair" && read.readings.some(reading => reading.case === at))!.id;
+  const half = await buildReportPage(await reportSources([runFolder(input, () => accepted("NO"), { slices: [0] })],
+    rulingsOf({ [judged]: "same" })), new Date("2026-12-29T08:00:00Z"));
+  const root = open(half);
+  expect(root.querySelector("h2.verdict")!.textContent).toBe("Too early to call.");
+  expect(root.querySelector(".hero-badge")).toBeNull();
+});
+
 test("comparing prompts says which judges changed a verdict when the same prompt asked again", async () => {
   const input = await frozenInput();
   const reworded = { ...input, prompt: { ...input.prompt, system: `${input.prompt.system}\nExamples first.` } };
@@ -102,25 +113,54 @@ test("comparing prompts says which judges changed a verdict when the same prompt
   expect(panel("prompts").textContent).toContain(`${page.judges[0]!.short} 1 of ${input.cases.length})`);
 });
 
-test("a claim's evidence lists the answers it is about and opens its pairs", async () => {
+test("a claim's evidence lists the answers it is about, and on prompts marks them in place", async () => {
   const input = await frozenInput();
   const run = runFolder(input, (judge) => accepted(judge === 0 ? "YES" : "NO", HOSTILE_REASON));
+  const reworded = runFolder({ ...input, prompt: { ...input.prompt, system: `${input.prompt.system}\nExamples first.` } },
+    () => accepted("NO"), { runId: "2" });
   const read = await buildReportPage(await reportSources([run]), new Date("2026-12-29T08:00:00Z"));
   const apart = read.cases.find((one, at) => one.kind === "pair" && read.readings.some(reading => reading.case === at))!.id;
-  const page = await fullRun({ [apart]: "different" });
+  const page = await buildReportPage(await reportSources([run, reworded], rulingsOf({ [apart]: "different" })),
+    new Date("2026-12-29T08:00:00Z"));
   const claim = { text: "t", numbers: [] };
   const analysis = { version: "2026-12-30", written_at: "2026-12-30T00:00:00Z", rulings_seen: 1, headline: "h", claims: [
-    { ...claim, id: "merge", tab: "reasons", filter: { judge: page.judges[0]!.key, outcome: "wrong_merge" } },
-    { ...claim, id: "pair", tab: "prompts", pairs: [apart] },
+    { ...claim, id: "merge", tab: "reasons", filter: { judge: page.judges[0]!.key, outcome: "wrong_merge", arm: page.arms[0]!.id } },
+    { ...claim, id: "pair", tab: "prompts", filter: { judge: page.judges[0]!.key }, pairs: [apart] },
+    { ...claim, id: "nothing", tab: "prompts" },
   ] };
   open({ ...page, analysis: checkAnalysis(JSON.stringify(analysis), "analysis.json", page) });
   press("3");
   panel("reasons").querySelector<HTMLButtonElement>('[data-key="evidence:merge"]')!.click();
   expect(panel("reasons").querySelectorAll("section.quotes .quote")).toHaveLength(1);
   press("2");
+  expect(panel("prompts").querySelector('[data-key="evidence:nothing"]')).toBeNull();
   panel("prompts").querySelector<HTMLButtonElement>('[data-key="evidence:pair"]')!.click();
-  await window!.happyDOM.waitUntilComplete();
-  expect(document.querySelector("dialog.sheet")!.textContent).toContain(HOSTILE_TITLE);
+  expect(panel("prompts").querySelector("tr.cited")!.textContent).toContain(HOSTILE_TITLE);
+  expect(panel("prompts").querySelector(".diverging .mark.cited")).not.toBeNull();
+  expect(document.querySelector("dialog.sheet[open]")).toBeNull();
+});
+
+test("the verdict marks a challenger's figures against today's judge, and reasons start on wrong answers", async () => {
+  const read = await fullRun();
+  const judged = read.cases.filter((one, at) => one.kind === "pair" && read.readings.some(reading => reading.case === at));
+  const root = open(await fullRun(Object.fromEntries(judged.map(one => [one.id, "different" as const]))));
+  const tiles = [...root.querySelectorAll(".tile")];
+  expect(tiles).toHaveLength(4);
+  expect(tiles[0]!.className).toContain("better");
+  press("3");
+  expect(panel("reasons").querySelector('[data-key="Answer:wrong"]')!.getAttribute("aria-pressed")).toBe("true");
+});
+
+test("seconds are compared on a CPU every compared judge ran on, not over mixed machines", async () => {
+  const input = await frozenInput();
+  // The first judge's later slices ran on a slower machine that no other judge had.
+  const slow = (judge: number, slice: number) => judge === 0 && slice > 0;
+  const run = runFolder(input, (judge, _, slice) => ({ ...accepted("NO"), wall_ms: slow(judge, slice) ? 9000 : 2000 }),
+    { cpu: (judge, slice) => slow(judge, slice) ? "AMD EPYC 7763 64-Core Processor" : "AMD EPYC 9V45 96-Core Processor" });
+  const root = open(await buildReportPage(await reportSources([run]), new Date("2026-12-29T08:00:00Z")));
+  const titles = [...root.querySelectorAll(".outcome-bars .column-title")].map(node => node.textContent);
+  expect(titles).toContain("median sEPYC 9V45");
+  expect(root.querySelectorAll(".outcome-bars .row.j0 .column-value")[1]!.textContent).toBe("2");
 });
 
 test("a rejected analysis shows why in its own panel and leaves the rest working", async () => {

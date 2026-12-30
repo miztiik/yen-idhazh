@@ -1,9 +1,9 @@
-/** What does the side sheet show about one pair: both stories, your ruling and every judge's answer? */
+/** What does the side sheet show about one pair: your ruling, every judge's answer, and both stories? */
 import { count, seconds, shortCpu, utcTime } from "../format-values";
 import { gradeVerdict, verdictWord } from "../grade-reading";
 import { el, redraw } from "./build-elements";
 import type { ReportContext } from "./declare-report-context";
-import { answerBadge, inPromptChip, judgeTag, outcomeChip, reasonNodes, sealedCard } from "./draw-reading-parts";
+import { answerBadge, inPromptChip, judgeRow, judgeTag, outcomeChip, reasonNodes, sealedCard } from "./draw-reading-parts";
 
 export function createPairSheet(ctx: ReportContext) {
   const body = el("div", { class: "sheet-body" });
@@ -52,37 +52,39 @@ export function createPairSheet(ctx: ReportContext) {
     const header = el("header", {},
       el("h2", { id: "sheet-title" }, one.kind === "known" ? `Known-answer pair ${one.id}`
         : pair ? `Pair of ${pair.date}, publishing score ${pair.score.toFixed(3)}` : "Pair"), inPromptChip(page, index),
+      // The stories sit below the judges, so their headlines name the pair up here.
+      one.sides ? el("ol", { class: "sheet-titles" }, ...one.sides.map(side => el("li", {}, side.title ?? "Untitled story"))) : null,
       one.other_text_runs.length ? el("p", { class: "chip caution" }, `Run ${one.other_text_runs.join(", ")} read another published text of this pair.`) : null);
     if (facts.sealed[index]) {
-      return [header, stories, sealedCard(el("button", { type: "button", class: "primary", on: { click: () => {
+      return [header, sealedCard(el("button", { type: "button", class: "primary", on: { click: () => {
         ctx.view.set({ tab: "rules", pair: one.id.slice(0, 16) });
-      } } }, "Rule this pair"))];
+      } } }, "Rule this pair")), stories];
     }
     const readings = facts.readingsOfCase(index).filter(reading => reading.state !== "pending")
       .sort((a, b) => b.arm - a.arm || a.judge - b.judge);
-    const factList = el("dl", { class: "facts" },
-      el("dt", {}, one.kind === "known" ? "Known answer" : "Your ruling"),
-      el("dd", {}, truth ?? "not ruled"),
-      ...pair ? [el("dt", {}, "Publishing score"), el("dd", {}, `${pair.score.toFixed(3)}, plain similarity ${pair.cosine.toFixed(3)}`),
-        el("dt", {}, "Today's line"), el("dd", {}, pair.together.rules[todayAt] ? "folds these" : "keeps these apart"),
-        el("dt", {}, "Nightly judge"), el("dd", {}, [pair.nightly.verdict, pair.nightly.verdict_swapped]
-          .map(value => value === "YES" || value === "NO" ? verdictWord(value) : value?.toLowerCase() ?? "none").join(" / ")),
-        el("dt", {}, "Stands for"), el("dd", {}, `${count(pair.weight)} pairs`)] : []);
+    const ruling = el("p", { class: "ruled-line" }, one.kind === "known" ? `Known answer: ${truth}.`
+      : truth === null ? "You have not ruled this pair." : `You ruled ${truth}.`);
+    const factList = pair ? el("dl", { class: "facts" },
+      el("dt", {}, "Publishing score"), el("dd", {}, `${pair.score.toFixed(3)}, plain similarity ${pair.cosine.toFixed(3)}`),
+      el("dt", {}, "Today's line"), el("dd", {}, pair.together.rules[todayAt] ? "folds these" : "keeps these apart"),
+      el("dt", {}, "Nightly judge"), el("dd", {}, [pair.nightly.verdict, pair.nightly.verdict_swapped]
+        .map(value => value === "YES" || value === "NO" ? verdictWord(value) : value?.toLowerCase() ?? "none").join(" / ")),
+      el("dt", {}, "Stands for"), el("dd", {}, `${count(pair.weight)} pairs`)) : null;
     const table = el("div", { class: "scroll-x" }, el("table", {},
-      el("thead", {}, el("tr", {}, ...["Judge", "Answer", "Outcome", "Reason", "Seconds", "Tokens", "CPU"]
+      el("thead", {}, el("tr", {}, ...["Judge", "Answer", "Outcome", "Reason", "Time and CPU", "Tokens"]
         .map(title => el("th", { scope: "col" }, title)))),
-      el("tbody", {}, ...readings.flatMap(reading => [el("tr", {},
+      el("tbody", {}, ...readings.flatMap(reading => [el("tr", { class: judgeRow(reading.judge) },
         el("th", { scope: "row" }, judgeTag(page, reading.judge), page.arms.length > 1 ? el("span", { class: "note" }, page.arms[reading.arm]!.label) : null),
         el("td", {}, answerBadge(reading)),
         el("td", {}, outcomeChip(gradeVerdict(reading.verdict, truth))),
         el("td", { class: "reason" }, ...reasonNodes(reading)),
-        el("td", { class: "num" }, reading.seconds === null ? "-" : seconds(reading.seconds)),
-        el("td", { class: "num" }, `${reading.prompt_tokens ?? "?"} + ${reading.completion_tokens ?? "?"}`),
-        el("td", {}, reading.cpu === null ? "-" : shortCpu(reading.cpu))),
-      el("tr", { class: "thinking-row" }, el("td", { colspan: 7 }, el("details", {},
+        el("td", { class: "num" }, reading.seconds === null ? "-" : seconds(reading.seconds),
+          reading.cpu === null ? null : el("span", { class: "note cpu" }, shortCpu(reading.cpu))),
+        el("td", { class: "num" }, `${reading.prompt_tokens ?? "?"} + ${reading.completion_tokens ?? "?"}`)),
+      el("tr", { class: `thinking-row ${judgeRow(reading.judge)}` }, el("td", { colspan: 6 }, el("details", {},
         el("summary", {}, "Thinking and answer text"),
         el("pre", {}, reading.thinking || "No thinking text."), el("pre", {}, reading.answer || "No answer text."))))]))));
-    return [header, stories, factList, readings.length ? table : el("p", { class: "note" }, "No judge read this pair.")];
+    return [header, ruling, readings.length ? table : el("p", { class: "note" }, "No judge read this pair."), factList, stories];
   }
 
   return {

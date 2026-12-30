@@ -198,21 +198,30 @@ The page holds its own script, style and data, draws its charts with D3 and
 allows no network. Its tabs (keys 1 to 6) keep the open tab, filter and pair in
 the address:
 
-- **Verdict.** The judge the pick rule names; every judge's ruled pairs as
-  right, missed repeat (said different, was same) or wrong merge (said same, was
-  different); the merge cost at which the order flips; the analysis; and each
-  pair's answers.
-- **Prompts.** The answers the newer prompt fixed or broke, and the old, new and
-  live nightly prompts side by side.
-- **Reasons.** Reasons in the analysis's buckets, and reasons refused or cleaned,
-  grouped by the characters that broke the rule.
-- **Speed.** Seconds a reading on each CPU, prompt and answer time and tokens a
-  second where the run recorded them, and runner minutes.
+- **Verdict.** The judge the pick rule names, with four figures against today's
+  judge: ruled pairs right, missed repeats (said different, was same), wrong
+  merges (said same, was different) and seconds a reading on one CPU. While
+  readings or rulings are missing it says it is too early to call. Below: every
+  judge's ruled pairs by outcome and what they cost, with a slider for how much a
+  wrong merge costs, marked where another judge becomes cheaper; the pairs that
+  went wrong; and the analysis.
+- **Prompts.** The answers the newer prompt fixed or broke for each judge, with
+  the net change, and the old, new and live nightly prompts side by side.
+- **Reasons.** Reasons in the analysis's buckets, first for the wrong answers, and
+  reasons refused or cleaned, grouped by the characters that broke the rule. A
+  bar lists what it counts.
+- **Speed.** Median seconds a reading of each compared judge on one CPU, then every
+  reading on every CPU, prompt and answer time and tokens a second where the run
+  recorded them, and runner minutes.
 - **Fold line.** Your rulings against a line you can move, and what each line
   value would fold.
 - **Rule pairs.** Read a queued pair's titles, times and summaries, then choose
   Same event, Different or Skip (keys S, D, K; N for the next unruled). Answers
   stay hidden until you rule, and a ruled pair changes only after Change ruling.
+
+A pair opens beside the page with its headlines, your ruling and each judge's
+answer, then both stories. An analysis claim's Evidence button scrolls to the
+chart it is about, outlines what the claim counts and dims the rest.
 
 The browser keeps your rulings, and every chart recounts at once. Choose Export
 rulings.json and pass that file as `--rulings` next time.
@@ -233,6 +242,10 @@ claim and in the log, and drops unruled pairs from the evidence.
 - **Verdicts.** An accepted answer's, or the one a refused answer still names.
   Each is right or wrong against your ruling, or against a known-answer pair's
   expected answer.
+- **Cost.** Missed repeats plus wrong merges times the merge weight.
+- **Same CPU.** Seconds are compared on a CPU every compared judge ran on: a
+  median over mixed CPUs compares machines, not judges. When there is none, the
+  figures say so.
 - **Queue.** Up to `queue_limit` unruled pairs that fold at some line value under
   today's rules, except those every reading calls the same, heaviest first and a
   hash of the pair breaking ties; then the pairs already ruled. Each card says
