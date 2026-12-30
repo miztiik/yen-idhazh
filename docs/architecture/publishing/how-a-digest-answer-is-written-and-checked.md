@@ -93,8 +93,9 @@ chosen ones do not say (`rerank.mmr_lambda`, the share given to relevance; the
 rest penalises words shared with a chosen story). So a second report of an event
 is read when it adds a reason or a reaction, and left out when it only repeats.
 Stories only a search admits take at most `rerank.search_share` of the places,
-rounded up. Stories from before the window take at most `rerank.older_share`, and
-more only when no other story is left to take them.
+rounded up. While a story from the window answers the question, stories from
+before it take at most `rerank.older_share`; when none does, they are all the
+answer has, so they are not capped.
 A follow-up keeps the last answer's cited stories in at most half the places,
 however they score. When no story reaches the floor, the chat says it does not
 know (`weak_reply`), lists the best `rerank.weak_stories` and asks no model: told
@@ -254,7 +255,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 10, 0.2 | Stories handed to the reranker from the window and from before it, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.keep_margin`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 8, 2, 0.8 | Reranking, the score below which a story is left out, how far below the best it may score, how many are listed when none reaches the floor, and the share of relevance against new content |
 | `rerank.search_keep_logit`, `rerank.search_discount` | 0, 1 | The score a story needs against a planned search to be read, and how much less that score counts in the ranking |
-| `rerank.search_share`, `rerank.older_share` | 0.25, 0.25 | The places stories only a search admits, and stories from before the window, may take |
+| `rerank.search_share`, `rerank.older_share` | 0.25, 0.25 | The places stories only a search admits may take, and stories from before the window while a newer one answers |
 | `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |
 | `cite.min_share`, `cite.margin` | 0.5, 0.15 | When a sentence is re-cited from the stories' words |
 | `verify` | entail 0.5, strong entail 0.9, contradict 0.9 by a passage with 0.4 of the claim's words, 4 passages | The verifier's passages and thresholds |

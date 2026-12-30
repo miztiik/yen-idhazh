@@ -79,7 +79,7 @@ test("a story that only repeats another is read after one that says something ne
   expect(ids(await rank(candidates, { keep: 2, lambda: 1 }))).toEqual(["retold", "near"]);
 });
 
-test("searches and older stories take only their share of the places, older ones more when none is left", async () => {
+test("searches and older stories take only their share of the places, older ones all when no newer answers", async () => {
   const scores: Record<string, Record<string, number>> = {
     [EASTWOOD]: { a: 5, b: 4.5, c: 4, d: 3, x: -20, y: -20 }, films: { a: 0, b: 0, c: 0, d: 0, x: 3, y: 2 },
   };
@@ -94,6 +94,8 @@ test("searches and older stories take only their share of the places, older ones
   const older = { before: "2026-12-10", share: 0.25 };
   const mixed = [dated("a", "2026-12-01"), dated("b", "2026-12-02"), candidate("c"), candidate("d")];
   expect(ids(await rank(mixed, { keep: 3, older, lambda: 1 }, both))).toEqual(["a", "c", "d"]);
+  // A newer story answers, so the older ones stay capped even with a place left.
+  expect(ids(await rank(mixed.slice(0, 3), { keep: 3, older, lambda: 1 }, both))).toEqual(["a", "c"]);
   expect(ids(await rank(mixed.slice(0, 2), { keep: 3, older, lambda: 1 }, both))).toEqual(["a", "b"]);
 });
 
