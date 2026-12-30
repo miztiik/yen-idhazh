@@ -1,0 +1,39 @@
+{
+  "caption": null,
+  "declared_whole": {
+    "element_id": "quantity-530-543",
+    "text": "\u20b910,339 crore"
+  },
+  "declared_whole_element_id": "quantity-530-543",
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-agxmpbcxanbaz1gw",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Maharashtra special assistance","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Karnataka special assistance","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-957-969","quantity-530-543"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "68.78808395396073121191604604","version": "2026-10-27"},"element_id": null,"mark_id": "m2","source_text": "\u20b97,112 crore; \u20b910,339 crore","text": null,"time": null,"unit": "%","value": "68.78808395396073121191604604"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-990-1002","quantity-530-543"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "31.21191604603926878808395396","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "\u20b93,227 crore; \u20b910,339 crore","text": null,"time": null,"unit": "%","value": "31.21191604603926878808395396"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Drought relief approved by the Centre",
+  "type": "pie",
+  "version": "2026-11-25"
+}
