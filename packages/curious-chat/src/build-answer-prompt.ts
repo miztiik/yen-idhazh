@@ -95,21 +95,12 @@ function disputeNote(turn: PromptTurn, settings: BrowserChatSettings, charsMax: 
   return disputed ? ` ${dispute_note}` : "";
 }
 
-/** Asks for every part to be answered when the question asks more than one thing. */
-function partsNote(question: string, settings: BrowserChatSettings): string {
-  const { part_words, parts_note } = settings.prompts;
-  // A part opens the question, or follows punctuation, a spaced dash, "and" or "or".
-  const opening = new RegExp(
-    String.raw`(?:^|[?.;,:]|\s[-\u2013\u2014]\s|\b(?:and|or)\b)\s*(?:${part_words.join("|")})\b`, "giu");
-  return (question.match(opening)?.length ?? 0) > 1 ? ` ${parts_note}` : "";
-}
-
 /** What the answer must cover for its question type, then its shape. */
 function instructionFor(turn: PromptTurn, settings: BrowserChatSettings, charsMax: number): string {
   const { prompts } = settings;
   const cover = turn.kind === "overview"
     ? prompts.overview_instruction : prompts.type_instructions[turn.type ?? "what"];
-  return `${cover}${partsNote(turn.question, settings)}${disputeNote(turn, settings, charsMax)}\n${prompts.closing}`;
+  return `${cover}${disputeNote(turn, settings, charsMax)}\n${prompts.closing}`;
 }
 
 export function buildAnswerMessages(turn: PromptTurn, settings: BrowserChatSettings, charsMax: number): ChatMessage[] {

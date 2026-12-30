@@ -230,8 +230,6 @@
       },
       "overview_instruction": "Give each separate development its own list item, a sentence or two each.",
       "closing": "At most three short paragraphs, or a short list.",
-      "part_words": ["why", "who", "what", "how", "when", "where", "which"],
-      "parts_note": "Answer every part of the question.",
       "dispute_words": [
         "denied", "denies", "deny", "denial", "disputed", "disputes", "dispute", "rejected", "rejects", "doubt",
         "doubts", "unverified", "unconfirmed", "no evidence", "without evidence", "no direct evidence",
