@@ -149,7 +149,9 @@ export const SAVED_CONVERSATION: ChatExport = {
       first_try: null,
       sentences: [{
         text: "Officials widened the rules to a third country.", wrote: [1], cites: [1], supporting: [1],
-        assigned: false, claim: true, verdict: "supported", entail: 0.97, contradict: 0.01, flags: [],
+        assigned: false, claim: true, verdict: "supported", entail: 0.97, contradict: 0.01,
+        entail_from: { story: 1, passage: "The passage that entails it most." },
+        contradict_from: { story: 1, passage: "The passage that contradicts it most." }, disputing: [], flags: [],
       }],
       left_out: 0,
       stage_ms: { query: 2, retrieve: 80, rerank: 310, respond: 4200, score: 700 },

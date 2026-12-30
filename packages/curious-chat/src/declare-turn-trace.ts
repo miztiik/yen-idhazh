@@ -39,6 +39,8 @@ export const NO_TIMINGS: Timings = {
   token_gap_ms: null,
 };
 
+const PassageRead = z.strictObject({ story: z.int().positive(), passage: z.string() }).nullable().default(null);
+
 export const SentenceSchema = z.strictObject({
   text: z.string().describe("Without citation marks, list bullets, emphasis marks or a leading Yes or No."),
   wrote: z.array(z.int()).describe("The story numbers shown on it, the model's or the page's re-cited ones."),
@@ -49,6 +51,9 @@ export const SentenceSchema = z.strictObject({
   verdict: z.enum(VERDICTS).nullable().describe("Null when it claims nothing."),
   entail: Unit.nullable(),
   contradict: Unit.nullable(),
+  entail_from: PassageRead.describe("The story passage that gave entail; null when none was read."),
+  contradict_from: PassageRead.describe("The story passage that gave contradict; null when none was read."),
+  disputing: z.array(z.int().positive()).default([]).describe("Every story found to dispute it."),
   flags: z.array(z.enum(SENTENCE_FLAGS)),
 });
 export type CheckedSentence = z.infer<typeof SentenceSchema>;

@@ -67,9 +67,9 @@ export const CHAT_EXPORT_CHANGELOG = [{
 }, {
   version: "2026-12-30",
   change: "Add app_commit and device.gpu; each trace's retrieval splits, check, queued and helper-load times and "
-    + "thrown-away first_try; the relevancy and next-question calls' timings and every timing's token gaps; older "
-    + "files read them as null.",
-  why: "A saved file names the code and GPU that wrote it, and shows where the time went and what a retry threw away.",
+    + "thrown-away first_try; the relevancy and next-question calls' timings and every timing's token gaps; each "
+    + "sentence's evidence passages and disputing stories; older files read them as null or empty.",
+  why: "A saved file names the code and GPU that wrote it, shows where the time went, and why each verdict fell.",
 }] as const;
 
 const Ms = z.number().nonnegative();

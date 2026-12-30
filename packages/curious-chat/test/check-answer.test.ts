@@ -93,6 +93,10 @@ test("a disputed claim needs a strong entailment, and a passage can dispute what
   // Two stories dispute it, but one entails it strongly.
   expect(await checkWith(read(0.95, 0), [third, shut, mine])).toBe("supported");
   expect(await checkWith(read(0.8, 0), [third, shut])).toBe("contradicted");
+  // The check keeps the passage behind each score and names the disputing story.
+  const [traced] = (await check("The mine runs [1].", read(0.8, 0), [third, shut])).sentences;
+  expect(traced).toMatchObject({ disputing: [2], entail_from: { story: 1 }, contradict_from: { story: 2 } });
+  expect(traced!.contradict_from!.passage).toContain("The mine shut.");
   // Alone: a passage that contradicts it more than it entails it disputes it.
   expect(await checkWith(read(0.6, 0.99), [third])).toBe("contradicted");
   expect(await checkWith(read(0.6, 0.1), [third])).toBe("supported");
