@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Show harvest cadence, verified storage, monthly replacement, and intake yield on one UTC timeline. */
+	/** Show harvest cadence, storage, removals and intake yield on one UTC timeline. */
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
 	import { lockReadoutHeight } from '$lib/charts/lock-readout-height';
 	import { daysInWindow, type TimeWindow } from '$lib/charts/viewport';
@@ -54,7 +54,6 @@
 	} = $props();
 
 	const corpusConfig = __OPERATIONS_CORPUS__;
-	const defaultMonthlyTarget = Math.max(1, Math.floor((corpusConfig.capacity_rows * corpusConfig.monthly_refresh_percent) / 100));
 
 	let wideWidth = $state<number | null>(null);
 	let leftWidth = $state<number | null>(null);
@@ -79,6 +78,9 @@
 	const calendar = $derived(viewport === null ? [] : daysInWindow(viewport));
 	const unavailableDays = $derived(unavailableDaysOf(reading.answer, calendar));
 	const progress = $derived(viewport === null ? null : corpusProgress(parsed.runs, viewport));
+	const defaultMonthlyTarget = $derived(
+		corpusCount(progress?.progress?.month_target_rows) ?? corpusCount(progress?.previous?.month_target_rows) ?? 1
+	);
 	const notes = $derived(evidenceOf(reading.answer, reading.range));
 	const panelState = $derived(viewport === null ? 'loading' : stateOf(reading.answer));
 	const fullPlotWidth = $derived(chartWidth(wideWidth, knobs.chart_width));
@@ -104,6 +106,8 @@
 		return newest === null ? null : { day: newest.day, item: newest };
 	});
 	const isPinned = $derived(daySelection.isPinned);
+	const pinnedMonth = $derived(isPinned && activeSelection?.item?.monthTargetRows != null ? activeSelection.item : null);
+	const historicalMonth = $derived(pinnedMonth !== null || progress?.stored?.rotation_month != null);
 
 	const formatter = numberFormatter(useNumberFormat());
 	const formatInt = (value: number) => formatter(value, { exact: true });
@@ -138,6 +142,7 @@
 	);
 	const hasVerifiedStored = $derived(view.items.some((item) => item.rowsAfter !== null));
 	const hasVerifiedReplaced = $derived(latestVerifiedReplaced !== null);
+	const latestRemoval = $derived(view.items.findLast((item) => item.evictedRows !== null) ?? null);
 
 	function handleHover(next: CorpusSelection | null) {
 		daySelection.hover(next);
@@ -171,8 +176,8 @@
 	];
 	const panelNote = $derived(
 		view.autoCollapsed
-			? 'Harvest cadence, verified article storage, monthly replacement progress, and intake yield, in UTC - daily totals for this window'
-			: 'Harvest cadence, verified article storage, monthly replacement progress, and intake yield, in UTC'
+			? 'Harvest cadence, article storage, removals, and intake yield, in UTC - daily totals for this window'
+			: 'Harvest cadence, article storage, removals, and intake yield, in UTC'
 	);
 </script>
 
@@ -188,10 +193,11 @@
 		<ChartMethod label="How Corpus harvester works">
 			{#snippet children(_close)}
 				<p>
-					Fills vacancies up to {formatInt(corpusConfig.capacity_rows)} stored articles first
-					(growth spends zero replacement allowance). Once full, replaces up to
-					{formatInt(defaultMonthlyTarget)} oldest opening-window articles
-					({corpusConfig.monthly_refresh_percent}%) per UTC month, resetting on the 1st at 00:00 UTC.
+					Keeps up to {formatInt(corpusConfig.capacity_rows)} articles. Good new material can fill vacancies
+					or replace older articles. Weak supply can leave space unfilled.
+					{#if corpusConfig.residence_days !== null}
+						The rolling residence target is {formatInt(corpusConfig.residence_days)} days, not an expiry date.
+					{/if}
 				</p>
 				<p>
 					Runs inside Content refresh across {corpusConfig.schedule_slots_utc_min.length || 'scheduled'} daily UTC slots
@@ -356,7 +362,7 @@
 						{@const vacancies = Math.max(0, storedCap - storedRows)}
 						<p class="phase-pill">
 							{#if vacancies > 0}
-								<strong>Growing</strong> - {formatInt(vacancies)} vacancies open{#if storedBytes !== null}{' - '}{formatStorageBytes(storedBytes)} stored{/if}
+								<strong>{historicalMonth ? 'Growing' : 'Room available'}</strong> - {formatInt(vacancies)} vacancies open{#if storedBytes !== null}{' - '}{formatStorageBytes(storedBytes)} stored{/if}
 							{:else}
 								<strong>At full capacity</strong>{#if storedBytes !== null}{' - '}{formatStorageBytes(storedBytes)} stored{/if}
 							{/if}
@@ -416,22 +422,26 @@
 					</div>
 				</article>
 
+				{#if historicalMonth}
 				<article class="subcard" data-corpus-month use:observeWidth={(next) => (rightWidth = next)}>
 					<header class="card-head">
-						<h3>Older articles replaced - {progress?.month ?? 'UTC month pending'} UTC</h3>
-						{#if progress?.progress}
+						<h3>Older articles replaced - {pinnedMonth?.rotationMonth ?? progress?.month ?? 'UTC month pending'} UTC</h3>
+						{#if pinnedMonth}
+							<span class="card-sub">Selected historical reading</span>
+						{:else if progress?.progress}
 							<span class="card-sub">Confirmed <time datetime={String(progress.progress.observed_at_utc)}>{utcTime(String(progress.progress.observed_at_utc))}</time></span>
 						{/if}
 					</header>
 					<p class="count">
-						{formatCount(progress?.progress?.month_replaced_after)} / {formatCount(progress?.progress?.month_target_rows)} <span>monthly goal</span>
-						{#if progress?.progress && typeof progress.progress.capacity_rows === 'number' && progress.progress.capacity_rows > 0}
+						{formatCount(pinnedMonth?.monthReplacedAfter ?? progress?.progress?.month_replaced_after)} /
+						{formatCount(pinnedMonth?.monthTargetRows ?? progress?.progress?.month_target_rows)} <span>monthly goal</span>
+						{#if !pinnedMonth && progress?.progress && typeof progress.progress.capacity_rows === 'number' && progress.progress.capacity_rows > 0}
 							<span class="kpi-meta">
 								{formatPct((Number(progress.progress.month_replaced_after) / progress.progress.capacity_rows) * 100)}% of {formatCount(progress.progress.capacity_rows)} capacity replaced
 							</span>
 						{/if}
 					</p>
-					{#if progress?.progress}
+					{#if !pinnedMonth && progress?.progress}
 						{@const replacedNow = Number(progress.progress.month_replaced_after)}
 						{@const targetNow = Number(progress.progress.month_target_rows)}
 						{@const monthCode = String(progress.progress.rotation_month)}
@@ -444,7 +454,7 @@
 								<strong>Rotating oldest opening window</strong> - {formatInt(targetNow - replacedNow)} left - resets {nextMonthReset(monthCode)}
 							{/if}
 						</p>
-					{:else if progress?.previous}
+					{:else if !pinnedMonth && progress?.previous}
 						<p class="note">
 							Last confirmed: {formatCount(progress.previous.month_replaced_after)} / {formatCount(progress.previous.month_target_rows)} goal in {String(progress.previous.rotation_month)} UTC,
 							<time datetime={String(progress.previous.observed_at_utc)}>{utcTime(String(progress.previous.observed_at_utc))}</time>. Not this month's progress.
@@ -490,7 +500,7 @@
 								{#if activeSelection?.item}
 									{@const item = activeSelection.item}
 									{#if item.monthReplacedAfter !== null && item.monthTargetRows !== null}
-										<span>Older articles replaced {item.evictedRows === null ? 'Unknown' : formatInt(item.evictedRows)}</span>
+										<span>Older articles replaced {item.monthEvictedRows === null ? 'Unknown' : formatInt(item.monthEvictedRows)}</span>
 										<span>- Month cumulative: {formatInt(item.monthReplacedAfter)} / {formatInt(item.monthTargetRows)}</span>
 									{:else}
 										<span>Replacement count not verified on this attempt</span>
@@ -502,6 +512,52 @@
 						</div>
 					</div>
 				</article>
+				{:else}
+					<article class="subcard" data-corpus-removals use:observeWidth={(next) => (rightWidth = next)}>
+						<header class="card-head">
+							<h3>Articles removed</h3>
+							{#if latestRemoval?.removalObservedAt}
+								<span class="card-sub">{latestRemoval.partialRemovals ? 'Partial, through' : 'Confirmed'}
+									<time datetime={latestRemoval.removalObservedAt}>{utcTime(latestRemoval.removalObservedAt)}</time>
+								</span>
+							{/if}
+						</header>
+						<p class="count">
+							{formatCount(latestRemoval?.evictedRows)} <span>removed</span>
+							{#if latestRemoval?.newRows != null}
+								<span class="kpi-meta">+{formatInt(latestRemoval.newRows)} admitted {view.effectiveGrain === 'day' ? 'that day' : 'that run'}</span>
+							{/if}
+						</p>
+						{#if latestRemoval}
+							<CorpusBarPlot kind="removed" {view} selection={activeSelection} pinned={isPinned}
+								width={replacedPlotWidth} density={chart.tick_density} defaultCapacity={corpusConfig.capacity_rows}
+								{defaultMonthlyTarget} {storedSummary} {formatInt} {formatPct}
+								onHover={handleHover} onPin={handlePin} onStep={handleStep} onClear={handleClear} />
+						{:else if panelState !== 'loading'}
+							<p class="empty-plot">No verified removals in this window.</p>
+						{/if}
+						<div class="strip">
+							<div class="steady-readout" data-corpus-removed-readout>
+								<div class="steady-slot" data-steady-slot>
+									{#if isPinned && activeSelection}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
+									{#if activeSelection?.item}
+										<strong class="steady-heading">{corpusItemHeading(activeSelection.item)}</strong>
+									{:else if activeSelection}
+										<strong class="steady-heading">{longDate(activeSelection.day)} UTC</strong>
+									{/if}
+								</div>
+								<p class="readout" use:lockReadoutHeight>
+									{#if activeSelection?.item && activeSelection.item.evictedRows !== null}
+										{formatInt(activeSelection.item.evictedRows)} removed - {formatCount(activeSelection.item.newRows)} admitted
+										{#if activeSelection.item.partialRemovals}<span>- Some attempts uncounted</span>{/if}
+									{:else if activeSelection}
+										{view.unavailable.has(activeSelection.day) ? 'Evidence unavailable' : 'No verified removal count'}
+									{/if}
+								</p>
+							</div>
+						</div>
+					</article>
+				{/if}
 			</div>
 		</div>
 

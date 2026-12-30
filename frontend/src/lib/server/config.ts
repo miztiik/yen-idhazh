@@ -1270,7 +1270,7 @@ export function readerPaletteCounts(): ReaderPaletteCounts {
 
 export interface OperationsCorpusConfig {
 	readonly capacity_rows: number;
-	readonly monthly_refresh_percent: number;
+	readonly residence_days: number | null;
 	readonly schedule_slots_utc_min: readonly number[];
 }
 
@@ -1288,19 +1288,18 @@ export function parseDailyCronMinutes(workflowText: string): number[] {
 	return [...slots].sort((a, b) => a - b);
 }
 
-/** Configured corpus capacity, monthly refresh share, and scheduled UTC harvest slots. */
+/** Configured corpus capacity, rolling residence target, and scheduled UTC harvest slots. */
 export function operationsCorpusConfig(): OperationsCorpusConfig {
-	const policy = readJson<{ capacity_rows?: unknown; monthly_refresh_percent?: unknown }>(
+	const policy = readJson<{ capacity_rows?: unknown; rotation?: { residence_days?: unknown } }>(
 		'config', 'corpus-harvester', 'harvest-corpus.json'
 	);
 	const capacity = typeof policy?.capacity_rows === 'number' && Number.isSafeInteger(policy.capacity_rows) && policy.capacity_rows > 0
 		? policy.capacity_rows : 5000;
-	const refresh = typeof policy?.monthly_refresh_percent === 'number' && Number.isSafeInteger(policy.monthly_refresh_percent) &&
-		policy.monthly_refresh_percent >= 0 && policy.monthly_refresh_percent <= 100
-		? policy.monthly_refresh_percent : 10;
+	const residence = policy?.rotation?.residence_days;
+	const residenceDays = typeof residence === 'number' && Number.isFinite(residence) && residence > 0 ? residence : null;
 	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'digest.yml');
 	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
-	return { capacity_rows: capacity, monthly_refresh_percent: refresh, schedule_slots_utc_min: slots };
+	return { capacity_rows: capacity, residence_days: residenceDays, schedule_slots_utc_min: slots };
 }
 
 export interface OperationsGardenerConfig {

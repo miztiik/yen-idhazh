@@ -95,11 +95,10 @@ The Publisher retains the verified opening fingerprint and original task files
 with their receipts. Check-only keeps that evidence private. A publication
 may append only those raw files after terminal observations close; recording
 or telemetry delivery failure does not retry or change the content result.
-Scheduled publication records `prepare-digest-corpus` only around the admitted
-corpus call, not artifact downloads, readiness or retries. Its private result
-is retained before publication and its telemetry can be appended afterward.
+Historical `prepare-digest-corpus` readings timed the former optional Publisher
+call. The independent [Corpus job](harvest-corpus-api.md) has its own receipts.
 The `review-digest-day` row times the bounded review write after publication.
-Both retain observed failures and do not claim a host link from another
+It retains observed failures and does not claim a host link from another
 listener. A refusal before a task starts is a diagnostic, not a timing row.
 Terminal recording shares one machine command timeout across its rows. A
 telemetry append is cancelled at the Publisher command deadline; it does not
