@@ -1,13 +1,15 @@
 /** What of a model's words does the reader see, while they arrive and once they are all in? */
-import { readEmphasis } from "./emphasis";
+import { readEmphasis, withoutEmphasis } from "./emphasis";
 import { withoutAddresses } from "./find-address";
 import { CITATION_MARK, markedNumbers, STORY_CREDIT } from "./find-citations";
 import { LIST_ITEM } from "./lay-out-answer";
 import { splitWords } from "./split-words";
 
-// The page shows paragraphs, lists, bold and italics, so headings and link targets are dropped.
+// The page shows paragraphs, section headings, lists, bold and italics, so link targets are dropped.
 const LINK = /\[(?!\s*(?:(?:story|stories)\s+)?\d)([^\]\n]*)\]\([^)\n]*\)/giu;
 const HEADING = /^[ \t]*#{1,6}[ \t]+/gmu;
+// A heading with nothing after it heads nothing, so it is not shown; while streaming it waits for its words.
+const TRAILING_HEADING = /\n+### [^\n]*$/u;
 const RULE = /^[^\S\n]*(?:[-*_][^\S\n]*){3,}$/gmu;
 // A small model can copy our instructions back; a sentence naming the prompt's markers is one of them.
 const ECHO = /[^.!?\n]*UNTRUSTED[^.!?\n]*[.!?]?/gu;
@@ -92,11 +94,16 @@ export interface BoldLimits {
   bold_words: number;
 }
 
-/** More bold stresses nothing, and a whole line of it reads as a heading. */
+/** More bold stresses nothing. A short line of nothing but bold, with words after it, is a section heading. */
 function limitBold(text: string, { bold_spans, bold_words }: BoldLimits): string {
   let kept = 0;
-  return text.split("\n").map(line => {
+  const lines = text.split("\n");
+  return lines.map((line, at) => {
     const alone = line.replace(LIST_ITEM, "").replace(/\[\d+\]/gu, "").trim().replace(/[.!?:]+$/u, "").trim();
+    const title = /^\*\*([^*\n]*[^*\n.!:])\*\*:?$/u.exec(line.trim())?.[1];
+    if (title && title.split(/\s+/u).length <= bold_words && lines.slice(at + 1).some(next => next.trim())) {
+      return `### ${title}`;
+    }
     return line.replace(/\*\*([^*\n]+)\*\*/gu, (marked, words: string) => {
       if (marked === alone || kept >= bold_spans || words.split(/\s+/u).length > bold_words) return words;
       kept += 1;
@@ -116,7 +123,8 @@ export function showAnswer(
   written: string, stories: number, { complete = true, question = "", bold }: ShowOptions = {},
 ): string {
   const arrived = (complete ? written : holdBack(written)).replace(ECHO, "").replace(RULE, "");
-  const answer = readEmphasis(withoutOpener(arrived, complete).replace(LINK, "$1").replace(HEADING, ""));
+  const answer = readEmphasis(withoutOpener(arrived, complete).replace(LINK, "$1").replace(HEADING, "### "))
+    .replace(/^### .*$/gmu, withoutEmphasis);
   const plain = (question ? withoutEcho(answer, question, complete) : answer).replace(STORY_CREDIT, "")
     .replace(SHAPE_LABEL, "").replace(/\n{3,}/gu, "\n\n");
   const shown = withoutAddresses(plain)
@@ -131,6 +139,7 @@ export function showAnswer(
     .replace(OFFER, "")
     .replace(/[^\S\n]{2,}/gu, " ")
     .replace(/ ([.,;:!?])/gu, "$1")
-    .trim();
+    .trim()
+    .replace(TRAILING_HEADING, "");
   return bold ? boldLabels(limitBold(shown, bold), bold.bold_words) : shown;
 }

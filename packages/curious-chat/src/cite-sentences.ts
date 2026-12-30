@@ -1,7 +1,7 @@
 /** Which story does each sentence of a shown answer take its words from? */
 import { isRefusal, MARKS_AFTER_STOP } from "./check-answer";
 import { CITATION_MARK, markedNumbers } from "./find-citations";
-import { LIST_ITEM } from "./lay-out-answer";
+import { HEADING_LINE, LIST_ITEM } from "./lay-out-answer";
 import { shareWords } from "./share-words";
 import { splitSentences } from "./split-sentences";
 import { contentStems } from "./split-words";
@@ -44,6 +44,7 @@ export function citeSentences(
   };
 
   return shown.split("\n").map(line => {
+    if (HEADING_LINE.test(line)) return line;
     const bullet = LIST_ITEM.exec(line)?.[0] ?? "";
     const sentences = splitSentences(line.slice(bullet.length)
       .replace(MARKS_AFTER_STOP, (_, end: string, marks: string) => ` ${marks.trim()}${end} `));
