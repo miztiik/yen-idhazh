@@ -540,7 +540,15 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	const packs = new Map(await Promise.all([earlier, DAY].map(async (day) => [
 		pathFor(ledger, day), await readFile(join(root, 'compact', ...pathFor(ledger, day).split('/')))
 	] as const)));
-	let unavailable = false, absent = false;
+	const rollingRoot = info.outputPath('rolling-corpus-receipt');
+	await buildRows(rollingRoot, ledger, [{ covers: DAY, rows: [receipt, {
+		...receipt, attempt: 2, observed_at_utc: `${DAY}T10:00:00Z`,
+		rows_before: 5000, new_rows: 3, evicted_rows: 3,
+		rotation_month: null, month_target_rows: null, month_replaced_after: null, monthly_refresh_percent: null
+	}] }]);
+	const rollingIndex = await readFile(join(rollingRoot, 'compact', ledger, 'index', 'daily.json'), 'utf8');
+	const rollingPack = await readFile(join(rollingRoot, 'compact', ...pathFor(ledger, DAY).split('/')));
+	let unavailable = false, absent = false, rolling = false;
 	await page.addInitScript(() => {
 		Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' });
 		Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: '' });
@@ -552,9 +560,9 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 			const [, name, grain] = indexed;
 			if (name === ledger && absent) return route.fulfill({ status: 404 });
 			return route.fulfill({ contentType: 'application/json', body: name === ledger && grain === 'daily'
-				? index : JSON.stringify(compactIndex(name, grain as typeof COMPACT_PERIODS[number], [])) });
+				? rolling ? rollingIndex : index : JSON.stringify(compactIndex(name, grain as typeof COMPACT_PERIODS[number], [])) });
 		}
-		const bytes = packs.get(relative);
+		const bytes = rolling && relative === pathFor(ledger, DAY) ? rollingPack : packs.get(relative);
 		if (bytes) return unavailable ? route.fulfill({ status: 503 }) : servePack(route, bytes);
 		return route.fallback();
 	});
@@ -599,10 +607,22 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	await expect(panel.locator('[data-corpus-month]')).toContainText('Unknown / Unknown monthly goal');
 	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 goal in 2026-09 UTC');
 	await expect(panel.locator('[data-corpus-month]')).toContainText("Not this month's progress");
+	unavailable = false;
+	rolling = true;
+	await page.clock.setFixedTime(`${DAY}T12:00:00Z`);
+	await page.reload();
+	await expect(panel.locator('[data-corpus-removals]')).toContainText('3 removed');
+	await expect(panel.locator('[data-corpus-removals]')).toContainText('+3 admitted that run');
+	await expect(panel.locator('[data-corpus-month]')).toHaveCount(0);
+	await panel.locator('[data-chart-name="corpus-cadence"]').focus();
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.press('Enter');
+	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
 	absent = true;
 	await page.reload();
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus outcome unknown');
 	await expect(panel.locator('[data-corpus-stored]')).toContainText('Unknown / Unknown capacity');
+	await expect(panel.locator('[data-corpus-removals]')).toContainText('No verified removals');
 	await expect(panel).not.toContainText('0 / 5,000');
 });
 
