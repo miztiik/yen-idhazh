@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Fiscal year",
+    "y": "Share of total trips (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m2",
+      "m3"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-35cn4gsg2vejbx94",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1220-1225","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "10.5"},
+    {"derived": null,"element_id": "quantity-937-942","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "18.5"},
+    {"derived": null,"element_id": "date-1243-1247","mark_id": "m2","source_text": null,"text": "2004","time": "2004","unit": null,"value": null},
+    {"derived": null,"element_id": "date-1002-1006","mark_id": "m3","source_text": null,"text": "2025","time": "2025","unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Share of solo travelers among Japan's domestic overnight trips",
+  "type": "line",
+  "version": "2026-11-25"
+}
