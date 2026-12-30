@@ -94,6 +94,20 @@ test("a turn streams the whole answer, unsupported claims included, and never sh
   expect(primed).toEqual([settings.intent.prefill, undefined]);
 });
 
+test("a sentence cites only words the model read, not the part of a summary the prompt cut", async () => {
+  const story = (item_id: string, title: string, summary: string) =>
+    ({ item_id, title, summary, source_name: "Reuters", source_id: "reuters", published_at: null });
+  const items = [
+    story("council", "Harbour bridge talks", "The council met about parks on Monday. The harbour bridge reopened on Friday."),
+    story("bridge", "Bridge news", "The harbour bridge reopened on Friday."),
+  ];
+  const { model } = recorded(PLAN, "The harbour bridge reopened on Friday [1].");
+  const budget = { ...settings.budgets.desktop, story_chars: 50 };
+  const result = await runChatTurn({ question: "did the harbour bridge reopen", earlier: null, today: DATE, budget },
+    { model, judges: judges(5), reader: readerOf(items) }, settings);
+  expect(result.shown).toBe("The harbour bridge reopened on Friday [2].");
+});
+
 test("every model plans, then reads the same answer prompt", async () => {
   const { model, asked, read } = recorded(PLAN.replace("status", "why"), "He died at 96 [1].");
   const result = await runChatTurn(request("why did clint eastwood die"), { model, judges: judges(5), reader }, settings);

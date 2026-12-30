@@ -73,6 +73,7 @@ test("a leading Yes or label is dropped, a figure must be in a supporting story,
       ["He died aged 97.", "unconfirmed", [1]],
     ]);
     expect(sentences[1]!.flags).toEqual(["unsupported_number", "unsupported_sentence"]);
+    expect((await check("The story confirms he died [1].")).sentences[0]!.text).toBe("He died.");
     for (const nothing of ["No.", "He", "What happens next?"]) {
       expect((await check(nothing)).sentences[0]).toMatchObject({ claim: false, verdict: null });
     }

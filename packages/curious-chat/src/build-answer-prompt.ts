@@ -58,8 +58,8 @@ export function wholeSentences(summary: string, charsMax: number): string[] {
   return splitSentences(summary).filter((text, at) => (used += text.length + 1) <= charsMax || at === 0);
 }
 
-// Cut only when the first sentence alone is longer than the cap.
-const summaryOf = (story: PromptStory, charsMax: number) =>
+/** The summary as the model reads it, cut mid-sentence only when the first sentence alone passes the cap. */
+export const summaryOf = (story: PromptStory, charsMax: number) =>
   cutAtWord(wholeSentences(unbracket(cleanLine(story.summary)), charsMax).join(" "), charsMax);
 
 const bylineOf = (story: PromptStory) =>
