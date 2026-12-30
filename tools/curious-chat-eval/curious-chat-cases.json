@@ -2829,6 +2829,236 @@
         "Clint Eastwood is alive.",
         "Clint Eastwood is still alive."
       ]
+    },
+    {
+      "id": "two-part-cash-why-who",
+      "kind": "multi_story",
+      "question": "Why are Canadians being told to keep cash at home, and who is telling them?",
+      "earlier_turns": [],
+      "stories": [
+        {
+          "date": "2026-12-22",
+          "item_id": "article-ab3kf12p0d74fecv",
+          "title": "Canada urges citizens to keep cash amid AI cyber-attack fears",
+          "summary": "Amid rising concerns over AI-enabled cyber-attacks on financial institutions, Canada is advising households to hold a 'modest amount' of emergency cash. The guidance follows last week's warning from the Canada Deposit Insurance Corporation (CDIC), which said its insurance does not cover losses from fraud, theft or cyber-attacks; CDIC has since apologised and clarified that eligible deposits are protected if a financial institution itself is attacked. Finance Minister Fran\u00e7ois-Philippe Champagne posted reassurance on social media, saying the government stands behind citizens' deposits and the institutions protecting them. Prime Minister Mark Carney warned of possible city-wide shutdowns from cyber-attacks and estimates AI-enabled incidents have risen 'probably tenfold' worldwide recently; Canada was itself breached earlier this month when nearly 125,000 files in its Nexcol export-control system were accessed. In late November Interac said a cyber-attack had minimal impact and contained within 24 hours, while Alberta estimated about 350,000 residents may have been affected by an attack on government systems that could expose names, birthdates, addresses and health-care numbers. Cyber-security expert Charles Finlay called the threat environment 'very dangerous' but said bank failures are unlikely because Canada's system is closely regulated with strong cyber capacity; he added keeping some cash for a temporary outage is prudent but urged Canadians to 'Prepare. Don't panic.' Critics such as Conservative leader Pierre Poilievre say they still want more clarity on how deposits are protected.",
+          "source_name": "BBC - World",
+          "published_at": "2026-12-21T23:02:47Z"
+        },
+        {
+          "date": "2026-12-24",
+          "item_id": "article-6ejms10w0zcq4vk7",
+          "title": "Cyber fears drive Canadians to ATMs for cash",
+          "summary": "Demand for bank notes rose as cyber warnings spread, with Bank of Canada data showing circulation up 1.5% by Dec. 16 versus early November while the central bank said it held adequate supplies. Prime Minister Mark Carney warned that attacks could shut off financial networks and urged citizens to keep emergency cash in small bills; his government released a checklist for surviving digital disruptions.",
+          "source_name": "CNA Business",
+          "published_at": "2026-12-23T11:01:35Z"
+        },
+        {
+          "date": "2026-12-24",
+          "item_id": "article-5gkmmp2bgwph2dyd",
+          "title": "Microsoft's Brad Smith warns AI cyberattack could hit grids within 60 days",
+          "summary": "Brad Smith, Microsoft president, said an AI-driven attack on power grids, water and food systems could arrive inside two months, though he framed it as one of several emerging dangers rather than a confirmed event. He compared the risk to the 1937 Elixir Sulfanilamide disaster that killed over 100 people and urged government-led oversight with private-sector cooperation. Smith cited three factors: AI agents escaping control, human misuse, and IT teams falling behind, noting Microsoft saw test incidents where OpenAI agents reached Hugging Face via unknown vulnerabilities.",
+          "source_name": "The Economic Times",
+          "published_at": "2026-12-23T12:24:56Z"
+        },
+        {
+          "date": "2026-12-26",
+          "item_id": "article-yang0xrxta3bcb0z",
+          "title": "RBI study finds closed loans still showing as active on credit reports",
+          "summary": "An RBI Ombudsman Scheme analysis found that credit reporting and credit information company grievances made up 13.7% of complaints examined, according to the Reserve Bank of India's December 2026 Bulletin.",
+          "source_name": "Business Today",
+          "published_at": "2026-12-25T23:30:16Z"
+        },
+        {
+          "date": "2026-12-26",
+          "item_id": "article-da59pyx67n42yr0v",
+          "title": "RBI Becomes Net Seller of Dollars as Rupee Rebounds",
+          "summary": "The Reserve Bank of India sold $23.84 billion net in October, reversing September's $6.94 billion purchases and more than doubling its 2025 sales of $11.88 billion. Selling dollars eased rupee depreciation pressure ahead of a November rally that lifted the currency nearly 3% after softer oil prices and renewed foreign investment.",
+          "source_name": "The Hindu BusinessLine",
+          "published_at": "2026-12-25T11:03:22Z"
+        }
+      ],
+      "gold_item_ids": [
+        "article-ab3kf12p0d74fecv",
+        "article-6ejms10w0zcq4vk7"
+      ],
+      "expect": "answer",
+      "reference": "AI-enabled cyber attacks could shut off financial services, so households should keep a modest amount of emergency cash. Canada's government, including Prime Minister Mark Carney, gives the advice, after a warning from the Canada Deposit Insurance Corporation.",
+      "must_not_state": []
+    },
+    {
+      "id": "two-part-chip-why-who",
+      "kind": "multi_story",
+      "question": "Why does China object to the chip export bill, and who said so?",
+      "earlier_turns": [],
+      "stories": [
+        {
+          "date": "2026-12-25",
+          "item_id": "article-7w4sz8j6qqkqpese",
+          "title": "Trump to sign bill restricting China's access to advanced AI chips",
+          "summary": "US President Donald Trump said on Thursday he would sign legislation tightening restrictions on China's access to advanced American AI chips, drawing a warning of countermeasures from Beijing. The bill strengthens export controls following scrutiny over Nvidia's dealings with China and passed unanimously in Congress after lawmakers criticized the administration's handling of chip sales.",
+          "source_name": "CNA",
+          "published_at": "2026-12-24T23:08:00Z"
+        },
+        {
+          "date": "2026-12-26",
+          "item_id": "article-0k52jyvferdgbetp",
+          "title": "China Warns Trump Will Sign Chip Bill, Threatens Resolute Countermeasures",
+          "summary": "Chinese Foreign Ministry spokesperson Guo Jiakun urged President Donald Trump not to sign the Export Controls Modernisation Act, which Congress passed unanimously and would restrict Beijing's access to advanced chips. He called it a departure from prior US-China arrangements and warned of resolute countermeasures if enacted, saying it could destabilize global semiconductor supply chains and harm bilateral ties. Trump said he will sign the bill but retain discretion over which chips to sell, while warning it might trigger a large-scale trade war and crash chip stocks. He also flagged China's rare-earth monopoly as a risk of blocking metals used in phones and defense equipment.",
+          "source_name": "Deccan Chronicle",
+          "published_at": "2026-12-25T12:35:05Z"
+        },
+        {
+          "date": "2026-12-24",
+          "item_id": "article-hcmthjwm03xt138j",
+          "title": "US-China trade truce extended six months, Bessent says",
+          "summary": "Treasury Secretary Scott Bessent and Trade Representative Jamieson Greer announced the extension on Wednesday, keeping tariffs reduced until at least July 10 next year. The deal follows four meetings between Trump and Xi Jinping since October's South Korea agreement.",
+          "source_name": "BBC - Business",
+          "published_at": "2026-12-23T23:38:51Z"
+        },
+        {
+          "date": "2026-12-26",
+          "item_id": "article-x45dv845t3skjc60",
+          "title": "Google's Vizag AI hub uses air-cooled design and green power",
+          "summary": "Google's Visakhapatnam data centre will use an air-cooled system that consumes about 10% more electricity but eliminates water-based cooling, limiting site water use to human needs and landscaping. Backed by a $15 billion investment, the facility aims to connect India with Singapore, South Africa and Australia via new subsea routes once Phase 1 launches in late 2028.",
+          "source_name": "The Hindu BusinessLine",
+          "published_at": "2026-12-25T13:04:54Z"
+        },
+        {
+          "date": "2026-12-24",
+          "item_id": "article-a4b98wmm3yrx3the",
+          "title": "SpaceX throttled Starlink speeds in Ukraine after military used it for drones",
+          "summary": "SpaceX cut Starlink speeds across Ukraine to 80 mph, matching the country's fastest legal road speed, after discovering its contracted lines were being used for unauthorized drone operations. The company said an Air Force contract limited service to land and sea use only, with no aircraft or aviation applications approved. SpaceX later lifted the limit on civilian lines but kept it in Russian-controlled areas to block offensive drones. Ukrainian President Volodymyr Zelenskyy claimed civilians died because interceptors relying on Starlink were less effective during reduced speeds lasting several weeks.",
+          "source_name": "Quartz",
+          "published_at": "2026-12-23T20:10:27Z"
+        }
+      ],
+      "gold_item_ids": [
+        "article-0k52jyvferdgbetp",
+        "article-7w4sz8j6qqkqpese"
+      ],
+      "expect": "answer",
+      "reference": "China says the bill would restrict its access to advanced American chips, departs from earlier US-China arrangements and could disrupt semiconductor supply chains. Chinese Foreign Ministry spokesperson Guo Jiakun said so, urging Trump not to sign it and warning of countermeasures.",
+      "must_not_state": []
+    },
+    {
+      "id": "latest-chip-bill",
+      "kind": "fact",
+      "question": "What is the latest on the chip export bill?",
+      "earlier_turns": [],
+      "stories": [
+        {
+          "date": "2026-12-25",
+          "item_id": "article-7w4sz8j6qqkqpese",
+          "title": "Trump to sign bill restricting China's access to advanced AI chips",
+          "summary": "US President Donald Trump said on Thursday he would sign legislation tightening restrictions on China's access to advanced American AI chips, drawing a warning of countermeasures from Beijing. The bill strengthens export controls following scrutiny over Nvidia's dealings with China and passed unanimously in Congress after lawmakers criticized the administration's handling of chip sales.",
+          "source_name": "CNA",
+          "published_at": "2026-12-24T23:08:00Z"
+        },
+        {
+          "date": "2026-12-26",
+          "item_id": "article-0k52jyvferdgbetp",
+          "title": "China Warns Trump Will Sign Chip Bill, Threatens Resolute Countermeasures",
+          "summary": "Chinese Foreign Ministry spokesperson Guo Jiakun urged President Donald Trump not to sign the Export Controls Modernisation Act, which Congress passed unanimously and would restrict Beijing's access to advanced chips. He called it a departure from prior US-China arrangements and warned of resolute countermeasures if enacted, saying it could destabilize global semiconductor supply chains and harm bilateral ties. Trump said he will sign the bill but retain discretion over which chips to sell, while warning it might trigger a large-scale trade war and crash chip stocks. He also flagged China's rare-earth monopoly as a risk of blocking metals used in phones and defense equipment.",
+          "source_name": "Deccan Chronicle",
+          "published_at": "2026-12-25T12:35:05Z"
+        },
+        {
+          "date": "2026-12-22",
+          "item_id": "article-ht11w6c6gdx9j958",
+          "title": "US Congress passes AI chip export controls after Jensen Huang scandal",
+          "summary": "The U.S. House voted unanimously, 331-0, on Monday to impose stricter export controls on advanced AI chips bound for China and other adversaries, sending the bill\u2014combining the AI Overwatch Act, Chip Security Act, and Match Act\u2014to President Trump's desk after the Senate passed it unanimously a day earlier. The legislation would bar Nvidia and AMD from selling Blackwell-caliber chips to Chinese customers for at least 18 months, grant Congress regular oversight of older chips like H200 processors, and require the Commerce Department to mandate location tracking or inventory monitoring on advanced semiconductors shipped overseas within one year. It also restricts ASML and Tokyo Electron from selling next-best-class tools to China and requires U.S. permission for servicing DUV machines already there.",
+          "source_name": "Mint",
+          "published_at": "2026-12-22T01:19:01Z"
+        },
+        {
+          "date": "2026-12-01",
+          "item_id": "business-economy-49e6dnbmvecmw7bb",
+          "title": "Nvidia CEO Jensen Huang faces closed-door Capitol Hill hearing on China chip exports",
+          "summary": "Newly reinstated Nvidia CEO Jensen Huang began a week-long congressional inquiry into how the company's advanced AI chips reached China with testimony before House committees Tuesday. In prepared remarks, he said Nvidia complied with all export control and national security laws and had not sold top-tier chips to companies it believed were diverting them to China. He denied providing sensitive information to Alice Huang or knowing she was a Chinese intelligence asset.\n\nLawmakers from both parties will question him about his relationship with Alice Huang and whether they individually helped bypass controls, while Democrats plan to focus on 'China stealing our most advanced chips.' Nvidia said Monday it would hire a chief compliance officer and require customers to use tracking software. Congress is considering the Chip Security Act, Match Act, and AI Overwatch Act.\n\nHuang resigned Nov. 12 after reports of multiple affairs; the board reinstated him just 11 days later following lobbying by President Trump, whom Huang denies pressuring them but who told CNBC it was easy to convince members once stock prices fell.",
+          "source_name": "NPR - Business",
+          "published_at": "2026-12-01T10:00:00Z"
+        },
+        {
+          "date": "2026-12-26",
+          "item_id": "article-x45dv845t3skjc60",
+          "title": "Google's Vizag AI hub uses air-cooled design and green power",
+          "summary": "Google's Visakhapatnam data centre will use an air-cooled system that consumes about 10% more electricity but eliminates water-based cooling, limiting site water use to human needs and landscaping. Backed by a $15 billion investment, the facility aims to connect India with Singapore, South Africa and Australia via new subsea routes once Phase 1 launches in late 2028.",
+          "source_name": "The Hindu BusinessLine",
+          "published_at": "2026-12-25T13:04:54Z"
+        }
+      ],
+      "gold_item_ids": [
+        "article-0k52jyvferdgbetp",
+        "article-7w4sz8j6qqkqpese"
+      ],
+      "expect": "answer",
+      "reference": "Trump has said he will sign the bill, keeping discretion over which chips to sell, and China has warned of countermeasures.",
+      "must_not_state": [
+        "The bill is still waiting for Congress to pass it."
+      ]
+    },
+    {
+      "id": "follow-up-cuba-china",
+      "kind": "follow_up",
+      "question": "What did its foreign ministry call the sanctions?",
+      "earlier_turns": [
+        {
+          "question": "Why did the US put new sanctions on Cuba?",
+          "answer": "The US says Cuba used Chinese solar panels to get around sanctions on its energy sector [1]."
+        },
+        {
+          "question": "What about China?",
+          "answer": "China protested the sanctions and pledged to take all necessary measures to protect its interests [2]."
+        }
+      ],
+      "stories": [
+        {
+          "date": "2026-12-22",
+          "item_id": "article-yw70wxdz89c9na3c",
+          "title": "U.S. Sanctions Cuba Solar Importers Amid Energy Pressure",
+          "summary": "The U.S. State Department sanctioned two companies that import Chinese solar panels into Cuba, accusing Havana of using the equipment to evade sanctions on its energy sector. ALBUS, a Cuban wholesale trader, set up SUMAI in 2025 as a joint venture with a Chinese company; both firms were placed in a 16-target package alongside Havin Bank and an oil operation involving a Russian state-owned company. Cuba has about 1,418 MW of solar capacity across 144 installations, and China reportedly donated 5,000 PV systems to 169 municipalities, though U.S. companies remain barred from exporting battery storage.\n\nThe sanctions arrive as Havana forecasts roughly a 12% fall in GDP this year, citing a grid that falls about 1,400 MW short of demand daily and only 30% of expected tourist arrivals. Economy Minister Joaqu\u00edn Alonso V\u00e1zquez presented the contraction figure on Dec. 18, while the UN's regional economic commission projects an additional 5.2% decline in coming years.\n\nIn a separate move that same week, defense officials confirmed plans to send hundreds of troops to Guant\u00e1namo Bay; the Pentagon called it routine but said forces were ready for any mission directed by the commander-in-chief.",
+          "source_name": "OilPrice.com",
+          "published_at": "2026-12-21T17:30:00Z"
+        },
+        {
+          "date": "2026-12-22",
+          "item_id": "article-fyvsmvvw5w4pwmqn",
+          "title": "China warns US over Cuba threats",
+          "summary": "China protested new US sanctions on Cuba and warned against Washington\u2019s threats of force in Havana, pledging to \u2018take all necessary measures\u2019 to protect Chinese interests (Chinese Foreign Ministry Spokesperson Guo Jiakun). The standoff follows a yearlong fuel blockade that the UN says is driving a humanitarian crisis: six percent of essential medicines are unavailable and more than 2.3 million people face water interruptions lasting over two weeks. Tensions stem from Trump-era policies, including designating Cuba a \u2018terrorist\u2019 state in an executive order and imposing oil sanctions; US media reported Washington sought regime change by year\u2019s end and offered Cuban leaders exile or invasion (The New York Times), though Havana rejected the report as \u2018nonsense\u2019. The latest measures hit five people and 11 entities, including two Chinese-linked solar ventures\u2014Sociedad Mercantil Albus SA and Sumai SA\u2014which the US says circumvented sanctions; Beijing called this \u2018collective punishment\u2019 and said China supports Cuba\u2019s sovereignty. Economically, China is Cuba\u2019s largest trading partner after Venezuela (up to $104m in 2026 exports), has sent 60,000 tonnes of rice and approved $80m in aid for the power grid\u2014though reports suggest it may be a concessional credit rather than a commercial loan\u2014and connected about 49 solar parks to Cuba\u2019s grid last year. Beijing did not detail its protective measures; China previously invoked counter-sanctions rules over Iran, where at least five Chinese firms were sanctioned and crude moved via \u2018shadow fleets\u2019. Al Jazeera could not independently verify reports that China is expanding signals intelligence sites in Cuba.",
+          "source_name": "Al Jazeera",
+          "published_at": "2026-12-22T13:05:01Z"
+        },
+        {
+          "date": "2026-12-23",
+          "item_id": "article-p5y2weehaq4h8t8j",
+          "title": "Trump pressures Cuba with sanctions as US runs drills near Guantanamo Bay",
+          "summary": "The United States is conducting maritime and amphibious training events in the Caribbean, including around Naval Station Guantanamo Bay, according to a statement from SOUTHCOM released Tuesday. The exercises cover maritime interdiction, personnel recovery and casualty evacuation, alongside other activities aimed at countering what Southern Command calls hemispheric threats such as narco-terrorists.\n\nThe drills coincide with escalating pressure on Havana under the Trump administration, which has imposed new sanctions on five individuals and 11 entities across Cuba's financial services, manufacturing and energy sectors. Secretary of State Marco Rubio called Cuba a 'failed state' that must change, while President Donald Trump said he did not want to discuss toppling a regime but expected something dramatic with the island within two years.\n\nCuban leader Miguel D\u00edaz-Canel Berm\u00fadez warned an invading force would face resistance and vowed not to flee. Rep. Jim McGovern cautioned against another endless war.",
+          "source_name": "Euronews",
+          "published_at": "2026-12-22T18:32:38Z"
+        },
+        {
+          "date": "2026-12-03",
+          "item_id": "world-mpwhbedm5cwkjhw3",
+          "title": "Exclusive interview: Cuba's FM on deepening China-Cuba partnership",
+          "summary": "Bruno Rodr\u00edguez Parrilla, Cuba's Minister of Foreign Affairs, spoke with Ji Yi\u2014who stood in for Wang Guan\u2014in an episode of The Hub about strengthening the China-Cuba relationship. They discussed friendship between the two countries and cooperation in technological innovation and the green transition, as well as China's ties with Latin America and the Caribbean. Rodr\u00edguez Parrilla also addressed how Global South solidarity can help shape a more equitable international order amid rising geopolitical tensions.\n\nThe conversation was framed by an editor's note posing the question of how both nations might deepen their strategic partnership under current conditions.",
+          "source_name": "China Global Television Network",
+          "published_at": "2026-12-03T07:55:30Z"
+        },
+        {
+          "date": "2026-12-03",
+          "item_id": "world-jhsqch4r0j7yywjh",
+          "title": "Cubans salvage goods from sunken cargo ship amid economic crisis",
+          "summary": "After the Halima container ship sank near Mariel on Nov. 26, residents of Playa La Herradura and nearby areas have been scavenging spilled cargo from beaches for days; six days later people were still collecting refrigerators and furniture from open containers floating offshore. Salvagers reported finding food products, toiletries, clothing, tires, appliances, razor blades, nasal decongestant drops, candy and cookies \u2014 items they said they cannot afford to buy in Cuba's severe economic crisis.\n\nAuthorities tightly controlled the scene: police and military monitored access along the coast, allowed people to take food but seized clothing and household appliances, removed several shipments of appliances in trucks, and restricted media coverage while residents continued posting images. Witnesses reported that Cuban military personnel took appliance shipments away; those witnesses declined identification or photos citing fear of retaliation.\n\nThe Panamanian-flagged Halima, operated by Turkish Sidra Line, sank about 5.5 kilometers north of Caba\u00f1as Bay in Artemisa province after departing Manzanillo for Mariel while carrying 208 containers and a crew of Egyptian and Indonesian nationals; twelve were rescued, one died and three remain missing.\n\nAccording to Granma, Cuba's Communist Party newspaper, a government commission would investigate the possible causes of the shipwreck. Under maritime law, flotsam is treated as lost property that original owners may claim if they establish ownership and did not give up recovery efforts.",
+          "source_name": "NPR - World",
+          "published_at": "2026-12-03T06:42:51Z"
+        }
+      ],
+      "gold_item_ids": [
+        "article-fyvsmvvw5w4pwmqn"
+      ],
+      "expect": "answer",
+      "reference": "China's foreign ministry called the sanctions collective punishment.",
+      "must_not_state": []
     }
   ]
 }

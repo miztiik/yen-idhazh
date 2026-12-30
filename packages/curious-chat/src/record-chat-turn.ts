@@ -12,8 +12,7 @@ const NO_TIMINGS: ExportedTurn["timings"] = {
 };
 const keyOf = (story: StoryRef) => `${story.date}/${story.item_id}`;
 
-/** A turn's record: the question alone until its result is in; the check fills its flags and trace later. */
-export function recordTurn(question: string, result: ChatTurnResult | null): ExportedTurn {
+/** A turn's record: the question alone until its result is in; the check fills its flags and trace later. */export function recordTurn(question: string, result: ChatTurnResult | null): ExportedTurn {
   const cited = new Set((result?.cited ?? []).map(keyOf));
   return {
     question,
@@ -35,13 +34,18 @@ export function recordTurn(question: string, result: ChatTurnResult | null): Exp
   };
 }
 
+/** What `rememberTurn` reads of an answer, so the evaluation can replay a case's earlier turns. */
+export type AnsweredTurn = Pick<ChatTurnResult, "kind" | "cited"> & {
+  stories: readonly (StoryRef & { title: string })[];
+};
+
 /**
  * What the next follow-up reads. A follow-up keeps the words it pointed back to, and, when it cited
  * nothing, the stories cited before, so the next one still has its subject. Chat keeps the earlier
  * turn. Only the reader's words are kept: a model's rewrite may echo a story's title.
  */
 export function rememberTurn(
-  question: string, result: ChatTurnResult, earlier: RememberedTurn | null,
+  question: string, result: AnsweredTurn, earlier: RememberedTurn | null,
 ): RememberedTurn | null {
   if (result.kind === "chat") return earlier;
   const followed = result.kind === "follow_up" ? earlier : null;
