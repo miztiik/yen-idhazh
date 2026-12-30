@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { QuestionKind } from "./classify-question";
 import { SENTENCE_FLAGS, TimingsSchema, TurnTraceSchema } from "./declare-turn-trace";
 
-export const CHAT_EXPORT_VERSION = "2026-12-29";
+export const CHAT_EXPORT_VERSION = "2026-12-30";
 export const CHAT_EXPORT_CHANGELOG = [{
   version: "2026-12-26",
   change: "Declare the export: app build, model and device, load attempts, and each turn with its stories, "
@@ -64,6 +64,11 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "Add the trace's follow_ups: the model's reply, the questions offered and those left out; a file written "
     + "without it reads with null.",
   why: "A saved file shows why a next question was or was not offered.",
+}, {
+  version: "2026-12-30",
+  change: "Add app_commit and device.gpu; each trace's retrieval splits and the check, queued and helper-load "
+    + "times; files written without them read with null. total_ms is described as what it holds.",
+  why: "A saved file names the code that wrote it and the GPU that ran it, and shows where the time went.",
 }] as const;
 
 const Ms = z.number().nonnegative();
@@ -86,6 +91,8 @@ export const DeviceReportSchema = z.strictObject({
   webgpu: z.boolean(),
   shader_f16: z.boolean(),
   max_binding_bytes: Count.describe("The largest buffer the GPU binds at once; 0 without WebGPU."),
+  gpu: z.strictObject({ vendor: z.string(), architecture: z.string() }).nullable().default(null)
+    .describe("The GPU adapter as the browser names it, empty where it says nothing; null without WebGPU."),
 });
 export type DeviceReport = z.infer<typeof DeviceReportSchema>;
 
@@ -109,8 +116,9 @@ export const ExportedTurnSchema = z.strictObject({
   memory_answer: z.string().nullable().describe("A model-memory answer kept by older files; always null now."),
   flags: z.array(z.enum(SENTENCE_FLAGS)),
   timings: TimingsSchema.describe("What the answer's call cost; the rewrite's is in the trace."),
-  total_ms: Ms.nullable().default(null)
-    .describe("From the question to its checked answer, the model's download and load apart; null without one."),
+  total_ms: Ms.nullable().default(null).describe(
+    "From the question to its shown answer, the wait for the previous answer's check and the helper models' load "
+    + "included, the chat model's download and load apart; null without one."),
   feedback: z.strictObject({
     thumb: z.enum(["up", "down"]),
     reason: z.enum(["wrong", "not_in_stories", "missed_something", "too_slow"]).nullable(),
@@ -126,6 +134,8 @@ export const ChatExportSchema = z.strictObject({
   // Every version the changelog names stays readable.
   version: z.literal(CHAT_EXPORT_CHANGELOG.map(entry => entry.version)),
   app_build: z.string(),
+  app_commit: z.string().regex(/^[0-9a-f]{40}$/).nullable().default(null)
+    .describe("The commit the site was built from; null when unknown."),
   model: ExportedModelSchema.nullable().describe("The model held when the file was saved; null when none was."),
   device: DeviceReportSchema,
   load_attempts: z.array(LoadAttemptSchema),

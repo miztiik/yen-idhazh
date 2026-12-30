@@ -15,11 +15,14 @@ test("the committed settings are accepted, and a budget with no room for its pro
 const exported: ChatExport = {
   version: CHAT_EXPORT_VERSION,
   app_build: "1766736000000",
+  app_commit: null,
   model: {
     id: "gemma-3-1b-cpu", repo: "onnx-community/gemma-3-1b-it-ONNX",
     revision: "a58439f40017d3b99c7d378ff525e54e0ba08ebf", dtype: "int8", device: "wasm",
   },
-  device: { user_agent: "Mozilla/5.0", mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0 },
+  device: {
+    user_agent: "Mozilla/5.0", mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0, gpu: null,
+  },
   load_attempts: [
     { step_id: "gemma-4-e2b", outcome: "skipped", reason: "this browser has no WebGPU", ms: null },
     { step_id: "gemma-3-1b-cpu", outcome: "ready", reason: null, ms: 12150.5 },
@@ -47,6 +50,12 @@ test("an export survives being saved and read back, and one saved before a turn 
     helpers: { reranker: null, verifier: null }, metrics: null,
   } };
   expect(ChatExportSchema.parse({ ...exported, turns: [traced] }).turns[0]!.trace!.query!.timings).toBeNull();
+  // A file saved before the commit, the GPU and the time splits were kept.
+  const { app_commit: _commit, ...before } = exported;
+  const { gpu: _gpu, ...device } = exported.device;
+  const old = ChatExportSchema.parse({ ...before, device, version: "2026-12-29", turns: [traced] });
+  expect([old.app_commit, old.device.gpu, old.turns[0]!.trace!.retrieval, old.turns[0]!.trace!.queued_ms])
+    .toEqual([null, null, null, null]);
 });
 
 test("each event is a CloudEvent that carries the matching export object", () => {

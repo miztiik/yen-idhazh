@@ -119,8 +119,10 @@ export async function runChatTurn(
     ...(onWriting ? { onText: (reply: string, reasoning: string | null) => onWriting("query", reply, reasoning) } : {}),
   }));
   if (query) onStage?.({ stage: "query", query });
+  let retrieval: TurnTrace["retrieval"] = null;
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
     query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null, follow_ups: null,
+    retrieval, check_ms: null, queued_ms: null, helpers_ms: null,
     helpers: judges?.models ?? { reranker: null, verifier: null }, ...over,
   });
   const unread = {
@@ -155,6 +157,7 @@ export async function runChatTurn(
       older: ranksText(plan.kind) && !plan.dated ? settings.retrieve.background_candidates : 0,
       today, settings,
     }, reader));
+  retrieval = gathered.timings;
   onStage?.({
     stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day, window: gathered.window,
     background: gathered.background,

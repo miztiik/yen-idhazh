@@ -70,10 +70,10 @@ export const CLAIM = {
 const GIGABYTES_2 = 2_147_483_644;
 
 export const DEVICES: readonly (DeviceReport & { label: string })[] = [
-  { label: "Recent laptop or desktop", user_agent: "", mobile: false, webgpu: true, shader_f16: true, max_binding_bytes: GIGABYTES_2 },
-  { label: "Older graphics card", user_agent: "", mobile: false, webgpu: true, shader_f16: false, max_binding_bytes: GIGABYTES_2 },
-  { label: "Phone with WebGPU", user_agent: "", mobile: true, webgpu: true, shader_f16: true, max_binding_bytes: 268_435_456 },
-  { label: "No WebGPU", user_agent: "", mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0 },
+  { label: "Recent laptop or desktop", user_agent: "", mobile: false, webgpu: true, shader_f16: true, max_binding_bytes: GIGABYTES_2, gpu: null },
+  { label: "Older graphics card", user_agent: "", mobile: false, webgpu: true, shader_f16: false, max_binding_bytes: GIGABYTES_2, gpu: null },
+  { label: "Phone with WebGPU", user_agent: "", mobile: true, webgpu: true, shader_f16: true, max_binding_bytes: 268_435_456, gpu: null },
+  { label: "No WebGPU", user_agent: "", mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0, gpu: null },
 ];
 
 /** What each console event says happened; the type keeps one note per event. */
@@ -95,13 +95,15 @@ export const EVENT_NOTES: Record<ChatEventType, string> = {
 
 /** What "Save this conversation" writes, for one made-up question. */
 export const SAVED_CONVERSATION: ChatExport = {
-  version: "2026-12-29",
+  version: "2026-12-30",
   app_build: "example",
+  app_commit: null,
   model: {
     id: "gemma-3-1b-gpu", repo: "onnx-community/gemma-3-1b-it-ONNX", revision: null, dtype: "q4", device: "webgpu",
   },
   device: {
     user_agent: "example browser", mobile: false, webgpu: true, shader_f16: false, max_binding_bytes: GIGABYTES_2,
+    gpu: { vendor: "example", architecture: "example" },
   },
   load_attempts: [
     { step_id: "qwen3-8-2b", outcome: "skipped", reason: "the GPU has no 16-bit float support (shader-f16)", ms: null },
@@ -158,6 +160,10 @@ export const SAVED_CONVERSATION: ChatExport = {
         questions: ["Why did the government widen the chip export rules?", "Will exporters get longer to adjust?"],
         rejected: [],
       },
+      retrieval: { windows_ms: 40, rank_ms: 25, days_ms: 15, days_read: 1 },
+      check_ms: 600,
+      queued_ms: 0,
+      helpers_ms: 2,
     },
   }],
 };

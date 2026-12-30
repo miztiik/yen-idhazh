@@ -1,6 +1,9 @@
 /// <reference types="@sveltejs/kit" />
 
 declare global {
+	/** The commit the site was built from, or null outside a git checkout. */
+	const __APP_COMMIT__: string | null;
+
 	/** `visuals.asset_base_url`. Empty means this site, and empty is what ships. */
 	const __ASSET_BASE_URL__: string;
 
