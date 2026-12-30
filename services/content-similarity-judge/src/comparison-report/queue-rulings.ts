@@ -1,5 +1,5 @@
 /** Which pairs does a person rule on, heaviest first, so the first rulings narrow the ranges most? */
-import { shaText } from "./similarity-digests";
+import { shaText } from "../similarity-digests";
 
 export type QueueCandidate = { key: string; weight: number; folds: boolean; all_same: boolean };
 

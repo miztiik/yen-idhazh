@@ -1,167 +1,134 @@
-/** Does the report count, weigh and queue what it declares, pick by its rule, and keep hostile text inert? */
+/** Does the comparison report weigh, score, queue and check what it declares, and keep hostile text inert? */
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { HOST_HARDWARE_VERSION } from "@idhazh/common-contracts";
-import { LLAMA_SERVING_CONTRACT_VERSION } from "@idhazh/common-contracts/schemas/llama-serving";
-import { LINE_REPLAY_VERSION, LineReplayDay } from "../../cluster-stories/src/declare-line-replay";
-import "../src/canary-matrix-report-client.js";
-import { MATRIX_VERSION, type MatrixInput, type MatrixReading, type MatrixResult } from "../src/declare-canary-matrix";
+import { buildReportPage, readPageReading } from "../src/comparison-report/build-report-page";
+import { checkAnalysis } from "../src/comparison-report/check-analysis";
+import { ANALYSIS_VERSION } from "../src/comparison-report/declare-analysis";
+import type { PageCase, PageReading, ReportPage, Verdict } from "../src/comparison-report/declare-report-page";
+import { deriveFacts, foldFigures, linePairs } from "../src/comparison-report/derive-report-facts";
+import { narrowByRuling } from "../src/comparison-report/estimate-fold-lines";
+import { listReasonChanges } from "../src/comparison-report/mark-reason-characters";
+import { rulingsDocument } from "../src/comparison-report/page/keep-rulings";
+import { queueRulings, type QueueCandidate } from "../src/comparison-report/queue-rulings";
+import { bundlePageAssets, renderReportHtml } from "../src/comparison-report/render-report-page";
+import type { LineTruth } from "../src/comparison-report/resolve-pair-truth";
+import { breakEven, pickJudge } from "../src/comparison-report/score-judges";
 import { RULINGS_VERSION, RulingsSchema } from "../src/declare-canary-report";
-import { narrowByRuling } from "../src/estimate-fold-lines";
-import { DEFAULT_CONFIG_DIR } from "../src/freeze-similarity-evaluation";
-import { queueRulings, type QueueCandidate } from "../src/queue-canary-rulings";
-import { admitMatrixResult, matrixInputDigest, matrixSchedule, readMatrixInput, readMatrixSettings } from "../src/read-canary-matrix";
-import type { Answer, Verdict } from "../src/read-canary-answers";
-import { findPublishedSides, type PublishedDay } from "../src/read-published-sides";
-import { renderCanaryMatrixReport } from "../src/render-canary-matrix-report";
-import type { Truth } from "../src/resolve-pair-truth";
-import { pickJudge, scoreJudges, type ScoredCase } from "../src/score-canary-matrix";
-import { selectNearLinePairs } from "../src/select-canary-matrix-cli";
-import { summarizeCanaryReport, unreadRuleFolds, type ReportFiles } from "../src/summarize-canary-report";
+import {
+  accepted, chanceOf, frozenInput, HOSTILE_REASON, HOSTILE_SUMMARY, HOSTILE_TITLE, refused, reportSources, rulingsOf,
+  runFolder, sha,
+} from "./comparison-report-fixtures";
 
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
-const key = (name: string) => sha(`https://example.test/${name}`);
-const HOSTILE_TITLE = '"><img src=x onerror=alert(1)>';
-const HOSTILE_SUMMARY = "</script><script>alert(2)</script> A fire.";
+const at = new Date("2026-12-29T08:00:00Z");
 
-const replayPair = (name: string, score: number, chance: number, nightly: Verdict = "NO"): LineReplayDay["pairs"][number] => ({
-  pair_key: sha(name), left_url_key: key(`${name}-a`), right_url_key: key(`${name}-b`), cosine: 0.9,
-  rescaled_score: score, headline: false, judged: { sampling_chance: chance, verdict: nightly, verdict_swapped: nightly },
-  together: { rules: [true, false], one_line: [false, false] },
-});
-const chances: Record<string, number> = { fire: 0.5, vote: 0.25, match: 0.5, sport: 0.1 };
-const day = LineReplayDay.parse({
-  version: LINE_REPLAY_VERSION, date: "2026-12-20", trusted: true, line_values: [0.85, 0.9],
-  pairs: [replayPair("fire", 0.86, 0.5), replayPair("vote", 0.83, 0.25), replayPair("match", 0.81, 0.5),
-    replayPair("sport", 0.95, 0.1, "YES")],
-  folded_items: { rules: [3, 1], one_line: [1, 0] },
-});
-const published: PublishedDay = {
-  date: "2026-12-20",
-  items: ["fire", "vote", "match", "sport"].flatMap(name => ["a", "b"].map(side => ({
-    source_url: `https://example.test/${name}-${side}`, title: `${HOSTILE_TITLE} ${name}`,
-    summary: `${HOSTILE_SUMMARY} ${name}`, published_at: "2026-12-20T08:00:00Z",
-  }))),
-};
-const readDay = async (date: string) => date === published.date ? published : null;
-
-async function freezeTwoOfThree() {
-  const { near_line } = await readMatrixSettings(DEFAULT_CONFIG_DIR);
-  const limited = { ...near_line, pairs: 2 };
-  const cases = selectNearLinePairs([day], limited);
-  const input = await readMatrixInput({ configRoot: DEFAULT_CONFIG_DIR, gitSha: "a".repeat(40),
-    casesText: JSON.stringify(cases), readDay });
-  return { input: { ...input, settings: { ...input.settings, near_line: limited } }, picked: cases.pairs.map(pair => pair.pair_key) };
+/** Two judged pairs: every judge calls "apart" different; they split on "split"; judge 1's "apart" reason is refused. */
+async function twoPairRun() {
+  const input = await frozenInput();
+  const [apart, split] = input.cases.filter(one => one.cohort === "near_line").map(one => one.id) as [string, string];
+  const run = runFolder(input, (judge, id) => id === apart
+    ? judge === 1 ? refused("NO", "</td><script>alert(3)</script> caf\u00e9") : accepted("NO")
+    : id === split ? accepted(judge === 0 ? "YES" : "NO", HOSTILE_REASON) : accepted("NO"));
+  return { input, run, apart, split };
 }
-
-const measured = { request_sha256: "e".repeat(64), wall_ms: 1000, finish: "stop", prompt_tokens: 1,
-  completion_tokens: 1, thought_tokens: null, timings: null, thinking: "" };
-const accepted = (verdict: Verdict, reason = "Different dates."): MatrixReading => ({ state: "accepted", ...measured,
-  answer: JSON.stringify({ verdict, reason }), verdict, reason, reason_cleaned: false, reason_other_characters: false });
-const refused = (verdict: Verdict, reason: string): MatrixReading =>
-  ({ state: "invalid", ...measured, answer: JSON.stringify({ verdict, reason }), refusal: "reason_characters" });
-
-function result(input: MatrixInput, at: number, slice: number, read: (id: string) => MatrixReading): MatrixResult {
-  const model = input.settings.models[at]!;
-  return admitMatrixResult(input, {
-    version: MATRIX_VERSION, input_sha256: matrixInputDigest(input), git_sha: input.git_sha, run_id: "1", attempt: 1,
-    model: model.key, slice, slices: input.slices, model_observation: {
-      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: model.models_file, model_id: model.key, preset_sha256: "b".repeat(64),
-      files: [{ repo: "example/model", file: "weights.gguf", revision: "a".repeat(40), byte_count: 1,
-        content_id: { kind: "sha256", digest: "c".repeat(64) } }],
-    },
-    runtime: { build: "b1", asset: "llama-b1-bin-ubuntu-x64.tar.gz", sha256: "d".repeat(64) },
-    host: { version: HOST_HARDWARE_VERSION, date: "2026-12-29", run_id: "2026-12-29-1", job: "measure",
-      pipeline_name: "test", task_name: "case-matrix", shard: slice, cpu_model: "Test CPU" },
-    runner_image: null, server: { "--ctx-size": 16384 }, context_tokens: 16384, reasoning: input.settings.reasoning,
-    reason_max_chars: 140, max_tokens: 1022, proof: "proved",
-    slots: matrixSchedule(input, slice).map(one => ({ model: model.key, case_id: one.id, cohort: one.cohort,
-      reading_order: one.reading_order, host: "Test CPU", reading: read(one.id) })),
-  });
-}
-
-async function reportFiles() {
-  const { input, picked } = await freezeTwoOfThree();
-  const [apart, split] = picked as [string, string];
-  const results = input.settings.models.flatMap((_, at) => Array.from({ length: input.slices }, (__, slice) =>
-    result(input, at, slice, id => {
-      if (id === apart) return at === 1 ? refused("NO", "</td><script>alert(3)</script> caf\u00e9") : accepted("NO");
-      if (id === split) return accepted(at === 0 ? "YES" : "NO", 'See <a href="https://evil.test">this</a>.');
-      return accepted("NO");
-    })));
-  const { report } = await readMatrixSettings(DEFAULT_CONFIG_DIR);
-  const sides = await findPublishedSides(unreadRuleFolds([day], input.settings.near_line), 36, readDay);
-  const files: ReportFiles = {
-    input, input_sha256: matrixInputDigest(input), results, days: [day], settings: report!, today: 0.85, cases: input.cases,
-    outsideSides: new Map([...sides].map(([pair, { left, right }]) => [pair, [left, right] as const])),
-    rulings: { version: RULINGS_VERSION, rulings: [] },
-  };
-  return { files, apart, split };
-}
-
-const assets = async () => ({
-  css: await Bun.file(new URL("../src/canary-matrix-report.css", import.meta.url)).text(),
-  client: await Bun.file(new URL("../src/canary-matrix-report-client.js", import.meta.url)).text(),
-});
 
 test("each judged pair stands for its pick and sampling weight, and unknown pairs widen the range", async () => {
-  const { files, apart, split } = await reportFiles();
-  const names = Object.fromEntries(Object.keys(chances).map(name => [sha(name), name]));
-  const weightOf = (id: string) => 1.5 / chances[names[id]!]!;
-  const model = summarizeCanaryReport(files, new Date("2026-12-29T08:00:00Z"));
-  expect(model.picked).toMatchObject({ eligible: 3, picked: 2 });
-  const pairs = new Map(model.cases.flatMap(one => one.pair ? [[one.id, one.pair] as const] : []));
-  expect(pairs.get(apart)).toMatchObject({ truth: "different", source: "judges", weight: weightOf(apart) });
-  expect(pairs.get(split)).toMatchObject({ truth: "unknown", source: "judges", weight: weightOf(split) });
-  expect(model.outside).toEqual([expect.objectContaining({ key: sha("sport"), truth: "same", source: "nightly", weight: 10 })]);
+  const { run, apart, split } = await twoPairRun();
+  const page = await buildReportPage(await reportSources([run]), at);
+  const weightOf = (id: string) => 1.5 / chanceOf(id);
+  expect(page.near_line).toMatchObject({ eligible: 3, picked: 2 });
+  const pairs = new Map(linePairs(page, deriveFacts(page, {})).map(pair => [pair.key, pair]));
+  expect(pairs.get(apart)).toMatchObject({ truth: "different", weight: weightOf(apart) });
+  expect(pairs.get(split)).toMatchObject({ truth: "unknown", weight: weightOf(split) });
+  expect(pairs.get(sha("sport"))).toMatchObject({ truth: "same", weight: 10 });
+  const today = (rulings: Record<string, "same" | "different">) =>
+    foldFigures(page, deriveFacts(page, rulings)).find(figure => figure.arm === "rules" && figure.value === 0.85)!;
   const total = weightOf(apart) + weightOf(split) + 10;
-  expect(model.queue.map(entry => entry.pair.weight)).toEqual([10, ...[weightOf(apart), weightOf(split)].sort((a, b) => b - a)]);
-  const splitAt = model.queue.findIndex(entry => entry.key === split);
-  expect(model.queue.map(entry => entry.narrows_to))
-    .toEqual(model.queue.map((_, at) => at < splitAt ? 100 * weightOf(split) / total : 0));
-  const today = () => summarizeCanaryReport(files, new Date()).lines.find(line => line.arm === "rules" && line.value === 0.85)!;
-  expect(today()).toMatchObject({
-    stories: 3, checked: 3, folded: total,
+  expect(today({})).toMatchObject({
+    stories: 3, folded: total,
     wrong: { low: weightOf(apart), high: weightOf(apart) + weightOf(split) }, repeats: { low: 10, high: 10 + weightOf(split) },
   });
-  files.rulings!.rulings.push({ pair_key: split, ruling: "same" });
-  expect(today()).toMatchObject({
+  expect(today({ [split]: "same" })).toMatchObject({
     wrong: { low: weightOf(apart), high: weightOf(apart) }, repeats: { low: 10 + weightOf(split), high: 10 + weightOf(split) },
   });
 });
 
-test("a refused reason still counts, answers stay hidden until ruled, and hostile text stays inert offline", async () => {
-  const { files, apart, split } = await reportFiles();
-  const model = summarizeCanaryReport(files, new Date("2026-12-29T08:00:00Z"));
-  expect(model.judges[1]!.states.refused).toBe(1);
-  expect(model.cases.find(one => one.id === apart)!.answers[1]).toMatchObject({ state: "refused", verdict: "NO" });
-  expect(model.queue.map(entry => entry.key).sort()).toEqual([apart, split, sha("sport")].sort());
-  const page = await renderCanaryMatrixReport(model, [], await assets());
-  expect(page).not.toMatch(/<script>alert|<img|<a href="https?:|\s(src|href)\s*=\s*["']?https?:/u);
-  expect(page).toContain("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;");
-  expect(page.match(/<script/gu)).toHaveLength(2);
-  const script = page.split("<script>")[1]!.split("</script>")[0]!;
-  expect(page).toContain(`script-src 'sha256-${createHash("sha256").update(script).digest("base64")}'`);
-  expect(page).toContain("default-src 'none'");
-  expect(page).not.toMatch(/<[a-z][^>]*\sstyle=/iu);
-  expect(page).toContain("No judge read this pair.");
-  for (const hidden of [`<tr data-mask="${sha("sport")}" class="blind">`, `<li data-mask="${split}" class="blind">`]) {
-    expect(page).toContain(hidden);
-  }
-  const today = model.lines.find(line => line.arm === "rules" && line.value === 0.85)!;
-  expect(page).toContain(`<rect class="range" x="${(100 * today.wrong.low / today.folded).toFixed(1)}"`);
-
-  const ruled = summarizeCanaryReport({ ...files, rulings: { version: RULINGS_VERSION, rulings: [{ pair_key: split, ruling: "same" }] } }, new Date());
-  const after = await renderCanaryMatrixReport(ruled, [], await assets());
-  expect(after).not.toContain(`data-mask="${split}" class="blind"`);
+test("a refused reason still counts, unread folding pairs are queued with their text, and a ruling unseals", async () => {
+  const { run, apart, split } = await twoPairRun();
+  const page = await buildReportPage(await reportSources([run], rulingsOf({ [apart]: "different" })), at);
+  const reading = page.readings.find(one => page.cases[one.case]!.id === apart && one.judge === 1)!;
+  expect(reading).toMatchObject({ state: "refused", verdict: "NO", changes: ["accent"] });
+  expect(page.queue.map(index => page.cases[index]!.id)).toEqual([sha("sport"), split, apart]);
+  const sport = page.cases.find(one => one.id === sha("sport"))!;
+  expect(sport.sides!.map(side => side.title)).toEqual([`${HOSTILE_TITLE} sport`, `${HOSTILE_TITLE} sport`]);
+  const sealed = (rulings: Record<string, "same" | "skip">) => {
+    const facts = deriveFacts(page, rulings);
+    return page.cases.flatMap((one, index) => facts.sealed[index] ? [one.id] : []).sort();
+  };
+  expect(sealed({})).toEqual([sha("sport"), split, apart].sort());
+  expect(sealed({ [split]: "same", [sha("sport")]: "skip" })).toEqual([sha("sport"), apart].sort());
 });
 
-test("a half-finished run shows pending slices and still queues the pairs not every judge has read", async () => {
-  const { files, apart, split } = await reportFiles();
-  const half = summarizeCanaryReport({ ...files, results: files.results.slice(0, 5) }, new Date());
-  expect(half.coverage.readings_done).toBeLessThan(half.coverage.readings_total);
-  expect(half.progress.filter(cell => cell.pending > 0 && cell.run === null).length).toBeGreaterThan(0);
-  expect(half.queue.map(entry => entry.key).sort()).toEqual([apart, split, sha("sport")].sort());
+test("each prompt is one arm, the first reading of a repeat is kept, and agreement is counted", async () => {
+  const input = await frozenInput();
+  const reworded = { ...input, prompt: { ...input.prompt, system: `${input.prompt.system}\nExamples first.` } };
+  const no = () => accepted("NO");
+  const yes = () => accepted("YES");
+  const page = await buildReportPage(await reportSources([
+    runFolder(reworded, yes, { runId: "3" }), runFolder(input, yes, { runId: "2" }), runFolder(input, no, { runId: "1" }),
+  ]), at);
+  expect(page.arms.map(arm => [arm.label, arm.run_ids])).toEqual([["old prompt", ["1", "2"]], ["new prompt", ["3"]]]);
+  expect(page.arms[0]!.id).not.toBe(page.arms[1]!.id);
+  expect(page.readings.filter(one => one.arm === 0).every(one => one.verdict === "NO")).toBe(true);
+  expect(page.about.repeated).toEqual(input.settings.models.map((_, judge) =>
+    ({ judge, total: input.cases.length, changed: input.cases.length })));
+});
+
+test("cleaned reasons and server timings are read, and each kind of changed character is named", () => {
+  const raw = "Trump\u2019s \u2014 caf\u00e9 \u673a \u{1f600} costs \u20b95";
+  expect(listReasonChanges(raw, null, 140).sort())
+    .toEqual(["accent", "dash", "emoji", "other script", "quote mark", "symbol"]);
+  const timings = { prompt_n: 300, prompt_ms: 3000, predicted_n: 170, predicted_ms: 34000 };
+  const reading = accepted("NO", "Trump's - cafe fires.");
+  if (reading.state !== "accepted") throw new Error("unreachable");
+  expect(readPageReading({ ...reading, reason_cleaned: true, timings,
+    answer: JSON.stringify({ verdict: "NO", reason: "Trump\u2019s \u2014 cafe fires." }) }, 140)).toMatchObject({
+    state: "accepted", reason: "Trump's - cafe fires.", raw_reason: "Trump\u2019s \u2014 cafe fires.",
+    changes: ["quote mark", "dash"], timings,
+  });
+});
+
+/** Ten pairs ruled same, plus the planted case: judge 0 is today's judge and gets three right. */
+function pickOf(ahead: number, planted: Verdict, unread = false) {
+  const cases = [...Array.from({ length: 10 }, (_, i) => `p${i}`), "planted"].map((id): PageCase => ({
+    id, kind: id === "planted" ? "known" : "pair", expected: id === "planted" ? "NO" : null, sides: null, pair: null,
+    in_prompt: null, other_text_runs: [],
+  }));
+  const readings = [0, 1].flatMap(judge => cases.map((one, index): PageReading => ({
+    arm: 0, judge, case: index, state: "accepted",
+    verdict: one.id === "planted" ? judge === 1 ? planted : "NO" : index < 3 + judge * ahead ? "YES" : "NO",
+    reason: null, raw_reason: null, changes: [], refusal: null, failure: null, finish: null, seconds: 1, cpu: null,
+    prompt_tokens: null, completion_tokens: null, thought_tokens: null, timings: null, thinking: "", answer: "",
+  })));
+  if (unread) readings.push({ ...readings.at(-1)!, state: "pending", verdict: null });
+  const page = {
+    cases, readings, queue: [], planted_case: "planted", pick_margin: 4, arms: [{ judges: [0, 1] }],
+    judges: [{ current: true }, { current: false }],
+  } as unknown as ReportPage;
+  return pickJudge(page, deriveFacts(page, Object.fromEntries(cases.map(one => [one.id, "same" as const]))));
+}
+
+test("the current judge stays unless a complete one gets four more ruled pairs right and passes the planted case", () => {
+  expect(pickOf(3, "NO")).toMatchObject({ leader: 0, replaces: false, closest: { margin: 3, shared: 10 } });
+  expect(pickOf(4, "NO")).toMatchObject({ leader: 1, replaces: true });
+  expect(pickOf(5, "YES")).toMatchObject({ leader: 0, replaces: false, closest: { margin: 5, planted: "failed" } });
+  expect(pickOf(5, "NO", true)).toMatchObject({ leader: 0, replaces: false, closest: { complete: false } });
+});
+
+test("the order of two judges flips at the merge cost their errors give", () => {
+  const tally = (missed_repeat: number, wrong_merge: number) => ({ right: 0, missed_repeat, wrong_merge, unread: 0, total: 0 });
+  expect(breakEven(tally(1, 5), tally(10, 0))).toEqual({ cost: 1.8, above: "challenger" });
+  expect(breakEven(tally(10, 0), tally(1, 5))).toEqual({ cost: 1.8, above: "current" });
+  expect(breakEven(tally(1, 2), tally(10, 2))).toBeNull();
 });
 
 test("the queue takes folding pairs not every judge called the same, heaviest first up to its limit", () => {
@@ -176,32 +143,61 @@ test("the queue takes folding pairs not every judge called the same, heaviest fi
 });
 
 test("ruling narrows today's range only by the unknown pairs that fold today", () => {
-  const pair = (name: string, truth: Truth, weight: number, today: boolean) =>
+  const pair = (name: string, truth: LineTruth, weight: number, today: boolean) =>
     ({ key: name, truth, weight, together: { rules: [today], one_line: [today] } });
   const pairs = [pair("known", "same", 70, true), pair("unknown", "unknown", 30, true),
     pair("elsewhere", "unknown", 50, false)];
   expect(narrowByRuling(pairs, 0, ["elsewhere", "unknown", "known"])).toEqual([30, 0, 0]);
 });
 
-test("the current judge stays unless another gets four more ruled pairs right and passes the planted case", () => {
-  const answer = (verdict: Verdict): Answer => ({ state: "accepted", verdict, reason: "r", seconds: 1 });
-  const models = [{ key: "now", name: "Now", current: true }, { key: "next", name: "Next", current: false }];
-  const cases = (ahead: number, planted: Verdict): ScoredCase[] => [
-    ...Array.from({ length: 10 }, (_, i): ScoredCase => ({ id: `p${i}`, cohort: "near_line", expected: null, ruling: "same",
-      answers: [answer(i < 3 ? "YES" : "NO"), answer(i < 3 + ahead ? "YES" : "NO")] })),
-    { id: "planted", cohort: "known", expected: "NO", ruling: null, answers: [answer("NO"), answer(planted)] },
-  ];
-  const pick = (ahead: number, planted: Verdict) => pickJudge(scoreJudges(models, cases(ahead, planted), "planted"), 4);
-  expect(pick(3, "NO")).toMatchObject({ model: "now", replaces: false, best: { margin: 3, common: 10 } });
-  expect(pick(4, "NO")).toMatchObject({ model: "next", replaces: true });
-  expect(pick(5, "YES")).toMatchObject({ model: "now", replaces: false, best: { margin: 5, planted: "failed" } });
-});
-
 test("the rulings the page exports are the rulings the renderer reads", () => {
-  const { rulingsDocument } = (globalThis as unknown as {
-    matrixReportClient: { rulingsDocument(version: string, rulings: Record<string, string>): unknown };
-  }).matrixReportClient;
-  const exported = rulingsDocument(RULINGS_VERSION, { [sha("b")]: "skip", [sha("a")]: "same", [sha("c")]: "maybe" });
+  const exported = rulingsDocument(RULINGS_VERSION, { [sha("b")]: "skip", [sha("a")]: "same", [sha("c")]: "maybe" as never });
   expect(RulingsSchema.parse(JSON.parse(JSON.stringify(exported))).rulings).toEqual(
     [sha("a"), sha("b")].sort().map(pair_key => ({ pair_key, ruling: pair_key === sha("a") ? "same" : "skip" })));
+});
+
+test("analysis numbers are checked, unruled pairs leave the evidence, and a wrong name rejects the file", async () => {
+  const { input, run, apart, split } = await twoPairRun();
+  const page = await buildReportPage(await reportSources([run], rulingsOf({ [apart]: "different", [split]: "same" })), at);
+  const judge = input.settings.models[0]!.key;
+  const file = (claim: object, more: object = {}) => JSON.stringify({
+    version: ANALYSIS_VERSION, written_at: "2026-12-29T09:00:00Z", rulings_seen: 2, headline: "Keep it.",
+    claims: [{ id: "one", tab: "verdict", text: "Right twice.", ...claim }], ...more,
+  });
+  const checked = checkAnalysis(file({
+    pairs: [apart.slice(0, 12), sha("sport")],
+    numbers: [{ label: "right", value: 2, metric: "ruled_right", judge },
+      { label: "missed", value: 1, metric: "missed_repeats", judge },
+      { label: "median", value: 1, metric: "median_seconds", judge }],
+  }), "analysis.json", page);
+  expect(checked).toMatchObject({ state: "ready", claims: [{
+    cases: [page.cases.findIndex(one => one.id === apart)], unruled_skipped: 1,
+    numbers: [{ matches: true }, { matches: false, actual: 0 }, { matches: true }],
+  }] });
+  const rejects = (text: string, problem: RegExp) =>
+    expect(checkAnalysis(text, "analysis.json", page)).toMatchObject({ state: "rejected", problem: expect.stringMatching(problem) });
+  rejects(file({ filter: { judge: "llama" } }), /No judge is named llama/u);
+  rejects(file({ numbers: [{ label: "b", value: 1, metric: "bucket_reasons", judge }] }), /bucket_reasons needs bucket/u);
+  rejects(file({}, { assignments: [{ arm: page.arms[0]!.id, judge, case: split, bucket: "dates" }] }), /No bucket dates/u);
+  rejects("{", /^Not JSON/u);
+});
+
+test("hostile text reaches the page only as data, under a policy that allows no network", async () => {
+  const { run, split } = await twoPairRun();
+  const page = await buildReportPage(await reportSources([run], rulingsOf({ [split]: "same" })), at);
+  const assets = await bundlePageAssets();
+  const html = renderReportHtml(page, assets);
+  const script = html.split("<script>")[1]!.split("</script>")[0]!;
+  const style = html.split("<style>")[1]!.split("</style>")[0]!;
+  const hash = (text: string) => createHash("sha256").update(text).digest("base64");
+  expect(html).toContain(`default-src 'none'; script-src 'sha256-${hash(script)}'; style-src 'sha256-${hash(style)}';`);
+  expect(html.match(/<script/gu)).toHaveLength(2);
+  const markup = html.replace(/<script[^>]*>[\s\S]*?<\/script>|<style>[\s\S]*?<\/style>/gu, "");
+  expect(markup).not.toMatch(/<img|<a\s|\s(src|href|style)\s*=/u);
+  expect(style).not.toMatch(/@import|url\(\s*["']?https?:/u);
+  expect(script).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/u);
+  const data = JSON.parse(html.split('<script type="application/json" id="report-data">')[1]!.split("</script>")[0]!) as ReportPage;
+  const titles = data.cases.flatMap(one => one.sides?.flatMap(side => [side.title, side.summary]) ?? []);
+  expect(titles).toContain(`${HOSTILE_TITLE} sport`);
+  expect(titles.some(text => text?.startsWith(HOSTILE_SUMMARY))).toBe(true);
 });

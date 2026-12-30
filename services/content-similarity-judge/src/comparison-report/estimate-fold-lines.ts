@@ -1,8 +1,8 @@
 /** What would each fold line fold, get wrong and catch, with each judged pair standing for its weight in pairs? */
-import { LINE_REPLAY_ARMS, type LineReplayArm } from "../../cluster-stories/src/declare-line-replay";
-import type { Truth } from "./resolve-pair-truth";
+import type { LineReplayArm } from "../../../cluster-stories/src/declare-line-replay";
+import type { LineTruth } from "./resolve-pair-truth";
 
-export type LinePair = { truth: Truth; weight: number; together: Record<LineReplayArm, readonly boolean[]> };
+export type LinePair = { truth: LineTruth; weight: number; together: Record<LineReplayArm, readonly boolean[]> };
 export type Range = { low: number; high: number };
 export type LineFigure = {
   arm: LineReplayArm; value: number;
@@ -10,10 +10,8 @@ export type LineFigure = {
   stories: number; checked: number; folded: number; wrong: Range; repeats: Range;
   against_today: { stories: number; wrong: Range; repeats: Range };
 };
-export type ArmChange = { checked: number; folded: number; right: Range };
-export type ArmDifference = { value: number; gained: ArmChange; lost: ArmChange };
 
-const weigh = (pairs: readonly LinePair[], counts: (truth: Truth) => boolean) =>
+const weigh = (pairs: readonly LinePair[], counts: (truth: LineTruth) => boolean) =>
   pairs.reduce((sum, pair) => counts(pair.truth) ? sum + pair.weight : sum, 0);
 const range = (a: number, b: number): Range => ({ low: Math.min(a, b), high: Math.max(a, b) });
 
@@ -24,9 +22,9 @@ const countBothWays = (pairs: readonly LinePair[]) => ({
 });
 
 /** `today` is the current line under the current rules; every change is measured against it. */
-export function estimateFoldLines({ pairs, days, lineValues, today }: {
+export function estimateFoldLines({ pairs, days, arms, lineValues, today }: {
   pairs: readonly LinePair[]; days: readonly { folded_items: Record<LineReplayArm, readonly number[]> }[];
-  lineValues: readonly number[]; today: number;
+  arms: readonly LineReplayArm[]; lineValues: readonly number[]; today: number;
 }): LineFigure[] {
   const todayAt = lineValues.indexOf(today);
   if (todayAt < 0) throw new Error(`Today's line ${today} is not one of the replayed line values`);
@@ -38,7 +36,7 @@ export function estimateFoldLines({ pairs, days, lineValues, today }: {
     };
   };
   const now = measure("rules", todayAt);
-  return LINE_REPLAY_ARMS.flatMap(arm => lineValues.map((value, at) => {
+  return arms.flatMap(arm => lineValues.map((value, at) => {
     const { stories, checked, folded, asSame, asDifferent } = measure(arm, at);
     return {
       arm, value, stories, checked, folded,
@@ -67,17 +65,4 @@ export function narrowByRuling(
     if (pair?.truth === "unknown") unknown -= pair.weight;
     return total > 0 ? Math.max(0, 100 * unknown / total) : 0;
   });
-}
-
-/** At each value: the pairs the one-line arm folds that the rules do not, and the ones it gives up. */
-export function compareArms(pairs: readonly LinePair[], lineValues: readonly number[]): ArmDifference[] {
-  const change = (moved: readonly LinePair[]): ArmChange => {
-    const { asSame, asDifferent } = countBothWays(moved);
-    return { checked: moved.length, folded: weigh(moved, () => true), right: range(asSame.repeats, asDifferent.repeats) };
-  };
-  return lineValues.map((value, at) => ({
-    value,
-    gained: change(pairs.filter(pair => pair.together.one_line[at] && !pair.together.rules[at])),
-    lost: change(pairs.filter(pair => pair.together.rules[at] && !pair.together.one_line[at])),
-  }));
 }

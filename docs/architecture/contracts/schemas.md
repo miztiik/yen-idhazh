@@ -184,9 +184,10 @@ visible reason with the streamed thinking and answer text. Cases, inputs and
 results stamped `2026-12-29` are still read: their cases are a near-line sample,
 and their readings carry no server timings or reason flags. These are private CI
 artifacts; no Council ledger or published reader consumes them. The local
-report's settings, a person's `rulings.json` and the report's history index are
-declared in
-[`declare-canary-report.ts`](../../../services/content-similarity-judge/src/declare-canary-report.ts).
+report's settings and a person's `rulings.json` are declared in
+[`declare-canary-report.ts`](../../../services/content-similarity-judge/src/declare-canary-report.ts),
+and the analysis written after a run in
+[`declare-analysis.ts`](../../../services/content-similarity-judge/src/comparison-report/declare-analysis.ts).
 
 `packages/common-contracts/src/schemas/similarity-judge-evaluation.schema.ts` declares
 `EvaluationSetSchema`, `EvaluationLabelsSchema`, `EvaluationRunSchema` and `EvaluationReportSchema`,
