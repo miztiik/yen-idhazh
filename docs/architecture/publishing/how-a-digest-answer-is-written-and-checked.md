@@ -110,11 +110,12 @@ the previous one for a follow-up; and the instruction. The prompts make the mode
 a thinking partner rather than a lecturer: join the stories into one account,
 name who claims what and who denies it, give a cause only when a story reports
 one, say when the facts fall short, and test a view the reader offers. A model
-that can reason reads `prompts.answer_system` and the instruction for the
-question's type (`prompts.type_instructions`, ending with `prompts.closing`). A
-small model, which copies long instructions back, reads the short
-`prompts.plain_system` and instruction. Both ask for the story number after each
-fact, and for "I don't know" when the stories do not contain the answer.
+that can reason reads `prompts.answer_system`, which also asks it to bold the few
+words that answer, and the instruction for the question's type
+(`prompts.type_instructions`, ending with `prompts.closing`). A small model,
+which copies long instructions back, reads the short `prompts.plain_system` and
+instruction. Both ask for the story number after each fact, and for "I don't
+know" when the stories do not contain the answer.
 
 A model rarely looks for a denial itself. When a sentence of a story read holds a
 `prompts.dispute_words` phrase and a topic word of the question, the explanation's
@@ -144,11 +145,17 @@ read, copied story credits, an opening line about answering ("Okay, here's my
 response:"), a first line that only repeats the question, labels copied from the
 instructions ("Main point:", "Facts:"), words about the given text ("Based on the
 provided text, ..."), a sentence naming the prompt's own markers, a closing offer
-of more help, and headings, rules, emphasis and link targets. A citation
+of more help, and headings, rules and link targets. A citation
 written before a sentence moves after it, where the check and the page read it.
 The page draws no citations: it reads them to choose the sources it lists.
-A citation or word still being written is held back until whole. Nothing else is
-withheld or changed, and the page draws it as text, never as markdown or HTML.
+A citation or word still being written is held back until whole.
+
+Bold and italics stay, as pairs: the page draws them as elements, never as HTML
+from the model, and drops any stray mark. More bold would stress nothing, so at
+most `emphasis.bold_spans` phrases of `emphasis.bold_words` words stay bold, and
+a whole line never does. A list item's short label ("Cash: ...") is bold too.
+Nothing else is withheld or changed, and the page never renders the words as
+markdown or HTML.
 
 Small models often number the wrong story, or none. So once the answer is whole,
 [`cite-sentences.ts`](../../../packages/curious-chat/src/cite-sentences.ts)

@@ -56,4 +56,4 @@ Table A - By the verdict each reply named, refused replies included
 
 - [Read the report and rule on pairs](../../how-to/evaluate-content-similarity-judge.md#read-the-report-and-rule-on-pairs) - scores these readings against blind rulings.
 - [How the content similarity judge follows its thresholds](../../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md) - the judge these readings would change.
-- [What the similarity judge answers across hosted runners](what-the-similarity-judge-answers-across-runners.md) - the live judge's readings.
+- [What the similarity judge answers across hosted runners](what-the-similarity-judge-answers-across-runners.md) - Gemma 4 12B's readings with the committed prompt.

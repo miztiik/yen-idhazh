@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Film (worldwide gross)",
+    "y": "Worldwide collection (\u20b9 crore)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-rpn3f45a1pznfw81",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Hanuman Ansh: \u20b9404.72 cr India gross","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Premada Oorali: \u20b9136.39 cr domestic gross","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Bethlehem Kudumba Unit: \u20b9332.65 cr worldwide","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Main Vaapas Aaunga: \u20b999.39 cr worldwide","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Bethlehem Kudumba Unit India gross: \u20b9192.65 cr","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Bethlehem Kudumba Unit overseas: \u20b9140 cr","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1599-1612","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "4047200000"},
+    {"derived": null,"element_id": "quantity-2168-2181","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1394700000"},
+    {"derived": null,"element_id": "quantity-2759-2772","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "3326500000"},
+    {"derived": null,"element_id": "quantity-3386-3398","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "993900000"},
+    {"derived": null,"element_id": "quantity-2794-2807","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1926500000"},
+    {"derived": null,"element_id": "quantity-2829-2839","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1400000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India's 2026 Surprise Box-Office Hits",
+  "type": "bar",
+  "version": "2026-11-25"
+}
