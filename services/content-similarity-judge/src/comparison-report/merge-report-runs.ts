@@ -1,0 +1,100 @@
+/** Which judges, prompts, cases and readings do several run folders hold together? */
+import type { MatrixCase, MatrixInput, MatrixReading } from "../declare-canary-matrix";
+import { matrixSchedule } from "../read-canary-matrix";
+import type { ReportRunFolder } from "./read-report-runs";
+
+export type MergedJudge = { key: string; name: string; models_file: string; weights: string | null };
+export type MergedArm = { id: string; run_ids: string[]; system: string; reask: string; reason_max_chars: number; judges: number[] };
+export type MergedCase = MatrixCase & { other_text_runs: string[] };
+export type MergedReading = { arm: number; judge: number; case_id: string; reading: MatrixReading; cpu: string | null };
+export type MergedRun = { run_id: string; arm: number; git_sha: string; runtime: string; judges: string[]; folder: string };
+export type MergedRuns = {
+  judges: MergedJudge[]; arms: MergedArm[]; cases: MergedCase[]; readings: MergedReading[]; runs: MergedRun[];
+};
+
+/** Run ids grow over time; a folder with no result files yet sorts last. */
+const runOrder = (run: ReportRunFolder) =>
+  run.results.map(result => BigInt(result.run_id)).sort((a, b) => a < b ? -1 : 1)[0] ?? null;
+const byAge = (a: ReportRunFolder, b: ReportRunFolder) => {
+  const [left, right] = [runOrder(a), runOrder(b)];
+  if (left === null || right === null) return left === right ? 0 : left === null ? 1 : -1;
+  return left < right ? -1 : left > right ? 1 : 0;
+};
+
+const promptOf = ({ prompt }: MatrixInput) => JSON.stringify([prompt.system, prompt.reask]);
+const textOf = (one: MatrixCase) => JSON.stringify([one.left.summary, one.right.summary]);
+
+export function mergeReportRuns(folders: readonly ReportRunFolder[]): MergedRuns {
+  if (folders.length === 0) throw new Error("Name at least one --results folder");
+  const ordered = [...folders].sort(byAge);
+  const judges: MergedJudge[] = [];
+  const arms: (MergedArm & { prompt: string })[] = [];
+  const cases = new Map<string, MergedCase>();
+  const readings = new Map<string, MergedReading>();
+  const weights = new Map<string, { digest: string; folder: string }>();
+  const runs: MergedRun[] = [];
+
+  const judgeAt = (model: MatrixInput["settings"]["models"][number], folder: string) => {
+    const at = judges.findIndex(one => one.key === model.key);
+    if (at < 0) return judges.push({ key: model.key, name: model.name, models_file: model.models_file, weights: null }) - 1;
+    if (judges[at]!.models_file !== model.models_file) {
+      throw new Error(`${folder}: judge ${model.key} names ${model.models_file}, another run ${judges[at]!.models_file}`);
+    }
+    return at;
+  };
+
+  for (const { folder, input, results } of ordered) {
+    const runIds = [...new Set(results.map(result => result.run_id))].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : 1);
+    const prompt = promptOf(input);
+    let armAt = arms.findIndex(one => one.prompt === prompt);
+    if (armAt < 0) {
+      armAt = arms.push({ prompt, id: runIds[0] ?? `unread-${arms.length + 1}`, run_ids: [], judges: [],
+        system: input.prompt.system, reask: input.prompt.reask, reason_max_chars: input.settings.reason_max_chars }) - 1;
+    }
+    const arm = arms[armAt]!;
+    arm.run_ids.push(...runIds.filter(id => !arm.run_ids.includes(id)));
+
+    for (const one of input.cases) {
+      const held = cases.get(one.id);
+      if (!held) cases.set(one.id, { ...one, other_text_runs: [] });
+      else if (held.expected !== one.expected || (held.cohort === "known") !== (one.cohort === "known")) {
+        throw new Error(`${folder}: case ${one.id} has another expected answer than in an earlier run`);
+      } else if (textOf(held) !== textOf(one)) held.other_text_runs.push(runIds[0] ?? folder);
+    }
+
+    for (const model of input.settings.models) {
+      const judge = judgeAt(model, folder);
+      if (!arm.judges.includes(judge)) arm.judges.push(judge);
+      for (let slice = 0; slice < input.slices; slice++) {
+        const result = results.find(one => one.model === model.key && one.slice === slice);
+        const observed = result?.model_observation.files[0];
+        if (observed) {
+          judges[judge]!.weights ??= `${observed.repo}/${observed.file}`;
+          const seen = weights.get(`${armAt}:${judge}`);
+          if (seen && seen.digest !== observed.content_id.digest) {
+            throw new Error(`${folder}: judge ${model.key} was read with other weights than in ${seen.folder}`);
+          }
+          weights.set(`${armAt}:${judge}`, { digest: observed.content_id.digest, folder });
+        }
+        for (const one of matrixSchedule(input, slice)) {
+          const slot = result?.slots.find(candidate => candidate.case_id === one.id);
+          const reading: MatrixReading = slot?.reading ?? { state: "not_started" };
+          const key = `${armAt}:${judge}:${one.id}`;
+          // A newer run's reading replaces an older one; an unstarted slot never replaces a reading.
+          if (!readings.has(key) || reading.state !== "not_started") {
+            readings.set(key, { arm: armAt, judge, case_id: one.id, reading, cpu: slot?.host ?? null });
+          }
+        }
+      }
+    }
+    for (const id of runIds.length ? runIds : [`unread ${folder}`]) {
+      const own = results.filter(result => result.run_id === id);
+      runs.push({ run_id: id, arm: armAt, git_sha: input.git_sha, folder,
+        runtime: own[0]?.runtime.build ?? "not started", judges: [...new Set(own.map(result => result.model))] });
+    }
+  }
+  return {
+    judges, cases: [...cases.values()], readings: [...readings.values()], runs,
+    arms: arms.map(({ prompt: _, ...arm }) => arm),
+  };
+}
