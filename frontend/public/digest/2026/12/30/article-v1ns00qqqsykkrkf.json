@@ -1,0 +1,82 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Land category (per Adani)",
+    "y": "Acres cited by Congress"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m16",
+      "m17",
+      "m18",
+      "m19",
+      "m20",
+      "m21",
+      "m22",
+      "m23"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-v1ns00qqqsykkrkf",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "42,455 acres","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "41,044 acres","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "1,411 acres","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "36,973 acres","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "19,724 acres","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "31,705 acres","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "23,859 acres","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "7,166 acres","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1530-1542","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "acre","value": "42455"},
+    {"derived": null,"element_id": "quantity-1741-1753","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "acre","value": "41044"},
+    {"derived": null,"element_id": "quantity-1983-1994","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "acre","value": "1411"},
+    {"derived": null,"element_id": "quantity-2684-2696","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "acre","value": "36973"},
+    {"derived": null,"element_id": "quantity-5342-5354","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "acre","value": "19724"},
+    {"derived": null,"element_id": "quantity-4104-4116","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "acre","value": "31705"},
+    {"derived": null,"element_id": "quantity-7498-7510","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "acre","value": "23859"},
+    {"derived": null,"element_id": "quantity-5795-5806","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "acre","value": "7166"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m16","source_text": null,"text": "Adani","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m17","source_text": null,"text": "Adani","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m18","source_text": null,"text": "Adani","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m19","source_text": null,"text": "Adani","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m20","source_text": null,"text": "Adani","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m21","source_text": null,"text": "Adani","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m22","source_text": null,"text": "Adani","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m23","source_text": null,"text": "Adani","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Adani's Breakdown of Congress's Acreage Claim",
+  "type": "bar",
+  "version": "2026-11-25"
+}
