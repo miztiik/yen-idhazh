@@ -283,7 +283,7 @@ separate.
 
 ## Current corpus family
 
-The native scratch-only corpus service (`services/harvest-corpus`) uses
+The native corpus service (`services/harvest-corpus`) uses
 `/api/2026-12-06` on the isolated `corpus` listener. Constants live in
 `services/harvest-corpus/src/create-corpus-app.ts`.
 
@@ -295,6 +295,7 @@ Table J - Corpus operations
 | J2 | POST | `/api/2026-12-06/harvest-corpus` | Compatibility alias for J1; shares its single admission. |
 | J3 | GET | `/api/2026-12-06/get-corpus-health` | Read process and admission state. |
 | J4 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and result schemas. |
+| J5 | POST | `/api/2026-12-06/harvest-and-publish-corpus` | Prepare from current planner text and publish the corpus and receipt in a leased invocation. |
 
 Exact paths, 405 method refusals, one-work-request admission and
 the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).

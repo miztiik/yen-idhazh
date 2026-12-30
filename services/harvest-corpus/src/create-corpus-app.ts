@@ -11,11 +11,14 @@ import type { CorpusSettings } from "./load-corpus-settings";
 import { createCorpusEvent, createCorpusRefusal, emitCorpusEvent } from "./create-corpus-event";
 import type { CorpusDiagnostic } from "./create-corpus-event";
 import { runCorpusOperation } from "./run-corpus-operation";
+import { publishCorpusOperation } from "./publish-corpus-operation";
 
 // This date identifies the HTTP protocol independently of saved payload dates.
 export const CORPUS_API_PREFIX = "/api/2026-12-06";
 export const PREPARE_CORPUS_UPDATE_PATH = `${CORPUS_API_PREFIX}/prepare-corpus-update`;
 export const HARVEST_CORPUS_PATH = `${CORPUS_API_PREFIX}/harvest-corpus`;
+export const PUBLISH_CORPUS_PATH = `${CORPUS_API_PREFIX}/harvest-and-publish-corpus`;
+export const CORPUS_LEASE_HEADER = "x-idhazh-corpus-lease";
 export const CORPUS_HEALTH_PATH = `${CORPUS_API_PREFIX}/get-corpus-health`;
 export const CORPUS_SCHEMA_PATH = `${CORPUS_API_PREFIX}/get-corpus-schema`;
 
@@ -34,8 +37,13 @@ export function createCorpusApp(input: {
   app.all(CORPUS_SCHEMA_PATH, c => c.req.method === "GET"
     ? c.json({ request: z.toJSONSchema(HarvestCorpusRequestSchema), result: z.toJSONSchema(CorpusSealSchema) }, 200, { "Cache-Control": "no-store" })
     : c.json({ code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" }));
-  app.on("ALL", [PREPARE_CORPUS_UPDATE_PATH, HARVEST_CORPUS_PATH], async c => {
+  const publication = input.startup.publication;
+  app.on("ALL", publication === undefined ? [PREPARE_CORPUS_UPDATE_PATH, HARVEST_CORPUS_PATH] : [PUBLISH_CORPUS_PATH], async c => {
     if (c.req.method !== "POST") return c.json({ code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "POST" });
+    if (publication !== undefined && (c.req.header("origin") !== undefined
+      || c.req.header(CORPUS_LEASE_HEADER) !== publication.lease)) {
+      return c.json({ code: "FORBIDDEN" }, 403, { "Cache-Control": "no-store" });
+    }
     const parent = readTraceContext({
       traceparent: c.req.header("traceparent"), tracestate: c.req.header("tracestate"),
     });
@@ -60,8 +68,9 @@ export function createCorpusApp(input: {
     if (consumed) { refuse("WORK_ALREADY_ACCEPTED", 409); return c.json({ code: "WORK_ALREADY_ACCEPTED" }, 409, headers); }
     consumed = true;
     c.env?.disableIdleTimeout?.();
-    const signal = AbortSignal.any([cancellation.signal, c.req.raw.signal]);
-    const operation = runCorpusOperation({
+    // An HTTP disconnect must not interrupt confirmation of an admitted push.
+    const signal = publication === undefined ? AbortSignal.any([cancellation.signal, c.req.raw.signal]) : cancellation.signal;
+    const operation = (publication === undefined ? runCorpusOperation : publishCorpusOperation)({
       ...input, ...(parsed.data.max_items === undefined ? {} : { maxItems: parsed.data.max_items }), signal,
     });
     work = operation;

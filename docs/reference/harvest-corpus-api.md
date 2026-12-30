@@ -9,25 +9,24 @@ to the published site.
 
 ## Current availability
 
-The scheduled and manual **Content refresh** commands prepare an optional
-corpus update before starting the Publisher. The native caller acquires
-current-attempt Article copies and pins the manifest and its named parts
-from fetched `main` in private scratch. It calls the existing listener once
-and writes the handoff only when the returned result matches the saved seal.
-Any refusal leaves mandatory assembly and its separate worker download
-unchanged. Assembly recovery does not harvest.
+The scheduled and manual **Content refresh** commands run the optional
+`harvest-corpus` job from the current planner text artifact. This job does
+not wait for model Work or assembly. The TypeScript Corpus listener reads
+the named corpus files from fetched `main`, prepares in private scratch,
+and writes the change and its receipt together. Digest publication and
+assembly recovery do not harvest.
 
 `dataset_root` names one lower-case folder directly under `corpus/`. The
 current collection is `corpus/harvested-articles/` on `main`: `corpus.meta.json`
 and its named `active/` parts. The separate `squash-main-history.meta.json` records the
 [Gardener history job's](../architecture/publishing/idhazh-gardener.md) last
-cleanup, not the last harvest. The API writes only to private scratch under
-`backend/var`; requests cannot choose the committed destination. There is no
+cleanup, not the last harvest. The preparation route writes only to private
+scratch under `backend/var`; requests cannot choose the committed destination. There is no
 manual purge route.
 
-The [digest publisher](../architecture/publishing/committing.md) verifies the
-sealed output against each proposed parent and lands an applied update with
-its receipt. To verify an update, look for `status: applied` in
+The Corpus API uses the [shared exact-base writer](../architecture/publishing/committing.md).
+An intervening corpus change refuses the old draft instead of overwriting it.
+To verify an update, look for `status: applied` in
 [`harvest-corpus-runs`](../architecture/contracts/state-ledgers.md#what-each-ledger-answers)
 for the matching run ID and attempt. Neither a green digest nor a private
 `prepared` result proves the corpus changed.
@@ -40,6 +39,7 @@ Table A - Native operations
 | A2 | POST | `/api/2026-12-06/harvest-corpus` | Compatibility alias for A1, with the same inputs, result and single admission. |
 | A3 | GET | `/api/2026-12-06/get-corpus-health` | Read process availability, admission state and effective settings without harvesting. |
 | A4 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and terminal-seal schemas. |
+| A5 | POST | `/api/2026-12-06/harvest-and-publish-corpus` | Prepare and publish to `main` in the leased job-local listener. |
 
 Unknown or trailing-slash routes return 404; wrong methods return 405 and
 `Allow`. A valid work request consumes the listener's single admission even
@@ -84,25 +84,14 @@ with the `corpus` group on `127.0.0.1:8792`.
 
 ## Input and eligibility
 
-New candidates come only from the current digest attempt's saved worker Article
-files. The API does not open publisher pages or read plans, summaries or scores.
-Separate optional acquisition downloads each proven current-attempt worker
-archive through the same bounded authenticated transport and ZIP reader as
-native digest intake. It extracts only name-checked Article members.
-Its platform requests and private staging share the configured
-`operation_timeout_ms` bound. The private handoff names the current Publisher
-writer, and only that job attempt can admit the sealed update. Retained
-recovery does not take corpus updates. Corpus input is separated from
-mandatory assembly inputs: only artifacts matching the run and revision and
-created within the matching current-attempt work job's execution window enter
-the private Article cohort. Earlier-attempt artifacts can still serve assembly,
-but never harvesting. Missing or ambiguous provenance is a typed refusal.
-Date-only Article filenames do not independently prove run provenance; the API
-binds the caller's exact root and rejects foreign directory layouts, not a
-foreign file disguised as a valid current Article.
-The supported download is flat, with `<item_id>.article.json` filenames.
-The API inspects the bounded batch in filename order. Missing input reports
-`no_input`; invalid provenance refuses rather than reporting an assessed empty batch.
+The publishing route reads only the current planner attempt's
+`selected-articles.json`, matched to the run, attempt, digest day and
+producer revision. It does not open publisher pages, Work archives or summaries.
+The scratch preview can still read a named directory of saved worker Article files.
+Preview's legacy download is flat, with `<item_id>.article.json` filenames.
+The preview inspects those in filename order; publication inspects the planner
+selection in its saved order. Missing preview input reports `no_input`;
+a foreign execution is refused rather than reported as an assessed empty batch.
 
 Each saved Article is validated before its canonical-address SHA-256 is
 recomputed. Successful extractions with nonblank sanitized text and no recorded

@@ -51,7 +51,8 @@ jobs:
     continue-on-error: true
     outputs:
       date: ${{ steps.collect.outputs.date }}
-      article_artifact_id: ${{ steps.article-artifact.outputs.artifact-id }}
+      corpus_artifact_id: ${{ steps.article-artifact.outputs.artifact-id }}
+      article_artifact_id: ${{ steps.model.outcome == 'success' && steps.model.outputs.model_observation != '' && steps.article-artifact.outputs.artifact-id || '' }}
       dispatch_count: ${{ steps.collect.outputs.dispatch_count }}
       matrix: ${{ steps.collect.outputs.matrix }}
       shard_timeout_minutes: ${{ steps.controls.outputs.shard_timeout_minutes }}
@@ -172,6 +173,18 @@ jobs:
           DISPATCH_FAITHFULNESS: ${{ inputs.faithfulness }}
         run: bun run services/feed-ingest-plan/scripts/read-digest-run-controls.ts
 
+      - name: Upload completed planner article text
+        id: article-artifact
+        if: ${{ !cancelled() && steps.controls.outcome == 'success' && steps.collect.outputs.selected_count > 0 }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: planner-article-text-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ steps.collect.outputs.selected_articles_artifact }}
+            ${{ steps.collect.outputs.parsed_articles_artifact }}
+          retention-days: 14
+          if-no-files-found: error
+
       # Select one archive for every shard, cache key and runtime stamp.
       - id: runtime
         name: Say which llama.cpp build this run installs
@@ -193,19 +206,47 @@ jobs:
           bun install --frozen-lockfile --cwd services/llama-serving
           bun run --no-install services/llama-serving/src/run-serving-job.ts describe --config-root config
 
-      # The artifact id is the signal that the day has something to work.
-      - name: Upload completed planner article text
-        id: article-artifact
-        if: ${{ !cancelled() && steps.model.outcome == 'success' && steps.model.outputs.model_observation != '' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: planner-article-text-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ steps.collect.outputs.selected_articles_artifact }}
-            ${{ steps.collect.outputs.parsed_articles_artifact }}
-          retention-days: 14
-          if-no-files-found: error
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
+  harvest-corpus:
+    needs: plan-feed-ingestion
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.plan-feed-ingestion.outputs.corpus_artifact_id != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/publication-runtime/
+            /.github/actions/upload-run-log/
+            /config/
+            /packages/common-contracts/
+            /packages/data-delivery/
+            /packages/ledger-file-writer/
+            /services/harvest-corpus/
+            /services/serve-pipeline-apis/
+      - uses: ./.github/actions/publication-runtime
+      - name: Install the corpus listener
+        run: |
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/harvest-corpus
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.plan-feed-ingestion.outputs.corpus_artifact_id }}
+          path: backend/var/harvest-corpus/selection
+          digest-mismatch: error
+      - name: Harvest and publish the corpus
+        env:
+          ACCOUNTING_DAY: ${{ needs.plan-feed-ingestion.outputs.date }}
+          DISPATCH_COUNT: ${{ needs.plan-feed-ingestion.outputs.dispatch_count }}
+        run: >-
+          bun run --no-install services/harvest-corpus/src/run-corpus-task.ts
+          --selection backend/var/harvest-corpus/selection/selected-articles.json --permit-push
       - uses: ./.github/actions/upload-run-log
         if: always()
 
@@ -597,12 +638,10 @@ jobs:
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
-          CORPUS_TRIGGER: ${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }}
         run: >-
           bun run --no-install services/digest-publisher/src/run-digest-publisher.ts
           --source current --mode publish --permit-push --runner ubuntu-latest
           --workspace "$PUBLISHER_WORKSPACE" --dispatch-count "$DISPATCH_COUNT"
-          --corpus-trigger "$CORPUS_TRIGGER"
 
       - name: Rebuild the site against the tree that was pushed
         working-directory: frontend
@@ -645,7 +684,6 @@ jobs:
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/publisher-command-result.json
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/publisher-receipt.json
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/task-performance/
-            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/corpus-task/task-performance/
             ${{ env.PUBLISHER_WORKSPACE }}/review-task/task-performance/
           retention-days: 7
           if-no-files-found: ignore

@@ -4,7 +4,7 @@ import {
   AccountingDaySchema, CORPUS_VERSION, PositiveCountSchema, RunIdSchema, corpusReceiptContract,
 } from "@idhazh/common-contracts";
 import type { CorpusReceiptRow } from "@idhazh/common-contracts";
-import type { CorpusObservation } from "@idhazh/harvest-corpus/contracts";
+import type { CorpusObservation } from "./declare-corpus-contracts";
 
 export const CORPUS_LEDGER = "harvest-corpus-runs";
 export const corpusAttemptProjection = {
