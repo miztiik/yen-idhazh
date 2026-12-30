@@ -331,6 +331,14 @@ in code and in the model files, such as whether a model reasons first. The cost:
 the smallest model still sometimes copies the instructions back, and no wording
 tested stopped it.
 
+### A two-part question is told to answer each part
+
+A question such as "why did it strike, and who gains?" was answered for its
+first part only. The note stays on a narrow margin: on six two-part questions
+(Qwen3.8 2B, GPU build on a `macos-15` Apple M1 runner) the faithfulness grader
+gave 0.93 with it and 0.81 without, while reading the answers found faults both
+ways.
+
 ### Searches beside the question
 
 A planned search only adds a ranking, and only once a story answers the question
