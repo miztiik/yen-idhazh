@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Land Category",
+    "y": "Acres"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-sd6dqy4v0rbh9yg8",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "No connection (42,455 acres)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Mineral blocks via auction (23,859 acres)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Planning/pre-development stage (31,705 acres)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Government-owned mines as contractor (36,973 acres)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "No connection (~42,500 acres)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3837-3849","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "acre","value": "42455"},
+    {"derived": null,"element_id": "quantity-4287-4299","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "acre","value": "23859"},
+    {"derived": null,"element_id": "quantity-4045-4057","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "acre","value": "31705"},
+    {"derived": null,"element_id": "quantity-3948-3960","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "acre","value": "36973"},
+    {"derived": null,"element_id": "quantity-2963-2975","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "acre","value": "42500"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Adani's Breakdown of Alleged Land Acres",
+  "type": "bar",
+  "version": "2026-11-25"
+}

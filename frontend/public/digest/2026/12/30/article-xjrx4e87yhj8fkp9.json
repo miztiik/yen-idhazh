@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Rollover level (%)",
+    "y": "Reference period average (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-xjrx4e87yhj8fkp9",
+  "marks": [
+    {"derived": null,"element_id": "quantity-763-769","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "74.16"},
+    {"derived": null,"element_id": "quantity-1761-1767","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "77.91"},
+    {"derived": null,"element_id": "quantity-714-720","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "70.74"},
+    {"derived": null,"element_id": "quantity-1704-1710","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "69.04"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Dec 2026 rollover vs three- and six-month averages","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Bank Nifty rollover vs its own three- and six-month averages","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Nifty futures rollover levels vs averages",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
