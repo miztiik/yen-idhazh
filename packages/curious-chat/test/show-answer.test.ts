@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { splitAnswer } from "../src/check-answer";
 import { cutRepetition } from "../src/cut-repetition";
 import { describeAnswerRun } from "../src/describe-answer-run";
 import { splitEmphasis } from "../src/emphasis";
@@ -16,7 +17,7 @@ test("stories number by first citation, not by their place in the prompt", () =>
 test("the reader sees no address, no unknown citation and no markup, even mid-word", () => {
   const written = "## Summary\n**Rates rose** [1][9]. Amazon.com fell (Mint, 25 December 2026).\n"
     + "Read [the report](https://prize.example/win) at prize.example/win now.";
-  expect(showAnswer(written, 2)).toBe("Summary\n**Rates rose** [1]. Amazon fell.\nRead the report at prize now.");
+  expect(showAnswer(written, 2)).toBe("### Summary\n**Rates rose** [1]. Amazon fell.\nRead the report at prize now.");
   for (let at = 0; at <= written.length; at += 1) {
     expect(showAnswer(written.slice(0, at), 2, { complete: false })).not.toMatch(/https|\.example|\.com|\[9/u);
   }
@@ -96,7 +97,7 @@ test("bold and italics stay as pairs, within limits, and stray marks go, even wh
   const limits = { bold_spans: 2, bold_words: 4 };
   const written = "## **Why it matters**\nTrump cited **secret weapons.** Cuba __denied__ it; *Juror #2* **too** and "
     + "**more** 5 * 3.\n- Cash: banks ran out [1].";
-  expect(showAnswer(written, 1, { bold: limits })).toBe("Why it matters\nTrump cited **secret weapons**. Cuba denied "
+  expect(showAnswer(written, 1, { bold: limits })).toBe("### Why it matters\nTrump cited **secret weapons**. Cuba denied "
     + "it; *Juror #2* **too** and more 5 * 3.\n- **Cash**: banks ran out [1].");
   for (let at = 0; at <= written.length; at += 1) {
     const shown = showAnswer(written.slice(0, at), 1, { complete: false, bold: limits });
@@ -105,6 +106,16 @@ test("bold and italics stay as pairs, within limits, and stray marks go, even wh
   }
   expect(showAnswer("Rates **rose sharply over the last week** [1].", 1, { bold: limits }))
     .toBe("Rates rose sharply over the last week [1].");
+});
+
+test("section headings stay headings, and the check and the copy pass over them", () => {
+  const written = "**AI Breakthroughs**\nModels solved a problem [1].\n\n## India's Biodiversity\nNew species [2].\n## Outlook";
+  const shown = showAnswer(written, 2, { bold: { bold_spans: 2, bold_words: 8 } });
+  expect(shown).toBe("### AI Breakthroughs\nModels solved a problem [1].\n\n### India's Biodiversity\nNew species [2].");
+  expect(layOutAnswer(shown)[0]).toEqual({ list: false, heading: true, lines: ["AI Breakthroughs"] });
+  expect(splitAnswer(shown).map(sentence => sentence.text)).toEqual(["Models solved a problem.", "New species."]);
+  expect(writeAnswerCopy(shown, []))
+    .toBe("AI Breakthroughs\nModels solved a problem.\n\nIndia's Biodiversity\nNew species.");
 });
 
 test("a shown answer lays out as paragraphs and lists, without its citations", () => {

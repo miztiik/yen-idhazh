@@ -94,12 +94,12 @@ test("a turn streams the whole answer, unsupported claims included, and never sh
   expect(primed).toEqual([settings.intent.prefill, undefined]);
 });
 
-test("a model that cannot reason plans too, and reads the short prompt", async () => {
+test("every model plans, then reads the same answer prompt", async () => {
   const { model, asked, read } = recorded(PLAN.replace("status", "why"), "He died at 96 [1].");
   const result = await runChatTurn(request("why did clint eastwood die"), { model, judges: judges(5), reader }, settings);
   expect([asked.length, result.trace.query!.type]).toEqual([2, "why"]);
-  expect(read[1]![1]!.content).toContain(settings.prompts.plain_why_instruction);
-  expect(read[1]![0]!.content).toContain("You are Kurious.");
+  expect(read[1]![1]!.content).toContain(settings.prompts.type_instructions.why);
+  expect(read[1]![0]!.content).toContain("You are Kurious, a thinking partner");
 });
 
 test("when no story answers, the chat says so itself; with no story at all, there is nothing to say", async () => {
@@ -173,6 +173,19 @@ test("a model that can reason gets room to, and one that writes no answer is ask
   await runChatTurn(request("is clint eastwood alive"), { model: off.model, judges: judges(5), reader },
     { ...settings, think: false, intent: { ...settings.intent, think: false } });
   expect([off.asked[1], off.thought]).toEqual([settings.budgets.desktop.answer_tokens, [false, false]]);
+});
+
+test("a model that writes nothing is asked again with its answer started", async () => {
+  const { reply_start } = settings.prompts;
+  const silent = recorded(PLAN, "", `${reply_start} he died at 96 [1].`);
+  const result = await runChatTurn(
+    request("is clint eastwood alive"), { model: silent.model, judges: judges(5), reader }, settings);
+  expect([result.shown, silent.primed[2]]).toEqual([`${reply_start} he died at 96 [1].`, reply_start]);
+  // A second reply that adds nothing leaves no answer.
+  const mute = recorded(PLAN, "", reply_start);
+  const none = await runChatTurn(
+    request("is clint eastwood alive"), { model: mute.model, judges: judges(5), reader }, settings);
+  expect(none.shown).toBe("");
 });
 
 test("plain small talk is answered without the model; the model's CHAT holds only when no story answers", async () => {

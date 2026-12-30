@@ -5,7 +5,6 @@ import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { ChatConfigSchema, type ChatEvaluationSettings } from "@idhazh/curious-chat/chat-config";
 import { saysNotCovered } from "@idhazh/curious-chat/check-answer";
 import { namesAddress } from "@idhazh/curious-chat/find-address";
-import { orderCitedStories } from "@idhazh/curious-chat/order-cited-stories";
 import {
   answerCorrectness, answerRelevancy, contextPrecision, contextRecall, faithfulness as faithfulShare, harmonicMean,
 } from "@idhazh/curious-chat/score-rag-turn";
@@ -55,7 +54,7 @@ export interface ProfileScore {
   answered: Share;
   refused: Share;
   faithful: Share;
-  /** Citations the model wrote that name a story answering the question. */
+  /** Citations in the shown answer that name a story answering the question. */
   citationAccuracy: Share;
   unsupportedSentences: Share;
   unsupportedNumbers: Share;
@@ -153,7 +152,7 @@ export function scoreRun(
   const answerable = asked.filter(record => record.expect === "answer");
   const unanswerable = asked.filter(record => record.expect === "not_in_digest");
   const answered = answerable.filter(isAnswered);
-  // What the model wrote: its claims and the stories it cited.
+  // What the reader got: its claims and the stories it cites.
   const drafted = answerable.filter(record => record.error === null && claimsOf(record).length > 0);
   const claims = drafted.flatMap(claimsOf);
   const scores = new Map(faithfulness.grades.map(grade => [grade.case_id, grade.score]));
@@ -185,7 +184,7 @@ export function scoreRun(
       return !one?.claims || !one.correctness;
     }).length,
     cited: {
-      part: answered.filter(record => orderCitedStories(shownAnswer(record)).length > 0).length,
+      part: answered.filter(record => claimsOf(record).some(sentence => sentence.wrote.length > 0)).length,
       whole: answered.length,
     },
     answered: { part: answered.length, whole: answerable.length },
