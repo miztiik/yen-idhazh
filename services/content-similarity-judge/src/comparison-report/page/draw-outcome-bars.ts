@@ -115,7 +115,7 @@ export function createOutcomeBars(ctx: ReportContext, container: HTMLElement) {
       group.append("path").attr("class", "judge-mark").attr("d", judgePath(row.judge, 6)).attr("transform", `translate(12,${top0 + 18})`);
       group.append("text").attr("class", "row-label").attr("x", 26).attr("y", top0 + 22).text(judge.name);
       const stats = `median ${row.seconds ? count(row.seconds.median) : "-"} s, known ${row.known.right} of ${row.known.total}, planted ${row.planted}`;
-      const note = partial ? `partial: ${row.counts.done} of ${row.counts.scheduled} read`
+      const note = partial ? `${judge.current ? "today's judge, " : ""}partial: ${row.counts.done} of ${row.counts.scheduled} read`
         : columns.length === 0 ? stats : judge.current ? "today's judge" : "";
       if (note) group.append("text").attr("class", "row-note").attr("x", 26).attr("y", top0 + 38).text(note);
 

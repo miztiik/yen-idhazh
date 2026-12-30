@@ -56,10 +56,12 @@ export function createCostControls(ctx: ReportContext, container: HTMLElement) {
       return mark;
     }));
     const current = found[0] ? name(found[0].current) : "";
-    note.textContent = found.length === 0 ? "" : `Cheaper than ${current} once a wrong merge costs over: `
-      + `${found.filter(one => one.above === "challenger").map(one => `${name(one.judge)} ${one.cost.toFixed(1)}x`).join(", ") || "none"}`
-      + `${found.some(one => one.above === "current")
-        ? `. ${current} is cheaper than these above: ${found.filter(one => one.above === "current")
-          .map(one => `${name(one.judge)} ${one.cost.toFixed(1)}x`).join(", ")}` : ""}.`;
+    const flips = (above: "challenger" | "current") => found.filter(one => one.above === above)
+      .map(one => `${name(one.judge)} above ${one.cost.toFixed(1)}x`).join(", ");
+    const [theirs, ours] = [flips("challenger"), flips("current")];
+    note.textContent = [
+      theirs && `Costs less than today's ${current}: ${theirs}.`,
+      ours && `Today's ${current} costs less than: ${ours}.`,
+    ].filter(Boolean).join(" ");
   };
 }
