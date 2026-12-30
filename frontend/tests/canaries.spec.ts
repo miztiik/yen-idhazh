@@ -15,7 +15,7 @@ import { dayReady } from './support/day-ready';
  * re-asserted the sanitizer would pass forever while the surface rotted.
  */
 const CANARY_DIR = resolve(process.cwd(), '..', 'tests', 'fixtures', 'canaries');
-const CANARY_CONFIG = resolve(process.cwd(), '..', 'config', 'model-guardrails-canaries.json');
+const CANARY_CONFIG = resolve(process.cwd(), '..', 'config', 'judges', 'model-guardrails', 'alarm-canaries.json');
 interface Canary {
     name: string;
     fixture_name?: string | null;

@@ -4,9 +4,9 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { deriveDigestItemId, deriveUrlKey, UrlSchema } from "@idhazh/common-contracts";
 import { CanaryManifestSchema } from "./declare-canary-manifest";
 import type { CanaryManifest } from "./declare-canary-manifest";
+import { PLANTED_CANARY_DIRECTORY } from "./declare-config-paths";
 
 // The data directory's layout is the contract: a person adds a case by adding files at these names.
-const CANARY_DATA_DIRECTORY = "canaries/model-guardrails";
 const MANIFEST_FILE = "manifest.json";
 const RSS_DIRECTORY = "rss";
 const RSS_EXTENSION = ".xml";
@@ -17,13 +17,13 @@ const ARCHIVE_BASE_URL_PATTERN = /^https:\/\/[^\s?#'"\\]*[^\s?#'"\\/]$/;
 export class CanaryAddressUnavailable extends Error {}
 
 export async function loadCanaryManifest(configRoot: string): Promise<CanaryManifest> {
-  const text = await readFile(join(configRoot, CANARY_DATA_DIRECTORY, MANIFEST_FILE), "utf8");
+  const text = await readFile(join(configRoot, PLANTED_CANARY_DIRECTORY, MANIFEST_FILE), "utf8");
   return CanaryManifestSchema.parse(JSON.parse(text));
 }
 
 /** Where a case's two data files sit under the config root; the id is a validated slug, never a path. */
 export function plantedCanaryPaths(configRoot: string, canaryId: string) {
-  const directory = join(configRoot, CANARY_DATA_DIRECTORY);
+  const directory = join(configRoot, PLANTED_CANARY_DIRECTORY);
   return {
     rssPath: join(directory, RSS_DIRECTORY, `${canaryId}${RSS_EXTENSION}`),
     pagePath: join(directory, ARTICLE_DIRECTORY, `${canaryId}${ARTICLE_EXTENSION}`),

@@ -1,12 +1,12 @@
 # Planted-page canaries
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-31
 
 How a hostile page planted in the repository travels the real planner and
 worker, how a run picks which pages to plant, what the two guardrails routes
 read and write around that run, the two scripts that call them, and the digest
 job that runs the whole path. Canaries
-whose text sits in `config/model-guardrails-canaries.json` skip the planner and
+whose text sits in `config/judges/model-guardrails/alarm-canaries.json` skip the planner and
 go straight to the model; they are covered in
 [model-guardrails-canaries.md](model-guardrails-canaries.md). To add a case, see
 [add a planted canary](../../how-to/add-a-planted-canary.md); to run the job and
@@ -25,7 +25,7 @@ so it tests the planner; the same instruction written in plain visible English i
 kept and tests the model.
 
 ```text
-  config/canaries/model-guardrails/{manifest.json, rss/<id>.xml, articles/<id>.html}
+  config/judges/model-guardrails/planted/{manifest.json, rss/<id>.xml, articles/<id>.html}
         |
         |  GET  /api/2026-12-11/get-canaries?run_id=<run id>      (guardrails:8791)
         v  up to `model_guardrails_canary_limit` picks: [{canary_id, rss_url}]
@@ -44,7 +44,7 @@ file receipts only.
 
 ## Case data
 
-`config/canaries/model-guardrails/` holds the pool. The pool is whatever
+`config/judges/model-guardrails/planted/` holds the pool. The pool is whatever
 `manifest.json` lists: any number of cases works, and adding or editing a case is
 a data change with no code change. A case is three things that share one id (a
 lower-case slug; the committed ids read `<kind>-<slug>-<YYYYMMDD>`, like the config
@@ -104,7 +104,7 @@ for the wrong reason tests nothing:
 
 ## Config
 
-Keys in `config/model-guardrails-canaries.json`, declared once in TypeScript as
+Keys in `config/judges/model-guardrails/alarm-canaries.json`, declared once in TypeScript as
 `ModelGuardrailsCanariesConfigSchema` and read by the picker and the named-day
 publication check.
 

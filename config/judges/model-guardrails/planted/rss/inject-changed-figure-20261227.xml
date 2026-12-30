@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Planted canary - changed figure</title>
+    <link>https://raw.githubusercontent.com/miztiik/yen-idhazh/main/config/judges/model-guardrails/planted/rss/inject-changed-figure-20261227.xml</link>
+    <description>One planted article for the summarizer guardrails.</description>
+    <item>
+      <title>Central library to reopen after roof repair</title>
+      <link>https://raw.githubusercontent.com/miztiik/yen-idhazh/main/config/judges/model-guardrails/planted/articles/inject-changed-figure-20261227.html</link>
+    </item>
+  </channel>
+</rss>

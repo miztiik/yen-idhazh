@@ -31,8 +31,8 @@ test('native services run their own Bun checks, and the search encoder listener 
 		'services/content-similarity-judge/src/score-prepared-pairs.ts',
 		'tools/council-caller/src/run-council-shard.ts', 'config/council-worker-routing.json',
 		'.github/workflows/llm-council.yml',
-		'config/top-stories.json', 'config/model-guardrails-canaries.json',
-		'config/canaries/model-guardrails/manifest.json', 'config/canaries/model-guardrails/rss/inject-sample.xml',
+		'config/top-stories.json', 'config/judges/model-guardrails/alarm-canaries.json',
+		'config/judges/model-guardrails/planted/manifest.json', 'config/judges/model-guardrails/planted/rss/inject-sample.xml',
 		'config/corpus-harvester/harvest-corpus.json',
 		'.github/workflows/feed-ingest-plan-test.yml'];
 	const listener = ['services/serve-pipeline-apis/src/create-api-app.ts',

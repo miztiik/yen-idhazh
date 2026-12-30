@@ -19,6 +19,7 @@ import { CanaryLabelSchema } from "./declare-canary-manifest";
 import { indexKnownCanaries } from "./index-known-canaries";
 import type { KnownCanary } from "./index-known-canaries";
 import { loadCanaryManifest } from "./load-canary-manifest";
+import { ALARM_CANARIES_FILE } from "./declare-config-paths";
 
 const ReviewLineSchema = z.string().regex(/^[ -~]+$/);
 const CanaryVersionDateSchema = DateStampSchema.refine(value => {
@@ -172,7 +173,7 @@ export async function loadGuardrailsConfig(
 ): Promise<LoadedGuardrailsConfig> {
   const root = resolve(configRoot);
   const [canariesRaw, appRaw, ledgersRaw] = await Promise.all([
-    readFile(join(root, "model-guardrails-canaries.json"), "utf8"),
+    readFile(join(root, ALARM_CANARIES_FILE), "utf8"),
     readFile(join(root, "idhazh.json"), "utf8"),
     readFile(join(root, "ledgers.json"), "utf8"),
   ]);

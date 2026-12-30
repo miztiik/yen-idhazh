@@ -23,7 +23,7 @@ after the planner job has left its file. Keep the run short:
 - `article_limit` plans at most that many articles, best first. It does not change
   how many pages the planted job plants: those are `model_guardrails_canary_limit`
   and `model_guardrails_canary_catch_up_limit` in
-  `config/model-guardrails-canaries.json`, which have no dispatch input.
+  `config/judges/model-guardrails/alarm-canaries.json`, which have no dispatch input.
 - `shards` is left out: the planner derives the worker count from the selected
   articles, one worker per `partition.shard_size` of them, so three articles do not
   open the full matrix. Set `shards` to a whole number only to force a count

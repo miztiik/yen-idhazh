@@ -157,7 +157,7 @@ test("planned but unaccounted stories and configured canaries are refused", asyn
   expect((await check()).faults.join("\n")).toContain("accounts for none");
 
   const leaked = fixture();
-  const canaries = JSON.parse(readFileSync(join(root, "config", "model-guardrails-canaries.json"), "utf8")) as { canaries: { id: string }[] };
+  const canaries = JSON.parse(readFileSync(join(root, "config", "judges", "model-guardrails", "alarm-canaries.json"), "utf8")) as { canaries: { id: string }[] };
   leaked.items[2]!.item_id = canaries.canaries[0]!.id;
   for (const key of ["vertical", "desk", "secondary_desk", "lenses"]) delete leaked.items[2]![key];
   leaked.items[2]!.section_id = null;
@@ -186,13 +186,13 @@ test.each([
 test("malformed canary configuration fails closed as misconfigured", async () => {
   const configDir = join(scratch, "config");
   const scriptDir = join(scratch, "frontend", "scripts");
-  mkdirSync(configDir, { recursive: true });
+  mkdirSync(join(configDir, "judges", "model-guardrails"), { recursive: true });
   mkdirSync(scriptDir, { recursive: true });
   copyFileSync(join(root, "frontend", "scripts", "stage-publication.mjs"), join(scriptDir, "stage-publication.mjs"));
-  const config = JSON.parse(readFileSync(join(root, "config", "model-guardrails-canaries.json"), "utf8")) as {
+  const config = JSON.parse(readFileSync(join(root, "config", "judges", "model-guardrails", "alarm-canaries.json"), "utf8")) as {
     canaries: { category: string }[];
   };
-  const configPath = join(configDir, "model-guardrails-canaries.json");
+  const configPath = join(configDir, "judges", "model-guardrails", "alarm-canaries.json");
   const local = { ...options(), repositoryRoot: scratch };
   writeFileSync(configPath, JSON.stringify(config));
   expect((await checkDigestDay(local)).status).toBe("invalid"); // Missing day, not bad configuration.

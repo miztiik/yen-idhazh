@@ -8,6 +8,7 @@ import { ReasonMeasurementSettingsSchema } from "../../../../services/content-si
 import { JudgeConfigSchema, SelfChecksSchema } from "../../../../services/model-guardrails/src/judge-canaries";
 import { loadCanaryManifest, plantedCanaryPaths } from "../../../../services/model-guardrails/src/load-canary-manifest";
 import { loadGuardrailsConfig } from "../../../../services/model-guardrails/src/load-canaries";
+import { ALARM_CANARIES_FILE, PLANTED_CANARY_DIRECTORY } from "../../../../services/model-guardrails/src/declare-config-paths";
 import { type ConfigCheck, hold, requireThat } from "../declare-config-check";
 import type { ConfigTree } from "../read-config-tree";
 
@@ -18,9 +19,9 @@ const JUDGE_FILES = {
   "judges/content-similarity-reason-measurement.json": ReasonMeasurementSettingsSchema,
   [MATRIX_FILE]: CanaryMatrixSettingsSchema,
   "judges/model-guardrails-judge.json": JudgeConfigSchema,
-  "judges/model-guardrails-self-checks.json": SelfChecksSchema,
 };
-const MANIFEST = "canaries/model-guardrails/manifest.json";
+const GUARDRAILS_JUDGE = "judges/model-guardrails-judge.json";
+const MANIFEST = `${PLANTED_CANARY_DIRECTORY}/manifest.json`;
 
 /** The RSS file and article page each manifest case is planted from. */
 async function canaryCaseFiles(tree: ConfigTree): Promise<string[]> {
@@ -39,12 +40,18 @@ async function treePromptFiles(tree: ConfigTree): Promise<string[]> {
 
 export const judgeCheck: ConfigCheck = {
   name: "judges and canaries",
-  files: async (tree) => [
-    ...Object.keys(JUDGE_FILES), "model-guardrails-canaries.json", MANIFEST,
-    ...await canaryCaseFiles(tree), ...await treePromptFiles(tree), await trialPromptFile(tree),
-  ],
+  files: async (tree) => {
+    const { prompt_file, self_checks_file } = await hold(tree, GUARDRAILS_JUDGE, JudgeConfigSchema);
+    return [
+      ...Object.keys(JUDGE_FILES), ALARM_CANARIES_FILE, MANIFEST, prompt_file, self_checks_file,
+      ...await canaryCaseFiles(tree), ...await treePromptFiles(tree), await trialPromptFile(tree),
+    ];
+  },
   async run(tree) {
     for (const [file, schema] of Object.entries(JUDGE_FILES)) await hold<unknown>(tree, file, schema);
+    const { prompt_file, self_checks_file } = await hold(tree, GUARDRAILS_JUDGE, JudgeConfigSchema);
+    await hold(tree, self_checks_file, SelfChecksSchema);
+    requireThat((await tree.text(prompt_file)).trim() !== "", prompt_file, "is empty");
     await loadGuardrailsConfig(tree.configRoot, {});
     for (const file of await canaryCaseFiles(tree)) await tree.text(file);
     for (const file of [...await treePromptFiles(tree), await trialPromptFile(tree)]) {
