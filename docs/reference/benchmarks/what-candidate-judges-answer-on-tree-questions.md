@@ -1,12 +1,13 @@
 # What candidate judges answer on topic-tree questions
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-30
 Living, one question one answer. A re-run of this measurement replaces this page.
 
-Should another model than the committed
+How do candidate models for the
 [similarity judge](../../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md)
-answer the [topic-tree questions](../../architecture/topic-tree-judging.md)? This
-record backs keeping `gemma-4-12b-it-qat-ud-q4-k-xl`.
+answer the [topic-tree questions](../../architecture/topic-tree-judging.md)?
+This record compares `gemma-4-12b-it-qat-ud-q4-k-xl`, Qwen3.8 9B and Gemma 4
+E4B. The judge runs Qwen3.8 9B while research on the judge continues.
 
 ## Conditions
 
@@ -25,7 +26,7 @@ Table A - Candidate readings
 
 | ID | Model | Same answer both ways (of 42) | Readings matching the label (of 60) | Planted caught (of 12) | Median case | All 42 cases |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| A1 | Gemma 4 12B QAT (committed) | 41 | 51 | 11 | 167 s | 119 min |
+| A1 | Gemma 4 12B QAT | 41 | 51 | 11 | 167 s | 119 min |
 | A2 | Qwen3.8 9B | 41 | 49 | 11 | 77 s | 55 min |
 | A3 | Gemma 4 E4B QAT | 40 | 46 | 11 | 129 s | 93 min |
 
@@ -35,10 +36,10 @@ the other 11; each model catches all of those.
 
 ## What it settles
 
-The judge is the cheapest model that catches every planted case, agrees with
-itself at least as often as the committed judge and matches the labels at least
-as well. Qwen3.8 9B is faster but matches 2 readings fewer, and Gemma 4 E4B is
-lower on both, so the committed judge stays.
+The bar for another model to replace Gemma 4 12B: it catches every planted
+case, agrees with itself at least as often, matches the labels at least as well
+and is cheaper. Qwen3.8 9B is faster but matches 2 readings fewer, and Gemma 4
+E4B is lower on both, so neither meets it.
 
 It cannot rank the models on accuracy: with 30 pairs, 2 readings of 60 are well
 inside the noise. The times come from one runner each, and one pair takes more

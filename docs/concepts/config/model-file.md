@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for that source, and how a turn is written for it.
@@ -65,8 +65,8 @@ preset's 32,768 tokens and disables its RAM cache (4,096 MiB in the preset).
 These overrides free memory on judging runners. A smaller context does not
 shorten a given prompt or establish a faster generation rate. The Digest preset
 uses `f16` KV cache with `--flash-attn on` so CPU attention keeps split-KV decode
-and tiled prefill. The content-similarity judge runs the preset the guardrails
-judge also runs, which uses a `q8_0` KV cache.
+and tiled prefill. The content-similarity judge's Qwen3.8 9B preset also uses
+an `f16` KV cache; the guardrails judge's Gemma 4 12B preset uses `q8_0`.
 
 Existing presets call the served entry `summarizer`. That is the preset's
 format, not a fallback to Digest, and the older optional `judge` block does not

@@ -56,14 +56,14 @@
 			<h2 id="the-judge" data-rail="The judge">A judge that is not told the answer</h2>
 			<ol class="flow" aria-label="The judging loop">
 				<li class="topic-code"><strong>Draw questions</strong><p>The daily run samples pairs, joins, groups, names and answers from the tree.</p></li>
-				<li class="topic-judge"><strong>Judge them</strong><p>That night <span data-setting="models.judge"></span>, a different model family from the writer, reads each one twice, sides swapped.</p></li>
+				<li class="topic-judge"><strong>Judge them</strong><p>That night <span data-setting="models.judge"></span> reads each one twice, sides swapped.</p></li>
 				<li class="topic-code"><strong>Score them</strong><p>Answers are scored <span data-setting="judge.verdictLagDays"></span> days later, with <span data-setting="judge.confidence" data-format="percent"></span> intervals from <span data-setting="judge.resamples"></span> resamples.</p></li>
 				<li class="topic-code"><strong>Try settings</strong><p>Two fixed windows are replayed under candidate join floors.</p></li>
 			</ol>
 			<ul class="tiles topic-judge">
 				<li><strong data-setting="judge.liveQuestions"></strong><span class="what">questions about the live tree at most, plus <span data-setting="judge.frozenQuestions"></span> about the fixed windows; the judge takes at most <span data-setting="judge.nightlyLimit"></span> a night</span></li>
 				<li><strong data-setting="judge.plantedCases"></strong><span class="what">planted questions with known answers; miss one and the whole night's tree answers are thrown out</span></li>
-				<li><strong data-setting="judge.auditCases"></strong><span class="what">of its yes-or-no answers, at most, asked again of the writing model each day, as an audit by a second family</span></li>
+				<li><strong data-setting="judge.auditCases"></strong><span class="what">of its yes-or-no answers, at most, asked again of the writing model each day, as an audit by a second family. While judge and writer are one family, as now, no audit runs</span></li>
 			</ul>
 
 			<h2 data-rail="The questions">What the judge is asked</h2>
@@ -79,7 +79,7 @@
 			</div>
 
 			<h2 id="the-join-scorer" data-rail="Join scorer">A scorer learned from the answers</h2>
-			<p>A small model that weighs <span data-setting="scorer.measures"></span> measures of a cluster against an event can replace the newest-reports rule. It is fitted once at least <span data-setting="scorer.fitCases"></span> cases are judged, and joins only after at least <span data-setting="scorer.holdoutJoins"></span> holdout joins show, at the lower <span data-setting="judge.confidence" data-format="percent"></span> bound, at least <span data-setting="scorer.precisionFloor" data-format="percent"></span> right. If a second model's audit of its joins falls below that, after <span data-setting="scorer.auditJoins"></span> settled ones, it is rolled back.</p>
+			<p>A small model that weighs <span data-setting="scorer.measures"></span> measures of a cluster against an event can replace the newest-reports rule. It is fitted once at least <span data-setting="scorer.fitCases"></span> cases are judged, and joins only after at least <span data-setting="scorer.holdoutJoins"></span> holdout joins show, at the lower <span data-setting="judge.confidence" data-format="percent"></span> bound, at least <span data-setting="scorer.precisionFloor" data-format="percent"></span> right. If a second model's audit of its joins falls below that, after <span data-setting="scorer.auditJoins"></span> settled ones, it is rolled back; no such audit runs while judge and writer are one family.</p>
 			<ul class="chips" id="join-measures" aria-label="What the scorer weighs"></ul>
 
 			<p class="reference">

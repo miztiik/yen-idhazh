@@ -1,14 +1,16 @@
 # What the similarity judge answers across hosted runners
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-30
 Living, one question one answer. A re-run of this measurement replaces this page.
 
 Does the
 [similarity judge](../../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md)
 answer its known-answer pairs and real pairs correctly with the committed prompt,
 the same way on every hosted runner, and how long does one pair take? This record
-backs the committed judge preset, prompt, known-answer set and the per-pair time in
+backs the committed prompt, known-answer set and the per-pair time in
 [`prepare-similarity.ts`](../../../services/content-similarity-judge/src/prepare-similarity.ts).
+It was taken on Gemma 4 12B; the judge runs Qwen3.8 9B while research on the
+judge continues.
 
 ## Conditions
 

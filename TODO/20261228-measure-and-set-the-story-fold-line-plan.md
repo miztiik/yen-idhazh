@@ -1,6 +1,6 @@
 # Measure and set the story fold line
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 **Level**: 5 - stored judge rows, the judge prompt and model, and the published fold line.
 
@@ -52,6 +52,7 @@ Table D - Work order
 | D5 | 5 | Judge asks once: same or different | 3, 4 | D | PENDING | - | - | - |
 | D6 | 6 | Draw 290 of 300 pairs around the line | 5 | E | PENDING | - | - | - |
 | D7 | 7 | Set the fold line by hand | 3 | D | PENDING | - | - | - |
+| D8 | 8 | Nightly judge on Qwen3.8 while research continues | - | F | DONE | fold-judge-swap | - | general-purpose |
 
 ### Row #1 - Replay past days on publishing's score
 
@@ -322,3 +323,9 @@ Table R - Rejected alternative
 | ID | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
 | R1 | Take the value from the judge's fit on plain similarity | It is a different score from the one `floor_min` compares | Nothing to run, and the value would be wrong | Andre |
+
+### Row #8 - Nightly judge on Qwen3.8 while research continues
+
+- **Scope:** Point the nightly judge at `qwen3.8-9b-q5km-distill`; prompts unchanged (Level 3).
+- **Acceptance gates:** CI: every planted topic-tree case passes both ways.
+- **Oracle:** The committed judge selection names Qwen3.8. Cannot settle accuracy.
