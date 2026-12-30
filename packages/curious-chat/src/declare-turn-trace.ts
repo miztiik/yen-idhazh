@@ -11,10 +11,11 @@ export const SENTENCE_FLAGS = [
 ] as const;
 export const VERDICTS = ["supported", "contradicted", "unconfirmed"] as const;
 /**
- * What the reader gets: the model's answer, nothing, a count code wrote, or "I don't know" from the
- * chat itself when no story scores as answering; older files hold related too.
+ * What the reader gets: the model's answer, nothing, a count code wrote, "I don't know" from the
+ * chat itself when no story scores as answering, or nothing because the reader stopped it before
+ * the answer was written; older files hold related too.
  */
-export const OUTCOMES = ["answered", "related", "nothing_found", "count", "declined"] as const;
+export const OUTCOMES = ["answered", "related", "nothing_found", "count", "declined", "stopped"] as const;
 /** What kind of answer a question asks for; it decides how the answer is written. */
 export const QUESTION_TYPES = ["fact", "why", "impact", "next", "compare", "who", "status", "what"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];

@@ -33,8 +33,8 @@ export const EVAL_RECORDS_CHANGELOG = [{
   why: "The chat says it does not know when no story scores as answering.",
 }, {
   version: "2026-12-30",
-  change: "Add token gaps to every timing, the relevancy question's timings and the passages and disputing stories "
-    + "behind each verdict; older files read them as null or empty.",
+  change: "Add token gaps to every timing, the relevancy question's timings, the passages and disputing stories "
+    + "behind each verdict and the stopped outcome; older files read the fields as null or empty.",
   why: "A stall between tokens shows in the gaps, and a wrong verdict is traced to its passage.",
 }] as const;
 
