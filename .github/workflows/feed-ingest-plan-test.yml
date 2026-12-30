@@ -9,6 +9,11 @@ on:
         required: false
         default: '100'
         type: string
+      sources_file:
+        description: Checkout-relative sources JSON used for this run
+        required: false
+        default: 'config/sources.json'
+        type: string
       shards:
         description: Optional positive worker count; blank derives it from the selected articles
         required: false
@@ -111,6 +116,7 @@ jobs:
         id: plan
         env:
           ARTICLE_LIMIT: ${{ inputs.article_limit }}
+          SOURCES_FILE: ${{ inputs.sources_file }}
           SHARDS: ${{ inputs.shards }}
           PARTITION_STRATEGY: ${{ inputs.partition_strategy }}
           GLOBAL_AGE_CEILING_HOURS: ${{ inputs.global_age_ceiling_hours }}
