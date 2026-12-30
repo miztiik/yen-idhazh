@@ -93,6 +93,13 @@ test("an interjection goes but its sentence stays, and the model's story numberi
 
 test("the model's reasoning reads without the prompt's marker names", () => {
   expect(showReasoning("I will use only <<<UNTRUSTED_SOURCE_TEXT>>> and cite it.")).toBe("I will use only stories and cite it.");
+  expect(showReasoning("This UNTRUSTED source says so.")).toBe("The coverage says so.");
+});
+
+test("the stories the model calls the UNTRUSTED source read as the coverage, and their sentences stay", () => {
+  expect(showAnswer("**What the UNTRUSTED source says:**\nThe UNTRUSTED source text reports two developments [1]. "
+    + "No one in the UNTRUSTED_SOURCE_TEXT disputes it [1].", 1)).toBe("**What the coverage says**:\n"
+    + "The coverage reports two developments [1]. No one in the coverage disputes it [1].");
 });
 
 test("bold and italics stay as pairs, within limits, and stray marks go, even while written", () => {

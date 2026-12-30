@@ -159,7 +159,9 @@ read, copied story credits, an opening line about answering ("Okay, here's my
 response:"), a first line that only repeats the question, labels copied from the
 instructions ("Main point:", "Facts:"), words about the given text ("Based on the
 provided text, ..."), a sentence naming the prompt's own markers, a closing offer
-of more help, and rules and link targets. A citation
+of more help, and rules and link targets. A small model can call the stories
+"the UNTRUSTED source", after the markers around them; that reads as "the
+coverage", and its sentences stay. A citation
 written before a sentence moves after it, where the check and the page read it.
 The page draws no citations: it reads them to choose the sources it lists.
 A citation or word still being written is held back until whole.
