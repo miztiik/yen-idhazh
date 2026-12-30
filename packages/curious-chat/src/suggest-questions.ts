@@ -96,7 +96,7 @@ export async function suggestQuestions(
   const { max_questions, answer_chars, output_tokens, prefill } = settings.follow_ups;
   // The answer as the reader saw it, without its story numbers, in whole sentences.
   const answer = wholeSentences(splitAnswer(result.shown).map(one => one.text).join(" "), answer_chars).join(" ");
-  const { answer: reply } = await model.reply(buildFollowUpMessages(question, answer, settings), {
+  const { answer: reply, timings } = await model.reply(buildFollowUpMessages(question, answer, settings), {
     maxNewTokens: output_tokens, ...(prefill ? { prefill } : {}), ...(signal ? { signal } : {}),
   });
   const reasonAgainst = guard(question, answer, settings);
@@ -112,5 +112,5 @@ export async function suggestQuestions(
     if (reason) rejected.push({ text: line, reason });
     else questions.push(line);
   }
-  return { reply, questions, rejected };
+  return { reply, questions, rejected, timings };
 }

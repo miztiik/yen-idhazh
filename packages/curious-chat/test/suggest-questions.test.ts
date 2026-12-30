@@ -4,6 +4,7 @@ import type { ChatMessage } from "../src/load-chat-model";
 import type { Judges } from "../src/load-helper-models";
 import type { AnswerModel, ChatTurnResult } from "../src/run-chat-turn";
 import { offersFollowUps, suggestQuestions } from "../src/suggest-questions";
+import { NO_TIMINGS } from "../src/declare-turn-trace";
 
 const { browser: settings } = ChatConfigSchema.parse(
   await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
@@ -49,7 +50,7 @@ test("a suggestion is offered only when it asks, names what was said and a story
       primed = prefill;
       return {
         prompt: "<prompt>", answer: lines.join("\n"), reasoning: null,
-        timings: { first_word_ms: 1, prefill_tokens: 1, prefill_tps: 1, decode_tokens: 1, decode_tps: 1 },
+        timings: { ...NO_TIMINGS, decode_tokens: 1 },
       };
     },
   };
@@ -60,6 +61,7 @@ test("a suggestion is offered only when it asks, names what was said and a story
   const stage = await suggestQuestions(
     { question: "HAS THE FERRY RESUMED", result: turn(ANSWER), charsMax: 800 }, { model, judges }, settings);
   expect(stage.questions).toEqual(["What caused the ferry engines to fail?", "How long could the engine repairs take?"]);
+  expect(stage.timings).toEqual({ ...NO_TIMINGS, decode_tokens: 1 });
   expect(stage.rejected.map(one => one.reason)).toEqual([
     "repeats the question", "names something the answer does not", "speaks to the reader", "not one question",
     "names a web address", "only looks something up", "quotes the answer", "asks about the text", "no story answers it",
