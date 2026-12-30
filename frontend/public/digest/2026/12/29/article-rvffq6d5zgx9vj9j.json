@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Substance seized",
+    "y": "Weight of seizure"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-rvffq6d5zgx9vj9j",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Mephedrone seized, 2026 vs 2025","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Crystalline methamphetamine seized, 2026 vs 2025","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Ganja seized, 2026 down from 2025","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-5913-5922","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "gram","value": "200"},
+    {"derived": null,"element_id": "quantity-5996-6005","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "gram","value": "6.1"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-6074-6083"],"source_unit": "kg","unit": "gram","unit_table_version": "2026-09-09","value": "-19600000","version": "2026-11-25"},"element_id": null,"mark_id": "m5","source_text": "19,600 kg","text": null,"time": null,"unit": "gram","value": "-19600000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Hyderabad drug seizures by substance",
+  "type": "dot",
+  "version": "2026-11-25"
+}

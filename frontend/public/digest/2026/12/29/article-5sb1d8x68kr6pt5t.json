@@ -1,0 +1,39 @@
+{
+  "caption": null,
+  "declared_whole": {
+    "element_id": "quantity-1049-1061",
+    "text": "\u20b96,000 crore"
+  },
+  "declared_whole_element_id": "quantity-1049-1061",
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-5sb1d8x68kr6pt5t",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Drought crop relief and drinking water works","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Rural employment schemes","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-3-15","quantity-1049-1061"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "50","version": "2026-10-27"},"element_id": null,"mark_id": "m2","source_text": "\u20b93,000 crore; \u20b96,000 crore","text": null,"time": null,"unit": "%","value": "50"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-89-101","quantity-1049-1061"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "50","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "\u20b93,000 crore; \u20b96,000 crore","text": null,"time": null,"unit": "%","value": "50"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Tamil Nadu Drought Relief Allocation",
+  "type": "pie",
+  "version": "2026-11-25"
+}
