@@ -91,6 +91,12 @@ The adjacent-sentence cosine was retired because it can reward repeated
 sentences and no Digest quality decision used it. Historical cells are dropped
 by name when read; archived files are not rewritten.
 
+`extraction_suspect` is retained only for old-row compatibility and is not a
+semantic extraction check. Current writers emit it as false. A clean
+faithfulness score over wrong page furniture is still a blind spot, and this
+field must not be presented as evidence that the article was extracted
+correctly.
+
 Native readers discard retired cells by name. Current eval rows and day, run
 and human-label records omit their retired measurements and aggregates.
 Historical confidence reasons and copied-source failure tokens remain decodable
@@ -104,6 +110,7 @@ promotion targets were retired; it has no replacement promotion rule.
 ## See also
 
 - [evaluation.md](evaluation.md) - faithfulness and confidence.
+- [../architecture/sources/extraction-quality.md](../architecture/sources/extraction-quality.md) - structural extraction rules and failure classes.
 - [config/summary-length.md](config/summary-length.md) - what gets summarized, and the extraction cutoffs.
 - [../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md](../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md) - retained console consumers.
 - [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md) - native contract and compatibility rules.

@@ -27,7 +27,13 @@ unchanged item was skipped - nothing skips.
 Sampling is a different thing entirely, and it is not done - see the rationale
 below.
 
-The failure this guards against is not dramatic. It is a slow one: extraction quietly breaks on a site redesign, summaries start describing navigation chrome, and every score stays healthy because the summary is perfectly faithful to the garbage it was given.
+The failure this score does not catch is a slow one: extraction can break on a
+site redesign, summaries can describe navigation chrome, and every faithfulness
+score can stay healthy because the summary is faithful to the bad text it was
+given. HHEM checks support in the text the summarizer saw; it does not prove
+that text is a meaningful extraction of the page. Source health and structural
+extraction checks are separate controls, and a semantic extraction-rot
+measurement remains unimplemented.
 
 ## Faithfulness, scored twice
 
