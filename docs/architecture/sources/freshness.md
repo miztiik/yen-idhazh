@@ -1,6 +1,6 @@
 # Freshness and Identity
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-31
 
 How often the pipeline runs, what makes an article worth today's slot, what stops the same article being published twice, and how an item keeps its name across the runs of one day. This page owns the decisions the planner makes before any model loads.
 
@@ -96,9 +96,9 @@ The published ledger files by day: one day per digest date. That day mirrors the
 
 **The row carries no address, and the address is recoverable.** `PublishedRow` holds `url_key`, `published_on` and `item_id`; nothing on the read path opens an address. A person who wants the address back does a two-step join, and the answer is exact:
 
-1. Read that day's rows with `native_ledger.load_days(state, LedgerName.PUBLISHED,
- [day], model=PublishedRow)`. The files are parquet, so a grep no longer finds
- a row. A row gives `published_on` and `item_id`.
+1. Read that day's rows in the `published` ledger, for example in the console's
+ Data explorer. The files are parquet, so a grep finds nothing. A row gives
+ `published_on` and `item_id`.
 2. Open `frontend/public/digest/<YYYY>/<MM>/<DD>/digest.json` for that date and
  read `source_url` off the item with that `item_id`.
 

@@ -1,6 +1,6 @@
 # Ledger Persistence Under state/raw and state/compact
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-31
 
 How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the Parquet engine is replaced. The owner is the TypeScript package `packages/ledger-file-writer`. Historical files retain their recorded provenance, including the retired Python writer names. The registry and lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
@@ -16,7 +16,7 @@ state/compact/<folders>/yearly/<YYYY>/<YYYY>.parquet      only where the compact
 state/compact/<folders>/index/<period>.json
 ```
 
-`<folders>` is the registry `prefix` for that ledger inside the door root. Most door ledgers' prefix is their `LedgerName` value. A ledger inside a family files under the family's folder: the similarity judge's pair verdicts file under `content-similarity-judge/pair-verdicts` while the file envelope still says `pair-verdicts`. A **tier** is `raw` or `compact` - which root. A **period** is `daily`, `monthly` or `yearly` - how much time one compact file covers. The two words are never swapped.
+`<folders>` is the registry `prefix` for that ledger inside the door root. Most door ledgers' prefix is their ledger name. A ledger inside a family files under the family's folder: the similarity judge's pair verdicts file under `content-similarity-judge/pair-verdicts` while the file envelope still says `pair-verdicts`. A **tier** is `raw` or `compact` - which root. A **period** is `daily`, `monthly` or `yearly` - how much time one compact file covers. The two words are never swapped.
 
 **A raw file carries a minted name; a compact file carries a date.** Raw has many writers that never coordinate, so the minted `<file_id>` is what stops two of them taking one path. A compact period has exactly one writer, so its path is the period it covers and a reader can compute the address.
 
