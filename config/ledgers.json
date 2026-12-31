@@ -535,6 +535,21 @@
           "suffix": null
         }
       ]
+    },
+    {
+      "name": "thinkle-runs",
+      "lifecycle_status": "active",
+      "description": "One row per daily Thinkle run: the stories the model read, its pick, the verdicts and the time taken.",
+      "onboarded": "2026-12-31",
+      "ledgers": [
+        {
+          "name": "thinkle-runs",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["thinkle-runs"],
+          "suffix": null
+        }
+      ]
     }
   ]
 }

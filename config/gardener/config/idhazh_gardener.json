@@ -39,6 +39,7 @@
     "compact-topic-metrics",
     "compact-topic-tree-cases",
     "compact-topic-tree-verdicts",
+    "compact-thinkle-runs",
     "compact-tree-setting-trials",
     "compact-trial-host-fingerprint",
     "compact-trial-item-health",

@@ -371,6 +371,7 @@ Every ledger whose rows a later run settles files through the door. The table sa
 | similarity judge's pair verdicts | `file-similarity-pairs.ts` in the TypeScript collector, under the Council writer identity | the pinned day reader used by Similarity planning and settlement, and the shared ledger reader used by independent threshold replay | the judged day its `date` names |
 | similarity judge's threshold history | `settle-similarity.ts` in the TypeScript collector after pair verdicts, under the same identity | the pinned day reader used by Similarity planning and settlement, and the shared ledger reader used by independent threshold replay | the judged day its `date` names |
 | topic quality | the `record` job of the Track topics workflow, through `persistLedger` in `@idhazh/ledger-file-writer`; one row per run | the run's report, for the newest `trend_days` days; Data explorer | the day its `date` names |
+| thinkle runs | the daily Thinkle workflow, through `persistLedger`; one row per run | the console's Thinkle page and Operations tab, and Thinkle's own repeat check over its last `repeat_days` days; Data explorer | the digest day it read |
 
 Each writer names the commit its run checked out. Digest Record and Digest
 Publisher bind that revision at trusted startup, a scheduled Gardener shard reads

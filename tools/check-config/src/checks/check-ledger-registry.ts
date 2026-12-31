@@ -27,7 +27,7 @@ const FILED_BY_DAY: Partial<Record<LedgerName, string>> = {
 const SHOWN_IN_THE_EXPLORER = [
   "task-performance", "pair-verdicts", "threshold-history", "run-shards", "seen", "feed-health", "feed-retirements",
   "visual-design-attempts", "item-health", "harvest-corpus-runs", "summary-quality-evals", "published",
-  "counterfactual-scores", "selected-top-stories", "selection-runs",
+  "counterfactual-scores", "selected-top-stories", "selection-runs", "thinkle-runs",
 ];
 
 const Suffixes = z.object({
