@@ -44,8 +44,8 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Declare and register the Thinkle ledger | - | A | DONE | - | #3100 | - |
 | 2 | Rank up to 30 stories from one day | 1 | B | DONE | - | #3101 | - |
-| 3 | Pick and write inside the Yen Idhazh world | 2 | C | DONE | - | - | - |
-| 4 | Judge, score and clean the thinkle | 3 | D | PENDING | - | - | - |
+| 3 | Pick and write inside the Yen Idhazh world | 2 | C | DONE | - | #3102 | - |
+| 4 | Judge, score and clean the thinkle | 3 | D | DONE | - | - | - |
 | 5 | Run daily and record it | 4 | E | PENDING | - | - | - |
 | 6 | Ship the Thinkle drawing | - | A | DONE | - | #3099 | - |
 | 7 | Show Thinkle telemetry on the console | 1, 6 | F | PENDING | - | - | - |
@@ -143,7 +143,7 @@
   - `docs/agents/bootstrap.md`
   - `docs/reference/repository-layout.md`
 - **Tasks:**
-  - 2.1 Declare the settings contract and file: weights, harm and court words, limits, `items_for_model` 30, `also_headlines` 2, `repeat_days` 14, `page_months` 12, `drawing` `thinkle-engraving.webp`, `show_to_readers` off, `pick_by` `model`, `models_file`, `judge_models_file`, `time_limit_minutes` 60.
+  - 2.1 Declare the settings contract and file: weights, harm and court words, limits, `items_for_model` 30, `also_headlines` 2, `repeat_days` 14, `page_months` 12, `drawing` `thinkle-engraving.webp`, `show_to_readers` off, `pick_by` `model`, `models_file`, `time_limit_minutes` 60.
   - 2.2 Rank in a pure function: exclusions, factors; ties by coverage, newest, item id; skip a story sharing two words of four or more letters with one already taken.
   - 2.3 Turn the stories of one hot event (events only, ignored when the list is stale) into one item: the event name and up to two of their other headlines.
   - 2.4 Read the named day files, `frontend/public/topics/hot-stories.json` and the stories picked in the last `repeat_days` days.
@@ -354,7 +354,7 @@ Item: Rivertown bans queues at bus stops to cut waiting times.
 | 3.4 | At most two world names an exchange, each clear on its own: a new reader does not know the world. | Andre |
 | 3.5 | Thirty items, shuffled, three picks: models choose worse from longer lists ([study](https://arxiv.org/abs/2609.32809)). | Andre |
 | 3.6 | A title, two lines that set up and turn, and a hidden line opened by tap or key; hover fails on phones. | Andre |
-| 3.7 | All calls use repeat penalty 1.0, so world names are not altered on reuse, with top_p 0.95, top_k 40 and min_p 0.05; the server runs a 16,384-token context and no RAM cache. | Andre |
+| 3.7 | All calls use repeat penalty 1.0, so world names are not altered on reuse, with top_p 0.95, top_k 40 and min_p 0.05; the server runs the model preset's own settings. | Andre |
 
 **Rejected alternatives**
 
@@ -375,9 +375,18 @@ Item: Rivertown bans queues at bus stops to cut waiting times.
   - `packages/common-contracts/src/schemas/config-files/thinkle-settings.schema.ts`
   - `services/thinkle/src/judge-thinkles.ts`
   - `services/thinkle/src/sanitize-thinkle.ts`
+  - `services/thinkle/src/declare-thinkle-contracts.ts`
+  - `services/thinkle/src/declare-api-paths.ts`
+  - `services/thinkle/src/create-thinkle-app.ts`
+  - `services/thinkle/src/serve-thinkle-api.ts`
+  - `services/thinkle/src/generate-thinkle-reply.ts`
+  - `services/thinkle/src/create-thinkle-event.ts`
+  - `services/thinkle/src/load-thinkle-config.ts`
+  - `services/thinkle/src/pick-thinkle.ts`
   - `services/thinkle/test/judge-thinkles.test.ts`
   - `services/thinkle/test/sanitize-thinkle.test.ts`
   - `tools/check-config/src/checks/check-prompts.ts`
+  - `docs/reference/api-routing.md`
   - `docs/architecture/publishing/thinkle.md`
 - **Tasks:**
   - 4.1 Add the two judge prompts and schemas; the reader judge sees only the title, lines and hidden line; the score judge also sees the story.

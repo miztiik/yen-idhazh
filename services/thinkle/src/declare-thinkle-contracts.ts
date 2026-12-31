@@ -84,6 +84,29 @@ export const ThinkleHealthSchema = z.strictObject({
   version: z.literal(THINKLE_API_VERSION), status: z.literal("ok"), model_bound: z.boolean(),
 });
 
+export const JudgeThinklesRequestSchema = z.strictObject({
+  date: AccountingDaySchema,
+  item: ThinkleCandidateSchema.describe("The offer the draft retells."),
+  draft: ThinkleDraftSchema,
+});
+export type JudgeThinklesRequest = z.infer<typeof JudgeThinklesRequestSchema>;
+
+export const ThinkleJudgementSchema = z.strictObject({
+  status: z.enum(["passed", "blocked", "judge_failed"]),
+  block_reason: z.enum(["known_answers", "line_rejected", "real_names", "not_satire", "punches_down"]).nullable(),
+  draft: ThinkleDraftSchema.nullable().describe("The cleaned words; a dropped hidden line is empty."),
+  real_names: z.array(z.string().max(80)).max(5),
+  is_satire: z.boolean().nullable(),
+  punches_down: z.boolean().nullable(),
+  hidden_adds: z.boolean().nullable(),
+  funny: UnitSchema.nullable(),
+  bite: UnitSchema.nullable(),
+  clarity: UnitSchema.nullable(),
+  fit: UnitSchema.nullable(),
+  composite: UnitSchema.nullable(),
+});
+export type ThinkleJudgement = z.infer<typeof ThinkleJudgementSchema>;
+
 export const THINKLE_REFUSALS = {
   THINKLE_INVALID_REQUEST: 400,
   THINKLE_BODY_TOO_LARGE: 413,

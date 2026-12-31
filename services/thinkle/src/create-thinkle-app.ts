@@ -9,13 +9,16 @@ import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
 import { createThinkleEvent, type ThinkleEvent } from "./create-thinkle-event";
-import { GET_THINKLE_HEALTH_PATH, PICK_THINKLE_PATH, RANK_CANDIDATES_PATH, WRITE_THINKLES_PATH } from "./declare-api-paths";
 import {
-  PickThinkleRequestSchema, RankThinkleRequestSchema, ReplyRefused, THINKLE_API_VERSION, THINKLE_REFUSALS,
-  ThinkleDraftSchema, ThinkleHealthSchema, ThinklePickSchema, ThinkleRankingSchema, ThinkleRefusalSchema,
-  WriteThinklesRequestSchema, type ThinkleRefusalCode,
+  GET_THINKLE_HEALTH_PATH, JUDGE_THINKLES_PATH, PICK_THINKLE_PATH, RANK_CANDIDATES_PATH, WRITE_THINKLES_PATH,
+} from "./declare-api-paths";
+import {
+  JudgeThinklesRequestSchema, PickThinkleRequestSchema, RankThinkleRequestSchema, ReplyRefused, THINKLE_API_VERSION,
+  THINKLE_REFUSALS, ThinkleDraftSchema, ThinkleHealthSchema, ThinkleJudgementSchema, ThinklePickSchema,
+  ThinkleRankingSchema, ThinkleRefusalSchema, WriteThinklesRequestSchema, type ThinkleRefusalCode,
 } from "./declare-thinkle-contracts";
 import type { Generate } from "./generate-thinkle-reply";
+import { checkKnownAnswers, judgeThinkle, refusedDraft } from "./judge-thinkles";
 import type { ThinkleConfig } from "./load-thinkle-config";
 import { pickByCode, pickThinkle, shuffle as randomShuffle, type Shuffle } from "./pick-thinkle";
 import { rankThinkleCandidates } from "./rank-thinkle-candidates";
@@ -25,6 +28,7 @@ import { buildWriterInstructions, writeThinkle } from "./write-thinkles";
 export type ThinkleAppInputs = {
   root: string;
   config: ThinkleConfig;
+  /** Null when the job holds no model server. */
   generate: Generate | null;
   now?: () => number;
   shuffle?: Shuffle;
@@ -142,6 +146,22 @@ export function createThinkleApp(input: ThinkleAppInputs): ApiApplication {
       duration_ms: performance.now() - started,
     }));
     return draft;
+  });
+
+  // Checked once a listener, before its first verdict is believed.
+  let knownAnswers: Promise<boolean> | null = null;
+  answerCommand(JUDGE_THINKLES_PATH, JudgeThinklesRequestSchema, ThinkleJudgementSchema, async (command, operation, signal) => {
+    if (generate === null) throw new ModelUnavailable();
+    const started = performance.now();
+    const inputs = { prompts, settings, generate, signal };
+    knownAnswers ??= checkKnownAnswers(inputs).catch(error => { knownAnswers = null; throw error; });
+    const judgement = await knownAnswers
+      ? await judgeThinkle(command, inputs) : refusedDraft("judge_failed", "known_answers");
+    emit(createThinkleEvent("thinkle_judged", operation, {
+      item_id: command.item.item_id, status: judgement.status, block_reason: judgement.block_reason,
+      real_names: judgement.real_names.length, duration_ms: performance.now() - started,
+    }));
+    return judgement;
   });
 
   app.all(GET_THINKLE_HEALTH_PATH, c => c.req.method !== "GET" ? notAllowed(c, "GET")

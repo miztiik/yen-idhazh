@@ -55,7 +55,10 @@ export const ThinkleSettingsSchema = z.strictObject({
     max_request_bytes: PositiveCountSchema,
     body_read_timeout_ms: PositiveCountSchema,
   }),
-  prompts: z.strictObject({ pick: PromptFileSchema, world: PromptFileSchema, write: PromptFileSchema }),
+  prompts: z.strictObject({
+    pick: PromptFileSchema, world: PromptFileSchema, write: PromptFileSchema,
+    judge: PromptFileSchema, score: PromptFileSchema,
+  }),
   examples_file: z.string().regex(/^thinkle\/[a-z0-9-]+\.json$/),
   rewrite_note: NonEmptySchema.describe("Told to the writer, with the names, when a draft named real things."),
   pick_by: z.enum(["model", "code"]),
@@ -75,8 +78,7 @@ export const ThinkleSettingsSchema = z.strictObject({
   }),
   factors: z.array(ThinkleFactorSchema).min(1),
   composite_weights: z.strictObject({ funny: UnitSchema, bite: UnitSchema, clarity: UnitSchema, fit: UnitSchema }),
-  models_file: ModelsFileSchema.describe("Preset that picks and writes."),
-  judge_models_file: ModelsFileSchema.describe("Preset that judges and scores."),
+  models_file: ModelsFileSchema.describe("The preset that picks, writes and judges: a run serves one model."),
   calls: z.strictObject({ pick: CallSchema, write: CallSchema, judge: CallSchema, score: CallSchema }),
   sampling: z.strictObject({
     top_p: UnitSchema, top_k: CountSchema, min_p: UnitSchema, repeat_penalty: z.number().positive(),

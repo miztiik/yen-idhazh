@@ -19,7 +19,9 @@
   "prompts": {
     "pick": "prompts/thinkle/pick-thinkle.txt",
     "world": "prompts/thinkle/thinkle-world.txt",
-    "write": "prompts/thinkle/write-thinkle.txt"
+    "write": "prompts/thinkle/write-thinkle.txt",
+    "judge": "prompts/thinkle/judge-thinkle.txt",
+    "score": "prompts/thinkle/judge-thinkle-score.txt"
   },
   "examples_file": "thinkle/thinkle-examples.json",
   "rewrite_note": "Your draft named real things. Add them to cast and write again:",
@@ -90,7 +92,6 @@
   ],
   "composite_weights": { "funny": 0.35, "bite": 0.3, "clarity": 0.2, "fit": 0.15 },
   "models_file": "models/qwen3.8-9b-q5km-distill.json",
-  "judge_models_file": "models/qwen3.8-9b-q5km-distill.json",
   "calls": {
     "pick": { "temperature": 0.3, "thinking_tokens": 768, "answer_tokens": 300 },
     "write": { "temperature": 1.0, "thinking_tokens": 1024, "answer_tokens": 400 },

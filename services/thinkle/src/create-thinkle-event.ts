@@ -4,14 +4,14 @@ import {
   CloudEventSchema, CountSchema, createCloudEvent, DigestItemIdSchema, NonNegativeSchema,
 } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
-import { THINKLE_API_VERSION, ThinkleRefusalCodeSchema } from "./declare-thinkle-contracts";
+import { THINKLE_API_VERSION, ThinkleJudgementSchema, ThinkleRefusalCodeSchema } from "./declare-thinkle-contracts";
 
 export const THINKLE_EVENT_SOURCE = "/services/thinkle" as const;
 
 const meta = {
   version: THINKLE_API_VERSION,
   readCompatibility: "current_only; diagnostic readers and writers change together",
-  changelog: [{ version: THINKLE_API_VERSION, change: "Declare ranking, picking, writing and failure events." }],
+  changelog: [{ version: THINKLE_API_VERSION, change: "Declare ranking, picking, writing, judging and failure events." }],
 };
 
 const DATA_SCHEMAS = {
@@ -23,6 +23,13 @@ const DATA_SCHEMAS = {
   }).meta(meta),
   thinkle_written: z.strictObject({
     item_id: DigestItemIdSchema, reasoning: z.boolean(), rewrite: z.boolean(), duration_ms: NonNegativeSchema,
+  }).meta(meta),
+  thinkle_judged: z.strictObject({
+    item_id: DigestItemIdSchema,
+    status: ThinkleJudgementSchema.shape.status,
+    block_reason: ThinkleJudgementSchema.shape.block_reason,
+    real_names: CountSchema,
+    duration_ms: NonNegativeSchema,
   }).meta(meta),
   thinkle_failed: z.strictObject({
     code: ThinkleRefusalCodeSchema,
@@ -41,6 +48,7 @@ export const ThinkleEventSchema = z.discriminatedUnion("type", [
   Envelope.safeExtend({ type: z.literal("thinkle_ranked"), data: DATA_SCHEMAS.thinkle_ranked }),
   Envelope.safeExtend({ type: z.literal("thinkle_picked"), data: DATA_SCHEMAS.thinkle_picked }),
   Envelope.safeExtend({ type: z.literal("thinkle_written"), data: DATA_SCHEMAS.thinkle_written }),
+  Envelope.safeExtend({ type: z.literal("thinkle_judged"), data: DATA_SCHEMAS.thinkle_judged }),
   Envelope.safeExtend({ type: z.literal("thinkle_failed"), data: DATA_SCHEMAS.thinkle_failed }),
 ]).meta(meta);
 export type ThinkleEvent = z.infer<typeof ThinkleEventSchema>;

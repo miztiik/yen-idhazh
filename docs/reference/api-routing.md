@@ -688,7 +688,7 @@ Table Z - Store-graph operations
 
 ## Current Thinkle family
 
-`services/thinkle` serves one listener at the `api` address in `config/thinkle/settings.json`; a job starts and calls it itself. It picks and writes only when the job holds the model server's lease. Shapes are in `services/thinkle/src/declare-thinkle-contracts.ts`; [how it works](../architecture/publishing/thinkle.md).
+`services/thinkle` serves one listener at the `api` address in `config/thinkle/settings.json`; a job starts and calls it itself. It picks, writes and judges only with the model the job's server lease holds. Shapes are in `services/thinkle/src/declare-thinkle-contracts.ts`; [how it works](../architecture/publishing/thinkle.md).
 
 Table W - Thinkle operations
 
@@ -697,7 +697,8 @@ Table W - Thinkle operations
 | W1 | POST | `/api/2026-12-31/rank-thinkle-candidates` | One day in; up to `items_for_model` offers and the counts out. |
 | W2 | POST | `/api/2026-12-31/pick-thinkle` | Ratings, picks and a reason; code's order when the model cannot pick. |
 | W3 | POST | `/api/2026-12-31/write-thinkles` | One exchange for one offer. |
-| W4 | GET | `/api/2026-12-31/get-thinkle-health` | Readiness, and whether a model is bound. |
+| W4 | POST | `/api/2026-12-31/judge-thinkles` | The cleaned exchange, the verdicts and the scores. |
+| W5 | GET | `/api/2026-12-31/get-thinkle-health` | Readiness, and whether a writing model is bound. |
 
 ## Upstream native-protocol exception
 

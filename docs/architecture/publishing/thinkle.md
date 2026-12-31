@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-31
 
-Thinkle is one short satirical exchange a day, written from the day's stories inside an invented world. This page answers how a day's stories become the offers its model reads, and how it picks and writes. The service is `services/thinkle`; every word, weight, limit and prompt is named in `config/thinkle/settings.json`.
+Thinkle is one short satirical exchange a day, written from the day's stories inside an invented world. This page answers how a day's stories become the offers its model reads, and how it picks, writes and judges. The service is `services/thinkle`; every word, weight, limit and prompt is named in `config/thinkle/settings.json`.
 
 ## Which stories are read
 
@@ -25,11 +25,19 @@ A missing day file offers nothing. A missing or unreadable hot list leaves every
 
 ## How one is picked and written
 
-The model never sees a story code set aside, and every story reaches it inside the untrusted fence.
+The model never sees a story code set aside, and every story reaches it inside the untrusted fence. One model, `models_file`, picks, writes and judges, because a run's server holds one.
 
 The pick reads the offers shuffled, so their order does not sway it, and rates each from 0 to 3 before naming its `picks`. A headline is cut to `title_words` words. A reply in another shape, or a model that cannot answer, leaves code's own order.
 
-The writer reads `thinkle-world.txt`, then `write-thinkle.txt` with one example, then the offer. Its reply first lists each real name and what it becomes (`cast`), then the mismatch, then the words. Only the title, the two lines and the hidden line are kept. No code finds, lists or swaps names: the world prompt gives the model every name it needs, and it may invent more in the same style.
+The writer reads `thinkle-world.txt`, then `write-thinkle.txt` with one example, then the offer.Its reply first lists each real name and what it becomes (`cast`), then the mismatch, then the words. Only the title, the two lines and the hidden line are kept. No code finds, lists or swaps names: the world prompt gives the model every name it needs, and it may invent more in the same style.
+
+## How one is judged and cleaned
+
+Code cleans the words first. A title or line that is not plain ASCII, carries an address, handle or hashtag, or runs past its `limits` entry refuses the draft; a hidden line that does is only dropped.
+
+Before its first verdict, the judge must name the real place in one of the `known_answers` and pass the other, invented one. A miss means it judges nothing.
+
+The reader judge sees only what a reader sees: the title, the two lines and the hidden line. It refuses an exchange that names a real thing, is not satire, or mocks people who are hurt, poor, sick or dead, or a religious, ethnic or gender group. A hidden line that adds nothing is dropped. A passing exchange is then scored for fit against its story. `composite` is the weighted mean of funny, bite, clarity and fit, by `composite_weights`; it is charted and never chooses what publishes.
 
 ## Design rationale
 
@@ -41,6 +49,10 @@ The writer reads `thinkle-world.txt`, then `write-thinkle.txt` with one example,
 - **Value groups are hobby-like clubs and the leader is a Steward**, so neither reads as a real party or faith. At most two world names appear in one exchange, because a new reader does not know the world.
 - **Thirty offers and three picks.** Models choose worse from longer lists ([study](https://arxiv.org/abs/2609.32809)).
 - **No step plays a writers' room.** In a [2026 writing task](https://aclanthology.org/2026.semeval-1.454/) a simple prompt tied for first.
+- **The judge flags real names and never edits.** A judge that rewrote would grade its own edit, so a leak sends the writer back once.
+- **Only yes or no verdicts block.** Model grades of funniness agree weakly with people ([study](https://arxiv.org/abs/2511.09133)), so they are charted, not obeyed. The same model writes and judges, so its grades lean generous ([study](https://arxiv.org/abs/2404.13076)).
+- **The reader judge never sees the story or the cast**, so it can tell whether a reader would recognise something real.
+- **Text cleaning stays in code.** It keeps addresses and stray characters off the page (Guardrail #11); it is not a name check.
 
 ## See also
 
