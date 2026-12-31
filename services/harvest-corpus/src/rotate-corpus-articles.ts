@@ -1,6 +1,7 @@
 /** Which qualified replacements improve the bounded collection at this UTC instant? */
 import { ROLLING_CORPUS_VERSION } from "./declare-rolling-corpus";
 import type { RollingCorpusRow, RotationCredit } from "./declare-rolling-corpus";
+import { rankCorpusEvictions } from "./rank-corpus-evictions";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -97,16 +98,13 @@ export function rotateCorpusArticles(input: {
   }
   const publisherCount = (key: string | null) => key === null ? 0 : publishers.get(key) ?? 0;
   const age = (row: RollingCorpusRow) => (nowMs - Date.parse(row.admitted_at)) / DAY_MS;
-  const priority = (row: RollingCorpusRow) =>
-    (row.substance_share ?? 0) - age(row) / policy.residenceDays - publisherCount(row.publisher_id) / policy.capacityRows;
-  function weakest() {
-    let victim: RollingCorpusRow | undefined;
-    for (const row of members) {
-      if (!originals.has(row)) continue;
-      if (victim === undefined || priority(row) < priority(victim)) victim = row;
-    }
-    return victim;
-  }
+  const basePriority = (row: RollingCorpusRow) => (row.substance_share ?? 0) - age(row) / policy.residenceDays;
+  const publisherPenalty = (publisher: string | null) => publisherCount(publisher) / policy.capacityRows;
+  const priority = (row: RollingCorpusRow) => basePriority(row) - publisherPenalty(row.publisher_id);
+  let pickEviction: ReturnType<typeof rankCorpusEvictions> | undefined;
+  const weakest = () => (pickEviction ??= rankCorpusEvictions({
+    originals, members, basePriority, publisherPenalty, signal,
+  }))();
 
   const remaining = [...input.candidates];
   while (remaining.length > 0) {

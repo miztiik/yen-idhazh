@@ -1,6 +1,6 @@
 # Harvest corpus API
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2026-12-31
 
 How one native operation prepares a bounded collection of saved cleaned
 articles without writing the active corpus or making the digest depend on it.
@@ -149,6 +149,11 @@ articles may outlast the target briefly; after grace, bounded removals may
 leave headroom without admitting weak material. No-change attempts do not
 rewrite the corpus. The Git writer refuses changes prepared before an
 intervening edit; this is not a checksum requirement on stored files.
+When a run needs an eviction, it ranks the original articles within each
+publisher once in memory. It compares only each publisher's weakest
+remaining article and rechecks that choice when its count changes or it
+loses the chosen article. Equal priorities still remove the earliest
+article in the input order.
 
 ## Bounds and outcomes
 

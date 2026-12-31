@@ -55,6 +55,38 @@ test("force bypasses quality and empty credit without expanding capacity or stor
   expect([...result.members].at(-1)?.text).toBe("a distinct short import");
 });
 
+test("the next eviction accounts for both publishers affected by a swap", () => {
+  const starting = [
+    { ...resident("a falls first", now), publisher_id: "a", substance_share: 0.30 },
+    { ...resident("a becomes less crowded", now), publisher_id: "a", substance_share: 0.35 },
+    { ...resident("b becomes more crowded", now), publisher_id: "b", substance_share: 0.65 },
+    { ...resident("b keeps its strongest", now), publisher_id: "b", substance_share: 0.80 },
+  ];
+  const first = candidate("a fresh observation from b", 130, "b");
+  const second = { ...candidate("an unrelated new report"), substanceScore: 0.9 };
+  const result = rotateCorpusArticles({
+    residents: starting, candidates: [second, first], policy: { ...policy, capacityRows: starting.length },
+    credit: null, now, force: true, signal,
+  });
+  expect([...result.members].map(row => row.text)).toEqual([
+    starting[1]!.text, starting[3]!.text, first.row.text, second.row.text,
+  ]);
+});
+
+test("equal final priorities evict the earliest input even when the base scores differ", () => {
+  const starting = [
+    { ...resident("earliest beats the tie", now), publisher_id: "a", substance_share: Number.EPSILON / 16 },
+    { ...resident("first from another publisher", now), publisher_id: "b", substance_share: 0 },
+    { ...resident("lowest base from a", now), publisher_id: "a", substance_share: 0 },
+    { ...resident("strongest from b", now), publisher_id: "b", substance_share: 0.9 },
+  ];
+  const result = rotateCorpusArticles({
+    residents: starting, candidates: [candidate("a qualifying replacement")],
+    policy: { ...policy, capacityRows: starting.length }, credit: null, now, force: true, signal,
+  });
+  expect(starting.filter(row => !result.members.has(row))).toEqual([starting[0]!]);
+});
+
 test("an unchanged hand-edited part counts its actual bytes against the store limit", async () => {
   const slot = namedCorpusPart(1);
   const original = Buffer.from(`      ${JSON.stringify(resident("Previously edited article text."))}\r\n`);
