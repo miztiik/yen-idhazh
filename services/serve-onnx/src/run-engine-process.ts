@@ -11,7 +11,7 @@ let loaded: LoadedModel | null = null;
 async function answer(message: unknown): Promise<EngineAnswer> {
   const command = EngineCommandSchema.parse(message);
   if (command.type === "load") {
-    loaded = await loadModel(command.model, command.cache_dir);
+    loaded = await loadModel(command.model, command.cache_dir, command.int8_math);
     return { type: "loaded", ...loaded.identity };
   }
   if (loaded === null) throw new Error("No model is loaded");

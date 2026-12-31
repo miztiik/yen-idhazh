@@ -75,15 +75,25 @@ reasoning markers.
 ## Choosing a model
 
 [config/serve-onnx/settings.json](../../config/serve-onnx/settings.json) lists
-the builds the server offers, the default build, the port, deadlines and size
-limits. Each build is a file under `config/models/onnx/` with `device` set to
-`cpu`: repository, weight format, context tokens, CPU threads and reasoning
-markers. Changing `default_model`, or passing `--model`, swaps the model with no
-source edit; a new model is a new file and its id in `models`. The weights are
-not pinned: each load reads the repository's current commit, loads that commit
-and reports every weight file's SHA-256 and size. A larger export splits its
-weights across several data files; the repository's `config.json` says how many,
-and the loader follows it.
+the builds the server offers, the default build, the port, deadlines, size
+limits and `int8_math`. Each build is a file under `config/models/onnx/` with
+`device` set to `cpu`: repository, weight format, context tokens, CPU threads and
+reasoning markers. Changing `default_model`, or passing `--model`, swaps the
+model with no source edit; a new model is a new file and its id in `models`. The
+weights are not pinned: each load reads the repository's current commit, loads
+that commit and reports every weight file's SHA-256 and size. A larger export
+splits its weights across several data files; the repository's `config.json`
+says how many, and the loader follows it.
+
+## 8-bit math
+
+A 4-bit weight multiplies the text's activations in 8-bit or in 32-bit float,
+and ONNX Runtime uses 8-bit only where a graph sets `accuracy_level` 4. These
+exports leave it unset. With `int8_math` on, the default, the loader fetches the
+graph files first and sets it on every 4-bit multiply in its cache; off, it
+removes it. Only that attribute changes and the weight files are untouched, so
+the graph hashes it reports differ from the repository's. 8-bit math rounds the
+activations, as llama.cpp does, so answers can differ slightly from float.
 
 ## Running it
 
@@ -142,6 +152,12 @@ The model runs in its own process: a crash in native code cannot take the
 server down, and a request that runs out of time is stopped by ending the
 process. The listener address lives in this service's own settings, so adding it
 changed no listener map that other services share.
+
+ONNX Runtime has no session setting that turns 8-bit math on for the 4-bit
+nodes a graph already has, so the loader edits the graph. It writes only that
+attribute, with the protobuf library's reader and writer: decoding and
+re-encoding the whole graph would drop fields the decoder does not know, and
+`onnx-proto` also brings a second, older protobuf library.
 
 ## See also
 
