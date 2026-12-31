@@ -160,6 +160,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Add prompts.part_words and prompts.parts_note: a question that asks more than one thing is told to answer "
     + "each part.",
   why: "A question such as \"why ... and who benefits\" was answered for its first part only.",
+}, {
+  version: "2026-12-30",
+  change: "A trace step set to open now folds to its line once the answer ends.",
+  why: "Open steps pushed the answer far down the page.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -178,7 +182,8 @@ const Origin = z.string().regex(/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
 const Prompt = z.string().min(1);
 const StepTitles = z.array(z.string().min(1).max(40)).min(1);
 const TraceMode = z.enum(["open", "folded", "hidden"]).describe(
-  "open: always expanded; folded: previewed while it runs, then one line; hidden: only the line while it runs.");
+  "open: expanded while the answer is made, then one line; folded: previewed while it runs, then one line; "
+  + "hidden: only the line while it runs.");
 export type TraceMode = z.infer<typeof TraceMode>;
 
 export const BrowserChatSettingsSchema = z.strictObject({

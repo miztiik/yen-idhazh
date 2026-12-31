@@ -194,7 +194,7 @@
         }
       ]
     },
-    "retrieve": { "candidates": 40, "background_candidates": 10, "similarity_floor": 0.2 },
+    "retrieve": { "candidates": 40, "background_candidates": 0, "similarity_floor": 0.2 },
     "rerank": {
       "enabled": true,
       "keep_logit": -5,

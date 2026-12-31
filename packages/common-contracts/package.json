@@ -53,6 +53,7 @@
     "./config-files/story-dataset": "./src/schemas/config-files/story-dataset.schema.ts",
     "./config-files/encoder-comparison": "./src/schemas/config-files/encoder-comparison.schema.ts",
     "./config-files/canary-day": "./src/schemas/config-files/canary-day.schema.ts",
+    "./config-files/onnx-model": "./src/schemas/config-files/onnx-model.schema.ts",
     "./config-files/server-address": "./src/schemas/config-files/server-address.ts",
     "./config-files/topic-metrics": "./src/schemas/config-files/topic-metrics.schema.ts",
     "./ledger-catalog": "./src/ledger-catalog.ts",

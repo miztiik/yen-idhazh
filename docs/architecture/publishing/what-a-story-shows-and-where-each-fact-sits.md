@@ -1,6 +1,6 @@
 # What a story shows, and where each fact sits
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 One story on the page: what it prints above the title, what it prints under the
 summary, which of those facts is a claim about the article and which is a claim
@@ -11,50 +11,20 @@ result alike. The page the item sits on is
 it is
 [how-a-story-chart-is-drawn-and-what-refuses-one.md](how-a-story-chart-is-drawn-and-what-refuses-one.md).
 
-## The confidence signal, and the argument about it
+## No quality warning
 
-The signal is colourful, and Reader's objection to it is worth recording properly.
-
-**Reader's objection, in their words:** a per-item confidence badge is "the project talking to itself in public". A label that changes nothing a reader does is decoration with a serious face; a page where most items are marked low "stops reading as honesty and starts reading as a confession"; and the day a `high` item is wrong, the label has actively talked the reader out of the suspicion that would have caught it.
-
-**What ships is Jony's proportionate version of a colourful confidence indicator**, which answers most of Reader's objection without dropping the colour:
-
-| Band | On the item |
-| --- | --- |
-| `high` | **Nothing.** Ink spent on the absence of a problem, and colour-only |
-| `medium` | A 6px dot and the sentence named by `band_reason`. An older payload with no reason falls back to "Mostly matches the source" |
-| `low` | A 6px dot and the sentence named by `band_reason`, in the low token. An older payload with no reason falls back to "May not match the source" |
-
-It sits **in the item's footer, after the summary and beside the source link** - never above the title. A caveat above the title pre-judges an item before the reader has read a word. The reading order is: what it is, what it says, then where it came from and how sure we are.
-
-**No stripe, no tint, no coloured card.** If two-thirds of items are medium or low, a large treatment paints two-thirds of the page as broken and the reader concludes the whole digest is. One dot and eight words stays proportionate at any distribution.
-
-**The day level carries no confidence chart, and this reverses an earlier
-rule.** The colourful confidence signal first shipped as a three-segment bar of
-the day's bands with the counts beside it. It was deleted on 2026-08-24 for four
-reasons that compound:
-
-- It charted a constant. Measured 2026-08-24 at n=447, re-banded: 57.7 / 24.2 / 18.1. The same three-part shape every day is not a signal.
-- It shared `--band-medium` and `--band-low` with the item dot, so a reader trained to ignore the day-level red was trained to ignore the item-level red - the one that does have something to say.
-- Its legend still printed "mostly matches the source", the exact string the item level abandoned when it moved to naming what is missing. The reader met the retracted sentence first.
-- Its `aria-label` was the legend verbatim, so a screen-reader user heard the counts twice.
-
-The colour is still there: it is on the item dot, where it
-varies between two items on one screen, carries a sentence naming what is
-missing, and sits beside the link that lets the reader check. **The prose
-version is refused too** - "104 of today's 586 summaries may not match their
-article" is the same defect in a different typeface, a number over a corpus the
-reader can neither locate nor act on. A day-level confidence instrument that
-would be honest is a trend against previous days, and that is the console's job.
-Authority: Jony and Reader, 2026-08-24.
+A story shows no confidence sentence, dot or glyph, whatever its summary
+scored. A low-scoring story publishes like any other, and its score and band
+stay in the records operators see
+([evaluation.md](../../concepts/evaluation.md#bands-not-raw-numbers)). There is
+no day-level chart or count of low scores either. The cut-offs' error rate has
+not been measured, and a grade gives a reader nothing to act on.
 
 **Source limits are sentences**, not chips. An abstract item says "This is a
 summary of the source's abstract." An unknown form makes no abstract claim.
 A truncated item says
-"We could only read the first part of this page." Reader wanted specific
-warnings they could act on rather than a grade, and Jony rejected another badge.
-
-**Where Reader still wins:** if most items land low, the page will look like something is wrong, and it will be right. The fix belongs in the pipeline, not in the palette.
+"We could only read the first part of this page." Each names something the
+reader can check, where a grade does not.
 
 ## Source identity and article kind
 
@@ -75,16 +45,14 @@ Official or Community label.
 
 ## The item's facts sit in two places, and the place says what they are about
 
-Until 2026-09-01 every fact about an item was on one line under the summary: the source, the kind, the coverage sentence, the date, the confidence sentence, `Listen` and the link out. Seven things, and the four a reader uses to decide whether to read at all were printed where that decision had already been made.
-
-They now split by what they are a claim about.
+The facts split by what they are a claim about.
 
 | Above the title | Below the summary |
 | --- | --- |
 | the source monogram, flush left at the start of the eyebrow | the coverage sentence |
-| the desk, as a soft-rect tinted tag | the confidence sentence |
-| the lens chips the item's words earned, in one wrapper | `Listen` |
-| the publication name and article kind if shown | `Read the original`, at the trailing edge |
+| the desk, as a soft-rect tinted tag | `Listen` |
+| the lens chips the item's words earned, in one wrapper | `Read the original`, at the trailing edge |
+| the publication name and article kind if shown | |
 | when - the story's own published time on a dated page, and the day it was found on in a search result | |
 | editorial classification pills (`sentiment` and live post-gate `stances`) on the trailing edge of the eyebrow, wrapping flush left on narrow screens | |
 
@@ -104,7 +72,7 @@ in configured taxonomy order with screen-reader group prefixes.
 
 **The monogram is the fourth thing above the title and it is not a child of that line.** Row #12 had already moved it into the item's own leading grid column, where it is level with the eyebrow and beside the title whose read state it carries. Putting it back into the line would undo that and cost a slot, so the rule's four are read as four things the reader sees above the title, and the mechanical cap is on the line's own children.
 
-**The confidence sentence stays below, and that is the reason for the whole split.** It is a claim about our summary. Printing "our summary leaves out names or figures from the opening" above a headline the reader has not read is a disclaimer on nothing.
+**What we add sits below.** The coverage sentence is about our reporting, not the article, so it follows the summary the reader has just read.
 
 **Below the summary is document order.** Home, dated and topic pages also paint the footer below the summary. Archive results can move it into a column beside the prose at the side-rail breakpoint. The document order remains the same without stylesheets and for screen readers.
 
@@ -245,16 +213,10 @@ publisher differently on those cards is useful; applying a feed label to both
 is not. The label shares the publication-name element so it does not add a
 new lane or control to the card.
 
-Spending the colour per item rather than at the day level resolves a genuine conflict, and it took two passes to land: a colourful confidence signal was wanted, and Reader argued that per-item confidence badges are the project talking to itself. The first answer put the aggregate at the top and the proportionate signal on the item. The aggregate then had four months of data behind it and never moved, so it was deleted: colour belongs where it varies, and where a reader can click through and check. Authority: Jony, constrained by Reader.
-
 ## Rejected alternatives
 
 | Option | Why rejected | Authority |
 | --- | --- | --- |
-| A coloured stripe or tinted card per band | At a realistic band distribution it paints most of the page as broken, and the reader believes it. | Jony |
-| A `high` badge on every item | Ink spent on the absence of a problem, and colour as the only signal. | Jony |
-| A day-level bar of the confidence bands | It charted a constant, shared its tokens with the item mark so it trained the reader to ignore the mark that varies, and printed a sentence the item level had already retracted. | Jony, Reader |
-| A day-level sentence counting how many summaries may not match | The bar in prose. A number spread over hundreds of items a reader can neither locate nor act on. | Jony, Reader |
 | Publisher favicons | A runtime third-party request that announces every reader to every publisher, failing to a broken-image glyph mid-page. | Jony |
 | Topic tabs including empty ones | An empty tab reads as broken software or an absent desk. Only present verticals are rendered. | Reader |
 | A colour per topic | A category-to-colour map that must be re-picked every time the taxonomy changes, carrying nothing the count does not. | Jony |

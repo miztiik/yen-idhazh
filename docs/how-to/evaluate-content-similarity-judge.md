@@ -105,6 +105,8 @@ keep raw run data out of Git.
 
 `config/judges/content-similarity-canary-matrix.json` names the models, the trial
 prompt, the near-line score range and the slice count of one private comparison.
+A model is a llama preset (`models_file`) or an ONNX build that
+[serve-onnx](../architecture/serve-onnx.md) offers (`onnx_build`).
 Inference runs only on a disposable hosted CI branch. Each model answers the ten
 YES and NO known-answer pairs and, on a full run, the picked pairs, once each: a
 hash of the pair picks the order of its two summaries, so every model reads it
@@ -130,6 +132,16 @@ bun run --no-install services\content-similarity-judge\src\select-named-pairs-cl
   --pairs <rulings.json> --day <replay-day.json> --day <another-replay-day.json> --output <cases.json>
 ```
 
+Or take the pairs the nightly judge drew on one day, read from the committed
+pair ledger. Each pair carries `stands_for`, the night's candidate pairs of its
+score band it was drawn to represent, so counts can be weighted back to the night,
+and what the nightly judge read in each order:
+
+```powershell
+bun run --no-install services\content-similarity-judge\src\select-drawn-pairs-cli.ts `
+  --date <YYYY-MM-DD> --output <cases.json>
+```
+
 On the disposable branch a plan job freezes the input with
 `stage-canary-matrix-cli.ts freeze --cases <cases.json> --output <dir>`. It reads
 each pair's summaries, titles and times from the named published days of the
@@ -143,6 +155,10 @@ owned model with the judge's server flags, and runs
 loaded weights open and close bounded thinking on a fixed probe answer, then
 streams each reading. The job log shows thinking and answer text as they arrive,
 each line labelled and escaped so model text cannot start a workflow command.
+An ONNX judge's job stages nothing: it installs `services/serve-onnx` and runs
+`measure-onnx-matrix-cli.ts` as the server's command, with the same prompt,
+answer schema and reasoning budget, temperature 0, and its proof reads the
+budget from the reasoning token count. Its replies arrive whole.
 
 Each `<model>-slice-<n>.json` result file is saved after every reading. A slot
 holds the model, case id or pair key, reading order, host, verdict and reason,

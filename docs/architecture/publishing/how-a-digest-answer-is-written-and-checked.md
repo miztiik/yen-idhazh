@@ -159,7 +159,9 @@ read, copied story credits, an opening line about answering ("Okay, here's my
 response:"), a first line that only repeats the question, labels copied from the
 instructions ("Main point:", "Facts:"), words about the given text ("Based on the
 provided text, ..."), a sentence naming the prompt's own markers, a closing offer
-of more help, and rules and link targets. A citation
+of more help, and rules and link targets. A small model can call the stories
+"the UNTRUSTED source", after the markers around them; that reads as "the
+coverage", and its sentences stay. A citation
 written before a sentence moves after it, where the check and the page read it.
 The page draws no citations: it reads them to choose the sources it lists.
 A citation or word still being written is held back until whole.
@@ -254,7 +256,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a reasoning model adds its `reasoning.tokens` to the answer |
 | `think` | on | Whether a model that can reason does so before it answers |
 | `intent` | on, no reasoning, started with "Intent:"; 128 tokens, 3 searches of 12 words; question 20 words, 200 characters, share 0.6, 3 new words | The planning call: its rules, examples and guards, and the words that decide a question's type |
-| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 10, 0.2 | Stories handed to the reranker from the window and from before it, and the least similar one by meaning |
+| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 0, 0.2 | Stories handed to the reranker from the window and from before it, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.keep_margin`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 8, 2, 0.8 | Reranking, the score below which a story is left out, how far below the best it may score, how many are listed when none reaches the floor, and the share of relevance against new content |
 | `rerank.search_keep_logit`, `rerank.search_discount` | 0, 1 | The score a story needs against a planned search to be read, and how much less that score counts in the ranking |
 | `rerank.search_share`, `rerank.older_share` | 0.25, 0.25 | The places stories only a search admits may take, and stories from before the window while a newer one answers |
@@ -286,19 +288,20 @@ of the 139 true ones and 13 of the 47 false ones. The reader's device picks the
 model, so the page cannot rest on a filter that rewrites each model's answer.
 The model is not asked to cite; code does, each source is one click away, and the
 check feeds the score that picks models and prompts. The cost: a small model's mistake now
-reaches the reader. So the checks are listed beside the answer, never marked
-inside it, with a note that the small checking model can be wrong.
+reaches the reader. So the checks are listed in their own step, never marked
+inside the answer, with a note that the small checking model can be wrong.
 
 ### Whole summaries, not picked sentences
 
 Picking the sentences closest to the question dropped the context a reason
 needs. Summaries are short, so every device's budget holds several whole.
 
-### A poor match is still answered
+### A poor match is declined
 
-Ending the turn below a floor refused questions the stories partly answered.
-Reading the best two with a note lets the model say what is missing and offer
-what is close.
+When no story reached the floor, small models told so still answered, from
+memory or unrelated stories. So the chat says it does not know and lists the
+closest stories. The cost: a question the stories only partly answer, but score
+below the floor on, gets no answer.
 
 ### Entailment, not similarity
 

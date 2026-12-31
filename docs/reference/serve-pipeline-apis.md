@@ -32,7 +32,7 @@ Table A - Listener settings
 | A9 | `supervision.readiness_timeout_ms` | The existing 30000 milliseconds; startup and owned-child readiness must finish within this wait. |
 | A10 | `supervision.shutdown_timeout_ms` | The existing 10000 milliseconds; allows graceful application and worker cleanup before forced exit. |
 | A11 | `supervision.forced_exit_timeout_ms` | The existing 5000 milliseconds; bounds confirmation after killing only the spawned child. |
-| A12 | `listeners.corpus.port` | `8792`; isolates scratch-only article harvesting without enabling production calls. |
+| A12 | `listeners.corpus.port` | `8792`; isolates article harvesting and its leased publication operation. |
 | A13 | `listeners.similarity-judge.port` | `8793`; isolates prepared Content Similarity scoring in its own job-local process. |
 | A14 | `listeners.text-encoder` | Keeps port `8796` and its existing model startup and cleanup deadlines in the listener override; other groups retain the shared defaults. |
 | A15 | `listeners.faithfulness-scorer` | Port `8797`; the job-local faithfulness scorer declares its own model-loading (`180000` ms) and drain (`150000` ms) deadlines in the listener override. |
@@ -99,7 +99,7 @@ Table B - Route groups
 | B3 | `delivery` | Either the feed planner delivery handler (`services/feed-ingest-plan`) or the standardized data-delivery service (`services/data-delivery`); no collection inputs or model batches are loaded. |
 | B4 | `top-stories` | Native Top stories selection and its read-only health check only; no digest assembly or publishing handlers are mounted. |
 | B5 | `guardrails` | Native model-guardrails routes (`services/model-guardrails`): canary runs, planted-canary picking and result persistence, judging and a read-only health check. A listener mounts the routes its mode needs ([routing reference](api-routing.md#current-model-guardrails-family)). No planner, machine or delivery handlers. |
-| B6 | `corpus` | Native [scratch-only harvesting](harvest-corpus-api.md), read-only health and generated schemas; no planner, model or Git writer. |
+| B6 | `corpus` | Native [harvesting](harvest-corpus-api.md), with either scratch preparation or one leased harvest and publication, plus health and generated schemas. Starts no planner or model listener. |
 | B7 | `similarity-judge` | Prepared Content Similarity scoring only (`services/content-similarity-judge`); no publishing, draw preparation, or model startup. |
 | B8 | `text-encoder` | [Text-only CPU embeddings](../architecture/text-encoder.md); private native readiness, schema and encode routes. |
 | B9 | `faithfulness-scorer` | The job-local [faithfulness scorer](../architecture/evaluation/digest-faithfulness.md): one bounded CPU model session behind scoring routes, with a read-only health and schema ([routing reference](api-routing.md#current-faithfulness-scorer-family)). |

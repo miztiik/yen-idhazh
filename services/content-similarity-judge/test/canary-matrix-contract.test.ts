@@ -3,18 +3,26 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { HOST_HARDWARE_VERSION } from "@idhazh/common-contracts";
 import { LLAMA_SERVING_CONTRACT_VERSION } from "@idhazh/common-contracts/schemas/llama-serving";
+import { SimilarityPairRowSchema } from "@idhazh/common-contracts/similarity-judge/pair-row";
 import { ServingApiError } from "@idhazh/llama-serving/contracts";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { LINE_REPLAY_VERSION, LineReplayDay } from "../../cluster-stories/src/declare-line-replay";
+import type { CompletionResponse } from "../../serve-onnx/src/declare-serving-contracts";
+import { loadServerModel, loadServingSettings } from "../../serve-onnx/src/load-serving-settings";
 import { askMatrixPair, buildMatrixRequest, type MatrixClient } from "../src/ask-matrix-pair";
-import { MATRIX_VERSION, type MatrixInput, type MatrixResult } from "../src/declare-canary-matrix";
-import { DEFAULT_CONFIG_DIR } from "../src/freeze-similarity-evaluation";
+import { mergeReportRuns } from "../src/comparison-report/merge-report-runs";
+import { MATRIX_VERSION, matrixModelFile, type MatrixInput, type MatrixResult } from "../src/declare-canary-matrix";
+import { DEFAULT_CONFIG_DIR, REPO_ROOT } from "../src/freeze-similarity-evaluation";
 import { streamedReplyLog } from "../src/log-streamed-reply";
+import { proveOnnxThinking } from "../src/prove-onnx-thinking";
+import { matrixProofPair } from "../src/prove-matrix-thinking";
 import {
   admitMatrixResult, matrixInputDigest, matrixSchedule, readMatrixEvidence, readMatrixInput, readMatrixSettings,
 } from "../src/read-canary-matrix";
 import type { PublishedDay } from "../src/read-published-sides";
+import { buildOnnxMatrixRequest, onnxMatrixClient } from "../src/request-onnx-matrix-pair";
 import { selectNearLinePairs } from "../src/select-canary-matrix-cli";
+import { selectDrawnPairs } from "../src/select-drawn-pairs-cli";
 import { selectNamedPairs } from "../src/select-named-pairs-cli";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -98,7 +106,8 @@ test("a named list asks exactly its pairs, whatever their score, beside the know
 async function proofInput() {
   const input = await readMatrixInput({ configRoot: DEFAULT_CONFIG_DIR, gitSha: "a".repeat(40), casesText: null,
     readDay: async () => null });
-  const { entry } = await readServingPreset({ configRoot: DEFAULT_CONFIG_DIR, modelsFile: input.settings.models[0]!.models_file });
+  const { entry } = await readServingPreset({ configRoot: DEFAULT_CONFIG_DIR,
+    modelsFile: matrixModelFile(input.settings.models[0]!) });
   return { input, entry };
 }
 
@@ -195,7 +204,8 @@ function result(input: MatrixInput, proof: MatrixResult["proof"]): MatrixResult 
   return admitMatrixResult(input, {
     version: MATRIX_VERSION, input_sha256: matrixInputDigest(input), git_sha: input.git_sha, run_id: "1", attempt: 1,
     model: model.key, slice: 0, slices: input.slices, model_observation: {
-      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: model.models_file, model_id: model.key, preset_sha256: "b".repeat(64),
+      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: matrixModelFile(model), model_id: model.key,
+      preset_sha256: "b".repeat(64),
       files: [{ repo: "example/model", file: "weights.gguf", revision: "a".repeat(40), byte_count: 1,
         content_id: { kind: "sha256", digest: "c".repeat(64) } }],
     },
@@ -224,4 +234,95 @@ test("a saved result must hold its slice's cases in their order, with nothing re
     ...saved, version: "2026-12-29", proof: "proved", slots: [earlier, ...saved.slots.slice(1)],
   }).slots[0]!.reading).toMatchObject({ timings: null, reason_cleaned: false, reason_other_characters: false });
   expect(() => readMatrixEvidence(input, [saved, saved])).toThrow("Duplicate comparison result");
+});
+
+test("a drawn night asks each judged pair, standing for its share of its score band", async () => {
+  const filed = SimilarityPairRowSchema.parse(await Bun.file(new URL(
+    "../../../tests/fixtures/contracts/story-similarity-pair-verdict/a-judged-pair-with-its-slice-and-chance.json",
+    import.meta.url)).json());
+  const row = (name: string, cosine: number, [slice_low, slice_high, slice_pairs_available]: number[], changes = {}) => {
+    const [left, right] = [key(`${name}-a`), key(`${name}-b`)].sort() as [string, string];
+    return { date: filed.date, run_id: filed.run_id, attempt: 1, row: {
+      ...filed, left_url_key: left, right_url_key: right, pair_key: sha(left + right), cosine, similarity_score: cosine,
+      slice_low, slice_high, slice_pairs_available, sampling_chance: filed.slice_pairs_usable! / slice_pairs_available!,
+      ...changes,
+    } };
+  };
+  const cases = selectDrawnPairs([
+    row("fire", 0.735, [0.73, 0.74, 31]), row("vote", 0.736, [0.73, 0.74, 31]), row("flood", 0.865, [0.86, 0.87, 40]),
+    row("unsampled", 0.737, [0.73, 0.74, 31], { slice_pairs_usable: null, sampling_chance: null }),
+  ], filed.date);
+  expect(cases).toMatchObject({ selection: "drawn", eligible: 71, min_score: 0.735, max_score: 0.865 });
+  const names = ["fire", "vote", "flood"].flatMap(name => [`${name}-a`, `${name}-b`]);
+  const input = await readMatrixInput({ configRoot: DEFAULT_CONFIG_DIR, gitSha: "a".repeat(40),
+    casesText: JSON.stringify(cases), readDay: async date => date === filed.date ? published(date, names) : null });
+  const asked = input.cases.filter(one => one.cohort === "drawn");
+  expect(asked.map(one => one.pair!.draw!.stands_for).sort()).toEqual([15.5, 15.5, 40]);
+  expect(asked[0]!.pair!.draw).toMatchObject({ verdict: "NO", verdict_swapped: "NO" });
+});
+
+const buildId = "qwen3-8-2b-server";
+async function onnxBuild() {
+  return { id: buildId, model: await loadServerModel(REPO_ROOT, await loadServingSettings(REPO_ROOT), buildId) };
+}
+const onnxReply = (content: string, reasoning_tokens = 12): CompletionResponse => ({
+  model: buildId,
+  choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content, reasoning_content: "Thought." } }],
+  usage: { prompt_tokens: 9, completion_tokens: 4, total_tokens: 13, completion_tokens_details: { reasoning_tokens } },
+  timings: { prompt_n: 9, prompt_ms: 10, prompt_per_second: null, predicted_n: 4, predicted_ms: 800, predicted_per_second: null },
+});
+
+test("an ONNX build is asked under llama's schema with thinking on, and its whole reply is read", async () => {
+  const { input, entry } = await proofInput();
+  const one = input.cases[0]!;
+  const request = buildOnnxMatrixRequest(input, await onnxBuild(), one);
+  const llama = buildMatrixRequest(input, entry, one);
+  expect(request).toMatchObject({ model: buildId, temperature: 0, chat_template_kwargs: { enable_thinking: true },
+    reasoning_budget_tokens: 128 });
+  expect(request.messages).toEqual(llama.messages as typeof request.messages);
+  expect(request.response_format).toEqual(llama.response_format as typeof request.response_format);
+  const client = onnxMatrixClient({ complete: async () => onnxReply('{"verdict":"NO","reason":"Other."}') });
+  expect(await askMatrixPair(client, request, { maxChars: 140, timeoutMs: 1000, signal: new AbortController().signal,
+    log: streamedReplyLog("test", () => {}) })).toMatchObject(
+    { state: "accepted", verdict: "NO", thinking: "Thought.", answer: '{"verdict":"NO","reason":"Other."}' });
+});
+
+test("an ONNX result is admitted only for its own build, and merges beside llama judges", async () => {
+  const { input } = await proofInput();
+  const llama = result(input, "not_run");
+  if (!("server" in llama)) throw new Error("Expected a llama result");
+  const { model_observation: _observed, runtime: _runtime, server: _server, ...captured } = llama;
+  const onnx = {
+    ...captured, model: "onnx-qwen", slots: captured.slots.map(slot => ({ ...slot, model: "onnx-qwen" })),
+    onnx: { build: buildId, repo: "example/model", revision: "a".repeat(40),
+      files: [{ path: "onnx/model_q4.onnx", bytes: 1, sha256: "c".repeat(64) }],
+      runtime_versions: { transformers_js: "4.4.0", onnxruntime_node: "1.27.0" }, cpu_threads: 2 },
+  };
+  expect(() => admitMatrixResult(input, { ...onnx, onnx: { ...onnx.onnx, build: "gemma-4-e2b-server" } }))
+    .toThrow("frozen input");
+  expect(() => admitMatrixResult(input, { ...llama, model: "onnx-qwen", slots: onnx.slots })).toThrow("frozen input");
+  const merged = mergeReportRuns([{ folder: "onnx", input, results: [admitMatrixResult(input, onnx)] }]);
+  expect(merged.judges.find(judge => judge.key === "onnx-qwen"))
+    .toMatchObject({ models_file: "models/onnx/qwen3-8-2b-server.json", weights: "example/model/onnx/model_q4.onnx" });
+  expect(merged.runs[0]!.runtime).toBe("transformers.js 4.4.0 on onnxruntime 1.27.0");
+});
+
+test("the ONNX proof refuses reasoning that runs past its budget", async () => {
+  const { input } = await proofInput();
+  const side = (summary: string) => ({ summary, title: null, published_at: null });
+  const actual = buildOnnxMatrixRequest(input, await onnxBuild(),
+    { left: side(matrixProofPair.left), right: side(matrixProofPair.right), reading_order: "as_filed" });
+  const prove = (forcedTokens: number) => proveOnnxThinking({
+    actual, close: "</think>", probeBudget: 4, signal: new AbortController().signal,
+    log: streamedReplyLog("test", () => {}),
+    client: {
+      render: async ({ messages, chat_template_kwargs }) => ({
+        prompt: `${JSON.stringify(chat_template_kwargs)} ${messages.map(message => message.content).join(" ")}` }),
+      tokenize: async () => ({ tokens: [1, 2] }),
+      complete: async request => onnxReply('{"verdict":"NO","reason":"Different events."}',
+        request.reasoning_budget_tokens === 4 ? forcedTokens : 20),
+    },
+  });
+  await prove(6);
+  await expect(prove(40)).rejects.toMatchObject({ proof: "forced_close", check: "budget_not_held" });
 });

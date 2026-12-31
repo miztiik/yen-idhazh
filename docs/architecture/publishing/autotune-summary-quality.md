@@ -110,7 +110,7 @@ visible and recoverable and a watch touches no reader at all.
 
 ## The publish gate - "content decides its future"
 
-Today HHEM sets a display badge and the item publishes anyway. The loop promotes that to a decision,
+Today HHEM sets a saved band and the item publishes anyway, with no mark for the reader. The loop promotes that to a decision,
 and the decision is a **veto chain, never a composite** - averaging these axes into one number would
 dilute the one reliable signal (HHEM) with different instruments and erase which axis fired, so the
 gate reads each metric separately and takes the most severe action any of them earns. A displayed

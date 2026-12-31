@@ -171,9 +171,6 @@ test("the supervisor forwards typed site warnings and cleanup or gate failures w
   expect(decodePublisherDiagnostic({ code: "PUBLISHER_SITE_CHECK_FAILED", exit_code: 3 }, context)).toMatchObject({
     kind: "event", data: { severity: "error", code: "PUBLISHER_SITE_CHECK_FAILED", exit_code: 3 },
   });
-  expect(decodePublisherDiagnostic({ event: "optional_corpus_group_dropped", code: "cutoff" }, context)).toMatchObject({
-    kind: "event", data: { severity: "warning", code: "PUBLISHER_CORPUS_CUTOFF" },
-  });
 });
 
 test("the supervisor forwards the events of the servers the Publisher runs and its own file warnings", () => {

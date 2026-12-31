@@ -4,7 +4,11 @@
   "private": true,
   "type": "module",
   "description": "Safe delivery of explicitly completed data files to a repository or artifact directory.",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./publication-base": "./src/publisher-base-snapshot.ts",
+    "./publication-base-git": "./src/publisher-base-git.ts"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test"

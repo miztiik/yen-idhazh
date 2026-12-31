@@ -158,7 +158,7 @@
 		content="{data.settings.tagline}. Ask about the latest stories in {data.ui.site_title}. Answers cite their sources." />
 </svelte:head>
 
-<section data-surface="chat" class="chat">
+<section data-surface="chat" class="chat" class:asked={turns.length > 0}>
 	<SiteHeader title={data.ui.site_title} pageName={data.settings.name} chatName={data.ui.chat_name}>
 		{#snippet pageMark()}<ChatGlyph size={18} />{/snippet}
 		{#snippet actions()}
@@ -222,6 +222,15 @@
 		flex-direction: column;
 		gap: var(--space-5);
 		padding-block: var(--space-4);
+	}
+	/* Once a question is asked, the answers and the box share one column of reading width. A phone is that
+	   column already, and its box runs to the edges. */
+	@media (min-width: 640px) {
+		.asked .thread,
+		.asked :global(.dock) {
+			inline-size: min(100%, var(--measure));
+			margin-inline: auto;
+		}
 	}
 	/* The bar draws its outline and ground only under the pointer. */
 	.new-chat {

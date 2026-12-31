@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -283,7 +283,7 @@ separate.
 
 ## Current corpus family
 
-The native scratch-only corpus service (`services/harvest-corpus`) uses
+The native corpus service (`services/harvest-corpus`) uses
 `/api/2026-12-06` on the isolated `corpus` listener. Constants live in
 `services/harvest-corpus/src/create-corpus-app.ts`.
 
@@ -295,6 +295,7 @@ Table J - Corpus operations
 | J2 | POST | `/api/2026-12-06/harvest-corpus` | Compatibility alias for J1; shares its single admission. |
 | J3 | GET | `/api/2026-12-06/get-corpus-health` | Read process and admission state. |
 | J4 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and result schemas. |
+| J5 | POST | `/api/2026-12-06/harvest-and-publish-corpus` | Prepare from current planner text and publish the corpus and receipt in a leased invocation. |
 
 Exact paths, 405 method refusals, one-work-request admission and
 the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).
@@ -538,6 +539,13 @@ with the tokens read and written.
 paths and contracts are declared in
 `services/serve-litert/src/declare-serving-contracts.ts`; the
 [architecture page](../architecture/serve-litert.md) lists the operations.
+
+## Current serve-onnx family
+
+`services/serve-onnx` answers for one ONNX model on the job's loopback under
+`/api/2026-12-30`, with a private lease per launch. Its paths and contracts are
+declared in `services/serve-onnx/src/declare-serving-contracts.ts`; the
+[architecture page](../architecture/serve-onnx.md) lists the operations.
 
 ## Current pages publication family
 

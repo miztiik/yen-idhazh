@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Draw synchronized UTC bar plots for Corpus storage, monthly thermal replacement, and 100% intake yield. */
+	/** Draw synchronized UTC bars for Corpus storage, removals, historical replacement, and intake yield. */
 	import { onDestroy } from 'svelte';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import { CHART_HOVER_EVENT, type ChartHover } from '$lib/charts/readout-hover';
@@ -34,7 +34,7 @@
 		onStep,
 		onClear
 	}: {
-		kind: 'stored' | 'replaced' | 'yield';
+		kind: 'stored' | 'replaced' | 'removed' | 'yield';
 		view: CorpusView;
 		selection: CorpusSelection | null;
 		pinned?: boolean;
@@ -70,7 +70,7 @@
 			? 'Articles stored against capacity over UTC time'
 			: kind === 'replaced'
 				? 'Monthly older articles replaced over UTC time'
-				: 'Normalized 100 percent intake yield and rejections'
+				: kind === 'removed' ? 'Articles removed over UTC time' : 'Normalized 100 percent intake yield and rejections'
 	);
 
 	let svgNode = $state<SVGSVGElement | null>(null);
@@ -91,12 +91,14 @@
 	const replacementMax = $derived(
 		Math.max(replacementTarget, ...verifiedReplaced.map((item) => item.monthReplacedAfter ?? 0))
 	);
+	const removalMax = $derived(Math.max(1, ...view.items.map(item => item.evictedRows ?? 0)));
 	const yAxisTicks = $derived(
 		kind === 'stored'
 			? [0, Math.round(storageCap / 2), storageCap]
 			: kind === 'replaced'
 				? [0, Math.round(replacementTarget / 2), replacementTarget]
-				: [0, 50, 100]
+				: kind === 'removed' ? (removalMax < 2 ? [0, removalMax] : [0, Math.floor(removalMax / 2), removalMax])
+					: [0, 50, 100]
 	);
 	const allZeroReplaced = $derived(
 		verifiedReplaced.length > 0 && verifiedReplaced.every((item) => item.monthReplacedAfter === 0)
@@ -104,7 +106,7 @@
 	const lastStoredKey = $derived(verifiedStored.at(-1)?.key ?? null);
 
 	function yOf(value: number): number {
-		const max = kind === 'stored' ? storageMax : kind === 'replaced' ? replacementMax : 100;
+		const max = kind === 'stored' ? storageMax : kind === 'replaced' ? replacementMax : kind === 'removed' ? removalMax : 100;
 		return BOTTOM - (value / Math.max(1, max)) * plotHeight;
 	}
 
@@ -369,7 +371,7 @@
 				{@const topY = yOf(cum)}
 				{@const barH = Math.max(2, BOTTOM - topY)}
 				{@const r = roundBarTopRadius(entry.w, barH)}
-				{@const evicted = Math.max(0, item.evictedRows ?? 0)}
+				{@const evicted = Math.max(0, item.monthEvictedRows ?? 0)}
 				{@const share = Math.min(1, Math.max(0, cum / Math.max(1, item.monthTargetRows)))}
 				{@const fullCol = thermalPaint(share)}
 				{@const mutedCol = `color-mix(in srgb, ${fullCol} 55%, var(--color-surface-raised))`}
@@ -391,6 +393,20 @@
 				</g>
 				{#if isSel}
 					<path d={roundBarTopPath(entry.x - 0.75, topY - 0.75, entry.w + 1.5, barH + 1.5, r > 0 ? r + 0.5 : 0)} class="selected-outline" />
+				{/if}
+			{/if}
+		{:else if kind === 'removed' && item.evictedRows !== null}
+			{#if item.evictedRows === 0}
+				<line x1={entry.x} x2={entry.x + entry.w} y1={BOTTOM} y2={BOTTOM} stroke="var(--chart-measure)"
+					data-corpus-removed-zero={item.key} />
+			{:else}
+				{@const height = Math.max(2, BOTTOM - yOf(item.evictedRows))}
+				{@const top = BOTTOM - height}
+				<path d={roundBarTopPath(entry.x, top, entry.w, height, roundBarTopRadius(entry.w, height))}
+					fill="var(--chart-measure)" data-corpus-removed-bar={item.key} />
+				{#if isSel}
+					<path d={roundBarTopPath(entry.x - 0.75, top - 0.75, entry.w + 1.5, height + 1.5, roundBarTopRadius(entry.w, height))}
+						class="selected-outline" />
 				{/if}
 			{/if}
 		{:else if kind === 'yield'}

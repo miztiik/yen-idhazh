@@ -55,7 +55,7 @@ sitting inline beside the `Corpus harvester (i)` heading even on `390px` phones
 remain interactive on phones while auto-collapsing to daily totals at `>= 30D`
 or under extreme crowding, with the daily-totals qualification carried on the
 panel subtitle) and an inline help popover reading configured capacity and
-monthly refresh bounds from `config/corpus-harvester/harvest-corpus.json`.
+rolling residence target from `config/corpus-harvester/harvest-corpus.json`.
 During initial load before any receipt arrives, the panel sets `loading` on
 `Panel.svelte` (`HorizonBeam`) and renders `<Reserved>` rather than flashing
 empty Band 1-3 shells showing `Unknown / Unknown`:
@@ -67,22 +67,13 @@ empty Band 1-3 shells showing `Unknown / Unknown`:
   hollow outline for no-change or capped runs, amber vertical stripe for
   `corpus_changed`, rose diagonal stripe for failed runs, and hatched baseline
   marks for unavailable days).
-- **Band 2 (Storage and monthly replacement):** Places two paired time-series
-  bar charts side by side on wide viewports (stacking below 1024 px).
-  The left card draws verified `rows_after` against the recorded capacity
-  ceiling, splitting held rows from newly admitted rows and retaining the
-  latest confirmed observation time. The right card draws cumulative
-  `month_replaced_after` against the mounted UTC month's replacement goal,
-  coloring each bar along the unchanged six-stop thermal ramp (cold blue at 0%
-  to hot red at 100% of   the monthly goal) with active-run evictions highlighted at the top and a
-  matching thermal progress meter beneath it (`10px` recessed pill track with a
-  floating `20px` crisp matte light-stone circular knob and `7px` inner dimple
-  carrying full ARIA `meter` semantics, intentionally decoupled from the dark
-  graphite `StoneGroove` thumb so it stays high-contrast over colored thermal
-  fills). While vacancies remain, the
-  card explicitly labels the filling phase rather than presenting zero
-  evictions as a fault. An earlier month's progress stays labelled with that
-  month while the current month remains unknown until a receipt confirms it.
+- **Band 2 (Storage and removals):** The left card shows held and newly
+  admitted articles against the recorded capacity ceiling. For rolling runs,
+  the right card shows actual removals, including zero, not a monthly target.
+  A partial daily subtotal is dated to its last contributing receipt.
+  The historical monthly chart and meter remain available for windows still
+  on that policy and when pinning a historical reading. New removal totals
+  never enter the historical monthly progress.
 - **Band 3 (Intake yield and rejections):** Normalizes each run's (or day's)
   assessed files (`observed_items`) to 100% stacked columns with rounded tops
   across Admitted, Already held / capped, Quality rejected, Extract failed,

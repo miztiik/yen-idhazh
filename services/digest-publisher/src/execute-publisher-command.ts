@@ -26,7 +26,6 @@ import { withPublisherPerformance } from "./record-publisher-performance";
 import { DigestPlanMismatch } from "./resolve-digest-artifact-inputs";
 import { retainCheckedPublisherCandidate } from "./retain-checked-publisher-candidate";
 import { readDigestStagingRegistrations } from "./stage-digest-candidate";
-import { createDigestCorpusStager } from "./stage-digest-corpus";
 import { writePublisherReceipt } from "./write-publisher-receipt";
 
 export { PublisherCommandError } from "./publisher-command-error";
@@ -64,7 +63,6 @@ export async function executeAdmittedPublisher(input: {
     readDigestRunRecordSettings({ repository: root, admission: source.admission, control, limits: settings.limits }),
     readDigestStagingRegistrations({ repository: root, revision, control, limits: settings.limits }),
   ]);
-  const corpus = createDigestCorpusStager();
   const scratchParent = join(root, "backend", "var");
   let previousSearch: RetryDigestSearch | undefined;
   let failures = 0;
@@ -83,8 +81,8 @@ export async function executeAdmittedPublisher(input: {
       const completedAt = `${new Date().toISOString().slice(0, 19)}Z`;
       const preparedCandidate = await preparePublisherCandidate({
         prepared, snapshot, config, admission: source.admission, writer: source.writer,
-        source: request.source, mode: request.mode, assemblySettings, recordSettings, registrations,
-        completedAt, firstCandidate: failures === 0, corpus, performance, limits: settings.limits, control,
+        mode: request.mode, assemblySettings, recordSettings, registrations,
+        completedAt, firstCandidate: failures === 0, performance, limits: settings.limits, control,
         ...(previousSearch === undefined ? {} : { previousSearch }),
         ...(workEvidence === undefined ? {} : { landedEvidence: workEvidence.landed, workFiles: workEvidence.files }),
       });

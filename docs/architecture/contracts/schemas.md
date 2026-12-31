@@ -178,13 +178,15 @@ The judge comparison's settings, replayed-day input, selected cases, frozen inpu
 and result files are declared in
 [`declare-canary-matrix.ts`](../../../services/content-similarity-judge/src/declare-canary-matrix.ts).
 The frozen input carries published article text; the cases file holds only keys,
-dates and scores. Every result slot is checked against the frozen input's
-identity and its slice's exact cases, including unstarted ones, and keeps the
-visible reason with the streamed thinking and answer text. Cases, inputs and
-results stamped `2026-12-29` are still read: their cases are a near-line sample,
-and their readings carry no server timings or reason flags. These are private CI
-artifacts; no Council ledger or published reader consumes them. The local
-report's settings and a person's `rulings.json` are declared in
+dates and scores, plus, for a night's drawn pairs, the candidates each stands for
+and the nightly readings. A result comes from a llama preset or an ONNX build.
+Every result slot is checked against the frozen input's identity and its slice's
+exact cases, including unstarted ones, and keeps the visible reason with the
+streamed thinking and answer text. Cases, inputs and results stamped
+`2026-12-29` or `2026-12-30` are still read: `2026-12-29` cases are a near-line
+sample, and `2026-12-29` readings carry no server timings or reason flags. These
+are private CI artifacts; no Council ledger or published reader consumes them.
+The local report's settings and a person's `rulings.json` are declared in
 [`declare-canary-report.ts`](../../../services/content-similarity-judge/src/declare-canary-report.ts),
 and the analysis written after a run in
 [`declare-analysis.ts`](../../../services/content-similarity-judge/src/comparison-report/declare-analysis.ts).
@@ -672,7 +674,7 @@ the loader, so a change the study cannot read fails CI.
 | `gardener/config/idhazh_gardener.json`, each task it names, `gardener-service.json` | the Gardener's own loader |
 | `llm_council.json`, `llm_council_job_timeouts.json`, `council-worker-routing.json` | `tools/council-caller` |
 | `judges/`, `model-guardrails-canaries.json`, `canaries/model-guardrails/` (the manifest and each case's RSS and article files) | the judge and guardrail services |
-| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher*.json`, `digest-review.json`, `curious-chat/settings.json`, `curious-chat/model-strategy.json` and the `curious-chat/models/` files it names, `feed-ingest-plan*.json`, `corpus-harvester/`, `hono-server.json`, `host-*.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `persist-state.json`, `pipeline-tests.json`, `run-log.json`, `store-graph.json`, `store-vectors.json`, `top-stories.json` | each service's own settings schema |
+| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher*.json`, `digest-review.json`, `curious-chat/settings.json`, `curious-chat/model-strategy.json` and the `models/onnx/` files it names, `feed-ingest-plan*.json`, `corpus-harvester/`, `hono-server.json`, `host-*.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `persist-state.json`, `pipeline-tests.json`, `run-log.json`, `store-graph.json`, `store-vectors.json`, `top-stories.json` | each service's own settings schema |
 | `text-analysis/`, `text-encoder/`, `track-topics.json`, `topic-quality.json`, `topic-metrics.json` | the text-analysis caller, text encoder and track topics services; `topic-metrics.json` by `config-files/topic-metrics` |
 | `summary-generator/`, `summary-evals/`, `small-model-tests.json`, `article-illustrator/` | their callers' loaders |
 | `story-dataset.json`, `encoder-comparison.json`, `canary.json` | `config-files/` schemas |
@@ -728,8 +730,8 @@ A path with no folder is under `packages/common-contracts/src/schemas/`:
 | `RunManifest` | `digest-run-manifest.schema.ts` | `.../<DD>/run.json`, append-only per date |
 | `DigestDay` | `digest-day.schema.ts` | `.../<DD>/digest.json` and each `run-<N>.json` |
 | `SearchIndex` | `digest-search-index.schema.ts` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
-| `CorpusRow` | `services/harvest-corpus/src/declare-corpus-contracts.ts` | one line of a manifest-named `<dataset_root>/active/<sha256>.jsonl` part |
-| `CorpusSnapshot` | `services/harvest-corpus/src/declare-corpus-contracts.ts` | `<dataset_root>/corpus.meta.json` |
+| `RollingCorpusRow` | `services/harvest-corpus/src/declare-rolling-corpus.ts` | one row in a configured `<dataset_root>/active/part-<slot>.jsonl` file |
+| `RotationCredit` | `services/harvest-corpus/src/declare-rolling-corpus.ts` | `<dataset_root>/active/rotation.json` |
 | `MainHistorySquashCheckpointSchema` | `main-history-squash-checkpoint.schema.ts` | `<dataset_root>/squash-main-history.meta.json` |
 | `LiveIndexSchema` | `live-index.schema.ts` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
@@ -772,7 +774,9 @@ this migration only while a committed band still carries `months`.
 
 `EvidenceItem` is short-lived workflow evidence whose shape changes require a
 fresh run. Clean article rows and snapshots are committed contracts:
-incompatible changes require a read-side migration. The retired Python
+incompatible changes require a read-side migration. The named-slots reader
+migrates the old corpus manifest and rows on the first changed harvest.
+The retired Python
 training format is not an accepted article format. History cadence belongs
 only to `MainHistorySquashCheckpoint`, whose UTC `last_run` the Gardener's due check
 reads (`services/gardener/src/get-main-history-squash-due.ts`). The check refuses a

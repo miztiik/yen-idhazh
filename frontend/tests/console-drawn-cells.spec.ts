@@ -33,7 +33,7 @@ const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 	{ file: 'src/lib/components/ChatSources.svelte', attribute: 'href', value: 'href={storyHref(base, story.date, story.item_id)}',
 		origin: 'Chat source row: links.ts storyHref over the published date and recomputed item_id of a story the answer read.' },
 	{ file: 'src/lib/components/ChatModelPicker.svelte', attribute: 'href', value: 'href={choice.step.licence_url}',
-		origin: 'Authored ladder licence_url from config/curious-chat/models/, which the schema holds to https.' },
+		origin: 'Authored ladder licence_url from config/models/onnx/, which the schema holds to https.' },
 	{ file: 'src/lib/components/ChatModelPicker.svelte', attribute: 'href', value: 'href={choices[0].step.licence_url}',
 		origin: 'The same licence_url, for the only model a device can run.' },
 	{ file: 'src/lib/components/ConsoleNav.svelte', attribute: 'href', value: 'href="{base}{route.href}"',
