@@ -50,11 +50,11 @@ export interface LoadedChatModel {
  * are compiled before the reader's first question.
  */
 export async function loadChatModel(
-  step: RunnableStep, prepare: (env: ModelRuntimeEnv) => void,
+  step: RunnableStep, prepare: (env: ModelRuntimeEnv) => void | Promise<void>,
 ): Promise<LoadedChatModel> {
   const { AutoModelForCausalLM, AutoTokenizer, InterruptableStoppingCriteria, TextStreamer, env } =
     await import("@huggingface/transformers");
-  prepare(env);
+  await prepare(env);
   const repoUrl = env.remoteHost
     + env.remotePathTemplate.replaceAll("{model}", step.repo).replaceAll("{revision}", "main");
   // The model host names the commit on the files it serves itself, not on the large ones its CDN serves.

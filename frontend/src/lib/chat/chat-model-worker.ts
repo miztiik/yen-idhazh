@@ -8,10 +8,10 @@ import {
 	type ChatReply,
 	type LoadedChatModel
 } from '../../../../packages/curious-chat/src/load-chat-model';
-import { setChatRuntime } from './set-chat-runtime';
+import { setChatRuntime, type ThreadPlan } from './set-chat-runtime';
 
 export type ChatWorkerRequest =
-	| { type: 'load'; step: LadderStep; modelHost: string; siteUrl: string }
+	| { type: 'load'; step: LadderStep; modelHost: string; siteUrl: string; threads: ThreadPlan }
 	| { type: 'count'; messages: ChatMessage[] }
 	| { type: 'reply'; messages: ChatMessage[]; maxNewTokens: number; think: boolean; prefill: string }
 	/** Ends the reply being written; its `replied` carries the words written until then. */
@@ -45,7 +45,7 @@ scope.onmessage = async ({ data }) => {
 			// A CPU model takes the plain build the archive search takes; a GPU one, the build with WebGPU.
 			const files = data.step.device === 'webgpu' ? { mjs: gpuRuntimeMjs, wasm: gpuRuntimeWasm } : null;
 			model = await loadChatModel(data.step, (env) =>
-				setChatRuntime(env, data, files, (bytes) => scope.postMessage({ type: 'progress', bytes })));
+				setChatRuntime(env, data, files, data.threads, (bytes) => scope.postMessage({ type: 'progress', bytes })));
 			scope.postMessage({ type: 'loaded', revision: model.revision });
 			return;
 		}

@@ -14,6 +14,8 @@ export interface Entailment {
 export interface Judges {
   /** The repositories loaded, for the record. */
   models: { reranker: string; verifier: string };
+  /** Processor threads they run on; absent outside a browser. */
+  threads?: number;
   /** The relevance logit of each passage to the query. */
   relevance(query: string, passages: readonly string[]): Promise<number[]>;
   entailment(pairs: readonly (readonly [premise: string, hypothesis: string])[]): Promise<Entailment[]>;
@@ -55,10 +57,10 @@ async function loadClassifier(helper: HelperModel, device: "wasm" | "cpu") {
 /** `prepare` sets the library's settings before anything is read, as for the chat model. */
 export async function loadJudges(
   { reranker, verifier }: { reranker: HelperModel; verifier: HelperModel }, device: "wasm" | "cpu",
-  prepare: (env: ModelRuntimeEnv) => void,
+  prepare: (env: ModelRuntimeEnv) => void | Promise<void>,
 ): Promise<Judges> {
   const { env } = await import("@huggingface/transformers");
-  prepare(env);
+  await prepare(env);
   const ranker = await loadClassifier(reranker, device);
   const checker = await loadClassifier(verifier, device);
   const labelled = (name: string) => {

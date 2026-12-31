@@ -138,6 +138,21 @@ reads the verifier's label order from its model file. When they cannot load, the
 answer is written from the stories in retrieval order and is not scored, and the
 next question tries again.
 
+## Processor threads
+
+On an [isolated page](../../concepts/ui-shell.md#installable-and-readable-with-no-network),
+the helper models and a CPU step start half as many threads as the browser
+reports cores, up to `browser.threads.max`. A GPU step stays on one, and so does
+the [search encoder](the-on-device-encoder-and-its-vectors.md#the-runtime-comes-with-the-library-at-build-time).
+A page that is not isolated, such as a first visit, uses one.
+
+A start on more than one thread has `browser.threads.start_timeout_ms`; the
+runtime file is read first, so a slow connection does not count against it. If
+the runtime does not start, a new worker starts it on one thread, and when that
+works the browser [keeps to one](../../../packages/curious-chat/src/keep-thread-failure.ts)
+until its user agent changes. The [export](#what-is-recorded) names the threads
+each answer's model and helpers ran on.
+
 ## Where the files come from
 
 | Files | From | Kept in |
@@ -197,7 +212,8 @@ facts are CloudEvents written to the browser console. Neither is sent anywhere.
 
 ## Limits
 
-- A load that hangs stays on screen; nothing times it out.
+- A load that hangs stays on screen; only a start on more than one thread has a
+  time limit.
 - The CPU step answers slowly. [The readings](../../reference/benchmarks/what-a-browser-takes-to-run-the-chat-models.md)
   give load and first-word times for the devices measured; other devices are
   not measured.

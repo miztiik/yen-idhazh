@@ -7,16 +7,23 @@ export interface RuntimeSite {
 	siteUrl: string;
 }
 
+/** The processor threads the runtime starts, and how long a start on more than one may take. */
+export interface ThreadPlan {
+	count: number;
+	startTimeoutMs: number;
+}
+
 /**
  * Models are read from the model host alone, and the runtime from this site. The worker was started
  * from a `blob:` URL, so every address is made absolute against the site.
  */
-export function setChatRuntime(
+export async function setChatRuntime(
 	env: ModelRuntimeEnv,
 	{ modelHost, siteUrl }: RuntimeSite,
 	wasmFiles: { mjs: string; wasm: string } | null,
+	threads: ThreadPlan,
 	onBytes: (bytes: number) => void
-): void {
+): Promise<void> {
 	env.allowLocalModels = false;
 	env.allowRemoteModels = true;
 	env.remoteHost = `${modelHost}/`;
@@ -26,6 +33,7 @@ export function setChatRuntime(
 	// preference and warns for every request, so the probe and runtime use the
 	// browser's default adapter instead.
 	if (env.backends.onnx.webgpu) delete env.backends.onnx.webgpu.powerPreference;
+	env.fetch = countBytes(env.fetch, `${modelHost}/`, onBytes);
 	const wasm = env.backends.onnx.wasm;
 	if (wasm) {
 		const file = (path: string) => new URL(path, siteUrl).href;
@@ -35,10 +43,19 @@ export function setChatRuntime(
 			wasm: `${ONNX_RUNTIME_DIRECTORY}/${ONNX_RUNTIME_FILES.wasm}`
 		};
 		wasm.wasmPaths = { mjs: file(files.mjs), wasm: file(files.wasm) };
-		// Threads need cross-origin isolation, which GitHub Pages headers cannot give.
-		wasm.numThreads = 1;
+		wasm.numThreads = threads.count;
+		if (threads.count > 1) {
+			// Read before the time limit runs, so a slow line is not taken for a thread that never started.
+			wasm.wasmBinary = await readRuntime(file(files.wasm));
+			wasm.initTimeout = threads.startTimeoutMs;
+		}
 	}
-	env.fetch = countBytes(env.fetch, `${modelHost}/`, onBytes);
+}
+
+async function readRuntime(url: string): Promise<ArrayBuffer> {
+	const response = await fetch(url);
+	if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+	return response.arrayBuffer();
 }
 
 /** Counted here rather than by `progress_callback`, which makes the library request every file twice. */

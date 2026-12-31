@@ -1,6 +1,6 @@
 /** Which fresh worker holds one ladder step's model, and how does the page talk to it? */
 import { base } from '$app/paths';
-import type { LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
+import type { ChatPageSettings, LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 import { NO_TIMINGS } from '../../../../packages/curious-chat/src/declare-turn-trace';
 import type { ChatMessage, ChatReply } from '../../../../packages/curious-chat/src/load-chat-model';
 import type { AnswerModel } from '../../../../packages/curious-chat/src/run-chat-turn';
@@ -8,10 +8,14 @@ import type { ChatWorkerAnswer, ChatWorkerRequest } from './chat-model-worker';
 import workerUrl from './chat-model-worker?worker&url';
 import { makePolicedWorkerUrl } from '../make-policed-worker-url';
 import { loadMarked } from './mark-model-loads';
+import type { ThreadPlan } from './set-chat-runtime';
+import { planThreads, startOnThreads, UncaughtWorkerError } from './start-on-threads';
 
 /** A step's model in its worker, which `runChatTurn` writes with. The page asks one thing at a time. */
 export interface ChatModelWorker extends AnswerModel {
 	revision: string | null;
+	/** The processor threads its runtime started. */
+	readonly threads: number;
 	countTokens(messages: ChatMessage[]): Promise<number>;
 	close(): void;
 }
@@ -22,13 +26,15 @@ export interface ChatModelWorker extends AnswerModel {
  * reader left does not go on downloading.
  */
 export function startChatModel(
-	step: LadderStep, modelHost: string, onBytes: (bytes: number) => void, leaving: AbortSignal
+	step: LadderStep, modelHost: string, threads: ChatPageSettings['threads'],
+	onBytes: (bytes: number) => void, leaving: AbortSignal
 ): Promise<ChatModelWorker> {
-	return loadMarked(step, () => openWorker(step, modelHost, onBytes, leaving));
+	return loadMarked(step, () => openWorker(step, modelHost, planThreads(threads, step.device), onBytes, leaving));
 }
 
 async function openWorker(
-	step: LadderStep, modelHost: string, onBytes: (bytes: number) => void, leaving: AbortSignal
+	step: LadderStep, modelHost: string, planned: ThreadPlan,
+	onBytes: (bytes: number) => void, leaving: AbortSignal
 ): Promise<ChatModelWorker> {
 	// `connect-src` still bounds what the worker can reach.
 	const bootstrap = makePolicedWorkerUrl(workerUrl);
@@ -57,7 +63,7 @@ async function openWorker(
 	};
 	leaving.addEventListener('abort', close, { once: true });
 
-	async function load(): Promise<{ revision: string | null }> {
+	async function load(threads: ThreadPlan): Promise<{ revision: string | null }> {
 		leaving.throwIfAborted();
 		worker = new Worker(bootstrap, { type: 'module' });
 		worker.onmessage = ({ data }: MessageEvent<ChatWorkerAnswer>) => {
@@ -66,10 +72,11 @@ async function openWorker(
 			else if (data.type === 'failed') waiting?.reject(new Error(data.reason));
 			else waiting?.resolve(data);
 		};
-		worker.onerror = (event) => waiting?.reject(new Error(event.message || 'the model worker stopped'));
+		worker.onerror = (event) =>
+			waiting?.reject(new UncaughtWorkerError(event.message || 'the model worker stopped'));
 		try {
 			const siteUrl = new URL(`${base}/`, location.href).href;
-			const answer = await ask({ type: 'load', step, modelHost, siteUrl });
+			const answer = await ask({ type: 'load', step, modelHost, siteUrl, threads });
 			return { revision: answer.type === 'loaded' ? answer.revision : null };
 		} catch (error) {
 			endWorker();
@@ -77,9 +84,16 @@ async function openWorker(
 		}
 	}
 
+	// The plan that last started, so a reload starts what worked.
+	let plan = planned;
+	const start = () => startOnThreads(plan, async (tried) => {
+		const loaded = await load(tried);
+		plan = tried;
+		return loaded;
+	});
 	let revision: string | null;
 	try {
-		({ revision } = await load());
+		({ revision } = await start());
 	} catch (error) {
 		close();
 		throw error;
@@ -88,11 +102,14 @@ async function openWorker(
 	const ready = async () => {
 		leaving.throwIfAborted();
 		if (closed) throw new Error('the model was closed');
-		if (!worker) await loadMarked(step, load);
+		if (!worker) await loadMarked(step, start);
 	};
 
 	return {
 		revision,
+		get threads() {
+			return plan.count;
+		},
 		reasoningTokens: step.reasoning?.tokens ?? 0,
 		async countTokens(messages) {
 			await ready();

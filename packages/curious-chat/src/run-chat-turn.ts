@@ -126,7 +126,7 @@ export async function runChatTurn(
     query, candidates: [], evidence: [], first_try: null, sentences: [], left_out: 0, stage_ms, metrics: null,
     follow_ups: null,
     retrieval, check_ms: null, queued_ms: null, helpers_ms: null, hidden_ms: null,
-    helpers: judges?.models ?? { reranker: null, verifier: null }, ...over,
+    helpers: { ...(judges?.models ?? { reranker: null, verifier: null }), threads: judges?.threads ?? null }, ...over,
   });
   const unread = {
     kind: plan.kind, window: null, newest_day: null, count: null, stories: [], weak: false, prompt: null, answer: "",
