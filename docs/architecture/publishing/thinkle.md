@@ -55,6 +55,10 @@ A run gets one retry:
 
 If the model design misbehaves, set `pick_by` to `code` and `models_file` to a smaller preset.
 
+## The page under Labs
+
+`/lab/thinkle/` draws the last `page_months` months of exchanges, read by name from the month files at build time; each passed run republishes the site. It shows the drawing, the two lines as speech bubbles for the `speakers`, the hidden line behind a button, the story that set it off and older or newer days. Its words are the `page` settings, and words are text, never drawn into the image, so they read on a phone. The menu lists it under Labs only when `show_to_readers` is on; until then the address works but nothing links to it.
+
 ## Design rationale
 
 - **No section, tag or stance factor.** From 2026-12-24 to 2026-12-30, sections were on 13 to 26 percent of items, tags on 0 to 7 percent, and events and the conservatism stance on none, so those labels cannot carry a ranking yet. The `tradition` factor reads words instead.
@@ -71,6 +75,7 @@ If the model design misbehaves, set `pick_by` to `code` and `models_file` to a s
 - **Text cleaning stays in code.** It keeps addresses and stray characters off the page (Guardrail #11); it is not a name check.
 - **Its own workflow**, so a Thinkle failure never blocks publishing, and once a day rather than in every content refresh, which runs far more often for one exchange.
 - **The job that reads stories cannot write.** Only the record job holds write access, and it lands contracted files alone.
+- **The page sits under Labs, not on the home page**, while the pipeline is on trial.
 
 ## See also
 

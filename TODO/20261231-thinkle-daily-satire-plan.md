@@ -48,8 +48,8 @@
 | 4 | Judge, score and clean the thinkle | 3 | D | DONE | - | #3103 | - |
 | 5 | Run daily and record it | 4 | E | DONE | - | #3104 | - |
 | 6 | Ship the Thinkle drawing | - | A | DONE | - | #3099 | - |
-| 7 | Show Thinkle telemetry on the console | 1, 6 | F | DONE | - | - | - |
-| 8 | Add the Thinkle page under Labs, switched off | 5, 6 | F | PENDING | - | - | - |
+| 7 | Show Thinkle telemetry on the console | 1, 6 | F | DONE | - | #3105 | - |
+| 8 | Add the Thinkle page under Labs, switched off | 5, 6 | F | DONE | - | - | - |
 | 9 | Compare judge models and limits | 5 | F | PENDING | - | - | - |
 
 ## 2 - Rows
@@ -629,15 +629,19 @@ and the same mismatch.
 - **Scope:** A Labs group in the menu holds the small-model report and a Thinkle page that draws the exchange, with Thinkle listed only once switched on.
 - **Files touched:**
   - `frontend/src/lib/components/SiteMenu.svelte`
+  - `frontend/src/lib/components/ThinkleGlyph.svelte`
   - `frontend/src/routes/lab/thinkle/+page.svelte`
-  - `frontend/src/routes/lab/thinkle/+page.ts`
-  - `frontend/src/lib/server/config.ts`
-  - `frontend/scripts/stage-publication.mjs`
-  - `frontend/tests/lab-thinkle.spec.ts`
+  - `frontend/src/routes/lab/thinkle/+page.server.ts`
+  - `frontend/src/lib/server/thinkle-pages.ts`
+  - `config/thinkle/settings.json` and its schema (page words, drawing sizes)
+  - `frontend/vite.config.ts`, `frontend/src/app.d.ts`
+  - `frontend/scripts/canary-day/` (one exchange on the test site)
+  - `frontend/scripts/test-groups.ts`
+  - `frontend/tests/lab-thinkle.spec.ts` and the source-check lists
   - `docs/architecture/publishing/thinkle.md`
 - **Tasks:**
   - 8.1 Group the menu's lab links under Labs; list Thinkle only when `show_to_readers` is on, its icon the drawing cropped by CSS.
-  - 8.2 Stage the last `page_months` month files by name.
+  - 8.2 Read the last `page_months` month files by name when the site is built.
   - 8.3 Page: title; drawing; speech bubbles for Thinkler and Thinkleton above it, stacked on a phone; "One more thing" reveals the hidden line; older and newer; "Satire. Made-up names, written by a computer."; "What set this off" link to the story; "No thinkle yet." when empty.
   - 8.4 Add one journey and smoke-test with the switch on and off.
 - **Acceptance gates:** CI: frontend tests. Local: browser smoke.

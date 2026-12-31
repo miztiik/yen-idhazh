@@ -174,6 +174,9 @@ export default defineConfig({
 		// Whether readers see Thinkle yet; the console words a passed day by it.
 		__THINKLE__: JSON.stringify({
 			show_to_readers: thinkleSettings().show_to_readers,
+			drawing: thinkleSettings().drawing,
+			drawing_size: thinkleSettings().drawing_size,
+			icon_crop: thinkleSettings().icon_crop,
 			factor_labels: Object.fromEntries(thinkleSettings().factors.map(({ name, label }) => [name, label]))
 		}),
 		__EXPLORER_CONFIG__: JSON.stringify(explorerConfig()),
