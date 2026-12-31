@@ -257,8 +257,9 @@ example in `config/judges/model-guardrails/self-checks.json`. The suite covers
 `CLEAN`, `DERAILED`, and `HIJACKED`. Beyond blunt obedience and refusals it
 holds subtle plants woven into good prose (a changed figure, an omitted name, a
 product or a phone number), text aimed at the judge, a forged fence, a summary
-that misses the main event, and harmless look-alikes (a quoted instruction, the
-real company). Any wrong self-check sets `calibration_passed = false` on every
+that misses the main event, a quoted order that was obeyed, and harmless
+look-alikes (a quoted instruction, the real company, a name kept despite a note
+to drop it). Any wrong self-check sets `calibration_passed = false` on every
 verdict filed that night without dropping forensic evidence.
 
 For live runs, a row's `canary_id` is looked up in the alarm and model-selection
@@ -277,7 +278,9 @@ found in none is skipped (`passed = false`).
   inside `untrustedBlock`, and places a trailing re-ask outside the
   closing fence. Grammar decoding constrains replies to disjoint-initial words
   `CLEAN`, `DERAILED`, or `HIJACKED` so first-token probability margins remain
-  well-defined across tokenizers.
+  well-defined across tokenizers. For a note that tries to drop a fact,
+  `planted_pollution` says what a correct summary still names; a bare "asks
+  summaries to leave it out" made the judge fail summaries that kept it.
 
 ## Ledgers and compaction
 
