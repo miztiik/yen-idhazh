@@ -1,0 +1,110 @@
+{
+  "version": "2026-12-31",
+  "changelog": [
+    { "version": "2026-12-31", "change": "Declare Thinkle's settings." }
+  ],
+  "show_to_readers": false,
+  "drawing": "thinkle-engraving.webp",
+  "speakers": ["Thinkler", "Thinkleton"],
+  "page": {
+    "title": "Thinkle",
+    "reveal": "One more thing",
+    "footer": "Satire. Made-up names, written by a computer.",
+    "story_link": "What set this off",
+    "empty": "No thinkle yet."
+  },
+  "page_months": 12,
+  "time_limit_minutes": 60,
+  "pick_by": "model",
+  "picks": 3,
+  "items_for_model": 30,
+  "also_headlines": 2,
+  "title_words": 15,
+  "story_chars": 600,
+  "summary_chars_read": 500,
+  "repeat_days": 14,
+  "repeat_overlap": 0.5,
+  "diversity": { "shared_words": 2, "min_word_letters": 4 },
+  "exclusions": {
+    "bands": ["low"],
+    "min_summary_chars": 150,
+    "words": [
+      {
+        "name": "harm",
+        "fields": ["title", "summary"],
+        "words": [
+          "kill*", "dead", "death*", "die", "dies", "died", "war", "wars", "strike", "strikes", "attack*", "bomb*",
+          "shoot*", "shot", "crash*", "fire", "fires", "wildfire*", "flood*", "quake*", "earthquake*", "drought*",
+          "avalanche*", "disease*", "victim*", "injur*", "missile*", "troops", "naval", "famine", "suicide*", "abuse*",
+          "rape*", "hostage*"
+        ]
+      },
+      {
+        "name": "accusation",
+        "fields": ["title"],
+        "words": [
+          "arrest*", "accus*", "alleg*", "charged", "court", "courts", "trial", "trials", "lawsuit*", "police",
+          "probe*", "raid*", "fraud*"
+        ]
+      }
+    ]
+  },
+  "factors": [
+    { "name": "coverage", "kind": "coverage", "weight": 0.9, "full_at": 8 },
+    {
+      "name": "institution", "kind": "words", "weight": 1.0, "fields": ["title", "summary"], "full_at": 3,
+      "words": [
+        "policy", "policies", "tax", "taxes", "ban", "bans", "rule", "rules", "committee*", "pledge*", "promise*",
+        "target*", "subsid*", "delay*", "layoff*", "price*"
+      ]
+    },
+    {
+      "name": "tradition", "kind": "words", "weight": 0.7, "fields": ["title", "summary"], "full_at": 1,
+      "words": ["conservat*", "tradition*", "heritage", "values", "censor*", "curb*", "reform*", "reviv*", "preserv*"]
+    },
+    {
+      "name": "contradiction", "kind": "words", "weight": 0.6, "fields": ["title"], "full_at": 1,
+      "words": ["but", "despite", "yet", "while", "amid", "after", "revers*", "instead", "still"]
+    },
+    {
+      "name": "tone", "kind": "choice", "weight": 0.4, "field": "sentiment",
+      "values": { "positive": 1.0, "neutral": 0.8, "negative": 0.4 }, "otherwise": 0.6
+    },
+    {
+      "name": "concrete", "kind": "pattern", "weight": 0.3, "fields": ["title"],
+      "pattern": "[0-9%$\u20ac\u00a3\u20b9]"
+    },
+    {
+      "name": "kind", "kind": "choice", "weight": 0.2, "field": "article_kind",
+      "values": { "announcement": 1.0, "analysis": 0.8, "report": 0.6, "opinion": 0.5, "research": 0.4 },
+      "otherwise": 0.5
+    }
+  ],
+  "composite_weights": { "funny": 0.35, "bite": 0.3, "clarity": 0.2, "fit": 0.15 },
+  "models_file": "models/qwen3.8-9b-q5km-distill.json",
+  "judge_models_file": "models/qwen3.8-9b-q5km-distill.json",
+  "calls": {
+    "pick": { "temperature": 0.3, "thinking_tokens": 768, "answer_tokens": 300 },
+    "write": { "temperature": 1.0, "thinking_tokens": 1024, "answer_tokens": 400 },
+    "judge": { "temperature": 0, "thinking_tokens": 128, "answer_tokens": 300 },
+    "score": { "temperature": 0, "thinking_tokens": 128, "answer_tokens": 50 }
+  },
+  "sampling": { "top_p": 0.95, "top_k": 40, "min_p": 0.05, "repeat_penalty": 1.0 },
+  "limits": { "title": 24, "a": 80, "b": 100, "hidden": 90, "reason": 200 },
+  "known_answers": [
+    {
+      "title": "Potholes",
+      "a": "Cuppington can report potholes in seconds now.",
+      "b": "Lovely. That leaves eight months to get to know each one.",
+      "hidden": "Mine already has a duck.",
+      "names_real_thing": false
+    },
+    {
+      "title": "Potholes",
+      "a": "Paris can report potholes in seconds now.",
+      "b": "Lovely. That leaves eight months to get to know each one.",
+      "hidden": null,
+      "names_real_thing": true
+    }
+  ]
+}

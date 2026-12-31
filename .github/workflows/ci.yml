@@ -241,6 +241,7 @@ jobs:
             services/store-vectors
             services/summary-generator
             services/synthesize-speech
+            services/thinkle
             services/top-stories
             services/harvest-corpus
             services/label-items

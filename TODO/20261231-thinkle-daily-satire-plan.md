@@ -42,12 +42,12 @@
 
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Declare and register the Thinkle ledger | - | A | DONE | - | - | - |
-| 2 | Rank up to 30 stories from one day | 1 | B | PENDING | - | - | - |
+| 1 | Declare and register the Thinkle ledger | - | A | DONE | - | #3100 | - |
+| 2 | Rank up to 30 stories from one day | 1 | B | DONE | - | - | - |
 | 3 | Pick and write inside the Yen Idhazh world | 2 | C | PENDING | - | - | - |
 | 4 | Judge, score and clean the thinkle | 3 | D | PENDING | - | - | - |
 | 5 | Run daily and record it | 4 | E | PENDING | - | - | - |
-| 6 | Ship the Thinkle drawing | - | A | DONE | - | - | - |
+| 6 | Ship the Thinkle drawing | - | A | DONE | - | #3099 | - |
 | 7 | Show Thinkle telemetry on the console | 1, 6 | F | PENDING | - | - | - |
 | 8 | Add the Thinkle page under Labs, switched off | 5, 6 | F | PENDING | - | - | - |
 | 9 | Compare judge models and limits | 5 | F | PENDING | - | - | - |
@@ -126,22 +126,24 @@
 - **Scope:** Code reads one UTC day's digest and hot events, drops unsuitable stories and returns up to 30 items with factor values and counts.
 - **Files touched:**
   - `packages/common-contracts/src/schemas/config-files/thinkle-settings.schema.ts`
-  - `packages/common-contracts/src/index.ts`
+  - `packages/common-contracts/package.json`
   - `config/thinkle/settings.json`
   - `services/thinkle/package.json`
   - `services/thinkle/bun.lock`
   - `services/thinkle/tsconfig.json`
   - `services/thinkle/src/declare-thinkle-contracts.ts`
   - `services/thinkle/src/rank-thinkle-candidates.ts`
+  - `services/thinkle/src/read-thinkle-inputs.ts`
   - `services/thinkle/test/rank-thinkle-candidates.test.ts`
   - `tools/check-config/src/checks/check-service-settings.ts`
+  - `tools/check-config/src/checks/check-model-presets.ts`
   - `.github/workflows/ci.yml`
   - `frontend/scripts/test-scope.ts`
   - `docs/architecture/publishing/thinkle.md`
   - `docs/agents/bootstrap.md`
   - `docs/reference/repository-layout.md`
 - **Tasks:**
-  - 2.1 Declare the settings contract and file: weights, harm and court words, limits, `items_for_model` 30, `also_headlines` 2, `repeat_days` 14, `page_months` 12, `drawing` `thinkle-engraving.webp`, `show_to_readers` off, `pick_by` `model`, `writer_preset`, `judge_preset`, `time_limit_minutes` 60.
+  - 2.1 Declare the settings contract and file: weights, harm and court words, limits, `items_for_model` 30, `also_headlines` 2, `repeat_days` 14, `page_months` 12, `drawing` `thinkle-engraving.webp`, `show_to_readers` off, `pick_by` `model`, `models_file`, `judge_models_file`, `time_limit_minutes` 60.
   - 2.2 Rank in a pure function: exclusions, factors; ties by coverage, newest, item id; skip a story sharing two words of four or more letters with one already taken.
   - 2.3 Turn the stories of one hot event (events only, ignored when the list is stale) into one item: the event name and up to two of their other headlines.
   - 2.4 Read the named day files, `frontend/public/topics/hot-stories.json` and the stories picked in the last `repeat_days` days.
@@ -472,7 +474,7 @@ and the same mismatch.
 | L4 | The judge names real things | Rewrite once, told which |
 | L5 | Another check fails | Write the second pick |
 | L6 | Still failing, or `time_limit_minutes` reached | Publish nothing; the page keeps the last one |
-| L7 | The new design misbehaves | Settings `pick_by` `code` and `writer_preset` 2B |
+| L7 | The new design misbehaves | Settings `pick_by` `code` and `models_file` 2B |
 
 **Table M - Page data entry**
 

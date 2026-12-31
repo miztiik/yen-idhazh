@@ -56,6 +56,7 @@
     "./config-files/onnx-model": "./src/schemas/config-files/onnx-model.schema.ts",
     "./config-files/server-address": "./src/schemas/config-files/server-address.ts",
     "./config-files/topic-metrics": "./src/schemas/config-files/topic-metrics.schema.ts",
+    "./config-files/thinkle-settings": "./src/schemas/config-files/thinkle-settings.schema.ts",
     "./ledger-catalog": "./src/ledger-catalog.ts",
     "./corpus-layout": "./src/corpus-layout.ts",
     "./utc-publication-window": "./src/utc-publication-window.ts",
