@@ -123,7 +123,8 @@ mark another tab holds the lock for is left alone.
 ## The helper models
 
 Two small models sit beside the chat model, named under `helpers` in
-`model-strategy.json` with their weight format, download size and licence:
+`model-strategy.json` with their weight format, the most tokens of one pair they
+read (`max_tokens`), download size and licence:
 
 | Helper | Model | Download | What it does |
 | --- | --- | --- | --- |

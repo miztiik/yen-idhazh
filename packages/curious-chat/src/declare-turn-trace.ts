@@ -118,7 +118,7 @@ export type FollowUpStage = z.infer<typeof FollowUpStageSchema>;
 export const RetrievalTimingsSchema = z.strictObject({
   windows_ms: z.number().nonnegative().describe("Month indexes and vectors read."),
   rank_ms: z.number().nonnegative().describe("Queries embedded and ranked; the first also loads the search encoder."),
-  days_ms: z.number().nonnegative().describe("Day files read, one after another."),
+  days_ms: z.number().nonnegative().describe("Day files read."),
   days_read: Count,
 });
 export type RetrievalTimings = z.infer<typeof RetrievalTimingsSchema>;
