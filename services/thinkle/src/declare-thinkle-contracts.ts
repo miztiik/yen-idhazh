@@ -1,9 +1,11 @@
 /** Which shapes does Thinkle read, and pass from one step to the next? */
 import { z } from "zod";
 import {
-  AccountingDaySchema, CountSchema, DigestItemIdSchema, NonEmptySchema, SlugSchema,
+  AccountingDaySchema, CountSchema, DigestItemIdSchema, NonEmptySchema, SlugSchema, ThinklePageEntrySchema,
+  ThinkleRunsRowContract,
 } from "@idhazh/common-contracts";
 import { DigestBandSchema } from "@idhazh/common-contracts/schemas/digest-day";
+import { PersistedLedgerFileSchema } from "@idhazh/ledger-file-writer";
 
 /** The fields Thinkle reads from a published story; the day file holds more. */
 export const DayStorySchema = z.object({
@@ -122,3 +124,22 @@ export const ThinkleRefusalSchema = z.strictObject({
 
 /** The model answered, but not in the shape asked for. */
 export class ReplyRefused extends Error {}
+
+export const THINKLE_RESULT_VERSION = "2026-12-31" as const;
+export const PIPELINE_NAME = "thinkle";
+export const RESULT_FILE = "result.json";
+
+/** What a run leaves for the job that records it. */
+export const ThinkleRunResultSchema = z.strictObject({
+  version: z.literal(THINKLE_RESULT_VERSION),
+  row: ThinkleRunsRowContract.schema,
+  entry: ThinklePageEntrySchema.nullable().describe("The day's page entry; only a passed run has one."),
+  telemetry: z.array(PersistedLedgerFileSchema).describe("Host fingerprint and task time files under the state root."),
+}).superRefine((value, ctx) => {
+  const { row, entry } = value;
+  if ((entry === null) === (row.status === "passed")) ctx.addIssue({ code: "custom", message: "A passed run has an entry" });
+  if (entry !== null && (entry.date !== row.date || entry.run_id !== row.run_id || entry.item_id !== row.written_item_id)) {
+    ctx.addIssue({ code: "custom", path: ["entry"], message: "The entry belongs to another run or story" });
+  }
+});
+export type ThinkleRunResult = z.infer<typeof ThinkleRunResultSchema>;

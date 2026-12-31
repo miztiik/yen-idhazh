@@ -21,7 +21,7 @@ question, and the four answers do not mix.
 | Answer | Directory |
 | --- | --- |
 | A person writes it, by hand | `.claude/`, `.github/`, `config/`, `docs/`, `notebooks/`, `tests/`, `tools/`, `TODO/` |
-| A tool generates it, and it is committed | `state/`, `frontend/public/digest/`, `frontend/public/topics/` (the home page's [hot list](../architecture/track-topics.md#hot-topics)), `frontend/public/lab/` (the [small-model report page](../how-to/test-a-small-model.md#the-report-page)) |
+| A tool generates it, and it is committed | `state/`, `frontend/public/digest/`, `frontend/public/topics/` (the home page's [hot list](../architecture/track-topics.md#hot-topics)), `frontend/public/lab/` (the [small-model report page](../how-to/test-a-small-model.md#the-report-page) and [Thinkle's](../architecture/publishing/thinkle.md) month files) |
 | A tool generates it, and it is thrown away | `backend/var/`, `frontend/build/` |
 | It is downloaded, not authored | `backend/models/`, `backend/bin/` |
 
