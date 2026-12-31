@@ -1,6 +1,6 @@
 # How a digest answer is written and checked
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2026-12-31
 
 Once [story choice](how-a-reader-asks-the-digest.md) has found candidate
 stories, how does a model in the reader's browser answer from them, and how is
@@ -57,7 +57,7 @@ A follow-up's call also reads the previous question and the title of the first
 story its answer cited, fenced as untrusted text, so "who does that affect" can
 name what "that" is. A question typed all in capitals is read lower-cased. The
 type words in `intent.type_words` ("why", "affect", "will") decide the type
-first, then the model's `Type:`, else `what`.
+first, then the model's `Type:` ("yes/no" reads as `fact`), else `what`.
 
 The labelled lines are the only ones read, and nothing after the searches is.
 `Type: chat` marks a greeting, thanks or a question about the assistant. A small
@@ -233,7 +233,8 @@ sold.
 | `unconfirmed` | Neither, or no verifier |
 
 The flags `uncited_sentence`, `unsupported_sentence`, `unsupported_number` and
-`contradicted_sentence` go to the log and the export. The export also keeps, per
+`contradicted_sentence` go to the log and the export; an uncited claim's numbers
+are looked for in every story read. The export also keeps, per
 claim, the passage behind its entail and contradict scores and the stories that
 dispute it, so a wrong verdict can be traced to what the verifier read.
 
