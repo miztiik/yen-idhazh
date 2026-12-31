@@ -82,7 +82,9 @@ reasoning, and why a question was rejected.
 
 The reranker scores each candidate's title and summary against the question (the
 restated one when kept, else the reader's, which for a follow-up is the previous
-question and the new one) and against each planned search.
+question and the new one) and against each planned search. It reads at most
+`helpers.reranker.max_tokens` of each pair, and a search with the same words as
+the question is not scored again.
 Up to the device's `stories` are kept from those reaching `rerank.keep_logit`
 against the question and scoring within `rerank.keep_margin` of the best, and,
 once any reaches the floor, from those a search scores at
@@ -192,6 +194,7 @@ accounts side by side, are left alone, and the words never change.
 | `declined` | No candidate story reaches `rerank.keep_logit` | `weak_reply` and the closest stories |
 | `nothing_found` | No candidate story | Which days were searched |
 | `count` | A count | The count sentence code wrote |
+| `stopped` | The reader stopped it while it planned, searched or ranked | "Stopped", with no answer |
 
 ## Check
 
@@ -288,8 +291,8 @@ of the 139 true ones and 13 of the 47 false ones. The reader's device picks the
 model, so the page cannot rest on a filter that rewrites each model's answer.
 The model is not asked to cite; code does, each source is one click away, and the
 check feeds the score that picks models and prompts. The cost: a small model's mistake now
-reaches the reader. So the checks are listed beside the answer, never marked
-inside it, with a note that the small checking model can be wrong.
+reaches the reader. So the checks are listed in their own step, never marked
+inside the answer, with a note that the small checking model can be wrong.
 
 ### Whole summaries, not picked sentences
 

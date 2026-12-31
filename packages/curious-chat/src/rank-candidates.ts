@@ -1,6 +1,6 @@
 /** Which candidate stories does the model read, and does any of them score as answering the question? */
 import type { StoryRef } from "./count-headline-matches";
-import type { Judges } from "./load-helper-models";
+import { BATCH, type Judges } from "./load-helper-models";
 import { contentStems, overlap } from "./split-words";
 
 export interface Candidate extends StoryRef {
@@ -78,7 +78,7 @@ function pickDiverse<T extends Candidate>(
  */
 export async function rankCandidates<T extends Candidate>(
   query: string, candidates: readonly T[], judges: Judges | null,
-  { keep, charsMax, cited, floor, margin, weakKeep, lambda, stop, search, older }: {
+  { keep, charsMax, cited, floor, margin, weakKeep, lambda, stop, search, older, signal }: {
     keep: number; charsMax: number; cited: readonly StoryRef[]; floor: number; weakKeep: number;
     /** A story scoring this far below the best one is not read. */
     margin: number;
@@ -90,18 +90,33 @@ export async function rankCandidates<T extends Candidate>(
     search?: { queries: readonly string[]; keep: number; discount: number; share?: number };
     /** Stories published before this UTC day are background. */
     older?: { before: string | null; share: number };
+    /** A reader's stop, which ends the scoring between batches. */
+    signal?: AbortSignal;
   },
 ): Promise<Ranked<T>> {
   let logits: Map<string, number> | null = null;
   let searchLogits: Map<string, number> | null = null;
   if (judges && candidates.length > 0) {
     const passages = candidates.map(one => passageOf(one, charsMax));
+    // A batch is padded to its longest passage, so passages of like length are scored together.
+    const byLength = passages.map((_, at) => at).sort((a, b) => passages[a]!.length - passages[b]!.length);
     const scoreAll = async (text: string) => {
-      const scores = await judges.relevance(text, passages);
-      return new Map(candidates.map((one, at) => [storyKey(one), scores[at]!]));
+      const scores = new Map<string, number>();
+      for (let at = 0; at < byLength.length; at += BATCH) {
+        signal?.throwIfAborted();
+        const batch = byLength.slice(at, at + BATCH);
+        const read = await judges.relevance(text, batch.map(one => passages[one]!));
+        batch.forEach((one, place) => scores.set(storyKey(candidates[one]!), read[place]!));
+      }
+      return scores;
     };
     logits = await scoreAll(query);
+    // A search with the words of the question, or of an earlier search, would rank nothing new.
+    const wordsOf = (text: string) => [...contentStems(text, stop)].sort().join(" ");
+    const asked = new Set([wordsOf(query)]);
     for (const text of search?.queries ?? []) {
+      if (asked.has(wordsOf(text))) continue;
+      asked.add(wordsOf(text));
       const scores = await scoreAll(text);
       searchLogits = new Map([...scores].map(([key, score]) => [key, Math.max(score, searchLogits?.get(key) ?? score)]));
     }

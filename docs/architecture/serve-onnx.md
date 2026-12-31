@@ -81,7 +81,9 @@ limits. Each build is a file under `config/models/onnx/` with `device` set to
 markers. Changing `default_model`, or passing `--model`, swaps the model with no
 source edit; a new model is a new file and its id in `models`. The weights are
 not pinned: each load reads the repository's current commit, loads that commit
-and reports every weight file's SHA-256 and size.
+and reports every weight file's SHA-256 and size. A larger export splits its
+weights across several data files; the repository's `config.json` says how many,
+and the loader follows it.
 
 ## Running it
 
@@ -101,13 +103,17 @@ cached under `backend/var/serve-onnx/`, or under `--home`.
 
 ## Cost on a runner
 
-Two runs on GitHub `ubuntu-latest` (4 vCPU) with two CPU threads. Writing speed
-differs by about two times between runners.
+Runs on GitHub `ubuntu-latest` (4 vCPU) with two CPU threads, each downloading
+the model fresh. Writing speed differs by about two times between runners.
 
 | Build | Download | Peak memory of 16 GB | Download and load | Writing |
 | --- | --- | --- | --- | --- |
-| `qwen3-8-2b-server` | 1.5 GB | 4.1-4.3 GB | 12-28 s | 3.8-6.5 tokens/s |
-| `gemma-4-e2b-server` | 3.6 GB | 4.5-5.1 GB | 43-51 s | 3.3-7.0 tokens/s |
+| `qwen3-8-2b-server` | 1.5 GB | 3.1-4.3 GB | 11-28 s | 3.8-7.7 tokens/s |
+| `gemma-4-e2b-server` | 3.6 GB | 4.5-7.0 GB | 15-51 s | 3.3-7.0 tokens/s |
+| `gemma-4-e4b-server` | 5.6 GB | 8.4-8.8 GB | 25-36 s | 1.7-3.7 tokens/s |
+
+A load from files already on disk peaked higher, and the cause is not traced
+yet: 11 GB for E2B and 12 GB for E4B, which still left 3.8 GB of the runner free.
 
 The service's `node_modules` takes 567 MB.
 

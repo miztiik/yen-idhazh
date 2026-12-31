@@ -42,7 +42,8 @@ export async function loadModel(model: ServerOnnxModel, cacheDir: string) {
     ...options,
     device: "cpu",
     dtype: model.dtype,
-    use_external_data_format: model.external_data,
+    // The repository's config says how many data files each graph has; `true` would fetch only the first.
+    use_external_data_format: model.external_data ? undefined : false,
     session_options: { intraOpNumThreads: model.cpu_threads },
   });
   StructuredOutputProcessor.warmup(tokenizer);

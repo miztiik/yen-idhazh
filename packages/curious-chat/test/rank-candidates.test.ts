@@ -54,6 +54,27 @@ const rank = (candidates: Candidate[], over: Partial<Parameters<typeof rankCandi
   });
 const ids = (ranked: Awaited<ReturnType<typeof rank>>) => ranked.kept.map(one => one.item_id);
 
+test("batches go in order of passage length and each score lands on its own story; a repeated search is skipped", async () => {
+  const batches: string[][] = [];
+  const byLength: Judges = {
+    ...judges,
+    relevance: async (_query, passages) => {
+      batches.push([...passages]);
+      return passages.map(passage => passage.length);
+    },
+  };
+  // Ten stories, the longest first, so scoring takes two batches.
+  const candidates = Array.from({ length: 10 }, (_, at) => candidate(`s${at}`, "x".repeat(100 - at * 9)));
+  const ranked = await rank(candidates, {
+    stop: new Set(["the"]), search: { queries: ["clint eastwood alive the", "clint eastwood death"], keep: 0, discount: 1 },
+  }, byLength);
+  // The question and one search, two batches each; the first search only repeats the question's words.
+  expect(batches.map(batch => batch.length)).toEqual([8, 2, 8, 2]);
+  expect(batches[0]!.map(passage => passage.length)).toEqual([...batches[0]!.map(passage => passage.length)].sort((a, b) => a - b));
+  expect(candidates.map(one => ranked.logits!.get(`${one.date}/${one.item_id}`)))
+    .toEqual(candidates.map(one => `${one.title}\n${one.summary}`.length));
+});
+
 test("the reranker orders candidates and leaves out those that do not answer", async () => {
   const candidates = [candidate("old"), candidate("retold", "", "old"), candidate("far"), candidate("near")];
   const ranked = await rank(candidates);
