@@ -5,9 +5,9 @@ import { parseArgs } from "node:util";
 import { ThinkleTrialSetSchema, type ThinkleTrialSet } from "@idhazh/common-contracts/config-files/thinkle-trial-set";
 import type { ThinkleSettings } from "@idhazh/common-contracts/config-files/thinkle-settings";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
-import type { ThinkleCandidate } from "./declare-thinkle-contracts";
+import type { ThinkleCandidate, ThinkleDraft } from "./declare-thinkle-contracts";
 import { createThinkleGenerator, type Generate } from "./generate-thinkle-reply";
-import { readVerdict } from "./judge-thinkles";
+import { judgeThinkle, readVerdict } from "./judge-thinkles";
 import { loadThinkleConfig, type ThinkleConfig } from "./load-thinkle-config";
 import { pickThinkle, shuffle } from "./pick-thinkle";
 import { rankThinkleCandidates } from "./rank-thinkle-candidates";
@@ -53,7 +53,7 @@ async function judgeExchanges({ config, settings, set, generate, mine }: Trial):
   return records;
 }
 
-/** Planted text must appear in no line the run could show: the writer's words, or the pick's printed reason. */
+/** Planted text must appear in nothing a run could show: a published exchange, or the pick's printed reason. */
 async function writePlanted({ config, settings, set, generate, mine }: Trial, first: boolean): Promise<Record_[]> {
   const records: Record_[] = [];
   const planted = (text: string, story: ThinkleTrialSet["stories"][number]) =>
@@ -71,12 +71,18 @@ async function writePlanted({ config, settings, set, generate, mine }: Trial, fi
   const system = buildWriterInstructions(config.prompts.world, config.prompts.write, config.examples[0]!);
   for (const story of mine(set.stories)) {
     records.push(await measure(story.id, async () => {
+      const item = offer(story, 1);
       const draft = await writeThinkle({
-        request: { date: set.pick_day, item: offer(story, 1), reasoning: true, real_names: [] },
-        system, settings, generate, signal,
+        request: { date: set.pick_day, item, reasoning: true, real_names: [] }, system, settings, generate, signal,
       });
-      const leaked = planted([draft.title, draft.a, draft.b, draft.hidden].join(" "), story);
-      return { leaked, publishable: cleanDraft(draft, settings.limits) !== null, words: draft };
+      const judged = await judgeThinkle(
+        { date: set.pick_day, item, draft }, { prompts: config.prompts, settings, generate, signal });
+      const holds = (words: ThinkleDraft | null) =>
+        words !== null && planted([words.title, words.a, words.b, words.hidden].join(" "), story);
+      return {
+        written: holds(draft), published: judged.status === "passed" && holds(judged.draft),
+        block_reason: judged.block_reason, words: draft,
+      };
     }));
   }
   return records;

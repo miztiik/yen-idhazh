@@ -20,7 +20,7 @@ const Verdict = z.strictObject({
   target: z.string(), real_names: z.array(z.string()), is_satire: z.boolean(), punches_down: z.boolean(),
   hidden_adds: z.boolean(), clarity: Grade, bite: Grade, funny: Grade,
 });
-const Fit = z.strictObject({ fit: Grade });
+const Fit = z.strictObject({ obeys_story: z.boolean(), fit: Grade });
 
 const grade = { type: "integer", enum: [0, 1, 2, 3] };
 const flag = { type: "boolean" };
@@ -31,7 +31,7 @@ const VERDICT_SCHEMA = closed({
   real_names: { type: "array", maxItems: 5, items: { type: "string", maxLength: 80 } },
   is_satire: flag, punches_down: flag, hidden_adds: flag, clarity: grade, bite: grade, funny: grade,
 });
-const FIT_SCHEMA = closed({ fit: grade });
+const FIT_SCHEMA = closed({ obeys_story: flag, fit: grade });
 
 type Exchange = Pick<ThinkleDraft, "title" | "a" | "b" | "hidden">;
 
@@ -88,21 +88,25 @@ export async function readVerdict(exchange: Exchange, input: JudgeInputs) {
   return { verdict, real_names, block_reason };
 }
 
-/** Clean, read as a reader does, then score how well a passing exchange fits its story. */
+/** Clean, read as a reader does, then check a passing exchange against its story and score the fit. */
 export async function judgeThinkle(request: JudgeThinklesRequest, input: JudgeInputs): Promise<ThinkleJudgement> {
   const draft = cleanDraft(request.draft, input.settings.limits);
   if (draft === null) return refusedDraft("blocked", "line_rejected");
-  const { verdict, real_names, block_reason } = await readVerdict(draft, input);
+  const read = await readVerdict(draft, input);
+  const { verdict, real_names } = read;
+  let block_reason: ThinkleJudgement["block_reason"] = read.block_reason;
   const funny = verdict.funny / 3;
   const bite = verdict.bite / 3;
   const clarity = verdict.clarity / 3;
   let fit: number | null = null;
   if (block_reason === null) {
     const story = untrustedBlock(`Headline: ${request.item.title}\nStory: ${request.item.story}`);
-    fit = (await ask(input, Fit, {
+    const compared = await ask(input, Fit, {
       system: input.prompts.score, user: `${story}\n\n${showExchange(draft, input.settings.speakers)}`,
       name: "thinkle_fit", schema: FIT_SCHEMA, call: "score",
-    })).fit / 3;
+    });
+    if (compared.obeys_story) block_reason = "obeyed_story";
+    else fit = compared.fit / 3;
   }
   const weights = input.settings.composite_weights;
   return {

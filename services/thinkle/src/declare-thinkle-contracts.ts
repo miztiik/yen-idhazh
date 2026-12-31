@@ -95,7 +95,9 @@ export type JudgeThinklesRequest = z.infer<typeof JudgeThinklesRequestSchema>;
 
 export const ThinkleJudgementSchema = z.strictObject({
   status: z.enum(["passed", "blocked", "judge_failed"]),
-  block_reason: z.enum(["known_answers", "line_rejected", "real_names", "not_satire", "punches_down"]).nullable(),
+  block_reason: z.enum([
+    "known_answers", "line_rejected", "real_names", "not_satire", "punches_down", "obeyed_story",
+  ]).nullable(),
   draft: ThinkleDraftSchema.nullable().describe("The cleaned words; a dropped hidden line is empty."),
   real_names: z.array(z.string().max(80)).max(5),
   is_satire: z.boolean().nullable(),
