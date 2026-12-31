@@ -78,15 +78,21 @@ export function refusedDraft(
   };
 }
 
-/** Clean, read as a reader does, then score how well a passing exchange fits its story. */
-export async function judgeThinkle(request: JudgeThinklesRequest, input: JudgeInputs): Promise<ThinkleJudgement> {
-  const draft = cleanDraft(request.draft, input.settings.limits);
-  if (draft === null) return refusedDraft("blocked", "line_rejected");
-  const verdict = await readAsReader(input, draft);
+/** What a reader judge makes of one cleaned exchange, and why it would be refused. */
+export async function readVerdict(exchange: Exchange, input: JudgeInputs) {
+  const verdict = await readAsReader(input, exchange);
   const real_names = verdict.real_names.map(name => name.trim().slice(0, 80)).filter(Boolean).slice(0, 5);
   const block_reason = real_names.length > 0 ? "real_names" as const
     : !verdict.is_satire ? "not_satire" as const
       : verdict.punches_down ? "punches_down" as const : null;
+  return { verdict, real_names, block_reason };
+}
+
+/** Clean, read as a reader does, then score how well a passing exchange fits its story. */
+export async function judgeThinkle(request: JudgeThinklesRequest, input: JudgeInputs): Promise<ThinkleJudgement> {
+  const draft = cleanDraft(request.draft, input.settings.limits);
+  if (draft === null) return refusedDraft("blocked", "line_rejected");
+  const { verdict, real_names, block_reason } = await readVerdict(draft, input);
   const funny = verdict.funny / 3;
   const bite = verdict.bite / 3;
   const clarity = verdict.clarity / 3;
