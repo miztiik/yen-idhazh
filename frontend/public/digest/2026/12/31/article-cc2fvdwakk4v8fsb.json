@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Arena leaderboard rank in image editing (lower is better)",
+    "y": "Model"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-cc2fvdwakk4v8fsb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "#5 in Image Editing (Artificial Analysis launch)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "#31 for 3.0-Pro (prior model)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "#1 for adding/removing/replacing objects","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4722-4723","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "5"},
+    {"derived": null,"element_id": "quantity-4751-4753","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "31"},
+    {"derived": null,"element_id": "quantity-4758-4761","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "3"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Qwen-Image-3.5 Arena Image Editing Rankings",
+  "type": "bar",
+  "version": "2026-11-25"
+}

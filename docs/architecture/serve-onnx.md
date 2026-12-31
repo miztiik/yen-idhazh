@@ -75,13 +75,25 @@ reasoning markers.
 ## Choosing a model
 
 [config/serve-onnx/settings.json](../../config/serve-onnx/settings.json) lists
-the builds the server offers, the default build, the port, deadlines and size
-limits. Each build is a file under `config/models/onnx/` with `device` set to
-`cpu`: repository, weight format, context tokens, CPU threads and reasoning
-markers. Changing `default_model`, or passing `--model`, swaps the model with no
-source edit; a new model is a new file and its id in `models`. The weights are
-not pinned: each load reads the repository's current commit, loads that commit
-and reports every weight file's SHA-256 and size.
+the builds the server offers, the default build, the port, deadlines, size
+limits and `int8_math`. Each build is a file under `config/models/onnx/` with
+`device` set to `cpu`: repository, weight format, context tokens, CPU threads and
+reasoning markers. Changing `default_model`, or passing `--model`, swaps the
+model with no source edit; a new model is a new file and its id in `models`. The
+weights are not pinned: each load reads the repository's current commit, loads
+that commit and reports every weight file's SHA-256 and size. A larger export
+splits its weights across several data files; the repository's `config.json`
+says how many, and the loader follows it.
+
+## 8-bit math
+
+A 4-bit weight multiplies the text's activations in 8-bit or in 32-bit float,
+and ONNX Runtime uses 8-bit only where a graph sets `accuracy_level` 4. These
+exports leave it unset. With `int8_math` on, the default, the loader fetches the
+graph files first and sets it on every 4-bit multiply in its cache; off, it
+removes it. Only that attribute changes and the weight files are untouched, so
+the graph hashes it reports differ from the repository's. 8-bit math rounds the
+activations, as llama.cpp does, so answers can differ slightly from float.
 
 ## Running it
 
@@ -101,13 +113,20 @@ cached under `backend/var/serve-onnx/`, or under `--home`.
 
 ## Cost on a runner
 
-Two runs on GitHub `ubuntu-latest` (4 vCPU) with two CPU threads. Writing speed
-differs by about two times between runners.
+Runs on GitHub `ubuntu-latest` (4 vCPU) with two CPU threads and `int8_math` on:
+one machine each for Qwen and E2B, five for E4B. Download and load times are from
+fresh downloads. Writing speed depends on the runner's processor.
 
 | Build | Download | Peak memory of 16 GB | Download and load | Writing |
 | --- | --- | --- | --- | --- |
-| `qwen3-8-2b-server` | 1.5 GB | 4.1-4.3 GB | 12-28 s | 3.8-6.5 tokens/s |
-| `gemma-4-e2b-server` | 3.6 GB | 4.5-5.1 GB | 43-51 s | 3.3-7.0 tokens/s |
+| `qwen3-8-2b-server` | 1.5 GB | 3.7 GB | 14 s | 15.3-15.6 tokens/s |
+| `gemma-4-e2b-server` | 3.6 GB | 5.3 GB | 32 s | 12.6-13.7 tokens/s |
+| `gemma-4-e4b-server` | 5.6 GB | 7.7-10.5 GB | 31-36 s | 5.2-10.5 tokens/s |
+
+With `int8_math` off, E4B wrote 1.3 to 2.1 times slower on the same machine.
+On two machines llama.cpp, with its own 4-bit E4B file, wrote 12.6-15.9 tokens/s
+against 7.9-10.5 here. A load from files already on disk peaks higher, and the
+cause is not traced yet: 13 GB for E4B, and 11 GB for E2B with `int8_math` off.
 
 The service's `node_modules` takes 567 MB.
 
@@ -136,6 +155,12 @@ The model runs in its own process: a crash in native code cannot take the
 server down, and a request that runs out of time is stopped by ending the
 process. The listener address lives in this service's own settings, so adding it
 changed no listener map that other services share.
+
+ONNX Runtime has no session setting that turns 8-bit math on for the 4-bit
+nodes a graph already has, so the loader edits the graph. It writes only that
+attribute, with the protobuf library's reader and writer: decoding and
+re-encoding the whole graph would drop fields the decoder does not know, and
+`onnx-proto` also brings a second, older protobuf library.
 
 ## See also
 

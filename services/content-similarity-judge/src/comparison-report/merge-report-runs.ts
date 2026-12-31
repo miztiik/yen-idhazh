@@ -1,5 +1,5 @@
 /** Which judges, prompts, cases and readings do several run folders hold together? */
-import type { MatrixCase, MatrixInput, MatrixReading } from "../declare-canary-matrix";
+import { matrixModelFile, type MatrixCase, type MatrixInput, type MatrixReading, type MatrixResult } from "../declare-canary-matrix";
 import { matrixSchedule } from "../read-canary-matrix";
 import { shaText } from "../similarity-digests";
 import type { ReportRunFolder } from "./read-report-runs";
@@ -37,6 +37,20 @@ const byAge = (trial: Prompt | null) => (a: ReportRunFolder, b: ReportRunFolder)
 
 const textOf = (one: MatrixCase) => JSON.stringify([one.left.summary, one.right.summary]);
 
+/** The weights a result says it read, and the content digest that must not differ between runs. */
+function observedWeights(result: MatrixResult) {
+  if ("onnx" in result) {
+    const { repo, files } = result.onnx;
+    return { name: `${repo}/${files[0]!.path}`, digest: files.map(file => file.sha256).join(" ") };
+  }
+  const file = result.model_observation.files[0];
+  return { name: `${file.repo}/${file.file}`, digest: file.content_id.digest };
+}
+
+const runtimeOf = (result: MatrixResult) => "onnx" in result
+  ? `transformers.js ${result.onnx.runtime_versions.transformers_js} on onnxruntime ${result.onnx.runtime_versions.onnxruntime_node}`
+  : result.runtime.build;
+
 export function mergeReportRuns(folders: readonly ReportRunFolder[], trial: Prompt | null = null): MergedRuns {
   if (folders.length === 0) throw new Error("Name at least one --results folder");
   const ordered = [...folders].sort(byAge(trial));
@@ -49,10 +63,11 @@ export function mergeReportRuns(folders: readonly ReportRunFolder[], trial: Prom
   const repeats: MergedRuns["repeats"] = [];
 
   const judgeAt = (model: MatrixInput["settings"]["models"][number], folder: string) => {
+    const modelsFile = matrixModelFile(model);
     const at = judges.findIndex(one => one.key === model.key);
-    if (at < 0) return judges.push({ key: model.key, name: model.name, models_file: model.models_file, weights: null }) - 1;
-    if (judges[at]!.models_file !== model.models_file) {
-      throw new Error(`${folder}: judge ${model.key} names ${model.models_file}, another run ${judges[at]!.models_file}`);
+    if (at < 0) return judges.push({ key: model.key, name: model.name, models_file: modelsFile, weights: null }) - 1;
+    if (judges[at]!.models_file !== modelsFile) {
+      throw new Error(`${folder}: judge ${model.key} names ${modelsFile}, another run ${judges[at]!.models_file}`);
     }
     return at;
   };
@@ -81,14 +96,14 @@ export function mergeReportRuns(folders: readonly ReportRunFolder[], trial: Prom
       if (!arm.judges.includes(judge)) arm.judges.push(judge);
       for (let slice = 0; slice < input.slices; slice++) {
         const result = results.find(one => one.model === model.key && one.slice === slice);
-        const observed = result?.model_observation.files[0];
+        const observed = result && observedWeights(result);
         if (observed) {
-          judges[judge]!.weights ??= `${observed.repo}/${observed.file}`;
+          judges[judge]!.weights ??= observed.name;
           const seen = weights.get(`${armAt}:${judge}`);
-          if (seen && seen.digest !== observed.content_id.digest) {
+          if (seen && seen.digest !== observed.digest) {
             throw new Error(`${folder}: judge ${model.key} was read with other weights than in ${seen.folder}`);
           }
-          weights.set(`${armAt}:${judge}`, { digest: observed.content_id.digest, folder });
+          weights.set(`${armAt}:${judge}`, { digest: observed.digest, folder });
         }
         for (const one of matrixSchedule(input, slice)) {
           const slot = result?.slots.find(candidate => candidate.case_id === one.id);
@@ -104,7 +119,7 @@ export function mergeReportRuns(folders: readonly ReportRunFolder[], trial: Prom
     for (const id of runIds.length ? runIds : [`unread ${folder}`]) {
       const own = results.filter(result => result.run_id === id);
       runs.push({ run_id: id, arm: armAt, git_sha: input.git_sha, folder,
-        runtime: own[0]?.runtime.build ?? "not started", judges: [...new Set(own.map(result => result.model))] });
+        runtime: own[0] ? runtimeOf(own[0]) : "not started", judges: [...new Set(own.map(result => result.model))] });
     }
   }
   return { judges, arms, cases: [...cases.values()], readings: [...readings.values()], runs, repeats };

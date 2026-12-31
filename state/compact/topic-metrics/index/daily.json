@@ -2,7 +2,8 @@
   "coverage": [],
   "entries": [
     {"bytes": 8805,"covers": "2026-12-27","file_sha256": "04443e1cc1b9dbf0f0f87e7d8d28da3a7d66bf85aad87c3bb6e7731bb1b2825e","rows": 37},
-    {"bytes": 8626,"covers": "2026-12-28","file_sha256": "740233a4079a29fdd082957ed2d7657a4c2490901b5ae87ad28cf4f2e8292bab","rows": 49}
+    {"bytes": 8626,"covers": "2026-12-28","file_sha256": "740233a4079a29fdd082957ed2d7657a4c2490901b5ae87ad28cf4f2e8292bab","rows": 49},
+    {"bytes": 10212,"covers": "2026-12-29","file_sha256": "e85b831f8f1b13b364bf44e4aaf41eff113e7330001db3094f7e9d33440443a5","rows": 94}
   ],
   "ledger": "topic-metrics",
   "period": "daily",

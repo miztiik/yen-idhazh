@@ -16,6 +16,7 @@
 		time = null,
 		live = false,
 		mode,
+		warning = null,
 		lines = null,
 		version = 0,
 		children
@@ -31,6 +32,8 @@
 		time?: string | null;
 		live?: boolean;
 		mode: TraceMode;
+		/** Colours the whole line as a warning, so a problem shows while folded. */
+		warning?: 'unconfirmed' | 'contradicted' | null;
 		/** The lines its content shows before it scrolls; all of it when unset. */
 		lines?: number | null;
 		/** Changes when the content does, so a live step keeps its newest line in view. */
@@ -60,12 +63,13 @@
 	<span class="mark" aria-hidden="true" style:--tone={tone === null ? null : `var(--glyph-tone-${tone})`}>
 		{#if live}<ChatDots />{:else}<Icon id={icon} size={12} />{/if}
 	</span>
-	<span>{#if live && words}<ChatRotatingWord {words} {seconds} />{:else}{label}{/if}</span>
+	<span class="label">{#if live && words}<ChatRotatingWord {words} {seconds} />{:else}{label}{/if}</span>
 	{#if time}<span class="time">{time}</span>{/if}
 {/snippet}
 
 {#if mode !== 'hidden' && children}
-	<details class="chat-disclosure step" class:live {open}>
+	<details class="chat-disclosure step" class:live class:unconfirmed={warning === 'unconfirmed'}
+		class:contradicted={warning === 'contradicted'} {open}>
 		<summary
 			onclick={(event) => {
 				event.preventDefault();
@@ -116,14 +120,45 @@
 	summary:hover {
 		color: var(--color-text);
 	}
+	/* A folded step is one line: its name is cut short, its time never wraps. */
+	summary {
+		max-inline-size: 100%;
+	}
+	.label {
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.step[open] .label {
+		white-space: normal;
+	}
 	.mark {
 		display: inline-flex;
+		flex: none;
 		justify-content: center;
 		inline-size: 0.75rem;
 		color: var(--tone, var(--color-done));
 	}
+	.time,
+	.chevron {
+		flex: none;
+		white-space: nowrap;
+	}
 	.time {
 		color: var(--color-text-tertiary);
+	}
+	.unconfirmed summary,
+	.unconfirmed .mark {
+		color: var(--band-medium);
+	}
+	.contradicted summary {
+		border-radius: var(--radius-md);
+		background: var(--tint-bad);
+	}
+	.contradicted summary,
+	.contradicted .mark {
+		color: var(--band-low);
 	}
 	.held {
 		margin-inline-start: var(--space-3);

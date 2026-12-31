@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { QuestionKind } from "./classify-question";
 import { SENTENCE_FLAGS, TimingsSchema, TurnTraceSchema } from "./declare-turn-trace";
 
-export const CHAT_EXPORT_VERSION = "2026-12-30";
+export const CHAT_EXPORT_VERSION = "2026-12-31";
 export const CHAT_EXPORT_CHANGELOG = [{
   version: "2026-12-26",
   change: "Declare the export: app build, model and device, load attempts, and each turn with its stories, "
@@ -68,8 +68,13 @@ export const CHAT_EXPORT_CHANGELOG = [{
   version: "2026-12-30",
   change: "Add app_commit and device.gpu; each trace's retrieval splits, check, queued and helper-load times and "
     + "thrown-away first_try; the relevancy and next-question calls' timings and every timing's token gaps; each "
-    + "sentence's evidence passages and disputing stories; older files read them as null or empty.",
+    + "sentence's evidence passages and disputing stories; the stopped outcome; older files read the fields as null "
+    + "or empty.",
   why: "A saved file names the code and GPU that wrote it, shows where the time went, and why each verdict fell.",
+}, {
+  version: "2026-12-31",
+  change: "Add each trace's hidden_ms; older files read it as null.",
+  why: "A turn that took hours while the screen was locked reads apart from one that was slow to compute.",
 }] as const;
 
 const Ms = z.number().nonnegative();

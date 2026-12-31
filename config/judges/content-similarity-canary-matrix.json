@@ -1,6 +1,7 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-31",
   "changelog": [
+    {"version": "2026-12-31", "change": "Add the two ONNX builds: Gemma 4 E2B and Qwen3.8 2B."},
     {"version": "2026-12-29", "change": "Declare the report's ruling queue, pick margin and the cases a prompt copies; history length and keyword reason groups are gone."},
     {"version": "2026-12-29", "change": "Compare five judges on YES or NO with a reason, one order per pair, on known and near-line pairs."},
     {"version": "2026-12-28", "change": "Declare the private model and prompt comparison."}
@@ -10,7 +11,9 @@
     {"key": "qwen", "name": "Qwen3.8 9B Q5_K_M Distill", "models_file": "models/qwen3.8-9b-q5km-distill.json"},
     {"key": "ornith", "name": "Ornith 1.5 9B Q4_K_M", "models_file": "models/ornith-1.5-9b-q4km-thinking.json"},
     {"key": "kimi", "name": "Qwen3.5 9B Kimi-K3 Distilled Q4_K_M", "models_file": "models/qwen3.5-9b-kimi-k3-distilled-q4km.json"},
-    {"key": "deepseek", "name": "DeepSeek V4 Pro Qwen3.5 9B Q4_K_M", "models_file": "models/deepseek-v4-pro-qwen3.5-9b-q4km.json"}
+    {"key": "deepseek", "name": "DeepSeek V4 Pro Qwen3.5 9B Q4_K_M", "models_file": "models/deepseek-v4-pro-qwen3.5-9b-q4km.json"},
+    {"key": "onnx-gemma", "name": "Gemma 4 E2B ONNX Q4", "onnx_build": "gemma-4-e2b-server"},
+    {"key": "onnx-qwen", "name": "Qwen3.8 2B ONNX Q4", "onnx_build": "qwen3-8-2b-server"}
   ],
   "prompt_file": "prompts/compare-articles-same-or-different.txt",
   "reasoning": {"mode": "on", "budget_tokens": 128},

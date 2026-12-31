@@ -7,8 +7,10 @@
 	import Icon from '$lib/icons/Icon.svelte';
 	import { storyHref } from '$lib/links';
 
-	let { sources, label, open = false }: {
+	let { sources, numbers, label, open = false }: {
 		sources: SourceStory[];
+		/** Each story's number, in list order. */
+		numbers: number[];
 		label: string;
 		/** True to show the list at once. */
 		open?: boolean;
@@ -34,10 +36,9 @@
 					href={storyHref(base, story.date, story.item_id)}
 					target="_blank"
 					rel="noopener"
-					title={story.title}
 					style:--heat={heat(index)}
 				>
-					<span class="seal">{index + 1}</span>
+					<span class="seal">{numbers[index]}</span>
 					<span class="text">
 						<span class="title">{story.title}</span>
 						<span class="from">{story.source_name} &middot; {dayMonth(story.date)}</span>
@@ -56,6 +57,13 @@
 	}
 	summary:hover {
 		color: var(--color-text);
+	}
+	/* Open, the list is a card as wide as the answer above it. */
+	.cited[open] {
+		inline-size: 100%;
+		margin-inline-start: 0;
+		border-color: var(--color-rule);
+		background: var(--color-surface);
 	}
 	a,
 	.stack .seal {
@@ -99,17 +107,21 @@
 	.sources {
 		padding-inline: var(--space-2);
 	}
-	/* One quiet line a story: the answer is what a reader came for. */
+	/* One row a story: the whole headline, and who ran it under it. */
 	a {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: var(--space-2);
 		min-block-size: 2rem;
 		border-radius: var(--radius-md);
-		padding-inline: var(--space-2);
+		padding: var(--space-1) var(--space-2);
 		color: var(--color-text-secondary);
 		line-height: var(--leading-sm);
 		transition: background-color var(--dur-fast) var(--ease-standard);
+	}
+	a .seal,
+	a :global(.way-out) {
+		margin-block-start: 0.1rem;
 	}
 	a:hover,
 	a:focus-visible {
@@ -129,43 +141,12 @@
 	.text {
 		display: flex;
 		flex: 1;
-		align-items: baseline;
-		gap: var(--space-2);
-		min-inline-size: 0;
-	}
-	.title,
-	.from {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.title {
+		flex-direction: column;
 		min-inline-size: 0;
 	}
 	.from {
-		flex: none;
-		max-inline-size: 45%;
 		color: var(--color-text-tertiary);
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
-	}
-	/* A narrow answer gives the title the whole line and names the source under it. */
-	@container (max-width: 32rem) {
-		a {
-			align-items: flex-start;
-			padding-block: var(--space-1);
-		}
-		a .seal,
-		a :global(.way-out) {
-			margin-block-start: 0.1rem;
-		}
-		.text {
-			flex-direction: column;
-			align-items: stretch;
-			gap: 0;
-		}
-		.from {
-			max-inline-size: none;
-		}
 	}
 </style>

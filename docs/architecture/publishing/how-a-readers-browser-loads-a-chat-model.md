@@ -1,6 +1,6 @@
 # Which model answers on a reader's device
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2026-12-31
 
 Which model writes an answer about the digest in this reader's browser, and what
 happens when it cannot load? A worker loads the reader's choice, or else the
@@ -123,7 +123,8 @@ mark another tab holds the lock for is left alone.
 ## The helper models
 
 Two small models sit beside the chat model, named under `helpers` in
-`model-strategy.json` with their weight format, download size and licence:
+`model-strategy.json` with their weight format, the most tokens of one pair they
+read (`max_tokens`), download size and licence:
 
 | Helper | Model | Download | What it does |
 | --- | --- | --- | --- |
@@ -169,7 +170,9 @@ tokens are decoded and every one the markers do not use is dropped.
 A small model can loop, writing one sentence until its limit. A reply that
 repeats a finished sentence stops there, and the repeat is dropped.
 
-A stop given during an answer ends it with the words written so far:
+A stop given while the question is planned, searched or ranked ends the turn with
+no answer (outcome `stopped`); ranking checks it between batches of stories. A
+stop given during an answer ends it with the words written so far:
 
 - On a GPU step the worker hears the stop between tokens, and the answer ends
   after the token being written.
@@ -187,7 +190,7 @@ stories, prompt, answer, the model that wrote it, memory answer, flags, timings,
 the reader's verdict and a trace of each stage - the query with its intent and
 searches, every candidate with its scores, a first answer that showed nothing,
 each sentence's verdict, stage times, where retrieval, the check and any wait went,
-helper models and the turn's measures. Every call to the chat model keeps its
+how long the page was hidden, helper models and the turn's measures. Every call to the chat model keeps its
 timings, with the gaps between the tokens it wrote. The
 [events](../../../packages/curious-chat/src/declare-chat-events.ts) for the same
 facts are CloudEvents written to the browser console. Neither is sent anywhere.

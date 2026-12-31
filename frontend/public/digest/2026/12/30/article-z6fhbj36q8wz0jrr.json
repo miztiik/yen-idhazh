@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Annual percentage change in the margin trading facility (MTF) book, year-on-year",
+    "y": "Average outstanding MTF book value"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-z6fhbj36q8wz0jrr",
+  "marks": [
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1058-1071"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-53.3","version": "2026-11-25"},"element_id": null,"mark_id": "m0","source_text": "53.3 per cent","text": null,"time": null,"unit": "%","value": "-53.3"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1223-1236"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-1.45","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "1.45 per cent","text": null,"time": null,"unit": "%","value": "-1.45"},
+    {"derived": null,"element_id": "quantity-1033-1046","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "65.4"},
+    {"derived": null,"element_id": "quantity-805-818","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "33.3"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "May","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "October","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India's MTF book growth slowed to a year-low",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

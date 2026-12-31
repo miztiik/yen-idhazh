@@ -1,6 +1,6 @@
 # How a digest answer is written and checked
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2026-12-31
 
 Once [story choice](how-a-reader-asks-the-digest.md) has found candidate
 stories, how does a model in the reader's browser answer from them, and how is
@@ -57,7 +57,7 @@ A follow-up's call also reads the previous question and the title of the first
 story its answer cited, fenced as untrusted text, so "who does that affect" can
 name what "that" is. A question typed all in capitals is read lower-cased. The
 type words in `intent.type_words` ("why", "affect", "will") decide the type
-first, then the model's `Type:`, else `what`.
+first, then the model's `Type:` ("yes/no" reads as `fact`), else `what`.
 
 The labelled lines are the only ones read, and nothing after the searches is.
 `Type: chat` marks a greeting, thanks or a question about the assistant. A small
@@ -82,7 +82,9 @@ reasoning, and why a question was rejected.
 
 The reranker scores each candidate's title and summary against the question (the
 restated one when kept, else the reader's, which for a follow-up is the previous
-question and the new one) and against each planned search.
+question and the new one) and against each planned search. It reads at most
+`helpers.reranker.max_tokens` of each pair, and a search with the same words as
+the question is not scored again.
 Up to the device's `stories` are kept from those reaching `rerank.keep_logit`
 against the question and scoring within `rerank.keep_margin` of the best, and,
 once any reaches the floor, from those a search scores at
@@ -192,6 +194,7 @@ accounts side by side, are left alone, and the words never change.
 | `declined` | No candidate story reaches `rerank.keep_logit` | `weak_reply` and the closest stories |
 | `nothing_found` | No candidate story | Which days were searched |
 | `count` | A count | The count sentence code wrote |
+| `stopped` | The reader stopped it while it planned, searched or ranked | "Stopped", with no answer |
 
 ## Check
 
@@ -230,7 +233,8 @@ sold.
 | `unconfirmed` | Neither, or no verifier |
 
 The flags `uncited_sentence`, `unsupported_sentence`, `unsupported_number` and
-`contradicted_sentence` go to the log and the export. The export also keeps, per
+`contradicted_sentence` go to the log and the export; an uncited claim's numbers
+are looked for in every story read. The export also keeps, per
 claim, the passage behind its entail and contradict scores and the stories that
 dispute it, so a wrong verdict can be traced to what the verifier read.
 
@@ -256,7 +260,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `budgets` | desktop 8 stories, 1600 characters, 8192 tokens, 800 answer; phone 5, 1000, 4096, 600; CPU 4, 800, 3072, 500 | What one answer reads and writes; a reasoning model adds its `reasoning.tokens` to the answer |
 | `think` | on | Whether a model that can reason does so before it answers |
 | `intent` | on, no reasoning, started with "Intent:"; 128 tokens, 3 searches of 12 words; question 20 words, 200 characters, share 0.6, 3 new words | The planning call: its rules, examples and guards, and the words that decide a question's type |
-| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 10, 0.2 | Stories handed to the reranker from the window and from before it, and the least similar one by meaning |
+| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 0, 0.2 | Stories handed to the reranker from the window and from before it, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.keep_margin`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 8, 2, 0.8 | Reranking, the score below which a story is left out, how far below the best it may score, how many are listed when none reaches the floor, and the share of relevance against new content |
 | `rerank.search_keep_logit`, `rerank.search_discount` | 0, 1 | The score a story needs against a planned search to be read, and how much less that score counts in the ranking |
 | `rerank.search_share`, `rerank.older_share` | 0.25, 0.25 | The places stories only a search admits may take, and stories from before the window while a newer one answers |
@@ -288,8 +292,8 @@ of the 139 true ones and 13 of the 47 false ones. The reader's device picks the
 model, so the page cannot rest on a filter that rewrites each model's answer.
 The model is not asked to cite; code does, each source is one click away, and the
 check feeds the score that picks models and prompts. The cost: a small model's mistake now
-reaches the reader. So the checks are listed beside the answer, never marked
-inside it, with a note that the small checking model can be wrong.
+reaches the reader. So the checks are listed in their own step, never marked
+inside the answer, with a note that the small checking model can be wrong.
 
 ### Whole summaries, not picked sentences
 

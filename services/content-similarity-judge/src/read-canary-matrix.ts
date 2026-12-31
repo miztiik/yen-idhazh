@@ -96,11 +96,14 @@ export function matrixSchedule(input: MatrixInput, slice: number): MatrixCase[] 
 export function admitMatrixResult(input: MatrixInput, raw: unknown): MatrixResult {
   const result = CanaryMatrixResultSchema.parse(raw);
   const model = selectMatrixModel(input, result.model);
+  const served = "onnx" in result
+    ? "onnx_build" in model && result.onnx.build === model.onnx_build
+    : "models_file" in model && result.model_observation.models_file === model.models_file && result.runtime.sha256 !== null;
   const slots = matrixSchedule(input, result.slice).map(one => [one.id, one.cohort, one.reading_order]);
   if (result.input_sha256 !== matrixInputDigest(input) || result.git_sha !== input.git_sha
     || result.slices !== input.slices || result.host.shard !== result.slice
     || !result.host.run_id.endsWith(`-${result.run_id}`)
-    || model.models_file !== result.model_observation.models_file || result.runtime.sha256 === null
+    || !served
     || !isDeepStrictEqual(result.reasoning, input.settings.reasoning)
     || result.reason_max_chars !== input.settings.reason_max_chars
     || !isDeepStrictEqual(result.slots.map(slot => [slot.case_id, slot.cohort, slot.reading_order]), slots)) {

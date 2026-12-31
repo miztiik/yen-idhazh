@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { LadderStep, ModelStrategy } from "./declare-chat-models";
 import { QUESTION_TYPES, type QuestionType } from "./declare-turn-trace";
 
-export const CHAT_CONFIG_VERSION = "2026-12-30";
+export const CHAT_CONFIG_VERSION = "2026-12-31";
 export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add the browser block (date window, stories per answer on a desktop, a phone and a CPU, rank fusion, "
@@ -160,6 +160,16 @@ export const CHAT_CONFIG_CHANGELOG = [{
   change: "Add prompts.part_words and prompts.parts_note: a question that asks more than one thing is told to answer "
     + "each part.",
   why: "A question such as \"why ... and who benefits\" was answered for its first part only.",
+}, {
+  version: "2026-12-30",
+  change: "A trace step set to open now folds to its line once the answer ends.",
+  why: "Open steps pushed the answer far down the page.",
+}, {
+  version: "2026-12-31",
+  change: "Add dangling_follow_up: a question ending on \"to\" or \"about\" with no object follows the previous "
+    + "answer; the who instruction says so when the stories do not name who.",
+  why: "A question cut off after \"to\" was searched as a new one, and \"who benefits\" named someone the stories "
+    + "never did.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -178,7 +188,8 @@ const Origin = z.string().regex(/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
 const Prompt = z.string().min(1);
 const StepTitles = z.array(z.string().min(1).max(40)).min(1);
 const TraceMode = z.enum(["open", "folded", "hidden"]).describe(
-  "open: always expanded; folded: previewed while it runs, then one line; hidden: only the line while it runs.");
+  "open: expanded while the answer is made, then one line; folded: previewed while it runs, then one line; "
+  + "hidden: only the line while it runs.");
 export type TraceMode = z.infer<typeof TraceMode>;
 
 export const BrowserChatSettingsSchema = z.strictObject({
@@ -244,6 +255,11 @@ export const BrowserChatSettingsSchema = z.strictObject({
   overview_words: Phrases.describe("Phrases that ask for the day's leading stories, whatever else is said."),
   follow_up_words: Phrases.describe("Phrases that point back to the previous answer."),
   bare_follow_up_words: Words.describe("Words that point back to it when a question names no topic and no date."),
+  dangling_follow_up: z.strictObject({
+    words: Words.describe("A question that ends on one of these, or before a dash or punctuation, names no object, "
+      + "so it points back to the previous answer."),
+    unless: Words.describe("Question words that already hold the object, as in \"what is it about?\"."),
+  }),
   count_phrases: Phrases.describe("Phrases that ask how many stories; the topic may sit inside them."),
   small_talk: z.array(z.strictObject({
     phrases: Phrases,

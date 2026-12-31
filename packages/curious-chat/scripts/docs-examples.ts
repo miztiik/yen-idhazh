@@ -95,7 +95,7 @@ export const EVENT_NOTES: Record<ChatEventType, string> = {
 
 /** What "Save this conversation" writes, for one made-up question. */
 export const SAVED_CONVERSATION: ChatExport = {
-  version: "2026-12-30",
+  version: "2026-12-31",
   app_build: "example",
   app_commit: null,
   model: {
@@ -179,6 +179,7 @@ export const SAVED_CONVERSATION: ChatExport = {
       check_ms: 600,
       queued_ms: 0,
       helpers_ms: 2,
+      hidden_ms: 0,
     },
   }],
 };

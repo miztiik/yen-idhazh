@@ -5,7 +5,7 @@ import { LLAMA_SERVING_CONTRACT_VERSION } from "@idhazh/common-contracts/schemas
 import { LINE_REPLAY_VERSION, LineReplayDay } from "../../cluster-stories/src/declare-line-replay";
 import type { ReportSources } from "../src/comparison-report/build-report-page";
 import type { ReportRunFolder } from "../src/comparison-report/read-report-runs";
-import { MATRIX_VERSION, type MatrixInput, type MatrixReading, type MatrixResult } from "../src/declare-canary-matrix";
+import { matrixModelFile, MATRIX_VERSION, type MatrixInput, type MatrixReading, type MatrixResult } from "../src/declare-canary-matrix";
 import { RULINGS_VERSION, type Rulings } from "../src/declare-canary-report";
 import { SimilarityCanariesSchema } from "../src/declare-similarity-canaries";
 import { DEFAULT_CONFIG_DIR } from "../src/freeze-similarity-evaluation";
@@ -51,7 +51,9 @@ export async function frozenInput(): Promise<MatrixInput> {
   const limited = { ...near_line, pairs: 2 };
   const input = await readMatrixInput({ configRoot: DEFAULT_CONFIG_DIR, gitSha: "a".repeat(40),
     casesText: JSON.stringify(selectNearLinePairs([day], limited)), readDay });
-  return { ...input, settings: { ...input.settings, near_line: limited } };
+  // The fixtures write llama results, so only the llama judges are asked.
+  const models = input.settings.models.filter(model => "models_file" in model);
+  return { ...input, settings: { ...input.settings, near_line: limited, models } };
 }
 
 const measured = { request_sha256: "e".repeat(64), wall_ms: 1000, finish: "stop", prompt_tokens: 1,
@@ -74,7 +76,7 @@ export function runFolder(
   const results = input.settings.models.flatMap((model, at) => slices.map((slice): MatrixResult => admitMatrixResult(input, {
     version: MATRIX_VERSION, input_sha256: matrixInputDigest(input), git_sha: input.git_sha, run_id: runId, attempt: 1,
     model: model.key, slice, slices: input.slices, model_observation: {
-      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: model.models_file, model_id: model.key, preset_sha256: "b".repeat(64),
+      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: matrixModelFile(model), model_id: model.key, preset_sha256: "b".repeat(64),
       files: [{ repo: "example/model", file: "weights.gguf", revision: "a".repeat(40), byte_count: 1,
         content_id: { kind: "sha256", digest: "c".repeat(64) } }],
     },
@@ -98,7 +100,7 @@ export async function reportSources(runs: ReportRunFolder[], rulings: Rulings | 
   const canaries = SimilarityCanariesSchema.parse(await Bun.file(`${DEFAULT_CONFIG_DIR}/${CANARY_FILE}`).json());
   return {
     runs, days: [day], rulings, settings: settings.report!, planted_case: settings.instruction_check,
-    current_models_file: runs[0]!.input.settings.models[0]!.models_file, today: 0.85, window_hours: 36, readDay,
+    current_models_file: matrixModelFile(runs[0]!.input.settings.models[0]!), today: 0.85, window_hours: 36, readDay,
     canaries: canaries.pairs,
     prompts: { trial: null, live: { file: "config/prompts/compare-articles.txt", system: "YES: same\nNO: different" } },
   };

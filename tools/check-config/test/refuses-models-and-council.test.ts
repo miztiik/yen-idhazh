@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { councilCheck } from "../src/checks/check-council";
 import { judgeCheck } from "../src/checks/check-judges";
 import { modelPresetCheck } from "../src/checks/check-model-presets";
+import { onnxServingCheck } from "../src/checks/check-onnx-serving";
 import { committed, expectRefused, refusalOf, type Json } from "./refuse-edited-config";
 
 // The preset config/idhazh.json points at today, and one of the listed presets.
@@ -47,6 +48,12 @@ test.each(["curious-chat/settings.json", "small-model-tests.json"])("%s naming a
 });
 
 const roster = (changes: object) => ({ ...committed("llm_council.json"), ...changes });
+
+test("a comparison naming an ONNX build serve-onnx does not offer is refused", async () => {
+  await expectRefused(onnxServingCheck, "judges/content-similarity-canary-matrix.json", (document) => {
+    document.models.push({ key: "absent", name: "Absent", onnx_build: "absent-build" });
+  }, "absent-build");
+});
 
 test("the committed council, judge declarations and canary cases pass", async () => {
   expect(await refusalOf(councilCheck, {})).toBe("");

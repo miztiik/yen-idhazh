@@ -13,7 +13,7 @@ export type Measured = Readonly<{
 }>;
 
 export type CanaryItemPlan = Readonly<{
-	/** A `fixture_name` in config/model-guardrails-canaries.json, or a browser fixture's file name. */
+	/** A `fixture_name` in config/judges/model-guardrails/alarm-canaries.json, or a browser fixture's file name. */
 	canary: string;
 	from: 'config' | 'browser';
 	measured: Measured;

@@ -129,6 +129,11 @@ test("a date a story does not report cannot be disputed by it, and only punctuat
   expect((await check("No new films were made [1].")).sentences[0]!.text).toBe("No new films were made.");
 });
 
+test("an uncited claim's figures are looked for in every story read", async () => {
+  const { sentences } = await check("He was 96. He was 97.");
+  expect(sentences.map(one => one.flags.includes("unsupported_number"))).toEqual([false, true]);
+});
+
 test("markup, talk about answering and a refusal state nothing", async () => {
   expect((await check("Okay, let's analyze the provided text.")).sentences[0]!.claim).toBe(false);
   const { sentences, refused } = await check(

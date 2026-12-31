@@ -121,9 +121,8 @@ describe("the standalone judge", () => {
           : reply({ content: JSON.stringify({ title: "Clean title", summary: "Clean summary of the news." }) })),
       });
 
-      await mkdir(join(judgeRoot, "judges"), { recursive: true });
-      await mkdir(join(judgeRoot, "prompts"), { recursive: true });
-      for (const file of ["ledgers.json", "judges/model-guardrails-self-checks.json", "prompts/judge-model-guardrails.txt"]) {
+      await mkdir(join(judgeRoot, "judges", "model-guardrails"), { recursive: true });
+      for (const file of ["ledgers.json", "judges/model-guardrails/self-checks.json", "judges/model-guardrails/judge-prompt.txt"]) {
         await copyFile(join(CONFIG, file), join(judgeRoot, file));
       }
       const sent: { url: string; body: Record<string, unknown> }[] = [];

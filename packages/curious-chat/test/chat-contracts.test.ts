@@ -61,8 +61,8 @@ test("an export survives being saved and read back, and one saved before a turn 
     { ...before, device, version: "2026-12-29", turns: [{ ...traced, timings }] });
   const [turn0] = old.turns;
   expect([old.app_commit, old.device.gpu, turn0!.timings.token_gap_ms,
-    turn0!.trace!.retrieval, turn0!.trace!.queued_ms, turn0!.trace!.first_try])
-    .toEqual([null, null, null, null, null, null]);
+    turn0!.trace!.retrieval, turn0!.trace!.queued_ms, turn0!.trace!.first_try, turn0!.trace!.hidden_ms])
+    .toEqual([null, null, null, null, null, null, null]);
 });
 
 test("each event is a CloudEvent that carries the matching export object", () => {

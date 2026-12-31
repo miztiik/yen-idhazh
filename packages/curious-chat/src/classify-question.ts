@@ -29,7 +29,6 @@ export function classifyQuestion(
   const stop = new Set(settings.stop_words);
   const carriesTopic = (word: Word) => word.acronym || !stop.has(word.text);
   const pointsBack = hasEarlierTurn && findPhrase(words, settings.follow_up_words) !== null;
-
   // A topic may sit inside a count phrase ("how many Nvidia stories"), so the phrase is matched without it.
   const phraseWords = new Set(settings.count_phrases.flatMap(phrase => phrase.split(" ")));
   const frame = words.filter(word => !word.acronym && (stop.has(word.text) || phraseWords.has(word.text)));
@@ -43,7 +42,11 @@ export function classifyQuestion(
   // "Why?" alone asks about the last answer, but a named date makes it a question of its own.
   const bareWhy = hasEarlierTurn && topic.length === 0 && asked.periods.length === 0
     && findPhrase(words, settings.bare_follow_up_words) !== null;
-  if (pointsBack || bareWhy) return { kind: "follow_up", topic, pointsBack: true };
+  // "How did the industry react to - list" names no object, so it points back; "what is it about?" holds one.
+  const { words: openers, unless } = settings.dangling_follow_up;
+  const dangles = new RegExp(String.raw`\b(?:${openers.join("|")})(?=\s*$|\s*[?.!,;:]|\s+[-\u2013\u2014])`, "iu")
+    .test(question) && findPhrase(words, unless) === null;
+  if (pointsBack || bareWhy || (hasEarlierTurn && dangles)) return { kind: "follow_up", topic, pointsBack: true };
   if (findPhrase(words, settings.overview_words) || topic.length === 0) return { kind: "overview", topic, pointsBack };
   return { kind: "question", topic, pointsBack };
 }

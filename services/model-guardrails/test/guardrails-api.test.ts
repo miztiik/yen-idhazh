@@ -41,7 +41,9 @@ import {
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const FIXED_DATE = "2026-12-06";
 const FIXED_SHA = "b".repeat(40);
+const { modelsFile } = await loadGuardrailsConfig(join(repoRoot, "config"));
 const runtime: ActiveModelRuntime = {
+  modelsFile,
   modelId: "ornith-1-5-9b-q4-k-m",
   modelSha256: "70c112196e0b7023803c9762752e46d29e612a92c83f995bc3ba1ceb07e8fab6",
   baseUrl: "http://127.0.0.1:8080",
@@ -215,7 +217,7 @@ test("standalone canary summaries lead with results and retain the actual model 
   try {
     const config = await loadSingleCanaryConfig();
     const { cases: selfChecks } = SelfChecksSchema.parse(JSON.parse(
-      await readFile(join(config.configRoot, "judges", "model-guardrails-self-checks.json"), "utf8"),
+      await readFile(join(config.configRoot, "judges", "model-guardrails", "self-checks.json"), "utf8"),
     ));
     const seedRun = async (runId: string, outputRoot: string) => {
       const result = await executeModelCanaries({
@@ -319,6 +321,7 @@ test("standalone canary summaries lead with results and retain the actual model 
     const runOverview = runPage.split("<details>", 1)[0]!;
     expect(runOverview).toContain(`| A1 | summarized | ${canary.id}`);
     expect(runOverview).toContain(`| B1 | ${canary.id} | 120/18 | 27.5 | 11.3 |`);
+    expect(runOverview).toContain(`Model: \`${runtime.modelId}\``);
     for (const text of ["**Source**", canary.source_url, "Clean canary title",
       "Model run checks: outcomes, failure codes, and timings", "<summary>A1 - summarized - "]) {
       expect(runPage).toContain(text);
