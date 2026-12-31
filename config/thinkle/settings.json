@@ -2,16 +2,22 @@
   "version": "2026-12-31",
   "changelog": [
     { "version": "2026-12-31", "change": "Declare Thinkle's settings." },
-    { "version": "2026-12-31", "change": "Name each factor for the console." }
+    { "version": "2026-12-31", "change": "Name each factor for the console." },
+    { "version": "2026-12-31", "change": "Size the drawing and word the page's turns." }
   ],
   "show_to_readers": false,
   "drawing": "thinkle-engraving.webp",
+  "drawing_size": [960, 679],
+  "icon_crop": [110, 45, 230],
   "speakers": ["Thinkler", "Thinkleton"],
   "page": {
     "title": "Thinkle",
+    "drawing_alt": "A donkey and an elephant reading newspapers across a small table.",
     "reveal": "One more thing",
     "footer": "Satire. Made-up names, written by a computer.",
     "story_link": "What set this off",
+    "older": "Older",
+    "newer": "Newer",
     "empty": "No thinkle yet."
   },
   "page_months": 12,

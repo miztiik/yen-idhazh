@@ -47,10 +47,14 @@ export const ThinkleSettingsSchema = z.strictObject({
   changelog: z.array(z.strictObject({ version: SchemaVersionSchema, change: NonEmptySchema })).min(1),
   show_to_readers: z.boolean().describe("Lists the Thinkle page in the menu."),
   drawing: z.string().regex(/^[a-z0-9-]+\.(?:webp|png)$/).describe("The drawing under static/thinkle/ the page shows."),
+  drawing_size: z.tuple([PositiveCountSchema, PositiveCountSchema])
+    .describe("The drawing's width and height in pixels, so the page holds its space."),
+  icon_crop: z.tuple([CountSchema, CountSchema, PositiveCountSchema])
+    .describe("The square of the drawing the menu icon shows: left, top and side in pixels."),
   speakers: z.tuple([NonEmptySchema, NonEmptySchema]).describe("Who says line a, and line b."),
   page: z.strictObject({
-    title: NonEmptySchema, reveal: NonEmptySchema, footer: NonEmptySchema, story_link: NonEmptySchema,
-    empty: NonEmptySchema,
+    title: NonEmptySchema, drawing_alt: NonEmptySchema, reveal: NonEmptySchema, footer: NonEmptySchema,
+    story_link: NonEmptySchema, older: NonEmptySchema, newer: NonEmptySchema, empty: NonEmptySchema,
   }),
   page_months: z.int().min(1).max(36).describe("Month files the page keeps."),
   time_limit_minutes: z.int().min(1).max(350),

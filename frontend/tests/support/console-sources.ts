@@ -58,7 +58,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'SlidingGroove.svelte',
 		'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte', 'SpeedControl.svelte', 'SpeedWheel.svelte',
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
-		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte', 'VoiceMenu.svelte', 'WayOutArrow.svelte',
+		'ThemeToggle.svelte', 'ThinkleGlyph.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte', 'VoiceMenu.svelte', 'WayOutArrow.svelte',
 		'ConsoleSources.svelte', 'WindowControl.svelte', 'WindowControlSource.svelte', 'WindowCoverage.svelte'
 	],
 	'src/lib/components/stories': [
@@ -146,11 +146,12 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/payload': ['desks.ts', 'drawing.ts', 'lenses.ts', 'project.ts', 'types.ts'],
 	'src/lib/server': [
 		'chart-days.ts', 'canary-catalogue.ts', 'config.ts', 'ledger-disk.ts', 'ledger-rows.ts', 'model-work.ts', 'payload.ts',
-		'publication.ts', 'source-retiring.ts', 'summary-input-settings.ts', 'topic-tab.ts', 'window-day.ts'
+		'publication.ts', 'source-retiring.ts', 'summary-input-settings.ts', 'thinkle-pages.ts', 'topic-tab.ts', 'window-day.ts'
 	],
 	'src/lib/visual': ['bar.ts', 'width.ts'],
 	'src/routes': ['+error.svelte', '+layout.svelte', '+layout.ts', '+page.server.ts', '+page.svelte'],
 	'src/routes/archive': ['+page.server.ts', '+page.svelte'],
+	'src/routes/lab/thinkle': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console': [
 		'+layout.svelte', '+layout.ts', '+page.server.ts', '+page.svelte',
 		'RunHealthPanel.svelte', 'RunTimelinePanel.svelte'
@@ -188,7 +189,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'scripts/canary-day': [
 		'build-canary-tree.ts', 'compose-canary-items.ts', 'declare-canary-day.ts', 'declare-canary-items.ts',
 		'declare-canary-runs.ts', 'file-canary-state.ts', 'file-feed-health.ts', 'file-published-rows.ts',
-		'file-scores.ts', 'file-serving-rows.ts', 'file-staged-rows.ts', 'file-story-clusters.ts', 'file-topic-tree.ts',
+		'file-scores.ts', 'file-serving-rows.ts', 'file-staged-rows.ts', 'file-story-clusters.ts', 'file-thinkle-page.ts', 'file-topic-tree.ts',
 		'read-canary-settings.ts', 'run-canary-programs.ts', 'write-attack-day.ts', 'write-console-payloads.ts'
 	],
 	'scripts/tests': [

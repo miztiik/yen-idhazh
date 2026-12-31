@@ -64,6 +64,8 @@ const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 		origin: 'Public reader earlier edition date and recomputed coverage item identity, not source_url.' },
 	{ file: 'src/lib/components/SiteFooter.svelte', attribute: 'href', value: 'href="{base}/{previousEdition}/"',
 		origin: 'Public reader previous date from the published day index, internal day route.' },
+	{ file: 'src/lib/components/ThinkleGlyph.svelte', attribute: 'src', value: 'src="{base}/thinkle/{__THINKLE__.drawing}"',
+		origin: 'The committed drawing file name, held to a file-name pattern by the Thinkle settings schema.' },
 	{ file: 'src/lib/components/NotHere.svelte', attribute: 'href', value: 'href={base || \'/\'}',
 		origin: 'SvelteKit base or fixed site root.' },
 	{ file: 'src/lib/components/PanelQueryPopover.svelte', attribute: 'href', value: 'href={links.get(read.sql)}',

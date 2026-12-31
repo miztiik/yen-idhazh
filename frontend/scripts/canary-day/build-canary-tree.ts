@@ -7,6 +7,7 @@ import { DATE, EARLIER_DAYS, REPO, sha256Hex } from './declare-canary-day';
 import { fileFeedHealth } from './file-feed-health';
 import { fileScores } from './file-scores';
 import { fileStoryClusters } from './file-story-clusters';
+import { fileThinklePage } from './file-thinkle-page';
 import { readAppSettings, type AppSettings } from './read-canary-settings';
 import { DIGEST_FIXTURE, askProgram, fileRunRecords, runProgram } from './run-canary-programs';
 import { searchAttackDay, writeAttackDay } from './write-attack-day';
@@ -24,7 +25,7 @@ const SOURCE_HEALTH = 'services/digest-publisher/src/write-fixture-source-health
 export function clearCanaryOutput(digest: string, state: string): void {
 	const site = dirname(digest);
 	for (const folder of [
-		digest, join(site, 'assist', 'index'), join(site, 'console'),
+		digest, join(site, 'assist', 'index'), join(site, 'console'), join(site, 'lab', 'thinkle'),
 		// Public outputs no build writes any more.
 		...['machine', 'run-days', 'day-metrics', 'telemetry', 'run-timeline'].map((name) => join(site, name)),
 		state
@@ -61,6 +62,7 @@ export function writeCanaryTree(
 	const feedReads = fileRunRecords(FEED_READS, state);
 	const chosen = fileRunRecords(CHOSEN_ARTICLES, state);
 	const sources = askProgram<{ sources: number }>(SOURCE_HEALTH, ['--out', dirname(digest), '--date', DATE]).sources;
+	fileThinklePage(dirname(digest));
 	const scored = fileScores(state, day.items, settings.evaluation);
 	// The day record carries no timing: the site fixture files item-health later, and
 	// the counts the console reads from it come from the day and its score rows.
