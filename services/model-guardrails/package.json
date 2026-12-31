@@ -18,6 +18,7 @@
     "./judge-server-overrides": "./src/apply-judge-server-overrides.ts",
     "./startup": "./scripts/serve-guardrails-api.ts",
     "./canaries": "./src/load-canaries.ts",
+    "./config-paths": "./src/declare-config-paths.ts",
     "./evaluate": "./src/evaluate-layer1.ts",
     "./run": "./src/run-canaries.ts"
   },

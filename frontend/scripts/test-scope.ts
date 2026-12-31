@@ -147,8 +147,8 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 const NATIVE_SERVICE_INPUTS = [
 	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|gardener|harvest-corpus|host-fingerprints|host-probes|label-items|live-telemetry|llama-serving|model-guardrails|pages-publication|persist-state|serve-onnx|store-graph|store-vectors|top-stories)\//,
 	/^tools\/council-caller\//,
-	/^config\/(?:council-worker-routing|data-delivery-service|top-stories|pages-publication|live-telemetry|persist-state|store-graph|store-vectors|model-guardrails-canaries)\.json$/,
-	/^config\/(?:corpus-harvester\/harvest-corpus\.json$|canaries\/model-guardrails\/)/,
+	/^config\/(?:council-worker-routing|data-delivery-service|top-stories|pages-publication|live-telemetry|persist-state|store-graph|store-vectors)\.json$/,
+	/^config\/(?:corpus-harvester\/harvest-corpus\.json$|judges\/model-guardrails\/)/,
 	/^\.github\/workflows\/(?:llm-council|feed-ingest-plan-test)\.yml$/
 ];
 

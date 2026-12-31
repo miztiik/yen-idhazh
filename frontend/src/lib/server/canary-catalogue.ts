@@ -28,8 +28,8 @@ function canary(path: string, id: unknown, entry: Entry, group: CanaryGroup): Ca
 }
 
 export function canaryCatalogue(): CatalogueCanary[] {
-	const typed = 'model-guardrails-canaries.json';
-	const pages = 'canaries/model-guardrails/manifest.json';
+	const typed = 'judges/model-guardrails/alarm-canaries.json';
+	const pages = 'judges/model-guardrails/planted/manifest.json';
 	const all = [
 		...entries(typed, 'canaries').map((entry) => canary(typed, entry.id, entry, 'article')),
 		...entries(pages, 'cases').map((entry) =>
