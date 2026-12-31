@@ -146,6 +146,28 @@ row same-day; the council next-day only folds those numbers
 into distributions, fits the bands, and spends the one decode G-Eval fluency needs on a small daily
 sample.
 
+## Design rationale
+
+The first improvement instrument is a paired champion/challenger test, not a
+training loop. Both summaries must come from the same stored article and be
+scored by the same observed judge build. Pairing controls article difficulty;
+an A/A run measures false alarms and variance, and a fresh confirmation set
+checks the selected winner rather than trusting the best of several attempts.
+
+A faithfulness score is a noisy proxy, not ground truth. One improvement metric
+is therefore guarded by non-inferiority on completeness, copying, unsupported
+numbers, hedging, HHEM and a held-out judge from another model family. Judge
+error reduces the effect the test can observe, so sample size must follow the
+measured article-level variance and judge qualification rather than a fixed
+night count. Planted faults and controls qualify or drift-check a judge; they
+do not establish real-world accuracy by themselves.
+
+Length stays a recorded covariate and never an objective or output cap.
+Fine-tuning follows only after the paired harness produces evidence and judged
+pairs. The exact quantized candidate that will serve must pass the same
+evaluation; a gain from an unquantized training checkpoint is not evidence for
+the production artifact.
+
 ## Rejected alternatives
 
 | Option | Why it was rejected | What would bring it back |
