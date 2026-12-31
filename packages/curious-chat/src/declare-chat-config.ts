@@ -170,6 +170,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
     + "answer; the who instruction says so when the stories do not name who.",
   why: "A question cut off after \"to\" was searched as a new one, and \"who benefits\" named someone the stories "
     + "never did.",
+}, {
+  version: "2026-12-31",
+  change: "Add browser.threads: the most processor threads a step on the processor uses, and how long a start on "
+    + "more than one may take.",
+  why: "An isolated page can rank, check and answer on more than one core.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -224,6 +229,11 @@ export const BrowserChatSettingsSchema = z.strictObject({
     "Days back from today (UTC) searched for background when a question names no date."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   think: z.boolean().describe("Whether a model that can reason does so before it answers."),
+  threads: z.strictObject({
+    max: Positive.describe("The most processor threads ranking, checking and a processor answer use on an "
+      + "isolated page, never more than half the cores; 1 uses one."),
+    start_timeout_ms: Positive.describe("How long a start on more than one thread may take before one is used."),
+  }),
   step_words: z.strictObject({
     load: StepTitles, plan: StepTitles, search: StepTitles, rank: StepTitles, read: StepTitles, think: StepTitles,
     write: StepTitles, check: StepTitles, suggest: StepTitles,

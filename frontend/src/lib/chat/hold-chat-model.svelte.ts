@@ -215,8 +215,11 @@ export class HeldChatModel {
 		try {
 			const { startChatModel } = await import('./start-chat-model');
 			const onBytes = (count: number) => (this.bytes = count);
-			const worker = await startChatModel(step, this.settings.model_host, onBytes, abort.signal);
-			const model = { id: step.id, repo: step.repo, revision: worker.revision, dtype: step.dtype, device: step.device };
+			const worker = await startChatModel(step, this.settings.model_host, this.settings.threads, onBytes, abort.signal);
+			const model = {
+				id: step.id, repo: step.repo, revision: worker.revision, dtype: step.dtype, device: step.device,
+				threads: worker.threads
+			};
 			this.tried = [...this.tried, { step_id: step.id, outcome: 'ready', reason: null, ms: elapsed() }];
 			this.ready = { step, model, worker };
 			this.lastFailure = null;

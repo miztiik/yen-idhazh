@@ -18,7 +18,7 @@ const exported: ChatExport = {
   app_commit: null,
   model: {
     id: "gemma-3-1b-cpu", repo: "onnx-community/gemma-3-1b-it-ONNX",
-    revision: "a58439f40017d3b99c7d378ff525e54e0ba08ebf", dtype: "int8", device: "wasm",
+    revision: "a58439f40017d3b99c7d378ff525e54e0ba08ebf", dtype: "int8", device: "wasm", threads: 4,
   },
   device: {
     user_agent: "Mozilla/5.0", mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0, gpu: null,
@@ -53,16 +53,18 @@ test("an export survives being saved and read back, and one saved before a turn 
     helpers: { reranker: null, verifier: null }, metrics: null,
   } };
   expect(ChatExportSchema.parse({ ...exported, turns: [traced] }).turns[0]!.trace!.query!.timings).toBeNull();
-  // A file saved before the commit, the GPU, the time splits and the token gaps were kept.
+  // A file saved before the commit, the GPU, the time splits, the token gaps and the thread counts were kept.
   const { app_commit: _commit, ...before } = exported;
   const { gpu: _gpu, ...device } = exported.device;
   const { token_gap_ms: _gap, ...timings } = exported.turns[0]!.timings;
+  const { threads: _threads, ...oneCore } = exported.model!;
   const old = ChatExportSchema.parse(
-    { ...before, device, version: "2026-12-29", turns: [{ ...traced, timings }] });
+    { ...before, device, model: oneCore, version: "2026-12-29", turns: [{ ...traced, timings }] });
   const [turn0] = old.turns;
-  expect([old.app_commit, old.device.gpu, turn0!.timings.token_gap_ms,
-    turn0!.trace!.retrieval, turn0!.trace!.queued_ms, turn0!.trace!.first_try, turn0!.trace!.hidden_ms])
-    .toEqual([null, null, null, null, null, null, null]);
+  expect([old.app_commit, old.device.gpu, old.model!.threads, turn0!.timings.token_gap_ms,
+    turn0!.trace!.retrieval, turn0!.trace!.queued_ms, turn0!.trace!.first_try, turn0!.trace!.hidden_ms,
+    turn0!.trace!.helpers.threads])
+    .toEqual([null, null, null, null, null, null, null, null, null]);
 });
 
 test("each event is a CloudEvent that carries the matching export object", () => {

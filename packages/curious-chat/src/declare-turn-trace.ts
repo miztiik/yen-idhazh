@@ -133,8 +133,11 @@ export const TurnTraceSchema = z.strictObject({
   sentences: z.array(SentenceSchema).describe("The answer's check, made after it is shown; empty until then."),
   left_out: Count.describe("Claims an older file's reader was not shown; 0 now."),
   stage_ms: z.partialRecord(z.enum(STAGES), Ms),
-  helpers: z.strictObject({ reranker: z.string().nullable(), verifier: z.string().nullable() })
-    .describe("The repositories of the helper models that ran; null when one did not."),
+  helpers: z.strictObject({
+    reranker: z.string().nullable(), verifier: z.string().nullable(),
+    threads: z.int().positive().nullable().default(null)
+      .describe("Processor threads they ran on; null when they did not run, or in an older file."),
+  }).describe("The repositories of the helper models that ran; null when one did not."),
   metrics: MetricsSchema.nullable(),
   follow_ups: FollowUpStageSchema.nullable().default(null)
     .describe("The next questions suggested after the answer; null when none were asked for."),

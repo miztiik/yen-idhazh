@@ -75,6 +75,11 @@ export const CHAT_EXPORT_CHANGELOG = [{
   version: "2026-12-31",
   change: "Add each trace's hidden_ms; older files read it as null.",
   why: "A turn that took hours while the screen was locked reads apart from one that was slow to compute.",
+}, {
+  version: "2026-12-31",
+  change: "Add the processor threads of the answering model and of each trace's helper models; older files read "
+    + "them as null.",
+  why: "A saved file shows how many cores a slow step used.",
 }] as const;
 
 const Ms = z.number().nonnegative();
@@ -88,6 +93,8 @@ export const ExportedModelSchema = z.strictObject({
     .describe("The model commit whose files were downloaded; null when the host did not name it."),
   dtype: z.string(),
   device: z.enum(["webgpu", "wasm"]),
+  threads: z.int().positive().nullable().default(null)
+    .describe("Processor threads its runtime started; null in an older file."),
 });
 export type ExportedModel = z.infer<typeof ExportedModelSchema>;
 
