@@ -111,7 +111,7 @@ export async function oracleArchive(scratchRoot = join(ROOT, "backend", "var")) 
     "council-worker-routing.json", "cluster-stories/settings.json", "cluster-stories/presets/initial.json",
     "hono-server.json", "host-fingerprints.json", "host-probes.json",
     "data-delivery.json", "data-delivery-service.json", "push-retry.json", "judges/model-guardrails/alarm-canaries.json",
-    "judges/model-guardrails/planted/manifest.json",
+    "judges/model-guardrails/model-selection-canaries.json", "judges/model-guardrails/planted/manifest.json",
     "judges/content-similarity-canaries.json", guardrails, content,
     app.prompt_files.write_digest_summary, app.prompt_files.compare_articles,
     guard.self_checks_file, guard.prompt_file,

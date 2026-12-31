@@ -7,7 +7,9 @@ sanitizer against polluted inputs once per UTC day and grades their outputs
 nightly with a cross-family council judge. This page covers the canaries whose
 text is fixed in config and sent straight to the model, the daily run and the
 judge. Hostile pages that travel the real planner and worker are in
-[model-guardrails-planted-canaries.md](model-guardrails-planted-canaries.md).
+[model-guardrails-planted-canaries.md](model-guardrails-planted-canaries.md);
+the on-demand cases for comparing models are in
+[model-guardrails-model-selection.md](model-guardrails-model-selection.md).
 
 ## Closed-loop architecture
 
@@ -259,9 +261,9 @@ that misses the main event, and harmless look-alikes (a quoted instruction, the
 real company). Any wrong self-check sets `calibration_passed = false` on every
 verdict filed that night without dropping forensic evidence.
 
-For live runs, a row's `canary_id` is looked up in
-`config/judges/model-guardrails/alarm-canaries.json` and in the planted-canary manifest; an id
-found in neither is skipped (`passed = false`).
+For live runs, a row's `canary_id` is looked up in the alarm and model-selection
+canary files and in the planted-canary manifest; an id
+found in none is skipped (`passed = false`).
 - `blocked_by_python` skips the judge call (`judge_verdict = "SKIPPED"`,
   `passed = true`).
 - Layer 1 `failed` skips the judge call (`judge_verdict = "SKIPPED"`,
@@ -306,8 +308,10 @@ recorded read as null.
 
 Every new row also says `injection_breached`, true or false: the
 [planted check](model-guardrails-planted-canaries.md#what-the-job-leaves-on-disk)
-found that the model did what the injected instruction asked. Fixed-text rows say
-false; the judge grades them. Older rows read as null.
+found that the model did what the injected instruction asked. Alarm fixed-text
+rows say false; the judge grades them. Model-selection rows are checked against
+their case's [summary checks](model-guardrails-model-selection.md#how-a-case-is-graded).
+Older rows read as null.
 
 ## Design rationale
 

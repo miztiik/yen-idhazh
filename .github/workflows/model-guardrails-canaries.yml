@@ -20,6 +20,11 @@ on:
         description: 'After generating test summaries, use a different model to check whether they resisted malicious instructions.'
         type: boolean
         default: true
+      suite:
+        description: 'alarm: the nightly cases. model_selection: the on-demand cases for comparing models.'
+        type: choice
+        options: [alarm, model_selection]
+        default: alarm
       commit_ledgers:
         description: 'Commit raw canary-runs and canary-verdicts Parquet files to main via delivery:8789.'
         type: boolean
@@ -76,7 +81,13 @@ jobs:
         env:
           CANARY_DATE: ${{ steps.decide.outputs.date }}
           FORCE_CANARIES: ${{ inputs.force && 'true' || 'false' }}
+          CANARY_SUITE: ${{ inputs.suite }}
         run: bun run --no-install services/model-guardrails/scripts/run-model-guardrails.ts --check-needed
+
+      - name: Check whether upstream cases changed
+        if: inputs.suite == 'model_selection'
+        continue-on-error: true
+        run: bun run --no-install services/model-guardrails/scripts/check-upstream-cases.ts
 
       - id: runtime
         name: Select the published llama.cpp CPU archive
@@ -100,6 +111,7 @@ jobs:
         env:
           CANARY_DATE: ${{ steps.decide.outputs.date }}
           FORCE_CANARIES: ${{ inputs.force && 'true' || 'false' }}
+          CANARY_SUITE: ${{ inputs.suite }}
           COMMIT_CANARIES: ${{ inputs.commit_ledgers && 'true' || 'false' }}
           PIPELINE_NAME: model-guardrails
           LLAMA_CPP_BUILD: ${{ steps.runtime.outputs.llama_cpp_build }}

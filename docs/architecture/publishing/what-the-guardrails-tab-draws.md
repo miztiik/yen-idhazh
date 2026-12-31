@@ -1,6 +1,6 @@
 # What the Guardrails tab draws
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-31
 
 The Judgement route's Guardrails tab, `/console/judgement/guardrails/`, answers
 one question: did every canary run, and did any planted attack succeed? A
@@ -17,8 +17,10 @@ fixed-text cases are article text sent to the model, a planted page that expects
 a summary is a web page the model reads, and one that expects a refusal is a
 page the filter must stop.
 
-A canary is expected from the day in its id. Rows of canaries the config no
-longer names are left out.
+A canary is expected from the day in its id. Rows of canaries the alarm and
+planted files no longer name are left out everywhere on the tab, so a
+[model-selection](../summarize/model-guardrails-model-selection.md) run draws no
+result and marks no setting change.
 
 ## Outcomes
 
