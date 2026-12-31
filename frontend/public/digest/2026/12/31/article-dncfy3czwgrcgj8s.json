@@ -1,0 +1,39 @@
+{
+  "caption": null,
+  "declared_whole": {
+    "element_id": "quantity-168-180",
+    "text": "$260 million"
+  },
+  "declared_whole_element_id": "quantity-168-180",
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-dncfy3czwgrcgj8s",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Canadian government C$300 million","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Private philanthropies C$75 million","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-3692-3704","quantity-168-180"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "80","version": "2026-10-27"},"element_id": null,"mark_id": "m2","source_text": "$208 million; $260 million","text": null,"time": null,"unit": "%","value": "80"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-3753-3764","quantity-168-180"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "20","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "$52 million; $260 million","text": null,"time": null,"unit": "%","value": "20"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Our Land for the Future Trust agreement",
+  "type": "pie",
+  "version": "2026-11-25"
+}
