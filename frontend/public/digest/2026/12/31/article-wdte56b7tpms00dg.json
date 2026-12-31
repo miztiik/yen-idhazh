@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "House of Parliament",
+    "y": "Productivity (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-wdte56b7tpms00dg",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Lok Sabha (over 141%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Rajya Sabha (119%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-145-149","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "141"},
+    {"derived": null,"element_id": "quantity-524-528","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "119"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Winter Session Productivity by House",
+  "type": "dot",
+  "version": "2026-11-25"
+}
