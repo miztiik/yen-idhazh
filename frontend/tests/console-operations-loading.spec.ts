@@ -625,7 +625,7 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	await expect(panel).not.toContainText('0 / 5,000');
 });
 
-test('mobile Operations A1 chrome fits 48px bar, 4 zero-clip tabs, inline Corpus header, StoneGroove popover and route sheet at 390x844', async ({ page }, info) => {
+test('mobile Operations A1 chrome fits 48px bar, 5 zero-clip tabs, inline Corpus header, StoneGroove popover and route sheet at 390x844', async ({ page }, info) => {
 	const mobileDay = '2026-08-20';
 	const root = info.outputPath('mobile-operations-chrome');
 	await buildRows(root, 'harvest-corpus-runs', [{
@@ -686,7 +686,7 @@ test('mobile Operations A1 chrome fits 48px bar, 4 zero-clip tabs, inline Corpus
 		})
 	}));
 	expect(tabGeometry.overflows).toBe(false);
-	expect(tabGeometry.items).toHaveLength(4);
+	expect(tabGeometry.items).toHaveLength(5);
 	for (const item of tabGeometry.items) {
 		expect(item.left).toBeGreaterThanOrEqual(0);
 		expect(item.right).toBeLessThanOrEqual(390);

@@ -258,7 +258,8 @@ test('Voices panel inputs keep narrow route consumers and unknown-path broad cov
 			'console-pipelines-retained-item-cost.spec.ts',
 			'console-pipelines-retained-window.spec.ts', 'console-pipelines-sufficiency.spec.ts',
 			'console-pipelines-timeline-page.spec.ts', 'console-pipelines-window-page.spec.ts',
-			'console-telemetry-heal.spec.ts', 'console-topic-thread.spec.ts', 'console-voices-journey.spec.ts']);
+			'console-telemetry-heal.spec.ts', 'console-thinkle.spec.ts', 'console-topic-thread.spec.ts',
+			'console-voices-journey.spec.ts']);
 });
 
 test('Hardware native readers and representative boundaries remain in the closed inventory', () => {

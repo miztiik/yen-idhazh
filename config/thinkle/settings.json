@@ -1,7 +1,8 @@
 {
   "version": "2026-12-31",
   "changelog": [
-    { "version": "2026-12-31", "change": "Declare Thinkle's settings." }
+    { "version": "2026-12-31", "change": "Declare Thinkle's settings." },
+    { "version": "2026-12-31", "change": "Name each factor for the console." }
   ],
   "show_to_readers": false,
   "drawing": "thinkle-engraving.webp",
@@ -60,32 +61,35 @@
     ]
   },
   "factors": [
-    { "name": "coverage", "kind": "coverage", "weight": 0.9, "full_at": 8 },
+    { "name": "coverage", "label": "Wide coverage", "kind": "coverage", "weight": 0.9, "full_at": 8 },
     {
-      "name": "institution", "kind": "words", "weight": 1.0, "fields": ["title", "summary"], "full_at": 3,
+      "name": "institution", "label": "Policy words", "kind": "words", "weight": 1.0, "fields": ["title", "summary"],
+      "full_at": 3,
       "words": [
         "policy", "policies", "tax", "taxes", "ban", "bans", "rule", "rules", "committee*", "pledge*", "promise*",
         "target*", "subsid*", "delay*", "layoff*", "price*"
       ]
     },
     {
-      "name": "tradition", "kind": "words", "weight": 0.7, "fields": ["title", "summary"], "full_at": 1,
+      "name": "tradition", "label": "Tradition words", "kind": "words", "weight": 0.7, "fields": ["title", "summary"],
+      "full_at": 1,
       "words": ["conservat*", "tradition*", "heritage", "values", "censor*", "curb*", "reform*", "reviv*", "preserv*"]
     },
     {
-      "name": "contradiction", "kind": "words", "weight": 0.6, "fields": ["title"], "full_at": 1,
+      "name": "contradiction", "label": "Contrast words", "kind": "words", "weight": 0.6, "fields": ["title"],
+      "full_at": 1,
       "words": ["but", "despite", "yet", "while", "amid", "after", "revers*", "instead", "still"]
     },
     {
-      "name": "tone", "kind": "choice", "weight": 0.4, "field": "sentiment",
+      "name": "tone", "label": "Tone, not negative", "kind": "choice", "weight": 0.4, "field": "sentiment",
       "values": { "positive": 1.0, "neutral": 0.8, "negative": 0.4 }, "otherwise": 0.6
     },
     {
-      "name": "concrete", "kind": "pattern", "weight": 0.3, "fields": ["title"],
+      "name": "concrete", "label": "Number in headline", "kind": "pattern", "weight": 0.3, "fields": ["title"],
       "pattern": "[0-9%$\u20ac\u00a3\u20b9]"
     },
     {
-      "name": "kind", "kind": "choice", "weight": 0.2, "field": "article_kind",
+      "name": "kind", "label": "Type, not research", "kind": "choice", "weight": 0.2, "field": "article_kind",
       "values": { "announcement": 1.0, "analysis": 0.8, "report": 0.6, "opinion": 0.5, "research": 0.4 },
       "otherwise": 0.5
     }

@@ -73,7 +73,7 @@ test.describe('old bands still draw every route', () => {
         const band = readBand(JSON.parse(readFileSync(OLD_BAND, 'utf8')));
         const routes = consoleDestinations(band.routes);
         expect(routes.map(({ label }) => label)).toEqual([
-            'Pipelines', 'Operations', 'Hardware', 'Summaries', 'Judgement', 'Voices', 'Data explorer'
+            'Pipelines', 'Operations', 'Hardware', 'Summaries', 'Judgement', 'Voices', 'Thinkle', 'Data explorer'
         ]);
         expect(routes[1]).toMatchObject({ id: 'operations', href: '/console/operations/', worst: null });
     });

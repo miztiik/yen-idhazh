@@ -17,7 +17,7 @@ A story is set aside when any of these holds:
 | Harm or accusation | A word from `exclusions.words` appears in the fields that list names |
 | Repeat | Its headline, or its hot event's name, shares `repeat_overlap` or more of its words with a recent headline |
 
-The rest are scored from 0 to 1 as the weighted mean of `factors`. A factor reads coverage by other newsrooms, listed words, a story label such as sentiment, or a pattern. Ties go to the wider coverage, then the newer story, then the item id.
+The rest are scored from 0 to 1 as the weighted mean of `factors`. A factor reads coverage by other newsrooms, listed words, a story label such as sentiment, or a pattern, and its `label` is what the console calls it. Ties go to the wider coverage, then the newer story, then the item id.
 
 The stories of one hot event become one offer under the event's name, with up to `also_headlines` of their headlines. Only events group stories, and a list older than its `stale_after_hours` groups none. Offers that share `diversity.shared_words` long words with a better one are skipped, and the first `items_for_model` are read.
 
@@ -29,7 +29,7 @@ The model never sees a story code set aside, and every story reaches it inside t
 
 The pick reads the offers shuffled, so their order does not sway it, and rates each from 0 to 3 before naming its `picks`. A headline is cut to `title_words` words. A reply in another shape, or a model that cannot answer, leaves code's own order.
 
-The writer reads `thinkle-world.txt`, then `write-thinkle.txt` with one example, then the offer.Its reply first lists each real name and what it becomes (`cast`), then the mismatch, then the words. Only the title, the two lines and the hidden line are kept. No code finds, lists or swaps names: the world prompt gives the model every name it needs, and it may invent more in the same style.
+The writer reads `thinkle-world.txt`, then `write-thinkle.txt` with one example, then the offer. Its reply first lists each real name and what it becomes (`cast`), then the mismatch, then the words. Only the title, the two lines and the hidden line are kept. No code finds, lists or swaps names: the world prompt gives the model every name it needs, and it may invent more in the same style.
 
 ## How one is judged and cleaned
 

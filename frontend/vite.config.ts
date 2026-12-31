@@ -8,7 +8,7 @@ import council from '../config/llm_council.json';
 import { assetBaseUrl, encoderSource } from './asset-base.js';
 import { SHARED_PACKAGES } from './shared-packages.js';
 import { ONNX_RUNTIME_GPU_FILES } from './src/lib/assist/onnx-runtime';
-import { assistConfig, browserSpeechConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, feedNewsrooms, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, ledgerLiveMaxTailDays, operationsCorpusConfig, operationsGardenerConfig, readerPaletteCounts, routeConsoles, uiConfig } from './src/lib/server/config';
+import { assistConfig, browserSpeechConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, feedNewsrooms, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, ledgerLiveMaxTailDays, operationsCorpusConfig, operationsGardenerConfig, readerPaletteCounts, routeConsoles, thinkleSettings, uiConfig } from './src/lib/server/config';
 import { queryEngineAssetModule } from './scripts/query-engine-assets';
 import { trialLedgerSources } from './scripts/trial-ledger-sources';
 
@@ -171,6 +171,11 @@ export default defineConfig({
 		__OPERATIONS_CORPUS__: JSON.stringify(operationsCorpusConfig()),
 		__OPERATIONS_GARDENER__: JSON.stringify(operationsGardenerConfig()),
 		__OPERATIONS_JUDGE_NAMES__: JSON.stringify(council.judge_names),
+		// Whether readers see Thinkle yet; the console words a passed day by it.
+		__THINKLE__: JSON.stringify({
+			show_to_readers: thinkleSettings().show_to_readers,
+			factor_labels: Object.fromEntries(thinkleSettings().factors.map(({ name, label }) => [name, label]))
+		}),
 		__EXPLORER_CONFIG__: JSON.stringify(explorerConfig()),
 		__TRIAL_LEDGER_SOURCES__: JSON.stringify(trialLedgerSources()),
 		__FRAME_CONFIG__: JSON.stringify(frameConfig()),
