@@ -33,6 +33,10 @@ import {
 	BrowserSpeechConfigSchema,
 	type BrowserSpeechConfig
 } from '../../../../packages/common-contracts/src/schemas/config-files/browser-speech-config.schema';
+import {
+	ThinkleSettingsSchema,
+	type ThinkleSettings
+} from '../../../../packages/common-contracts/src/schemas/config-files/thinkle-settings.schema';
 export type { ConsoleStyleConfig, ConsoleType } from '../console/console-style';
 
 export { routeConsolesFrom } from '../console/route-console';
@@ -1169,6 +1173,11 @@ export function explorerConfig(): ExplorerConfig {
 		counter_from_share: consoleBlock.explorer_counter_from_share ?? EXPLORER_DEFAULTS.counter_from_share,
 		examples: consoleBlock.explorer_examples ?? EXPLORER_DEFAULTS.examples
 	};
+}
+
+/** Thinkle's committed settings, checked as the producer checks them. */
+export function thinkleSettings(): ThinkleSettings {
+	return ThinkleSettingsSchema.parse(readJson('config', 'thinkle', 'settings.json'));
 }
 
 /** The named console files, validated before Vite defines the browser value. */

@@ -11,21 +11,26 @@ const WordsSchema = z.array(WordSchema).min(1);
 const ModelsFileSchema = z.string().regex(/^models\/[a-z0-9.-]+\.json$/);
 const PromptFileSchema = z.string().regex(/^prompts\/thinkle\/[a-z0-9-]+\.txt$/);
 
+const factorBase = {
+  name: SlugSchema, weight: WeightSchema,
+  label: z.string().min(1).max(40).describe("The words the console shows for the factor."),
+};
+
 export const ThinkleFactorSchema = z.discriminatedUnion("kind", [
   z.strictObject({
-    name: SlugSchema, kind: z.literal("coverage"), weight: WeightSchema,
+    ...factorBase, kind: z.literal("coverage"),
     full_at: PositiveCountSchema.describe("Other newsrooms that earn the full value."),
   }),
   z.strictObject({
-    name: SlugSchema, kind: z.literal("words"), weight: WeightSchema, fields: z.array(FieldSchema).min(1),
+    ...factorBase, kind: z.literal("words"), fields: z.array(FieldSchema).min(1),
     words: WordsSchema, full_at: PositiveCountSchema.describe("Different words that earn the full value."),
   }),
   z.strictObject({
-    name: SlugSchema, kind: z.literal("choice"), weight: WeightSchema, field: z.enum(["sentiment", "article_kind"]),
+    ...factorBase, kind: z.literal("choice"), field: z.enum(["sentiment", "article_kind"]),
     values: z.record(NonEmptySchema, UnitSchema), otherwise: UnitSchema,
   }),
   z.strictObject({
-    name: SlugSchema, kind: z.literal("pattern"), weight: WeightSchema, fields: z.array(FieldSchema).min(1),
+    ...factorBase, kind: z.literal("pattern"), fields: z.array(FieldSchema).min(1),
     pattern: NonEmptySchema.describe("A regular expression; a match earns the full value."),
   }),
 ]);

@@ -9,5 +9,6 @@ export const ROUTE_GLYPHS = {
 	machine: 'hardware',
 	judgement: 'judgement',
 	voices: 'voices',
+	thinkle: 'lab',
 	'data-explorer': 'ledgers'
 } as const satisfies Record<ConsoleDestinationId, IconId>;

@@ -46,9 +46,9 @@
 | 2 | Rank up to 30 stories from one day | 1 | B | DONE | - | #3101 | - |
 | 3 | Pick and write inside the Yen Idhazh world | 2 | C | DONE | - | #3102 | - |
 | 4 | Judge, score and clean the thinkle | 3 | D | DONE | - | #3103 | - |
-| 5 | Run daily and record it | 4 | E | DONE | - | - | - |
+| 5 | Run daily and record it | 4 | E | DONE | - | #3104 | - |
 | 6 | Ship the Thinkle drawing | - | A | DONE | - | #3099 | - |
-| 7 | Show Thinkle telemetry on the console | 1, 6 | F | PENDING | - | - | - |
+| 7 | Show Thinkle telemetry on the console | 1, 6 | F | DONE | - | - | - |
 | 8 | Add the Thinkle page under Labs, switched off | 5, 6 | F | PENDING | - | - | - |
 | 9 | Compare judge models and limits | 5 | F | PENDING | - | - | - |
 
@@ -548,20 +548,37 @@ and the same mismatch.
 - **Scope:** One view of runs, checks, choices and costs, mounted as its own console page and as an Operations tab, with no words or drawing from any thinkle.
 - **Files touched:**
   - `frontend/src/lib/console/console-destinations.ts`
+  - `frontend/src/lib/console/route-glyph.ts`
   - `config/console/thinkle.json`
   - `config/console/operations.json`
   - `tools/check-config/src/checks/check-console-routes.ts`
   - `frontend/src/routes/console/thinkle/+page.svelte`
   - `frontend/src/routes/console/thinkle/+page.ts`
-  - `frontend/src/lib/console/thinkle/ThinkleView.svelte`
-  - `frontend/src/lib/console/thinkle/thinkle-queries.ts`
-  - `frontend/src/lib/console/operations/tabs.ts`
-  - `frontend/src/routes/console/operations/[[tab]]/+page.svelte`
+  - `frontend/src/lib/console/thinkle/ThinkleView.svelte` and its five panels
+  - `frontend/src/lib/console/thinkle/thinkle-record.ts`
+  - `frontend/src/lib/console/thinkle/thinkle-influence.ts`
+  - `frontend/src/lib/console/queries/thinkle.ts`
   - `frontend/src/lib/console/queries/declared-query.ts`
+  - `frontend/src/lib/data/slice-query.ts`
+  - `frontend/src/lib/console/operations/tabs.ts`
+  - `frontend/src/lib/console/operations/operation-reads.svelte.ts`
+  - `frontend/src/routes/console/operations/[[tab]]/+page.svelte`
+  - `frontend/src/lib/components/RouteTabs.svelte`
+  - `frontend/src/lib/server/config.ts`
+  - `frontend/src/app.d.ts`
+  - `frontend/vite.config.ts`
+  - `frontend/svelte.config.js`
+  - `frontend/scripts/test-groups.ts`
   - `frontend/tests/console-nav.spec.ts`
+  - `frontend/tests/console-shell.spec.ts`
+  - `frontend/tests/appearance-config.spec.ts`
+  - `frontend/tests/console-operations-loading.spec.ts`
   - `frontend/tests/console-thinkle.spec.ts`
+  - `frontend/tests/thinkle-lean.spec.ts`
+  - `config/thinkle/settings.json` and its schema (a console label a factor)
+  - `services/thinkle/test/rank-thinkle-candidates.test.ts`
   - `docs/architecture/publishing/console.md`
-  - `docs/concepts/console-design/the-mark-shapes-a-panel-may-reach-for.md`
+  - `docs/architecture/publishing/thinkle.md`
 - **Tasks:**
   - 7.1 Add the left-rail destination and a `thinkle` tab on Operations, both mounting `ThinkleView`; it reads its panel order from `config/console/thinkle.json`, and `operations.json` adds one `thinkle` panel, because panel ids are unique across console pages.
   - 7.2 Build the panels of Table N with the states of Table O.
@@ -577,7 +594,7 @@ and the same mismatch.
 | N2 | Checks and scores | Satire yes or no; each check; overall and each quality as "N out of 100" bars |
 | N3 | Why this story | Items in the day, set aside, eligible and sent counts; who picked (model or code); the picked headline and reason; the items with their factors and model ratings |
 | N4 | Score range | Per day, the pick's code score inside the items' lowest-to-highest band; how often the top-ranked was picked |
-| N5 | What picks lean towards | Per factor, the model's average rating with and without it, and how often the pick had it against chance; a "shown first" row catches position bias; verdicts only from 20 days |
+| N5 | Pick leanings by trait | Per factor, the model's average rating with and without it, and how often the pick had it against chance; a "shown first" row catches position bias; verdicts only from 20 days and beyond what blind picks would give |
 
 **Table O - States and copy**
 

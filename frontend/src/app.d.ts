@@ -54,6 +54,7 @@ declare global {
 	const __OPERATIONS_CORPUS__: import('$lib/server/config').OperationsCorpusConfig;
 	const __OPERATIONS_GARDENER__: import('$lib/server/config').OperationsGardenerConfig;
 	const __OPERATIONS_JUDGE_NAMES__: readonly string[];
+	const __THINKLE__: { readonly show_to_readers: boolean; readonly factor_labels: Readonly<Record<string, string>> };
 
 	/** Data explorer route knobs, injected by `vite.config.ts`. */
 	const __EXPLORER_CONFIG__: import('$lib/server/config').ExplorerConfig;

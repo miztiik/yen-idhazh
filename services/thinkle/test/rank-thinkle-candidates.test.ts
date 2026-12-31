@@ -29,7 +29,7 @@ const settings = ThinkleSettingsSchema.parse({
     { name: "institution", kind: "words", weight: 1, fields: ["title", "summary"], words: ["tax*"], full_at: 1 },
     { name: "tone", kind: "choice", weight: 1, field: "sentiment", values: { positive: 1 }, otherwise: 0 },
     { name: "concrete", kind: "pattern", weight: 1, fields: ["title"], pattern: "[0-9]" },
-  ],
+  ].map(factor => ({ label: factor.name, ...factor })),
 });
 
 const FILLER = " The council says more details will follow after a meeting next month, and residents can send "
