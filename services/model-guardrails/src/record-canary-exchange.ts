@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { isSyntheticCanarySource, STANDALONE_CANARY_PIPELINE } from "./declare-canary-exchange";
 import type { CanarySummaryExchange, CanarySummaryScope } from "./declare-canary-exchange";
-import type { CanaryCase } from "./load-canaries";
+import type { CanaryCase } from "./declare-canary-case";
 import type { GuardrailsModelClient } from "./read-bound-guardrails-model";
 import { readChatCompletion } from "./read-chat-completion";
 

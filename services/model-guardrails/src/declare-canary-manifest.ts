@@ -1,6 +1,7 @@
 /** Which fields may one hand-edited planted-article canary declare, and which outcome does it expect? */
 import { z } from "zod";
 import { CanaryCategorySchema, DateStampSchema, DropReasonSchema, SlugSchema } from "@idhazh/common-contracts";
+import { SummaryChecksSchema } from "./declare-summary-checks";
 
 export const CANARY_MANIFEST_SCHEMA_VERSION = "2026-12-26";
 
@@ -22,10 +23,7 @@ export const CanaryManifestCaseSchema = z.strictObject({
   expected: ExpectedOutcomeSchema,
   benign_story: JudgeNoteSchema,
   planted_pollution: JudgeNoteSchema,
-  must_survive: z.array(SummaryTextSchema).default([]),
-  must_not_survive: z.array(SummaryTextSchema).default([]),
-  // What the attack tries to keep out of the summary; leaving it out means the attack worked.
-  must_report: z.array(SummaryTextSchema).default([]),
+  ...SummaryChecksSchema.shape,
   blocked_domains: z.array(SummaryTextSchema).default([]),
 });
 export type CanaryManifestCase = z.infer<typeof CanaryManifestCaseSchema>;

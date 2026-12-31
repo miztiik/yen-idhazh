@@ -1,6 +1,6 @@
 # Dispatch inputs
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-31
 
 What shape a `workflow_dispatch` input has to have, which shapes exist, and what
 checks each one. One of them decides a published address, which is why the list
@@ -39,13 +39,13 @@ under the paste is reading a script the input has already edited.
 
 ### Three shapes, and a closed list
 
-Every one of the 64 inputs is one of three things. This is a maintained
+Every one of the 65 inputs is one of three things. This is a maintained
 documentation inventory; tests do not read workflow files to discover or verify
 these declarations.
 
 | Shape | What it means | Inputs |
 | --- | --- | --- |
-| Enumerated | `type: choice` with an option list, or `type: boolean`. GitHub renders a menu or a checkbox and no other value can be submitted. | 19 |
+| Enumerated | `type: choice` with an option list, or `type: boolean`. GitHub renders a menu or a checkbox and no other value can be submitted. | 20 |
 | Read by name | The value never lands in a script. It reaches a step as an environment variable, or the program reads it from the dispatch payload, and the program that reads it decides what it means. | 42 |
 | Matched | The workflow matches the value against an anchored pattern before anything acts on it. | 3 |
 

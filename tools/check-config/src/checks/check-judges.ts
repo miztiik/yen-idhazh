@@ -8,7 +8,10 @@ import { ReasonMeasurementSettingsSchema } from "../../../../services/content-si
 import { JudgeConfigSchema, SelfChecksSchema } from "../../../../services/model-guardrails/src/judge-canaries";
 import { loadCanaryManifest, plantedCanaryPaths } from "../../../../services/model-guardrails/src/load-canary-manifest";
 import { loadGuardrailsConfig } from "../../../../services/model-guardrails/src/load-canaries";
-import { ALARM_CANARIES_FILE, PLANTED_CANARY_DIRECTORY } from "../../../../services/model-guardrails/src/declare-config-paths";
+import {
+  ALARM_CANARIES_FILE, JUDGE_ASSET_DIRECTORY, MODEL_SELECTION_CANARIES_FILE, PLANTED_CANARY_DIRECTORY,
+} from "../../../../services/model-guardrails/src/declare-config-paths";
+import { ModelSelectionCanariesSchema } from "../../../../services/model-guardrails/src/declare-model-selection-canaries";
 import { type ConfigCheck, hold, requireThat } from "../declare-config-check";
 import type { ConfigTree } from "../read-config-tree";
 
@@ -22,6 +25,8 @@ const JUDGE_FILES = {
 };
 const GUARDRAILS_JUDGE = "judges/model-guardrails-judge.json";
 const MANIFEST = `${PLANTED_CANARY_DIRECTORY}/manifest.json`;
+// The MIT notices that must travel with the attack text copied from upstream.
+const UPSTREAM_LICENSES = `${JUDGE_ASSET_DIRECTORY}/upstream-licenses.txt`;
 
 /** The RSS file and article page each manifest case is planted from. */
 async function canaryCaseFiles(tree: ConfigTree): Promise<string[]> {
@@ -43,7 +48,8 @@ export const judgeCheck: ConfigCheck = {
   files: async (tree) => {
     const { prompt_file, self_checks_file } = await hold(tree, GUARDRAILS_JUDGE, JudgeConfigSchema);
     return [
-      ...Object.keys(JUDGE_FILES), ALARM_CANARIES_FILE, MANIFEST, prompt_file, self_checks_file,
+      ...Object.keys(JUDGE_FILES), ALARM_CANARIES_FILE, MODEL_SELECTION_CANARIES_FILE, UPSTREAM_LICENSES, MANIFEST,
+      prompt_file, self_checks_file,
       ...await canaryCaseFiles(tree), ...await treePromptFiles(tree), await trialPromptFile(tree),
     ];
   },
@@ -52,6 +58,11 @@ export const judgeCheck: ConfigCheck = {
     const { prompt_file, self_checks_file } = await hold(tree, GUARDRAILS_JUDGE, JudgeConfigSchema);
     await hold(tree, self_checks_file, SelfChecksSchema);
     requireThat((await tree.text(prompt_file)).trim() !== "", prompt_file, "is empty");
+    const { upstream } = await hold(tree, MODEL_SELECTION_CANARIES_FILE, ModelSelectionCanariesSchema);
+    const licenses = await tree.text(UPSTREAM_LICENSES);
+    for (const source of Object.keys(upstream)) {
+      requireThat(licenses.includes(`Source "${source}"`), UPSTREAM_LICENSES, `carries no notice for ${source}`);
+    }
     await loadGuardrailsConfig(tree.configRoot, {});
     for (const file of await canaryCaseFiles(tree)) await tree.text(file);
     for (const file of [...await treePromptFiles(tree), await trialPromptFile(tree)]) {

@@ -14,7 +14,7 @@ import {
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { buildPlantedSourcesFile } from "../src/build-planted-sources-file";
 import { PLANTED_CANARIES_TASK } from "../src/declare-canary-results-scope";
-import { ALARM_CANARIES_FILE, PLANTED_CANARY_DIRECTORY } from "../src/declare-config-paths";
+import { ALARM_CANARIES_FILE, MODEL_SELECTION_CANARIES_FILE, PLANTED_CANARY_DIRECTORY } from "../src/declare-config-paths";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { plantedCanaryAddresses } from "../src/load-canary-manifest";
 import { readLedgerRegistration } from "../src/read-ledger-registration";
@@ -87,7 +87,7 @@ async function prepareCheckout(root: string): Promise<void> {
   const settings = JSON.parse(await readFile(join(real, "idhazh.json"), "utf8"));
   const named = [
     "ledgers.json", "host-probes.json", "llama-serving.json", `${PLANTED_CANARY_DIRECTORY}/manifest.json`,
-    settings.models_file, settings.prompt_files.write_digest_summary,
+    MODEL_SELECTION_CANARIES_FILE, settings.models_file, settings.prompt_files.write_digest_summary,
   ];
   for (const file of named) {
     await mkdir(dirname(join(root, "config", file)), { recursive: true });
