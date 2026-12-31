@@ -20,26 +20,30 @@ export type Generate = (input: {
 }) => Promise<string>;
 
 export async function createThinkleGenerator(
-  root: string, modelsFile: string, sampling: ThinkleSettings["sampling"],
+  root: string, settings: Pick<ThinkleSettings, "models_file" | "sampling" | "thinking_budget_message">,
 ): Promise<Generate> {
   const serving = createBoundServingClient({ root });
-  const preset = await readServingPreset({ configRoot: join(root, "config"), modelsFile });
+  const preset = await readServingPreset({ configRoot: join(root, "config"), modelsFile: settings.models_file });
   requireMatchingModelObservation(preset, serving.binding.model_observation);
   const { chat_template_kwargs: templateKwargs, thinking_close, id } = preset.entry;
   return async input => {
     const budget = input.call.thinking_tokens;
+    // The model is told when its reasoning is cut, so it answers with its best draft.
+    const cut = budget > 0 ? { reasoning_budget_message: settings.thinking_budget_message } : null;
     const request: GenerateModelCompletionRequest = {
-      ...sampling,
+      ...settings.sampling,
       model: id,
       messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }],
       temperature: input.call.temperature,
-      max_tokens: budget + Buffer.byteLength(budget > 0 ? thinking_close ?? "" : "") + input.call.answer_tokens,
+      max_tokens: budget + input.call.answer_tokens
+        + (cut === null ? 0 : Buffer.byteLength(`${cut.reasoning_budget_message}${thinking_close ?? ""}`)),
       response_format: {
         type: "json_schema", json_schema: { name: input.name, strict: true, schema: input.schema as never },
       },
       ...buildReasoningRequestFields({
         chatTemplateKwargs: templateKwargs, thinking: budget > 0, budgetTokens: budget > 0 ? budget : undefined,
       }),
+      ...cut,
     };
     const reply = await serving.client.complete(request, input.signal);
     const choice = reply.choices[0]!;

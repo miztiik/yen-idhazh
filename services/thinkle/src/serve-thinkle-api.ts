@@ -10,7 +10,7 @@ export async function startThinkleApi(root: string) {
   const config = await loadThinkleConfig(root);
   const { settings } = config;
   const generate = process.env[SERVING_BINDING_ENV] === undefined ? null
-    : await createThinkleGenerator(root, settings.models_file, settings.sampling);
+    : await createThinkleGenerator(root, settings);
   const { hostname, port } = settings.api;
   return serveApiApp(
     { hostname, port, idle_timeout_seconds: 0 },

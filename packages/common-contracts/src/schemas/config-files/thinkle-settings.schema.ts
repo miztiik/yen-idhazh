@@ -89,6 +89,7 @@ export const ThinkleSettingsSchema = z.strictObject({
   composite_weights: z.strictObject({ funny: UnitSchema, bite: UnitSchema, clarity: UnitSchema, fit: UnitSchema }),
   models_file: ModelsFileSchema.describe("The preset that picks, writes and judges: a run serves one model."),
   calls: z.strictObject({ pick: CallSchema, write: CallSchema, judge: CallSchema, score: CallSchema }),
+  thinking_budget_message: NonEmptySchema.describe("Told to the model when its reasoning budget runs out."),
   sampling: z.strictObject({
     top_p: UnitSchema, top_k: CountSchema, min_p: UnitSchema, repeat_penalty: z.number().positive(),
   }),

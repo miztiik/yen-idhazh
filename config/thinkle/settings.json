@@ -3,7 +3,8 @@
   "changelog": [
     { "version": "2026-12-31", "change": "Declare Thinkle's settings." },
     { "version": "2026-12-31", "change": "Name each factor for the console." },
-    { "version": "2026-12-31", "change": "Size the drawing and word the page's turns." }
+    { "version": "2026-12-31", "change": "Size the drawing and word the page's turns." },
+    { "version": "2026-12-31", "change": "Tell the model when its reasoning budget runs out." }
   ],
   "show_to_readers": false,
   "drawing": "thinkle-engraving.webp",
@@ -21,7 +22,7 @@
     "empty": "No thinkle yet."
   },
   "page_months": 12,
-  "time_limit_minutes": 60,
+  "time_limit_minutes": 120,
   "api": { "hostname": "127.0.0.1", "port": 8811, "max_request_bytes": 262144, "body_read_timeout_ms": 5000 },
   "prompts": {
     "pick": "prompts/thinkle/pick-thinkle.txt",
@@ -73,13 +74,15 @@
       "full_at": 3,
       "words": [
         "policy", "policies", "tax", "taxes", "ban", "bans", "rule", "rules", "committee*", "pledge*", "promise*",
-        "target*", "subsid*", "delay*", "layoff*", "price*"
+        "target*", "subsid*", "delay*", "layoff*", "price*", "curb*"
       ]
     },
     {
       "name": "tradition", "label": "Tradition words", "kind": "words", "weight": 0.7, "fields": ["title", "summary"],
       "full_at": 1,
-      "words": ["conservat*", "tradition*", "heritage", "values", "censor*", "curb*", "reform*", "reviv*", "preserv*"]
+      "words": [
+        "conservatism", "conservative*", "tradition", "traditions", "traditionalis*", "heritage", "censor*", "reform*"
+      ]
     },
     {
       "name": "contradiction", "label": "Contrast words", "kind": "words", "weight": 0.6, "fields": ["title"],
@@ -103,11 +106,12 @@
   "composite_weights": { "funny": 0.35, "bite": 0.3, "clarity": 0.2, "fit": 0.15 },
   "models_file": "models/qwen3.8-9b-q5km-distill.json",
   "calls": {
-    "pick": { "temperature": 0.3, "thinking_tokens": 768, "answer_tokens": 300 },
-    "write": { "temperature": 1.0, "thinking_tokens": 1024, "answer_tokens": 400 },
-    "judge": { "temperature": 0, "thinking_tokens": 128, "answer_tokens": 300 },
-    "score": { "temperature": 0, "thinking_tokens": 128, "answer_tokens": 50 }
+    "pick": { "temperature": 0.3, "thinking_tokens": 1536, "answer_tokens": 400 },
+    "write": { "temperature": 1.0, "thinking_tokens": 2048, "answer_tokens": 400 },
+    "judge": { "temperature": 0, "thinking_tokens": 768, "answer_tokens": 300 },
+    "score": { "temperature": 0, "thinking_tokens": 512, "answer_tokens": 50 }
   },
+  "thinking_budget_message": "\nThat is enough thinking. Answer now.\n",
   "sampling": { "top_p": 0.95, "top_k": 40, "min_p": 0.05, "repeat_penalty": 1.0 },
   "limits": { "title": 24, "a": 80, "b": 100, "hidden": 90, "reason": 200 },
   "known_answers": [

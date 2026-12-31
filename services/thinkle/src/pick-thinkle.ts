@@ -37,7 +37,11 @@ function replySchema(count: number, picks: number, reasonChars: number): Record<
   return {
     type: "object", additionalProperties: false, required: ["ratings", "picks", "reason"],
     properties: {
-      ratings: { type: "array", items: { type: "integer", enum: [0, 1, 2, 3] }, minItems: count, maxItems: count },
+      // One key an item: in a bare list the model loses count and rates positions 3, 2, 1, 0.
+      ratings: {
+        type: "object", additionalProperties: false, required: numbers.map(String),
+        properties: Object.fromEntries(numbers.map(number => [number, { type: "integer", enum: [0, 1, 2, 3] }])),
+      },
       picks: { type: "array", items: { type: "integer", enum: numbers }, minItems: 1, maxItems: picks },
       reason: { type: "string", maxLength: reasonChars },
     },
@@ -59,8 +63,9 @@ export async function pickThinkle(input: {
     schema: replySchema(shown.length, settings.picks, settings.limits.reason), call: settings.calls.pick,
     signal: input.signal,
   });
+  const keys = shown.map((_, index) => String(index + 1));
   const parsed = z.strictObject({
-    ratings: z.array(z.int().min(0).max(3)).length(shown.length),
+    ratings: z.strictObject(Object.fromEntries(keys.map(key => [key, z.int().min(0).max(3)]))),
     picks: z.array(z.int().min(1).max(shown.length)).min(1).max(settings.picks),
     reason: z.string(),
   }).safeParse(JSON.parse(reply));
@@ -68,7 +73,7 @@ export async function pickThinkle(input: {
   return {
     picked_by: "model",
     shown: shown.map(item => item.item_id),
-    ratings: parsed.data.ratings,
+    ratings: keys.map(key => parsed.data.ratings[key]!),
     picks: [...new Set(parsed.data.picks)].map(number => shown[number - 1]!.item_id),
     reason: cleanLine(parsed.data.reason, settings.limits.reason),
   };

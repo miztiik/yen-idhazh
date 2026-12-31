@@ -40,7 +40,7 @@ async function run({ drafts = [draft], verdicts = [verdict()], onWrite }: Replie
   const generate: Generate = async input => {
     calls.push({ name: input.name, thinking: input.call.thinking_tokens, user: input.user });
     if (input.name === "thinkle_pick") {
-      return JSON.stringify({ ratings: [3, 2], picks: [1, 2], reason: "Faster permits need more forms." });
+      return JSON.stringify({ ratings: { "1": 3, "2": 2 }, picks: [1, 2], reason: "Faster permits need more forms." });
     }
     if (input.name === "thinkle_draft") {
       onWrite?.();
