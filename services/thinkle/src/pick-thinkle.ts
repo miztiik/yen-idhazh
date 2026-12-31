@@ -5,6 +5,7 @@ import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import type { ThinkleSettings } from "@idhazh/common-contracts/config-files/thinkle-settings";
 import { ReplyRefused, type ThinkleCandidate, type ThinklePick } from "./declare-thinkle-contracts";
 import type { Generate } from "./generate-thinkle-reply";
+import { cleanLine } from "./sanitize-thinkle";
 
 export type Shuffle = <Value>(values: readonly Value[]) => Value[];
 
@@ -69,6 +70,6 @@ export async function pickThinkle(input: {
     shown: shown.map(item => item.item_id),
     ratings: parsed.data.ratings,
     picks: [...new Set(parsed.data.picks)].map(number => shown[number - 1]!.item_id),
-    reason: parsed.data.reason.trim().slice(0, settings.limits.reason) || null,
+    reason: cleanLine(parsed.data.reason, settings.limits.reason),
   };
 }
