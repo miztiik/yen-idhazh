@@ -192,6 +192,7 @@ accounts side by side, are left alone, and the words never change.
 | `declined` | No candidate story reaches `rerank.keep_logit` | `weak_reply` and the closest stories |
 | `nothing_found` | No candidate story | Which days were searched |
 | `count` | A count | The count sentence code wrote |
+| `stopped` | The reader stopped it while it planned, searched or ranked | "Stopped", with no answer |
 
 ## Check
 

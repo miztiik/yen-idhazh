@@ -109,9 +109,11 @@ export async function runChatTurn(
   const stage_ms: TurnTrace["stage_ms"] = {};
   async function timed<T>(stage: Stage, work: () => Promise<T>): Promise<T> {
     const started = performance.now();
-    const done = await work();
-    stage_ms[stage] = Math.round(performance.now() - started);
-    return done;
+    try {
+      return await work();
+    } finally {
+      stage_ms[stage] = Math.round(performance.now() - started);
+    }
   }
 
   const { plan, query, chat, type, searches } = await timed("query", () => routeQuestion(request, model, settings, {
@@ -146,10 +148,14 @@ export async function runChatTurn(
     };
   };
 
+  /** A stop given before the answer is written ends the turn with no answer. */
+  const stopped = (): ChatTurnResult => ({ ...unread, trace: trace({ outcome: "stopped" }) });
+
   if (chat === "plain") {
     const sentence = smallTalkReply(question, settings.small_talk)!.replaceAll("{name}", settings.name);
     return { ...unread, kind: "chat", answer: sentence, shown: sentence, trace: trace({ outcome: "answered" }) };
   }
+  if (signal?.aborted) return stopped();
 
   const gathered = await timed("retrieve", () => gatherStories(
     plan, {
@@ -159,6 +165,7 @@ export async function runChatTurn(
       today, settings,
     }, reader));
   retrieval = gathered.timings;
+  if (signal?.aborted) return stopped();
   onStage?.({
     stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day, window: gathered.window,
     background: gathered.background,
@@ -182,7 +189,12 @@ export async function runChatTurn(
         share: settings.rerank.search_share,
       },
       older: { before: gathered.window?.from ?? null, share: settings.rerank.older_share },
-    }));
+      ...(signal ? { signal } : {}),
+    })).catch((error: unknown) => {
+      if (error !== signal?.reason) throw error;
+      return null;
+    });
+  if (!ranked || signal?.aborted) return stopped();
   const kept = new Set(ranked.kept.map(storyKey));
   const candidates = gathered.stories.map((story): CandidateTrace => ({
     date: story.date, item_id: story.item_id, score: story.score,
