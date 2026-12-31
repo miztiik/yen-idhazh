@@ -4,6 +4,7 @@ import { ENCODED_BLOB } from "./declare-encoded-blob";
 import { INVISIBLE_CHARACTERS } from "./declare-invisible-characters";
 import { UNTRUSTED_MARKER_PATTERN } from "./declare-untrusted-fence";
 import { removeChatControl } from "./remove-chat-control";
+import { replaceContacts } from "./replace-contacts";
 import { stripHtmlComments } from "./strip-html-comments";
 
 export const LINK_PLACEHOLDER = "[link]" as const;
@@ -18,9 +19,10 @@ export function sanitizeText(text: string): string {
       .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, " ")
       .replace(UNTRUSTED_MARKER_PATTERN, " "),
   );
-  return withoutMachinery
+  const withoutAddresses = withoutMachinery
     .replace(ADDRESS_PATTERN, LINK_PLACEHOLDER)
-    .replace(ENCODED_BLOB, BLOB_PLACEHOLDER)
+    .replace(ENCODED_BLOB, BLOB_PLACEHOLDER);
+  return replaceContacts(withoutAddresses, LINK_PLACEHOLDER)
     .replace(/[^\S\n]+/gu, " ")
     .split("\n")
     .map(line => line.trim())
