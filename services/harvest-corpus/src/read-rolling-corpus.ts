@@ -1,7 +1,7 @@
 /** Open only configured JSONL slots, or the original manifest's named parts during cutover. */
 import { CORPUS_ACTIVE_DIRECTORY, CORPUS_MANIFEST_NAME } from "@idhazh/common-contracts/corpus-layout";
 import { CorpusFault, CorpusRowSchema, CorpusSnapshotSchema } from "./declare-corpus-contracts";
-import { ROLLING_CORPUS_VERSION, RollingCorpusRowSchema, RotationCreditSchema } from "./declare-rolling-corpus";
+import { RollingCorpusRowSchema, RotationCreditSchema, SCORED_CORPUS_ROW_VERSION } from "./declare-rolling-corpus";
 import type { RollingCorpusRow, RotationCredit } from "./declare-rolling-corpus";
 
 export const ROTATION_CREDIT_FILE = `${CORPUS_ACTIVE_DIRECTORY}/rotation.json`;
@@ -65,8 +65,8 @@ export async function readRollingCorpus(
         if (bytes === undefined) throw new CorpusFault("invalid_snapshot");
         add(name, bytes, value => {
           const original = CorpusRowSchema.parse(value);
-          return { ...original, version: ROLLING_CORPUS_VERSION, admitted_at: original.captured_at,
-            publisher_id: null, substance_share: null };
+          return { ...original, version: SCORED_CORPUS_ROW_VERSION, admitted_at: original.captured_at,
+            publisher_id: null, substance_score: null };
         });
       }
     } else {
