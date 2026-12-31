@@ -40,6 +40,15 @@ test("a question naming no topic is an overview", () => {
   expect(read("Summarise the biggest AI stories")).toEqual(["question", ["AI"]]);
 });
 
+test("a question that ends on \"to\" or \"about\" with no object follows the last answer", () => {
+  expect(read("how did the industry react to - list", true)[0]).toBe("follow_up");
+  expect(read("Did China object to?", true)[0]).toBe("follow_up");
+  // A question word already holds the object, and with no earlier turn there is nothing to follow.
+  expect(read("Who did Google sell to?", true)[0]).toBe("question");
+  expect(read("How did China react to the ban?", true)[0]).toBe("question");
+  expect(read("how did the industry react to - list")[0]).toBe("question");
+});
+
 test("why or how alone follows up an earlier answer", () => {
   expect(read("Why?", true)).toEqual(["follow_up", []]);
   expect(read("How so?", true)).toEqual(["follow_up", []]);

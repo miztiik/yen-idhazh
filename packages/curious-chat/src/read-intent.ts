@@ -46,7 +46,8 @@ export function readIntent(
 
   const named = fields.type?.toLowerCase().match(/[a-z]+/u)?.[0];
   const chat = named === "chat" || reply.trim().toUpperCase() === "CHAT";
-  const type = QUESTION_TYPES.find(one => one === named) ?? null;
+  // A model can type a yes-or-no question as "yes/no"; it is a fact question, answered first.
+  const type = named === "yes" ? "fact" : QUESTION_TYPES.find(one => one === named) ?? null;
   const restated = fields.question === undefined
     ? { query: null, reason: chat ? null : "no question" }
     : acceptRewrite(fields.question, question, context, settings);

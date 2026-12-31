@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-30",
+  "version": "2026-12-31",
   "browser": {
     "enabled": true,
     "name": "Kurious",
@@ -128,6 +128,7 @@
       "the third one", "another one", "go on"
     ],
     "bare_follow_up_words": ["why", "how"],
+    "dangling_follow_up": { "words": ["to", "about"], "unless": ["what", "who", "whom", "whose", "which", "where"] },
     "count_phrases": [
       "how many stories", "how many articles", "how many headlines", "how many reports", "how many items",
       "how many of the stories", "how many of the headlines", "how many times", "how often",
@@ -224,7 +225,7 @@
         "impact": "Say who is affected and how. For anything only expected, say who expects it.",
         "next": "Say what is planned or expected, and who says so.",
         "compare": "Compare them, leading with the biggest difference.",
-        "who": "Say who or what this is and why they are in the news.",
+        "who": "Say who or what this is and why they are in the news. If the stories do not say who, say that first.",
         "status": "Say how things stand now, then how they got there, with dates.",
         "what": "Tell what happened, merging reports of the same event. If these are separate developments, list them, a sentence or two each."
       },
