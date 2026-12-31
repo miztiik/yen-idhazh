@@ -70,7 +70,7 @@ export async function gatherStories(
   const read = new Map<string, Promise<PublishedDay | null>>();
   // Candidates share days, so each day is read once.
   const readDay = (date: string) => {
-    const day = read.get(date) ?? timed("days_ms", () => reader.readDay(date));
+    const day = read.get(date) ?? reader.readDay(date);
     read.set(date, day);
     return day;
   };
@@ -86,7 +86,9 @@ export async function gatherStories(
     if (newest_day) [digest, window] = [recent, { from: newest_day, to: newest_day }];
   }
   const meaning = await rank(digest);
-  const days = plan.kind === "overview" ? await readNewestDays(digest.entries, window, limit, readDay) : [];
+  const days = plan.kind === "overview"
+    ? await timed("days_ms", () => readNewestDays(digest.entries, window, limit, readDay))
+    : [];
   const selection = selectStories({ ...plan, window }, { meaning, entries: digest.entries, days }, { limit, settings });
   const picked = [...selection.stories];
   const background = older > 0 && window ? resolveBackgroundWindow(window, today, settings.background_days) : null;
@@ -98,6 +100,8 @@ export async function gatherStories(
       { limit: older, settings },
     ).stories);
   }
+  // Read at once: one after another, a fortnight of days takes seconds.
+  await timed("days_ms", () => Promise.all([...new Set(picked.map(one => one.date))].map(readDay)));
   const stories: GatheredStory[] = [];
   for (const { date, item_id, score } of picked) {
     const item = (await readDay(date))?.items.find(one => one.item_id === item_id);

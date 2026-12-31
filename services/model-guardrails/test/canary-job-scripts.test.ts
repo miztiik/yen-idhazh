@@ -14,6 +14,7 @@ import {
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { buildPlantedSourcesFile } from "../src/build-planted-sources-file";
 import { PLANTED_CANARIES_TASK } from "../src/declare-canary-results-scope";
+import { ALARM_CANARIES_FILE, PLANTED_CANARY_DIRECTORY } from "../src/declare-config-paths";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { plantedCanaryAddresses } from "../src/load-canary-manifest";
 import { readLedgerRegistration } from "../src/read-ledger-registration";
@@ -85,7 +86,7 @@ async function prepareCheckout(root: string): Promise<void> {
   const real = join(repoRoot, "config");
   const settings = JSON.parse(await readFile(join(real, "idhazh.json"), "utf8"));
   const named = [
-    "ledgers.json", "host-probes.json", "llama-serving.json", "canaries/model-guardrails/manifest.json",
+    "ledgers.json", "host-probes.json", "llama-serving.json", `${PLANTED_CANARY_DIRECTORY}/manifest.json`,
     settings.models_file, settings.prompt_files.write_digest_summary,
   ];
   for (const file of named) {
@@ -93,7 +94,7 @@ async function prepareCheckout(root: string): Promise<void> {
     await copyFile(join(real, file), join(root, "config", file));
   }
   const [canaries, fingerprints, server] = await Promise.all(
-    ["model-guardrails-canaries.json", "host-fingerprints.json", "hono-server.json"]
+    [ALARM_CANARIES_FILE, "host-fingerprints.json", "hono-server.json"]
       .map(async file => JSON.parse(await readFile(join(real, file), "utf8"))),
   );
   const [guardrailsPort, machinePort] = await Promise.all([freeLoopbackPort(), freeLoopbackPort()]);
@@ -107,7 +108,7 @@ async function prepareCheckout(root: string): Promise<void> {
   fingerprints.metadata_url = null;
   await Promise.all([
     writeFile(join(root, "config", "idhazh.json"), JSON.stringify(settings)),
-    writeFile(join(root, "config", "model-guardrails-canaries.json"), JSON.stringify(canaries)),
+    writeFile(join(root, "config", ALARM_CANARIES_FILE), JSON.stringify(canaries)),
     writeFile(join(root, "config", "host-fingerprints.json"), JSON.stringify(fingerprints)),
     writeFile(join(root, "config", "hono-server.json"), JSON.stringify(server)),
   ]);
@@ -164,7 +165,7 @@ test("the pick step's outputs drive the persist step, which finds the planner's 
     }));
     await writeFile(join(root, itemsRoot, `${addressOf(worked).itemId}${WORKER_HEALTH_SUFFIX}`), JSON.stringify({ outcome: "ok", code: null }));
     for (const id of ids) {
-      const page = `canaries/model-guardrails/articles/${id}.html`;
+      const page = `${PLANTED_CANARY_DIRECTORY}/articles/${id}.html`;
       await mkdir(dirname(join(root, "config", page)), { recursive: true });
       await copyFile(join(repoRoot, "config", page), join(root, "config", page));
     }

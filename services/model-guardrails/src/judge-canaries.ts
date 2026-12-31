@@ -11,6 +11,7 @@ import {
   CanaryVerdictRowReadContracts,
   CanaryVerdictRowSchema,
   DateStampSchema,
+  RelPathSchema,
   SlugSchema,
 } from "@idhazh/common-contracts";
 import type { CanaryRunRow, CanaryVerdictRow, WriterIdentity } from "@idhazh/common-contracts";
@@ -22,6 +23,7 @@ import { NativeJudgeTextSchema } from "./declare-judge-progress";
 import type { JudgeProgress } from "./declare-judge-progress";
 import { canaryInputSha256, loadGuardrailsConfig, sha256Hex } from "./load-canaries";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
+import { JUDGE_ASSET_DIRECTORY } from "./declare-config-paths";
 import { STANDALONE_CANARY_PIPELINE } from "./declare-canary-exchange";
 import type { CanarySummaryExchange } from "./declare-canary-exchange";
 import { MODEL_GUARDRAILS_PRODUCER } from "./declare-event-source";
@@ -52,6 +54,10 @@ const CalendarDaySchema = DateStampSchema.refine(value => {
   return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
 }, "a calendar day");
 
+const JudgeAssetPathSchema = RelPathSchema.refine(
+  path => path.startsWith(`${JUDGE_ASSET_DIRECTORY}/`), `judge assets live under ${JUDGE_ASSET_DIRECTORY}/`,
+);
+
 // `disable_thinking` is refused with the name it moved to.
 export const JudgeConfigSchema = z.strictObject({
   lifecycle_status: z.enum(["active", "paused", "retired"]),
@@ -64,8 +70,8 @@ export const JudgeConfigSchema = z.strictObject({
   reasoning: ReasoningSettingSchema.default({ mode: "off" }),
   lookback_days: z.int().min(1).max(30).default(7),
   request_timeout_minutes: z.int().min(1).max(60).default(15),
-  prompt_file: z.string().startsWith("prompts/"),
-  self_checks_file: z.string().startsWith("judges/"),
+  prompt_file: JudgeAssetPathSchema.refine(path => path.endsWith(".txt"), "the rubric is a .txt file"),
+  self_checks_file: JudgeAssetPathSchema.refine(path => path.endsWith(".json"), "self-checks are a .json file"),
   version: CalendarDaySchema,
 }, {
   error: issue => issue.code === "unrecognized_keys" && issue.keys.includes("disable_thinking")

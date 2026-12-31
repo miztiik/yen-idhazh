@@ -253,8 +253,8 @@ The retired paths are `/api/2026-12-05/judge-model-canaries`,
 `/api/2026-12-06/judge-model-canaries`,
 `/api/2026-12-05/persist-data`, and `/api/2026-12-05/get-data-delivery-health`.
 Wrong methods return HTTP 405 with `Allow`. Fixed-text canary inputs live in
-`config/model-guardrails-canaries.json` and planted pages under
-`config/canaries/model-guardrails/`; listener host and port (`127.0.0.1:8791`)
+`config/judges/model-guardrails/alarm-canaries.json` and planted pages under
+`config/judges/model-guardrails/planted/`; listener host and port (`127.0.0.1:8791`)
 live in `config/hono-server.json`. See
 [model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md)
 and

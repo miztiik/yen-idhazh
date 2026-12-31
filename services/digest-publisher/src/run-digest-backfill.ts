@@ -19,7 +19,7 @@ import { loadDigestPublisherSettings } from "./read-digest-publisher-settings";
 import { resolvePublishedSiteStateInputs } from "./resolve-published-site-state-inputs";
 import { draftBackfillWrites, readBackfillDays, stageBackfillBuildInputs, stageBackfillWrites } from "./stage-digest-backfill";
 
-const CANARY_CONFIG = "config/model-guardrails-canaries.json";
+const CANARY_CONFIG = "config/judges/model-guardrails/alarm-canaries.json";
 
 async function buildSite(repository: string, signal: AbortSignal, publicRoot?: string) {
   const env = { ...process.env };

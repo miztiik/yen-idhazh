@@ -8,7 +8,9 @@ const model = (over: Record<string, unknown> = {}) => ({
   version: ONNX_MODEL_VERSION, name: "Small", repo: "org/small", device: "wasm", dtype: "int8", external_data: false,
   on_phones: true, download_mb: 100, licence_url: "https://example.test/licence", ...over,
 });
-const helper = { repo: "org/helper", dtype: "q8", download_mb: 24, licence_url: "https://example.test/licence" };
+const helper = {
+  repo: "org/helper", dtype: "q8", max_tokens: 256, download_mb: 24, licence_url: "https://example.test/licence",
+};
 const strategy = (automatic: string[], also_offered: string[] = []) => ({
   version: CHAT_MODELS_VERSION, automatic, also_offered,
   helpers: { reranker: helper, verifier: helper },

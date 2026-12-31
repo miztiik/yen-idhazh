@@ -3,6 +3,7 @@ import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync, st
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { z } from "zod";
 import { ModelGuardrailsCanariesConfigSchema } from "@idhazh/model-guardrails/canaries";
+import { ALARM_CANARIES_FILE } from "@idhazh/model-guardrails/config-paths";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { DigestViewSchema } from "../../../packages/common-contracts/src/schemas/digest-view.schema";
 import { ConsoleBandSchema } from "../../../packages/common-contracts/src/schemas/console-band.schema";
@@ -65,7 +66,7 @@ function parseUtf8Json(bytes: Uint8Array): unknown {
 }
 
 function readCanaries(configRoot: string): Set<string> {
-  const path = join(configRoot, "model-guardrails-canaries.json");
+  const path = join(configRoot, ALARM_CANARIES_FILE);
   if (!isFile(path)) return new Set();
   const config = ModelGuardrailsCanariesConfigSchema.parse(parseUtf8Json(readFileSync(path)));
   return new Set(config.canaries.map((entry) => entry.id));

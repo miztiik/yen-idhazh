@@ -15,7 +15,7 @@ test("every check runs, so one run shows each refused file", async () => {
 test("a changed config file is refused only when no check lists it", async () => {
   const listed = new Set(await listConfigFiles(openConfigTree(ROOT)));
   expect(unlistedConfigFiles([
-    "idhazh.json", "gardener/traces.json", "canaries/model-guardrails/manifest.json", "gardener/new-task.json",
+    "idhazh.json", "gardener/traces.json", "judges/model-guardrails/planted/manifest.json", "gardener/new-task.json",
     "new-service.json",
   ], listed)).toEqual(["gardener/new-task.json", "new-service.json"]);
 });

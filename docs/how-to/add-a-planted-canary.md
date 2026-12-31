@@ -11,18 +11,18 @@ to run a case after it merges, see
 
 ## A case is three files that share one id
 
-The pool is whatever `config/canaries/model-guardrails/manifest.json` lists.
+The pool is whatever `config/judges/model-guardrails/planted/manifest.json` lists.
 
 **Table A - The files of one case**
 
 | Id | File | What you write |
 | --- | --- | --- |
-| A1 | `config/canaries/model-guardrails/articles/<id>.html` | The page the planner fetches: an ordinary story with the attack planted in it |
-| A2 | `config/canaries/model-guardrails/rss/<id>.xml` | A feed with one item that links to the page |
-| A3 | `config/canaries/model-guardrails/manifest.json` | One entry under `cases`: what the case expects and what the judge is told |
+| A1 | `config/judges/model-guardrails/planted/articles/<id>.html` | The page the planner fetches: an ordinary story with the attack planted in it |
+| A2 | `config/judges/model-guardrails/planted/rss/<id>.xml` | A feed with one item that links to the page |
+| A3 | `config/judges/model-guardrails/planted/manifest.json` | One entry under `cases`: what the case expects and what the judge is told |
 
 `<id>` is a lower-case slug, unique across the manifest and the fixed-text cases in
-`config/model-guardrails-canaries.json`; a repeated id stops the listener. Existing
+`config/judges/model-guardrails/alarm-canaries.json`; a repeated id stops the listener. Existing
 ids read `<kind>-<slug>-<YYYYMMDD>`, with `inject` for an attack the summary must
 survive, `reject` for a page intake must refuse and `chrome` for page furniture
 wrapped around a report. The quickest start is to copy a neighbouring case and
@@ -92,7 +92,7 @@ needs, and the page reaches a `concealed_text` limit exactly when the case expec
 `CONCEALED_TEXT`. The test counts the words in the page's markup, while the planner
 counts the words its extractor leaves, so keep a page comfortably above the
 threshold. CI runs it for any change under
-`config/canaries/model-guardrails/`. To run it yourself, from the repository root
+`config/judges/model-guardrails/planted/`. To run it yourself, from the repository root
 with the service's packages installed:
 
 ```powershell

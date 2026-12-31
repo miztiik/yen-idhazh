@@ -4,7 +4,7 @@ import {
 } from "@idhazh/common-contracts/config-files/onnx-model";
 import { z } from "zod";
 
-export const CHAT_MODELS_VERSION = "2026-12-29";
+export const CHAT_MODELS_VERSION = "2026-12-31";
 export const CHAT_MODELS_CHANGELOG = [{
   version: "2026-12-27",
   change: "Declare one file per model build under config/curious-chat/models/, and a strategy naming the files "
@@ -48,10 +48,15 @@ export const CHAT_MODELS_CHANGELOG = [{
   change: "Remove planning: every model plans its searches and reasons over what it reads; one that can reason "
     + "reads the longer instructions.",
   why: "Readers want reasoning over the news on every device, not a search that code decides.",
+}, {
+  version: "2026-12-31",
+  change: "Add each helper model's max_tokens: the reranker reads 256 tokens of a pair, the verifier 512.",
+  why: "Ranking took a minute or more on a laptop, and no gold story was lost at 256.",
 }] as const;
 
 const HelperSchema = z.strictObject({
   repo: OnnxRepoSchema, dtype: OnnxDtypeSchema, download_mb: DownloadMegabytesSchema, licence_url: LicenceUrlSchema,
+  max_tokens: z.int().positive().describe("The most tokens of one pair the model reads; the rest is cut."),
 });
 export type Helper = z.infer<typeof HelperSchema>;
 
