@@ -23,9 +23,15 @@ export async function writeMatrixFile(output: string, name: string, value: strin
 export const matrixJson = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const checkoutSha = () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
 
+export function requireFrozenCheckout(input: MatrixInput) {
+  if (input.git_sha !== checkoutSha()) throw new Error("The frozen input belongs to another commit");
+}
+
 /** The config root the serving task reads: one model preset with the judge's server flags, nothing else. */
 export async function stageMatrixConfig(input: MatrixInput, key: string, output: string, configRoot = DEFAULT_CONFIG_DIR) {
-  const { models_file } = selectMatrixModel(input, key);
+  const model = selectMatrixModel(input, key);
+  if (!("models_file" in model)) throw new Error("An ONNX build reads its committed config and needs no staging");
+  const { models_file } = model;
   const [appBytes, preset] = await Promise.all([
     readCouncilFile(configRoot, "idhazh.json"), readServingPreset({ configRoot, modelsFile: models_file }),
   ]);
@@ -55,7 +61,7 @@ if (import.meta.main) {
     console.log(`slices=${JSON.stringify(Array.from({ length: input.slices }, (_, index) => index))}`);
   } else if (action === "stage" && values.input && values.model) {
     const input = CanaryMatrixInputSchema.parse(await Bun.file(values.input).json());
-    if (input.git_sha !== checkoutSha()) throw new Error("The frozen input belongs to another commit");
+    requireFrozenCheckout(input);
     await stageMatrixConfig(input, values.model, values.output);
   } else {
     throw new Error("Use freeze (--cases FILE | --proof) --output, or stage --input --model --output");

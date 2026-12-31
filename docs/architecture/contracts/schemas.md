@@ -178,13 +178,15 @@ The judge comparison's settings, replayed-day input, selected cases, frozen inpu
 and result files are declared in
 [`declare-canary-matrix.ts`](../../../services/content-similarity-judge/src/declare-canary-matrix.ts).
 The frozen input carries published article text; the cases file holds only keys,
-dates and scores. Every result slot is checked against the frozen input's
-identity and its slice's exact cases, including unstarted ones, and keeps the
-visible reason with the streamed thinking and answer text. Cases, inputs and
-results stamped `2026-12-29` are still read: their cases are a near-line sample,
-and their readings carry no server timings or reason flags. These are private CI
-artifacts; no Council ledger or published reader consumes them. The local
-report's settings and a person's `rulings.json` are declared in
+dates and scores, plus, for a night's drawn pairs, the candidates each stands for
+and the nightly readings. A result comes from a llama preset or an ONNX build.
+Every result slot is checked against the frozen input's identity and its slice's
+exact cases, including unstarted ones, and keeps the visible reason with the
+streamed thinking and answer text. Cases, inputs and results stamped
+`2026-12-29` or `2026-12-30` are still read: `2026-12-29` cases are a near-line
+sample, and `2026-12-29` readings carry no server timings or reason flags. These
+are private CI artifacts; no Council ledger or published reader consumes them.
+The local report's settings and a person's `rulings.json` are declared in
 [`declare-canary-report.ts`](../../../services/content-similarity-judge/src/declare-canary-report.ts),
 and the analysis written after a run in
 [`declare-analysis.ts`](../../../services/content-similarity-judge/src/comparison-report/declare-analysis.ts).

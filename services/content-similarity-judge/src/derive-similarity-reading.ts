@@ -13,7 +13,8 @@ export const similarityUserTurn = (left: string, right: string) =>
   `First:\n${untrustedBlock(left)}\n\nSecond:\n${untrustedBlock(right)}\n\n${REASK}`;
 
 export function similarityBoundedReading(
-  model: SimilarityConfig["model"], budget: number, explanation?: ExplanationKnobs,
+  model: Pick<SimilarityConfig["model"], "thinking_close" | "reasoning_delimiters">, budget: number,
+  explanation?: ExplanationKnobs,
 ) {
   if (model.thinking_close === null) {
     throw new Error("Similarity requires the selected thinking preset");
