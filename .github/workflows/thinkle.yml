@@ -1,0 +1,111 @@
+name: Thinkle
+
+# Once a day, pick one story, write a short satirical exchange about it, judge it and record the run.
+# A passed exchange joins the month's page file. Only the record job writes to the repository.
+
+on:
+  schedule:
+    # After the 12:20 UTC content refresh.
+    - cron: '30 13 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: UTC day to write about, YYYY-MM-DD; empty means today
+        type: string
+        default: ''
+      record:
+        description: Land the run row and page entry on main
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thinkle
+  cancel-in-progress: false
+
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+  RUN_DIR: backend/var/thinkle/run
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/publication-runtime
+      - uses: ./.github/actions/machine-apis
+        with:
+          publication_runtime_ready: 'true'
+      - name: Install Thinkle
+        run: bun install --frozen-lockfile --ignore-scripts --cwd services/thinkle
+      - name: Select the model runtime
+        id: runtime
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts >> "$GITHUB_OUTPUT"
+      - name: Read the model the settings name
+        id: model
+        run: echo "models_file=$(jq -er .models_file config/thinkle/settings.json)" >> "$GITHUB_OUTPUT"
+      - id: serving
+        uses: ./.github/actions/llama-serving
+        with:
+          llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
+          models_file: ${{ steps.model.outputs.models_file }}
+      - name: Pick, write and judge a thinkle
+        env:
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
+          MODELS_FILE: ${{ steps.model.outputs.models_file }}
+          DATE: ${{ inputs.date }}
+        run: >-
+          bun run --no-install services/llama-serving/src/run-serving-job.ts run --config-root config
+          --models-file "$MODELS_FILE" --
+          bun run --no-install services/thinkle/src/run-thinkle-task.ts --date "$DATE"
+      - name: Show the model server log
+        if: failure()
+        run: tail -n 60 llama-server.log || true
+      - name: Hand the run to the record job
+        uses: actions/upload-artifact@v7
+        with:
+          name: thinkle-run
+          path: |
+            ${{ env.RUN_DIR }}/result.json
+            ${{ env.RUN_DIR }}/state
+          retention-days: 7
+          if-no-files-found: error
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
+  record:
+    needs: write
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.record)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - uses: ./.github/actions/publication-runtime
+      - uses: ./.github/actions/machine-apis
+        with:
+          publication_runtime_ready: 'true'
+      - name: Install the recorder
+        run: bun install --frozen-lockfile --ignore-scripts --cwd services/thinkle
+      - uses: actions/download-artifact@v8
+        with:
+          name: thinkle-run
+          path: ${{ env.RUN_DIR }}
+      - name: Land the run row, the page entry and the runner readings
+        run: bun run --no-install services/thinkle/src/record-thinkle-run.ts
+      - uses: ./.github/actions/upload-run-log
+        if: always()

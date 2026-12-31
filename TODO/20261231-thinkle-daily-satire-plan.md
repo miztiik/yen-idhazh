@@ -45,8 +45,8 @@
 | 1 | Declare and register the Thinkle ledger | - | A | DONE | - | #3100 | - |
 | 2 | Rank up to 30 stories from one day | 1 | B | DONE | - | #3101 | - |
 | 3 | Pick and write inside the Yen Idhazh world | 2 | C | DONE | - | #3102 | - |
-| 4 | Judge, score and clean the thinkle | 3 | D | DONE | - | - | - |
-| 5 | Run daily and record it | 4 | E | PENDING | - | - | - |
+| 4 | Judge, score and clean the thinkle | 3 | D | DONE | - | #3103 | - |
+| 5 | Run daily and record it | 4 | E | DONE | - | - | - |
 | 6 | Ship the Thinkle drawing | - | A | DONE | - | #3099 | - |
 | 7 | Show Thinkle telemetry on the console | 1, 6 | F | PENDING | - | - | - |
 | 8 | Add the Thinkle page under Labs, switched off | 5, 6 | F | PENDING | - | - | - |
@@ -464,8 +464,14 @@ and the same mismatch.
   - `packages/common-contracts/src/schemas/thinkle-page.schema.ts`
   - `packages/common-contracts/src/index.ts`
   - `services/thinkle/src/run-daily-thinkle.ts`
+  - `services/thinkle/src/run-thinkle-task.ts`
+  - `services/thinkle/src/call-thinkle-api.ts`
   - `services/thinkle/src/record-thinkle-run.ts`
   - `services/thinkle/src/write-thinkle-page-data.ts`
+  - `services/thinkle/src/declare-thinkle-contracts.ts`
+  - `services/thinkle/src/read-thinkle-inputs.ts`
+  - `services/thinkle/package.json`
+  - `services/thinkle/bun.lock`
   - `services/thinkle/test/run-daily-thinkle.test.ts`
   - `services/thinkle/test/record-thinkle-run.test.ts`
   - `docs/architecture/publishing/thinkle.md`
@@ -473,7 +479,7 @@ and the same mismatch.
 - **Tasks:**
   - 5.1 Schedule at 13:30 UTC, after the 12:20 content refresh; allow a dispatch for a named date.
   - 5.2 Start one 9B server; rank, pick, write, judge and score on it, following Table L.
-  - 5.3 Record the run row; on `passed`, add the day's entry to `frontend/public/lab/thinkle/YYYY-MM.json`; commit with write permission on those three folders only.
+  - 5.3 Record the run row; on `passed`, add the day's entry to `frontend/public/lab/thinkle/YYYY-MM.json`; only the record job can write, and only those files and the runner readings.
   - 5.4 Record host fingerprint and task time; trigger live telemetry and Pages.
 - **Acceptance gates:** CI: run and recording tests. Observe the next scheduled run: one run row holding its stories, and a month entry if it passed; if missing, read the failed step and fix forward.
 - **Oracle:** With recorded replies, each row of Table L produces its stated outcome, and recording writes exactly the contracted row, no words into the ledger and at most one entry a day; this cannot show quality.

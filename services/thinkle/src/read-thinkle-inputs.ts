@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { HOT_STORIES_PATH, HotStoriesSchema, ThinkleRunsRowContract, type HotStories } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
-import { readLedgerDay } from "@idhazh/ledger-file-writer";
+import { readLedgerDay, type LedgerRegistration } from "@idhazh/ledger-file-writer";
 import { DayStoriesSchema, type DayStory } from "./declare-thinkle-contracts";
 
 const DAY_MS = 86_400_000;
@@ -32,16 +32,23 @@ export async function readHotList(root: string): Promise<HotStories | null> {
   return parsed.success ? parsed.data : null;
 }
 
-export async function readLedgerPrefix(root: string): Promise<string> {
+export async function loadThinkleLedger(root: string): Promise<LedgerRegistration> {
   const catalog = parseLedgerCatalog(await readJson(join(root, "config", "ledgers.json")));
-  const entry = catalog.families.flatMap(family => family.ledgers).find(held => held.name === LEDGER);
-  if (entry === undefined) throw new Error(`${LEDGER} is not a registered ledger`);
-  return entry.prefix;
+  for (const family of catalog.families) {
+    const entry = family.ledgers.find(held => held.name === LEDGER);
+    if (entry?.grain === "raw-and-compact") {
+      return {
+        name: entry.name, family: family.name, grain: "raw-and-compact",
+        lifecycle_status: family.lifecycle_status, prefix: entry.prefix.split("/"),
+      };
+    }
+  }
+  throw new Error(`${LEDGER} is not a registered raw-and-compact ledger`);
 }
 
 /** The headlines of the stories written about on each of the days before date. */
 export async function readRecentPicks(root: string, date: string, days: number): Promise<string[]> {
-  const prefix = await readLedgerPrefix(root);
+  const prefix = (await loadThinkleLedger(root)).prefix.join("/");
   const index = (period: string) => join(root, "state", "compact", prefix, "index", `${period}.json`);
   const indexes = { daily: index("daily"), monthly: index("monthly"), yearly: index("yearly") };
   const headlines: string[] = [];
