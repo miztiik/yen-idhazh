@@ -13,6 +13,11 @@ test("a follow-up's search must name the earlier subject", () => {
   expect(read.searches).toEqual(["Cuba strikes impact on Trump"]);
 });
 
+test("a plan that types a question yes/no reads as a fact question", () => {
+  const read = readIntent("Intent: Whether it was disclosed.\nType: yes/no", "did google disclose the breach", "", settings);
+  expect(read.type).toBe("fact");
+});
+
 test("only the labelled lines are read, and a search must name the question's subject", () => {
   const read = readIntent(
     "**Intent:** The reader wants the reasons behind the strike.\nType: why\nQuestion: Why did Trump attack Cuba?\n"
