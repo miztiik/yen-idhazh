@@ -113,17 +113,20 @@ cached under `backend/var/serve-onnx/`, or under `--home`.
 
 ## Cost on a runner
 
-Runs on GitHub `ubuntu-latest` (4 vCPU) with two CPU threads, each downloading
-the model fresh. Writing speed differs by about two times between runners.
+Runs on GitHub `ubuntu-latest` (4 vCPU) with two CPU threads and `int8_math` on:
+one machine each for Qwen and E2B, five for E4B. Download and load times are from
+fresh downloads. Writing speed depends on the runner's processor.
 
 | Build | Download | Peak memory of 16 GB | Download and load | Writing |
 | --- | --- | --- | --- | --- |
-| `qwen3-8-2b-server` | 1.5 GB | 3.1-4.3 GB | 11-28 s | 3.8-7.7 tokens/s |
-| `gemma-4-e2b-server` | 3.6 GB | 4.5-7.0 GB | 15-51 s | 3.3-7.0 tokens/s |
-| `gemma-4-e4b-server` | 5.6 GB | 8.4-8.8 GB | 25-36 s | 1.7-3.7 tokens/s |
+| `qwen3-8-2b-server` | 1.5 GB | 3.7 GB | 14 s | 15.3-15.6 tokens/s |
+| `gemma-4-e2b-server` | 3.6 GB | 5.3 GB | 32 s | 12.6-13.7 tokens/s |
+| `gemma-4-e4b-server` | 5.6 GB | 7.7-10.5 GB | 31-36 s | 5.2-10.5 tokens/s |
 
-A load from files already on disk peaked higher, and the cause is not traced
-yet: 11 GB for E2B and 12 GB for E4B, which still left 3.8 GB of the runner free.
+With `int8_math` off, E4B wrote 1.3 to 2.1 times slower on the same machine.
+On two machines llama.cpp, with its own 4-bit E4B file, wrote 12.6-15.9 tokens/s
+against 7.9-10.5 here. A load from files already on disk peaks higher, and the
+cause is not traced yet: 13 GB for E4B, and 11 GB for E2B with `int8_math` off.
 
 The service's `node_modules` takes 567 MB.
 
