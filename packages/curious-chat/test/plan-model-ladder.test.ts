@@ -4,7 +4,7 @@ import type { DeviceReport, LoadAttempt } from "../src/declare-chat-export";
 import { findCrashedSteps, markLoadStarted, readLoadMarks, type MarkStorage } from "../src/keep-load-marks";
 import { MODEL_CHOICE_KEY, readModelChoice, writeModelChoice } from "../src/keep-model-choice";
 import { listModelChoices } from "../src/list-model-choices";
-import { listLoadAttempts, planModelLadder, targetStep } from "../src/plan-model-ladder";
+import { listLoadAttempts, nextStep, planModelLadder, targetStep } from "../src/plan-model-ladder";
 import { readDeviceReport } from "../src/read-device-report";
 
 const step = (id: string, name: string, over: Partial<LadderStep> = {}): LadderStep => ({
@@ -77,6 +77,17 @@ test("a model the strategy only offers can be chosen, and Automatic never loads 
   const plan = planModelLadder({ ladder: [...settings.ladder, extra] }, desktop, new Set());
   expect(targetStep(plan, new Set(["big", "small-gpu", "small-cpu"]))).toBeNull();
   expect(listModelChoices(plan).map(choice => choice.name)).toEqual(["Big", "Small", "Extra"]);
+});
+
+test("a chosen model with no build left hands the question to Automatic only when the next is tried by itself", () => {
+  const extra = step("extra", "Extra", { automatic: false });
+  const plan = planModelLadder({ ladder: [...settings.ladder, extra] }, desktop, new Set());
+  const next = (failed: string[], retry: boolean) => nextStep(plan, new Set(failed), extra, retry)?.id;
+  expect(next([], true)).toBe("extra");
+  expect(next(["extra"], true)).toBe("big");
+  expect(next(["extra"], false)).toBe("extra");
+  // With nothing left, sending again tries the reader's model once more.
+  expect(next(["extra", "big", "small-gpu", "small-cpu"], true)).toBe("extra");
 });
 
 function memoryStorage(): MarkStorage {

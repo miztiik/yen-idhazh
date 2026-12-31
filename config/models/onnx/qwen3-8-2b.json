@@ -5,7 +5,7 @@
   "device": "webgpu",
   "dtype": "q4f16",
   "external_data": true,
-  "on_phones": false,
+  "on_phones": true,
   "gpu_block_bytes": 254279680,
   "download_mb": 1397,
   "licence_url": "https://huggingface.co/CavoraPartnersGmbH/Qwen3.8-2B-Distill-ONNX/blob/main/LICENSE",

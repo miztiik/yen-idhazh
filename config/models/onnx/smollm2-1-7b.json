@@ -5,7 +5,7 @@
   "device": "webgpu",
   "dtype": "q4f16",
   "external_data": false,
-  "on_phones": false,
+  "on_phones": true,
   "gpu_block_bytes": 201326592,
   "download_mb": 1111,
   "licence_url": "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct",

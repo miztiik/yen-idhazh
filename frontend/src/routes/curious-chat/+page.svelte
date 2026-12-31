@@ -93,19 +93,25 @@
 		if (!held || !judges || !talk || !text || talk.busy || held.loading || !held.target) return;
 		// Asking again from an answer leaves what the reader is typing.
 		if (text === question.trim()) question = '';
-		const turn = talk.open(text, followUp);
+		let turn = talk.open(text, followUp);
 		await tick();
 		scrollToEnd();
-		const model = await held.prepare();
-		if (!model) {
+		for (;;) {
+			const model = await held.prepare();
+			if (!model) {
+				talk.drop(turn);
+				question ||= text;
+				return;
+			}
+			const answered = await talk.answer(turn, model, judges, { budget: held.budget, furthest });
+			if (!answered) {
+				talk.drop(turn);
+				question ||= text;
+			}
+			// A model that failed while answering hands the question to the next one.
+			if (!turn.modelFailed || !held.giveUp(model, turn.record.error ?? '')) break;
 			talk.drop(turn);
-			question ||= text;
-			return;
-		}
-		const answered = await talk.answer(turn, model, judges, { budget: held.budget, furthest });
-		if (!answered) {
-			talk.drop(turn);
-			question ||= text;
+			turn = talk.open(text, followUp);
 		}
 		await held.refreshKept();
 	}
