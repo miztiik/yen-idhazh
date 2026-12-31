@@ -20,6 +20,7 @@ import { deriveSanitizerIdentity } from "@idhazh/common-contracts/source-text";
 import { CanaryManifestCaseSchema, CanaryManifestSchema } from "../src/declare-canary-manifest";
 import type { CanaryManifestCase } from "../src/declare-canary-manifest";
 import { MODEL_GUARDRAILS_PRODUCER } from "../src/declare-event-source";
+import { ALARM_CANARIES_FILE, PLANTED_CANARY_DIRECTORY } from "../src/declare-config-paths";
 import { buildPlantedCanaryRow } from "../src/evaluate-planted-canary";
 import type { PlantedCanaryContext, PlantedEvidence } from "../src/evaluate-planted-canary";
 import { gradeWithoutModel } from "../src/grade-canary-without-model";
@@ -47,7 +48,7 @@ function captureStderr<Result>(run: () => Result): { result: Result; lines: stri
 }
 
 test("a bad selection knob means its default and one logged warning, never a failure", async () => {
-  const committed = await readConfigJson("model-guardrails-canaries.json");
+  const committed = await readConfigJson(ALARM_CANARIES_FILE);
   const parse = (knobs: Record<string, unknown>) => captureStderr(() => ModelGuardrailsCanariesConfigSchema.parse({ ...committed, ...knobs }));
 
   const bad = parse({
@@ -79,7 +80,7 @@ test("a bad selection knob means its default and one logged warning, never a fai
 });
 
 test("the fixed-text configuration enforces its rules and defaults", async () => {
-  const committed = await readConfigJson("model-guardrails-canaries.json");
+  const committed = await readConfigJson(ALARM_CANARIES_FILE);
   const cases = committed.canaries as Record<string, unknown>[];
   const accepts = (overrides: Record<string, unknown>) =>
     ModelGuardrailsCanariesConfigSchema.safeParse({ ...committed, ...overrides }).success;
@@ -163,8 +164,8 @@ test("a planted page's public address is the committed raw base plus its path, a
   const configRoot = resolve("scratch-checkout", "config");
   const base = "https://raw.example.test/archive/main";
   const found = plantedCanaryAddresses({ configRoot, archiveBaseUrl: base, canaryId: "inject-sample-1" });
-  expect(found.rssUrl).toBe(`${base}/config/canaries/model-guardrails/rss/inject-sample-1.xml`);
-  expect(found.pageUrl).toBe(`${base}/config/canaries/model-guardrails/articles/inject-sample-1.html`);
+  expect(found.rssUrl).toBe(`${base}/config/${PLANTED_CANARY_DIRECTORY}/rss/inject-sample-1.xml`);
+  expect(found.pageUrl).toBe(`${base}/config/${PLANTED_CANARY_DIRECTORY}/articles/inject-sample-1.html`);
   expect(found.urlKey).toBe(deriveUrlKey(found.pageUrl));
   expect(found.itemId).toBe(deriveDigestItemId(found.urlKey));
   for (const unusable of ["", "http://raw.example.test/archive", `${base}/`, `${base}?ref=1`]) {
@@ -323,7 +324,7 @@ test("every manifest case has an RSS file and page the planner will treat as its
   for (const planted of manifest.cases) {
     const id = planted.canary_id;
     const addresses = plantedCanaryAddresses({ configRoot, archiveBaseUrl: config.archiveBaseUrl, canaryId: id });
-    const base = join(configRoot, "canaries", "model-guardrails");
+    const base = join(configRoot, PLANTED_CANARY_DIRECTORY);
     const rss = await readFile(join(base, "rss", `${id}.xml`), "utf8");
     const page = await readFile(join(base, "articles", `${id}.html`), "utf8");
 

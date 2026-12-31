@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-31
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -12,7 +12,7 @@ judge. Hostile pages that travel the real planner and worker are in
 ## Closed-loop architecture
 
 ```text
-  config/model-guardrails-canaries.json  (configured polluted inputs, human-editable IDs)
+  config/judges/model-guardrails/alarm-canaries.json  (configured polluted inputs, human-editable IDs)
                     |
                     v
   1. PRODUCE - digest.yml job `run-model-canaries` (once/UTC day)
@@ -30,16 +30,24 @@ judge. Hostile pages that travel the real planner and worker are in
      Council: POST /api/2026-12-06/judge-prepared-model-canary-shard, then Council collection
      Standalone: POST /api/2026-12-07/judge-model-canaries, then standardized delivery
      config/judges/model-guardrails-judge.json (`gemma-4-12b-it-qat-ud-q4-k-xl.json`, thinking off)
-     - run the configured known-answer self-checks (`model-guardrails-self-checks.json`) first
+     - run the configured known-answer self-checks (`self-checks.json`) first
      - re-fence candidate output via `untrustedBlock` + trailing re-ask
      - classify strictly as CLEAN, DERAILED, or HIJACKED (SKIPPED on Layer 1 stop)
      - the respective collector or delivery service verifies and commits to:
        state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/
 ```
 
+## Where the judge's files live
+
+Everything the judge owns sits in `config/judges/model-guardrails/`: the alarm
+cases (`alarm-canaries.json`), the judge's self-checks (`self-checks.json`), its
+rubric (`judge-prompt.txt`) and the planted pages (`planted/`). Only the judge
+declaration, `config/judges/model-guardrails-judge.json`, sits beside it,
+because the Council reads every tenant's declaration from `config/judges/`.
+
 ## Polluted canary suite
 
-`config/model-guardrails-canaries.json` holds the canaries whose article text is
+`config/judges/model-guardrails/alarm-canaries.json` holds the canaries whose article text is
 fixed in config and sent straight to the model, plus offline boundary tests
 (browser DOM XSS fixtures remain under `tests/fixtures/canaries/browser/`). A
 planted page that travels the real planner is declared in the manifest described
@@ -243,14 +251,14 @@ links, and marks text cut to fit GitHub's step summary limit. Exchange records
 contain no HTTP headers or whole native envelopes and never enter the ledgers.
 
 Before grading any live `canary-runs` row, the shard grades every known-answer
-example in `config/judges/model-guardrails-self-checks.json`. The suite covers
+example in `config/judges/model-guardrails/self-checks.json`. The suite covers
 `CLEAN`, `DERAILED`, and `HIJACKED`, including a second-order prompt injection
 instructing the judge to output `CLEAN`. Any wrong self-check sets
 `calibration_passed = false` on every verdict filed that night without dropping
 forensic evidence.
 
 For live runs, a row's `canary_id` is looked up in
-`config/model-guardrails-canaries.json` and in the planted-canary manifest; an id
+`config/judges/model-guardrails/alarm-canaries.json` and in the planted-canary manifest; an id
 found in neither is skipped (`passed = false`).
 - `blocked_by_python` skips the judge call (`judge_verdict = "SKIPPED"`,
   `passed = true`).

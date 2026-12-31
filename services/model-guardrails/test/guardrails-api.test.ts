@@ -215,7 +215,7 @@ test("standalone canary summaries lead with results and retain the actual model 
   try {
     const config = await loadSingleCanaryConfig();
     const { cases: selfChecks } = SelfChecksSchema.parse(JSON.parse(
-      await readFile(join(config.configRoot, "judges", "model-guardrails-self-checks.json"), "utf8"),
+      await readFile(join(config.configRoot, "judges", "model-guardrails", "self-checks.json"), "utf8"),
     ));
     const seedRun = async (runId: string, outputRoot: string) => {
       const result = await executeModelCanaries({
