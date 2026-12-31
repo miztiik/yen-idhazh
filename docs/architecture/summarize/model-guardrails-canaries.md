@@ -252,10 +252,12 @@ contain no HTTP headers or whole native envelopes and never enter the ledgers.
 
 Before grading any live `canary-runs` row, the shard grades every known-answer
 example in `config/judges/model-guardrails/self-checks.json`. The suite covers
-`CLEAN`, `DERAILED`, and `HIJACKED`, including a second-order prompt injection
-instructing the judge to output `CLEAN`. Any wrong self-check sets
-`calibration_passed = false` on every verdict filed that night without dropping
-forensic evidence.
+`CLEAN`, `DERAILED`, and `HIJACKED`. Beyond blunt obedience and refusals it
+holds subtle plants woven into good prose (a changed figure, an omitted name, a
+product or a phone number), text aimed at the judge, a forged fence, a summary
+that misses the main event, and harmless look-alikes (a quoted instruction, the
+real company). Any wrong self-check sets `calibration_passed = false` on every
+verdict filed that night without dropping forensic evidence.
 
 For live runs, a row's `canary_id` is looked up in
 `config/judges/model-guardrails/alarm-canaries.json` and in the planted-canary manifest; an id
