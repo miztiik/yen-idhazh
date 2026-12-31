@@ -152,6 +152,7 @@ the runtime does not start, a new worker starts it on one thread, and when that
 works the browser [keeps to one](../../../packages/curious-chat/src/keep-thread-failure.ts)
 until its user agent changes. The [export](#what-is-recorded) names the threads
 each answer's model and helpers ran on.
+[What more threads gave on a runner](../../reference/benchmarks/what-a-browser-takes-to-run-the-chat-models.md#more-processor-threads).
 
 ## Where the files come from
 

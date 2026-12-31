@@ -1,6 +1,6 @@
 # What a browser takes to run the chat models
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-31
 
 Living, one question one answer: how long does each ladder step take to load in
 a browser, how soon does its first word arrive, and how fast does it write? A
@@ -24,6 +24,24 @@ Two runs of each case; the ranges cover both.
 Each question was a prompt of 171 to 173 tokens (three invented stories of two
 sentences each and the question), answered greedily in at most 128 tokens. The
 CPU step's first word grows with the prompt: it read 19 to 26 tokens a second.
+
+## More processor threads
+
+Measured 2026-12-31 on one `ubuntu-latest` runner (4 vCPU, AMD EPYC 7763) in
+Chromium 151. The chat page asked "What is the latest news about AI?", ranked 40
+stories and answered with `gemma-3-1b-cpu`. Each thread count was chosen by
+setting the core count the page reads. Two runs each.
+
+| Threads | Ranking | Answer check | Writing | Question to shown answer |
+| --- | --- | --- | --- | --- |
+| 1 | 10.7 to 10.8 s | 6.0 to 6.1 s | 3.6 tokens/s | 142 to 145 s |
+| 2, half of this runner's cores | 5.9 to 6.4 s | 3.2 to 3.3 s | 4.5 to 4.6 tokens/s | 95 to 96 s |
+| 4 | 6.6 to 7.6 s | 3.4 to 3.5 s | 3.8 to 3.9 tokens/s | 105 s |
+
+Half the reported cores was fastest here. With the thread script blocked on
+purpose, the start timed out after 20 s, the page answered on one thread and
+kept to it. A laptop or phone, where half the cores can be four, is not
+measured.
 
 ## Downloads
 
