@@ -233,7 +233,8 @@ sold.
 | `unconfirmed` | Neither, or no verifier |
 
 The flags `uncited_sentence`, `unsupported_sentence`, `unsupported_number` and
-`contradicted_sentence` go to the log and the export. The export also keeps, per
+`contradicted_sentence` go to the log and the export; an uncited claim's numbers
+are looked for in every story read. The export also keeps, per
 claim, the passage behind its entail and contradict scores and the stories that
 dispute it, so a wrong verdict can be traced to what the verifier read.
 

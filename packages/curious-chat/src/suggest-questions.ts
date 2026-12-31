@@ -4,7 +4,7 @@ import { wholeSentences } from "./build-answer-prompt";
 import { saysOnlyNotCovered, splitAnswer } from "./check-answer";
 import { cleanLine } from "./clean-line";
 import type { BrowserChatSettings } from "./declare-chat-config";
-import type { FollowUpStage } from "./declare-turn-trace";
+import type { CheckedSentence, FollowUpStage } from "./declare-turn-trace";
 import { namesAddress } from "./find-address";
 import type { ChatMessage } from "./load-chat-model";
 import type { Judges } from "./load-helper-models";
@@ -81,21 +81,27 @@ function guard(question: string, answer: string, settings: BrowserChatSettings) 
 }
 
 /**
- * The model's two questions about the answer the reader saw, kept only when code can stand behind
- * them: each asks, names only what the question or answer names, and finds a story that answers it.
+ * The model's two questions about what the check supported of the answer, kept only when code can stand
+ * behind them: each asks, names only what the question or answer names, and finds a story that answers it.
+ * Null when nothing in the answer was supported, so no model is asked.
  */
 export async function suggestQuestions(
-  { question, result, charsMax }: {
+  { question, result, checks, charsMax }: {
     question: string; result: ChatTurnResult;
+    /** The answer's check; null without a verifier, when the whole answer is read. */
+    checks: readonly CheckedSentence[] | null;
     /** The summary characters the model read, so the reranker reads the same. */
     charsMax: number;
   },
   { model, judges, signal }: { model: AnswerModel; judges: Judges | null; signal?: AbortSignal },
   settings: BrowserChatSettings,
-): Promise<FollowUpStage> {
+): Promise<FollowUpStage | null> {
   const { max_questions, answer_chars, output_tokens, prefill } = settings.follow_ups;
-  // The answer as the reader saw it, without its story numbers, in whole sentences.
-  const answer = wholeSentences(splitAnswer(result.shown).map(one => one.text).join(" "), answer_chars).join(" ");
+  // A question built on an unsupported claim would ask the reader to take it as fact.
+  const said = checks ? checks.filter(one => one.verdict === "supported") : splitAnswer(result.shown);
+  if (said.length === 0) return null;
+  // As the reader saw it, without its story numbers, in whole sentences.
+  const answer = wholeSentences(said.map(one => one.text).join(" "), answer_chars).join(" ");
   const { answer: reply, timings } = await model.reply(buildFollowUpMessages(question, answer, settings), {
     maxNewTokens: output_tokens, ...(prefill ? { prefill } : {}), ...(signal ? { signal } : {}),
   });
