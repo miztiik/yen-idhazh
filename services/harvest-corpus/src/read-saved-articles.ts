@@ -328,8 +328,8 @@ export async function readSavedArticles(input: {
         candidates.push({
           row: { url_key: deriveUrlKey(article.canonical_url), captured_at: article.fetched_at,
             text: article.text, truncated: article.truncated, publisher_id: publishers.get(article.source_id) ?? null,
-            substance_share: null },
-          substanceScore: null, substanceWords: article.word_count,
+            substance_score: null },
+          substanceWords: article.word_count,
         });
       }
     } catch (error) {

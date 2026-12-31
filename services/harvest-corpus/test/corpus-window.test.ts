@@ -1,7 +1,7 @@
 /** Does quality-led replacement work at capacity, including mid-month and on weak days? */
 import { expect, test } from "bun:test";
-import { ROLLING_CORPUS_VERSION } from "../src/declare-rolling-corpus";
-import type { RollingCorpusRow } from "../src/declare-rolling-corpus";
+import { ROLLING_CORPUS_VERSION, SCORED_CORPUS_ROW_VERSION } from "../src/declare-rolling-corpus";
+import type { RollingCorpusRow, ScoredCorpusRow } from "../src/declare-rolling-corpus";
 import { rotateCorpusArticles } from "../src/rotate-corpus-articles";
 import type { RollingCandidate } from "../src/rotate-corpus-articles";
 import { namedCorpusPart, readRollingCorpus } from "../src/read-rolling-corpus";
@@ -11,13 +11,14 @@ const signal = new AbortController().signal;
 const now = "2026-12-30T00:00:00Z";
 const policy = { capacityRows: 3, residenceDays: 30, graceDays: 7, headroomRows: 1,
   minSubstanceWords: 100, nearCopyShare: 0.9, probeWords: 120, phraseWords: 5 };
-const resident = (text: string, admitted_at = "2026-12-12T00:00:00Z"): RollingCorpusRow => ({
+const resident = (text: string, admitted_at = "2026-12-12T00:00:00Z"):
+  Extract<RollingCorpusRow, { version: typeof ROLLING_CORPUS_VERSION }> => ({
   version: ROLLING_CORPUS_VERSION, url_key: null, captured_at: admitted_at, admitted_at,
   text, publisher_id: "frequent", substance_share: 0.6, truncated: false,
 });
 const candidate = (text: string, substanceWords = 130, publisher_id = "rare"): RollingCandidate => ({
-  row: { text, url_key: null, captured_at: now, publisher_id, truncated: false, substance_share: 0.8 },
-  substanceScore: 1, substanceWords,
+  row: { text, url_key: null, captured_at: now, publisher_id, truncated: false, substance_score: 1 },
+  substanceWords,
 });
 
 test("a full corpus admits a good article mid-month and gives an underrepresented publisher a tied slot", () => {
@@ -53,6 +54,65 @@ test("force bypasses quality and empty credit without expanding capacity or stor
   expect(result).toMatchObject({ newRows: 1, evictedRows: 1, duplicates: 1 });
   expect(result.members.size).toBe(policy.capacityRows);
   expect([...result.members].at(-1)?.text).toBe("a distinct short import");
+});
+
+test("the next eviction accounts for both publishers affected by a swap", () => {
+  const starting = [
+    { ...resident("a falls first", now), publisher_id: "a", substance_share: 0.30 },
+    { ...resident("a becomes less crowded", now), publisher_id: "a", substance_share: 0.35 },
+    { ...resident("b becomes more crowded", now), publisher_id: "b", substance_share: 0.65 },
+    { ...resident("b keeps its strongest", now), publisher_id: "b", substance_share: 0.80 },
+  ];
+  const first = candidate("a fresh observation from b", 130, "b");
+  const second = candidate("an unrelated new report");
+  second.row.substance_score = 0.9;
+  const result = rotateCorpusArticles({
+    residents: starting, candidates: [second, first], policy: { ...policy, capacityRows: starting.length },
+    credit: null, now, force: true, signal,
+  });
+  expect([...result.members].map(row => row.text)).toEqual([
+    starting[1]!.text, starting[3]!.text, first.row.text, second.row.text,
+  ]);
+});
+
+test("equal final priorities evict the earliest input even when the base scores differ", () => {
+  const starting = [
+    { ...resident("earliest beats the tie", now), publisher_id: "a", substance_share: Number.EPSILON / 16 },
+    { ...resident("first from another publisher", now), publisher_id: "b", substance_share: 0 },
+    { ...resident("lowest base from a", now), publisher_id: "a", substance_share: 0 },
+    { ...resident("strongest from b", now), publisher_id: "b", substance_share: 0.9 },
+  ];
+  const result = rotateCorpusArticles({
+    residents: starting, candidates: [candidate("a qualifying replacement")],
+    policy: { ...policy, capacityRows: starting.length }, credit: null, now, force: true, signal,
+  });
+  expect(starting.filter(row => !result.members.has(row))).toEqual([starting[0]!]);
+});
+
+test("stored planner scores and legacy shares guide replacement from the same JSONL part", async () => {
+  const legacy = { ...resident("legacy retained prose", now), publisher_id: null, substance_share: 0.9 };
+  const newcomer = (text: string, score: number): RollingCandidate => {
+    const { row, substanceWords } = candidate(text);
+    return { row: { ...row, publisher_id: null, substance_score: score }, substanceWords };
+  };
+  const measured: ScoredCorpusRow = {
+    ...newcomer("a measured original article", 1.2).row, version: SCORED_CORPUS_ROW_VERSION, admitted_at: now,
+  };
+  const slot = namedCorpusPart(1);
+  const bytes = Buffer.from([legacy, measured].map(row => JSON.stringify(row)).join("\n") + "\n");
+  const before = await readRollingCorpus(async () => new Map([[slot, bytes]]),
+    { slots: 1, capacityRows: 2, maxPartBytes: 2048, maxTotalBytes: 2048 }, signal);
+  const residents = before.parts.get(slot)!;
+  expect(residents).toEqual([legacy, measured]);
+  const run = (incoming: RollingCandidate) => rotateCorpusArticles({
+    residents, candidates: [incoming], policy: { ...policy, capacityRows: residents.length },
+    credit: null, now, force: false, signal,
+  });
+  expect([...run(newcomer("a weaker new article", 0.8)).members]).toEqual(residents);
+  const stronger = newcomer("a stronger new article", 1);
+  expect([...run(stronger).members]).toEqual([
+    measured, { ...stronger.row, version: SCORED_CORPUS_ROW_VERSION, admitted_at: now },
+  ]);
 });
 
 test("an unchanged hand-edited part counts its actual bytes against the store limit", async () => {

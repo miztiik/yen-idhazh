@@ -1,6 +1,6 @@
 # Harvest corpus API
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2026-12-31
 
 How one native operation prepares a bounded collection of saved cleaned
 articles without writing the active corpus or making the digest depend on it.
@@ -125,6 +125,10 @@ the beginning and end detects obvious copies, not independent reporting on the s
 event. A later changed body for the same address can replace its old body.
 The planner's substantive word count supplies the quality floor; its
 substance score orders the passing candidates without using digest rank.
+The corpus stores that same score and uses it when comparing new and held
+articles for replacement, separately from age and publisher crowding.
+Manual imports and saved Worker articles lack planner evidence and keep a
+null score; the API does not accept a score supplied by an import.
 Similarly scored candidates favor a less represented publisher in the
 current corpus. Untimed or unattributed rows do not invent missing facts.
 
@@ -139,6 +143,9 @@ old `corpus.meta.json` collection, the reader takes only the old file names
 from the manifest and parses the rows. Their saved capture time is the
 best available proxy for admission time. The first actual change moves the
 retained rows into plain slots in the same transaction that removes the old files.
+Named files can mix scored rows with older rows. Older rows keep using
+their saved share of substantive prose, if present, without inventing a
+planner score or backfilling the collection.
 
 Qualifying arrivals fill vacancies within the inspection bounds. Replacing
 a resident at capacity uses room that accrues with elapsed UTC time at
@@ -149,6 +156,11 @@ articles may outlast the target briefly; after grace, bounded removals may
 leave headroom without admitting weak material. No-change attempts do not
 rewrite the corpus. The Git writer refuses changes prepared before an
 intervening edit; this is not a checksum requirement on stored files.
+When a run needs an eviction, it ranks the original articles within each
+publisher once in memory. It compares only each publisher's weakest
+remaining article and rechecks that choice when its count changes or it
+loses the chosen article. Equal priorities still remove the earliest
+article in the input order.
 
 ## Bounds and outcomes
 

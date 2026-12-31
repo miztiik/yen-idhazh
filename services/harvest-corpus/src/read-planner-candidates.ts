@@ -37,8 +37,7 @@ export async function readPlannerCandidates(input: {
     return [{
       row: { url_key: article.url_key, captured_at: article.fetched_at, text: article.article_text, truncated: false,
         publisher_id: article.publisher_id,
-        substance_share: article.word_count === 0 ? null : article.substance_word_count / article.word_count },
-      substanceScore: article.ratings.adjustments.find(term => term.term === "substance_quality_score")!.value,
+        substance_score: article.ratings.adjustments.find(term => term.term === "substance_quality_score")!.value },
       substanceWords: article.substance_word_count,
     }];
   });
