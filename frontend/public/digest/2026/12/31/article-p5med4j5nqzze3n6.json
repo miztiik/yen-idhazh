@@ -1,0 +1,59 @@
+{
+  "axis_titles": {
+    "size": "Total contribution to economy (\u00a3)",
+    "x": "Investment generated per person (\u00a3)",
+    "y": "Region"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "quantity_x": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "series": [],
+    "size": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-p5med4j5nqzze3n6",
+  "marks": [
+    {"derived": null,"element_id": "quantity-160-163","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "50"},
+    {"derived": null,"element_id": "quantity-1239-1242","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "73"},
+    {"derived": null,"element_id": "quantity-1557-1561","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "110"},
+    {"derived": null,"element_id": "quantity-122-126","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "380"},
+    {"derived": null,"element_id": "quantity-1158-1162","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "125"},
+    {"derived": null,"element_id": "quantity-1301-1304","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "50"},
+    {"derived": null,"element_id": "quantity-1096-1100","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "380"},
+    {"derived": null,"element_id": "quantity-1262-1265","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "60"},
+    {"derived": null,"element_id": "quantity-1521-1525","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "150"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m9","source_text": null,"text": "London \u00a3380 vs Scotland \u00a350 per head","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "UK average \u00a3125 vs East Midlands \u00a360 per head","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "Scotland \u00a350 vs London \u00a3110 per head","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Public finance investment per head by region",
+  "type": "bubble",
+  "version": "2026-11-25"
+}
