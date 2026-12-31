@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2026-12-31
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -60,6 +60,7 @@ question, and the four answers do not mix.
 | `services/synthesize-speech/` | Job-local API turning text into speech with the ONNX voice models in `config/synthesize-speech/models.json`, reporting speed and signal measurements; [architecture](../architecture/synthesize-speech.md) | a person | no |
 | `services/label-items/` | Hand-run commands that build, label and scan the [classification reference sets](../how-to/measure-a-classifier.md) | a person | no |
 | `services/track-topics/` | Job-local API and job that grow a strict tree of stories, story clusters, events and topics across days, map its window and write consolidated digests; [topic architecture](../architecture/track-topics.md) and [the tree](../architecture/topic-tree.md) | a person | no |
+| `services/thinkle/` | The daily satirical exchange written from the day's stories, with its settings in `config/thinkle/`; [architecture](../architecture/publishing/thinkle.md) | a person | no |
 | `services/persist-state/` | Job-local TypeScript API that loads and publishes manifest-checked state snapshots as assets of one prerelease; settings in `config/persist-state.json`, scratch under `backend/var/persist-state/`; [API reference](persist-state-api.md) | a person | no |
 | `services/store-vectors/` | Job-local TypeScript API over a LanceDB store: hybrid search, rows, retirement and the snapshot table files of story, event and signature vectors; tables and limits in `config/store-vectors.json`; [API reference](store-vectors-api.md) | a person | no |
 | `services/store-graph/` | Job-local TypeScript API over one SQLite file holding the topic tree, whose database refuses a broken tree; settings in `config/store-graph.json`, scratch under `backend/var/store-graph/`; [API reference](store-graph-api.md) | a person | no |

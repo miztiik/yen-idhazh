@@ -1,0 +1,88 @@
+/** What may config/thinkle/settings.json declare? */
+import { z } from "zod";
+import { CountSchema, NonEmptySchema, PositiveCountSchema, SchemaVersionSchema, SlugSchema, reject } from "../primitives";
+
+const UnitSchema = z.number().min(0).max(1);
+const WeightSchema = z.number().positive();
+const FieldSchema = z.enum(["title", "summary"]);
+/** A whole word, or a word's start when it ends in "*". */
+const WordSchema = z.string().regex(/^[a-z]+\*?$/);
+const WordsSchema = z.array(WordSchema).min(1);
+const ModelsFileSchema = z.string().regex(/^models\/[a-z0-9.-]+\.json$/);
+
+export const ThinkleFactorSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    name: SlugSchema, kind: z.literal("coverage"), weight: WeightSchema,
+    full_at: PositiveCountSchema.describe("Other newsrooms that earn the full value."),
+  }),
+  z.strictObject({
+    name: SlugSchema, kind: z.literal("words"), weight: WeightSchema, fields: z.array(FieldSchema).min(1),
+    words: WordsSchema, full_at: PositiveCountSchema.describe("Different words that earn the full value."),
+  }),
+  z.strictObject({
+    name: SlugSchema, kind: z.literal("choice"), weight: WeightSchema, field: z.enum(["sentiment", "article_kind"]),
+    values: z.record(NonEmptySchema, UnitSchema), otherwise: UnitSchema,
+  }),
+  z.strictObject({
+    name: SlugSchema, kind: z.literal("pattern"), weight: WeightSchema, fields: z.array(FieldSchema).min(1),
+    pattern: NonEmptySchema.describe("A regular expression; a match earns the full value."),
+  }),
+]);
+export type ThinkleFactor = z.infer<typeof ThinkleFactorSchema>;
+
+const CallSchema = z.strictObject({
+  temperature: z.number().min(0).max(2),
+  thinking_tokens: z.int().min(0).max(4096).describe("Reasoning budget; 0 turns reasoning off."),
+  answer_tokens: PositiveCountSchema,
+});
+
+export const ThinkleSettingsSchema = z.strictObject({
+  version: SchemaVersionSchema,
+  changelog: z.array(z.strictObject({ version: SchemaVersionSchema, change: NonEmptySchema })).min(1),
+  show_to_readers: z.boolean().describe("Lists the Thinkle page in the menu."),
+  drawing: z.string().regex(/^[a-z0-9-]+\.(?:webp|png)$/).describe("The drawing under static/thinkle/ the page shows."),
+  speakers: z.tuple([NonEmptySchema, NonEmptySchema]).describe("Who says line a, and line b."),
+  page: z.strictObject({
+    title: NonEmptySchema, reveal: NonEmptySchema, footer: NonEmptySchema, story_link: NonEmptySchema,
+    empty: NonEmptySchema,
+  }),
+  page_months: z.int().min(1).max(36).describe("Month files the page keeps."),
+  time_limit_minutes: z.int().min(1).max(350),
+  pick_by: z.enum(["model", "code"]),
+  picks: z.int().min(1).max(5),
+  items_for_model: z.int().min(1).max(100),
+  also_headlines: z.int().min(0).max(5).describe("Other headlines a hot event item carries."),
+  title_words: PositiveCountSchema.describe("Words of a headline the pick reads."),
+  story_chars: PositiveCountSchema.describe("Summary characters the writer reads."),
+  summary_chars_read: PositiveCountSchema.describe("Summary characters the exclusions and factors read."),
+  repeat_days: z.int().min(0).max(60),
+  repeat_overlap: UnitSchema.describe("Headline word overlap that counts as a repeat."),
+  diversity: z.strictObject({ shared_words: PositiveCountSchema, min_word_letters: PositiveCountSchema }),
+  exclusions: z.strictObject({
+    bands: z.array(z.enum(["low", "medium", "high"])),
+    min_summary_chars: CountSchema,
+    words: z.array(z.strictObject({ name: SlugSchema, fields: z.array(FieldSchema).min(1), words: WordsSchema })),
+  }),
+  factors: z.array(ThinkleFactorSchema).min(1),
+  composite_weights: z.strictObject({ funny: UnitSchema, bite: UnitSchema, clarity: UnitSchema, fit: UnitSchema }),
+  models_file: ModelsFileSchema.describe("Preset that picks and writes."),
+  judge_models_file: ModelsFileSchema.describe("Preset that judges and scores."),
+  calls: z.strictObject({ pick: CallSchema, write: CallSchema, judge: CallSchema, score: CallSchema }),
+  sampling: z.strictObject({
+    top_p: UnitSchema, top_k: CountSchema, min_p: UnitSchema, repeat_penalty: z.number().positive(),
+  }),
+  limits: z.strictObject({
+    title: PositiveCountSchema, a: PositiveCountSchema, b: PositiveCountSchema, hidden: PositiveCountSchema,
+    reason: z.int().min(1).max(200),
+  }),
+  known_answers: z.array(z.strictObject({
+    title: NonEmptySchema, a: NonEmptySchema, b: NonEmptySchema, hidden: NonEmptySchema.nullable(),
+    names_real_thing: z.boolean(),
+  })).min(1).describe("Exchanges the judge must answer correctly before it judges the run."),
+}).superRefine((value, ctx) => {
+  const names = value.factors.map(factor => factor.name);
+  if (new Set(names).size !== names.length) reject(ctx, "each factor is named once", ["factors"]);
+  const weights = Object.values(value.composite_weights).reduce((sum, weight) => sum + weight, 0);
+  if (Math.abs(weights - 1) > 1e-9) reject(ctx, "the composite weights add up to 1", ["composite_weights"]);
+});
+export type ThinkleSettings = z.infer<typeof ThinkleSettingsSchema>;

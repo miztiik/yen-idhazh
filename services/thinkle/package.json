@@ -1,0 +1,25 @@
+{
+  "name": "@idhazh/thinkle",
+  "version": "2026.12.31",
+  "private": true,
+  "type": "module",
+  "description": "Build Thinkle, one short satirical exchange a day written from the day's stories.",
+  "exports": {
+    "./contracts": "./src/declare-thinkle-contracts.ts",
+    "./inputs": "./src/read-thinkle-inputs.ts",
+    "./rank": "./src/rank-thinkle-candidates.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}
