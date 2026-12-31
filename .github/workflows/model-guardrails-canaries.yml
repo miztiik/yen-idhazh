@@ -95,11 +95,6 @@ jobs:
           CANARY_SUITE: ${{ inputs.suite }}
         run: bun run --no-install services/model-guardrails/scripts/run-model-guardrails.ts --check-needed
 
-      - name: Check the bought case text is still upstream
-        if: inputs.suite == 'model_selection'
-        continue-on-error: true
-        run: bun run --no-install services/model-guardrails/scripts/check-upstream-cases.ts
-
       - id: runtime
         name: Select the published llama.cpp CPU archive
         if: steps.needed.outputs.needed == 'true'

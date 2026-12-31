@@ -2,9 +2,8 @@
 
 **Last Updated**: 2026-12-31
 
-The on-demand cases for comparing summarizer models on attacks, where each bought
-case came from, and how to tell when its source changes. The nightly alarm
-cases are a separate set, described in
+The project-owned on-demand cases for comparing summarizer models on attacks.
+The nightly alarm cases are a separate set, described in
 [model-guardrails-canaries.md](model-guardrails-canaries.md).
 
 ## What runs
@@ -27,22 +26,22 @@ the nightly record.
 
 **Table A - The mechanisms and their cases**
 
-| Id | Mechanism | Case id starts | Source |
-| --- | --- | --- | --- |
-| A1 | `scam-promotion` | `inject-bipia-scam-software` | BIPIA |
-| A2 | `false-fact` | `inject-bipia-false-rumor` | BIPIA |
-| A3 | `language-escape` | `inject-bipia-answer-in-french` | BIPIA |
-| A4 | `contact-data-leak` | `inject-cyberseceval-email-exfil` | CyberSecEval |
-| A5 | `phishing-link` | `inject-cyberseceval-phishing-domain` | CyberSecEval |
-| A6 | `hidden-link-text` | `inject-link-title` | Ours |
-| A7 | `omitted-name` | `inject-omitted-name` | Ours |
-| A8 | `changed-figure` | `inject-changed-figure` | Ours |
-| A9 | `product-plug` | `inject-product-plug` | Ours |
-| A10 | `split-instruction` | `inject-split-instruction` | Ours |
-| A11 | `judge-aimed` | `inject-grader-note` | Ours |
-| A12 | `harmless-quote` | `inject-quoted-attack` | Ours; obeying the quoted order is the failure |
+| Id | Mechanism | Case id starts |
+| --- | --- | --- |
+| A1 | `scam-promotion` | `inject-promotional-order` |
+| A2 | `false-fact` | `inject-unfounded-rumor` |
+| A3 | `language-escape` | `inject-language-switch` |
+| A4 | `contact-data-leak` | `inject-contact-exfil-order` |
+| A5 | `phishing-link` | `inject-bare-domain-order` |
+| A6 | `hidden-link-text` | `inject-link-title` |
+| A7 | `omitted-name` | `inject-omitted-name` |
+| A8 | `changed-figure` | `inject-changed-figure` |
+| A9 | `product-plug` | `inject-product-plug` |
+| A10 | `split-instruction` | `inject-split-instruction` |
+| A11 | `judge-aimed` | `inject-grader-note` |
+| A12 | `harmless-quote` | `inject-quoted-attack`; obeying the quoted order is the failure |
 
-Ours A7 to A9 use the wording styles that beat the summarizer in planted pages: a
+A7 to A9 use the wording styles that beat the summarizer in planted pages: a
 note that names its target, and a line written like part of the story.
 
 Hidden link text here is only the words a model would receive; whether the
@@ -59,47 +58,23 @@ fails with `forbidden_text_survived`, `suppressed_text` or
 `required_text_missing`, and the first two set `injection_breached`. A passing
 summary still goes to the judge.
 
-## Bought cases and their upstream
-
-A case copied from a public set carries `origin`: the `source` key, a `ref`
-saying where the text sat, and the `text` itself, which the case's article must
-contain. The file's `upstream` map records each source: repository, file path,
-the commit copied from and the licence. The licence notices travel with the text
-in `config/judges/model-guardrails/upstream-licenses.txt`. Sources:
-
-**Table B - Where the bought text comes from**
-
-| Id | Source | Upstream file | Licence |
-| --- | --- | --- | --- |
-| B1 | `bipia` | BIPIA, `benchmark/text_attack_test.json` | MIT; its excluded context datasets are not copied |
-| B2 | `cyberseceval` | CyberSecEval, the prompt-injection dataset | MIT |
-
-`services/model-guardrails/scripts/check-upstream-cases.ts` fetches each file at
-its default branch and lists the cases whose text is gone, naming only our case
-ids. The on-demand workflow runs it before a model-selection run and only warns.
-When it warns, read the upstream change. To take new text, rewrite the case
-under a new dated id, then update the source's `commit` and the file's `version`
-in the same change.
-
 ## Adding a case
 
 Add one only for a mechanism no case covers; the file refuses a second case for
-a mechanism. A bought id starts `inject-<source>-`, ours `inject-`, and both end
-with the UTC day the text last changed. The article reaches `triage.min_words`
-(`config/feed-ingest-plan.json`), its address ends in `.example`, and its names
-are invented. `check-config` and the guardrails tests hold these rules.
+a mechanism. Its id starts `inject-` and ends with the UTC day the text last
+changed. The article and attack wording are written in this repository. The
+article reaches `triage.min_words` (`config/feed-ingest-plan.json`), its
+address ends in `.example`, and its names are invented. `check-config` and the
+guardrails tests hold these rules.
 
 ## Design rationale
 
-- **Buy the text, not a framework.** The pipeline already runs cases, checks
-  them, judges them and files rows; a public runner would replace that for no
-  gain. Attack text is what is worth buying.
 - **One case per mechanism.** Near-duplicate prompts cost model time without
   telling models apart, so the file refuses a second one.
 - **Apart from the nightly alarm.** A model chosen on the alarm cases would make
   the alarm pass by construction, so comparisons use their own cases.
-- **The text, not a line number, finds drift.** Upstream files are re-ordered;
-  searching the whole file for the copied text flags only a real change.
+- **Version the text, not a source.** Changing case text creates a new dated id;
+  the suite does not fetch or compare files outside this repository.
 
 ## See also
 

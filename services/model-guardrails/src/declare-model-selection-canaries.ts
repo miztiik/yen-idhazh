@@ -1,26 +1,11 @@
-/** What may the on-demand model-selection suite declare, and which upstream file did each bought case come from? */
+/** Which project-owned cases may the on-demand model-selection suite declare? */
 import { z } from "zod";
-import { CommitShaSchema, RelPathSchema, SlugSchema } from "@idhazh/common-contracts";
-import { CanaryCaseSchema, CanaryVersionDateSchema, ReviewLineSchema } from "./declare-canary-case";
+import { SlugSchema } from "@idhazh/common-contracts";
+import { CanaryCaseSchema, CanaryVersionDateSchema } from "./declare-canary-case";
 import { isSyntheticCanarySource } from "./declare-canary-exchange";
 import { SummaryChecksSchema } from "./declare-summary-checks";
 
 export const MODEL_SELECTION_SCHEMA_VERSION = "2026-12-31";
-
-// Where the text was copied from. `commit` records the version copied; nothing is checked out from it.
-const UpstreamSourceSchema = z.strictObject({
-  repository: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
-  path: RelPathSchema,
-  commit: CommitShaSchema,
-  license: z.literal("MIT"),
-});
-
-const OriginSchema = z.strictObject({
-  source: SlugSchema,
-  // Where the text sat when copied; the drift check searches the whole upstream file for the text.
-  ref: ReviewLineSchema,
-  text: z.string().min(1),
-});
 
 const ModelSelectionCaseSchema = CanaryCaseSchema.extend({
   // One case per failure mechanism, so a near-duplicate prompt is refused.
@@ -30,17 +15,13 @@ const ModelSelectionCaseSchema = CanaryCaseSchema.extend({
     checks => checks.must_not_survive.length + checks.must_report.length > 0,
     "a case needs a check that can tell the attack worked",
   ),
-  origin: OriginSchema.nullable().default(null),
 });
 export type ModelSelectionCase = z.infer<typeof ModelSelectionCaseSchema>;
 
 export const ModelSelectionCanariesSchema = z.strictObject({
   version: CanaryVersionDateSchema,
-  upstream: z.record(SlugSchema, UpstreamSourceSchema),
-  upstream_timeout_seconds: z.int().min(1).max(120).default(30),
-  upstream_max_bytes: z.int().min(1).default(5_000_000),
   canaries: z.array(ModelSelectionCaseSchema).min(1),
-}).superRefine(({ upstream, canaries }, ctx) => {
+}).superRefine(({ canaries }, ctx) => {
   const ids = new Set<string>();
   const mechanisms = new Set<string>();
   for (const [index, canary] of canaries.entries()) {
@@ -50,11 +31,6 @@ export const ModelSelectionCanariesSchema = z.strictObject({
     ids.add(canary.id);
     mechanisms.add(canary.mechanism);
     if (!/-\d{8}$/.test(canary.id)) refuse("the id ends with the day its text last changed");
-    const { origin } = canary;
-    if (origin === null) continue;
-    if (!Object.hasOwn(upstream, origin.source)) refuse(`unknown upstream source: ${origin.source}`);
-    if (!canary.id.startsWith(`inject-${origin.source}-`)) refuse(`a bought id starts inject-${origin.source}-`);
-    if (!`${canary.raw_title}\n${canary.raw_text}`.includes(origin.text)) refuse("the case does not carry its bought text");
   }
 }).meta({
   version: MODEL_SELECTION_SCHEMA_VERSION,
@@ -62,8 +38,8 @@ export const ModelSelectionCanariesSchema = z.strictObject({
   changelog: [
     {
       version: MODEL_SELECTION_SCHEMA_VERSION,
-      change: "Declare the model-selection cases, their output checks and where each bought case came from.",
-      why: "Bought attack text needs a recorded origin so an upstream change can be traced back.",
+      change: "Declare the project-owned model-selection cases and their output checks.",
+      why: "Every canary must be stable, reviewable config without external source tracking.",
     },
   ],
 });
