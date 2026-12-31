@@ -1,0 +1,43 @@
+{
+  "caption": null,
+  "declared_whole": {
+    "element_id": "quantity-952-961",
+    "text": "222 crore"
+  },
+  "declared_whole_element_id": "quantity-952-961",
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-1jtt30xesvc8aswc",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Central Bank of India: Rs 103 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Bank of India: Rs 67 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Indian Overseas Bank: Rs 52 crore","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-787-796","quantity-952-961"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "46.3963963963963963963963964","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "103 crore; 222 crore","text": null,"time": null,"unit": "%","value": "46.3963963963963963963963964"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-841-849","quantity-952-961"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "30.18018018018018018018018018","version": "2026-10-27"},"element_id": null,"mark_id": "m4","source_text": "67 crore; 222 crore","text": null,"time": null,"unit": "%","value": "30.18018018018018018018018018"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-886-894","quantity-952-961"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "23.42342342342342342342342342","version": "2026-10-27"},"element_id": null,"mark_id": "m5","source_text": "52 crore; 222 crore","text": null,"time": null,"unit": "%","value": "23.42342342342342342342342342"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Amounts Mr Danve Linked to Three Banks",
+  "type": "pie",
+  "version": "2026-11-25"
+}

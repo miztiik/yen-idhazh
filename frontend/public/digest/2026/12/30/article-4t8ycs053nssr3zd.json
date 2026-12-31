@@ -1,0 +1,39 @@
+{
+  "caption": null,
+  "declared_whole": {
+    "element_id": "quantity-211-223",
+    "text": "69,928 crore"
+  },
+  "declared_whole_element_id": "quantity-211-223",
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-4t8ycs053nssr3zd",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Fresh equity capital (Rs 53,180 crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Value of merged Indian branches (Rs 16,748 crore)","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-80-92","quantity-211-223"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "76.04965106967166228120352362","version": "2026-10-27"},"element_id": null,"mark_id": "m2","source_text": "53,180 crore; 69,928 crore","text": null,"time": null,"unit": "%","value": "76.04965106967166228120352362"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-2468-2480","quantity-211-223"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "23.95034893032833771879647638","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "16,748 crore; 69,928 crore","text": null,"time": null,"unit": "%","value": "23.95034893032833771879647638"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "SMBC's proposed investment in Yes Bank",
+  "type": "pie",
+  "version": "2026-11-25"
+}
