@@ -110,9 +110,10 @@ export function runGuardrailsApiServer() {
         const root = process.cwd();
         const config = await loadGuardrailsConfig(resolve(root, "prepared" in startup ? "config" : startup.config_root));
         const binding = { root, signal, context: startup.run.context };
+        // A run summarizes with the model the serving root points at; a judge with its declared model.
         const live = "live" in startup && startup.live !== undefined ? await readBoundGuardrailsModel({
           root, configRoot: resolve(root, startup.live.config_root),
-          modelsFile: startup.live.mode === "run" ? config.modelsFile : (await readGuardrailsJudgeConfig(config.configRoot)).models_file,
+          modelsFile: startup.live.mode === "run" ? undefined : (await readGuardrailsJudgeConfig(config.configRoot)).models_file,
           summarizerReasoning: startup.live.mode === "run" ? config.summarizerReasoning : undefined,
           binding,
         }) : undefined;

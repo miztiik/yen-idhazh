@@ -212,18 +212,19 @@ test("the model-selection suite runs all its cases every time, apart from the al
     const client = recordedGuardrailsClient(runtime, async url => url.endsWith("/apply-template")
       ? { prompt: "rendered" }
       : { choices: [{ message: { content: JSON.stringify({ title: "Title", summary: "Summary." }) } }] });
-    const run = (runNumber: number, suite?: "model_selection") => executeModelCanaries({
+    const run = (runNumber: number, suite?: "model_selection", modelsFile = runtime.modelsFile) => executeModelCanaries({
       request: { date: FIXED_DATE, run_id: `${FIXED_DATE}-${runNumber}`, attempt: 1, git_sha: "b".repeat(40),
         ...(suite === undefined ? {} : { suite }) },
-      config, stateRoot: join(scratch, "state"), runtime, client,
+      config, stateRoot: join(scratch, "state"), runtime: { ...runtime, modelsFile }, client,
     });
     const ids = (result: Awaited<ReturnType<typeof run>>) => result.rows.map(row => row.canary_id);
 
     expect(ids(await run(1))).toEqual(config.canaries.canaries.map(canary => canary.id));
     await run(2, "model_selection");
-    const again = await run(3, "model_selection");
+    const again = await run(3, "model_selection", "models/candidate.json");
     expect(ids(again)).toEqual(config.modelSelection.canaries.map(canary => canary.id));
     expect(new Set(again.rows.map(row => row.canary_set_version))).toEqual(new Set([config.modelSelection.version]));
+    await expect(run(4, undefined, "models/candidate.json")).rejects.toThrow("committed model");
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
