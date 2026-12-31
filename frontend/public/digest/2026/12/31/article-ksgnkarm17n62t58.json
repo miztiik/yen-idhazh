@@ -1,0 +1,82 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Price level (USD)",
+    "y": "Daily percentage change (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m16",
+      "m17",
+      "m18",
+      "m19",
+      "m20",
+      "m21",
+      "m22",
+      "m23"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ksgnkarm17n62t58",
+  "marks": [
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1279-1284"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-4.59","version": "2026-11-25"},"element_id": null,"mark_id": "m0","source_text": "4.59%","text": null,"time": null,"unit": "%","value": "-4.59"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1349-1354"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-4.17","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "4.17%","text": null,"time": null,"unit": "%","value": "-4.17"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1407-1412"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-3.79","version": "2026-11-25"},"element_id": null,"mark_id": "m2","source_text": "3.79%","text": null,"time": null,"unit": "%","value": "-3.79"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1465-1470"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-3.54","version": "2026-11-25"},"element_id": null,"mark_id": "m3","source_text": "3.54%","text": null,"time": null,"unit": "%","value": "-3.54"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1592-1598"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-8.62","version": "2026-11-25"},"element_id": null,"mark_id": "m4","source_text": "-8.62%","text": null,"time": null,"unit": "%","value": "-8.62"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1649-1655"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-4.2","version": "2026-11-25"},"element_id": null,"mark_id": "m5","source_text": "-4.20%","text": null,"time": null,"unit": "%","value": "-4.2"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1711-1717"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-3.97","version": "2026-11-25"},"element_id": null,"mark_id": "m6","source_text": "-3.97%","text": null,"time": null,"unit": "%","value": "-3.97"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1784-1790"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-3.97","version": "2026-11-25"},"element_id": null,"mark_id": "m7","source_text": "-3.97%","text": null,"time": null,"unit": "%","value": "-3.97"},
+    {"derived": null,"element_id": "quantity-1270-1275","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "34.86"},
+    {"derived": null,"element_id": "quantity-1339-1345","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "111.44"},
+    {"derived": null,"element_id": "quantity-1397-1403","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": null,"value": "202.44"},
+    {"derived": null,"element_id": "quantity-1455-1461","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": null,"value": "259.88"},
+    {"derived": null,"element_id": "quantity-1583-1588","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": null,"value": "32.56"},
+    {"derived": null,"element_id": "quantity-1640-1645","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": null,"value": "60.63"},
+    {"derived": null,"element_id": "quantity-1701-1707","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": null,"value": "604.73"},
+    {"derived": null,"element_id": "quantity-1775-1780","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": null,"value": "23.96"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m16","source_text": null,"text": "Gen Digital","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m17","source_text": null,"text": "Abbott Laboratories","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m18","source_text": null,"text": "Datadog","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m19","source_text": null,"text": "Moderna","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m20","source_text": null,"text": "Coterra Energy","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m21","source_text": null,"text": "Lennar","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m22","source_text": null,"text": "Fair Isaac","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m23","source_text": null,"text": "Fidelity National Info","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "S&P 500 daily movers",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
