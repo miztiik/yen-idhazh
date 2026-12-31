@@ -9,6 +9,7 @@ const FieldSchema = z.enum(["title", "summary"]);
 const WordSchema = z.string().regex(/^[a-z]+\*?$/);
 const WordsSchema = z.array(WordSchema).min(1);
 const ModelsFileSchema = z.string().regex(/^models\/[a-z0-9.-]+\.json$/);
+const PromptFileSchema = z.string().regex(/^prompts\/thinkle\/[a-z0-9-]+\.txt$/);
 
 export const ThinkleFactorSchema = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -48,6 +49,15 @@ export const ThinkleSettingsSchema = z.strictObject({
   }),
   page_months: z.int().min(1).max(36).describe("Month files the page keeps."),
   time_limit_minutes: z.int().min(1).max(350),
+  api: z.strictObject({
+    hostname: z.enum(["127.0.0.1", "::1"]),
+    port: z.int().min(1).max(65535),
+    max_request_bytes: PositiveCountSchema,
+    body_read_timeout_ms: PositiveCountSchema,
+  }),
+  prompts: z.strictObject({ pick: PromptFileSchema, world: PromptFileSchema, write: PromptFileSchema }),
+  examples_file: z.string().regex(/^thinkle\/[a-z0-9-]+\.json$/),
+  rewrite_note: NonEmptySchema.describe("Told to the writer, with the names, when a draft named real things."),
   pick_by: z.enum(["model", "code"]),
   picks: z.int().min(1).max(5),
   items_for_model: z.int().min(1).max(100),

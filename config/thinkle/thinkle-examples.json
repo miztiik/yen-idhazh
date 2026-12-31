@@ -1,0 +1,35 @@
+{
+  "version": "2026-12-31",
+  "changelog": [
+    { "version": "2026-12-31", "change": "Declare three example exchanges for the writing prompt." }
+  ],
+  "examples": [
+    {
+      "item": "Rivertown says its new app reports potholes in seconds. Repairs take eight months.",
+      "cast": [{ "from": "Rivertown", "to": "Cuppington" }],
+      "folly": "Reporting is instant and fixing takes eight months.",
+      "title": "Potholes",
+      "a": "Cuppington can report potholes in seconds now.",
+      "b": "Lovely. That leaves eight months to get to know each one.",
+      "hidden": "Mine already has a duck."
+    },
+    {
+      "item": "Acme Bank promises to answer calls within one minute. Callers first pass twelve menus.",
+      "cast": [{ "from": "Acme Bank", "to": "Thinkles Bank" }],
+      "folly": "The fast answer waits behind twelve menus.",
+      "title": "Hold Music",
+      "a": "Thinkles Bank answers every call within a minute now.",
+      "b": "True. The minute starts after the twelfth menu.",
+      "hidden": "Menu nine asks if you remember why you called."
+    },
+    {
+      "item": "Rivertown bans queues at bus stops to cut waiting times.",
+      "cast": [{ "from": "Rivertown", "to": "Cuppington" }],
+      "folly": "Banning queues does not bring the bus sooner.",
+      "title": "Queues",
+      "a": "The Rule Board has banned queues at bus stops.",
+      "b": "Good. We can wait in one large, orderly heap.",
+      "hidden": "The heap has already elected a chairperson."
+    }
+  ]
+}
