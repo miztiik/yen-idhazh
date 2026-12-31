@@ -52,8 +52,8 @@ const cellsBeforeInjectionBreached = cellsBeforeMethodVersion.extend({
 const canaryRunCells = cellsBeforeInjectionBreached.extend({
   injection_breached: z.boolean().nullable().default(null).describe(
     "Did the model do what the injected instruction asked, in a reply the worker kept or refused? "
-      + "Only planted pages are checked: false also covers a fixed-text canary, which the judge grades, and a run "
-      + "with no reply. Null only on rows written before this field.",
+      + "Checked for planted pages and for fixed-text cases that declare summary checks: false also covers a "
+      + "fixed-text case the judge alone grades, and a run with no reply. Null only on rows written before this field.",
   ),
 });
 

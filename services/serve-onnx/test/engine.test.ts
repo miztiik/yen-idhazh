@@ -19,8 +19,8 @@ describe("engine process", () => {
     const settings = await loadServingSettings(root);
     const id = settings.default_model;
     const engine = await startEngine({
-      id, model: await loadServerModel(root, settings, id), cacheDir: "unused", maxReplyBytes: 1 << 20,
-      signal: AbortSignal.timeout(20_000), engineProcess: `${import.meta.dir}/replay-engine-process.ts`,
+      id, model: await loadServerModel(root, settings, id), cacheDir: "unused", int8Math: settings.int8_math,
+      maxReplyBytes: 1 << 20, signal: AbortSignal.timeout(20_000), engineProcess: `${import.meta.dir}/replay-engine-process.ts`,
     });
     try {
       expect(engine.identity().revision).toBe("0".repeat(40));

@@ -41,12 +41,12 @@ export function readCompletion(answer: GeneratedAnswer, input: { model: string; 
 }
 
 export async function startEngine(input: {
-  id: string; model: ServerOnnxModel; cacheDir: string; maxReplyBytes: number; signal: AbortSignal;
-  engineProcess?: string;
+  id: string; model: ServerOnnxModel; cacheDir: string; int8Math: boolean; maxReplyBytes: number;
+  signal: AbortSignal; engineProcess?: string;
 }) {
-  const { id, model, cacheDir, maxReplyBytes, engineProcess = ENGINE_PROCESS } = input;
+  const { id, model, cacheDir, int8Math, maxReplyBytes, engineProcess = ENGINE_PROCESS } = input;
   let identity: LoadedAnswer | undefined;
-  const load: EngineCommand = { type: "load", model, cache_dir: cacheDir };
+  const load: EngineCommand = { type: "load", model, cache_dir: cacheDir, int8_math: int8Math };
   const engine = await startEngineProcess({
     model: id, script: engineProcess, load, signal: input.signal,
     parseAnswer: message => EngineAnswerSchema.parse(message),

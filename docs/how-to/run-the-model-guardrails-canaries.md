@@ -1,6 +1,6 @@
 # Run the model-guardrails canaries
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-31
 
 Run the canary jobs and the judge now, and read their rows. Every digest run
 already runs both canary jobs, so this is for checking a change - to the model,
@@ -114,6 +114,24 @@ night, so treat that night's grades as unconfirmed.
 The job's elapsed time is the `task-performance` row for task
 `run-model-guardrails-canaries`, and the machine it drew is its `host-fingerprint`
 row.
+
+## Compare models on the model-selection suite
+
+Dispatch the on-demand workflow with the
+[model-selection suite](../architecture/summarize/model-guardrails-model-selection.md).
+It runs every case on the summarizer and then the judge. `models_file` names a
+candidate preset under `config/models/`; leave it out to run the committed model:
+
+```powershell
+@{ suite = 'model_selection'; models_file = 'models/<name>.json'; commit_ledgers = 'true' } |
+  ConvertTo-Json -Compress |
+  gh workflow run model-guardrails-canaries.yml --ref main --json
+```
+
+The run summary names the model it used, and each row records it as `model_id`.
+Set `commit_ledgers` to `false` to read the run's summary without filing rows.
+The run also prints a table of the bought cases' upstream files: a case listed as
+gone, or a source it could not read, means that case needs review.
 
 ## See also
 

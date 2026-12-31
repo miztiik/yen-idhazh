@@ -10,7 +10,9 @@ import {
 const Count = z.int().nonnegative();
 
 export const EngineCommandSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("load"), model: ServerOnnxModelSchema, cache_dir: z.string().min(1) }),
+  z.strictObject({
+    type: z.literal("load"), model: ServerOnnxModelSchema, cache_dir: z.string().min(1), int8_math: z.boolean(),
+  }),
   z.strictObject({ type: z.literal("render"), request: RenderRequestSchema }),
   z.strictObject({ type: z.literal("tokenize"), request: TokenizeRequestSchema }),
   z.strictObject({ type: z.literal("generate"), request: CompletionRequestSchema }),

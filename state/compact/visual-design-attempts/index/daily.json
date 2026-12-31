@@ -58,7 +58,8 @@
     {"bytes": 80377,"covers": "2026-12-25","file_sha256": "1deaa53b4ba30c8f3934e1289477b31c38a5ca2f4edbeba273300a0deb5aaf0c","rows": 800},
     {"bytes": 88627,"covers": "2026-12-26","file_sha256": "2076cc595fa398cb53c58e65eed3bc1aef3d772883d73918a0ea144ed3f8c8fd","rows": 902},
     {"bytes": 81143,"covers": "2026-12-27","file_sha256": "78d21733f2224432e21001f3e9d34af05401909c466b7e43478c87b9fedab933","rows": 800},
-    {"bytes": 47503,"covers": "2026-12-28","file_sha256": "68c416f8ac9191001e29a84ff1deb90a457d9ec1740387d42c427091ddd463cf","rows": 400}
+    {"bytes": 47503,"covers": "2026-12-28","file_sha256": "68c416f8ac9191001e29a84ff1deb90a457d9ec1740387d42c427091ddd463cf","rows": 400},
+    {"bytes": 101480,"covers": "2026-12-29","file_sha256": "baf76d39256787eeb3974725bc7d9e0f763de3beac4da088376171e0cf2b37a3","rows": 1000}
   ],
   "ledger": "visual-design-attempts",
   "period": "daily",

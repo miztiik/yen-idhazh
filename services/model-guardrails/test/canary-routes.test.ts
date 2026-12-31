@@ -32,7 +32,9 @@ import { loadGuardrailsDeliveryRegistrations, verifyGuardrailsDeliveryFiles } fr
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const DATE = "2026-12-11";
 const RUN_ID = `${DATE}-1`;
+const { modelsFile } = await loadGuardrailsConfig(join(repoRoot, "config"));
 const runtime: ActiveModelRuntime = {
+  modelsFile,
   modelId: "sample-model",
   modelSha256: "b".repeat(64),
   baseUrl: "http://127.0.0.1:8080",

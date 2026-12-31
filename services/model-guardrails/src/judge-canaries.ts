@@ -393,7 +393,9 @@ export async function executeJudgeCanaries(input: {
   }
   const calibrationPassed = calibrationChecked === selfChecks.cases.length && calibrationWrong === 0;
 
-  const fixedTextById = new Map(config.canaries.canaries.map(item => [item.id, item]));
+  const fixedTextById = new Map(
+    [...config.canaries.canaries, ...config.modelSelection.canaries].map(item => [item.id, item]),
+  );
   const rows: z.infer<typeof CanaryVerdictRowSchema>[] = [];
   for (const row of pending) {
     input.signal?.throwIfAborted();

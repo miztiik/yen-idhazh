@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category",
+    "y": "Number of People"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-xkrt6ds1s1n448cj",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "People feared trapped (Gund Gulshaik)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Confirmed deaths (J&K Deputy CM)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "People evacuated to Sonarwein","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-358-367","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "people","value": "60"},
+    {"derived": null,"element_id": "quantity-2548-2557","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "people","value": "28"},
+    {"derived": null,"element_id": "quantity-2181-2190","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "people","value": "36"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Gurez Avalanche Casualties and Evacuations",
+  "type": "dot",
+  "version": "2026-11-25"
+}

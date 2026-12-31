@@ -55,7 +55,7 @@ export function guardrailsModelReading(
     chatTemplateKwargs: entry.chat_template_kwargs, thinking: thinkingEnabled,
   });
   return {
-    modelId: entry.id, modelSha256: checked.files[0].content_id.digest, baseUrl: preset.native.url,
+    modelsFile, modelId: entry.id, modelSha256: checked.files[0].content_id.digest, baseUrl: preset.native.url,
     timeoutMs: preset.request_timeout_ms, sampling: entry.sampling,
     cachePrompt: Object.hasOwn(entry.server, "--cache-prompt") && entry.server["--cache-prompt"] !== false,
     chatTemplateKwargs, thinkingEnabled, reasoningDelimiters: entry.reasoning_delimiters,
@@ -63,7 +63,7 @@ export function guardrailsModelReading(
 }
 
 export async function readBoundGuardrailsModel(input: {
-  root: string; configRoot: string; modelsFile: string; summarizerReasoning?: SummarizerReasoning | undefined;
+  root: string; configRoot: string; modelsFile?: string | undefined; summarizerReasoning?: SummarizerReasoning | undefined;
   binding: Parameters<typeof createBoundServingClient>[0];
 }) {
   const preset = await readServingPreset({

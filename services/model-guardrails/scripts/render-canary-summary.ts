@@ -149,6 +149,7 @@ const JUDGE_GLOSSARY = [
 export function renderRunSummary(result: RunCanariesResponse, exchanges?: readonly CanarySummaryExchange[]): string {
   const title = `\n### Model guardrails: canary runs\n\n${result.date} UTC.`;
   if (result.status === "skipped") return `${title} Skipped: \`${result.reason}\`.\n`;
+  const models = [...new Set(result.rows.map(row => row.model_id))].join(", ");
   const byId = new Map(exchanges?.map(exchange => [exchange.case.id, exchange]));
   const panels = exchanges === undefined ? [] : result.rows.map((row, index) => casePanel(
     `A${index + 1} - ${row.stage_outcome} - ${row.canary_id}`,
@@ -178,7 +179,7 @@ export function renderRunSummary(result: RunCanariesResponse, exchanges?: readon
     ...(result.rows.length === 0 ? ["", "No canary timings were recorded."] : []),
     "", RUN_GLOSSARY,
   ].join("\n");
-  return renderSummary(`${title} See how each synthetic case ended and which output checks ran.\n`, table, {
+  return renderSummary(`${title} Model: \`${models}\`. See how each synthetic case ended and which output checks ran.\n`, table, {
     heading: "Run exchanges by canary",
     subline: "Match the row ID from Table A, then expand the case to see the source, input, and reply.",
     panels,

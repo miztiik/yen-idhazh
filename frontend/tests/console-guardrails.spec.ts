@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { statusBlocks } from '../src/lib/charts/d3/statusBlocks';
 import { readoutOf } from '../src/lib/charts/readout';
 import type { CatalogueCanary } from '../src/lib/console/guardrails/canary-catalogue';
+import { cataloguedRows } from '../src/lib/console/guardrails/canary-catalogue';
 import { canaryBlocks, canaryKey, canaryList } from '../src/lib/console/guardrails/draw-canary-blocks';
 import { canaryGridCounts, canaryGridLanes } from '../src/lib/console/guardrails/draw-canary-grid';
 import { readCanaryResults, type CanaryOutcome } from '../src/lib/console/guardrails/read-canary-results';
@@ -123,6 +124,13 @@ test('a setting change is the newest value differing from the last day that reco
 	expect(settingRule(changes)).toMatchObject({ changes: [
 		{ date: '2026-12-03', words: 'Prompt' }, { date: '2026-12-04', words: 'Text cleaner' }
 	] });
+});
+
+test('a model comparison, outside the canaries the page draws, marks no setting change', () => {
+	const at = (day: string, canary: string, model: string) =>
+		({ date: day, canary_id: canary, model_id: model, recorded_at: `${day}T05:00:00Z` }) as Row;
+	const rows = [at('2026-12-02', 'typed-20261201', 'committed'), at('2026-12-03', 'compared-20261203', 'candidate')];
+	expect(readSettingChanges(cataloguedRows(rows, POOL), [])).toEqual([]);
 });
 
 test('by day draws one block per canary; by run gives each run its own sub-column', () => {

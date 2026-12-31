@@ -177,7 +177,7 @@ and the remedy is more slices, never fewer cases. The fields are declared in
 The job log shows the answers as they arrive;
 [the report](#read-the-report-and-rule-on-pairs) reads the result files. The
 latest run's
-[readings](../reference/benchmarks/what-five-judges-answer-on-near-line-pairs.md)
+[readings](../reference/benchmarks/which-judge-matches-ruled-same-event-pairs.md)
 are recorded. A measured difference picks the next test, not a production model,
 prompt or policy change.
 

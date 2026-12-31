@@ -165,6 +165,10 @@ test("planned but unaccounted stories and configured canaries are refused", asyn
   leaked.verticals.find((vertical) => vertical.id === "ai")!.count--;
   writeDay(leaked);
   expect((await check()).faults.join("\n")).toContain("quarantined canary");
+  const compared = JSON.parse(readFileSync(join(root, "config", "judges", "model-guardrails", "model-selection-canaries.json"), "utf8")) as { canaries: { id: string }[] };
+  leaked.items[2]!.item_id = compared.canaries[0]!.id;
+  writeDay(leaked);
+  expect((await check()).faults.join("\n")).toContain("quarantined canary");
 });
 
 test.each([

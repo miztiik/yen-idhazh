@@ -27,12 +27,17 @@ import { requestGuardrailsSummary } from "./request-guardrails-summary";
 import { syntheticCanaryCase } from "./record-canary-exchange";
 import type { CanaryExchangeReport } from "./record-canary-exchange";
 
+/** `alarm` is the nightly set; `model_selection` is the on-demand set for comparing models. */
+export const CanarySuiteSchema = z.enum(["alarm", "model_selection"]);
+export type CanarySuite = z.infer<typeof CanarySuiteSchema>;
+
 export const RunCanariesRequestSchema = z.strictObject({
   date: DateStampSchema,
   run_id: RunIdSchema,
   attempt: PositiveCountSchema,
   git_sha: CommitShaSchema,
   pipeline_name: JobNameSchema.default("digest"),
+  suite: CanarySuiteSchema.default("alarm"),
   force: z.boolean().default(false),
   seed_override: z.int().nonnegative().optional(),
 });
@@ -100,6 +105,11 @@ export async function executeModelCanaries(input: {
   const { config } = input;
   const clock = input.now ?? (() => new Date());
   const readRoots = input.readStateRoots ?? [input.stateRoot];
+  const suite = req.suite === "model_selection" ? config.modelSelection : config.canaries;
+  // The alarm watches the committed model, so only a model-selection run may try another one.
+  if (req.suite === "alarm" && input.runtime.modelsFile !== config.modelsFile) {
+    throw new Error("The alarm suite runs only the committed model");
+  }
 
   if (config.canaryRunsRegistration.lifecycle_status !== "active") {
     return {
@@ -107,13 +117,14 @@ export async function executeModelCanaries(input: {
       reason: "ledger_not_active",
       date: req.date,
       run_id: req.run_id,
-      canary_count: config.canaries.canaries.length,
+      canary_count: suite.canaries.length,
       rows: [],
       files: [],
     };
   }
 
-  const canaries = req.force ? config.canaries.canaries : await readPendingCanaries({
+  // A model-selection run compares models, so it always runs every case.
+  const canaries = req.suite === "model_selection" || req.force ? suite.canaries : await readPendingCanaries({
     stateRoot: readRoots,
     config,
     date: req.date,
@@ -124,7 +135,7 @@ export async function executeModelCanaries(input: {
       reason: "already_recorded_for_day",
       date: req.date,
       run_id: req.run_id,
-      canary_count: config.canaries.canaries.length,
+      canary_count: suite.canaries.length,
       rows: [],
       files: [],
     };
@@ -143,7 +154,7 @@ export async function executeModelCanaries(input: {
       date: req.date,
       runId: req.run_id,
       canary,
-      canarySetVersion: config.canaries.version,
+      canarySetVersion: suite.version,
       modelId: runtime.modelId,
       modelSha256: runtime.modelSha256,
       promptSha256: config.promptSha256,

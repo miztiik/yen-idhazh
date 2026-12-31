@@ -16,8 +16,8 @@ import { JudgeCanariesResponseSchema } from "../src/declare-judge-api";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { readJudgeProgress } from "../src/declare-judge-progress";
 import { loadGuardrailsConfig } from "../src/load-canaries";
-import { readPendingCanaries } from "../src/run-canaries";
-import type { RunCanariesResponse } from "../src/run-canaries";
+import { CanarySuiteSchema, readPendingCanaries } from "../src/run-canaries";
+import type { CanarySuite, RunCanariesResponse } from "../src/run-canaries";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import type { GuardrailsMode } from "../src/verify-guardrails-outputs";
 import { callGuardrailsListener } from "./call-guardrails-listener";
@@ -31,12 +31,12 @@ type GuardrailsResponse = (
   { mode: "judge"; result: JudgeCanariesResponse } | { mode: "run"; result: RunCanariesResponse }
 ) & { exchanges: CanarySummaryExchange[] | undefined };
 
-async function checkShouldRun(root: string, date: string, force: boolean): Promise<boolean> {
+async function checkShouldRun(root: string, date: string, force: boolean, suite: CanarySuite): Promise<boolean> {
   const config = await loadGuardrailsConfig(join(root, "config"));
   if (config.canaryRunsRegistration.lifecycle_status !== "active") {
     return false;
   }
-  if (force) {
+  if (force || suite === "model_selection") {
     return true;
   }
   const pending = await readPendingCanaries({
@@ -61,6 +61,7 @@ function deliveryCommitMessage(mode: GuardrailsMode, date: string, hasGuardrails
 async function main(workflowSignal: AbortSignal): Promise<void> {
   const root = resolve(process.cwd());
   const force = process.env.FORCE_CANARIES === "true";
+  const suite = CanarySuiteSchema.parse(process.env.CANARY_SUITE || "alarm");
   const { values } = parseArgs({
     options: {
       "check-needed": { type: "boolean" }, mode: { type: "string", default: "run" },
@@ -70,12 +71,12 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
 
   if (values["check-needed"]) {
     const date = readGuardrailsDate(process.env);
-    const needed = await checkShouldRun(root, date, force);
+    const needed = await checkShouldRun(root, date, force, suite);
     const outPath = process.env.GITHUB_OUTPUT;
     if (outPath) {
       await appendFile(outPath, `needed=${needed ? "true" : "false"}\n`, "utf8");
     }
-    process.stdout.write(`${recordEventLine({ event: "model_guardrails_check", date, needed, force })}\n`);
+    process.stdout.write(`${recordEventLine({ event: "model_guardrails_check", date, needed, force, suite })}\n`);
     return;
   }
 
@@ -107,7 +108,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     const endpoint = mode === "judge" ? JUDGE_MODEL_CANARIES_PATH : RUN_MODEL_CANARIES_PATH;
     const payload = mode === "judge"
       ? { date, run_id: runId, attempt, git_sha: gitSha, pipeline_name: pipelineName }
-      : { date, run_id: runId, attempt, git_sha: gitSha, pipeline_name: pipelineName, force };
+      : { date, run_id: runId, attempt, git_sha: gitSha, pipeline_name: pipelineName, force, suite };
     return callGuardrailsListener({
       root,
       directory,
