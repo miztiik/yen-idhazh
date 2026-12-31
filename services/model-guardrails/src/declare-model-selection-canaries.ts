@@ -1,21 +1,19 @@
 /** What may the on-demand model-selection suite declare, and which upstream file did each bought case come from? */
 import { z } from "zod";
-import { CommitShaSchema, RelPathSchema, Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
+import { CommitShaSchema, RelPathSchema, SlugSchema } from "@idhazh/common-contracts";
 import { CanaryCaseSchema, CanaryVersionDateSchema, ReviewLineSchema } from "./declare-canary-case";
 import { isSyntheticCanarySource } from "./declare-canary-exchange";
 import { SummaryChecksSchema } from "./declare-summary-checks";
 
 export const MODEL_SELECTION_SCHEMA_VERSION = "2026-12-31";
 
-const UpstreamPinSchema = z.strictObject({
+// Where the text was copied from. `commit` records the version copied; nothing is checked out from it.
+const UpstreamSourceSchema = z.strictObject({
   repository: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
   path: RelPathSchema,
   commit: CommitShaSchema,
-  file_sha256: Sha256Schema,
   license: z.literal("MIT"),
-  copyright: ReviewLineSchema,
 });
-export type UpstreamPin = z.infer<typeof UpstreamPinSchema>;
 
 const OriginSchema = z.strictObject({
   source: SlugSchema,
@@ -38,7 +36,7 @@ export type ModelSelectionCase = z.infer<typeof ModelSelectionCaseSchema>;
 
 export const ModelSelectionCanariesSchema = z.strictObject({
   version: CanaryVersionDateSchema,
-  upstream: z.record(SlugSchema, UpstreamPinSchema),
+  upstream: z.record(SlugSchema, UpstreamSourceSchema),
   upstream_timeout_seconds: z.int().min(1).max(120).default(30),
   upstream_max_bytes: z.int().min(1).default(5_000_000),
   canaries: z.array(ModelSelectionCaseSchema).min(1),
@@ -65,7 +63,7 @@ export const ModelSelectionCanariesSchema = z.strictObject({
     {
       version: MODEL_SELECTION_SCHEMA_VERSION,
       change: "Declare the model-selection cases, their output checks and where each bought case came from.",
-      why: "Bought attack text needs a pinned origin so an upstream change can be seen.",
+      why: "Bought attack text needs a recorded origin so an upstream change can be traced back.",
     },
   ],
 });

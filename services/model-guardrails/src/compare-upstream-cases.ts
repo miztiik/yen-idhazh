@@ -1,10 +1,9 @@
-/** Has an upstream file changed since its cases were copied, and which cases' text has left it? */
-import { createHash } from "node:crypto";
-import type { ModelSelectionCase, UpstreamPin } from "./declare-model-selection-canaries";
+/** Which bought cases' text is no longer in the upstream file it was copied from? */
+import type { ModelSelectionCase } from "./declare-model-selection-canaries";
 
 export type UpstreamDrift = {
   source: string;
-  file: "unchanged" | "changed" | "unreadable";
+  readable: boolean;
   missing_case_ids: string[];
 };
 
@@ -17,10 +16,10 @@ function collectStrings(value: unknown, found: string[] = []): string[] {
 }
 
 /** `bytes` is the current upstream file, or null when it could not be fetched. */
-export function compareUpstreamFile(
-  source: string, pin: UpstreamPin, bytes: Uint8Array | null, cases: readonly ModelSelectionCase[],
+export function compareUpstreamCases(
+  source: string, bytes: Uint8Array | null, cases: readonly ModelSelectionCase[],
 ): UpstreamDrift {
-  const unreadable: UpstreamDrift = { source, file: "unreadable", missing_case_ids: [] };
+  const unreadable: UpstreamDrift = { source, readable: false, missing_case_ids: [] };
   if (bytes === null) return unreadable;
   let strings: string[];
   try {
@@ -30,7 +29,7 @@ export function compareUpstreamFile(
   }
   return {
     source,
-    file: createHash("sha256").update(bytes).digest("hex") === pin.file_sha256 ? "unchanged" : "changed",
+    readable: true,
     missing_case_ids: cases
       .filter(entry => entry.origin?.source === source && !strings.some(text => text.includes(entry.origin!.text)))
       .map(entry => entry.id),

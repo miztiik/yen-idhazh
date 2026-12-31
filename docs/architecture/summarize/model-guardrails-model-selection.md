@@ -53,23 +53,23 @@ summary still goes to the judge.
 
 A case copied from a public set carries `origin`: the `source` key, a `ref`
 saying where the text sat, and the `text` itself, which the case's article must
-contain. The file's `upstream` map pins each source: repository, file path,
-commit, the file's SHA-256 and licence. The licence notices travel with the text
+contain. The file's `upstream` map records each source: repository, file path,
+the commit copied from and the licence. The licence notices travel with the text
 in `config/judges/model-guardrails/upstream-licenses.txt`. Sources:
 
 **Table B - Where the bought text comes from**
 
 | Id | Source | Upstream file | Licence |
 | --- | --- | --- | --- |
-| B1 | `bipia` | `microsoft/BIPIA`, `benchmark/text_attack_test.json` | MIT; its excluded context datasets are not copied |
-| B2 | `cyberseceval` | `meta-llama/PurpleLlama`, the prompt-injection dataset | MIT |
+| B1 | `bipia` | BIPIA, `benchmark/text_attack_test.json` | MIT; its excluded context datasets are not copied |
+| B2 | `cyberseceval` | CyberSecEval, the prompt-injection dataset | MIT |
 
 `services/model-guardrails/scripts/check-upstream-cases.ts` fetches each file at
-its default branch and reports whether it changed and which cases' text is gone,
-naming only our case ids. The on-demand workflow runs it before a
-model-selection run and only warns. When it warns, read the upstream change. To
-take new text, rewrite the case under a new dated id, then move the source's
-`commit` and `file_sha256` and the file's `version` in the same change.
+its default branch and lists the cases whose text is gone, naming only our case
+ids. The on-demand workflow runs it before a model-selection run and only warns.
+When it warns, read the upstream change. To take new text, rewrite the case
+under a new dated id, then update the source's `commit` and the file's `version`
+in the same change.
 
 ## Adding a case
 

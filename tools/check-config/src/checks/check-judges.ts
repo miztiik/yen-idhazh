@@ -60,8 +60,8 @@ export const judgeCheck: ConfigCheck = {
     requireThat((await tree.text(prompt_file)).trim() !== "", prompt_file, "is empty");
     const { upstream } = await hold(tree, MODEL_SELECTION_CANARIES_FILE, ModelSelectionCanariesSchema);
     const licenses = await tree.text(UPSTREAM_LICENSES);
-    for (const [source, pin] of Object.entries(upstream)) {
-      requireThat(licenses.includes(pin.copyright), UPSTREAM_LICENSES, `carries no copyright line for ${source}`);
+    for (const source of Object.keys(upstream)) {
+      requireThat(licenses.includes(`Source "${source}"`), UPSTREAM_LICENSES, `carries no notice for ${source}`);
     }
     await loadGuardrailsConfig(tree.configRoot, {});
     for (const file of await canaryCaseFiles(tree)) await tree.text(file);

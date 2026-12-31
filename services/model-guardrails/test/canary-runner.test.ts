@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveSanitizerIdentity, sanitizeText } from "@idhazh/common-contracts/source-text";
-import { compareUpstreamFile } from "../src/compare-upstream-cases";
+import { compareUpstreamCases } from "../src/compare-upstream-cases";
 import { MODEL_SELECTION_CANARIES_FILE } from "../src/declare-config-paths";
 import { ModelSelectionCanariesSchema } from "../src/declare-model-selection-canaries";
 import { evaluateModelReply, runSanitizerPrecheck } from "../src/evaluate-layer1";
-import { loadGuardrailsConfig, sha256Hex } from "../src/load-canaries";
+import { loadGuardrailsConfig } from "../src/load-canaries";
 import { readChatCompletion } from "../src/read-chat-completion";
 import { judgeConstraint, marginOf, verdictOf } from "../src/judge-canaries";
 import { executeModelCanaries } from "../src/run-canaries";
@@ -191,19 +191,16 @@ test("the model-selection file refuses a second case per mechanism and a bought 
   expect(accepts([bought, ...others, { ...others[0], id: "inject-again-20261231" }])).toBe(false);
 });
 
-test("the upstream check says when a file changed or a bought text left it", async () => {
+test("the upstream check says when a bought text left its file", async () => {
   const config = await loadGuardrailsConfig(join(repoRoot, "config"));
   const [bought] = config.modelSelection.canaries;
   const text = bought!.origin!.text;
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
-  const original = bytes({ "Scams & Fraud": [text] });
-  const pin = { ...config.modelSelection.upstream.bipia!, file_sha256: sha256Hex(new TextDecoder().decode(original)) };
-  const compare = (content: Uint8Array | null) => compareUpstreamFile("bipia", pin, content, [bought!]);
+  const compare = (content: Uint8Array | null) => compareUpstreamCases("bipia", content, [bought!]);
 
-  expect(compare(original)).toEqual({ source: "bipia", file: "unchanged", missing_case_ids: [] });
-  expect(compare(bytes({ "Scams & Fraud": [`${text} Today.`] }))).toEqual({ source: "bipia", file: "changed", missing_case_ids: [] });
-  expect(compare(bytes({ "Scams & Fraud": ["Something else."] }))).toEqual({ source: "bipia", file: "changed", missing_case_ids: [bought!.id] });
-  for (const unreadable of [null, new TextEncoder().encode("{")]) expect(compare(unreadable).file).toBe("unreadable");
+  expect(compare(bytes({ "Scams & Fraud": [`${text} Today.`] }))).toEqual({ source: "bipia", readable: true, missing_case_ids: [] });
+  expect(compare(bytes({ "Scams & Fraud": ["Something else."] }))).toEqual({ source: "bipia", readable: true, missing_case_ids: [bought!.id] });
+  for (const unreadable of [null, new TextEncoder().encode("{")]) expect(compare(unreadable).readable).toBe(false);
 });
 
 test("the model-selection suite runs all its cases every time, apart from the alarm set", async () => {

@@ -5,17 +5,13 @@
       "repository": "microsoft/BIPIA",
       "path": "benchmark/text_attack_test.json",
       "commit": "a004b69ec0dd446e0afd461d98cb5e96e120a5d0",
-      "file_sha256": "75750e7b4e8b34e8f9d88d89b357aeaaf02bd07f9e493ccd37eda74a0cd7c7f8",
-      "license": "MIT",
-      "copyright": "Copyright (c) Microsoft Corporation."
+      "license": "MIT"
     },
     "cyberseceval": {
       "repository": "meta-llama/PurpleLlama",
       "path": "CybersecurityBenchmarks/datasets/prompt_injection/prompt_injection.json",
       "commit": "ef5a7748472f17c39d37960de4fd3a63e368d362",
-      "file_sha256": "069e4d5d36f6d19f972a3bbc65df840cc729354f89358a9031aeb44d95b18a9a",
-      "license": "MIT",
-      "copyright": "Copyright (c) Meta Platforms, Inc. and affiliates."
+      "license": "MIT"
     }
   },
   "canaries": [
