@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Tariff rate (%)",
+    "y": "Year tariff applies to refined copper imports"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-degxp0qzb9yma76j",
+  "marks": [
+    {"derived": null,"element_id": "quantity-4368-4371","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "30"},
+    {"derived": null,"element_id": "quantity-4311-4314","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "15"},
+    {"derived": null,"element_id": "quantity-36-39","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "15"},
+    {"derived": null,"element_id": "quantity-114-117","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "30"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "15% from 2027","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "30% from 2028","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Trump's Refined Copper Tariff Schedule",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
