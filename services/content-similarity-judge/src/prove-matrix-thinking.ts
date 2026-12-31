@@ -22,10 +22,15 @@ export const matrixProofPair = {
   left: "A library opened in Tern Bay on Monday after its roof was repaired.",
   right: "Voters in Moss Vale elected a new mayor on Thursday.",
 };
-const PROBE_SYSTEM = "Before answering, think through the time, place, people and main action in each summary. "
+export const PROBE_SYSTEM = "Before answering, think through the time, place, people and main action in each summary. "
   + "Give a JSON verdict and a short reason.";
 const PROBE_SCHEMA = z.strictObject({ verdict: z.literal("NO"), reason: z.literal("Different events.") });
 const { $schema: _dialect, ...probeJsonSchema } = z.toJSONSchema(PROBE_SCHEMA, { target: "draft-7" });
+export const PROBE_RESPONSE_FORMAT = {
+  type: "json_schema" as const, json_schema: { name: "canary_thinking_proof", strict: true, schema: probeJsonSchema },
+};
+export const answersProof = (reply: GenerateModelCompletionResponse) => reply.choices[0]?.finish_reason === "stop"
+  && PROBE_SCHEMA.safeParse(readChatContent(reply)).success;
 
 export async function proveMatrixThinking(input: {
   client: Client;
@@ -58,9 +63,7 @@ export async function proveMatrixThinking(input: {
   const calibration: StreamModelCompletionRequest = {
     ...actual,
     messages: actual.messages.map(message => message.role === "system" ? { ...message, content: PROBE_SYSTEM } : message),
-    response_format: { type: "json_schema", json_schema: {
-      name: "canary_thinking_proof", strict: true, schema: probeJsonSchema,
-    } },
+    response_format: PROBE_RESPONSE_FORMAT,
   };
   const ask = async (label: string, request: StreamModelCompletionRequest) => {
     log.note(label, "started");
@@ -69,15 +72,13 @@ export async function proveMatrixThinking(input: {
     log.note("reply", `finish=${reply.choices[0]?.finish_reason ?? "none"} content=${reply.choices[0]?.message.content ?? ""}`);
     return reply;
   };
-  const answered = (reply: GenerateModelCompletionResponse) => reply.choices[0]?.finish_reason === "stop"
-    && PROBE_SCHEMA.safeParse(readChatContent(reply)).success;
   const forced = await ask("proof-forced", { ...calibration,
     reasoning_budget_tokens: probeBudget, reasoning_budget_message: WITNESS });
   if (!forced.choices[0]?.message.reasoning_content?.includes(WITNESS.trim())) {
     throw new MatrixProofFailure("forced_close", "no_cutoff_witness");
   }
-  if (!answered(forced)) throw new MatrixProofFailure("forced_close", "invalid_visible_answer");
+  if (!answersProof(forced)) throw new MatrixProofFailure("forced_close", "invalid_visible_answer");
   const standard = await ask("proof-bounded", calibration);
   if (!standard.choices[0]?.message.reasoning_content?.trim()) throw new MatrixProofFailure("study_request", "no_thinking");
-  if (!answered(standard)) throw new MatrixProofFailure("study_request", "invalid_visible_answer");
+  if (!answersProof(standard)) throw new MatrixProofFailure("study_request", "invalid_visible_answer");
 }
