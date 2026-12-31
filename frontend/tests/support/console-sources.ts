@@ -78,7 +78,11 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
 		'settings-moved.ts', 'span-words.ts', 'sync-day-selection.svelte.ts', 'TimeCost.svelte', 'timing-by-word-band.ts', 'track-active-section.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
-	'src/lib/console/queries': ['declared-query.ts', 'guardrails.ts', 'hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
+	'src/lib/console/queries': ['declared-query.ts', 'guardrails.ts', 'hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'thinkle.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
+	'src/lib/console/thinkle': [
+		'ThinkleChoicePanel.svelte', 'ThinkleInfluencePanel.svelte', 'ThinkleRunsPanel.svelte', 'ThinkleSpreadPanel.svelte',
+		'ThinkleVerdictsPanel.svelte', 'ThinkleView.svelte', 'thinkle-influence.ts', 'thinkle-record.ts'
+	],
 	'src/lib/console/guardrails': [
 		'CanaryChanges.svelte', 'CanaryGridPanel.svelte', 'CanaryHeadlines.svelte', 'CanaryProblemsPanel.svelte',
 		'CanaryRunsPanel.svelte', 'GuardrailsObservations.svelte', 'JudgeSummaryPanel.svelte', 'OutcomeKey.svelte',
@@ -167,6 +171,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/routes/console/model': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/operations': ['CouncilJudgeChart.svelte', 'CouncilRunsPanel.svelte'],
 	'src/routes/console/operations/[[tab]]': ['+page.ts', '+page.svelte'],
+	'src/routes/console/thinkle': ['+page.ts', '+page.svelte'],
 	'src/routes/console/voices': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/voices/classification': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/voices/ranking': ['+page.server.ts', '+page.svelte'],
