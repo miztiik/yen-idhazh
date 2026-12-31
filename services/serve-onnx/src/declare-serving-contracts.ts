@@ -5,8 +5,12 @@ import { FailureSchema } from "@idhazh/serve-model-completions/failures";
 import { z } from "zod";
 
 export const ONNX_API_VERSION = "2026-12-30";
-export const ONNX_SETTINGS_VERSION = "2026-12-30";
+export const ONNX_SETTINGS_VERSION = "2026-12-31";
 export const ONNX_CHANGELOG = [{
+  version: "2026-12-31",
+  change: "Settings add int8_math.",
+  why: "Without it ONNX Runtime runs 4-bit weights in 32-bit float math, 1.3 to 2 times slower for Gemma 4 E4B.",
+}, {
   version: "2026-12-30",
   change: "Add the ONNX server's settings, requests, replies and readiness.",
   why: "Serve ONNX chat models behind llama-serving-shaped requests and replies.",
@@ -22,6 +26,8 @@ export const ServingSettingsSchema = z.strictObject({
   listener: z.strictObject({ hostname: z.literal("127.0.0.1"), port: z.int().min(1).max(65_535) }),
   default_model: OnnxModelIdSchema,
   models: z.array(OnnxModelIdSchema).min(1).describe("The config/models/onnx builds this server offers."),
+  int8_math: z.boolean().describe(
+    "4-bit weights multiply activations rounded to 8 bits: faster, and answers can differ slightly. Off, 32-bit float."),
   startup_timeout_seconds: Positive.describe("Download, load and first reply."),
   request_timeout_seconds: Positive,
   max_request_bytes: Positive,

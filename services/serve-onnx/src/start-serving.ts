@@ -16,7 +16,8 @@ export async function startOnnxServer(input: { root: string; model?: string; hom
   const startup = AbortSignal.any([signal, AbortSignal.timeout(settings.startup_timeout_seconds * 1000)]);
   const started = performance.now();
   const engine = await startEngine({
-    id, model, cacheDir: join(home, "cache"), maxReplyBytes: settings.max_reply_bytes, signal: startup,
+    id, model, cacheDir: join(home, "cache"), int8Math: settings.int8_math, maxReplyBytes: settings.max_reply_bytes,
+    signal: startup,
   });
   try {
     // One token proves the model answers before the server says it is ready.

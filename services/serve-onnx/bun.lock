@@ -11,6 +11,7 @@
         "@idhazh/common-contracts": "link:../../packages/common-contracts",
         "@idhazh/serve-model-completions": "link:../../packages/serve-model-completions",
         "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+        "protobufjs": "^7.2.4",
         "zod": "^4.1.12",
       },
       "devDependencies": {
