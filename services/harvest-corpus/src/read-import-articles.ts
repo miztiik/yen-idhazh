@@ -48,8 +48,8 @@ export async function readImportArticles(input: {
       candidates.push({
         row: { text, url_key: canonical === null ? null : deriveUrlKey(canonical.href),
           captured_at: article.captured_at ?? null, truncated: article.truncated ?? null, publisher_id: null,
-          substance_share: null },
-        substanceScore: null, substanceWords: text.split(/\s+/u).length,
+          substance_score: null },
+        substanceWords: text.split(/\s+/u).length,
       });
     } catch (error) {
       if (!(error instanceof SyntaxError || error instanceof z.ZodError)) throw error;

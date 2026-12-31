@@ -1,13 +1,12 @@
 /** Which qualified replacements improve the bounded collection at this UTC instant? */
-import { ROLLING_CORPUS_VERSION } from "./declare-rolling-corpus";
-import type { RollingCorpusRow, RotationCredit } from "./declare-rolling-corpus";
+import { ROLLING_CORPUS_VERSION, SCORED_CORPUS_ROW_VERSION } from "./declare-rolling-corpus";
+import type { RollingCorpusRow, RotationCredit, ScoredCorpusRow } from "./declare-rolling-corpus";
 import { rankCorpusEvictions } from "./rank-corpus-evictions";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type RollingCandidate = {
-  row: Omit<RollingCorpusRow, "version" | "admitted_at">;
-  substanceScore: number | null;
+  row: Omit<ScoredCorpusRow, "version" | "admitted_at">;
   substanceWords: number;
 };
 export type RotationPolicy = {
@@ -41,6 +40,10 @@ function share(left: ReadonlySet<string>, right: ReadonlySet<string>) {
   let match = 0;
   for (const phrase of left) if (right.has(phrase)) match++;
   return match / Math.max(left.size, right.size);
+}
+
+function qualityPoints(row: RollingCorpusRow | RollingCandidate["row"]): number {
+  return ("substance_score" in row ? row.substance_score : row.substance_share) ?? 0;
 }
 
 export function rotateCorpusArticles(input: {
@@ -98,7 +101,7 @@ export function rotateCorpusArticles(input: {
   }
   const publisherCount = (key: string | null) => key === null ? 0 : publishers.get(key) ?? 0;
   const age = (row: RollingCorpusRow) => (nowMs - Date.parse(row.admitted_at)) / DAY_MS;
-  const basePriority = (row: RollingCorpusRow) => (row.substance_share ?? 0) - age(row) / policy.residenceDays;
+  const basePriority = (row: RollingCorpusRow) => qualityPoints(row) - age(row) / policy.residenceDays;
   const publisherPenalty = (publisher: string | null) => publisherCount(publisher) / policy.capacityRows;
   const priority = (row: RollingCorpusRow) => basePriority(row) - publisherPenalty(row.publisher_id);
   let pickEviction: ReturnType<typeof rankCorpusEvictions> | undefined;
@@ -110,7 +113,7 @@ export function rotateCorpusArticles(input: {
   while (remaining.length > 0) {
     signal.throwIfAborted();
     remaining.sort((left, right) =>
-      (right.substanceScore ?? right.row.substance_share ?? 0) - (left.substanceScore ?? left.row.substance_share ?? 0)
+      qualityPoints(right.row) - qualityPoints(left.row)
       || publisherCount(left.row.publisher_id) - publisherCount(right.row.publisher_id)
       || (right.row.captured_at ?? "").localeCompare(left.row.captured_at ?? ""));
     const candidate = remaining.shift()!;
@@ -128,7 +131,7 @@ export function rotateCorpusArticles(input: {
     const full = members.size >= policy.capacityRows;
     const victim = sameAddress ?? (full && (force || available >= 1) ? weakest() : undefined);
     if (full && victim === undefined) continue;
-    const row: RollingCorpusRow = { ...candidate.row, version: ROLLING_CORPUS_VERSION, admitted_at: now };
+    const row: ScoredCorpusRow = { ...candidate.row, version: SCORED_CORPUS_ROW_VERSION, admitted_at: now };
     if (victim !== undefined && sameAddress === undefined && !force && priority(row) < priority(victim)) continue;
     if (victim !== undefined) {
       remove(victim);

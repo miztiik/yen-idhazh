@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { corpusReceiptContract, createRootContext } from "@idhazh/common-contracts";
+import { corpusReceiptContract, createRootContext, readDigestSelection } from "@idhazh/common-contracts";
 import { readLedgerDay } from "@idhazh/ledger-file-writer";
 import { selectedArticle, selection } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { CORPUS_LEASE_HEADER, createCorpusApp, PUBLISH_CORPUS_PATH } from "../src/create-corpus-app";
@@ -52,10 +52,13 @@ test("publishes planner and forced operator articles with one readable Parquet r
     const runId = `${date}-19`;
     const article = selectedArticle(1);
     const selectionPath = "backend/var/selected-articles.json";
-    await file(selectionPath, JSON.stringify({
+    const planned = readDigestSelection({
       ...selection([{ ...article, fetched_at: now }]), run_id: runId, date,
       producer_sha: revision, evaluated_at: now,
-    }));
+    }, 1);
+    const [selected] = planned.articles;
+    const score = selected!.ratings.adjustments.find(term => term.term === "substance_quality_score")!.value;
+    await file(selectionPath, JSON.stringify(planned));
     const importFile = "backend/var/elsewhere.jsonl";
     await file(importFile, '{"text":"An operator-selected article, not in the planner selection."}\n');
     const attempt = (suffix: string, manual: boolean) => CorpusStartupSchema.parse({
@@ -82,7 +85,9 @@ test("publishes planner and forced operator articles with one readable Parquet r
     expect(await publish("first")).toMatchObject({ status: "applied", new_rows: 1 });
     const tip = git("--git-dir", origin, "rev-parse", "main");
     const part = `${settings.dataset_root}/${namedCorpusPart(1)}`;
-    expect(JSON.parse(git("show", `${tip}:${part}`)).text).toBe(article.article_text);
+    expect(JSON.parse(git("show", `${tip}:${part}`))).toMatchObject({
+      text: selected!.article_text, substance_score: score,
+    });
     expect(git("ls-tree", "--name-only", tip, "--", manifest)).toBe("");
     const prefix = `state/raw/harvest-corpus-runs/${date.replaceAll("-", "/")}`;
     const path = git("diff-tree", "--no-commit-id", "--name-only", "-r", tip, "--", prefix);
@@ -95,7 +100,7 @@ test("publishes planner and forced operator articles with one readable Parquet r
     expect(await publish("force", true)).toMatchObject({ status: "applied", new_rows: 1, evicted_rows: 1, rows_after: 1 });
     const importedTip = git("--git-dir", origin, "rev-parse", "main");
     expect(JSON.parse(git("show", `${importedTip}:${part}`))).toMatchObject({
-      text: "An operator-selected article, not in the planner selection.", url_key: null,
+      text: "An operator-selected article, not in the planner selection.", url_key: null, substance_score: null,
     });
   } finally { await rm(root, { recursive: true, force: true }); }
 }, 120_000);

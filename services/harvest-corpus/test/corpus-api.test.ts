@@ -338,7 +338,7 @@ test("reads a schema-valid edit to a legacy part without checking its original b
 
 test("manual force admits URL-free JSONL once at capacity without retaining a supplied key", async () => {
   const { root, startup, app: original } = await setup();
-  const data = { text: "A short manual article.", url_key: "b".repeat(64) };
+  const data = { text: "A short manual article.", url_key: "b".repeat(64), substance_score: 42 };
   const import_file = "backend/var/import.jsonl";
   await writeFile(join(root, import_file), `${JSON.stringify(data)}\n{"text":false}\n`);
   const baseline = join(root, startup.harvest.snapshot_root);
@@ -362,7 +362,7 @@ test("manual force admits URL-free JSONL once at capacity without retaining a su
       status: "prepared", new_rows: 1, evicted_rows: 1, invalid_items: 1, rows_before: 1, rows_after: 1,
     });
     const stored = JSON.parse(await readFile(join(root, "backend/var/first/corpus", namedCorpusPart(1)), "utf8"));
-    expect(stored).toMatchObject({ text: data.text, url_key: null, captured_at: null });
+    expect(stored).toMatchObject({ text: data.text, url_key: null, captured_at: null, substance_score: null });
     const replay = CorpusSealSchema.parse(await (await post(second, { force_add: true })).json());
     expect(replay.observation).toMatchObject({ status: "unchanged", new_rows: 0, rows_after: 1 });
     const named = join(root, "backend/var/first/corpus", namedCorpusPart(2));
