@@ -8,7 +8,8 @@ import {
 	type ChatReply,
 	type LoadedChatModel
 } from '../../../../packages/curious-chat/src/load-chat-model';
-import { setChatRuntime, type ThreadPlan } from './set-chat-runtime';
+import { setChatRuntime } from './set-chat-runtime';
+import type { ThreadPlan } from '../../../../packages/curious-chat/src/start-on-threads';
 
 export type ChatWorkerRequest =
 	| { type: 'load'; step: LadderStep; modelHost: string; siteUrl: string; threads: ThreadPlan }

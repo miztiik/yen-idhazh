@@ -1,16 +1,11 @@
 /** How is Transformers.js set up inside a chat worker, so every fetch keeps this site's rules? */
 import type { ModelRuntimeEnv } from '../../../../packages/curious-chat/src/load-chat-model';
+import type { ThreadPlan } from '../../../../packages/curious-chat/src/start-on-threads';
 import { ONNX_RUNTIME_DIRECTORY, ONNX_RUNTIME_FILES } from '../assist/onnx-runtime';
 
 export interface RuntimeSite {
 	modelHost: string;
 	siteUrl: string;
-}
-
-/** The processor threads the runtime starts, and how long a start on more than one may take. */
-export interface ThreadPlan {
-	count: number;
-	startTimeoutMs: number;
 }
 
 /**

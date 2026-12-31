@@ -2,11 +2,16 @@
 import { base } from '$app/paths';
 import type { ChatPageSettings } from '../../../../packages/curious-chat/src/declare-chat-config';
 import type { HelperModel, Judges } from '../../../../packages/curious-chat/src/load-helper-models';
+import {
+	planThreads,
+	startOnThreads,
+	UncaughtWorkerError,
+	type ThreadPlan
+} from '../../../../packages/curious-chat/src/start-on-threads';
 import { makePolicedWorkerUrl } from '../make-policed-worker-url';
 import type { JudgeWorkerAnswer, JudgeWorkerRequest } from './chat-judge-worker';
 import workerUrl from './chat-judge-worker?worker&url';
-import type { ThreadPlan } from './set-chat-runtime';
-import { planThreads, startOnThreads, UncaughtWorkerError } from './start-on-threads';
+import { readThreadBrowser } from './read-thread-browser';
 
 export interface ChatJudges extends Judges {
 	threads: number;
@@ -22,7 +27,8 @@ export function startChatJudges(
 	onBytes: (bytes: number) => void,
 	leaving: AbortSignal
 ): Promise<ChatJudges> {
-	return startOnThreads(planThreads(threads, 'wasm'),
+	const browser = readThreadBrowser();
+	return startOnThreads(planThreads(threads, 'wasm', browser), browser,
 		(plan) => openJudges(helpers, modelHost, plan, onBytes, leaving));
 }
 

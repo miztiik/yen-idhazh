@@ -4,12 +4,17 @@ import type { ChatPageSettings, LadderStep } from '../../../../packages/curious-
 import { NO_TIMINGS } from '../../../../packages/curious-chat/src/declare-turn-trace';
 import type { ChatMessage, ChatReply } from '../../../../packages/curious-chat/src/load-chat-model';
 import type { AnswerModel } from '../../../../packages/curious-chat/src/run-chat-turn';
+import {
+	planThreads,
+	startOnThreads,
+	UncaughtWorkerError,
+	type ThreadPlan
+} from '../../../../packages/curious-chat/src/start-on-threads';
 import type { ChatWorkerAnswer, ChatWorkerRequest } from './chat-model-worker';
 import workerUrl from './chat-model-worker?worker&url';
 import { makePolicedWorkerUrl } from '../make-policed-worker-url';
 import { loadMarked } from './mark-model-loads';
-import type { ThreadPlan } from './set-chat-runtime';
-import { planThreads, startOnThreads, UncaughtWorkerError } from './start-on-threads';
+import { readThreadBrowser } from './read-thread-browser';
 
 /** A step's model in its worker, which `runChatTurn` writes with. The page asks one thing at a time. */
 export interface ChatModelWorker extends AnswerModel {
@@ -29,11 +34,11 @@ export function startChatModel(
 	step: LadderStep, modelHost: string, threads: ChatPageSettings['threads'],
 	onBytes: (bytes: number) => void, leaving: AbortSignal
 ): Promise<ChatModelWorker> {
-	return loadMarked(step, () => openWorker(step, modelHost, planThreads(threads, step.device), onBytes, leaving));
+	return loadMarked(step, () => openWorker(step, modelHost, threads, onBytes, leaving));
 }
 
 async function openWorker(
-	step: LadderStep, modelHost: string, planned: ThreadPlan,
+	step: LadderStep, modelHost: string, threads: ChatPageSettings['threads'],
 	onBytes: (bytes: number) => void, leaving: AbortSignal
 ): Promise<ChatModelWorker> {
 	// `connect-src` still bounds what the worker can reach.
@@ -63,7 +68,7 @@ async function openWorker(
 	};
 	leaving.addEventListener('abort', close, { once: true });
 
-	async function load(threads: ThreadPlan): Promise<{ revision: string | null }> {
+	async function load(plan: ThreadPlan): Promise<{ revision: string | null }> {
 		leaving.throwIfAborted();
 		worker = new Worker(bootstrap, { type: 'module' });
 		worker.onmessage = ({ data }: MessageEvent<ChatWorkerAnswer>) => {
@@ -76,7 +81,7 @@ async function openWorker(
 			waiting?.reject(new UncaughtWorkerError(event.message || 'the model worker stopped'));
 		try {
 			const siteUrl = new URL(`${base}/`, location.href).href;
-			const answer = await ask({ type: 'load', step, modelHost, siteUrl, threads });
+			const answer = await ask({ type: 'load', step, modelHost, siteUrl, threads: plan });
 			return { revision: answer.type === 'loaded' ? answer.revision : null };
 		} catch (error) {
 			endWorker();
@@ -84,11 +89,12 @@ async function openWorker(
 		}
 	}
 
+	const browser = readThreadBrowser();
 	// The plan that last started, so a reload starts what worked.
-	let plan = planned;
-	const start = () => startOnThreads(plan, async (tried) => {
-		const loaded = await load(tried);
-		plan = tried;
+	let started = planThreads(threads, step.device, browser);
+	const start = () => startOnThreads(started, browser, async (plan) => {
+		const loaded = await load(plan);
+		started = plan;
 		return loaded;
 	});
 	let revision: string | null;
@@ -108,7 +114,7 @@ async function openWorker(
 	return {
 		revision,
 		get threads() {
-			return plan.count;
+			return started.count;
 		},
 		reasoningTokens: step.reasoning?.tokens ?? 0,
 		async countTokens(messages) {

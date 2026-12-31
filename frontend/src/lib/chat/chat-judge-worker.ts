@@ -5,7 +5,8 @@ import {
 	type HelperModel,
 	type Judges
 } from '../../../../packages/curious-chat/src/load-helper-models';
-import { setChatRuntime, type RuntimeSite, type ThreadPlan } from './set-chat-runtime';
+import { setChatRuntime, type RuntimeSite } from './set-chat-runtime';
+import type { ThreadPlan } from '../../../../packages/curious-chat/src/start-on-threads';
 
 export type JudgeWorkerRequest =
 	| ({ type: 'load'; reranker: HelperModel; verifier: HelperModel; threads: ThreadPlan } & RuntimeSite)
