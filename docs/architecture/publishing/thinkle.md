@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-31
 
-Thinkle is one short satirical exchange a day, written from the day's stories inside an invented world. This page answers how a day's stories become the short list its model reads. The service is `services/thinkle`; every word, weight and limit below is a setting in `config/thinkle/settings.json`.
+Thinkle is one short satirical exchange a day, written from the day's stories inside an invented world. This page answers how a day's stories become the offers its model reads, and how it picks and writes. The service is `services/thinkle`; every word, weight, limit and prompt is named in `config/thinkle/settings.json`.
 
 ## Which stories are read
 
@@ -23,12 +23,24 @@ The stories of one hot event become one offer under the event's name, with up to
 
 A missing day file offers nothing. A missing or unreadable hot list leaves every story on its own.
 
+## How one is picked and written
+
+The model never sees a story code set aside, and every story reaches it inside the untrusted fence.
+
+The pick reads the offers shuffled, so their order does not sway it, and rates each from 0 to 3 before naming its `picks`. A headline is cut to `title_words` words. A reply in another shape, or a model that cannot answer, leaves code's own order.
+
+The writer reads `thinkle-world.txt`, then `write-thinkle.txt` with one example, then the offer. Its reply first lists each real name and what it becomes (`cast`), then the mismatch, then the words. Only the title, the two lines and the hidden line are kept. No code finds, lists or swaps names: the world prompt gives the model every name it needs, and it may invent more in the same style.
+
 ## Design rationale
 
 - **No section, tag or stance factor.** From 2026-12-24 to 2026-12-30, sections were on 13 to 26 percent of items, tags on 0 to 7 percent, and events and the conservatism stance on none, so those labels cannot carry a ranking yet. The `tradition` factor reads words instead.
 - **Coverage weighs heavily and grim stories are set aside.** People editing headlines to be funny struggled with grim and unfamiliar ones ([study](https://arxiv.org/abs/1906.00274)).
 - **No religion or private-life word lists.** Word lists cannot cover them; the model prompts do.
 - **Only hot events group headlines.** A hot topic's name holds no single claim to set a reply against.
+- **The names are invented by the prompt, not swapped by code.** Code that finds and swaps names cannot be complete and needs lists kept by hand; a list of banned names in the prompt would prime the model to use them.
+- **Value groups are hobby-like clubs and the leader is a Steward**, so neither reads as a real party or faith. At most two world names appear in one exchange, because a new reader does not know the world.
+- **Thirty offers and three picks.** Models choose worse from longer lists ([study](https://arxiv.org/abs/2609.32809)).
+- **No step plays a writers' room.** In a [2026 writing task](https://aclanthology.org/2026.semeval-1.454/) a simple prompt tied for first.
 
 ## See also
 

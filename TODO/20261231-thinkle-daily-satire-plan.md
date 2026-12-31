@@ -43,8 +43,8 @@
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Declare and register the Thinkle ledger | - | A | DONE | - | #3100 | - |
-| 2 | Rank up to 30 stories from one day | 1 | B | DONE | - | - | - |
-| 3 | Pick and write inside the Yen Idhazh world | 2 | C | PENDING | - | - | - |
+| 2 | Rank up to 30 stories from one day | 1 | B | DONE | - | #3101 | - |
+| 3 | Pick and write inside the Yen Idhazh world | 2 | C | DONE | - | - | - |
 | 4 | Judge, score and clean the thinkle | 3 | D | PENDING | - | - | - |
 | 5 | Run daily and record it | 4 | E | PENDING | - | - | - |
 | 6 | Ship the Thinkle drawing | - | A | DONE | - | #3099 | - |
@@ -199,9 +199,14 @@
   - `config/thinkle/thinkle-examples.json`
   - `config/thinkle/settings.json`
   - `packages/common-contracts/src/schemas/config-files/thinkle-settings.schema.ts`
-  - `config/hono-server.json`
+  - `packages/common-contracts/src/schemas/config-files/thinkle-examples.schema.ts`
+  - `packages/common-contracts/package.json`
   - `services/thinkle/package.json`
   - `services/thinkle/bun.lock`
+  - `services/thinkle/src/declare-thinkle-contracts.ts`
+  - `services/thinkle/src/load-thinkle-config.ts`
+  - `services/thinkle/src/generate-thinkle-reply.ts`
+  - `services/thinkle/src/create-thinkle-event.ts`
   - `services/thinkle/src/pick-thinkle.ts`
   - `services/thinkle/src/write-thinkles.ts`
   - `services/thinkle/src/declare-api-paths.ts`
@@ -221,16 +226,16 @@
 - **Acceptance gates:** Local: service tests with recorded replies, config check. CI: full suite.
 - **Oracle:** Planted instructions in recorded replies reach no output; this cannot show the thinkles are funny or free of real names.
 
-**Table I - Job-local routes (the date is fixed when the row ships)**
+**Table I - Job-local routes, at the `api` address in the settings**
 
 | ID | Method | Path | Work |
 | --- | --- | --- | --- |
-| I1 | POST | `/api/{date}/rank-thinkle-candidates` | One day in; up to 30 items and counts out |
-| I2 | POST | `/api/{date}/pick-thinkle` | Ratings, three picks and a reason |
-| I3 | POST | `/api/{date}/write-thinkles` | One exchange for one item |
-| I4 | POST | `/api/{date}/judge-thinkles` | Verdicts and scores (row 4) |
-| I5 | GET | `/api/{date}/get-thinkle-health` | Readiness |
-| I6 | - | Leased llama serving routes (existing) | Render, tokenize and completion with JSON-schema output |
+| I1 | POST | `/api/2026-12-31/rank-thinkle-candidates` | One day in; up to 30 items and counts out |
+| I2 | POST | `/api/2026-12-31/pick-thinkle` | Ratings, three picks and a reason |
+| I3 | POST | `/api/2026-12-31/write-thinkles` | One exchange for one item |
+| I4 | POST | `/api/2026-12-31/judge-thinkles` | Verdicts and scores (row 4) |
+| I5 | GET | `/api/2026-12-31/get-thinkle-health` | Readiness |
+| I6 | - | Leased llama serving routes (existing) | Completion with JSON-schema output |
 
 **Table J - Model settings (`config/models/qwen3.8-9b-q5km-distill.json` for every call)**
 
