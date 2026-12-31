@@ -98,16 +98,25 @@ export async function rankCandidates<T extends Candidate>(
   let searchLogits: Map<string, number> | null = null;
   if (judges && candidates.length > 0) {
     const passages = candidates.map(one => passageOf(one, charsMax));
+    // A batch is padded to its longest passage, so passages of like length are scored together.
+    const byLength = passages.map((_, at) => at).sort((a, b) => passages[a]!.length - passages[b]!.length);
     const scoreAll = async (text: string) => {
-      const scores: number[] = [];
-      for (let at = 0; at < passages.length; at += BATCH) {
+      const scores = new Map<string, number>();
+      for (let at = 0; at < byLength.length; at += BATCH) {
         signal?.throwIfAborted();
-        scores.push(...await judges.relevance(text, passages.slice(at, at + BATCH)));
+        const batch = byLength.slice(at, at + BATCH);
+        const read = await judges.relevance(text, batch.map(one => passages[one]!));
+        batch.forEach((one, place) => scores.set(storyKey(candidates[one]!), read[place]!));
       }
-      return new Map(candidates.map((one, at) => [storyKey(one), scores[at]!]));
+      return scores;
     };
     logits = await scoreAll(query);
+    // A search with the words of the question, or of an earlier search, would rank nothing new.
+    const wordsOf = (text: string) => [...contentStems(text, stop)].sort().join(" ");
+    const asked = new Set([wordsOf(query)]);
     for (const text of search?.queries ?? []) {
+      if (asked.has(wordsOf(text))) continue;
+      asked.add(wordsOf(text));
       const scores = await scoreAll(text);
       searchLogits = new Map([...scores].map(([key, score]) => [key, Math.max(score, searchLogits?.get(key) ?? score)]));
     }

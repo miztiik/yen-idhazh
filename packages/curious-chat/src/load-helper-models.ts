@@ -3,7 +3,7 @@ import type { Helper } from "./declare-chat-models";
 import type { ModelRuntimeEnv } from "./load-chat-model";
 
 /** A model file of a helper: an ONNX build of a sequence classifier. */
-export type HelperModel = Pick<Helper, "repo" | "dtype">;
+export type HelperModel = Pick<Helper, "repo" | "dtype" | "max_tokens">;
 
 /** The probability a premise entails a hypothesis, and that it contradicts it. */
 export interface Entailment {
@@ -21,7 +21,6 @@ export interface Judges {
 
 // Pairs scored in one run, so a long list never holds every input at once; a stop is checked between runs.
 export const BATCH = 8;
-const MAX_TOKENS = 512;
 
 const softmax = (logits: readonly number[]) => {
   const top = Math.max(...logits);
@@ -40,7 +39,7 @@ async function loadClassifier(helper: HelperModel, device: "wasm" | "cpu") {
     for (let at = 0; at < pairs.length; at += BATCH) {
       const batch = pairs.slice(at, at + BATCH);
       const inputs = tokenizer(batch.map(pair => pair[0]), {
-        text_pair: batch.map(pair => pair[1]), padding: true, truncation: true, max_length: MAX_TOKENS,
+        text_pair: batch.map(pair => pair[1]), padding: true, truncation: true, max_length: helper.max_tokens,
       });
       const { logits } = await model(inputs);
       const [count, width] = logits.dims as [number, number];

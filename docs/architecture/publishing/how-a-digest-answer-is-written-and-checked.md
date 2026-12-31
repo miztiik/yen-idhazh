@@ -82,7 +82,9 @@ reasoning, and why a question was rejected.
 
 The reranker scores each candidate's title and summary against the question (the
 restated one when kept, else the reader's, which for a follow-up is the previous
-question and the new one) and against each planned search.
+question and the new one) and against each planned search. It reads at most
+`helpers.reranker.max_tokens` of each pair, and a search with the same words as
+the question is not scored again.
 Up to the device's `stories` are kept from those reaching `rerank.keep_logit`
 against the question and scoring within `rerank.keep_margin` of the best, and,
 once any reaches the floor, from those a search scores at

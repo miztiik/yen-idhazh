@@ -35,6 +35,24 @@ const reader: DigestReader = {
 const gather = (question: string, limit: number) => gatherStories(
   planStories(question, { earlier: null, today: TODAY, settings }), { limit, today: TODAY, settings }, reader);
 
+test("day files are read at once, not one after another", async () => {
+  let open = 0;
+  let most = 0;
+  const slow: DigestReader = {
+    ...reader,
+    async readDay(date) {
+      open += 1;
+      most = Math.max(most, open);
+      await Promise.resolve();
+      open -= 1;
+      return days[date] ?? null;
+    },
+  };
+  const plan = planStories("What changed for chip exports?", { earlier: null, today: TODAY, settings });
+  const { stories, timings } = await gatherStories(plan, { limit: 2, older: 2, today: TODAY, settings }, slow);
+  expect([most, stories.length, timings.days_read]).toEqual([2, 2, 2]);
+});
+
 test("a question reads the chosen stories from their day, each day once", async () => {
   read.length = 0;
   const { stories } = await gather("What changed for chip exports?", 2);
