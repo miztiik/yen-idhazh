@@ -21,6 +21,7 @@ import {
 } from '../../../../packages/curious-chat/src/run-chat-turn';
 import { offersFollowUps, suggestQuestions } from '../../../../packages/curious-chat/src/suggest-questions';
 import type { Ranking } from '../../../../packages/curious-chat/src/summarise-ranking';
+import { watchHidden } from '../../../../packages/curious-chat/src/watch-hidden';
 import type { HeldChatJudges } from './hold-chat-judges.svelte';
 import { reasonOf, type ChatRecorder, type HeldModel } from './hold-chat-model.svelte';
 
@@ -187,6 +188,7 @@ export class Conversation {
 		this.writing = new AbortController();
 		const { signal } = this.writing;
 		const started = performance.now();
+		const hiddenFor = watchHidden(document);
 		try {
 			turn.waiting = true;
 			await this.finishing;
@@ -219,6 +221,7 @@ export class Conversation {
 			if (turn.record.trace) {
 				turn.record.trace.queued_ms = Math.round(queued - started);
 				turn.record.trace.helpers_ms = Math.round(ready - queued);
+				turn.record.trace.hidden_ms = hiddenFor();
 			}
 			const further = result.kind === 'question' && (result.weak || turn.outcome === 'nothing_found')
 				&& canLookFurther(question, result.window, settings);
@@ -242,6 +245,8 @@ export class Conversation {
 			turn.phase = 'failed';
 			this.record('curious-chat.answer.failed', $state.snapshot(turn.record));
 		} finally {
+			// Stops watching the page on every way out; a second call changes nothing.
+			hiddenFor();
 			turn.settle();
 			this.busy = false;
 		}

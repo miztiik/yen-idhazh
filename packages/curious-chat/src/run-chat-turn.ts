@@ -125,7 +125,7 @@ export async function runChatTurn(
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
     query, candidates: [], evidence: [], first_try: null, sentences: [], left_out: 0, stage_ms, metrics: null,
     follow_ups: null,
-    retrieval, check_ms: null, queued_ms: null, helpers_ms: null,
+    retrieval, check_ms: null, queued_ms: null, helpers_ms: null, hidden_ms: null,
     helpers: judges?.models ?? { reranker: null, verifier: null }, ...over,
   });
   const unread = {

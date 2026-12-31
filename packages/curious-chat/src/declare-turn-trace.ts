@@ -143,5 +143,8 @@ export const TurnTraceSchema = z.strictObject({
   check_ms: Ms.default(null).describe("The verifier's check, inside the score stage."),
   queued_ms: Ms.default(null).describe("Waiting on the previous answer's check and suggestions before this turn."),
   helpers_ms: Ms.default(null).describe("Loading the reranker and verifier."),
+  hidden_ms: Ms.default(null).describe(
+    "How long the page was hidden from the question to the shown answer: another tab, minimised, or a locked "
+    + "screen. A long stage time with a long hidden time is a machine that stopped, not slow work."),
 });
 export type TurnTrace = z.infer<typeof TurnTraceSchema>;
