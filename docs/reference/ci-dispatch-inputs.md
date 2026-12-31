@@ -39,14 +39,14 @@ under the paste is reading a script the input has already edited.
 
 ### Three shapes, and a closed list
 
-Every one of the 65 inputs is one of three things. This is a maintained
+Every one of the 66 inputs is one of three things. This is a maintained
 documentation inventory; tests do not read workflow files to discover or verify
 these declarations.
 
 | Shape | What it means | Inputs |
 | --- | --- | --- |
 | Enumerated | `type: choice` with an option list, or `type: boolean`. GitHub renders a menu or a checkbox and no other value can be submitted. | 20 |
-| Read by name | The value never lands in a script. It reaches a step as an environment variable, or the program reads it from the dispatch payload, and the program that reads it decides what it means. | 42 |
+| Read by name | The value never lands in a script. It reaches a step as an environment variable, or the program reads it from the dispatch payload, and the program that reads it decides what it means. | 43 |
 | Matched | The workflow matches the value against an anchored pattern before anything acts on it. | 3 |
 
 Examples of each shape, not every input:
@@ -61,6 +61,8 @@ Examples of each shape, not every input:
  file path, so the step resolves it and proves it sits inside `config/` rather
  than matching its spelling, then asserts every field it republishes is one
  bare word.
+ `model-guardrails-canaries.models_file` becomes a path the same way: the
+ staging program accepts only a preset under `config/models/`.
 - **Matched** - `model-guardrails-canaries.date`.
 
 **`digest.article_limit` makes a short test run of the full pipeline.** Blank,

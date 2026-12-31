@@ -106,6 +106,10 @@ export async function executeModelCanaries(input: {
   const clock = input.now ?? (() => new Date());
   const readRoots = input.readStateRoots ?? [input.stateRoot];
   const suite = req.suite === "model_selection" ? config.modelSelection : config.canaries;
+  // The alarm watches the committed model, so only a model-selection run may try another one.
+  if (req.suite === "alarm" && input.runtime.modelsFile !== config.modelsFile) {
+    throw new Error("The alarm suite runs only the committed model");
+  }
 
   if (config.canaryRunsRegistration.lifecycle_status !== "active") {
     return {
