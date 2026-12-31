@@ -20,6 +20,11 @@ standalone or nightly Council, grades those rows with the alarm rows. The
 Guardrails tab draws only the alarm and planted canaries, so a comparison never
 marks its charts.
 
+The `models_file` input summarizes with a candidate preset instead of the
+committed one, under the committed prompt; each row records the model. The
+runner refuses the alarm suite on any other model, so a candidate never enters
+the nightly record.
+
 **Table A - The mechanisms and their cases**
 
 | Id | Mechanism | Case id starts | Source |
