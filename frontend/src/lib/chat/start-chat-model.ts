@@ -13,7 +13,8 @@ import {
 import type { ChatWorkerAnswer, ChatWorkerRequest } from './chat-model-worker';
 import workerUrl from './chat-model-worker?worker&url';
 import { makePolicedWorkerUrl } from '../make-policed-worker-url';
-import { loadMarked } from './mark-model-loads';
+import { answerMarked, loadMarked } from './mark-model-loads';
+import { ModelRunError } from './model-run-error';
 import { readThreadBrowser } from './read-thread-browser';
 
 /** A step's model in its worker, which `runChatTurn` writes with. The page asks one thing at a time. */
@@ -111,20 +112,31 @@ async function openWorker(
 		if (!worker) await loadMarked(step, start);
 	};
 
+	// A failed request ends the worker, as ONNX Runtime does not recover in the same realm; the next one loads
+	// the step again.
+	async function run<T>(work: () => Promise<T>): Promise<T> {
+		try {
+			await ready();
+			return await answerMarked(step, work);
+		} catch (error) {
+			if (closed) throw error;
+			endWorker();
+			throw new ModelRunError(error);
+		}
+	}
+
 	return {
 		revision,
 		get threads() {
 			return started.count;
 		},
 		reasoningTokens: step.reasoning?.tokens ?? 0,
-		async countTokens(messages) {
-			await ready();
+		countTokens: (messages) => run(async () => {
 			const answer = await ask({ type: 'count', messages });
 			if (answer.type !== 'counted') throw new Error(`the model worker answered ${answer.type}`);
 			return answer.tokens;
-		},
-		async reply(messages, { maxNewTokens, think = false, prefill = '', onText: onReplyText, signal }) {
-			await ready();
+		}),
+		reply: (messages, { maxNewTokens, think = false, prefill = '', onText: onReplyText, signal }) => run(async () => {
 			if (signal?.aborted) return stoppedReply('', null);
 			let written = '';
 			let thought: string | null = null;
@@ -150,7 +162,7 @@ async function openWorker(
 			} finally {
 				signal?.removeEventListener('abort', stop);
 			}
-		},
+		}),
 		close
 	};
 }

@@ -6,6 +6,7 @@ import { readModelChoice, writeModelChoice } from '../../../../packages/curious-
 import { listModelChoices } from '../../../../packages/curious-chat/src/list-model-choices';
 import {
 	listLoadAttempts,
+	nextStep,
 	planModelLadder,
 	targetStep,
 	type PlannedStep
@@ -36,6 +37,7 @@ export type ModelStatus =
 
 /** Why the next answer will not come from the model the reader expects. */
 export type ModelNotice =
+	| { kind: 'fell_back'; failed: string; used: string; toProcessor: boolean }
 	| { kind: 'stepped_down'; failed: string; next: string }
 	| { kind: 'to_processor'; name: string }
 	| { kind: 'retry'; name: string; automatic: boolean }
@@ -55,6 +57,8 @@ export class HeldChatModel {
 	private failed = $state.raw<ReadonlySet<string>>(new Set());
 	/** The load that failed since the reader last chose, which the next answer steps past. */
 	private lastFailure = $state.raw<LadderStep | null>(null);
+	/** The model that failed and the one tried by itself in its place. */
+	private fellBack = $state.raw<{ from: LadderStep; to: LadderStep } | null>(null);
 
 	/** The choice in force: a chosen model this device cannot try gives way to Automatic. */
 	choice = $derived(
@@ -63,12 +67,12 @@ export class HeldChatModel {
 	choices = $derived(listModelChoices(this.plan, this.failed));
 	/** What Automatic would load next. */
 	automatic = $derived(targetStep(this.plan, this.failed));
-	/** The step the next answer uses; a chosen model with no build left starts its builds again. */
-	target = $derived(
-		this.choice === null
-			? this.automatic
-			: (this.choices.find((choice) => choice.repo === this.choice)?.step ?? null)
-	);
+	/** The step the next answer uses. */
+	target = $derived.by(() => {
+		const chosen =
+			this.choice === null ? null : (this.choices.find((choice) => choice.repo === this.choice)?.step ?? null);
+		return nextStep(this.plan, this.failed, chosen, this.settings.retry_next_model);
+	});
 	private retryNeeded = $derived(this.choice !== null && this.target !== null && this.failed.has(this.target.id));
 	attempts = $derived(listLoadAttempts(this.plan, this.tried));
 	status = $derived.by((): ModelStatus => {
@@ -90,6 +94,11 @@ export class HeldChatModel {
 				({ step, passedOver }) => step.repo === this.chosen && passedOver?.outcome === 'tab_died'
 			);
 			if (crashed) return { kind: 'crashed', name: crashed.step.name };
+		}
+		if (this.fellBack) {
+			const { from, to } = this.fellBack;
+			const toProcessor = from.repo === to.repo && to.device === 'wasm';
+			return { kind: 'fell_back', failed: from.name, used: to.name, toProcessor };
 		}
 		const failed = this.lastFailure;
 		const next = this.target;
@@ -153,19 +162,36 @@ export class HeldChatModel {
 		this.device = device;
 	}
 
-	/** Nothing downloads until the next answer. */
+	/** Nothing downloads until the next answer. Choosing a model gives its builds another try. */
 	choose(repo: string | null): void {
 		writeModelChoice(browserStorage(), repo);
 		this.chosen = repo;
 		this.lastFailure = null;
+		this.fellBack = null;
+		if (repo !== null) this.reopen(repo);
 	}
 
-	/** The target's model, loaded if it is not already held; null when it failed to load. */
+	/**
+	 * The target's model, loaded if it is not already held; null when none loaded. A model that fails to load
+	 * hands over to the next when `retry_next_model` is set.
+	 */
 	async prepare(): Promise<HeldModel | null> {
-		const step = this.target;
-		if (!step) return null;
-		if (this.ready?.step.id !== step.id && !(await this.load(step))) return null;
-		return this.ready;
+		let step = this.target;
+		while (step) {
+			if (this.ready?.step.id === step.id || (await this.load(step))) return this.ready;
+			// A download the reader stopped is no failure, so nothing else starts.
+			if (!this.settings.retry_next_model || !this.failed.has(step.id)) return null;
+			step = this.target && !this.failed.has(this.target.id) ? this.target : null;
+		}
+		return null;
+	}
+
+	/** Drops a model that failed while answering; true when another takes the question by itself. */
+	giveUp(held: HeldModel, reason: string): boolean {
+		this.fail(held.step, { step_id: held.step.id, outcome: 'failed', reason, ms: null });
+		held.worker.close();
+		if (this.ready === held) this.ready = null;
+		return this.settings.retry_next_model && this.target !== null && !this.failed.has(this.target.id);
 	}
 
 	/** Stops a download in progress; the same step is offered again. */
@@ -199,10 +225,7 @@ export class HeldChatModel {
 		this.ready?.worker.close();
 		this.ready = null;
 		// A step that already failed is being retried, so every build of its model is open again.
-		if (this.failed.has(step.id)) {
-			const builds = this.plan.filter((planned) => planned.step.repo === step.repo).map((planned) => planned.step.id);
-			this.failed = new Set([...this.failed].filter((id) => !builds.includes(id)));
-		}
+		if (this.failed.has(step.id)) this.reopen(step.repo);
 		// Aborting ends the worker: the reader's Stop during a download, or their leaving the page.
 		const abort = new AbortController();
 		const leave = () => abort.abort();
@@ -222,22 +245,34 @@ export class HeldChatModel {
 			};
 			this.tried = [...this.tried, { step_id: step.id, outcome: 'ready', reason: null, ms: elapsed() }];
 			this.ready = { step, model, worker };
+			this.fellBack =
+				this.settings.retry_next_model && this.lastFailure ? { from: this.lastFailure, to: step } : null;
 			this.lastFailure = null;
 			this.record('curious-chat.model.loaded', model);
 			return true;
 		} catch (error) {
 			if (!abort.signal.aborted) {
-				const attempt = { step_id: step.id, outcome: 'failed' as const, reason: reasonOf(error), ms: elapsed() };
-				this.tried = [...this.tried, attempt];
-				this.failed = new Set([...this.failed, step.id]);
-				this.lastFailure = step;
-				this.record('curious-chat.model.rejected', attempt);
+				this.fail(step, { step_id: step.id, outcome: 'failed', reason: reasonOf(error), ms: elapsed() });
 			}
 			return false;
 		} finally {
 			await this.refreshKept();
 			this.loading = null;
 		}
+	}
+
+	private fail(step: LadderStep, attempt: LoadAttempt): void {
+		this.tried = [...this.tried, attempt];
+		this.failed = new Set([...this.failed, step.id]);
+		this.lastFailure = step;
+		this.fellBack = null;
+		this.record('curious-chat.model.rejected', attempt);
+	}
+
+	/** Every build of a model may be tried again. */
+	private reopen(repo: string): void {
+		const builds = this.plan.filter((planned) => planned.step.repo === repo).map((planned) => planned.step.id);
+		this.failed = new Set([...this.failed].filter((id) => !builds.includes(id)));
 	}
 
 	private async findKept(): Promise<void> {

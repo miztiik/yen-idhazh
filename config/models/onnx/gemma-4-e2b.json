@@ -5,7 +5,7 @@
   "device": "webgpu",
   "dtype": "q2f16",
   "external_data": true,
-  "on_phones": false,
+  "on_phones": true,
   "gpu_block_bytes": 1180000000,
   "download_mb": 2330,
   "licence_url": "https://ai.google.dev/gemma/docs/gemma_4_license",

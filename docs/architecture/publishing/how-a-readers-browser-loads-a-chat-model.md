@@ -3,9 +3,10 @@
 **Last Updated**: 2026-12-31
 
 Which model writes an answer about the digest in this reader's browser, and what
-happens when it cannot load? A worker loads the reader's choice, or else the
-first step of a ladder the device can run, and steps down when one fails. The
-[chat page](how-a-reader-asks-the-digest.md#the-chat-page) is its caller.
+happens when it cannot load or answer? A worker loads the reader's choice, or
+else the first step of a ladder the device can run, and steps down when one
+fails. The [chat page](how-a-reader-asks-the-digest.md#the-chat-page) is its
+caller.
 
 The code is in [`packages/curious-chat`](../../../packages/curious-chat) and
 [`frontend/src/lib/chat/`](../../../frontend/src/lib/chat). The settings are in
@@ -17,7 +18,7 @@ the rest in `settings.json`. The model files are the shared ONNX builds under
 ## The models
 
 `model-strategy.json` names model files in two lists. **`automatic`** is the
-ladder Automatic walks, in order, stepping down when a load fails.
+ladder Automatic walks, in order, stepping down when a load or an answer fails.
 **`also_offered`** are models a reader can choose that Automatic never loads.
 Each file under `config/models/onnx/` describes one build of one model, as
 [`onnx-model.schema.ts`](../../../packages/common-contracts/src/schemas/config-files/onnx-model.schema.ts)
@@ -70,12 +71,13 @@ and cannot read its 8-bit block tables, so the CPU build takes `int8`. Qwen3.8
 2B's 4-bit build answers on that engine too, at about 0.1 tokens a second, 14
 minutes an answer, so a processor keeps Gemma 3 1B. Gemma 4
 E2B and Qwen3.8 2B reason before they answer. Gemma 4 E2B and LFM3 1.7B are
-choices only, off phones; LFM3 1.7B's model file turns its reasoning off.
+choices only; LFM3 1.7B's model file turns its reasoning off.
 [Their figures](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#current-figures)
 are with the others.
 SmolLM3 3B, SmolLM2 1.7B and SmolLM2 360M are choices too. SmolLM2 360M is the
-smallest download and the only one of the three offered to phones and to
-devices with no GPU. Each shows its measured weakness in the picker.
+smallest download and the only one of the three with a build for devices with no
+GPU. Each shows its measured weakness in the picker. Every browser build is
+marked for phones.
 
 ## Choosing a model
 
@@ -87,7 +89,8 @@ any model the device can run, and the builds of one model are one choice.
   declares it, and read again on the next visit. A model this device cannot run
   means Automatic, and the record stays.
 - A change applies to the next question. One model is held at a time, so the
-  previous one is closed before the next loads.
+  previous one is closed before the next loads. Choosing a model again gives a
+  build that failed this visit another try.
 - The picker lists each model with what a first answer downloads, or
   "Downloaded", and its licence. A device with one model gets no list, only that
   model's size and licence before it is downloaded.
@@ -95,11 +98,14 @@ any model the device can run, and the builds of one model are one choice.
 ## Loading a step
 
 Each step has a download size and a licence, and a download starts only when the
-reader sends a question while the page names that size. A step that fails does
-not start the next one by itself: a note says what sending again tries - the next
-model, the same model on the processor, or, for a chosen model with no build
-left, the same model again. Stopping a download ends its worker and is not
-counted against the step.
+reader sends a question while the page names that size. With
+`browser.retry_next_model`, as shipped, a step that fails to load or to answer
+then hands the same question to the next one by itself, downloading it if it
+must, and a note says which model took over. The next one is the chosen model's
+other build, then Automatic's. Without it, a note says what sending again tries -
+the next model, the same model on the processor, or, for a chosen model with no
+build left, the same model again. Stopping a download ends its worker, is not
+counted against the step and starts nothing else.
 
 1. The page marks the step in local storage, and holds a Web Lock named for it.
 2. A fresh module worker loads the tokenizer and the text-only model class with
@@ -110,15 +116,17 @@ counted against the step.
 4. A step that fails ends its worker. ONNX Runtime cannot move to another device
    after one fails, so the next step gets a new worker.
 
-### A load that kills the tab
+### A tab that dies
 
-A device that runs out of memory can close the tab without an error. The mark is
-then still there on the next visit, and the step counts as failed
-(`tab_died`) until another model takes its step id, or the reader asks to try it
-again. The picker says so, and a chosen model whose builds all closed the tab
-gives way to Automatic with a note. Trying again forgets the marks and keeps the
-conversation. Closing or leaving the page during a load clears the mark, and a
-mark another tab holds the lock for is left alone.
+A device that runs out of memory can close the tab without an error, while a
+model loads or while it answers, so the page marks the step for both. A mark
+still there on the next visit counts the step as failed (`tab_died`) until
+another model takes its step id, or the reader asks to try it again. The picker
+says so, and a chosen model whose builds all closed the tab gives way to
+Automatic with a note. Trying again forgets the marks and keeps the
+conversation. Closing or leaving the page clears the mark, a hidden tab carries
+none, since a phone closes background tabs to free memory, and a mark another
+tab holds the lock for is left alone.
 
 ## The helper models
 
@@ -225,8 +233,17 @@ facts are CloudEvents written to the browser console. Neither is sent anywhere.
 
 GitHub refuses a file over 100 MB, so no chat model can be committed beside the
 site. The weights come from `browser.model_host` into the reader's own browser,
-only after the page names their size and the reader sends a question. The digest
-stays static files, and no server runs.
+after the page names their size and the reader sends a question; only a model
+that [replaces a failed one](#loading-a-step) downloads unasked. The digest stays
+static files, and no server runs.
+
+### Phones try the same models
+
+A phone is not judged by its class: the GPU's limits already leave out a model it
+cannot hold, a model that fails hands the question to the next, and a model that
+closes the tab is remembered. So every browser build is marked for phones, and
+Automatic tries Qwen3.8 2B there first. The cost is that a phone which cannot run
+it downloads 1.4 GB it cannot use, then Gemma 3 1B.
 
 ### The worker keeps the page's Content-Security-Policy
 
