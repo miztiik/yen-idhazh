@@ -308,11 +308,17 @@ export class Conversation {
 		if (signal.aborted || !offersFollowUps(result, this.settings)) return;
 		turn.suggesting = true;
 		try {
+			// Without a verifier, or when the check failed, there are no verdicts to build on.
+			const sentences = turn.record.trace?.sentences ?? [];
 			const stage = await suggestQuestions(
-				{ question: turn.record.question, result, charsMax: budget.story_chars },
+				{
+					question: turn.record.question, result,
+					checks: judges && sentences.length > 0 ? sentences : null, charsMax: budget.story_chars
+				},
 				{ model: held.worker, judges, signal },
 				this.settings
 			);
+			if (!stage) return;
 			turn.followUps = stage.questions;
 			if (turn.record.trace) turn.record.trace.follow_ups = stage;
 			this.record('curious-chat.questions.suggested', stage);

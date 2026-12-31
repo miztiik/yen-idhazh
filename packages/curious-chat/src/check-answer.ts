@@ -235,7 +235,9 @@ export async function checkAnswer(
     const verdict = supported ? "supported" : disputed ? "contradicted" : "unconfirmed";
     const flags: SentenceFlag[] = [];
     if (written.length === 0) flags.push("uncited_sentence");
-    if (!holds(supported ? cites : written)) flags.push("unsupported_number");
+    // An uncited claim's figures are looked for in every story read.
+    const figured = supported ? cites : written.length > 0 ? written : stories.map((_, at) => at + 1);
+    if (!holds(figured)) flags.push("unsupported_number");
     if (!supported) flags.push("unsupported_sentence");
     if (verdict === "contradicted") flags.push("contradicted_sentence");
     const checked = readings.length > 0;
