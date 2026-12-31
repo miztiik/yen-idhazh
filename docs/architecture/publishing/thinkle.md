@@ -27,7 +27,9 @@ A missing day file offers nothing. A missing or unreadable hot list leaves every
 
 The model never sees a story code set aside, and every story reaches it inside the untrusted fence. One model, `models_file`, picks, writes and judges, because a run's server holds one.
 
-The pick reads the offers shuffled, so their order does not sway it, and rates each from 0 to 3 before naming its `picks`. A headline is cut to `title_words` words. A reply in another shape, or a model that cannot answer, leaves code's own order.
+The pick reads the offers shuffled, so their order does not sway it, and rates each from 0 to 3 before naming its `picks`. Each rating is keyed by its offer's number: given a bare list, the model lost count and rated the first three 3, 2, 1 and the rest 0. A headline is cut to `title_words` words. A reply in another shape, or a model that cannot answer, leaves code's own order.
+
+Every call reasons up to its `thinking_tokens`. When it runs out, the model is told `thinking_budget_message` and answers with its best draft. A hosted runner writes 2 to 5 tokens a second, so these budgets set the run time: at 2 a second a run takes about an hour, about 95 minutes with its retry, inside `time_limit_minutes`.
 
 The writer reads `thinkle-world.txt`, then `write-thinkle.txt` with one example, then the offer. Its reply first lists each real name and what it becomes (`cast`), then the mismatch, then the words. Only the title, the two lines and the hidden line are kept. No code finds, lists or swaps names: the world prompt gives the model every name it needs, and it may invent more in the same style.
 
@@ -68,6 +70,7 @@ If the model design misbehaves, set `pick_by` to `code` and `models_file` to a s
 - **The names are invented by the prompt, not swapped by code.** Code that finds and swaps names cannot be complete and needs lists kept by hand; a list of banned names in the prompt would prime the model to use them.
 - **Value groups are hobby-like clubs and the leader is a Steward**, so neither reads as a real party or faith. At most two world names appear in one exchange, because a new reader does not know the world.
 - **Thirty offers and three picks.** Models choose worse from longer lists ([study](https://arxiv.org/abs/2609.32809)).
+- **The judge reasons for 768 tokens.** At 128 it spent them restating its task and passed a real city as invented.
 - **No step plays a writers' room.** In a [2026 writing task](https://aclanthology.org/2026.semeval-1.454/) a simple prompt tied for first.
 - **The judge flags real names and never edits.** A judge that rewrote would grade its own edit, so a leak sends the writer back once.
 - **Only yes or no verdicts block.** Model grades of funniness agree weakly with people ([study](https://arxiv.org/abs/2511.09133)), so they are charted, not obeyed. The same model writes and judges, so its grades lean generous ([study](https://arxiv.org/abs/2404.13076)).

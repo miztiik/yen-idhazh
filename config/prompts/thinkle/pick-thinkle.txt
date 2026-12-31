@@ -5,6 +5,7 @@ The best item has a promise or a rule that clearly does not match what happens.
 Never pick one about death, illness, violence, crime, religion, a group of
 people or someone's private life.
 Do not discuss every item.
-ratings: one number per item, 0 (no joke) to 3 (clear mismatch).
+ratings: for each item number, 0 (no joke) to 3 (clear mismatch).
 picks: your three best item numbers, best first.
 reason: 15 to 20 words naming the first pick's mismatch.
+Keep your reasoning short. Do not restate these instructions.

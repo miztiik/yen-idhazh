@@ -22,7 +22,9 @@ test("maps the model's numbers back to the offers it was shown, inside one fence
   let user = "";
   const generate: Generate = async input => {
     user = input.user;
-    return JSON.stringify({ ratings: [3, 0, 2], picks: [1, 1, 3], reason: "A bank promises speed behind menus." });
+    return JSON.stringify({
+      ratings: { "1": 3, "2": 0, "3": 2 }, picks: [1, 1, 3], reason: "A bank promises speed behind menus.",
+    });
   };
   const pick = await pickThinkle({
     items: offers, prompt: config.prompts.pick, settings: config.settings, generate, shuffle: reversed,
@@ -30,6 +32,7 @@ test("maps the model's numbers back to the offers it was shown, inside one fence
   });
   expect(pick.shown).toEqual(["news-03", "news-02", "news-01"]);
   expect(pick.picks).toEqual(["news-03", "news-01"]);
+  expect(pick.ratings).toEqual([3, 0, 2]);
   expect(user.split(UNTRUSTED_CLOSE).length).toBe(2);
 });
 
