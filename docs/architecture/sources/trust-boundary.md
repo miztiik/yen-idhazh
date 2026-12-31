@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2026-12-31
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -69,6 +69,10 @@ The planner measures the text before it is cleaned, in the title and in the body
 A page is refused when its title or its body reaches the configured limit for any one count ([the limits](feed-screening.md#concealed-text)). A page below every limit is cleaned and passes, so a single stray zero-width space is read as ordinary text, and Persian, Indic and emoji text, flags, soft hyphens, byte-order marks, direction marks and word-processor line breaks are kept.
 
 Three things this does not do. It does not read words: code points decide, so a story that quotes "ignore previous instructions" is never refused for the quotation, and an instruction written in plain English still reaches the model ([above](#the-sanitizer-removes-machinery-not-english)). It does not act on a feed: the refusal records the article against its feed so a person can count them, and retiring a feed stays a person's edit to `config/sources.json`. And it does not follow every way of splitting a word across markup: it reads text the way the extractor joins it, and the few joins it does not follow are listed with the measurement ([where](extraction-quality.md#concealed-text-evidence)). Only the encoded-run count skips an address, because the cleaner replaces an address whole and so no note in one reaches a model; every other count reads address text too.
+
+### Text a reader never sees is removed
+
+A reader does not see a link's hover text, an image's description or an SVG tooltip, and a page can put an instruction there. The extractor removes them from the page tree before converting it to Markdown, so they never reach a model. A fact written only in an image's description is lost with it; the visible caption stays.
 
 ### Text hidden by styles is reported, not removed
 

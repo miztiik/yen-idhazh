@@ -1,6 +1,6 @@
 # Measured extraction quality
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-31
 
 Which article-shape signals did the TypeScript parser measure, and what do
 they change? The shared `parseDocument` stage serves both `/parse` and `/plan`.
@@ -109,8 +109,10 @@ chose are measured and the largest count of each kind is kept, because the
 extractor can choose a title that no single source names.
 
 The body is the page's text nodes in document order, plus the extractor's own
-Markdown, which carries text no text node holds, such as an image's alt text and a
-link's title. An address is not read for encoded notes, because the cleaner
+Markdown, which carries text no text node holds, such as mathematics written as
+LaTeX. Hover text, image descriptions and SVG tooltips are removed before
+conversion ([the trust boundary](trust-boundary.md#text-a-reader-never-sees-is-removed)),
+so nothing in them is counted. An address is not read for encoded notes, because the cleaner
 replaces it whole; every other count reads it. The extractor joins text before the
 cleaner deletes the marks in it, so the page is read the way the extractor joins it:
 
