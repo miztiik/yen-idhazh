@@ -154,7 +154,7 @@ Table H - Rejected alternatives
   - `services/content-similarity-judge/test/render-canary-matrix-report.test.ts`
   - `docs/how-to/evaluate-content-similarity-judge.md`
   - `docs/architecture/contracts/schemas.md`
-  - `docs/reference/benchmarks/what-five-judges-answer-on-near-line-pairs.md`
+  - `docs/reference/benchmarks/which-judge-matches-ruled-same-event-pairs.md`
 - **Acceptance gates:** Local: renderer test with missing, invalid and hostile text, escaped and offline; browser check of tabs, ruling export and a half-finished run. Review with Susan before merge. CI: type check and test.
 - **Oracle:** Every number on the Overview and Line tabs recomputes from the rows on the Cases tab and the rulings. Cannot settle whether a ruling is right.
 
