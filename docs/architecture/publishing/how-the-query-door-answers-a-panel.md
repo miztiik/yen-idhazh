@@ -626,8 +626,9 @@ fetched text can name a file. So every file the door registers sits under one
 directory, which an engine that admits a single directory can still read.
 
 **One build ships to the browser**: the single-threaded one that needs WebAssembly
-exception handling. The threaded build needs response headers a static host cannot
-send. A browser without the feature gets `unreachable`. Count the emitted engine
+exception handling. The threaded build cannot load the parquet add-on
+([duckdb-wasm#2041](https://github.com/duckdb/duckdb-wasm/issues/2041), open on
+2026-12-31). A browser without the feature gets `unreachable`. Count the emitted engine
 assets in deployed size even though they load lazily
 ([../../reference/site-weight.md](../../reference/site-weight.md#optional-assets)).
 

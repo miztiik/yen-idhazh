@@ -81,7 +81,7 @@ The service worker never touches any of it. It refuses an off-origin request bef
 
 ## The runtime comes with the library, at build time
 
-Search runs on Transformers.js 4 over ONNX Runtime's WebAssembly, on the reader's CPU, on one thread: GitHub Pages cannot send the headers that threads need. `frontend/scripts/stage-onnx-runtime.ts` copies the runtime's two files out of the `onnxruntime-web` the installed library depends on into `static/assist/wasm/`, before every build and `npm run dev`. Nothing is committed, so the runtime a reader gets is the one the library was built against.
+Search runs on Transformers.js 4 over ONNX Runtime's WebAssembly, on the reader's CPU, on one thread: it embeds one short question at a time. An [isolated page](../../concepts/ui-shell.md#installable-and-readable-with-no-network) could use more, so `loader.ts` pins the count. `frontend/scripts/stage-onnx-runtime.ts` copies the runtime's two files out of the `onnxruntime-web` the installed library depends on into `static/assist/wasm/`, before every build and `npm run dev`. Nothing is committed, so the runtime a reader gets is the one the library was built against.
 
 **Search loads the plain WebAssembly build.** Left alone, Transformers.js 4 asks for the build that also carries WebGPU, 26.9 MB against 14.3 MB (6.7 against 3.7 MB gzipped), and search never asks for a GPU; both builds rank the 60 labelled queries identically. `loader.ts` names the two plain files in `wasmPaths`. A feature that runs a model on a GPU has to stage the other build beside it, and keeping Transformers.js 3 for search beside 4 would ship two runtimes.
 

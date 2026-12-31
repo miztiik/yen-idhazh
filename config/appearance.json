@@ -474,6 +474,7 @@
     "leading_stories": 5,
     "offline_bytes_kept": 20000000,
     "offline_days_kept": 14,
+    "offline_isolate_pages": true,
     "offline_retired_through": 0,
     "offline_version": 1,
     "payload_slow_ms": 1200,
@@ -765,5 +766,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-28"
+  "version": "2026-12-31"
 }

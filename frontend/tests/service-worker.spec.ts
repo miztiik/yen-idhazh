@@ -137,6 +137,26 @@ test.afterEach(async ({ page, context }) => {
         // nothing left to clean up there, and the context is discarded anyway.
     });
 });
+test.describe('cross-origin isolation', () => {
+    test('every page is isolated from its second load, so it may use more than one core', async ({ page }) => {
+        await page.goto(`/${DATE}/`);
+        expect(await page.evaluate(() => crossOriginIsolated), 'the host already sends the headers').toBe(false);
+        await controlled(page);
+        await page.reload();
+        expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+        // The runtime's thread workers start from its script, which the worker keeps in no cache.
+        const embedder = await page.evaluate(async () => {
+            const answer = await fetch('/assist/wasm/ort-wasm-simd-threaded.mjs');
+            return answer.headers.get('cross-origin-embedder-policy');
+        });
+        expect(embedder, 'a thread worker would be refused').toBe('require-corp');
+        // The host redirects an address without its slash, and a redirect cannot be rebuilt.
+        const redirected = await page.goto('/console');
+        expect(redirected?.request().redirectedFrom(), 'the case met no redirect').not.toBeNull();
+        expect(redirected?.ok()).toBe(true);
+        expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+    });
+});
 test.describe('a day already opened', () => {
     test('reads again with no network at all', async ({ page, context }) => {
         await page.goto(`/${DATE}/`);
