@@ -59,7 +59,8 @@
     {"bytes": 12684,"covers": "2026-12-25","file_sha256": "3a467d776d6cc289b434ebfd96e901554b143d3e0a88bd402603a434dd9e1611","rows": 41},
     {"bytes": 12693,"covers": "2026-12-26","file_sha256": "19af40380b9aeb0aeaa777fd8e6b39ae94b7864e026f93940fa05fb832b2f1a6","rows": 42},
     {"bytes": 12659,"covers": "2026-12-27","file_sha256": "4cf556023bf641e39eac1b37414e557d9edf9c60182c4e7d25d189d38feac623","rows": 43},
-    {"bytes": 12733,"covers": "2026-12-28","file_sha256": "80cc6e6f2cb55f15a34cb3065c865eaa4cb39f0e664ee2a2bf4327671593d8c2","rows": 45}
+    {"bytes": 12733,"covers": "2026-12-28","file_sha256": "80cc6e6f2cb55f15a34cb3065c865eaa4cb39f0e664ee2a2bf4327671593d8c2","rows": 45},
+    {"bytes": 12891,"covers": "2026-12-29","file_sha256": "55844d80114ceb71efd3e0f4b1931b74ec5cd09311020339a075aaed0b2a579a","rows": 45}
   ],
   "ledger": "gardener",
   "period": "daily",
