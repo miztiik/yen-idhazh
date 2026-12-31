@@ -42,7 +42,7 @@
 
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Declare and register the Thinkle ledger | - | A | PENDING | - | - | - |
+| 1 | Declare and register the Thinkle ledger | - | A | DONE | - | - | - |
 | 2 | Rank up to 30 stories from one day | 1 | B | PENDING | - | - | - |
 | 3 | Pick and write inside the Yen Idhazh world | 2 | C | PENDING | - | - | - |
 | 4 | Judge, score and clean the thinkle | 3 | D | PENDING | - | - | - |
@@ -103,7 +103,7 @@
 | --- | --- | --- | --- |
 | F1 | `item_id`, `title`, `event_id` | id; up to 500 characters; hot event id or null | The story |
 | F2 | `rank`, `shown_position` | 1-30 | Code's rank; order the model saw |
-| F3 | one field per Table H factor, and `score` | 0-1 | Factors and their weighted mean |
+| F3 | `factors` (name and value per Table H factor), `score` | 0-1 | Factors and their weighted mean |
 | F4 | `rating` | 0-1 or null | The model's 0-3 rating divided by 3 |
 
 **Decisions**

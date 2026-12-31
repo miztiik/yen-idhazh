@@ -5,7 +5,8 @@ import {
   FeedRetirementRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
   runShardsContract, SeenRowContract, SelectedTopStoryRowContract, SelectedTopStoryRowReadContracts,
   SelectionRunRowContract,
-  SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, TopicMetricsRowContract,
+  SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, ThinkleRunsRowContract,
+  TopicMetricsRowContract,
   TopicQualityRowContract, TopicTreeCasesRowContract, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
   VisualPruneRowContract,
 } from "@idhazh/common-contracts";
@@ -160,5 +161,8 @@ export const LEDGER_DECLARATIONS = {
   }),
   "tree-setting-trials": declareDoorLedger("tree-setting-trials", {
     key: ["run_id", "trial_id"], rule: firstWins, admission: admitCurrentContract(TreeSettingTrialsRowContract),
+  }),
+  "thinkle-runs": declareDoorLedger("thinkle-runs", {
+    key: ["date", "run_id"], rule: firstWins, admission: admitCurrentContract(ThinkleRunsRowContract),
   }),
 } satisfies LedgerDeclarations;
