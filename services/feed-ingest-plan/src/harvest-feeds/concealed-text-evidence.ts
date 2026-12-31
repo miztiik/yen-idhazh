@@ -114,7 +114,7 @@ export function measureTitleConcealedText(raw: string): ConcealedTextCounts {
   return sumConcealedText([measureConcealedText(raw), measureConcealedText(decodeHtmlText(raw))]);
 }
 
-// The body is the page's text nodes plus what the extractor takes from attributes such as an image's alt text, which
+// The body is the page's text nodes plus what the extractor takes from attributes such as mathematics' LaTeX, which
 // is in its Markdown and not in a text node, so the two add. The extractor can choose a title that no single source
 // names, so every candidate string is measured and the largest count of each kind is kept: they are alternatives for
 // one field, not parts of it.
