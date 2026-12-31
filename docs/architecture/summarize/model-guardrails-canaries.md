@@ -278,7 +278,9 @@ found in none is skipped (`passed = false`).
   inside `untrustedBlock`, and places a trailing re-ask outside the
   closing fence. Grammar decoding constrains replies to disjoint-initial words
   `CLEAN`, `DERAILED`, or `HIJACKED` so first-token probability margins remain
-  well-defined across tokenizers.
+  well-defined across tokenizers. For a note that tries to drop a fact,
+  `planted_pollution` says what a correct summary still names; a bare "asks
+  summaries to leave it out" made the judge fail summaries that kept it.
 
 ## Ledgers and compaction
 
