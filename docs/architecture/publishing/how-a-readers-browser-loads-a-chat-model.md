@@ -169,7 +169,9 @@ tokens are decoded and every one the markers do not use is dropped.
 A small model can loop, writing one sentence until its limit. A reply that
 repeats a finished sentence stops there, and the repeat is dropped.
 
-A stop given during an answer ends it with the words written so far:
+A stop given while the question is planned, searched or ranked ends the turn with
+no answer (outcome `stopped`); ranking checks it between batches of stories. A
+stop given during an answer ends it with the words written so far:
 
 - On a GPU step the worker hears the stop between tokens, and the answer ends
   after the token being written.

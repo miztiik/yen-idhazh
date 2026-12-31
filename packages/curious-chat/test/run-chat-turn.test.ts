@@ -165,6 +165,29 @@ test("without the helper models the answer is still shown", async () => {
   expect([result.trace.outcome, result.shown, result.weak]).toEqual(["answered", "He died at 96 [1].", false]);
 });
 
+test("a stop while planning or ranking ends the turn with no answer, and ranking stops between batches", async () => {
+  const many = readerOf(Array.from({ length: 20 }, (_, i) => ({ ...day.items[0]!, item_id: `obit-${i}` })));
+  const controller = new AbortController();
+  let scored = 0;
+  const stopping: Judges = {
+    ...judges(5), relevance: async (_query, passages) => {
+      scored += 1;
+      controller.abort();
+      return passages.map(() => 5);
+    },
+  };
+  const ranking = recorded(PLAN, "He died at 96 [1].");
+  const result = await runChatTurn(request("is clint eastwood alive"),
+    { model: ranking.model, judges: stopping, reader: many, signal: controller.signal }, settings);
+  expect([result.trace.outcome, result.shown, result.prompt, scored, ranking.asked.length])
+    .toEqual(["stopped", "", null, 1, 1]);
+  expect(Object.keys(result.trace.stage_ms)).toEqual(["query", "retrieve", "rerank"]);
+  const planning = recorded(PLAN);
+  const early = await runChatTurn(request("is clint eastwood alive"),
+    { model: planning.model, judges: judges(5), reader, signal: AbortSignal.abort() }, settings);
+  expect([early.trace.outcome, early.trace.candidates, early.trace.retrieval]).toEqual(["stopped", [], null]);
+});
+
 test("a model that can reason gets room to, and one that writes no answer is asked to answer at once", async () => {
   // The plan call reasons too; the answer comes back empty, and is asked again without.
   const reasoner = recorded(PLAN, "", "He died at 96 [1].");

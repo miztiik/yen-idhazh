@@ -19,8 +19,8 @@ export interface Judges {
   entailment(pairs: readonly (readonly [premise: string, hypothesis: string])[]): Promise<Entailment[]>;
 }
 
-// Pairs scored in one run, so a long list never holds every input at once.
-const BATCH = 8;
+// Pairs scored in one run, so a long list never holds every input at once; a stop is checked between runs.
+export const BATCH = 8;
 const MAX_TOKENS = 512;
 
 const softmax = (logits: readonly number[]) => {
