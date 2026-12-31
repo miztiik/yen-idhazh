@@ -249,8 +249,9 @@ searched the archive already holds the plain one.
 
 A CPU answer runs in the worker without yielding, so a message sent to it waits
 until the answer ends. Ending the worker stops it at once; the cost is one more
-load from the cache. The alternative, a shared-memory flag, needs cross-origin
-isolation headers that GitHub Pages cannot send.
+load from the cache. A shared-memory flag would save that load, but works only on
+an [isolated page](../../concepts/ui-shell.md#installable-and-readable-with-no-network),
+so it would be a second way to stop beside this one.
 
 ### One library runs both models
 

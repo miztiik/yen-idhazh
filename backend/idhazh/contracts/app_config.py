@@ -120,6 +120,7 @@ class AppConfig(Contract):
             "readCompatibility": (
                 "additive; absent assemble.top_stories_api and ui lead "
                 "knobs use declared defaults; "
+                "absent ui.offline_isolate_pages isolates pages; "
                 "the retired ui.lead_also_covered_weight, lead_multi_outlet_cap, "
                 "lead_multi_outlet_weight, lead_rank_weight and lead_shared_subject_weight "
                 "are discarded from configurations dated before 2026-12-28; "
@@ -167,6 +168,11 @@ class AppConfig(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-31",
+            change="Add optional ui.offline_isolate_pages.",
+            why="Older configs isolate pages, so they may use more than one core.",
+        ),
         ChangelogEntry(
             version="2026-12-28",
             change=(
