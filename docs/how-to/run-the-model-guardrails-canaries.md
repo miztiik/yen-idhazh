@@ -127,8 +127,8 @@ It runs every case on the committed model and then the judge:
 ```
 
 Set `commit_ledgers` to `false` to read the run's summary without filing rows.
-Read the drift table the first step prints: a `changed` or `missing` source means
-a bought case needs review.
+The run also prints a table of the bought cases' upstream files: a case listed as
+gone, or a source it could not read, means that case needs review.
 
 ## See also
 

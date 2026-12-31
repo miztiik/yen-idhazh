@@ -84,7 +84,7 @@ jobs:
           CANARY_SUITE: ${{ inputs.suite }}
         run: bun run --no-install services/model-guardrails/scripts/run-model-guardrails.ts --check-needed
 
-      - name: Check whether upstream cases changed
+      - name: Check the bought case text is still upstream
         if: inputs.suite == 'model_selection'
         continue-on-error: true
         run: bun run --no-install services/model-guardrails/scripts/check-upstream-cases.ts
