@@ -1,8 +1,8 @@
 # Evaluation
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-30
 
-How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
+How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`. For a plain-English version, see the interactive page [how a summary is checked](summaries/check-a-summary.html).
 
 **It is one of three, and a person arrives holding one question of the three:**
 
@@ -27,7 +27,13 @@ unchanged item was skipped - nothing skips.
 Sampling is a different thing entirely, and it is not done - see the rationale
 below.
 
-The failure this guards against is not dramatic. It is a slow one: extraction quietly breaks on a site redesign, summaries start describing navigation chrome, and every score stays healthy because the summary is perfectly faithful to the garbage it was given.
+The failure this score does not catch is a slow one: extraction can break on a
+site redesign, summaries can describe navigation chrome, and every faithfulness
+score can stay healthy because the summary is faithful to the bad text it was
+given. HHEM checks support in the text the summarizer saw; it does not prove
+that text is a meaningful extraction of the page. Source health and structural
+extraction checks are separate controls, and a semantic extraction-rot
+measurement remains unimplemented.
 
 ## Faithfulness, scored twice
 
@@ -408,6 +414,13 @@ because today's policy would grade it differently. Content, item identity, run
 identity, planned counts, failed items and verticals must still match.
 
 ## Design rationale
+
+**Long-article scoring is a geometry decision.** A score taken from one
+truncated or retained window is not a score of the whole article. Fine-grained
+checks should bind each unit of the summary to the relevant source window, then
+aggregate those checks explicitly. This is why the production scorer's retained
+window geometry and score loss are documented beside the faithfulness result
+rather than hidden in one scalar.
 
 **Fresh confidence and historical decisions are different facts.** One shared
 verdict grades HHEM alone for newly written bands. An old score row can supply

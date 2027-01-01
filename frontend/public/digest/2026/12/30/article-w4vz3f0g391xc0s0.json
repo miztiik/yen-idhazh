@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Stock index gain (%)",
+    "y": "Percentage change"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-w4vz3f0g391xc0s0",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Sofia SOFIX gain","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Bucharest BET gain","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "S&P 500 gain","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Budapest index gain","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Warsaw and Oslo gains","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-248-253","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "95.5"},
+    {"derived": null,"element_id": "quantity-312-317","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "45.4"},
+    {"derived": null,"element_id": "quantity-456-458","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "8"},
+    {"derived": null,"element_id": "quantity-3145-3150","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "33.5"},
+    {"derived": null,"element_id": "quantity-3325-3328","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "33"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "European stock market gains in local currency, year to end-December",
+  "type": "dot",
+  "version": "2026-11-25"
+}

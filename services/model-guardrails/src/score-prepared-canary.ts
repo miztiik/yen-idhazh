@@ -26,9 +26,7 @@ export async function loadPreparedJudgeConfig(root: string, startup: PreparedJud
   if (judge.lifecycle_status !== (startup.trial ? "paused" : "active") || !judge.runs_model
     || Math.min(shards, judge.shards) !== startup.identity.shards
     || judge.models_file !== startup.model.models_file
-    || !isDeepStrictEqual(startup.model.server_overrides, judge.server_overrides)
-    || !/^prompts\/[a-z0-9][a-z0-9._-]*\.txt$/.test(judge.prompt_file)
-    || !/^judges\/[a-z0-9][a-z0-9._-]*\.json$/.test(judge.self_checks_file)) {
+    || !isDeepStrictEqual(startup.model.server_overrides, judge.server_overrides)) {
     throw new PreparedWorkRefused("Model or judge configuration differs from the admitted cell");
   }
   const { entry: model, preset_sha256 } = await readServingPreset({ configRoot: join(root, "config"), modelsFile: judge.models_file });

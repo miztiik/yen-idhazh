@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Financial component (March 2024)",
+    "y": "Amount in billions USD"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-4dxcb2kvckcjc00z",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$18 billion in current assets","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$14.5bn deposited or held by GAESA's financial institutions","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$2.1bn net profit in the first quarter","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-5094-5105","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "18000000000"},
+    {"derived": null,"element_id": "quantity-5177-5184","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "14500000000"},
+    {"derived": null,"element_id": "quantity-5565-5571","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "2100000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "GAESA financial scale per Miami Herald estimate",
+  "type": "dot",
+  "version": "2026-11-25"
+}

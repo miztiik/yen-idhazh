@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>When a story gets a chart - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="summaries.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.summaries .cards.steps { counter-reset: who; }
+		.steps li { counter-increment: who; }
+		.steps strong::before { content: counter(who) '. '; color: var(--color-text-tertiary); }
+		.case { display: grid; gap: var(--space-4); margin-block: var(--space-3); align-items: start; }
+		@container (min-width: 46rem) { .case { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+		.case .kicker:not(:first-child) { margin-block-start: var(--space-4); }
+		.case p { margin: 0; }
+		.case .says { font-size: var(--text-lg); line-height: var(--leading-lg); }
+		.case .says mark { border-radius: var(--radius-sm); background: color-mix(in srgb, var(--chart-1) 24%, transparent); box-shadow: inset 0 -2px 0 var(--chart-1); padding-inline: 0.15rem; color: var(--color-text); font-weight: 700; }
+		.outcome { border: 1px solid var(--tone); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--tone) 8%, var(--color-surface)); padding: var(--space-4) var(--space-5); }
+		.outcome p { margin: 0; }
+		.outcome .word { font-size: var(--text-lg); font-weight: 700; line-height: var(--leading-lg); }
+		.outcome .bars { max-inline-size: 32rem; }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="summaries">
+			<h1>When a story gets a chart</h1>
+			<p class="lead">Most stories get none. A chart appears only when the article&rsquo;s own figures are quicker to grasp as a picture than as words. Every figure on it comes from the article, or is worked out by code from the article&rsquo;s figures.</p>
+
+			<h2 id="who-does-what" data-rail="Who does what">The model picks figures; code sets them</h2>
+			<ol class="cards steps">
+				<li class="by-code"><strong>Code finds the figures</strong><p>Numbers and dates are cut from the article&rsquo;s own characters.</p></li>
+				<li class="by-writer"><strong>The model chooses, or says no</strong><p>Asked a second time, it points at figures, picks a chart and writes the labels.</p></li>
+				<li class="by-code"><strong>Code checks the plan</strong><p>A plan that fails any check is dropped. Nothing after this asks a model.</p></li>
+				<li class="by-reader"><strong>Your browser draws it</strong><p>The figures travel as data; the picture is made on your screen.</p></li>
+			</ol>
+			<p class="quiet">Charts are about numbers: bars, dots, lines and a few other forms. The digest draws no diagrams.</p>
+
+			<h2 id="examples" data-rail="Examples">Try made-up articles</h2>
+			<div class="actions" id="cases" role="group" aria-label="Made-up articles"></div>
+			<div class="case" aria-live="polite">
+				<section class="panel">
+					<p class="kicker">The article says</p>
+					<p class="says" id="says"></p>
+					<p class="kicker">The model offers</p>
+					<p id="offers"></p>
+				</section>
+				<section class="panel by-code">
+					<p class="kicker">Code checks</p>
+					<div id="checks"></div>
+				</section>
+			</div>
+			<div class="outcome" id="outcome" aria-live="polite"></div>
+
+			<h2 id="no-chart" data-rail="No chart">Why a story gets none</h2>
+			<dl class="reasons">
+				<div><dt>The model is not asked</dt><dd>There is nothing to compare, or the request would not fit in the model&rsquo;s window.</dd></div>
+				<div><dt>The model says no</dt><dd>A common, and correct, answer.</dd></div>
+				<div><dt>The request fails, or a check refuses</dt><dd>The plan is dropped, and no other picture is invented in its place.</dd></div>
+				<div><dt>The answer does not finish</dt><dd>It runs past a length limit, or takes too long.</dd></div>
+			</dl>
+			<p>Each story records which of these it was. None of them touches the summary.</p>
+
+			<h2 id="on-your-screen" data-rail="Your screen">Drawn on your screen</h2>
+			<p>The day&rsquo;s file holds a pointer to the chart&rsquo;s figures, never a picture. When the story comes near, your browser fetches them and draws the chart in your theme. If they do not arrive, the story is just shorter, with no broken box.</p>
+			<p class="note by-writer">Code can check that a figure is the article&rsquo;s and that the units match. It cannot check what a figure means: a price for one share and a total sale price are both money, and only the model&rsquo;s judgement keeps them apart.</p>
+
+			<p class="reference">
+				The rules in full: <a href="../../architecture/publishing/visuals.md">visual planning</a>,
+				<a href="../../architecture/publishing/what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md">the checks on a plan</a>,
+				<a href="../../architecture/publishing/where-every-drawn-figure-came-from.md">where each figure comes from</a>,
+				<a href="../../architecture/publishing/how-a-story-chart-is-drawn-and-what-refuses-one.md">how a chart is drawn</a> and
+				<a href="../digest.md#the-visual-rule">the visual rule</a>.
+			</p>
+		</div>
+	</main>
+	<script src="list-summary-story.js"></script>
+	<script src="draw-summary-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.summaryStory;
+			const { element, offerChoices, listChecks, drawBars } = window.summaryParts;
+			const byId = (id) => document.getElementById(id);
+
+			// Made-up articles; a figure is what code would cut out of one.
+			const figure = (text) => element('mark', '', text);
+			const COMPARE = 'There are figures to compare';
+			const SAME = 'They count the same thing';
+			const READS = 'Each one reads out of the article\u2019s own words';
+			const TITLE = 'Any number in the title is in the article';
+			const villages = () => ['Officials said ', figure('40'), ' homes were flooded: ', figure('22'), ' in Benni, ',
+				figure('12'), ' in Corra and ', figure('6'), ' in Dell.'];
+			const CASES = [
+				{ name: 'Parts of a whole', says: villages,
+					offers: 'Bars comparing the three villages, titled \u201cHomes flooded, by village\u201d.',
+					checks: [[true, COMPARE], [true, SAME], [true, READS], [true, TITLE]], chart: S.chart },
+				{ name: 'Only one figure', says: () => [figure('40'), ' homes were flooded near Alba.'],
+					offers: 'Nothing: the model is not even asked.',
+					checks: [[false, COMPARE]],
+					why: 'One figure is not a comparison, so no chart is asked for.' },
+				{ name: 'Mixed units', says: () => [figure('340 mm'), ' of rain fell, ', figure('40'), ' homes flooded and ',
+						figure('3'), ' roads closed.'],
+					offers: 'It should answer \u201cno chart\u201d. Say it offers bars of all three instead.',
+					checks: [[true, COMPARE], [false, SAME + ': millimetres, homes and roads do not'], [true, READS], [true, TITLE]],
+					why: 'Rain and roads cannot share one scale, so the plan is refused.' },
+				{ name: 'A number nobody said', says: villages,
+					offers: 'Bars of the three villages, titled \u201c500 homes under water\u201d.',
+					checks: [[true, COMPARE], [true, SAME], [true, READS], [false, TITLE + ': 500 is not']],
+					why: 'A title may not state a figure the article did not, so the plan is refused.' },
+				{ name: 'Parts that overlap', says: () => ['Officials checked the homes: of the ', figure('40'), ', ', figure('22'),
+						' had water in the kitchen and ', figure('30'), ' had no power.'],
+					offers: 'A pie of 22 and 30, out of 40.',
+					checks: [[true, COMPARE], [true, SAME], [true, READS], [true, TITLE],
+						[false, 'The parts add up exactly to the stated whole: 22 and 30 make 52, not 40']],
+					why: 'A pie whose parts do not make its whole would mislead, so the plan is refused.' }
+			];
+
+			function show(at) {
+				const one = CASES[at];
+				byId('says').replaceChildren(...one.says());
+				byId('offers').textContent = one.offers;
+				byId('checks').replaceChildren(listChecks(one.checks));
+				const outcome = byId('outcome');
+				outcome.style.setProperty('--tone', one.chart ? 'var(--band-high)' : 'var(--band-medium)');
+				outcome.replaceChildren(element('p', 'word', one.chart ? 'A chart joins the story' : 'No chart'),
+					one.chart ? drawBars(one.chart) : element('p', '', one.why + ' The story is simply shorter.'));
+			}
+			offerChoices(byId('cases'), CASES.map((one) => one.name), show)(0);
+		})();
+	</script>
+</body>
+</html>

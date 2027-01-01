@@ -33,6 +33,10 @@ import {
 	BrowserSpeechConfigSchema,
 	type BrowserSpeechConfig
 } from '../../../../packages/common-contracts/src/schemas/config-files/browser-speech-config.schema';
+import {
+	ThinkleSettingsSchema,
+	type ThinkleSettings
+} from '../../../../packages/common-contracts/src/schemas/config-files/thinkle-settings.schema';
 export type { ConsoleStyleConfig, ConsoleType } from '../console/console-style';
 
 export { routeConsolesFrom } from '../console/route-console';
@@ -775,7 +779,7 @@ interface RawConfig {
  * leading-block
  * knobs are read by the pipeline, which decides the block at assemble and
  * publishes the answer on the day - the page draws what it is handed and
- * re-decides nothing. The four `offline_` knobs are read by
+ * re-decides nothing. The `offline_` knobs are read by
  * `scripts/build-worker-switch.mjs`, which bakes them into the service worker
  * and into the file that retires it.
  * `items_per_topic` is retired and read by nothing at all.
@@ -802,13 +806,16 @@ const BUILD_ONLY_KEYS = [
 	'offline_version',
 	'offline_retired_through',
 	'offline_days_kept',
-	'offline_bytes_kept'
+	'offline_bytes_kept',
+	'offline_isolate_pages'
 ] as const;
 
 /** The `digest` block: everything `UiConfig` holds, plus the knobs
  * `uiConfig()` deliberately leaves out of what it hands a browser. */
 type DigestBlock = Partial<UiConfig> &
-	Partial<Record<(typeof BUILD_ONLY_KEYS)[number], number>>;
+	Partial<Record<Exclude<(typeof BUILD_ONLY_KEYS)[number], 'offline_isolate_pages'>, number>> & {
+		offline_isolate_pages?: boolean;
+	};
 
 /** Shared console and explorer knobs. `consoleConfig()` keeps only its declared fields. */
 type ConsoleBlock = Partial<ConsoleConfig> & Partial<Record<`explorer_${string}`, any>>;
@@ -1168,6 +1175,11 @@ export function explorerConfig(): ExplorerConfig {
 	};
 }
 
+/** Thinkle's committed settings, checked as the producer checks them. */
+export function thinkleSettings(): ThinkleSettings {
+	return ThinkleSettingsSchema.parse(readJson('config', 'thinkle', 'settings.json'));
+}
+
 /** The named console files, validated before Vite defines the browser value. */
 export function routeConsoles(): RouteConsoles {
 	const files: Record<string, unknown> = {};
@@ -1270,7 +1282,7 @@ export function readerPaletteCounts(): ReaderPaletteCounts {
 
 export interface OperationsCorpusConfig {
 	readonly capacity_rows: number;
-	readonly monthly_refresh_percent: number;
+	readonly residence_days: number | null;
 	readonly schedule_slots_utc_min: readonly number[];
 }
 
@@ -1288,19 +1300,18 @@ export function parseDailyCronMinutes(workflowText: string): number[] {
 	return [...slots].sort((a, b) => a - b);
 }
 
-/** Configured corpus capacity, monthly refresh share, and scheduled UTC harvest slots. */
+/** Configured corpus capacity, rolling residence target, and scheduled UTC harvest slots. */
 export function operationsCorpusConfig(): OperationsCorpusConfig {
-	const policy = readJson<{ capacity_rows?: unknown; monthly_refresh_percent?: unknown }>(
+	const policy = readJson<{ capacity_rows?: unknown; rotation?: { residence_days?: unknown } }>(
 		'config', 'corpus-harvester', 'harvest-corpus.json'
 	);
 	const capacity = typeof policy?.capacity_rows === 'number' && Number.isSafeInteger(policy.capacity_rows) && policy.capacity_rows > 0
 		? policy.capacity_rows : 5000;
-	const refresh = typeof policy?.monthly_refresh_percent === 'number' && Number.isSafeInteger(policy.monthly_refresh_percent) &&
-		policy.monthly_refresh_percent >= 0 && policy.monthly_refresh_percent <= 100
-		? policy.monthly_refresh_percent : 10;
+	const residence = policy?.rotation?.residence_days;
+	const residenceDays = typeof residence === 'number' && Number.isFinite(residence) && residence > 0 ? residence : null;
 	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'digest.yml');
 	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
-	return { capacity_rows: capacity, monthly_refresh_percent: refresh, schedule_slots_utc_min: slots };
+	return { capacity_rows: capacity, residence_days: residenceDays, schedule_slots_utc_min: slots };
 }
 
 export interface OperationsGardenerConfig {

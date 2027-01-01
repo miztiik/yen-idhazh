@@ -1,6 +1,7 @@
 /* Layout, type and shared parts of the HTML docs pages. Colours, space and type sizes are the site's. */
 @import url('../../frontend/src/styles/tokens.css');
 @import url('../../frontend/src/styles/frame.generated.css');
+@import url('../../frontend/src/styles/site-bar.css');
 
 @font-face {
 	font-family: 'InterVariable';
@@ -78,49 +79,14 @@ a {
 	position: sticky;
 	inset-block-start: 0;
 	z-index: 30;
-	display: flex;
-	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-3);
-	padding-inline: var(--gutter);
 	border-block-end: 1px solid var(--color-rule);
-	background: var(--color-bg);
 }
 
 .identity {
 	display: flex;
 	align-items: center;
-	gap: var(--space-3);
-}
-
-.wordmark {
-	font-family: var(--font-wordmark);
-	font-size: var(--text-xl);
-	font-weight: 300;
-	letter-spacing: var(--wordmark-tracking);
-	line-height: var(--wordmark-leading);
-	text-decoration: none;
-	white-space: nowrap;
-	background: var(--gradient-wordmark);
-	-webkit-background-clip: text;
-	background-clip: text;
-	color: transparent;
-}
-
-@supports not (background-clip: text) {
-	.wordmark {
-		background: none;
-		color: var(--color-text);
-	}
-}
-
-.page-name {
-	border-inline-start: 1px solid var(--color-rule-strong);
-	padding-inline-start: var(--space-3);
-	color: var(--color-text-secondary);
-	font-size: var(--text-sm);
-	font-weight: 600;
-	text-decoration: none;
+	gap: var(--space-2);
 }
 
 .icon-button {

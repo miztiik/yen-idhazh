@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>When a step fails - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="summaries.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.states { display: grid; gap: var(--space-2); margin: var(--space-4) 0; padding: 0; list-style: none; }
+		@container (min-width: 34rem) { .states { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+		.states li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); border: 1px solid var(--tone); border-block-start-width: 4px; border-radius: var(--radius-lg); background: color-mix(in srgb, var(--tone) 9%, var(--color-surface)); padding: var(--space-2) var(--space-3); }
+		@container (min-width: 34rem) { .states li { flex-direction: column; align-items: flex-start; justify-content: flex-start; } }
+		.states strong { font-size: var(--text-sm); }
+		.states span { color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.states span::before { margin-inline-end: var(--space-1); color: var(--tone); font-weight: 700; }
+		.states li[data-state='done'] { --tone: var(--band-high); }
+		.states li[data-state='done'] span::before { content: '\2713'; }
+		.states li[data-state='failed'] { --tone: var(--band-low); }
+		.states li[data-state='failed'] span::before { content: '\2717'; }
+		.states li[data-state='partial'] { --tone: var(--band-medium); }
+		.states li[data-state='partial'] span::before { content: '!'; }
+		.states li[data-state='skipped'] { --tone: var(--color-rule-strong); border-style: dashed; }
+		.states li[data-state='skipped'] strong { color: var(--color-text-tertiary); }
+		.after { display: grid; gap: var(--space-4); align-items: start; }
+		@container (min-width: 46rem) { .after { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+		.after ul { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding-inline-start: 1.2rem; }
+		.after .panel p { color: var(--color-text-secondary); margin-block-end: 0; }
+		.summaries .cards.refusals { grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="summaries">
+			<h1>When a step fails</h1>
+			<p class="lead">A failure costs only what it touches, and the rest of the day carries on. Choose what breaks and see what still publishes and what is recorded.</p>
+
+			<h2 id="break-something" data-rail="Try it">Break something</h2>
+			<div class="actions" id="cases" role="group" aria-label="What breaks"></div>
+			<div aria-live="polite">
+				<ol class="states" id="states" aria-label="What happens at each step"></ol>
+				<div class="after">
+					<section>
+						<p class="kicker">Readers get</p>
+						<div id="reader"></div>
+					</section>
+					<section>
+						<p class="kicker">Recorded</p>
+						<div class="panel">
+							<ul id="recorded"></ul>
+							<p id="then"></p>
+						</div>
+					</section>
+				</div>
+			</div>
+
+			<h2 id="refused-replies" data-rail="Refused replies">What refuses a reply</h2>
+			<p>The model&rsquo;s reply must pass these before it can become a summary.</p>
+			<ul class="cards refusals by-writer">
+				<li><strong>Cut off</strong><p>It ran into the response limit before it finished.</p></li>
+				<li><strong>Wrong shape</strong><p>Missing or extra fields, or labels written into the summary.</p></li>
+				<li><strong>Nothing to read</strong><p>No letters or numbers left after tidying.</p></li>
+				<li><strong>A web address</strong><p>A summary may not carry one, so it cannot send readers somewhere a stranger chose.</p></li>
+				<li><strong>Too short</strong><p>Too few characters to be a useful summary.</p></li>
+				<li><strong>Too big to fit</strong><p>Even a shortened article leaves no room for a reply.</p></li>
+			</ul>
+			<p>There is no automatic retry. A bad headline alone does not sink a story: the source&rsquo;s headline is used instead.</p>
+
+			<h2 id="retries" data-rail="Second chances">Does a failed story come back?</h2>
+			<p>Not on the same UTC day, so later runs do not spend their places on the same failure. The one exception is a summary refused for being too short. The next day the planner may pick the article again (<a href="../planner/carry-into-run-2.html">what a run remembers</a>).</p>
+
+			<h2 id="records" data-rail="Records">Where the reasons go</h2>
+			<dl class="reasons">
+				<div><dt>Each planned article</dt><dd>One record per run: what happened, where it stopped and why.</dd></div>
+				<div><dt>Each check</dt><dd>Its scores, in the evaluation record.</dd></div>
+				<div><dt>Each chart decision</dt><dd>The chart, or the reason there is none.</dd></div>
+				<div><dt>Each run</dt><dd>How many articles were planned, succeeded and failed.</dd></div>
+			</dl>
+			<p>Readers see no failure notices. The records are for the people who run the digest.</p>
+
+			<p class="reference">
+				The rules in full: <a href="../../architecture/sources/item-health.md">every item on every run</a>,
+				<a href="../../architecture/sources/freshness.md#a-failed-article-is-not-retried-on-the-same-utc-day">no retry on the same day</a>,
+				<a href="../../architecture/summarize/prompt.md#the-shape-is-not-the-whole-check">checks on a reply</a> and
+				<a href="../pipeline-loop.md">how a run carries on</a>.
+				Fetching and reading a page can fail earlier: <a href="../planner/where-a-path-stops.html">where a path stops</a>.
+			</p>
+		</div>
+	</main>
+	<script src="list-summary-story.js"></script>
+	<script src="draw-summary-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.summaryStory;
+			const { element, offerChoices, drawStory } = window.summaryParts;
+			const byId = (id) => document.getElementById(id);
+			const STEPS = ['Prepare', 'Write', 'Chart', 'Check', 'Publish'];
+			const written = { outlet: S.outlet, headline: S.headline, summary: S.summary };
+			const missing = (title, text) => () => element('div', 'no-story', element('p', '', element('strong', '', title)), element('p', '', text));
+			const leftOut = missing('Not in today\u2019s digest', 'The other stories are not affected.');
+
+			const DONE = ['done', 'Done'];
+			const NOT_RUN = ['skipped', 'Not run'];
+			const CASES = [
+				{ name: 'The model does not answer', states: [DONE, ['failed', 'No answer'], NOT_RUN, NOT_RUN, ['failed', 'Left out']], reader: leftOut,
+					recorded: ['The article, marked as failed: the model did not answer, or took too long.', 'One more failure in the run\u2019s count.'],
+					then: 'It is not tried again the same day.' },
+				{ name: 'The reply is refused', states: [DONE, ['failed', 'Refused'], NOT_RUN, NOT_RUN, ['failed', 'Left out']], reader: leftOut,
+					recorded: ['The article, marked as failed, with the reason.', 'One more failure in the run\u2019s count.'],
+					then: 'The reasons are listed below.' },
+				{ name: 'The run runs out of time', states: [DONE, ['failed', 'Not started'], NOT_RUN, NOT_RUN, ['failed', 'Left out']], reader: leftOut,
+					recorded: ['Each article not started, marked as failed: out of time.'],
+					then: 'Shorter articles go first, so it is the longest ones that miss out.' },
+				{ name: 'The chart step fails', states: [DONE, DONE, ['failed', 'No chart'], DONE, ['partial', 'No chart']],
+					reader: () => drawStory(written),
+					recorded: ['The story, as a success.', 'Why it has no chart.'],
+					then: 'The summary is untouched.' },
+				{ name: 'The checker is unavailable', states: [DONE, DONE, DONE, ['failed', 'No score'], ['done', 'Published']],
+					reader: () => drawStory(written, { chart: S.chart }),
+					recorded: ['The story, in the medium band, marked as not scored.', 'No score is made up.'],
+					then: 'Readers see the same page: they never see scores.' },
+				{ name: 'Your browser cannot get the chart', states: [DONE, DONE, DONE, DONE, ['partial', 'Chart missing']],
+					reader: () => drawStory(written),
+					recorded: ['Nothing is sent anywhere. Only your browser\u2019s console notes it.'],
+					then: 'The story is just shorter, with no broken box.' },
+				{ name: 'A whole worker job fails', states: [DONE, ['failed', 'Lost'], NOT_RUN, NOT_RUN, ['partial', 'The rest publish']],
+					reader: missing('A digest with fewer stories', 'It publishes the stories that finished, with no failure notice.'),
+					recorded: ['The unfinished articles, as failures, added by the step that assembles the day.'],
+					then: 'A job also stops like this, before it summarises anything, if the model fails its start-up checks.' }
+			];
+
+			function show(at) {
+				const one = CASES[at];
+				byId('states').replaceChildren(...one.states.map(([state, word], step) => {
+					const item = element('li', '', element('strong', '', STEPS[step]), element('span', '', word));
+					item.dataset.state = state;
+					return item;
+				}));
+				byId('reader').replaceChildren(one.reader());
+				byId('recorded').replaceChildren(...one.recorded.map((line) => element('li', '', line)));
+				byId('then').textContent = one.then;
+			}
+			offerChoices(byId('cases'), CASES.map((one) => one.name), show)(0);
+		})();
+	</script>
+</body>
+</html>

@@ -8,7 +8,8 @@ import {
   HostFingerprintRowContract, ItemHealthRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
   SeenRowContract, SelectedTopStoryRowContract, SelectionRunRowContract,
   SimilarityHoldoutPairSchema, StoryClustersRowSchema, StoryGroupingRowSchema, StrictPublishedRowContract,
-  TaskPerformanceRawContracts, TopicMetricsRowContract, TopicQualityRowContract, TopicTreeCasesRowContract,
+  TaskPerformanceRawContracts, ThinkleRunsRowContract, TopicMetricsRowContract, TopicQualityRowContract,
+  TopicTreeCasesRowContract,
   TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract, VisualAttemptRowContract,
   VisualPruneRowContract, corpusReceiptContract, runShardsContract,
 } from "@idhazh/common-contracts";
@@ -53,6 +54,7 @@ const ledgerContracts: Readonly<Record<string, ContractSource>> = {
   "story-clusters": { schema: StoryClustersRowSchema, schemaVersion: STORY_CLUSTERS_ROW_VERSION },
   "story-grouping": { schema: StoryGroupingRowSchema, schemaVersion: STORY_GROUPING_ROW_VERSION },
   "summary-quality-evals": EvalRowContract,
+  "thinkle-runs": ThinkleRunsRowContract,
   "threshold-history": SimilarityThresholdStoredRowContract,
   "topic-metrics": TopicMetricsRowContract,
   "topic-quality": TopicQualityRowContract,

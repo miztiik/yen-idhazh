@@ -35,6 +35,24 @@ const reader: DigestReader = {
 const gather = (question: string, limit: number) => gatherStories(
   planStories(question, { earlier: null, today: TODAY, settings }), { limit, today: TODAY, settings }, reader);
 
+test("day files are read at once, not one after another", async () => {
+  let open = 0;
+  let most = 0;
+  const slow: DigestReader = {
+    ...reader,
+    async readDay(date) {
+      open += 1;
+      most = Math.max(most, open);
+      await Promise.resolve();
+      open -= 1;
+      return days[date] ?? null;
+    },
+  };
+  const plan = planStories("What changed for chip exports?", { earlier: null, today: TODAY, settings });
+  const { stories, timings } = await gatherStories(plan, { limit: 2, older: 2, today: TODAY, settings }, slow);
+  expect([most, stories.length, timings.days_read]).toEqual([2, 2, 2]);
+});
+
 test("a question reads the chosen stories from their day, each day once", async () => {
   read.length = 0;
   const { stories } = await gather("What changed for chip exports?", 2);
@@ -46,9 +64,10 @@ test("a question reads the chosen stories from their day, each day once", async 
 
 test("older stories give background from before the window, back to background_days", async () => {
   const plan = planStories("What changed for chip exports?", { earlier: null, today: TODAY, settings });
-  const { stories, background } = await gatherStories(plan, { limit: 2, older: 2, today: TODAY, settings }, reader);
-  expect([background, stories.map(one => one.item_id)])
-    .toEqual([{ from: "2026-11-26", to: "2026-12-12" }, ["chip", "draft"]]);
+  const { stories, background, timings } = await gatherStories(
+    plan, { limit: 2, older: 2, today: TODAY, settings }, reader);
+  expect([background, stories.map(one => one.item_id), timings.days_read])
+    .toEqual([{ from: "2026-11-26", to: "2026-12-12" }, ["chip", "draft"], 2]);
 });
 
 test("an overview reads days newest first, and no more than its leads need", async () => {

@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Energy yield error with conventional fixed-loss assumptions (%)",
+    "y": "Energy yield error after adding soiling and degradation (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-x51qc4b2yw11vf6n",
+  "marks": [
+    {"derived": null,"element_id": "quantity-3490-3494","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "1.8"},
+    {"derived": null,"element_id": "quantity-3498-3502","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "5.1"},
+    {"derived": null,"element_id": "quantity-3394-3398","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "7.6"},
+    {"derived": null,"element_id": "quantity-3402-3407","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "14.6"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Conventional vs enhanced simulation error range (%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Error ranges for conventional and enhanced simulations","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Error reduction from time-dependent losses",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

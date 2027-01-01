@@ -30,7 +30,8 @@ const sentence = (
   verdict: "supported" | "unconfirmed" = "supported",
 ) => ({
   text, wrote, cites, supporting: verdict === "supported" ? cites : [], assigned, claim,
-  verdict: claim ? verdict : null, entail: null, contradict: null,
+  verdict: claim ? verdict : null, entail: null, contradict: null, entail_from: null, contradict_from: null,
+  disputing: [],
   flags: (cites.length === 0 || assigned) && claim ? ["uncited_sentence" as const] : [],
 });
 const candidate = (item_id: string, rerank: number) =>

@@ -540,7 +540,15 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	const packs = new Map(await Promise.all([earlier, DAY].map(async (day) => [
 		pathFor(ledger, day), await readFile(join(root, 'compact', ...pathFor(ledger, day).split('/')))
 	] as const)));
-	let unavailable = false, absent = false;
+	const rollingRoot = info.outputPath('rolling-corpus-receipt');
+	await buildRows(rollingRoot, ledger, [{ covers: DAY, rows: [receipt, {
+		...receipt, attempt: 2, observed_at_utc: `${DAY}T10:00:00Z`,
+		rows_before: 5000, new_rows: 3, evicted_rows: 3,
+		rotation_month: null, month_target_rows: null, month_replaced_after: null, monthly_refresh_percent: null
+	}] }]);
+	const rollingIndex = await readFile(join(rollingRoot, 'compact', ledger, 'index', 'daily.json'), 'utf8');
+	const rollingPack = await readFile(join(rollingRoot, 'compact', ...pathFor(ledger, DAY).split('/')));
+	let unavailable = false, absent = false, rolling = false;
 	await page.addInitScript(() => {
 		Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' });
 		Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: '' });
@@ -552,9 +560,9 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 			const [, name, grain] = indexed;
 			if (name === ledger && absent) return route.fulfill({ status: 404 });
 			return route.fulfill({ contentType: 'application/json', body: name === ledger && grain === 'daily'
-				? index : JSON.stringify(compactIndex(name, grain as typeof COMPACT_PERIODS[number], [])) });
+				? rolling ? rollingIndex : index : JSON.stringify(compactIndex(name, grain as typeof COMPACT_PERIODS[number], [])) });
 		}
-		const bytes = packs.get(relative);
+		const bytes = rolling && relative === pathFor(ledger, DAY) ? rollingPack : packs.get(relative);
 		if (bytes) return unavailable ? route.fulfill({ status: 503 }) : servePack(route, bytes);
 		return route.fallback();
 	});
@@ -599,14 +607,30 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	await expect(panel.locator('[data-corpus-month]')).toContainText('Unknown / Unknown monthly goal');
 	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 goal in 2026-09 UTC');
 	await expect(panel.locator('[data-corpus-month]')).toContainText("Not this month's progress");
+	unavailable = false;
+	rolling = true;
+	await page.clock.setFixedTime(`${DAY}T12:00:00Z`);
+	await page.reload();
+	await expect(panel.locator('[data-corpus-removals]')).toContainText('3 removed');
+	await expect(panel.locator('[data-corpus-removals]')).toContainText('+3 admitted that run');
+	await expect(panel.locator('[data-corpus-month]')).toHaveCount(0);
+	await panel.locator('[data-chart-name="corpus-cadence"]').focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
+	// Hovering a rolling receipt must not swap the pinned monthly card away.
+	await panel.locator(`[data-corpus-yield-bar="${DAY}/${RUN}/2"]`).hover();
+	await expect(panel.locator('[data-corpus-replaced-readout]')).toContainText('Replacement count not verified');
+	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
+	await expect(panel.locator('[data-corpus-thermal-meter]')).toContainText('10% of monthly goal (50 / 500)');
 	absent = true;
 	await page.reload();
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus outcome unknown');
 	await expect(panel.locator('[data-corpus-stored]')).toContainText('Unknown / Unknown capacity');
+	await expect(panel.locator('[data-corpus-removals]')).toContainText('No verified removals');
 	await expect(panel).not.toContainText('0 / 5,000');
 });
 
-test('mobile Operations A1 chrome fits 48px bar, 4 zero-clip tabs, inline Corpus header, StoneGroove popover and route sheet at 390x844', async ({ page }, info) => {
+test('mobile Operations A1 chrome fits 48px bar, 5 zero-clip tabs, inline Corpus header, StoneGroove popover and route sheet at 390x844', async ({ page }, info) => {
 	const mobileDay = '2026-08-20';
 	const root = info.outputPath('mobile-operations-chrome');
 	await buildRows(root, 'harvest-corpus-runs', [{
@@ -623,6 +647,8 @@ test('mobile Operations A1 chrome fits 48px bar, 4 zero-clip tabs, inline Corpus
 	}]);
 	const corpusIndex = await readFile(join(root, 'compact', 'harvest-corpus-runs', 'index', 'daily.json'), 'utf8');
 	const corpusPack = await readFile(join(root, 'compact', ...pathFor('harvest-corpus-runs', mobileDay).split('/')));
+	let release = () => {};
+	const held = new Promise<void>((resolve) => { release = resolve; });
 	await page.addInitScript(() => {
 		Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' });
 		Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: '' });
@@ -639,12 +665,21 @@ test('mobile Operations A1 chrome fits 48px bar, 4 zero-clip tabs, inline Corpus
 					: JSON.stringify(compactIndex(name, grain as typeof COMPACT_PERIODS[number], []))
 			});
 		}
-		if (relative === pathFor('harvest-corpus-runs', mobileDay)) return servePack(route, corpusPack);
+		if (relative === pathFor('harvest-corpus-runs', mobileDay)) return held.then(() => servePack(route, corpusPack));
 		return route.fulfill({ status: 404 });
 	});
 	await page.clock.setFixedTime(`${mobileDay}T12:00:00Z`);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/console/operations/corpus/');
+	const loading = page.locator('[data-console-panel-id="corpus-harvester"]');
+	const leftEdges = () => loading.evaluate((node) => [
+		node.querySelector('.panel-title-row')!.getBoundingClientRect().left,
+		node.querySelector('[data-sliding-groove]')!.getBoundingClientRect().left
+	].map(Math.round));
+	await expect(loading.locator('[data-sliding-groove]')).toBeVisible();
+	const [titleLeft, grooveLeft] = await leftEdges();
+	expect(grooveLeft, 'the toggle starts at the left edge while the record loads').toBe(titleLeft);
+	release();
 	await expect(page.locator('[data-console-panels="operations"]')).toHaveAttribute('data-route-state', 'ok');
 
 	const topbar = page.locator('[data-console-topbar]');
@@ -667,7 +702,7 @@ test('mobile Operations A1 chrome fits 48px bar, 4 zero-clip tabs, inline Corpus
 		})
 	}));
 	expect(tabGeometry.overflows).toBe(false);
-	expect(tabGeometry.items).toHaveLength(4);
+	expect(tabGeometry.items).toHaveLength(5);
 	for (const item of tabGeometry.items) {
 		expect(item.left).toBeGreaterThanOrEqual(0);
 		expect(item.right).toBeLessThanOrEqual(390);

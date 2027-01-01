@@ -4,28 +4,19 @@ import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
-import { compareInvocations, PAIR_LEDGER } from "@idhazh/common-contracts/similarity-judge/history";
-import { SimilarityPairRowSchema, type SimilarityPairRow } from "@idhazh/common-contracts/similarity-judge/pair-row";
-import { compareText, type DrawAttempt } from "@idhazh/common-contracts/similarity-judge/preparation";
+import { PAIR_LEDGER } from "@idhazh/common-contracts/similarity-judge/history";
+import { compareText } from "@idhazh/common-contracts/similarity-judge/preparation";
 import { openCouncilLedgerReader } from "@idhazh/ledger-file-writer";
 import {
   JudgedPairsFile, LINE_REPLAY_FILE, LINE_REPLAY_VERSION, LineReplaySettings,
 } from "../../cluster-stories/src/declare-line-replay";
+import { pickNewestJudgedRows, type FiledRow } from "./pick-newest-judged-rows";
 
-type FiledRow = DrawAttempt & { row: Record<string, unknown> };
-
-/** One row per pair and day, from the newest run that filed it; a row with no sampling chance was never judged. */
+/** One row per pair and day, from the newest run that filed it. */
 export function selectJudgedPairs(rows: readonly FiledRow[], days: readonly string[]): JudgedPairsFile["days"] {
-  const newest = new Map<string, { attempt: DrawAttempt; row: SimilarityPairRow }>();
-  for (const { date, run_id, attempt, row: cells } of rows) {
-    const row = SimilarityPairRowSchema.parse(cells);
-    if (row.sampling_chance === null) continue;
-    const key = `${date}/${row.pair_key}`, filed = { date, run_id, attempt };
-    const held = newest.get(key);
-    if (held === undefined || compareInvocations(held.attempt, filed) < 0) newest.set(key, { attempt: filed, row });
-  }
+  const newest = pickNewestJudgedRows(rows);
   return days.map(date => {
-    const pairs = [...newest.values()].filter(held => held.attempt.date === date).map(({ row }) => ({
+    const pairs = newest.filter(held => held.attempt.date === date).map(({ row }) => ({
       pair_key: row.pair_key, left_url_key: row.left_url_key, right_url_key: row.right_url_key, cosine: row.cosine,
       judged: { sampling_chance: row.sampling_chance!, verdict: row.verdict, verdict_swapped: row.verdict_swapped },
     })).sort((a, b) => compareText(a.pair_key, b.pair_key));

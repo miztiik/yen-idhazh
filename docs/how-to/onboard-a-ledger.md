@@ -1,6 +1,6 @@
 # Onboard a Ledger That TypeScript Writes and Reads
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-31
 
 Which edits does a new ledger need before a TypeScript job can write it and
 TypeScript code can read it, and which check refuses each one left out? A
@@ -10,10 +10,8 @@ ledger rows: a writer adds files under `state/raw/`, and the gardener (the
 scheduled maintenance job) packs them under `state/compact/`.
 
 Make every edit in one change. TypeScript declares, writes and reads the rows.
-One step edits Python: the encoder study's config loader reads the ledger
-registry, so a new name joins the Python copy too (step 2). This procedure is
-project-specific because it uses this repository's ledger registry, ledger door
-and gardener compaction. The registry itself is described in
+This procedure is project-specific because it uses this repository's ledger
+registry, ledger door and gardener compaction. The registry itself is described in
 [ledger-registry.md](../architecture/contracts/ledger-registry.md), and how the
 door files rows in
 [persistence.md](../architecture/contracts/persistence.md#the-door).
@@ -132,17 +130,13 @@ Add a family to `config/ledgers.json`:
 A ledger inside an existing family adds only the inner entry to that family's
 `ledgers`, with `"prefix": ["<family>", "<name>"]`.
 
-- Add `EXAMPLE_NOTES = "example-notes"` to `LedgerName` in
-  `backend/idhazh/contracts/ledger_name.py`. Inside a family, the member name
-  starts with the family: `CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS`.
-- Add `"example-notes"` to `LedgerNameSchema` in
-  `packages/common-contracts/src/schemas/envelope.schema.ts`. The TypeScript
-  writer refuses a name that is not there.
+Then add `"example-notes"` to `LedgerNameSchema` in
+`packages/common-contracts/src/schemas/envelope.schema.ts`. The TypeScript
+writer refuses a name that is not there.
 
 The config check refuses a name that the TypeScript list and the registry do not
-both hold, and `backend/tests/test_load_committed_config.py` refuses one the
-Python copy and the registry do not both hold. Add no other list of ledger names
-or folders: the site reads the catalog.
+both hold. Add no other list of ledger names or folders: the site reads the
+catalog.
 
 ### 3. Declare how rows with one key settle
 
@@ -398,7 +392,6 @@ Use the [shared local selector](run-the-gates.md#select-local-checks-and-let-ci-
 These commands run the checks named above:
 
 ```powershell
-pytest backend/tests/test_load_committed_config.py
 bun run --no-install tools/check-config/src/check-config.ts
 bun run --cwd packages/common-contracts check
 bun run --cwd packages/common-contracts test

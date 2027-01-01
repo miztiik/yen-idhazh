@@ -44,7 +44,9 @@
     {"bytes": 38674,"covers": "2026-12-25","file_sha256": "ab49777328c57b542160190b4fb1b8b7da4b0a551b99c7e15e42300d2911cee9","rows": 1},
     {"bytes": 40308,"covers": "2026-12-26","file_sha256": "0bb6da5be669ad010b2f748c25a364ca0bcd21056d19c1c783827be5cf673332","rows": 1},
     {"bytes": 38887,"covers": "2026-12-27","file_sha256": "4bb440ed09eb76a6c3d1055bda8c68e01a2b3d7b086ac7f0a0dddd05d8c55ed5","rows": 1},
-    {"bytes": 39233,"covers": "2026-12-28","file_sha256": "110896990d898662cc466770379303eed989ff56e5f9a215cdb6e8612ce80da4","rows": 1}
+    {"bytes": 39233,"covers": "2026-12-28","file_sha256": "110896990d898662cc466770379303eed989ff56e5f9a215cdb6e8612ce80da4","rows": 1},
+    {"bytes": 39005,"covers": "2026-12-29","file_sha256": "baf9b4d98e0393428804cd982279987a4ea52a763492b09ac641629993dfbeb5","rows": 1},
+    {"bytes": 41481,"covers": "2026-12-30","file_sha256": "f044fbb4213284e4ccfbcb1cc24e0cf8c283dfbe7bbd9c33a0018887a70103ae","rows": 1}
   ],
   "ledger": "threshold-history",
   "period": "daily",

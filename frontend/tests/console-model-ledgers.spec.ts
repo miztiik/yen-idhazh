@@ -156,6 +156,22 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	expect(faults).toEqual([]);
 });
 
+test('the story-group tab labels stay whole and visible in two rows on a phone', async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 800 });
+	await page.goto('/console/model/');
+	await page.locator('#digest-grouping').scrollIntoViewIfNeeded();
+	const bar = page.getByRole('tablist', { name: 'Digest story clustering views' });
+	await expect(bar.getByRole('tab')).toHaveCount(5);
+	expect(await bar.evaluate((node) => {
+		const tabs = [...node.querySelectorAll('[role="tab"]')];
+		return {
+			spilled: tabs.filter((tab) => tab.scrollWidth > tab.clientWidth + 1).map((tab) => tab.textContent!.trim()),
+			hidden: node.scrollWidth > node.clientWidth + 1,
+			rows: new Set(tabs.map((tab) => Math.round(tab.getBoundingClientRect().top))).size
+		};
+	})).toEqual({ spilled: [], hidden: false, rows: 2 });
+});
+
 test('live Summaries reach past the deployed dates and keep grouping through packing and a snapshot failure', async ({ page, context }, info) => {
 	const itemsFirst = '2026-08-20';
 	const evaluationsFirst = '2026-08-21';

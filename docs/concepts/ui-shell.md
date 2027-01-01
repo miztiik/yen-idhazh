@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2027-01-01
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -50,7 +50,11 @@ for panel titles and "the visual planner" for that actor.
 ## What the shell provides, once
 
 - **Page frame:** shared header, navigation, footer and spacing. Every page's
-  header holds a menu button at the left (the chat, Console, the Lab's pages
+  header is one bar, styled once in
+  [site-bar.css](../../frontend/src/styles/site-bar.css) and loaded by the app,
+  the docs and the lab reports, so it has the same height and the same menu and
+  name at the same spot on every page; a page adds only its own label and
+  actions. It holds a menu button at the left (the chat, Console, Docs, Labs
   and the light or dark switch, each a row with its glyph), the wordmark, and
   then what the reader is on: the day and when it was last updated, or the
   page's name. Reading pages also offer the chat at the right. The header
@@ -157,6 +161,7 @@ create an account, report reader activity or prefetch the archive.
 - Fetch the shell and day payloads from the network first. Revalidate day payloads against the host; use the saved day only when the network request fails. An HTTP error still reaches the page's missing or unreachable state rather than being hidden by an old copy.
 - Validate cached data as fetched data. Missing optional visuals may degrade the page, but must not prevent the saved text from being read.
 - Restrict the shell cache to its declared assets and opened routes. It must not collect every same-origin request or duplicate telemetry and search caches.
+- Isolate pages. A page may use more than one processor core only when it arrives with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, which GitHub Pages cannot send, so the worker adds them to what it answers, cached copies included, and to the runtime's thread script. A first visit is isolated from its next full load; nothing reloads it. `ui.offline_isolate_pages` turns this off and keeps offline reading.
 
 ## Base-path discipline
 
@@ -176,6 +181,7 @@ See [deployment](../how-to/ship-to-github-pages.md).
 - A spinner reports neither progress nor failure. A named wait and stable panel dimensions communicate what is missing without moving content.
 - Cookies transmit reader state with requests. Local preferences need not leave the device. Offline caches retain requested content without fetching the archive.
 - A service worker can outlive a broken page, so retirement must work from both the worker and the page before registration.
+- The offline worker sends the isolation headers because on a static host a worker is the only place they can be added. `coi-serviceworker` does the same job but brings a second worker and reloads the page on a first visit. The policy is `require-corp` rather than `credentialless`, which Safari does not support. Under it a file from another host must arrive with CORS, which every download here already does; the content policy already refuses other sites' images.
 - Background cache refresh does not update a day already rendered. Network-first day reads prevent an older offline copy from replacing newly published content; a failed cache write must not discard a successful network response.
 - A floating corner button always sits on something: page content runs closer to the window edge than the button is wide. So Back to top shows only when the reader turns back up the page, never while they read down it, and stays in the tab order for keyboard readers.
 

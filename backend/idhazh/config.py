@@ -22,11 +22,9 @@ from idhazh.contracts.knobs.council import (
 )
 from idhazh.contracts.knobs.models import ModelsConfig
 from idhazh.contracts.knobs.summarizer_reasoning import choose_digest_thinking_close
-from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import Watchlist
-from idhazh.ledger_registry import REGISTRY_FILENAME, parse_registry
 from idhazh.model_budget import context_tokens, reply_tokens
 from idhazh.repo_paths import DEFAULT_CONFIG_DIR as DEFAULT_CONFIG_DIR
 from idhazh.repo_paths import REPO_ROOT as REPO_ROOT
@@ -34,7 +32,6 @@ from idhazh.source_classification import bind_source_classification
 
 _FILES: Final[tuple[str, ...]] = (
     "idhazh.json",
-    REGISTRY_FILENAME,
     "sources.json",
     "taxonomy.json",
     "watchlist.json",
@@ -81,7 +78,6 @@ class Settings:
     """Every tunable, already validated."""
 
     app: AppConfig
-    ledgers: LedgersConfig
     council: CouncilConfig
     models: ModelsConfig
     appearance: AppearanceConfig
@@ -114,7 +110,6 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR) -> Settings:
     """A fresh clone runs on the committed defaults; a missing file is a failure, not a default."""
     read = {name: (config_dir / name).read_text(encoding="utf-8") for name in _FILES}
     app = AppConfig.from_json(read["idhazh.json"])
-    ledgers = parse_registry(read[REGISTRY_FILENAME])
     council = CouncilConfig.model_validate_json(read["llm_council.json"])
     council.bind_declarations(load_judge_declarations(config_dir, council), config_dir=config_dir)
     chosen = app.models_file
@@ -125,7 +120,6 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR) -> Settings:
     )
     settings = Settings(
         app=app,
-        ledgers=ledgers,
         council=council,
         models=models,
         appearance=appearance,

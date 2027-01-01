@@ -17,7 +17,7 @@ import {
 	type CorpusStatus
 } from './corpus-run-rows';
 
-export type CorpusPlotKind = 'cadence' | 'stored' | 'replaced' | 'yield';
+export type CorpusPlotKind = 'cadence' | 'stored' | 'replaced' | 'removed' | 'yield';
 
 export interface YieldParts {
 	readonly obs: number;
@@ -65,6 +65,9 @@ export interface CorpusPlotItem {
 	readonly rowsAfter: number | null;
 	readonly newRows: number | null;
 	readonly evictedRows: number | null;
+	readonly removalObservedAt: string | null;
+	readonly partialRemovals: boolean;
+	readonly monthEvictedRows: number | null;
 	readonly storedBytes: number | null;
 	readonly rotationMonth: string | null;
 	readonly capacityRows: number | null;
@@ -127,6 +130,9 @@ function asItem(run: Row, day: string, indexInDay: number, runsInDay: number): C
 		rowsAfter: corpusCount(run.rows_after),
 		newRows: corpusCount(run.new_rows),
 		evictedRows: corpusCount(run.evicted_rows),
+		removalObservedAt: corpusCount(run.evicted_rows) === null ? null : String(run.observed_at_utc),
+		partialRemovals: false,
+		monthEvictedRows: corpusCount(run.month_target_rows) === null ? null : corpusCount(run.evicted_rows),
 		storedBytes: corpusCount(run.stored_bytes),
 		rotationMonth: typeof run.rotation_month === 'string' ? run.rotation_month : null,
 		capacityRows: corpusCount(run.capacity_rows),
@@ -148,7 +154,11 @@ function combineDay(day: string, list: readonly Row[]): CorpusPlotItem {
 	const lastVerified = verifiedRows.at(-1) ?? null;
 	const lastRep = verifiedRep.at(-1) ?? null;
 	const dayAdded = verifiedRows.reduce((sum, row) => sum + (corpusCount(row.new_rows) ?? 0), 0);
-	const dayEvicted = verifiedRep.reduce((sum, row) => sum + (corpusCount(row.evicted_rows) ?? 0), 0);
+	const removalRuns = list.filter((row) => corpusCount(row.evicted_rows) !== null);
+	const removals = removalRuns.flatMap((row) => {
+		const count = corpusCount(row.evicted_rows);
+		return count === null ? [] : [count];
+	});
 	const measured = list.map(yieldPartsOf).filter((parts): parts is YieldParts => parts !== null);
 	const parts = measured.length === 0 ? null : measured.reduce<YieldParts>((acc, cur) => ({
 		obs: acc.obs + cur.obs,
@@ -178,7 +188,11 @@ function combineDay(day: string, list: readonly Row[]): CorpusPlotItem {
 		rowsBefore: firstVerified ? corpusCount(firstVerified.rows_before) : null,
 		rowsAfter: lastVerified ? corpusCount(lastVerified.rows_after) : null,
 		newRows: verifiedRows.length > 0 ? dayAdded : null,
-		evictedRows: verifiedRep.length > 0 ? dayEvicted : null,
+		evictedRows: removals.length > 0 ? removals.reduce((sum, count) => sum + count, 0) : null,
+		removalObservedAt: removalRuns.length > 0 ? String(removalRuns.at(-1)!.observed_at_utc) : null,
+		partialRemovals: removalRuns.length > 0 && removalRuns.length < list.length,
+		monthEvictedRows: verifiedRep.length > 0
+			? verifiedRep.reduce((sum, row) => sum + (corpusCount(row.evicted_rows) ?? 0), 0) : null,
 		storedBytes: lastVerified ? corpusCount(lastVerified.stored_bytes) : null,
 		rotationMonth: lastRep && typeof lastRep.rotation_month === 'string' ? lastRep.rotation_month : null,
 		capacityRows: lastVerified ? corpusCount(lastVerified.capacity_rows) : null,
@@ -189,10 +203,6 @@ function combineDay(day: string, list: readonly Row[]): CorpusPlotItem {
 		parts
 	};
 }
-
-/** Narrow screens at <=14D allow compact per-run bars down to 2px before auto-collapsing. */
-const NARROW_WINDOW_MAX_DAYS = 14;
-const NARROW_MIN_BAR_SLOT_PX = 2;
 
 /** Derive aligned UTC items and totals for the harvest charts. */
 export function deriveCorpusView(input: {
@@ -205,18 +215,13 @@ export function deriveCorpusView(input: {
 }): CorpusView {
 	const { runs, calendar, unavailableDays, requestedGrain, plotWidth, minBarSlotPx } = input;
 	const unavailable = new Set(unavailableDays);
-	const narrowWindow = calendar.length <= NARROW_WINDOW_MAX_DAYS;
-	const effectiveMinBarSlotPx = narrowWindow
-		? Math.min(minBarSlotPx, NARROW_MIN_BAR_SLOT_PX)
-		: minBarSlotPx;
 	const series = projectRunDaySeries({
 		runs,
 		calendar,
 		utcDayOf: (run) => String(run.date),
 		requestedGrain,
 		plotWidth,
-		daySlotGutterPx: narrowWindow && plotWidth < 400 ? 2 : 4,
-		minBarSlotPx: effectiveMinBarSlotPx,
+		minBarSlotPx,
 		collapseAtDays: RUN_GRAIN_COLLAPSE_DAYS,
 		projectRun: asItem,
 		summarizeDay: combineDay
@@ -237,7 +242,7 @@ export function deriveCorpusView(input: {
 	};
 }
 
-/** Place one bar inside its UTC day slot with consistent gutters across all plots. */
+/** Place one bar inside its UTC day slot; crowded days give up padding, then gaps, before a bar spills over. */
 export function itemRectX(
 	dayCount: number,
 	dayIndex: number,
@@ -248,10 +253,12 @@ export function itemRectX(
 ) {
 	const slotW = plotWidth / Math.max(1, dayCount);
 	const slotLeft = left + dayIndex * slotW;
-	const pad = Math.min(8, slotW * 0.14);
-	const innerW = Math.max(4, slotW - pad * 2);
-	const gap = runsInDay > 1 ? Math.min(3, Math.max(0.5, innerW * 0.04)) : 0;
-	const barW = Math.min(30, Math.max(1.5, (innerW - gap * (runsInDay - 1)) / Math.max(1, runsInDay)));
+	const pad = Math.max(0.5, Math.min(8, slotW * 0.14, (slotW - 1.5 * runsInDay) / 2));
+	const innerW = slotW - pad * 2;
+	const gap = runsInDay > 1
+		? Math.max(0, Math.min(3, Math.max(0.5, innerW * 0.04), innerW / runsInDay - 1.5))
+		: 0;
+	const barW = Math.min(30, (innerW - gap * (runsInDay - 1)) / Math.max(1, runsInDay));
 	const groupW = barW * runsInDay + gap * Math.max(0, runsInDay - 1);
 	const startX = slotLeft + (slotW - groupW) / 2;
 	return {
@@ -335,10 +342,14 @@ export function corpusHoverFacts(
 		if (item.storedBytes !== null) {
 			facts.push({ label: 'Stored size', value: formatStorageBytes(item.storedBytes) });
 		}
+	} else if (plotKind === 'removed') {
+		facts.push({ label: 'Removed', value: item.evictedRows === null ? null : formatInt(item.evictedRows) });
+		facts.push({ label: 'Admitted', value: item.newRows === null ? null : formatInt(item.newRows) });
+		if (item.partialRemovals) facts.push({ label: 'Partial count', value: 'Some runs reported no removal count' });
 	} else if (plotKind === 'replaced') {
 		facts.push({
 			label: item.kind === 'run' ? 'Replaced in run' : 'Replaced on day',
-			value: item.evictedRows === null ? null : `${item.evictedRows > 0 ? '+' : ''}${formatInt(item.evictedRows)}`
+			value: item.monthEvictedRows === null ? null : `${item.monthEvictedRows > 0 ? '+' : ''}${formatInt(item.monthEvictedRows)}`
 		});
 		facts.push({
 			label: 'Month cumulative',

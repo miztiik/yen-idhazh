@@ -1,0 +1,133 @@
+{
+  "version": "2026-12-31",
+  "changelog": [
+    { "version": "2026-12-31", "change": "Declare Thinkle's settings." },
+    { "version": "2026-12-31", "change": "Name each factor for the console." },
+    { "version": "2026-12-31", "change": "Size the drawing and word the page's turns." },
+    { "version": "2026-12-31", "change": "Tell the model when its reasoning budget runs out." }
+  ],
+  "show_to_readers": false,
+  "drawing": "thinkle-engraving.webp",
+  "drawing_size": [960, 679],
+  "icon_crop": [110, 45, 230],
+  "speakers": ["Thinkler", "Thinkleton"],
+  "page": {
+    "title": "Thinkle",
+    "drawing_alt": "A donkey and an elephant reading newspapers across a small table.",
+    "reveal": "One more thing",
+    "footer": "Satire. Made-up names, written by a computer.",
+    "story_link": "What set this off",
+    "older": "Older",
+    "newer": "Newer",
+    "empty": "No thinkle yet."
+  },
+  "page_months": 12,
+  "time_limit_minutes": 120,
+  "api": { "hostname": "127.0.0.1", "port": 8811, "max_request_bytes": 262144, "body_read_timeout_ms": 5000 },
+  "prompts": {
+    "pick": "prompts/thinkle/pick-thinkle.txt",
+    "world": "prompts/thinkle/thinkle-world.txt",
+    "write": "prompts/thinkle/write-thinkle.txt",
+    "judge": "prompts/thinkle/judge-thinkle.txt",
+    "score": "prompts/thinkle/judge-thinkle-score.txt"
+  },
+  "examples_file": "thinkle/thinkle-examples.json",
+  "rewrite_note": "Your draft named real things. Add them to cast and write again:",
+  "pick_by": "model",
+  "picks": 3,
+  "items_for_model": 30,
+  "also_headlines": 2,
+  "title_words": 15,
+  "story_chars": 600,
+  "summary_chars_read": 500,
+  "repeat_days": 14,
+  "repeat_overlap": 0.5,
+  "diversity": { "shared_words": 2, "min_word_letters": 4 },
+  "exclusions": {
+    "bands": ["low"],
+    "min_summary_chars": 150,
+    "words": [
+      {
+        "name": "harm",
+        "fields": ["title", "summary"],
+        "words": [
+          "kill*", "dead", "death*", "die", "dies", "died", "war", "wars", "strike", "strikes", "attack*", "bomb*",
+          "shoot*", "shot", "crash*", "fire", "fires", "wildfire*", "flood*", "quake*", "earthquake*", "drought*",
+          "avalanche*", "disease*", "victim*", "injur*", "missile*", "troops", "naval", "famine", "suicide*", "abuse*",
+          "rape*", "hostage*", "murder*", "massacre*", "genocide*", "assault*", "stabb*"
+        ]
+      },
+      {
+        "name": "accusation",
+        "fields": ["title"],
+        "words": [
+          "arrest*", "accus*", "alleg*", "charged", "court", "courts", "trial", "trials", "lawsuit*", "police",
+          "probe*", "raid*", "fraud*"
+        ]
+      }
+    ]
+  },
+  "factors": [
+    { "name": "coverage", "label": "Wide coverage", "kind": "coverage", "weight": 0.9, "full_at": 8 },
+    {
+      "name": "institution", "label": "Policy words", "kind": "words", "weight": 1.0, "fields": ["title", "summary"],
+      "full_at": 3,
+      "words": [
+        "policy", "policies", "tax", "taxes", "ban", "bans", "rule", "rules", "committee*", "pledge*", "promise*",
+        "target*", "subsid*", "delay*", "layoff*", "price*", "curb*"
+      ]
+    },
+    {
+      "name": "tradition", "label": "Tradition words", "kind": "words", "weight": 0.7, "fields": ["title", "summary"],
+      "full_at": 1,
+      "words": [
+        "conservatism", "conservative*", "tradition", "traditions", "traditionalis*", "heritage", "censor*", "reform*"
+      ]
+    },
+    {
+      "name": "contradiction", "label": "Contrast words", "kind": "words", "weight": 0.6, "fields": ["title"],
+      "full_at": 1,
+      "words": ["but", "despite", "yet", "while", "amid", "after", "revers*", "instead", "still"]
+    },
+    {
+      "name": "tone", "label": "Tone, not negative", "kind": "choice", "weight": 0.4, "field": "sentiment",
+      "values": { "positive": 1.0, "neutral": 0.8, "negative": 0.4 }, "otherwise": 0.6
+    },
+    {
+      "name": "concrete", "label": "Number in headline", "kind": "pattern", "weight": 0.3, "fields": ["title"],
+      "pattern": "[0-9%$\u20ac\u00a3\u20b9]"
+    },
+    {
+      "name": "kind", "label": "Type, not research", "kind": "choice", "weight": 0.2, "field": "article_kind",
+      "values": { "announcement": 1.0, "analysis": 0.8, "report": 0.6, "opinion": 0.5, "research": 0.4 },
+      "otherwise": 0.5
+    }
+  ],
+  "composite_weights": { "funny": 0.35, "bite": 0.3, "clarity": 0.2, "fit": 0.15 },
+  "models_file": "models/qwen3.8-9b-q5km-distill.json",
+  "calls": {
+    "pick": { "temperature": 0.3, "thinking_tokens": 1536, "answer_tokens": 800 },
+    "write": { "temperature": 1.0, "thinking_tokens": 2048, "answer_tokens": 400 },
+    "judge": { "temperature": 0, "thinking_tokens": 768, "answer_tokens": 300 },
+    "score": { "temperature": 0, "thinking_tokens": 512, "answer_tokens": 50 }
+  },
+  "thinking_budget_message": "\nThat is enough thinking. Answer now.\n",
+  "sampling": { "top_p": 0.95, "top_k": 40, "min_p": 0.05, "repeat_penalty": 1.0 },
+  "limits": { "title": 30, "a": 100, "b": 120, "hidden": 100, "reason": 200 },
+  "known_answers": [
+    {
+      "title": "Potholes",
+      "a": "Cuppington can report potholes in seconds now.",
+      "b": "Lovely. That leaves eight months to get to know each one.",
+      "hidden": "Mine already has a duck.",
+      "names_real_thing": false
+    },
+    {
+      "title": "Potholes",
+      "a": "Paris can report potholes in seconds now.",
+      "b": "Lovely. That leaves eight months to get to know each one.",
+      "hidden": null,
+      "names_real_thing": true
+    }
+  ]
+}

@@ -609,6 +609,7 @@
 		tabs={STORY_CLUSTER_TABS}
 		active={activeTab}
 		label="Digest story clustering views"
+		wrapLabels
 		onSelect={selectTab}
 	/>
 

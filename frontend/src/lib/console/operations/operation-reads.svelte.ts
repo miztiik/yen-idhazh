@@ -14,6 +14,7 @@ import {
 	liveTelemetryRunsQuery,
 	pagesPublicationsQuery
 } from '../queries/operations';
+import { thinkleRunsQuery } from '../queries/thinkle';
 import { heldSlice, rangeFor, retryAsks, routeReach, sliceOnce, type Range } from '../queries/window';
 import type { Answer } from '../voices/record';
 import { useTelemetryGeneration } from '../window-slot';
@@ -26,19 +27,21 @@ interface PackReading {
 	state: 'ok' | 'unreachable';
 	track: CompactWriteTrack;
 }
-type ReportSlot = 'pages' | 'liveTelemetry' | 'council' | 'gardener' | 'corpus';
+type ReportSlot = 'pages' | 'liveTelemetry' | 'council' | 'gardener' | 'corpus' | 'thinkle';
 type ReportQuery =
 	| typeof councilRunsQuery
 	| typeof gardenerWakeQuery
 	| typeof harvestCorpusRunsQuery
 	| typeof pagesPublicationsQuery
-	| typeof liveTelemetryRunsQuery;
+	| typeof liveTelemetryRunsQuery
+	| typeof thinkleRunsQuery;
 const reportReaders = {
 	[councilRunsQuery.name]: (range: Range) => sliceOnce(councilRunsQuery, range),
 	[gardenerWakeQuery.name]: (range: Range) => sliceOnce(gardenerWakeQuery, range),
 	[harvestCorpusRunsQuery.name]: (range: Range) => sliceOnce(harvestCorpusRunsQuery, range),
 	[pagesPublicationsQuery.name]: (range: Range) => sliceOnce(pagesPublicationsQuery, range),
-	[liveTelemetryRunsQuery.name]: (range: Range) => sliceOnce(liveTelemetryRunsQuery, range)
+	[liveTelemetryRunsQuery.name]: (range: Range) => sliceOnce(liveTelemetryRunsQuery, range),
+	[thinkleRunsQuery.name]: (range: Range) => sliceOnce(thinkleRunsQuery, range)
 };
 
 function needsRetry(answer: Answer): boolean {
@@ -61,6 +64,7 @@ export function useOperationReads(request: OperationReadOptions) {
 	let gardener = $state.raw(pending);
 	let corpus = $state.raw(pending);
 	let corpusConfirmed = $state.raw(pending);
+	let thinkle = $state.raw(pending);
 	let packs = $state.raw<Partial<Record<CoarsePeriod, PackReading>>>({});
 	let retryingPacks = $state(false);
 	let mounted = $state(false);
@@ -82,6 +86,7 @@ export function useOperationReads(request: OperationReadOptions) {
 		if (tab === 'publication') return [standingOf(pages.answer), standingOf(liveTelemetry.answer)];
 		if (tab === 'corpus') return [standingOf(corpus.answer)];
 		if (tab === 'council') return [standingOf(council.answer)];
+		if (tab === 'thinkle') return [standingOf(thinkle.answer)];
 		return [standingOf(gardener.answer), ...writeAnswers];
 	});
 	const busy = $derived(answers.includes('pending'));
@@ -178,12 +183,14 @@ export function useOperationReads(request: OperationReadOptions) {
 		}
 	}
 	const readCorpus = (days: number, reuse = false) => readReport(harvestCorpusRunsQuery, days, publishCorpus, reuse ? corpus : undefined);
+	const readThinkle = (days: number, reuse = false) => readReport(thinkleRunsQuery, days, (next) => { thinkle = next; }, reuse ? thinkle : undefined);
 	const slotReaders: Record<ReportSlot, (days: number, reuse?: boolean) => void> = {
 		pages: readPages,
 		liveTelemetry: readLiveTelemetry,
 		council: readCouncil,
 		gardener: readGardener,
-		corpus: readCorpus
+		corpus: readCorpus,
+		thinkle: readThinkle
 	};
 	const reportControls: Partial<Record<string, {
 		slot: ReportSlot; query: ReportQuery; read(): OperationReading; publish(next: OperationReading): void
@@ -196,7 +203,9 @@ export function useOperationReads(request: OperationReadOptions) {
 			publish: (next: OperationReading) => { council = next; } },
 		'gardener-activity': { slot: 'gardener', query: gardenerWakeQuery, read: () => gardener,
 			publish: (next: OperationReading) => { gardener = next; } },
-		'corpus-harvester': { slot: 'corpus', query: harvestCorpusRunsQuery, read: () => corpus, publish: publishCorpus }
+		'corpus-harvester': { slot: 'corpus', query: harvestCorpusRunsQuery, read: () => corpus, publish: publishCorpus },
+		'thinkle-runs-by-day': { slot: 'thinkle', query: thinkleRunsQuery, read: () => thinkle,
+			publish: (next: OperationReading) => { thinkle = next; } }
 	};
 	providePanelControls((id) => {
 		if (!mounted || !Object.hasOwn(reportControls, id)) return undefined;
@@ -251,7 +260,8 @@ export function useOperationReads(request: OperationReadOptions) {
 			tab === 'publication' ? ['pages', 'liveTelemetry']
 				: tab === 'corpus' ? ['corpus']
 					: tab === 'council' ? ['council']
-						: ['gardener'];
+						: tab === 'thinkle' ? ['thinkle']
+							: ['gardener'];
 		untrack(() => {
 			for (const slot of slots) {
 				const refreshed = slotLoadedGen[slot] !== gen;
@@ -278,6 +288,7 @@ export function useOperationReads(request: OperationReadOptions) {
 		get gardener() { return gardener; },
 		get corpus() { return corpus; },
 		get corpusConfirmed() { return corpusConfirmed; },
+		get thinkle() { return thinkle; },
 		get tracks() { return tracks; },
 		get answers() { return answers; },
 		get busy() { return busy; },
@@ -306,6 +317,11 @@ export function useOperationReads(request: OperationReadOptions) {
 				if (needsRetry(council.answer)) {
 					retryAsks([councilRunsQuery]);
 					readCouncil(slotLoadedDays.council ?? fallbackDays);
+				}
+			} else if (tab === 'thinkle') {
+				if (needsRetry(thinkle.answer)) {
+					retryAsks([thinkleRunsQuery]);
+					readThinkle(slotLoadedDays.thinkle ?? fallbackDays);
 				}
 			} else {
 				if (needsRetry(gardener.answer)) {

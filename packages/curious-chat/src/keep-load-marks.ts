@@ -13,6 +13,7 @@ export const LOAD_MARKS_CHANGELOG = [{
 
 const MarkSchema = z.strictObject({
   model: z.string(),
+  // "loading" also covers answering: either one can end the tab.
   state: z.enum(["loading", "loaded", "tab_died"]),
   revision: z.string().regex(/^[0-9a-f]{40}$/).nullable(),
 });

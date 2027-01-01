@@ -1,5 +1,6 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
@@ -7,13 +8,22 @@ import council from '../config/llm_council.json';
 import { assetBaseUrl, encoderSource } from './asset-base.js';
 import { SHARED_PACKAGES } from './shared-packages.js';
 import { ONNX_RUNTIME_GPU_FILES } from './src/lib/assist/onnx-runtime';
-import { assistConfig, browserSpeechConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, feedNewsrooms, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, ledgerLiveMaxTailDays, operationsCorpusConfig, operationsGardenerConfig, readerPaletteCounts, routeConsoles, uiConfig } from './src/lib/server/config';
+import { assistConfig, browserSpeechConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, feedNewsrooms, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, ledgerLiveMaxTailDays, operationsCorpusConfig, operationsGardenerConfig, readerPaletteCounts, routeConsoles, thinkleSettings, uiConfig } from './src/lib/server/config';
 import { queryEngineAssetModule } from './scripts/query-engine-assets';
 import { trialLedgerSources } from './scripts/trial-ledger-sources';
 
 const chart = chartConfig();
 const consoleKnobs = consoleConfig();
 const browserSpeech = browserSpeechConfig();
+
+/** The commit being built, so a saved file names the code that made it; null outside a git checkout. */
+function readAppCommit(): string | null {
+	try {
+		return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+	} catch {
+		return null;
+	}
+}
 // From the `onnxruntime-web` the installed Transformers.js depends on, so the two always match.
 const fromLibrary = createRequire(createRequire(import.meta.url).resolve('@huggingface/transformers'));
 const onnxRuntimeFile = (name: string) => fromLibrary.resolve(`onnxruntime-web/${name}`);
@@ -96,6 +106,7 @@ export default defineConfig({
 	// The chat worker splits its code, which only an ES module worker can.
 	worker: { format: 'es' },
 	define: {
+		__APP_COMMIT__: JSON.stringify(readAppCommit()),
 		// Where a drawing is asked for. A build-time constant and not a fetch,
 		// because it cannot change between builds and a reader should not spend a
 		// round trip learning it (docs/concepts/config.md, "Build-time config
@@ -160,6 +171,14 @@ export default defineConfig({
 		__OPERATIONS_CORPUS__: JSON.stringify(operationsCorpusConfig()),
 		__OPERATIONS_GARDENER__: JSON.stringify(operationsGardenerConfig()),
 		__OPERATIONS_JUDGE_NAMES__: JSON.stringify(council.judge_names),
+		// Whether readers see Thinkle yet; the console words a passed day by it.
+		__THINKLE__: JSON.stringify({
+			show_to_readers: thinkleSettings().show_to_readers,
+			drawing: thinkleSettings().drawing,
+			drawing_size: thinkleSettings().drawing_size,
+			icon_crop: thinkleSettings().icon_crop,
+			factor_labels: Object.fromEntries(thinkleSettings().factors.map(({ name, label }) => [name, label]))
+		}),
 		__EXPLORER_CONFIG__: JSON.stringify(explorerConfig()),
 		__TRIAL_LEDGER_SOURCES__: JSON.stringify(trialLedgerSources()),
 		__FRAME_CONFIG__: JSON.stringify(frameConfig()),

@@ -42,7 +42,9 @@ const PRESET_REFERENCES: Record<string, z.ZodType<string[]>> = {
   "curious-chat/settings.json": z.object({ evaluation: z.object({ judge_preset: z.string() }) })
     .transform((chat) => [chat.evaluation.judge_preset]),
   "small-model-tests.json": z.object({ presets: z.array(z.string()) }).transform((tests) => tests.presets),
-  [MATRIX_FILE]: CanaryMatrixSettingsSchema.transform(study => study.models.map(model => model.models_file)),
+  [MATRIX_FILE]: CanaryMatrixSettingsSchema.transform(study =>
+    study.models.flatMap(model => "models_file" in model ? [model.models_file] : [])),
+  "thinkle/settings.json": z.object({ models_file: z.string() }).transform((thinkle) => [thinkle.models_file]),
 };
 
 export const modelPresetCheck: ConfigCheck = {

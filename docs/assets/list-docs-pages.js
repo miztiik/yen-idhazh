@@ -19,6 +19,13 @@
 			['concepts/planner/read-a-run.html', 'Read a real run'],
 			['concepts/planner/where-a-path-stops.html', 'Where a path stops']
 		]),
+		section('Summaries', 7, [
+			['concepts/summaries/index.html', 'Overview'],
+			['concepts/summaries/write-a-summary.html', 'How it is written'],
+			['concepts/summaries/check-a-summary.html', 'How it is checked'],
+			['concepts/summaries/draw-a-chart.html', 'When a chart appears'],
+			['concepts/summaries/when-a-step-fails.html', 'When a step fails']
+		]),
 		section('Top stories', 4, [
 			['concepts/top-stories/index.html', 'Overview'],
 			['concepts/top-stories/score-a-story.html', 'Score a story'],
@@ -41,6 +48,7 @@
 			['concepts/curious-chat/write-and-check.html', 'Write and check'],
 			['concepts/curious-chat/models.html', 'Models'],
 			['concepts/curious-chat/what-is-kept.html', 'What is kept']
-		])
+		]),
+		section('Thinkle', 2, [['concepts/thinkle/index.html', 'Overview']])
 	]);
 })(globalThis);

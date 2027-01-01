@@ -14,7 +14,7 @@ import {
   createPublisherSiteBudgetEvent, createPublisherWarningEvent, PublisherEventSchema, PublisherSourceHealthEventSchema,
 } from "./create-publisher-event";
 import {
-  PublisherCorpusDropDiagnosticSchema, PublisherSiteBudgetDiagnosticSchema, PublisherWarningDiagnosticSchema,
+  PublisherSiteBudgetDiagnosticSchema, PublisherWarningDiagnosticSchema,
 } from "./declare-publisher-diagnostics";
 
 const WARNING_CODES: ReadonlySet<string> = new Set([
@@ -33,7 +33,7 @@ const siteFailure = z.strictObject({
   exit_code: z.int().refine(value => value !== 0),
 });
 const PublisherDiagnosticSchema = z.union([
-  processDiagnostic, siteFailure, PublisherSiteBudgetDiagnosticSchema, PublisherCorpusDropDiagnosticSchema,
+  processDiagnostic, siteFailure, PublisherSiteBudgetDiagnosticSchema,
 ]);
 type NativeDiagnosticData = z.infer<typeof PublisherEventSchema>["data"]
   | z.infer<typeof PublisherSourceHealthEventSchema>["data"]
@@ -51,12 +51,6 @@ export function decodePublisherDiagnostic(
   const parsed = PublisherDiagnosticSchema.safeParse(raw);
   if (parsed.success) {
     const data = parsed.data;
-    if ("event" in data) {
-      return {
-        kind: "event",
-        data: { phase: "module_failed", severity: "warning", code: `PUBLISHER_CORPUS_${data.code.toUpperCase()}` },
-      };
-    }
     if (data.code === "PUBLISHER_SITE_BUDGET_WARNING") {
       return {
         kind: "native_event",

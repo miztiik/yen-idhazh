@@ -54,6 +54,27 @@ const rank = (candidates: Candidate[], over: Partial<Parameters<typeof rankCandi
   });
 const ids = (ranked: Awaited<ReturnType<typeof rank>>) => ranked.kept.map(one => one.item_id);
 
+test("batches go in order of passage length and each score lands on its own story; a repeated search is skipped", async () => {
+  const batches: string[][] = [];
+  const byLength: Judges = {
+    ...judges,
+    relevance: async (_query, passages) => {
+      batches.push([...passages]);
+      return passages.map(passage => passage.length);
+    },
+  };
+  // Ten stories, the longest first, so scoring takes two batches.
+  const candidates = Array.from({ length: 10 }, (_, at) => candidate(`s${at}`, "x".repeat(100 - at * 9)));
+  const ranked = await rank(candidates, {
+    stop: new Set(["the"]), search: { queries: ["clint eastwood alive the", "clint eastwood death"], keep: 0, discount: 1 },
+  }, byLength);
+  // The question and one search, two batches each; the first search only repeats the question's words.
+  expect(batches.map(batch => batch.length)).toEqual([8, 2, 8, 2]);
+  expect(batches[0]!.map(passage => passage.length)).toEqual([...batches[0]!.map(passage => passage.length)].sort((a, b) => a - b));
+  expect(candidates.map(one => ranked.logits!.get(`${one.date}/${one.item_id}`)))
+    .toEqual(candidates.map(one => `${one.title}\n${one.summary}`.length));
+});
+
 test("the reranker orders candidates and leaves out those that do not answer", async () => {
   const candidates = [candidate("old"), candidate("retold", "", "old"), candidate("far"), candidate("near")];
   const ranked = await rank(candidates);
@@ -77,6 +98,26 @@ test("a story that only repeats another is read after one that says something ne
   const candidates = [candidate("retold", strike), candidate("near", strike), candidate("old", "embargo history talks")];
   expect(ids(await rank(candidates, { keep: 2 }))).toEqual(["retold", "old"]);
   expect(ids(await rank(candidates, { keep: 2, lambda: 1 }))).toEqual(["retold", "near"]);
+});
+
+test("searches and older stories take only their share of the places, older ones all when no newer answers", async () => {
+  const scores: Record<string, Record<string, number>> = {
+    [EASTWOOD]: { a: 5, b: 4.5, c: 4, d: 3, x: -20, y: -20 }, films: { a: 0, b: 0, c: 0, d: 0, x: 3, y: 2 },
+  };
+  const both: Judges = {
+    ...judges,
+    relevance: async (query, passages) => passages.map(passage => scores[query]![passage.split(/[\s.]/u)[0]!]!),
+  };
+  const search = { queries: ["films"], keep: 0, discount: 1, share: 0.25 };
+  const found = await rank(["a", "x", "y"].map(id => candidate(id)), { keep: 3, search }, both);
+  expect(ids(found)).toEqual(["a", "x"]);
+  const dated = (id: string, date: string) => ({ ...candidate(id), date });
+  const older = { before: "2026-12-10", share: 0.25 };
+  const mixed = [dated("a", "2026-12-01"), dated("b", "2026-12-02"), candidate("c"), candidate("d")];
+  expect(ids(await rank(mixed, { keep: 3, older, lambda: 1 }, both))).toEqual(["a", "c", "d"]);
+  // A newer story answers, so the older ones stay capped even with a place left.
+  expect(ids(await rank(mixed.slice(0, 3), { keep: 3, older, lambda: 1 }, both))).toEqual(["a", "c"]);
+  expect(ids(await rank(mixed.slice(0, 2), { keep: 3, older, lambda: 1 }, both))).toEqual(["a", "b"]);
 });
 
 test("a search reads a story the question misses, but only once a story answers the question", async () => {

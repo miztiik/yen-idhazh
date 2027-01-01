@@ -1,5 +1,6 @@
 /** Declare the model facts and reply shape used by Guardrails. */
 export type ActiveModelRuntime = {
+  modelsFile: string;
   modelId: string;
   modelSha256: string;
   baseUrl: string;

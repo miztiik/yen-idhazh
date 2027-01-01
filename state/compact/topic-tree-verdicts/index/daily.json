@@ -3,7 +3,9 @@
     {"covers": "2026-12-28","state": "empty"}
   ],
   "entries": [
-    {"bytes": 23105,"covers": "2026-12-27","file_sha256": "5c626bcfcc4a89d330437b358d2fbc0c08534d45fdbbffc6bbf329c22fa8b0f0","rows": 158}
+    {"bytes": 23105,"covers": "2026-12-27","file_sha256": "5c626bcfcc4a89d330437b358d2fbc0c08534d45fdbbffc6bbf329c22fa8b0f0","rows": 158},
+    {"bytes": 18840,"covers": "2026-12-29","file_sha256": "701e0a95db478f6538ea2ce74a8869fffbdc748add970e45d804dc7d759a2a4b","rows": 205},
+    {"bytes": 18930,"covers": "2026-12-30","file_sha256": "0b4a76cc5fa052645819bd7afc14936fc16b2509de74c38c2ab2ef9336a5db3a","rows": 235}
   ],
   "ledger": "topic-tree-verdicts",
   "period": "daily",

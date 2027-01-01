@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2027-01-01
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -253,8 +253,8 @@ The retired paths are `/api/2026-12-05/judge-model-canaries`,
 `/api/2026-12-06/judge-model-canaries`,
 `/api/2026-12-05/persist-data`, and `/api/2026-12-05/get-data-delivery-health`.
 Wrong methods return HTTP 405 with `Allow`. Fixed-text canary inputs live in
-`config/model-guardrails-canaries.json` and planted pages under
-`config/canaries/model-guardrails/`; listener host and port (`127.0.0.1:8791`)
+`config/judges/model-guardrails/alarm-canaries.json` and planted pages under
+`config/judges/model-guardrails/planted/`; listener host and port (`127.0.0.1:8791`)
 live in `config/hono-server.json`. See
 [model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md)
 and
@@ -283,9 +283,11 @@ separate.
 
 ## Current corpus family
 
-The native scratch-only corpus service (`services/harvest-corpus`) uses
+The native corpus service (`services/harvest-corpus`) uses
 `/api/2026-12-06` on the isolated `corpus` listener. Constants live in
 `services/harvest-corpus/src/create-corpus-app.ts`.
+Its ownership, selection and publication boundaries are in
+[the Corpus architecture](../architecture/harvest-corpus.md).
 
 Table J - Corpus operations
 
@@ -295,6 +297,7 @@ Table J - Corpus operations
 | J2 | POST | `/api/2026-12-06/harvest-corpus` | Compatibility alias for J1; shares its single admission. |
 | J3 | GET | `/api/2026-12-06/get-corpus-health` | Read process and admission state. |
 | J4 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and result schemas. |
+| J5 | POST | `/api/2026-12-06/harvest-and-publish-corpus` | Prepare from current planner text and publish the corpus and receipt in a leased invocation. |
 
 Exact paths, 405 method refusals, one-work-request admission and
 the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).
@@ -539,6 +542,13 @@ paths and contracts are declared in
 `services/serve-litert/src/declare-serving-contracts.ts`; the
 [architecture page](../architecture/serve-litert.md) lists the operations.
 
+## Current serve-onnx family
+
+`services/serve-onnx` answers for one ONNX model on the job's loopback under
+`/api/2026-12-30`, with a private lease per launch. Its paths and contracts are
+declared in `services/serve-onnx/src/declare-serving-contracts.ts`; the
+[architecture page](../architecture/serve-onnx.md) lists the operations.
+
 ## Current pages publication family
 
 `services/pages-publication` decides whether a Pages run publishes and records
@@ -677,6 +687,20 @@ Table Z - Store-graph operations
 | Z12 | POST | `/api/2026-12-27/checkpoint-graph-store` | Check the tree and write it into the directory. |
 | Z13 | GET | `/api/2026-12-27/get-store-graph-health` | Whether a store is open. |
 | Z14 | GET | `/api/2026-12-27/get-store-graph-schema` | The request, result, record and refusal JSON Schemas. |
+
+## Current Thinkle family
+
+`services/thinkle` serves one listener at the `api` address in `config/thinkle/settings.json`; a job starts and calls it itself. It picks, writes and judges only with the model the job's server lease holds. Shapes are in `services/thinkle/src/declare-thinkle-contracts.ts`; [how it works](../architecture/publishing/thinkle.md).
+
+Table W - Thinkle operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| W1 | POST | `/api/2026-12-31/rank-thinkle-candidates` | One day in; up to `items_for_model` offers and the counts out. |
+| W2 | POST | `/api/2026-12-31/pick-thinkle` | Ratings, picks and a reason; code's order when the model cannot pick. |
+| W3 | POST | `/api/2026-12-31/write-thinkles` | One exchange for one offer. |
+| W4 | POST | `/api/2026-12-31/judge-thinkles` | The cleaned exchange, the verdicts and the scores. |
+| W5 | GET | `/api/2026-12-31/get-thinkle-health` | Readiness, and whether a writing model is bound. |
 
 ## Upstream native-protocol exception
 

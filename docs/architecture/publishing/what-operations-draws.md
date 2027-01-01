@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-01
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, Gardener task reports, and retained pack writes under one UTC interval without
@@ -50,12 +50,14 @@ update or publishing a digest is not evidence that the corpus changed.
 
 The panel draws three synchronized UTC bands over the selected window, with a
 neutral `StoneGroove` (`SlidingGroove.svelte`) `By run` / `By day` grain toggle
-sitting inline beside the `Corpus harvester (i)` heading even on `390px` phones
-(using a `2px` per-bar slot floor on `<= 14D` spans so `1D`, `7D`, and `14D`
-remain interactive on phones while auto-collapsing to daily totals at `>= 30D`
-or under extreme crowding, with the daily-totals qualification carried on the
-panel subtitle) and an inline help popover reading configured capacity and
-monthly refresh bounds from `config/corpus-harvester/harvest-corpus.json`.
+sitting inline beside the `Corpus harvester (i)` heading even on `390px` phones.
+On `<= 14D` spans a run's bar may thin to half a pixel, and bars never leave
+their own UTC day, so `1D`, `7D`, and `14D` keep `By run` on phones however busy
+the harvester is (short of about thirty runs a day on a 360px screen). The
+toggle falls back to daily totals at `>= 30D` or beyond that crowding, with the
+daily-totals qualification carried on the panel subtitle. An inline help popover
+reads configured capacity and rolling residence target from
+`config/corpus-harvester/harvest-corpus.json`.
 During initial load before any receipt arrives, the panel sets `loading` on
 `Panel.svelte` (`HorizonBeam`) and renders `<Reserved>` rather than flashing
 empty Band 1-3 shells showing `Unknown / Unknown`:
@@ -67,28 +69,21 @@ empty Band 1-3 shells showing `Unknown / Unknown`:
   hollow outline for no-change or capped runs, amber vertical stripe for
   `corpus_changed`, rose diagonal stripe for failed runs, and hatched baseline
   marks for unavailable days).
-- **Band 2 (Storage and monthly replacement):** Places two paired time-series
-  bar charts side by side on wide viewports (stacking below 1024 px).
-  The left card draws verified `rows_after` against the recorded capacity
-  ceiling, splitting held rows from newly admitted rows and retaining the
-  latest confirmed observation time. The right card draws cumulative
-  `month_replaced_after` against the mounted UTC month's replacement goal,
-  coloring each bar along the unchanged six-stop thermal ramp (cold blue at 0%
-  to hot red at 100% of   the monthly goal) with active-run evictions highlighted at the top and a
-  matching thermal progress meter beneath it (`10px` recessed pill track with a
-  floating `20px` crisp matte light-stone circular knob and `7px` inner dimple
-  carrying full ARIA `meter` semantics, intentionally decoupled from the dark
-  graphite `StoneGroove` thumb so it stays high-contrast over colored thermal
-  fills). While vacancies remain, the
-  card explicitly labels the filling phase rather than presenting zero
-  evictions as a fault. An earlier month's progress stays labelled with that
-  month while the current month remains unknown until a receipt confirms it.
+- **Band 2 (Storage and removals):** The left card shows held and newly
+  admitted articles against the recorded capacity ceiling. For rolling runs,
+  the right card shows actual removals, including zero, not a monthly target.
+  A partial daily subtotal is dated to its last contributing receipt.
+  The historical monthly chart and meter remain available for windows still
+  on that policy and when pinning a historical reading. A pinned monthly
+  reading keeps its card while other days are hovered. Its meter colours only
+  the completed share, blue at the start and red at the goal. New removal
+  totals never enter the historical monthly progress.
 - **Band 3 (Intake yield and rejections):** Normalizes each run's (or day's)
   assessed files (`observed_items`) to 100% stacked columns with rounded tops
   across Admitted, Already held / capped, Quality rejected, Extract failed,
   Fetch failed, and optional Invalid files (omitted from the key whenever zero
   across the window). Already held / capped includes clean articles passed
-  over by [corpus selection](../../reference/harvest-corpus-api.md#input-and-eligibility).
+  over by [corpus selection](../harvest-corpus.md#selection-and-replacement).
   Unread or zero-input attempts draw a dashed baseline mark
   rather than a fake 0% or 100% bar.
 
@@ -232,5 +227,8 @@ lists scroll inside it instead of moving the content below.
 
 ## See also
 
-- [Harvest corpus API](../../reference/harvest-corpus-api.md) - how corpus runs select articles and report outcomes.
+- [Corpus architecture](../harvest-corpus.md) - why the harvester selects,
+  rotates and publishes as it does.
+- [Harvest corpus API](../../reference/harvest-corpus-api.md) - exact routes,
+  controls and reported outcomes.
 - [Console charts](../../concepts/console-design/how-a-console-chart-gets-its-data.md) - how panels read and display available data.

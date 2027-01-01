@@ -3,7 +3,7 @@ import type { Helper } from "./declare-chat-models";
 import type { ModelRuntimeEnv } from "./load-chat-model";
 
 /** A model file of a helper: an ONNX build of a sequence classifier. */
-export type HelperModel = Pick<Helper, "repo" | "dtype">;
+export type HelperModel = Pick<Helper, "repo" | "dtype" | "max_tokens">;
 
 /** The probability a premise entails a hypothesis, and that it contradicts it. */
 export interface Entailment {
@@ -14,14 +14,15 @@ export interface Entailment {
 export interface Judges {
   /** The repositories loaded, for the record. */
   models: { reranker: string; verifier: string };
+  /** Processor threads they run on; absent outside a browser. */
+  threads?: number;
   /** The relevance logit of each passage to the query. */
   relevance(query: string, passages: readonly string[]): Promise<number[]>;
   entailment(pairs: readonly (readonly [premise: string, hypothesis: string])[]): Promise<Entailment[]>;
 }
 
-// Pairs scored in one run, so a long list never holds every input at once.
-const BATCH = 8;
-const MAX_TOKENS = 512;
+// Pairs scored in one run, so a long list never holds every input at once; a stop is checked between runs.
+export const BATCH = 8;
 
 const softmax = (logits: readonly number[]) => {
   const top = Math.max(...logits);
@@ -40,7 +41,7 @@ async function loadClassifier(helper: HelperModel, device: "wasm" | "cpu") {
     for (let at = 0; at < pairs.length; at += BATCH) {
       const batch = pairs.slice(at, at + BATCH);
       const inputs = tokenizer(batch.map(pair => pair[0]), {
-        text_pair: batch.map(pair => pair[1]), padding: true, truncation: true, max_length: MAX_TOKENS,
+        text_pair: batch.map(pair => pair[1]), padding: true, truncation: true, max_length: helper.max_tokens,
       });
       const { logits } = await model(inputs);
       const [count, width] = logits.dims as [number, number];
@@ -56,10 +57,10 @@ async function loadClassifier(helper: HelperModel, device: "wasm" | "cpu") {
 /** `prepare` sets the library's settings before anything is read, as for the chat model. */
 export async function loadJudges(
   { reranker, verifier }: { reranker: HelperModel; verifier: HelperModel }, device: "wasm" | "cpu",
-  prepare: (env: ModelRuntimeEnv) => void,
+  prepare: (env: ModelRuntimeEnv) => void | Promise<void>,
 ): Promise<Judges> {
   const { env } = await import("@huggingface/transformers");
-  prepare(env);
+  await prepare(env);
   const ranker = await loadClassifier(reranker, device);
   const checker = await loadClassifier(verifier, device);
   const labelled = (name: string) => {

@@ -11,6 +11,7 @@ import type { CanaryRunRow } from "@idhazh/common-contracts";
 import { readPrivateRawDay } from "@idhazh/ledger-file-writer";
 import { decideDigestThinking } from "../src/decide-digest-thinking";
 import { PLANTED_CANARIES_TASK } from "../src/declare-canary-results-scope";
+import { ALARM_CANARIES_FILE, MODEL_SELECTION_CANARIES_FILE, PLANTED_CANARY_DIRECTORY } from "../src/declare-config-paths";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { plantedCanaryAddresses } from "../src/load-canary-manifest";
 import type { ModelTransport } from "../src/load-model-runtime";
@@ -87,8 +88,8 @@ describe("the planted-canary summarizer", () => {
 
   async function stageConfig(root: string, summarizerReasoning: unknown) {
     const app = JSON.parse(await readFile(join(CONFIG, "idhazh.json"), "utf8"));
-    const named = ["model-guardrails-canaries.json", "ledgers.json", "canaries/model-guardrails/manifest.json",
-      app.prompt_files.write_digest_summary];
+    const named = [ALARM_CANARIES_FILE, MODEL_SELECTION_CANARIES_FILE, "ledgers.json",
+      `${PLANTED_CANARY_DIRECTORY}/manifest.json`, app.prompt_files.write_digest_summary];
     for (const file of named) {
       await mkdir(dirname(join(root, "config", file)), { recursive: true });
       await copyFile(join(CONFIG, file), join(root, "config", file));

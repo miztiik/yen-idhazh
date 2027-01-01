@@ -18,7 +18,8 @@ const ROOT = resolve(import.meta.dir, "../../..");
 const CONFIG = [
   "idhazh.json", "sources.json", "taxonomy.json", "watchlist.json", "ledgers.json", "appearance.json",
   "data-delivery.json", "digest-publisher.json", "digest-publisher-console.json", "push-retry.json",
-  "hono-server.json", "top-stories.json", "model-guardrails-canaries.json", "llm_council.json",
+  "hono-server.json", "top-stories.json", "judges/model-guardrails/alarm-canaries.json", "llm_council.json",
+  "judges/model-guardrails/model-selection-canaries.json",
   "text-encoder/search-settings.json", "cluster-stories/settings.json", "cluster-stories/presets/initial.json",
   "gardener/compact-story-clusters.json", "gardener/config/idhazh_gardener.json",
   "models/ornith-1.5-9b-q4km.json", "judges/content-similarity-judge.json", "judges/model-guardrails-judge.json",

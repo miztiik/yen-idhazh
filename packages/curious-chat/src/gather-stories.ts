@@ -2,6 +2,7 @@
 import type { PromptStory } from "./build-answer-prompt";
 import type { HeadlineCount, HeadlineEntry } from "./count-headline-matches";
 import type { BrowserChatSettings } from "./declare-chat-config";
+import type { RetrievalTimings } from "./declare-turn-trace";
 import { inWindow, resolveBackgroundWindow, resolveTimeWindow, type TimeWindow } from "./parse-time-window";
 import { selectStories, type DayStories, type MeaningHit, type StoryPlan } from "./select-stories";
 
@@ -36,6 +37,7 @@ export interface GatheredStories {
   background: TimeWindow | null;
   /** That newest day, when it was read in place of today; else null. */
   newest_day: string | null;
+  timings: RetrievalTimings;
 }
 
 const NOTHING: DigestWindow = { entries: [], rankByMeaning: async () => [] };
@@ -56,6 +58,15 @@ export async function gatherStories(
   },
   reader: DigestReader,
 ): Promise<GatheredStories> {
+  const spent = { windows_ms: 0, rank_ms: 0, days_ms: 0 };
+  async function timed<T>(part: keyof typeof spent, work: () => Promise<T>): Promise<T> {
+    const started = performance.now();
+    try {
+      return await work();
+    } finally {
+      spent[part] += performance.now() - started;
+    }
+  }
   const read = new Map<string, Promise<PublishedDay | null>>();
   // Candidates share days, so each day is read once.
   const readDay = (date: string) => {
@@ -63,28 +74,34 @@ export async function gatherStories(
     read.set(date, day);
     return day;
   };
+  const readWindow = (days: TimeWindow) => timed("windows_ms", () => reader.readWindow(days));
+  const rank = (digest: DigestWindow) => timed("rank_ms", () => rankQueries(digest, plan.queries));
   let { window } = plan;
   let newest_day: string | null = null;
-  let digest = window ? await reader.readWindow(window) : NOTHING;
+  let digest = window ? await readWindow(window) : NOTHING;
   // Until the day's first publication, "today" means the newest published day.
   if (window?.from === today && !digest.entries.some(entry => inWindow(entry.date, window))) {
-    const recent = await reader.readWindow(resolveTimeWindow([], today, settings)!);
+    const recent = await readWindow(resolveTimeWindow([], today, settings)!);
     newest_day = recent.entries.map(entry => entry.date).filter(date => date < today).sort().at(-1) ?? null;
     if (newest_day) [digest, window] = [recent, { from: newest_day, to: newest_day }];
   }
-  const meaning = await rankQueries(digest, plan.queries);
-  const days = plan.kind === "overview" ? await readNewestDays(digest.entries, window, limit, readDay) : [];
+  const meaning = await rank(digest);
+  const days = plan.kind === "overview"
+    ? await timed("days_ms", () => readNewestDays(digest.entries, window, limit, readDay))
+    : [];
   const selection = selectStories({ ...plan, window }, { meaning, entries: digest.entries, days }, { limit, settings });
   const picked = [...selection.stories];
   const background = older > 0 && window ? resolveBackgroundWindow(window, today, settings.background_days) : null;
   if (background) {
-    const past = await reader.readWindow(background);
+    const past = await readWindow(background);
     picked.push(...selectStories(
       { ...plan, window: background, cited: [] },
-      { meaning: await rankQueries(past, plan.queries), entries: past.entries, days: [] },
+      { meaning: await rank(past), entries: past.entries, days: [] },
       { limit: older, settings },
     ).stories);
   }
+  // Read at once: one after another, a fortnight of days takes seconds.
+  await timed("days_ms", () => Promise.all([...new Set(picked.map(one => one.date))].map(readDay)));
   const stories: GatheredStory[] = [];
   for (const { date, item_id, score } of picked) {
     const item = (await readDay(date))?.items.find(one => one.item_id === item_id);
@@ -93,7 +110,11 @@ export async function gatherStories(
     const { title, summary, source_name, source_id, published_at, same_story_as = null } = item;
     stories.push({ date, item_id, score, title, summary, source_name, source_id, published_at, same_story_as });
   }
-  return { count: selection.count, stories, window, background, newest_day };
+  const timings = {
+    windows_ms: Math.round(spent.windows_ms), rank_ms: Math.round(spent.rank_ms),
+    days_ms: Math.round(spent.days_ms), days_read: read.size,
+  };
+  return { count: selection.count, stories, window, background, newest_day, timings };
 }
 
 /**

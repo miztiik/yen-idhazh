@@ -10,6 +10,7 @@ export interface DeviceNavigator {
     requestAdapter(): Promise<{
       features: { has(name: string): boolean };
       limits: { maxStorageBufferBindingSize: number };
+      info?: { vendor?: string; architecture?: string };
     } | null>;
   };
 }
@@ -29,5 +30,6 @@ export async function readDeviceReport(browser: DeviceNavigator): Promise<Device
     webgpu: Boolean(adapter),
     shader_f16: adapter?.features.has("shader-f16") ?? false,
     max_binding_bytes: adapter?.limits.maxStorageBufferBindingSize ?? 0,
+    gpu: adapter ? { vendor: adapter.info?.vendor ?? "", architecture: adapter.info?.architecture ?? "" } : null,
   };
 }

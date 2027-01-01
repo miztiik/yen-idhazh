@@ -1,10 +1,12 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-31
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
-enforce the boundary.
+enforce the boundary. For a plain-English walk through the same rules, see the
+interactive [Summaries pages](../../concepts/summaries/index.html), served by
+the site under `/docs/`.
 
 ## The prompt is a template, not a text
 
@@ -357,7 +359,7 @@ The worker checks publishability after parsing.
   assignments, and metadata-only replies fail as `bad_shape`. Ordinary mentions
   inside prose and the structured classification stay unchanged.
 - Reject a normalized summary with no letters or digits as `bad_shape`.
-- Reject a summary containing an address or the sanitizer's link marker with `leaked_address`. Reuse the sanitizer's definition instead of adding another URL pattern.
+- Reject a summary containing a URL, email address, phone number or the sanitizer's link marker with `leaked_address`. Reuse the sanitizer's definition instead of adding another URL pattern.
 - For digest replies, measure the normalized summary after classification cleanup
   and reject it as `summary_too_short` if it falls below
   [`summarize.min_summary_chars`](../../concepts/config/summary-length.md#what-summary-length-decides).

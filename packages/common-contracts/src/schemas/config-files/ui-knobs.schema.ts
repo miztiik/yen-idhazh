@@ -68,6 +68,7 @@ export const SurfaceUiKnobs = {
   offline_retired_through: z.int().min(0),
   offline_days_kept: z.int().min(1).max(366),
   offline_bytes_kept: z.int().min(2_000_000).max(100_000_000),
+  offline_isolate_pages: z.boolean(),
 };
 
 /** What a knob a partial block leaves out reads as, for the rules below. */

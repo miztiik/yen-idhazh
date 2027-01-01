@@ -73,6 +73,7 @@ test("a leading Yes or label is dropped, a figure must be in a supporting story,
       ["He died aged 97.", "unconfirmed", [1]],
     ]);
     expect(sentences[1]!.flags).toEqual(["unsupported_number", "unsupported_sentence"]);
+    expect((await check("The story confirms he died [1].")).sentences[0]!.text).toBe("He died.");
     for (const nothing of ["No.", "He", "What happens next?"]) {
       expect((await check(nothing)).sentences[0]).toMatchObject({ claim: false, verdict: null });
     }
@@ -92,6 +93,10 @@ test("a disputed claim needs a strong entailment, and a passage can dispute what
   // Two stories dispute it, but one entails it strongly.
   expect(await checkWith(read(0.95, 0), [third, shut, mine])).toBe("supported");
   expect(await checkWith(read(0.8, 0), [third, shut])).toBe("contradicted");
+  // The check keeps the passage behind each score and names the disputing story.
+  const [traced] = (await check("The mine runs [1].", read(0.8, 0), [third, shut])).sentences;
+  expect(traced).toMatchObject({ disputing: [2], entail_from: { story: 1 }, contradict_from: { story: 2 } });
+  expect(traced!.contradict_from!.passage).toContain("The mine shut.");
   // Alone: a passage that contradicts it more than it entails it disputes it.
   expect(await checkWith(read(0.6, 0.99), [third])).toBe("contradicted");
   expect(await checkWith(read(0.6, 0.1), [third])).toBe("supported");
@@ -122,6 +127,11 @@ test("a date a story does not report cannot be disputed by it, and only punctuat
   const alone = await check("He died on December 22 [1].", weekday, [stories[0]!]);
   expect(alone.sentences[0]!.verdict).toBe("unconfirmed");
   expect((await check("No new films were made [1].")).sentences[0]!.text).toBe("No new films were made.");
+});
+
+test("an uncited claim's figures are looked for in every story read", async () => {
+  const { sentences } = await check("He was 96. He was 97.");
+  expect(sentences.map(one => one.flags.includes("unsupported_number"))).toEqual([false, true]);
 });
 
 test("markup, talk about answering and a refusal state nothing", async () => {

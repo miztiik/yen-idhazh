@@ -1,12 +1,13 @@
 /** Do the Curious chat model strategy and every model file it names make a ladder? */
+import { onnxModelFile } from "@idhazh/common-contracts/config-files/onnx-model";
 import { buildChatSettings } from "../../../../packages/curious-chat/src/build-chat-settings";
 import { ModelStrategySchema } from "../../../../packages/curious-chat/src/declare-chat-models";
 import { type ConfigCheck, hold } from "../declare-config-check";
 
-const DIRECTORY = "curious-chat";
-const STRATEGY = `${DIRECTORY}/model-strategy.json`;
+const SETTINGS = "curious-chat/settings.json";
+const STRATEGY = "curious-chat/model-strategy.json";
 const modelFiles = (strategy: { automatic: string[]; also_offered: string[] }) =>
-  [...strategy.automatic, ...strategy.also_offered].map(id => `${DIRECTORY}/models/${id}.json`);
+  [...strategy.automatic, ...strategy.also_offered].map(onnxModelFile);
 
 export const chatModelCheck: ConfigCheck = {
   name: "chat models",
@@ -17,9 +18,8 @@ export const chatModelCheck: ConfigCheck = {
   },
   async run(tree) {
     const strategy = await hold(tree, STRATEGY, ModelStrategySchema);
-    const files = [`${DIRECTORY}/settings.json`, STRATEGY, ...modelFiles(strategy)];
-    const read = new Map(await Promise.all(files.map(async file =>
-      [file.slice(DIRECTORY.length + 1), await tree.json(file)] as const)));
+    const files = [SETTINGS, STRATEGY, ...modelFiles(strategy)];
+    const read = new Map(await Promise.all(files.map(async file => [file, await tree.json(file)] as const)));
     buildChatSettings(file => read.get(file));
   },
 };

@@ -22,6 +22,7 @@ import type { SelectionRunRow } from '../../../../../packages/common-contracts/s
 import type { StoryClustersRow } from '../../../../../packages/common-contracts/src/schemas/story-clusters-row.schema.ts';
 import type { StoryGroupingRow } from '../../../../../packages/common-contracts/src/schemas/story-grouping-row.schema.ts';
 import type { TaskPerformanceRow } from '../../../../../packages/common-contracts/src/schemas/task-performance.schema.ts';
+import type { ThinkleRunsRow } from '../../../../../packages/common-contracts/src/schemas/thinkle-runs-row.schema.ts';
 import type { TopicMetricsRow } from '../../../../../packages/common-contracts/src/schemas/topic-metrics-row.schema.ts';
 import type { TreeSettingTrialsRow } from '../../../../../packages/common-contracts/src/schemas/tree-setting-trials-row.schema.ts';
 import type { SimilarityPairRow } from '../../../../../packages/common-contracts/src/similarity-judge/pair-row.ts';
@@ -53,6 +54,7 @@ interface StoredRows {
 	'story-grouping': StoryGroupingRow;
 	'summary-quality-evals': EvalRow;
 	'task-performance': TaskPerformanceRow | Writer<'attempt' | 'unit_id'>;
+	'thinkle-runs': ThinkleRunsRow;
 	'threshold-history': SimilarityThresholdRow | Writer<'attempt'>;
 	'topic-metrics': TopicMetricsRow;
 	'tree-setting-trials': TreeSettingTrialsRow;

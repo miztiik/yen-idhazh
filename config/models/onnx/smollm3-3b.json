@@ -1,0 +1,15 @@
+{
+  "version": "2026-12-30",
+  "name": "SmolLM3 3B",
+  "repo": "HuggingFaceTB/SmolLM3-3B-ONNX",
+  "device": "webgpu",
+  "dtype": "q4f16",
+  "external_data": true,
+  "on_phones": true,
+  "gpu_block_bytes": 525336576,
+  "download_mb": 2137,
+  "licence_url": "https://huggingface.co/HuggingFaceTB/SmolLM3-3B",
+  "chat_template_kwargs": { "enable_thinking": false },
+  "system_suffix": "/system_override",
+  "note": "Often says things its stories do not"
+}

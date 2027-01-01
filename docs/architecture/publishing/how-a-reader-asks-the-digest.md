@@ -1,6 +1,6 @@
 # How a reader asks the digest
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-31
 
 Which stories does an answer to a question about the digest read? A model in the
 reader's browser writes the answer from those stories and no others, so the
@@ -52,27 +52,30 @@ crafted link cannot put its own text in front of the model.
   tap never starts one. The chip turns into the download's progress, and Stop
   cancels it.
 - While it works, the page lists each step above the answer, with its time and its
-  words streaming in: what the model understood, the searches, what ranking read
-  and left out, what the model was sent, its thinking, what it wrote, then the
-  check. A running step names itself from `browser.step_words`, one name every
+  words streaming in: what the model understood, the searches, what ranking
+  picked, numbered in its order with where the search had each, and what it left
+  out, what the model was sent, its thinking, what it wrote, then the check. A
+  running step names itself from `browser.step_words`, one name every
   `step_word_seconds` seconds. `browser.trace` shows each step `open`, `folded`
-  (previewed while it runs) or `hidden`; long text scrolls after `lines` lines. A
+  (previewed while it runs) or `hidden`; long text scrolls after `lines` lines.
+  An open step folds to its line once the answer ends, unless the reader has
+  opened or closed it, and a folded check is coloured by its worst verdict. A
   download shows its share with a bar. The answer then appears as the model
   writes it.
 - The answer is the model's own words, with
   [addresses and unread citations removed](how-a-digest-answer-is-written-and-checked.md#what-the-reader-sees).
   The words carry no source numbers. When the answer ends, the stories it cites,
-  or every story read when it cites none, fold behind an "N sources" pill under
-  it, numbered from 1 in the order the model was given them. Each source wears a
-  numbered seal, running from red for the first to ice blue for the last. Under
-  the pointer or keyboard focus its row takes the seal's tint, the seal fills and
-  the arrow flies. The checks name sources by these numbers; the model's exact
-  words keep the numbers it was given. A count leads with its number. With no
-  story in the window, the page names the days searched. A source opens in a new
-  tab, so reading it never unloads the chat's model.
-- On a wide screen the sources stand open in a column beside the answer, which
-  keeps its reading width. While the answer is written, that column lists the
-  stories being read.
+  or every story read when it cites none, are listed under it: open on a wide
+  screen, behind an "N sources" pill on a narrow one. Each wears a numbered seal,
+  running from red for the first to ice blue for the last. The number is the
+  story's place in what the model was given, the same one the picked list, the
+  checks and the model's exact words use, so the numbers can skip. Under the
+  pointer or keyboard focus its row takes the seal's tint, the seal fills and the
+  arrow flies. A count leads with its number. With no story in the window, the
+  page names the days searched. A source opens in a new tab, so reading it never
+  unloads the chat's model.
+- Once a question is asked, the answers and the question box share one centred
+  column of reading width.
 - Once checked, the check step lists each sentence that states something as
   supported by its story, not found in the stories or contradicted by them, and
   the writing step keeps the model's words as it wrote them. The page shows no
@@ -118,7 +121,7 @@ and may find that it is only small talk.
 | --- | --- | --- |
 | `chat` | Only `small_talk` phrases ("thank you", "who are you"), or the model calls it small talk and no story answers | Nothing. Plain phrases get their configured reply; otherwise the model replies briefly |
 | `count` | A count phrase ("how many stories", "how often"). A topic may sit inside it: "how many Nvidia stories" | Every headline in the window holding every topic word. Code writes the sentence, so a model never states a count |
-| `follow_up` | An earlier turn, and a follow-up word ("it", "what about"), "why" or "how" alone with no topic word and no date, or a tapped suggestion | The new question, the previous plus the new, and the model's question and searches. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
+| `follow_up` | An earlier turn, and a follow-up word ("it", "what about"), "why" or "how" alone with no topic word and no date, a question ending on "to" or "about" with no object ("how did they react to - list"), or a tapped suggestion | The new question, the carried earlier ones plus the new, and the model's question and searches. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
 | `overview` | An overview phrase ("front page"), or no topic word left | The window's day leads, newest day first, then the highest `rank_score`. Days with too few leads give their other stories, never a second telling of a kept one |
 | `question` | Everything else | Meaning ranking over the month index above `retrieve.similarity_floor`, fused with headline words, for the question and the model's question and searches |
 
@@ -126,6 +129,11 @@ and may find that it is only small talk.
 phrase. Words written in capitals inside mixed-case text are never stop words, so
 "US tariffs" keeps "US" while "tell us" drops "us". Headline matching compares
 word stems, so "tariffs" finds "Tariff".
+
+A follow-up carries the conversation's first question and the last two after it
+that name a topic or a date, so a long chain never glues every question
+together. Only the reader's words are carried: a model's rewrite may echo a
+story's title.
 
 A count that points back, such as "how many mention it?", counts the previous
 question's topic.
@@ -147,7 +155,8 @@ it, and can reach back `max_window_days` days:
 - "since" runs the named period to today.
 
 Several dates span from the first to the last. Dates wholly outside reach read
-nothing. A follow-up that names no date keeps the previous question's. Date words
+nothing. A follow-up that names no date keeps the dates its carried questions
+name. Date words
 leave the text that is ranked. Weekday names are not read as dates.
 
 What happened in a period is often reported after it, so a question or a
@@ -157,11 +166,12 @@ today. A count and an overview keep the named days.
 Before today's first publication, a question about today alone reads the newest
 published day instead, and the answer says so.
 
-A question or follow-up that names no date also reads up to
+A question or follow-up that names no date can also read up to
 `retrieve.background_candidates` stories from before the window, back to
-`background_days`, for the background a cause or a forecast needs. A month's
-index and vectors are only read when the days reach into it, and each extra day
-one kept candidate needs is one more download.
+`background_days`, for the background a cause or a forecast needs. That is off
+(0), so such a question reads the window alone. A month's index and vectors are
+only read when the days reach into it, and each extra day one kept candidate
+needs is one more download.
 
 ## Settings
 
@@ -172,12 +182,12 @@ one kept candidate needs is one more download.
 | --- | --- | --- |
 | `name`, `tagline`, `suggestions`, `placeholder` | Kurious; Stay Kurious; three questions | What readers call the chat, and what the empty page offers |
 | `window_days`, `background_days`, `max_window_days` | 14, 31, 92 | The default window, how far back background reaches, and the oldest day date words reach |
-| `trace` | every step open but the model's exact words, 8 lines | Which [steps](#the-chat-page) the page shows, and how |
+| `trace` | every step open while the answer is made but the model's exact words, 8 lines | Which [steps](#the-chat-page) the page shows, and how |
 | `budgets` | [by device](how-a-digest-answer-is-written-and-checked.md#settings) | Stories read after [reranking](how-a-digest-answer-is-written-and-checked.md#rerank), and each summary's characters |
-| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 10, 0.2 | Candidates handed to the reranker from the window and from before it, and the least similar one by meaning |
+| `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 0, 0.2 | Candidates handed to the reranker from the window and from before it, and the least similar one by meaning |
 | `headline_words` | `fuse` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
 | `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
-| `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases` | English lists; `why` and `how` alone follow up | The words the rules read |
+| `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `dangling_follow_up`, `count_phrases` | English lists; `why` and `how` alone follow up, as does a question ending on `to` or `about` unless it holds a question word such as `who` | The words the rules read |
 | `small_talk` | Greetings, thanks, goodbyes, and questions about the chat | Phrases, each group with the reply shown; `{name}` is the chat's name |
 
 ## Limits

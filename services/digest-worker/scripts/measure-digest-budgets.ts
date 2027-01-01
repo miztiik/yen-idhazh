@@ -6,7 +6,7 @@ import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { CORPUS_SETTINGS_PATH, loadCorpusSettings } from "@idhazh/harvest-corpus/config";
 import {
-  CORPUS_MANIFEST_NAME, corpusPartPath, readBoundedFile, readCorpusSnapshot, verifyCorpusSnapshot,
+  readCorpusSnapshot,
 } from "@idhazh/harvest-corpus/snapshot";
 import { createBoundServingClient, SERVING_BINDING_ENV } from "@idhazh/llama-serving/binding";
 import { z } from "zod";
@@ -135,16 +135,9 @@ async function takeReadings(input: {
 }) {
   const { root, configRoot, serving, stamp, signal } = input;
   const settings = await loadCorpusSettings(join(root, CORPUS_SETTINGS_PATH));
-  const manifest = input.corpus ?? join(root, settings.dataset_root, CORPUS_MANIFEST_NAME);
-  const corpusRoot = dirname(manifest);
-  const { parts } = basename(manifest) === CORPUS_MANIFEST_NAME
-    ? await readCorpusSnapshot(corpusRoot, settings, signal)
-    : await verifyCorpusSnapshot(
-      await readBoundedFile(manifest, settings.max_snapshot_bytes, signal, "snapshot_limit"),
-      (sha, bytes) => readBoundedFile(join(corpusRoot, corpusPartPath(sha)), bytes, signal, "invalid_snapshot"),
-      settings,
-      signal,
-    );
+  const { parts } = input.corpus === undefined
+    ? await readCorpusSnapshot(join(root, settings.dataset_root), settings, signal)
+    : await readCorpusSnapshot(dirname(input.corpus), settings, signal, basename(input.corpus));
   const probe = renderDefinitionProbe(JSON.parse(await readFile(join(configRoot, "taxonomy.json"), "utf8")));
   const count = async (content: string) => {
     const { tokens } = await serving.client.tokenize({ content, add_special: false }, signal);
@@ -156,7 +149,7 @@ async function takeReadings(input: {
   let words = 0;
   let tokens = 0;
   let articles = 0;
-  for (const { rows } of parts) {
+  for (const rows of parts.values()) {
     for (const row of rows.slice(0, input.samples - articles)) {
       words += row.text.split(/[\p{White_Space}\u001c-\u001f]+/u).filter(Boolean).length;
       tokens += await count(row.text);

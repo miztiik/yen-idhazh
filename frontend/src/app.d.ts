@@ -1,6 +1,9 @@
 /// <reference types="@sveltejs/kit" />
 
 declare global {
+	/** The commit the site was built from, or null outside a git checkout. */
+	const __APP_COMMIT__: string | null;
+
 	/** `visuals.asset_base_url`. Empty means this site, and empty is what ships. */
 	const __ASSET_BASE_URL__: string;
 
@@ -51,6 +54,13 @@ declare global {
 	const __OPERATIONS_CORPUS__: import('$lib/server/config').OperationsCorpusConfig;
 	const __OPERATIONS_GARDENER__: import('$lib/server/config').OperationsGardenerConfig;
 	const __OPERATIONS_JUDGE_NAMES__: readonly string[];
+	const __THINKLE__: {
+		readonly show_to_readers: boolean;
+		readonly drawing: string;
+		readonly drawing_size: readonly [number, number];
+		readonly icon_crop: readonly [number, number, number];
+		readonly factor_labels: Readonly<Record<string, string>>;
+	};
 
 	/** Data explorer route knobs, injected by `vite.config.ts`. */
 	const __EXPLORER_CONFIG__: import('$lib/server/config').ExplorerConfig;

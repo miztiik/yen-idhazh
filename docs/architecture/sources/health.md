@@ -1,6 +1,6 @@
 # Source Health
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-30
 
 What the source-health view says about each active source, what the saved feed rows still record, and what the console draws from both. Nothing on this page decides a run.
 
@@ -213,6 +213,13 @@ The Voices failure panel names only the feeds that failed. That is the right lis
 
 **Each publication rereads its days.** On `ubuntu-latest` with 4 vCPU the read takes about 25 s: 7 s of item-health, and the rest the planner's history and refused addresses. So nothing is kept between publications.
 
+**A successful extraction is not proof that the source text is useful.** Feed
+and item health record failure, truncation, host and request evidence. They do
+not yet detect a page that returns status 200 and extractable HTML while the
+selected prose is only navigation, cookie text, a teaser or other furniture.
+That semantic extraction-rot measurement remains a separate evidence gap; a
+faithfulness score cannot fill it because it grades the summary against the
+text the worker actually received.
 ## See also
 
 - [discovery.md](discovery.md) - the source list this measures, and its curation rules.

@@ -1,6 +1,6 @@
 /** Select the named UTC day's ungraded canary runs without loading a model. */
 import { z } from "zod";
-import { CanaryRunRowSchema, RelPathSchema, SelectedModelSchema } from "@idhazh/common-contracts";
+import { CanaryRunRowSchema, SelectedModelSchema } from "@idhazh/common-contracts";
 import type { CouncilCell } from "@idhazh/common-contracts";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { GUARDRAILS_JUDGE_ID } from "./declare-prepared-judge-contracts";
@@ -11,8 +11,6 @@ import { councilShardSlots } from "./read-prepared-canary-shard";
 const PreparationConfigSchema = JudgeConfigSchema.extend({
   lifecycle_status: JudgeConfigSchema.shape.lifecycle_status.exclude(["retired"]),
   models_file: SelectedModelSchema.shape.models_file,
-  prompt_file: RelPathSchema.refine(path => path.startsWith("prompts/")),
-  self_checks_file: RelPathSchema.refine(path => path.startsWith("judges/")),
 });
 const VerdictKeySchema = z.object({
   date: CanaryRunRowSchema.shape.date,

@@ -78,6 +78,7 @@
 		color: transparent;
 		font-family: var(--font-wordmark, var(--font-display));
 		font-size: var(--text-lg);
+		font-weight: var(--wordmark-weight);
 		letter-spacing: var(--wordmark-tracking);
 	}
 	@supports not (background-clip: text) {

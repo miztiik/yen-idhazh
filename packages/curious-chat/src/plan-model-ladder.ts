@@ -17,7 +17,7 @@ export function planModelLadder(
     const shortfall = findShortfall(step, device);
     if (shortfall !== null) return { step, passedOver: { outcome: "skipped", reason: shortfall } };
     if (!crashed.has(step.id)) return { step, passedOver: null };
-    const reason = "the tab closed while loading this model on an earlier visit";
+    const reason = "the tab closed while running this model on an earlier visit";
     return { step, passedOver: { outcome: "tab_died", reason } };
   });
 }
@@ -37,6 +37,17 @@ function findShortfall(step: LadderStep, device: DeviceReport): string | null {
 export function targetStep(plan: readonly PlannedStep[], failed: ReadonlySet<string>): LadderStep | null {
   return plan.find(planned => planned.passedOver === null && planned.step.automatic && !failed.has(planned.step.id))
     ?.step ?? null;
+}
+
+/**
+ * The step the next answer tries. `chosen` is the build of the reader's model, or null for Automatic. When the
+ * next is tried by itself, a chosen model with no build left hands the question to Automatic.
+ */
+export function nextStep(
+  plan: readonly PlannedStep[], failed: ReadonlySet<string>, chosen: LadderStep | null, retryNext: boolean,
+): LadderStep | null {
+  if (chosen && !(retryNext && failed.has(chosen.id))) return chosen;
+  return targetStep(plan, failed) ?? chosen;
 }
 
 /** What this device passed over, then every load in the order it was tried. */

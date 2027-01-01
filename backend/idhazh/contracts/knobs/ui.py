@@ -524,6 +524,17 @@ class UiConfig(Model):
             "build alone, so it never rides to a reader."
         ),
     )
+    offline_isolate_pages: bool = Field(
+        default=True,
+        description=(
+            "Whether the service worker adds the Cross-Origin-Opener-Policy and "
+            "Cross-Origin-Embedder-Policy headers to what it answers, so a page may use "
+            "more than one processor core. GitHub Pages cannot send them. A first visit "
+            "is isolated from its next full page load. False answers as the host sent "
+            "and keeps offline reading. Read by the build alone, so it never rides to a "
+            "reader."
+        ),
+    )
     offline_days_kept: int = Field(
         default=14,
         ge=1,

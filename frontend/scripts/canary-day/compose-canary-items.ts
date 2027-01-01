@@ -16,13 +16,13 @@ export type CanaryText = z.infer<typeof CanaryTextSchema>;
 export function readDayCanaries(): CanaryText[] {
 	const configured = z.looseObject({
 		canaries: z.array(z.looseObject({ fixture_name: z.string().nullish() }))
-	}).parse(readRepoJson('config/model-guardrails-canaries.json')).canaries;
+	}).parse(readRepoJson('config/judges/model-guardrails/alarm-canaries.json')).canaries;
 	const byFixture = new Map(configured.flatMap(
 		(entry) => (entry.fixture_name ? [[entry.fixture_name, entry] as const] : [])
 	));
 	return CANARY_ITEMS.map(({ canary, from }) => {
 		const raw = from === 'config' ? byFixture.get(canary) : readRepoJson(`tests/fixtures/canaries/browser/${canary}.json`);
-		if (raw === undefined) throw new Error(`config/model-guardrails-canaries.json carries no ${canary}`);
+		if (raw === undefined) throw new Error(`config/judges/model-guardrails/alarm-canaries.json carries no ${canary}`);
 		return CanaryTextSchema.parse(raw);
 	});
 }

@@ -112,32 +112,12 @@ observations, not an already committed raw file; every row must match the
 candidate digest hash, run identity, and writer revision, and lead rows must
 carry sequential slot positions `1..leads_selected`.
 
-The [native corpus operation](../../reference/harvest-corpus-api.md) prepares
-once from authenticated current-attempt Articles. Its output stays separate
-from mandatory digest evidence and Pages inputs. Before the first candidate
-and each ordinary push retry, the native digest publisher rereads the same
-completed handoff and seal, checks the full writer identity and compares the
-pinned manifest and named plain-file entries with the exact candidate parent.
-It verifies LF part bytes, row arithmetic, preparation month and absence of a
-receipt for that attempt in both the observation day's raw files and its
-indexed compact periods. It never reruns harvesting or reopens worker inputs.
-
-An unchanged parent permits the same prepared update to travel with the digest.
-A changed corpus or expired preparation month drops the update and may file a
-verified `corpus_changed` receipt with unknown snapshot readings. Invalid or
-missing evidence drops the optional group; no observation is invented.
-The private candidate receives exact part additions, obsolete-part deletions,
-the manifest and the verified `applied` receipt together, without touching
-active checkout files. A receipt cannot authorize corpus paths, and a corpus
-update cannot land without its receipt. All optional verification Git operations
-use an earlier cutoff that reserves the configured corpus `operation_timeout_ms`
-for mandatory publication; reaching that cutoff drops the optional group.
-The native writer uses the configured Parquet format and can check historical
-JSON receipts. Selecting JSON for new writes drops the optional group rather
-than silently changing its format.
-Post-push verification checks mandatory digest operations only. A later corpus-
-only advance cannot turn a delivered digest into a lost publication. Success
-does not assert an unverified current corpus outcome.
+The independent [Corpus API](../../reference/harvest-corpus-api.md) commits
+the exact corpus additions, replacements and deletions with its Parquet
+receipt. It does not stage digest or Pages files. It reads the observed day
+and its covering compact periods to avoid filing the same attempt twice.
+An unrelated advance of `main` can be retried only if the corpus base still
+matches; a changed corpus drops the prepared update without rerunning it.
 
 A failed digest rebuild publishes no partial derived set. Rebuilding retains
 the original producer's planner-derived shard count. The final site build

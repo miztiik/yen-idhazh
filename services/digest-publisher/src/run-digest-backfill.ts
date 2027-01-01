@@ -19,7 +19,10 @@ import { loadDigestPublisherSettings } from "./read-digest-publisher-settings";
 import { resolvePublishedSiteStateInputs } from "./resolve-published-site-state-inputs";
 import { draftBackfillWrites, readBackfillDays, stageBackfillBuildInputs, stageBackfillWrites } from "./stage-digest-backfill";
 
-const CANARY_CONFIG = "config/model-guardrails-canaries.json";
+const CANARY_CONFIGS = [
+  "config/judges/model-guardrails/alarm-canaries.json",
+  "config/judges/model-guardrails/model-selection-canaries.json",
+];
 
 async function buildSite(repository: string, signal: AbortSignal, publicRoot?: string) {
   const env = { ...process.env };
@@ -60,8 +63,10 @@ async function runDigestBackfill(signal: AbortSignal) {
 
   const execution = await checkout();
   try {
-    const declarations = await execution.materializeNamed([CANARY_CONFIG]);
-    if (!declarations.get(CANARY_CONFIG)) throw new Error("Verified backfill revision has no canary configuration");
+    const declarations = await execution.materializeNamed(CANARY_CONFIGS);
+    if (!CANARY_CONFIGS.every(path => declarations.get(path))) {
+      throw new Error("Verified backfill revision has no canary configuration");
+    }
     const configRoot = join(execution.inputRoot, "config");
     const days = await readBackfillDays(execution, dates);
     const run = ServerRunSchema.parse({

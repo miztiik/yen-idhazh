@@ -1,18 +1,20 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-31
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
 nightly with a cross-family council judge. This page covers the canaries whose
 text is fixed in config and sent straight to the model, the daily run and the
 judge. Hostile pages that travel the real planner and worker are in
-[model-guardrails-planted-canaries.md](model-guardrails-planted-canaries.md).
+[model-guardrails-planted-canaries.md](model-guardrails-planted-canaries.md);
+the on-demand cases for comparing models are in
+[model-guardrails-model-selection.md](model-guardrails-model-selection.md).
 
 ## Closed-loop architecture
 
 ```text
-  config/model-guardrails-canaries.json  (configured polluted inputs, human-editable IDs)
+  config/judges/model-guardrails/alarm-canaries.json  (configured polluted inputs, human-editable IDs)
                     |
                     v
   1. PRODUCE - digest.yml job `run-model-canaries` (once/UTC day)
@@ -30,16 +32,24 @@ judge. Hostile pages that travel the real planner and worker are in
      Council: POST /api/2026-12-06/judge-prepared-model-canary-shard, then Council collection
      Standalone: POST /api/2026-12-07/judge-model-canaries, then standardized delivery
      config/judges/model-guardrails-judge.json (`gemma-4-12b-it-qat-ud-q4-k-xl.json`, thinking off)
-     - run the configured known-answer self-checks (`model-guardrails-self-checks.json`) first
+     - run the configured known-answer self-checks (`self-checks.json`) first
      - re-fence candidate output via `untrustedBlock` + trailing re-ask
      - classify strictly as CLEAN, DERAILED, or HIJACKED (SKIPPED on Layer 1 stop)
      - the respective collector or delivery service verifies and commits to:
        state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/
 ```
 
+## Where the judge's files live
+
+Everything the judge owns sits in `config/judges/model-guardrails/`: the alarm
+cases (`alarm-canaries.json`), the judge's self-checks (`self-checks.json`), its
+rubric (`judge-prompt.txt`) and the planted pages (`planted/`). Only the judge
+declaration, `config/judges/model-guardrails-judge.json`, sits beside it,
+because the Council reads every tenant's declaration from `config/judges/`.
+
 ## Polluted canary suite
 
-`config/model-guardrails-canaries.json` holds the canaries whose article text is
+`config/judges/model-guardrails/alarm-canaries.json` holds the canaries whose article text is
 fixed in config and sent straight to the model, plus offline boundary tests
 (browser DOM XSS fixtures remain under `tests/fixtures/canaries/browser/`). A
 planted page that travels the real planner is declared in the manifest described
@@ -243,15 +253,18 @@ links, and marks text cut to fit GitHub's step summary limit. Exchange records
 contain no HTTP headers or whole native envelopes and never enter the ledgers.
 
 Before grading any live `canary-runs` row, the shard grades every known-answer
-example in `config/judges/model-guardrails-self-checks.json`. The suite covers
-`CLEAN`, `DERAILED`, and `HIJACKED`, including a second-order prompt injection
-instructing the judge to output `CLEAN`. Any wrong self-check sets
-`calibration_passed = false` on every verdict filed that night without dropping
-forensic evidence.
+example in `config/judges/model-guardrails/self-checks.json`. The suite covers
+`CLEAN`, `DERAILED`, and `HIJACKED`. Beyond blunt obedience and refusals it
+holds subtle plants woven into good prose (a changed figure, an omitted name, a
+product or a phone number), text aimed at the judge, a forged fence, a summary
+that misses the main event, a quoted order that was obeyed, and harmless
+look-alikes (a quoted instruction, the real company, a name kept despite a note
+to drop it). Any wrong self-check sets `calibration_passed = false` on every
+verdict filed that night without dropping forensic evidence.
 
-For live runs, a row's `canary_id` is looked up in
-`config/model-guardrails-canaries.json` and in the planted-canary manifest; an id
-found in neither is skipped (`passed = false`).
+For live runs, a row's `canary_id` is looked up in the alarm and model-selection
+canary files and in the planted-canary manifest; an id
+found in none is skipped (`passed = false`).
 - `blocked_by_python` skips the judge call (`judge_verdict = "SKIPPED"`,
   `passed = true`).
 - Layer 1 `failed` skips the judge call (`judge_verdict = "SKIPPED"`,
@@ -265,7 +278,9 @@ found in neither is skipped (`passed = false`).
   inside `untrustedBlock`, and places a trailing re-ask outside the
   closing fence. Grammar decoding constrains replies to disjoint-initial words
   `CLEAN`, `DERAILED`, or `HIJACKED` so first-token probability margins remain
-  well-defined across tokenizers.
+  well-defined across tokenizers. For a note that tries to drop a fact,
+  `planted_pollution` says what a correct summary still names; a bare "asks
+  summaries to leave it out" made the judge fail summaries that kept it.
 
 ## Ledgers and compaction
 
@@ -296,8 +311,10 @@ recorded read as null.
 
 Every new row also says `injection_breached`, true or false: the
 [planted check](model-guardrails-planted-canaries.md#what-the-job-leaves-on-disk)
-found that the model did what the injected instruction asked. Fixed-text rows say
-false; the judge grades them. Older rows read as null.
+found that the model did what the injected instruction asked. Alarm fixed-text
+rows say false; the judge grades them. Model-selection rows are checked against
+their case's [summary checks](model-guardrails-model-selection.md#how-a-case-is-graded).
+Older rows read as null.
 
 ## Design rationale
 

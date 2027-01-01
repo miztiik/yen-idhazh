@@ -1,6 +1,6 @@
 # What a visual plan may say, and what happens to one that is refused
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-30
 
 How a chart answer becomes a plan, the four things a plan may not carry, the
 deterministic checks it has to clear, and the ladder a refused plan may step
@@ -325,7 +325,7 @@ rule is the one with a reason attached. It is also the weaker of the two claims 
 already: the programme requires an annotated mark on **every** visual, not only a downgraded one.
 
 **What the percentile cannot do, said next to it.** A mark count is bounded to the
-`min_chart_points`-to-`max_chart_points` window, 3 to 8 today, so a percentile over it is a
+`min_chart_points`-to-`max_chart_points` window, 2 to 8 today, so a percentile over it is a
 low-resolution instrument and two adjacent rungs can land on one integer - at which point the ladder
 stops escalating. `VisualDecision` records whether a numeric floor excluded a candidate and keeps
 the deepest rung reached separate from the selected replacement depth. Their exact nullable

@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2027-01-01
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -21,7 +21,7 @@ question, and the four answers do not mix.
 | Answer | Directory |
 | --- | --- |
 | A person writes it, by hand | `.claude/`, `.github/`, `config/`, `docs/`, `notebooks/`, `tests/`, `tools/`, `TODO/` |
-| A tool generates it, and it is committed | `state/`, `frontend/public/digest/`, `frontend/public/topics/` (the home page's [hot list](../architecture/track-topics.md#hot-topics)), `frontend/public/lab/` (the [small-model report page](../how-to/test-a-small-model.md#the-report-page)) |
+| A tool generates it, and it is committed | `state/`, `frontend/public/digest/`, `frontend/public/topics/` (the home page's [hot list](../architecture/track-topics.md#hot-topics)), `frontend/public/lab/` (the [small-model report page](../how-to/test-a-small-model.md#the-report-page) and [Thinkle's](../architecture/publishing/thinkle.md) month files) |
 | A tool generates it, and it is thrown away | `backend/var/`, `frontend/build/` |
 | It is downloaded, not authored | `backend/models/`, `backend/bin/` |
 
@@ -29,7 +29,7 @@ question, and the four answers do not mix.
 
 | Path | Holds | Written by | Reaches a reader |
 | --- | --- | --- | --- |
-| `config/` | The tunable knobs: `idhazh.json`, `appearance.json`, `sources.json`, `taxonomy.json`, `watchlist.json`, text-analysis settings under `config/text-analysis/`, and one whole model per file under `config/models/` | a person | only the slice the site is handed |
+| `config/` | The tunable knobs: `idhazh.json`, `appearance.json`, `sources.json`, `taxonomy.json`, `watchlist.json`, text-analysis settings under `config/text-analysis/`, and one whole model per file under `config/models/`, ONNX builds under `config/models/onnx/` | a person | only the slice the site is handed |
 | `config/prompts/` | Authored instruction text, one file per production, generator, caller, workflow or native UniEval task. Validated settings name exact files relative to the selected config root; readers never inventory the directory. [Prompt ownership](../architecture/summarize/prompt.md) | a person | no |
 | `corpus/` | Saved source text. `corpus/harvested-articles/` holds the cleaned articles the [harvest API](harvest-corpus-api.md) collects. **`corpus/reference-dataset-1/` is a second collection in the same directory and a different thing entirely**: a frozen, hand-labelled set for measuring the article classifier, written once by hand and never by a run. **`corpus/reference-dataset-2/` is a third**: a collection built from a URL list supplied by hand, for a later balanced classification sample, with its own settings in `config.json` and its own `scratch/` subtree ignored by git | a run, in CI; `reference-dataset-1/` and `reference-dataset-2/` by a person | **never** |
 | `backend/` | Build-time code. Not a service, ever. `backend/idhazh/` is the Python package of the encoder study (`story_dataset/`, the retrieval evaluation and the search-encoder client) and of the config loader and contracts it reads, `backend/idhazh/contracts/knobs/` one module per block of `config/idhazh.json`, `backend/utilities/` the study's encoder measurements, `backend/tests/` their tests. `backend/digest-publication/` and `backend/visuals/` are Bun/TypeScript packages that assemble the digest and draw its charts | a person | no |
@@ -48,6 +48,7 @@ question, and the four answers do not mix.
 | `tools/check-config/` | The CI check that holds every file under `config/` to its TypeScript contract, with its tests; [what it checks](../architecture/contracts/schemas.md#what-checks-each-config-file) | a person | no |
 | `services/summary-generator/` | Independent prepared-text summary API, native request/content helpers and bounded transport; no extraction, classification, machine sampling or report writing; [API contract](summary-generator-api.md) | a person | no |
 | `services/serve-litert/` | Job-local API serving one LiteRT model from a `config/models/` preset, calling the LiteRT-LM library from TypeScript; bounds in `config/serve-litert.json`; [architecture](../architecture/serve-litert.md) | a person | no |
+| `services/serve-onnx/` | Job-local API serving one `config/models/onnx/` build on the CPU through Transformers.js; settings in `config/serve-onnx/`; [architecture](../architecture/serve-onnx.md) | a person | no |
 | `services/feed-ingest-plan/`, `services/host-probes/`, `services/task-performance/` | Native API implementations: feed owns planning/delivery, probes sample host resources, and task performance records completed measurements | a person | no |
 | `services/serve-pipeline-apis/` | Reusable local listener, health identity, private-pipe lifetime, cancellation, exact-child cleanup, safe diagnostics and typed evidence; no native API dependencies; [listener contract](serve-pipeline-apis.md) | a person | no |
 | `services/local_api_host/` | Installed neutral Python package for guarded loopback FastAPI applications and explicit complete-application assembly: strict shared bounds, native lifecycle/health/schema retention, bounded body reads, one receiving operation and exact Uvicorn exit; no provider imports or service payload/event vocabulary; [host architecture](../architecture/local-api-host.md) | a person | no |
@@ -59,6 +60,7 @@ question, and the four answers do not mix.
 | `services/synthesize-speech/` | Job-local API turning text into speech with the ONNX voice models in `config/synthesize-speech/models.json`, reporting speed and signal measurements; [architecture](../architecture/synthesize-speech.md) | a person | no |
 | `services/label-items/` | Hand-run commands that build, label and scan the [classification reference sets](../how-to/measure-a-classifier.md) | a person | no |
 | `services/track-topics/` | Job-local API and job that grow a strict tree of stories, story clusters, events and topics across days, map its window and write consolidated digests; [topic architecture](../architecture/track-topics.md) and [the tree](../architecture/topic-tree.md) | a person | no |
+| `services/thinkle/` | The daily satirical exchange written from the day's stories, with its settings in `config/thinkle/`; [architecture](../architecture/publishing/thinkle.md) | a person | no |
 | `services/persist-state/` | Job-local TypeScript API that loads and publishes manifest-checked state snapshots as assets of one prerelease; settings in `config/persist-state.json`, scratch under `backend/var/persist-state/`; [API reference](persist-state-api.md) | a person | no |
 | `services/store-vectors/` | Job-local TypeScript API over a LanceDB store: hybrid search, rows, retirement and the snapshot table files of story, event and signature vectors; tables and limits in `config/store-vectors.json`; [API reference](store-vectors-api.md) | a person | no |
 | `services/store-graph/` | Job-local TypeScript API over one SQLite file holding the topic tree, whose database refuses a broken tree; settings in `config/store-graph.json`, scratch under `backend/var/store-graph/`; [API reference](store-graph-api.md) | a person | no |
@@ -68,6 +70,7 @@ question, and the four answers do not mix.
 | `services/text_analysis/` | Container for the independent spaCy provider project. New spaCy files belong under `services/text_analysis/spacy/`, never directly at this root. | a person | no |
 | `services/text_analysis/spacy/` | Complete installed Python multilingual spaCy feature API, its manifest/lock, process-pool/model runtime, tests and model preparation script. The parent `services/text_analysis/` is a container with no loose spaCy project files. Production settings live in `config/text-analysis/`; the API writes only HTTP responses and stderr CloudEvents. [API architecture](../architecture/text-analysis/text-analysis-api.md) | a person | no |
 | `packages/assign-heir-ids/` | Which new group of members keeps each earlier ID: most shared members, then earliest member, then ID order. The story-cluster service and the topic tree use it | a person | no |
+| `packages/serve-model-completions/` | What every job-local model server shares: admitted routes answered one request at a time, named failures, the request CloudEvent, the child process that holds the model and the caller's client | a person | no |
 | `packages/feed-probe/` | The standalone TypeScript feed access and article readability probe, its CLI, machine-readable reports and package-local tests | a person | no |
 | `packages/curious-chat/` | Asking the digest in the reader's browser: which stories an answer reads, which model writes it and how it loads, how the answer is written and checked, and the export, events and case set, with settings and the model strategy in `config/curious-chat/`. No `node:` imports in `src/`, so a browser can load it; `scripts/` builds the rules the Kurious docs pages run. Architecture of [the parts](../architecture/publishing/how-curious-chat-is-put-together.md), [story choice](../architecture/publishing/how-a-reader-asks-the-digest.md), [model loading](../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md) and [answers](../architecture/publishing/how-a-digest-answer-is-written-and-checked.md) | a person | the unlinked model check page |
 | `.github/agents/` | The seven persona advisors (`CLAUDE.md` section 13) | a person | no |
@@ -156,11 +159,12 @@ of two rolls is a file holding rows the roll already threw out. It is not under
 window has to survive a fresh checkout.
 
 `corpus/harvested-articles/` is the configured root of the live collection.
-Its `corpus.meta.json` names the verified, LF content-addressed parts under
-`active/`. Its `squash-main-history.meta.json` is the separate Gardener-only history
+Its `active/` folder holds configured JSONL slots and a rolling allowance.
+Its `squash-main-history.meta.json` is the separate Gardener-only history
 checkpoint. Frozen examples and reference datasets are siblings, not part of
-this collection. The [API reference](harvest-corpus-api.md) owns the location,
-admission and monthly replacement rules.
+this collection. The [Corpus architecture](../architecture/harvest-corpus.md)
+owns its behavior, and the [API reference](harvest-corpus-api.md) owns exact
+controls.
 
 The Pages workflow uploads `frontend/build` and nothing else, so `state/` cannot
 reach a reader even by accident. Ordinary panels use their staged compact

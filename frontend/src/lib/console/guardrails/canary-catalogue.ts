@@ -1,4 +1,6 @@
 /** Which planted attacks does the console show, and where does each one strike? */
+import type { Row } from '../../data/slice-shapes';
+
 export type CanaryGroup = 'article' | 'web' | 'filter';
 
 export interface CatalogueCanary {
@@ -13,3 +15,9 @@ export interface CatalogueCanary {
 }
 
 export const CANARY_GROUPS: readonly CanaryGroup[] = ['article', 'web', 'filter'];
+
+/** The rows of the canaries this page draws; an on-demand model comparison must not mark its charts. */
+export function cataloguedRows(rows: readonly Row[], catalogue: readonly CatalogueCanary[]): Row[] {
+	const ids = new Set(catalogue.map((canary) => canary.id));
+	return rows.filter((row) => ids.has(String(row.canary_id)));
+}

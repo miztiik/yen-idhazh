@@ -303,7 +303,8 @@ const JSON_COLUMNS: Partial<Record<LedgerName, readonly string[]>> = {
 	'feed-health-state': ['links', 'article_request_outcomes'],
 	'item-health': ['section_ids', 'tags'],
 	'selected-articles': ['ratings'],
-	'task-performance': ['task_cgroup', 'process_measurements']
+	'task-performance': ['task_cgroup', 'process_measurements'],
+	'thinkle-runs': ['picks', 'stories']
 };
 
 /** Every row the files the engine holds under `names` hold for this request,

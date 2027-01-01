@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Model / method applied to frozen MiniMax-H3",
+    "y": "Score percentage"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-29hda36ajrdkhnrx",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "MiniMax-H3 alone (image to video)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "With Sol program (image to video)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "With Astra 6.3 program (image to video)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Odyssey-3 Pro baseline","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-744-749","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "39.8"},
+    {"derived": null,"element_id": "quantity-2829-2834","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "61.1"},
+    {"derived": null,"element_id": "quantity-2848-2853","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "64.9"},
+    {"derived": null,"element_id": "quantity-1134-1139","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "66.1"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Physics-IQ Verified gains from Latent Space Programming",
+  "type": "bar",
+  "version": "2026-11-25"
+}

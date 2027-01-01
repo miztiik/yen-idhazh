@@ -22,7 +22,7 @@ import {
 } from "./ui-knobs.schema";
 import { VisualKnobsSchema } from "./visual-knobs.schema";
 
-export const APP_CONFIG_CHECK_VERSION = "2026-12-28";
+export const APP_CONFIG_CHECK_VERSION = "2026-12-31";
 
 /** A partial block reads each knob it leaves out as its default, so the rules hold the merged values. */
 function withDefaults<Defaults extends object>(defaults: Defaults, block: object): Defaults {
@@ -79,7 +79,8 @@ export const AppConfigSchema = z.strictObject({
   version: APP_CONFIG_CHECK_VERSION,
   readCompatibility: "Holds the committed config/idhazh.json; a retired key is refused rather than migrated.",
   changelog: [
-    { version: APP_CONFIG_CHECK_VERSION, change: "Accept an optional ui.story_board copy, and replace the lead score's rank, subject and multi-outlet weights with five part weights and lead_full_newsrooms.", why: "The surface knobs gained the story board, and a lead's score now runs from 0 to 1." },
+    { version: APP_CONFIG_CHECK_VERSION, change: "Accept an optional ui.offline_isolate_pages copy.", why: "The surface knobs gained the isolation switch." },
+    { version: "2026-12-28", change: "Accept an optional ui.story_board copy, and replace the lead score's rank, subject and multi-outlet weights with five part weights and lead_full_newsrooms.", why: "The surface knobs gained the story board, and a lead's score now runs from 0 to 1." },
     { version: "2026-12-27T15:40", change: "Remove the labelling knobs under evaluation.", why: "The human labelling tool that read them is gone." },
     { version: "2026-12-27", change: "Remove ledger.native_ledger_timeout_seconds.", why: "The Python ledger bridge it bounded is gone." },
     { version: "2026-12-26", change: "Declare every knob the committed file names." },

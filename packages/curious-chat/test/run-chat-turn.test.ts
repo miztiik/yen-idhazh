@@ -55,7 +55,9 @@ function recorded(...replies: string[]) {
       for (let at = 3; at <= answer.length + 2; at += 3) onText?.(answer.slice(0, at), reasoning);
       return {
         prompt: "<prompt>", answer, reasoning,
-        timings: { first_word_ms: 1, prefill_tokens: 100, prefill_tps: 1, decode_tokens: 5, decode_tps: 1 },
+        timings: {
+          first_word_ms: 1, prefill_tokens: 100, prefill_tps: 1, decode_tokens: 5, decode_tps: 1, token_gap_ms: null,
+        },
       };
     },
   };
@@ -92,6 +94,20 @@ test("a turn streams the whole answer, unsupported claims included, and never sh
   expect(asked).toEqual([settings.intent.output_tokens, settings.budgets.desktop.answer_tokens]);
   // A plan is started for the model, and the answer is not.
   expect(primed).toEqual([settings.intent.prefill, undefined]);
+});
+
+test("a sentence cites only words the model read, not the part of a summary the prompt cut", async () => {
+  const story = (item_id: string, title: string, summary: string) =>
+    ({ item_id, title, summary, source_name: "Reuters", source_id: "reuters", published_at: null });
+  const items = [
+    story("council", "Harbour bridge talks", "The council met about parks on Monday. The harbour bridge reopened on Friday."),
+    story("bridge", "Bridge news", "The harbour bridge reopened on Friday."),
+  ];
+  const { model } = recorded(PLAN, "The harbour bridge reopened on Friday [1].");
+  const budget = { ...settings.budgets.desktop, story_chars: 50 };
+  const result = await runChatTurn({ question: "did the harbour bridge reopen", earlier: null, today: DATE, budget },
+    { model, judges: judges(5), reader: readerOf(items) }, settings);
+  expect(result.shown).toBe("The harbour bridge reopened on Friday [2].");
 });
 
 test("every model plans, then reads the same answer prompt", async () => {
@@ -134,6 +150,7 @@ test("a contradicted claim scores 0 even when relevancy cannot be measured", asy
     { model, embed, judges: judges(5), settings, charsMax: settings.budgets.desktop.story_chars });
   expect([checked.sentences[0]!.verdict, metrics.contradicted, metrics.answer_relevancy, metrics.score])
     .toEqual(["contradicted", true, null, 0]);
+  expect(metrics.question_timings).toMatchObject({ decode_tokens: 5 });
 });
 
 test("a question about a past month also reads later reports of it", async () => {
@@ -146,6 +163,29 @@ test("without the helper models the answer is still shown", async () => {
   const { model } = recorded(PLAN, "He died at 96 [1].");
   const result = await runChatTurn(request("is clint eastwood alive"), { model, judges: null, reader }, settings);
   expect([result.trace.outcome, result.shown, result.weak]).toEqual(["answered", "He died at 96 [1].", false]);
+});
+
+test("a stop while planning or ranking ends the turn with no answer, and ranking stops between batches", async () => {
+  const many = readerOf(Array.from({ length: 20 }, (_, i) => ({ ...day.items[0]!, item_id: `obit-${i}` })));
+  const controller = new AbortController();
+  let scored = 0;
+  const stopping: Judges = {
+    ...judges(5), relevance: async (_query, passages) => {
+      scored += 1;
+      controller.abort();
+      return passages.map(() => 5);
+    },
+  };
+  const ranking = recorded(PLAN, "He died at 96 [1].");
+  const result = await runChatTurn(request("is clint eastwood alive"),
+    { model: ranking.model, judges: stopping, reader: many, signal: controller.signal }, settings);
+  expect([result.trace.outcome, result.shown, result.prompt, scored, ranking.asked.length])
+    .toEqual(["stopped", "", null, 1, 1]);
+  expect(Object.keys(result.trace.stage_ms)).toEqual(["query", "retrieve", "rerank"]);
+  const planning = recorded(PLAN);
+  const early = await runChatTurn(request("is clint eastwood alive"),
+    { model: planning.model, judges: judges(5), reader, signal: AbortSignal.abort() }, settings);
+  expect([early.trace.outcome, early.trace.candidates, early.trace.retrieval]).toEqual(["stopped", [], null]);
 });
 
 test("a model that can reason gets room to, and one that writes no answer is asked to answer at once", async () => {
@@ -181,6 +221,8 @@ test("a model that writes nothing is asked again with its answer started", async
   const result = await runChatTurn(
     request("is clint eastwood alive"), { model: silent.model, judges: judges(5), reader }, settings);
   expect([result.shown, silent.primed[2]]).toEqual([`${reply_start} he died at 96 [1].`, reply_start]);
+  // The reply that showed nothing is kept in the trace.
+  expect(result.trace.first_try).toMatchObject({ answer: "", timings: { decode_tokens: 5 } });
   // A second reply that adds nothing leaves no answer.
   const mute = recorded(PLAN, "", reply_start);
   const none = await runChatTurn(
