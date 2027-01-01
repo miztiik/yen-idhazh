@@ -2,6 +2,7 @@
   "version": "2027-01-01",
   "changelog": [
     { "version": "2027-01-01", "change": "Colour the panel and balloons that put the lines inside the drawing." },
+    { "version": "2027-01-01", "change": "Let the model screen the whole day, and write with more freedom." },
     { "version": "2026-12-31", "change": "Declare Thinkle's settings." },
     { "version": "2026-12-31", "change": "Name each factor for the console." },
     { "version": "2026-12-31", "change": "Size the drawing and word the page's turns." },
@@ -31,6 +32,7 @@
   "time_limit_minutes": 120,
   "api": { "hostname": "127.0.0.1", "port": 8811, "max_request_bytes": 262144, "body_read_timeout_ms": 5000 },
   "prompts": {
+    "screen": "prompts/thinkle/screen-thinkle.txt",
     "pick": "prompts/thinkle/pick-thinkle.txt",
     "world": "prompts/thinkle/thinkle-world.txt",
     "write": "prompts/thinkle/write-thinkle.txt",
@@ -40,8 +42,10 @@
   "examples_file": "thinkle/thinkle-examples.json",
   "rewrite_note": "Your draft named real things. Add them to cast and write again:",
   "pick_by": "model",
+  "screen": { "batch": 25, "keep": 3, "minutes": 15 },
   "picks": 3,
-  "items_for_model": 30,
+  "items_for_model": 20,
+  "pick_story_words": 40,
   "also_headlines": 2,
   "title_words": 15,
   "story_chars": 600,
@@ -112,13 +116,14 @@
   "composite_weights": { "funny": 0.35, "bite": 0.3, "clarity": 0.2, "fit": 0.15 },
   "models_file": "models/qwen3.8-9b-q5km-distill.json",
   "calls": {
-    "pick": { "temperature": 0.3, "thinking_tokens": 1536, "answer_tokens": 800 },
-    "write": { "temperature": 1.0, "thinking_tokens": 2048, "answer_tokens": 400 },
+    "screen": { "temperature": 0, "thinking_tokens": 0, "answer_tokens": 60 },
+    "pick": { "temperature": 0.3, "thinking_tokens": 768, "answer_tokens": 800 },
+    "write": { "temperature": 1.2, "thinking_tokens": 2048, "answer_tokens": 400 },
     "judge": { "temperature": 0, "thinking_tokens": 768, "answer_tokens": 300 },
     "score": { "temperature": 0, "thinking_tokens": 512, "answer_tokens": 50 }
   },
   "thinking_budget_message": "\nThat is enough thinking. Answer now.\n",
-  "sampling": { "top_p": 0.95, "top_k": 40, "min_p": 0.05, "repeat_penalty": 1.0 },
+  "sampling": { "top_p": 1.0, "top_k": 0, "min_p": 0.1, "repeat_penalty": 1.0 },
   "limits": { "title": 30, "a": 100, "b": 120, "hidden": 100, "reason": 200 },
   "known_answers": [
     {

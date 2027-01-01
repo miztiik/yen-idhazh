@@ -696,11 +696,12 @@ Table W - Thinkle operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| W1 | POST | `/api/2026-12-31/rank-thinkle-candidates` | One day in; up to `items_for_model` offers and the counts out. |
-| W2 | POST | `/api/2026-12-31/pick-thinkle` | Ratings, picks and a reason; code's order when the model cannot pick. |
-| W3 | POST | `/api/2026-12-31/write-thinkles` | One exchange for one offer. |
-| W4 | POST | `/api/2026-12-31/judge-thinkles` | The cleaned exchange, the verdicts and the scores. |
-| W5 | GET | `/api/2026-12-31/get-thinkle-health` | Readiness, and whether a writing model is bound. |
+| W1 | POST | `/api/2026-12-31/rank-thinkle-candidates` | One day in; every eligible offer, widest coverage first, and the counts out. |
+| W2 | POST | `/api/2026-12-31/screen-thinkles` | Headlines in; what the model kept from each batch. |
+| W3 | POST | `/api/2026-12-31/pick-thinkle` | Ratings, picks and a reason; code's order when the model cannot pick. |
+| W4 | POST | `/api/2026-12-31/write-thinkles` | One exchange for one offer. |
+| W5 | POST | `/api/2026-12-31/judge-thinkles` | The cleaned exchange, the verdicts and the scores. |
+| W6 | GET | `/api/2026-12-31/get-thinkle-health` | Readiness, and whether a writing model is bound. |
 
 ## Upstream native-protocol exception
 

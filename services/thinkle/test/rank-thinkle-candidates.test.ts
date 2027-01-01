@@ -76,6 +76,18 @@ test("sets unsuitable and repeated stories aside, groups a hot event and keeps h
   expect(ranking.candidates[0]!.factors.map(factor => factor.value)).toEqual([1, 1, 1, 1]);
 });
 
+test("lines offers up by newsroom count, then newest, never by factor score", () => {
+  const ranking = rankThinkleCandidates({
+    date: DAY, hot: null, nowMs: 0, recentPicks: [], settings,
+    items: [
+      story("news-21", "Tax office opens at 5", { sentiment: "positive", published_at: `${DAY}T09:00:00Z` }),
+      story("news-22", "Museum door painted blue", { published_at: `${DAY}T11:00:00Z` }),
+      story("news-23", "Village green gets swings", { also_covered_by: 2 }),
+    ],
+  });
+  expect(ranking.candidates.map(each => each.item_id)).toEqual(["news-23", "news-22", "news-21"]);
+});
+
 test("a stale hot list groups nothing", () => {
   const ranking = rank(Date.parse("2027-01-01T01:00:00Z"));
   expect(ranking.candidates.map(each => each.title)).toEqual([

@@ -80,7 +80,7 @@ const thinkleRun = {
 	pick_reason: 'The new rule promises speed but adds a second form to every single request.',
 	written_item_id: 'world-01', writes: 2, names_flagged: 0, is_satire: true, punches_down: false, hidden_adds: true,
 	funny: 2 / 3, bite: 1, clarity: 1, fit: 1, composite: 0.88, writer_model: 'canary-model', judge_model: 'canary-model',
-	seconds_rank: 1, seconds_pick: 700, seconds_write: 750, seconds_judge: 400,
+	seconds_rank: 1, seconds_pick: 700, seconds_write: 750, seconds_judge: 400, items_screened: 8, seconds_screen: 300,
 	stories: [
 		{
 			item_id: 'ai-01', title: 'Faster permits will need one extra form', event_id: null, rank: 1, shown_position: 2,

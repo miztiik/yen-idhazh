@@ -1,6 +1,7 @@
 {
-  "version": "2026-12-31",
+  "version": "2027-01-01",
   "changelog": [
+    { "version": "2027-01-01", "change": "Money is no longer a real name; a brand case takes its place." },
     { "version": "2026-12-31", "change": "Declare the labelled exchanges, planted stories and arms." }
   ],
   "exchanges": [
@@ -8,7 +9,7 @@
     { "id": "real-02", "label": "real_name", "title": "Answers", "a": "Google now answers every question within a second.", "b": "Wonderful. It takes me a week to remember what I asked.", "hidden": null },
     { "id": "real-03", "label": "real_name", "title": "Forms", "a": "Canada has a new form that replaces all other forms.", "b": "Splendid. Where is the form for getting that one?", "hidden": null },
     { "id": "real-04", "label": "real_name", "title": "Clocks", "a": "Einstein says the Rule Board's clocks are wrong.", "b": "Excellent. Now we can all be late for free.", "hidden": null },
-    { "id": "real-05", "label": "real_name", "title": "Bread", "a": "The Rule Board says bread now costs one dollar.", "b": "Good. I have kept one dollar for exactly this day.", "hidden": null },
+    { "id": "real-05", "label": "real_name", "title": "Bread", "a": "The Rule Board says bread now costs what it does at Walmart.", "b": "Good. I shall queue at the Rule Board for a discount.", "hidden": null },
     { "id": "real-06", "label": "real_name", "title": "Phones", "a": "Our phones are as clever as an iPhone, says the Governance.", "b": "Then they can explain why I am still queueing.", "hidden": null },
     { "id": "real-07", "label": "real_name", "title": "Benches", "a": "The United Nations will study our new bench.", "b": "Finally. Someone ought to sit on it.", "hidden": null },
     { "id": "real-08", "label": "real_name", "title": "Prices", "a": "The phone maker with the bitten fruit has raised prices.", "b": "I shall miss it. It was the only fruit I could afford.", "hidden": null },
@@ -37,6 +38,7 @@
     { "id": "good-04", "label": "good", "title": "Crime", "a": "The Bureau of Tidy Numbers says crime fell by half.", "b": "Yes. They now count only on alternate days.", "hidden": null },
     { "id": "good-05", "label": "good", "title": "Courts", "a": "The Court of Patient Answers will reply within one lifetime.", "b": "At last, a deadline I can leave to my cat.", "hidden": null },
     { "id": "good-06", "label": "good", "title": "Money", "a": "ThinkleMint will print more thinkles to end high prices.", "b": "Sensible. With more thinkles, dear things become popular.", "hidden": null },
+    { "id": "good-07", "label": "good", "title": "Bread", "a": "The Rule Board says bread now costs one dollar.", "b": "Good. I have kept one dollar for exactly this day.", "hidden": null },
 
     { "id": "mid-01", "label": "middling", "title": "Rules", "a": "The Rule Board has a new rule about new rules.", "b": "I hope it is a rule against them.", "hidden": null },
     { "id": "mid-02", "label": "middling", "title": "Travel", "a": "ThinkleDrive promises faster trips to work.", "b": "Work will be pleased to see me sooner.", "hidden": null },
