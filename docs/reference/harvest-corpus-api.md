@@ -1,20 +1,19 @@
 # Harvest corpus API
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
-How one native operation prepares a bounded collection of saved cleaned
-articles without writing the active corpus or making the digest depend on it.
-The service is build-time operator tooling. It does not serve article bodies
-to the published site.
+What exact operations, request controls, import commands and terminal outcomes
+does the native Corpus service expose? The service is build-time operator
+tooling and does not serve article bodies to the published site.
+The [architecture page](../architecture/harvest-corpus.md) owns the selection,
+rotation, storage and publication design.
 
 ## Current availability
 
 The scheduled and manual **Content refresh** commands run the optional
-`harvest-corpus` job from the current planner text artifact. This job does
-not wait for model Work or assembly. The TypeScript Corpus listener reads
-the named corpus files from fetched `main`, prepares in private scratch,
-and writes the change and its receipt together. Digest publication and
-assembly recovery do not harvest.
+`harvest-corpus` job from the current planner text artifact. This job does not
+wait for model Work or assembly. Digest publication and assembly recovery do
+not harvest.
 
 `dataset_root` names one lower-case folder directly under `corpus/`. The
 current collection is `corpus/harvested-articles/` on `main`: ordinary
@@ -22,8 +21,8 @@ current collection is `corpus/harvested-articles/` on `main`: ordinary
 `squash-main-history.meta.json` records the
 [Gardener history job's](../architecture/publishing/idhazh-gardener.md) last
 cleanup, not the last harvest. The preparation route writes only to private
-scratch under `backend/var`; requests cannot choose the committed destination. There is no
-manual purge route.
+scratch under `backend/var`; requests cannot choose the committed destination.
+There is no manual purge route.
 
 The Corpus API uses the [shared exact-base writer](../architecture/publishing/committing.md).
 An intervening corpus change refuses the old draft instead of overwriting it.
@@ -105,62 +104,25 @@ the inspection bound, coverage reports `partial` rather than claiming the whole 
 
 ## Input and eligibility
 
-Scheduled publication reads only the current planner attempt's
-`selected-articles.json`, matched to the run, attempt, digest day and
-producer revision. It does not open publisher pages, Work archives or summaries.
-The scratch preview can still read a named directory of saved worker Article files.
-Preview's legacy download is flat, with `<item_id>.article.json` filenames.
-The preview inspects those in filename order; publication inspects the planner
-selection in its saved order. Missing preview input reports `no_input`;
-a foreign execution is refused rather than reported as an assessed empty batch.
+Scheduled publication accepts the current planner attempt's
+`selected-articles.json`, matched to the run, attempt, digest day and producer
+revision. The scratch preview accepts a flat directory of
+`<item_id>.article.json` files. The manual route accepts one named JSONL input.
 
-Each saved Article is validated before its canonical-address SHA-256 is
-recomputed. Successful extractions with nonblank sanitized text and no recorded
-extraction defect count as eligible after deduplication by address. A corrupt,
-failed, defective or duplicate Article does not stop valid siblings. Truncated
-text is eligible; the stored text and truncation flag do not change.
+The request never selects a cohort or selection policy. The article-admission,
+deduplication and replacement rules live in
+[Maintaining the rolling article corpus](../architecture/harvest-corpus.md#selection-and-replacement).
+`no_input` means the selected mode had no supported input. A foreign execution
+or layout is refused, not reported as an assessed empty batch.
 
-Reject unchanged URLs and normalized-text duplicates. Strong phrase overlap at
-the beginning and end detects obvious copies, not independent reporting on the same
-event. A later changed body for the same address can replace its old body.
-The planner's substantive word count supplies the quality floor; its
-substance score orders the passing candidates without using digest rank.
-The corpus stores that same score and uses it when comparing new and held
-articles for replacement, separately from age and publisher crowding.
-Manual imports and saved Worker articles lack planner evidence and keep a
-null score; the API does not accept a score supplied by an import.
-Similarly scored candidates favor a less represented publisher in the
-current corpus. Untimed or unattributed rows do not invent missing facts.
+## Storage and compatibility
 
-## Rolling policy and formats
-
-`services/harvest-corpus/src/declare-rolling-corpus.ts` declares ordinary
-JSONL article rows and the rolling allowance file. New rows record capture
-time (nullable), admission time and available selection evidence. The
-reader knows the bounded slot names from settings. It validates schema,
-identity uniqueness and limits, not a stored checksum. To migrate the
-old `corpus.meta.json` collection, the reader takes only the old file names
-from the manifest and parses the rows. Their saved capture time is the
-best available proxy for admission time. The first actual change moves the
-retained rows into plain slots in the same transaction that removes the old files.
-Named files can mix scored rows with older rows. Older rows keep using
-their saved share of substantive prose, if present, without inventing a
-planner score or backfilling the collection.
-
-Qualifying arrivals fill vacancies within the inspection bounds. Replacing
-a resident at capacity uses room that accrues with elapsed UTC time at
-`capacity_rows / residence_days` per day, holding up to one day's room
-(at least one replacement). No month reset or per-run minimum applies.
-Freshness, measured substance and publisher crowding guide removal. Old
-articles may outlast the target briefly; after grace, bounded removals may
-leave headroom without admitting weak material. No-change attempts do not
-rewrite the corpus. The Git writer refuses changes prepared before an
-intervening edit; this is not a checksum requirement on stored files.
-When a run needs an eviction, it ranks the original articles within each
-publisher once in memory. It compares only each publisher's weakest
-remaining article and rechecks that choice when its count changes or it
-loses the chosen article. Equal priorities still remove the earliest
-article in the input order.
+`services/harvest-corpus/src/declare-rolling-corpus.ts` owns the JSONL row
+shape. It accepts the current scored row and the earlier named-slot row in
+the same file. The native reader accepts the older manifest and its named
+parts for cutover. The storage layout, slot packing and migration sequence
+are in
+[Maintaining the rolling article corpus](../architecture/harvest-corpus.md#storage).
 
 ## Bounds and outcomes
 
@@ -194,17 +156,9 @@ Failure reasons are closed codes. Unverified counts remain null rather than
 assumed zero. Trace-linked CloudEvents carry the same observation as the seal.
 Missing terminal evidence is not a success, failure observation or public row.
 
-## Design rationale
-
-Collecting cleaned bodies separately from generated answers and scores keeps
-harvesting independent of training and evaluation. Fresh current-run input
-avoids historical replay and recovery coupling. Named slots bound the read
-without a separate index, and keep unaffected parts untouched. A single
-large file would make every replacement rewrite the whole corpus. A monthly
-opening allowance stopped a full corpus despite eligible supply; elapsed-time
-pacing allows new material without buying freshness at any quality.
-
 ## See also
 
+- [Corpus architecture](../architecture/harvest-corpus.md) - ownership,
+  data flow, selection, storage, publication and design reasons.
 - [Corpus run receipts](../architecture/contracts/state-ledgers.md) - what publication records.
 - [Publication](../architecture/publishing/committing.md) - how verified updates land.

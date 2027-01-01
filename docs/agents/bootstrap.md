@@ -1,6 +1,6 @@
 # Agent Bootstrap
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 What to read before answering. Not a ritual - a routing table. Read the page
 that owns what you are about to change, and stop.
@@ -38,6 +38,7 @@ Then read the one page that owns the thing you are changing.
 | Which model configuration the pipeline uses | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | Checking a model or pipeline change on the production path | [`../reference/github-actions.md`](../reference/github-actions.md#pipeline-tests) |
 | A workflow, a gate, or what CI runs | [`../how-to/run-the-gates.md`](../how-to/run-the-gates.md) |
+| The corpus harvester's ownership, selection, rotation, storage or publication | [`../architecture/harvest-corpus.md`](../architecture/harvest-corpus.md); exact routes and bounds stay in [`../reference/harvest-corpus-api.md`](../reference/harvest-corpus-api.md) |
 | Adding a workflow that commits output, or changing its publisher | [`../architecture/publishing/committing.md`](../architecture/publishing/committing.md), especially "Adopting the publisher in another workflow" |
 | Recording a workflow job's machine or elapsed time | [`../reference/host-metrics.md`](../reference/host-metrics.md) |
 | What refuses a day before it is committed, or adding a rule that does | [`../architecture/publishing/what-stops-a-broken-day-being-published.md`](../architecture/publishing/what-stops-a-broken-day-being-published.md) |

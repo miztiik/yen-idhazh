@@ -81,7 +81,7 @@ empty Band 1-3 shells showing `Unknown / Unknown`:
   across Admitted, Already held / capped, Quality rejected, Extract failed,
   Fetch failed, and optional Invalid files (omitted from the key whenever zero
   across the window). Already held / capped includes clean articles passed
-  over by [corpus selection](../../reference/harvest-corpus-api.md#input-and-eligibility).
+  over by [corpus selection](../harvest-corpus.md#selection-and-replacement).
   Unread or zero-input attempts draw a dashed baseline mark
   rather than a fake 0% or 100% bar.
 
@@ -225,5 +225,8 @@ lists scroll inside it instead of moving the content below.
 
 ## See also
 
-- [Harvest corpus API](../../reference/harvest-corpus-api.md) - how corpus runs select articles and report outcomes.
+- [Corpus architecture](../harvest-corpus.md) - why the harvester selects,
+  rotates and publishes as it does.
+- [Harvest corpus API](../../reference/harvest-corpus-api.md) - exact routes,
+  controls and reported outcomes.
 - [Console charts](../../concepts/console-design/how-a-console-chart-gets-its-data.md) - how panels read and display available data.
