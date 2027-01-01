@@ -1,15 +1,42 @@
 # Who supplied the day, and which feeds failed
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2027-01-01
 
 Voices separates published coverage from the work that supplied it. The main
-tab shows Top voices, counting published articles by source.
+tab shows Top publishers and Publisher breadth.
 [Classification](what-the-classification-tab-draws.md) describes published
 articles. Content Curation keeps the `/console/voices/ranking/` address and
 explains what the planner read, rejected, and selected. It does not change
 ranking or feed policy.
 `config/console/voices.json` names the shared navigation inventory and the
 number of leaders shown.
+
+## Publishers
+
+Both panels count published articles by the
+[publisher](../contracts/publisher-identity.md) the planner recorded when it
+selected them. The browser matches each publication in `item-health` to its
+`selected-articles` row by run and address. Feeds of one publisher count as one
+publisher, and today's source list never fills a missing name.
+
+- **Top publishers** ranks each run or UTC day on its own, so the named
+  publishers change from bar to bar. The key names them for the inspected bar
+  and counts the rest together. A bar's height is their share of that run's or
+  day's published articles, which is what the headline prints.
+- **Publisher breadth** counts the different publishers in each UTC day. A
+  triangle marks a day more than the configured standard deviations from the
+  mean of the earlier counted days, up to `breadth_history_days` of them.
+  Today is still filling, so it is not marked. The read reaches back that far
+  before the window, so the first days shown can be compared. More publishers
+  is the good direction, so a high day is marked green and a low day red.
+
+The top publishers' share has the opposite direction: a rise paints red and a
+fall green. Both directions are `polarity` entries in
+`config/console/voices.json`.
+
+A run or day where fewer than `publisher_identified_min_pct` of its articles
+name a publisher is left blank rather than counted low. Names are nearly
+complete from 9 December 2026; earlier days mostly are not.
 
 ## Source and article work
 
@@ -122,10 +149,13 @@ files.
 ## Design rationale
 
 Keeping the tabs separate gives readers published coverage without mounting
-pipeline diagnostics. Top voices stacks source counts rather than shares so
-changes in each source's output stay visible. Overall volume belongs to
-Pipelines' Run health panel, and source cuts belong to
-[Article inputs cut before summarizing](console-truncation.md). The removed
+pipeline diagnostics. Top publishers stacks shares rather than counts, so a
+bar's height matches the headline and a busier day does not look more
+concentrated. It ranks publishers, not feeds: a publisher with several feeds
+would otherwise be split and fall out of the leaders. It ranks every bar on
+its own because a window's fixed leaders can miss a day's largest publisher.
+Overall volume belongs to Pipelines' Run health panel, and source cuts belong
+to [Article inputs cut before summarizing](console-truncation.md). The removed
 watchlist panel has no replacement here; the producer fields are unchanged.
 
 ## See also

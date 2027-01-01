@@ -6,7 +6,6 @@ import { classificationQuery } from '../src/lib/console/queries/voices';
 import { articleSlots } from '../src/lib/console/voices/article-mix';
 import { kindChart, sectionCharts, sentimentChart, stanceCharts, tagCharts } from '../src/lib/console/voices/classification';
 import { countStillGrowing, mixKey } from '../src/lib/console/voices/slot-mix';
-import { topVoicesChart } from '../src/lib/console/voices/top-voices';
 import type { Row } from '../src/lib/data/slice-shapes';
 
 const DAY = '2026-12-22';
@@ -35,21 +34,6 @@ test('kind bars split only articles with a kind, and no share is stated below th
 	expect(kinds.headline).toEqual({ label: 'Opinion share', unit: 'share', values: [null, 100] });
 	expect(mixKey(kindChart(day([row({ article_kind: 'report' })]), 5), 0, 5, String).note)
 		.toBe('Too few to split: 1 article with a kind, and a share needs 5.');
-});
-
-test('top voices are the sources with the most articles, counted beside every other voice', () => {
-	const rows = [
-		...articles(4, { source_id: 'alpha' }, 'a'), ...articles(3, { source_id: 'beta' }, 'b'),
-		...articles(1, { source_id: 'gamma' }, 'g'),
-		...articles(3, { source_id: 'delta', date: '2026-12-21', run_id: '2026-12-21-1' }, 'd'),
-		row({ source_id: 'alpha', item_id: 'a-0', run_id: `${DAY}-2` })
-	];
-	const top = topVoicesChart(day(rows, ['2026-12-21', DAY]), 2, 5);
-	expect(top.parts.map((part) => [part.label, part.counts])).toEqual([['alpha', [0, 4]], ['beta', [0, 3]]]);
-	expect(top.aside).toEqual([{ label: 'All other voices', counts: [3, 1] }]);
-	expect(top.headline).toEqual({ label: 'Share from the top 2', unit: 'share', values: [null, 87.5] });
-	expect(mixKey(top, 1, 5, String).groups.map((group) => group.map(({ label, value }) => `${label} ${value}`)))
-		.toEqual([['alpha 4 (50%)', 'beta 3 (38%)'], ['All other voices 1 of 8']]);
 });
 
 test('sentiment stacks positive under negative and counts the rest beside the bars', () => {

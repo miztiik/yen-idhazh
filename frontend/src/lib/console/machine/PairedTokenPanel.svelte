@@ -6,9 +6,10 @@
 	import Panel from '$lib/components/Panel.svelte';
 	import type { SeriesInput } from '$lib/charts/d3/dateSeries';
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
-	import { DEVIATION_PAINT, deviationMarkPath } from '$lib/charts/deviation-mark';
+	import { deviationReadout } from '$lib/charts/flag-deviations/describe-deviation';
+	import DeviationMarks from '$lib/charts/flag-deviations/DeviationMarks.svelte';
+	import type { Baseline } from '$lib/charts/flag-deviations/find-deviations';
 	import type { RunTokenWork } from '$lib/charts/machine';
-	import type { ReadoutLine } from '$lib/charts/readout';
 	import type { MovementPolarity } from '$lib/charts/theme';
 	import type { TokenHistory } from '$lib/console/queries/token-deviations';
 	import { SERIES_TOKENS } from '$lib/console/series-tokens';
@@ -21,7 +22,7 @@
 	import MeasuredWash from './MeasuredWash.svelte';
 	import { headlineNames, type HardwareGrain, type HardwareSlot } from './hardware-slots';
 	import type { HardwareSelection } from './hardware-selection.svelte';
-	import { tokenAssessmentKey, tokenBaseline, type TokenBaseline } from './token-deviations';
+	import { tokenAssessmentKey, tokenBaseline } from './token-deviations';
 
 	let { answer, chart, slots, selection, values, grain, rule, notes, history, deviations, controls, polarity }: {
 		answer: Answer; chart: ChartConfig; slots: readonly HardwareSlot[]; selection: HardwareSelection;
@@ -49,16 +50,7 @@
 	const historyGap = $derived(history === null ? 'checking'
 		: history.state === 'missing' || history.state === 'unreachable' || history.incomplete ? 'unavailable' : null);
 
-	function deviationLines(found: TokenBaseline | null): ReadoutLine[] {
-		if (found === null || found.side === null) return [];
-		const distance = found.z === null ? ''
-			: `${found.z > 0 ? '+' : ''}${formatNumber(found.z, chart.number_format, { si: false })} SD `;
-		return [{
-			label: found.side === 'high' ? 'Above baseline' : 'Below baseline',
-			value: `${distance}vs ${found.priorCount}-${grain} mean (${count(found.mean)} \u00b1 ${count(found.stddev)})`,
-			swatch: null, deviation: found.side
-		}];
-	}
+	const deviationLines = (found: Baseline | null) => deviationReadout(found, grain, chart.number_format);
 
 	// Nothing here reads the inspected point, so moving along a chart never lays it out again.
 	const halves = $derived((['read', 'written'] as const).map((trace) => {
@@ -121,14 +113,7 @@
 							<MeasuredWash {geometry} values={half.totals} token={half.token} />
 						{/snippet}
 						{#snippet top(geometry)}
-							{#each half.baselines as found, index (slots[index].key)}
-								{@const value = half.totals[index]}
-								{#if found?.side && value !== null}
-									<path class="deviation" fill={DEVIATION_PAINT[found.side]} data-token-deviation={found.side}
-										d={deviationMarkPath(geometry.columns[index], geometry.axis.scale(value), found.side,
-											geometry.frame.top, geometry.frame.bottom)} />
-								{/if}
-							{/each}
+							<DeviationMarks {geometry} values={half.totals} baselines={half.baselines} />
 						{/snippet}
 					</HardwarePlot>
 					<CompactChartKey subject="{half.label} tokens" groups={[keyLines(half)]} />
@@ -152,5 +137,4 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.deviation { stroke: var(--color-surface); stroke-width: 1.3; stroke-linejoin: round; }
 </style>

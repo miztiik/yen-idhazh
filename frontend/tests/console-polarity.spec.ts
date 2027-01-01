@@ -1,4 +1,5 @@
 import { expect, test } from './support/door-page';
+import { deviationPaint } from '../src/lib/charts/flag-deviations/draw-mark';
 import { type MovementPolarity } from '../src/lib/charts/theme';
 /** The four cases, and the point of all four together.
  *
@@ -31,4 +32,13 @@ test.describe('a card painted from its polarity', () => {
         expect(CASES.some((item) => item.movement < 0 && item.wanted === 'good'), 'no falling measure paints good, so a sign rule would satisfy this file').toBe(true);
         expect(CASES.some((item) => item.movement > 0 && item.wanted === 'good'), 'no rising measure paints good, so a sign rule would satisfy this file').toBe(true);
     });
+});
+
+test('a deviation mark is green or red by its measure direction, and neutral without one', () => {
+    const verdictOf = (paint: string) => paint.match(/--headline-delta-(good|bad)/)?.[1] ?? 'neutral';
+    expect([
+        deviationPaint('high', 'higher-is-better'), deviationPaint('low', 'higher-is-better'),
+        deviationPaint('high', 'lower-is-better'), deviationPaint('low', 'lower-is-better'),
+        deviationPaint('high'), deviationPaint('low', 'no-agreed-direction')
+    ].map(verdictOf)).toEqual(['good', 'bad', 'bad', 'good', 'neutral', 'neutral']);
 });
