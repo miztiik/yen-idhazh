@@ -24,9 +24,9 @@
 	import CurationTrend from './CurationTrend.svelte';
 	import { reasonTrend } from './trend';
 
-	let { answer, range, chart, names, publishers, reasons, choiceRows, scoreCeiling }: {
+	let { answer, range, chart, names, publishers, reasons, choiceRows, scoreCeiling, minimumScore }: {
 		answer: Answer; range: Range | null; chart: ChartConfig; names: Readonly<Record<string, string>>;
-		publishers: Readonly<Record<string, string>>; reasons: number; choiceRows: number; scoreCeiling: number;
+		publishers: Readonly<Record<string, string>>; reasons: number; choiceRows: number; scoreCeiling: number; minimumScore: number;
 	} = $props();
 	const rows = $derived(rowsOf(answer));
 	const dates = $derived(range ? datesOf(range) : []);
@@ -81,7 +81,7 @@
 
 <Panel id="selection-scores" title="Selected article scores" heading="h3" question="what happened" wide
 	actionsOnTitle state={stateOf(answer)} partialNotes={notes} reserved={linePlotReserve(chart)}
-	help={["The score runs from 0 to 1: the planner's selection points divided by the most an article can earn. A repeat penalty larger than the article's own points gives 0, and a 0 is still chosen when nothing better is left. It is not an article-quality grade.", 'Whiskers are min and max; the blue body spans the middle half (P25 to P75) and its line is the median. By day pools the saved selections of that UTC day.']}>
+	help={[`The score runs from 0 to 1: the planner's selection points divided by the most an article can earn. A repeat penalty larger than the article's own points gives 0. A run picks nothing below ${score(minimumScore)}, so it can hold fewer articles than its limit. It is not an article-quality grade.`, 'Whiskers are min and max; the blue body spans the middle half (P25 to P75) and its line is the median. By day pools the saved selections of that UTC day.']}>
 	{#snippet actions()}
 		<CurationGrainControl id="selection-scores" title="Selected article scores" grain={scoreGrain} />
 	{/snippet}

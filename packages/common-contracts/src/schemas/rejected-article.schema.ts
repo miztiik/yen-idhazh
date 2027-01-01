@@ -24,11 +24,10 @@ export const RejectedArticleRowSchema = z.strictObject({
 }).meta({
   version: REJECTED_ARTICLE_VERSION,
   changelog: [
+    { version: REJECTED_ARTICLE_VERSION, change: "List the below-minimum-score selection loss." },
     { version: REJECTED_ARTICLE_VERSION, change: "Accept only listed rejection reason codes." },
     { version: REJECTED_ARTICLE_VERSION, change: "Require a non-null captured UUIDv4 for terminal article settlement." },
     { version: "2026-11-02", change: "Remove robots permission, status and failure columns." },
-    { version: "2026-11-02", change: "Use current global age, duplicate-carrier and capacity loss causes." },
-    { version: "2026-11-01", change: "Retain request pacing evidence in terminal fetch failures." },
     { version: "2026-10-29", change: "Earlier changes are in git." },
   ],
 });

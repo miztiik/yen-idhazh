@@ -28,6 +28,7 @@ export async function fixtureInput(options: { count?: number; words?: number[] }
       article_limit: Math.max(1, options.words?.length ?? options.count ?? fixture.word_work.length),
       source_authority_weight: 0,
       diversity: { lambda_domain: 0, lambda_feed: 0, novelty_bonus: 0 },
+      min_selection_score: 0,
     },
   });
   const inputs = {

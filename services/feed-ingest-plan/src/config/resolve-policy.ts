@@ -15,7 +15,7 @@ export function loadPlanningConfig(config: unknown): PlanningConfig {
 }
 export function resolvePolicy(loaded: PlanningConfig): EffectiveFeedPolicy {
   const { blocked_http_statuses: _statuses, ...screening } = loaded.config.triage;
-  const { article_limit: _limit, source_reliability_penalty_enabled: _reliability,
+  const { article_limit: _limit, min_selection_score: _minimum, source_reliability_penalty_enabled: _reliability,
     website_grouping: _websiteGrouping,
     global_age_ceiling_hours: _ageCeiling, diversity: _diversity, substance: _substance,
     ...curateArticles } = loaded.config.curate_articles;
