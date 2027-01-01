@@ -65,6 +65,7 @@
 				<summary>That day's run</summary>
 				<p class="note">
 					Writer {run.writer_model ?? 'none'}; judge {run.judge_model ?? 'none'}. Ranking {duration(run.seconds_rank)},
+					{#if run.seconds_screen != null}screening {duration(run.seconds_screen)},{/if}
 					pick {duration(run.seconds_pick)}, writing {duration(run.seconds_write)}, judging {duration(run.seconds_judge)}.
 					Writes {run.writes}; real names the judge caught {run.names_flagged}.
 				</p>

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { writeTraceContext } from "@idhazh/common-contracts";
 import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
-import type { TaskPerformanceRow } from "@idhazh/common-contracts";
+import type { TaskPerformanceMeasurementSchema, TaskPerformanceRow } from "@idhazh/common-contracts";
 import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
@@ -13,6 +13,7 @@ import {
   RecordTaskPerformanceResponseSchema,
 } from "@idhazh/task-performance/api";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
+import type { z } from "zod";
 import { loadConfig as loadProbeConfig } from "../config";
 import type { TaskOutcome } from "../task-profile/profile-schema";
 import { captureMachineFingerprint, fingerprintWriter, verifyHostFingerprintFile } from "./capture-host-fingerprint";
@@ -62,7 +63,11 @@ export type MachineSession = {
    * when the reading cannot be recorded, and it does not run the task once the listener or `signal` has stopped.
    */
   timeTask: <T>(task: TimedTaskInput<T>) => Promise<TimedTask<T>>;
+  /** File a reading the caller took itself, such as a model server's totals, under `task_name`. */
+  recordMeasurement: (task_name: string, measurement: Measurement) => Promise<PersistedLedgerFile[]>;
 };
+
+type Measurement = z.input<typeof TaskPerformanceMeasurementSchema>;
 
 type Listener = {
   origin: string;
@@ -160,36 +165,13 @@ async function timeSessionTask<T>(listener: Listener, task: TimedTaskInput<T>): 
     }
     const recordSignal = AbortSignal.any([listener.signal, AbortSignal.timeout(listener.recordTimeoutMs)]);
     try {
-      const response = await fetch(new URL(RECORD_TASK_PERFORMANCE_PATH, listener.origin), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...writeTraceContext(run.context) },
-        body: JSON.stringify({
-          date: listener.date,
-          writer: {
-            run_id: execution.run_id,
-            attempt: execution.attempt,
-            pipeline_name: execution.pipeline_name,
-            task_name: task.task_name,
-            shard: execution.shard,
-            git_sha: execution.git_sha,
-          },
-          measurement: {
-            task_kind: "workflow-task",
-            outcome,
-            ...elapsed,
-            ...cells,
-            host_unit_id: task.hostUnitId,
-          },
-        }),
-        redirect: "error",
-        timeout: false,
-        signal: recordSignal,
-      } satisfies RequestInit & { timeout: false; signal: AbortSignal });
-      if (response.status !== 200 || response.headers.get("cache-control") !== "no-store") {
-        await response.body?.cancel();
-        throw new Error(`Task Performance API returned HTTP ${response.status}`);
-      }
-      const recorded = RecordTaskPerformanceResponseSchema.parse(await response.json());
+      const recorded = await postMeasurement(listener, task.task_name, {
+        task_kind: "workflow-task",
+        outcome,
+        ...elapsed,
+        ...cells,
+        host_unit_id: task.hostUnitId,
+      }, recordSignal);
       performanceFiles = [...recorded.files];
       performanceRow = recorded.row;
     } catch (error) {
@@ -200,6 +182,34 @@ async function timeSessionTask<T>(listener: Listener, task: TimedTaskInput<T>): 
     }
   }
   return { result, taskError, performanceFiles, performanceRow, profileStatus };
+}
+
+async function postMeasurement(listener: Listener, task_name: string, measurement: Measurement, signal: AbortSignal) {
+  const { execution, run } = listener;
+  const response = await fetch(new URL(RECORD_TASK_PERFORMANCE_PATH, listener.origin), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...writeTraceContext(run.context) },
+    body: JSON.stringify({
+      date: listener.date,
+      writer: {
+        run_id: execution.run_id,
+        attempt: execution.attempt,
+        pipeline_name: execution.pipeline_name,
+        task_name,
+        shard: execution.shard,
+        git_sha: execution.git_sha,
+      },
+      measurement,
+    }),
+    redirect: "error",
+    timeout: false,
+    signal,
+  } satisfies RequestInit & { timeout: false; signal: AbortSignal });
+  if (response.status !== 200 || response.headers.get("cache-control") !== "no-store") {
+    await response.body?.cancel();
+    throw new Error(`Task Performance API returned HTTP ${response.status}`);
+  }
+  return RecordTaskPerformanceResponseSchema.parse(await response.json());
 }
 
 /** Start one machine listener, run `use` with a session on it and stop it, however `use` ends. */
@@ -252,6 +262,10 @@ export async function withMachineSession<R>(input: {
       return input.use({
         captureOpening: (task_name, openingSignal) => captureSessionOpening(listener, task_name, openingSignal),
         timeTask: task => timeSessionTask(listener, task),
+        recordMeasurement: async (task_name, measurement) => {
+          const recordSignal = AbortSignal.any([listener.signal, AbortSignal.timeout(listener.recordTimeoutMs)]);
+          return [...(await postMeasurement(listener, task_name, measurement, recordSignal)).files];
+        },
       });
     },
   });

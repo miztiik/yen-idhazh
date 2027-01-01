@@ -49,6 +49,21 @@ export const THINKLE_API_VERSION = "2026-12-31" as const;
 
 export const RankThinkleRequestSchema = z.strictObject({ date: AccountingDaySchema });
 
+export const ScreenOfferSchema = z.strictObject({ item_id: DigestItemIdSchema, title: NonEmptySchema });
+export type ScreenOffer = z.infer<typeof ScreenOfferSchema>;
+
+export const ScreenThinkleRequestSchema = z.strictObject({
+  date: AccountingDaySchema,
+  offers: z.array(ScreenOfferSchema).min(1).max(2000),
+});
+
+export const ThinkleScreenSchema = z.strictObject({
+  screened: CountSchema.describe("Offers read in batches that answered."),
+  failed_batches: CountSchema,
+  kept: z.array(DigestItemIdSchema).describe("Every batch's best first, then every batch's second."),
+});
+export type ThinkleScreen = z.infer<typeof ThinkleScreenSchema>;
+
 export const PickThinkleRequestSchema = z.strictObject({
   date: AccountingDaySchema,
   items: z.array(ThinkleCandidateSchema).min(1).max(100),

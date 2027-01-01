@@ -10,12 +10,14 @@ import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/ap
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
 import { createThinkleEvent, type ThinkleEvent } from "./create-thinkle-event";
 import {
-  GET_THINKLE_HEALTH_PATH, JUDGE_THINKLES_PATH, PICK_THINKLE_PATH, RANK_CANDIDATES_PATH, WRITE_THINKLES_PATH,
+  GET_THINKLE_HEALTH_PATH, JUDGE_THINKLES_PATH, PICK_THINKLE_PATH, RANK_CANDIDATES_PATH, SCREEN_THINKLES_PATH,
+  WRITE_THINKLES_PATH,
 } from "./declare-api-paths";
 import {
-  JudgeThinklesRequestSchema, PickThinkleRequestSchema, RankThinkleRequestSchema, ReplyRefused, THINKLE_API_VERSION,
-  THINKLE_REFUSALS, ThinkleDraftSchema, ThinkleHealthSchema, ThinkleJudgementSchema, ThinklePickSchema,
-  ThinkleRankingSchema, ThinkleRefusalSchema, WriteThinklesRequestSchema, type ThinkleRefusalCode,
+  JudgeThinklesRequestSchema, PickThinkleRequestSchema, RankThinkleRequestSchema, ReplyRefused, ScreenThinkleRequestSchema,
+  THINKLE_API_VERSION, THINKLE_REFUSALS, ThinkleDraftSchema, ThinkleHealthSchema, ThinkleJudgementSchema,
+  ThinklePickSchema, ThinkleRankingSchema, ThinkleRefusalSchema, ThinkleScreenSchema, WriteThinklesRequestSchema,
+  type ThinkleRefusalCode,
 } from "./declare-thinkle-contracts";
 import type { Generate } from "./generate-thinkle-reply";
 import { checkKnownAnswers, judgeThinkle, refusedDraft } from "./judge-thinkles";
@@ -23,6 +25,7 @@ import type { ThinkleConfig } from "./load-thinkle-config";
 import { pickByCode, pickThinkle, shuffle as randomShuffle, type Shuffle } from "./pick-thinkle";
 import { rankThinkleCandidates } from "./rank-thinkle-candidates";
 import { readDayStories, readHotList, readRecentPicks } from "./read-thinkle-inputs";
+import { screenThinkles } from "./screen-thinkles";
 import { buildWriterInstructions, writeThinkle } from "./write-thinkles";
 
 export type ThinkleAppInputs = {
@@ -112,6 +115,17 @@ export function createThinkleApp(input: ThinkleAppInputs): ApiApplication {
       items_sent: ranking.candidates.length, duration_ms: performance.now() - started,
     }));
     return ranking;
+  });
+
+  answerCommand(SCREEN_THINKLES_PATH, ScreenThinkleRequestSchema, ThinkleScreenSchema, async ({ offers }, operation, signal) => {
+    if (generate === null) throw new ModelUnavailable();
+    const started = performance.now();
+    const screen = await screenThinkles({ offers, prompt: prompts.screen, settings, generate, shuffle, signal });
+    emit(createThinkleEvent("thinkle_screened", operation, {
+      screened: screen.screened, kept: screen.kept.length, failed_batches: screen.failed_batches,
+      duration_ms: performance.now() - started,
+    }));
+    return screen;
   });
 
   answerCommand(PICK_THINKLE_PATH, PickThinkleRequestSchema, ThinklePickSchema, async ({ items }, operation, signal) => {

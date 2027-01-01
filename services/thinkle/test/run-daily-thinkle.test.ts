@@ -33,12 +33,16 @@ const verdict = (extra: object = {}) => JSON.stringify({
   clarity: 3, bite: 2, funny: 2, ...extra,
 });
 
-type Replies = { drafts?: string[]; verdicts?: string[]; onWrite?: () => void };
+type Replies = { drafts?: string[]; verdicts?: string[]; onWrite?: () => void; screen?: string };
 
-async function run({ drafts = [draft], verdicts = [verdict()], onWrite }: Replies, controller = new AbortController()) {
+async function run(
+  { drafts = [draft], verdicts = [verdict()], onWrite, screen = '{"keep":[1,2]}' }: Replies,
+  controller = new AbortController(),
+) {
   const calls: { name: string; thinking: number; user: string }[] = [];
   const generate: Generate = async input => {
     calls.push({ name: input.name, thinking: input.call.thinking_tokens, user: input.user });
+    if (input.name === "thinkle_screen") return screen;
     if (input.name === "thinkle_pick") {
       return JSON.stringify({ ratings: { "1": 3, "2": 2 }, picks: [1, 2], reason: "Faster permits need more forms." });
     }
@@ -61,6 +65,7 @@ async function run({ drafts = [draft], verdicts = [verdict()], onWrite }: Replie
 test("publishes the first pick, with the model's ratings on the stories", async () => {
   const { row, entry, writeCalls } = await run({});
   expect([row.status, row.writes, row.written_item_id, row.pick_by]).toEqual(["passed", 1, "news-01", "model"]);
+  expect([row.items_screened, row.items_sent]).toEqual([2, 2]);
   expect(row.stories.map(story => [story.item_id, story.shown_position, story.rating])).toEqual(
     [["news-01", 1, 1], ["news-02", 2, 2 / 3]]);
   expect(entry).toEqual({
@@ -68,6 +73,11 @@ test("publishes the first pick, with the model's ratings on the stories", async 
     b: "Bring two forms.", hidden: null,
   });
   expect(writeCalls[0]!.thinking).toBe(config.settings.calls.write.thinking_tokens);
+});
+
+test("reads code's order when the screen cannot answer", async () => {
+  const { row } = await run({ screen: "not json" });
+  expect([row.status, row.items_screened, row.items_sent]).toEqual(["passed", null, 2]);
 });
 
 test("writes once more without reasoning when the first reply is unusable", async () => {

@@ -1,6 +1,8 @@
 /** Capture a pinned host fingerprint and record terminal workflow-task performance over machine:8788, profiled when asked. */
+import type { TaskPerformanceMeasurementSchema } from "@idhazh/common-contracts";
 import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
+import type { z } from "zod";
 import type { MachineTelemetryExecution, RecordedOpening } from "./capture-host-fingerprint";
 import { reportMachineTelemetryFailure, withMachineSession } from "./open-machine-session";
 import type { ProcessProfileScope, ProcessProfileStatus } from "./open-machine-session";
@@ -15,6 +17,8 @@ export type { MachineTelemetryExecution, RecordedOpening, ProcessProfileScope, P
 
 /** `linked`: this call captured nothing, because the runner's opening is an earlier call's to file. */
 export type FingerprintCaptureStatus = "recorded" | "disabled" | "failed" | "linked";
+
+export type ServingMeasurement = Omit<z.input<typeof TaskPerformanceMeasurementSchema>, "host_unit_id">;
 
 export type MachineTelemetryResult<T> = {
   result: T | undefined;
@@ -48,6 +52,8 @@ export async function runMachineTelemetry<T>(input: {
   linked_opening?: { hostUnitId: string | null };
   /** Given, this process is profiled while the task runs and the reading carries its CPU and memory. Linux only. */
   profile?: ProcessProfileScope;
+  /** Read once the task ends: a model server's totals for it, filed as a second reading. Its failure stops nothing. */
+  servingReading?: () => { task_name: string; measurement: ServingMeasurement } | null;
   signal?: AbortSignal;
   executeTask: (signal: AbortSignal) => Promise<T>;
 }): Promise<MachineTelemetryResult<T>> {
@@ -74,9 +80,21 @@ export async function runMachineTelemetry<T>(input: {
         fingerprintFiles.push(recordedOpening.file);
         input.onOpeningRecorded?.(recordedOpening);
       }
-      return session.timeTask({
+      const timed = await session.timeTask({
         task_name, hostUnitId, profile: input.profile, signal: input.signal, executeTask: input.executeTask,
       });
+      const serving = input.servingReading?.() ?? null;
+      if (serving !== null) {
+        try {
+          timed.performanceFiles.push(...await session.recordMeasurement(
+            serving.task_name, { ...serving.measurement, host_unit_id: hostUnitId },
+          ));
+        } catch (error) {
+          reportMachineTelemetryFailure("machine_telemetry_serving_reading_failed",
+            { ...input.execution, task_name: serving.task_name }, error);
+        }
+      }
+      return timed;
     },
   });
 

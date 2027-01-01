@@ -5,7 +5,9 @@ import { finiteCell } from '../rates';
 // Writer identities, not tunables. Other serving scopes measure different work.
 export const DIGEST_PIPELINE = 'digest';
 export const COUNCIL_PIPELINE = 'council';
+export const THINKLE_PIPELINE = 'thinkle';
 export const SERVE_SUMMARIZER = 'serve-summarizer';
+export const SERVE_THINKLE = 'serve-thinkle';
 export const MODEL_SERVING = 'model-serving';
 
 export function hostKey(unit: Row[string], run: Row[string], attempt: Row[string]): string | null {
