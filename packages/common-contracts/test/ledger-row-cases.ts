@@ -143,6 +143,7 @@ const thinkleRun = {
     item_id: "article-zm2qj1pzg3fdg1hz", title: "City says reports take seconds and repairs take months",
     event_id: null, rank: 1, shown_position: 1, factors: [{ name: "coverage", value: 0.5 }], score: 0.5, rating: 1,
   }],
+  items_screened: 450, seconds_screen: 600,
 };
 const thinkleCases = casesFor(thinkleRun);
 
@@ -459,16 +460,20 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       "version", "date", "run_id", "status", "block_reason", "items_in_day", "items_set_aside", "items_eligible",
       "items_sent", "pick_by", "picks", "pick_reason", "written_item_id", "writes", "names_flagged", "is_satire",
       "punches_down", "hidden_adds", "funny", "bite", "clarity", "fit", "composite", "writer_model", "judge_model",
-      "seconds_rank", "seconds_pick", "seconds_write", "seconds_judge", "stories",
+      "seconds_rank", "seconds_pick", "seconds_write", "seconds_judge", "stories", "items_screened", "seconds_screen",
     ],
     cases: [
       thinkleCases.accept("a passed run"),
+      thinkleCases.accept("a row from before screening reads its two cells as absent", {
+        items_screened: undefined, seconds_screen: undefined,
+      }),
+      thinkleCases.refuse("more offers screened than were eligible", { items_screened: 501 }),
       thinkleCases.accept("an unstamped row takes the current stamp", { version: undefined }),
       thinkleCases.accept("a day with no story to write", {
         status: "no_story", items_set_aside: 700, items_eligible: 0, items_sent: 0, stories: [], pick_by: null,
         picks: [], pick_reason: null, written_item_id: null, writes: 0, is_satire: null, punches_down: null,
         hidden_adds: null, funny: null, bite: null, clarity: null, fit: null, composite: null, writer_model: null,
-        judge_model: null,
+        judge_model: null, items_screened: null, seconds_screen: 0,
       }),
       thinkleCases.accept("a blocked run that says why", { status: "blocked", block_reason: "real_names" }),
       thinkleCases.refuse("a stopped run with no reason", { status: "blocked" }),

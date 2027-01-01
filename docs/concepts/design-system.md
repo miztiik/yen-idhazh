@@ -14,6 +14,7 @@ New designs, charts and visuals render in the browser. Do not add prerendered da
 - Keep an item's hierarchy to title, summary and provenance. Use the configured display face for titles and the reading face for prose; data uses tabular numerals.
 - Keep article type readable on phones. Reduce columns before reducing prose size. Pair each size token with its leading token.
 - Edition headers and topic controls are unboxed. Story cards, the top stories' included, keep their surfaces and edges.
+- Every page's top bar is styled in [site-bar.css](../../frontend/src/styles/site-bar.css): the menu, the name, a divider as tall as the name's capitals, then the page's label. The label is sized from the name (`--bar-label-size`, `--bar-label-weight`), so the two stay in proportion; a page never sets its own.
 - Use the configured display-face toggle and type scale. The top stories block reads in the story face (`--font-story`), chosen for headlines read side by side, which the display-face toggle turns off with the others. Do not add a font for a single decorative treatment.
 
 ## The state-driven styling pattern
@@ -30,7 +31,8 @@ The console's `console_style` family is generated over the entire operator page,
 including its canvas and header, before paint. It supplies neutral light/dark
 surfaces, actions, paired type roles, compact controls and panel spacing.
 These overrides are Console-only. The site wordmark reads a dedicated
-`--font-wordmark` token declared on `:root` (`InterVariable`, weight `300`), so
+`--font-wordmark` token declared on `:root` (`InterVariable`) and the shared
+`--wordmark-weight` token (`300`), so
 Console heading settings never alter the brand face. Console headings use
 self-hosted `InterVariable` at weight `400` in a strict monotonic scale with no
 Georgia serif fallback: `page_title` H1 (`1.75rem` / `2.15rem`), `group_title`

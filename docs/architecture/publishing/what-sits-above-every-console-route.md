@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2027-01-01
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -12,7 +12,9 @@ sources.
 Every operator route renders one compact, 100% opaque single-row sticky top bar
 (`header_min_height_rem`, default `3.25rem` / `52px` on desktop and tablet;
 `3rem` / `48px` on phones `<640px`, `background: var(--color-bg)`,
-`border-bottom: 1px solid var(--color-rule)`). A subtle drop shadow appears once
+`border-bottom: 1px solid var(--color-rule)`).
+Its menu, name and left edge are the same on every page of the site
+([one top bar](../../concepts/ui-shell.md#what-the-shell-provides-once)). A subtle drop shadow appears once
 the page scrolls (`data-scrolled="true"`) so content never bleeds behind the
 bar, and a `2px` bottom-edge **`HorizonBeam`** (`HorizonBeam.svelte`,
 `placement="bottom"`) sweeps whenever `windowSource.busy` is active so mid-scroll
@@ -33,7 +35,7 @@ Data explorer's stays put.
   `StoneGroove` `WindowControl` on one row.
 - **Phone (`<640px`, Option A1 compact chrome):** Single `48px` sticky row only
   with zero second row and zero horizontal overflow down to `360px`: menu
-  button, compact `Yen Idhazh` wordmark (`0.97rem`, weight 300) and the
+  button, the site's name and the
   `[<Route> v]` pill on the left; `[<N>D v]` pill (when not on Data explorer,
   tabular numerals) on the right. The console footer keeps only
   `Back to digest` and `Source code`.
@@ -114,10 +116,11 @@ tabs, and `RouteStatus` through `ConsoleRouteFrame.svelte`.
   with a graceful redirect for legacy `?tab=<id>` bookmarks). Voices uses the
   same strip for its three prerendered pages, `/console/voices/`,
   `/console/voices/classification/` and `/console/voices/ranking/`. Only the active
-  tab's panel(s) mount and query. Below `640px`, a 4-tab bar switches to a
-  zero-clip fit grid (`auto repeat(3, minmax(0, 1fr))`, `12.5px` labels,
-  `40px` tap height) so all four Operations tabs remain 100% visible inside
-  `390px` phones without sideways scrolling or clipping.
+  tab's panel(s) mount and query. Below `640px`, a 4- or 5-tab bar of short
+  labels switches to a zero-clip fit grid (`12.5px` labels, `40px` tap height),
+  so every Operations tab stays visible inside `390px` phones without sideways
+  scrolling or clipping. A bar with long labels, such as the story-group views,
+  sets three tabs to a row and wraps each label onto two lines instead.
 - **Flush top alignment:** Empty `RouteStatus` paragraphs collapse (`0px`
   height and margin) and `.panel-group:first-of-type` removes its top margin at
   all viewport widths, keeping chrome above Panel 1 at ~56px on Pipelines mobile

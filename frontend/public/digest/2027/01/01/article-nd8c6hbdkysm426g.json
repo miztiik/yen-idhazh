@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Stock or category",
+    "y": "Net retail buying (S$ billion)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-nd8c6hbdkysm426g",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$7.7b into Singapore stocks 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$943.2m to $2bn in Reits","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$2bn net buying 2026 (Reits)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-80-92","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "7700000000"},
+    {"derived": null,"element_id": "quantity-1591-1605","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "943200000"},
+    {"derived": null,"element_id": "quantity-285-295","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "2000000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Retail investor flows into Singapore stocks",
+  "type": "bar",
+  "version": "2026-11-25"
+}

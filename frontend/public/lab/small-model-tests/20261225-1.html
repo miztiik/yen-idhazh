@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex"><title>20261225-1 - Gemma 4 E2B vs Ornith 1.5 9B</title>
-<link rel="icon" href="../../favicon.svg"><link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../frame.css"><style>@font-face{font-family:'InterVariable';font-weight:100 900;font-display:swap;src:url('../../fonts/inter-latin-variable.woff2') format('woff2')}
+<link rel="icon" href="../../favicon.svg"><link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../frame.css"><link rel="stylesheet" href="../site-bar.css"><style>@font-face{font-family:'InterVariable';font-weight:100 900;font-display:swap;src:url('../../fonts/inter-latin-variable.woff2') format('woff2')}
 *{box-sizing:border-box}
 html{color-scheme:dark;scroll-padding-top:calc(var(--console-header-min-height) + var(--space-3))}
 body{margin:0;background:var(--color-bg);color:var(--color-text);font:var(--console-body-size)/var(--console-body-leading) var(--font-display);font-variant-numeric:tabular-nums}
@@ -12,9 +12,7 @@ h1,h2,h3,p{margin:0}
 .small{font-size:var(--console-small-size);color:var(--color-text-secondary)}
 .kicker{font-size:var(--console-small-size);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)}
 
-.bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);min-height:var(--console-header-min-height);padding:var(--space-2) var(--space-4);background:var(--color-bg);border-bottom:1px solid var(--color-rule);box-shadow:var(--console-topbar-shadow)}
-.wordmark{font-size:var(--console-group-title-size);font-weight:600;text-decoration:none;background:var(--gradient-wordmark);-webkit-background-clip:text;background-clip:text;color:transparent}
-.crumb{color:var(--color-text-secondary);font-size:var(--console-panel-title-size)}
+.bar{position:sticky;top:0;z-index:2;flex-wrap:wrap;row-gap:var(--space-2);padding-block:var(--space-1);border-bottom:1px solid var(--color-rule);box-shadow:var(--console-topbar-shadow)}
 .bar .spacer{flex:1}
 
 .shell{display:grid;grid-template-columns:var(--console-rail-width) minmax(0,1fr);align-items:start}
@@ -111,7 +109,9 @@ main{padding:var(--space-4)}
 .tabs a{flex-direction:column;justify-content:center;gap:0;padding:var(--space-1) var(--space-2)}
 }</style></head>
 <body><div><div class="frame"><div class="frame-content"><div data-surface="operator">
-<header class="bar"><a class="wordmark" href="../../">Yen Idhazh</a><span class="crumb">/ Model lab</span>
+<header class="site-bar bar"><button type="button" class="menu-button" popovertarget="site-menu" aria-label="Menu" title="Menu"><span class="burger" aria-hidden="true"><i></i><i></i><i></i></span></button>
+<nav id="site-menu" class="site-menu" popover aria-label="Site menu"><a href="../../curious-chat/">Kurious</a><a href="../../console/">Console</a><a href="../../docs/">Docs</a><a href="./">Labs</a><a href="../../">Today's digest</a></nav>
+<a class="wordmark" href="../../">Yen Idhazh</a><span class="bar-rule" aria-hidden="true"></span><span class="bar-label">Labs</span>
 <span class="chip code">Report 20261225-1</span><span class="spacer"></span>
 <a class="chip" href="https://github.com/miztiik/yen-idhazh/actions/runs/51839615387">This run</a><a class="chip" href="https://github.com/miztiik/yen-idhazh/actions/workflows/small-model-tests.yml">Run with your article</a></header>
 <div class="shell"><style>body:not(:has(:target)) .rail a[href="#overview"],body:has(#overview:target,#overview :target) .rail a[href="#overview"],body:has(#article-1:target,#article-1 :target) .rail a[href="#article-1"],body:has(#article-2:target,#article-2 :target) .rail a[href="#article-2"],body:has(#prompts:target,#prompts :target) .rail a[href="#prompts"],body:has(#run:target,#run :target) .rail a[href="#run"]{background:var(--console-selected);color:var(--color-text);box-shadow:inset 3px 0 0 var(--color-accent)}</style><nav class="rail" aria-label="Report sections">

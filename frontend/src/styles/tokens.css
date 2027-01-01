@@ -484,18 +484,22 @@
 	   site is set at this size, and a --text-4xl minted for one string is a
 	   step every other element may then reach for.
 
-	   28px at 360px, 44px from 1127px up, against the 20px it was. Not 52px:
-	   the header sits on every route, and 52px is 8 percent of a 640px phone
-	   screen spent before the first story. The tracking is a ratio and not a
-	   pixel count, so it holds at both ends - a fixed 4px is 0.14em at 28px and
-	   breaks the word into separate letters. A size without a leading is half a
+	   One compact size on every page, about 18px on a phone and 21.6px from
+	   720px up: the bar sits on every route, and a larger name there costs
+	   height before the first story. The tracking is a ratio and not a pixel
+	   count, so it holds at both ends. A size without a leading is half a
 	   decision, so the leading is here too, unitless so it follows the clamp. */
-	--wordmark-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.75rem);
+	--wordmark-size: clamp(1.125rem, 0.9rem + 1vw, 1.35rem);
+	--wordmark-weight: 300;
 	--wordmark-leading: 1.1;
-	--wordmark-tracking: 0.06em;
+	--wordmark-tracking: 0.05em;
 
-	/* The reading bar's height; the sticky topic row sits just under it. */
-	--header-height: 3.75rem;
+	/* What follows the name, sized from it so the two stay in proportion at every width. */
+	--bar-label-size: calc(var(--wordmark-size) * 0.85);
+	--bar-label-weight: 500;
+
+	/* Every page's top bar; the sticky topic row sits just under it. */
+	--header-height: 3rem;
 
 	/* --- Frame -----------------------------------------------------------
 	   Defaults only. `config/appearance.json` overrides these at build time
@@ -524,18 +528,18 @@
 	--zone-aside: 18rem;
 }
 
+/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
+@media (min-width: 640px) {
+	:root {
+		--header-height: 3.25rem;
+	}
+}
+
 
 @media (pointer: fine) {
 	:root {
 		--workbench-control: 2rem;
 		--workbench-field-text: var(--text-sm);
 		--workbench-field-leading: var(--leading-sm);
-	}
-}
-
-/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
-@media (min-width: 640px) {
-	:root {
-		--header-height: 4.75rem;
 	}
 }

@@ -822,7 +822,9 @@ startup log or its final `GET /metrics` body. New serving observations live
 in Task Performance, not in hardware captures. Digest and Council file one
 model-serving row per owned llama-server lifetime. Each lifetime serves one
 worker shard in one attempt. The producer uses the verified closing loopback
-`/metrics` response from that process, not per-request output or logs.
+`/metrics` response from that process, not per-request output or logs. Thinkle
+files one `serve-thinkle` row per run, summed from the timings the server
+returns with each reply, because its task ends before the server it uses.
 
 | Column | Type | What it is | What it is for |
 | --- | --- | --- | --- |

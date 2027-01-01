@@ -23,7 +23,7 @@ test('Thinkle draws every panel from the canary run, on its page and in Operatio
 		.toContainText('Passed. Readers do not see it yet.');
 	await expect(panel(page, 'thinkle-verdicts')).toContainText('out of 100');
 	await expect(panel(page, 'thinkle-choice').locator('[data-thinkle-counts]'))
-		.toContainText('12 stories in the day, 4 set aside, 8 eligible');
+		.toContainText('12 stories in the day, 4 set aside, 8 eligible, 8 screened by the model, 2 read by the pick.');
 	await expect(panel(page, 'thinkle-choice')).toContainText('Faster permits will need one extra form');
 	await expect(panel(page, 'thinkle-choice').locator('[data-thinkle-written]'))
 		.toContainText('Ferry timetable to be reviewed again');

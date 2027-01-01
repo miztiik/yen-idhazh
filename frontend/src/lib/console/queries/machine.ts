@@ -1,5 +1,5 @@
 /** What does each Hardware panel ask the published ledgers? */
-import { COUNCIL_PIPELINE, DIGEST_PIPELINE, MODEL_SERVING } from '../machine/serving-speed';
+import { COUNCIL_PIPELINE, DIGEST_PIPELINE, MODEL_SERVING, THINKLE_PIPELINE } from '../machine/serving-speed';
 import type { DeclaredPanelQuery } from './declared-query';
 
 export const runShardsQuery = {
@@ -24,7 +24,7 @@ export const servingSpeedQuery = {
 		'llamacpp:prompt_tokens_total', 'llamacpp:prompt_seconds_total',
 		'llamacpp:tokens_predicted_total', 'llamacpp:tokens_predicted_seconds_total'],
 	where: [
-		{ column: 'pipeline_name', op: 'in', value: [DIGEST_PIPELINE, COUNCIL_PIPELINE] },
+		{ column: 'pipeline_name', op: 'in', value: [DIGEST_PIPELINE, COUNCIL_PIPELINE, THINKLE_PIPELINE] },
 		{ column: 'task_kind', op: '=', value: MODEL_SERVING }
 	],
 	span: 'widest'

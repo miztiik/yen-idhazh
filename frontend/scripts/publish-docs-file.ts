@@ -83,5 +83,5 @@ export function publishStylesheet(
 }
 
 /** Appended to the page list, so the frame links back to the site around it. */
-export const describeSite = (repoUrl: string) =>
-	`\nglobalThis.docsSite = Object.freeze(${JSON.stringify({ home: '../', source: repoUrl })});\n`;
+export const describeSite = (repoUrl: string, chatName: string | null) =>
+	`\nglobalThis.docsSite = Object.freeze(${JSON.stringify({ home: '../', source: repoUrl, chat: chatName })});\n`;

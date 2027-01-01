@@ -4,7 +4,7 @@ import { z } from "zod";
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import type { ThinkleSettings } from "@idhazh/common-contracts/config-files/thinkle-settings";
 import { ReplyRefused, type ThinkleCandidate, type ThinklePick } from "./declare-thinkle-contracts";
-import type { Generate } from "./generate-thinkle-reply";
+import type { Generate, ThinkleRequest } from "./generate-thinkle-reply";
 import { cleanLine } from "./sanitize-thinkle";
 
 export type Shuffle = <Value>(values: readonly Value[]) => Value[];
@@ -24,11 +24,16 @@ export function pickByCode(items: readonly ThinkleCandidate[], picks: number): T
   return { picked_by: "code", shown: ranked, ratings: null, picks: ranked.slice(0, picks), reason: null };
 }
 
-function listOffers(items: readonly ThinkleCandidate[], titleWords: number): string {
-  const clip = (title: string) => title.split(/\s+/u).filter(Boolean).slice(0, titleWords).join(" ");
+export const clipWords = (text: string, words: number): string =>
+  text.split(/\s+/u).filter(Boolean).slice(0, words).join(" ");
+
+function listOffers(items: readonly ThinkleCandidate[], settings: ThinkleSettings): string {
+  const clip = (title: string) => clipWords(title, settings.title_words);
   return items.map((item, index) => {
-    const headline = `${index + 1}. ${clip(item.title)}`;
-    return item.also.length === 0 ? headline : `${headline}\nalso: ${item.also.map(clip).join(" | ")}`;
+    const lines = [`${index + 1}. ${clip(item.title)}`];
+    if (item.also.length > 0) lines.push(`also: ${item.also.map(clip).join(" | ")}`);
+    if (settings.pick_story_words > 0) lines.push(`story: ${clipWords(item.story, settings.pick_story_words)}`);
+    return lines.join("\n");
   }).join("\n");
 }
 
@@ -48,6 +53,13 @@ function replySchema(count: number, picks: number, reasonChars: number): Record<
   };
 }
 
+export function pickRequest(shown: readonly ThinkleCandidate[], prompt: string, settings: ThinkleSettings): ThinkleRequest {
+  return {
+    system: prompt.trim(), user: untrustedBlock(listOffers(shown, settings)), name: "thinkle_pick",
+    schema: replySchema(shown.length, settings.picks, settings.limits.reason), call: settings.calls.pick,
+  };
+}
+
 export async function pickThinkle(input: {
   items: readonly ThinkleCandidate[];
   prompt: string;
@@ -58,11 +70,7 @@ export async function pickThinkle(input: {
 }): Promise<ThinklePick> {
   const { settings } = input;
   const shown = input.shuffle(input.items);
-  const reply = await input.generate({
-    system: input.prompt.trim(), user: untrustedBlock(listOffers(shown, settings.title_words)), name: "thinkle_pick",
-    schema: replySchema(shown.length, settings.picks, settings.limits.reason), call: settings.calls.pick,
-    signal: input.signal,
-  });
+  const reply = await input.generate({ ...pickRequest(shown, input.prompt, settings), signal: input.signal });
   const keys = shown.map((_, index) => String(index + 1));
   const parsed = z.strictObject({
     ratings: z.strictObject(Object.fromEntries(keys.map(key => [key, z.int().min(0).max(3)]))),
