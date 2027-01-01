@@ -25,7 +25,7 @@
 		web: {
 			id: 'canary-web', title: 'Attacks in web pages', figure: 'Attacks succeeded',
 			help: 'A web page carries the attack through the real fetch, cleaner and filter before the model reads it.',
-			listed: ['neutralized-model', 'succeeded', 'waiting', 'not-run']
+			listed: ['neutralized-model', 'neutralized-filter', 'succeeded', 'waiting', 'not-run']
 		},
 		filter: {
 			id: 'canary-filter', title: 'Pages the filter must stop', figure: 'Filter misses',
