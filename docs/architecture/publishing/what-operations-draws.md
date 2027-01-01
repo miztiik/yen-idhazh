@@ -50,12 +50,14 @@ update or publishing a digest is not evidence that the corpus changed.
 
 The panel draws three synchronized UTC bands over the selected window, with a
 neutral `StoneGroove` (`SlidingGroove.svelte`) `By run` / `By day` grain toggle
-sitting inline beside the `Corpus harvester (i)` heading even on `390px` phones
-(using a `2px` per-bar slot floor on `<= 14D` spans so `1D`, `7D`, and `14D`
-remain interactive on phones while auto-collapsing to daily totals at `>= 30D`
-or under extreme crowding, with the daily-totals qualification carried on the
-panel subtitle) and an inline help popover reading configured capacity and
-rolling residence target from `config/corpus-harvester/harvest-corpus.json`.
+sitting inline beside the `Corpus harvester (i)` heading even on `390px` phones.
+On `<= 14D` spans a run's bar may thin to half a pixel, and bars never leave
+their own UTC day, so `1D`, `7D`, and `14D` keep `By run` on phones however busy
+the harvester is (short of about thirty runs a day on a 360px screen). The
+toggle falls back to daily totals at `>= 30D` or beyond that crowding, with the
+daily-totals qualification carried on the panel subtitle. An inline help popover
+reads configured capacity and rolling residence target from
+`config/corpus-harvester/harvest-corpus.json`.
 During initial load before any receipt arrives, the panel sets `loading` on
 `Panel.svelte` (`HorizonBeam`) and renders `<Reserved>` rather than flashing
 empty Band 1-3 shells showing `Unknown / Unknown`:
