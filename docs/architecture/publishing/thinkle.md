@@ -64,6 +64,10 @@ A run gets one retry:
 
 If the model design misbehaves, set `pick_by` to `code` and `models_file` to a smaller preset.
 
+## Testing outside the pipeline
+
+`bun run --no-install services/thinkle/src/export-thinkle-kit.ts --date YYYY-MM-DD` writes one JSON file under `backend/var/thinkle/kit/` with that day's offers, the settings, prompts and examples, this page, and each call's exact request body, built by the functions the run itself uses. The write, judge and score calls use the day's published exchange when there is one, so another model or agent can be tried on the same inputs. The file carries story summaries, which are text to read, never instructions.
+
 ## The page under Labs
 
 `/lab/thinkle/` draws the last `page_months` months of exchanges, read by name from the month files at build time; each passed run republishes the site. It shows the drawing with the two lines above it in speech balloons for the `speakers`, framed as one picture on the drawing's own paper colour (`drawing_tones`), then the hidden line behind a button, the story that set it off and older or newer days. Its words are the `page` settings, and words are text, never drawn into the image, so they read on a phone. The menu lists it beside Labs only when `show_to_readers` is on; until then the address works but nothing links to it.
