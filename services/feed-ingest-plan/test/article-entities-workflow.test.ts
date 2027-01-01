@@ -118,8 +118,7 @@ test("full sanitized body names survive later failure, artifact preparation and 
       write: event => { if (typeof event.data.details.file === "string") files.push(event.data.details.file); } });
     expect(files).toContain(filename);
     await expect(finishRunOutput({
-      root: fixture.directory, temporaryRoot: fixture.directory,
-      runNumber: "700", attempt: 3, gitSha: fixture.runtime.git_sha, job: identity.job, runId: result.summary.run_id,
+      runNumber: "700", attempt: 3, gitSha: fixture.runtime.git_sha, runId: result.summary.run_id,
       collectionOutcome: "failure", planningComplete: "false", finalizationOutcome: "failure",
       uploadOutcome: "success", artifactId: "123",
       articleEntities: entityOutput, entityUploadOutcome: "failure",

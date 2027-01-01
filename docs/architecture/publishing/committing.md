@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2027-01-01
 
 Start here when a workflow delivers generated files. Producers validate the
 completed work and send it to the native `main` transaction. TypeScript callers
@@ -479,8 +479,8 @@ The gardener remains a separate final shard publisher: planner compact
 replacements and deletions retain original-source collision checks, permission
 checks and retries. They do not enter the append-only data delivery API.
 
-The manual planner test workflow is a consumer, not an application publishing
-stage. Finalization calls the
+The manual planner test workflow commits nothing. The scheduled TypeScript
+planner is the Git consumer: its commit step calls the
 [safe-persist HTTP endpoint](../sources/feed-operator-api.md#safe-persist-http-delivery)
 in its own supervised child after the collection listener has stopped.
 The endpoint reuses the existing adapter, which validates exact completed
@@ -488,17 +488,12 @@ planner and host metadata against registered raw ledger prefixes, then calls the
 give the API planner registration or Parquet policy. Selected article text is
 uploaded separately and is never part of the Git request.
 
-The scheduled TypeScript planner and manual test use the same verified file
-set. It includes the combined plan's rejection output only on completed
-planning. For unconfirmed delivery, both can keep `current-run-files.json`
+The file set includes the combined plan's rejection output only on completed
+planning. For unconfirmed delivery, the artifact keeps `current-run-files.json`
 and the exact validated metadata bytes; the scheduled upload is limited to
 that recovery directory. Git confirmation and retry compare the same files,
 without running the planner again. If the runner disappears before a push or
 upload, its local files alone do not provide recovery.
-One workflow task calls this delivery endpoint and then the independent Markdown
-renderer. Task consolidation does not give the Git API report or upload
-responsibilities. The report precedes the artifact upload; cleanup waits for
-confirmed delivery and preserves an earlier producer failure.
 
 For a job that lands its own completed files, use this sequence:
 
@@ -562,7 +557,7 @@ batch belongs on the private startup pipe because the HTTP caller only
 requests delivery; it has no authority to change the allowed bytes or replace
 a committed file.
 
-The manual planner test workflow is the first Git consumer. Its adapter
+The scheduled planner is the first Git consumer. Its adapter
 confirms current raw UUID Parquet files against the registered prefixes and
 their execution evidence. It passes only those exact files to
 `safe_persist_data`; the API does not create raw-day indexes, host indexes,
