@@ -43,7 +43,7 @@ The reader judge sees only what a reader sees: the title, the two lines and the 
 
 ## How a day runs and is recorded
 
-The `Thinkle` workflow starts at 13:30 UTC, after the 12:20 content refresh, or by dispatch for a named day. GitHub delays and drops scheduled starts, so a content refresh that ends after 13:00 UTC starts it too. An automatic start runs only when no recording run has handed over a result for that day; a run that failed before that is tried again by the next start. Its write job holds one model server, ranks, picks, writes, judges and scores, and hands over one result file. Its record job, the only one that may write, lands the run row in `thinkle-runs`, the runner's fingerprint and task time, and, for a passed run, the day's entry in `frontend/public/lab/thinkle/YYYY-MM.json`. A rerun replaces its day's entry.
+The `Thinkle` workflow starts at 13:30 UTC, after the 12:20 content refresh, or by dispatch for a named day. GitHub delays and drops scheduled starts, so a content refresh that ends after 13:00 UTC starts it too. An automatic start runs only when no recording run has handed over a result for that day; a run that failed before that is tried again by the next start. Its write job holds one model server, ranks, picks, writes, judges and scores, and hands over one result file. Its record job, the only one that may write, lands the run row in `thinkle-runs`, the runner's fingerprint, task time and [model speed](../../reference/host-metrics.md#retained-model-readings), and, for a passed run, the day's entry in `frontend/public/lab/thinkle/YYYY-MM.json`. The console's Hardware speed views show Thinkle beside the digest and the council. A rerun replaces its day's entry.
 
 A run gets one retry:
 
@@ -59,7 +59,7 @@ If the model design misbehaves, set `pick_by` to `code` and `models_file` to a s
 
 ## The page under Labs
 
-`/lab/thinkle/` draws the last `page_months` months of exchanges, read by name from the month files at build time; each passed run republishes the site. It shows the drawing, the two lines as speech bubbles for the `speakers`, the hidden line behind a button, the story that set it off and older or newer days. Its words are the `page` settings, and words are text, never drawn into the image, so they read on a phone. The menu lists it beside Labs only when `show_to_readers` is on; until then the address works but nothing links to it.
+`/lab/thinkle/` draws the last `page_months` months of exchanges, read by name from the month files at build time; each passed run republishes the site. It shows the drawing with the two lines above it in speech balloons for the `speakers`, framed as one picture on the drawing's own paper colour (`drawing_tones`), then the hidden line behind a button, the story that set it off and older or newer days. Its words are the `page` settings, and words are text, never drawn into the image, so they read on a phone. The menu lists it beside Labs only when `show_to_readers` is on; until then the address works but nothing links to it.
 
 ## Design rationale
 

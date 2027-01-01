@@ -10,6 +10,7 @@ const WordSchema = z.string().regex(/^[a-z]+\*?$/);
 const WordsSchema = z.array(WordSchema).min(1);
 const ModelsFileSchema = z.string().regex(/^models\/[a-z0-9.-]+\.json$/);
 const PromptFileSchema = z.string().regex(/^prompts\/thinkle\/[a-z0-9-]+\.txt$/);
+const ColourSchema = z.string().regex(/^#[0-9a-f]{6}$/);
 
 const factorBase = {
   name: SlugSchema, weight: WeightSchema,
@@ -49,6 +50,11 @@ export const ThinkleSettingsSchema = z.strictObject({
   drawing: z.string().regex(/^[a-z0-9-]+\.(?:webp|png)$/).describe("The drawing under static/thinkle/ the page shows."),
   drawing_size: z.tuple([PositiveCountSchema, PositiveCountSchema])
     .describe("The drawing's width and height in pixels, so the page holds its space."),
+  drawing_tones: z.strictObject({
+    paper: z.array(ColourSchema).min(2).max(9).describe("The drawing's top edge, left to right."),
+    balloon: ColourSchema,
+    ink: ColourSchema,
+  }).describe("The colours of the panel that carries the lines above the drawing."),
   icon_crop: z.tuple([CountSchema, CountSchema, PositiveCountSchema])
     .describe("The square of the drawing the menu icon shows: left, top and side in pixels."),
   speakers: z.tuple([NonEmptySchema, NonEmptySchema]).describe("Who says line a, and line b."),

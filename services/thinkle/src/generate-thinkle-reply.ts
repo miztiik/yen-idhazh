@@ -7,6 +7,7 @@ import type { GenerateModelCompletionRequest } from "@idhazh/llama-serving/contr
 import { requireMatchingModelObservation } from "@idhazh/llama-serving/model-observation";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { ReplyRefused } from "./declare-thinkle-contracts";
+import type { ReplyTimings } from "./count-model-use";
 
 export type ThinkleCall = ThinkleSettings["calls"]["pick"];
 
@@ -21,6 +22,7 @@ export type Generate = (input: {
 
 export async function createThinkleGenerator(
   root: string, settings: Pick<ThinkleSettings, "models_file" | "sampling" | "thinking_budget_message">,
+  onReply: (timings: ReplyTimings | null | undefined) => void = () => {},
 ): Promise<Generate> {
   const serving = createBoundServingClient({ root });
   const preset = await readServingPreset({ configRoot: join(root, "config"), modelsFile: settings.models_file });
@@ -46,6 +48,7 @@ export async function createThinkleGenerator(
       ...cut,
     };
     const reply = await serving.client.complete(request, input.signal);
+    onReply(reply.timings);
     const choice = reply.choices[0]!;
     if (choice.finish_reason !== "stop") throw new ReplyRefused(`The reply stopped on ${choice.finish_reason ?? "nothing"}`);
     return choice.message.content ?? "";
