@@ -25,6 +25,8 @@ test('Thinkle draws every panel from the canary run, on its page and in Operatio
 	await expect(panel(page, 'thinkle-choice').locator('[data-thinkle-counts]'))
 		.toContainText('12 stories in the day, 4 set aside, 8 eligible');
 	await expect(panel(page, 'thinkle-choice')).toContainText('Faster permits will need one extra form');
+	await expect(panel(page, 'thinkle-choice').locator('[data-thinkle-written]'))
+		.toContainText('Ferry timetable to be reviewed again');
 	await expect(panel(page, 'thinkle-score-spread').locator('[data-thinkle-top]')).toContainText('1 of 1 times');
 	await expect(panel(page, 'thinkle-influence').locator('[data-thinkle-waiting]')).toContainText('1 so far');
 

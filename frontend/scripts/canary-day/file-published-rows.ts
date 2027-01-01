@@ -78,7 +78,7 @@ const thinkleRun = {
 	version: THINKLE_RUNS_ROW_VERSION, date: DATE, run_id: SCORE_RUN_ID, status: 'passed', block_reason: null,
 	items_in_day: 12, items_set_aside: 4, items_eligible: 8, items_sent: 2, pick_by: 'model', picks: ['ai-01'],
 	pick_reason: 'The new rule promises speed but adds a second form to every single request.',
-	written_item_id: 'ai-01', writes: 1, names_flagged: 0, is_satire: true, punches_down: false, hidden_adds: true,
+	written_item_id: 'world-01', writes: 2, names_flagged: 0, is_satire: true, punches_down: false, hidden_adds: true,
 	funny: 2 / 3, bite: 1, clarity: 1, fit: 1, composite: 0.88, writer_model: 'canary-model', judge_model: 'canary-model',
 	seconds_rank: 1, seconds_pick: 700, seconds_write: 750, seconds_judge: 400,
 	stories: [

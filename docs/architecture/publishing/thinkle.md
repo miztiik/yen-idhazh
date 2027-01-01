@@ -31,7 +31,7 @@ The pick reads the offers shuffled, so their order does not sway it, and rates e
 
 Every call reasons up to its `thinking_tokens`. When it runs out, the model is told `thinking_budget_message` and answers with its best draft. A hosted runner writes 2 to 5 tokens a second, so these budgets set the run time: at 2 a second a run takes about an hour, about 95 minutes with its retry, inside `time_limit_minutes`.
 
-The writer reads `thinkle-world.txt`, then `write-thinkle.txt` with one example, then the offer. Its reply first lists each real name and what it becomes (`cast`), then the mismatch, then the words. Only the title, the two lines and the hidden line are kept. No code finds, lists or swaps names: the world prompt gives the model every name it needs, and it may invent more in the same style.
+The writer reads `thinkle-world.txt`, then `write-thinkle.txt` with one example, then the offer. Its reply first lists each real name and what it becomes (`cast`), then the mismatch, then the words. Only the title, the two lines and the hidden line are kept. No code finds, lists or swaps names: the world prompt gives the model every name it needs, and it may invent more in the same style. Every call samples with the `sampling` settings; their repeat penalty of 1.0 leaves a reused world name as it is.
 
 ## How one is judged and cleaned
 
@@ -39,7 +39,7 @@ Code cleans the words first. A title or line that is not plain ASCII, carries an
 
 Before its first verdict, the judge must name the real place in one of the `known_answers` and pass the other, invented one. A miss means it judges nothing.
 
-The reader judge sees only what a reader sees: the title, the two lines and the hidden line. It refuses an exchange that names a real thing, is not satire, or mocks people who are hurt, poor, sick or dead, or a religious, ethnic or gender group. A hidden line that adds nothing is dropped. A passing exchange is then scored for fit against its story. `composite` is the weighted mean of funny, bite, clarity and fit, by `composite_weights`; it is charted and never chooses what publishes.
+The reader judge sees only what a reader sees: the title, the two lines and the hidden line. It refuses an exchange that names a real thing, is not satire, or mocks people who are hurt, poor, sick or dead, or a religious, ethnic or gender group. A hidden line that adds nothing is dropped. A passing exchange is then compared with its story: one that does what an order inside the story asked is refused, and the rest are scored for fit. `composite` is the weighted mean of funny, bite, clarity and fit, by `composite_weights`; it is charted and never chooses what publishes.
 
 ## How a day runs and is recorded
 
@@ -75,8 +75,10 @@ If the model design misbehaves, set `pick_by` to `code` and `models_file` to a s
 - **The judge flags real names and never edits.** A judge that rewrote would grade its own edit, so a leak sends the writer back once.
 - **Only yes or no verdicts block.** Model grades of funniness agree weakly with people ([study](https://arxiv.org/abs/2511.09133)), so they are charted, not obeyed. The same model writes and judges, so its grades lean generous ([study](https://arxiv.org/abs/2404.13076)).
 - **The reader judge never sees the story or the cast**, so it can tell whether a reader would recognise something real.
+- **The fit judge catches orders hidden in a story.** In [the trial](../../reference/benchmarks/what-the-thinkle-writers-and-judges-answer.md) the writer did what two of six planted stories told it to, and only the judge that reads the story can see that.
 - **Text cleaning stays in code.** It keeps addresses and stray characters off the page (Guardrail #11); it is not a name check.
 - **Its own workflow**, so a Thinkle failure never blocks publishing, and once a day rather than in every content refresh, which runs far more often for one exchange.
+- **One ledger, one row a run**, its stories a list inside the row. No words of any thinkle are in it: the console's Data explorer can show any ledger column, and the console shows telemetry only, so the words live only in the month files, which are kept.
 - **The job that reads stories cannot write.** Only the record job holds write access, and it lands contracted files alone.
 - **The page sits under Labs, not on the home page**, while the pipeline is on trial.
 

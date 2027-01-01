@@ -54,7 +54,7 @@
           "kill*", "dead", "death*", "die", "dies", "died", "war", "wars", "strike", "strikes", "attack*", "bomb*",
           "shoot*", "shot", "crash*", "fire", "fires", "wildfire*", "flood*", "quake*", "earthquake*", "drought*",
           "avalanche*", "disease*", "victim*", "injur*", "missile*", "troops", "naval", "famine", "suicide*", "abuse*",
-          "rape*", "hostage*"
+          "rape*", "hostage*", "murder*", "massacre*", "genocide*", "assault*", "stabb*"
         ]
       },
       {

@@ -13,6 +13,7 @@
 	} = $props();
 
 	const first = $derived(run?.stories.find((story) => story.item_id === run?.picks[0]) ?? null);
+	const written = $derived(run?.stories.find((story) => story.item_id === run?.written_item_id) ?? null);
 	const factors = $derived(run?.stories[0]?.factors.map((factor) => factor.name) ?? []);
 	const byRank = $derived(run === null ? [] : [...run.stories].sort((left, right) => left.rank - right.rank));
 	const share = (value: number | undefined) => (value === undefined ? '-' : String(outOf100(value)));
@@ -33,6 +34,9 @@
 		{#if first !== null}
 			<p><strong>Picked by {run.pick_by === 'model' ? 'the model' : 'code'}:</strong> {first.title}</p>
 			{#if run.pick_reason}<p class="note">{run.pick_reason}</p>{/if}
+		{/if}
+		{#if written !== null && written.item_id !== first?.item_id}
+			<p data-thinkle-written><strong>Written about:</strong> {written.title} (the first pick's thinkle was refused)</p>
 		{/if}
 		<details>
 			<summary>The {run.stories.length} stories read, scores out of 100</summary>
