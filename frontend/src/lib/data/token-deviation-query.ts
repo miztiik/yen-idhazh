@@ -1,4 +1,5 @@
 /** Which measured runs and days differ from their earlier matching token readings? */
+import { deviationRulesHold } from '../charts/flag-deviations/find-deviations';
 import { isDay, SliceRequestError } from './slice-shapes';
 import type { Bound } from './slice-query';
 
@@ -23,14 +24,8 @@ export const TOKEN_HISTORY_COLUMNS = [
 	'temperature', 'summary_budget_tokens'
 ] as const;
 
-/** Sample variance is undefined below two readings, regardless of configuration. */
-const MIN_SAMPLE_READINGS = 2;
-
 export function checkedTokenDeviationRules(rules: TokenDeviationRules): TokenDeviationRules {
-	if (!Number.isSafeInteger(rules.historyRuns) || rules.historyRuns < MIN_SAMPLE_READINGS ||
-		!Number.isSafeInteger(rules.minimumRuns) || rules.minimumRuns < MIN_SAMPLE_READINGS ||
-		rules.minimumRuns > rules.historyRuns ||
-		!Number.isFinite(rules.multiplier) || rules.multiplier <= 0) {
+	if (!deviationRulesHold(rules.historyRuns, rules.minimumRuns, rules.multiplier)) {
 		throw new SliceRequestError('token history needs whole run counts >= 2, minimum <= history, and a positive finite standard-deviation multiplier');
 	}
 	return rules;

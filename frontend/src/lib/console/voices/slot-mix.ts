@@ -7,11 +7,16 @@ export interface MixCount {
 	readonly label: string;
 	/** What each slot counts for this part. */
 	readonly counts: readonly number[];
+	/** A part that names a different member in each slot; empty where the slot has none. */
+	readonly names?: readonly string[];
 }
 
-/** Bars split each slot into shares, or count it. */
+/** How the bars measure their parts. */
 type Measure =
+	/** Each part's share of the bar's own parts, so a bar fills to the top. */
 	| { readonly measure: 'share'; /** What an article in a bar is. */ readonly barOf: string }
+	/** Each part's share of everything recorded, so a bar reaches the parts' combined share. */
+	| { readonly measure: 'share-of-all' }
 	| { readonly measure: 'count'; /** The y scale charts side by side share. */ readonly ceiling?: number };
 
 export type SlotMix = Measure & {
@@ -57,19 +62,25 @@ export function countStillGrowing(headline: SlotMix['headline'], grain: Hardware
 	return headline.unit === 'count' && grain === 'day' && date === today;
 }
 
+/** What a part's share is taken of: the bar's own parts, or everything the slot recorded. */
+const shareBase = (mix: SlotMix, index: number) => mix.measure === 'share' ? mix.drawn[index] : mix.totals[index] ?? 0;
+
 export function mixSeries(mix: SlotMix, slots: readonly HardwareSlot[], floor: number,
 	count: (value: number) => string): SeriesInput[] {
 	return mix.parts.map((part) => ({
 		// The fill paints the bars; the token is only the fallback the type asks for.
-		label: part.label, token: '--chart-1', fill: part.fill, unit: mix.measure === 'share' ? '%' : undefined,
+		label: part.label, token: '--chart-1', fill: part.fill, unit: mix.measure === 'count' ? undefined : '%',
 		points: slots.map((slot, index) => {
 			const at = { date: slot.date, key: slot.key };
 			const counted = part.counts[index];
 			if (mix.measure === 'count') {
 				return mix.totals[index] === 0 ? { ...at, value: null } : { ...at, value: counted, shown: count(counted) };
 			}
-			const value = shareOf(counted, mix.drawn[index], floor);
-			return value === null ? { ...at, value } : { ...at, value, shown: `${percent(value)} (${count(counted)})` };
+			const value = shareOf(counted, shareBase(mix, index), floor);
+			if (value === null) return { ...at, value };
+			const name = part.names?.[index];
+			const shown = `${percent(value)} (${count(counted)})`;
+			return { ...at, value, shown: name ? `${name} \u00b7 ${shown}` : shown };
 		})
 	}));
 }
@@ -81,21 +92,24 @@ export function mixKey(mix: SlotMix, index: number, floor: number, count: (value
 	{ groups: KeyEntry[][]; note: string | undefined } {
 	const all = mix.totals[index] ?? 0;
 	if (all === 0) return { groups: [], note: 'Not recorded' };
-	const drawn = mix.drawn[index];
-	// A share bar's part is a share of the bar; a count bar's is a share of everything.
-	const whole = mix.measure === 'share' ? drawn : all;
-	const stacked: KeyEntry[] = mix.parts.map((part) => {
+	// A count bar's part reads as a share of everything, as a share-of-all bar does.
+	const whole = shareBase(mix, index);
+	const stacked: KeyEntry[] = mix.parts.flatMap((part) => {
+		const name = part.names?.[index];
+		if (part.names !== undefined && !name) return [];
 		const share = shareOf(part.counts[index], whole, floor);
 		const tallied = count(part.counts[index]);
-		return { label: part.label, swatch: part.fill, value: share === null ? tallied : `${tallied} (${percent(share)})` };
+		return [{ label: name ? `${part.label} ${name}` : part.label, swatch: part.fill,
+			value: share === null ? tallied : `${tallied} (${percent(share)})` }];
 	});
 	const aside: KeyEntry[] = mix.aside.map((entry) => ({
 		label: entry.label, swatch: 'var(--color-text-tertiary)', mark: 'outline',
 		value: `${count(entry.counts[index])} of ${count(all)}`
 	}));
+	const articles = `${count(whole)} ${whole === 1 ? 'article' : 'articles'}`;
 	return {
 		groups: [stacked, aside],
-		note: mix.measure === 'count' || drawn >= floor ? undefined
-			: `Too few to split: ${count(drawn)} ${drawn === 1 ? 'article' : 'articles'} ${mix.barOf}, and a share needs ${floor}.`
+		note: mix.measure === 'count' || whole >= floor ? undefined
+			: `Too few to split: ${articles}${mix.measure === 'share' ? ` ${mix.barOf}` : ''}, and a share needs ${floor}.`
 	};
 }
