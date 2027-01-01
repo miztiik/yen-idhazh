@@ -47,7 +47,7 @@ describe("report page", () => {
     expect(page).toContain("default-src 'none'");
     expect(page).toContain("Report 20261225-1");
     // The site build stages the stylesheets one level up; the policy has to let them and the font load.
-    expect(page).toContain('<link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../frame.css">');
+    expect(page).toContain('<link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../frame.css"><link rel="stylesheet" href="../site-bar.css">');
     expect(page).toContain("style-src 'self'");
     expect(page).toContain("font-src 'self'");
   });

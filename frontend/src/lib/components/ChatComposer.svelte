@@ -169,7 +169,6 @@
 	/* A phone docks the box to the bottom edge, so it reads as a bar rather than a floating pill. */
 	@media (max-width: 639px) {
 		.dock {
-			margin-inline: calc(-1 * var(--gutter));
 			border-block-start: 1px solid var(--color-rule);
 			background: var(--color-bg);
 			padding: var(--space-2) var(--gutter) max(var(--space-2), env(safe-area-inset-bottom));

@@ -87,6 +87,22 @@
 		return nav;
 	}
 
+	// The site's own menu, so a docs page leads where every other page does.
+	function siteMenu(siteHome, chatName) {
+		const button = el('button', { type: 'button', class: 'menu-button', popovertarget: 'site-menu', 'aria-label': 'Menu', title: 'Menu' },
+			el('span', { class: 'burger', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')));
+		const links = [
+			chatName && [chatName, 'curious-chat/'],
+			['Console', 'console/'],
+			['Docs', 'docs/'],
+			['Labs', 'lab/small-model-tests/'],
+			["Today's digest", './']
+		].filter(Boolean);
+		const menu = el('nav', { id: 'site-menu', class: 'site-menu', popover: '', 'aria-label': 'Site menu' },
+			...links.map(([label, path]) => el('a', { href: new URL(path, siteHome).href }, label)));
+		return [button, menu];
+	}
+
 	document.addEventListener('DOMContentLoaded', () => {
 		const sections = window.docsSections;
 		const pages = sections.flatMap((section) => section.pages.map((page) => ({ ...page, section, entry: page })));
@@ -97,10 +113,12 @@
 		const site = window.docsSite;
 		const siteHome = site ? new URL(site.home, docsRoot).href : null;
 
-		const header = el('header', { class: 'docs-header' },
+		const header = el('header', { class: 'site-bar docs-header' },
 			el('div', { class: 'identity' },
+				...(siteHome ? siteMenu(siteHome, site.chat) : []),
 				el('a', { class: 'wordmark', href: siteHome ?? home }, 'Yen Idhazh'),
-				el('a', { class: 'page-name', href: home }, 'Docs')),
+				el('span', { class: 'bar-rule', 'aria-hidden': 'true' }),
+				el('a', { class: 'bar-label', href: home }, 'Docs')),
 			themeButton());
 
 		const rail = el('nav', { id: 'docs-rail', class: 'docs-rail', popover: '', 'aria-label': 'Docs' });

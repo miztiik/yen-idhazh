@@ -134,6 +134,7 @@ if (existsSync(join(publicRoot, ...latestReport.split('/')))) {
 	}
 	stage(readFileSync(join('src', 'styles', 'tokens.css')), join('static', 'lab', 'tokens.css'));
 	stage(readFileSync(join('src', 'styles', 'frame.generated.css')), join('static', 'lab', 'frame.css'));
+	stage(readFileSync(join('src', 'styles', 'site-bar.css')), join('static', 'lab', 'site-bar.css'));
 }
 
 console.log(

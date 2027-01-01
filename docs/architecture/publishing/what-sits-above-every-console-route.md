@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2027-01-01
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -12,7 +12,9 @@ sources.
 Every operator route renders one compact, 100% opaque single-row sticky top bar
 (`header_min_height_rem`, default `3.25rem` / `52px` on desktop and tablet;
 `3rem` / `48px` on phones `<640px`, `background: var(--color-bg)`,
-`border-bottom: 1px solid var(--color-rule)`). A subtle drop shadow appears once
+`border-bottom: 1px solid var(--color-rule)`).
+Its menu, name and left edge are the same on every page of the site
+([one top bar](../../concepts/ui-shell.md#what-the-shell-provides-once)). A subtle drop shadow appears once
 the page scrolls (`data-scrolled="true"`) so content never bleeds behind the
 bar, and a `2px` bottom-edge **`HorizonBeam`** (`HorizonBeam.svelte`,
 `placement="bottom"`) sweeps whenever `windowSource.busy` is active so mid-scroll
@@ -33,7 +35,7 @@ Data explorer's stays put.
   `StoneGroove` `WindowControl` on one row.
 - **Phone (`<640px`, Option A1 compact chrome):** Single `48px` sticky row only
   with zero second row and zero horizontal overflow down to `360px`: menu
-  button, compact `Yen Idhazh` wordmark (`0.97rem`, weight 300) and the
+  button, the site's name and the
   `[<Route> v]` pill on the left; `[<N>D v]` pill (when not on Data explorer,
   tabular numerals) on the right. The console footer keeps only
   `Back to digest` and `Source code`.

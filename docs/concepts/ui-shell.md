@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2027-01-01
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -50,7 +50,11 @@ for panel titles and "the visual planner" for that actor.
 ## What the shell provides, once
 
 - **Page frame:** shared header, navigation, footer and spacing. Every page's
-  header holds a menu button at the left (the chat, Console, the Lab's pages
+  header is one bar, styled once in
+  [site-bar.css](../../frontend/src/styles/site-bar.css) and loaded by the app,
+  the docs and the lab reports, so it has the same height and the same menu and
+  name at the same spot on every page; a page adds only its own label and
+  actions. It holds a menu button at the left (the chat, Console, Docs, Labs
   and the light or dark switch, each a row with its glyph), the wordmark, and
   then what the reader is on: the day and when it was last updated, or the
   page's name. Reading pages also offer the chat at the right. The header
