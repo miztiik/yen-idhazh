@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2027-01-01
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -114,10 +114,11 @@ tabs, and `RouteStatus` through `ConsoleRouteFrame.svelte`.
   with a graceful redirect for legacy `?tab=<id>` bookmarks). Voices uses the
   same strip for its three prerendered pages, `/console/voices/`,
   `/console/voices/classification/` and `/console/voices/ranking/`. Only the active
-  tab's panel(s) mount and query. Below `640px`, a 4-tab bar switches to a
-  zero-clip fit grid (`auto repeat(3, minmax(0, 1fr))`, `12.5px` labels,
-  `40px` tap height) so all four Operations tabs remain 100% visible inside
-  `390px` phones without sideways scrolling or clipping.
+  tab's panel(s) mount and query. Below `640px`, a 4- or 5-tab bar of short
+  labels switches to a zero-clip fit grid (`12.5px` labels, `40px` tap height),
+  so every Operations tab stays visible inside `390px` phones without sideways
+  scrolling or clipping. A bar with long labels, such as the story-group views,
+  sets three tabs to a row and wraps each label onto two lines instead.
 - **Flush top alignment:** Empty `RouteStatus` paragraphs collapse (`0px`
   height and margin) and `.panel-group:first-of-type` removes its top margin at
   all viewport widths, keeping chrome above Panel 1 at ~56px on Pipelines mobile

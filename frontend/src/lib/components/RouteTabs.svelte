@@ -14,11 +14,14 @@
 		tabs,
 		active,
 		label,
+		wrapLabels = false,
 		onSelect
 	}: {
 		tabs: readonly RouteTabItem[];
 		active: string;
 		label: string;
+		/** Set for labels too long to share one phone row. */
+		wrapLabels?: boolean;
 		onSelect: (id: string) => void;
 	} = $props();
 
@@ -55,7 +58,8 @@
 	}
 </script>
 
-<div class="route-tabs" role="tablist" aria-label={label} data-route-tabs data-tab-count={tabs.length}>
+<div class="route-tabs" role="tablist" aria-label={label} data-route-tabs data-tab-count={tabs.length}
+	data-wrap-labels={wrapLabels ? '' : undefined}>
 	{#each tabs as tab, index (tab.id)}
 		{#if tab.href}
 			<a
@@ -194,6 +198,18 @@
 			grid-template-columns: auto repeat(4, minmax(0, 1fr));
 			gap: 0;
 			overflow-x: visible;
+		}
+
+		/* Long labels go three to a row on two lines, so none hides or overlaps its neighbour. */
+		.route-tabs[data-wrap-labels] {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 0;
+			overflow-x: visible;
+		}
+
+		.route-tabs[data-wrap-labels] .route-tab {
+			white-space: normal;
 		}
 
 		/* Five short labels share one row only without their glyphs. */
