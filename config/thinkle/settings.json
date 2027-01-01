@@ -1,7 +1,7 @@
 {
   "version": "2027-01-01",
   "changelog": [
-    { "version": "2027-01-01", "change": "Frame the lines with the drawing, let the model screen the day, and write with more freedom and room to think." },
+    { "version": "2027-01-01", "change": "Frame the lines with the drawing, let the model screen the day, and write with more freedom." },
     { "version": "2026-12-31", "change": "Declare Thinkle's settings." },
     { "version": "2026-12-31", "change": "Name each factor for the console." },
     { "version": "2026-12-31", "change": "Size the drawing and word the page's turns." },
@@ -117,7 +117,7 @@
   "calls": {
     "screen": { "temperature": 0, "thinking_tokens": 0, "answer_tokens": 60 },
     "pick": { "temperature": 0.3, "thinking_tokens": 768, "answer_tokens": 800 },
-    "write": { "temperature": 1.2, "thinking_tokens": 3072, "answer_tokens": 400 },
+    "write": { "temperature": 1.2, "thinking_tokens": 2048, "answer_tokens": 400 },
     "judge": { "temperature": 0, "thinking_tokens": 768, "answer_tokens": 300 },
     "score": { "temperature": 0, "thinking_tokens": 512, "answer_tokens": 50 }
   },
