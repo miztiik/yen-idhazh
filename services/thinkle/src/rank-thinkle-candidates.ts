@@ -49,9 +49,9 @@ function scoreStory(story: DayStory, settings: ThinkleSettings): Scored {
   return { story, factors, score: Math.min(1, score) };
 }
 
-function bestFirst(left: Scored, right: Scored): number {
-  return right.score - left.score
-    || otherNewsrooms(right.story) - otherNewsrooms(left.story)
+/** The order the model reads the day in: widest coverage first, then newest. Factor scores do not choose. */
+function offeredFirst(left: Scored, right: Scored): number {
+  return otherNewsrooms(right.story) - otherNewsrooms(left.story)
     || (Date.parse(right.story.published_at ?? "") || 0) - (Date.parse(left.story.published_at ?? "") || 0)
     || (left.story.item_id < right.story.item_id ? -1 : 1);
 }
@@ -110,7 +110,6 @@ function keepDistinct(offered: readonly Offered[], settings: ThinkleSettings): O
   const { shared_words, min_word_letters } = settings.diversity;
   const taken: { item: Offered; words: Set<string> }[] = [];
   for (const item of offered) {
-    if (taken.length === settings.items_for_model) break;
     const words = new Set(wordsOf(item.title).filter(word => word.length >= min_word_letters));
     if (taken.some(held => [...words].filter(word => held.words.has(word)).length >= shared_words)) continue;
     taken.push({ item, words });
@@ -133,7 +132,7 @@ export function rankThinkleCandidates(input: {
     const headlines = event === undefined ? [story.title] : [story.title, event.name];
     return !isSetAside(story, headlines, input.recentPicks, settings);
   });
-  const ranked = eligible.map(story => scoreStory(story, settings)).sort(bestFirst);
+  const ranked = eligible.map(story => scoreStory(story, settings)).sort(offeredFirst);
   return {
     items_in_day: input.items.length,
     items_set_aside: input.items.length - eligible.length,

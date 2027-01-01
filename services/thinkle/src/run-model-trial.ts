@@ -13,6 +13,7 @@ import { pickThinkle, shuffle } from "./pick-thinkle";
 import { rankThinkleCandidates } from "./rank-thinkle-candidates";
 import { readDayStories, readHotList, readRecentPicks } from "./read-thinkle-inputs";
 import { cleanDraft } from "./sanitize-thinkle";
+import { offersForPick, screenThinkles } from "./screen-thinkles";
 import { buildWriterInstructions, writeThinkle } from "./write-thinkles";
 
 type Trial = {
@@ -94,12 +95,16 @@ async function pickFromDay({ root, config, settings, set, generate }: Trial): Pr
       date: set.pick_day, settings, nowMs: Date.now(), items: await readDayStories(root, set.pick_day),
       hot: await readHotList(root), recentPicks: await readRecentPicks(root, set.pick_day, settings.repeat_days),
     });
-    const pick = await pickThinkle({
-      items: ranking.candidates, prompt: config.prompts.pick, settings, generate, shuffle, signal,
+    const screen = await screenThinkles({
+      offers: ranking.candidates, prompt: config.prompts.screen, settings, generate, shuffle, signal,
     });
-    const titles = pick.picks.map(id => ranking.candidates.find(item => item.item_id === id)?.title);
-    const ratings = pick.ratings ?? [];
-    return { offered: ranking.candidates.length, ratings, words: { picks: titles, reason: pick.reason } };
+    const items = offersForPick(ranking.candidates, screen.kept, settings.items_for_model);
+    const pick = await pickThinkle({ items, prompt: config.prompts.pick, settings, generate, shuffle, signal });
+    const title = (id: string) => items.find(item => item.item_id === id)?.title;
+    return {
+      offered: ranking.candidates.length, screened: screen.screened, kept: screen.kept.length, ratings: pick.ratings ?? [],
+      words: { read: items.map(item => item.title), picks: pick.picks.map(title), reason: pick.reason },
+    };
   })];
 }
 

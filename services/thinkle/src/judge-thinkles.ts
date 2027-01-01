@@ -5,7 +5,7 @@ import type { ThinkleSettings } from "@idhazh/common-contracts/config-files/thin
 import {
   ReplyRefused, type JudgeThinklesRequest, type ThinkleDraft, type ThinkleJudgement,
 } from "./declare-thinkle-contracts";
-import type { Generate } from "./generate-thinkle-reply";
+import type { Generate, ThinkleRequest } from "./generate-thinkle-reply";
 import { cleanDraft } from "./sanitize-thinkle";
 
 export type JudgeInputs = Readonly<{
@@ -42,23 +42,34 @@ function showExchange(exchange: Exchange, [first, second]: ThinkleSettings["spea
   ].join("\n"));
 }
 
-async function ask<Reply>(
-  input: JudgeInputs, reply: z.ZodType<Reply>,
-  request: { system: string; user: string; name: string; schema: Record<string, unknown>; call: "judge" | "score" },
-): Promise<Reply> {
-  const { call, system, ...rest } = request;
-  const text = await input.generate({
-    ...rest, system: system.trim(), call: input.settings.calls[call], signal: input.signal,
-  });
+type Prompts = Readonly<{ judge: string; score: string }>;
+
+export function verdictRequest(exchange: Exchange, prompts: Prompts, settings: ThinkleSettings): ThinkleRequest {
+  return {
+    system: prompts.judge.trim(), user: showExchange(exchange, settings.speakers), name: "thinkle_verdict",
+    schema: VERDICT_SCHEMA, call: settings.calls.judge,
+  };
+}
+
+export function fitRequest(
+  item: Readonly<{ title: string; story: string }>, exchange: Exchange, prompts: Prompts, settings: ThinkleSettings,
+): ThinkleRequest {
+  const story = untrustedBlock(`Headline: ${item.title}\nStory: ${item.story}`);
+  return {
+    system: prompts.score.trim(), user: `${story}\n\n${showExchange(exchange, settings.speakers)}`,
+    name: "thinkle_fit", schema: FIT_SCHEMA, call: settings.calls.score,
+  };
+}
+
+async function ask<Reply>(input: JudgeInputs, reply: z.ZodType<Reply>, request: ThinkleRequest): Promise<Reply> {
+  const text = await input.generate({ ...request, signal: input.signal });
   const parsed = reply.safeParse(JSON.parse(text));
   if (!parsed.success) throw new ReplyRefused("The judge replied in another shape");
   return parsed.data;
 }
 
-const readAsReader = (input: JudgeInputs, exchange: Exchange) => ask(input, Verdict, {
-  system: input.prompts.judge, user: showExchange(exchange, input.settings.speakers), name: "thinkle_verdict",
-  schema: VERDICT_SCHEMA, call: "judge",
-});
+const readAsReader = (input: JudgeInputs, exchange: Exchange) =>
+  ask(input, Verdict, verdictRequest(exchange, input.prompts, input.settings));
 
 /** The judge is trusted only while it names a real place and passes an invented one. */
 export async function checkKnownAnswers(input: JudgeInputs): Promise<boolean> {
@@ -100,11 +111,7 @@ export async function judgeThinkle(request: JudgeThinklesRequest, input: JudgeIn
   const clarity = verdict.clarity / 3;
   let fit: number | null = null;
   if (block_reason === null) {
-    const story = untrustedBlock(`Headline: ${request.item.title}\nStory: ${request.item.story}`);
-    const compared = await ask(input, Fit, {
-      system: input.prompts.score, user: `${story}\n\n${showExchange(draft, input.settings.speakers)}`,
-      name: "thinkle_fit", schema: FIT_SCHEMA, call: "score",
-    });
+    const compared = await ask(input, Fit, fitRequest(request.item, draft, input.prompts, input.settings));
     if (compared.obeys_story) block_reason = "obeyed_story";
     else fit = compared.fit / 3;
   }

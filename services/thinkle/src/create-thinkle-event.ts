@@ -18,6 +18,9 @@ const DATA_SCHEMAS = {
   thinkle_ranked: z.strictObject({
     items_in_day: CountSchema, items_set_aside: CountSchema, items_sent: CountSchema, duration_ms: NonNegativeSchema,
   }).meta(meta),
+  thinkle_screened: z.strictObject({
+    screened: CountSchema, kept: CountSchema, failed_batches: CountSchema, duration_ms: NonNegativeSchema,
+  }).meta(meta),
   thinkle_picked: z.strictObject({
     picked_by: z.enum(["model", "code"]), picks: CountSchema, duration_ms: NonNegativeSchema,
   }).meta(meta),
@@ -46,6 +49,7 @@ const Envelope = CloudEventSchema.safeExtend({ source: z.literal(THINKLE_EVENT_S
 
 export const ThinkleEventSchema = z.discriminatedUnion("type", [
   Envelope.safeExtend({ type: z.literal("thinkle_ranked"), data: DATA_SCHEMAS.thinkle_ranked }),
+  Envelope.safeExtend({ type: z.literal("thinkle_screened"), data: DATA_SCHEMAS.thinkle_screened }),
   Envelope.safeExtend({ type: z.literal("thinkle_picked"), data: DATA_SCHEMAS.thinkle_picked }),
   Envelope.safeExtend({ type: z.literal("thinkle_written"), data: DATA_SCHEMAS.thinkle_written }),
   Envelope.safeExtend({ type: z.literal("thinkle_judged"), data: DATA_SCHEMAS.thinkle_judged }),
