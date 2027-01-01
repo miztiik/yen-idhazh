@@ -9,8 +9,8 @@
  * 2. A token with no `@theme inline` mirror. `bg-surface` and
  *    `var(--color-surface)` stop resolving to the same value, and the token
  *    file quietly stops being the only place a colour is decided.
- * These checks read the two named stylesheet inputs. They do not scan source
- * files or judge the current published pages.
+ * These checks read named stylesheet and source inputs. They do not walk the
+ * source tree or judge the current published pages.
  */
 
 import { expect, test } from '@playwright/test';
@@ -307,7 +307,7 @@ test.describe('the token layer', () => {
 		// And a size is relative, never a hard pixel count: a
 		// px wordmark ignores a reader who set their browser text larger, and
 		// this is the first thing on every route.
-		const scale = ['--wordmark-size', '--wordmark-leading', '--wordmark-tracking'];
+		const scale = ['--wordmark-size', '--wordmark-weight', '--wordmark-leading', '--wordmark-tracking'];
 		for (const token of scale) {
 			expect(declaredIn(TOKENS), `${token} is not declared`).toContain(token);
 			expect(DARK, `${token} is inside the base theme block`).not.toContain(token);
@@ -317,9 +317,37 @@ test.describe('the token layer', () => {
 		expect(size, 'the wordmark size stopped being fluid').toContain('clamp(');
 		expect(size, 'the wordmark size is a hard pixel count').not.toMatch(/\dpx/);
 		expect(
+			/^\s*--wordmark-weight:\s*([^;]+);/m.exec(TOKENS)![1],
+			'the restored wordmark weight is no longer 300'
+		).toBe('300');
+		expect(
 			/^\s*--wordmark-tracking:\s*([^;]+);/m.exec(TOKENS)![1],
 			'the tracking is a pixel count, so it does not hold at both ends of the clamp'
 		).toMatch(/em\s*$/);
+	});
+
+	test('one stylesheet draws the name, so no page can drift from another', () => {
+		const read = (path: string) => readFileSync(join(FRONTEND, ...path.split('/')), 'utf8');
+		expect(read('src/styles/site-bar.css')).toContain('font-weight: var(--wordmark-weight);');
+		for (const surface of [
+			'src/lib/components/SiteHeader.svelte',
+			'src/routes/console/+layout.svelte',
+			'../docs/assets/docs-frame.css',
+			'../tools/small-model-tests/src/report-style.ts',
+			'public/lab/small-model-tests/index.html',
+			'public/lab/small-model-tests/20261225-1.html',
+			'public/lab/small-model-tests/20261225-2.html',
+			'public/lab/small-model-tests/20261225-3.html',
+			'public/lab/small-model-tests/20261225-4.html'
+		]) {
+			expect(read(surface), `${surface} styles its own wordmark`).not.toMatch(
+				/\.wordmark\s*\{[^}]*font-(size|weight|family)/
+			);
+		}
+		// The chat's brand lines are not the header's link, but they wear its weight.
+		for (const line of ['src/lib/components/ChatEmptyState.svelte', '../docs/concepts/curious-chat/index.html']) {
+			expect(read(line), line).toMatch(/font-weight\s*:\s*var\(--wordmark-weight\)/);
+		}
 	});
 
 	test('the committed display face is inside its byte budget', () => {

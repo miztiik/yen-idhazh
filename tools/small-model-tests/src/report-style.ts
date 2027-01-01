@@ -17,17 +17,8 @@ h1,h2,h3,p{margin:0}
 .small{font-size:${SMALL};color:var(--color-text-secondary)}
 .kicker{font-size:${SMALL};font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)}
 
-/* The bar has no script, so it scrolls away with the page rather than holding its place. */
-.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);min-height:var(--console-header-min-height);padding:var(--space-2) var(--space-4);background:var(--color-bg);border-bottom:1px solid var(--color-rule)}
-.menu{display:grid;gap:.3rem;flex:none;width:2.25rem;height:2.25rem;padding:0 .5rem;place-content:center;border:0;background:none;cursor:pointer}
-.menu i{display:block;width:1.25rem;height:2px;border-radius:var(--radius-full);background:var(--color-text-tertiary)}
-.menu:hover i{background:var(--color-accent)}
-.menu-list{position:fixed;inset:4rem auto auto var(--space-4);width:14rem;margin:0;padding:var(--space-1);border:1px solid var(--color-rule-strong);border-radius:var(--radius-lg);background:var(--color-surface-raised);box-shadow:var(--shadow-lg);color:var(--color-text)}
-.menu-list:popover-open{display:flex;flex-direction:column}
-.menu-list a{padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);color:inherit;text-decoration:none;font-weight:600}
-.menu-list a:hover{background:var(--tint-accent)}
-.wordmark{font-size:var(--console-group-title-size);font-weight:300;letter-spacing:.05em;text-decoration:none;background:var(--gradient-wordmark);-webkit-background-clip:text;background-clip:text;color:transparent}
-.crumb{color:var(--color-text-secondary);font-size:var(--console-panel-title-size);border-left:1px solid var(--color-rule-strong);padding-left:var(--space-3)}
+/* The bar, its menu and the name are styled by site-bar.css. No script, so it scrolls away with the page. */
+.bar{flex-wrap:wrap;row-gap:var(--space-2);padding-block:var(--space-1);border-bottom:1px solid var(--color-rule)}
 .bar .spacer{flex:1}
 
 .shell{display:grid;grid-template-columns:var(--console-rail-width) minmax(0,1fr);align-items:start}

@@ -9,11 +9,12 @@
 	import DayStamp from './DayStamp.svelte';
 	import SiteMenu from './SiteMenu.svelte';
 
-	/** `pageName` names a page that is not a day, such as the chat, whose bar has its own actions. */
+	/** `pageName` is the chat's own name, whose bar has its own actions; `pageLabel` names any other page that is not a day. */
 	let {
 		title,
 		pageName = '',
 		pageMark,
+		pageLabel = null,
 		chatName = null,
 		actions
 	}: {
@@ -21,6 +22,7 @@
 		pageName?: string;
 		/** The page's own mark, drawn before its name. */
 		pageMark?: Snippet;
+		pageLabel?: string | null;
 		/** What readers call the chat; null when the site offers none. */
 		chatName?: string | null;
 		actions?: Snippet;
@@ -36,15 +38,20 @@
 
 <!-- Holds the bar's place in the flow, so "has the reader scrolled past the top?" stays answerable. -->
 <div class="scroll-sentinel" data-scroll-sentinel aria-hidden="true"></div>
-<header class="site-header" class:app={!!pageName} data-site-header use:hideOnScroll>
+<header class="site-bar site-header" class:app={!!pageName} data-site-header use:hideOnScroll>
 	<div class="identity">
 		<SiteMenu {chatName} />
 		<a href={base || '/'} class="wordmark">
 			{title}
 		</a>
 		{#if pageName}
-			<h1>{@render pageMark?.()}<span class="page-name">{pageName}</span></h1>
+			<span class="bar-rule" aria-hidden="true"></span>
+			<h1 class="bar-label">{@render pageMark?.()}<span class="page-name">{pageName}</span></h1>
+		{:else if pageLabel}
+			<span class="bar-rule" aria-hidden="true"></span>
+			<span class="bar-label">{pageLabel}</span>
 		{:else if date}
+			<span class="bar-rule" aria-hidden="true"></span>
 			<DayStamp {date} {updatedAt} />
 		{/if}
 	</div>
@@ -70,12 +77,8 @@
 		position: sticky;
 		inset-block-start: 0;
 		z-index: 30;
-		display: flex;
-		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
 		block-size: var(--header-height);
-		background: var(--color-bg);
 		transition:
 			transform var(--dur-base) var(--ease-standard),
 			box-shadow var(--dur-base) var(--ease-standard);
@@ -118,20 +121,9 @@
 			animation: none;
 		}
 	}
-	h1 {
-		overflow: hidden;
-		border-inline-start: 1px solid var(--color-rule-strong);
-		padding-inline-start: var(--space-2);
-		color: var(--color-text-secondary);
-		font-family: var(--font-reading);
-		font-size: var(--text-sm);
-		font-weight: 600;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
 	h1 :global(.chat-glyph) {
 		margin-inline-end: var(--space-1);
-		vertical-align: -0.2em;
+		vertical-align: -0.15em;
 	}
 	.controls {
 		display: flex;
@@ -166,56 +158,11 @@
 		background: var(--color-surface-raised);
 	}
 
-	/* Identity, and the one place on a reading page a gradient appears above the
-	   fold. It encodes nothing, so it is decoration and unconstrained - the
-	   colour rule binds a tint that tells a reader something. It never goes
-	   near an item: a page that looks confident and expensive while carrying a
-	   "may not match the source" mark is a mixed message.
-
-	   Weight 300, one weight at every width. The committed face is variable
-	   across 100 to 900, so the weight axis costs nothing, and a lighter stem
-	   through a clipped gradient shimmers on a low-DPI panel at 28px.
-
-	   It holds still on reading pages: a loop beside a story pulls the eye off
-	   it, and size, five stops and a wide angle carry the colour without one.
-	   A phone takes a smaller step so the date fits beside it. */
-	.wordmark {
-		display: block;
-		flex: none;
-		width: fit-content;
-		font-family: var(--font-wordmark, var(--font-display));
-		font-size: var(--text-xl);
-		font-weight: 300;
-		line-height: var(--wordmark-leading);
-		letter-spacing: var(--wordmark-tracking);
-		white-space: nowrap;
-		background: var(--gradient-wordmark);
-		background-size: 100%;
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
-	}
-
-	/* A gradient clipped to text is invisible if the clip is unsupported, so the
-	   fallback is a real colour rather than nothing. */
-	@supports not (background-clip: text) {
-		.wordmark {
-			background: none;
-			color: var(--color-text);
-		}
-	}
+	/* The name itself is styled in site-bar.css. It holds still on reading pages: a loop beside a
+	   story pulls the eye off it. */
 
 	/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
 	@media (min-width: 640px) {
-		.identity {
-			gap: var(--space-3);
-		}
-		.wordmark {
-			font-size: var(--wordmark-size);
-		}
-		h1 {
-			padding-inline-start: var(--space-3);
-		}
 		.chat-link {
 			padding-inline: var(--space-3);
 		}
@@ -238,12 +185,6 @@
 			block-size: 1px;
 			overflow: hidden;
 			clip-path: inset(50%);
-		}
-	}
-	@media (max-width: 374px) {
-		.site-header,
-		.identity {
-			gap: var(--space-1);
 		}
 	}
 </style>
