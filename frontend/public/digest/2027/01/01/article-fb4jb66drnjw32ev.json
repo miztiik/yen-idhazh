@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric",
+    "y": "Value"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-fb4jb66drnjw32ev",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Hours affected per day (minimum)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Days with restrictions applied","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Renewable curtailment increase","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-525-528","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "35"},
+    {"derived": null,"element_id": "quantity-760-763","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "80"},
+    {"derived": null,"element_id": "quantity-631-634","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "20"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Chile grid restrictions impact",
+  "type": "bar",
+  "version": "2026-11-25"
+}
