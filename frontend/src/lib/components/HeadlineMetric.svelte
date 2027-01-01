@@ -15,6 +15,7 @@
 		pinnedLabel = null,
 		onClearPin,
 		formatValue = (value: number) => String(value),
+		unit = null,
 		formatDelta,
 		formatDay = (iso: string) => dayMonth(iso),
 		emptyText = '-',
@@ -33,6 +34,8 @@
 		pinnedLabel?: string | null;
 		onClearPin?: () => void;
 		formatValue?: (value: number) => string;
+		/** What the numeral counts or is out of, beside it in small text. */
+		unit?: string | null;
 		/** Print the absolute change when the displayed unit is clearer than percent. */
 		formatDelta?: (change: number) => string;
 		formatDay?: (iso: string) => string;
@@ -88,6 +91,7 @@
 	data-headline-pinned={pinnedDay ?? undefined}>
 	<div class="headline-primary">
 		<span class="headline-num" data-kpi-value data-headline-value>{numeral}</span>
+		{#if unit !== null}{' '}<span class="headline-unit">{unit}</span>{/if}
 		<span
 			class="delta-badge"
 			data-movement-verdict={verdict}
@@ -153,6 +157,12 @@
 		color: var(--color-text);
 		text-box-trim: trim-both;
 		text-box-edge: cap alphabetic;
+	}
+	.headline-unit {
+		font-size: var(--console-small-size, var(--text-xs));
+		color: var(--color-text-secondary);
+		align-self: flex-end;
+		margin-block-end: 0.35rem;
 	}
 	.delta-badge {
 		display: inline-flex;
