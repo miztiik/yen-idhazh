@@ -36,6 +36,8 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /config/sources.json
+            /config/feed-ingest-plan.json
+            /config/idhazh.json
             /packages/common-contracts/
             /packages/data-delivery/
             /packages/feed-probe/
