@@ -1,6 +1,6 @@
 # Freshness and Identity
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 How often the pipeline runs, what makes an article worth today's slot, what stops the same article being published twice, and how an item keeps its name across the runs of one day. This page owns the decisions the planner makes before any model loads.
 
@@ -213,11 +213,11 @@ weighted feed's back catalogue can outrank a fresher story from a lighter feed
 before ranking.
 
 The gate costs articles, and the cost is chosen. Where supply exceeds the slots,
-the ranking chooses which good candidate to leave out and never whether to
-publish at all, so a refused old item is a slot a fresher item took. Where
-supply falls short, unused slots mean exhausted supply
+the ranking chooses which good candidate to leave out, so a refused old item is
+a slot a fresher item took. Where supply falls short, unused slots mean no
+distinct article is left or none reaches the minimum score
 ([selection](feed-curation.md#worked-choices-and-capacity)): a quiet day is a
-shorter run, not an older one.
+shorter run, not an older or weaker one.
 
 If a story matters, a top feed carries it today, so an old item in the pool is a
 signal about the feed list rather than about the story. Refusals are saved with

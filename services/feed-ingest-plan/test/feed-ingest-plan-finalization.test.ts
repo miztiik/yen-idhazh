@@ -1,6 +1,6 @@
 /** Does consolidated finalization preserve real output across commit, report, collection and upload failures? */
 import { expect, test } from "bun:test";
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -34,8 +34,7 @@ async function recording(failCollection = false) {
         summaryPath: join(fixture.repository, "job-summary.md"), outputPath: join(fixture.directory, "step-outputs"),
       },
       finish: {
-        root: fixture.repository, temporaryRoot: dirname(fixture.directory), runNumber: "700", attempt: 3,
-        gitSha: fixture.identity.git_sha, job: fixture.identity.job,
+        runNumber: "700", attempt: 3, gitSha: fixture.identity.git_sha,
         collectionOutcome: "success", planningComplete: "true", finalizationOutcome: "success",
         uploadOutcome: "success", artifactId: "123",
       },
@@ -128,23 +127,27 @@ test("one Git delivery precedes the report and prepares only the selected handof
     expect(report).not.toContain(JSON.parse(selected.toString()).articles[0].article_text);
     expect(await readFile(f.finalize.outputPath, "utf8")).toContain("artifact_directory<<");
 
-    await expect(finishRunOutput({ ...f.finish, commitOutcome: "failure" }))
-      .rejects.toThrow("Run output is incomplete");
     await expect(finishRunOutput({ ...f.finish, reportOutcome: "failure" }))
       .rejects.toThrow("Run output is incomplete");
     await expect(finishRunOutput({ ...f.finish, uploadOutcome: "failure" }))
       .rejects.toThrow("Run output is incomplete");
-    expect((await stat(f.directory)).isDirectory()).toBe(true);
     await expect(finishRunOutput({ ...f.finish, artifactId: "" })).rejects.toThrow("Run output is incomplete");
-    expect((await stat(f.directory)).isDirectory()).toBe(true);
-    await expect(finishRunOutput({
-      ...f.finish, job: "plan-feed-ingestion", commitOutcome: "success", reportOutcome: "skipped", writeReport: false,
-    })).rejects.toThrow("Run output is incomplete");
-    expect((await stat(f.directory)).isDirectory()).toBe(true);
-    await finishRunOutput({ ...f.finish, commitOutcome: "success", reportOutcome: "skipped", writeReport: false });
-    await expect(stat(f.directory)).rejects.toMatchObject({ code: "ENOENT" });
+    await finishRunOutput({ ...f.finish, reportOutcome: "skipped", writeReport: false });
     expect(await readFile(f.finalize.summaryPath, "utf8")).toBe(summary);
     expect(await readFile(join(f.repository, f.summary.selected_articles_artifact!))).toEqual(selected);
+  } finally { await f.close(); }
+});
+
+test("a manual run that saves nothing keeps every planner record in its artifact and finishes", async () => {
+  const f = await recording();
+  try {
+    await finalizeRunOutput({ ...f.finalize, operation: "write-report" });
+    await finalizeRunOutput({ ...f.finalize, operation: "prepare-artifacts",
+      reportFilename: "feed-ingest-report-2026-10-21-700.md" });
+    expect(await fixtureGit(f.origin, ["--git-dir", f.origin, "rev-parse", "main"])).toBe(f.head);
+    expect(await Bun.file(join(f.directory, "artifacts", "uncommitted-metadata-700-3", "current-run-files.json")).json())
+      .toEqual(f.paths);
+    await finishRunOutput(f.finish);
   } finally { await f.close(); }
 });
 
@@ -167,7 +170,6 @@ test("a refused Git delivery still writes the report and prepares exact metadata
     expect(await readFile(f.finalize.outputPath, "utf8")).toContain("artifact_directory<<");
     expect(await fixtureGit(f.origin, ["--git-dir", f.origin, "rev-parse", "main"])).toBe(f.head);
     await expect(finishRunOutput({ ...f.finish, finalizationOutcome: "failure" })).rejects.toThrow("Run output is incomplete");
-    expect((await stat(f.directory)).isDirectory()).toBe(true);
   } finally { await f.close(); }
 });
 
@@ -258,20 +260,16 @@ test("cancelled finalization preserves recovery and a report without creating a 
     expect(await Bun.file(join(f.directory, "artifacts", "uncommitted-metadata-700-3", "current-run-files.json")).json())
       .toEqual(f.paths);
     const finished = await runScript("finish-run-output.ts", f.repository, {
-      RUNNER_TEMP: dirname(f.directory), GITHUB_RUN_ID: "700", GITHUB_RUN_ATTEMPT: "3",
-      GITHUB_SHA: f.identity.git_sha, GITHUB_JOB: f.identity.job,
+      GITHUB_RUN_ID: "700", GITHUB_RUN_ATTEMPT: "3", GITHUB_SHA: f.identity.git_sha,
       COLLECTION_OUTCOME: "cancelled", PLANNING_COMPLETE: "false", FINALIZATION_OUTCOME: "success",
       UPLOAD_OUTCOME: "success", UPLOAD_ARTIFACT_ID: "123",
     });
     expect(finished.code).toBe(2);
     expect(finished.errors).not.toMatch(/[A-Za-z]:[\\/]/);
-    expect(finished.errors).not.toContain('"event":"workflow_cleanup_refused"');
-    expect(finished.errors).not.toContain('"code":"ENOENT"');
-    expect((await stat(f.directory)).isDirectory()).toBe(true);
   } finally { await f.close(); }
 });
 
-test("completed diagnostics can land and be cleaned while a partial collection still fails the job", async () => {
+test("completed diagnostics can land while a partial collection still fails the job", async () => {
   const f = await recording(true);
   try {
     expect(f.summary.planning_complete).toBe(false);
@@ -284,36 +282,10 @@ test("completed diagnostics can land and be cleaned while a partial collection s
     expect(await Bun.file(join(f.directory, "artifacts", "feed-ingest-report-2026-10-21-700.md")).exists()).toBe(false);
     expect(await Bun.file(join(f.directory, "artifacts", "700-3-selected-articles.json")).exists()).toBe(false);
     await expect(finishRunOutput({ ...f.finish, collectionOutcome: "failure", planningComplete: "false",
-      commitOutcome: "success", reportOutcome: "skipped", writeReport: false }))
+      reportOutcome: "skipped", writeReport: false }))
       .rejects.toThrow("Run output is incomplete");
-    await expect(stat(f.directory)).rejects.toMatchObject({ code: "ENOENT" });
     expect(await fixtureGit(f.origin, ["--git-dir", f.origin, "rev-parse", "main"])).not.toBe(f.head);
   } finally { await f.close(); }
-});
-
-test("cleanup refuses a repository directory and a temporary-directory junction", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "workflow-cleanup-"));
-  try {
-    const repository = join(directory, "repository");
-    const runner = join(directory, "runner");
-    const outside = join(directory, "outside");
-    await mkdir(join(repository, "feed-ingest-plan"), { recursive: true });
-    await mkdir(runner);
-    await mkdir(outside);
-    await writeFile(join(repository, "feed-ingest-plan", "keep.txt"), "Repository work");
-    await writeFile(join(outside, "keep.txt"), "Outside work");
-    await symlink(outside, join(runner, "feed-ingest-plan"), "junction");
-    for (const temporaryRoot of [repository, runner]) {
-      await expect(finishRunOutput({
-        root: repository, temporaryRoot, runNumber: "700", attempt: 1,
-        gitSha: "a".repeat(40), job: "isolated-plan",
-        collectionOutcome: "success", planningComplete: "true", finalizationOutcome: "success",
-        uploadOutcome: "success", artifactId: "123",
-      })).rejects.toThrow("Run output is incomplete");
-    }
-    expect(await readFile(join(repository, "feed-ingest-plan", "keep.txt"), "utf8")).toBe("Repository work");
-    expect(await readFile(join(outside, "keep.txt"), "utf8")).toBe("Outside work");
-  } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test("missing collection output still produces a report artifact without inventing a delivery receipt", async () => {

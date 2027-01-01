@@ -1,6 +1,6 @@
 # Feed planning operator APIs
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2027-01-01
 
 How do local requests fetch, parse, select, partition and persist content?
 These are build-time operator APIs, not a server for the static site.
@@ -328,7 +328,7 @@ completed files, reads registered paths, and loads the committer and retry
 settings from committed configuration. HTTP adds no permission or identity
 system.
 
-Always-run finalization owns a separate delivery child because collection has
+Content refresh's commit step owns a separate delivery child because collection has
 already closed its planner child. The delivery child needs no live planner batch
 or collection inputs; completed partial metadata remains deliverable after
 planner failure. It selects the delivery listener and shared supervision limits from
@@ -394,9 +394,8 @@ adapter can establish whether a named log is missing; a pure renderer cannot
 infer log availability from the HTTP result.
 
 The manual workflow uses an adapter to write that Markdown to its job summary
-and turn warnings into workflow annotations. Its finalization task first calls
-the safe-persist HTTP endpoint, then renders the report before the artifact
-upload. The delivery receipt stays separate from the rendered report; the pure
+and turn warnings into workflow annotations. Its finalization renders the
+report before the artifact upload and delivers nothing to Git; the pure
 renderer does not commit or upload files. This workflow presentation is not
 the production digest renderer; production can choose a reader-facing format
 without changing the planner API.

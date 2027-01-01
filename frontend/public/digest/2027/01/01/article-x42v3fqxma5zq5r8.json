@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Date (2026-2027)",
+    "y": "Value"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-x42v3fqxma5zq5r8",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Debt-to-GDP ratio, record high","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Le Pen first-round lead over M\u00e9lenchon","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2504-2508","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "119"},
+    {"derived": null,"element_id": "quantity-2864-2867","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "33"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "France debt to GDP","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Poll gap: Le Pen vs M\u00e9lenchon","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "France's presidential election calendar and debt",
+  "type": "bar",
+  "version": "2026-11-25"
+}
