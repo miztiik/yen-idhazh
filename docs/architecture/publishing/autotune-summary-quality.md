@@ -1,6 +1,6 @@
 # Autotuning summary quality: the metrics and the loop
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2027-01-01
 
 How yen-idhazh measures whether a summary is good, and how the thresholds tune themselves with no human
 in the loop.
@@ -9,8 +9,7 @@ in the loop.
 on [../../concepts/evaluation.md](../../concepts/evaluation.md#faithfulness-scored-twice). Adjacent-sentence
 coherence was retired on 2026-12-19; its current status and read compatibility are in
 [summary metrics](../../concepts/summary-metrics.md#design-rationale). Fluency and the autotuning loop
-below remain target design. Plan 36 was to build it; on 2026-10-11 plan 36 moved into
-[plan 65](../../../TODO/20261011-65-summary-fidelity-judge-plan.md), which decides, question by question, what of this design is built. The design
+below remain target design. The design
 reuses the `LLM-COUNCIL` workflow that the same-event similarity judge runs in
 ([how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md)).
 
@@ -180,4 +179,3 @@ the production artifact.
 - [../../concepts/summary-metrics.md](../../concepts/summary-metrics.md) - what one number about one summary means, and what it cannot see.
 - [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) - the council judge that ships today: the `LLM-COUNCIL` workflow this loop reuses.
 - [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md) - where the next-day council sits in the two loops.
-- [../../../TODO/20261011-65-summary-fidelity-judge-plan.md](../../../TODO/20261011-65-summary-fidelity-judge-plan.md) - plan 65, which took over plan 36 on 2026-10-11; its Table RE says what it takes from this page and what it leaves.
