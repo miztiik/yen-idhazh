@@ -647,6 +647,8 @@ test('mobile Operations A1 chrome fits 48px bar, 5 zero-clip tabs, inline Corpus
 	}]);
 	const corpusIndex = await readFile(join(root, 'compact', 'harvest-corpus-runs', 'index', 'daily.json'), 'utf8');
 	const corpusPack = await readFile(join(root, 'compact', ...pathFor('harvest-corpus-runs', mobileDay).split('/')));
+	let release = () => {};
+	const held = new Promise<void>((resolve) => { release = resolve; });
 	await page.addInitScript(() => {
 		Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' });
 		Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: '' });
@@ -663,12 +665,21 @@ test('mobile Operations A1 chrome fits 48px bar, 5 zero-clip tabs, inline Corpus
 					: JSON.stringify(compactIndex(name, grain as typeof COMPACT_PERIODS[number], []))
 			});
 		}
-		if (relative === pathFor('harvest-corpus-runs', mobileDay)) return servePack(route, corpusPack);
+		if (relative === pathFor('harvest-corpus-runs', mobileDay)) return held.then(() => servePack(route, corpusPack));
 		return route.fulfill({ status: 404 });
 	});
 	await page.clock.setFixedTime(`${mobileDay}T12:00:00Z`);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/console/operations/corpus/');
+	const loading = page.locator('[data-console-panel-id="corpus-harvester"]');
+	const leftEdges = () => loading.evaluate((node) => [
+		node.querySelector('.panel-title-row')!.getBoundingClientRect().left,
+		node.querySelector('[data-sliding-groove]')!.getBoundingClientRect().left
+	].map(Math.round));
+	await expect(loading.locator('[data-sliding-groove]')).toBeVisible();
+	const [titleLeft, grooveLeft] = await leftEdges();
+	expect(grooveLeft, 'the toggle starts at the left edge while the record loads').toBe(titleLeft);
+	release();
 	await expect(page.locator('[data-console-panels="operations"]')).toHaveAttribute('data-route-state', 'ok');
 
 	const topbar = page.locator('[data-console-topbar]');

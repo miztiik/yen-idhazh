@@ -46,7 +46,7 @@ import { RecoveryNoteSchema, StopReasonSchema } from '../../packages/common-cont
 import { layoutGardenerAttempts } from '../src/lib/console/operations/layout-gardener-attempts';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 import { corpusProgress, nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
-import { deriveCorpusView, yieldPartsOf } from '../src/lib/console/operations/corpus-charts';
+import { deriveCorpusView, itemRectX, yieldPartsOf } from '../src/lib/console/operations/corpus-charts';
 import { parseDailyCronMinutes } from '../src/lib/server/config';
 import type { DeclaredPanelQuery } from '../src/lib/console/queries/declared-query';
 
@@ -123,41 +123,29 @@ test('corpus chart derivation partitions intake yield, collapses wide windows to
 		requestedGrain: 'run', plotWidth: 700, minBarSlotPx: 5
 	}).autoCollapsed).toBe(true);
 
-	// Narrow 390px mobile plot (~270px) stays interactive for 14D with 4 runs/day,
-	// auto-collapsing at >=30D or when crowding drops below the 2px per-bar floor.
+	// A 360px phone (~240px plot) keeps By run for <=14D at the harvester's real peak of 13
+	// runs a day; only >=30D or runs thinner than half a pixel fall back to daily totals.
 	const mobile14 = Array.from({ length: 14 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
-	const fourRunsOnDay = [1, 2, 3, 4].map((attempt) => ({
-		...base, date: '2026-12-06', run_id: `2026-12-06-${attempt}`, attempt,
-		observed_at_utc: `2026-12-06T0${attempt}:00:00Z`
-	}));
-	const mobileView14 = deriveCorpusView({
-		runs: parseCorpusRuns(fourRunsOnDay).runs, calendar: mobile14, unavailableDays: [],
-		requestedGrain: 'run', plotWidth: 270, minBarSlotPx: 5
-	});
-	expect(mobileView14.autoCollapsed).toBe(false);
-	expect(mobileView14.effectiveGrain).toBe('run');
-
-	const eightRunsOnDay = Array.from({ length: 8 }, (_, i) => ({
-		...base, date: '2026-12-08', run_id: `2026-12-08-${i + 1}`, attempt: i + 1,
-		observed_at_utc: `2026-12-08T${String(i).padStart(2, '0')}:00:00Z`
-	}));
-	const mobileView14Busy = deriveCorpusView({
-		runs: parseCorpusRuns(eightRunsOnDay).runs, calendar: mobile14, unavailableDays: [],
-		requestedGrain: 'run', plotWidth: 268, minBarSlotPx: 5
-	});
-	expect(mobileView14Busy.autoCollapsed).toBe(false);
-	expect(mobileView14Busy.effectiveGrain).toBe('run');
-
-	const tenRunsOnDay = Array.from({ length: 10 }, (_, i) => ({
+	const runsOnDay = (count: number) => parseCorpusRuns(Array.from({ length: count }, (_, i) => ({
 		...base, date: '2026-12-06', run_id: `2026-12-06-${i + 1}`, attempt: i + 1,
-		observed_at_utc: `2026-12-06T${String(i).padStart(2, '0')}:00:00Z`
-	}));
-	const mobileCrowded = deriveCorpusView({
-		runs: parseCorpusRuns(tenRunsOnDay).runs, calendar: mobile14, unavailableDays: [],
-		requestedGrain: 'run', plotWidth: 270, minBarSlotPx: 5
+		observed_at_utc: `2026-12-06T${String(i % 24).padStart(2, '0')}:00:00Z`
+	}))).runs;
+	const phoneView = (count: number) => deriveCorpusView({
+		runs: runsOnDay(count), calendar: mobile14, unavailableDays: [],
+		requestedGrain: 'run', plotWidth: 240, minBarSlotPx: 5
 	});
-	expect(mobileCrowded.autoCollapsed).toBe(true);
-	expect(mobileCrowded.effectiveGrain).toBe('day');
+	expect(phoneView(13).effectiveGrain).toBe('run');
+	expect(phoneView(13).autoCollapsed).toBe(false);
+	expect(phoneView(40).effectiveGrain).toBe('day');
+	expect(phoneView(40).autoCollapsed).toBe(true);
+
+	// Every bar of a crowded day stays inside its own day slot.
+	const slot = 240 / 14;
+	for (let index = 0; index < 13; index++) {
+		const bar = itemRectX(14, 5, index, 13, 0, 240);
+		expect(bar.x).toBeGreaterThanOrEqual(5 * slot);
+		expect(bar.x + bar.w).toBeLessThanOrEqual(6 * slot);
+	}
 
 	const slots = parseDailyCronMinutes("  schedule:\n    - cron: '20 2 * * *'\n    - cron: '20 20 * * *'\n");
 	expect(slots).toEqual([140, 1220]);

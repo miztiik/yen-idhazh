@@ -204,10 +204,6 @@ function combineDay(day: string, list: readonly Row[]): CorpusPlotItem {
 	};
 }
 
-/** Narrow screens at <=14D allow compact per-run bars down to 2px before auto-collapsing. */
-const NARROW_WINDOW_MAX_DAYS = 14;
-const NARROW_MIN_BAR_SLOT_PX = 2;
-
 /** Derive aligned UTC items and totals for the harvest charts. */
 export function deriveCorpusView(input: {
 	runs: readonly Row[];
@@ -219,18 +215,13 @@ export function deriveCorpusView(input: {
 }): CorpusView {
 	const { runs, calendar, unavailableDays, requestedGrain, plotWidth, minBarSlotPx } = input;
 	const unavailable = new Set(unavailableDays);
-	const narrowWindow = calendar.length <= NARROW_WINDOW_MAX_DAYS;
-	const effectiveMinBarSlotPx = narrowWindow
-		? Math.min(minBarSlotPx, NARROW_MIN_BAR_SLOT_PX)
-		: minBarSlotPx;
 	const series = projectRunDaySeries({
 		runs,
 		calendar,
 		utcDayOf: (run) => String(run.date),
 		requestedGrain,
 		plotWidth,
-		daySlotGutterPx: narrowWindow && plotWidth < 400 ? 2 : 4,
-		minBarSlotPx: effectiveMinBarSlotPx,
+		minBarSlotPx,
 		collapseAtDays: RUN_GRAIN_COLLAPSE_DAYS,
 		projectRun: asItem,
 		summarizeDay: combineDay
@@ -251,7 +242,7 @@ export function deriveCorpusView(input: {
 	};
 }
 
-/** Place one bar inside its UTC day slot with consistent gutters across all plots. */
+/** Place one bar inside its UTC day slot; crowded days give up padding, then gaps, before a bar spills over. */
 export function itemRectX(
 	dayCount: number,
 	dayIndex: number,
@@ -262,10 +253,12 @@ export function itemRectX(
 ) {
 	const slotW = plotWidth / Math.max(1, dayCount);
 	const slotLeft = left + dayIndex * slotW;
-	const pad = Math.min(8, slotW * 0.14);
-	const innerW = Math.max(4, slotW - pad * 2);
-	const gap = runsInDay > 1 ? Math.min(3, Math.max(0.5, innerW * 0.04)) : 0;
-	const barW = Math.min(30, Math.max(1.5, (innerW - gap * (runsInDay - 1)) / Math.max(1, runsInDay)));
+	const pad = Math.max(0.5, Math.min(8, slotW * 0.14, (slotW - 1.5 * runsInDay) / 2));
+	const innerW = slotW - pad * 2;
+	const gap = runsInDay > 1
+		? Math.max(0, Math.min(3, Math.max(0.5, innerW * 0.04), innerW / runsInDay - 1.5))
+		: 0;
+	const barW = Math.min(30, (innerW - gap * (runsInDay - 1)) / Math.max(1, runsInDay));
 	const groupW = barW * runsInDay + gap * Math.max(0, runsInDay - 1);
 	const startX = slotLeft + (slotW - groupW) / 2;
 	return {
