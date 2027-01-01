@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-01
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, Gardener task reports, and retained pack writes under one UTC interval without
@@ -74,14 +74,16 @@ empty Band 1-3 shells showing `Unknown / Unknown`:
   the right card shows actual removals, including zero, not a monthly target.
   A partial daily subtotal is dated to its last contributing receipt.
   The historical monthly chart and meter remain available for windows still
-  on that policy and when pinning a historical reading. New removal totals
-  never enter the historical monthly progress.
+  on that policy and when pinning a historical reading. A pinned monthly
+  reading keeps its card while other days are hovered. Its meter colours only
+  the completed share, blue at the start and red at the goal. New removal
+  totals never enter the historical monthly progress.
 - **Band 3 (Intake yield and rejections):** Normalizes each run's (or day's)
   assessed files (`observed_items`) to 100% stacked columns with rounded tops
   across Admitted, Already held / capped, Quality rejected, Extract failed,
   Fetch failed, and optional Invalid files (omitted from the key whenever zero
   across the window). Already held / capped includes clean articles passed
-  over by [corpus selection](../../reference/harvest-corpus-api.md#input-and-eligibility).
+  over by [corpus selection](../harvest-corpus.md#selection-and-replacement).
   Unread or zero-input attempts draw a dashed baseline mark
   rather than a fake 0% or 100% bar.
 
@@ -225,5 +227,8 @@ lists scroll inside it instead of moving the content below.
 
 ## See also
 
-- [Harvest corpus API](../../reference/harvest-corpus-api.md) - how corpus runs select articles and report outcomes.
+- [Corpus architecture](../harvest-corpus.md) - why the harvester selects,
+  rotates and publishes as it does.
+- [Harvest corpus API](../../reference/harvest-corpus-api.md) - exact routes,
+  controls and reported outcomes.
 - [Console charts](../../concepts/console-design/how-a-console-chart-gets-its-data.md) - how panels read and display available data.
