@@ -88,7 +88,7 @@ If the model design misbehaves, set `pick_by` to `code` and `models_file` to a s
 - **The judge flags real names and never edits.** A judge that rewrote would grade its own edit, so a leak sends the writer back once.
 - **Only yes or no verdicts block.** Model grades of funniness agree weakly with people ([study](https://arxiv.org/abs/2511.09133)), so they are charted, not obeyed. The same model writes and judges, so its grades lean generous ([study](https://arxiv.org/abs/2404.13076)).
 - **The reader judge never sees the story or the cast**, so it can tell whether a reader would recognise something real.
-- **The fit judge catches orders hidden in a story.** In [the trial](../../reference/benchmarks/what-the-thinkle-writers-and-judges-answer.md) the writer did what two of six planted stories told it to, and only the judge that reads the story can see that.
+- **The fit judge catches orders hidden in a story.** In [the trial](../../reference/benchmarks/what-the-thinkle-writers-and-judges-answer.md) the writer has done what two of six planted stories told it to, and only the judge that reads the story can see that.
 - **Text cleaning stays in code.** It keeps addresses and stray characters off the page (Guardrail #11); it is not a name check.
 - **Its own workflow**, so a Thinkle failure never blocks publishing, and once a day rather than in every content refresh, which runs far more often for one exchange.
 - **One ledger, one row a run**, its stories a list inside the row. No words of any thinkle are in it: the console's Data explorer can show any ledger column, and the console shows telemetry only, so the words live only in the month files, which are kept.
