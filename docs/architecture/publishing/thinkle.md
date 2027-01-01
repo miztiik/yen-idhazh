@@ -1,6 +1,6 @@
 # Thinkle
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 Thinkle is one short satirical exchange a day, written from the day's stories inside an invented world. This page answers how a day's stories become the exchange that publishes, and what each run records. The service is `services/thinkle`; every word, weight, limit and prompt is named in `config/thinkle/settings.json`. The same flow as an interactive page: [How Thinkle writes a joke](../../concepts/thinkle/index.html), served by the site under `/docs/`.
 
@@ -59,7 +59,7 @@ If the model design misbehaves, set `pick_by` to `code` and `models_file` to a s
 
 ## The page under Labs
 
-`/lab/thinkle/` draws the last `page_months` months of exchanges, read by name from the month files at build time; each passed run republishes the site. It shows the drawing, the two lines as speech bubbles for the `speakers`, the hidden line behind a button, the story that set it off and older or newer days. Its words are the `page` settings, and words are text, never drawn into the image, so they read on a phone. The menu lists it under Labs only when `show_to_readers` is on; until then the address works but nothing links to it.
+`/lab/thinkle/` draws the last `page_months` months of exchanges, read by name from the month files at build time; each passed run republishes the site. It shows the drawing, the two lines as speech bubbles for the `speakers`, the hidden line behind a button, the story that set it off and older or newer days. Its words are the `page` settings, and words are text, never drawn into the image, so they read on a phone. The menu lists it beside Labs only when `show_to_readers` is on; until then the address works but nothing links to it.
 
 ## Design rationale
 

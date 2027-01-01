@@ -1,6 +1,6 @@
 # Which model answers on a reader's device
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 Which model writes an answer about the digest in this reader's browser, and what
 happens when it cannot load or answer? A worker loads the reader's choice, or
@@ -141,10 +141,12 @@ read (`max_tokens`), download size and licence:
 
 They run on the CPU (WASM) in a worker of their own, load once a visit before
 the first answer, and are kept in the same browser cache as the chat model. The
-picker's download size includes them until this browser holds them. The page
-reads the verifier's label order from its model file. When they cannot load, the
-answer is written from the stories in retrieval order and is not scored, and the
-next question tries again.
+picker's download size includes them until this browser holds them. Their
+download line shows only once bytes arrive, so a visit that reads them from the
+cache shows the loading words instead. The page reads the verifier's label order
+from its model file. When they cannot load, the answer is written from the
+stories in retrieval order and is not scored, and the next question tries
+again.
 
 ## Processor threads
 

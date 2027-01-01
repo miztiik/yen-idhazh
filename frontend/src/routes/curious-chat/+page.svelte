@@ -229,13 +229,20 @@
 		gap: var(--space-5);
 		padding-block: var(--space-4);
 	}
+	/* The bar runs edge to edge; the thread and the box keep the reading frame. */
+	.thread,
+	.chat > :global(.dock) {
+		inline-size: 100%;
+		max-inline-size: var(--frame-reading);
+		margin-inline: auto;
+		padding-inline: var(--gutter);
+	}
 	/* Once a question is asked, the answers and the box share one column of reading width. A phone is that
 	   column already, and its box runs to the edges. */
 	@media (min-width: 640px) {
 		.asked .thread,
 		.asked :global(.dock) {
-			inline-size: min(100%, var(--measure));
-			margin-inline: auto;
+			inline-size: min(100%, calc(var(--measure) + 2 * var(--gutter)));
 		}
 	}
 	/* The bar draws its outline and ground only under the pointer. */

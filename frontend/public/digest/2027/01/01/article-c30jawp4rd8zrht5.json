@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Region or measure",
+    "y": "Percentage change"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-c30jawp4rd8zrht5",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "GDP loss in first year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Chance of extension into 2027","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Cumulative GDP loss over three years","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Poverty increase by end of decade","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Panama Canal low-water days in 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Typical rainfall drop during strong El Ni\u00f1o","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Amazon rainfall drop in January","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Central America rainfall drop Mar-May","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-125-127","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "2"},
+    {"derived": null,"element_id": "quantity-1036-1039","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "80"},
+    {"derived": null,"element_id": "quantity-1667-1669","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "2"},
+    {"derived": null,"element_id": "quantity-2003-2007","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "4.8"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-3395-3398"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-35","version": "2026-11-25"},"element_id": null,"mark_id": "m12","source_text": "35%","text": null,"time": null,"unit": "%","value": "-35"},
+    {"derived": null,"element_id": "quantity-3618-3621","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "42"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-4028-4031"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-21","version": "2026-11-25"},"element_id": null,"mark_id": "m14","source_text": "21%","text": null,"time": null,"unit": "%","value": "-21"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-4050-4053"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-36","version": "2026-11-25"},"element_id": null,"mark_id": "m15","source_text": "36%","text": null,"time": null,"unit": "%","value": "-36"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "El Ni\u00f1o impacts across Latin America and the Caribbean",
+  "type": "bar",
+  "version": "2026-11-25"
+}

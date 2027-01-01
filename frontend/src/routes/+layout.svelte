@@ -22,6 +22,7 @@
 	// The chat is a full-screen app: it draws its own bar and ends at its own composer.
 	const chat = $derived(page.route.id?.startsWith('/curious-chat') === true);
 	const previousEdition = $derived(home && typeof page.data.previousEdition === 'string' ? page.data.previousEdition : null);
+	const pageLabel = $derived(typeof page.data.pageLabel === 'string' ? page.data.pageLabel : null);
 
 	// The one place this site names `serviceWorker`. It starts the offline
 	// reader, which is what lets a day already opened be read again with no
@@ -64,7 +65,7 @@
 	     three of them). The guard is on `data.ui` rather than on `data`, because
 	     the object arrives and only its contents are missing. -->
 	{#if data?.ui && !operator && !chat}
-		<SiteHeader title={data.ui.site_title} chatName={data.ui.chat_name} />
+		<SiteHeader title={data.ui.site_title} chatName={data.ui.chat_name} {pageLabel} />
 	{/if}
 	<main class="frame-content">
 		{@render children()}

@@ -6,6 +6,7 @@ export const prerender = true;
 
 export function load() {
 	return {
+		pageLabel: 'Archive',
 		// All registered months are available to an explicit archive query.
 		months: indexMonths(undefined, -1),
 		latest: publishedDates(undefined, 1)[0] ?? '',

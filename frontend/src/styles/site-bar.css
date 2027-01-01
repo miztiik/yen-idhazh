@@ -1,0 +1,163 @@
+/* The bar every page wears: the menu, then the name, then whatever the page adds.
+   The app, the docs and the lab reports all load this one file. */
+.site-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-block-size: var(--header-height);
+	padding-inline: var(--gutter);
+	background: var(--color-bg);
+}
+
+/* The menu hangs into the left gutter, near the screen edge; anything that wraps keeps the gutter. */
+.site-bar > :first-child {
+	margin-inline-start: calc(var(--space-1) - var(--gutter));
+}
+
+.site-bar .menu-button {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 2rem;
+	block-size: 2.5rem;
+	border: 0;
+	border-radius: var(--radius-md);
+	padding: 0;
+	background: transparent;
+	cursor: pointer;
+}
+
+/* Inside the button, so a bar that clips its own overflow cannot cut the ring off. */
+.site-bar .menu-button:focus-visible {
+	outline: 2px solid var(--color-focus);
+	outline-offset: -2px;
+}
+
+/* Three round-ended lines cut from one vector mask. Separate thin boxes snap to screen pixels one by
+   one and can come out unequal; a single mask draws all three alike at every zoom. */
+.site-bar .burger {
+	--burger-lines: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12'%3E%3Cpath d='M1 1h14M1 6h14M1 11h14' stroke='%23000' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+	display: grid;
+	grid-template-rows: repeat(3, 1fr);
+	inline-size: 1rem;
+	block-size: 0.75rem;
+	-webkit-mask: var(--burger-lines) center / 100% 100% no-repeat;
+	mask: var(--burger-lines) center / 100% 100% no-repeat;
+}
+
+/* The lines rest grey; the logo's colours sweep across them under the pointer. */
+.site-bar .burger i {
+	display: block;
+	background: linear-gradient(90deg, var(--chat-glyph-from) 0%, var(--chat-glyph-to) 33%, var(--color-text-secondary) 33.5%) 100% 0 / 300% 100%;
+	transition: background-position 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.site-bar .menu-button:is(:hover, :focus-visible) i {
+	background-position: 0 0;
+}
+
+.site-bar .wordmark {
+	flex: none;
+	font-family: var(--font-wordmark, var(--font-display));
+	font-size: var(--wordmark-size);
+	font-weight: var(--wordmark-weight);
+	line-height: var(--wordmark-leading);
+	letter-spacing: var(--wordmark-tracking);
+	white-space: nowrap;
+	text-decoration: none;
+	background: var(--gradient-wordmark);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+}
+
+/* A gradient clipped to text is invisible where the clip is unsupported. */
+@supports not (background-clip: text) {
+	.site-bar .wordmark {
+		background: none;
+		color: var(--color-text);
+	}
+}
+
+/* The rule between the name and what follows: as tall as the name's capitals, and centred on them. */
+.site-bar .bar-rule {
+	flex: none;
+	inline-size: 1px;
+	block-size: 0.73em;
+	block-size: 1cap;
+	margin-inline: var(--space-1);
+	background: var(--color-rule-strong);
+	font-family: var(--font-wordmark, var(--font-display));
+	font-size: var(--wordmark-size);
+}
+
+/* What the reader is on: the page's name, or the day on screen. */
+.site-bar .bar-label {
+	min-inline-size: 0;
+	margin: 0;
+	overflow: hidden;
+	color: var(--bar-label-color, var(--color-text));
+	font-family: var(--font-wordmark, var(--font-display));
+	font-size: var(--bar-label-size);
+	font-weight: var(--bar-label-weight);
+	letter-spacing: 0;
+	line-height: 1.25;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A label's second, quieter part, such as when the day was last updated. */
+.site-bar .bar-meta {
+	color: var(--color-text-tertiary);
+	font-size: 0.75rem;
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The menu opens under its button. */
+.site-menu {
+	position: fixed;
+	inset: calc(var(--header-height) + var(--space-1)) auto auto var(--space-2);
+	inline-size: 16rem;
+	margin: 0;
+	border: 1px solid var(--color-rule-strong);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-raised);
+	padding: var(--space-1);
+	box-shadow: var(--shadow-lg);
+	color: var(--color-text);
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+
+.site-menu:popover-open {
+	display: flex;
+	flex-direction: column;
+}
+
+.site-menu a,
+.site-menu [data-theme-toggle] {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-block-size: 2.75rem;
+	inline-size: 100%;
+	border-radius: var(--radius-md);
+	padding-inline: var(--space-3);
+	color: inherit;
+	text-align: start;
+	text-decoration: none;
+}
+
+.site-menu a:hover,
+.site-menu [data-theme-toggle]:hover {
+	background: var(--tint-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.site-bar .burger i {
+		transition: none;
+	}
+}

@@ -5,6 +5,7 @@
    CSS rather than injected from the layout, which cost 397 to 700 gzipped
    bytes of JavaScript on every route to do the same job. */
 @import './frame.generated.css';
+@import './site-bar.css';
 
 /* Class strategy, not media: a reader on a dark-defaulted phone who wants to
    read in bed needs a way to say so. */
@@ -217,7 +218,7 @@ body {
 	--frame-content-width: var(--frame-reading);
 }
 
-.frame-content, .frame > [data-site-header] {
+.frame-content {
 	width: 100%;
 	margin-inline: auto;
 	padding-inline: var(--gutter);
@@ -247,7 +248,8 @@ body {
 	--frame-content-width: var(--frame-console);
 }
 
-.frame > .frame-content:has(> [data-surface='operator']) {
+.frame > .frame-content:has(> [data-surface='operator']),
+.frame > .frame-content:has(> [data-surface='chat']) {
 	max-width: none;
 	padding-inline: 0;
 }
