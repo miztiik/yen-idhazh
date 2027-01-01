@@ -107,7 +107,9 @@ Declare polarity with the measure: lower-is-better, higher-is-better or no-agree
 
 Headline directions live in each route's `config/console/<route>.json` under `polarity`, keyed by panel or measure, so changing which way is green needs no source edit. A route that asks for a direction it does not name stops the build; a headline that asks for none stays neutral.
 
-`HeadlineMetric` percentage delta pills use dedicated high-legibility operator tokens (`console_style.colors.{light,dark}.headline_delta_good` and `headline_delta_bad`, emitting `--headline-delta-good*` and `--headline-delta-bad*`) so small day-over-day pills read clearly on both themes while preserving `lower-is-better` polarity (fewer failures down-arrow is green). These tokens are scoped strictly to `HeadlineMetric` delta pills and never repaint chart bars, series lines, or ordinary movement text.
+`HeadlineMetric` percentage delta pills use dedicated high-legibility operator tokens (`console_style.colors.{light,dark}.headline_delta_good` and `headline_delta_bad`, emitting `--headline-delta-good*` and `--headline-delta-bad*`) so small day-over-day pills read clearly on both themes while preserving `lower-is-better` polarity (fewer failures down-arrow is green). These tokens are scoped strictly to `HeadlineMetric` delta pills and the deviation marks beside them, and never repaint chart bars, series lines, or ordinary movement text.
+
+**Deviation marks** flag a reading far from its earlier readings: a triangle up for above, down for below. One module, `frontend/src/lib/charts/flag-deviations/`, computes the baseline and draws the chart mark, legend, hover line and headline chip. A caller picks the colour code by passing the measure's direction: the good side takes the pill's green and the bad side its red. A caller that passes none keeps the attention amber and blue, for a warning that is not a verdict.
 
 ### The source swatch is a fill, and its floor is 1.5:1
 
@@ -194,7 +196,7 @@ chroma) paired with one GPU-composited sliding thumb
   with a matte graphite thumb (`linear-gradient(180deg, #32322d 0%, #282824 100%)`,
   top specular hairline, ink `#f5f2ea`).
 
-`CorpusThermalMeter` keeps its own crisp light-stone circular knob over the
+`ShareMeter` keeps its own crisp light-stone circular knob over the
 six-stop `THERMAL_STRIP` so it remains high-contrast over colored thermal fills
 in both themes. Dismissible selection chips (`PinChip`, marked `data-pin-chip`)
 keep full pillbox ends (`--radius-full`) and a 45-degree pushpin
@@ -240,7 +242,7 @@ root font size changes.
 Console histogram bins (continuous intervals) and compact single-series count
 bars keep square corners, flat tops and straight baselines. Stacked daily
 columns (`DateSeries` with `roundStackTops = true` by default and
-`CorpusBarPlot`) clip the stack to one rounded upper outline. The total height
+`CorpusFlowPlot`) clip the stack to one rounded upper outline. The total height
 determines the radius, so a thin top segment does not square the whole stack.
 The helper clamps the default `6px` radius to half the column width and the
 column height, with no rounding below a `4px` width or `2px` height.

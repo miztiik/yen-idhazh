@@ -2,7 +2,7 @@
 	/** What did the model say each published article is, and how did that mix move? */
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
-	import { usePanelRead } from '$lib/console/panel-read.svelte';
+	import { usePanelReads } from '$lib/console/panel-read.svelte';
 	import { classificationQuery } from '$lib/console/queries/voices';
 	import { consoleKnobs, routeConsole, routeKnobs, routePolarity } from '$lib/console/route-console';
 	import { useArticleMix } from '$lib/console/voices/article-mix.svelte';
@@ -20,8 +20,8 @@
 	const knobs = routeKnobs('voices', ['top_sections', 'top_tags']);
 	const floor = console.min_attempts_for_rate;
 	const tabs = voicesTabs(base);
-	const read = usePanelRead(classificationQuery, panelIds);
-	const mix = useArticleMix(() => read, floor, () => data.chart);
+	const read = usePanelReads({ classification: classificationQuery }, panelIds);
+	const mix = useArticleMix(() => read.reads.classification, floor, () => data.chart);
 	const view = $derived(mix.view);
 	const kinds = $derived(kindChart(view.slots, floor));
 	const sentiment = $derived(sentimentChart(view.slots, floor));

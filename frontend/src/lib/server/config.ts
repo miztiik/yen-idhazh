@@ -1259,6 +1259,12 @@ export function feedNewsrooms(): Record<string, string> {
 	);
 }
 
+/** Each curated publisher's display name by its stable ID. */
+export function publisherNames(): Record<string, string> {
+	const catalog = readJson<{ publishers?: { id: string; display_name: string }[] }>('config', 'sources.json');
+	return Object.fromEntries((catalog?.publishers ?? []).map(({ id, display_name }) => [id, display_name]));
+}
+
 export interface ReaderPaletteCounts {
 	stancePairs: number;
 	labelTones: number;

@@ -1,6 +1,7 @@
 import { consoleDestinationIds, type ConsoleDestinationId } from './console-destinations';
 import type { ConsoleConfig } from '../server/config';
 import type { MovementPolarity } from '../charts/theme';
+import { deviationRulesHold } from '../charts/flag-deviations/find-deviations';
 import { checkedTokenDeviationRules, type TokenDeviationRules } from '../data/token-deviation-query';
 
 // Each configured bin adds a row per outcome heatmap, across the visible dates.
@@ -188,12 +189,20 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			(!Number.isSafeInteger(finite.feed_preview_rows) || finite.feed_preview_rows < 1)) {
 			throw new Error(`${path} knobs.feed_preview_rows must be a positive whole number`);
 		}
-		// One segment fill per named voice or section; there are five.
-		for (const [panel, knob] of [['top-voices', 'top_voices'], ['article-sections', 'top_sections']] as const) {
+		// One segment fill per named publisher or section; there are five.
+		for (const [panel, knob] of [['top-publishers', 'top_voices'], ['article-sections', 'top_sections']] as const) {
 			if (route === 'voices' && panels.has(panel) &&
 				(!Number.isSafeInteger(finite[knob]) || finite[knob] < 1 || finite[knob] > 5)) {
 				throw new Error(`${path} knobs.${knob} must be a whole number from 1 to 5`);
 			}
+		}
+		if (route === 'voices' && (panels.has('top-publishers') || panels.has('publisher-breadth')) &&
+			!(finite.publisher_identified_min_pct > 0 && finite.publisher_identified_min_pct <= 100)) {
+			throw new Error(`${path} knobs.publisher_identified_min_pct must be above 0 and at most 100`);
+		}
+		if (route === 'voices' && panels.has('publisher-breadth') && !deviationRulesHold(
+			finite.breadth_history_days, finite.breadth_min_prior_days, finite.breadth_stddev_multiplier)) {
+			throw new Error(`${path} knobs need 2 <= breadth_min_prior_days <= breadth_history_days and a positive breadth_stddev_multiplier`);
 		}
 		if (route === 'voices' && panels.has('article-tags') && (!Number.isSafeInteger(finite.top_tags) || finite.top_tags < 1)) {
 			throw new Error(`${path} knobs.top_tags must be a positive whole number`);

@@ -1,5 +1,7 @@
 <script lang="ts">
 	/** Render a zero-layout-shift headline numeral with day-over-day movement pill and pin chip. */
+	import DeviationIcon from '$lib/charts/flag-deviations/DeviationIcon.svelte';
+	import { deviationPaint, type DeviationSide } from '$lib/charts/flag-deviations/draw-mark';
 	import { computeDayDelta, type DailySeriesPoint } from '$lib/console/compute-day-delta';
 	import type { MovementPolarity } from '$lib/charts/theme';
 	import { dayMonth } from '$lib/format';
@@ -13,11 +15,14 @@
 		pinnedLabel = null,
 		onClearPin,
 		formatValue = (value: number) => String(value),
+		unit = null,
 		formatDelta,
 		formatDay = (iso: string) => dayMonth(iso),
 		emptyText = '-',
 		extraMeta = null,
 		flag = null,
+		deviation = null,
+		caption = null,
 		incomparable = null,
 		hideDay = false,
 		showComparison = true
@@ -29,6 +34,8 @@
 		pinnedLabel?: string | null;
 		onClearPin?: () => void;
 		formatValue?: (value: number) => string;
+		/** What the numeral counts or is out of, beside it in small text. */
+		unit?: string | null;
 		/** Print the absolute change when the displayed unit is clearer than percent. */
 		formatDelta?: (change: number) => string;
 		formatDay?: (iso: string) => string;
@@ -37,6 +44,10 @@
 		extraMeta?: string | null;
 		/** Why the shown reading needs a second look; it outranks the good or bad colour. */
 		flag?: string | null;
+		/** Where the reading sits against its baseline, coloured by the measure's direction. */
+		deviation?: { readonly side: DeviationSide; readonly label: string } | null;
+		/** What the numeral counts, printed under it. */
+		caption?: string | null;
 		/** Why the prior reading cannot be compared; it replaces the movement. */
 		incomparable?: string | null;
 		/** True where the panel already names the shown reading. */
@@ -76,9 +87,11 @@
 		series[index]?.label ?? `${formatDay(delta.currentDay)} UTC`);
 </script>
 
-<div class="headline-metric" class:compact={!showComparison} data-headline-metric data-headline-pinned={pinnedDay ?? undefined}>
+<div class="headline-metric" class:compact={!showComparison} class:captioned={caption !== null} data-headline-metric
+	data-headline-pinned={pinnedDay ?? undefined}>
 	<div class="headline-primary">
 		<span class="headline-num" data-kpi-value data-headline-value>{numeral}</span>
+		{#if unit !== null}{' '}<span class="headline-unit">{unit}</span>{/if}
 		<span
 			class="delta-badge"
 			data-movement-verdict={verdict}
@@ -90,7 +103,14 @@
 			{/if}
 			{shownBadge}
 		</span>
+		{#if deviation !== null}
+			{@const paint = deviationPaint(deviation.side, polarity)}
+			<span class="delta-badge deviation-badge" data-deviation-badge={deviation.side} style:--deviation-paint={paint}>
+				<DeviationIcon side={deviation.side} paint="var(--deviation-paint)" />{deviation.label}
+			</span>
+		{/if}
 	</div>
+	{#if caption !== null}<span class="headline-caption">{caption}</span>{/if}
 	{#snippet context(shownDay: string | null)}
 		<span class="delta-context">
 			{#if shownDay !== null}{shownDay} &middot;{' '}{/if}{comparison.lead}{#if comparison.prior !== null}{' '}<span class="delta-prior">{comparison.prior}</span>{/if}{#if extraMeta}{' \u00b7 '}{extraMeta}{/if}
@@ -138,6 +158,12 @@
 		text-box-trim: trim-both;
 		text-box-edge: cap alphabetic;
 	}
+	.headline-unit {
+		font-size: var(--console-small-size, var(--text-xs));
+		color: var(--color-text-secondary);
+		align-self: flex-end;
+		margin-block-end: 0.35rem;
+	}
 	.delta-badge {
 		display: inline-flex;
 		align-items: center;
@@ -171,6 +197,17 @@
 		background: color-mix(in srgb, var(--chart-run-warning) 16%, transparent);
 		border-color: color-mix(in srgb, var(--chart-run-warning) 46%, transparent);
 	}
+	.deviation-badge {
+		color: var(--deviation-paint);
+		background: color-mix(in srgb, var(--deviation-paint) 14%, transparent);
+		border-color: color-mix(in srgb, var(--deviation-paint) 42%, transparent);
+	}
+	.headline-caption {
+		font-size: var(--text-sm);
+		line-height: 1.2;
+		color: var(--color-text-secondary);
+	}
+	.headline-metric.captioned { grid-template-rows: var(--headline-value-row) auto var(--headline-meta-row); }
 	.delta-arrow {
 		display: inline-block;
 		inline-size: 0;
@@ -206,6 +243,7 @@
 	}
 	@media (max-width: 639px) {
 		.headline-metric { grid-template-rows: minmax(var(--headline-value-row), auto) minmax(var(--headline-meta-row), auto); }
+		.headline-metric.captioned { grid-template-rows: minmax(var(--headline-value-row), auto) auto minmax(var(--headline-meta-row), auto); }
 		.headline-primary { flex-wrap: wrap; row-gap: var(--space-1); white-space: normal; }
 		/* The chip flows inside the text and the first line always has room for it, so pinning adds no line. */
 		.headline-meta { display: block; white-space: normal; font-size: var(--console-small-size, var(--text-xs)); line-height: 1.2; }
@@ -213,4 +251,5 @@
 		.headline-meta :global(.pin-chip) { margin-inline-end: 0.45rem; vertical-align: middle; }
 	}
 	.headline-metric.compact { grid-template-rows: minmax(var(--headline-value-row), auto); }
+	.headline-metric.compact.captioned { grid-template-rows: minmax(var(--headline-value-row), auto) auto; }
 </style>

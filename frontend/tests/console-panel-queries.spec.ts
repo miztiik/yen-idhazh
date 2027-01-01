@@ -45,8 +45,9 @@ import {
 import { RecoveryNoteSchema, StopReasonSchema } from '../../packages/common-contracts/src/schemas/gardener-fault.schema';
 import { layoutGardenerAttempts } from '../src/lib/console/operations/layout-gardener-attempts';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
-import { corpusProgress, nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
-import { deriveCorpusView, itemRectX, yieldPartsOf } from '../src/lib/console/operations/corpus-charts';
+import { nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
+import { corpusFlowParts, deriveCorpusView, itemRectX } from '../src/lib/console/operations/corpus-charts';
+import { corpusDayFlow } from '../src/lib/console/operations/corpus-day-flow';
 import { parseDailyCronMinutes } from '../src/lib/server/config';
 import type { DeclaredPanelQuery } from '../src/lib/console/queries/declared-query';
 
@@ -59,26 +60,7 @@ const itemWindowQuery = {
 	span: 'window'
 } as const satisfies DeclaredPanelQuery;
 
-test('corpus progress takes the greatest verified replacement count and keeps zero distinct from null', () => {
-	const run = {
-		date: '2026-11-30', run_id: '2026-11-30-1', attempt: 1, observed_at_utc: '2026-11-30T09:00:00Z',
-		trigger: 'scheduled', status: 'unchanged', input_coverage: 'read', rows_after: 5000,
-		rotation_month: '2026-11', capacity_rows: 5000, month_target_rows: 500, month_replaced_after: 50
-	};
-	const parsed = parseCorpusRuns([run, { ...run, attempt: 2, observed_at_utc: '2026-11-30T10:00:00Z',
-		month_replaced_after: 20 }, { ...run, attempt: 3, status: 'failed', rows_after: null,
-		rotation_month: null, month_replaced_after: null }, { ...run, attempt: 0 }]);
-	expect(parsed.ignored).toBe(1);
-	expect(corpusProgress(parsed.runs, { start: run.date, end: run.date }).progress?.month_replaced_after).toBe(50);
-	const next = corpusProgress(parsed.runs, { start: run.date, end: '2026-12-01' });
-	expect(next.progress).toBeNull();
-	expect(next.previous?.month_replaced_after).toBe(50);
-	expect(next.stored?.rows_after).toBe(5000);
-	expect(corpusProgress(parseCorpusRuns([{ ...run, rows_after: 0, month_replaced_after: 0 }]).runs,
-		{ start: run.date, end: run.date }).progress?.month_replaced_after).toBe(0);
-});
-
-test('corpus chart derivation partitions intake yield, collapses wide windows to daily grain, and computes next scheduled slot', () => {
+test('corpus chart derivation splits additions from removals, collapses wide windows to daily grain, and computes next scheduled slot', () => {
 	const base = {
 		date: '2026-12-06', digest_date: '2026-12-06', run_id: '2026-12-06-1', attempt: 1,
 		observed_at_utc: '2026-12-06T21:25:50Z', trigger: 'scheduled', status: 'applied', input_coverage: 'read',
@@ -95,9 +77,8 @@ test('corpus chart derivation partitions intake yield, collapses wide windows to
 		observed_items: null, eligible_articles: null, invalid_items: null,
 		fetch_failed_items: null, extract_failed_items: null, quality_rejected_items: null, truncated_candidates: null
 	};
-	const parsed = parseCorpusRuns([base, { ...base, attempt: 2, observed_at_utc: '2026-12-06T22:37:17Z', new_rows: 45, observed_items: 67, fetch_failed_items: 6, extract_failed_items: 13, quality_rejected_items: 0 }, failed]);
-	expect(yieldPartsOf(base)).toEqual({ obs: 80, admitted: 55, held: 4, quality: 1, extract: 14, fetch: 6, invalid: 0 });
-	expect(yieldPartsOf(failed)).toBeNull();
+	const parsed = parseCorpusRuns([base, { ...base, attempt: 2, observed_at_utc: '2026-12-06T22:37:17Z', new_rows: 45, observed_items: 67, fetch_failed_items: 6, extract_failed_items: 13, quality_rejected_items: 0 }, failed, { ...base, attempt: 0 }]);
+	expect(parsed.ignored).toBe(1);
 
 	const byRun = deriveCorpusView({
 		runs: parsed.runs, calendar: ['2026-12-06', '2026-12-07'], unavailableDays: [],
@@ -105,9 +86,31 @@ test('corpus chart derivation partitions intake yield, collapses wide windows to
 	});
 	expect(byRun.effectiveGrain).toBe('run');
 	expect(byRun.items).toHaveLength(3);
-	expect(byRun.hasInvalid).toBe(false);
-	expect(byRun.hasZeroObs).toBe(true);
+	expect(byRun.hasUncounted).toBe(true);
 	expect(byRun.totals).toEqual({ total: 3, updated: 2, unchanged: 0, contended: 0, failed: 1 });
+	// Two runs one day and one the next still draw bars of one width.
+	expect(itemRectX(2, 1, 0, 1, byRun.peakRuns, 0, 700).w).toBe(itemRectX(2, 0, 0, 2, byRun.peakRuns, 0, 700).w);
+	// Removals a run's additions do not cover are shown apart from swaps.
+	expect(corpusFlowParts({ newRows: 2, evictedRows: 5, unreplacedRows: 3 })).toEqual({ replaced: 2, grown: 0, unreplaced: 3 });
+	expect(corpusFlowParts({ newRows: 9, evictedRows: 4, unreplacedRows: 0 })).toEqual({ replaced: 4, grown: 5, unreplaced: 0 });
+
+	// A running day compares with the day before up to the same hour.
+	const at = (date: string, time: string, newRows: number) => ({
+		...base, date, run_id: `${date}-${time}`, observed_at_utc: `${date}T${time}:00Z`, new_rows: newRows
+	});
+	const twoDays = parseCorpusRuns([
+		at('2026-12-05', '08:00', 10), at('2026-12-05', '23:00', 40), { ...at('2026-12-06', '09:00', 2), evicted_rows: 5 }
+	]).runs;
+	const calendar = ['2026-12-05', '2026-12-06'];
+	const running = corpusDayFlow(twoDays, calendar, null, '2026-12-06')!;
+	expect(running.now).toMatchObject({ day: '2026-12-06', added: 2, removed: 5, quality: 1 });
+	expect(running.before).toMatchObject({ day: '2026-12-05', added: 10 });
+	expect(running.beforeLabel).toBe('5 Dec by 09:00 UTC');
+	expect(corpusDayFlow(twoDays, calendar, '2026-12-06', '2026-12-07')!.before?.added).toBe(50);
+	const dayByDay = deriveCorpusView({
+		runs: twoDays, calendar, unavailableDays: [], requestedGrain: 'day', plotWidth: 700, minBarSlotPx: 5
+	});
+	expect(dayByDay.items.map((item) => item.unreplacedRows)).toEqual([0, 3]);
 
 	const byDay = deriveCorpusView({
 		runs: parsed.runs, calendar: ['2026-12-06', '2026-12-07'], unavailableDays: [],
@@ -115,7 +118,7 @@ test('corpus chart derivation partitions intake yield, collapses wide windows to
 	});
 	expect(byDay.items).toHaveLength(2);
 	expect(byDay.items[0]!.newRows).toBe(100);
-	expect(byDay.items[0]!.parts?.obs).toBe(147);
+	expect(byDay.items[0]!.unreplacedRows).toBe(0);
 
 	const wideDays = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
 	expect(deriveCorpusView({
@@ -142,7 +145,7 @@ test('corpus chart derivation partitions intake yield, collapses wide windows to
 	// Every bar of a crowded day stays inside its own day slot.
 	const slot = 240 / 14;
 	for (let index = 0; index < 13; index++) {
-		const bar = itemRectX(14, 5, index, 13, 0, 240);
+		const bar = itemRectX(14, 5, index, 13, 13, 0, 240);
 		expect(bar.x).toBeGreaterThanOrEqual(5 * slot);
 		expect(bar.x + bar.w).toBeLessThanOrEqual(6 * slot);
 	}

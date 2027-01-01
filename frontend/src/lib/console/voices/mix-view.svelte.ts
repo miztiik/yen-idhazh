@@ -33,8 +33,8 @@ export interface MixView<T extends HardwareSlot = HardwareSlot>
 
 /** Call during component setup. */
 export function useMixView<T extends HardwareSlot>(source: () => MixSource<T>, recorded: (slot: T) => boolean,
-	floor: number, chart: () => ChartConfig) {
-	let grain = $state<HardwareGrain>('run');
+	floor: number, chart: () => ChartConfig, initialGrain: HardwareGrain = 'run') {
+	let grain = $state<HardwareGrain>(initialGrain);
 	const current = $derived.by(source);
 	const collapsed = $derived(current.dayOnly === true || current.days >= RUN_GRAIN_COLLAPSE_DAYS);
 	const drawn = $derived<HardwareGrain>(collapsed ? 'day' : grain);

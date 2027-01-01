@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Measure",
+    "y": "Percentage or odds"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-4q7qcd6k4z09mqh2",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Seniors 60+ spending 3-5 hrs leisure: 38%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Seniors feeling they use devices right amount: 79%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Seniors reporting device use hurt well-being: 45%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Watching 5+ hrs TV vs up to 1 hr/day: dementia risk +44%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Sedentary older adults' odds of depression: +49%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Seniors with negative impacts who managed usage: 75%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1081-1092","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "38"},
+    {"derived": null,"element_id": "quantity-1203-1214","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "79"},
+    {"derived": null,"element_id": "quantity-1279-1290","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "45"},
+    {"derived": null,"element_id": "quantity-5889-5900","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "44"},
+    {"derived": null,"element_id": "quantity-9734-9745","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "49"},
+    {"derived": null,"element_id": "quantity-13596-13607","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "75"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Screen time and health among older adults",
+  "type": "bar",
+  "version": "2026-11-25"
+}
