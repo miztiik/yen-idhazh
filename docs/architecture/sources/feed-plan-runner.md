@@ -1,6 +1,6 @@
 # Running the isolated feed planner
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2027-01-01
 
 How do the API and CLI execute one real feed plan?
 Both compose the same units. The digest workers read the selected-articles file
@@ -369,10 +369,11 @@ does not prove absence; a successful empty local membership check does.
 Each execution keeps its new sightings separate from the saved baseline.
 
 The [selector](feed-curation.md) scans all admitted numerical records for each
-winner. It chooses the smaller of the article limit and distinct eligible URL
-supply, including through negative scores. Unused slots therefore mean
-exhausted unique supply. Partition assigns workers without reranking or
-backfilling; disabling it does not bypass selection.
+winner. It chooses at most the smaller of the article limit and distinct
+eligible URL supply, and stops early once the best score left is below
+`curate_articles.min_selection_score`. Unused slots therefore mean exhausted
+unique supply or nothing left at the minimum. Partition assigns workers without
+reranking or backfilling; disabling it does not bypass selection.
 
 The same chosen identities produce metadata-only raw/compact Parquet and one
 original-text artifact. Each carries required `word_count` and
@@ -380,8 +381,8 @@ original-text artifact. Each carries required `word_count` and
 the body/work estimate. Known timing remains signed and explicit; unknown
 timing remains null/`unavailable` with zero recency. Both variants carry the
 UTC global-policy cutoff, separate from publication fallback provenance.
-Every parsed identity has one screening, selected, duplicate or capacity
-outcome. Health is batched by execution and actual UTC work day. A small
+Every parsed identity has one screening, selected, duplicate, below-minimum or
+capacity outcome. Health is batched by execution and actual UTC work day. A small
 run row records completed, partial or failed outcome, including an explicit
 empty result. The [ledger reference](../../reference/feed-planner-ledgers.md)
 owns the exact fields and row identities.

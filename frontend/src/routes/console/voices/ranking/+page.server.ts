@@ -14,6 +14,7 @@ export function load() {
 	return {
 		chart: chartConfig(),
 		scoreCeiling: maximumSelectionScore(planner),
+		minimumScore: planner.curate_articles.min_selection_score,
 		feeds: catalog.feeds.filter((feed) => feed.status === 'active').map(({ id, title, publisher_id, weight, url }) => ({
 			id, title, publisher_id, weight, endpoint_key: deriveUrlKey(url)
 		})),

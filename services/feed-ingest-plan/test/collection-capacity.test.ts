@@ -15,6 +15,8 @@ import { runFeedPlan, summarizePlan } from "../src/run-feed-plan";
 
 async function recordedPopulation() {
   const fixture = await recordedPlan();
+  // One feed supplies every item, so the selection minimum would cut the population this test carries.
+  fixture.inputs.harvest.config.curate_articles.min_selection_score = 0;
   const capacity = fixture.inputs.settings.listener.max_stage_batches;
   const count = capacity + 1;
   const source = fixture.inputs.harvest.sources[0]!;
