@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2027-01-01
 Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -398,8 +398,9 @@ bun run --cwd .\services\serve-pipeline-apis test .\test\listener-settings.test.
 The harvester's test of the Gardener's checkpoint reading imports that code, so
 its type check and tests need the Gardener package installed. CI installs both
 and runs the harvester's native suite with the normal selected
-Bun gate. The [API reference](../reference/harvest-corpus-api.md) owns formats,
-bounds, scratch evidence and the publication boundary.
+Bun gate. The [Corpus architecture](../architecture/harvest-corpus.md) owns
+the behavior, and the [API reference](../reference/harvest-corpus-api.md)
+owns exact formats, bounds, scratch evidence and route controls.
 
 For the Gardener (`services/gardener`), install the contracts, every package
 it imports (the delivery, the ledger writer, the listener host, the host fingerprints, the
