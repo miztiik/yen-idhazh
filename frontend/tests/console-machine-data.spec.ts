@@ -140,6 +140,18 @@ test('Serving ranks processors by Digest medians, not sample counts, and falls b
 	expect(servingExtremes([...cohorts, judge], 2).shown).toEqual(chosen.shown);
 });
 
+test('Serving reads a Thinkle run through its own host, and only its serving task', () => {
+	const date = '2026-12-21';
+	const host: Row = { date, run_id: 'run', attempt: 1, unit_id: 'host', version: '2026-11-26',
+		pipeline_name: 'thinkle', task_name: 'write', cpu_model: 'Processor', l3_cache_bytes: 16 * 2 ** 20 };
+	const serving: Row = { date, run_id: 'run', attempt: 1, host_unit_id: 'host', pipeline_name: 'thinkle',
+		task_name: 'serve-thinkle', task_kind: 'model-serving', subject_id: 'writer', 'llamacpp:prompt_tokens_total': 60,
+		'llamacpp:prompt_seconds_total': 2, 'llamacpp:tokens_predicted_total': 30, 'llamacpp:tokens_predicted_seconds_total': 10 };
+	expect(servingCohorts([host], [serving], [date]).map(({ task, samples }) => [task, samples[0]!.rates]))
+		.toEqual([['serve-thinkle', { prefill: 30, decode: 3 }]]);
+	expect(servingCohorts([host], [{ ...serving, task_name: 'serve-summarizer' }], [date])).toEqual([]);
+});
+
 test('Run prompt percentiles and pooled cache are derived independently of the day', () => {
 	const date = '2026-12-21';
 	const rows = [
