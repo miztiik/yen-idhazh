@@ -48,6 +48,8 @@ const DIGEST_WORKFLOW_INPUTS =
 const BUN_TEST_INPUTS = [
 	DIGEST_WORKFLOW_INPUTS,
 	/^(?:packages|config|tests\/fixtures)\//,
+	// The Thinkle docs page's numbers are held to its settings by a Thinkle test.
+	/^docs\/concepts\/thinkle\//,
 	// Native tests read these outside their own packages.
 	/^backend\/idhazh\/tokenizer-budget-readings\.json$/,
 	/^frontend\/src\/lib\/(?:console\/(?:band|judge-draw|judge-observations)|payload\/project)\.ts$/,

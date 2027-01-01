@@ -14,6 +14,7 @@ test('a published docs page runs the site build, and a Markdown page stays docum
 		assert.equal(selectPaths([page]).code, true, page);
 	}
 	assert.equal(selectPaths(['docs/reference/html-docs-pages.md']).code, false);
+	assert.equal(ciAnswer(['docs/concepts/thinkle/index.html']).bun, true, 'the Thinkle test reads the page');
 });
 
 test('native services run their own Bun checks, and the search encoder listener also runs the backend suite', () => {
