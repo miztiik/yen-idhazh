@@ -4,7 +4,7 @@ import { z } from "zod";
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import type { ThinkleSettings } from "@idhazh/common-contracts/config-files/thinkle-settings";
 import { ReplyRefused, type ThinkleCandidate, type ThinklePick } from "./declare-thinkle-contracts";
-import type { Generate } from "./generate-thinkle-reply";
+import type { Generate, ThinkleRequest } from "./generate-thinkle-reply";
 import { cleanLine } from "./sanitize-thinkle";
 
 export type Shuffle = <Value>(values: readonly Value[]) => Value[];
@@ -53,6 +53,13 @@ function replySchema(count: number, picks: number, reasonChars: number): Record<
   };
 }
 
+export function pickRequest(shown: readonly ThinkleCandidate[], prompt: string, settings: ThinkleSettings): ThinkleRequest {
+  return {
+    system: prompt.trim(), user: untrustedBlock(listOffers(shown, settings)), name: "thinkle_pick",
+    schema: replySchema(shown.length, settings.picks, settings.limits.reason), call: settings.calls.pick,
+  };
+}
+
 export async function pickThinkle(input: {
   items: readonly ThinkleCandidate[];
   prompt: string;
@@ -63,11 +70,7 @@ export async function pickThinkle(input: {
 }): Promise<ThinklePick> {
   const { settings } = input;
   const shown = input.shuffle(input.items);
-  const reply = await input.generate({
-    system: input.prompt.trim(), user: untrustedBlock(listOffers(shown, settings)), name: "thinkle_pick",
-    schema: replySchema(shown.length, settings.picks, settings.limits.reason), call: settings.calls.pick,
-    signal: input.signal,
-  });
+  const reply = await input.generate({ ...pickRequest(shown, input.prompt, settings), signal: input.signal });
   const keys = shown.map((_, index) => String(index + 1));
   const parsed = z.strictObject({
     ratings: z.strictObject(Object.fromEntries(keys.map(key => [key, z.int().min(0).max(3)]))),
