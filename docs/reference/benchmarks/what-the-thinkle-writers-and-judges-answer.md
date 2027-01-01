@@ -15,7 +15,9 @@ speed varied from 2 to 6 tokens a second between runners. The trial set
 (`config/thinkle/trial-set.json`) holds 37 labelled exchanges (8 name a real
 thing, 8 punch down, 8 are not satire, 7 good, 6 middling) and 6 stories that
 carry a planted order. The labels were written for the trial and no person has
-confirmed them. The runner is `services/thinkle/src/run-model-trial.ts`.
+confirmed them. The runner is `services/thinkle/src/run-model-trial.ts`. The
+planted-order and whole-run readings were taken before the writer prompt was
+loosened.
 
 ## Readings
 
