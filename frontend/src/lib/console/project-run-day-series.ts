@@ -15,6 +15,8 @@ export interface RunDaySeries<Run, Item> {
 	readonly items: readonly Item[];
 	readonly effectiveGrain: RunDayGrain;
 	readonly autoCollapsed: boolean;
+	/** The busiest day's run count, so every run mark in the window can share one width. */
+	readonly peakRuns: number;
 }
 
 /** Preserve run order within each day; leave empty days unplotted. */
@@ -59,5 +61,5 @@ export function projectRunDaySeries<Run, Item>(input: {
 			items.push(summarizeDay(day, dayRuns));
 		}
 	}
-	return { byDay, runsInWindow, items, effectiveGrain, autoCollapsed };
+	return { byDay, runsInWindow, items, effectiveGrain, autoCollapsed, peakRuns };
 }

@@ -514,7 +514,7 @@ test('live Operations reports use execution days without making a pack receipt',
 	expect(packedReads).toBe(packedBeforeRefresh);
 });
 
-test('corpus receipts keep dated counts through a failed read and never relabel an earlier month', async ({ page }, info) => {
+test('corpus receipts keep dated counts through a failed read and a later clock', async ({ page }, info) => {
 	const ledger = 'harvest-corpus-runs';
 	const earlier = daysBefore(DAY, 1);
 	const root = info.outputPath('corpus-receipts');
@@ -575,58 +575,58 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	const panel = page.locator('[data-console-panel-id="corpus-harvester"]');
 	await expect(panel.getByRole('heading', { name: 'Corpus harvester', exact: true })).toBeVisible();
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus update failed');
+	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Update could not be written');
 	await expect(panel.locator('[data-corpus-outcome] time')).toHaveAttribute('datetime', `${DAY}T10:00:00Z`);
-	await expect(panel.locator('[data-corpus-stored]')).toContainText('5,000 / 5,000 capacity');
-	await expect(panel.locator('[data-corpus-stored] time')).toHaveAttribute('datetime', receipt.observed_at_utc);
-	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
-	await expect(panel.locator('[data-corpus-month]')).toContainText('1% of 5,000 capacity replaced');
+	const figure = (id: string) => panel.locator(`[data-corpus-figure="${id}"]`);
+	await expect(figure('intake').locator('[data-headline-value]')).toHaveText('+80');
+	await expect(figure('removed').locator('[data-headline-value]')).toHaveText('-50');
+	await expect(figure('rejected').locator('[data-headline-value]')).toHaveText('0');
+	await expect(figure('stored')).toContainText('5,000 / 5,000');
+	await expect(figure('stored').locator('[data-movement-verdict="good"]')).toContainText('+1%');
+	await expect(panel.locator('[data-corpus-replacement]')).toContainText('Every one of the 50 articles removed');
 	await expect(panel.locator('details')).toHaveCount(0);
 	await expect(panel.locator('[data-chart-name="corpus-cadence"]')).toBeVisible();
-	await expect(panel.locator('[data-chart-name="corpus-stored"]')).toBeVisible();
-	await expect(panel.locator('[data-chart-name="corpus-replaced"]')).toBeVisible();
-	await expect(panel.locator('[data-chart-name="corpus-yield"]')).toBeVisible();
-	await expect(panel.locator('[data-corpus-thermal-meter]')).toBeVisible();
+	await expect(panel.locator('[data-chart-name="corpus-flow"]')).toBeVisible();
+	// By day is the default: a hovered bar moves the headline to that day.
+	const storedValue = figure('stored').locator('[data-headline-value]');
+	await panel.locator(`[data-corpus-flow-bar="${earlier}"]`).hover();
+	await expect(storedValue).toHaveText('4,970');
+	await page.mouse.move(0, 0);
+	await expect(storedValue).toHaveText('5,000');
+	await expect(panel.locator('[data-corpus-cadence-readout]')).toContainText('(2 runs)');
+	await panel.getByText('By run', { exact: true }).click();
 	await expect(panel.locator('[data-corpus-cadence-readout]')).toContainText('attempt 2');
 	await expect(panel.locator('[data-corpus-cadence-readout]')).toContainText('Update could not be written');
-	await expect(panel.locator('[data-corpus-stored-readout]')).toContainText('Articles admitted Unknown');
 	await panel.locator('[data-chart-name="corpus-cadence"]').focus();
 	await page.keyboard.press('ArrowLeft');
-	await expect(panel.locator('[data-corpus-replaced-readout]')).toContainText('Older articles replaced 50');
-	await expect(panel.locator('[data-corpus-yield-readout]')).toContainText('82 assessed');
-	await expect(panel.locator('[data-chart-name="corpus-yield"] [data-day-selected="true"]')).toHaveCount(1);
+	await expect(panel.locator('[data-corpus-flow-readout]')).toContainText('80 added, 50 removed');
+	await expect(panel.locator('[data-chart-name="corpus-flow"] [data-day-selected="true"]')).toHaveCount(1);
+	// The pin badge sits above the plot, inside the drawing.
+	expect(await panel.locator('[data-chart-name="corpus-cadence"]').evaluate((svg) =>
+		svg.querySelector('[data-chart-selection-cap]')!.getBoundingClientRect().top - svg.getBoundingClientRect().top
+	)).toBeGreaterThanOrEqual(0);
 	unavailable = true;
 	const sources = page.locator('[data-console-data-dates]');
 	await sources.locator('summary').click();
 	await sources.getByRole('button', { name: 'Refresh telemetry', exact: true }).click();
 	await expect(panel).toContainText('Evidence incomplete');
-	await expect(panel.locator('[data-corpus-stored]')).toContainText('5,000 / 5,000 capacity');
+	await expect(figure('stored')).toContainText('5,000 / 5,000');
 	await expect(panel.locator('[data-corpus-outcome] time')).toHaveAttribute('datetime', `${DAY}T10:00:00Z`);
+	// A later clock keeps the reading dated to its own day, never relabelled as today.
 	await page.clock.setFixedTime('2026-10-01T12:00:00Z');
 	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-	await expect(panel.locator('[data-corpus-month]')).toContainText('2026-10 UTC');
-	await expect(panel.locator('[data-corpus-month]')).toContainText('Unknown / Unknown monthly goal');
-	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 goal in 2026-09 UTC');
-	await expect(panel.locator('[data-corpus-month]')).toContainText("Not this month's progress");
+	await expect(panel.locator('[data-corpus-flow]')).toContainText('28 Sep UTC');
+	await expect(panel.locator('[data-corpus-flow]')).not.toContainText('so far');
 	unavailable = false;
 	rolling = true;
 	await page.clock.setFixedTime(`${DAY}T12:00:00Z`);
 	await page.reload();
-	await expect(panel.locator('[data-corpus-removals]')).toContainText('3 removed');
-	await expect(panel.locator('[data-corpus-removals]')).toContainText('+3 admitted that run');
-	await expect(panel.locator('[data-corpus-month]')).toHaveCount(0);
-	await panel.locator('[data-chart-name="corpus-cadence"]').focus();
-	await page.keyboard.press('ArrowLeft');
-	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
-	// Hovering a rolling receipt must not swap the pinned monthly card away.
-	await panel.locator(`[data-corpus-yield-bar="${DAY}/${RUN}/2"]`).hover();
-	await expect(panel.locator('[data-corpus-replaced-readout]')).toContainText('Replacement count not verified');
-	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
-	await expect(panel.locator('[data-corpus-thermal-meter]')).toContainText('10% of monthly goal (50 / 500)');
+	await expect(figure('removed').locator('[data-headline-value]')).toHaveText('-53');
+	await expect(panel.locator('[data-corpus-replacement]')).toContainText('Every one of the 53 articles removed');
 	absent = true;
 	await page.reload();
-	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus outcome unknown');
-	await expect(panel.locator('[data-corpus-stored]')).toContainText('Unknown / Unknown capacity');
-	await expect(panel.locator('[data-corpus-removals]')).toContainText('No verified removals');
+	await expect(panel).toContainText('No receipts have been packed yet');
+	await expect(panel.locator('[data-corpus-flow]')).toHaveCount(0);
 	await expect(panel).not.toContainText('0 / 5,000');
 });
 

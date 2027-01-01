@@ -3,6 +3,7 @@
 	import { onDestroy } from 'svelte';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import { absentHatch } from '$lib/charts/d3/ordered-colour';
+	import { CHART_PIN_TOP } from '$lib/charts/pin-layout';
 	import { CHART_HOVER_EVENT, type ChartHover } from '$lib/charts/readout-hover';
 	import { readoutView } from '$lib/charts/readout-view';
 	import { dayMonth } from '$lib/format';
@@ -24,7 +25,6 @@
 		density,
 		rules,
 		formatInt,
-		formatPct,
 		onHover,
 		onPin,
 		onStep,
@@ -37,7 +37,6 @@
 		density: number;
 		rules: OperationsBlockRules;
 		formatInt: (value: number) => string;
-		formatPct: (value: number) => string;
 		onHover: (next: CorpusSelection | null) => void;
 		onPin: (next: CorpusSelection) => void;
 		onStep: (delta: 'prev' | 'next' | 'first' | 'last') => void;
@@ -49,9 +48,9 @@
 	const dstripeId = `${uid}-dstripe`;
 	const hatchId = `${uid}-hatch`;
 	const hatch = absentHatch({ degrees: 135, gapPx: 2, linePx: 1 });
-	const HEIGHT = 92;
+	const HEIGHT = 98;
 	const LEFT = 44;
-	const TOP = 10;
+	const TOP = CHART_PIN_TOP.top;
 	const BOTTOM = HEIGHT - 24;
 
 	let svgNode = $state<SVGSVGElement | null>(null);
@@ -133,7 +132,7 @@
 		if (svgNode === null) return;
 		const reading = next === null
 			? null
-			: readoutView(corpusHoverFacts('cadence', next.day, next.item, view.unavailable.has(next.day), formatInt, formatPct));
+			: readoutView(corpusHoverFacts('cadence', next.day, next.item, view.unavailable.has(next.day), formatInt));
 		const detail: ChartHover = reading === null || event === undefined
 			? { source: svgNode, reading: null }
 			: { source: svgNode, reading, name: 'corpus-cadence', x: event.clientX, y: event.clientY, footnote: false };

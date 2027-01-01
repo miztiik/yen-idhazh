@@ -730,6 +730,11 @@ html:has(> body > div > .frame > .frame-content > [data-surface='operator']) { s
 	border-radius: var(--radius-sm);
 }
 
+/* Chromium rings a chart's SVG on mouse focus; only the keyboard needs a ring. */
+svg:focus:not(:focus-visible) {
+	outline: none;
+}
+
 [data-surface='operator'] .chart-bar {
 	border-radius: var(--radius-full);
 }
