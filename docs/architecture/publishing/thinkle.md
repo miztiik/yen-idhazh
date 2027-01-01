@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-31
 
-Thinkle is one short satirical exchange a day, written from the day's stories inside an invented world. This page answers how a day's stories become the exchange that publishes, and what each run records. The service is `services/thinkle`; every word, weight, limit and prompt is named in `config/thinkle/settings.json`.
+Thinkle is one short satirical exchange a day, written from the day's stories inside an invented world. This page answers how a day's stories become the exchange that publishes, and what each run records. The service is `services/thinkle`; every word, weight, limit and prompt is named in `config/thinkle/settings.json`. The same flow as an interactive page: [How Thinkle writes a joke](../../concepts/thinkle/index.html), served by the site under `/docs/`.
 
 ## Which stories are read
 
