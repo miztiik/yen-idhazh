@@ -98,7 +98,7 @@
 	.bubble::after { border-block-start-color: var(--balloon); translate: 0 -3px; }
 	.second::before, .second::after { inset-inline-start: 60%; }
 	/* The drawing's top fades into the panel, so no edge shows where one ends and the other starts. */
-	img { display: block; inline-size: 100%; block-size: auto; mask-image: linear-gradient(transparent, black var(--space-5)); }
+	img { display: block; inline-size: 100%; block-size: auto; mask-image: linear-gradient(transparent, black 2%); }
 	summary, .turns button, .story { color: var(--color-accent); min-block-size: 2.75rem; }
 	summary { cursor: pointer; align-content: center; }
 	.story { display: inline-flex; align-items: center; }
@@ -108,7 +108,7 @@
 	@media (max-width: 639px) {
 		.bubbles { grid-template-columns: 1fr; gap: 0; padding-inline: var(--space-3); }
 		.first { margin-inline-end: var(--space-6); }
-		.first::before, .first::after { display: none; }
+		.first::before, .first::after { inset-inline-start: var(--space-4); }
 		.second { margin-inline-start: var(--space-6); }
 	}
 </style>
