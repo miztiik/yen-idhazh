@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Fiscal year",
+    "y": "GDP growth rate"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-c59w94rj382dq43n",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "FY23 new figure","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "FY23 earlier estimate","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "FY22 new figure","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "FY22 earlier estimate","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "FY19 new figure","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "FY18 new figure","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "FY21 contraction (new)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "FY21 contraction (earlier)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-495-500","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "10.6"},
+    {"derived": null,"element_id": "quantity-692-696","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "7.6"},
+    {"derived": null,"element_id": "quantity-516-521","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "11.9"},
+    {"derived": null,"element_id": "quantity-720-724","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "9.7"},
+    {"derived": null,"element_id": "quantity-1277-1281","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "4.2"},
+    {"derived": null,"element_id": "quantity-1294-1298","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "5.5"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1112-1116"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-4.1","version": "2026-11-25"},"element_id": null,"mark_id": "m14","source_text": "4.1%","text": null,"time": null,"unit": "%","value": "-4.1"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1181-1185"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-5.8","version": "2026-11-25"},"element_id": null,"mark_id": "m15","source_text": "5.8%","text": null,"time": null,"unit": "%","value": "-5.8"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India GDP growth by fiscal year",
+  "type": "dot",
+  "version": "2026-11-25"
+}
