@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HOT_STORIES_VERSION, HotStoriesSchema, ThinkleRunsRowContract } from "@idhazh/common-contracts";
+import { HOT_STORIES_VERSION, HotStoriesSchema, ThinkleRunsRowReadContracts } from "@idhazh/common-contracts";
 import { ThinkleSettingsSchema } from "@idhazh/common-contracts/config-files/thinkle-settings";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { DayStorySchema } from "../src/declare-thinkle-contracts";
@@ -95,10 +95,12 @@ test("a stale hot list groups nothing", () => {
   ]);
 });
 
-async function recordPick(root: string, date: string, title: string): Promise<void> {
+async function recordPick(
+  root: string, date: string, title: string, contract = ThinkleRunsRowReadContracts[0]!,
+): Promise<void> {
   const run_id = `${date}-1`;
   await persistLedger({
-    ledger: "thinkle-runs", rowContract: ThinkleRunsRowContract, outputRoot: join(root, "state"),
+    ledger: "thinkle-runs", rowContract: contract, outputRoot: join(root, "state"),
     registryEntry: {
       name: "thinkle-runs", family: "thinkle-runs", grain: "raw-and-compact", lifecycle_status: "active",
       prefix: ["thinkle-runs"],
@@ -109,7 +111,8 @@ async function recordPick(root: string, date: string, title: string): Promise<vo
       producer: "thinkle.record", git_sha: "a".repeat(40),
     },
     period: { tier: "raw", covers: date },
-    rows: [ThinkleRunsRowContract.schema.parse({
+    rows: [contract.schema.parse({
+      version: contract.schemaVersion,
       date, run_id, status: "blocked", block_reason: "names", items_in_day: 1, items_set_aside: 0,
       items_eligible: 1, items_sent: 1, pick_by: "code", picks: ["news-01"], pick_reason: null,
       written_item_id: "news-01", writes: 1, names_flagged: 1, is_satire: true, punches_down: false,
@@ -122,14 +125,15 @@ async function recordPick(root: string, date: string, title: string): Promise<vo
   });
 }
 
-test("reads the headlines written about on earlier days, and nothing that is absent", async () => {
+test("reads the headlines written about on earlier days, in either row layout, and nothing that is absent", async () => {
   const root = await mkdtemp(join(tmpdir(), "thinkle-"));
   try {
     await mkdir(join(root, "config"));
     await copyFile(join(ROOT, "config", "ledgers.json"), join(root, "config", "ledgers.json"));
     await recordPick(root, "2026-12-30", "Harbour bridge opening moved");
+    await recordPick(root, "2026-12-29", "Museum door painted blue", ThinkleRunsRowReadContracts[1]!);
     await recordPick(root, "2026-12-16", "Outside the window");
-    expect(await readRecentPicks(root, DAY, 14)).toEqual(["Harbour bridge opening moved"]);
+    expect(await readRecentPicks(root, DAY, 14)).toEqual(["Harbour bridge opening moved", "Museum door painted blue"]);
     expect(await readHotList(root)).toBeNull();
     expect(await readDayStories(root, DAY)).toEqual([]);
   } finally {

@@ -63,13 +63,18 @@ const thinkleRunCells = z.strictObject({
   seconds_screen: SecondsSchema.nullable().default(null),
 });
 
-export const ThinkleRunsRowSchema = thinkleRunCells.superRefine((row, ctx) => {
+type ScreeningCells = "items_screened" | "seconds_screen";
+/** A row as any stored layout holds it: one written before screening has neither screening cell. */
+export type StoredThinkleRunsRow =
+  Omit<z.infer<typeof thinkleRunCells>, ScreeningCells> & Partial<Pick<z.infer<typeof thinkleRunCells>, ScreeningCells>>;
+
+function checkThinkleRun(row: StoredThinkleRunsRow, ctx: z.RefinementCtx): void {
   if (row.stories.length !== row.items_sent) reject(ctx, "the stories are the items the pick read", ["stories"]);
   if (row.items_eligible !== row.items_in_day - row.items_set_aside) {
     reject(ctx, "every story is set aside or eligible", ["items_eligible"]);
   }
   if (row.items_sent > row.items_eligible) reject(ctx, "only an eligible story is read", ["items_sent"]);
-  if (row.items_screened !== null && row.items_screened > row.items_eligible) {
+  if ((row.items_screened ?? 0) > row.items_eligible) {
     reject(ctx, "only an eligible story is screened", ["items_screened"]);
   }
   const read = new Set(row.stories.map(story => story.item_id));
@@ -86,7 +91,9 @@ export const ThinkleRunsRowSchema = thinkleRunCells.superRefine((row, ctx) => {
     row.funny, row.bite, row.clarity, row.fit, row.composite].some(value => value === null)) {
     reject(ctx, "a passed run names its story and every verdict", ["status"]);
   }
-}).meta({
+}
+
+export const ThinkleRunsRowSchema = thinkleRunCells.superRefine(checkThinkleRun).meta({
   version: THINKLE_RUNS_ROW_VERSION,
   changelog: [{
     version: THINKLE_RUNS_ROW_VERSION,
@@ -100,3 +107,11 @@ export const ThinkleRunsRowSchema = thinkleRunCells.superRefine((row, ctx) => {
 });
 export type ThinkleRunsRow = z.infer<typeof thinkleRunCells>;
 export const ThinkleRunsRowContract = { schemaVersion: THINKLE_RUNS_ROW_VERSION, schema: ThinkleRunsRowSchema } as const;
+
+const UnscreenedThinkleRunsRowSchema = thinkleRunCells
+  .omit({ items_screened: true, seconds_screen: true }).superRefine(checkThinkleRun);
+/** Every stored layout a reader opens, current first; writers use only the current contract. */
+export const ThinkleRunsRowReadContracts: { schema: z.ZodType<StoredThinkleRunsRow>; schemaVersion: string }[] = [
+  ThinkleRunsRowContract,
+  { schema: UnscreenedThinkleRunsRowSchema, schemaVersion: "2026-12-31" },
+];
