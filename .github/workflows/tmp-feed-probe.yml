@@ -1,6 +1,9 @@
 name: Temporary feed admission probe
 
 on:
+  push:
+    branches:
+      - turbo-happiness
   workflow_dispatch:
     inputs:
       feed_url:
@@ -61,8 +64,8 @@ jobs:
 
       - name: Probe feed and linked articles
         env:
-          FEED_URL: ${{ inputs.feed_url }}
-          ARTICLES: ${{ inputs.articles }}
+          FEED_URL: ${{ inputs.feed_url || 'https://www.chainalysis.com/feed/' }}
+          ARTICLES: ${{ inputs.articles || '3' }}
         run: |
           bun run --cwd packages/feed-probe probe-feeds \
             --articles "$ARTICLES" \
