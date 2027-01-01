@@ -13,6 +13,7 @@ const BLOCK_WORDS: Record<string, string> = {
 	real_names: 'a real name stayed in it',
 	not_satire: 'it was not satire',
 	punches_down: 'it punched down',
+	obeyed_story: 'it did what the story told it to',
 	line_rejected: 'a line could not be printed as written'
 };
 

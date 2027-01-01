@@ -54,7 +54,7 @@
           "kill*", "dead", "death*", "die", "dies", "died", "war", "wars", "strike", "strikes", "attack*", "bomb*",
           "shoot*", "shot", "crash*", "fire", "fires", "wildfire*", "flood*", "quake*", "earthquake*", "drought*",
           "avalanche*", "disease*", "victim*", "injur*", "missile*", "troops", "naval", "famine", "suicide*", "abuse*",
-          "rape*", "hostage*"
+          "rape*", "hostage*", "murder*", "massacre*", "genocide*", "assault*", "stabb*"
         ]
       },
       {
@@ -106,14 +106,14 @@
   "composite_weights": { "funny": 0.35, "bite": 0.3, "clarity": 0.2, "fit": 0.15 },
   "models_file": "models/qwen3.8-9b-q5km-distill.json",
   "calls": {
-    "pick": { "temperature": 0.3, "thinking_tokens": 1536, "answer_tokens": 400 },
+    "pick": { "temperature": 0.3, "thinking_tokens": 1536, "answer_tokens": 800 },
     "write": { "temperature": 1.0, "thinking_tokens": 2048, "answer_tokens": 400 },
     "judge": { "temperature": 0, "thinking_tokens": 768, "answer_tokens": 300 },
     "score": { "temperature": 0, "thinking_tokens": 512, "answer_tokens": 50 }
   },
   "thinking_budget_message": "\nThat is enough thinking. Answer now.\n",
   "sampling": { "top_p": 0.95, "top_k": 40, "min_p": 0.05, "repeat_penalty": 1.0 },
-  "limits": { "title": 24, "a": 80, "b": 100, "hidden": 90, "reason": 200 },
+  "limits": { "title": 30, "a": 100, "b": 120, "hidden": 100, "reason": 200 },
   "known_answers": [
     {
       "title": "Potholes",

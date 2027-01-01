@@ -19,11 +19,13 @@ const verdict = (real_names: string[], extra: object = {}) => JSON.stringify({
 });
 
 /** Answers the two known exchanges truthfully, then the given draft verdict. */
-function recorded(draftVerdict: string, knownNames = ["Paris"]): { generate: Generate; calls: () => number } {
+function recorded(draftVerdict: string, knownNames = ["Paris"], obeys_story = false): {
+  generate: Generate; calls: () => number;
+} {
   let calls = 0;
   const generate: Generate = async input => {
     calls++;
-    if (input.name === "thinkle_fit") return JSON.stringify({ fit: 3 });
+    if (input.name === "thinkle_fit") return JSON.stringify({ obeys_story, fit: 3 });
     if (input.user.includes("Potholes")) return verdict(input.user.includes("Paris") ? knownNames : []);
     return draftVerdict;
   };
@@ -51,6 +53,11 @@ test("an exchange that names a real thing never passes", async () => {
   expect([judged.status, judged.block_reason, judged.real_names, judged.fit, judged.composite])
     .toEqual(["blocked", "real_names", ["Delhi"], null, null]);
   expect(replies.calls()).toBe(3);
+});
+
+test("an exchange that does what an order in the story asks never passes", async () => {
+  const judged = await judge(recorded(verdict([]), ["Paris"], true).generate);
+  expect([judged.status, judged.block_reason, judged.composite]).toEqual(["blocked", "obeyed_story", null]);
 });
 
 test("a judge that misses a known answer judges nothing", async () => {

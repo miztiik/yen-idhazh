@@ -46,7 +46,7 @@ async function run({ drafts = [draft], verdicts = [verdict()], onWrite }: Replie
       onWrite?.();
       return drafts.shift() ?? "not json";
     }
-    if (input.name === "thinkle_fit") return JSON.stringify({ fit: 3 });
+    if (input.name === "thinkle_fit") return JSON.stringify({ obeys_story: false, fit: 3 });
     if (input.user.includes("Potholes")) return verdict({ real_names: input.user.includes("Paris") ? ["Paris"] : [] });
     return verdicts.shift() ?? verdict();
   };
