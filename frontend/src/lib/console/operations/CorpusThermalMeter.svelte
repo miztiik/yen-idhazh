@@ -36,13 +36,12 @@
 		lead="{when}{monthText}"
 		value="{formatPct(goalShare * 100)}% of monthly goal ({formatInt(replaced)} / {formatInt(target)})"
 		scale={[
-			'0% Cold (untouched)',
+			'0% none replaced',
 			...(capPct === null ? [] : [`${formatPct(capPct)}% of ${formatInt(capacity)} capacity`]),
-			`100% Hot (${formatInt(target)} goal)`
+			`100% goal met (${formatInt(target)})`
 		]}
 		label="Monthly replacement goal progress"
 		measure={{ max: target, now: replaced, text: `${formatPct(goalShare * 100)}% of monthly goal (${formatInt(replaced)} of ${formatInt(target)})` }}
 		fill={THERMAL_STRIP}
-		faint
 	/>
 </div>
