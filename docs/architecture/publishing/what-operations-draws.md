@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-01
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, Gardener task reports, and retained pack writes under one UTC interval without
@@ -72,8 +72,10 @@ empty Band 1-3 shells showing `Unknown / Unknown`:
   the right card shows actual removals, including zero, not a monthly target.
   A partial daily subtotal is dated to its last contributing receipt.
   The historical monthly chart and meter remain available for windows still
-  on that policy and when pinning a historical reading. New removal totals
-  never enter the historical monthly progress.
+  on that policy and when pinning a historical reading. A pinned monthly
+  reading keeps its card while other days are hovered. Its meter colours only
+  the completed share, blue at the start and red at the goal. New removal
+  totals never enter the historical monthly progress.
 - **Band 3 (Intake yield and rejections):** Normalizes each run's (or day's)
   assessed files (`observed_items`) to 100% stacked columns with rounded tops
   across Admitted, Already held / capped, Quality rejected, Extract failed,

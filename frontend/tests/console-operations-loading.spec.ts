@@ -617,6 +617,11 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	await panel.locator('[data-chart-name="corpus-cadence"]').focus();
 	await page.keyboard.press('ArrowLeft');
 	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
+	// Hovering a rolling receipt must not swap the pinned monthly card away.
+	await panel.locator(`[data-corpus-yield-bar="${DAY}/${RUN}/2"]`).hover();
+	await expect(panel.locator('[data-corpus-replaced-readout]')).toContainText('Replacement count not verified');
+	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
+	await expect(panel.locator('[data-corpus-thermal-meter]')).toContainText('10% of monthly goal (50 / 500)');
 	absent = true;
 	await page.reload();
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus outcome unknown');
