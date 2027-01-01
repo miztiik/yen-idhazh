@@ -14,31 +14,15 @@
 	);
 </script>
 
-<p class="stamp" data-day-stamp>
+<p class="bar-label stamp" data-day-stamp>
 	<span><span class="long">{long}</span><span class="short">{short}</span></span>
-	{#if updatedAt}<small>Updated {otherDay}<time datetime={updatedAt}>{clockUtc(updatedAt)}</time></small>{/if}
+	{#if updatedAt}<small class="bar-meta">Updated {otherDay}<time datetime={updatedAt}>{clockUtc(updatedAt)}</time></small>{/if}
 </p>
 
+<!-- The date and time take their look from site-bar.css; here is only how they stack. -->
 <style>
 	.stamp {
 		display: grid;
-		min-inline-size: 0;
-		margin: 0;
-		border-inline-start: 1px solid var(--color-rule-strong);
-		padding-inline-start: var(--space-2);
-		overflow: hidden;
-		white-space: nowrap;
-		line-height: 1.3;
-	}
-	span {
-		color: var(--color-text-secondary);
-		font-size: var(--text-xs);
-		font-weight: 600;
-	}
-	small {
-		color: var(--color-text-tertiary);
-		font-size: 0.65625rem;
-		font-variant-numeric: tabular-nums;
 	}
 	.long {
 		display: none;
@@ -46,10 +30,9 @@
 	/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
 	@media (min-width: 640px) {
 		.stamp {
-			padding-inline-start: var(--space-3);
-		}
-		span {
-			font-size: var(--text-sm);
+			display: flex;
+			align-items: baseline;
+			gap: var(--space-2);
 		}
 		.long {
 			display: inline;
@@ -58,9 +41,14 @@
 			display: none;
 		}
 	}
+	@media (max-width: 639px) {
+		.stamp small {
+			font-size: 0.65625rem;
+		}
+	}
 	/* Below this the whole time cannot fit, so the date stands alone. */
 	@media (max-width: 359px) {
-		small {
+		.stamp small {
 			display: none;
 		}
 	}

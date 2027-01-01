@@ -23,6 +23,7 @@
 		CORPUS_YIELD_SERIES,
 		corpusItemHeading,
 		deriveCorpusView,
+		type CorpusPlotItem,
 		type CorpusSelection
 	} from './corpus-charts';
 	import {
@@ -106,7 +107,11 @@
 		return newest === null ? null : { day: newest.day, item: newest };
 	});
 	const isPinned = $derived(daySelection.isPinned);
-	const pinnedMonth = $derived(isPinned && activeSelection?.item?.monthTargetRows != null ? activeSelection.item : null);
+	const hasMonthReading = (item: CorpusPlotItem) => item.monthReplacedAfter !== null && item.monthTargetRows !== null;
+	// The pin, not a passing hover, decides which right-hand card is shown.
+	const pinnedMonth = $derived(
+		view.items.find((item) => item.key === daySelection.pinned?.item?.key && hasMonthReading(item)) ?? null
+	);
 	const historicalMonth = $derived(pinnedMonth !== null || progress?.stored?.rotation_month != null);
 
 	const formatter = numberFormatter(useNumberFormat());
@@ -131,14 +136,11 @@
 		const runs = view.byDay.get(day) ?? [];
 		return runs.reduce((sum, row) => sum + (corpusCount(row.new_rows) ?? 0), 0);
 	});
-	const latestVerifiedReplaced = $derived(
-		view.items.findLast((item) => item.monthReplacedAfter !== null && item.monthTargetRows !== null) ?? null
-	);
+	const latestVerifiedReplaced = $derived(view.items.findLast(hasMonthReading) ?? null);
 	const thermalItem = $derived(
-		activeSelection?.item !== null && activeSelection?.item !== undefined &&
-		activeSelection.item.monthReplacedAfter !== null && activeSelection.item.monthTargetRows !== null
+		activeSelection?.item && hasMonthReading(activeSelection.item)
 			? activeSelection.item
-			: latestVerifiedReplaced
+			: pinnedMonth ?? latestVerifiedReplaced
 	);
 	const hasVerifiedStored = $derived(view.items.some((item) => item.rowsAfter !== null));
 	const hasVerifiedReplaced = $derived(latestVerifiedReplaced !== null);

@@ -59,7 +59,8 @@
     {"bytes": 23557,"covers": "2026-12-26","file_sha256": "107ac84696c592137ee89ce54b4b9c8fbaab9466218677049f7dda7b7dee4159","rows": 202},
     {"bytes": 22920,"covers": "2026-12-27","file_sha256": "e6063eaeadf8d61192613d6b3617c49c4ea188e47b087b7bc1a7577c8df3c25f","rows": 179},
     {"bytes": 19619,"covers": "2026-12-28","file_sha256": "d765b35f2f64cb8507e18ef00f4fd90ed252f2426afeea44c51cea59ef9f985a","rows": 105},
-    {"bytes": 24451,"covers": "2026-12-29","file_sha256": "c3a806a933d0c6e1d8c04ba2239514cef6e8e5618a5c84891a44b8741e383446","rows": 218}
+    {"bytes": 24451,"covers": "2026-12-29","file_sha256": "c3a806a933d0c6e1d8c04ba2239514cef6e8e5618a5c84891a44b8741e383446","rows": 218},
+    {"bytes": 23421,"covers": "2026-12-30","file_sha256": "f0a6e466326f68e83eb01221e3427e0acdfd73b00a3d572014e74c6b126dbe9e","rows": 191}
   ],
   "ledger": "host-fingerprint",
   "period": "daily",

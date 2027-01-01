@@ -256,12 +256,12 @@
 
 <div class="console-frame" data-surface="operator" data-console-route={active} data-console-chrome={chrome}>
 	<span class="console-label-measure" aria-hidden="true" use:measureChartLabels={(value) => { labels = value; }}>0123456789</span>
-	<header class="console-topbar console-toolbar" data-site-header data-console-topbar data-scrolled={scrolled ? 'true' : 'false'} bind:this={toolbar} use:hideOnScroll={{ isEnabled: () => !explorer, onChange: followBar }}>
+	<header class="site-bar console-topbar console-toolbar" data-site-header data-console-topbar data-scrolled={scrolled ? 'true' : 'false'} bind:this={toolbar} use:hideOnScroll={{ isEnabled: () => !explorer, onChange: followBar }}>
 		<div class="topbar-left">
 			<SiteMenu {chatName} />
 			<a href="{base}/" class="wordmark">{siteTitle}</a>
-			<span class="crumb-rule" aria-hidden="true"></span>
-			<h1 id="console-route-title" class="route-heading" tabindex="-1">
+			<span class="bar-rule" aria-hidden="true"></span>
+			<h1 id="console-route-title" class="bar-label route-heading" tabindex="-1">
 				<span class="route-title-text">{route.label}</span>
 			</h1>
 			<button
@@ -280,7 +280,7 @@
 			</button>
 			{#if windowSource.activeTabLabel && windowSource.activeTabLabel !== route.label}
 				<span class="crumb-sep topbar-subtab-sep" aria-hidden="true">/</span>
-				<span class="topbar-subtab" data-console-active-tab>{windowSource.activeTabLabel}</span>
+				<span class="bar-label topbar-subtab" data-console-active-tab>{windowSource.activeTabLabel}</span>
 			{/if}
 		</div>
 		{#if !explorer}
@@ -393,13 +393,9 @@
 		position: sticky;
 		inset-block-start: 0;
 		z-index: 30;
-		display: flex;
-		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
 		min-block-size: var(--console-header-min-height);
-		padding: 0.4rem var(--gutter);
-		background: var(--color-bg);
 		border-block-end: 1px solid var(--color-rule);
 		transition:
 			box-shadow var(--dur-fast) var(--ease-standard),
@@ -423,49 +419,17 @@
 	.topbar-left {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: var(--space-2);
 		margin-inline-end: auto;
 		min-inline-size: 0;
 		overflow: hidden;
-	}
-	.wordmark {
-		display: inline-block;
-		flex: none;
-		font-family: var(--font-wordmark, var(--font-display));
-		font-size: 1.35rem;
-		font-weight: 300;
-		line-height: 1.1;
-		letter-spacing: 0.05em;
-		text-decoration: none;
-		white-space: nowrap;
-		background: var(--gradient-wordmark);
-		background-size: 100%;
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
-	}
-	@supports not (background-clip: text) {
-		.wordmark {
-			background: none;
-			color: var(--color-text);
-		}
 	}
 	.crumb-sep {
 		flex: none;
 		color: var(--color-rule-strong);
 		font-weight: 300;
-		font-size: 1.1rem;
+		font-size: var(--bar-label-size);
 		user-select: none;
-	}
-	/* The bar stays within one short row, so the menu takes a smaller box here. */
-	.console-topbar :global(.menu-button) {
-		inline-size: 2.25rem;
-		block-size: 2.25rem;
-	}
-	.crumb-rule {
-		flex: none;
-		align-self: stretch;
-		border-inline-start: 1px solid var(--color-rule-strong);
 	}
 	.topbar-chat {
 		display: inline-flex;
@@ -476,32 +440,8 @@
 		font-weight: 600;
 		white-space: nowrap;
 	}
-	h1 {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		margin: 0;
-		min-inline-size: 0;
-		font-family: var(--font-display);
-		font-size: var(--console-group-title-size);
-		line-height: var(--console-group-title-leading);
-		font-weight: var(--console-group-title-weight);
-		letter-spacing: var(--console-group-title-tracking);
-		white-space: nowrap;
-	}
-	.route-title-text {
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.topbar-subtab {
-		font-family: var(--font-display);
-		font-size: var(--console-panel-title-size);
-		line-height: var(--console-panel-title-leading);
-		font-weight: var(--console-panel-title-weight);
+	.console-topbar .topbar-subtab {
 		color: var(--color-text-secondary);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.topbar-window {
 		display: flex;
@@ -614,7 +554,7 @@
 		.topbar-chat { display: none; }
 		.console-shell { padding-block-start: var(--console-control-gap); }
 		.console-shell :global([data-console-rail]) { display: none; margin-inline: var(--gutter); margin-block-end: var(--console-control-gap); }
-		.route-heading {
+		.console-topbar .route-heading {
 			position: absolute;
 			width: 1px;
 			height: 1px;
@@ -630,13 +570,10 @@
 		.console-topbar {
 			flex-wrap: nowrap;
 			gap: 0.4rem;
-			min-block-size: 3rem;
-			padding: 0.375rem var(--gutter);
+			min-block-size: var(--header-height);
 		}
-		.topbar-left { flex: 1 1 auto; gap: 0.3rem; margin-inline-end: 0; }
-		.wordmark { font-size: 0.97rem; letter-spacing: 0.02em; }
-		.crumb-sep { font-size: 0.9rem; }
-		.crumb-rule { display: none; }
+		.topbar-left { flex: 1 1 auto; margin-inline-end: 0; }
+		.console-topbar .bar-rule { display: none; }
 		.pill-label { max-inline-size: min(8.75rem, 36vw); }
 		.topbar-window, .utc-chip, .topbar-subtab, .topbar-subtab-sep { display: none; }
 		.window-pill { display: inline-flex; }

@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -286,6 +286,8 @@ separate.
 The native corpus service (`services/harvest-corpus`) uses
 `/api/2026-12-06` on the isolated `corpus` listener. Constants live in
 `services/harvest-corpus/src/create-corpus-app.ts`.
+Its ownership, selection and publication boundaries are in
+[the Corpus architecture](../architecture/harvest-corpus.md).
 
 Table J - Corpus operations
 

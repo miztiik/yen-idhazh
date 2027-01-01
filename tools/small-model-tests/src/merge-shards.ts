@@ -55,7 +55,7 @@ if (import.meta.main) {
     };
     // index.html is published, so it holds excerpts and links the site's stylesheets. full.html
     // stays in the run's download, where nothing sits beside it, so it embeds them.
-    const styles = await Promise.all(["tokens.css", "frame.generated.css"]
+    const styles = await Promise.all(["tokens.css", "frame.generated.css", "site-bar.css"]
       .map(name => readFile(join(root, "frontend", "src", "styles", name), "utf8")));
     await writeFile(join(out, "index.html"), renderReportPage({ ...page, fullText: false, inlineCss: null }));
     await writeFile(join(out, "full.html"), renderReportPage({ ...page, fullText: true, inlineCss: styles.join("\n") }));

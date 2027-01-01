@@ -22,7 +22,7 @@ rmSync(join('static', 'docs'), { recursive: true, force: true });
 const listed = {} as { docsSections: { pages: { path: string }[] }[] };
 new Function('globalThis', read(PAGE_LIST))(listed);
 const pages = listed.docsSections.flatMap(section => section.pages.map(page => `docs/${page.path}`));
-const repoUrl = uiConfig().repo_url;
+const { repo_url: repoUrl, chat_name: chatName } = uiConfig();
 
 const loaded = new Set<string>();
 for (const page of pages) {
@@ -37,7 +37,7 @@ for (const file of loaded) {
 		write(file, css);
 		for (const { from, to } of copies) write(to, read(from));
 	} else {
-		write(file, file === PAGE_LIST ? read(file) + describeSite(repoUrl) : read(file));
+		write(file, file === PAGE_LIST ? read(file) + describeSite(repoUrl, chatName) : read(file));
 	}
 }
 for (const { name, source } of Object.values(VENDORED_SCRIPTS)) {

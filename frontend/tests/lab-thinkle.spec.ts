@@ -18,7 +18,7 @@ test('the Thinkle page draws the exchange and keeps the menu quiet while switche
 
 	await page.getByRole('button', { name: 'Menu' }).click();
 	const menu = page.getByRole('navigation', { name: 'Site menu' });
-	await expect(menu.getByRole('group', { name: 'Labs' })).toBeVisible();
+	await expect(menu.getByRole('link', { name: 'Labs', exact: true })).toBeVisible();
 	await expect(menu.getByRole('link', { name: 'Thinkle' })).toHaveCount(0);
 	expect(errors).toEqual([]);
 });

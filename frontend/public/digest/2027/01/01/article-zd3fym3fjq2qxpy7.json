@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category",
+    "y": "Number of people"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-zd3fym3fjq2qxpy7",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "People dead in Gurez avalanche, per federal minister","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "People still missing after the disaster","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "People rescued, per Indian Army","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1253-1262","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "people","value": "65"},
+    {"derived": null,"element_id": "quantity-2810-2819","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "people","value": "26"},
+    {"derived": null,"element_id": "quantity-2853-2863","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "people","value": "100"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Avalanche toll and rescue figures in Indian-administered Kashmir",
+  "type": "bar",
+  "version": "2026-11-25"
+}
