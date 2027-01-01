@@ -1,6 +1,7 @@
 {
-  "version": "2026-12-31",
+  "version": "2027-01-01",
   "changelog": [
+    { "version": "2027-01-01", "change": "Colour the panel and balloons that put the lines inside the drawing." },
     { "version": "2026-12-31", "change": "Declare Thinkle's settings." },
     { "version": "2026-12-31", "change": "Name each factor for the console." },
     { "version": "2026-12-31", "change": "Size the drawing and word the page's turns." },
@@ -9,6 +10,11 @@
   "show_to_readers": false,
   "drawing": "thinkle-engraving.webp",
   "drawing_size": [960, 679],
+  "drawing_tones": {
+    "paper": ["#d3b38b", "#e2c7a3", "#dfc4a2", "#dcc29f", "#d2b18b"],
+    "balloon": "#fbf3e2",
+    "ink": "#2a1f14"
+  },
   "icon_crop": [110, 45, 230],
   "speakers": ["Thinkler", "Thinkleton"],
   "page": {

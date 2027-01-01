@@ -27,7 +27,8 @@
 		<p class="note">{data.words.footer}</p>
 	</header>
 
-	<figure>
+	<figure style:--paper={`linear-gradient(to right, ${data.tones.paper.join(', ')})`}
+		style:--balloon={data.tones.balloon} style:--ink={data.tones.ink}>
 		{#if entry !== null}
 			<div class="bubbles" data-thinkle-exchange>
 				<p class="bubble first"><strong>{data.speakers[0]}</strong> {entry.a}</p>
@@ -70,32 +71,34 @@
 		padding-block: var(--space-6) var(--space-8);
 	}
 	.when, .note { color: var(--color-text-secondary); font-size: var(--text-sm); }
-	figure { margin: 0; }
-	.bubbles { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: var(--space-4); }
+	/* The lines and the drawing share one sheet of paper, so the words belong to the picture. */
+	figure { margin: 0; overflow: hidden; border-radius: var(--radius-lg); background: var(--paper); }
+	.bubbles { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: var(--space-4); padding: var(--space-4) var(--space-4) 0; }
 	.bubble {
 		position: relative;
 		margin-block-end: var(--space-4);
-		border: 1px solid var(--color-rule-strong);
+		border: 2px solid var(--ink);
 		border-radius: var(--radius-xl);
-		background: var(--color-surface-raised);
+		background: var(--balloon);
 		padding: var(--space-3) var(--space-4);
-		color: var(--color-text);
+		color: var(--ink);
 		font-size: var(--text-lg);
 		line-height: var(--leading-lg);
-		box-shadow: var(--shadow-sm);
 	}
-	.bubble strong { display: block; color: var(--color-text-secondary); font-size: var(--text-xs); }
+	.bubble strong { display: block; font-size: var(--text-xs); letter-spacing: 0.04em; text-transform: uppercase; }
 	/* The tail points down at whoever is speaking: the left chair, then the right. */
-	.bubble::after {
+	.bubble::before, .bubble::after {
 		content: '';
 		position: absolute;
 		inset-block-start: 100%;
 		inset-inline-start: 30%;
 		border: var(--space-2) solid transparent;
-		border-block-start-color: var(--color-rule-strong);
+		border-block-start-color: var(--ink);
 	}
-	.second::after { inset-inline-start: 60%; }
-	img { display: block; inline-size: 100%; block-size: auto; border-radius: var(--radius-lg); }
+	.bubble::after { border-block-start-color: var(--balloon); translate: 0 -3px; }
+	.second::before, .second::after { inset-inline-start: 60%; }
+	/* The drawing's top fades into the panel, so no edge shows where one ends and the other starts. */
+	img { display: block; inline-size: 100%; block-size: auto; mask-image: linear-gradient(transparent, black var(--space-5)); }
 	summary, .turns button, .story { color: var(--color-accent); min-block-size: 2.75rem; }
 	summary { cursor: pointer; align-content: center; }
 	.story { display: inline-flex; align-items: center; }
@@ -103,9 +106,9 @@
 	.turns button:disabled { color: var(--color-text-tertiary); }
 	/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. */
 	@media (max-width: 639px) {
-		.bubbles { grid-template-columns: 1fr; gap: 0; }
+		.bubbles { grid-template-columns: 1fr; gap: 0; padding-inline: var(--space-3); }
 		.first { margin-inline-end: var(--space-6); }
-		.first::after { display: none; }
+		.first::before, .first::after { display: none; }
 		.second { margin-inline-start: var(--space-6); }
 	}
 </style>
