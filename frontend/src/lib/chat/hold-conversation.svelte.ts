@@ -24,6 +24,7 @@ import type { Ranking } from '../../../../packages/curious-chat/src/summarise-ra
 import { watchHidden } from '../../../../packages/curious-chat/src/watch-hidden';
 import type { HeldChatJudges } from './hold-chat-judges.svelte';
 import { reasonOf, type ChatRecorder, type HeldModel } from './hold-chat-model.svelte';
+import { ModelRunError } from './model-run-error';
 
 export interface SourceStory {
 	date: string;
@@ -108,6 +109,8 @@ export class ShownTurn {
 	readonly id: number;
 	/** True when the question was suggested under the answer before it. */
 	readonly followUp: boolean;
+	/** True when the model itself failed, so another model may answer. */
+	modelFailed = false;
 
 	constructor(id: number, question: string, followUp = false) {
 		this.id = id;
@@ -242,6 +245,7 @@ export class Conversation {
 		} catch (error) {
 			turn.record.error = reasonOf(error);
 			turn.record.model = held.model;
+			turn.modelFailed = error instanceof ModelRunError;
 			turn.phase = 'failed';
 			this.record('curious-chat.answer.failed', $state.snapshot(turn.record));
 		} finally {

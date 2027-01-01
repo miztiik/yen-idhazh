@@ -33,6 +33,10 @@ import {
 	BrowserSpeechConfigSchema,
 	type BrowserSpeechConfig
 } from '../../../../packages/common-contracts/src/schemas/config-files/browser-speech-config.schema';
+import {
+	ThinkleSettingsSchema,
+	type ThinkleSettings
+} from '../../../../packages/common-contracts/src/schemas/config-files/thinkle-settings.schema';
 export type { ConsoleStyleConfig, ConsoleType } from '../console/console-style';
 
 export { routeConsolesFrom } from '../console/route-console';
@@ -775,7 +779,7 @@ interface RawConfig {
  * leading-block
  * knobs are read by the pipeline, which decides the block at assemble and
  * publishes the answer on the day - the page draws what it is handed and
- * re-decides nothing. The four `offline_` knobs are read by
+ * re-decides nothing. The `offline_` knobs are read by
  * `scripts/build-worker-switch.mjs`, which bakes them into the service worker
  * and into the file that retires it.
  * `items_per_topic` is retired and read by nothing at all.
@@ -802,13 +806,16 @@ const BUILD_ONLY_KEYS = [
 	'offline_version',
 	'offline_retired_through',
 	'offline_days_kept',
-	'offline_bytes_kept'
+	'offline_bytes_kept',
+	'offline_isolate_pages'
 ] as const;
 
 /** The `digest` block: everything `UiConfig` holds, plus the knobs
  * `uiConfig()` deliberately leaves out of what it hands a browser. */
 type DigestBlock = Partial<UiConfig> &
-	Partial<Record<(typeof BUILD_ONLY_KEYS)[number], number>>;
+	Partial<Record<Exclude<(typeof BUILD_ONLY_KEYS)[number], 'offline_isolate_pages'>, number>> & {
+		offline_isolate_pages?: boolean;
+	};
 
 /** Shared console and explorer knobs. `consoleConfig()` keeps only its declared fields. */
 type ConsoleBlock = Partial<ConsoleConfig> & Partial<Record<`explorer_${string}`, any>>;
@@ -1166,6 +1173,11 @@ export function explorerConfig(): ExplorerConfig {
 		counter_from_share: consoleBlock.explorer_counter_from_share ?? EXPLORER_DEFAULTS.counter_from_share,
 		examples: consoleBlock.explorer_examples ?? EXPLORER_DEFAULTS.examples
 	};
+}
+
+/** Thinkle's committed settings, checked as the producer checks them. */
+export function thinkleSettings(): ThinkleSettings {
+	return ThinkleSettingsSchema.parse(readJson('config', 'thinkle', 'settings.json'));
 }
 
 /** The named console files, validated before Vite defines the browser value. */

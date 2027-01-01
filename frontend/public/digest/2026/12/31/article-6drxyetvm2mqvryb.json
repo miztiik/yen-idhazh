@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "State / Centre share of assistance sought (%) and amounts (Rs crore)",
+    "y": "Amount or percentage"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-6drxyetvm2mqvryb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Karnataka share of assistance sought","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Maharashtra share of demand received","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4251-4262","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "12"},
+    {"derived": null,"element_id": "quantity-4379-4393","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "25.19"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Drought Assistance vs State Demand in Karnataka",
+  "type": "dot",
+  "version": "2026-11-25"
+}

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { env } from '@huggingface/transformers';
 import { setChatRuntime } from '../src/lib/chat/set-chat-runtime';
 
-test('the chat runtime removes the ignored high-performance preference without loading a model', () => {
+test('the chat runtime removes the ignored high-performance preference without loading a model', async () => {
 	const onnx = env.backends.onnx;
 	const webgpu = onnx.webgpu;
 	const wasm = onnx.wasm;
@@ -21,10 +21,11 @@ test('the chat runtime removes the ignored high-performance preference without l
 
 	try {
 		webgpu.powerPreference = 'high-performance';
-		setChatRuntime(
+		await setChatRuntime(
 			env,
 			{ modelHost: 'https://models.example.test', siteUrl: 'https://site.example.test/' },
 			null,
+			{ count: 1, startTimeoutMs: 0 },
 			() => {}
 		);
 		expect(webgpu.powerPreference).toBeUndefined();

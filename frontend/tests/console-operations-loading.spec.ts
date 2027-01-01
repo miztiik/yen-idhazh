@@ -617,6 +617,11 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	await panel.locator('[data-chart-name="corpus-cadence"]').focus();
 	await page.keyboard.press('ArrowLeft');
 	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
+	// Hovering a rolling receipt must not swap the pinned monthly card away.
+	await panel.locator(`[data-corpus-yield-bar="${DAY}/${RUN}/2"]`).hover();
+	await expect(panel.locator('[data-corpus-replaced-readout]')).toContainText('Replacement count not verified');
+	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
+	await expect(panel.locator('[data-corpus-thermal-meter]')).toContainText('10% of monthly goal (50 / 500)');
 	absent = true;
 	await page.reload();
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus outcome unknown');
@@ -625,7 +630,7 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	await expect(panel).not.toContainText('0 / 5,000');
 });
 
-test('mobile Operations A1 chrome fits 48px bar, 4 zero-clip tabs, inline Corpus header, StoneGroove popover and route sheet at 390x844', async ({ page }, info) => {
+test('mobile Operations A1 chrome fits 48px bar, 5 zero-clip tabs, inline Corpus header, StoneGroove popover and route sheet at 390x844', async ({ page }, info) => {
 	const mobileDay = '2026-08-20';
 	const root = info.outputPath('mobile-operations-chrome');
 	await buildRows(root, 'harvest-corpus-runs', [{
@@ -686,7 +691,7 @@ test('mobile Operations A1 chrome fits 48px bar, 4 zero-clip tabs, inline Corpus
 		})
 	}));
 	expect(tabGeometry.overflows).toBe(false);
-	expect(tabGeometry.items).toHaveLength(4);
+	expect(tabGeometry.items).toHaveLength(5);
 	for (const item of tabGeometry.items) {
 		expect(item.left).toBeGreaterThanOrEqual(0);
 		expect(item.right).toBeLessThanOrEqual(390);

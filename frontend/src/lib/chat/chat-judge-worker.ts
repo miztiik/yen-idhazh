@@ -6,9 +6,10 @@ import {
 	type Judges
 } from '../../../../packages/curious-chat/src/load-helper-models';
 import { setChatRuntime, type RuntimeSite } from './set-chat-runtime';
+import type { ThreadPlan } from '../../../../packages/curious-chat/src/start-on-threads';
 
 export type JudgeWorkerRequest =
-	| ({ type: 'load'; reranker: HelperModel; verifier: HelperModel } & RuntimeSite)
+	| ({ type: 'load'; reranker: HelperModel; verifier: HelperModel; threads: ThreadPlan } & RuntimeSite)
 	| { type: 'relevance'; query: string; passages: string[] }
 	| { type: 'entailment'; pairs: [string, string][] };
 
@@ -32,7 +33,7 @@ scope.onmessage = async ({ data }) => {
 	try {
 		if (data.type === 'load') {
 			judges = await loadJudges(data, 'wasm', (env) =>
-				setChatRuntime(env, data, null, (bytes) => scope.postMessage({ type: 'progress', bytes })));
+				setChatRuntime(env, data, null, data.threads, (bytes) => scope.postMessage({ type: 'progress', bytes })));
 			scope.postMessage({ type: 'loaded' });
 			return;
 		}

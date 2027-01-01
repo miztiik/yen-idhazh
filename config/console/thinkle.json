@@ -1,0 +1,15 @@
+{
+  "panel_groups": [
+    {
+      "id": "thinkle-runs",
+      "title": "",
+      "panels": ["thinkle-runs-by-day", "thinkle-verdicts", "thinkle-choice", "thinkle-score-spread", "thinkle-influence"]
+    }
+  ],
+  "judged": ["thinkle-runs-by-day", "thinkle-verdicts", "thinkle-choice", "thinkle-score-spread", "thinkle-influence"],
+  "knobs": {
+    "factor_present_at": 0.5,
+    "influence_min_days": 20,
+    "influence_z": 1.64
+  }
+}

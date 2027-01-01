@@ -11,7 +11,9 @@ export const CHAT_EVENT_SOURCE = "/packages/curious-chat";
 export const CHAT_EVENT_DATA = {
   "curious-chat.model.loaded": ExportedModelSchema,
   "curious-chat.model.rejected": LoadAttemptSchema,
-  "curious-chat.helpers.loaded": z.strictObject({ reranker: z.string(), verifier: z.string() }),
+  "curious-chat.helpers.loaded": z.strictObject({
+    reranker: z.string(), verifier: z.string(), threads: z.int().positive(),
+  }),
   "curious-chat.helpers.failed": z.strictObject({ reason: z.string() }),
   "curious-chat.query.rewritten": QueryStageSchema,
   "curious-chat.stories.reranked": z.strictObject({ candidates: z.array(CandidateSchema) }),

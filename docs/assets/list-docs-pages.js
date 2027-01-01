@@ -48,6 +48,7 @@
 			['concepts/curious-chat/write-and-check.html', 'Write and check'],
 			['concepts/curious-chat/models.html', 'Models'],
 			['concepts/curious-chat/what-is-kept.html', 'What is kept']
-		])
+		]),
+		section('Thinkle', 2, [['concepts/thinkle/index.html', 'Overview']])
 	]);
 })(globalThis);

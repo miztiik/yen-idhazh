@@ -191,34 +191,18 @@
 
 		.route-tabs[data-tab-count='5'] {
 			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
+			grid-template-columns: auto repeat(4, minmax(0, 1fr));
 			gap: 0;
-			border: 1px solid var(--color-rule);
-			border-radius: var(--console-control-radius);
-			background: var(--color-surface-sunken);
-			overflow: hidden;
+			overflow-x: visible;
+		}
+
+		/* Five short labels share one row only without their glyphs. */
+		.route-tabs[data-tab-count='5'] .tab-glyph {
+			display: none;
 		}
 
 		.route-tabs[data-tab-count='5'] .route-tab {
-			justify-content: flex-start;
-			padding-inline: 0.625rem;
-			border-radius: 0;
-			border-block-end: 1px solid var(--color-rule);
-			white-space: normal;
-			text-align: start;
-		}
-
-		.route-tabs[data-tab-count='5'] .route-tab:nth-child(odd):not(:last-child) {
-			border-inline-end: 1px solid var(--color-rule);
-		}
-
-		.route-tabs[data-tab-count='5'] .route-tab:nth-child(5) {
-			grid-column: 1 / -1;
-			border-block-end: 0;
-		}
-
-		.route-tabs[data-tab-count='5'] .route-tab[aria-selected='true'] {
-			background: var(--color-surface);
+			padding-inline: 0.2rem;
 		}
 
 		.route-tab {

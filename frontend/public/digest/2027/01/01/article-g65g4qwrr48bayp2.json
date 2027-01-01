@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year of conflict",
+    "y": "Net territory gained (sq km)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-g65g4qwrr48bayp2",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Russia's net gain Jan-Nov 2025, per Black Bird Group analysis","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Russia's net gain Jan-Nov 2026, per Black Bird Group analysis","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Ukraine general staff figure for the year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-680-688","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "sq","value": "4232"},
+    {"derived": null,"element_id": "quantity-630-636","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "sq","value": "562"},
+    {"derived": null,"element_id": "quantity-762-768","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "sq","value": "600"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Black Bird Group estimate of Russia's territorial advance","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Black Bird Group estimate of Russia's territorial advance","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Russia's net gain","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Russia's territorial gain by year",
+  "type": "bar",
+  "version": "2026-11-25"
+}

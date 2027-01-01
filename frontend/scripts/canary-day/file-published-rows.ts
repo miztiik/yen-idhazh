@@ -5,6 +5,7 @@ import { PUBLISHED_ROW_SCHEMA_VERSION } from '../../../packages/common-contracts
 import { SEEN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/seen-row.schema';
 import { SELECTED_TOP_STORY_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selected-top-story-row.schema';
 import { SELECTION_RUN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selection-run-row.schema';
+import { THINKLE_RUNS_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/thinkle-runs-row.schema';
 import { UNIT_SCORE_ALGORITHM_VERSION } from '../../../packages/common-contracts/src/unit-score-algorithm-version';
 import { DATE, FIXTURE_SHA, fixtureWriter, SCORE_RUN_ID } from './declare-canary-day';
 import { readRepoJson } from './read-canary-settings';
@@ -72,6 +73,26 @@ const leadStories = [
 	}
 ];
 
+/** One passed run, so the console's Thinkle panels have a day to draw. */
+const thinkleRun = {
+	version: THINKLE_RUNS_ROW_VERSION, date: DATE, run_id: SCORE_RUN_ID, status: 'passed', block_reason: null,
+	items_in_day: 12, items_set_aside: 4, items_eligible: 8, items_sent: 2, pick_by: 'model', picks: ['ai-01'],
+	pick_reason: 'The new rule promises speed but adds a second form to every single request.',
+	written_item_id: 'world-01', writes: 2, names_flagged: 0, is_satire: true, punches_down: false, hidden_adds: true,
+	funny: 2 / 3, bite: 1, clarity: 1, fit: 1, composite: 0.88, writer_model: 'canary-model', judge_model: 'canary-model',
+	seconds_rank: 1, seconds_pick: 700, seconds_write: 750, seconds_judge: 400,
+	stories: [
+		{
+			item_id: 'ai-01', title: 'Faster permits will need one extra form', event_id: null, rank: 1, shown_position: 2,
+			factors: [{ name: 'coverage', value: 0.5 }, { name: 'contradiction', value: 1 }], score: 0.7, rating: 1
+		},
+		{
+			item_id: 'world-01', title: 'Ferry timetable to be reviewed again', event_id: null, rank: 2, shown_position: 1,
+			factors: [{ name: 'coverage', value: 0.3 }, { name: 'contradiction', value: 0 }], score: 0.3, rating: 1 / 3
+		}
+	]
+};
+
 function publishedRows(): Partial<Record<LedgerName, readonly object[]>> {
 	return {
 		'council-run-records': councilRecords(),
@@ -83,7 +104,8 @@ function publishedRows(): Partial<Record<LedgerName, readonly object[]>> {
 		seen: [{ version: SEEN_ROW_VERSION, url_key: URL_KEY, first_seen_at: `${DATE}T05:00:00Z`, first_seen_run: SCORE_RUN_ID }],
 		published: [{ version: PUBLISHED_ROW_SCHEMA_VERSION, url_key: URL_KEY, published_on: DATE, item_id: 'ai-01' }],
 		'selection-runs': [selectionRun],
-		'selected-top-stories': leadStories
+		'selected-top-stories': leadStories,
+		'thinkle-runs': [thinkleRun]
 	};
 }
 

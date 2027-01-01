@@ -291,9 +291,8 @@ export async function load(onProgress?: (progress: EncoderProgress) => void): Pr
 				mjs: `${runtime}${ONNX_RUNTIME_FILES.mjs}`,
 				wasm: `${runtime}${ONNX_RUNTIME_FILES.wasm}`
 			};
-			// Single-threaded. Threads need cross-origin isolation, which needs
-			// headers GitHub Pages does not let us set, and the row that rejected
-			// service workers closed the other way of getting them.
+			// One thread: search embeds one short question at a time, and an isolated
+			// page would otherwise let the runtime start more.
 			transformers.env.backends.onnx.wasm.numThreads = 1;
 		}
 

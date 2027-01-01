@@ -1,6 +1,6 @@
 # Agent Bootstrap
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2026-12-31
 
 What to read before answering. Not a ritual - a routing table. Read the page
 that owns what you are about to change, and stop.
@@ -31,6 +31,7 @@ Then read the one page that owns the thing you are changing.
 | Serving a LiteRT model beside llama.cpp | [`../architecture/serve-litert.md`](../architecture/serve-litert.md) |
 | Serving an ONNX model, or adding a build a server runs | [`../architecture/serve-onnx.md`](../architecture/serve-onnx.md) |
 | Turning text into speech, voice models, or their measurements | [`../architecture/synthesize-speech.md`](../architecture/synthesize-speech.md) |
+| Thinkle, the daily satirical exchange (`services/thinkle`, `config/thinkle/`) | [`../architecture/publishing/thinkle.md`](../architecture/publishing/thinkle.md) |
 | The classification reference sets (`services/label-items`) | [`../how-to/measure-a-classifier.md`](../how-to/measure-a-classifier.md) |
 | Narrating the day's digest, its news-reading cases, or its run summary | [`../how-to/narrate-the-digest.md`](../how-to/narrate-the-digest.md) |
 | What a column on the eval row means | [`../concepts/summary-metrics.md`](../concepts/summary-metrics.md) - arrive holding the column name |

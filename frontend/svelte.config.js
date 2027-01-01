@@ -55,7 +55,7 @@ const version = process.env.BUILD_VERSION ? { name: process.env.BUILD_VERSION } 
 
 const staticAdapter = adapter({ fallback: '404.html', strict: false });
 
-const OPERATIONS_TABS = ['publication', 'corpus', 'council', 'gardener'];
+const OPERATIONS_TABS = ['publication', 'corpus', 'council', 'gardener', 'thinkle'];
 
 /** @type {import('@sveltejs/kit').Adapter} */
 const clientEntryAdapter = {
@@ -66,6 +66,7 @@ const clientEntryAdapter = {
 		const entries = [
 			'build/console/data-explorer/index.html',
 			'build/console/operations/index.html',
+			'build/console/thinkle/index.html',
 			...OPERATIONS_TABS.map((tab) => `build/console/operations/${tab}/index.html`)
 		];
 		for (const entry of entries) {
@@ -76,7 +77,7 @@ const clientEntryAdapter = {
 };
 
 // `/`, `/archive/`, `/curious-chat/` and every `/console/` page
-// except Operations and Data explorer ship a prerendered document. The two
+// except Operations, Thinkle and Data explorer ship a prerendered document. The two
 // dated routes ship none - they declare `ssr = false`, so the `404.html`
 // fallback set below answers every dated address and the browser renders it.
 // What a page fetches after that is a reading-path decision and is written down

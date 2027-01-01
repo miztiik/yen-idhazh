@@ -18,7 +18,7 @@ const result: ChatTurnResult = {
   trace: {
     outcome: "answered", query: null, candidates: [], evidence: [], first_try: null, sentences: [], left_out: 0,
     stage_ms: {},
-    helpers: { reranker: null, verifier: null }, metrics: null, follow_ups: null,
+    helpers: { reranker: null, verifier: null, threads: null }, metrics: null, follow_ups: null,
     retrieval: null, check_ms: null, queued_ms: null, helpers_ms: null, hidden_ms: null,
   },
 };

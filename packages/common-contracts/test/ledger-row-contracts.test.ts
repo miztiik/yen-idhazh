@@ -20,6 +20,7 @@ const STAMPS: Readonly<Record<string, string>> = {
   TopicTreeCasesRowContract: "2026-12-29",
   TopicTreeVerdictsRowContract: "2026-12-27",
   TreeSettingTrialsRowContract: "2026-12-28",
+  ThinkleRunsRowContract: "2026-12-31",
 };
 
 function contractNamed(name: string): RowContract {

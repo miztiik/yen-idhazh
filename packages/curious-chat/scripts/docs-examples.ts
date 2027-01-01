@@ -100,6 +100,7 @@ export const SAVED_CONVERSATION: ChatExport = {
   app_commit: null,
   model: {
     id: "gemma-3-1b-gpu", repo: "onnx-community/gemma-3-1b-it-ONNX", revision: null, dtype: "q4", device: "webgpu",
+    threads: 1,
   },
   device: {
     user_agent: "example browser", mobile: false, webgpu: true, shader_f16: false, max_binding_bytes: GIGABYTES_2,
@@ -128,6 +129,7 @@ export const SAVED_CONVERSATION: ChatExport = {
     error: null,
     model: {
       id: "gemma-3-1b-gpu", repo: "onnx-community/gemma-3-1b-it-ONNX", revision: null, dtype: "q4", device: "webgpu",
+      threads: 1,
     },
     trace: {
       outcome: "answered",
@@ -155,7 +157,7 @@ export const SAVED_CONVERSATION: ChatExport = {
       }],
       left_out: 0,
       stage_ms: { query: 2, retrieve: 80, rerank: 310, respond: 4200, score: 700 },
-      helpers: { reranker: "Xenova/ms-marco-MiniLM-L-6-v2", verifier: "Xenova/nli-deberta-v3-xsmall" },
+      helpers: { reranker: "Xenova/ms-marco-MiniLM-L-6-v2", verifier: "Xenova/nli-deberta-v3-xsmall", threads: 4 },
       metrics: {
         faithfulness: 1, context_precision: 1, answer_relevancy: 0.86,
         generated_question: "What changed in the chip export rules?",

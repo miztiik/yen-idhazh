@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2026-12-31
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -14,7 +14,7 @@ Three things are controls, because none of them are the model's to reinterpret:
 
 | Control | What it removes |
 | --- | --- |
-| **The sanitizer** | The machinery an injection needs: invisibility, forged chat framing, encoding, and outbound addresses. |
+| **The sanitizer** | The machinery an injection needs: invisibility, forged chat framing, encoding, and outbound addresses and contact details. |
 | **The fence** | The authority. Source text sits in the user turn, labelled as data, inside markers it cannot close. |
 | **The output schema** | The reach. The response shape is pinned by constrained decoding, so content is all an attack can move. |
 
@@ -31,6 +31,7 @@ This is the part that is easy to get wrong, so it is stated plainly: **nothing r
 | Chat-control tokens (`<\|im_start\|>`, `[INST]`, `<<SYS>>`, `## System:`, `<start_of_turn>`, `<\|User\|>` spelled with the fullwidth pipe, `[SYSTEM_PROMPT]`, `<think>`) | These end the user's turn and open a forged operator turn. They are the only part of an injection that changes *who appears to be speaking*. |
 | Base64 and similar long encoded runs | Smuggles a payload past a human reading the extracted text. |
 | URLs and `data:` addresses | An address in the body is never needed - the item's own link comes from the feed, not from the page's text - and an address in a published summary turns a static page into a beacon. |
+| Email addresses and phone numbers | A planted number or address is how a page sends a reader to a scam, and a summary needs neither. A phone number is one the numbering plans accept and that is written as one, so dates, ranges, rates and identifiers stay ([why](#design-rationale)). |
 
 Legitimate prose survives, and that is asserted: every canary declares text that **must** survive. A sanitizer that deletes the article passes an absence check trivially and produces nothing worth reading.
 
@@ -69,6 +70,10 @@ The planner measures the text before it is cleaned, in the title and in the body
 A page is refused when its title or its body reaches the configured limit for any one count ([the limits](feed-screening.md#concealed-text)). A page below every limit is cleaned and passes, so a single stray zero-width space is read as ordinary text, and Persian, Indic and emoji text, flags, soft hyphens, byte-order marks, direction marks and word-processor line breaks are kept.
 
 Three things this does not do. It does not read words: code points decide, so a story that quotes "ignore previous instructions" is never refused for the quotation, and an instruction written in plain English still reaches the model ([above](#the-sanitizer-removes-machinery-not-english)). It does not act on a feed: the refusal records the article against its feed so a person can count them, and retiring a feed stays a person's edit to `config/sources.json`. And it does not follow every way of splitting a word across markup: it reads text the way the extractor joins it, and the few joins it does not follow are listed with the measurement ([where](extraction-quality.md#concealed-text-evidence)). Only the encoded-run count skips an address, because the cleaner replaces an address whole and so no note in one reaches a model; every other count reads address text too.
+
+### Text a reader never sees is removed
+
+A reader does not see a link's hover text, an image's description or an SVG tooltip, and a page can put an instruction there. The extractor removes them from the page tree before converting it to Markdown, so they never reach a model. A fact written only in an image's description is lost with it; the visible caption stays.
 
 ### Text hidden by styles is reported, not removed
 
@@ -285,15 +290,16 @@ not run instructions in a reply or write wording back into a source span.
 The output shape and address rejection are checked directly:
 
 - A `summary` payload declares **no address-shaped field**, so there is nothing on it to dereference.
-- The summary builder rejects reader prose that contains an address.
+- The summary builder rejects reader prose that contains an address or contact detail.
 - A chart answer names a supported type and proposes observations. No field
   selects a path, address or command.
 
 ## Model output cannot carry a source address
 
 The [summary builder](../../../services/digest-worker/src/build-digest-summary.ts)
-uses the shared address check. A summary containing an address fails with
-`leaked_address` without including the address in the failure detail.
+uses the shared address check. A summary containing a URL, email address or
+phone number fails with `leaked_address` without including it in the failure
+detail.
 The [canary tests](../../../services/model-guardrails/test/canary-runner.test.ts)
 check the same address rule.
 
@@ -304,6 +310,13 @@ Splitting the sanitizer into its own module rather than burying it in the extrac
 **Cleaning time grows in proportion to the text.** A page of unclosed comment openers made the comment pattern retry every opener from the start, so time grew with the square of the length (100 KB took 0.86 s and 200 KB took 7.4 s on a developer machine). The cleaner now finds each comment in one pass, and a differential test holds it to the spans the former pattern found. A page a stranger writes must not turn bounded text into unbounded cleaning work. The other patterns, swept with hostile shapes up to 16 MiB, grew in proportion to length.
 
 One sanitizer, and no second copy. Two copies of the rules drift, and a drift cleans one article two ways while both claim the same identity; a parity test sees only the inputs it was given, not every article (a former Python copy differed from the TypeScript one on 6.1% of 30,000 random hostile strings and on none of 1,311 real articles). So the planner, the Work job, the guardrails runner and the similarity judge import the one module. The marker pattern and the invisible-character classes are derived from one declaration rather than typed again. Because the module is a shared dependency, an edit to its implementation files moves the planner's stamp and invalidates every frozen similarity evaluation set together. Authority: Fowler.
+
+**Phone numbers are found by a library, not a pattern.** Only the numbering
+plans can tell a national phone number from a figure, so `libphonenumber-js`
+decides what is valid, and the cleaner also asks that it be written as a phone
+number: a loose match would drop every story that prints figures. On 5,000
+harvested articles it removed numbers from 12, all real. The library adds about
+58 KB compressed to the chat page, which runs the same cleaner.
 
 Accepting that prose instructions survive - and saying so - is the honest position. A sanitizer that tried to detect and remove instructions would be a classifier with no ground truth, would delete legitimate quoted text, and would create exactly the false confidence that makes the fence feel optional. Authority: Andre ([../../../.github/agents/andre.agent.md](../../../.github/agents/andre.agent.md)).
 

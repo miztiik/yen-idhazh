@@ -56,6 +56,9 @@
     "./config-files/onnx-model": "./src/schemas/config-files/onnx-model.schema.ts",
     "./config-files/server-address": "./src/schemas/config-files/server-address.ts",
     "./config-files/topic-metrics": "./src/schemas/config-files/topic-metrics.schema.ts",
+    "./config-files/thinkle-settings": "./src/schemas/config-files/thinkle-settings.schema.ts",
+    "./config-files/thinkle-examples": "./src/schemas/config-files/thinkle-examples.schema.ts",
+    "./config-files/thinkle-trial-set": "./src/schemas/config-files/thinkle-trial-set.schema.ts",
     "./ledger-catalog": "./src/ledger-catalog.ts",
     "./corpus-layout": "./src/corpus-layout.ts",
     "./utc-publication-window": "./src/utc-publication-window.ts",
@@ -103,6 +106,7 @@
   "dependencies": {
     "@opentelemetry/api": ">=1.9.0",
     "@opentelemetry/core": ">=2.12.0",
+    "libphonenumber-js": ">=1.13.19",
     "zod": "^4.1.12"
   },
   "devDependencies": {

@@ -36,6 +36,8 @@
     "background_days": 31,
     "max_window_days": 92,
     "think": true,
+    "threads": { "max": 4, "start_timeout_ms": 20000 },
+    "retry_next_model": true,
     "step_words": {
       "load": ["Waking the model", "Warming up", "Stretching its legs"],
       "plan": ["Working out what you're asking", "Pondering your question", "Chin-stroking"],

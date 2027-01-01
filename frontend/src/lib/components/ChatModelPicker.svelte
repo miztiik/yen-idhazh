@@ -43,12 +43,18 @@
 
 {#if notice}
 	<p class="note" role="status">
-		{#if notice.kind === 'stepped_down'}
-			{notice.failed} couldn't start here. Send again to try {notice.next}.
+		{#if notice.kind === 'fell_back'}
+			{#if notice.toProcessor}
+				{notice.failed} couldn't run on the graphics chip, so it runs on the processor, which is slower.
+			{:else}
+				{notice.failed} couldn't run here, so this page now uses {notice.used}.
+			{/if}
+		{:else if notice.kind === 'stepped_down'}
+			{notice.failed} couldn't run here. Send again to try {notice.next}.
 		{:else if notice.kind === 'to_processor'}
-			{notice.name} couldn't start on the graphics chip. Send again to try it on the processor, which is slower.
+			{notice.name} couldn't run on the graphics chip. Send again to try it on the processor, which is slower.
 		{:else if notice.kind === 'retry'}
-			{notice.name} couldn't start here. Send again to retry.
+			{notice.name} couldn't run here. Send again to retry.
 			{#if notice.automatic}
 				<button type="button" class="pill" onclick={() => held.choose(null)}>Use Automatic</button>
 			{/if}

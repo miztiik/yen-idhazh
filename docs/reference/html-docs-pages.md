@@ -71,7 +71,10 @@ holds their numbers to the topic run's config and runs their examples through it
 code. The Kurious pages run the chat's own rules and settings, bundled into
 [chat-rules.generated.js](../concepts/curious-chat/chat-rules.generated.js);
 [explain-curious-chat.test.ts](../../packages/curious-chat/test/explain-curious-chat.test.ts)
-fails when the chat moves on. Regenerate the bundle with:
+fails when the chat moves on. The Thinkle page marks each number and its example
+exchange, and
+[explain-thinkle.test.ts](../../services/thinkle/test/explain-thinkle.test.ts)
+holds them to the Thinkle settings and examples. Regenerate the chat bundle with:
 
 ```text
 bun run --cwd packages/curious-chat bundle:docs

@@ -48,11 +48,13 @@ const DIGEST_WORKFLOW_INPUTS =
 const BUN_TEST_INPUTS = [
 	DIGEST_WORKFLOW_INPUTS,
 	/^(?:packages|config|tests\/fixtures)\//,
+	// The Thinkle docs page's numbers are held to its settings by a Thinkle test.
+	/^docs\/concepts\/thinkle\//,
 	// Native tests read these outside their own packages.
 	/^backend\/idhazh\/tokenizer-budget-readings\.json$/,
 	/^frontend\/src\/lib\/(?:console\/(?:band|judge-draw|judge-observations)|payload\/project)\.ts$/,
 	/^(?:backend\/(?:digest-publication|visuals)|services\/digest-(?:publisher|worker))\//,
-	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|label-items|live-telemetry|llama-serving|model-guardrails|pages-publication|persist-state|serve-litert|serve-onnx|serve-pipeline-apis|store-graph|store-vectors|summary-generator|synthesize-speech|top-stories)\//,
+	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|label-items|live-telemetry|llama-serving|model-guardrails|pages-publication|persist-state|serve-litert|serve-onnx|serve-pipeline-apis|store-graph|store-vectors|summary-generator|synthesize-speech|thinkle|top-stories)\//,
 	// The work-shard composer's test reads each wrapper entry its list names.
 	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
 	// The Curious chat evaluation type-checks against the scorer's API declarations.
@@ -145,7 +147,7 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 
 // These have their own Bun checks in CI, and no Python test runs them.
 const NATIVE_SERVICE_INPUTS = [
-	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|gardener|harvest-corpus|host-fingerprints|host-probes|label-items|live-telemetry|llama-serving|model-guardrails|pages-publication|persist-state|serve-onnx|store-graph|store-vectors|top-stories)\//,
+	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|gardener|harvest-corpus|host-fingerprints|host-probes|label-items|live-telemetry|llama-serving|model-guardrails|pages-publication|persist-state|serve-onnx|store-graph|store-vectors|thinkle|top-stories)\//,
 	/^tools\/council-caller\//,
 	/^config\/(?:council-worker-routing|data-delivery-service|top-stories|pages-publication|live-telemetry|persist-state|store-graph|store-vectors)\.json$/,
 	/^config\/(?:corpus-harvester\/harvest-corpus\.json$|judges\/model-guardrails\/)/,

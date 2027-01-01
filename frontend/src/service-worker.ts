@@ -6,7 +6,9 @@
 /** The offline reader.
  *
  * A day a reader has already opened can be read again with no network. That is
- * the whole feature, and it is the only reason this file exists.
+ * why this file exists. It also does what a static host cannot: unless
+ * `ui.offline_isolate_pages` is off, it adds the two headers that let a page use
+ * more than one processor core.
  *
  * **The way out is written before the way in, and it is checked before a single
  * byte is spent.** A worker is the only code this project ships that outlives
@@ -74,6 +76,7 @@
 
 import { base, build, files, version } from '$service-worker';
 import engineAssets from '../.svelte-kit/query-engine-assets.generated.js';
+import { addIsolationHeaders } from '$lib/add-isolation-headers';
 import {
 	BYTES_HELD,
 	DAY_CACHE,
@@ -89,6 +92,7 @@ import {
 import {
 	OFFLINE_BYTES_KEPT,
 	OFFLINE_DAYS_KEPT,
+	OFFLINE_ISOLATE_PAGES,
 	OFFLINE_VERSION
 } from '$lib/offline.generated';
 
@@ -236,15 +240,18 @@ sw.addEventListener('fetch', (event) => {
 	// The way out is never served from a cache. A switch a worker reads out of
 	// its own `Cache` is a switch that says whatever it said last time.
 	if (url.pathname === KILL_URL) return;
-	if (isEncoder(url.pathname)) return;
-	if (ENGINE_PATHS.has(url.pathname)) {
-		event.respondWith(fromEngineCache(request));
+	if (isEncoder(url.pathname)) {
+		// The runtime's thread workers start from its script, which must carry the headers
+		// even with the switch off: a tab isolated before the switch moved still starts them.
+		if (url.pathname.endsWith('.mjs')) event.respondWith(fetch(request).then(addIsolationHeaders));
 		return;
 	}
-
-	event.respondWith(
-		DAY_PAYLOAD.test(url.pathname) ? fromDayCache(request) : fromNetworkFirst(request, url)
-	);
+	const answer = ENGINE_PATHS.has(url.pathname)
+		? fromEngineCache(request)
+		: DAY_PAYLOAD.test(url.pathname)
+			? fromDayCache(request)
+			: fromNetworkFirst(request, url);
+	event.respondWith(OFFLINE_ISOLATE_PAGES ? answer.then(addIsolationHeaders) : answer);
 });
 
 async function fromEngineCache(request: Request): Promise<Response> {

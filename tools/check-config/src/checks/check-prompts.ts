@@ -5,7 +5,9 @@ const PROMPTS = [
   "analyze-article", "classify/digest-editorial", "compare-articles", "evaluate-coherence", "evaluate-consistency",
   "evaluate-fluency", "evaluate-relevance", "generate-evaluation-summary", "generate-summary", "judge-answer-claims",
   "judge-answer-correctness", "plan-visual", "request-summary-length",
-  "small-model/judge-stance", "small-model/pick-tags", "track-topics/digest-event", "track-topics/explain-event",
+  "small-model/judge-stance", "small-model/pick-tags", "thinkle/judge-thinkle", "thinkle/judge-thinkle-score",
+  "thinkle/pick-thinkle", "thinkle/thinkle-world", "thinkle/write-thinkle", "track-topics/digest-event",
+  "track-topics/explain-event",
   "track-topics/label-topic", "track-topics/write-briefing", "write-digest-summary",
 ].map((name) => `prompts/${name}.txt`);
 

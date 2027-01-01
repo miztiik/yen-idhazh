@@ -14,6 +14,7 @@ test('a published docs page runs the site build, and a Markdown page stays docum
 		assert.equal(selectPaths([page]).code, true, page);
 	}
 	assert.equal(selectPaths(['docs/reference/html-docs-pages.md']).code, false);
+	assert.equal(ciAnswer(['docs/concepts/thinkle/index.html']).bun, true, 'the Thinkle test reads the page');
 });
 
 test('native services run their own Bun checks, and the search encoder listener also runs the backend suite', () => {
@@ -258,7 +259,8 @@ test('Voices panel inputs keep narrow route consumers and unknown-path broad cov
 			'console-pipelines-retained-item-cost.spec.ts',
 			'console-pipelines-retained-window.spec.ts', 'console-pipelines-sufficiency.spec.ts',
 			'console-pipelines-timeline-page.spec.ts', 'console-pipelines-window-page.spec.ts',
-			'console-telemetry-heal.spec.ts', 'console-topic-thread.spec.ts', 'console-voices-journey.spec.ts']);
+			'console-telemetry-heal.spec.ts', 'console-thinkle.spec.ts', 'console-topic-thread.spec.ts',
+			'console-voices-journey.spec.ts']);
 });
 
 test('Hardware native readers and representative boundaries remain in the closed inventory', () => {

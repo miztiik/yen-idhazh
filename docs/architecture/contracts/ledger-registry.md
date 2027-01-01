@@ -1,16 +1,14 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-31
 
-A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is its name, one member of `LedgerNameSchema` - and of the Python copy, `LedgerName`, which the encoder study's config loader reads. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
+A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is its name, one member of `LedgerNameSchema`. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. The config check (`tools/check-config`) checks that the two edits agree, and the build stops if they do not.
 
 This page says what each edit holds, what that check refuses, how a family is paused or retired, and which module in `packages/ledger-file-writer` owns each persistence question. Adding a ledger, from its row contract to its first read, is [onboard-a-ledger.md](../../how-to/onboard-a-ledger.md). What each ledger answers, and why it files at the grain it does, is [state-ledgers.md](state-ledgers.md). The shape of a row is [schemas.md](schemas.md). How a contract payload reaches disk under `state/raw/` and `state/compact/` is [persistence.md](persistence.md).
 
 ## One typed name for one ledger
 
-Every ledger here has exactly one name in code: a member of `LedgerNameSchema` in `packages/common-contracts/src/schemas/envelope.schema.ts`. The value is the ledger's own name - its directory - so the directory a writer fills, the directory a named reader addresses and the word an operator types are one string rather than three. The Python copy, `backend/idhazh/contracts/ledger_name.py`, serves the encoder study's config loader. Two of its members may not share a value: an enum takes a repeat as an alias and says nothing, so the repeat is refused when the module loads.
-
-**A Python member's name is spelled from the value and the family, and from nothing else.** A ledger that is its own family is its value in upper snake case: `feed-health` is `FEED_HEALTH`. A ledger inside a family puts the family first: `pair-verdicts` under `content-similarity-judge` is `CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS`. The Python registry refuses a member that breaks the rule when it loads, so a reader who knows the folder knows the name.
+Every ledger here has exactly one name in code: a member of `LedgerNameSchema` in `packages/common-contracts/src/schemas/envelope.schema.ts`. The value is the ledger's own name - its directory - so the directory a writer fills, the directory a named reader addresses and the word an operator types are one string rather than three.
 
 **The value says what the ledger holds, never the kind of thing it is.** A name
 such as `seen` identifies one source of records. A generic name for every ledger
@@ -55,7 +53,7 @@ summary.
 
 ## Families and ledgers
 
-`config/ledgers.json` says which families and ledgers exist, what lifecycle status each family is in, and where each ledger sits. `packages/common-contracts/src/ledger-catalog.ts` validates it, and the config check (`tools/check-config`) holds each family and filing. The encoder study's loader validates its own Python copy.
+`config/ledgers.json` says which families and ledgers exist, what lifecycle status each family is in, and where each ledger sits. `packages/common-contracts/src/ledger-catalog.ts` validates it, and the config check (`tools/check-config`) holds each family and filing.
 
 A **family** is one top-level folder under `state/`. `content-similarity-judge` is one family holding many ledgers; most families hold one ledger of the same name. A family carries what is decided for the folder as a whole: its `name`, its `lifecycle_status`, a one-line `description` of what it holds, the UTC day it was `onboarded`, and its `ledgers`.
 
@@ -311,16 +309,15 @@ production digest writer or label changes.
 
 ## What the registry refuses when it loads
 
-The check runs when the config loads, so each of these stops the build with the offender's name in the message:
+The config check runs these, so each one stops the build with the offender's name in the message:
 
 | The registry | Why it is refused |
 | --- | --- |
-| leaves a `LedgerName` member out of every family | every path and every write asks the registry for the ledger's folder and its family's status, so a ledger with no entry has neither |
+| leaves a `LedgerNameSchema` name out of every family | every path and every write asks the registry for the ledger's folder and its family's status, so a ledger with no entry has neither |
 | lists one ledger twice in a family, or in two families | two entries are two answers about one ledger, and two families are two statuses for it |
 | lists one family twice | one folder with two lists would have two statuses |
 | lists a ledger whose prefix does not start with its family's name | the ledger would sit in one folder and take another folder's status |
 | gives any ledger no prefix at all | its files would sit loose at the top of `state/`, in no family's folder |
-| holds a Python member whose name is not spelled from its family and its value (the Python loader) | a Python name that says something the value does not is a second name a reader has to learn - the rule is in the section on typed names above |
 | gives a `raw-and-compact` ledger a prefix that does not start with its family and end with its value | the door writes under the prefix but the envelope still carries the ledger value, so both ends are load-bearing |
 | gives a `raw-and-compact` ledger that is its own family any prefix other than `[<value>]` | a self-family ledger has no folder between the family and the value |
 | gives a `raw-and-compact` ledger a prefix inside another door ledger's prefix | the outer ledger's raw-day walk would read the inner ledger's files |
@@ -387,7 +384,7 @@ writer emits rows. The steps and checks are [onboard-a-ledger.md](../../how-to/o
 flowchart TB
   subgraph ONBOARD["What a new ledger owes - one change makes every edit"]
     ENTRY["config/ledgers.json<br/>a family: lifecycle_status, description, onboarded<br/>its entry: grain raw-and-compact, prefix"]
-    MEMBER["its name<br/>LedgerNameSchema, and LedgerName for Python"]
+    MEMBER["its name<br/>LedgerNameSchema"]
     CONTRACT["its row contract<br/>TypeScript schema"]
     SHAPE["its key, admission and settle rule<br/>LEDGER_DECLARATIONS"]
     TASK["config/gardener/ compaction declaration<br/>named in task_names, live packing,<br/>36-month yearly expiry"]
@@ -395,7 +392,7 @@ flowchart TB
 
   subgraph LOAD["Load time - typed registry contracts"]
     READ["read and validate the config"]
-    BIJ{"families, ledgers and LedgerName<br/>agree?"}
+    BIJ{"families, ledgers and LedgerNameSchema<br/>agree?"}
     REFUSE["build stops, naming the offender"]
     REG[("the registry, in memory")]
   end
@@ -501,7 +498,7 @@ declares.
 
 **Retention stays with the pass that deletes.** A family's status says whether new rows are written. How long old rows are kept is answered by the retention passes, each from its own knob, and a window written here would be a second place to set it. So pausing a family does not freeze its old rows; pausing the pass that deletes them does.
 
-**The field is `lifecycle_status`, not `state`.** `state` is already the name of the folder every ledger sits in, so `state: paused` in a file that describes `state/` reads as a claim about the folder. `lifecycle_status` says what it is - where in its life the family is - and no key in the file is named `state`. The Python enum is `LedgerLifecycleStatus`, so it cannot be mistaken for the `LifecycleStatus` that `contracts/taxonomy.py` uses for desks, lenses and feeds.
+**The field is `lifecycle_status`, not `state`.** `state` is already the name of the folder every ledger sits in, so `state: paused` in a file that describes `state/` reads as a claim about the folder. `lifecycle_status` says what it is - where in its life the family is - and no key in the file is named `state`.
 
 **The eval ledger is `summary-quality-evals`.** Each row measures one summary's quality; `summary-quality` stays free for fitted quality thresholds. Its ID folder, `summary-quality-evals-index`, was deleted on 2026-10-04 with the lookup it held; the [evaluation design rationale](../../concepts/evaluation.md#design-rationale) says why.
 

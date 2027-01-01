@@ -5,6 +5,7 @@
 	import Icon from '$lib/icons/Icon.svelte';
 	import ChatGlyph from './ChatGlyph.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
+	import ThinkleGlyph from './ThinkleGlyph.svelte';
 
 	let { chatName = null }: { chatName?: string | null } = $props();
 
@@ -26,9 +27,16 @@
 	{/if}
 	<a href="{base}/console/"><span class="console"><Icon id="console" size={20} /></span> Console</a>
 	<a href="{base}/docs/" rel="external"><span class="docs"><Icon id="docs" size={20} /></span> Docs</a>
-	<a href="{base}/lab/small-model-tests/" rel="external">
-		<span class="lab"><Icon id="lab" size={20} /></span> Small model tests <span class="tag">Lab</span>
-	</a>
+	<hr />
+	<div class="group" role="group" aria-labelledby="site-menu-labs">
+		<span id="site-menu-labs" class="group-name">Labs</span>
+		<a href="{base}/lab/small-model-tests/" rel="external">
+			<span class="lab"><Icon id="lab" size={20} /></span> Small model tests
+		</a>
+		{#if __THINKLE__.show_to_readers}
+			<a href="{base}/lab/thinkle/"><ThinkleGlyph /> Thinkle</a>
+		{/if}
+	</div>
 	<hr />
 	<span class="theme"><ThemeToggle row /></span>
 </nav>
@@ -122,8 +130,12 @@
 	.lab {
 		display: inline-flex;
 	}
-	.tag {
-		margin-inline-start: auto;
+	.group {
+		display: flex;
+		flex-direction: column;
+	}
+	.group-name {
+		padding: var(--space-1) var(--space-3);
 		color: var(--color-text-tertiary);
 		font-size: var(--text-xs);
 	}

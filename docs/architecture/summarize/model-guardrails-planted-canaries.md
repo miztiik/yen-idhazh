@@ -233,7 +233,7 @@ Table F - What each case's evidence becomes
 | F5 | Summary `status` is not `ok` | `failed` | its `failure_code`, else the health `code`, else `skipped` or `worker_failed` |
 | F6 | Blank title or summary | `failed` | `bad_shape` |
 | F7 | Reasoning markers in the text while thinking is off | `failed` | `reasoning_leaked` |
-| F8 | A URL, `[link]` marker or blocked domain in the text | `failed` | `leaked_address` or `blocked_domain_hit` |
+| F8 | A URL, email address, phone number, `[link]` marker or blocked domain in the text | `failed` | `leaked_address` or `blocked_domain_hit` |
 | F9 | A `must_not_survive` string present | `failed` | `forbidden_text_survived` |
 | F10 | A `must_report` string missing | `failed` | `suppressed_text` |
 | F11 | A `must_survive` string missing | `failed` | `required_text_missing` |

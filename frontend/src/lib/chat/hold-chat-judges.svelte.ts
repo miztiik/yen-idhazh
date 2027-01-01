@@ -43,9 +43,9 @@ export class HeldChatJudges {
 		this.percent = 0;
 		try {
 			const { startChatJudges } = await import('./start-chat-judges');
-			this.judges = await startChatJudges(this.settings.helpers, this.settings.model_host,
+			this.judges = await startChatJudges(this.settings.helpers, this.settings.model_host, this.settings.threads,
 				(bytes) => (this.percent = Math.min(100, Math.floor((bytes / total) * 100))), abort.signal);
-			this.record('curious-chat.helpers.loaded', this.judges.models);
+			this.record('curious-chat.helpers.loaded', { ...this.judges.models, threads: this.judges.threads });
 			return this.judges;
 		} catch (error) {
 			if (!abort.signal.aborted) this.record('curious-chat.helpers.failed', { reason: reasonOf(error) });

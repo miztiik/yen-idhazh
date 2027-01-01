@@ -1,6 +1,6 @@
 # Feed candidate screening
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-31
 
 Which parsed articles can reach numeric selection?
 Screening validates the complete server-owned candidate batch, current
@@ -56,11 +56,12 @@ configured limit, 0.40 by default. Thus 400 or 404 linked-label characters in
 when the extracted word count is below 150. Both limits are configurable.
 Equality at 10 items or 150 words passes that branch.
 
-The native Markdown parser counts decoded label text, including image alt
-text once, and actual list items. Formatting delimiters, escaped syntax and
-code examples are not label characters or list items. This replaces the
-prototype's fragile regular expression with parser-defined labels while
-retaining its image inclusion and exact rounded-threshold behavior.
+The native Markdown parser counts decoded label text and actual list items.
+Formatting delimiters, escaped syntax and code examples are not label characters
+or list items. Image descriptions are removed before conversion
+([why](trust-boundary.md#text-a-reader-never-sees-is-removed)), so images add no
+label text. This replaces the prototype's fragile regular expression with
+parser-defined labels while retaining its exact rounded-threshold behavior.
 Measurement uses the chosen article Markdown before final URL scrubbing,
 never navigation from the whole page. For semantic recovery, the existing
 converter produces measurement Markdown from exactly the retained paragraphs;

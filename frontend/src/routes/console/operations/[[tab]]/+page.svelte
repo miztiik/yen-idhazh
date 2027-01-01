@@ -25,6 +25,7 @@
 		resolveOperationsTabFromLocation
 	} from '$lib/console/operations/tabs';
 	import CouncilRunsPanel from '../CouncilRunsPanel.svelte';
+	import ThinkleView from '$lib/console/thinkle/ThinkleView.svelte';
 
 	let { data } = $props();
 	const knobs = consoleKnobs();
@@ -78,6 +79,9 @@
 		}
 		if (activeTab === 'council') {
 			return panelSourceNotes(councilSource, reads.council.answer, reads.council.range);
+		}
+		if (activeTab === 'thinkle') {
+			return panelSourceNotes('Thinkle run records', reads.thinkle.answer, reads.thinkle.range);
 		}
 		return [
 			...panelSourceNotes(gardenerSource, reads.gardener.answer, reads.gardener.range),
@@ -158,6 +162,8 @@
 						{:else if id === 'gardener-activity'}
 							<GardenerActivity {viewport} {days} {knobs} {chart} {gardenerConfig} tracks={reads.tracks} reading={reads.gardener}
 								retryingPacks={reads.retryingPacks} onRetryPacks={reads.retryPacks} />
+						{:else if id === 'thinkle'}
+							<ThinkleView {viewport} reading={reads.thinkle} />
 						{/if}
 					{/each}
 				</PanelGroup>

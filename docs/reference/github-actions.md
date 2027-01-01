@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-31
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -13,9 +13,10 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `ci.yml` | `CI` | Pull request; push to `main` | Backend, native TypeScript, site and browser checks, the [Gardener planner's own job](../how-to/run-the-gates.md#independent-typescript-packages-and-services), and the [workflow-file lint](../how-to/run-the-gates.md#workflow-file-lint) when a workflow or action file changes |
 | `digest.yml` | `Content refresh` | Scheduled in UTC; see [workflow](../../.github/workflows/digest.yml) | Digest and production state |
 | `llm-council.yml` | `LLM-COUNCIL` | Scheduled in UTC; see [workflow](../../.github/workflows/llm-council.yml) | Model judges' verdicts |
-| `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh`, `Place new stories` or `CI` on `main`; finished `Small model tests` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
+| `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh`, `Place new stories`, `Thinkle` or `CI` on `main`; finished `Small model tests` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
-| `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
+| `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication`, `Thinkle` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
+| `thinkle.yml` | `Thinkle` | Daily `30 13 * * *` UTC; manual dispatch, with a named day | `state/raw/thinkle-runs/`, `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows; `frontend/public/lab/thinkle/` when a thinkle passes; [how it works](../architecture/publishing/thinkle.md) |
 | `track-topics.yml` | `Track topics` | Daily `30 23 * * *` UTC; manual dispatch | Topic map and report artifacts; `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows |
 | `place-stories.yml` | `Place new stories` | `workflow_run` on `Content refresh` on `main`, unless cancelled or skipped; manual dispatch | The next topic state snapshot; `frontend/public/topics/hot-stories.json`; `placement-decisions` artifact; `state/raw/host-fingerprint/`, `state/raw/task-performance/` and `state/raw/topic-metrics/` rows |
 | `backfill.yml` | `Vector backfill` | none | Repair closed days' vectors |

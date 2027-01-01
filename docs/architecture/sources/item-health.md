@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-31
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -578,8 +578,8 @@ counts; unavailable values are named as such. Other HTTP refusals remain
 `model_refused`.
 
 `copied_source` and `leaked_address` record a reply we refused after it parsed:
-one that copied the article instead of summarizing it, and one that carried an
-address into our own words. The article was fine both times and the model wrote
+one that copied the article instead of summarizing it, and one that carried a
+URL, email address or phone number into our own words. The article was fine both times and the model wrote
 the words, so counting either against the feed would charge a wire service
 for a defect we own.
 
