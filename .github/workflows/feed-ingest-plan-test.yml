@@ -43,7 +43,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   isolated-plan:
@@ -54,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          persist-credentials: true
+          persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.github/actions/upload-run-log/
@@ -122,15 +122,6 @@ jobs:
         if: ${{ cancelled() }}
         run: echo "cancelled=true" >> "$GITHUB_OUTPUT"
 
-      - name: Commit ledgers
-        id: commit
-        if: ${{ always() }}
-        env:
-          FINALIZATION_OPERATION: commit-ledgers
-          CURRENT_RUN_FILES: ${{ steps.plan.outputs.current_run_files }}
-          RUN_CANCELLED: ${{ steps.cancellation.outputs.cancelled == 'true' }}
-        run: bun run services/feed-ingest-plan/scripts/finalize-run-output.ts
-
       - name: Write run report and annotations
         id: report
         if: ${{ always() && inputs.write_report }}
@@ -191,13 +182,12 @@ jobs:
           include-hidden-files: false
           if-no-files-found: error
 
-      - name: Finish and clean up
+      - name: Check run output
         if: ${{ always() }}
         env:
           COLLECTION_OUTCOME: ${{ steps.plan.outcome }}
           PLANNING_COMPLETE: ${{ steps.plan.outputs.planning_complete }}
           FINALIZATION_OUTCOME: ${{ steps.finalize.outcome }}
-          COMMIT_OUTCOME: ${{ steps.commit.outcome }}
           REPORT_OUTCOME: ${{ steps.report.outcome }}
           WRITE_REPORT: ${{ inputs.write_report }}
           UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
