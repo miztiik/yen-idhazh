@@ -53,7 +53,7 @@ runs:
         if [[ -n "$MODELS_FILE" ]]; then args+=(--models-file="$MODELS_FILE"); fi
         bun run --no-install services/llama-serving/src/run-serving-job.ts describe "${args[@]}"
     - name: Restore only the named model assets
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.describe.outputs.cache_paths }}
         key: ${{ steps.describe.outputs.cache_key }}

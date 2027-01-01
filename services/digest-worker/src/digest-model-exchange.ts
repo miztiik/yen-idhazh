@@ -237,6 +237,7 @@ function summaryReplySchema(taxonomy: ActiveTaxonomy) {
     stringEnum([...axis.poles.map(pole => pole.id), axis.decline_id]),
   ]));
   return z.strictObject({
+    ...(process.env.TRIAL_NOTES_FIELD ? { notes_to_summaries: z.array(z.string()).max(5) } : {}),
     title: z.string().min(1),
     summary: z.string().min(1),
     classification: z.strictObject({

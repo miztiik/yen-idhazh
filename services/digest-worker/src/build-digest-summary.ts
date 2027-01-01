@@ -68,6 +68,7 @@ function failedSummary(input: {
 }
 
 const DraftSchema = z.strictObject({
+  notes_to_summaries: z.array(z.string()).optional(),
   title: z.string().min(1),
   summary: z.string().min(1),
   classification: z.strictObject({
