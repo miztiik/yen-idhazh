@@ -484,6 +484,7 @@
 			flex: 1 0 100%;
 			flex-wrap: nowrap;
 			align-items: flex-start;
+			justify-content: flex-start;
 		}
 
 		.panel-tools .panel-action-group {
@@ -495,6 +496,8 @@
 			flex: 1 0 100%;
 			flex-wrap: nowrap;
 			align-items: flex-start;
+			justify-content: flex-start;
+			margin-inline-start: 0;
 			margin-block: 0;
 		}
 

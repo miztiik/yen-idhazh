@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -162,8 +162,9 @@ window has to survive a fresh checkout.
 Its `active/` folder holds configured JSONL slots and a rolling allowance.
 Its `squash-main-history.meta.json` is the separate Gardener-only history
 checkpoint. Frozen examples and reference datasets are siblings, not part of
-this collection. The [API reference](harvest-corpus-api.md) owns the location,
-admission and rolling replacement rules.
+this collection. The [Corpus architecture](../architecture/harvest-corpus.md)
+owns its behavior, and the [API reference](harvest-corpus-api.md) owns exact
+controls.
 
 The Pages workflow uploads `frontend/build` and nothing else, so `state/` cannot
 reach a reader even by accident. Ordinary panels use their staged compact

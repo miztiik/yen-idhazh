@@ -199,6 +199,9 @@ six-stop `THERMAL_STRIP` so it remains high-contrast over colored thermal fills
 in both themes. Dismissible selection chips (`PinChip`, marked `data-pin-chip`)
 keep full pillbox ends (`--radius-full`) and a 45-degree pushpin
 with an outlined handle and a solid pointed needle.
+On a phone, a panel grain selector starts a left-aligned control row under its
+title. Panel query and refresh actions stay on the right, and each selector
+option uses the configured minimum control height.
 
 Loading and partial-read progress reuse **`HorizonBeam.svelte`**: a
 GPU-composited `@keyframes horizon-sweep` (`translate3d(-100%, 0, 0)` ->

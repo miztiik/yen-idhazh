@@ -212,7 +212,7 @@
 
 	@media (max-width: 639px) {
 		.sliding-groove:not([data-groove-size='comfortable']) .sliding-option {
-			min-block-size: 1.9rem;
+			min-block-size: var(--console-control-min-height, 2.75rem);
 			padding: 0.22rem 0.52rem;
 			font-size: 0.75rem;
 		}
