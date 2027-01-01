@@ -4,10 +4,11 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
-import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
+import { runMachineTelemetry, type ServingMeasurement } from "@idhazh/host-probes/machine-telemetry";
 import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { createThinkleCaller } from "./call-thinkle-api";
+import { countModelUse } from "./count-model-use";
 import {
   PIPELINE_NAME, RESULT_FILE, THINKLE_RESULT_VERSION, ThinkleRunResultSchema, type ThinkleRunResult,
 } from "./declare-thinkle-contracts";
@@ -18,7 +19,7 @@ import { startThinkleApi } from "./serve-thinkle-api";
 /** A failed measurement never stops the run; a failed run fails the job. */
 async function measured(input: {
   root: string; directory: string; today: string; runId: string; attempt: number; revision: string;
-  work: () => Promise<DailyThinkle>;
+  work: () => Promise<DailyThinkle>; servingReading: () => ServingMeasurement | null;
 }): Promise<{ result: DailyThinkle; telemetry: PersistedLedgerFile[] }> {
   let done: Promise<DailyThinkle> | undefined;
   const once = () => done ??= input.work();
@@ -36,6 +37,10 @@ async function measured(input: {
       },
       // The model runs in the server's process, so this process's own CPU and memory are not the run's.
       profile: "machine-only",
+      servingReading: () => {
+        const measurement = input.servingReading();
+        return measurement === null ? null : { task_name: "serve-thinkle", measurement };
+      },
       executeTask: async () => { await once(); },
     });
     telemetry = recorded.machineFiles;
@@ -53,10 +58,12 @@ export async function runThinkleTask(input: {
   const { settings } = await loadThinkleConfig(root);
   const preset = await readServingPreset({ configRoot: join(root, "config"), modelsFile: settings.models_file });
   await mkdir(directory, { recursive: true });
-  const server = await startThinkleApi(root);
+  const use = countModelUse();
+  const server = await startThinkleApi(root, use.add);
   try {
     const { result, telemetry } = await measured({
       ...input, today,
+      servingReading: () => use.reading(preset.entry.id),
       work: () => runDailyThinkle({
         date, runId: `${today}-${input.runId}`, settings, model: preset.entry.id,
         call: createThinkleCaller(`http://${settings.api.hostname}:${server.port}`),
