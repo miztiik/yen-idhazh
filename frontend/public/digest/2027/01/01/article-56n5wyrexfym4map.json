@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Eligibility measure",
+    "y": "Minimum threshold (USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-56n5wyrexfym4map",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$20 million operating revenue","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$1 million pre-tax profit","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$25 million market capitalisation","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1413-1424","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "20000000"},
+    {"derived": null,"element_id": "quantity-1533-1543","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "1000000"},
+    {"derived": null,"element_id": "quantity-1640-1651","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "25000000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Minimum threshold (USD)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Minimum threshold (USD)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Minimum threshold (USD)","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "IFSCA IPO-free listing eligibility thresholds",
+  "type": "bar",
+  "version": "2026-11-25"
+}

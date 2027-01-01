@@ -33,7 +33,7 @@
 		<PanelGroup id={ranking.id} title={ranking.title} panels={ranking.panels.length}>
 			<SelectionCurationPanels answer={read.reads.selection.answer} range={read.reads.selection.range} chart={data.chart}
 				names={data.names} publishers={data.publishers} reasons={knobs.top_voices} choiceRows={knobs.why_chosen_rows}
-				scoreCeiling={data.scoreCeiling}/>
+				scoreCeiling={data.scoreCeiling} minimumScore={data.minimumScore}/>
 			<ArticleCurationPanels feeds={read.reads.feeds} selection={read.reads.selection} published={read.reads.published}
 				rejected={read.reads.rejected} chart={data.chart} catalog={data.feeds} publishers={data.publishers} reasons={knobs.top_voices} />
 		</PanelGroup>

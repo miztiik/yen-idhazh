@@ -7,6 +7,11 @@ on:
   schedule:
     # After the 12:20 UTC content refresh.
     - cron: '30 13 * * *'
+  # GitHub delays or drops scheduled runs, so a content refresh that ends after 13:00 UTC also starts today's run.
+  workflow_run:
+    workflows: [Content refresh]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
     inputs:
       date:
@@ -32,7 +37,33 @@ env:
   RUN_DIR: backend/var/thinkle/run
 
 jobs:
+  # An automatic start writes once a day: from 13:00 UTC, and only while no result for today is held.
+  due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      date: ${{ steps.day.outputs.date }}
+      run: ${{ steps.day.outputs.run }}
+    steps:
+      - id: day
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATE: ${{ inputs.date }}
+        run: |
+          date="${DATE:-$(date -u +%F)}"
+          run=true
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            held=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=thinkle-run-$date&per_page=1" --jq .total_count)
+            if [ "$(date -u +%H)" -lt 13 ] || [ "$held" != 0 ]; then run=false; fi
+          fi
+          echo "date=$date" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   write:
+    needs: due
+    if: needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -64,7 +95,7 @@ jobs:
           LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
           LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
           MODELS_FILE: ${{ steps.model.outputs.models_file }}
-          DATE: ${{ inputs.date }}
+          DATE: ${{ needs.due.outputs.date }}
         run: >-
           bun run --no-install services/llama-serving/src/run-serving-job.ts run --config-root config
           --models-file "$MODELS_FILE" --
@@ -75,7 +106,8 @@ jobs:
       - name: Hand the run to the record job
         uses: actions/upload-artifact@v7
         with:
-          name: thinkle-run
+          # Only a recording run's name holds its day as done.
+          name: ${{ (github.event_name != 'workflow_dispatch' || inputs.record) && 'thinkle-run' || 'thinkle-dry-run' }}-${{ needs.due.outputs.date }}
           path: |
             ${{ env.RUN_DIR }}/result.json
             ${{ env.RUN_DIR }}/state
@@ -85,7 +117,7 @@ jobs:
         if: always()
 
   record:
-    needs: write
+    needs: [due, write]
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.record)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -103,7 +135,7 @@ jobs:
         run: bun install --frozen-lockfile --ignore-scripts --cwd services/thinkle
       - uses: actions/download-artifact@v8
         with:
-          name: thinkle-run
+          name: thinkle-run-${{ needs.due.outputs.date }}
           path: ${{ env.RUN_DIR }}
       - name: Land the run row, the page entry and the runner readings
         run: bun run --no-install services/thinkle/src/record-thinkle-run.ts

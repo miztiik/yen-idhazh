@@ -7,7 +7,9 @@ import { isDay } from '../../data/slice-shapes';
 import { machineName } from '../../charts/machine-name';
 import { finiteCell } from '../rates';
 import { modelServerCores } from './model-server-cores';
-import { COUNCIL_PIPELINE, DIGEST_PIPELINE, MODEL_SERVING, SERVE_SUMMARIZER, hostKey, pairedSpeed } from './serving-speed';
+import {
+	COUNCIL_PIPELINE, DIGEST_PIPELINE, MODEL_SERVING, SERVE_SUMMARIZER, SERVE_THINKLE, THINKLE_PIPELINE, hostKey, pairedSpeed
+} from './serving-speed';
 
 export const SERVING_PHASES = ['prefill', 'decode'] as const;
 export type ServingPhase = (typeof SERVING_PHASES)[number];
@@ -24,6 +26,9 @@ export interface ServingCohort {
 	model: string | null;
 	samples: { date: string; rates: RatePair; cores: number | null }[];
 }
+
+/** The one serving task each pipeline times; council names one a judge. */
+const SERVED_TASKS: Readonly<Record<string, string>> = { [DIGEST_PIPELINE]: SERVE_SUMMARIZER, [THINKLE_PIPELINE]: SERVE_THINKLE };
 
 /** A recorded processor and L3 capacity, however its name was cased, or null. */
 function processorOf(host: ReturnType<typeof normalizeHostRow>) {
@@ -56,7 +61,7 @@ export function servingCohorts(hosts: readonly Row[], rows: readonly Row[], date
 	const servings = new Map<string, { row: Row; hostKey: string } | null>();
 	for (const row of rows) {
 		if (!isDay(row.date) || row.task_kind !== MODEL_SERVING ||
-			(row.pipeline_name !== DIGEST_PIPELINE && row.pipeline_name !== COUNCIL_PIPELINE)) continue;
+			(row.pipeline_name !== COUNCIL_PIPELINE && !Object.hasOwn(SERVED_TASKS, String(row.pipeline_name)))) continue;
 		const key = hostKey(row.host_unit_id, row.run_id, row.attempt);
 		if (key !== null) {
 			const dated = JSON.stringify([row.date, key]);
@@ -72,7 +77,7 @@ export function servingCohorts(hosts: readonly Row[], rows: readonly Row[], date
 		const pipeline = row.pipeline_name;
 		const task = row.task_name;
 		if (pipeline !== host.pipeline_name || typeof task !== 'string') continue;
-		if (pipeline === DIGEST_PIPELINE && task !== SERVE_SUMMARIZER) continue;
+		if (Object.hasOwn(SERVED_TASKS, pipeline as string) && task !== SERVED_TASKS[pipeline as string]) continue;
 		if (pipeline === COUNCIL_PIPELINE && (!task.startsWith('serve-') ||
 			host.task_name !== `judge-${task.slice('serve-'.length)}`)) continue;
 		const prefill = pairedSpeed(row[SERVING_SERIES.promptTokens], row[SERVING_SERIES.promptSeconds]);

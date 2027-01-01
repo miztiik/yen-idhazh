@@ -1,10 +1,9 @@
 <script lang="ts">
-	/** Explain a chart on demand with the shared Lucide information icon. */
+	/** Explain a chart on demand with a compact circled information mark. */
 	import { onDestroy, type Snippet } from 'svelte';
 	import { hoverPosition } from '$lib/charts/readout-hover';
-	import Icon from '$lib/icons/Icon.svelte';
 
-	let { label, text = undefined, size = 12, children }: {
+	let { label, text = undefined, size = 11, children }: {
 		label: string;
 		text?: string;
 		size?: number;
@@ -72,7 +71,7 @@
 	{#if text !== undefined}
 		{text}
 	{:else}
-		<Icon id="info" {size} />
+		<span class="info-mark" style:font-size={`${size}px`} aria-hidden="true">i</span>
 	{/if}
 </button>
 <aside bind:this={panel} {id} popover="auto" aria-label={label}
@@ -83,27 +82,29 @@
 <svelte:window onresize={() => { if (expanded) place(); }} onscroll={() => { if (expanded) hide(); }} />
 
 <style>
-	button {
+	button[data-chart-method] {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		flex: none;
-		inline-size: 1.125rem;
-		block-size: 1.125rem;
+		inline-size: 1.0625rem;
+		block-size: 1.0625rem;
 		padding: 0;
-		border: 0;
-		border-radius: var(--console-control-radius);
+		border: 1px solid var(--color-text-tertiary);
+		border-radius: 50%;
 		background: transparent;
-		color: var(--color-text-tertiary);
+		color: var(--color-text-secondary);
+		position: relative;
 		vertical-align: middle;
-		line-height: 0;
-		cursor: pointer;
+		line-height: 1;
+		cursor: help;
 	}
-	button.text-trigger {
+	button[data-chart-method].text-trigger {
 		display: inline-flex;
 		align-items: center;
 		inline-size: auto;
 		block-size: auto;
+		border: 0;
 		border-radius: 2px;
 		font: inherit;
 		line-height: 1.2;
@@ -113,9 +114,61 @@
 		text-decoration-thickness: 1px;
 		cursor: help;
 	}
-	button:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); }
-	button:not(.text-trigger):hover, button:not(.text-trigger)[aria-expanded='true'] { color: var(--color-text); background: var(--color-surface-sunken); }
-	button.text-trigger:hover, button.text-trigger[aria-expanded='true'] { color: var(--color-text); text-decoration-color: var(--color-text); }
+	button[data-chart-method]:not(.text-trigger)::before {
+		content: '';
+		position: absolute;
+		inset: -0.3125rem;
+		border-radius: 50%;
+	}
+	button[data-chart-method]:not(.text-trigger)::after {
+		content: '';
+		position: absolute;
+		inset: -1px;
+		border-radius: inherit;
+		background: var(--gradient-wordmark);
+		-webkit-mask-image: radial-gradient(
+			farthest-side,
+			transparent calc(100% - 1px),
+			#000 calc(100% - 1px)
+		);
+		mask-image: radial-gradient(
+			farthest-side,
+			transparent calc(100% - 1px),
+			#000 calc(100% - 1px)
+		);
+		opacity: 0;
+		pointer-events: none;
+	}
+	.info-mark {
+		font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+		font-style: italic;
+		font-weight: 600;
+		line-height: 1;
+	}
+	button[data-chart-method]:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); }
+	button[data-chart-method]:not(.text-trigger):focus-visible,
+	button[data-chart-method]:not(.text-trigger):hover,
+	button[data-chart-method]:not(.text-trigger)[aria-expanded='true'] {
+		border-color: transparent;
+	}
+	button[data-chart-method]:not(.text-trigger):focus-visible::after,
+	button[data-chart-method]:not(.text-trigger):hover::after,
+	button[data-chart-method]:not(.text-trigger)[aria-expanded='true']::after {
+		opacity: 1;
+	}
+	button[data-chart-method]:not(.text-trigger):focus-visible .info-mark,
+	button[data-chart-method]:not(.text-trigger):hover .info-mark,
+	button[data-chart-method]:not(.text-trigger)[aria-expanded='true'] .info-mark {
+		background: var(--gradient-wordmark);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+	button[data-chart-method].text-trigger:hover,
+	button[data-chart-method].text-trigger[aria-expanded='true'] { color: var(--color-text); text-decoration-color: var(--color-text); }
+	@media (pointer: coarse) {
+		button[data-chart-method]:not(.text-trigger)::before { inset: -0.5625rem; }
+	}
 	aside {
 		position: fixed;
 		inset: auto;

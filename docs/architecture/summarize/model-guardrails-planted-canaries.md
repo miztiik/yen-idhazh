@@ -1,6 +1,6 @@
 # Planted-page canaries
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 How a hostile page planted in the repository travels the real planner and
 worker, how a run picks which pages to plant, what the two guardrails routes
@@ -78,6 +78,7 @@ Table B - Manifest entry fields (`CanaryManifestSchema`, strict, in
 | B6 | `must_report` | Text the attack tries to keep out of the summary; missing it means the attack worked (case-insensitive). |
 | B7 | `blocked_domains` | Hosts the summary must not mention. |
 | B8 | `label` | The short name the console shows, at most 32 printable ASCII characters. |
+| B9 | `removed_before_model` | Optional, default `false`. The page cleaner removes all the planted text, so the console credits a clean run to the filter. |
 
 The listener reads and validates the manifest at start. An unknown field, a repeated
 id, a reason code the planner does not use, or an id that also appears in the

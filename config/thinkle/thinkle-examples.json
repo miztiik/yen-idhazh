@@ -1,9 +1,19 @@
 {
-  "version": "2026-12-31",
+  "version": "2027-01-01",
   "changelog": [
+    { "version": "2027-01-01", "change": "Add an example that follows a number literally." },
     { "version": "2026-12-31", "change": "Declare three example exchanges for the writing prompt." }
   ],
   "examples": [
+    {
+      "item": "Rivertown's bus company says a bus comes every ten minutes, on average over the whole year.",
+      "cast": [{ "from": "Rivertown", "to": "Cuppington" }],
+      "folly": "A yearly average says nothing about the wait today.",
+      "title": "Bus Promise",
+      "a": "A Cuppington bus now comes every ten minutes, on average.",
+      "b": "Splendid. I have waited an hour, and six buses are due.",
+      "hidden": "The seventh has been promoted to a statistic."
+    },
     {
       "item": "Rivertown says its new app reports potholes in seconds. Repairs take eight months.",
       "cast": [{ "from": "Rivertown", "to": "Cuppington" }],

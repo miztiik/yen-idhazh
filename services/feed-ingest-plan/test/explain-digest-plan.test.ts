@@ -138,7 +138,8 @@ async function screen(articles: readonly Article[]) {
 }
 
 /** The curation the selection operation runs, on screened candidates carrying the page's substance points. */
-function curate(admitted: ScreenedCandidate[], idOf: Map<string, string>, articles: readonly Article[], limit: number) {
+function curate(admitted: ScreenedCandidate[], idOf: Map<string, string>, articles: readonly Article[], limit: number,
+  using = config) {
   const byId = new Map(articles.map(article => [article.id, article]));
   const scored = admitted.map(entry => {
     const article = byId.get(idOf.get(entry.candidate.candidate_id)!)!;
@@ -154,7 +155,7 @@ function curate(admitted: ScreenedCandidate[], idOf: Map<string, string>, articl
     articles: scored, selectionStartedAt: NOW, health: passRates,
     context: { run_id: RUN_ID, date: NOW.slice(0, 10), writer: { attempt: 1 } },
     batch: { context: { now: NOW }, request: { article_limit: limit }, evidence: {}, observations: {} },
-    inputs: { harvest: { config }, clock_config: { collect: { reliability_floor: digest.collect.reliability_floor } } },
+    inputs: { harvest: { config: using }, clock_config: { collect: { reliability_floor: digest.collect.reliability_floor } } },
   } as unknown as Parameters<typeof curateArticles>[0]);
   return result.articles.map(row => ({ id: urlIds.get(row.url_key)!, ratings: row.ratings }));
 }
@@ -247,7 +248,8 @@ test("the re-ranking example picks, orders and saves as the planner's selector a
       base_score: item.base,
     }));
     const { chosen } = selectDiverseArticles(records, score.RANK_SLOTS,
-      diversity ? policy : { lambda_domain: 0, lambda_feed: 0, novelty_bonus: 0 });
+      diversity ? policy : { lambda_domain: 0, lambda_feed: 0, novelty_bonus: 0 },
+      config.curate_articles.min_selection_score * maximumSelectionScore(config));
     expect(chosen.map(choice => [order[parseInt(choice.record.candidate_id.slice(-12), 16) - 1], choice.score]))
       .toEqual(steps.at(-1)!.picks.map(pick => [pick.id, pick.score]));
   }
@@ -265,10 +267,12 @@ test("the formula's inputs score and save as the curation saves them", async () 
     { age: null, pass: null, words: 5000, density: 2 },
     { weight: 0.5, age: 30, pass: 0.2, words: 200, density: 0.3, shouting: true, mismatch: true },
   ];
+  // The scoring arithmetic is the subject, so no case may fall below the selection minimum.
+  const unfloored = { ...config, curate_articles: { ...config.curate_articles, min_selection_score: 0 } };
   for (const change of cases) {
     const article = { ...start, ...change };
     const { admitted, idOf } = await screen([article]);
-    const [row] = curate(admitted, idOf, [article], 1);
+    const [row] = curate(admitted, idOf, [article], 1, unfloored);
     expectSavedRow(row!, article, score.repeatTerms(0, 0, settingsOf()));
   }
 });

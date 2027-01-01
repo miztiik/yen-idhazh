@@ -124,6 +124,9 @@ export const FeedWebsiteGroupingConfigSchema = z.strictObject({
 });
 export const FeedCurateArticlesConfigSchema = FeedCurationPolicySchema.extend({
   article_limit: PositiveCountSchema,
+  min_selection_score: z.number().finite().min(0).max(1).default(0.3).describe(
+    "Lowest selection score, 0 to 1, that can still be chosen, so article_limit is a ceiling rather than a quota. 0 fills every slot.",
+  ),
   global_age_ceiling_hours: PositiveSchema,
   diversity: FeedDiversityPolicySchema,
   substance: FeedSubstancePolicySchema,
@@ -194,11 +197,10 @@ export const FeedIngestConfigSchema = z.strictObject({
 }).meta({
   version: FEED_INGEST_CONFIG_VERSION,
   changelog: [
-    { version: FEED_INGEST_CONFIG_VERSION, change: "Add concealed_text.report_styled_hidden_words." },
+    { version: FEED_INGEST_CONFIG_VERSION, change: "Add curate_articles.min_selection_score.", why: "The article limit is a ceiling; thin supply no longer fills it with near-zero picks." },
+    { version: "2026-12-26", change: "Add concealed_text.report_styled_hidden_words." },
     { version: "2026-12-14", change: "Add the concealed_text block that refuses articles hiding text from readers." },
     { version: "2026-12-11", change: "Derive the worker count from the selected articles; replace default_shards with shard_size." },
-    { version: "2026-11-07", change: "Configure the API's prepared article word ceiling." },
-    { version: "2026-11-05", change: "Configure optional selected URLs in combined response summaries." },
     { version: "2026-11-04", change: "Earlier changes are in git." },
   ],
 });

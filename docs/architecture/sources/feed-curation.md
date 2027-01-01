@@ -1,12 +1,13 @@
 # Selecting an editorial portfolio
 
-**Last Updated**: 2026-11-04
+**Last Updated**: 2027-01-01
 
 How does the isolated planner choose articles from the admitted batch?
 It prepares one fixed score per eligible candidate, then chooses each next
 article by scanning the complete numerical pool with the current feed and
-website counts. The article limit is a maximum unique-URL count, not a source
-allocation.
+website counts. The article limit is a ceiling, not a quota or a source
+allocation: selection stops earlier once nothing left reaches the minimum
+score.
 
 ## Inputs and independent evidence
 
@@ -49,7 +50,7 @@ flowchart TD
   MEASURE --> BASE["Resolve website key<br/>Cache authority, recency, pass adjustment and substance"]
   BASE --> ROOM{"Fewer than K winners?"}
   ROOM -->|Yes| SCAN["Scan original admitted numerical array<br/>Skip URLs already chosen<br/>Compare current scores, then exact-tie IDs"]
-  SCAN --> FOUND{"Winner found?"}
+  SCAN --> FOUND{"Winner found that reaches<br/>the minimum score?"}
   FOUND -->|Yes| CHOOSE["Save actual winner and pre-choice score terms<br/>Update only its feed and website counts"]
   CHOOSE --> ROOM
   ROOM -->|No| LOSSES["Account for every original identity<br/>Chosen, screening, duplicate or capacity loss"]
@@ -176,6 +177,13 @@ the parts in
 a part added without its maximum fails the type check. The pick loop compares
 `marginal` itself, so this scale changes no choice.
 
+`min_selection_score`, default 0.3, is the lowest score on that scale that can
+still be chosen. The loop compares it in points, `min_selection_score *
+score_ceiling`, which is 0.915 points with the default settings; like the saved
+score, the comparison reads negative points as zero, so a zero minimum refuses
+nothing. Picks only lower the scores still to come, so the first best score below
+the minimum ends selection.
+
 Table A - Pre-choice count effects
 
 | Id | Article from the same key | Prior count | Signed website adjustment | Signed feed adjustment | First-use feed bonus |
@@ -196,13 +204,15 @@ For each next winner:
 2. Calculate the current score in the order above. Refuse non-finite results.
 3. Keep the greater numeric score. If scores are exactly equal, keep the
    smaller candidate ID under direct ASCII comparison.
-4. Finish the sweep, then commit that saved best record, its exact score and
-   its pre-choice terms. Increment only its feed and website counts.
-5. Repeat until `K` winners or no unseen URL remains.
+4. Finish the sweep. Stop if no record is left or the best score is below the
+   minimum points. Otherwise commit that saved best record, its exact score and
+   its pre-choice terms, and increment only its feed and website counts.
+5. Repeat until `K` winners or the loop stops.
 
 There is no sorting, shortlist, heap, filtered array per choice or text
 analysis in this loop. No tolerance, display rounding or locale rule defines
-a tie. The loop does not clamp negative scores or stop at zero. Unequal bases can
+a tie. The loop ranks on unclamped scores; the minimum is its only score
+test. Unequal bases can
 produce exactly equal current scores: with shared prior feed/site counts of
 ten and bases 1.0 and 1.0000000000000002, the specified native arithmetic
 gives -5.0 for both. The smaller ID wins even if it has the lower base.
@@ -239,16 +249,18 @@ The displayed decimals explain the choice; ranking preserves native values.
 Let `U` be the number of distinct canonical URL keys among admitted records:
 
 ```text
-chosen_count = min(K, U)
+chosen_count <= min(K, U)
 ```
 
-- **Full capacity:** with `K = 100` and at least 100 eligible distinct URLs
-  from one feed and one website, choose 100, even after repeat penalties make
-  scores negative. Soft diversity changes order, not eligibility or capacity.
-- **Exhausted capacity:** with `K = 100`, 95 admitted identities and only
-  90 distinct URLs, choose 90. The five other carriers lose as duplicates.
-  Ten unused slots mean exhausted distinct eligible supply, not a source
-  reservation, quality threshold or partition failure.
+- **Thin supply:** with one feed, one website, equal 2.6-point bases and the
+  default settings, the sixth article scores 1.10 points and is taken; the
+  seventh scores 0.44, below the 0.915-point minimum, so selection stops at six
+  of `K = 100` slots. With a zero minimum it would fill all 100, through
+  negative scores.
+- **Exhausted supply:** with `K = 100`, 95 admitted identities and only
+  90 distinct URLs, choose at most 90. The five other carriers lose as
+  duplicates. Unused slots mean no distinct URL is left or none reaches the
+  minimum, never a source reservation or partition failure.
 - **Duplicate carriers:** if the five A candidates in Table B instead share
   one URL, only the actual winning carrier changes counts. B still fills
   the second slot; the other four A identities remain for duplicate losses.
@@ -257,14 +269,15 @@ chosen_count = min(K, U)
 
 One final pass over the original admitted population assigns each unchosen
 identity a terminal loss. A URL already chosen gives
-`REJECTED_DUPLICATE_CANONICAL_CARRIER`; otherwise it gives
-`REJECTED_GLOBAL_CAPACITY_REACHED`. Duplicate loss takes precedence over
-capacity loss. Screening keeps its own safety/content/raw-word causes and
-`REJECTED_SCREENING_AGE_CEILING` for known age above the global ceiling.
+`REJECTED_DUPLICATE_CANONICAL_CARRIER`. Otherwise it gives
+`REJECTED_BELOW_MINIMUM_SCORE` when slots stayed empty, or
+`REJECTED_GLOBAL_CAPACITY_REACHED` when all `K` filled. Screening keeps its own
+safety/content/raw-word causes and `REJECTED_SCREENING_AGE_CEILING` for known
+age above the global ceiling.
 Unknown age and measured zero retained words have no refusal cause.
 
 ```text
-parsed_count = screening_rejections + chosen_count + duplicate_losses + capacity_losses
+parsed_count = screening_rejections + chosen_count + duplicate_losses + below_minimum_losses + capacity_losses
 ```
 
 Join winners back by candidate identity, not the first matching URL.
@@ -295,13 +308,17 @@ own output formats and current-format refusal.
 
 ## Design rationale
 
-One global eligible pool fills every available unique-URL slot without
-source reservations. Cached fixed evidence separates text measurement from
-selection; the complete numerical scan avoids stale scores and extra queue
-state. Soft absolute count penalties favor breadth without blocking a scarce
-pool. Exact IDs settle ties independently of input order. Keeping every
-original identity makes losses and selected content auditable without a
-second selector or scoring ledger.
+The article limit is a ceiling. One global eligible pool fills unique-URL slots
+without source reservations, and the minimum score stops a thin run from
+padding its slots with one source's leftovers: a count is not a bar for what is
+worth publishing. The cost is fewer articles when supply is thin; a zero minimum
+restores filling every slot. Cached fixed evidence separates text measurement
+from selection; the complete numerical scan avoids stale scores and extra queue
+state. Soft absolute count penalties favor breadth, and one score carries both
+the penalties and the minimum, so no separate per-source cap is needed. Exact
+IDs settle ties independently of input order. Keeping every original identity
+makes losses and selected content auditable without a second selector or scoring
+ledger.
 
 ## See also
 

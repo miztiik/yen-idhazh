@@ -15,6 +15,7 @@ const reasonLabels: Record<string, string> = {
   REJECTED_SCREENING_AGE_CEILING: "Article exceeds the maximum known age",
   REJECTED_DUPLICATE_CANONICAL_CARRIER: "Duplicate story already represented",
   REJECTED_GLOBAL_CAPACITY_REACHED: "Selected article maximum reached",
+  REJECTED_BELOW_MINIMUM_SCORE: "Scored below the selection minimum",
   CONCEALED_TEXT: "Article hides text from readers",
 };
 const stageLabels: Record<string, string> = {

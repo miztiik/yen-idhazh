@@ -70,6 +70,7 @@
 	// What an element with `data-setting` says.
 	const SETTING_TEXT = {
 		articleLimit: (s) => count.format(s.articleLimit),
+		minSelectionScore: (s) => s.minSelectionScore.toFixed(2),
 		ageCeiling: (s) => s.ageCeilingHours + ' h',
 		minWords: (s) => count.format(s.minWords) + ' words',
 		minWordsCount: (s) => count.format(s.minWords),

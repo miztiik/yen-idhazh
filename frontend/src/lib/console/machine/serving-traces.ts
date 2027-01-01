@@ -4,7 +4,7 @@ import { fleetIdentities } from '../../charts/fleet-identity';
 import type { ChartPaletteToken, ChartToken } from '../../charts/theme';
 import { SERIES_TOKENS } from '../series-tokens';
 import type { ServingCohort, ServingPhase } from './serving-cohorts';
-import { COUNCIL_PIPELINE, DIGEST_PIPELINE, SERVE_SUMMARIZER } from './serving-speed';
+import { COUNCIL_PIPELINE, DIGEST_PIPELINE, SERVE_SUMMARIZER, SERVE_THINKLE, THINKLE_PIPELINE } from './serving-speed';
 
 export interface ServingProcessor {
 	key: string;
@@ -37,7 +37,8 @@ export const SERVING_PHASE_WORDS: Readonly<Record<ServingPhase, { name: string; 
 const WORKS: Readonly<Record<string, { name: string; family: string }>> = {
 	[`${DIGEST_PIPELINE}/${SERVE_SUMMARIZER}`]: { name: 'Digest summaries', family: 'Digest' },
 	[`${COUNCIL_PIPELINE}/serve-content-similarity-judge`]: { name: 'Council similarity judge', family: 'Similarity' },
-	[`${COUNCIL_PIPELINE}/serve-model-guardrails-judge`]: { name: 'Council guardrails judge', family: 'Guardrails' }
+	[`${COUNCIL_PIPELINE}/serve-model-guardrails-judge`]: { name: 'Council guardrails judge', family: 'Guardrails' },
+	[`${THINKLE_PIPELINE}/${SERVE_THINKLE}`]: { name: 'Thinkle writer and judge', family: 'Thinkle' }
 };
 const DASHES = ['', '6 3', '2 3', '6 3 1 3', '10 4', '3 2 3 5'];
 
