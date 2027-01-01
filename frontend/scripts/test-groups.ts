@@ -49,7 +49,10 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'top-stories-console',
 		'topic-tree', 'topics', 'vocabulary', 'weights', 'word-sounds'
 	],
-	reader: ['chat-model-fallback', 'hot-topic-pill', 'lab-thinkle', 'payload-state', 'reading-page', 'visual-legibility'],
+	reader: [
+		'chat-download-line', 'chat-model-fallback', 'hot-topic-pill', 'lab-thinkle', 'payload-state', 'reading-page',
+		'visual-legibility'
+	],
 	offline: ['service-worker'],
 	console: [
 		'console-data-explorer-still', 'console-machine-journey', 'console-model-builder', 'console-model-ledgers', 'console-operations-loading',
