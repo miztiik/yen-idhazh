@@ -14,12 +14,12 @@
     {"column": "summary_words","stat": {"count": 500,"maximum": 302.0,"minimum": 19.0,"p25": 61.0,"p50": 89.0,"p75": 119.0,"total": 47468.0}}
   ],
   "items_failed": 0,
-  "items_planned": 500,
-  "items_published": 500,
+  "items_planned": 503,
+  "items_published": 503,
   "items_truncated": 2,
   "model_id": "ornith-1-5-9b-q4-k-m",
-  "revision": 5,
-  "runs": 5,
+  "revision": 6,
+  "runs": 6,
   "sources": [
     {"published": 11,"source_id": "abc-au-world","truncated": 0},
     {"published": 1,"source_id": "africanews","truncated": 0},
@@ -42,7 +42,7 @@
     {"published": 1,"source_id": "conversation-africa","truncated": 0},
     {"published": 20,"source_id": "deccan-chronicle","truncated": 0},
     {"published": 11,"source_id": "dna-india","truncated": 0},
-    {"published": 3,"source_id": "dw-world","truncated": 0},
+    {"published": 4,"source_id": "dw-world","truncated": 0},
     {"published": 9,"source_id": "ecns","truncated": 0},
     {"published": 1,"source_id": "econbrowser","truncated": 0},
     {"published": 15,"source_id": "economic-times","truncated": 0},
@@ -59,8 +59,8 @@
     {"published": 7,"source_id": "futura-sciences","truncated": 0},
     {"published": 1,"source_id": "global-voices","truncated": 0},
     {"published": 4,"source_id": "guardian-ai","truncated": 0},
-    {"published": 9,"source_id": "guardian-business","truncated": 0},
-    {"published": 15,"source_id": "guardian-world","truncated": 0},
+    {"published": 10,"source_id": "guardian-business","truncated": 0},
+    {"published": 16,"source_id": "guardian-world","truncated": 0},
     {"published": 18,"source_id": "hindustan-times","truncated": 0},
     {"published": 20,"source_id": "independent-world","truncated": 0},
     {"published": 18,"source_id": "india-today","truncated": 0},
@@ -94,16 +94,16 @@
   ],
   "sources_present": 70,
   "stage_timing": [
-    {"max_ms": 897690,"p50_ms": 174066,"p90_ms": 328261,"stage": "summarize","sum_ms": 98838059,"timed": 500}
+    {"max_ms": 897690,"p50_ms": 174185,"p90_ms": 332135,"stage": "summarize","sum_ms": 99637670,"timed": 503}
   ],
   "summaries_scored": 500,
   "throughput": {
-    "cached_tokens": 785764,
-    "decode_ms": 36725923,
-    "input_tokens": 2062802,
-    "items": 500,
-    "output_tokens": 162216,
-    "prefill_ms": 62023353
+    "cached_tokens": 790985,
+    "decode_ms": 36946182,
+    "input_tokens": 2075404,
+    "items": 503,
+    "output_tokens": 163420,
+    "prefill_ms": 62602078
   },
   "version": "2026-12-19",
   "visuals_rendered": 27
