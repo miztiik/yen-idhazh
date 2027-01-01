@@ -62,7 +62,7 @@ the actual health report, then releases its finalized collection before
 replying. The HTTP client saves and verifies the returned result; it makes
 no report or release continuation. A failed report or release fails the
 request without erasing independently completed planning output.
-Always-run finalization then starts its separate delivery application with the
+Content refresh's commit step then starts its separate delivery application with the
 [safe-persist routes](feed-operator-api.md#safe-persist-http-delivery).
 It reuses the existing metadata adapter and the same process-lifetime code,
 without loading collection inputs or reopening in-memory planner batches.
