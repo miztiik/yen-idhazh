@@ -179,12 +179,11 @@ function day(
 	const settled = counts?.get(date);
 	return {
 		date,
-		// The distinct-published count where the run settled one, the ledger-row
+		// The distinct-published count where the caller counted one, the ledger-row
 		// count otherwise. A re-scored item keeps two rows and a scored-then-
 		// dropped item keeps one, so the row count runs high on a day either
-		// happened; the record counts the published set once
-		// (backend/digest-publication/src/build-day-metrics.ts). Null still means the scorer
-		// never ran, which a count of zero cannot say.
+		// happened; `count-scored-items.ts` counts the published set once. Null
+		// still means the scorer never ran, which a count of zero cannot say.
 		summaries: scored ? (settled?.scored ?? scores.length) : null,
 		readInPart,
 		// Over the rows the flag still answers for, not over the day. Dividing by
@@ -248,11 +247,11 @@ export function workDates(
  * all, because a row of zeroes reads as a day that went badly rather than a day
  * with nothing in it.
  *
- * `counts` carries the distinct-published count a run settled for each day,
- * keyed by date. Where a day is present its summaries count is read from it
- * rather than off the ledger rows; omitted, the row count stands as it did. The
- * page hands in the counts for the days its window reaches; the shared layout
- * and the tests omit them.
+ * `counts` carries the distinct-published count for each day, keyed by date.
+ * Where a day is present its summaries count is read from it rather than off
+ * the ledger rows; omitted, the row count stands as it did. The page hands in
+ * the counts for the days its window reaches; the shared layout and the tests
+ * omit them.
  */
 export function modelWork(
 	scores: Record<string, string>[],

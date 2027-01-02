@@ -17,7 +17,7 @@ figure here is allowed to read is
 [../../concepts/console-design.md](../../concepts/console-design.md).
 
 Plan52 retains this question, flow, rule and daily table as the route-owned
-`console/pipelines/ChartDrawing.svelte` panel. `dayMetrics` and the manifest and
+`console/pipelines/ChartDrawing.svelte` panel. The manifest and
 published-chart shaping remain private BUILD_TIME reads, not a new native
 dataset. `at-a-glance` owns the two published-count cards. A window shorter than
 the rule's stated span prints its widening sentence and no rule verdict.

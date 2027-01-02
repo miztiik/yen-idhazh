@@ -60,8 +60,8 @@ Hardware and dispatch-count records are not inputs to these article-only
 questions and cannot backdate them.
 
 `at-a-glance`, `run-health`, `site-cost-per-item` and `chart-drawing`
-remain private BUILD_TIME readings of manifests,
-published-chart counts and day metrics. They are not newly published datasets
+remain private BUILD_TIME readings of manifests and
+published day files. They are not newly published datasets
 and are not reconstructed from native queries. Their drawn window ends on
 their own published dates, never on a native ledger's endpoint or a clock.
 `ChartDrawing.svelte` keeps its count-and-share diagram or stepped list, target

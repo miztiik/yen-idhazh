@@ -19,7 +19,7 @@
  * how the two drift apart.
  */
 
-import type { DayMetrics } from '$lib/server/payload';
+import type { RunSummary } from '$lib/server/payload';
 import type { ReadoutInputSeries } from './readout';
 import { grouped } from './series';
 import type { NumberFormatConfig } from '../number-format';
@@ -27,14 +27,29 @@ import { indexedRuns } from './indexed-runs';
 import { daysInWindow, type TimeWindow } from './viewport';
 import { PIPELINE_PUBLISHED_TOKEN } from './theme';
 
-/** The cells this chart reads, and only those.
+/** The cells this chart reads, and only those: four numbers a published day. */
+export interface RunYieldSource {
+	date: string;
+	itemsPlanned: number;
+	itemsPublished: number;
+	itemsFailed: number;
+}
+
+/** Each published day in the window: planned and failed from its runs, published from its day file.
  *
- * A slice of the day-metrics record rather than the whole of it, so the server
- * ships four numbers a day instead of the whole record. */
-export type RunYieldSource = Pick<
-	DayMetrics,
-	'date' | 'itemsPlanned' | 'itemsPublished' | 'itemsFailed'
->;
+ * A run's succeeded count is not the published count: a later run rewrites or drops items, so only
+ * the day file says how many items the day put out. */
+export function runYieldSources(
+	manifests: readonly Pick<RunSummary, 'date' | 'planned' | 'failed'>[],
+	published: ReadonlyMap<string, { items: number }>,
+	window: TimeWindow
+): RunYieldSource[] {
+	return manifests.flatMap(({ date, planned, failed }) => {
+		const day = published.get(date);
+		if (day === undefined || date < window.start || date > window.end) return [];
+		return [{ date, itemsPlanned: planned, itemsPublished: day.items, itemsFailed: failed }];
+	});
+}
 
 /** One day's three counts, and the share of its plan that reached a reader. */
 export interface RunYieldDay {

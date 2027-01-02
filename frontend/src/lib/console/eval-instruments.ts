@@ -102,11 +102,10 @@ export interface EvalDay {
 	widestGap: number;
 }
 
-/** The distinct-published counts a run settled for one day.
+/** The distinct-published counts for one day.
  *
- * A re-score or scored-then-dropped item inflates the ledger row count.
- * Publication counts its distinct set once. Keyed by date in the map
- * `modelWork` takes.
+ * A re-score or scored-then-dropped item inflates the ledger row count, so the
+ * published set is counted once. Keyed by date in the map `modelWork` takes.
  */
 export interface DayScoredCounts {
 	/** Distinct published items the checker scored - replaces the row count. */

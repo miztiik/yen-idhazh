@@ -35,12 +35,11 @@ export async function stageDigestConsole(input: {
   }
   const partition = date.replaceAll("-", "/");
   const manifestPath = `frontend/public/digest/${partition}/run.json`;
-  const metricsPath = `state/${registrations.metricsPrefix}/${partition}.json`;
+  const dayPath = `frontend/public/digest/${partition}/digest.json`;
   const bandPath = "frontend/public/console/band.json";
   const inventoryPath = "frontend/public/publication.json";
   if (candidate.inventory.path !== inventoryPath) throw new Error("Candidate inventory path is invalid");
-  const overlay = [manifestPath, ...(registrations.metricsActive ? [metricsPath] : [])];
-  for (const path of overlay) {
+  for (const path of [manifestPath, dayPath, inventoryPath]) {
     signal.throwIfAborted();
     const source = join(snapshot.outputRoot, ...path.split("/"));
     const destination = join(snapshot.inputRoot, ...path.split("/"));

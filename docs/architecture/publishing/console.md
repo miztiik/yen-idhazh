@@ -14,8 +14,8 @@ reader what happened in the world. This page owns the routes and panel placement
 - Keep query and presentation logic shared across routes. A new panel must not add its own parser, data URL builder or independent interpretation of a recorded measurement.
 - Design loading, empty, missing and failed states per panel. A failed request must not blank the route or hide usable content.
 
-Private inputs remain build-time exceptions: Pipelines reads manifests, published
-item facts and day metrics; Summaries keeps its retained cards, daily model-work
+Private inputs remain build-time exceptions: Pipelines reads manifests and
+published item facts; Summaries keeps its retained cards, daily model-work
 figures and bounded publication dates. Those inputs
 are not newly published by removing the chart engine. Hardware's page carries
 configuration and words, then asks its three native ledgers in the browser.

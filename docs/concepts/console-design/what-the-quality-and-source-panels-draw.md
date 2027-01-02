@@ -48,9 +48,10 @@ The label set for `Model figures by recorded day`, with the sentence each one ca
 | Failed | - |
 
 `Published summaries checked` counts distinct published items with a
-faithfulness score, from the day metrics written by the Digest Publisher.
-It is not the number of score rows or a live count for today. Missing day
-metrics leave the count unmeasured, even when score rows exist.
+faithfulness score, counted at build time from each day's file and its packed
+score rows. It is not the number of score rows or a live count for today. A day
+with no readable day file leaves the count unmeasured, even when score rows
+exist.
 
 Two of those carry a rule the others do not. **The share divides by the rows its
 own flag answers for**, never by the day: `truncation_flagged` changed meaning on

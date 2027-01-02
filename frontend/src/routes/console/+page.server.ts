@@ -1,9 +1,9 @@
 import { windowOfDays } from '$lib/charts/viewport';
-import type { RunYieldSource } from '$lib/charts/run-yield';
+import { runYieldSources } from '$lib/charts/run-yield';
 import { runHealthGrid } from '$lib/console/pipelines/run-health';
 import { chartDays, chartFlowDays, chartTypeDays } from '$lib/server/chart-days';
 import { chartConfig, consoleConfig, explorerConfig, runConfig } from '$lib/server/config';
-import { dayMetrics, loadManifests, publishedCharts } from '$lib/server/payload';
+import { loadManifests, publishedCharts } from '$lib/server/payload';
 import { windowDay } from '$lib/server/window-day';
 import { visualAttemptRows } from '$lib/server/ledger-rows';
 import { visualAttemptDays } from '$lib/console/pipelines/visual-attempts';
@@ -21,11 +21,7 @@ export async function load() {
 	const manifests = loadManifests(undefined, widest);
 	const visuals = publishedCharts(undefined, widest);
 	const charts = chartDays(manifests, visuals);
-	const recordsByDate = dayMetrics(charts.map((row) => row.date)
-		.filter((date) => date >= widestSpan.start && date <= widestSpan.end));
-	const runYieldDays: RunYieldSource[] = [...recordsByDate].map(([date, record]) => ({
-		date, itemsPlanned: record.itemsPlanned, itemsPublished: record.itemsPublished, itemsFailed: record.itemsFailed
-	}));
+	const runYieldDays = runYieldSources(manifests, visuals, widestSpan);
 	const attempts = await visualAttemptRows(widestSpan);
 	const floorPct = runConfig().success_floor_pct;
 	return {

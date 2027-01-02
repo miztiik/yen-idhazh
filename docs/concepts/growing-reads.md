@@ -170,7 +170,7 @@ native span.
 
 | Read | What it opens | Its cover |
 | --- | --- | --- |
-| `prepareConsoleBand`, called by the Digest Publisher on every publication | native manifests and state day-metrics; native host-fingerprint, feed-health, item-health and eval rows through the publisher's own index-selected readers | the widest configured console span, plus at most one equal-length walkback independently for settings and checker movement; never `digest.json` |
+| `prepareConsoleBand`, called by the Digest Publisher on every publication | native manifests, `publication.json` and the newest day's `digest.json`; native host-fingerprint, feed-health, item-health and eval rows through the publisher's own index-selected readers | the widest configured console span, plus at most one equal-length walkback independently for settings and checker movement; no other day file |
 
 **The obsolete public mirrors no longer list source trees.** The band finds its
 newest native manifest within the configured month cover, then reads a bounded
@@ -228,7 +228,7 @@ the last day there was.
 | Voices' build-time feed preview in `frontend/src/routes/console/voices/+page.server.ts` | the `feed-health-state` compact indexes, then its packed days inside the console's default window, through `sliceFromDisk` | the default window, ending on the newest published day or the newest packed feed day, whichever is earlier |
 | Summaries' `storyClustersQuery` | named count and provenance fields from accepted `story-clusters` observations | the shared UTC preset ending on the newest digest day available to the panel |
 | Hardware's declared questions in `frontend/src/lib/console/queries/machine.ts` | published compact indexes and selected native cells from host-fingerprint, item-health and run-shards through the browser query door. `console/machine/records.ts` and `console/machine/counters.ts` consume those answers, not private manifests | each question declares `newest-day`, `window` or `widest`; the route's selected window or widest configured preset bounds the read. `runShardsQuery` uses `widest` for the exact recorded shard counts |
-| `payload.dayMetrics` | one record a date | the dates handed in |
+| `payload.publishedDay` | one day payload a date | the dates handed in |
 | `payload.indexMonths` | the published search-index listing, sliced to the newest months | `LEDGER_WINDOW_MONTHS`, where the caller takes it |
 
 
