@@ -595,7 +595,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.code == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
-    # A passing run takes about 6 minutes; the rest is room for tests that time out to report.
+    # A passing run takes about 7 minutes; the rest is room for tests that time out to report.
     timeout-minutes: 20
     defaults:
       run:

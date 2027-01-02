@@ -1426,8 +1426,8 @@ moves when somebody widens the window and never when we publish.
 CI's `browser` job runs the whole suite against the **canary day**, the fixed
 test data, on every pull request that changes code. Pushes to `main` skip it:
 publishing waits for every run a push starts, so one flaky browser test would
-hold the site back. The job takes about 6 minutes on `ubuntu-latest`, on its
-own runner beside `site`.
+hold the site back. The job takes about 7 minutes on `ubuntu-latest`, on its
+own runner beside `site`, which takes about as long.
 
 The `site` job also runs the reader smoke and the home page's hot-topic pill on
 the already-built real site. From `frontend/` after a real `npm run build`,
