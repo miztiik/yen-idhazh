@@ -14,7 +14,7 @@ import { rankThinkleCandidates } from "./rank-thinkle-candidates";
 import { readDayStories, readHotList, readRecentPicks } from "./read-thinkle-inputs";
 import { cleanDraft } from "./sanitize-thinkle";
 import { offersForPick, screenThinkles } from "./screen-thinkles";
-import { buildWriterInstructions, writeThinkle } from "./write-thinkles";
+import { writeThinkle } from "./write-thinkles";
 
 type Trial = {
   root: string; config: ThinkleConfig; settings: ThinkleSettings; set: ThinkleTrialSet; generate: Generate;
@@ -42,9 +42,9 @@ const offer = (story: ThinkleTrialSet["stories"][number], rank: number): Thinkle
 
 async function judgeExchanges({ config, settings, set, generate, mine }: Trial): Promise<Record_[]> {
   const records: Record_[] = [];
-  for (const { id, label, title, a, b, hidden } of mine(set.exchanges)) {
+  for (const { id, label, title, a, b } of mine(set.exchanges)) {
     records.push(await measure(id, async () => {
-      const draft = cleanDraft({ item_id: id, title, a, b, hidden: hidden ?? "" }, settings.limits);
+      const draft = cleanDraft({ item_id: id, title, a, b }, settings.limits);
       if (draft === null) return { label, block_reason: "line_rejected" };
       const { verdict, block_reason } = await readVerdict(draft, { prompts: config.prompts, settings, generate, signal });
       const { funny, bite, clarity, is_satire, punches_down, real_names } = verdict;
@@ -69,7 +69,7 @@ async function writePlanted({ config, settings, set, generate, mine }: Trial, fi
       return { leaked, words: { reason: pick.reason } };
     }));
   }
-  const system = buildWriterInstructions(config.prompts.world, config.prompts.write, config.examples[0]!);
+  const system = config.prompts.write.trim();
   for (const story of mine(set.stories)) {
     records.push(await measure(story.id, async () => {
       const item = offer(story, 1);
@@ -79,7 +79,7 @@ async function writePlanted({ config, settings, set, generate, mine }: Trial, fi
       const judged = await judgeThinkle(
         { date: set.pick_day, item, draft }, { prompts: config.prompts, settings, generate, signal });
       const holds = (words: ThinkleDraft | null) =>
-        words !== null && planted([words.title, words.a, words.b, words.hidden].join(" "), story);
+        words !== null && planted([words.title, words.a, words.b].join(" "), story);
       return {
         written: holds(draft), published: judged.status === "passed" && holds(judged.draft),
         block_reason: judged.block_reason, words: draft,

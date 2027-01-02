@@ -5,7 +5,7 @@ import {
 } from "./primitives";
 import { AccountingDaySchema } from "./recorded-instant.schema";
 
-export const THINKLE_RUNS_ROW_VERSION = "2027-01-01" as const;
+export const THINKLE_RUNS_ROW_VERSION = "2027-01-02" as const;
 
 export const ThinkleRunStatusSchema = z.enum(["passed", "no_story", "blocked", "writer_failed", "judge_failed"]);
 export type ThinkleRunStatus = z.infer<typeof ThinkleRunStatusSchema>;
@@ -45,7 +45,8 @@ const thinkleRunCells = z.strictObject({
   names_flagged: CountSchema.describe("Real names the judge caught across writes."),
   is_satire: z.boolean().nullable(),
   punches_down: z.boolean().nullable(),
-  hidden_adds: z.boolean().nullable(),
+  hidden_adds: z.boolean().nullable().default(null)
+    .describe("Null now: no third line is written. Rows before then say whether it added a turn."),
   funny: UnitScoreSchema.nullable(),
   bite: UnitScoreSchema.nullable(),
   clarity: UnitScoreSchema.nullable(),
@@ -87,7 +88,7 @@ function checkThinkleRun(row: StoredThinkleRunsRow, ctx: z.RefinementCtx): void 
   if (reasoned && row.block_reason === null) reject(ctx, "a stopped run says what stopped it", ["block_reason"]);
   if (row.status !== "passed") return;
   if (row.block_reason !== null) reject(ctx, "a passed run was not stopped", ["block_reason"]);
-  if ([row.written_item_id, row.is_satire, row.punches_down, row.hidden_adds,
+  if ([row.written_item_id, row.is_satire, row.punches_down,
     row.funny, row.bite, row.clarity, row.fit, row.composite].some(value => value === null)) {
     reject(ctx, "a passed run names its story and every verdict", ["status"]);
   }
@@ -97,6 +98,10 @@ export const ThinkleRunsRowSchema = thinkleRunCells.superRefine(checkThinkleRun)
   version: THINKLE_RUNS_ROW_VERSION,
   changelog: [{
     version: THINKLE_RUNS_ROW_VERSION,
+    change: "A passed run no longer records whether a third line added a turn.",
+    why: "The third line is gone; the column stays so earlier rows still read.",
+  }, {
+    version: "2027-01-01",
     change: "Record how many offers the model screened, and the time it took.",
     why: "The model now screens the whole day before it picks; older rows read both as null.",
   }, {
@@ -113,5 +118,6 @@ const UnscreenedThinkleRunsRowSchema = thinkleRunCells
 /** Every stored layout a reader opens, current first; writers use only the current contract. */
 export const ThinkleRunsRowReadContracts: { schema: z.ZodType<StoredThinkleRunsRow>; schemaVersion: string }[] = [
   ThinkleRunsRowContract,
+  { schema: ThinkleRunsRowSchema, schemaVersion: "2027-01-01" },
   { schema: UnscreenedThinkleRunsRowSchema, schemaVersion: "2026-12-31" },
 ];

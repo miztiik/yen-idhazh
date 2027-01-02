@@ -464,6 +464,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
     cases: [
       thinkleCases.accept("a passed run"),
+      thinkleCases.accept("a passed run with no third line to judge", { hidden_adds: null }),
       thinkleCases.accept("a row from before screening reads its two cells as absent", {
         items_screened: undefined, seconds_screen: undefined,
       }),

@@ -16,7 +16,7 @@ export const ThinklePageEntrySchema = z.strictObject({
   title: LineSchema,
   a: LineSchema,
   b: LineSchema,
-  hidden: LineSchema.nullable(),
+  hidden: LineSchema.nullable().describe("Null now: the page draws no third line. Kept so earlier months still read."),
 });
 export type ThinklePageEntry = z.infer<typeof ThinklePageEntrySchema>;
 

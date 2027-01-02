@@ -54,7 +54,7 @@ export async function runDailyThinkle(input: {
       pick_by: pick?.picked_by ?? null, picks: pick?.picks ?? [], pick_reason: pick?.reason ?? null,
       written_item_id: written, writes, names_flagged: namesFlagged,
       is_satire: judgement?.is_satire ?? null, punches_down: judgement?.punches_down ?? null,
-      hidden_adds: judgement?.hidden_adds ?? null, funny: judgement?.funny ?? null, bite: judgement?.bite ?? null,
+      funny: judgement?.funny ?? null, bite: judgement?.bite ?? null,
       clarity: judgement?.clarity ?? null, fit: judgement?.fit ?? null, composite: judgement?.composite ?? null,
       writer_model: writes > 0 ? input.model : null, judge_model: judgement === null ? null : input.model,
       seconds_rank: seconds.rank, seconds_screen: seconds.screen, seconds_pick: seconds.pick,
@@ -72,7 +72,7 @@ export async function runDailyThinkle(input: {
     const draft = status === "passed" ? judgement!.draft! : null;
     const entry = draft === null ? null : {
       date, run_id: runId, item_id: draft.item_id, title: draft.title, a: draft.a, b: draft.b,
-      hidden: draft.hidden || null,
+      hidden: null,
     };
     return { row, entry };
   };

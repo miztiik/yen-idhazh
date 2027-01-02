@@ -42,14 +42,6 @@
 	{#if entry === null}
 		<p class="note">{data.words.empty}</p>
 	{:else}
-		{#if entry.hidden}
-			{#key entry.date}
-				<details>
-					<summary>{data.words.reveal}</summary>
-					<p data-thinkle-hidden>{entry.hidden}</p>
-				</details>
-			{/key}
-		{/if}
 		<p><a class="story" href={storyHref(base, entry.date, entry.item_id)}>{data.words.story_link}</a></p>
 		{#if ready && data.entries.length > 1}
 			<nav class="turns" aria-label={data.words.title}>
@@ -99,8 +91,7 @@
 	.second::before, .second::after { inset-inline-start: 60%; }
 	/* The drawing's top fades into the panel, so no edge shows where one ends and the other starts. */
 	img { display: block; inline-size: 100%; block-size: auto; mask-image: linear-gradient(transparent, black 2%); }
-	summary, .turns button, .story { color: var(--color-accent); min-block-size: 2.75rem; }
-	summary { cursor: pointer; align-content: center; }
+	.turns button, .story { color: var(--color-accent); min-block-size: 2.75rem; }
 	.story { display: inline-flex; align-items: center; }
 	.turns { display: flex; justify-content: space-between; }
 	.turns button:disabled { color: var(--color-text-tertiary); }

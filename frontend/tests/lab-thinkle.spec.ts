@@ -9,10 +9,7 @@ test('the Thinkle page draws the exchange and keeps the menu quiet while switche
 	await page.goto('/lab/thinkle/');
 	const thinkle = page.locator('[data-surface="thinkle"]');
 	await expect(thinkle.locator('[data-thinkle-exchange]')).toContainText('The Rule Board promises permits within a day.');
-	await expect(thinkle.locator('[data-thinkle-hidden]')).toBeHidden();
-	await thinkle.getByText('One more thing').click();
-	await expect(thinkle.locator('[data-thinkle-hidden]')).toHaveText('The tent needs its own permit.');
-	await expect(thinkle.locator('[data-thinkle-hidden]')).toBeVisible();
+	await expect(thinkle.locator('[data-thinkle-exchange]')).toContainText('I have brought a tent');
 	await expect(thinkle.getByRole('link', { name: 'What set this off' })).toHaveAttribute('href', /2026-08-20.*ai-01/);
 	await expect(thinkle).toContainText('Satire. Made-up names, written by a computer.');
 

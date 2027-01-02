@@ -2,7 +2,6 @@
 import { join } from "node:path";
 import { RunLogSettingsSchema } from "../../../../packages/common-contracts/src/load-run-log-settings";
 import { FeedIngestConfigSchema } from "@idhazh/common-contracts";
-import { ThinkleExamplesSchema } from "@idhazh/common-contracts/config-files/thinkle-examples";
 import { ThinkleSettingsSchema } from "@idhazh/common-contracts/config-files/thinkle-settings";
 import { ThinkleTrialSetSchema } from "@idhazh/common-contracts/config-files/thinkle-trial-set";
 import { ChatConfigSchema } from "../../../../packages/curious-chat/src/declare-chat-config";
@@ -66,7 +65,6 @@ const SERVICE_SCHEMAS = {
   "narrate-digest/settings.json": NarrationSettingsSchema,
   "narrate-digest/news-reading-cases.json": NewsReadingCasesSchema,
   "thinkle/settings.json": ThinkleSettingsSchema,
-  "thinkle/thinkle-examples.json": ThinkleExamplesSchema,
   "thinkle/trial-set.json": ThinkleTrialSetSchema,
 };
 const CLUSTER_FILES = ["cluster-stories/settings.json", "cluster-stories/presets/initial.json"];
