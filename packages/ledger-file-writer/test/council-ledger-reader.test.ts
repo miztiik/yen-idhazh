@@ -3,12 +3,16 @@ import { expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { COMPACT_INDEX_VERSION, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { COMPACT_INDEX_VERSION, ItemHealthRowContract, SummaryQualityRatingRowContract, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { CompactCoverage, WriterIdentity } from "@idhazh/common-contracts";
 import { z } from "zod";
-import { CouncilLedgerEvidenceRefused, CouncilLedgerSourceCorrupt, createFileId, createUnitId, openCouncilLedgerReader } from "@idhazh/ledger-file-writer";
+import {
+  CouncilLedgerEvidenceRefused, CouncilLedgerSourceCorrupt, createFileId, createUnitId, openCouncilLedgerReader,
+  persistLedger,
+} from "@idhazh/ledger-file-writer";
+import type { LedgerRowContract } from "@idhazh/ledger-file-writer";
 import { localCouncilLedgerSource } from "../src/council-ledger-source";
-import { resolveCouncilLedger } from "../src/council-ledger-registration";
+import { readCouncilRegistry, registerCouncilLedger, resolveCouncilLedger } from "../src/council-ledger-registration";
 import { buildArrowTable } from "../src/parquet/arrow-builder";
 import { buildEnvelopeMetadata } from "../src/parquet/envelope-footer";
 import { serializeRowsBytes } from "../src/parquet/row-digest";
@@ -210,6 +214,53 @@ test("settles raw attempts by work unit before applying first-wins business keys
     expect(await read(name, [day])).toEqual({
       complete: true, rows: [{ date: day, run_id: first.row.run_id, attempt: 1, row: first.row }],
     });
+  });
+});
+
+test("reads a night's ratings and the judged day's item health back through the ledger door", async () => {
+  await withState(async (state, read) => {
+    const day = "2027-01-02";
+    const registry = await readCouncilRegistry(join(repoRoot, "config"));
+    async function save<T extends object>(
+      ledger: string, contract: LedgerRowContract<T>, rows: T[], attempt: number,
+    ) {
+      const written = await persistLedger({
+        ledger, rowContract: contract, outputRoot: state, period: { tier: "raw", covers: day }, rows,
+        writerContext: writer(`${day}-1`, attempt, true),
+        registryEntry: registerCouncilLedger(registry, resolveCouncilLedger(ledger)),
+        ledgerSettings: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
+      });
+      expect(written.status).toBe("written");
+    }
+    const itemHealth = ItemHealthRowContract.schema.parse({
+      date: day, run_id: `${day}-1`, item_id: "ai-01", url_key: "a".repeat(64), source_id: "example-lab",
+      stage: "publish", outcome: "ok", source_words_before_cap: 900,
+    });
+    const article = SummaryQualityRatingRowContract.schema.parse({
+      date: day, run_id: `${day}-1`, case_kind: "article", item_id: "ai-01", digest_run_id: `${day}-1`,
+      length_bucket: "medium", judge_model_id: "judge-model", instrument_id: "prompts-a", consistency: 1,
+      informativeness: 2, coherence: 2, fluency: 2, sentences_total: 5, sentences_unsupported: 1,
+      key_facts_total: 5, key_facts_kept: 5, consistency_reason: "Says 500; the article says 50.",
+      informativeness_reason: null, coherence_reason: null, fluency_reason: null, missed_faults: null,
+      skip_reason: null,
+    });
+    const selfCheck = SummaryQualityRatingRowContract.schema.parse({
+      ...article, case_kind: "self_check", length_bucket: null, consistency: 2, consistency_reason: null,
+      sentences_unsupported: 0, missed_faults: [],
+    });
+
+    await save("item-health", ItemHealthRowContract, [itemHealth], 1);
+    await save("summary-quality-ratings", SummaryQualityRatingRowContract, [article, selfCheck], 1);
+    const ratings = await read("summary-quality-ratings", [day]);
+    expect([ratings.complete, ratings.rows.map(({ row }) => row)]).toEqual([true, [article, selfCheck]]);
+    const health = await read("item-health", [day]);
+    expect([health.complete, health.rows.map(({ row }) => row)]).toEqual([true, [itemHealth]]);
+
+    // A re-run of the same council run replaces what its first attempt filed.
+    const again = { ...article, consistency: 2 as const, consistency_reason: null, sentences_unsupported: 0 };
+    await save("summary-quality-ratings", SummaryQualityRatingRowContract, [again, selfCheck], 2);
+    expect((await read("summary-quality-ratings", [day])).rows.map(({ attempt, row }) => [attempt, row]))
+      .toEqual([[2, again], [2, selfCheck]]);
   });
 });
 

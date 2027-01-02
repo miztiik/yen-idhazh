@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2027-01-01
+**Last Updated**: 2027-01-02
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -43,6 +43,7 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/top-stories/selected-top-stories/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which front-page Top stories each assemble run selected, each lead's 0-to-1 score with its five parts and newsroom counts, attribution and digest provenance; rows scored before the 0-to-1 score hold the earlier parts instead; zero rows on zero-lead runs and no article prose | raw and compact | Data Explorer window and assemble run replay |
 | `state/raw/top-stories/selection-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | One per-run Top stories funnel, multi-outlet recall, closed refusal, overflow and cap-tax boundary summary per assemble run, including zero-lead and legacy-fallback runs; no article prose | raw and compact | Data Explorer window and assemble run replay |
 | `state/raw/thinkle-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one daily Thinkle run screen, read and write about, how was it judged, and what did it cost? One row per run holding the items the pick read; never the words it wrote | raw and compact | the console window and `repeat_days` |
+| `state/raw/summary-quality-judge/summary-quality-ratings/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How did sampled published summaries rate against their source articles, and did the judge catch the faults planted for its self-check? One row per drawn article and one self-check row a council run ([rules](#summary-quality-ratings)) | raw and compact | the judged days a reader names, and the Data Explorer window |
 | `state/raw/topic-metrics/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one Track topics run measure about its topics, events and story clusters, or a council night measure about its tree judging? One row per metric of [`config/topic-metrics.json`](../track-topics.md#the-topic-metrics) | raw and compact | the report's `trend_days`, the console's Topics tab window and the Data Explorer window |
 | `state/raw/topic-tree-cases/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which [topic-tree questions](../topic-tree-judging.md) did a run draw, with what chance, and for which window? One row per case, planted cases included | raw and compact | the judge's `tree_cases.lookback_days` and the topic run's `judged.lookback_days` |
 | `state/raw/topic-tree-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How did the judge answer each case both ways round? One row per case a council run answered | raw and compact | the same two lookbacks |
@@ -141,6 +142,14 @@ projection.
 
 One task reads it: `workflow-artifacts` reads its own rows of the last `mark_lookback_days` UTC days, by named day, to find where its last walk stopped ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md#the-collection-tasks)). It files at the `raw-and-compact` grain; what `prefix` means for that grain, and which builders refuse it, is [ledger-registry.md](ledger-registry.md#a-ledger-under-the-two-roots).
 
+## Summary quality ratings
+
+`summary-quality-ratings`, in its own family `summary-quality-judge`, files under the day it judged. A row is keyed on `(date, run_id, item_id, digest_run_id, case_kind)`: `run_id` is the council run and `digest_run_id` the run that wrote the summary, so a second council run of one day keeps its own rows, and the latest attempt of a run replaces its earlier one. The [row contract](../../../packages/common-contracts/src/schemas/summary-quality-rating-row.schema.ts) declares every column, and [the level names](../../../packages/common-contracts/src/declare-summary-quality-levels.ts) say what 2, 1 and 0 mean.
+
+Nothing another record holds is copied, and no URL is stored. Join on `(item_id, digest_run_id)`: the headline and publisher name come from the published day; the publisher ID, summarizer model and word counts from `item-health`; the HHEM band from the `summary-quality-evals` row with the highest `summary_attempt`.
+
+A reader takes each date's latest run, and counts its article rows only when that run is trusted: its self-check row scores high on all four and misses no planted fault, and a fault never judged counts as missed. A reason naming a web address, email address or phone number is stored empty.
+
 ## The published ledger follows published work
 
 The published ledger files by the day the published tree itself uses. The assemble job files one raw file under `state/raw/published/` for the day its own rows name, and writes no other day.
@@ -168,6 +177,8 @@ Callers pass the state directory and never the file name. The layout is one fact
 ## Design rationale
 
 **The planner's file is the plan's only home, and no job re-checks it.** `selected-articles.json` goes from the planner to the workers and to assembly as a workflow artifact, and each reader validates the file it is given. A ledger copy would serve only a job that cannot download the artifact, and a copy found by run identity could be another run's plan; a job that downloads one artifact by its id needs neither the copy nor the lookup. A checksum, commit, attempt or stored-plan comparison between jobs could only fail a run whose file is sound, so there is none. The pipeline-tests rig writes the same planner format from the pages it draws, so its runners read a file as a production worker does.
+
+**The summary quality judge keeps one ledger, and keeps its reasons.** Everything it records about a night is per row, in config or in the logs, so a second ledger for night facts would add a schema, a compaction and consent for one row a night. The self-check is one row a run, written first, so a night that draws nothing still leaves a trace; one row per planted fault would be seven rows a night for one verdict. A reason is kept because once the article leaves the corpus nothing else says why a rating fell.
 
 ## See also
 

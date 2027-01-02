@@ -5,8 +5,8 @@ import {
   FeedRetirementRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
   runShardsContract, SeenRowContract, SelectedTopStoryRowContract, SelectedTopStoryRowReadContracts,
   SelectionRunRowContract,
-  SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, ThinkleRunsRowContract,
-  ThinkleRunsRowReadContracts, TopicMetricsRowContract,
+  SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, SummaryQualityRatingRowContract,
+  ThinkleRunsRowContract, ThinkleRunsRowReadContracts, TopicMetricsRowContract,
   TopicQualityRowContract, TopicTreeCasesRowContract, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
   VisualPruneRowContract,
 } from "@idhazh/common-contracts";
@@ -167,5 +167,9 @@ export const LEDGER_DECLARATIONS = {
     admission: {
       contracts: [ThinkleRunsRowContract, ...ThinkleRunsRowReadContracts.slice(1)], keepRecordedVersion: true,
     },
+  }),
+  "summary-quality-ratings": declareDoorLedger("summary-quality-ratings", {
+    key: ["date", "run_id", "item_id", "digest_run_id", "case_kind"], rule: firstWins,
+    admission: admitCurrentContract(SummaryQualityRatingRowContract),
   }),
 } satisfies LedgerDeclarations;

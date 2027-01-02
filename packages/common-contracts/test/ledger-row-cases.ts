@@ -147,6 +147,16 @@ const thinkleRun = {
 };
 const thinkleCases = casesFor(thinkleRun);
 
+// The rating row's own rules are in summary-quality-rows.test.ts.
+const rating = {
+  version: "2027-01-02", date: "2027-01-02", run_id: "2027-01-03-1", case_kind: "article", item_id: "ai-01",
+  digest_run_id: "2027-01-02-2", length_bucket: "medium", judge_model_id: "judge-model", instrument_id: "prompts-a",
+  consistency: 2, informativeness: 2, coherence: 2, fluency: 2, sentences_total: 4, sentences_unsupported: 0,
+  key_facts_total: 4, key_facts_kept: 4, consistency_reason: null, informativeness_reason: null,
+  coherence_reason: null, fluency_reason: null, missed_faults: null, skip_reason: null,
+};
+const ratingCases = casesFor(rating);
+
 export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   SeenRowContract: {
     fieldOrder: ["version", "url_key", "first_seen_at", "first_seen_run"],
@@ -484,6 +494,18 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       thinkleCases.refuse("stories that do not match the count read", { items_sent: 2 }),
       thinkleCases.refuse("an eligible count that loses a story", { items_eligible: 499 }),
       thinkleCases.refuse("the words, which no ledger holds", { words: "a line" }),
+    ],
+  },
+  SummaryQualityRatingRowContract: {
+    fieldOrder: [
+      "version", "date", "run_id", "case_kind", "item_id", "digest_run_id", "length_bucket", "judge_model_id",
+      "instrument_id", "consistency", "informativeness", "coherence", "fluency", "sentences_total",
+      "sentences_unsupported", "key_facts_total", "key_facts_kept", "consistency_reason", "informativeness_reason",
+      "coherence_reason", "fluency_reason", "missed_faults", "skip_reason",
+    ],
+    cases: [
+      ratingCases.accept("a rated article"),
+      ratingCases.refuse("a level above 2", { fluency: 3 }),
     ],
   },
 };
