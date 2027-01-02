@@ -7,7 +7,7 @@ import type { Pass } from "./declare-task-pass";
 import { chooseBacklogDays } from "./choose-backlog-days";
 import { dropEmptyDayFolders } from "./drop-empty-day-folders";
 import { addUtcDays } from "./name-utc-periods";
-import { datedDays } from "./read-named-trees";
+import { datedDays, measureKeptDays } from "./read-named-trees";
 import { ownedTreeOf, retentionPolicyOf } from "./read-retention-policy";
 import { firstKeptDay, ownedTree, takeFiles } from "./take-retention-files";
 
@@ -33,9 +33,11 @@ export async function runDigestFragmentsRetention(context: TaskContext, emit: Em
   const aged = tree === null
     ? []
     : datedDays(context.listing, tree, candidateDays).flatMap(day => day.files.map(path => ({ path, day: day.published })));
-  return takeFiles(context, aged, {
+  const stored_bytes = await measureKeptDays(context.listing, tree, firstKept, context.today);
+  const pass = await takeFiles(context, aged, {
     collection, firstKept, emit, afterDelete: path => dropEmptyDayFolders(context.repo_root, path),
   });
+  return { ...pass, stored_bytes };
 }
 
 export const DIGEST_FRAGMENTS_TASK = {

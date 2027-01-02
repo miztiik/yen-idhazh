@@ -5,7 +5,7 @@ import { TaskInputError } from "./declare-task-errors";
 import type { FileListing } from "./list-task-files";
 import { compactPathOf, rawRootOf } from "./name-ledger-folders";
 import type { LedgerFolders, LedgerPeriod } from "./name-ledger-folders";
-import { isMonthStem } from "./name-utc-periods";
+import { daysFromTo, isMonthStem } from "./name-utc-periods";
 
 // Each tree a Gardener task keeps has a grammar: a published day's folder of pictures, `YYYY-MM` month files, a
 // trace under its day's folders, a ledger's raw day folders and its compact files. A task reads the grammar off
@@ -104,6 +104,19 @@ export function measureDays(listing: FileListing, root: string, days: Iterable<s
     for (const path of listing.filesUnder(dayFolder(root, day))) total += listing.sizeOf(path);
   }
   return total;
+}
+
+/**
+ * The bytes in every day folder from `firstKept` to `today`, which are listed now; 0 when the tree holds nothing and
+ * null when the window keeps every day, because then the days are not a fixed number.
+ */
+export async function measureKeptDays(
+  listing: FileListing, root: string | null, firstKept: string | null, today: string,
+): Promise<number | null> {
+  if (firstKept === null) return null;
+  if (root === null) return 0;
+  const days = daysFromTo(firstKept, today);
+  return measureDays(await listing.name(days.map(day => dayFolder(root, day))), root, days);
 }
 
 /** Every file under `root`, or every one ending in `suffix`, in path order: for a tree whose members are dated by a rule over the whole path. */

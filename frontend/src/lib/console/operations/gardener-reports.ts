@@ -52,6 +52,7 @@ export interface TaskReport {
 	selected: number | null;
 	deleted: number | null;
 	bytes: number | null;
+	storedBytes: number | null;
 	through: string | null;
 	fault: string | null;
 	resume: string | null;
@@ -140,6 +141,7 @@ export const GARDENER_HELP_COPY = {
 	tasksFinished: 'Active maintenance tasks that finished all pending work across every reported attempt for the inspected day.',
 	cleanRuns: 'Days in this window where each reported attempt has all configured shard reports and every active task finished without errors, deferrals, or cap stops.',
 	archiveRollups: 'Dates when Gardener last compacted closed calendar months into Monthly Parquet packs and closed calendar years into Yearly Parquet packs.',
+	squash: 'The squash rewrites the main branch so article text older than its window stops taking space.',
 	shards: 'Each attempt has its own shard matrix, oldest to newest within the day. The row below counts reported attempts. Busy days get more space, and the chart scrolls sideways rather than hiding runs.',
 	complete: 'All configured shard slots reported and every active task exhausted its work queue cleanly.',
 	partial: 'No task failure was reported, but tasks stopped early, only dry runs reported, or fewer shard slots reported than configured.',
@@ -154,9 +156,12 @@ export const GARDENER_HELP_COPY = {
 	unavailable: 'Telemetry pack could not be read. Retry or check connectivity.'
 } as const;
 
+/** The Gardener record's task name for the squash of main's history. */
+export const HISTORY_SQUASH_TASK = 'squash-main-history';
+
 export function gardenerHoverFacts(
 	summaries: readonly GardenerDaySummary[],
-	coarseByDay: ReadonlyMap<string, { monthlyCount: number; monthlyLabel: string | null; yearlyCount: number; yearlyLabel: string | null }>
+	coarseByDay: ReadonlyMap<string, { monthlyCount: number; monthlyLabel: string | null; yearlyCount: number; yearlyLabel: string | null; squashCount: number }>
 ): ReadoutFacts[] {
 	return summaries.map((summary) => {
 		const heading = `${longDate(summary.day)} - ${summary.word}`;
@@ -200,6 +205,7 @@ export function gardenerHoverFacts(
 				swatchMark: 'yearly'
 			});
 		}
+		if (coarse && coarse.squashCount > 0) facts.push({ label: 'History squash', value: 'Ran', swatchMark: 'squash' });
 		return factsOf(heading, facts, 'No task report');
 	});
 }
@@ -288,7 +294,8 @@ export function gardenerReports(rows: readonly Row[]) {
 		const next: TaskReport = {
 			runId: run_id, attempt, job, shard, task, dryRun: dry_run, stop, recovery: recovery.reports,
 			checked: count(row.candidates_seen), selected: count(row.selected), deleted: count(row.deleted),
-			bytes: count(row.bytes_freed), through: isDay(row.handled_through) ? row.handled_through : null,
+			bytes: count(row.bytes_freed), storedBytes: count(row.stored_bytes),
+			through: isDay(row.handled_through) ? row.handled_through : null,
 			fault: typeof fault === 'string' ? fault : null, resume: typeof resume_from === 'string' ? resume_from : null,
 			endedAt: work_ended_at, durationMs: count(row.duration_ms)
 		};

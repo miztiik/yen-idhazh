@@ -116,7 +116,7 @@ async function recordPick(
       date, run_id, status: "blocked", block_reason: "names", items_in_day: 1, items_set_aside: 0,
       items_eligible: 1, items_sent: 1, pick_by: "code", picks: ["news-01"], pick_reason: null,
       written_item_id: "news-01", writes: 1, names_flagged: 1, is_satire: true, punches_down: false,
-      hidden_adds: false, funny: null, bite: null, clarity: null, fit: null, composite: null, writer_model: null,
+      hidden_adds: null, funny: null, bite: null, clarity: null, fit: null, composite: null, writer_model: null,
       judge_model: null, seconds_rank: 0, seconds_pick: 0, seconds_write: 0, seconds_judge: 0,
       stories: [{
         item_id: "news-01", title, event_id: null, rank: 1, shown_position: 1, factors: [], score: 0, rating: null,

@@ -178,7 +178,7 @@ test("the row keeps the physical column order and types the ledger file is writt
 });
 
 test("the contract names the stamp it writes and keeps a newest-first changelog of at most five lines", () => {
-  expect(CollectionPruneRowContract).toEqual({ schemaVersion: "2027-01-01", schema: CollectionPruneRowSchema });
+  expect(CollectionPruneRowContract).toEqual({ schemaVersion: "2027-01-02", schema: CollectionPruneRowSchema });
   const metadata = CollectionPruneRowSchema.meta() as { version: string; changelog: { version: string; change: string; why: string }[] };
   expect(metadata.version).toBe(COLLECTION_PRUNE_ROW_VERSION);
   expect(metadata.changelog[0]!.version).toBe(metadata.version);

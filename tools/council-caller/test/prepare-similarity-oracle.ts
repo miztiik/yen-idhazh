@@ -108,7 +108,7 @@ export async function prepareSimilarityOracle(input: {
   }));
   await edit(CANARIES, value => ({
     ...value, pairs: z.array(z.looseObject({ kind: z.string() })).parse(value.pairs)
-      .filter((pair, index, pairs) => pairs.findIndex(other => other.kind === pair.kind) === index),
+      .filter((pair, index, pairs) => pairs.slice(0, index).filter(other => other.kind === pair.kind).length < 2),
   }));
   const reserved = await reserveLoopbackPorts(4);
   try {

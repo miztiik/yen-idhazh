@@ -40,6 +40,9 @@
 	const box = $derived(frame(chartWidth(measured, knobs.chart_width), 2 * chart.sparkline_height_px + MARGIN.top + MARGIN.bottom));
 	const days = $derived(judgeCanaryDays(calendar, readings));
 	const picked = $derived(calendar.indexOf(selected));
+	// An expected answer that no night in view used draws no timeline.
+	const categories = $derived(CANARY_CATEGORIES.map((category, index) => ({ ...category, index }))
+		.filter(({ expected }) => days.some(({ record }) => (record?.groups[expected].expected ?? 0) > 0)));
 	const inspectedAt = $derived(inspected === null ? -1 : calendar.indexOf(inspected.date));
 	const drawing = $derived(judgeCanaryTimeline(days, box, chart.tick_density));
 	const samples = $derived(drawing.timelines.map((timeline) => timeline.columns.flatMap((column, index) =>
@@ -73,7 +76,7 @@
 		type: 'dateSeries',
 		columns: calendar.map((date) => `${longDate(date)} UTC`),
 		series: [
-			...CANARY_CATEGORIES.map(({ expected, label }) => ({
+			...categories.map(({ expected, label }) => ({
 				label, swatch: null, format: exact,
 				values: days.map(({ record }) => record?.keyState === 'saved' ? matches(record.groups[expected]) : null)
 			})),
@@ -105,7 +108,8 @@
 				</p>
 			</div>
 			<div class="timelines">
-				{#each drawing.timelines as timeline, category (timeline.expected)}
+				{#each categories as { expected, index: category } (expected)}
+					{@const timeline = drawing.timelines[category]}
 					{@const active = inspected?.expected === timeline.expected && inspectedAt >= 0 ? inspectedAt : null}
 					{@const shown = active ?? picked}
 					{@const chartName = `${name}-${timeline.expected.toLowerCase()}`}

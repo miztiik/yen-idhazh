@@ -1,5 +1,4 @@
 /** Which routes does the Thinkle listener mount, and how is each command answered or refused? */
-import { randomInt } from "node:crypto";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
@@ -26,7 +25,7 @@ import { pickByCode, pickThinkle, shuffle as randomShuffle, type Shuffle } from 
 import { rankThinkleCandidates } from "./rank-thinkle-candidates";
 import { readDayStories, readHotList, readRecentPicks } from "./read-thinkle-inputs";
 import { screenThinkles } from "./screen-thinkles";
-import { buildWriterInstructions, writeThinkle } from "./write-thinkles";
+import { writeThinkle } from "./write-thinkles";
 
 export type ThinkleAppInputs = {
   root: string;
@@ -61,7 +60,7 @@ const causeOf = (error: unknown): string[] => [error instanceof Error ? error.na
 
 export function createThinkleApp(input: ThinkleAppInputs): ApiApplication {
   const { root, config, generate } = input;
-  const { settings, prompts, examples } = config;
+  const { settings, prompts } = config;
   const now = input.now ?? Date.now;
   const shuffle = input.shuffle ?? randomShuffle;
   const emit = input.writeEvent ?? writeEventLine;
@@ -151,9 +150,8 @@ export function createThinkleApp(input: ThinkleAppInputs): ApiApplication {
   answerCommand(WRITE_THINKLES_PATH, WriteThinklesRequestSchema, ThinkleDraftSchema, async (command, operation, signal) => {
     if (generate === null) throw new ModelUnavailable();
     const started = performance.now();
-    const example = examples[randomInt(examples.length)]!;
     const draft = await writeThinkle({
-      request: command, system: buildWriterInstructions(prompts.world, prompts.write, example), settings, generate, signal,
+      request: command, system: prompts.write.trim(), settings, generate, signal,
     });
     emit(createThinkleEvent("thinkle_written", operation, {
       item_id: draft.item_id, reasoning: command.reasoning, rewrite: command.real_names.length > 0,

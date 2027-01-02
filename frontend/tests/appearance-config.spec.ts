@@ -77,7 +77,8 @@ test.describe('route-owned console configuration', () => {
 			{ id: 'judge-topics', title: 'Judge: Topic tree', panels: topics }
 		]);
 		expect(routes.judgement.judged).toEqual([...observations, ...guardrails, ...topics]);
-		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity', 'thinkle']);
+		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs',
+			'gardener-activity', 'ledger-storage', 'ledger-ranking', 'thinkle']);
 		expect(routes.thinkle.judged).toEqual(routes.thinkle.panel_groups.flatMap((group) => group.panels));
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
@@ -106,7 +107,7 @@ test.describe('route-owned console configuration', () => {
 		]);
 		const supplied = ['top-publishers', 'publisher-breadth'];
 		const standing = ['feed-health', 'feeds-failed', 'feed-recovery', 'feed-recovery-failures'];
-		const ranking = ['publisher-selections', 'selection-scores', 'why-chosen', 'article-requests', 'publisher-request-failures', 'article-publication', 'article-failure-reasons', 'article-loss-publishers', 'zero-publications'];
+		const ranking = ['selection-scores', 'why-chosen', 'article-requests', 'publisher-request-failures', 'article-publication', 'article-failure-reasons', 'article-loss-publishers', 'zero-publications'];
 		const classified = ['article-kinds', 'article-sentiment', 'article-stances', 'article-sections', 'article-tags'];
 		expect(routes.voices.panel_groups).toEqual([
 			{ id: 'what-the-sources-supplied', title: '', panels: supplied },

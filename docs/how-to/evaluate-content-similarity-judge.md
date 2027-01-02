@@ -75,7 +75,7 @@ and host identities. Article text goes only to the committed loopback
 destination.
 
 The runner captures old1, old2 and new consecutively for each order, alternating
-the first orientation across pairs. Separate NO and UNCLEAR pressure requests
+the first orientation across pairs. Separate YES and NO pressure requests
 precede the production comparison so a deadline cannot silently omit them.
 They change only the trusted diagnostic instruction, not the article summaries,
 answer schema or output allowance. Every response and transport failure is
@@ -86,7 +86,7 @@ Download the short-retention artifact and read `summary.md`, `conditions.md`,
 `schedule.md` and `readings.jsonl`. Compare canaries and drawn pairs separately:
 old-repeat noise, new against each old, refusals and missingness, key agreement,
 order disagreement, paired completion-token and wall-second differences by
-baseline verdict, and the actual NO/UNCLEAR notes. Fixed call ordering can favor
+baseline verdict, and the actual NO notes. Fixed call ordering can favor
 later requests through caching; inspect raw cache and prefill timings before
 attributing wall differences solely to the reason.
 

@@ -55,7 +55,8 @@
 		onSelect = null,
 		glyph = null,
 		track = null,
-		trend = null
+		trend = null,
+		figure = null
 	}: {
 		/** What the list is, for anyone who cannot see it. */
 		caption: string;
@@ -84,6 +85,8 @@
 		/** Replaces the plain bar - a target bar where a threshold exists. */
 		track?: Snippet<[RankedRow<RankedDisplay>]> | null;
 		trend?: Snippet<[RankedRow<RankedDisplay>]> | null;
+		/** Replaces the printed value - a figure with its movement pill. The readout still prints `value`. */
+		figure?: Snippet<[RankedRow<RankedDisplay>]> | null;
 	} = $props();
 	const ranked = $derived(geometry ?? { rows: [], max: 0, rules: [] });
 	const readings = $derived(ranked.rows.map((row) => factsOf(row.row.label, [
@@ -136,7 +139,7 @@
 						<span class="ranked-context" data-ranked-cell="context">{row.row.context}</span>
 					{/if}
 
-					<span class="ranked-value tabular-nums" data-ranked-cell="value">{row.row.value}</span>
+					<span class="ranked-value tabular-nums" data-ranked-cell="value">{#if figure}{@render figure(row)}{:else}{row.row.value}{/if}</span>
 
 					<span class="ranked-drawing">
 						{#if labelRules && fitRuleLabels && !row.refused && ranked.rules.length > 0}

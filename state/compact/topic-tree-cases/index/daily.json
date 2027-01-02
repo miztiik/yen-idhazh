@@ -4,7 +4,8 @@
     {"bytes": 51274,"covers": "2026-12-27","file_sha256": "0c8f1f946e03f260e902886099fda7a4fcbd0614eac22da558f57cd37b744e7e","rows": 171},
     {"bytes": 63626,"covers": "2026-12-28","file_sha256": "fe59eaf71178789722590744c77af1d86997868cec4fb40d62929ec774bf818b","rows": 183},
     {"bytes": 47095,"covers": "2026-12-29","file_sha256": "578735f781ac488b687f506a26f897fc2ba31feb0177563fd84dd3aab532b232","rows": 183},
-    {"bytes": 52092,"covers": "2026-12-30","file_sha256": "dd0b78b7dbb28c5c7ea1798c4d022af7dd516abeb18bbf5f4f5592ed12a9c32e","rows": 198}
+    {"bytes": 52092,"covers": "2026-12-30","file_sha256": "dd0b78b7dbb28c5c7ea1798c4d022af7dd516abeb18bbf5f4f5592ed12a9c32e","rows": 198},
+    {"bytes": 52012,"covers": "2026-12-31","file_sha256": "aa3e7a6a805e25330c3575c140cdc1ae4306dd56f4dd2879d1c42c5426334145","rows": 198}
   ],
   "ledger": "topic-tree-cases",
   "period": "daily",

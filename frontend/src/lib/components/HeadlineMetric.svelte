@@ -6,6 +6,7 @@
 	import type { MovementPolarity } from '$lib/charts/theme';
 	import { dayMonth } from '$lib/format';
 	import PinChip from '$lib/components/PinChip.svelte';
+	import DeltaBadge from '$lib/components/DeltaBadge.svelte';
 
 	let {
 		series,
@@ -92,17 +93,7 @@
 	<div class="headline-primary">
 		<span class="headline-num" data-kpi-value data-headline-value>{numeral}</span>
 		{#if unit !== null}{' '}<span class="headline-unit">{unit}</span>{/if}
-		<span
-			class="delta-badge"
-			data-movement-verdict={verdict}
-			data-delta-direction={delta.direction}
-			data-polarity={polarity}
-		>
-			{#if override === null && (delta.direction === 'up' || delta.direction === 'down')}
-				<span class="delta-arrow {delta.direction}" aria-hidden="true"></span>
-			{/if}
-			{shownBadge}
-		</span>
+		<DeltaBadge text={shownBadge} {verdict} direction={delta.direction} {polarity} arrow={override === null} />
 		{#if deviation !== null}
 			{@const paint = deviationPaint(deviation.side, polarity)}
 			<span class="delta-badge deviation-badge" data-deviation-badge={deviation.side} style:--deviation-paint={paint}>
@@ -164,39 +155,7 @@
 		align-self: flex-end;
 		margin-block-end: 0.35rem;
 	}
-	.delta-badge {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.28rem;
-		padding: 0.2rem 0.52rem;
-		border: 1px solid transparent;
-		border-radius: var(--radius-full);
-		font-family: var(--font-data);
-		font-variant-numeric: tabular-nums;
-		font-size: var(--console-small-size, var(--text-xs));
-		line-height: 1;
-		font-weight: 500;
-		white-space: nowrap;
-	}
-	.delta-badge[data-movement-verdict='good'] {
-		color: var(--headline-delta-good, var(--movement-good));
-		background: var(--headline-delta-good-bg, color-mix(in srgb, var(--movement-good) 14%, transparent));
-		border-color: var(--headline-delta-good-border, transparent);
-	}
-	.delta-badge[data-movement-verdict='bad'] {
-		color: var(--headline-delta-bad, var(--movement-bad));
-		background: var(--headline-delta-bad-bg, color-mix(in srgb, var(--movement-bad) 14%, transparent));
-		border-color: var(--headline-delta-bad-border, transparent);
-	}
-	.delta-badge[data-movement-verdict='neutral'] {
-		color: var(--color-text-secondary);
-		background: var(--console-sub-active-bg, var(--tint-neutral));
-	}
-	.delta-badge[data-movement-verdict='watch'] {
-		color: var(--chart-run-warning);
-		background: color-mix(in srgb, var(--chart-run-warning) 16%, transparent);
-		border-color: color-mix(in srgb, var(--chart-run-warning) 46%, transparent);
-	}
+	/* The pill's shape comes from DeltaBadge; only the deviation colour is this component's. */
 	.deviation-badge {
 		color: var(--deviation-paint);
 		background: color-mix(in srgb, var(--deviation-paint) 14%, transparent);
@@ -208,18 +167,6 @@
 		color: var(--color-text-secondary);
 	}
 	.headline-metric.captioned { grid-template-rows: var(--headline-value-row) auto var(--headline-meta-row); }
-	.delta-arrow {
-		display: inline-block;
-		inline-size: 0;
-		block-size: 0;
-		border-inline: 0.24em solid transparent;
-	}
-	.delta-arrow.up {
-		border-block-end: 0.36em solid currentColor;
-	}
-	.delta-arrow.down {
-		border-block-start: 0.36em solid currentColor;
-	}
 	.headline-meta {
 		display: flex;
 		align-items: center;

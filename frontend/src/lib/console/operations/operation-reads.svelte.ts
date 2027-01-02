@@ -1,7 +1,7 @@
 /** Keep the independent Operations reads under one route status and retry, scoped to the active tab. */
 import { onMount, untrack } from 'svelte';
 import { COARSE_PERIODS, type CoarsePeriod, type CompactWriteRequest, type CompactWriteTrack } from '../../data/compact-file-writes';
-import { compactWrites } from '../../data/ledger';
+import { compactWrites, packedThrough } from '../../data/ledger';
 import { readSession } from '../../data/read-session';
 import { partialCoverage } from '../../data/slice-shapes';
 import { panelReadQueries, providePanelControls } from '../panel-controls';
@@ -23,6 +23,7 @@ import type { OperationsTabId } from './tabs';
 export interface OperationReading { answer: Answer; range: Range | null }
 const pending: OperationReading = { answer: 'pending', range: null };
 export type PackTracks = Partial<Record<CoarsePeriod, CompactWriteTrack>>;
+export type PackedThrough = 'pending' | 'unreachable' | Awaited<ReturnType<typeof packedThrough>>;
 interface PackReading {
 	state: 'ok' | 'unreachable';
 	track: CompactWriteTrack;
@@ -66,12 +67,14 @@ export function useOperationReads(request: OperationReadOptions) {
 	let corpusConfirmed = $state.raw(pending);
 	let thinkle = $state.raw(pending);
 	let packs = $state.raw<Partial<Record<CoarsePeriod, PackReading>>>({});
+	let packing = $state.raw<PackedThrough>('pending');
 	let retryingPacks = $state(false);
 	let mounted = $state(false);
 	const slotLoadedDays: Partial<Record<ReportSlot, number>> = {};
 	const slotLoadedGen: Partial<Record<ReportSlot, number>> = {};
 	let lastPackGen = -1;
 	let packTicket = 0;
+	let packingTicket = 0;
 	let selectionEpoch = 0;
 	const reportTickets = new Map<string, number>();
 	const telemetryGeneration = useTelemetryGeneration();
@@ -87,7 +90,8 @@ export function useOperationReads(request: OperationReadOptions) {
 		if (tab === 'corpus') return [standingOf(corpus.answer)];
 		if (tab === 'council') return [standingOf(council.answer)];
 		if (tab === 'thinkle') return [standingOf(thinkle.answer)];
-		return [standingOf(gardener.answer), ...writeAnswers];
+		return [standingOf(gardener.answer), ...writeAnswers,
+			packing === 'pending' ? 'pending' : { state: packing === 'unreachable' ? 'unreachable' : 'ok' }];
 	});
 	const busy = $derived(answers.includes('pending'));
 
@@ -167,6 +171,20 @@ export function useOperationReads(request: OperationReadOptions) {
 		});
 	}
 
+	function readPacking() {
+		const session = readSession();
+		const ticket = ++packingTicket;
+		const current = () => mounted && session === readSession() && packingTicket === ticket;
+		packing = 'pending';
+		void Promise.resolve().then(() => current() ? packedThrough() : null).then((ledgers) => {
+			if (ledgers !== null && current()) packing = ledgers;
+		}, (error: unknown) => {
+			if (!current()) return;
+			console.warn('[operations] The compact indexes could not be read.', error);
+			packing = 'unreachable';
+		});
+	}
+
 	const readPages = (days: number, reuse = false) => readReport(pagesPublicationsQuery, days, (next) => { pages = next; }, reuse ? pages : undefined);
 	const readLiveTelemetry = (days: number, reuse = false) => readReport(liveTelemetryRunsQuery, days, (next) => { liveTelemetry = next; }, reuse ? liveTelemetry : undefined);
 	const readCouncil = (days: number, reuse = false) => readReport(councilRunsQuery, days, (next) => { council = next; }, reuse ? council : undefined);
@@ -192,6 +210,8 @@ export function useOperationReads(request: OperationReadOptions) {
 		corpus: readCorpus,
 		thinkle: readThinkle
 	};
+	const gardenerControls = { slot: 'gardener' as const, query: gardenerWakeQuery, read: () => gardener,
+		publish: (next: OperationReading) => { gardener = next; } };
 	const reportControls: Partial<Record<string, {
 		slot: ReportSlot; query: ReportQuery; read(): OperationReading; publish(next: OperationReading): void
 	}>> = {
@@ -201,8 +221,9 @@ export function useOperationReads(request: OperationReadOptions) {
 			publish: (next: OperationReading) => { liveTelemetry = next; } },
 		'council-runs': { slot: 'council', query: councilRunsQuery, read: () => council,
 			publish: (next: OperationReading) => { council = next; } },
-		'gardener-activity': { slot: 'gardener', query: gardenerWakeQuery, read: () => gardener,
-			publish: (next: OperationReading) => { gardener = next; } },
+		'gardener-activity': gardenerControls,
+		'ledger-storage': gardenerControls,
+		'ledger-ranking': gardenerControls,
 		'corpus-harvester': { slot: 'corpus', query: harvestCorpusRunsQuery, read: () => corpus, publish: publishCorpus },
 		'thinkle-runs-by-day': { slot: 'thinkle', query: thinkleRunsQuery, read: () => thinkle,
 			publish: (next: OperationReading) => { thinkle = next; } }
@@ -278,7 +299,10 @@ export function useOperationReads(request: OperationReadOptions) {
 		const tab = request.activeTab();
 		if (!mounted || tab !== 'gardener' || gen === lastPackGen) return;
 		lastPackGen = gen;
-		untrack(() => readPacks(COARSE_PERIODS));
+		untrack(() => {
+			readPacks(COARSE_PERIODS);
+			readPacking();
+		});
 	});
 
 	return {
@@ -290,6 +314,7 @@ export function useOperationReads(request: OperationReadOptions) {
 		get corpusConfirmed() { return corpusConfirmed; },
 		get thinkle() { return thinkle; },
 		get tracks() { return tracks; },
+		get packing() { return packing; },
 		get answers() { return answers; },
 		get busy() { return busy; },
 		get retryingPacks() { return retryingPacks; },
@@ -329,6 +354,7 @@ export function useOperationReads(request: OperationReadOptions) {
 					readGardener(slotLoadedDays.gardener ?? fallbackDays);
 				}
 				readPacks(COARSE_PERIODS.filter((period) => packs[period]?.state === 'unreachable'), true);
+				if (packing === 'unreachable') readPacking();
 			}
 		}
 	};
