@@ -29,7 +29,8 @@
 		<p class="note">{longDate(run.date)} UTC</p>
 		<p data-thinkle-counts>
 			{run.items_in_day} stories in the day, {run.items_set_aside} set aside, {run.items_eligible} eligible,
-			{run.items_sent} read.
+			{#if run.items_screened != null}{run.items_screened} screened by the model,{/if}
+			{run.items_sent} read by the pick.
 		</p>
 		{#if first !== null}
 			<p><strong>Picked by {run.pick_by === 'model' ? 'the model' : 'code'}:</strong> {first.title}</p>
@@ -47,7 +48,7 @@
 							<th scope="col">Rank</th>
 							<th scope="col">Story</th>
 							{#each factors as name (name)}<th scope="col">{labels[name] ?? name}</th>{/each}
-							<th scope="col">Code score</th>
+							<th scope="col">Factor score</th>
 							<th scope="col">Model rating</th>
 						</tr>
 					</thead>

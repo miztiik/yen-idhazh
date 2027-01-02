@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Region or asset class",
+    "y": "Net flow (US$ billion)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-97fkv6ffjh8vv2f9",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "India long-only outflows since Nov","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "India ETF-led FPI inflows since Nov","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Global mandated funds weekly inflow","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "US equity fund weekly inflow","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-517-529","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "1200000000"},
+    {"derived": null,"element_id": "quantity-1100-1112","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "2300000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2678-2690"],"source_unit": null,"unit": "$","unit_table_version": null,"value": "-775000000","version": "2026-11-25"},"element_id": null,"mark_id": "m6","source_text": "$775 million","text": null,"time": null,"unit": "$","value": "-775000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2534-2546"],"source_unit": null,"unit": "$","unit_table_version": null,"value": "-3900000000","version": "2026-11-25"},"element_id": null,"mark_id": "m7","source_text": "$3.9 billion","text": null,"time": null,"unit": "$","value": "-3900000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Foreign fund flows by region and category",
+  "type": "bar",
+  "version": "2026-11-25"
+}

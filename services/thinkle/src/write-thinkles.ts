@@ -4,7 +4,7 @@ import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import type { ThinkleExample } from "@idhazh/common-contracts/config-files/thinkle-examples";
 import type { ThinkleSettings } from "@idhazh/common-contracts/config-files/thinkle-settings";
 import { ReplyRefused, type ThinkleDraft, type WriteThinklesRequest } from "./declare-thinkle-contracts";
-import type { Generate } from "./generate-thinkle-reply";
+import type { Generate, ThinkleRequest } from "./generate-thinkle-reply";
 
 const EXAMPLE_SLOT = "{EXAMPLE}";
 
@@ -48,6 +48,22 @@ const Reply = z.strictObject({
   hidden: z.string().trim(),
 });
 
+export function writeRequest(request: WriteThinklesRequest, system: string, settings: ThinkleSettings): ThinkleRequest {
+  const { item, real_names, reasoning } = request;
+  const oneLine = (text: string) => text.replace(/\s+/gu, " ");
+  const facts = [
+    `Headline: ${oneLine(item.title)}`, ...item.also.map(headline => `Also: ${oneLine(headline)}`),
+    `Story: ${oneLine(item.story)}`,
+  ].join("\n");
+  const rewrite = real_names.length === 0 ? ""
+    : `\n\n${settings.rewrite_note}\n${untrustedBlock(real_names.join(", "))}`;
+  const call = settings.calls.write;
+  return {
+    system, user: `${untrustedBlock(facts)}${rewrite}`, name: "thinkle_draft", schema: replySchema(settings.limits),
+    call: reasoning ? call : { ...call, thinking_tokens: 0 },
+  };
+}
+
 export async function writeThinkle(input: {
   request: WriteThinklesRequest;
   system: string;
@@ -55,19 +71,9 @@ export async function writeThinkle(input: {
   generate: Generate;
   signal: AbortSignal;
 }): Promise<ThinkleDraft> {
-  const { item, real_names, reasoning } = input.request;
-  const oneLine = (text: string) => text.replace(/\s+/gu, " ");
-  const facts = [
-    `Headline: ${oneLine(item.title)}`, ...item.also.map(headline => `Also: ${oneLine(headline)}`),
-    `Story: ${oneLine(item.story)}`,
-  ].join("\n");
-  const rewrite = real_names.length === 0 ? ""
-    : `\n\n${input.settings.rewrite_note}\n${untrustedBlock(real_names.join(", "))}`;
-  const call = input.settings.calls.write;
+  const { item } = input.request;
   const reply = await input.generate({
-    system: input.system, user: `${untrustedBlock(facts)}${rewrite}`, name: "thinkle_draft",
-    schema: replySchema(input.settings.limits), call: reasoning ? call : { ...call, thinking_tokens: 0 },
-    signal: input.signal,
+    ...writeRequest(input.request, input.system, input.settings), signal: input.signal,
   });
   const parsed = Reply.safeParse(JSON.parse(reply));
   if (!parsed.success) throw new ReplyRefused("The draft reply has another shape");

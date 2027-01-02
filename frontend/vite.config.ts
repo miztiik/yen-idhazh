@@ -167,7 +167,7 @@ export default defineConfig({
 		__CONSOLE__: JSON.stringify({ shared: consoleKnobs, routes: routeConsoles(), hover_readout: chart.hover_readout }),
 		// Its own constant, so a false value removes the query popover from the bundle.
 		__SHOW_PANEL_QUERY__: JSON.stringify(consoleKnobs.show_panel_query),
-		__OPERATIONS_CHART__: JSON.stringify({ tick_density: chart.tick_density, readout_max_share: chart.readout_max_share }),
+		__OPERATIONS_CHART__: JSON.stringify(chart),
 		__OPERATIONS_CORPUS__: JSON.stringify(operationsCorpusConfig()),
 		__OPERATIONS_GARDENER__: JSON.stringify(operationsGardenerConfig()),
 		__OPERATIONS_JUDGE_NAMES__: JSON.stringify(council.judge_names),

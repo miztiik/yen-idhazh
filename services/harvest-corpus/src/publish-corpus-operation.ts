@@ -62,7 +62,8 @@ export async function publishCorpusOperation(input: Parameters<typeof runCorpusO
     });
     let result: CorpusSeal;
     const noWrite = (status: "unchanged" | "corpus_changed") => CorpusSealSchema.parse({
-      ...prepared, update: null, observation: { ...prepared.observation, ...describeCorpusSnapshot(null), status },
+      ...prepared, update: null,
+      observation: { ...prepared.observation, ...describeCorpusSnapshot(null, prepared.observation.observed_at_utc), status },
     });
     if (existing) result = noWrite("unchanged");
     else {

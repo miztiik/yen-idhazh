@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -24,7 +24,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `digest-work.yml` | `Digest Work` | none | Run one sealed Plan and index that Work attempt without Git delivery |
 | `digest-recovery.yml` | `Digest assembly recovery` | none | Check or publish retained work or an explicit independent handoff |
 | `idhazh-pipeline-tests.yaml` | `Pipeline tests` | none | Check a model with real articles |
-| `feed-ingest-plan-test.yml` | `Feed ingest plan test` | none | Run the real planner HTTP API and publish its completed planner and host metadata |
+| `feed-ingest-plan-test.yml` | `Feed ingest plan test` | none | Run the real planner HTTP API and keep its planner and host records in the run artifact, without Git delivery |
 | `summary-eval-tests.yml` | `summary-eval-tests` | none | Generate natively with one declared model, stop it, score the saved answer through independent HHEM and UniEval APIs with optional independent-reference relevance, and report applicable work and machine/server outcomes without Git delivery |
 | `ner-tests.yml` | `spaCy text analysis results` | none | Report native spaCy results for one source at an immutable commit |
 | `curious-chat-eval.yml` | `curious-chat-eval` | none | Answer [the chat's case set](../architecture/publishing/how-a-digest-answer-is-written-and-checked.md) with each ladder step (GPU steps on a Mac GPU, the CPU step on a CPU), grade with the faithfulness scorer and a judge model, and report each share beside its limit; a missed limit fails nothing; no Git delivery |
@@ -349,8 +349,8 @@ nor a mismatched handoff delivers telemetry. See
 `feed-ingest-plan-test.yml` calls both real HTTP services on its own runner.
 The host service uses committed telemetry, placement and task-selected copy
 controls. It returns one completed raw host Parquet file, or an explicit
-disabled result. The caller validates it and combines it with the current
-planner metadata for the [bounded commit adapter](../architecture/publishing/committing.md#design-rationale).
+disabled result. The caller validates it and keeps it with the current
+planner metadata in the run artifact; the workflow commits nothing.
 No raw-day or host index is written, and there is no remote host service or
 direct collector call. The workflow records a host fingerprint but does not
 profile live planner CPU or RAM.
@@ -362,23 +362,16 @@ The workflow resolves an isolated effective config before article collection
 and records the same settings in its policy report. These source-based
 budgets do not claim article-quality verdicts.
 
-Three tasks close the collection: commit all verified ledgers and write the
-report, upload one prepared run artifact, then check completion and clean up.
-Finalization owns a separate supervised safe-persist HTTP child and sends its
-completed metadata to the existing adapter and Git engine. It does not depend
-on the stopped collection listener.
-Publication may retain completed diagnostics after planner failure; it never
-changes the failed result. The artifact contains selected full text for the
-next summarizer, the report and delivery receipt, plus exact uncommitted
-metadata only when Git delivery was not confirmed. Ledger rows remain
-body-free and go to their normal Git locations, not to an archive in Git.
+Two tasks close the collection: write the report and upload one prepared run
+artifact, then check the run's output. Publication of completed diagnostics
+after planner failure never changes the failed result. The artifact contains
+selected full text for the next summarizer, the report and the exact planner
+metadata. Ledger rows remain body-free.
 The Markdown summary shows the host fingerprint first, with L3 cache and total
-RAM capacity displayed in MiB. The Git delivery receipt stays in the separate
-`delivery-result.json` artifact.
-Failed finalization or upload leaves temporary output untouched. Independent
-host-probe checks remain in CI and are not part of this manual workflow.
-The [manual workflow guide](../how-to/run-feed-ingest-plan-test.md#saved-output-and-failures)
-defines the artifact layout and cleanup conditions.
+RAM capacity displayed in MiB.
+Independent host-probe checks remain in CI and are not part of this manual
+workflow. The [manual workflow guide](../how-to/run-feed-ingest-plan-test.md#saved-output-and-failures)
+defines the artifact layout.
 See [host metrics](host-metrics.md) for the fingerprint and its unavailable reasons.
 
 ## Manual text analysis

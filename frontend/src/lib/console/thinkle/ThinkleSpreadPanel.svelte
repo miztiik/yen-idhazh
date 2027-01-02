@@ -14,20 +14,20 @@
 		const scores = run.stories.map((story) => story.score);
 		return [{
 			date: run.date, low: outOf100(Math.min(...scores)), high: outOf100(Math.max(...scores)),
-			pick: outOf100(first.score), top: first.rank === 1
+			pick: outOf100(first.score), top: first.score === Math.max(...scores)
 		}];
 	}));
 	const topPicked = $derived(days.filter((day) => day.top).length);
 </script>
 
-<Panel id="thinkle-score-spread" title="Score range" note="Code score out of 100, the pick marked" {loading}
-	question="Does the pick come from the top of code's ranking or from further down?">
+<Panel id="thinkle-score-spread" title="Score range" note="Factor score out of 100, the pick marked" {loading}
+	question="Does the model's pick score high on the factors, or low?">
 	{#if empty !== null}
 		<p class="note">{empty}</p>
 	{:else if days.length === 0}
 		<p class="note">No run in these days picked a story.</p>
 	{:else}
-		<p data-thinkle-top>The top-ranked story was picked {topPicked} of {days.length} times.</p>
+		<p data-thinkle-top>The highest-scoring story was picked {topPicked} of {days.length} times.</p>
 		<ul>
 			{#each days as day (day.date)}
 				<li>

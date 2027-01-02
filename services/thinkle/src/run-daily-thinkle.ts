@@ -2,14 +2,17 @@
 import { ThinkleRunsRowContract, type ThinklePageEntry, type ThinkleRunsRow, type ThinkleRunStatus } from "@idhazh/common-contracts";
 import type { ThinkleSettings } from "@idhazh/common-contracts/config-files/thinkle-settings";
 import { ThinkleCallRefused, type CallThinkle } from "./call-thinkle-api";
-import { JUDGE_THINKLES_PATH, PICK_THINKLE_PATH, RANK_CANDIDATES_PATH, WRITE_THINKLES_PATH } from "./declare-api-paths";
 import {
-  ThinkleDraftSchema, ThinkleJudgementSchema, ThinklePickSchema, ThinkleRankingSchema,
+  JUDGE_THINKLES_PATH, PICK_THINKLE_PATH, RANK_CANDIDATES_PATH, SCREEN_THINKLES_PATH, WRITE_THINKLES_PATH,
+} from "./declare-api-paths";
+import {
+  ThinkleDraftSchema, ThinkleJudgementSchema, ThinklePickSchema, ThinkleRankingSchema, ThinkleScreenSchema,
   type ThinkleCandidate, type ThinkleDraft, type ThinkleJudgement, type ThinklePick,
 } from "./declare-thinkle-contracts";
 import { pickByCode } from "./pick-thinkle";
+import { offersForPick } from "./screen-thinkles";
 
-type Step = "rank" | "pick" | "write" | "judge";
+type Step = "rank" | "screen" | "pick" | "write" | "judge";
 type Attempt = { item: ThinkleCandidate; reasoning: boolean; real_names: string[] };
 
 export type DailyThinkle = Readonly<{ row: ThinkleRunsRow; entry: ThinklePageEntry | null }>;
@@ -24,7 +27,7 @@ export async function runDailyThinkle(input: {
   signal: AbortSignal;
 }): Promise<DailyThinkle> {
   const { date, runId, call, signal } = input;
-  const seconds: Record<Step, number> = { rank: 0, pick: 0, write: 0, judge: 0 };
+  const seconds: Record<Step, number> = { rank: 0, screen: 0, pick: 0, write: 0, judge: 0 };
   const timed = async <Result>(step: Step, work: () => Promise<Result>): Promise<Result> => {
     const started = performance.now();
     try { return await work(); }
@@ -34,7 +37,9 @@ export async function runDailyThinkle(input: {
     : error instanceof ThinkleCallRefused ? error.code : error instanceof Error ? error.name : "unknown";
 
   const ranking = await timed("rank", () => call(RANK_CANDIDATES_PATH, { date }, ThinkleRankingSchema, signal));
-  const items = ranking.candidates;
+  // The pick reads code's first offers, unless the model's screen keeps some of the whole day.
+  let items = offersForPick(ranking.candidates, [], input.settings.items_for_model);
+  let screened: number | null = null;
   let pick: ThinklePick | null = null;
   let written: string | null = null;
   let judgement: ThinkleJudgement | null = null;
@@ -45,14 +50,15 @@ export async function runDailyThinkle(input: {
     const row = ThinkleRunsRowContract.schema.parse({
       date, run_id: runId, status, block_reason,
       items_in_day: ranking.items_in_day, items_set_aside: ranking.items_set_aside,
-      items_eligible: ranking.items_eligible, items_sent: items.length,
+      items_eligible: ranking.items_eligible, items_screened: screened, items_sent: items.length,
       pick_by: pick?.picked_by ?? null, picks: pick?.picks ?? [], pick_reason: pick?.reason ?? null,
       written_item_id: written, writes, names_flagged: namesFlagged,
       is_satire: judgement?.is_satire ?? null, punches_down: judgement?.punches_down ?? null,
       hidden_adds: judgement?.hidden_adds ?? null, funny: judgement?.funny ?? null, bite: judgement?.bite ?? null,
       clarity: judgement?.clarity ?? null, fit: judgement?.fit ?? null, composite: judgement?.composite ?? null,
       writer_model: writes > 0 ? input.model : null, judge_model: judgement === null ? null : input.model,
-      seconds_rank: seconds.rank, seconds_pick: seconds.pick, seconds_write: seconds.write, seconds_judge: seconds.judge,
+      seconds_rank: seconds.rank, seconds_screen: seconds.screen, seconds_pick: seconds.pick,
+      seconds_write: seconds.write, seconds_judge: seconds.judge,
       stories: items.map(item => {
         const shown = pick?.shown.indexOf(item.item_id) ?? -1;
         const rating = shown < 0 ? null : pick?.ratings?.[shown];
@@ -72,6 +78,16 @@ export async function runDailyThinkle(input: {
   };
 
   if (items.length === 0) return finish("no_story", null);
+  if (input.settings.pick_by === "model") {
+    const offers = ranking.candidates.map(({ item_id, title }) => ({ item_id, title }));
+    try {
+      const screen = await timed("screen", () => call(SCREEN_THINKLES_PATH, { date, offers }, ThinkleScreenSchema, signal));
+      screened = screen.screened;
+      items = offersForPick(ranking.candidates, screen.kept, input.settings.items_for_model);
+    } catch (error) {
+      if (signal.aborted) return finish("writer_failed", causeOf(error));
+    }
+  }
   try {
     pick = await timed("pick", () => call(PICK_THINKLE_PATH, { date, items }, ThinklePickSchema, signal));
   } catch (error) {

@@ -1,7 +1,7 @@
 /** What does one ranking read: the day's stories, the hot list and the headlines written about recently? */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { HOT_STORIES_PATH, HotStoriesSchema, ThinkleRunsRowContract, type HotStories } from "@idhazh/common-contracts";
+import { HOT_STORIES_PATH, HotStoriesSchema, ThinkleRunsRowReadContracts, type HotStories } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { readLedgerDay, type LedgerRegistration } from "@idhazh/ledger-file-writer";
 import { DayStoriesSchema, type DayStory } from "./declare-thinkle-contracts";
@@ -55,7 +55,7 @@ export async function readRecentPicks(root: string, date: string, days: number):
   for (let back = 1; back <= days; back++) {
     const day = new Date(Date.parse(`${date}T00:00:00Z`) - back * DAY_MS).toISOString().slice(0, 10);
     const held = await readLedgerDay({
-      ledger: LEDGER, day, contract: ThinkleRunsRowContract, indexes,
+      ledger: LEDGER, day, contract: ThinkleRunsRowReadContracts, indexes,
       rawDirectory: { root, path: `state/raw/${prefix}/${day.replaceAll("-", "/")}` },
     });
     for (const { row } of held.rows) {

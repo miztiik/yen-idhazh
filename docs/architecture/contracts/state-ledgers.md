@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -43,7 +43,7 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Did the cross-family council judge grade each canary run CLEAN, DERAILED, HIJACKED, SKIPPED, or REFUSED, and did self-checks pass? | raw and compact | Data Explorer window and judge lookback |
 | `state/raw/top-stories/selected-top-stories/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which front-page Top stories each assemble run selected, each lead's 0-to-1 score with its five parts and newsroom counts, attribution and digest provenance; rows scored before the 0-to-1 score hold the earlier parts instead; zero rows on zero-lead runs and no article prose | raw and compact | Data Explorer window and assemble run replay |
 | `state/raw/top-stories/selection-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | One per-run Top stories funnel, multi-outlet recall, closed refusal, overflow and cap-tax boundary summary per assemble run, including zero-lead and legacy-fallback runs; no article prose | raw and compact | Data Explorer window and assemble run replay |
-| `state/raw/thinkle-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one daily Thinkle run read, pick and write about, how was it judged, and what did it cost? One row per run holding the items the model read; never the words it wrote | raw and compact | the console window and `repeat_days` |
+| `state/raw/thinkle-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one daily Thinkle run screen, read and write about, how was it judged, and what did it cost? One row per run holding the items the pick read; never the words it wrote | raw and compact | the console window and `repeat_days` |
 | `state/raw/topic-metrics/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one Track topics run measure about its topics, events and story clusters, or a council night measure about its tree judging? One row per metric of [`config/topic-metrics.json`](../track-topics.md#the-topic-metrics) | raw and compact | the report's `trend_days`, the console's Topics tab window and the Data Explorer window |
 | `state/raw/topic-tree-cases/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which [topic-tree questions](../topic-tree-judging.md) did a run draw, with what chance, and for which window? One row per case, planted cases included | raw and compact | the judge's `tree_cases.lookback_days` and the topic run's `judged.lookback_days` |
 | `state/raw/topic-tree-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How did the judge answer each case both ways round? One row per case a council run answered | raw and compact | the same two lookbacks |
@@ -83,7 +83,9 @@ counts or monthly replacement policy. See
 Counts and bytes remain null unless verified; known counts balance as
 `rows_after = rows_before + new_rows - evicted_rows`. Truncation counts eligible
 bodies, not extraction failures. Month progress belongs to the unchanged or
-landed snapshot's own month, never a relabelled current month.
+landed snapshot's own month, never a relabelled current month. The five age
+cells give the held articles' days since admission, and are empty on older rows
+and when the corpus was not read.
 
 The five planner ledgers are declared, read, written and file-validated by
 TypeScript. Python has no planner row or stage model. The Gardener's compaction

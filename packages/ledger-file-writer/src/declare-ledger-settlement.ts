@@ -6,7 +6,7 @@ import {
   runShardsContract, SeenRowContract, SelectedTopStoryRowContract, SelectedTopStoryRowReadContracts,
   SelectionRunRowContract,
   SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, ThinkleRunsRowContract,
-  TopicMetricsRowContract,
+  ThinkleRunsRowReadContracts, TopicMetricsRowContract,
   TopicQualityRowContract, TopicTreeCasesRowContract, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
   VisualPruneRowContract,
 } from "@idhazh/common-contracts";
@@ -163,6 +163,9 @@ export const LEDGER_DECLARATIONS = {
     key: ["run_id", "trial_id"], rule: firstWins, admission: admitCurrentContract(TreeSettingTrialsRowContract),
   }),
   "thinkle-runs": declareDoorLedger("thinkle-runs", {
-    key: ["date", "run_id"], rule: firstWins, admission: admitCurrentContract(ThinkleRunsRowContract),
+    key: ["date", "run_id"], rule: firstWins,
+    admission: {
+      contracts: [ThinkleRunsRowContract, ...ThinkleRunsRowReadContracts.slice(1)], keepRecordedVersion: true,
+    },
   }),
 } satisfies LedgerDeclarations;

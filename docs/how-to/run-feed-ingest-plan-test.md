@@ -1,10 +1,11 @@
 # Run the isolated feed planner checks
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-01
 
 How do you check the TypeScript planner without changing daily publication?
-Use offline cases for validation. The manual workflow performs real feed work
-and data commits, so it is not a repeatable test gate.
+Use offline cases for validation. The manual workflow performs real feed work,
+so it is not a repeatable test gate. It commits nothing; its records stay in
+the run's artifacts.
 This page is project-specific because it names this planner's native formats
 and isolated workflow.
 
@@ -80,7 +81,7 @@ global unique-URL capacity, cached scores and soft diversity adjustments.
 The workflow does not profile live planner CPU or RAM. After exact-child HTTP
 readiness, it records the configured host fingerprint through that same
 listener, then calls the planner. The host write retains its native identity
-and is committed with the planner ledgers.
+and stays with the planner records in the run artifact.
 
 Each enabled manual run also writes the separate
 [article-entity diagnostic](../architecture/sources/planner-run-diagnostics.md#recognized-article-names).
@@ -107,7 +108,7 @@ Planner contracts are owned and tested in TypeScript.
 The service suite includes the existing workflow/report cases. Its case
 timeout bounds test execution; it is not a planner speed
 target. CI runs these offline checks. The manual workflow does not repeat them:
-it calls the live Plan API and commits its real output. An unselected local
+it calls the live Plan API. An unselected local
 module cannot satisfy a missing dependency. The local suite does not run a
 fixture-only compatibility entry point.
 
@@ -168,7 +169,7 @@ unchanged; a recording run is not their replacement.
 ## Saved output and failures
 
 `services/feed-ingest-plan/scripts/` owns workflow execution, local input loading,
-native verification, metadata commits, artifact preparation and
+native verification, Content refresh's metadata commits, artifact preparation and
 reporting. `services/host-probes/scripts/` owns optional controlled host tools.
 `workflow_reporting.score_decimal_places` controls displayed selected scores,
 with a default of three decimal places. Saved metadata and selected-text
@@ -178,7 +179,7 @@ Every TypeScript API used by this workflow follows the
 [native event standard and support matrix](../architecture/contracts/identity.md#native-api-support).
 Handlers create their own events before supervision, and the mirror retains
 their original source, occurrence and operation. Native HTTP results, private
-readiness/stdout, full task profiles and saved delivery receipts keep their
+readiness/stdout and full task profiles keep their
 existing protocols; event envelopes do not replace them.
 
 Workflow YAML calls those modules directly. `.github/scripts/` retains only
@@ -189,13 +190,8 @@ the service's test directory only when they cover an independently maintained
 reader or writer. The runtime verifier checks actual planner files during real
 execution; it has no fixture-only entry point.
 
-The commit manifest permits exact current raw Parquet paths for the five
-planner siblings and the host fingerprint. The committer validates bytes and
-appends all completed files in one request through a private temporary Git
-staging index against fresh main. It creates no planner raw-day JSON list.
-A normal push retry preserves another writer's immutable additions. It does
-not rewrite the checkout, rebase or force-push. Git receives ordinary ledger
-files at their registered paths, never an archive.
+The workflow commits nothing. [Content refresh](../architecture/publishing/committing.md)
+is the caller that delivers planner files to `main`.
 
 Initial checkout obtains code, required registered raw/compact inputs and the
 existing publication inventory at one ref. History uses the
@@ -203,19 +199,14 @@ existing publication inventory at one ref. History uses the
 exact local UTC-day directories identify Parquet siblings. No later fetch,
 Git file catalog, sparse expansion or saved input copy is used.
 Startup and finalization validate the supplied `GITHUB_SHA`; they do not query
-`HEAD`. The safe-persist child receives that identity through its existing
-private startup pipe, never through public planning or delivery controls.
+`HEAD`.
 
-Finalization keeps delivery, reporting and artifact preparation separate:
+Finalization keeps reporting and artifact preparation separate:
 
-1. `Commit ledgers` restarts the same supervised application with only its
-   [safe-persist routes](../architecture/sources/feed-operator-api.md#safe-persist-http-delivery)
-   and sends one request for all verified completed ledgers. The existing
-   adapter and Git engine perform delivery. The task closes and reaps that
-   child. `Write run report and annotations` then calls the Markdown API in
-   its own visible task; preparation remains independent.
-   A delivery or report failure does not stop the remaining preparation;
-   the task still fails after preserving its useful output.
+1. `Write run report and annotations` calls the Markdown API in its own
+   visible task; preparation remains independent. A report failure does not
+   stop the remaining preparation; the job still fails after preserving its
+   useful output.
 2. `Prepare artifacts and list upload files as JSONL` uses the existing structured publisher
    to name each actual file relative to the ZIP root, then its total count.
    It reads only this run's prepared `artifacts` directory, follows the
@@ -226,12 +217,12 @@ Finalization keeps delivery, reporting and artifact preparation separate:
 3. `Upload run artifacts` uploads that prepared directory as one archive named
    `collect-and-select-articles-<run>-<attempt>`, including after finalization
    failure. It contains `<run>-<attempt>-selected-articles.json` for the next
-   summarization caller, plus the delivery result, body-free response and Markdown report
-   when available.
+   summarization caller, plus the body-free response and Markdown report
+   when available. It sets no retention, so it lasts for the repository's
+   artifact retention period.
    The summarization caller downloads this named artifact and reads its selected
    JSON file, not a ledger. The [summary API](../reference/summary-generator-api.md)
    receives prepared text; artifact acquisition stays outside HTTP.
-   Article bodies never enter the Git request.
 4. `Upload failed document metadata` runs only when the dropdown is `true` and a
    diagnostic file exists. Preparation first hands the closed
    `raw-document-contents-<UTC-day>-<numeric-run-id>-<attempt>.jsonl` to the hash-free artifact-directory destination,
@@ -253,27 +244,19 @@ Finalization keeps delivery, reporting and artifact preparation separate:
    Saved legacy evidence keeps its original unqualified filename; reading and
    copying it does not rewrite the old observations.
    There is no retention override.
-7. `Finish and clean up` checks collection, finalization and the normal upload's
-   returned artifact identity, plus diagnostic uploads when applicable.
-   It rechecks the saved result and exact Git
-   delivery receipt before removing only the temporary run directory.
-   An earlier collection failure still fails the job after completed
-   diagnostics have landed. Failed finalization, missing confirmation or a
-   failed upload leaves temporary files untouched. A recovery artifact does
-   not turn a failed commit into success.
-   Cancellation deliberately skips delivery confirmation and retains output:
-   no Git delivery receipt is expected when that delivery was skipped. The job
-   remains cancelled or failed because collection did not finish, without a
-   second missing-file cleanup error.
+7. `Check run output` checks collection, the report, artifact preparation and
+   the normal upload's returned artifact identity, plus diagnostic uploads
+   when applicable. Any failure fails the job. It deletes nothing; the hosted
+   runner is discarded with the job.
 
-When the metadata commit is not confirmed, the same artifact also contains
+The same archive holds the planner records in
 `uncommitted-metadata-<run>-<attempt>/`: only the exact validated current-run
 metadata files and `current-run-files.json`. It can contain multiple UTC-day
 files. No whole temporary root or private parsed/rejected
-population is uploaded. Raw diagnostics and recognized names never enter this normal archive or
-the metadata Git request. Invalid evidence fails preparation while independently
-verified files remain recoverable. Cancellation skips new Git delivery while
-still attempting the report and recovery upload.
+population is uploaded. Raw diagnostics and recognized names never enter this
+normal archive. Invalid evidence fails preparation while independently
+verified files stay in the archive. Cancellation still attempts the report and
+this upload.
 
 Readiness, graceful drain and forced-exit waits are finite settings under
 `supervision` in `config/hono-server.json`; the
@@ -403,7 +386,7 @@ test dependencies on each clean job; no new package or browser bundle bytes.
 Config bindings ignore JSON object order and union-branch order. Fields,
 bounds, types, nullability, defaults and vocabularies must still match.
 Do not dispatch `feed-ingest-plan-test.yml` to obtain those checks: it does
-live work and commits data. A conflicting PR must first merge current main
+live work. A conflicting PR must first merge current main
 normally, then receive CI on its exact resolved head.
 
 A later authorized live run can verify feed availability and actual hosted
@@ -414,9 +397,8 @@ throughput claim.
 
 The workflow records a host fingerprint and the planner's
 [task measurements](../reference/task-performance-api.md#time-a-task). RAM
-sampling follows the selected configuration. The shared safe-delivery API
-validates and commits the records with the planner files. If that commit is
-not confirmed, the exact files remain available in the recovery artifact.
+sampling follows the selected configuration. The records stay in the run
+artifact with the planner files.
 
 ## Design rationale
 
@@ -428,15 +410,18 @@ immediately previous workflow run; its data families and windows are in the
 The sparse checkout supplies runnable source, configuration and the required
 saved ledger namespaces together. This acquires more saved data up front, but
 adds no input store or independent revision proof. Adapter checks remain in
-CI; repeating them here does not exercise a live API. The selected text upload
-and ledger commit stay separate because the summarizer needs article bodies
-while the ledger does not. CPU and RAM profiling does not prove API correctness,
-so this workflow keeps the host fingerprint but does not profile the planner.
+CI; repeating them here does not exercise a live API. CPU and RAM profiling
+does not prove API correctness, so this workflow keeps the host fingerprint but
+does not profile the planner.
+
+It commits nothing, and its token can only read the repository. A committed
+test selection is not harmless: real runs skip articles another run selected in
+the last few hours, and the console counts every committed run. The cost is
+that the commit step has no live check; offline tests cover it.
+
 The closing tasks group orchestration rather than merge API responsibilities.
-Safe Git delivery and Markdown rendering remain separate functions. One
-standard artifact upload carries selected text, run evidence and any recovery
-files, so consolidation adds no upload dependency. Cleanup follows confirmed
-delivery instead of discarding the only recoverable copy.
+One standard artifact upload carries selected text, run evidence and the planner
+records, so consolidation adds no upload dependency.
 The report-only native evidence reader keeps file verification separate from
 Markdown layout. It reuses the existing Parquet and bounded health readers,
 so exact response evidence needs no new state store or API control.

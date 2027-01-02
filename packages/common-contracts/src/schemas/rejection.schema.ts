@@ -19,6 +19,7 @@ export const DropReasonSchema = z.enum([
   "REJECTED_SCREENING_MIN_WORDS", "REJECTED_SCREENING_AGE_CEILING",
   "REJECTED_DUPLICATE_CANONICAL_CARRIER",
   "REJECTED_GLOBAL_CAPACITY_REACHED",
+  "REJECTED_BELOW_MINIMUM_SCORE",
 ]);
 export type DropReason = z.infer<typeof DropReasonSchema>;
 export const SourceArticleRefusalReasonSchema = DropReasonSchema.extract(SOURCE_ARTICLE_REFUSAL_REASONS);
@@ -55,6 +56,7 @@ export const REASON_STAGES: Readonly<Record<DropReason, readonly RejectionStage[
   REJECTED_SCREENING_AGE_CEILING: ["harvest-feeds", "screen-article-candidates"],
   REJECTED_DUPLICATE_CANONICAL_CARRIER: ["curate-article-portfolio"],
   REJECTED_GLOBAL_CAPACITY_REACHED: ["curate-article-portfolio"],
+  REJECTED_BELOW_MINIMUM_SCORE: ["curate-article-portfolio"],
 };
 export const REQUIRED_DETAILS: Readonly<Partial<Record<DropReason, readonly (keyof z.infer<typeof RejectionDetailsSchema>)[]>>> = {
   FETCH_FAILED_HTTP: ["http_status"], FETCH_TIMEOUT: ["timeout_ms"],

@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-01
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -456,13 +456,13 @@ A new judge lands paused with its file and package. Activation changes its
 committed declaration, not the router or registration. No named-decision test
 enforces the change; the configuration and its history record it.
 
-For example, `summary-fidelity-judge` can be registered after its package lands:
+For example, `example-judge` can be registered after its package lands:
 
 ```json
-{"judge_names": ["content-similarity-judge", "summary-fidelity-judge"]}
+{"judge_names": ["content-similarity-judge", "example-judge"]}
 ```
 
-Its own `config/judges/summary-fidelity-judge.json` moves through these edits:
+Its own `config/judges/example-judge.json` moves through these edits:
 
 ```text
 {"lifecycle_status": "paused", "runs_model": false}

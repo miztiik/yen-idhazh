@@ -1,0 +1,39 @@
+{
+  "caption": null,
+  "declared_whole": {
+    "element_id": "quantity-28-43",
+    "text": "$601.38 billion"
+  },
+  "declared_whole_element_id": "quantity-28-43",
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-rhyyk1nfgg6sswfa",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Kalshi total","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Polymarket (US + international)","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-228-243","quantity-28-43"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "77.1259436629086434533905351","version": "2026-10-27"},"element_id": null,"mark_id": "m2","source_text": "$463.82 billion; $601.38 billion","text": null,"time": null,"unit": "%","value": "77.1259436629086434533905351"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-290-305","quantity-28-43"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "22.8740563370913565466094649","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "$137.56 billion; $601.38 billion","text": null,"time": null,"unit": "%","value": "22.8740563370913565466094649"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Prediction Market Volume by Platform",
+  "type": "pie",
+  "version": "2026-11-25"
+}

@@ -3,7 +3,7 @@
     {
       "id": "what-the-sources-supplied",
       "title": "",
-      "panels": ["top-voices"]
+      "panels": ["top-publishers", "publisher-breadth"]
     },
     {
       "id": "where-the-sources-stand",
@@ -21,11 +21,12 @@
       "panels": ["article-kinds", "article-sentiment", "article-stances", "article-sections", "article-tags"]
     }
   ],
-  "judged": ["top-voices", "feed-health", "feeds-failed", "feed-recovery", "feed-recovery-failures", "publisher-selections", "selection-scores", "why-chosen",
+  "judged": ["top-publishers", "publisher-breadth", "feed-health", "feeds-failed", "feed-recovery", "feed-recovery-failures", "publisher-selections", "selection-scores", "why-chosen",
     "article-requests", "publisher-request-failures", "article-publication", "article-failure-reasons", "article-loss-publishers", "zero-publications",
     "article-kinds", "article-sentiment", "article-stances", "article-sections", "article-tags"],
   "polarity": {
-    "top-voices": "no-agreed-direction",
+    "top-publishers": "lower-is-better",
+    "publisher-breadth": "higher-is-better",
     "article-kinds": "no-agreed-direction",
     "article-sentiment": "higher-is-better",
     "article-stances": "no-agreed-direction",
@@ -34,6 +35,10 @@
   },
   "knobs": {
     "top_voices": 5,
+    "publisher_identified_min_pct": 90,
+    "breadth_history_days": 14,
+    "breadth_min_prior_days": 5,
+    "breadth_stddev_multiplier": 1,
     "top_sections": 5,
     "top_tags": 6,
     "feed_preview_rows": 10,

@@ -48,44 +48,58 @@ contract is `corpusReceiptContract` in
 `packages/common-contracts/src/schemas/harvest-corpus-run-row.schema.ts`. Preparing an
 update or publishing a digest is not evidence that the corpus changed.
 
-The panel draws three synchronized UTC bands over the selected window, with a
-neutral `StoneGroove` (`SlidingGroove.svelte`) `By run` / `By day` grain toggle
-sitting inline beside the `Corpus harvester (i)` heading even on `390px` phones.
-On `<= 14D` spans a run's bar may thin to half a pixel, and bars never leave
-their own UTC day, so `1D`, `7D`, and `14D` keep `By run` on phones however busy
-the harvester is (short of about thirty runs a day on a 360px screen). The
-toggle falls back to daily totals at `>= 30D` or beyond that crowding, with the
-daily-totals qualification carried on the panel subtitle. An inline help popover
-reads configured capacity and rolling residence target from
-`config/corpus-harvester/harvest-corpus.json`.
+The panel leads with one UTC day's four headline figures, then draws three bands
+over the selected window. The neutral `StoneGroove` (`SlidingGroove.svelte`)
+`By run` / `By day` grain toggle, Query and Refresh sit on the title line; on
+`390px` phones the toggle takes the next line. `By day` is the default. On
+`<= 14D` spans a run's bar may thin to half a pixel, and bars never leave their
+own UTC day, so `1D`, `7D`, and `14D` keep `By run` on phones however busy the
+harvester is (short of about thirty runs a day on a 360px screen). The toggle
+falls back to daily totals at `>= 30D` or beyond that crowding; the panel
+subtitle appears only then. An inline help popover gives the configured capacity
+and residence target from `config/corpus-harvester/harvest-corpus.json`, the
+removal rule, the next scheduled slot parsed from
+`.github/workflows/digest.yml`, and that times are UTC.
 During initial load before any receipt arrives, the panel sets `loading` on
 `Panel.svelte` (`HorizonBeam`) and renders `<Reserved>` rather than flashing
-empty Band 1-3 shells showing `Unknown / Unknown`:
+empty bands showing `Unknown / Unknown`:
 
-- **Band 1 (Run cadence):** Shows the latest recorded outcome, its original UTC
-  observation time, the next scheduled UTC slot parsed from
-  `.github/workflows/digest.yml`, window totals, and discrete daily outcome
-  blocks sharing the Operations block vocabulary (solid green for applied,
-  hollow outline for no-change or capped runs, amber vertical stripe for
-  `corpus_changed`, rose diagonal stripe for failed runs, and hatched baseline
-  marks for unavailable days).
-- **Band 2 (Storage and removals):** The left card shows held and newly
-  admitted articles against the recorded capacity ceiling. For rolling runs,
-  the right card shows actual removals, including zero, not a monthly target.
-  A partial daily subtotal is dated to its last contributing receipt.
-  The historical monthly chart and meter remain available for windows still
-  on that policy and when pinning a historical reading. A pinned monthly
-  reading keeps its card while other days are hovered. Its meter colours only
-  the completed share, blue at the start and red at the goal. New removal
-  totals never enter the historical monthly progress.
-- **Band 3 (Intake yield and rejections):** Normalizes each run's (or day's)
-  assessed files (`observed_items`) to 100% stacked columns with rounded tops
-  across Admitted, Already held / capped, Quality rejected, Extract failed,
-  Fetch failed, and optional Invalid files (omitted from the key whenever zero
-  across the window). Already held / capped includes clean articles passed
-  over by [corpus selection](../harvest-corpus.md#selection-and-replacement).
-  Unread or zero-input attempts draw a dashed baseline mark
-  rather than a fake 0% or 100% bar.
+- **Headline:** the pinned or hovered day, otherwise the newest with receipts,
+  beside the day before it; while today still runs, the day before counts only
+  up to the same UTC time. Four figures with their change badges and nothing
+  drawn under them; each title has a dotted underline and opens a one-line
+  explanation:
+  - **Total corpus:** stored articles against the recorded capacity.
+  - **Article Intake:** articles added by runs whose update completed.
+  - **Removed:** articles that left the corpus.
+  - **Quality rejected:** new articles the quality checks turned away.
+
+  Rises in total and intake read as good and rises in rejects as bad; removals
+  have no agreed direction and stay grey.
+- **Run cadence:** the latest run's UTC time with its added count or outcome and
+  fault, and how many of the window's runs updated the corpus. Below are
+  discrete daily outcome blocks sharing the Operations block vocabulary (solid
+  green for applied, hollow outline for no-change or capped runs, amber vertical
+  stripe for `corpus_changed`, rose diagonal stripe for failed runs, and hatched
+  baseline marks for unavailable days).
+- **Article Intake:** one full-width chart, one bar per day or run, that answers
+  whether every removed article made way for a new one. A line above it says so
+  for the whole window. Each bar stacks, bottom to top:
+  - **Replaced an old article:** additions that took a removed article's place.
+  - **Filled free space:** additions beyond the removals.
+  - **Removed, not replaced:** removals beyond the run's additions, which
+    happens only under the
+    [age limit](../harvest-corpus.md#selection-and-replacement).
+
+  A run whose update did not complete draws a dashed baseline mark. In `By run`
+  the other runs of the selected day fade.
+- **Article age:** one range candle per UTC day for the articles held after that
+  day's last run: whiskers from youngest to oldest, a body from the 25th to the
+  75th percentile and a line at the median, in days since each joined. A dashed
+  line marks the residence target. Days without recorded ages stay empty. It is
+  always by day and keeps its own selection.
+
+All run bars in a window share one width, set by the busiest day.
 
 The switch does not change the ledger query. The browser uses the shared
 `projectRunDaySeries` utility to group the same receipts on the UTC calendar.
@@ -93,17 +107,17 @@ Each panel supplies its own daily summary rules, such as summing new admissions
 but keeping the last verified storage count. The cadence band keeps one block
 per run in either mode.
 
-Hovering, clicking, or stepping with the keyboard moves one synchronized green
-selection band (`--console-selected`) and vertical guide across all four charts
-together, updating each band's standing readout, the thermal meter, and the
-console's single hover tooltip. Every band's readout uses **`SteadySlot`** (a
-dedicated fixed-height pin/heading row holding `PinChip` plus
-`lockReadoutHeight` on the readout line) so pinning or stepping produces zero
-vertical layout shift on Band 2 and below. Null remains unknown; a verified zero remains
-zero. An absent ledger is no receipt, not an empty corpus. Partial coverage or
-a failed refresh preserves dated confirmed readings within the bounded read and
-explicitly states they are not current totals. Retry remains part of the
-route's shared retry.
+Hovering, clicking, or stepping with the keyboard on the cadence or intake chart
+moves one synchronized green selection band (`--console-selected`) and vertical
+guide across both together, updating the headline, each band's standing
+readout, and the console's single hover tooltip. Every band's readout uses
+**`SteadySlot`** (a dedicated
+fixed-height pin/heading row holding `PinChip` plus `lockReadoutHeight` on the
+readout line) so pinning or stepping produces zero vertical layout shift on
+Band 2 and below. Null remains unknown; a verified zero remains zero. An absent
+ledger is no receipt, not an empty corpus. Partial coverage or a failed refresh
+preserves dated confirmed readings within the bounded read and explicitly states
+they are not current totals. Retry remains part of the route's shared retry.
 
 ## Horizontal tabs, route readiness, and active-tab-only reads
 

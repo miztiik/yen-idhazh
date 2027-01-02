@@ -43,6 +43,7 @@
 		<h2>From news to joke</h2>
 		<ol class="flow" aria-label="The steps">
 			<li><button type="button" aria-pressed="true" data-step="shortlist">Shortlist</button></li>
+			<li><button type="button" aria-pressed="false" data-step="screen">Screen</button></li>
 			<li><button type="button" aria-pressed="false" data-step="pick">Pick</button></li>
 			<li><button type="button" aria-pressed="false" data-step="write">Write</button></li>
 			<li><button type="button" aria-pressed="false" data-step="judge">Judge</button></li>
@@ -51,15 +52,19 @@
 		<div class="panel step" aria-live="polite">
 			<section data-panel="shortlist">
 				<h3>Code shortlists the day</h3>
-				<p>A word list sets aside stories that mention death, injury, violence, war, disaster, disease or abuse, and headlines about police, courts or accusations. The model never sees those. The rest are scored on what makes a fair target, such as wide coverage, policy and tradition words and a contrast in the headline. The best <b data-setting="items_for_model">30</b> go on.</p>
+				<p>A word list sets aside stories that mention death, injury, violence, war, disaster, disease or abuse, and headlines about police, courts or accusations. The model never sees those. The rest are lined up by how many newsrooms cover them, then by newest.</p>
+			</section>
+			<section data-panel="screen" hidden>
+				<h3>The model screens the whole day</h3>
+				<p>It reads every headline, <b data-setting="screen.batch">25</b> at a time, and keeps at most <b data-setting="screen.keep">3</b> from each batch where someone in charge trips over their own rule or promise. It stops after <b data-setting="screen.minutes">15</b> minutes.</p>
 			</section>
 			<section data-panel="pick" hidden>
 				<h3>The model picks</h3>
-				<p>It reads the headlines in a shuffled order, rates each from 0 to 3 and names its <b data-setting="picks">3</b> best, with one sentence saying why.</p>
+				<p>It reads up to <b data-setting="items_for_model">20</b> of those, with the start of each story, in a shuffled order. It rates each from 0 to 3 and names its <b data-setting="picks">3</b> best, with one sentence saying why.</p>
 			</section>
 			<section data-panel="write" hidden>
 				<h3>The model writes</h3>
-				<p>It first renames everything real into the invented world, then finds one gap between what was promised and what happens, then writes the two lines and a hidden third. It may think for up to <b data-setting="calls.write.thinking_tokens">2,048</b> tokens before it answers.</p>
+				<p>It renames everything real into the invented world, finds what is silly, then writes the two lines and a hidden third, with its own angle. It may think for up to <b data-setting="calls.write.thinking_tokens">2,048</b> tokens before it answers.</p>
 			</section>
 			<section data-panel="judge" hidden>
 				<h3>A judge reads it</h3>
@@ -67,7 +72,7 @@
 			</section>
 			<section data-panel="publish" hidden>
 				<h3>It publishes, or nothing does</h3>
-				<p>A refused draft gets one more try. If that fails too, the last good one stays up. The run starts at 13:30 UTC and must finish within <b data-setting="time_limit_minutes">120</b> minutes.</p>
+				<p>A refused draft gets one more try. If that fails too, the last good one stays up. The run starts at 13:30 UTC, or after a later news refresh if GitHub skips that, and must finish within <b data-setting="time_limit_minutes">120</b> minutes.</p>
 			</section>
 		</div>
 

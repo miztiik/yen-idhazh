@@ -1,6 +1,6 @@
 # Planner run diagnostics
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2027-01-01
 
 What evidence remains when a planner run fails?
 The existing response and report retain safe execution context. A separate
@@ -50,7 +50,7 @@ Table A
 
 The [manual workflow](../../how-to/run-feed-ingest-plan-test.md#saved-output-and-failures)
 prepares exact paths, lists actual upload files and requires returned upload
-identities before cleanup. A file that was not written is not reported as
+identities before the run passes. A file that was not written is not reported as
 successful output. Available files remain uploadable after later planner
 failure. These files do not prove summarization or publication.
 

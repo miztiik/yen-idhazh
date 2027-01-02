@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Financial year (FY)",
+    "y": "Grid-level battery energy storage capacity"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-5n2y9zyhdc2002za",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "8.68 GW / 34.72 GWh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "41.65 GW / 208.25 GWh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "47.24 GW / 236.22 GWh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1638-1642","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "8.68"},
+    {"derived": null,"element_id": "quantity-1719-1724","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "41.65"},
+    {"derived": null,"element_id": "quantity-1777-1782","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "47.24"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Battery storage demand growth in India",
+  "type": "bar",
+  "version": "2026-11-25"
+}

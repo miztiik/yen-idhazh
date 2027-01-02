@@ -30,7 +30,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'console-run-health', 'console-shell', 'console-site-size',
 		'console-stage-timing-days', 'console-timings', 'console-voices',
 		'console-visual-attempts', 'console-voices-classification',
-		'console-voices-feeds', 'console-voices-retiring',
+		'console-voices-feeds', 'console-voices-publishers', 'console-voices-retiring',
 		'console-waiting', 'console-window', 'contract-copies', 'day-list',
 		'day-metrics', 'day-seam', 'day-search', 'day-states', 'duration-cohort', 'empty-day',
 		'explorer-status',
@@ -49,7 +49,10 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'top-stories-console',
 		'topic-tree', 'topics', 'vocabulary', 'weights', 'word-sounds'
 	],
-	reader: ['chat-model-fallback', 'hot-topic-pill', 'lab-thinkle', 'payload-state', 'reading-page', 'visual-legibility'],
+	reader: [
+		'chat-download-line', 'chat-model-fallback', 'hot-topic-pill', 'lab-thinkle', 'payload-state', 'reading-page',
+		'visual-legibility'
+	],
 	offline: ['service-worker'],
 	console: [
 		'console-data-explorer-still', 'console-machine-journey', 'console-model-builder', 'console-model-ledgers', 'console-operations-loading',
