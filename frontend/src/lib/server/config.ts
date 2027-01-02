@@ -1292,6 +1292,8 @@ export function readerPaletteCounts(): ReaderPaletteCounts {
 export interface OperationsCorpusConfig {
 	readonly capacity_rows: number;
 	readonly residence_days: number | null;
+	/** Places old articles may leave empty; 0 means only a replacement removes one. */
+	readonly headroom_rows: number;
 	readonly schedule_slots_utc_min: readonly number[];
 }
 
@@ -1309,18 +1311,20 @@ export function parseDailyCronMinutes(workflowText: string): number[] {
 	return [...slots].sort((a, b) => a - b);
 }
 
-/** Configured corpus capacity, rolling residence target, and scheduled UTC harvest slots. */
+/** Configured corpus capacity, rolling residence target, headroom and scheduled UTC harvest slots. */
 export function operationsCorpusConfig(): OperationsCorpusConfig {
-	const policy = readJson<{ capacity_rows?: unknown; rotation?: { residence_days?: unknown } }>(
+	const policy = readJson<{ capacity_rows?: unknown; rotation?: { residence_days?: unknown; headroom_rows?: unknown } }>(
 		'config', 'corpus-harvester', 'harvest-corpus.json'
 	);
 	const capacity = typeof policy?.capacity_rows === 'number' && Number.isSafeInteger(policy.capacity_rows) && policy.capacity_rows > 0
 		? policy.capacity_rows : 5000;
 	const residence = policy?.rotation?.residence_days;
 	const residenceDays = typeof residence === 'number' && Number.isFinite(residence) && residence > 0 ? residence : null;
+	const headroom = policy?.rotation?.headroom_rows;
+	const headroomRows = typeof headroom === 'number' && Number.isSafeInteger(headroom) && headroom > 0 ? headroom : 0;
 	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'digest.yml');
 	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
-	return { capacity_rows: capacity, residence_days: residenceDays, schedule_slots_utc_min: slots };
+	return { capacity_rows: capacity, residence_days: residenceDays, headroom_rows: headroomRows, schedule_slots_utc_min: slots };
 }
 
 export interface OperationsGardenerConfig {

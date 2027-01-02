@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Did every canary run, did every attack fail, and has the judge checked every answer? */
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
 	import type { DailySeriesPoint } from '$lib/console/compute-day-delta';
 	import { dayMonth } from '$lib/format';
@@ -71,9 +71,9 @@
 	{#each cards as card (card.id)}
 		<section class="headline" style:--hue={card.hue} data-canary-headline={card.id}>
 			<h3>
-				<ChartMethod label={`About ${card.title}`} text={card.title}>
+				<ExplainTip label={`About ${card.title}`} text={card.title}>
 					{#snippet children()}<p>{card.help}</p>{/snippet}
-				</ChartMethod>
+				</ExplainTip>
 			</h3>
 			<HeadlineMetric series={card.series} index={card.at} polarity="higher-is-better" formatValue={percent}
 				pinnedDay={pinned} pinnedLabel={pinned === null ? null : dayMonth(pinned)} {onClearPin} extraMeta={card.detail}

@@ -29,7 +29,7 @@ export const CorpusSettingsSchema = z.strictObject({
   rotation: z.strictObject({
     residence_days: z.number().positive().default(30),
     grace_days: z.number().nonnegative().default(7),
-    headroom_rows: z.int().nonnegative().default(50),
+    headroom_rows: z.int().nonnegative().default(0),
     part_slots: z.int().min(1).max(256).default(32),
     min_substance_words: PositiveCountSchema.default(100),
     near_copy_share: z.number().gt(0).max(1).default(0.9),

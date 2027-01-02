@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Show one serving phase: its headline rate, then each shown processor's daily rates. */
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
 	import type { SeriesInput } from '$lib/charts/d3/dateSeries';
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
@@ -95,9 +95,9 @@
 
 <div class="column" style:--phase={`var(${words.token})`} data-serving-phase={phase}>
 	<h4>
-		<ChartMethod label={`About ${words.name}`} text={words.name}>
+		<ExplainTip label={`About ${words.name}`} text={words.name}>
 			{#snippet children()}<p>{words.help}</p>{/snippet}
-		</ChartMethod>
+		</ExplainTip>
 		<span>tokens/s</span>
 	</h4>
 	{#if focus === null}

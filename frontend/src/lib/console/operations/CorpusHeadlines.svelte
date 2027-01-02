@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Headline one UTC day: what the corpus holds, took in, removed and turned away. */
 	import type { MovementPolarity } from '$lib/charts/theme';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
 	import { dayMonth } from '$lib/format';
 	import type { CorpusDayFlow } from './corpus-day-flow';
@@ -47,9 +47,9 @@
 			{@const points = series(figure.key)}
 			<li data-corpus-figure={figure.id}>
 				<span class="title">
-					<ChartMethod label={`About ${figure.title}`} text={figure.title}>
+					<ExplainTip label={`About ${figure.title}`} text={figure.title}>
 						{#snippet children()}<strong>{figure.title}</strong><p>{figure.help}</p>{/snippet}
-					</ChartMethod>
+					</ExplainTip>
 				</span>
 				<HeadlineMetric series={points} index={points.length - 1} polarity={figure.polarity}
 					formatValue={figure.format} emptyText="Unknown" showComparison={false}

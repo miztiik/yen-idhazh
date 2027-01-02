@@ -1,6 +1,6 @@
 # Harvest corpus API
 
-**Last Updated**: 2027-01-01
+**Last Updated**: 2027-01-02
 
 What exact operations, request controls, import commands and terminal outcomes
 does the native Corpus service expose? The service is build-time operator
@@ -146,7 +146,7 @@ Table B - Dedicated bounds
 | B5 | `max_part_bytes`, `max_snapshot_bytes` | 32 MiB per part and 256 MiB for the store; over-budget proposals refuse before writes. |
 | B6 | `operation_timeout_ms` | 45,000 ms; timeout produces refusal evidence when the process remains able to seal it. |
 | B7 | `logging.level`, `logging.max_event_bytes` | INFO and 8 KiB; diagnostics contain scalar observations, never article text, addresses, paths or exception messages. |
-| B8 | `rotation` | The initial residence target is 30 days plus 7 days of grace, with up to 50 vacancies from aging alone. 32 named slots bound the file read. The quality floor is 100 substantive words. Copying needs 90% overlap of five-word phrases in probes of 120 words from each end. |
+| B8 | `rotation` | The residence target is 30 days. Age alone removes nothing: `headroom_rows` is 0, so the 7 days of grace apply only if it is raised. 32 named slots bound the file read. The quality floor is 100 substantive words. Copying needs 90% overlap of five-word phrases in probes of 120 words from each end. |
 
 No-change results distinguish no files, no eligible articles, and an
 `unchanged` batch in which clean articles are already held or were skipped.

@@ -1,6 +1,6 @@
 # Maintaining the rolling article corpus
 
-**Last Updated**: 2027-01-01
+**Last Updated**: 2027-01-02
 
 How does the TypeScript harvester maintain a bounded, changing collection of
 clean article bodies, and why is that work separate from digest publication and
@@ -99,8 +99,10 @@ fill space merely because the ceiling exists.
 Replacement room accrues with elapsed UTC time at
 `capacity_rows / residence_days` per day. It keeps only a bounded one-day burst,
 so a quiet period can carry limited room but cannot create an unlimited backlog.
-Old residents may outlast the target briefly. Once the grace window ends, bounded
-headroom may remain unfilled rather than admitting weak material.
+An article leaves only when a better one replaces it, or as an exact copy of
+another. `headroom_rows` is 0, so age alone removes nothing and old residents
+can outlast the target. Above 0, up to that many places may be left empty once
+old residents pass the grace window.
 
 The retention score is deliberately small:
 
@@ -204,7 +206,9 @@ digest. A refused corpus write leaves the existing collection intact.
 The corpus keeps fresh text without making freshness a quota. A fixed
 month-opening window made a new collection fill itself and then stop accepting
 eligible same-month articles. Elapsed replacement credit removes that cliff:
-qualified articles can rotate as they arrive, while weak supply leaves room.
+qualified articles can rotate as they arrive, while weak supply leaves the
+corpus as it is. Removing an old article with nothing better to take its place
+would only shrink the training text, so headroom is 0.
 
 Quality and storage are separate decisions. The planner supplies one measured
 substance score; the harvester adds retention-specific facts such as age and

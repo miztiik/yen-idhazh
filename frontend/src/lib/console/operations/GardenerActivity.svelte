@@ -2,7 +2,7 @@
 	/** How did Gardener perform across its daily shards, task queue, and Monthly/Yearly archive rollups? */
 	import { getContext } from 'svelte';
 	import type { TimeWindow } from '$lib/charts/viewport';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import KpiCard from '$lib/components/KpiCard.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
@@ -172,7 +172,7 @@
 
 <Panel id="gardener-activity" title="Gardener" wide actionsOnTitle loading={panelLoading}>
 	{#snippet titleHelp()}
-		<ChartMethod label="How Gardener works">
+		<ExplainTip label="How Gardener works">
 			{#snippet children()}
 				<p>
 					Runs {scheduleLabel} across {expectedShards} parallel shards (0..{expectedShards - 1}) to compact raw
@@ -183,7 +183,7 @@
 					attempt. Hover an attempt or a day count to inspect; click to pin it. These task reports are not workflow conclusions.
 				</p>
 			{/snippet}
-		</ChartMethod>
+		</ExplainTip>
 	{/snippet}
 
 	{#snippet actions()}
@@ -295,14 +295,14 @@
 				answer={reading.answer} {packing} {chart} rules={ledgerRules} />
 
 			{#snippet dailyHeading()}
-				<ChartMethod label="About Daily runs" text="Daily runs">
+				<ExplainTip label="About Daily runs" text="Daily runs">
 					{#snippet children()}
 						<strong>Tasks finished</strong>
 						<p>{GARDENER_HELP_COPY.tasksFinished}</p>
 						<strong>Clean days</strong>
 						<p>{GARDENER_HELP_COPY.cleanRuns}</p>
 					{/snippet}
-				</ChartMethod>
+				</ExplainTip>
 			{/snippet}
 			{#snippet dailyHeadline()}
 				<div class="daily-figures">
@@ -335,24 +335,24 @@
 				heading={dailyHeading} headerMeta={dayMonth(chosen)} headline={dailyHeadline} trend={dailyTrend} />
 
 			{#snippet archiveHeading()}
-				<ChartMethod label="About Archive runs" text="Archive runs">
+				<ExplainTip label="About Archive runs" text="Archive runs">
 					{#snippet children()}
 						<strong>Archive runs</strong>
 						<p>{GARDENER_HELP_COPY.archiveRollups}</p>
 					{/snippet}
-				</ChartMethod>
+				</ExplainTip>
 			{/snippet}
 			{#snippet archiveHeadline()}
 				<div class="rollup-list" data-monthly-write={shownMonthly ? '' : undefined}>
 					<div class="rollup-line">
 						<span class="rollup-kind">
 							<GardenerMark kind="monthly" size={13} />
-							<ChartMethod label="About Monthly" text="Monthly">
+							<ExplainTip label="About Monthly" text="Monthly">
 								{#snippet children()}
 									<strong><GardenerMark kind="monthly" size={12} />Monthly rollup</strong>
 									<p>{GARDENER_HELP_COPY.monthly}</p>
 								{/snippet}
-							</ChartMethod>
+							</ExplainTip>
 						</span>
 						{#if shownMonthly}
 							<span class="rollup-when">
@@ -366,12 +366,12 @@
 					<div class="rollup-line">
 						<span class="rollup-kind">
 							<GardenerMark kind="yearly" size={13} />
-							<ChartMethod label="About Yearly" text="Yearly">
+							<ExplainTip label="About Yearly" text="Yearly">
 								{#snippet children()}
 									<strong><GardenerMark kind="yearly" size={12} />Yearly rollup</strong>
 									<p>{GARDENER_HELP_COPY.yearly}</p>
 								{/snippet}
-							</ChartMethod>
+							</ExplainTip>
 						</span>
 						{#if shownYearly}
 							<span class="rollup-when">
@@ -386,12 +386,12 @@
 						<div class="rollup-line" data-history-squash>
 							<span class="rollup-kind">
 								<GardenerMark kind="squash" size={13} />
-								<ChartMethod label="About Squash" text="Squash">
+								<ExplainTip label="About Squash" text="Squash">
 									{#snippet children()}
 										<strong><GardenerMark kind="squash" size={12} />History squash</strong>
 										<p>{GARDENER_HELP_COPY.squash}</p>
 									{/snippet}
-								</ChartMethod>
+								</ExplainTip>
 							</span>
 							{#if gardenerConfig.squash.last_run}
 								<span class="rollup-when">
