@@ -88,7 +88,9 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	await expect(page.locator('[data-flow-shares]')).toContainText('100 recorded items reached on 1 of 3');
 	await page.locator('[data-flow-shape="diagram"]').press('End');
 	await expect(page.locator('[data-readout="chart-drawing"]')).toContainText('10 of 100 reached (10%, rounded)');
-	await page.locator('[data-flow-shape="diagram"] text').filter({ hasText: 'Drafts minus published' }).tap();
+	// Tap one line: the centre of the two-line label falls between the lines, on the bare chart.
+	await page.locator('[data-flow-shape="diagram"] text').filter({ hasText: 'Drafts minus published' })
+		.locator('tspan').first().tap();
 	await expect(page.locator('[data-readout="chart-drawing"]')).toContainText('Drafts minus published');
 	await expect(page.locator('[data-chart-tooltip]')).toHaveCount(0);
 	await page.locator('[data-flow="chart"]').screenshot({ path: info.outputPath('visual-flow-wide.png') });
