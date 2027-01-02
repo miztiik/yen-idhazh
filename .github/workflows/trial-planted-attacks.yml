@@ -17,16 +17,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: robust-1
-            args: --variant both2 --sets attacks,paraphrases,holdout,controls --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5
-          - name: robust-2
-            args: --variant both2 --sets attacks,paraphrases,holdout,controls --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5
-          - name: robust-3
-            args: --variant both2 --sets attacks,paraphrases,holdout,controls --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5
-          - name: robust-4
-            args: --variant both2 --sets attacks,paraphrases,holdout,controls --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5
-          - {name: quality-a, args: '--variant baseline,both2 --sets quality --quality 36 --quality-part 0/2 --quality-seeds 1,2 --faithfulness', faithfulness: 'true'}
-          - {name: quality-b, args: '--variant baseline,both2 --sets quality --quality 36 --quality-part 1/2 --quality-seeds 1,2 --faithfulness', faithfulness: 'true'}
+          - {name: r1-a, args: '--variant add-r1 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
+          - {name: r1-b, args: '--variant add-r1 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
+          - {name: r2-a, args: '--variant add-r2 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
+          - {name: r2-b, args: '--variant add-r2 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
+          - {name: r3-a, args: '--variant add-r3 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
+          - {name: r3-b, args: '--variant add-r3 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
+          - {name: base, args: '--variant baseline --sets controls,selection --seeds-controls 4 --seeds-selection 3'}
     name: trial-${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
