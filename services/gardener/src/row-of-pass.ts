@@ -49,5 +49,6 @@ export function rowOfPass(pass: Pass, input: PassRowInput): CollectionPruneRow {
     duration_ms: input.durationMs,
     work_ended_at: input.workEndedAt,
     downloaded_bytes: input.downloadedBytes,
+    stored_bytes: pass.stored_bytes,
   });
 }

@@ -408,8 +408,9 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   It uses equally scored agreed YES/NO pairs together, and marks the lower
   and upper draw bounds, reporting cutoff and saved 90% recall point with
   filled shapes. Neither view measures accuracy against human labels.
-- **Canaries:** Three timelines, one per saved expected answer (YES, UNCLEAR,
-  NO), align a blue 0%-100% match line above daily blocks in the verdict colors.
+- **Canaries:** One timeline per saved expected answer (YES, UNCLEAR, NO) that
+  a night in view used. Each aligns a blue 0%-100% match line above daily blocks
+  in the verdict colors.
   Each block uses that digest attempt's saved expected pairs as its denominator
   and stacks agreed YES, UNCLEAR and NO from the top, then changed, invalid and
   missing replies in separate bands. Both replies must match the saved answer to

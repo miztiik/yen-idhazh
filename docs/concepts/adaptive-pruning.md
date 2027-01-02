@@ -43,7 +43,7 @@ a wake plans or runs a task, and before an operator command acts on one.
 A window covers the knob that says how far back a reader opens a ledger,
 such as `collect.seen_window_days`. A ledger or series a console read opens keeps
 every month file the widest read can touch, counted in month files because a
-month is not thirty days. The picture and digest-fragment windows equal
+month is not thirty days. The picture window equals
 `retention.image_months` at 30 days a month. A ledger published to the Data
 explorer keeps at least the widest console window preset.
 
@@ -202,7 +202,7 @@ is the count of month files a console read can open, and no read opens a visual
 | `state/raw/harvest-corpus-runs/`, `state/compact/harvest-corpus-runs/` | Keep | until the yearly expiry of `config/gardener/compact-harvest-corpus-runs.json`, 36 calendar months after a year ends | the verified outcome of each harvest attempt |
 | `state/raw/live-telemetry-runs/`, `state/compact/live-telemetry-runs/` | Keep | until the yearly expiry of `config/gardener/compact-live-telemetry-runs.json`, 36 calendar months after a year ends | what each live telemetry snapshot packed, skipped and failed |
 | `state/raw/pages-publications/`, `state/compact/pages-publications/` | Keep | until the yearly expiry of `config/gardener/compact-pages-publications.json`, 36 calendar months after a year ends | what each site publication run decided, built and deployed |
-| `state/digest-fragments/` | Delete (lookup) | 390 days, `config/gardener/digest-fragments.json`; a dry run today, so nothing is removed | each run's own block of a published day; the assembled day under `frontend/public/digest/` is kept for ever |
+| `state/digest-fragments/` | Delete (lookup) | 5 days before today, `config/gardener/digest-fragments.json`; the history squash then drops them from git | each run's own block of a published day; the assembled day under `frontend/public/digest/` is kept for ever |
 | `state/raw/traces/pipeline-tests/` | Delete (lookup) | 90 days, `config/gardener/trials.json`; a dry run today, so nothing is removed | step timings of pipeline trial runs |
 | `state/raw/pipeline-tests/`, `state/compact/pipeline-tests/` | Delete (lookup) | until the yearly expiry of the `config/gardener/compact-trial-*.json` declarations, 36 calendar months after a year ends | item health, quality scores, visual attempts and machine records of trial runs, kept apart from production ledgers |
 

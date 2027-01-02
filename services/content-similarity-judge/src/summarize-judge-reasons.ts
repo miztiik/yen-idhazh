@@ -54,7 +54,7 @@ export function summarizeJudgeReasons(
   const lines = [
     "# Judge reason measurement",
     "",
-    `Capture: ${completed ? "complete" : "PARTIAL - unstarted or interrupted calls remain"}. Explanations remain disabled.`,
+    `Capture: ${completed ? "complete" : "PARTIAL - unstarted or interrupted calls remain"}.`,
     "",
     "This measures configuration stability, not human accuracy or statistical equivalence.",
     "A valid short answer under pressure does not prove a native grammar cap.",

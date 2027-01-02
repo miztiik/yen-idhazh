@@ -25,33 +25,30 @@ export function nextLockedHeight(
 export function lockReadoutHeight(node: HTMLElement): { destroy: () => void } {
 	if (typeof ResizeObserver === 'undefined') return { destroy: () => undefined };
 	let lock: ReadoutHeightLock | null = null;
-	let applying = false;
+	let frame = 0;
 
 	const measure = () => {
-		if (applying) return;
-		applying = true;
-		try {
-			const rect = node.getBoundingClientRect();
-			if (rect.width <= 0) return;
-			const widthChanged =
-				lock === null || Math.abs(Math.round(rect.width) - lock.width) > WIDTH_TOLERANCE_PX;
-			let height = rect.height;
-			if (widthChanged) {
-				node.style.minBlockSize = '';
-				height = node.getBoundingClientRect().height;
-			}
-			lock = nextLockedHeight(lock, rect.width, height);
-			if (lock.height > 0) node.style.minBlockSize = `${lock.height}px`;
-		} finally {
-			applying = false;
+		frame = 0;
+		const rect = node.getBoundingClientRect();
+		if (rect.width <= 0) return;
+		const widthChanged =
+			lock === null || Math.abs(Math.round(rect.width) - lock.width) > WIDTH_TOLERANCE_PX;
+		let height = rect.height;
+		if (widthChanged) {
+			node.style.minBlockSize = '';
+			height = node.getBoundingClientRect().height;
 		}
+		lock = nextLockedHeight(lock, rect.width, height);
+		if (lock.height > 0) node.style.minBlockSize = `${lock.height}px`;
 	};
 
-	const observer = new ResizeObserver(measure);
+	// Writing the watched node's size inside the observer callback makes the browser report a resize loop.
+	const observer = new ResizeObserver(() => { frame ||= requestAnimationFrame(measure); });
 	observer.observe(node);
 	measure();
 	return {
 		destroy() {
+			if (frame !== 0) cancelAnimationFrame(frame);
 			observer.disconnect();
 			node.style.minBlockSize = '';
 		}

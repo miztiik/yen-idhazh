@@ -139,7 +139,7 @@ describe("the periods a pass took, compared with the indexes it read", () => {
 
 const EMPTY_PASS: CompactionPassInput = {
   ledger: "visual-prunes", dryRun: false, operatorRange: null, newestDueDay: "2026-10-02", writes: [], deletes: [], rawDaysListed: 0, looked: [],
-  stops: [], recovered: [], idleOutcome: "not-due", periods: NOTHING_TAKEN,
+  stops: [], recovered: [], idleOutcome: "not-due", periods: NOTHING_TAKEN, treeEntries: held(),
 };
 const pass = (changes: Partial<CompactionPassInput> = {}) => createCompactionPass({ ...EMPTY_PASS, ...changes });
 
@@ -148,7 +148,7 @@ describe("the pass a compaction hands the shard", () => {
     expect(pass({ idleOutcome: "empty" })).toEqual({
       collection: "visual-prunes", since: null, until: "2026-10-02", ceiling: null, dry_run: false, seen: 0, selected: 0, taken: [], written: [], bytes_freed: 0,
       stopped_because: "exhausted", resume_from: null, appended: [], handled_through: null, fault: null, recovered: [], idle_outcome: "empty", pages_read: null,
-      periods: NOTHING_TAKEN,
+      periods: NOTHING_TAKEN, stored_bytes: 0,
     });
   });
 

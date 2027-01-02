@@ -189,6 +189,18 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			(!Number.isSafeInteger(finite.feed_preview_rows) || finite.feed_preview_rows < 1)) {
 			throw new Error(`${path} knobs.feed_preview_rows must be a positive whole number`);
 		}
+		// The ledger charts colour each ledger from a five-colour set, so neither list may pass five.
+		if (route === 'operations' && [...panels].some((id) => id.startsWith('ledger-') || id === 'gardener-activity')) {
+			for (const [name, limit] of [['ledger_behind_after_days', 31], ['ledger_growth_min_bytes', Number.MAX_SAFE_INTEGER],
+				['ledger_top_shown', 5], ['ledger_stack_series', 5], ['ledger_deviation_min_changes', 31]] as const) {
+				if (!Number.isSafeInteger(finite[name]) || finite[name] < 1 || finite[name] > limit) {
+					throw new Error(`${path} knobs.${name} must be a whole number from 1 to ${limit}`);
+				}
+			}
+			if (finite.ledger_deviation_min_changes < 2 || !(finite.ledger_deviation_sd > 0)) {
+				throw new Error(`${path} knobs.ledger_deviation_sd must be above 0 and ledger_deviation_min_changes at least 2`);
+			}
+		}
 		// One segment fill per named publisher or section; there are five.
 		for (const [panel, knob] of [['top-publishers', 'top_voices'], ['article-sections', 'top_sections']] as const) {
 			if (route === 'voices' && panels.has(panel) &&

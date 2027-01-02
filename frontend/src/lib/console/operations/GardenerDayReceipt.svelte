@@ -14,6 +14,7 @@
 		describeGardenerTasks,
 		GARDENER_ATTEMPT_WORD,
 		GARDENER_HELP_COPY,
+		HISTORY_SQUASH_TASK,
 		type GardenerDaySummary,
 		type TaskReport
 	} from './gardener-reports';
@@ -24,7 +25,8 @@
 		pinnedAttempt,
 		onHoverAttempt,
 		onPickAttempt,
-		dayWrites
+		dayWrites,
+		squashed
 	}: {
 		summary: GardenerDaySummary;
 		previewAttempt: string | null;
@@ -32,6 +34,7 @@
 		onHoverAttempt: (key: string | null) => void;
 		onPickAttempt: (key: string) => void;
 		dayWrites: readonly CompactWrite[];
+		squashed: boolean;
 	} = $props();
 
 	let selectedShard = $state<number | null>(null);
@@ -248,6 +251,16 @@
 						<div class="event-desc">
 							Compacted closed monthly files covering {periodLabel('yearly', yearlyWrites[0]!.covers)} into yearly Parquet packs{#if yearlyWrites.some((w) => w.job === 'operator')} (manual compaction){/if}.
 						</div>
+					</div>
+				{/if}
+
+				{#if squashed && selectedShard === null && !taskReports.some(({ report }) => report.task === HISTORY_SQUASH_TASK)}
+					<div class="event-item">
+						<div class="event-title-line">
+							<span class="event-mark"><GardenerMark kind="squash" size={11} /></span>
+							<strong>History squash</strong>
+						</div>
+						<div class="event-desc">{GARDENER_HELP_COPY.squash}</div>
 					</div>
 				{/if}
 

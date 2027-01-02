@@ -2,6 +2,7 @@
 	/** Explain a chart on demand with a compact circled information mark. */
 	import { onDestroy, type Snippet } from 'svelte';
 	import { hoverPosition } from '$lib/charts/readout-hover';
+	import { explainPopover } from '$lib/components/explain-popover';
 
 	let { label, text = undefined, size = 11, children }: {
 		label: string;
@@ -13,8 +14,7 @@
 	let button: HTMLButtonElement;
 	let panel: HTMLElement;
 	let expanded = $state(false);
-	let pinned = false;
-	let dismissal: ReturnType<typeof setTimeout>;
+	const popover = explainPopover(() => ({ trigger: button, panel }), place);
 
 	function place() {
 		const at = button.getBoundingClientRect();
@@ -37,23 +37,7 @@
 		panel.style.left = `${left}px`;
 		panel.style.top = `${top}px`;
 	}
-	function show() {
-		clearTimeout(dismissal);
-		if (!panel.matches(':popover-open')) panel.showPopover();
-		place();
-	}
-	function hide() {
-		clearTimeout(dismissal);
-		if (panel.matches(':popover-open')) panel.hidePopover();
-		pinned = false;
-	}
-	function linger() {
-		if (pinned) return;
-		clearTimeout(dismissal);
-		const ms = parseFloat(getComputedStyle(button).getPropertyValue('--dur-base'));
-		dismissal = setTimeout(hide, ms);
-	}
-	onDestroy(() => { clearTimeout(dismissal); });
+	onDestroy(popover.hold);
 </script>
 
 <button
@@ -64,9 +48,9 @@
 	aria-controls={id}
 	aria-expanded={expanded}
 	data-chart-method
-	onpointerenter={(event) => { if (event.pointerType !== 'touch') show(); }}
-	onpointerleave={linger}
-	onclick={(event) => { event.stopPropagation(); if (pinned) hide(); else { pinned = true; show(); } }}
+	onpointerenter={popover.hover}
+	onpointerleave={popover.leave}
+	onclick={popover.press}
 >
 	{#if text !== undefined}
 		{text}
@@ -75,11 +59,11 @@
 	{/if}
 </button>
 <aside bind:this={panel} {id} popover="auto" aria-label={label}
-	onpointerenter={() => clearTimeout(dismissal)} onpointerleave={linger}
-	ontoggle={(event) => { expanded = event.newState === 'open'; if (!expanded) pinned = false; }}>
-	{@render children(hide)}
+	onpointerenter={popover.hold} onpointerleave={popover.leave}
+	ontoggle={(event) => { expanded = event.newState === 'open'; if (!expanded) popover.released(); }}>
+	{@render children(popover.close)}
 </aside>
-<svelte:window onresize={() => { if (expanded) place(); }} onscroll={() => { if (expanded) hide(); }} />
+<svelte:window onresize={() => { if (expanded) place(); }} onscroll={() => { if (expanded) popover.close(); }} />
 
 <style>
 	button[data-chart-method] {

@@ -152,8 +152,7 @@ export function compactWriteReader(keeper: PageKeeper, rangeOnly: boolean) {
 		return answer;
 	}
 
-	function activity(request: CompactWriteRequest): Record<CoarsePeriod, Promise<CompactWriteTrack>> {
-		checkLimits(request);
+	function activity(request: CompactWriteRequest): Record<CoarsePeriod, Promise<CompactWriteTrack>> {		checkLimits(request);
 		if (request.presets.length === 0 || request.presets.some((days) => !Number.isSafeInteger(days) || days < 1)) {
 			throw new SliceRequestError('compact write reads require available positive UTC windows');
 		}
@@ -183,5 +182,12 @@ export function compactWriteReader(keeper: PageKeeper, rangeOnly: boolean) {
 		return { monthly: track('monthly'), yearly: track('yearly') };
 	}
 
-	return { activity };
+	/** The newest day each published ledger's indexes name, which is how far its compaction has come. */
+	async function packedThrough() {
+		const ledgers = keeper.catalog.entries.filter((entry) => allowed(keeper, entry.name));
+		const inventory = await Promise.all(ledgers.map(({ name }) => ledgerIndexes(keeper, name)));
+		return inventory.map(({ ledger, through, issues }) => ({ ledger, through, readable: Object.keys(issues).length === 0 }));
+	}
+
+	return { activity, packedThrough };
 }

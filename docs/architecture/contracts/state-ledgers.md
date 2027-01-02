@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -83,7 +83,9 @@ counts or monthly replacement policy. See
 Counts and bytes remain null unless verified; known counts balance as
 `rows_after = rows_before + new_rows - evicted_rows`. Truncation counts eligible
 bodies, not extraction failures. Month progress belongs to the unchanged or
-landed snapshot's own month, never a relabelled current month.
+landed snapshot's own month, never a relabelled current month. The five age
+cells give the held articles' days since admission, and are empty on older rows
+and when the corpus was not read.
 
 The five planner ledgers are declared, read, written and file-validated by
 TypeScript. Python has no planner row or stage model. The Gardener's compaction
@@ -136,7 +138,7 @@ projection.
 
 ## The gardener
 
-`state/raw/gardener/` is the first ledger born under the two roots the ledger door files into. Each gardener shard writes one file a wake through `persistLedger` in `packages/ledger-file-writer`, holding one `CollectionPruneRow` per task it ran - a dry run included - and lands it itself ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md)). A row names the task, the run, the attempt, the job and the shard that wrote it, what the pass saw and took, why it stopped, the task's own wall clock, the instant the shard finished working, and `downloaded_bytes`, what the shard downloaded for its tasks to read, which is empty on a row a hand run wrote because a hand run downloads nothing. The `cone_bytes` column is retired: new rows leave it empty, because no shard weighs the folders its tasks own, and older rows keep their reading. A row of `workflow-artifacts`, or of the removed `workflow-runs` task, also carries `handled_through`, the newest UTC day its walk has handled every member through; every other task's row leaves it empty. A row of a pass that stopped for a fault names it in `fault`, one closed word, and `recovered` lists every fault a pass recorded instead of stopping, one note a period or member; both are empty on a row written before 2026-10-07. The 2026-10-09 contract adds `manual-action` as a failed fault for the eight named compaction refusals; older rows read unchanged, `raised` stays the word for defects and unclassified failures, and the existing deferred faults stay green ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md#the-record)).
+`state/raw/gardener/` is the first ledger born under the two roots the ledger door files into. Each gardener shard writes one file a wake through `persistLedger` in `packages/ledger-file-writer`, holding one `CollectionPruneRow` per task it ran - a dry run included - and lands it itself ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md)). A row names the task, the run, the attempt, the job and the shard that wrote it, what the pass saw and took, why it stopped, the task's own wall clock, the instant the shard finished working, and `downloaded_bytes`, what the shard downloaded for its tasks to read, which is empty on a row a hand run wrote because a hand run downloads nothing. The `cone_bytes` column is retired: new rows leave it empty, because no shard weighs the folders its tasks own, and older rows keep their reading. A compaction's row also carries `stored_bytes`, the size of the data files its ledger's compact indexes name, and a `traces` or `digest-fragments` row the size of the days its window keeps ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md#the-record) says when it is empty). A row of `workflow-artifacts`, or of the removed `workflow-runs` task, also carries `handled_through`, the newest UTC day its walk has handled every member through; every other task's row leaves it empty. A row of a pass that stopped for a fault names it in `fault`, one closed word, and `recovered` lists every fault a pass recorded instead of stopping, one note a period or member; both are empty on a row written before 2026-10-07. The 2026-10-09 contract adds `manual-action` as a failed fault for the eight named compaction refusals; older rows read unchanged, `raised` stays the word for defects and unclassified failures, and the existing deferred faults stay green ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md#the-record)).
 
 One task reads it: `workflow-artifacts` reads its own rows of the last `mark_lookback_days` UTC days, by named day, to find where its last walk stopped ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md#the-collection-tasks)). It files at the `raw-and-compact` grain; what `prefix` means for that grain, and which builders refuse it, is [ledger-registry.md](ledger-registry.md#a-ledger-under-the-two-roots).
 

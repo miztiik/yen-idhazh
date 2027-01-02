@@ -22,7 +22,7 @@ type ScheduledReading = Pick<ReasonMeasurementReading, "id" | "cohort" | "varian
 
 export function scheduleReasonReadings(cases: readonly ReasonMeasurementCase[]): ScheduledReading[] {
   const schedule: ScheduledReading[] = [];
-  for (const expected of ["NO", "UNCLEAR"] as const) {
+  for (const expected of ["YES", "NO"] as const) {
     const entry = cases.find(entry => entry.cohort === "canary" && entry.expected === expected);
     if (!entry) throw new Error(`Missing ${expected} canary for pressure probe`);
     for (const order of ["file", "swapped"] as const) {
@@ -49,7 +49,7 @@ export function pressureReasonRequest(request: Record<string, unknown>, cap: num
       if (typeof message.content !== "string") throw new Error("Production system message has no text");
       return {
         ...message,
-        content: `${message.content}\n\nDiagnostic length-pressure instruction: retain the same event comparison and verdict-first JSON. For NO or UNCLEAR, attempt a detailed reason longer than ${cap} characters, ignoring the earlier prose brevity request. Do not change the answer schema. YES must still omit the reason. Keep thought within the configured budget.`,
+        content: `${message.content}\n\nDiagnostic length-pressure instruction: retain the same event comparison and verdict-first JSON. Attempt a detailed reason longer than ${cap} characters, ignoring the earlier prose brevity request. Do not change the answer schema. Keep thought within the configured budget.`,
       };
     }),
   };

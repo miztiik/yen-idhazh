@@ -19,7 +19,7 @@ const keys = ['feeds', 'selection', 'rejected', 'published'] as const;
 const owners: Readonly<Record<string, readonly Key[]>> = {
 	'feed-health': ['feeds'], 'feeds-failed': ['feeds'], 'feed-recovery': ['feeds'],
 	'feed-recovery-failures': ['feeds'],
-	'publisher-selections': ['selection'], 'selection-scores': ['selection'], 'why-chosen': ['selection'],
+	'selection-scores': ['selection'], 'why-chosen': ['selection'],
 	'article-failure-reasons': ['rejected'], 'article-requests': ['feeds'],
 	'zero-publications': ['feeds', 'published'],
 	'article-loss-publishers': ['feeds', 'published', 'rejected'],

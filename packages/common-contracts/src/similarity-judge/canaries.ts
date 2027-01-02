@@ -29,6 +29,7 @@ export const SimilarityCanariesSchema = z.strictObject({
   tree_cases: z.array(PlantedTreeCaseSchema).max(MAX_PLANTED_TREE_CASES).default([]),
 }).refine(config => new Set(config.pairs.map(pair => pair.id)).size === config.pairs.length
   && new Set(config.tree_cases.map(planted => planted.id)).size === config.tree_cases.length
-  && new Set(config.pairs.map(pair => pair.kind)).size === Object.keys(answers).length).meta({
+  // The prompt answers only YES or NO, so a set must test both; an unclear pair stays declarable for older sets.
+  && (["same", "different"] as const).every(kind => config.pairs.some(pair => pair.kind === kind))).meta({
   $id: "content-similarity-canaries.schema.json",
 });

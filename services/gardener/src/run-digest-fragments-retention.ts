@@ -7,17 +7,17 @@ import type { Pass } from "./declare-task-pass";
 import { chooseBacklogDays } from "./choose-backlog-days";
 import { dropEmptyDayFolders } from "./drop-empty-day-folders";
 import { addUtcDays } from "./name-utc-periods";
-import { datedDays } from "./read-named-trees";
+import { datedDays, measureKeptDays } from "./read-named-trees";
 import { ownedTreeOf, retentionPolicyOf } from "./read-retention-policy";
 import { firstKeptDay, ownedTree, takeFiles } from "./take-retention-files";
 
 // A block is one run's half of a published day, and the day is assembled out of every block of its date. While the
-// date can still gain a run the blocks are live; once the day is past the window the day itself keeps, they are a
-// second full copy of every story with no reader and no writer. So a day's blocks go once it is older than the
-// window, one file at a time with the folders it leaves empty. The published day is never touched here or anywhere.
+// date can still gain a run the blocks are live; after that they are a second full copy of every story. So a day's
+// blocks go once it is older than the window, one file at a time with the folders it leaves empty. A run re-run or
+// recovered later than that is refused, because the day it would add to no longer has every block. The published
+// day is never touched here or anywhere.
 //
-// The window is counted in whole days back from the wake, the day before the first kept day being the last one
-// taken, as the visual-prune task counts the thirty-day months the old picture window counted. The Gardener's
+// The window is counted in whole days back from the wake: today and that many days before it are kept. The Gardener's
 // declaration reader refuses a window that would include today, so this never selects a day a concurrent assemble
 // is still writing into.
 
@@ -33,9 +33,11 @@ export async function runDigestFragmentsRetention(context: TaskContext, emit: Em
   const aged = tree === null
     ? []
     : datedDays(context.listing, tree, candidateDays).flatMap(day => day.files.map(path => ({ path, day: day.published })));
-  return takeFiles(context, aged, {
+  const stored_bytes = await measureKeptDays(context.listing, tree, firstKept, context.today);
+  const pass = await takeFiles(context, aged, {
     collection, firstKept, emit, afterDelete: path => dropEmptyDayFolders(context.repo_root, path),
   });
+  return { ...pass, stored_bytes };
 }
 
 export const DIGEST_FRAGMENTS_TASK = {

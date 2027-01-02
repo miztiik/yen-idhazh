@@ -84,8 +84,9 @@ describe("a shard runs its tasks and files its record", () => {
     // Every row says the instant the shard's work ended, read once; and each task lasted what the pinned clock says.
     expect(new Set(Object.values(rows).map(row => row.work_ended_at))).toEqual(new Set([WAKE_ENDED_AT]));
     expect(Object.values(rows).map(row => row.duration_ms)).toEqual([7, 7, 7]);
-    // Nobody weighed the folders the tasks own, and a disk listing downloads nothing.
-    expect(Object.values(rows).map(row => [row.cone_bytes, row.downloaded_bytes])).toEqual([[null, null], [null, null], [null, null]]);
+    // Nobody weighed the folders the tasks own, a disk listing downloads nothing, and none of these reads a compact index.
+    expect(Object.values(rows).map(row => [row.cone_bytes, row.downloaded_bytes, row.stored_bytes]))
+      .toEqual([[null, null, null], [null, null, null], [null, null, null]]);
   });
 
   test("a shard of nothing but dry runs still files one record, and lands no write and no deletion", async () => {

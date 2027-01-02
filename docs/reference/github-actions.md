@@ -270,7 +270,11 @@ from failed checks, cancellation and delivery. Failed workers may have missing
 outputs; completed sibling outputs remain, and the normal census records
 unfinished items honestly. A source run whose artifacts expired, or that ran
 before the planner uploaded its file, cannot be completed this way; the items
-artifacts keep 7 days, so that is the window.
+artifacts keep 7 days, so that is the window. A day that already holds stories
+has a shorter one: recovery needs every one of that day's run fragments, which
+the Gardener deletes after the
+[`digest-fragments` window](../concepts/config/idhazh-gardener.md), so an older
+day is refused and nothing published changes.
 
 Retained recovery also takes each shard's `work-receipts-N` archive from the
 same attempt and lands its Work evidence before it publishes, so a landing that
