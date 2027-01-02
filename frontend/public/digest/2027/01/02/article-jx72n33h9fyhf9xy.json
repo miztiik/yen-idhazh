@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "New Year period (Jan 1\u20132)",
+    "y": "Air Quality Index"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-jx72n33h9fyhf9xy",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "AQI Jan 1, 2027 (283)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "AQI Jan 2, 2027 (258)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "AQI Jan 1, 2025 (329)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "AQI Jan 2, 2025 (318)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-910-913","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "283"},
+    {"derived": null,"element_id": "quantity-949-952","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "258"},
+    {"derived": null,"element_id": "quantity-1318-1321","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "329"},
+    {"derived": null,"element_id": "quantity-1326-1329","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "318"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Delhi AQI, New Year Days",
+  "type": "bar",
+  "version": "2026-11-25"
+}

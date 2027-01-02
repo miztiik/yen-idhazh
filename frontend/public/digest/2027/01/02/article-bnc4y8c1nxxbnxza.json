@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Gallons of gasoline per month",
+    "y": "Total monthly cost"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-bnc4y8c1nxxbnxza",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$133.20 for 40 gallons","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$143.20 at +$0.25/gal","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$153.20 at +$0.50/gal","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1703-1710","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "133.2"},
+    {"derived": null,"element_id": "quantity-1921-1928","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "143.2"},
+    {"derived": null,"element_id": "quantity-2260-2267","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "153.2"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Gasoline price scenarios for 40 gallons",
+  "type": "dot",
+  "version": "2026-11-25"
+}

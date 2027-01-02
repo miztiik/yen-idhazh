@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year of allocation",
+    "y": "Grant amount"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-1h257q4a7e178gy4",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "2 lakh, 2005 Left Front","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "7.5 lakh, 2023 TMC","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "40,000, 2025 TMC","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "5 crore, 2026 Adhikari","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-994-1000","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "200000"},
+    {"derived": null,"element_id": "quantity-1093-1101","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "750000"},
+    {"derived": null,"element_id": "quantity-1492-1498","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "40000"},
+    {"derived": null,"element_id": "quantity-328-335","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "50000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Dooars festival grant over time",
+  "type": "bar",
+  "version": "2026-11-25"
+}
