@@ -2,12 +2,14 @@
 import { z } from "zod";
 import { CouncilDateSchema, CouncilJudgeStatusSchema, JobNameSchema, SlugSchema } from "@idhazh/common-contracts";
 import type { CouncilSelectedJudge, CouncilSelection } from "@idhazh/common-contracts";
+import { resolveJudgeDeclarationPath } from "@idhazh/common-contracts/resolve-judge-declaration-path";
 import { offsetDay, readCouncilJson } from "./council-invocation";
 
 export const RosterSchema = z.strictObject({
   first_night: CouncilDateSchema.default("2026-09-19"),
   judge_names: z.array(SlugSchema.refine(name => JobNameSchema.safeParse(`prepare-${name}`).success && /^[a-z]/.test(name)))
     .refine(names => new Set(names).size === names.length).default([]),
+  declaration_paths: z.record(SlugSchema, z.string()).optional(),
   repair_dates_a_night: z.int().min(0).max(4).default(1),
   repair_window_nights: z.int().min(1).max(30).default(7),
   shard_preamble_minutes: z.int().nonnegative().default(13),
@@ -20,7 +22,8 @@ const DeclarationSchema = z.object({ lifecycle_status: CouncilJudgeStatusSchema,
 export async function readCouncilRoster(configRoot: string) {
   const config = RosterSchema.parse(await readCouncilJson(configRoot, "llm_council.json"));
   const declarations = new Map(await Promise.all(config.judge_names.map(async name => {
-    const raw = z.record(z.string(), z.unknown()).parse(await readCouncilJson(configRoot, `judges/${name}.json`));
+    const path = resolveJudgeDeclarationPath(config, name);
+    const raw = z.record(z.string(), z.unknown()).parse(await readCouncilJson(configRoot, path));
     return [name, { ...DeclarationSchema.parse(raw), raw }] as const;
   })));
   function declaration(name: string) {

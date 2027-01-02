@@ -2,6 +2,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { ArtifactFileSchema, COUNCIL_FILE_VERSION, RelPathSchema } from "@idhazh/common-contracts";
+import { resolveJudgeDeclarationPath } from "@idhazh/common-contracts/resolve-judge-declaration-path";
 import { COUNCIL_DIRECTORY, councilShardSlots, measureBytes, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { readCouncilJson, readCouncilSelection } from "./load-council-cell";
 import { codePlace, errorName } from "./read-council-report-events";
@@ -11,7 +12,8 @@ import type { MatrixCell as Cell } from "./council-report-slots";
 
 type Selection = ReturnType<typeof readCouncilSelection>;
 const CouncilRoster = z.object({
-  judge_names: z.array(ReportTenant), shards: z.int().positive(),
+  judge_names: z.array(ReportTenant), declaration_paths: z.record(ReportTenant, z.string()).optional(),
+  shards: z.int().positive(),
   repair_dates_a_night: z.int().nonnegative(), repair_window_nights: z.int().nonnegative(), first_night: z.iso.date(),
 });
 const Declaration = z.object({ lifecycle_status: z.enum(["active", "paused", "retired"]), runs_model: z.boolean() });
@@ -26,9 +28,8 @@ export async function reportSelection(root: string, env: NodeJS.ProcessEnv, invo
   if (Buffer.byteLength(env.COUNCIL_SELECTION) > REPORT_BYTES) throw new Error("Oversized Council selection");
   const selected = readCouncilSelection(env, invocation);
   const roster = CouncilRoster.parse(await readCouncilJson(root, "config/llm_council.json"));
-  const declarations = new Map(await Promise.all(roster.judge_names.map(async tenant => [
-    tenant, Declaration.parse(await readCouncilJson(root, `config/judges/${tenant}.json`)),
-  ] as const)));
+  const declarations = new Map(await Promise.all(roster.judge_names.map(async tenant => [tenant, Declaration.parse(
+    await readCouncilJson(root, `config/${resolveJudgeDeclarationPath(roster, tenant)}`))] as const)));
   if (!unique(selected.window) || !selected.window.includes(selected.anchor_date)
     || (env.COUNCIL_PLANNED_DATE && env.COUNCIL_PLANNED_DATE !== selected.anchor_date)
     || !unique(selected.judges.map(judge => judge.tenant))

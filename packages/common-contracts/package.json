@@ -82,6 +82,7 @@
     "./serialize-visual-data": "./src/serialize-visual-data.ts",
     "./serialize-run-manifest": "./src/serialize-run-manifest.ts",
     "./read-run-manifest": "./src/read-run-manifest.ts",
+    "./resolve-judge-declaration-path": "./src/resolve-judge-declaration-path.ts",
     "./faithfulness/evaluation": "./src/schemas/faithfulness-evaluation.schema.ts",
     "./faithfulness/settings": "./src/schemas/faithfulness-settings.schema.ts",
     "./similarity-judge/pair-row": "./src/similarity-judge/pair-row.ts",

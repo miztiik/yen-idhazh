@@ -18,7 +18,8 @@ export const councilCheck: ConfigCheck = {
   async run(tree) {
     const written = await tree.json(ROSTER);
     const roster = holdValue(ROSTER, RosterSchema, written);
-    const unnamed = findUnnamedKnobs(RosterSchema, written);
+    // A judge with no entry keeps judges/<name>.json, so the file need not name the map.
+    const unnamed = findUnnamedKnobs(RosterSchema, written, new Set(["declaration_paths"]));
     requireThat(unnamed.length === 0, ROSTER, `does not name ${unnamed.join(", ")}`);
     for (const name of roster.judge_names) {
       requireThat(!PYTHON_KEYWORDS.has(name), ROSTER, `judge_names: '${name}' cannot name a judge package`);
