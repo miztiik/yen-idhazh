@@ -1,6 +1,6 @@
 # Config
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-02
 
 Where tunable behaviour lives, and the rule that separates a knob from an identifier. Config-driven with sane defaults is a project principle ([principles.md](principles.md), Guardrail #6): a fresh clone runs on the defaults, and no threshold, cap or source list is hardcoded in code.
 
@@ -181,7 +181,7 @@ Excluding the runner's ceilings is the less obvious half. They look exactly like
 
 - [config/model-file.md](config/model-file.md) - which model runs, and what is declared for those weights.
 - [config/appearance.md](config/appearance.md) - what the reader's page and the operator's console are drawn from.
-- [config/summary-length.md](config/summary-length.md) - what gets summarized, and why no length is asked.
+- [config/summary-length.md](config/summary-length.md) - what gets summarized, and what length the prompt asks for.
 - [config/source-lifecycle.md](config/source-lifecycle.md) - when a feed is rested, retired, or kept out.
 - [config/run-limits.md](config/run-limits.md) - guards, alarms and limits, and the run shape.
 - [config/retention-ages.md](config/retention-ages.md) - which instruments run, and how long a record is kept.
