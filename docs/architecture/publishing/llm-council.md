@@ -118,7 +118,7 @@ Content Similarity's worker scores only the named prepared draw. It
 reads both orders and the known-answer pairs with the admitted model and
 returns the existing verdict and instrument CSV files with measured receipts.
 It sends typed completion requests with a configured reasoning budget and
-a strict JSON response schema containing only a YES, NO or UNCLEAR verdict.
+a strict JSON response schema: a YES or NO verdict and then a short reason.
 The server handles template rendering and thought closure; the caller checks
 normal finish and the exact answer object.
 Closing-token proofs and native first-token diagnostics are retired. Historical
