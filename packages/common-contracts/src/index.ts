@@ -112,6 +112,8 @@ export * from "./schemas/tree-setting-trials-row.schema";
 export * from "./schemas/topic-tree-view.schema";
 export * from "./schemas/thinkle-runs-row.schema";
 export * from "./schemas/thinkle-page.schema";
+export * from "./declare-summary-quality-levels";
+export * from "./schemas/summary-quality-rating-row.schema";
 
 // The published list behind the home page's hot-topic pill.
 export * from "./schemas/hot-stories.schema";

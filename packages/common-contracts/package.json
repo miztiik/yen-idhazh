@@ -15,6 +15,7 @@
     "./schemas/visual-data": "./src/schemas/visual-data.schema.ts",
     "./schemas/pipeline-inputs": "./src/schemas/pipeline-inputs.schema.ts",
     "./schemas/rolling-corpus-row": "./src/schemas/rolling-corpus-row.schema.ts",
+    "./schemas/summary-quality-rating-row": "./src/schemas/summary-quality-rating-row.schema.ts",
     "./validate-digest-worker-members": "./src/validate-digest-worker-members.ts",
     "./fold-item-health-detail": "./src/fold-item-health-detail.ts",
     "./read-article-labels": "./src/read-article-labels.ts",

@@ -1,7 +1,7 @@
 /** Resolves the Council inputs against the ledger registry and known read formats. */
 import {
-  CANARY_RUN_VERSION, CANARY_VERDICT_VERSION, RelPathSchema,
-  TOPIC_TREE_CASES_ROW_VERSION, TOPIC_TREE_VERDICTS_ROW_VERSION,
+  CANARY_RUN_VERSION, CANARY_VERDICT_VERSION, ItemHealthRowContract, RelPathSchema,
+  SUMMARY_QUALITY_RATING_ROW_VERSION, TOPIC_TREE_CASES_ROW_VERSION, TOPIC_TREE_VERDICTS_ROW_VERSION,
 } from "@idhazh/common-contracts";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
@@ -31,6 +31,13 @@ const LEDGERS = {
   },
   "topic-tree-verdicts": {
     family: "topic-tree-verdicts", version: TOPIC_TREE_VERDICTS_ROW_VERSION, key: ["run_id", "case_id"],
+  },
+  "item-health": {
+    family: "item-health", version: ItemHealthRowContract.schemaVersion, key: ["run_id", "item_id"],
+  },
+  "summary-quality-ratings": {
+    family: "summary-quality-judge", version: SUMMARY_QUALITY_RATING_ROW_VERSION,
+    key: ["run_id", "item_id", "digest_run_id", "case_kind"],
   },
 } as const;
 type CouncilLedgerName = keyof typeof LEDGERS;

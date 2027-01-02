@@ -140,7 +140,9 @@ describe("the registry of declarations", () => {
   });
 
   test("the council reader opens the stamp each council ledger is written with", () => {
-    for (const ledger of ["canary-runs", "canary-verdicts", "pair-verdicts", "threshold-history"] as const) {
+    for (const ledger of [
+      "canary-runs", "canary-verdicts", "pair-verdicts", "threshold-history", "summary-quality-ratings", "item-health",
+    ] as const) {
       // Stamps are YYYY-MM-DD, so their string order is their date order.
       expect(resolveCouncilLedger(ledger).version >= door(ledger).admission.contracts[0].schemaVersion, ledger).toBe(true);
     }
@@ -154,6 +156,25 @@ describe("the registry of declarations", () => {
       expect(contracts.map(({ schemaVersion }) => schemaVersion)).toEqual(accepted.map(({ schemaVersion }) => schemaVersion));
       expect(contracts.map(({ schema }) => schema)).toEqual(accepted.map(({ schema }) => schema));
     }
+  });
+});
+
+describe("the summary quality ratings settle by their whole key", () => {
+  const rating = { date: DAY, run_id: `${DAY}-1`, item_id: "ai-01", digest_run_id: `${DAY}-2`, case_kind: "article" };
+  const kept = (second: object) => marksOf(door("summary-quality-ratings").settle([
+    [held("summary-quality-ratings", { ...rating, mark: "first" }, { unit: 1 })],
+    [held("summary-quality-ratings", { ...second, mark: "second" }, { unit: 2 })],
+  ]).rows);
+
+  test.each([
+    ["date", "2026-12-02"], ["run_id", `${DAY}-3`], ["item_id", "ai-02"], ["digest_run_id", `${DAY}-4`],
+    ["case_kind", "self_check"],
+  ])("two rows that differ only in %s stay two rows", (cell, other) => {
+    expect(kept({ ...rating, [cell]: other })).toEqual(["first", "second"]);
+  });
+
+  test("two rows of one key stay one row", () => {
+    expect(kept(rating)).toEqual(["first"]);
   });
 });
 

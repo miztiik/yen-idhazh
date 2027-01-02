@@ -5,6 +5,7 @@ import { PUBLISHED_ROW_SCHEMA_VERSION } from '../../../packages/common-contracts
 import { SEEN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/seen-row.schema';
 import { SELECTED_TOP_STORY_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selected-top-story-row.schema';
 import { SELECTION_RUN_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/selection-run-row.schema';
+import { SUMMARY_QUALITY_RATING_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/summary-quality-rating-row.schema';
 import { THINKLE_RUNS_ROW_VERSION } from '../../../packages/common-contracts/src/schemas/thinkle-runs-row.schema';
 import { UNIT_SCORE_ALGORITHM_VERSION } from '../../../packages/common-contracts/src/unit-score-algorithm-version';
 import { DATE, FIXTURE_SHA, fixtureWriter, SCORE_RUN_ID } from './declare-canary-day';
@@ -93,6 +94,22 @@ const thinkleRun = {
 	]
 };
 
+/** One rated article and its run's self-check, filed under the council identity that will file them. */
+const ratingArticle = {
+	version: SUMMARY_QUALITY_RATING_ROW_VERSION, date: DATE, run_id: SCORE_RUN_ID, case_kind: 'article',
+	item_id: 'ai-01', digest_run_id: SCORE_RUN_ID, length_bucket: 'medium', judge_model_id: 'canary-model',
+	instrument_id: 'canary-instrument', consistency: 1, informativeness: 1, coherence: 2, fluency: 2,
+	sentences_total: 5, sentences_unsupported: 1, key_facts_total: 5, key_facts_kept: 3,
+	consistency_reason: 'Says 500 jobs were cut; the article says 50.',
+	informativeness_reason: 'Misses that the ruling takes effect in March.', coherence_reason: null,
+	fluency_reason: null, missed_faults: null, skip_reason: null
+};
+const ratingSelfCheck = {
+	...ratingArticle, case_kind: 'self_check', item_id: 'world-01', length_bucket: null, consistency: 2,
+	informativeness: 2, sentences_total: 4, sentences_unsupported: 0, key_facts_total: 4, key_facts_kept: 4,
+	consistency_reason: null, informativeness_reason: null, missed_faults: []
+};
+
 function publishedRows(): Partial<Record<LedgerName, readonly object[]>> {
 	return {
 		'council-run-records': councilRecords(),
@@ -105,7 +122,8 @@ function publishedRows(): Partial<Record<LedgerName, readonly object[]>> {
 		published: [{ version: PUBLISHED_ROW_SCHEMA_VERSION, url_key: URL_KEY, published_on: DATE, item_id: 'ai-01' }],
 		'selection-runs': [selectionRun],
 		'selected-top-stories': leadStories,
-		'thinkle-runs': [thinkleRun]
+		'thinkle-runs': [thinkleRun],
+		'summary-quality-ratings': [ratingArticle, ratingSelfCheck]
 	};
 }
 
@@ -121,7 +139,7 @@ export function filePublishedRows(state: string): Partial<Record<LedgerName, num
 	for (const ledger of PACKED_LEDGERS as LedgerName[]) {
 		const held = rows[ledger];
 		if (held === undefined) continue;
-		const writer = fixtureWriter(SCORE_RUN_ID, ledger === 'council-run-records'
+		const writer = fixtureWriter(SCORE_RUN_ID, ledger === 'council-run-records' || ledger === 'summary-quality-ratings'
 			? { job: 'save_council_results', producer: 'council.session' }
 			: {});
 		writes.push({ ledger, covers: DATE, writer, rows: held });

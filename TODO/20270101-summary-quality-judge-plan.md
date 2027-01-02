@@ -63,7 +63,7 @@ Table E - rows
 | 2 | A judge registers with the council in one place | 1 | B | PENDING | - | - | - |
 | 3 | The corpus keeps short, medium and long articles | - | A | DONE | sq-row3 | - | row-3 |
 | 4 | The faithfulness ledger stops repeating facts | - | A | PENDING | - | - | - |
-| 5 | Declare the rating ledger and its readers | - | A | PENDING | - | - | - |
+| 5 | Declare the rating ledger and its readers | - | A | DONE | sq-row5 | - | row-5 |
 | 6 | The judge draws short, medium and long articles | 1, 3, 5 | C | PENDING | - | - | - |
 | 7 | The judge rates an article and settles the night | 6 | D | PENDING | - | - | - |
 | 8 | The judge joins the council, paused | 2, 7 | E | PENDING | - | - | - |
@@ -286,21 +286,28 @@ Table N - rejected
   - 5.4 Add one test per key cell.
 - **Files touched:**
   - packages/common-contracts/src/schemas/summary-quality-rating-row.schema.ts (new)
+  - packages/common-contracts/src/declare-summary-quality-levels.ts (new)
   - packages/common-contracts/src/schemas/envelope.schema.ts
+  - packages/common-contracts/src/index.ts
   - packages/common-contracts/package.json
   - packages/common-contracts/test/summary-quality-rows.test.ts (new)
-  - packages/ledger-file-writer/src/row-identity.ts
+  - packages/common-contracts/test/ledger-row-cases.ts
+  - packages/common-contracts/test/ledger-row-contracts.test.ts
   - packages/ledger-file-writer/src/declare-ledger-settlement.ts
   - packages/ledger-file-writer/src/council-ledger-registration.ts
-  - packages/ledger-file-writer/src/judge-ledger-contract.ts
   - packages/ledger-file-writer/test/ledger-declarations.test.ts
+  - packages/ledger-file-writer/test/council-ledger-reader.test.ts
   - tools/check-config/src/checks/check-ledger-registry.ts
   - tools/check-publication/src/published-ledger-contracts.ts
   - config/ledgers.json
   - config/gardener/compact-summary-quality-judge-summary-quality-ratings.json (new)
   - config/gardener/config/idhazh_gardener.json
   - config/idhazh.json
+  - frontend/scripts/canary-day/file-published-rows.ts
   - docs/architecture/contracts/state-ledgers.md
+  - docs/architecture/contracts/persistence.md
+  - docs/architecture/contracts/schemas.md
+  - docs/concepts/adaptive-pruning.md
   - search at dispatch: `git grep -n pair-verdicts -- packages config tools frontend/src`
 - **Acceptance gates:** local - the shared test selector and the config check; CI - full suite.
 - **Oracle:** for every key cell, two rows differing only in that cell stay two rows, and a row round-trips through its schema and the ledger door. Cannot settle real volumes.

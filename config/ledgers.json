@@ -535,6 +535,21 @@
           "suffix": null
         }
       ]
+    },
+    {
+      "name": "summary-quality-judge",
+      "lifecycle_status": "active",
+      "description": "A model's ratings of sampled summaries against their source articles, and each run's self-check.",
+      "onboarded": "2027-01-02",
+      "ledgers": [
+        {
+          "name": "summary-quality-ratings",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["summary-quality-judge", "summary-quality-ratings"],
+          "suffix": null
+        }
+      ]
     }
   ]
 }

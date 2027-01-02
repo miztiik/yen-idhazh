@@ -16,6 +16,7 @@ const FAMILY_MEMBERS: Partial<Record<LedgerName, string>> = {
   "selected-articles": "feed-ingest-plan", "rejected-articles": "feed-ingest-plan",
   "feed-health-state": "feed-ingest-plan", "plan-runs": "feed-ingest-plan", "canary-runs": "model-guardrails",
   "canary-verdicts": "model-guardrails", "selected-top-stories": "top-stories", "selection-runs": "top-stories",
+  "summary-quality-ratings": "summary-quality-judge",
 };
 // Everything else files under raw and compact; a new tree filed by day is a decision, not an accident.
 const FILED_BY_DAY: Partial<Record<LedgerName, string>> = {
@@ -27,7 +28,7 @@ const FILED_BY_DAY: Partial<Record<LedgerName, string>> = {
 const SHOWN_IN_THE_EXPLORER = [
   "task-performance", "pair-verdicts", "threshold-history", "run-shards", "seen", "feed-health", "feed-retirements",
   "visual-design-attempts", "item-health", "harvest-corpus-runs", "summary-quality-evals", "published",
-  "counterfactual-scores", "selected-top-stories", "selection-runs", "thinkle-runs",
+  "counterfactual-scores", "selected-top-stories", "selection-runs", "thinkle-runs", "summary-quality-ratings",
 ];
 
 const Suffixes = z.object({

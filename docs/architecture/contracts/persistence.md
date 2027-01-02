@@ -1,6 +1,6 @@
 # Ledger Persistence Under state/raw and state/compact
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-02
 
 How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the Parquet engine is replaced. The owner is the TypeScript package `packages/ledger-file-writer`. Historical files retain their recorded provenance, including the retired Python writer names. The registry and lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
@@ -372,6 +372,7 @@ Every ledger whose rows a later run settles files through the door. The table sa
 | similarity judge's threshold history | `settle-similarity.ts` in the TypeScript collector after pair verdicts, under the same identity | the pinned day reader used by Similarity planning and settlement, and the shared ledger reader used by independent threshold replay | the judged day its `date` names |
 | topic quality | the `record` job of the Track topics workflow, through `persistLedger` in `@idhazh/ledger-file-writer`; one row per run | the run's report, for the newest `trend_days` days; Data explorer | the day its `date` names |
 | thinkle runs | the daily Thinkle workflow, through `persistLedger`; one row per run | the console's Thinkle page and Operations tab, and Thinkle's own repeat check over its last `repeat_days` days; Data explorer | the digest day it read |
+| summary quality ratings | the TypeScript collector in the `save_council_results` job, under the Council writer identity; one row per drawn article and one self-check row a run | the summary quality judge's draw, for the past week; Data explorer | the judged day its `date` names |
 
 Each writer names the commit its run checked out. Digest Record and Digest
 Publisher bind that revision at trusted startup, a scheduled Gardener shard reads
