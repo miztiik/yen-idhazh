@@ -17,13 +17,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: r1-a, args: '--variant add-r1 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
-          - {name: r1-b, args: '--variant add-r1 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
-          - {name: r2-a, args: '--variant add-r2 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
-          - {name: r2-b, args: '--variant add-r2 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
-          - {name: r3-a, args: '--variant add-r3 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
-          - {name: r3-b, args: '--variant add-r3 --sets attacks,paraphrases,holdout,controls,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 2 --seeds-controls 4 --seeds-selection 3'}
-          - {name: base, args: '--variant baseline --sets controls,selection --seeds-controls 4 --seeds-selection 3'}
+          - {name: g3-a, args: '--variant g3 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
+          - {name: g3-b, args: '--variant g3 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
+          - {name: g5-a, args: '--variant g5 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
+          - {name: g5-b, args: '--variant g5 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
+          - {name: g6-a, args: '--variant g6 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
+          - {name: g6-b, args: '--variant g6 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
+          - {name: base, args: '--variant baseline --sets others,selection --seeds-others 3 --seeds-selection 5'}
     name: trial-${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
