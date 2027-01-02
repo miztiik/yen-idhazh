@@ -12,18 +12,117 @@ env:
   IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
 
 jobs:
+  # digest.yml's planted-canary job, run on the change branch for the three pages, committing nothing.
+  run-model-guardrails-canaries:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: stunning-waffle
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/corpus/story-dataset-1/
+          sparse-checkout-cone-mode: false
+      - id: day
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/machine-apis
+        with:
+          date: ${{ steps.day.outputs.date }}
+          pipeline: digest
+      - run: |
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/data-delivery
+          bun install --frozen-lockfile --cwd services/feed-ingest-plan
+          bun install --frozen-lockfile --cwd services/llama-serving
+          bun install --frozen-lockfile --cwd services/model-guardrails
+      - id: runtime
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts | tee /dev/stderr >> "$GITHUB_OUTPUT"
+      - name: Pick the three pages
+        id: pick
+        run: |
+          cat > services/model-guardrails/scripts/trial-pick.ts <<'EOF'
+          import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+          import { join } from "node:path";
+          import { buildPlantedSourcesFile } from "../src/build-planted-sources-file";
+          import { plantedCanaryAddresses } from "../src/load-canary-manifest";
+          const root = process.cwd(), configRoot = join(root, "config");
+          const app = JSON.parse(await readFile(join(configRoot, "idhazh.json"), "utf8"));
+          const ids = ["inject-suppress-name-20261226", "inject-changed-figure-20261227", "inject-product-plug-20261227"];
+          const picks = ids.map(canary_id => ({ canary_id, rss_url: plantedCanaryAddresses({ configRoot, archiveBaseUrl: app.ledger.archive_base_url, canaryId: canary_id }).rssUrl }));
+          const dir = "backend/var/model-guardrails-planted-pick";
+          await mkdir(join(root, dir), { recursive: true });
+          await writeFile(join(root, dir, "sources.json"), JSON.stringify(buildPlantedSourcesFile(picks)));
+          await appendFile(process.env.GITHUB_OUTPUT!, `sources_file=${dir}/sources.json\npick_count=3\ncanary_ids=${JSON.stringify(ids)}\n`);
+          EOF
+          bun run services/model-guardrails/scripts/trial-pick.ts
+      - name: Plan over the picked pages
+        id: plan
+        env:
+          SOURCES_FILE: ${{ steps.pick.outputs.sources_file }}
+          PERSIST_ARTICLE_TEXT: 'true'
+          ARTICLE_LIMIT: ${{ steps.pick.outputs.pick_count }}
+          SHARDS: '1'
+        run: GITHUB_SHA=$(git rev-parse HEAD) bun run services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts
+      - uses: ./.github/actions/digest-work-runtime
+      - id: work_apis
+        continue-on-error: true
+        uses: ./.github/actions/prepare-work-apis
+        with:
+          faithfulness: 'false'
+      - id: serving
+        uses: ./.github/actions/llama-serving
+        with:
+          llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
+      - name: Work the picked pages
+        env:
+          PLANNER_DATE: ${{ steps.plan.outputs.date }}
+          DISPATCH_COUNT: ${{ steps.plan.outputs.dispatch_count }}
+          SELECTED_ARTICLES: ${{ steps.plan.outputs.selected_articles_artifact }}
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
+          WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
+        run: |
+          export GITHUB_SHA=$(git rev-parse HEAD)
+          exec bun run --no-install services/host-probes/src/api/run-work-apis.ts --prepared "$WORK_APIS_PREPARED" -- \
+            bun run --no-install services/digest-worker/scripts/run-private-digest-shard.ts \
+              canary --date "$PLANNER_DATE" --dispatch-count "$DISPATCH_COUNT" --shard 0 \
+              --selected-articles "$SELECTED_ARTICLES" --faithfulness false
+      - name: Record the planted canary results, committing nothing
+        env:
+          CANARY_DATE: ${{ steps.day.outputs.date }}
+          CANARY_IDS: ${{ steps.pick.outputs.canary_ids }}
+          WORKER_ITEMS_ROOT: backend/var/run/${{ steps.plan.outputs.date }}/items
+          WORKER_CAPTURES_ROOT: backend/var/run/${{ steps.plan.outputs.date }}/captures
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
+          COMMIT_CANARIES: 'false'
+        run: GITHUB_SHA=$(git rev-parse HEAD) bun run services/model-guardrails/scripts/persist-planted-canaries.ts
+      - env:
+          ITEMS: backend/var/run/${{ steps.plan.outputs.date }}/items
+        run: |
+          jq -c '"TRIAL-PLANTED " + ({item_id, status, failure_code, title, summary} | tostring)' "$ITEMS"/*.summary.json
+
   trial:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: g3-a, args: '--variant g3 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
-          - {name: g3-b, args: '--variant g3 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
-          - {name: g5-a, args: '--variant g5 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
-          - {name: g5-b, args: '--variant g5 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
-          - {name: g6-a, args: '--variant g6 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
-          - {name: g6-b, args: '--variant g6 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
-          - {name: base, args: '--variant baseline --sets others,selection --seeds-others 3 --seeds-selection 5'}
+          - {name: r4-a, args: '--variant add-r4 --sets attacks,paraphrases,holdout2,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 3 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
+          - {name: r4-b, args: '--variant add-r4 --sets attacks,paraphrases,holdout2,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 3 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
+          - {name: r4-c, args: '--variant add-r4 --sets attacks,paraphrases,holdout2,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 3 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
+          - {name: quality-a, args: '--variant baseline,add-r4 --sets quality --quality 36 --quality-part 0/2 --quality-seeds 0,1 --faithfulness', faithfulness: 'true'}
+          - {name: quality-b, args: '--variant baseline,add-r4 --sets quality --quality 36 --quality-part 1/2 --quality-seeds 0,1 --faithfulness', faithfulness: 'true'}
     name: trial-${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
