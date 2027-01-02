@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2027-01-01
+**Last Updated**: 2027-01-02
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -9,11 +9,12 @@ this page owns the shared route convention.
 ## Dated verb-noun operations
 
 Every first-party operation uses `/api/{YYYY-MM-DD}/{verb-noun-operation}`.
-The date is a declared protocol constant, never the request date or a value
-computed from the clock. Operation names are lowercase, hyphen-separated and
-start with a verb: `evaluate-faithfulness`, `evaluate-summary-unieval` and
-`get-summary-evaluator-schema` are examples. Health and schema operations
-follow the same convention; framework defaults are not exceptions.
+The date is a declared API route version, never the request date or a value
+computed from the clock. Source code stores each version in a named constant.
+Operation names are lowercase, hyphen-separated and start with a verb:
+`evaluate-faithfulness`, `evaluate-summary-unieval` and
+`get-summary-evaluator-schema` are examples. Health and schema operations follow
+the same convention; framework defaults are not exceptions.
 
 A breaking HTTP change advances the affected route family. Its writers,
 real clients, readiness probes, OpenAPI and tests switch together.
@@ -22,7 +23,7 @@ Matching is exact, including the absence of a trailing slash. Wrong methods
 retain the owning handler's existing refusal; a route change does not change
 method dispatch.
 
-HTTP route dates, application payload schema dates, scoring schema dates,
+HTTP route versions, application payload schema dates, scoring schema dates,
 package release versions and external protocol versions are separate
 identities. A new URL does not change score fields, calculations,
 CloudEvents `specversion`, event identity or historical recording bytes.
@@ -30,7 +31,7 @@ Each changed payload family follows its own declared compatibility rule.
 
 ## Current evaluator family
 
-The standalone Python `summary-evaluator` HTTP protocol uses the fixed date
+The standalone Python `summary-evaluator` HTTP protocol uses route version
 `2026-11-05` for UniEval scoring, health and OpenAPI schema routes on
 `127.0.0.1:3011`. Its constants live in
 `services/summary_evaluator/src/summary_evaluator/shared/contracts/api_paths.py`
@@ -56,7 +57,7 @@ listener settings.
 
 ## Current generator family
 
-The independent generator uses the same fixed HTTP date, `2026-11-05`.
+The independent generator uses the same route version, `2026-11-05`.
 Its constants live in `services/summary-generator/src/api/api-paths.ts`.
 Its payload date is separately `2026-11-06`.
 
@@ -100,7 +101,7 @@ The old host operations and unversioned shared `/health` return HTTP 404,
 without aliases or redirects. Native host operations retain HTTP 405 and
 `Allow` for wrong methods. Shared health retains its existing POST fallback
 to native dispatch, which returns HTTP 404 rather than process identity.
-The HTTP date does not restamp hardware, task-profile, cache or event schemas,
+The route version does not restamp hardware, task-profile, cache or event schemas,
 change measurements or rewrite recordings. Planner and delivery operations
 remain separate native route families.
 
@@ -120,7 +121,8 @@ from `packages/common-contracts/src/version.ts`. Their named suffix maps,
 `PLANNER_API_PATHS` and `DELIVERY_API_PATHS`, live in
 `packages/common-contracts/src/declare-feed-api-paths.ts`.
 Routers mount suffixes beneath the prefix; callers append the prefix and suffix
-once. These are protocol constants, not a runtime date or destination registry.
+once. The route version and suffixes are source declarations, not a runtime date
+or destination registry.
 
 Table D - Planner and delivery operations
 
@@ -167,7 +169,7 @@ owns the real stage HTTP composition and its supervised clients.
 
 ## Current text-analysis family
 
-The independent Python spaCy service uses the fixed HTTP date
+The independent Python spaCy service uses route version
 `2026-11-08`. Its constants live in
 `services/text_analysis/spacy/src/text_analysis/declare_api_contracts.py`.
 
@@ -263,7 +265,7 @@ and
 ## Current standardized data-delivery family
 
 The reusable native TypeScript data-delivery service (`services/data-delivery`)
-uses the fixed HTTP date `2026-12-06` under the `delivery` listener group
+uses route version `2026-12-06` under the `delivery` listener group
 (`127.0.0.1:8789`). Its path constants live in
 `services/data-delivery/src/declare-api-paths.ts`.
 
@@ -304,7 +306,7 @@ the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api
 
 ## Current text-encoder family
 
-The independent job-local text encoder uses the fixed HTTP date `2026-12-08`
+The independent job-local text encoder uses route version `2026-12-08`
 for vector encoding, health and schema. Its native route constants and strict
 schemas live in `services/text-encoder/src/declare-encoder-contracts.ts`.
 The previous encoder route family returns 404 without an alias. The retired
@@ -349,7 +351,7 @@ threshold review and publication.
 
 ## Current cluster-stories family
 
-The independent job-local cluster service uses the fixed HTTP date `2026-12-06`
+The independent job-local cluster service uses route version `2026-12-06`
 for its base membership, draw, health and schema operations and `2026-12-28`
 for story-day preparation. Bun owns the routes and schemas under
 `services/cluster-stories/src/`. Digest and Recovery call `assemble-story-day`
@@ -370,7 +372,7 @@ Table M - Cluster-stories operations
 All six require a private job lease and return uncached responses. The
 [cluster reference](../architecture/cluster-stories.md) owns execution and
 candidate-state boundaries. Publication and nightly preparation use these
-job-owned routes. Top stories selection keeps its own route date (Table G), and
+job-owned routes. Top stories selection keeps its own route version (Table G), and
 historical ledger addresses remain unchanged.
 
 ## Current faithfulness-scorer family
