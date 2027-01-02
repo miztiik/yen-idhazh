@@ -1,4 +1,4 @@
-/** How big is each ledger's compact data on each UTC day, and what grew fastest? */
+/** How big is each ledger's stored data on each UTC day, and what grew fastest? */
 import type { LedgerCatalog } from '../../data/ledger-catalog';
 import type { TaskReport } from './gardener-reports';
 
@@ -68,7 +68,7 @@ export function ledgerSeries(
 	const found = new Map<string, (TaskReport | null)[]>();
 	calendar.forEach((day, at) => {
 		for (const report of byDay.get(day) ?? []) {
-			if (!report.task.startsWith(COMPACTION_PREFIX) || report.storedBytes === null) continue;
+			if (report.storedBytes === null) continue;
 			const held = found.get(report.task) ?? calendar.map(() => null);
 			const prior = held[at];
 			if (prior === null || report.endedAt >= prior.endedAt) held[at] = report;
@@ -77,7 +77,7 @@ export function ledgerSeries(
 	});
 	const rows = [...found].map(([task, reports]) => ({
 		task,
-		label: labels.get(task) ?? task.slice(COMPACTION_PREFIX.length),
+		label: labels.get(task) ?? task.replace(COMPACTION_PREFIX, ''),
 		bytes: reports.map((report) => report?.storedBytes ?? null)
 	}));
 	const tests = rows.filter(({ task }) => task.startsWith(TRIAL_PREFIX));

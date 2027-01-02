@@ -1217,11 +1217,13 @@ test('test-run copies share one row, unread on a day one of them is missing', ()
 	const { byDay } = gardenerReports([
 		compaction('2026-12-30', 'a', 2000), compaction('2026-12-30', 'trial-a', 10),
 		compaction('2026-12-31', 'a', 2000), compaction('2026-12-31', 'trial-a', 20), compaction('2026-12-31', 'trial-b', 5),
-		compaction('2027-01-01', 'a', 2000), compaction('2027-01-01', 'trial-a', 30)
+		compaction('2027-01-01', 'a', 2000), compaction('2027-01-01', 'trial-a', 30),
+		{ ...compaction('2027-01-01', 'traces', 40), task: 'traces' }
 	]);
 	const all = ledgerSeries(storageDays, byDay, storageLedgers);
-	expect(all.map(({ label, bytes }) => [label, bytes])).toEqual([['a', [2000, 2000, 2000]], ['test runs', [10, 25, null]]]);
-	expect(countLedgers(all)).toEqual({ ledgers: 1, andTests: ' and test runs' });
+	expect(all.map(({ label, bytes }) => [label, bytes]))
+		.toEqual([['a', [2000, 2000, 2000]], ['test runs', [10, 25, null]], ['traces', [null, null, 40]]]);
+	expect(countLedgers(all)).toEqual({ ledgers: 2, andTests: ' and test runs' });
 });
 
 test('a ledger day far from its usual growth is marked up or down', () => {
