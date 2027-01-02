@@ -4,11 +4,6 @@ import { SelectedModelSchema } from "@idhazh/common-contracts";
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
 import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ServingTaskClient } from "@idhazh/llama-serving/admitted-task";
-import { verifySimilarityOutput } from "@idhazh/content-similarity-judge/audit";
-import { SimilarityStartupSchema } from "@idhazh/content-similarity-judge/contracts";
-import { readPreparedPairs } from "@idhazh/content-similarity-judge/prepared";
-import { PreparedJudgeStartupSchema } from "@idhazh/model-guardrails/prepared-contracts";
-import { readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
 import {
   COUNCIL_DIRECTORY, CouncilFileMismatch, councilHostUptimeMs, councilShardSlots, PreparedWorkRefused,
   readCouncilBytesWithProof,
@@ -16,14 +11,15 @@ import {
 import { readDeliveredCouncilReadyReceipt } from "./council-integrity-admission";
 import { councilJudgeInventory, councilProcessPins } from "./council-process-inventory";
 import { CouncilIntegrityMismatch, councilIntegrityDiagnostic, writeCouncilIntegrityRefusal } from "./council-integrity-refusal";
+import { councilJudge } from "./judges/register-council-judges";
+import type { CouncilWorker } from "./judges/register-council-judges";
 import { loadCouncilCell } from "./load-council-cell";
 import { requireCouncilPlannerDownload } from "./locate-council-downloads";
 import { measureCouncilJudge } from "./record-council-judge-task";
 import type { ReadyCouncilWorker } from "./record-council-judge-task";
-import { requestGuardrailsWorker } from "./request-guardrails-worker";
-import { requestSimilarityWorker } from "./request-similarity-worker";
+import type { requestGuardrailsWorker } from "./request-guardrails-worker";
 import { verifyCouncilSelection } from "./verify-council-selection";
-import { appendShardEvents, exportPreparedShard, exportVerifiedShard, utcStamp, writeFailedShard } from "./write-council-shard-bundle";
+import { appendShardEvents, utcStamp, writeFailedShard } from "./write-council-shard-bundle";
 import type { ShardExit, ShardExport } from "./write-council-shard-bundle";
 
 function errorName(error: unknown): string {
@@ -88,7 +84,7 @@ export async function runCouncilShard(input: {
   function useReadyWorker<Reply extends PreparedCosts>(
     startup: PreparedCellStartup, worker: ReadyCouncilWorker<Reply>, checkPrepared: () => Promise<unknown>,
     exportReply: (reply: Reply, workSignal: AbortSignal) => Promise<ShardExport>,
-    pins: Awaited<ReturnType<typeof councilProcessPins>>, role: "similarity-api" | "guardrails-api",
+    pins: Awaited<ReturnType<typeof councilProcessPins>>, role: CouncilWorker,
   ) {
     const workSignal = worker.signal;
     return measureCouncilJudge({
@@ -147,45 +143,18 @@ export async function runCouncilShard(input: {
       `${COUNCIL_DIRECTORY}/${slots.invocation}/${slots.receipt}`, original.preparedBytes)
       .catch(error => { throw mismatch(error, "ready-receipt-bytes"); });
     const pins = await councilProcessPins(root, env);
-    if (admitted.worker === "similarity-api") {
-      const checkPrepared = async () => {
+    const { worker: role } = admitted;
+    const { code, outcome } = await councilJudge(role).runShard({
+      root, cell: admitted.cell, trial, signal, servingBinding: serving.binding, timing, assertModelOwnership,
+      request: input.request,
+      startup: { identity: { ...cell, preparation_sha256: preparationSha256 }, trial, model, deadline_uptime_ms },
+      guardInput: read => async () => {
         await checkReceipt();
-        return readPreparedPairs(root, admitted.cell, trial, original.preparedBytes.sha256)
-          .catch(error => { throw mismatch(error, "prepared-input-bytes"); });
-      };
-      await checkPrepared();
-      const startup = SimilarityStartupSchema.parse({
-        identity: { ...cell, preparation_sha256: preparationSha256 }, trial, model, deadline_uptime_ms,
-      });
-      const { code, outcome } = await requestSimilarityWorker({
-        root, prepared: startup, signal, servingBinding: serving.binding,
-        use: worker => useReadyWorker(startup, worker, checkPrepared, async (result, workSignal) => {
-          const checked = await checkPrepared();
-          const verified = await verifySimilarityOutput(root, startup, result, checked)
-            .catch(error => { throw mismatch(error, "worker-output-bytes"); });
-          return exportVerifiedShard({ root, startup, result, verified, timing, signal: workSignal, assertModelOwnership });
-        }, pins, "similarity-api"),
-      });
-      await appendShardEvents({ root, cell, code, outcome, signal });
-      return code;
-    }
-    const checkPrepared = async () => {
-      await checkReceipt();
-      return readPreparedCanaryShard(root, admitted.cell, trial, original.preparedBytes.sha256)
-        .catch(error => { throw mismatch(error, "prepared-input-bytes"); });
-    };
-    await checkPrepared();
-    const startup = PreparedJudgeStartupSchema.parse({
-      identity: { ...cell, preparation_sha256: preparationSha256 }, trial, model, deadline_uptime_ms,
-    });
-    const { code, outcome } = await (input.request ?? requestGuardrailsWorker)({
-      root, prepared: startup, signal, servingBinding: serving.binding,
-      use: worker => useReadyWorker(startup, worker, checkPrepared, async (result, workSignal) => {
-        const checked = await checkPrepared();
-        return exportPreparedShard({
-          root, startup, result, timing, checked, signal: workSignal, assertModelOwnership,
-        }).catch(error => { throw mismatch(error, "worker-output-bytes"); });
-      }, pins, "guardrails-api"),
+        return read().catch(error => { throw mismatch(error, "prepared-input-bytes"); });
+      },
+      refuseOutput: error => { throw mismatch(error, "worker-output-bytes"); },
+      supervise: (startup, checkPrepared, exportReply) => worker =>
+        useReadyWorker(startup, worker, checkPrepared, exportReply, pins, role),
     });
     await appendShardEvents({ root, cell, code, outcome, signal });
     return code;

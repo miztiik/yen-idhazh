@@ -70,7 +70,7 @@ const TEXT_ENCODER_TEST_INPUTS = [
 	DIGEST_WORKFLOW_INPUTS,
 	/^services\/(?:text-encoder|cluster-stories|digest-publisher|data-delivery|harvest-corpus|model-guardrails|serve-pipeline-apis|host-fingerprints|host-probes|task-performance|top-stories)\//,
 	/^services\/content-similarity-judge\/(?:src\/(?:declare-cluster-draw(?:-failure)?|load-cluster-encoder-task|open-cluster-draw|own-cluster-draw-process|prepare-similarity|read-cluster-draw-plan|render-cluster-draw)\.ts|test\/owned-cluster-draw\.test\.ts|package\.json|bun\.lock)$/,
-	/^tools\/council-caller\/(?:package\.json|src\/(?:load-council-tenants|prepare-council-work)\.ts|test\/(?:council-similarity-handoff\.test|prepare-(?:council|similarity)-oracle)\.ts)$/,
+	/^tools\/council-caller\/(?:package\.json|src\/(?:load-council-tenants|prepare-council-work|judges\/(?:register-council-judges|run-content-similarity-judge))\.ts|test\/(?:council-similarity-handoff\.test|prepare-(?:council|similarity)-oracle)\.ts)$/,
 	/^packages\/(?:assign-heir-ids|common-contracts|data-delivery|ledger-file-writer)\//,
 	/^config\/(?:text-encoder\/|cluster-stories\/|(?:digest-publisher(?:-console|-intake)?|data-delivery|top-stories|push-retry|hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
 	/^(?:backend\/digest-publication|tools\/check-publication)\//,

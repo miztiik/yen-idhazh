@@ -1,8 +1,6 @@
 /** Import only the current invocation's named preparation, records and admitted returns. */
 import { CouncilShardFilesSchema } from "@idhazh/common-contracts";
 import type { CouncilCell, CouncilRunRecord, CouncilSelection } from "@idhazh/common-contracts";
-import { similaritySlots } from "@idhazh/content-similarity-judge/prepared";
-import { councilShardSlots as guardrailsSlots } from "@idhazh/model-guardrails/prepared-files";
 import {
   COUNCIL_DIRECTORY, councilShardSlots, PreparedWorkRefused, readCouncilBytesWithProof,
 } from "@idhazh/serve-pipeline-apis/council-files";
@@ -13,10 +11,11 @@ import {
 import type { PreparedFile } from "./council-preparation-files";
 import { councilText } from "./council-invocation";
 import { councilIntegrityReceiptSlot } from "./council-integrity-refusal";
+import { councilJudge } from "./judges/register-council-judges";
+import type { CouncilWorker } from "./judges/register-council-judges";
 import {
   boundsBundle, cellBundle, locateCouncilDownloads, optionalCouncilControlFile, plannerBundle, plannerDownloadMarkers,
 } from "./locate-council-downloads";
-import type { CouncilWorker } from "./load-council-tenants";
 import { cellEvents, readCouncilEvents } from "./read-council-report-events";
 import { readReportMatrix, reportWorkDays } from "./read-council-report-work";
 import type { MatrixCell } from "./council-report-slots";
@@ -64,9 +63,7 @@ async function readShard(input: { root: string; base: string; candidate: Candida
     if (manifest.run_id !== cell.run_id || manifest.attempt !== cell.attempt || manifest.git_sha !== cell.git_sha
       || manifest.date !== cell.date || manifest.judge_id !== cell.judge_id || manifest.shard !== cell.shard
       || manifest.shards !== cell.shards) throw new PreparedWorkRefused("Foreign Council output manifest");
-    const similarity = similaritySlots(cell, trial);
-    const owned = worker === "guardrails-api"
-      ? [guardrailsSlots(cell, trial).verdict] : [similarity.verdict, similarity.runner, similarity.tree_verdict];
+    const owned = councilJudge(worker).shardFiles(cell, trial);
     for (const file of manifest.files) {
       if (!owned.includes(file.path)) throw new PreparedWorkRefused("Council output is not a declared file of its shard");
       returned.set(file.path, await readCouncilBytesWithProof(root, `${relative}/${file.path}`, file));

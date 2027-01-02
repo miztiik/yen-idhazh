@@ -2,9 +2,9 @@
 import { isDeepStrictEqual } from "node:util";
 import { SelectedModelSchema } from "@idhazh/common-contracts";
 import type { CouncilSelectedJudge } from "@idhazh/common-contracts";
+import { applyJudgeServerOverrides } from "@idhazh/llama-serving/judge-server-overrides";
 import { requireMatchingModelObservation } from "@idhazh/llama-serving/model-observation";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
-import { applyJudgeServerOverrides } from "@idhazh/model-guardrails/judge-server-overrides";
 import type { CouncilRoster } from "./read-council-roster";
 
 const ModelSourceSchema = SelectedModelSchema.pick({ models_file: true, server_overrides: true });

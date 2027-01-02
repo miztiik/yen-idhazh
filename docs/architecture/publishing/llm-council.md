@@ -388,9 +388,8 @@ a judge.
 
 ## The tenant list, and the judge in it
 
-`judge_names` is an ordered list of slugs in `config/llm_council.json`. It is the
-one place a judge is registered. The caller binds its compiled capability
-through [the tenant loader](../../../tools/council-caller/src/load-council-tenants.ts).
+`judge_names` is an ordered list of slugs in `config/llm_council.json`. It names
+the judges the council hosts, in the order it runs them.
 The content-similarity judge's declaration is
 `config/judges/content-similarity-judge.json`: active, and running a model.
 For scheduled work, an empty list, or a list with no active judge, is
@@ -400,6 +399,39 @@ nothing.
 The Council caller's roster reader validates the clocks, width, repair window
 and date floor. The encoder study's config loader validates the file as well.
 `config/idhazh.json` refuses a `council` block and names the council file.
+
+### How a judge registers
+
+A judge registers with four entries:
+
+1. Its slug in `judge_names`.
+2. Its declaration, `config/judges/<slug>.json`.
+3. Its worker name in `config/council-worker-routing.json`.
+4. One compiled entry in [the judge registry](../../../tools/council-caller/src/judges/register-council-judges.ts),
+   written in a file of its own beside it.
+
+The registry entry is the only judge-specific code in the venue's tree. Every
+venue step that needs judge work looks the worker up there instead of branching
+on its name.
+
+Table B - what a registry entry answers
+
+| Id | Field | What the venue asks it |
+| --- | --- | --- |
+| B1 | `id`, `worker`, `routingVersion` | which judge the worker runs, and from which routing version a route may name it |
+| B2 | `ledgers` | what it commits, which paths it may write and which ledger failures are its own |
+| B3 | `load` | load its package and settings, choose dates, check that they fit a shard, and prepare one |
+| B4 | `checkInput` | refuse prepared input that does not match the cell, before a model starts |
+| B5 | `shardFiles` | which files a shard may return |
+| B6 | `runShard` | score one shard in its own supervised worker and export the files |
+| B7 | `openSettlement` | settle each date, including what a day with no work still checks |
+| B8 | `runtimeModules` | what the cold CI runtime check imports |
+
+[The entry's contract](../../../tools/council-caller/src/judges/declare-council-judge.ts)
+owns the exact shape. Supervision and settlement stay with each judge. The venue
+hands `runShard` its receipt check, model lease and task recording, so no judge
+rebuilds them. A judge's preparation and listener load only when used, so a
+broken package fails its own judge and not the others.
 
 ### Design rationale: the council owns its settings file
 
@@ -421,13 +453,13 @@ Registration order is preserved, and a repeated name is refused by name. The
 [model file guide](../../concepts/config/model-file.md#council-selects-its-own-preset)
 explains how the judge and Digest choose independently.
 
-Table B - judge status
+Table C - judge status
 
 | Id | Status | Council work | Existing rows |
 | --- | --- | --- | --- |
-| B1 | `active` | Import, ask for a schedule, prepare selected dates, run ready shards, settle admitted work and publish. Start a model server only where `runs_model` is true. | Families must accept every committed ledger. |
-| B2 | `paused` | No scheduled work or import. Explicit manual selection runs an isolated downloadable trial, with no committed output or production council record. Keep its name and file. | Readers, other writers, packing and ageing keep their own rules. |
-| B3 | `retired` | As paused, for good. Keep the name and file; its package may stay. Never reuse its slug. | Keep row contracts while retained rows need them. |
+| C1 | `active` | Import, ask for a schedule, prepare selected dates, run ready shards, settle admitted work and publish. Start a model server only where `runs_model` is true. | Families must accept every committed ledger. |
+| C2 | `paused` | No scheduled work or import. Explicit manual selection runs an isolated downloadable trial, with no committed output or production council record. Keep its name and file. | Readers, other writers, packing and ageing keep their own rules. |
+| C3 | `retired` | As paused, for good. Keep the name and file; its package may stay. Never reuse its slug. | Keep row contracts while retained rows need them. |
 
 Every scheduled step uses `CouncilConfig.running()` before resolving code.
 The planning job logs each registered name and status to stderr, never to its
@@ -592,7 +624,7 @@ from the actual workflow job label. The listener links only the exact
 admitted opening from that runner.
 
 **Writers declare their paths beside themselves.** Each loaded judge carries its
-own `paths`, and the [tenant loader](../../../tools/council-caller/src/load-council-tenants.ts)
+own `paths`, from its registry entry's ledgers, and the [tenant loader](../../../tools/council-caller/src/load-council-tenants.ts)
 names the venue's two ledgers, `council-run-records` and `host-fingerprint`; their
 staging paths come from the ledger registry. The collecting job uses these
 independent declarations and returns without a production record or push when

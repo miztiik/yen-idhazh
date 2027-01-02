@@ -3,16 +3,13 @@ import { z } from "zod";
 import { CouncilJudgeStatusSchema, SlugSchema } from "@idhazh/common-contracts";
 import type { CouncilCell, CouncilSelectedJudge } from "@idhazh/common-contracts";
 import { openCouncilLedgerReader } from "@idhazh/ledger-file-writer";
-import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
-import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { readCouncilJson } from "./council-invocation";
 import { containTenantFailure } from "./contain-tenant-failure";
 import type { PreparedUnit } from "./council-preparation-files";
 import { findNoLedgerOwner, openLedgerOwnerFinder, TENANT_LEDGERS } from "./find-ledger-owner";
+import { COUNCIL_JUDGES, councilJudge } from "./judges/register-council-judges";
+import type { CouncilWorker } from "./judges/register-council-judges";
 import type { CouncilRoster } from "./read-council-roster";
-
-export const COUNCIL_WORKERS = { "guardrails-api": GUARDRAILS_JUDGE_ID, "similarity-api": SIMILARITY_JUDGE_ID } as const;
-export type CouncilWorker = keyof typeof COUNCIL_WORKERS;
 
 export type ScheduleRequest = {
   anchor_date: string; window: readonly string[]; max_dates: number; max_older_dates: number;
@@ -52,7 +49,7 @@ const LedgerRegistrySchema = z.object({
 const ROUTING_VERSION = "2026-12-07";
 const RoutingSchema = z.strictObject({
   version: z.enum(["2026-12-06", ROUTING_VERSION]),
-  workers: z.record(SlugSchema, z.enum(["guardrails-api", "similarity-api"])),
+  workers: z.record(SlugSchema, z.enum(COUNCIL_JUDGES.map(judge => judge.worker))),
 }).meta({
   version: ROUTING_VERSION,
   changelog: [
@@ -65,7 +62,8 @@ const RoutingSchema = z.strictObject({
 export async function readCouncilRouting(configRoot: string) {
   const routing = RoutingSchema.parse(await readCouncilJson(configRoot, "council-worker-routing.json"));
   for (const [judge, worker] of Object.entries(routing.workers)) {
-    if (COUNCIL_WORKERS[worker] !== judge || worker === "similarity-api" && routing.version !== ROUTING_VERSION) {
+    const compiled = councilJudge(worker);
+    if (compiled.id !== judge || routing.version < compiled.routingVersion) {
       throw new Error("Council routing does not match the compiled judge capability");
     }
   }
@@ -121,31 +119,9 @@ async function openTenants(input: TenantNames) {
   }
   // What belongs to one tenant: its own ledgers, its package and its committed settings.
   async function load({ name, worker, trial }: ReturnType<typeof admit>): Promise<LoadedTenant> {
-    if (worker === "guardrails-api") {
-      const paths = admittedPaths([...TENANT_LEDGERS[worker]], trial);
-      const { loadGuardrailsPreparation } = await import("@idhazh/model-guardrails/preparation");
-      const judge = await loadGuardrailsPreparation(configRoot, readLedger);
-      return { ...judge, name, worker, width: Math.min(roster.shards, judge.shards), paths };
-    }
     const paths = admittedPaths([...TENANT_LEDGERS[worker]], trial);
-    const { loadSimilarityPreparation, openClusterDraw, readClusterDrawPlan, requireClusterPlanningFit } =
-      await import("@idhazh/content-similarity-judge/preparation");
-    const plan = await readClusterDrawPlan(root, configRoot);
-    const judge = await loadSimilarityPreparation(root, configRoot, readLedger, plan.pairBudget);
-    judge.checkFit(roster.shards, roster.shardSeconds);
-    let cluster: ReturnType<typeof openClusterDraw> | undefined;
-    return {
-      ...judge, name, worker, width: roster.shards, paths,
-      prepare: input => judge.prepare({
-        ...input,
-        connect: () => {
-          if (!input.encoderReady) throw new Error("Council draw requires the prepared native encoder");
-          return (cluster ??= openClusterDraw(root, plan, input.signal)).connection();
-        },
-      }),
-      closePreparation: async () => { await cluster?.close(); },
-      checkPlanningFit: (dates, minutes) => requireClusterPlanningFit(plan, dates, minutes),
-    };
+    const judge = await councilJudge(worker).load({ root, configRoot, roster, readLedger });
+    return { ...judge, name, worker, paths };
   }
   const active = names.some(name => roster.declaration(name).lifecycle_status === "active");
   const venue = admittedPaths(VenueLedgers, !active);

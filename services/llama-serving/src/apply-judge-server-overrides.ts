@@ -1,5 +1,5 @@
 /** Apply only admitted numeric context and cache RAM overrides, including their native aliases. */
-import type { ServingPreset } from "@idhazh/llama-serving/settings";
+import type { ServingPreset } from "./load-serving-settings";
 
 type Preset = ServingPreset["entry"];
 // The judge override contract names these controls; the owner checks the effective names against the selected binary.

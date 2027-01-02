@@ -13,6 +13,7 @@
     "./prepare-native-assets": "./src/prepare-native-assets.ts",
     "./prove-model-entry": "./src/prove-model-entry.ts",
     "./admitted-task": "./src/run-admitted-serving.ts",
+    "./judge-server-overrides": "./src/apply-judge-server-overrides.ts",
     "./settings": "./src/load-serving-settings.ts"
   },
   "scripts": {

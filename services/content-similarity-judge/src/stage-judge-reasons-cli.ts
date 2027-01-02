@@ -7,8 +7,8 @@ import { parseArgs } from "node:util";
 import { CouncilReadyReceiptSchema, deriveUrlKey } from "@idhazh/common-contracts";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
+import { applyJudgeServerOverrides } from "@idhazh/llama-serving/judge-server-overrides";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
-import { applyJudgeServerOverrides } from "@idhazh/model-guardrails/judge-server-overrides";
 import { z } from "zod";
 import {
   ReasonMeasurementInputSchema, ReasonMeasurementSettingsSchema, REASON_MEASUREMENT_VERSION,

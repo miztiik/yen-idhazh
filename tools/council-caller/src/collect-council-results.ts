@@ -3,9 +3,7 @@ import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
-import { loadSimilaritySettlement } from "@idhazh/content-similarity-judge/settle";
 import { CouncilLedgerSourceCorrupt } from "@idhazh/ledger-file-writer";
-import { settleCouncilGuardrails } from "@idhazh/model-guardrails/settlement";
 import { measureBytes, PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
 import { admitCouncilArtifacts } from "./admit-council-artifacts";
 import { councilMachineAdmission } from "./admit-council-machine";
@@ -16,6 +14,7 @@ import { deliverCouncilBatch } from "./deliver-council-batch";
 import type { CouncilLanding } from "./deliver-council-batch";
 import { fileCouncilRecords } from "./file-council-records";
 import { findNoLedgerOwner } from "./find-ledger-owner";
+import { COUNCIL_JUDGES } from "./judges/register-council-judges";
 import { loadSelectedTenants } from "./prepare-council-work";
 import { openPinnedCouncilLedger } from "./read-pinned-council-ledger";
 import { sealCouncilBatch } from "./seal-council-delivery";
@@ -99,7 +98,8 @@ export async function collectCouncilResults(input: {
     const batch = await sealCouncilBatch({ root, configRoot, invocation, permittedPaths, signal });
     recordedBatch = batch;
     const ownerPaths = new Map(hosts.map(host => [host.name, host.paths]));
-    let settlement: ReturnType<typeof loadSimilaritySettlement> | undefined;
+    const settlements = new Map(COUNCIL_JUDGES.map(judge =>
+      [judge.worker, judge.openSettlement({ root, configRoot, readLedger })] as const));
     async function includeMachine(files: () => Promise<Awaited<ReturnType<typeof machine.beforeSettlement>>>) {
       try {
         for (const file of await files()) await batch.addMachine(file);
@@ -119,20 +119,7 @@ export async function collectCouncilResults(input: {
             throw new PreparedWorkRefused("Unadmitted preparation reached settlement");
           }
           const preparationHash = measureBytes(preparation.receiptBytes).sha256;
-          if (day.worker === "guardrails-api") {
-            await readLedger("canary-runs", [cell.date]);
-            await readLedger("canary-verdicts", [cell.date]);
-            if (preparation.receipt.state === "no_work") return false;
-            return settleCouncilGuardrails({ root, cell, trial, preparationHash, shards: returns, save });
-          }
-          if (preparation.receipt.state === "no_work") return false;
-          const similarity = await (settlement ??= loadSimilaritySettlement({ root, configRoot, readLedger }));
-          const result = await similarity.settle({
-            cell, trial, preparationHash, preparationReceiptBytes: preparation.receiptBytes,
-            preparedFiles: new Map(preparation.files.map(file => [file.path, file.bytes])),
-            shards: returns, save,
-          });
-          return result.outcome === "completed";
+          return settlements.get(day.worker)!({ cell, trial, returns, preparation, preparationHash }, save);
         },
       });
       failed ||= dayFailed;
