@@ -108,18 +108,14 @@
 		content: '';
 		position: absolute;
 		inset: -1px;
+		padding: 1px;
 		border-radius: inherit;
 		background: var(--gradient-wordmark);
-		-webkit-mask-image: radial-gradient(
-			farthest-side,
-			transparent calc(100% - 1px),
-			#000 calc(100% - 1px)
-		);
-		mask-image: radial-gradient(
-			farthest-side,
-			transparent calc(100% - 1px),
-			#000 calc(100% - 1px)
-		);
+		/* Cutting out the content box leaves a 1px ring with smooth edges; a radial mask's hard stop left it jagged. */
+		-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+		mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+		-webkit-mask-composite: xor;
+		mask-composite: exclude;
 		opacity: 0;
 		pointer-events: none;
 	}
