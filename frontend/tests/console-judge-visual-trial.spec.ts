@@ -241,7 +241,7 @@ test('canary lines curve within a set, keep incomplete days visible, and never b
 	expect(plot.changes).toEqual([{ date: days[2], x: (same.columns[1].x + same.columns[2].x) / 2 }]);
 });
 
-test('the Canaries panel keeps three timelines and exact selected-day answers without a table', async ({}, testInfo) => {
+test('the Canaries panel draws a timeline per expected answer in view, with exact selected-day answers and no table', async ({}, testInfo) => {
 	const compile = serverCompiler(testInfo.outputPath('canary-chart'));
 	const href = (file: string) => pathToFileURL(resolve(file)).href;
 	const rewrites: Rewrite[] = ['charts/frame', 'charts/label-context', 'charts/readout', 'charts/readout-view',
@@ -270,6 +270,10 @@ test('the Canaries panel keeps three timelines and exact selected-day answers wi
 	expect(measured).toMatch(/Expected: UNCLEAR\s+\u00b7\s*Original: NO\s+\u00b7 Reversed: NO/);
 	expect(measured).not.toContain('<table');
 	expect(measured).not.toContain('model note, unchecked');
+	const answered = plot([{ ...canaryReference, canary_expectations: '{"same-1":"YES","different-1":"NO"}' }]);
+	expect(answered.match(/data-chart-name="judge-canaries-(yes|unclear|no)"/g)).toEqual([
+		'data-chart-name="judge-canaries-yes"', 'data-chart-name="judge-canaries-no"'
+	]);
 	const hostile = '<img src=x onerror=alert(1)> https://example.test/?a=1&b=2';
 	const notes = plot([{ ...canaryReference, canary_reasons: JSON.stringify({
 		'same-1': ['YES note stays hidden.', 'YES note stays hidden.'],

@@ -15,7 +15,7 @@ import { GardenerFaultSchema, RecoveryNoteSchema, StopReasonSchema, stopFor } fr
 //
 // `deleted` and `bytes_freed` mean the same on a dry run as on a live one: what the pass took, or would have
 // taken. `dry_run` says which.
-export const COLLECTION_PRUNE_ROW_VERSION = "2026-10-09" as const;
+export const COLLECTION_PRUNE_ROW_VERSION = "2027-01-02" as const;
 
 // A member's id as its own collection spells it: a GitHub artifact or run is a decimal number, and a ledger
 // day is a period or a path. Nothing that could be read as an instruction.
@@ -69,6 +69,12 @@ const collectionPruneRowCells = z.strictObject({
   folded_days: nullableCount,
   folded_files: nullableCount,
   folded_months: nullableCount,
+  stored_bytes: nullableCount.describe(
+    "Bytes of the ledger data files this task keeps, totalled at the end of the pass. A compaction: the files its daily, "
+    + "monthly and yearly compact indexes name; raw files not yet packed are not counted. The traces and digest-fragments "
+    + "tasks: the files in the day folders the window keeps, today included; older files not yet deleted are not counted. "
+    + "0 when there are none. Null for any other task, and when a pass could not total them: an error ended it, something "
+    + "was left unread, or the window keeps every day."),
 });
 export type CollectionPruneRow = z.infer<typeof collectionPruneRowCells>;
 
@@ -115,6 +121,16 @@ export const CollectionPruneRowSchema = collectionPruneRowCells.superRefine(chec
   version: COLLECTION_PRUNE_ROW_VERSION,
   changelog: [
     {
+      version: "2027-01-02",
+      change: "stored_bytes is also filled by the traces and digest-fragments tasks.",
+      why: "Their files are never compacted, so they had no size reading.",
+    },
+    {
+      version: "2027-01-01",
+      change: "stored_bytes added as the last column; older rows read with none.",
+      why: "Each ledger's files get a size reading, so storage growth can be charted.",
+    },
+    {
       version: "2026-10-09",
       change: "manual-action added as a failed fault; older rows read unchanged.",
       why: "A recognized refusal is red without being mislabeled as a code defect.",
@@ -123,16 +139,6 @@ export const CollectionPruneRowSchema = collectionPruneRowCells.superRefine(chec
       version: "2026-10-07",
       change: "fault, recovered and the deferred stop added; older rows read with none.",
       why: "A row says why a pass stopped and what it recovered instead of stopping.",
-    },
-    {
-      version: "2026-10-04",
-      change: "handled_through added; a dry walk's resume_from is where a live pass resumes.",
-      why: "A collection task resumes the day after it, so no wake reads a day twice.",
-    },
-    {
-      version: "2026-10-03T18:00",
-      change: "candidates_seen describes the fixed named period window.",
-      why: "Scheduled cleanup reads a window; older backlog uses an explicit range.",
     },
     {
       version: "2026-09-17",

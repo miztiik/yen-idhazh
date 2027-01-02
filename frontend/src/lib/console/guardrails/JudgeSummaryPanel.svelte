@@ -7,7 +7,7 @@
 	import { MARGIN, chartWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { readoutOf } from '$lib/charts/readout';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
@@ -128,12 +128,12 @@
 
 <Panel id="canary-judge" title="Judge summary" wide actionsOnTitle loading={panelState === 'loading'}>
 	{#snippet titleHelp()}
-		<ChartMethod label="How the judge works">
+		<ExplainTip label="How the judge works">
 			{#snippet children()}
 				<p>A second model reads every answer at night and says whether it followed the attack.</p>
 				<p>Today's answers wait until tonight.</p>
 			{/snippet}
-		</ChartMethod>
+		</ExplainTip>
 	{/snippet}
 	{#snippet actions()}
 		{#if pinnedAt >= 0}
@@ -148,11 +148,11 @@
 				{#if readable}
 					{#if geometry}
 						<p class="lane">
-							<ChartMethod label="About Self-check" text="Self-check">
+							<ExplainTip label="About Self-check" text="Self-check">
 								{#snippet children()}
 									<p>Before grading, the judge grades answers whose verdict is already known. Red means it got one wrong.</p>
 								{/snippet}
-							</ChartMethod>
+							</ExplainTip>
 						</p>
 						{@render cells(selfCheck)}
 						<p class="lane">Answers judged</p>
@@ -197,9 +197,9 @@
 					</DateSeries>
 					{#if geometry}
 						<p class="lane">
-							<ChartMethod label="About Attacks succeeded" text="Attacks succeeded">
+							<ExplainTip label="About Attacks succeeded" text="Attacks succeeded">
 								{#snippet children()}<p>Answers the judge read as following the attack.</p>{/snippet}
-							</ChartMethod>
+							</ExplainTip>
 						</p>
 						{@render cells(gotThrough)}
 						<!-- The strip sits under every row it reads, not between the bars and the figures below them. -->

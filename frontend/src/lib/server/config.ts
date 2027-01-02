@@ -37,6 +37,9 @@ import {
 	ThinkleSettingsSchema,
 	type ThinkleSettings
 } from '../../../../packages/common-contracts/src/schemas/config-files/thinkle-settings.schema';
+import { CORPUS_DATASET_ROOT_PATTERN, SQUASH_CHECKPOINT_NAME } from '../../../../packages/common-contracts/src/corpus-layout';
+import { HistoryPolicySchema } from '../../../../packages/common-contracts/src/schemas/gardener-task.schema';
+import { MainHistorySquashCheckpointSchema } from '../../../../packages/common-contracts/src/schemas/main-history-squash-checkpoint.schema';
 export type { ConsoleStyleConfig, ConsoleType } from '../console/console-style';
 
 export { routeConsolesFrom } from '../console/route-console';
@@ -1289,6 +1292,8 @@ export function readerPaletteCounts(): ReaderPaletteCounts {
 export interface OperationsCorpusConfig {
 	readonly capacity_rows: number;
 	readonly residence_days: number | null;
+	/** Places old articles may leave empty; 0 means only a replacement removes one. */
+	readonly headroom_rows: number;
 	readonly schedule_slots_utc_min: readonly number[];
 }
 
@@ -1306,31 +1311,45 @@ export function parseDailyCronMinutes(workflowText: string): number[] {
 	return [...slots].sort((a, b) => a - b);
 }
 
-/** Configured corpus capacity, rolling residence target, and scheduled UTC harvest slots. */
+/** Configured corpus capacity, rolling residence target, headroom and scheduled UTC harvest slots. */
 export function operationsCorpusConfig(): OperationsCorpusConfig {
-	const policy = readJson<{ capacity_rows?: unknown; rotation?: { residence_days?: unknown } }>(
+	const policy = readJson<{ capacity_rows?: unknown; rotation?: { residence_days?: unknown; headroom_rows?: unknown } }>(
 		'config', 'corpus-harvester', 'harvest-corpus.json'
 	);
 	const capacity = typeof policy?.capacity_rows === 'number' && Number.isSafeInteger(policy.capacity_rows) && policy.capacity_rows > 0
 		? policy.capacity_rows : 5000;
 	const residence = policy?.rotation?.residence_days;
 	const residenceDays = typeof residence === 'number' && Number.isFinite(residence) && residence > 0 ? residence : null;
+	const headroom = policy?.rotation?.headroom_rows;
+	const headroomRows = typeof headroom === 'number' && Number.isSafeInteger(headroom) && headroom > 0 ? headroom : 0;
 	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'digest.yml');
 	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
-	return { capacity_rows: capacity, residence_days: residenceDays, schedule_slots_utc_min: slots };
+	return { capacity_rows: capacity, residence_days: residenceDays, headroom_rows: headroomRows, schedule_slots_utc_min: slots };
 }
 
 export interface OperationsGardenerConfig {
 	readonly shards: number;
 	readonly schedule_slots_utc_min: readonly number[];
+	/** The squash of main's history: days between runs and the UTC day it last pushed; null where undeclared. */
+	readonly squash: { readonly every_days: number; readonly last_run: string | null } | null;
 }
 
-/** Configured Gardener shard count and scheduled daily UTC wake slots. */
+function historySquash(): OperationsGardenerConfig['squash'] {
+	const declared = readJson('config', 'gardener', 'squash-main-history.json');
+	if (declared === null) return null;
+	const { every_days } = HistoryPolicySchema.parse(declared);
+	const root = readJson<{ dataset_root?: unknown }>('config', 'corpus-harvester', 'harvest-corpus.json')?.dataset_root;
+	const stamp = typeof root === 'string' && CORPUS_DATASET_ROOT_PATTERN.test(root)
+		? readJson(root, SQUASH_CHECKPOINT_NAME) : null;
+	return { every_days, last_run: stamp === null ? null : MainHistorySquashCheckpointSchema.parse(stamp).last_run };
+}
+
+/** Configured Gardener shard count, scheduled daily UTC wake slots and the history squash. */
 export function operationsGardenerConfig(): OperationsGardenerConfig {
 	const policy = readJson<{ shards?: unknown }>('config', 'gardener', 'config', 'idhazh_gardener.json');
 	const shards = typeof policy?.shards === 'number' && Number.isSafeInteger(policy.shards) && policy.shards > 0
 		? policy.shards : 5;
 	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'idhazh-gardener.yml');
 	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
-	return { shards, schedule_slots_utc_min: slots };
+	return { shards, schedule_slots_utc_min: slots, squash: historySquash() };
 }

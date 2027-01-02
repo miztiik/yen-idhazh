@@ -17,7 +17,7 @@
   "rotation": {
     "residence_days": 30,
     "grace_days": 7,
-    "headroom_rows": 50,
+    "headroom_rows": 0,
     "part_slots": 32,
     "min_substance_words": 100,
     "near_copy_share": 0.9,

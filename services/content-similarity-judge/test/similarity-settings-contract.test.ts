@@ -34,7 +34,7 @@ const published = (raw: Raw) => {
   Object.assign(pair.right, { date: "2026-11-07", item_id: "india-689nbq3f7gm8ja9d" });
 };
 const refusals: [string, (raw: Raw) => void][] = [
-  ["missing kind", raw => { raw.pairs = raw.pairs.filter(pair => pair.kind !== "unclear"); }],
+  ["missing kind", raw => { raw.pairs = raw.pairs.filter(pair => pair.kind !== "different"); }],
   ["duplicate ids", raw => { raw.pairs[1]!.id = raw.pairs[0]!.id; }],
   ["mislabelled kind", raw => { raw.pairs[0]!.kind = "different"; }],
   ["name disagreeing with the answer", raw => { raw.pairs[0]!.id = "no-9"; }],
@@ -76,12 +76,17 @@ test("a well-formed synthetic pair and today's revision are accepted", () => {
   expect(loaded.pairs.at(-1)!.origin).toBe("synthetic");
   expect(loaded.pairs.at(-1)!.left.item_id).toBeNull();
 });
+test("a set testing only same and different events is accepted", () => {
+  const raw = example();
+  raw.pairs = raw.pairs.filter(pair => pair.kind !== "unclear");
+  expect(SimilarityCanariesSchema.parse(raw).pairs).toHaveLength(4);
+});
 test("committed canaries are ASCII and retain every declared value", async () => {
   const bytes = await readFile(join(ROOT, "config/judges/content-similarity-canaries.json"));
   expect([...bytes].every(byte => byte < 128 && byte !== 13)).toBe(true);
   const raw = JSON.parse(bytes.toString());
   const loaded = SimilarityCanariesSchema.parse(raw);
-  expect(new Set(loaded.pairs.map(pair => pair.kind))).toEqual(new Set(["same", "different", "unclear"]));
+  expect(new Set(loaded.pairs.map(pair => pair.kind))).toEqual(new Set(["same", "different"]));
   expect(loaded.pairs.length).toBeLessThanOrEqual(MAX_CANARY_PAIRS);
   expect(JSON.parse(JSON.stringify(loaded))).toMatchObject(raw);
 });

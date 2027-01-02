@@ -21,7 +21,7 @@
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import Cards from '$lib/console/model/Cards.svelte';
 	import { cardColumns } from '$lib/console/model/cards';
 	import Query from '$lib/console/model/Query.svelte';
@@ -372,7 +372,7 @@
 </ConsoleRouteFrame>
 
 {#snippet summaryInputMethod()}
-	<ChartMethod label="How to read input length and compression">
+	<ExplainTip label="How to read input length and compression">
 		{#snippet children(_close)}
 			<strong>How to read input length and compression</strong>
 			<p>Each box holds the middle half of the day's evaluated input lengths (P25 to P75).
@@ -383,18 +383,18 @@
 			<p>Compression is the median share of post-cut input words removed by the summary, not by extraction.
 				A negative value means the median summary-to-input ratio exceeded 100%. This is not a quality score.</p>
 		{/snippet}
-	</ChartMethod>
+	</ExplainTip>
 {/snippet}
 
 {#snippet storyClustersMethod()}
-	<ChartMethod label="How story clustering and verification work">
+	<ExplainTip label="How story clustering and verification work">
 		{#snippet children(_close)}
 			<strong>How story clustering and verification work</strong>
 			<p>Stage 1 compares complete headlines and summaries across a 36-hour UTC window using local neighborhood scaling (CSLS) against the configured {formatNumber(data.committedFloor * 100, data.chart.number_format, { si: false })}% merge floor.</p>
 			<p>Cohesion &amp; Separation reports group-centre cosine tightness in %, Silhouette separation, density separation (DBCV), within-to-between scatter (Davies-Bouldin), and between-to-within variance (Calinski-Harabasz).</p>
 			<p>Crowding &amp; Guardrails tracks 10-nearest-neighbor occurrence skewness alongside Stage-1 accepted merges, event-compatibility vetoes, and Stage-2 grey-zone checks. Judge &amp; Purity plots inverse-probability-weighted (Horvitz-Thompson) merge error rates and precision-weighted (F0.5) Judge scores.</p>
 		{/snippet}
-	</ChartMethod>
+	</ExplainTip>
 {/snippet}
 
 <style>

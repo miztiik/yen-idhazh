@@ -10,9 +10,10 @@ test("publishes plain lines only", () => {
   ]) expect(cleanLine(line, 80)).toBeNull();
 });
 
-test("refuses a failing line, and only drops a failing hidden line", () => {
-  const limits = { title: 24, a: 80, b: 100, hidden: 90, reason: 200 };
-  const draft = { item_id: "news-01", title: "Queues", a: "No queues.", b: "One heap.", hidden: "See example.com" };
-  expect(cleanDraft(draft, limits)).toEqual({ ...draft, hidden: "" });
+test("refuses a draft with a failing line or title", () => {
+  const limits = { title: 24, a: 80, b: 100, reason: 200 };
+  const draft = { item_id: "news-01", title: "Queues", a: "No queues.", b: "One heap." };
+  expect(cleanDraft(draft, limits)).toEqual(draft);
+  expect(cleanDraft({ ...draft, b: "See example.com" }, limits)).toBeNull();
   expect(cleanDraft({ ...draft, title: "A title that runs far too long" }, limits)).toBeNull();
 });

@@ -5,23 +5,19 @@ import { VerdictSchema } from "./read-similarity-config";
 import type { ExplanationKnobs } from "./declare-similarity-settings";
 
 const VerdictContent = z.strictObject({ verdict: VerdictSchema });
-const { $schema: _dialect, ...schema } = z.toJSONSchema(VerdictContent, { target: "draft-7" });
-export const VERDICT_JSON_SCHEMA = schema;
-
-function explainedContent(maxChars: number) {
-  return z.union([
-    z.strictObject({ verdict: z.literal("YES") }),
-    z.strictObject({
-      verdict: z.enum(["NO", "UNCLEAR"]),
-      reason: z.string().min(1).max(maxChars),
-    }),
-  ]);
-}
-export function verdictJsonSchema(explanation?: ExplanationKnobs) {
-  if (!explanation?.enabled) return VERDICT_JSON_SCHEMA;
-  // The decoder's pattern branch ignores maxLength; its native JSON-char rule bounds escaped characters.
-  const { $schema: _dialect, ...schema } = z.toJSONSchema(explainedContent(explanation.max_chars), { target: "draft-7" });
+const toDraft7 = (content: z.ZodType) => {
+  const { $schema: _dialect, ...schema } = z.toJSONSchema(content, { target: "draft-7" });
   return schema;
+};
+export const VERDICT_JSON_SCHEMA = toDraft7(VerdictContent);
+
+// The pair prompt offers only YES or NO: a pair stays unsettled only when its two orders disagree.
+const PairVerdict = z.enum(["YES", "NO"]);
+export function verdictJsonSchema(explanation?: ExplanationKnobs) {
+  // The decoder's pattern branch ignores maxLength; its native JSON-char rule bounds escaped characters.
+  return toDraft7(explanation?.enabled
+    ? z.strictObject({ verdict: PairVerdict, reason: z.string().min(1).max(explanation.max_chars) })
+    : z.strictObject({ verdict: PairVerdict }));
 }
 
 const Reply = z.object({

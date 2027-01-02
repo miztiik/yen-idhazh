@@ -31,14 +31,14 @@ test('a listed story wears the hot pill on its cards, a press opens and closes w
 		await page.evaluate(() => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))));
 	};
 	await open();
-	const card = page.locator('article.item').first();
-	const itemId = (await card.getAttribute('id'))!;
 	const top = page.locator('[data-leading] article.story').first();
 	const topId = (await top.getAttribute('data-story'))!;
-	const other = page
-		.locator(`[data-leading] article.story:not([data-story="${itemId}"]):not([data-story="${topId}"])`)
-		.first();
-	const otherId = (await other.getAttribute('data-story'))!;
+	// The top story can also be a list card, so the card here is another story: one story takes one list entry.
+	const card = page.locator(`article.item:not([id="${topId}"])`).first();
+	const itemId = (await card.getAttribute('id'))!;
+	// A list card, not a second top story: a quiet day leads with only one.
+	const other = page.locator(`article.item:not([id="${itemId}"]):not([id="${topId}"])`).first();
+	const otherId = (await other.getAttribute('id'))!;
 	const date = (await page.locator('h1 time').getAttribute('datetime'))!;
 	const pills = page.locator('[data-hot-pill]');
 	await expect(pills).toHaveCount(0);

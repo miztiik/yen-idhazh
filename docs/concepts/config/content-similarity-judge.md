@@ -23,9 +23,10 @@ needs a preset that declares `thinking_close`, and a file still carrying the old
 `bounded_thinking` key is refused by name. `request_timeout_minutes` overrides
 the selected model's request timeout, not the shard's admitted deadline.
 
-`explanation.enabled` defaults to `false`. Enabling it requests a reason
-only for NO and UNCLEAR, using the same request for drawn pairs and
-known-answer pairs in both orders. `explanation.max_chars` defaults to
+`explanation.enabled` defaults to `false`; the committed judge turns it on. With
+it on, the judge answers `verdict` (YES or NO) and then a short `reason`, using
+the same request for drawn pairs and known-answer pairs in both orders. Only a
+NO's reason is kept. `explanation.max_chars` defaults to
 140 characters and accepts integers from 1 through the fixed historical
 format ceiling of 1024 characters. The grammar enforces this generation
 cap, and the reader [cleans each note](../../architecture/contracts/schemas.md#similarity-reason-compatibility)
@@ -34,8 +35,7 @@ The cap does not revalidate historical notes.
 
 With the flag off, changing the cap changes neither request bytes nor
 prompt digest, grammar digest or judge policy. With it on, the cap sizes
-the answer grammar and conservative output allowance. Live enforcement
-and decode cost must be measured before enabling; a larger allowance is
+the answer grammar and conservative output allowance; a larger allowance is
 not evidence of a larger actual cost.
 
 `tree_cases` bounds the [topic-tree questions](../../architecture/topic-tree-judging.md)

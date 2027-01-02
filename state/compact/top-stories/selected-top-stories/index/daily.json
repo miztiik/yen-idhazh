@@ -26,7 +26,8 @@
     {"bytes": 17575,"covers": "2026-12-27","file_sha256": "731add1ce99ef9829135307f0fe942cc5b64a985d1794f58b52937604a2f7643","rows": 40},
     {"bytes": 16987,"covers": "2026-12-28","file_sha256": "2d6ecb0516273f8a0eb65bbc7512b007c89bc924d8b7e8ef699988403dcf37b2","rows": 20},
     {"bytes": 19288,"covers": "2026-12-29","file_sha256": "d1a313cb70bd5177bf900340a8f9fd0132a87e86b7dc4894d934580816df042b","rows": 50},
-    {"bytes": 18448,"covers": "2026-12-30","file_sha256": "f68ec51aed082340a3a65b4b56a047ebc9d97e79c4c988a748c26d4bb6b5965e","rows": 40}
+    {"bytes": 18448,"covers": "2026-12-30","file_sha256": "f68ec51aed082340a3a65b4b56a047ebc9d97e79c4c988a748c26d4bb6b5965e","rows": 40},
+    {"bytes": 18466,"covers": "2026-12-31","file_sha256": "ed0e0e2c8a20fd5dd32e6524a4787d4bab8ecba66848c2d6ffe2d59f9caed4fe","rows": 40}
   ],
   "ledger": "selected-top-stories",
   "period": "daily",

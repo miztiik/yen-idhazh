@@ -21,12 +21,12 @@ const input = { task: "traces", context, durationMs: 1234, workEndedAt: "2026-09
 
 describe("a pass becomes a row under the name and identity of the run that took it", () => {
   test("carries the pass's own cells, and the run's identity, instant and measurements, which only the runner can say", () => {
-    expect(rowOfPass(pass({ handled_through: "2026-09-19" }), input)).toEqual({
-      version: "2026-10-09", date: "2026-09-27", task: "traces", run_id: "2026-09-27-18012345678", attempt: 2, job: "run-tasks", shard: 3,
+    expect(rowOfPass(pass({ handled_through: "2026-09-19", stored_bytes: 81920 }), input)).toEqual({
+      version: "2027-01-02", date: "2026-09-27", task: "traces", run_id: "2026-09-27-18012345678", attempt: 2, job: "run-tasks", shard: 3,
       since: null, until: "2026-09-20", max_deletes_per_run: 50, dry_run: false, candidates_seen: 10, selected: 7, deleted: 3, bytes_freed: 4096,
       stopped_because: "exhausted", fault: null, recovered: [], resume_from: null, handled_through: "2026-09-19", duration_ms: 1234,
       work_ended_at: "2026-09-27T00:40:00Z", cone_bytes: null, downloaded_bytes: 352914, fold_dry_run: null, folded_days: null, folded_files: null,
-      folded_months: null,
+      folded_months: null, stored_bytes: 81920,
     });
   });
 

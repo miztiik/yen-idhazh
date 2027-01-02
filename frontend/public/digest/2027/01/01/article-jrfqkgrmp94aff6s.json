@@ -1,0 +1,59 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Engine Capacity (cc)",
+    "y": "Annual Premium (Rs)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "quantity_x": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "series": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-jrfqkgrmp94aff6s",
+  "marks": [
+    {"derived": null,"element_id": "quantity-150-155","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": null,"value": "2071"},
+    {"derived": null,"element_id": "quantity-258-263","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "3470"},
+    {"derived": null,"element_id": "quantity-323-328","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "8144"},
+    {"derived": null,"element_id": "quantity-97-105","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "cc","value": "1000"},
+    {"derived": null,"element_id": "quantity-216-224","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "cc","value": "1500"},
+    {"derived": null,"element_id": "quantity-294-302","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "cc","value": "1500"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "cars","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "cars","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "cars","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m9","source_text": null,"text": "Cars up to 1,000 cc","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "Cars 1,000-1,500 cc","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "Cars above 1,500 cc","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Proposed Third-Party Insurance Premiums by Vehicle Category",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

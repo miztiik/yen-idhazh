@@ -91,16 +91,23 @@ export type CompactionPassInput = Readonly<{
   recovered: readonly Recovery[];
   idleOutcome: TaskOutcome;
   periods: PeriodsTaken;
+  // Each index's entries naming the files the tree holds once the pass's commit lands.
+  treeEntries: PeriodEntries;
 }>;
 
 const once = (paths: Iterable<string>): string[] => [...new Set(paths)];
 
+const bytesNamedBy = (entries: PeriodEntries): number => LEDGER_PERIODS.reduce(
+  (total, period) => [...entries[period].values()].reduce((sum, entry) => sum + entry.bytes, total), 0,
+);
+
 /**
  * The record of a pass that ran its steps. `taken` is every file deleted and `written` every file written, each once in
  * the order it was decided, and a dry run reports the same lists a live pass carries out. `bytes_freed` is what the
- * deletes free and is never netted against the writes. `seen` counts every raw day folder listed and every file read or
- * weighed. The pass ends on the first defect, else the first cause outside the code, else the first budget, else it
- * ran out. Nothing is spared: a served declaration drops no month, so `selected` is what was taken.
+ * deletes free and is never netted against the writes. `stored_bytes` adds up the data files `treeEntries` names.
+ * `seen` counts every raw day folder listed and every file read or weighed. The pass ends on the first defect, else the
+ * first cause outside the code, else the first budget, else it ran out. Nothing is spared: a served declaration drops
+ * no month, so `selected` is what was taken.
  */
 export function createCompactionPass(input: CompactionPassInput): Pass {
   const taken = once(input.deletes.map(change => change.path));
@@ -123,5 +130,6 @@ export function createCompactionPass(input: CompactionPassInput): Pass {
     recovered: [...input.recovered],
     idle_outcome: input.idleOutcome,
     periods: input.periods,
+    stored_bytes: bytesNamedBy(input.treeEntries),
   });
 }

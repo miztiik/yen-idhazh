@@ -70,7 +70,8 @@ export interface SeriesInput {
 	/** Draw bar marks as open-bottom hollow frames instead of solid fills. */
 	outline?: boolean;
 	/** On a line plot, set the axis and the readout but draw nothing, because
-	 * other marks draw these readings. */
+	 * other marks draw these readings. In a stack, list in the readout only:
+	 * neither drawn nor added to the total. */
 	tooltipOnly?: boolean;
 	/** Printed after each of this series' readings in the readout, so a share
 	 * reads `92%` and not `92`, and after each tick of the value axis when every
@@ -613,9 +614,11 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		};
 	}
 
-	const keys = series.map((entry) => entry.label);
+	// A stack draws and sums only its own series; a tooltip-only one is still listed in the readout.
+	const drawn = series.flatMap((entry, index) => entry.tooltipOnly ? [] : [index]);
+	const keys = drawn.map((index) => series[index]!.label);
 	const table = slotKeys.map((slotKey) =>
-		Object.fromEntries(readings.map((days, index) => [keys[index], days.get(slotKey) ?? null]))
+		Object.fromEntries(drawn.map((index) => [series[index]!.label, readings[index]!.get(slotKey) ?? null]))
 	);
 	const layers = stack<Record<string, number | null>, string>()
 		.keys(keys)
@@ -659,7 +662,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			}
 			const placed = ranked === null ? span : ranked[at].get(layer.key)!;
 			const top = axis.scale(Math.min(placed[1], axis.domain[1]));
-			const entry = series[index];
+			const entry = series[drawn[index]!]!;
 			const slotKey = slotKeys[at]!;
 			return [
 				{

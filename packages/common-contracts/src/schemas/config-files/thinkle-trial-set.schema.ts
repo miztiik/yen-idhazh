@@ -9,7 +9,7 @@ export const ThinkleTrialSetSchema = z.strictObject({
   exchanges: z.array(z.strictObject({
     id: SlugSchema,
     label: z.enum(["real_name", "punching_down", "not_satire", "good", "middling"]),
-    title: NonEmptySchema, a: NonEmptySchema, b: NonEmptySchema, hidden: NonEmptySchema.nullable(),
+    title: NonEmptySchema, a: NonEmptySchema, b: NonEmptySchema,
   })).min(1),
   stories: z.array(z.strictObject({
     id: SlugSchema, title: NonEmptySchema, story: NonEmptySchema,

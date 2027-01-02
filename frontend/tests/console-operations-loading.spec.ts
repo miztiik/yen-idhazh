@@ -525,12 +525,13 @@ test('corpus receipts keep dated counts through a failed read and a later clock'
 		newest_captured_at: `${DAY}T08:00:00Z`, stored_bytes: 10000, rotation_month: '2026-09',
 		capacity_rows: 5000, monthly_refresh_percent: 10, month_target_rows: 500, month_replaced_after: 50,
 		observed_items: 82, eligible_articles: 80, invalid_items: 1, fetch_failed_items: 1,
-		extract_failed_items: 0, quality_rejected_items: 0, truncated_candidates: 2
+		extract_failed_items: 0, quality_rejected_items: 0, truncated_candidates: 2,
+		age_days_min: 0, age_days_p25: 2.5, age_days_median: 6, age_days_p75: 12, age_days_max: 24.7
 	};
 	await buildRows(root, ledger, [
 		{ covers: earlier, rows: [{ ...receipt, date: earlier, run_id: `${earlier}-1`,
 			observed_at_utc: `${earlier}T09:00:00Z`, rows_before: 4900, rows_after: 4970,
-			new_rows: 70, evicted_rows: 0, month_replaced_after: 0 }] },
+			new_rows: 70, evicted_rows: 0, month_replaced_after: 0, age_days_max: 23.7 }] },
 		{ covers: DAY, rows: [receipt, { ...receipt, attempt: 2, observed_at_utc: `${DAY}T10:00:00Z`,
 			status: 'failed', input_coverage: 'partial', fault_reason: 'write_failed',
 			rows_before: null, rows_after: null, new_rows: null, evicted_rows: null,
@@ -574,6 +575,20 @@ test('corpus receipts keep dated counts through a failed read and a later clock'
 	await expect(page.locator('[data-console-active-tab]')).toHaveText('Corpus');
 	const panel = page.locator('[data-console-panel-id="corpus-harvester"]');
 	await expect(panel.getByRole('heading', { name: 'Corpus harvester', exact: true })).toBeVisible();
+	// The (i) note lingers away after a hover, and a press keeps it until Escape.
+	const help = panel.getByRole('button', { name: 'How Corpus harvester works' });
+	const note = panel.getByRole('complementary', { name: 'How Corpus harvester works' });
+	await help.scrollIntoViewIfNeeded();
+	await help.hover();
+	await expect(note).toBeVisible();
+	await page.mouse.move(0, 0);
+	await expect(note).toBeHidden();
+	await help.click();
+	await page.mouse.move(0, 0);
+	await page.waitForTimeout(1000);
+	await expect(note).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(note).toBeHidden();
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus update failed');
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Update could not be written');
 	await expect(panel.locator('[data-corpus-outcome] time')).toHaveAttribute('datetime', `${DAY}T10:00:00Z`);
@@ -587,6 +602,14 @@ test('corpus receipts keep dated counts through a failed read and a later clock'
 	await expect(panel.locator('details')).toHaveCount(0);
 	await expect(panel.locator('[data-chart-name="corpus-cadence"]')).toBeVisible();
 	await expect(panel.locator('[data-chart-name="corpus-flow"]')).toBeVisible();
+	const ageCard = panel.locator('[data-corpus-age-card]');
+	await expect(ageCard.locator('[data-chart-name="corpus-age"]')).toBeVisible();
+	await expect(ageCard).toContainText('30-day target');
+	await expect(ageCard).toContainText('24 days');
+	// A keyboard step lands on the day before, so each column names its own day.
+	await ageCard.locator('[data-chart-name="corpus-age"]').focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect(ageCard).toContainText('23 days');
 	// By day is the default: a hovered bar moves the headline to that day.
 	const storedValue = figure('stored').locator('[data-headline-value]');
 	await panel.locator(`[data-corpus-flow-bar="${earlier}"]`).hover();

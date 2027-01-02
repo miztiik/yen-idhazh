@@ -6,7 +6,8 @@ export const harvestCorpusRunsQuery = {
 	columns: ['date', 'run_id', 'attempt', 'digest_date', 'observed_at_utc', 'trigger', 'status', 'input_coverage',
 		'fault_reason', 'rows_before', 'rows_after', 'new_rows', 'evicted_rows', 'stored_bytes', 'rotation_month', 'capacity_rows',
 		'month_target_rows', 'month_replaced_after', 'observed_items', 'eligible_articles', 'invalid_items',
-		'fetch_failed_items', 'extract_failed_items', 'quality_rejected_items', 'truncated_candidates'],
+		'fetch_failed_items', 'extract_failed_items', 'quality_rejected_items', 'truncated_candidates',
+		'age_days_min', 'age_days_p25', 'age_days_median', 'age_days_p75', 'age_days_max'],
 	span: 'window'
 } as const satisfies DeclaredPanelQuery;
 
@@ -19,7 +20,7 @@ export const councilRunsQuery = {
 export const gardenerWakeQuery = {
 	name: 'gardenerWakeQuery', ledger: 'gardener',
 	columns: ['date', 'run_id', 'attempt', 'job', 'shard', 'task', 'work_ended_at', 'duration_ms', 'dry_run', 'selected', 'deleted',
-		'bytes_freed', 'stopped_because', 'fault', 'resume_from', 'candidates_seen', 'handled_through', 'recovered'],
+		'bytes_freed', 'stopped_because', 'fault', 'resume_from', 'candidates_seen', 'handled_through', 'recovered', 'stored_bytes'],
 	span: 'window'
 } as const satisfies DeclaredPanelQuery;
 

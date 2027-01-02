@@ -78,6 +78,8 @@ const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 		origin: 'Authored ui.repo_url from the site config, passed to the shared footer beside the console menu.' },
 	{ file: 'src/lib/components/SiteHeader.svelte', attribute: 'href', value: 'href={base || \'/\'}',
 		origin: 'SvelteKit base or fixed site root.' },
+	{ file: 'src/lib/components/SiteMenu.svelte', attribute: 'href', value: 'href="{base}/{entry.path}"',
+		origin: 'The fixed page paths in list-menu-entries, never published data.' },
 	{ file: 'src/lib/components/SourceLink.svelte', attribute: 'href', value: 'href={url}',
 		origin: 'Existing public reader verification exit; ItemMeta is the reviewed source_url caller. Console callers remain refused.' },
 	{ file: 'src/lib/components/ThroughputTrend.svelte', attribute: 'href', value: 'href={reference}',
@@ -368,6 +370,7 @@ test('named console sources have only their narrowly reviewed standing sinks', (
 
 test('reviewed fetch and link origins retain their closed construction', () => {
 	expect(readSource('src/lib/components/ItemVisual.svelte')).toContain('if (!publishedVisualData(file))');
+	expect(readSource('src/lib/components/SiteMenu.svelte')).toContain('listMenuEntries({ chatName, thinkle: __THINKLE__.show_to_readers })');
 	expect(readSource('src/lib/components/PanelQueryPopover.svelte')).toContain('`${base}/console/data-explorer/`');
 	expect(readSource('src/routes/console/data-explorer/+page.svelte')).toContain("? '#data-explorer-rows' : ''");
 	expect(readSource('src/routes/console/data-explorer/+page.ts')).toContain('docsBase:');
