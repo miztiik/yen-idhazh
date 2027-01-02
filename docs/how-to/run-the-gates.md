@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2027-01-01
+**Last Updated**: 2027-01-02
 Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -36,6 +36,7 @@ recorded-input tests without dispatching a content workflow.
 `site` type-checks and builds the real site once, checks the Pages size limit
 and published Parquet columns, and runs one browser smoke against that build.
 It runs frontend logic and tooling tests only when selected.
+On pull requests, `browser` runs [the whole browser suite](#the-browser-suite).
 `lint-workflows` runs only when a workflow or action file changes, and checks
 that GitHub can read every workflow file ([Workflow-file lint](#workflow-file-lint)).
 
@@ -169,7 +170,7 @@ no canary build or preview server. Logic checks generate any temporary fixture
 they read; they never depend on an earlier site or canary build.
 
 `ciAnswer` uses each PR or push's changed paths. `code` selects the
-application jobs (`gates`, `python` and `site`). `bun` selects the native packages for changes to their
+application jobs (`gates`, `python`, `site` and, outside pushes, `browser`). `bun` selects the native packages for changes to their
 code, configuration, contracts, recorded fixtures or workflow wiring.
 `logic` and `tooling` select the corresponding frontend tests. `unieval` runs
 the standalone Python suite and cross-language wire check on Linux. `gardener`
@@ -1032,7 +1033,7 @@ Then push and read CI. A focused run uses one process to avoid starting every
 worker for a small selection. The full-suite defaults are unchanged.
 
 **Read the jobs, not the run's conclusion.** The `scope` job selects whether
-`gates`, `python` and `site` run, so a commit that
+`gates`, `python`, `site` and `browser` run, so a commit that
 touched no matching path produces a run marked success with most of them
 skipped. That is correct for the commit and worthless as a statement about the
 branch: a suite can be fatally broken while every run on `main` reads green,
@@ -1422,9 +1423,15 @@ moves when somebody widens the window and never when we publish.
 
 ## The browser suite
 
-CI runs only the reader smoke and the home page's hot-topic pill on the
-already-built real site. From `frontend/` after a real `npm run build`,
-reproduce it with:
+CI's `browser` job runs the whole suite against the **canary day**, the fixed
+test data, on every pull request that changes code. Pushes to `main` skip it:
+publishing waits for every run a push starts, so one flaky browser test would
+hold the site back. The job takes about 7 minutes on `ubuntu-latest`, on its
+own runner beside `site`, which takes about as long.
+
+The `site` job also runs the reader smoke and the home page's hot-topic pill on
+the already-built real site. From `frontend/` after a real `npm run build`,
+reproduce that with:
 
 ```powershell
 $env:IDHAZH_TEST_BUILD = 'real'
@@ -1432,8 +1439,8 @@ npm run test:browser -- --project=reader --no-deps tests/reading-page.spec.ts te
 Remove-Item Env:IDHAZH_TEST_BUILD
 ```
 
-The full browser suite still runs on demand against the **canary day**, not
-the real digest. Its generated ledger rows are independent of the archive.
+The canary day is not the real digest: its generated ledger rows are
+independent of the archive.
 
 Prefer `npm run test:changed` locally. In the manual full frontend sequence
 below, `test:logic` owns the build-independent group and `test:browser` owns

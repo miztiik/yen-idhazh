@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Crime category (%)",
+    "y": "Victim-based crime solved rate"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-wg5z75edf6bq3ag2",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Under 3% before Green","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Overall outcome rate now ~17%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Victim-based crime solved ~15%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-5477-5479","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "3"},
+    {"derived": null,"element_id": "quantity-5619-5622","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "17"},
+    {"derived": null,"element_id": "quantity-5679-5682","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "15"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "West Midlands Crime Solve Rate Improvement",
+  "type": "dot",
+  "version": "2026-11-25"
+}
