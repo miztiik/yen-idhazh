@@ -18,11 +18,11 @@
   },
   "compaction_lag_days": 0,
   "covers_through": "2027-01-02",
-  "generated_at": "2027-01-02T14:48:58Z",
+  "generated_at": "2027-01-02T16:36:42Z",
   "routes": [
-    {"carries": "The model spent 14 h 5 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
-    {"carries": "This day ran in 3 runs, 1.16x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 1,"worst": "1 article read only in part"},
-    {"carries": "282 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 2,"worst": "free swap fell to 2368.3 MB"},
+    {"carries": "The model spent 18 h 32 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
+    {"carries": "This day ran in 4 runs, 1.24x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 1,"worst": "1 article read only in part"},
+    {"carries": "382 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 2,"worst": "free swap fell to 2368.3 MB"},
     {"carries": "Summary measurements and writing costs are on Summaries.","description": "Which stories the day merged, and how close the merge line sits to pairs a person marked apart.","href": "/console/judgement/","id": "judgement","label": "Judgement","severity": 0,"worst": null},
     {"carries": "45 feeds rested over these 606 runs.","description": "Who supplied the day, and how far each feed is discounted.","href": "/console/voices/","id": "voices","label": "Voices","severity": 2,"worst": "27 feeds discounted to the floor"},
     {"carries": "Every published ledger the other routes draw from, open to a question of your own.","description": "What the ledgers hold, and whatever you ask of them.","href": "/console/data-explorer/","id": "data-explorer","label": "Data explorer","severity": 0,"worst": null}
@@ -362,12 +362,12 @@
     "compared_from": "2026-10-05"
   },
   "size": {
-    "articles_to_cap": 378031,
-    "bytes": 144027485,
-    "cap_fraction": 0.1341360481455922,
-    "left_mb": 886.6446866989136,
+    "articles_to_cap": 377919,
+    "bytes": 144302800,
+    "cap_fraction": 0.13439245522022247,
+    "left_mb": 886.3821258544922,
     "measured_days": 89,
-    "sentence": "137.4 MB of the 1 GB limit - room for about 378,000 more articles."
+    "sentence": "137.6 MB of the 1 GB limit - room for about 378,000 more articles."
   },
   "verdict": {
     "date": "2027-01-02",
@@ -376,9 +376,10 @@
     "runs": [
       {"health": "green","label": "Run 1 ran clean"},
       {"health": "green","label": "Run 2 ran clean"},
-      {"health": "green","label": "Run 3 ran clean"}
+      {"health": "green","label": "Run 3 ran clean"},
+      {"health": "green","label": "Run 4 ran clean"}
     ],
-    "sentence": "2027-01-02 ran 3 runs and published 282 of 282 planned items. Every run finished clean."
+    "sentence": "2027-01-02 ran 4 runs and published 382 of 382 planned items. Every run finished clean."
   },
   "version": "2026-10-11T21:00",
   "worst": {
