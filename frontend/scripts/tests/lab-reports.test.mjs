@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { frameLabReport } from '../frame-lab-report.ts';
 import { numberedReports } from '../lab-reports.mjs';
+
+test('a served report offers the site menu and runs only the theme script', () => {
+	const report = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'">` +
+		`<nav id="site-menu" class="site-menu"><a href="../../">Today's digest</a></nav>`;
+	const out = frameLabReport(report, '<nav id="site-menu">site</nav>');
+	assert.ok(out.includes('<nav id="site-menu">site</nav>') && !out.includes("Today's digest"));
+	const [, script] = out.match(/<script>([\s\S]*?)<\/script>/);
+	assert.ok(out.includes(`script-src 'sha256-${createHash('sha256').update(script, 'utf8').digest('base64')}'`));
+	assert.equal(frameLabReport('<p>no menu</p>', ''), null);
+});
 
 test('finds each day\'s reports by counting up, inside the configured days', () => {
 	const root = mkdtempSync(join(tmpdir(), 'lab-reports-'));

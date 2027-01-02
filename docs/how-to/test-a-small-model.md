@@ -1,6 +1,6 @@
 # Test a small model
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2027-01-02
 
 How do I compare small models with the production model on summaries, stances
 and tags on hosted runners?
@@ -48,6 +48,10 @@ The page takes its colours, type and spacing from the console's
 [design tokens](../../frontend/src/styles/tokens.css) and frame styles, which
 the site build stages beside it. `full.html` embeds them, so it reads the same
 from the download.
+
+The site serves each page with the same menu every page has, and one script that
+switches light and dark. A page the build cannot match keeps its own menu, and
+the build logs a warning. `full.html` is not changed.
 
 ## What runs
 
@@ -101,6 +105,12 @@ day's numbers from 1, from today back `report_days`, and stops at a day's first
 gap. Each report is committed under `frontend/public/`, which the publication
 treats as data, so a new report never holds back the site's scheduled
 publication.
+
+**The served page runs one script.** A report's content policy blocks every
+script, because the page shows model replies to text from the open web. The
+theme switch needs one, so the policy the site serves allows exactly that one,
+by its hash; nothing a reply contains can run. The menu is added when the site
+is built rather than when the report is written, so older reports get it too.
 
 ## See also
 

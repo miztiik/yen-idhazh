@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path';
 import { uiConfig } from '../src/lib/server/config';
 import { REPO_ROOT } from '../src/lib/server/payload';
 import { describeSite, listPageFiles, publishPage, publishStylesheet, VENDORED_SCRIPTS } from './publish-docs-file';
+import { readMenuSettings } from './read-menu-settings';
+import { renderSiteMenu } from './render-site-menu';
 
 const PAGE_LIST = 'docs/assets/list-docs-pages.js';
 
@@ -22,7 +24,8 @@ rmSync(join('static', 'docs'), { recursive: true, force: true });
 const listed = {} as { docsSections: { pages: { path: string }[] }[] };
 new Function('globalThis', read(PAGE_LIST))(listed);
 const pages = listed.docsSections.flatMap(section => section.pages.map(page => `docs/${page.path}`));
-const { repo_url: repoUrl, chat_name: chatName } = uiConfig();
+const { repo_url: repoUrl } = uiConfig();
+const menu = renderSiteMenu('', readMenuSettings());
 
 const loaded = new Set<string>();
 for (const page of pages) {
@@ -37,7 +40,7 @@ for (const file of loaded) {
 		write(file, css);
 		for (const { from, to } of copies) write(to, read(from));
 	} else {
-		write(file, file === PAGE_LIST ? read(file) + describeSite(repoUrl, chatName) : read(file));
+		write(file, file === PAGE_LIST ? read(file) + describeSite(repoUrl, menu) : read(file));
 	}
 }
 for (const { name, source } of Object.values(VENDORED_SCRIPTS)) {

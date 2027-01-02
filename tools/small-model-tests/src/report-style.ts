@@ -17,7 +17,7 @@ h1,h2,h3,p{margin:0}
 .small{font-size:${SMALL};color:var(--color-text-secondary)}
 .kicker{font-size:${SMALL};font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)}
 
-/* The bar, its menu and the name are styled by site-bar.css. No script, so it scrolls away with the page. */
+/* The bar, its menu and the name are styled by site-bar.css. No scroll script, so it scrolls away with the page. */
 .bar{flex-wrap:wrap;row-gap:var(--space-2);padding-block:var(--space-1);border-bottom:1px solid var(--color-rule)}
 .bar .spacer{flex:1}
 

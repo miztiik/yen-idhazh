@@ -1,6 +1,6 @@
 # The HTML docs pages
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2027-01-02
 
 Which files make up the interactive HTML docs, what does a page need to join
 them, and how does the site serve them? The site serves them under `/docs/`,
@@ -33,6 +33,9 @@ load, and changes the copies:
   the build.
 - Each page gets a content policy that runs only the site's files and the page's
   own inline scripts.
+- The frame gets the site's own menu, the one every page has, with the theme
+  switch in it. From a checkout there is no menu, so the header keeps a theme
+  button.
 - The frame links back to the digest and to the repository.
 
 A change to a page, style or script here runs the site build in CI.
