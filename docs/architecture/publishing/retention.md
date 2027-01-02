@@ -82,8 +82,7 @@ that constrain them belong to
 | Raw and compact ledgers | Follow the ledger's compaction declaration. A legacy task's retirement must not silently shorten the period retained. |
 | Trial records and other task-owned data | Follow the owning declaration, not a blanket cleanup of `state/`. |
 
-No item-health summary replaces the source rows. A derived day-metrics document
-may supply totals without changing what the native item-health ledger retains.
+No item-health summary replaces the source rows.
 
 ### Eval rows
 

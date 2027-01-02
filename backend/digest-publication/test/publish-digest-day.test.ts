@@ -56,7 +56,7 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
       admission,
       base: {
         day: null, fragments: [], manifest: null, publishedUrlKeys: new Set<string>(), monthDays: [],
-        chartPaths: new Set<string>(), scoreRows: [], healthRows: [],
+        chartPaths: new Set<string>(),
       },
       assembly: {
         ...settings, retainedFragment: fragment, leads: [],
@@ -88,7 +88,6 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
         ...input.manifest.settings, model: { ...input.manifest.settings.model, sha256: "b".repeat(64) },
       } },
     })).rejects.toThrow("model differs from recorded Work inputs");
-    expect(result.metrics?.items_published).toBe(1);
     expect(result.index?.index.entries[0]?.vector).toBe(0);
     expect(result.index?.vectors).toEqual(new Uint8Array(Buffer.alloc(384, 17)));
 
@@ -151,7 +150,6 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
         items_planned: 1, failed_item_ids: [], embeddings: null,
       }], manifest: { date: DATE, runs: [saved] },
       publishedUrlKeys: new Set<string>(), monthDays: [], chartPaths: new Set<string>(),
-      scoreRows: [], healthRows: [],
     },
     assembly: {
       completedAt: AT, sourceNames: {}, verticalNames: {},
@@ -205,7 +203,7 @@ test("keeps chart bytes for folded items still named by the day", async () => {
     admission,
     base: {
       day: null, fragments: [], manifest: null, publishedUrlKeys: new Set(), monthDays: [],
-      chartPaths: new Set(), scoreRows: [], healthRows: [],
+      chartPaths: new Set(),
     },
     assembly: {
       ...settings, retainedFragment: fragment, leads: [],

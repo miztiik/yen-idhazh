@@ -42,9 +42,8 @@ digest path, Turn 1 (summary and editorial classification) writes to `summary_*`
 writes to `label_*` (`call_1`).
 
 **The five flat item cells equal the sum over recorded calls.** The contract
-enforces this identity so pooled readers - day metrics and console
-aggregations - stay consistent regardless of whether an item made one call or
-two.
+enforces this identity so pooled console aggregations stay consistent regardless
+of whether an item made one call or two.
 
 **Per-call stopwatches isolate server wait.** `label_ms` and `summary_ms` are
 client wall-clock timers around each HTTP request; subtracting `prefill_ms +

@@ -1,8 +1,7 @@
-/** How are this run's observations added to its exact base before metrics are read? */
+/** How are this run's observations added to its exact base before the console reads them? */
 import { constants } from "node:fs";
 import { copyFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { readDayLedgerRows } from "../../../backend/digest-publication/src/read-day-ledger-rows";
 import { writeDigestCensus } from "../../../backend/digest-publication/src/write-digest-census";
 import { writeDigestEvaluations } from "../../../backend/digest-publication/src/write-digest-evaluations";
 import { materializeConsoleInputs } from "./materialize-console-inputs";
@@ -53,17 +52,9 @@ export async function stageDigestObservations(input: {
     await mkdir(dirname(target), { recursive: true });
     await copyFile(join(snapshot.outputRoot, ...path.split("/")), target, constants.COPYFILE_EXCL);
   }
-  const ledgerInput = {
-    stateRoot: join(snapshot.inputRoot, "state"), configRoot: input.configRoot,
-    date: admission.selection.date,
-  };
-  const healthRows = await readDayLedgerRows({ ...ledgerInput, ledger: "item-health" });
-  signal.throwIfAborted();
-  const scoreRows = await readDayLedgerRows({ ...ledgerInput, ledger: "summary-quality-evals" });
-  signal.throwIfAborted();
   const writes: PublisherWrite[] = paths.map(path => ({ kind: "add", path, sourcePath: path }));
   return {
     writes, permissions: { add: paths, replace: [], delete: [] },
-    consoleInputs, health, evaluations, healthRows, scoreRows,
+    consoleInputs, health, evaluations,
   };
 }

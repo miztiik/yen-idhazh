@@ -14,7 +14,6 @@ import type { LogicalField, ScalarKind } from "../../../packages/ledger-file-wri
 import { buildIdentityCells } from "../../../packages/ledger-file-writer/src/row-identity";
 import { readDayLedgerRows } from "@idhazh/digest-publication/day-ledger-rows";
 import { prepare } from "../src/operator-ledger-layout";
-import { prepareDayMetrics } from "../src/prepare-day-metrics";
 import { readConsoleCheckerHistory } from "../src/read-console-checker-history";
 import { readOperatorLedgerDays, readOperatorLedgerHistory } from "../src/read-operator-ledger";
 import { readCompactPeriodOnce } from "../src/read-operator-ledger-days";
@@ -115,36 +114,6 @@ test("checker history uses its own nearest predecessor within one bounded span",
       "2026-08-19": ["previous"], "2026-08-20": [], "2026-08-21": ["current"],
     });
     expect(history.warnings).toEqual([]);
-  });
-});
-
-test("prepares the named day record from settled ledger evidence", async () => {
-  await withState(async state => {
-    const clock = `${day}T08:00:00Z`;
-    const row: Row = { ...await fixture("eval-row/high.json"), date: day, run_id: `${day}-1` };
-    await file(state, "summary-quality-evals", [row], writer(1), 1);
-    const prepared = await prepareDayMetrics({
-      stateRoot: state, configRoot: join(root, "config"), date: day,
-      day: {
-        date: day, generated_at: clock, partial: false, items_planned: 0, items_failed: 0,
-        runs: [{ n: 1, at: clock, run_id: `${day}-1`, completed_at: clock, items_added: 0 }],
-        items: [],
-      },
-      manifest: {
-        date: day, runs: [{
-          run_id: `${day}-1`, n: 1, started_at: clock, completed_at: clock,
-          status: "completed", commit_sha: "a".repeat(40), runner: "test",
-          items_planned: 0, items_succeeded: 0, items_failed: 0, site_bytes: 0, site_files: 0,
-        }],
-      },
-    });
-    expect(prepared.write?.path).toBe("state/day-metrics/2026/08/21.json");
-    const written = JSON.parse(new TextDecoder().decode(prepared.write!.bytes));
-    expect(written).toMatchObject({
-      date: day, items_published: 0, model_id: row.model_id,
-      instruments: expect.arrayContaining([expect.objectContaining({ column: "hhem" })]),
-    });
-    expect(prepared.warnings).toEqual([]);
   });
 });
 

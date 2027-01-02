@@ -64,10 +64,8 @@ export function writeCanaryTree(
 	const sources = askProgram<{ sources: number }>(SOURCE_HEALTH, ['--out', dirname(digest), '--date', DATE]).sources;
 	fileThinklePage(dirname(digest));
 	const scored = fileScores(state, day.items, settings.evaluation);
-	// The day record carries no timing: the site fixture files item-health later, and
-	// the counts the console reads from it come from the day and its score rows.
-	const indexed = askProgram<{ months: number; entries: number; day_metrics: string }>(
-		DIGEST_FIXTURE, ['write-records', digest, state], { date: DATE, dates: [...EARLIER_DAYS, DATE] }
+	const indexed = askProgram<{ months: number; entries: number }>(
+		DIGEST_FIXTURE, ['write-search-indexes', digest], { dates: [...EARLIER_DAYS, DATE] }
 	);
 
 	const named = join(digest, ...DATE.split('-'));
@@ -81,6 +79,5 @@ export function writeCanaryTree(
 	console.log(`filed ${chosen} chosen articles into selected-articles through the ledger door`);
 	console.log(`wrote ${shown(join(dirname(digest), 'source-health.json'))}: ${sources} sources`);
 	console.log(`filed ${scored} scored items into summary-quality-evals through the ledger door`);
-	console.log(`wrote ${indexed.day_metrics}: 1 day-metrics record`);
 	console.log(`wrote ${shown(join(dirname(digest), 'assist', 'index'))}: ${indexed.months} month(s), ${indexed.entries} entries`);
 }

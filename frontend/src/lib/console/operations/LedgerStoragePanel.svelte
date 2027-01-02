@@ -99,7 +99,7 @@
 	modelRule={{ name: 'ledger-storage', reason: 'Ledger sizes, not how anything was written.' }}
 	help={[
 		'Bytes each ledger keeps, as the Gardener recorded them at each daily wake: its compact files, or for traces and digest fragments the files in the days their window keeps. Test-run copies of ledgers share one row, test runs.',
-		'Day metrics and the topic tree view are not sized, so they are not in this chart.',
+		'The topic tree view is not sized, so it is not in this chart.',
 		`The ${rules.stackSeries} largest ledgers are stacked; the rest are counted as Other in the key, not drawn.`,
 		'A total marked partial is missing a ledger that reported earlier in the window.'
 	]}>

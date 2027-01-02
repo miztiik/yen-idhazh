@@ -42,29 +42,6 @@ Historical flags predate this meaning. The console keeps its existing
 article was cut. The HHEM pair and its validated delta remain independent
 measurements, with the windowing limits described in [evaluation](evaluation.md).
 
-## Two rates that score the run, not a summary
-
-The publisher's day-metrics builder,
-[build-day-metrics.ts](../../backend/digest-publication/src/build-day-metrics.ts),
-joins the day's item-health extraction records to its published items.
-`DayExtraction` stores counts, not precomputed rates, so a window can sum the
-counts and divide once.
-
-Table B
-
-| ID | Rate | Numerator and denominator |
-| --- | --- | --- |
-| B1 | Chartable but not charted | Published chartable articles without a chart, divided by published chartable articles. Unpublished candidates cannot inflate it. |
-| B2 | Span integrity | Articles whose element spans still slice their own characters, divided by articles the extraction pass measured. |
-
-An empty denominator produces null, not zero. Neither rate gates publication.
-Span integrity remains an item-level trust control; a damaged span degrades its
-own item and records why.
-
-Chartability uses `visuals.min_chart_points`, the planner's existing threshold,
-not an independent reporting knob. The extraction classes and their limits
-remain defined by the [element contract](../architecture/extraction/elements.md).
-
 ## Design rationale
 
 Reference-free metrics do not all answer the same question. Faithfulness asks

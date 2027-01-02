@@ -73,7 +73,7 @@ export async function preparePublisherCandidate(input: {
   const assembly = { ...input.assemblySettings, completedAt: input.completedAt };
   const base = {
     ...verified.base, publishedUrlKeys: verified.publishedUrlKeys,
-    monthDays: verified.monthDays, chartPaths: verified.chartPaths, scoreRows: [], healthRows: [],
+    monthDays: verified.monthDays, chartPaths: verified.chartPaths,
   };
   const inspection = inspectVerifiedDigestCandidate({ admission, assembly, base }, base);
   const draft = assembleDigestDay({
@@ -144,7 +144,6 @@ export async function preparePublisherCandidate(input: {
     sourceHealthDays: sourceHealthDays(sourceConfig, input.completedAt.slice(0, 10)),
     ...(input.workFiles === undefined ? {} : { workFiles: input.workFiles }),
   });
-  const candidateBase = { ...base, scoreRows: observations.scoreRows.rows, healthRows: observations.healthRows.rows };
   const policy = projectTopStoriesPolicy(JSON.parse(await readFile(join(configRoot, "idhazh.json"), "utf8")));
 
   async function produce(cluster: Parameters<typeof stageStoryClustersEvidence>[0]["cluster"] | null, signal: AbortSignal) {
@@ -154,7 +153,7 @@ export async function preparePublisherCandidate(input: {
     const result = await publishVerifiedDigestDay({
       snapshot, history,
       candidate: {
-        admission, base: candidateBase, assembly,
+        admission, base, assembly,
         search: {
           root: snapshot.repositoryRoot, run: prepared.startup.run,
           operation: prepared.startup.run.context, encoder: { model_id: model.classification_encoding.model_id },

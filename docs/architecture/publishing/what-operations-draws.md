@@ -136,11 +136,11 @@ ledger keeps its colour in both ledger panels.
   of the day, over every ledger the Gardener compacts, plus `traces` and
   `digest-fragments`, sized as the files their window keeps. Test-run copies of
   ledgers share one row, test runs, which is not counted as a ledger.
-  `day-metrics` and `topic-tree-view` have no recorded size. Only the
-  `ledger_stack_series` largest ledgers are stacked; the key counts the rest as
-  Other. Two headline figures, each with its change on the day before: the day's
-  total (marked partial when a ledger that reported earlier is missing) and the
-  share of it the stacked ledgers hold.
+  `topic-tree-view` has no recorded size. Only the `ledger_stack_series` largest
+  ledgers are stacked; the key counts the rest as Other. Two headline figures,
+  each with its change on the day before: the day's total (marked partial when a
+  ledger that reported earlier is missing) and the share of it the stacked
+  ledgers hold.
 - **Top ledgers (`ledger-ranking`):** a pill for each of the top
   `ledger_top_shown` ledgers by percent growth over the window, or by size, with
   its size, growth and whether it is compacted, and one line per ledger over the

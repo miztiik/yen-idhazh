@@ -181,7 +181,6 @@ is the count of month files a console read can open, and no read opens a visual
 | `state/raw/summary-quality-evals/`, `state/compact/summary-quality-evals/` | Keep | until the yearly expiry of `config/gardener/compact-summary-quality-evals.json`, 36 calendar months after a year ends | the evidence behind every published quality claim, so a monthly figure is computed from the rows when a chart draws it ([evaluation.md](evaluation.md#design-rationale)) |
 | `state/raw/visual-design-attempts/`, `state/compact/visual-design-attempts/` | Lossless pack, then delete | until the yearly expiry of `config/gardener/compact-visual-design-attempts.json`, 36 calendar months after a year ends | preserve each actual attempt, including none and refusal, until expiry; no aggregate or permanent summary |
 | `state/raw/published/`, `state/compact/published/` | Keep | until the yearly expiry of `config/gardener/compact-published.json`, 36 calendar months after a year ends. The **read** carries the cover, `collect.published_window_days`, committed at 730 days | forgetting an address republishes it as new, so only that expiry may remove history, and the gardener loader refuses a compaction that keeps fewer days than the cover |
-| `state/day-metrics/` | Keep | none of its own | about 13 KB a day, measured 2026-09-12 over 23 committed days, and the only place a band count or an extraction census survives item-health row expiry |
 | `state/raw/visual-prunes/`, `state/compact/visual-prunes/` | Keep | until the yearly expiry of `config/gardener/compact-visual-prunes.json`, 36 calendar months after a year ends | it is property 5 - the record of what the prune did, including the passes that deleted nothing |
 | `state/raw/feed-retirements/`, `state/compact/feed-retirements/` | Keep | until the yearly expiry of `config/gardener/compact-feed-retirements.json`, 36 calendar months after a year ends | a retirement is a fact that something happened, so a whole-history read through the native ledger declaration takes no window; nothing calls it now. The committed ledger holds no row |
 | `state/raw/feed-ingest-plan/`, `state/compact/feed-ingest-plan/` | Delete (lookup) | until the yearly expiry of the five `config/gardener/compact-feed-ingest-plan-*.json` declarations, 36 calendar months after a year ends | discovered, selected and rejected articles, feed health state and planner runs: one run's planning detail, which no total replaces |
@@ -342,10 +341,10 @@ previous guard of that shape here enumerated twelve paths, covered two
 collections out of nineteen, and was deleted the day it shipped
 ([../reference/agent-notes/gates-and-builds.md](../reference/agent-notes/gates-and-builds.md),
 2026-09-06). Deriving the table from code moves the list rather than removing it,
-and several collections build their paths outside the ledger writer - the Work
-job's trace files and the Digest Publisher's day-metrics writer each hold their own -
-so the generator is a subsystem rather than a row of one plan. What is left is a
-named rule with a printed command, which is checked at review.
+and some collections build their paths outside the ledger writer - the Work
+job's trace files hold their own, for one - so the generator is a subsystem
+rather than a row of one plan. What is left is a named rule with a printed
+command, which is checked at review.
 
 **Compaction is safe because it validates its replacement before taking the
 source.** A period is unpacked only when the new file can be read and compared

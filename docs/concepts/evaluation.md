@@ -431,16 +431,15 @@ their recorded decisions during replay, while all unchanged-content and
 identity checks remain in force.
 
 **Digest no longer computes adjacent-sentence coherence.** Historical eval
-cells and day aggregates are discarded by name when read; see the
+cells are discarded by name when read; see the
 [summary-metrics rationale](summary-metrics.md#design-rationale).
 
 **Native retirement is a read-side projection, not a history rewrite.**
-Eval rows discard named retired cells; day metrics discard retired confidence,
-source-doubt and difference aggregates and named instruments; run records
-discard their retired copies. Unknown keys and invalid retained values
-still fail. Recorded scorer identities and historical publication decisions stay
-unchanged. The checker bundle advances to `metrics-6` without changing the HHEM
-instrument, geometry or cuts. No identity is invented for an unevaluated run.
+Eval rows discard named retired cells and run records discard their retired
+copies. Unknown keys and invalid retained values still fail. Recorded scorer
+identities and historical publication decisions stay unchanged. The checker
+bundle advances to `metrics-6` without changing the HHEM instrument, geometry
+or cuts. No identity is invented for an unevaluated run.
 
 **The band and its reason are one function (2026-08-24).** Returning them separately would let a page print a reason that is not why. They travel together as one value, and the band-only helper is a wrapper with no logic of its own. Authority: Fowler.
 

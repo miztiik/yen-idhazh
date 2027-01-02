@@ -45,8 +45,8 @@ and how to select a historical case.
 The gate uses the existing staging projector rather than a second projection.
 It reads only the named day and band because archive growth does not change
 the question of whether a candidate is safe to publish. The gate reports
-faults only; planned and published counts belong to `DayMetrics`, not a second
-ledger produced by validation.
+faults only; planned and published counts come from `run.json` and the day
+file, not a second ledger produced by validation.
 
 ## See also
 

@@ -6,8 +6,7 @@
 
 Three neighbours own the rest of the question. [schemas.md](schemas.md) owns the shape of a row and the rule that decides a grain. [../../concepts/partitions.md](../../concepts/partitions.md) owns what counts as a day file and a month name. [ledger-registry.md](ledger-registry.md) owns which ledgers exist, where each one sits, and the check that stops the build when the code and `config/ledgers.json` disagree. This page is the per-ledger answer: this ledger, this grain, this reason.
 
-Every raw ledger here is append-only; `state/day-metrics/` instead rewrites a
-day's record when that day is corrected. Planner health records run/work-day
+Every raw ledger here is append-only. Planner health records run/work-day
 facts, not rotating snapshots. Item health keeps the original per-item rows
 through each lossless compaction period.
 

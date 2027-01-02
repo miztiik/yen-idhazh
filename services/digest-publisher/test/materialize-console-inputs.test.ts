@@ -32,10 +32,9 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
   }
   try {
     await mkdir(root);
-    const registry = JSON.parse(await readFile(resolve(import.meta.dir, "../../../config/ledgers.json"), "utf8"));
-    registry.families.find((family: { name: string }) => family.name === "day-metrics").ledgers[0].prefix = ["day-metrics", "records"];
+    const registry = await readFile(resolve(import.meta.dir, "../../../config/ledgers.json"), "utf8");
     await mkdir(configRoot);
-    await writeFile(join(configRoot, "ledgers.json"), JSON.stringify(registry));
+    await writeFile(join(configRoot, "ledgers.json"), registry);
     git(root, "init", "--bare", join(root, "origin.git"));
     git(root, "init", "-b", "main", repo);
     git(repo, "config", "user.name", "Publisher test");

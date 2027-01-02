@@ -159,8 +159,7 @@ home ([../../CLAUDE.md](../../CLAUDE.md) section 1b). A log is evidence; the
 census row is the record.
 
 No command rebuilds a published day's console projections by hand. The next
-publication rewrites the console band, and a day's day-metrics record is
-rewritten when that day is published again.
+publication rewrites the console band.
 
 When a run wrote instrument rows nobody wants kept, delete them by naming the
 ledger and the two days. The command is the Gardener's, so install its package
