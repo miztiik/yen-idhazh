@@ -80,10 +80,11 @@ If the model design misbehaves, set `pick_by` to `code` and `models_file` to a s
 - **No religion or private-life word lists.** Word lists cannot cover them; the model prompts do.
 - **Only hot events group headlines.** A hot topic's name holds no single claim to set a reply against.
 - **The names are invented by the prompt, not swapped by code.** Code that finds and swaps names cannot be complete and needs lists kept by hand; a list of banned names in the prompt would prime the model to use them.
-- **Value groups are hobby-like clubs and the leader is a Steward**, so neither reads as a real party or faith. At most two world names appear in one exchange, because a new reader does not know the world.
+- **Value groups are hobby-like clubs and the leader is a Steward**, so neither reads as a real party or faith.
+- **The writer gets the world and one rule about names: none real.** Rules about how many made-up names to use, and a fixed joke recipe, produced lines that quoted dates and explained nothing, so the writer finds its own angle.
 - **Small batches, then at most twenty for the pick.** Models choose worse from longer lists ([study](https://arxiv.org/abs/2609.32809)).
 - **The judge reasons for 768 tokens.** At 128 it spent them restating its task and passed a real city as invented.
-- **No step plays a writers' room.** In a [2026 writing task](https://aclanthology.org/2026.semeval-1.454/) a simple prompt tied for first. The writer drafts three second lines inside its reasoning instead of three calls, and the judge never picks among drafts: it scored a weak exchange 2 out of 3.
+- **No step plays a writers' room.** In a [2026 writing task](https://aclanthology.org/2026.semeval-1.454/) a simple prompt tied for first. The judge never picks among drafts: it scored a weak exchange 2 out of 3.
 - **Money is not a real name.** A currency or an amount breaks the invented world but names no one, so the writer is asked for thinkles and the judge lets money pass.
 - **The judge flags real names and never edits.** A judge that rewrote would grade its own edit, so a leak sends the writer back once.
 - **Only yes or no verdicts block.** Model grades of funniness agree weakly with people ([study](https://arxiv.org/abs/2511.09133)), so they are charted, not obeyed. The same model writes and judges, so its grades lean generous ([study](https://arxiv.org/abs/2404.13076)).
