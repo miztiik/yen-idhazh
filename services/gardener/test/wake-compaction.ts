@@ -1,5 +1,5 @@
 /** How does a compaction test plant the gardener ledger's indexes, wake the compaction over them and read an index back? */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { CompactIndexSchema, TaskPolicySchema } from "@idhazh/common-contracts";
 import type { CompactIndex } from "@idhazh/common-contracts";
@@ -8,7 +8,7 @@ import { buildCompactIndex } from "../src/build-compact-index";
 import { decideTaskFolders } from "../src/decide-task-folders";
 import type { PeriodEntry } from "../src/declare-period-entries";
 import type { TaskContext } from "../src/declare-task-context";
-import { compactIndexPathsOf, type LedgerPeriod } from "../src/name-ledger-folders";
+import { LEDGER_PERIODS, compactIndexPathsOf, compactPathOf, type LedgerPeriod } from "../src/name-ledger-folders";
 import { readDoorLedger } from "../src/read-door-ledger";
 import { COMPACTION_TASK } from "../src/run-compaction";
 import { plantCommittedConfig } from "./build-committed-task-run";
@@ -43,6 +43,17 @@ export async function writeCompactIndex(
 
 export async function readIndex(root: string, period: LedgerPeriod): Promise<CompactIndex> {
   return CompactIndexSchema.parse(JSON.parse(await readFile(at(root, indexPathOf(period)), "utf8")));
+}
+
+/** The sizes on disk of the data files the gardener ledger's three indexes name, added up. */
+export async function sizeNamedFiles(root: string): Promise<number> {
+  let total = 0;
+  for (const period of LEDGER_PERIODS) {
+    for (const { covers } of (await readIndex(root, period)).entries) {
+      total += (await stat(at(root, compactPathOf(FOLDERS, period, covers)))).size;
+    }
+  }
+  return total;
 }
 
 /** One wake of one ledger's compaction, the gardener's unless a knob names another, with these knobs and context keys changed. */
