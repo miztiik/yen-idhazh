@@ -62,7 +62,9 @@ export async function runCorpusOperation(input: {
         policy: { capacityRows: settings.capacity_rows, residenceDays: rotation.residence_days,
           graceDays: rotation.grace_days, headroomRows: Math.min(rotation.headroom_rows, settings.capacity_rows),
           minSubstanceWords: rotation.min_substance_words, nearCopyShare: rotation.near_copy_share,
-          probeWords: rotation.near_copy_probe_words, phraseWords: rotation.near_copy_phrase_words },
+          probeWords: rotation.near_copy_probe_words, phraseWords: rotation.near_copy_phrase_words,
+          lengthBands: settings.length_band_words === undefined ? undefined
+            : { words: settings.length_band_words, floorShare: settings.length_band_floor_share } },
       });
       observation = CorpusObservationSchema.parse({
         ...observation, quality_rejected_items: (observation.quality_rejected_items ?? 0) + changes.qualityRejected,

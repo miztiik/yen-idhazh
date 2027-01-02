@@ -90,16 +90,17 @@ batch.
 
 ## Selection and replacement
 
-The collection is a quality-led reservoir, not a quota. The harvester first
-fills vacancies with qualifying arrivals. At the configured capacity it may
-replace a resident only when the candidate improves its removal decision and
-the run has replacement room. A weak batch may add nothing; the code does not
+The collection is a quality-led reservoir with one floor per article length,
+not a quota. The harvester first fills vacancies with qualifying arrivals. At
+the configured capacity it may replace a resident only when the run has
+replacement room, and when the candidate improves its removal decision or
+fills a short length floor. A weak batch may add nothing; the code does not
 fill space merely because the ceiling exists.
 
 Replacement room accrues with elapsed UTC time at
 `capacity_rows / residence_days` per day. It keeps only a bounded one-day burst,
 so a quiet period can carry limited room but cannot create an unlimited backlog.
-An article leaves only when a better one replaces it, or as an exact copy of
+An article leaves only when another replaces it, or as an exact copy of
 another. `headroom_rows` is 0, so age alone removes nothing and old residents
 can outlast the target. Above 0, up to that many places may be left empty once
 old residents pass the grace window.
@@ -117,10 +118,11 @@ old rows are not backfilled by inference. Manual imports cannot supply a score.
 Equal final scores keep the earliest retained input order, so results do not
 depend on JavaScript set iteration.
 
-Each run ranks original residents once within each publisher. It then compares
-the weakest remaining article from each publisher rather than rescanning every
-resident for every replacement. A replacement only invalidates the affected
-publisher's cached choice.
+Each run ranks original residents once within each publisher and length
+bucket. It then compares the weakest remaining article of each group whose
+bucket may give one up, rather than rescanning every resident for every
+replacement. A replacement only invalidates the affected publisher's cached
+choices.
 
 Duplicate checks are separate from quality:
 
@@ -134,8 +136,29 @@ Duplicate checks are separate from quality:
 A newer body for the same address may replace its old body when the normal
 quality rule permits. `force_add` is manual-only and bypasses the quality floor
 and replacement credit. It still validates schema, cleans text, rejects
-duplicates, and cannot exceed capacity or byte limits. Force does not pin the
-article.
+duplicates, and cannot exceed capacity or byte limits or take a length bucket
+below its floor. Force does not pin the article.
+
+### Short, medium and long articles
+
+`length_band_words` splits articles into three length buckets by the words of
+their stored text, counted as item health counts source words: short up to 500,
+medium 501 to 1,000, long over 1,000. Each bucket keeps at least
+`length_band_floor_share` of capacity, 0.2, which is 1,000 of 5,000 places.
+
+- The batch takes one planner-selected article from each bucket in turn, in the
+  planner's order, until the inspection bound is full.
+- A candidate whose bucket is below its floor is considered before the others.
+  At capacity it replaces the weakest article of a bucket above its floor, even
+  one that scores higher.
+- A bucket at or below its floor loses an article only to another of its own.
+  That holds for forced imports, newer bodies of a held address and headroom
+  removal. Exact copies are still cleared.
+- Above the floors, the score decides.
+
+A floor empties no places by itself; a short bucket fills as replacement room
+allows. Without `length_band_words` there are no buckets or floors: the batch
+is the first selected articles and only the score decides.
 
 ## Storage
 
@@ -209,6 +232,10 @@ eligible same-month articles. Elapsed replacement credit removes that cliff:
 qualified articles can rotate as they arrive, while weak supply leaves the
 corpus as it is. Removing an old article with nothing better to take its place
 would only shrink the training text, so headroom is 0.
+
+Score alone favours long articles, so short ones rarely stay and anything
+sampled from the corpus would miss them. A floor per length keeps every length
+in the collection while the score still decides everything above it.
 
 Quality and storage are separate decisions. The planner supplies one measured
 substance score; the harvester adds retention-specific facts such as age and

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createRootContext, CorpusFaultReasonSchema, deriveDigestItemId } from "@idhazh/common-contracts";
 import { ARTICLE_VERSION } from "@idhazh/common-contracts/schemas/article";
 import { createHash } from "node:crypto";
+import { DATE, RUN_ID, selectedArticle, selection } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { CORPUS_VERSION, CorpusFault, CorpusSealSchema, CorpusSnapshotSchema, CorpusStartupSchema } from "../src/declare-corpus-contracts";
 import { CorpusSettingsSchema } from "../src/load-corpus-settings";
 import {
@@ -290,6 +291,57 @@ test("scratch cannot overlap input or baseline, escape the checkout, or overwrit
     expect((await post(app)).status).toBe(200);
     await expect(runCorpusOperation({ root, startup, settings, signal: new AbortController().signal })).rejects.toThrow();
   } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("the planner batch takes each length in turn and short stories fill their floor past higher scores", async () => {
+  const body = (tag: string, words: number) => Array.from({ length: words }, (_, index) => `${tag}${index}`).join(" ");
+  const story = (number: number, words: number, substance: number) => {
+    const base = 0.1 + 0.2 + 0.2 + substance;
+    return { ...selectedArticle(number), article_text: body(`story${number}`, words), ratings: {
+      base_article_score: base, marginal_score: base, feed_authority_score: 0.1, recency_score: 0.2,
+      adjustments: [
+        { term: "article_pass_rate", value: 0.2 }, { term: "substance_quality_score", value: substance },
+        { term: "domain_diversity_penalty", value: 0 }, { term: "feed_diversity_penalty", value: 0 },
+        { term: "novelty_bonus", value: 0 },
+      ],
+    } };
+  };
+  // The planner's order puts three long stories with the higher scores ahead of two short ones.
+  const stories = [story(1, 20, 1), story(2, 20, 1), story(3, 20, 1), story(4, 3, 0.1), story(5, 3, 0.1)];
+  const text = (...numbers: number[]) => numbers.map(number => stories[number - 1]!.article_text);
+  const cases: [[number, number] | undefined, string[]][] = [
+    [[5, 10], text(1, 4, 5)],
+    [undefined, text(1, 2, 3)],
+  ];
+  for (const [edges, expected] of cases) {
+    const { root, startup, app } = await setup();
+    try {
+      const planner = CorpusStartupSchema.parse({
+        ...startup, run: { ...startup.run, run_id: RUN_ID },
+        harvest: { ...startup.harvest, run_id: RUN_ID, digest_date: DATE, git_sha: "a".repeat(40) },
+        publication: { selection_path: "backend/var/selected-articles.json", dispatch_count: 1, lease: crypto.randomUUID() },
+      });
+      await writeFile(join(root, "backend", "var", "selected-articles.json"), JSON.stringify(selection(stories)));
+      const baseline = join(root, startup.harvest.snapshot_root);
+      await unlink(join(baseline, "corpus.meta.json"));
+      await mkdir(join(baseline, "active"));
+      const admitted = new Date().toISOString();
+      await writeFile(join(baseline, namedCorpusPart(1)), ["a", "b", "c", "d"].map(tag => JSON.stringify({
+        version: ROLLING_CORPUS_VERSION, url_key: null, captured_at: admitted, admitted_at: admitted,
+        text: body(`held${tag}`, 20), truncated: false, publisher_id: null, substance_share: 0.9,
+      })).join("\n") + "\n");
+      const four = { ...settings, capacity_rows: 4, length_band_words: edges, length_band_floor_share: 1 / 3,
+        rotation: { ...settings.rotation, residence_days: 1 } };
+      const seal = await runCorpusOperation({
+        root, startup: planner, settings: four, maxItems: 3, signal: new AbortController().signal,
+      });
+      expect(seal.observation).toMatchObject({ status: "prepared", observed_items: 3, new_rows: 3, evicted_rows: 3 });
+      const stored = await readCorpusSnapshot(join(root, "backend", "var", "output", "corpus"), four,
+        new AbortController().signal);
+      const held = [...stored.parts.values()].flat().map(row => row.text);
+      expect(held.filter(value => value.startsWith("story")).sort()).toEqual(expected.sort());
+    } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
+  }
 });
 
 test("every fault carries only its closed code, never a detail of the input", () => {
