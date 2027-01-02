@@ -1,6 +1,7 @@
 /** Verify the cold Council CLI and owned child entrypoints without opening a model or writer. */
 import { join, resolve } from "node:path";
 import { bindCouncilModel } from "./bind-council-model";
+import { COUNCIL_JUDGES } from "./judges/register-council-judges";
 import { loadCouncilTenants } from "./load-council-tenants";
 import { readCouncilPlanningTimeout } from "./read-council-job-inputs";
 import { readCouncilRoster } from "./read-council-roster";
@@ -14,10 +15,9 @@ export async function checkCouncilRuntime() {
   await import("./run-council-machine-task");
   await import("./read-council-job-inputs");
   await import("./write-council-report");
-  await import("@idhazh/model-guardrails/preparation");
-  await import("@idhazh/content-similarity-judge/preparation");
-  await import("../../../services/model-guardrails/scripts/serve-guardrails-api");
-  await import("../../../services/content-similarity-judge/scripts/serve-similarity-judge-api");
+  for (const judge of COUNCIL_JUDGES) {
+    for (const load of judge.runtimeModules) await load();
+  }
   await import("../../../services/data-delivery/src/serve-delivery-api");
   const root = resolve(".");
   const configRoot = join(root, "config");

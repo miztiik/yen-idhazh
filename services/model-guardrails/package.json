@@ -15,7 +15,6 @@
     "./prepared-judge": "./src/judge-prepared-canary-shard.ts",
     "./model-runtime": "./src/load-model-runtime.ts",
     "./bound-model": "./src/read-bound-guardrails-model.ts",
-    "./judge-server-overrides": "./src/apply-judge-server-overrides.ts",
     "./startup": "./scripts/serve-guardrails-api.ts",
     "./canaries": "./src/load-canaries.ts",
     "./config-paths": "./src/declare-config-paths.ts",

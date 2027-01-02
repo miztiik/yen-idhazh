@@ -478,6 +478,10 @@ test('the work-shard runtime selects the checks of the APIs it prepares and of t
 	assert.equal(ciAnswer(['services/text-encoder/src/run-search-encoder-task.ts']).bun, true);
 });
 
+test('a change to the Council similarity draw wiring runs the owned encoder check', () => {
+	assert.equal(ciAnswer(['tools/council-caller/src/judges/run-content-similarity-judge.ts']).text_encoder, true);
+});
+
 test('a change to the workflow lint settings runs the workflow lint', () => {
 	assert.equal(ciAnswer(['.github/actionlint.yaml']).workflow_files, true);
 });

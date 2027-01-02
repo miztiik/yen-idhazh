@@ -1,9 +1,9 @@
 /** Name the standalone judge preset, then apply its validated overrides to the candidate copy. */
 import { join, resolve } from "node:path";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
+import { applyJudgeServerOverrides } from "@idhazh/llama-serving/judge-server-overrides";
 import { readServingConfigFile, readServingPreset } from "@idhazh/llama-serving/settings";
 import { z } from "zod";
-import { applyJudgeServerOverrides } from "../src/apply-judge-server-overrides";
 import { readGuardrailsJudgeConfig } from "../src/judge-canaries";
 
 const PresetDocument = z.looseObject({ summarizer: z.looseObject({}) });

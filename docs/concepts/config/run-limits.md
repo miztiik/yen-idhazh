@@ -54,7 +54,7 @@ The width is the one that would bite if it lived with a judge. A workflow that s
 
 What stayed with the work shard: `run.shard_timeout_minutes` and `run.shard_wrap_up_minutes` are the work shard's, a different stage with a different preamble, and `flush_every_pairs` is denominated in pairs, a unit only the content-similarity judge has.
 
-**The council's settings and `judge_names` share `config/llm_council.json`.** Registration is a config edit, not a code change, and an empty list stays legal. [The council owns that rule](../../architecture/publishing/llm-council.md#the-tenant-list-and-the-judge-in-it).
+**The council's settings and `judge_names` share `config/llm_council.json`.** Naming a compiled judge is a config edit, not a code change, and an empty list stays legal; a new judge also needs its compiled registry entry. [The council owns that rule](../../architecture/publishing/llm-council.md#the-tenant-list-and-the-judge-in-it).
 
 **And `shard_preamble_minutes` exists because the job's clock and the process's clock are not the same clock.** The platform starts counting at provisioning; the judging process starts after a checkout, a weights cache restore, a checksum verify and a health poll. Subtracting only the wrap-up reserve put the in-process deadline **after** GitHub's own kill whenever the model was slow to load - so on the one night the reserve was for, it protected nothing. The default of 13 minutes is one minute above the worst case those four steps have been measured at, which is 12.1 minutes. Raising the bound instead was refused: how long a unit may occupy a runner is the venue's policy against the platform ceiling and the nightly schedule, and no council number is derived from any judge's throughput.
 
