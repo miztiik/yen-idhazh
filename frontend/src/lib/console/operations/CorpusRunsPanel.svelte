@@ -170,9 +170,13 @@
 		<ChartMethod label="How Corpus harvester works">
 			{#snippet children(_close)}
 				<p>
-					Holds up to {formatInt(corpusConfig.capacity_rows)} articles. When full, a better article replaces a weaker
-					one{corpusConfig.residence_days === null ? '.'
-						: `; one well past the ${formatInt(corpusConfig.residence_days)}-day target may also just leave.`}
+					Holds up to {formatInt(corpusConfig.capacity_rows)} articles. When full,
+					{#if corpusConfig.headroom_rows > 0}
+						a better article replaces a weaker one{corpusConfig.residence_days === null ? '.'
+							: `; one well past the ${formatInt(corpusConfig.residence_days)}-day target may also just leave.`}
+					{:else}
+						an article leaves only when a better one replaces it, or it is an exact copy.
+					{/if}
 				</p>
 				<p>
 					% compares with the day before, at the same hour. Times are UTC{nextSlot === null ? '.' : `; next run ${nextSlot}.`}
