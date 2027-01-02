@@ -3,7 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { grouped } from '$lib/charts/series';
 	import type { MovementPolarity } from '$lib/charts/theme';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import CompactChartKey from '$lib/components/CompactChartKey.svelte';
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
 	import Panel from '$lib/components/Panel.svelte';
@@ -49,9 +49,9 @@
 				<div>
 					{#if block.title !== null}
 						<h4>
-							<ChartMethod label={`About ${block.title}`} text={block.title}>
+							<ExplainTip label={`About ${block.title}`} text={block.title}>
 								{#snippet children()}{#each block.about as line (line)}<p>{line}</p>{/each}{/snippet}
-							</ChartMethod>
+							</ExplainTip>
 						</h4>
 					{/if}
 					<HeadlineMetric

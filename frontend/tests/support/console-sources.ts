@@ -42,13 +42,13 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'describe-deviation.ts', 'DeviationIcon.svelte', 'DeviationMarks.svelte', 'draw-mark.ts', 'find-deviations.ts'
 	],
 	'src/lib/components': [
-		'ArchiveSearch.svelte', 'AskAboutStory.svelte', 'ChartMethod.svelte', 'ChartReadout.svelte', 'ChatAnswer.svelte', 'ChatComposer.svelte',
+		'ArchiveSearch.svelte', 'AskAboutStory.svelte', 'ChartReadout.svelte', 'ChatAnswer.svelte', 'ChatComposer.svelte',
 		'ChatEmptyState.svelte', 'ChatGlyph.svelte', 'ChatModelPicker.svelte', 'ChatRunLine.svelte', 'ChatSources.svelte',
 		'ChatTurnActions.svelte',
 		'ChoiceTiles.svelte', 'CompactChartKey.svelte',
 		'ConsoleNav.svelte', 'ConsoleRouteFrame.svelte', 'ConsoleRouteSheet.svelte', 'ConsoleWindowPopover.svelte', 'DayNotice.svelte',
 		'DayStamp.svelte', 'DeltaBadge.svelte',
-		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
+		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'ExplainTip.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
 		'FilterBar.svelte', 'FoundStories.svelte', 'HeadlineMetric.svelte', 'HorizonBeam.svelte', 'HotTopicDetail.svelte',
 		'InfoPopover.svelte', 'ItemMeta.svelte',
 		'ItemVisual.svelte', 'KpiCard.svelte', 'LensChips.svelte', 'ListenDock.svelte', 'ListenToList.svelte',

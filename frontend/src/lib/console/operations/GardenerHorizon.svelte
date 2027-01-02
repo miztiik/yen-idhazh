@@ -4,7 +4,7 @@
 	import { chartWidth, dayTicks, labelWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartLabels } from '$lib/charts/label-context';
 	import { markReadout, type ReadoutFacts, type SwatchMark } from '$lib/charts/readout';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import { longDate } from '$lib/format';
 	import GardenerMark from './GardenerMark.svelte';
 	import {
@@ -122,12 +122,12 @@
 
 <div class="horizon-section" data-readout-columns={days.length}>
 	<div class="horizon-heading">
-		<ChartMethod label="About Daily shards" text="Daily shards">
+		<ExplainTip label="About Daily shards" text="Daily shards">
 			{#snippet children()}
 				<strong>Daily shards</strong>
 				<p>{GARDENER_HELP_COPY.shards}</p>
 			{/snippet}
-		</ChartMethod>
+		</ExplainTip>
 		{#if fullWidth - plotWidth >= 1}<span>Scroll sideways for earlier days</span>{/if}
 	</div>
 
@@ -241,12 +241,12 @@
 					<span class="legend-item" class:muted={typeof item.count !== 'number' || item.count === 0}
 						data-gardener-legend={item.mark}>
 						<GardenerMark kind={item.mark} size={10} />
-						<ChartMethod label={`About ${item.label}`} text={item.label}>
+						<ExplainTip label={`About ${item.label}`} text={item.label}>
 							{#snippet children()}
 								<strong><GardenerMark kind={item.mark} size={11} />{item.label}</strong>
 								<p>{item.help}</p>
 							{/snippet}
-						</ChartMethod>
+						</ExplainTip>
 						<span class="legend-count">{item.count}</span>
 					</span>
 				{/each}

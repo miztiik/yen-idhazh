@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Is every ledger being compacted, and how has the number of ledgers moved? */
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import DeltaBadge from '$lib/components/DeltaBadge.svelte';
 	import KpiCard from '$lib/components/KpiCard.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
@@ -92,13 +92,13 @@
 </script>
 
 {#snippet compactedHeading()}
-	<ChartMethod label="About Compacted" text="Compacted">
+	<ExplainTip label="About Compacted" text="Compacted">
 		{#snippet children()}
 			<strong>Compacted</strong>
 			<p>Share of all registered ledgers. One is compacted when its newest packed day is recent and its last compaction finished, or when no day is old enough to pack yet.</p>
 			<p>Ledgers kept as one file a day or as a folder of files are never compacted. Each is listed with what the Gardener does instead.</p>
 		{/snippet}
-	</ChartMethod>
+	</ExplainTip>
 {/snippet}
 {#snippet compactedHeadline()}
 	<p class="headline">
@@ -118,12 +118,12 @@
 	headline={compactedHeadline} trend={compactedTrend} />
 
 {#snippet ledgersHeading()}
-	<ChartMethod label="About Ledgers" text="Ledgers">
+	<ExplainTip label="About Ledgers" text="Ledgers">
 		{#snippet children()}
 			<strong>Ledgers</strong>
 			<p>Registered ledgers, counted each day from when their family was added.</p>
 		{/snippet}
-	</ChartMethod>
+	</ExplainTip>
 {/snippet}
 {#snippet ledgersHeadline()}
 	<p class="headline">
