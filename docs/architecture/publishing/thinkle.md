@@ -81,7 +81,8 @@ If the model design misbehaves, set `pick_by` to `code` and `models_file` to a s
 - **Only hot events group headlines.** A hot topic's name holds no single claim to set a reply against.
 - **The names are invented by the prompt, not swapped by code.** Code that finds and swaps names cannot be complete and needs lists kept by hand; a list of banned names in the prompt would prime the model to use them.
 - **The writer gets the headline and no invented world, recipe or example.** A recipe and an example made jokes stiff and alike. The full invented world made every joke quote the same newspaper and its small print, and one line naming it made most jokes repeat the world's name.
-- **The prompt asks for short lines and a three-word title.** Without that, no sampling setting got more than 3 of 8 test drafts to fit the panel.
+- **The writer samples as the model's maker recommends:** temperature 0.6, top-p 0.95, top-k 20. In a test on eight headlines it gave the best jokes; a presence penalty made them ramble, and a repeat penalty made every line too long.
+- **The prompt asks for a three-word title and no line length.** Asked for at most 15 words a line, the writer wrote flat jokes, so the panel allows longer lines instead.
 - **Small batches, then at most twenty for the pick.** Models choose worse from longer lists ([study](https://arxiv.org/abs/2609.32809)).
 - **The judge reasons for 768 tokens.** At 128 it spent them restating its task and passed a real city as invented.
 - **No step plays a writers' room.** In a [2026 writing task](https://aclanthology.org/2026.semeval-1.454/) a simple prompt tied for first. The judge never picks among drafts: it scored a weak exchange 2 out of 3.
