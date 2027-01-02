@@ -13,8 +13,7 @@
 	const checks = $derived(run === null ? [] : [
 		['Satire', run.is_satire ? 'Yes' : 'No'],
 		['Real names', run.names_flagged === 0 ? 'None caught' : `${run.names_flagged} caught`],
-		['Punches down', run.punches_down ? 'Yes' : 'No'],
-		['Hidden line', run.hidden_adds ? 'Adds a turn' : 'Dropped or none']
+		['Punches down', run.punches_down ? 'Yes' : 'No']
 	]);
 </script>
 

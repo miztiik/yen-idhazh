@@ -51,6 +51,7 @@ const SHARED_COMPONENTS: readonly (readonly [string, string, string, readonly Re
 	['$lib/components/SlidingGroove.svelte', 'src/lib/components/SlidingGroove.svelte', 'SlidingGroove', []],
 	['$lib/components/Reserved.svelte', 'src/lib/components/Reserved.svelte', 'Reserved', []],
 	['$lib/charts/d3/EmptyState.svelte', 'src/lib/charts/d3/EmptyState.svelte', 'EmptyState', []],
+	['$lib/components/DeltaBadge.svelte', 'src/lib/components/DeltaBadge.svelte', 'DeltaBadge', []],
 	['$lib/components/HeadlineMetric.svelte', 'src/lib/components/HeadlineMetric.svelte', 'HeadlineMetric', []],
 	['$lib/charts/flag-deviations/DeviationIcon.svelte', 'src/lib/charts/flag-deviations/DeviationIcon.svelte', 'DeviationIcon', []],
 	['$lib/components/PanelActions.svelte', 'src/lib/components/PanelActions.svelte', 'PanelActions', []],

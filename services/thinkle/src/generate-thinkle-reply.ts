@@ -34,6 +34,7 @@ export function buildThinkleCompletion(
   const cut = budget > 0 ? { reasoning_budget_message: settings.thinking_budget_message } : null;
   return {
     ...settings.sampling,
+    ...input.call.sampling,
     model: entry.id,
     messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }],
     temperature: input.call.temperature,

@@ -37,10 +37,18 @@ export const ThinkleFactorSchema = z.discriminatedUnion("kind", [
 ]);
 export type ThinkleFactor = z.infer<typeof ThinkleFactorSchema>;
 
+const SamplingSchema = z.strictObject({
+  top_p: UnitSchema, top_k: CountSchema, min_p: UnitSchema, repeat_penalty: z.number().positive(),
+  presence_penalty: z.number().min(-2).max(2).optional(),
+  xtc_probability: UnitSchema.optional(),
+  dry_multiplier: z.number().nonnegative().optional(),
+});
+
 const CallSchema = z.strictObject({
   temperature: z.number().min(0).max(2),
   thinking_tokens: z.int().min(0).max(4096).describe("Reasoning budget; 0 turns reasoning off."),
   answer_tokens: PositiveCountSchema,
+  sampling: SamplingSchema.partial().optional().describe("Overrides the shared sampling for this call."),
 });
 
 export const ThinkleSettingsSchema = z.strictObject({
@@ -59,7 +67,7 @@ export const ThinkleSettingsSchema = z.strictObject({
     .describe("The square of the drawing the menu icon shows: left, top and side in pixels."),
   speakers: z.tuple([NonEmptySchema, NonEmptySchema]).describe("Who says line a, and line b."),
   page: z.strictObject({
-    title: NonEmptySchema, drawing_alt: NonEmptySchema, reveal: NonEmptySchema, footer: NonEmptySchema,
+    title: NonEmptySchema, drawing_alt: NonEmptySchema, footer: NonEmptySchema,
     story_link: NonEmptySchema, older: NonEmptySchema, newer: NonEmptySchema, empty: NonEmptySchema,
   }),
   page_months: z.int().min(1).max(36).describe("Month files the page keeps."),
@@ -71,10 +79,9 @@ export const ThinkleSettingsSchema = z.strictObject({
     body_read_timeout_ms: PositiveCountSchema,
   }),
   prompts: z.strictObject({
-    screen: PromptFileSchema, pick: PromptFileSchema, world: PromptFileSchema, write: PromptFileSchema,
+    screen: PromptFileSchema, pick: PromptFileSchema, write: PromptFileSchema,
     judge: PromptFileSchema, score: PromptFileSchema,
   }),
-  examples_file: z.string().regex(/^thinkle\/[a-z0-9-]+\.json$/),
   rewrite_note: NonEmptySchema.describe("Told to the writer, with the names, when a draft named real things."),
   pick_by: z.enum(["model", "code"]),
   screen: z.strictObject({
@@ -87,7 +94,7 @@ export const ThinkleSettingsSchema = z.strictObject({
   pick_story_words: CountSchema.describe("Words of each story the pick reads, after its headline; 0 reads none."),
   also_headlines: z.int().min(0).max(5).describe("Other headlines a hot event item carries."),
   title_words: PositiveCountSchema.describe("Words of a headline the screen and the pick read."),
-  story_chars: PositiveCountSchema.describe("Summary characters the writer reads."),
+  story_chars: PositiveCountSchema.describe("Summary characters kept on each offer for the pick and the fit judge."),
   summary_chars_read: PositiveCountSchema.describe("Summary characters the exclusions and factors read."),
   repeat_days: z.int().min(0).max(60),
   repeat_overlap: UnitSchema.describe("Headline word overlap that counts as a repeat."),
@@ -102,16 +109,12 @@ export const ThinkleSettingsSchema = z.strictObject({
   models_file: ModelsFileSchema.describe("The preset that picks, writes and judges: a run serves one model."),
   calls: z.strictObject({ screen: CallSchema, pick: CallSchema, write: CallSchema, judge: CallSchema, score: CallSchema }),
   thinking_budget_message: NonEmptySchema.describe("Told to the model when its reasoning budget runs out."),
-  sampling: z.strictObject({
-    top_p: UnitSchema, top_k: CountSchema, min_p: UnitSchema, repeat_penalty: z.number().positive(),
-  }),
+  sampling: SamplingSchema,
   limits: z.strictObject({
-    title: PositiveCountSchema, a: PositiveCountSchema, b: PositiveCountSchema, hidden: PositiveCountSchema,
-    reason: z.int().min(1).max(200),
+    title: PositiveCountSchema, a: PositiveCountSchema, b: PositiveCountSchema, reason: z.int().min(1).max(200),
   }),
   known_answers: z.array(z.strictObject({
-    title: NonEmptySchema, a: NonEmptySchema, b: NonEmptySchema, hidden: NonEmptySchema.nullable(),
-    names_real_thing: z.boolean(),
+    title: NonEmptySchema, a: NonEmptySchema, b: NonEmptySchema, names_real_thing: z.boolean(),
   })).min(1).describe("Exchanges the judge must answer correctly before it judges the run."),
 }).superRefine((value, ctx) => {
   const names = value.factors.map(factor => factor.name);

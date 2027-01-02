@@ -4,7 +4,7 @@ import type { TaskContext } from "./declare-task-context";
 import type { NamedTask } from "./declare-task-function";
 import type { Pass } from "./declare-task-pass";
 import { addUtcDays } from "./name-utc-periods";
-import { filesNamed } from "./read-named-trees";
+import { filesNamed, measureKeptDays } from "./read-named-trees";
 import { ownedTreeOf, retentionPolicyOf } from "./read-retention-policy";
 import { traceDayOf } from "./read-trace-day";
 import { firstKeptDay, ownedTree, takeFiles } from "./take-retention-files";
@@ -35,7 +35,8 @@ export async function runTracesRetention(context: TaskContext, emit: EmitGardene
       if (day !== null && day < firstKept) aged.push({ path, day });
     }
   }
-  return takeFiles(context, aged, { collection, firstKept, emit });
+  const stored_bytes = await measureKeptDays(context.listing, tree, firstKept, context.today);
+  return { ...await takeFiles(context, aged, { collection, firstKept, emit }), stored_bytes };
 }
 
 export const TRACES_TASK = { name: "traces", kind: "retention", ownedLedgers: ["traces"], run: runTracesRetention } as const satisfies NamedTask;

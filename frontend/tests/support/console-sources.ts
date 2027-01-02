@@ -47,7 +47,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'ChatTurnActions.svelte',
 		'ChoiceTiles.svelte', 'CompactChartKey.svelte',
 		'ConsoleNav.svelte', 'ConsoleRouteFrame.svelte', 'ConsoleRouteSheet.svelte', 'ConsoleWindowPopover.svelte', 'DayNotice.svelte',
-		'DayStamp.svelte',
+		'DayStamp.svelte', 'DeltaBadge.svelte',
 		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
 		'FilterBar.svelte', 'FoundStories.svelte', 'HeadlineMetric.svelte', 'HorizonBeam.svelte', 'HotTopicDetail.svelte',
 		'InfoPopover.svelte', 'ItemMeta.svelte',
@@ -103,10 +103,11 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'run-timeline.ts', 'shard-rates.ts', 'site-cost-per-item.ts', 'stage-timings.ts', 'visual-attempts.ts', 'visual-refusals.ts'
 	],
 	'src/lib/console/operations': [
-		'GardenerActivity.svelte', 'GardenerDayReceipt.svelte', 'GardenerHorizon.svelte', 'GardenerMark.svelte', 'LiveTelemetryPanel.svelte', 'OutcomeSwatch.svelte', 'PagesPublicationPanel.svelte',
+		'CompactionCoverage.svelte', 'GardenerActivity.svelte', 'GardenerDayReceipt.svelte', 'GardenerHorizon.svelte', 'GardenerMark.svelte',
+		'LedgerRankingPanel.svelte', 'LedgerStoragePanel.svelte', 'LedgerTrendChart.svelte', 'LiveTelemetryPanel.svelte', 'OutcomeSwatch.svelte', 'PagesPublicationPanel.svelte',
 		'CorpusAgeChart.svelte', 'CorpusCadencePlot.svelte', 'CorpusFlowPlot.svelte', 'CorpusHeadlines.svelte', 'CorpusRunsPanel.svelte',
 		'corpus-charts.ts', 'corpus-day-ages.ts', 'corpus-day-flow.ts', 'corpus-run-rows.ts',
-		'gardener-activity.ts', 'gardener-reports.ts', 'layout-gardener-attempts.ts', 'live-telemetry.ts', 'operation-reads.svelte.ts', 'pages-publication.ts', 'status-block-rules.ts', 'tabs.ts'
+		'gardener-activity.ts', 'gardener-reports.ts', 'layout-gardener-attempts.ts', 'ledger-colours.ts', 'ledger-coverage.ts', 'ledger-deviations.ts', 'ledger-storage.ts', 'live-telemetry.ts', 'operation-reads.svelte.ts', 'pages-publication.ts', 'status-block-rules.ts', 'tabs.ts'
 	],
 	'src/lib/console/model': [
 		'rows.ts', 'call-ending.ts', 'faithfulness.ts', 'summary-length.ts',

@@ -16,7 +16,7 @@ export function fileThinklePage(site: string): void {
 			date: DATE, run_id: SCORE_RUN_ID, item_id: 'ai-01', title: 'Permits',
 			a: 'The Rule Board promises permits within a day.',
 			b: 'Splendid. I have brought a tent to find out which day.',
-			hidden: 'The tent needs its own permit.'
+			hidden: null
 		}]
 	});
 	mkdirSync(folder, { recursive: true });

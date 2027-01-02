@@ -8,7 +8,7 @@ import { VerdictSchema } from "./read-similarity-config";
 import { canonicalSimilarityJson } from "./canonical-similarity-json";
 import { shaText } from "./similarity-digests";
 
-const REASK = "Do these two report on the exact same event? Return a JSON object with verdict YES, NO or UNCLEAR.";
+const REASK = "Do these two report the same main event? Return a JSON object with verdict YES or NO.";
 export const similarityUserTurn = (left: string, right: string) =>
   `First:\n${untrustedBlock(left)}\n\nSecond:\n${untrustedBlock(right)}\n\n${REASK}`;
 

@@ -136,10 +136,15 @@ async function stageEvaluationConfig(baseRoot: string, promptOverride?: string):
     prompt_files: { compare_articles: string };
   };
 
+  // A plain override prompt has no explanation section, so its staged judge asks for verdicts only.
+  const judgeBytes = await readFile(join(DEFAULT_CONFIG_DIR, "judges", "content-similarity-judge.json"));
+  const stagedJudge = promptOverride === undefined ? judgeBytes
+    : Buffer.from(JSON.stringify({ ...JSON.parse(judgeBytes.toString()), explanation: { enabled: false, max_chars: 140 } }));
+
   const filesToCopy = [
     ["cluster-stories/settings.json", await readFile(join(DEFAULT_CONFIG_DIR, "cluster-stories", "settings.json"))],
     ["cluster-stories/presets/initial.json", await readFile(join(DEFAULT_CONFIG_DIR, "cluster-stories", "presets", "initial.json"))],
-    ["judges/content-similarity-judge.json", await readFile(join(DEFAULT_CONFIG_DIR, "judges", "content-similarity-judge.json"))],
+    ["judges/content-similarity-judge.json", stagedJudge],
     ["judges/content-similarity-canaries.json", await readFile(join(DEFAULT_CONFIG_DIR, "judges", "content-similarity-canaries.json"))],
     ["judges/content-similarity-evaluation.json", Buffer.from(JSON.stringify({
       max_cases: 200,

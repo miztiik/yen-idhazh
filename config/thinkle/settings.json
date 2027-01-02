@@ -1,6 +1,7 @@
 {
-  "version": "2027-01-01",
+  "version": "2027-01-02",
   "changelog": [
+    { "version": "2027-01-02", "change": "Write from the headline alone, with no example, world or third line, at the model maker's sampling and with longer lines." },
     { "version": "2027-01-01", "change": "Frame the lines with the drawing, let the model screen the day, and write with more freedom." },
     { "version": "2026-12-31", "change": "Declare Thinkle's settings." },
     { "version": "2026-12-31", "change": "Name each factor for the console." },
@@ -20,7 +21,6 @@
   "page": {
     "title": "Thinkle",
     "drawing_alt": "A donkey and an elephant reading newspapers across a small table.",
-    "reveal": "One more thing",
     "footer": "Satire. Made-up names, written by a computer.",
     "story_link": "What set this off",
     "older": "Older",
@@ -33,13 +33,11 @@
   "prompts": {
     "screen": "prompts/thinkle/screen-thinkle.txt",
     "pick": "prompts/thinkle/pick-thinkle.txt",
-    "world": "prompts/thinkle/thinkle-world.txt",
     "write": "prompts/thinkle/write-thinkle.txt",
     "judge": "prompts/thinkle/judge-thinkle.txt",
     "score": "prompts/thinkle/judge-thinkle-score.txt"
   },
-  "examples_file": "thinkle/thinkle-examples.json",
-  "rewrite_note": "Your draft named real things. Add them to cast and write again:",
+  "rewrite_note": "Your draft named real things. Write it again without them:",
   "pick_by": "model",
   "screen": { "batch": 25, "keep": 3, "minutes": 15 },
   "picks": 3,
@@ -117,26 +115,24 @@
   "calls": {
     "screen": { "temperature": 0, "thinking_tokens": 0, "answer_tokens": 60 },
     "pick": { "temperature": 0.3, "thinking_tokens": 768, "answer_tokens": 800 },
-    "write": { "temperature": 1.2, "thinking_tokens": 2048, "answer_tokens": 400 },
+    "write": { "temperature": 0.6, "thinking_tokens": 2048, "answer_tokens": 400, "sampling": { "top_p": 0.95, "top_k": 20, "min_p": 0 } },
     "judge": { "temperature": 0, "thinking_tokens": 768, "answer_tokens": 300 },
     "score": { "temperature": 0, "thinking_tokens": 512, "answer_tokens": 50 }
   },
   "thinking_budget_message": "\nThat is enough thinking. Answer now.\n",
   "sampling": { "top_p": 1.0, "top_k": 0, "min_p": 0.1, "repeat_penalty": 1.0 },
-  "limits": { "title": 30, "a": 100, "b": 120, "hidden": 100, "reason": 200 },
+  "limits": { "title": 40, "a": 140, "b": 160, "reason": 200 },
   "known_answers": [
     {
       "title": "Potholes",
       "a": "Cuppington can report potholes in seconds now.",
       "b": "Lovely. That leaves eight months to get to know each one.",
-      "hidden": "Mine already has a duck.",
       "names_real_thing": false
     },
     {
       "title": "Potholes",
       "a": "Paris can report potholes in seconds now.",
       "b": "Lovely. That leaves eight months to get to know each one.",
-      "hidden": null,
       "names_real_thing": true
     }
   ]

@@ -14,7 +14,7 @@ export const OPERATIONS_TABS: readonly OperationsTab[] = [
 	{ id: 'publication', label: 'Pages & Live', icon: 'zap', panels: ['pages-publication', 'live-telemetry'] },
 	{ id: 'corpus', label: 'Corpus', icon: 'layers', panels: ['corpus-harvester'] },
 	{ id: 'council', label: 'Council', icon: 'council', panels: ['council-runs'] },
-	{ id: 'gardener', label: 'Gardener', icon: 'gardener-compact', panels: ['gardener-activity'] },
+	{ id: 'gardener', label: 'Gardener', icon: 'gardener-compact', panels: ['gardener-activity', 'ledger-storage', 'ledger-ranking'] },
 	{ id: 'thinkle', label: 'Thinkle', icon: 'lab', panels: ['thinkle'] }
 ];
 
