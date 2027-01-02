@@ -14,15 +14,15 @@
         "score_moved": true
       }
     ],
-    "compared_from": "2026-10-04"
+    "compared_from": "2026-10-05"
   },
   "compaction_lag_days": 0,
-  "covers_through": "2027-01-01",
-  "generated_at": "2027-01-02T00:19:23Z",
+  "covers_through": "2027-01-02",
+  "generated_at": "2027-01-02T02:47:24Z",
   "routes": [
-    {"carries": "The model spent 38 h 42 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
-    {"carries": "This day ran in 9 runs, 2.59x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 1,"worst": "2 articles read only in part"},
-    {"carries": "781 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 2,"worst": "free swap fell to 3068.8 MB"},
+    {"carries": "The model spent 3 h 2 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
+    {"carries": "This day ran as one run, so there is nothing to compare it against.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 0,"worst": null},
+    {"carries": "82 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 2,"worst": "free swap fell to 3057.9 MB"},
     {"carries": "Summary measurements and writing costs are on Summaries.","description": "Which stories the day merged, and how close the merge line sits to pairs a person marked apart.","href": "/console/judgement/","id": "judgement","label": "Judgement","severity": 0,"worst": null},
     {"carries": "45 feeds rested over these 606 runs.","description": "Who supplied the day, and how far each feed is discounted.","href": "/console/voices/","id": "voices","label": "Voices","severity": 2,"worst": "27 feeds discounted to the floor"},
     {"carries": "Every published ledger the other routes draw from, open to a question of your own.","description": "What the ledgers hold, and whatever you ask of them.","href": "/console/data-explorer/","id": "data-explorer","label": "Data explorer","severity": 0,"worst": null}
@@ -353,32 +353,24 @@
         ]
       }
     ],
-    "compared_from": "2026-10-04"
+    "compared_from": "2026-10-05"
   },
   "size": {
-    "articles_to_cap": 379075,
-    "bytes": 143273367,
-    "cap_fraction": 0.13343372102826834,
-    "left_mb": 887.3638696670532,
+    "articles_to_cap": 378254,
+    "bytes": 143478986,
+    "cap_fraction": 0.1336252186447382,
+    "left_mb": 887.1677761077881,
     "measured_days": 89,
-    "sentence": "136.6 MB of the 1 GB limit - room for about 379,000 more articles."
+    "sentence": "136.8 MB of the 1 GB limit - room for about 378,000 more articles."
   },
   "verdict": {
-    "date": "2027-01-01",
+    "date": "2027-01-02",
     "health": "green",
     "more_runs": 0,
     "runs": [
-      {"health": "green","label": "Run 1 ran clean"},
-      {"health": "green","label": "Run 2 ran clean"},
-      {"health": "green","label": "Run 3 ran clean"},
-      {"health": "green","label": "Run 4 ran clean"},
-      {"health": "green","label": "Run 5 ran clean"},
-      {"health": "green","label": "Run 6 ran clean"},
-      {"health": "green","label": "Run 7 ran clean"},
-      {"health": "green","label": "Run 8 ran clean"},
-      {"health": "green","label": "Run 9 ran clean"}
+      {"health": "green","label": "Run 1 ran clean"}
     ],
-    "sentence": "2027-01-01 ran 9 runs and published 781 of 781 planned items. Every run finished clean."
+    "sentence": "2027-01-02 ran 1 run and published 82 of 82 planned items. Every run finished clean."
   },
   "version": "2026-10-11T21:00",
   "worst": {
