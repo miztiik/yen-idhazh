@@ -1,6 +1,6 @@
 # What gets summarized
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2027-01-02
 
 The knobs that decide how much of an article is read, whether it is summarized
 at all, and what a digest summary needs to publish. The truncation cap bounds
@@ -69,8 +69,10 @@ break, or at a word when no paragraph fits, leaves the headline out, and records
 - `config/prompts/write-digest-summary.txt`, the system text every item shares,
   takes `max_verbatim_words` (longest quoted phrase) and `max_title_words`
   (headline word guide).
-- `config/prompts/request-summary-length.txt` is one line added after each
-  article. The worker computes the word count from the article's words, counted
+- `config/prompts/request-summary-length.txt` is added after each article: the
+  length ask, then one line saying a note written to summaries is not part of the
+  story ([why](../../architecture/summarize/prompt.md#design-rationale)). The
+  worker computes the word count from the article's words, counted
   on the text sent after the input cap:
   `summary_words_ceiling * (1 - exp(-summary_share_of_source * words / summary_words_ceiling))`.
   A short article is asked for about `summary_share_of_source` (default 0.2) of
