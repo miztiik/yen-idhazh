@@ -23,7 +23,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'weights.ts'
 	],
 	'src/lib/charts': [
-		'ChartCrosshair.svelte', 'day-slots.ts', 'deviation-mark.ts', 'fleet-cache.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',
+		'ChartCrosshair.svelte', 'day-slots.ts', 'fleet-cache.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',
 		'colour-scheme.ts', 'fleet-identity.ts', 'lock-readout-height.ts', 'machine-colour.ts', 'machine-name.ts',
 		'label-context.ts', 'machine.ts', 'measured-trend.ts', 'ordered-matrix.ts', 'rank.ts', 'readout.ts', 'round-bar-top.ts', 'run-history.ts', 'run-yield.ts', 'series.ts',
 		'skeleton.ts', 'sparkline.ts', 'stack-types.ts', 'targetbar.ts',
@@ -38,13 +38,16 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'status-block-style.ts', 'StatusBlocks.svelte', 'statusBlocks.ts', 'TileStrip.svelte', 'tileStrip.ts',
 		'TimingBubbles.svelte', 'timingBubbles.ts', 'trialGains.ts'
 	],
+	'src/lib/charts/flag-deviations': [
+		'describe-deviation.ts', 'DeviationIcon.svelte', 'DeviationMarks.svelte', 'draw-mark.ts', 'find-deviations.ts'
+	],
 	'src/lib/components': [
 		'ArchiveSearch.svelte', 'AskAboutStory.svelte', 'ChartMethod.svelte', 'ChartReadout.svelte', 'ChatAnswer.svelte', 'ChatComposer.svelte',
 		'ChatEmptyState.svelte', 'ChatGlyph.svelte', 'ChatModelPicker.svelte', 'ChatRunLine.svelte', 'ChatSources.svelte',
 		'ChatTurnActions.svelte',
 		'ChoiceTiles.svelte', 'CompactChartKey.svelte',
 		'ConsoleNav.svelte', 'ConsoleRouteFrame.svelte', 'ConsoleRouteSheet.svelte', 'ConsoleWindowPopover.svelte', 'DayNotice.svelte',
-		'DayStamp.svelte', 'DeviationIcon.svelte',
+		'DayStamp.svelte',
 		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
 		'FilterBar.svelte', 'FoundStories.svelte', 'HeadlineMetric.svelte', 'HorizonBeam.svelte', 'HotTopicDetail.svelte',
 		'InfoPopover.svelte', 'ItemMeta.svelte',
@@ -117,7 +120,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/console/voices': [
 		'record.ts', 'feed-record.ts', 'source-health.ts', 'source-yield.ts', 'feeds-failed.ts', 'feed-failure-preview.ts',
 		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts', 'classification.ts', 'tabs.ts',
-		'article-mix.ts', 'article-mix.svelte.ts', 'slot-mix.ts', 'mix-view.svelte.ts', 'top-voices.ts', 'failing-feed-counts.ts', 'feed-health-mix.svelte.ts',
+		'article-mix.ts', 'article-mix.svelte.ts', 'slot-mix.ts', 'mix-view.svelte.ts', 'failing-feed-counts.ts', 'feed-health-mix.svelte.ts',
+		'publisher-articles.ts', 'publisher-breadth.ts', 'top-publishers.ts', 'PublisherBreadthPanel.svelte',
 		'SourceHealthPanel.svelte', 'FeedsFailedPanel.svelte', 'FeedTiles.svelte', 'FeedFailurePreview.svelte', 'FeedDayGrid.svelte',
 		'RetiringPanel.svelte',
 		'RankingDiscountPanel.svelte', 'WhyChosenPanel.svelte', 'MixPanel.svelte'

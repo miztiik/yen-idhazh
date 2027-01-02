@@ -15,7 +15,7 @@
  * hover. Every measured console renderer supplies its same typed readings to
  * the additive tooltip; keyboard and touch still reach the strip or printed facts.
  */
-import type { DeviationSide } from './deviation-mark';
+import type { DeviationMark } from './flag-deviations/draw-mark';
 import { createHoverReadout, type HoverReadout } from './readout-hover';
 
 /** One reading as a chart hands it over. A number is formatted by its series;
@@ -53,7 +53,7 @@ export interface ReadoutLine {
 	swatch: string | null;
 	swatchMark?: SwatchMark;
 	/** The triangle the plot puts beside this reading. */
-	deviation?: DeviationSide;
+	deviation?: DeviationMark;
 }
 
 /** One series as a chart hands it to `readoutOf`. */

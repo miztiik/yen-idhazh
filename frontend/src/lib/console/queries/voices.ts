@@ -20,10 +20,16 @@ export const whyChosenQuery = {
 	span: 'newest-day'
 } as const satisfies DeclaredPanelQuery;
 
-export const topVoicesQuery = {
-	name: 'topVoicesQuery', ledger: 'item-health',
-	columns: ['date', 'run_id', 'item_id', 'source_id', 'outcome'],
+export const publishedArticlesQuery = {
+	name: 'publishedArticlesQuery', ledger: 'item-health',
+	columns: ['date', 'run_id', 'item_id', 'url_key', 'outcome'],
 	where: [{ column: 'outcome', op: '=', value: 'ok' }],
+	span: 'window'
+} as const satisfies DeclaredPanelQuery;
+
+export const selectedPublishersQuery = {
+	name: 'selectedPublishersQuery', ledger: 'selected-articles',
+	columns: ['date', 'run_id', 'url_key', 'publisher_id'],
 	span: 'window'
 } as const satisfies DeclaredPanelQuery;
 

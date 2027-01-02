@@ -2,6 +2,6 @@
 import type { RouteExpect } from './index';
 
 export const EXPECT: RouteExpect | null = {
-	windowed: ['top-voices'],
+	windowed: ['top-publishers', 'publisher-breadth'],
 	dailyTable: false
 };
