@@ -6,7 +6,7 @@ import { readConsoleBandHostEvidence } from "./read-console-band-host-evidence";
 import { readConsoleCheckerHistory } from "./read-console-checker-history";
 import { readConsoleDayCounts } from "./read-console-day-counts";
 import { readConsoleManifestHistory } from "./read-console-manifest-history";
-import { readDayMetricsLedger } from "./read-day-metrics-ledger";
+import { readDayLedgerRows } from "./read-day-ledger-rows";
 import { serializeConsoleBand } from "./serialize-console-band";
 
 type Settings = Pick<ConsoleBandInputs,
@@ -41,7 +41,7 @@ export async function prepareConsoleBand(input: {
       stateRoot, configRoot, days: daysAscending(hostFirst.toISOString().slice(0, 10), history.anchor),
     }),
     newest === undefined ? Promise.resolve(null)
-      : readDayMetricsLedger({ stateRoot, configRoot, date: newest.date, ledger: "item-health" }),
+      : readDayLedgerRows({ stateRoot, configRoot, date: newest.date, ledger: "item-health" }),
     readConsoleDayCounts({ digestRoot, dates: history.manifests.map(manifest => manifest.date) }),
   ]);
   const band = composeConsoleBand({

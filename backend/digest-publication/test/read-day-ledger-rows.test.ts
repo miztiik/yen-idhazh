@@ -12,9 +12,8 @@ import { serializeRowsBytes } from "../../../packages/ledger-file-writer/src/par
 import { serializeParquet } from "../../../packages/ledger-file-writer/src/parquet/wasm-serializer";
 import type { LogicalField, ScalarKind } from "../../../packages/ledger-file-writer/src/parquet/row-digest";
 import { buildIdentityCells } from "../../../packages/ledger-file-writer/src/row-identity";
-import { readDayMetricsLedger } from "@idhazh/digest-publication/day-metrics-ledger";
+import { readDayLedgerRows } from "@idhazh/digest-publication/day-ledger-rows";
 import { prepare } from "../src/operator-ledger-layout";
-import { prepareDayMetrics } from "../src/prepare-day-metrics";
 import { readConsoleCheckerHistory } from "../src/read-console-checker-history";
 import { readOperatorLedgerDays, readOperatorLedgerHistory } from "../src/read-operator-ledger";
 import { readCompactPeriodOnce } from "../src/read-operator-ledger-days";
@@ -30,7 +29,7 @@ async function fixture(path: string): Promise<Row> {
 }
 
 async function withState(run: (state: string) => Promise<void>) {
-  const state = join(root, "backend", "digest-publication", `.day-metrics-reader-${randomUUID()}`);
+  const state = join(root, "backend", "digest-publication", `.day-ledger-reader-${randomUUID()}`);
   await mkdir(state);
   try { await run(state); } finally { await rm(state, { recursive: true, force: true }); }
 }
@@ -38,7 +37,7 @@ async function withState(run: (state: string) => Promise<void>) {
 function writer(run: number, attempt = 1): WriterIdentity {
   return WriterIdentitySchema.parse({
     run_id: `${day}-${run}`, attempt, job: "work", shard: 0,
-    producer: "tests.day-metrics", git_sha: "a".repeat(40),
+    producer: "tests.day-ledger", git_sha: "a".repeat(40),
   });
 }
 
@@ -118,36 +117,6 @@ test("checker history uses its own nearest predecessor within one bounded span",
   });
 });
 
-test("prepares the named day record from settled ledger evidence", async () => {
-  await withState(async state => {
-    const clock = `${day}T08:00:00Z`;
-    const row: Row = { ...await fixture("eval-row/high.json"), date: day, run_id: `${day}-1` };
-    await file(state, "summary-quality-evals", [row], writer(1), 1);
-    const prepared = await prepareDayMetrics({
-      stateRoot: state, configRoot: join(root, "config"), date: day,
-      day: {
-        date: day, generated_at: clock, partial: false, items_planned: 0, items_failed: 0,
-        runs: [{ n: 1, at: clock, run_id: `${day}-1`, completed_at: clock, items_added: 0 }],
-        items: [],
-      },
-      manifest: {
-        date: day, runs: [{
-          run_id: `${day}-1`, n: 1, started_at: clock, completed_at: clock,
-          status: "completed", commit_sha: "a".repeat(40), runner: "test",
-          items_planned: 0, items_succeeded: 0, items_failed: 0, site_bytes: 0, site_files: 0,
-        }],
-      },
-    });
-    expect(prepared.write?.path).toBe("state/day-metrics/2026/08/21.json");
-    const written = JSON.parse(new TextDecoder().decode(prepared.write!.bytes));
-    expect(written).toMatchObject({
-      date: day, items_published: 0, model_id: row.model_id,
-      instruments: expect.arrayContaining([expect.objectContaining({ column: "hhem" })]),
-    });
-    expect(prepared.warnings).toEqual([]);
-  });
-});
-
 test("refuses a compact file whose envelope names a different day", async () => {
   await withState(async state => {
     const other = "2026-08-20";
@@ -158,7 +127,7 @@ test("refuses a compact file whose envelope names a different day", async () => 
     await index(state, "item-health", "yearly", []);
     await index(state, "item-health", "monthly", []);
     await index(state, "item-health", "daily", [{ ...result, covers: day }]);
-    const read = await readDayMetricsLedger({ stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "item-health" });
+    const read = await readDayLedgerRows({ stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "item-health" });
     expect(read.complete).toBe(false);
     expect(read.rows).toEqual([]);
     expect(read.warnings.map(warning => warning.kind)).toContain("compact");
@@ -176,7 +145,7 @@ test("settles real raw files by attempt, measurement key and machine evidence", 
     ], writer(1, 1), 1);
     await file(state, "summary-quality-evals", [{ ...oldNames, source_seen_word_count: sourceWords, model_id: "retry" }], writer(1, 2), 2);
     await file(state, "summary-quality-evals", [{ ...evalRow, run_id: `${day}-2`, model_id: "duplicate" }], writer(2), 3);
-    const scores = await readDayMetricsLedger({ stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals" });
+    const scores = await readDayLedgerRows({ stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals" });
     expect(scores.complete).toBe(true);
     expect(scores.rows).toHaveLength(1);
     expect(scores.rows[0]).toMatchObject({ model_id: "retry", source_words: sourceWords });
@@ -185,7 +154,7 @@ test("settles real raw files by attempt, measurement key and machine evidence", 
     const health = { ...await fixture("item-health-row/published.json"), date: day, run_id: `${day}-1` };
     await file(state, "item-health", [health], writer(1), 4, undefined, true);
     await file(state, "item-health", [{ ...health, machine_job: "work", machine_shard: 0 }], writer(2), 5);
-    const result = await readDayMetricsLedger({ stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "item-health" });
+    const result = await readDayLedgerRows({ stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "item-health" });
     expect(result.complete).toBe(true);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toMatchObject({ machine_job: "work", machine_shard: 0 });
@@ -198,7 +167,7 @@ test("reads historical coherence without reviving it in Parquet or JSON records"
       const fixtureRow = await fixture("eval-row/high.json");
       const row = { ...fixtureRow, date: day, run_id: `${day}-1`, coherence: 0.8 };
       await file(state, "summary-quality-evals", [row], writer(1), 1, undefined, json);
-      const result = await readDayMetricsLedger({
+      const result = await readDayLedgerRows({
         stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals",
       });
       expect(result.complete).toBe(true);
@@ -225,7 +194,7 @@ test("chooses the coarsest indexed period, ignores late raw and reports missing 
     await index(state, "summary-quality-evals", "yearly", [yearly]);
     await index(state, "summary-quality-evals", "monthly", [monthly]);
     await index(state, "summary-quality-evals", "daily", [daily]);
-    const read = () => readDayMetricsLedger({ stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals" });
+    const read = () => readDayLedgerRows({ stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals" });
     const fromYear = await read();
     expect(fromYear.rows.map(held => held.model_id)).toEqual(["year"]);
     await index(state, "summary-quality-evals", "yearly", []);
@@ -288,7 +257,7 @@ test("warns and continues when an index or one raw file cannot be read", async (
     await file(state, "summary-quality-evals", [row], writer(1), 1);
     await put(join(state, "raw", "summary-quality-evals", "2026", "08", "21", "bad.parquet"), "not a ledger");
     await put(join(state, "compact", "summary-quality-evals", "index", "yearly.json"), "not an index");
-    const result = await readDayMetricsLedger({
+    const result = await readDayLedgerRows({
       stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals",
     });
     expect(result.rows.map(held => held.model_id)).toEqual([String(row.model_id)]);
@@ -306,7 +275,7 @@ test("a missing daily index makes a partially indexed ledger incomplete", async 
     await index(state, "summary-quality-evals", "yearly", []);
     await index(state, "summary-quality-evals", "monthly", []);
 
-    const result = await readDayMetricsLedger({
+    const result = await readDayLedgerRows({
       stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals",
     });
 
@@ -326,7 +295,7 @@ test("degrades when named raw and compact paths are not regular entries", async 
     const row: Row = { ...await fixture("eval-row/high.json"), date: day, run_id: `${day}-1` };
     const rawDay = join(state, "raw", "summary-quality-evals", ...day.split("-"));
     await put(rawDay, "not a directory");
-    const raw = await readDayMetricsLedger({
+    const raw = await readDayLedgerRows({
       stateRoot: state, configRoot: join(root, "config"), date: day,
       ledger: "summary-quality-evals",
     });
@@ -345,7 +314,7 @@ test("degrades when named raw and compact paths are not regular entries", async 
     );
     await rm(candidate);
     await mkdir(candidate, { recursive: true });
-    const named = await readDayMetricsLedger({
+    const named = await readDayLedgerRows({
       stateRoot: state, configRoot: join(root, "config"), date: day,
       ledger: "summary-quality-evals",
     });

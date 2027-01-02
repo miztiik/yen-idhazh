@@ -2,7 +2,7 @@
 import { DateStampSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import {
-  ConsoleBandHostWarningSchema, DayMetricsWarningSchema, IncompatibleEmbeddingsWarningSchema,
+  ConsoleBandHostWarningSchema, DayLedgerWarningSchema, IncompatibleEmbeddingsWarningSchema,
   InvalidVectorWarningSchema, LedgerWriteSkippedSchema,
 } from "./declare-publisher-reader-warnings";
 
@@ -28,6 +28,6 @@ export const PublisherPerformanceGapDiagnosticSchema = z.strictObject({
 
 export const PublisherWarningDiagnosticSchema = z.discriminatedUnion("event", [
   PublisherSkippedHistoryDiagnosticSchema, PublisherPerformanceGapDiagnosticSchema,
-  DayMetricsWarningSchema, ConsoleBandHostWarningSchema, IncompatibleEmbeddingsWarningSchema,
+  DayLedgerWarningSchema, ConsoleBandHostWarningSchema, IncompatibleEmbeddingsWarningSchema,
   InvalidVectorWarningSchema, LedgerWriteSkippedSchema,
 ]);

@@ -62,27 +62,15 @@ export async function encodeCanarySearch(configRoot: string, request: unknown) {
   return { embeddings: encoded.embeddings, title_vectors: titleVectors };
 }
 
-export async function writeCanaryFixtureRecords(
-  digestRoot: string, stateRoot: string, configRoot: string, request: unknown,
-) {
-  const { date, dates } = z.strictObject({
-    date: DigestDateSchema, dates: z.array(DigestDateSchema),
-  }).parse(request);
-  if (new Set(dates).size !== dates.length || !dates.includes(date)) throw new Error("Invalid fixture day list");
+export async function writeCanarySearchIndexes(digestRoot: string, configRoot: string, request: unknown) {
+  const { dates } = z.strictObject({ dates: z.array(DigestDateSchema) }).parse(request);
+  if (new Set(dates).size !== dates.length) throw new Error("Invalid fixture day list");
   const paths = (stamp: string) => fixtureDayPath(digestRoot, stamp, "digest.json");
-  const [days, manifest, encoder] = await Promise.all([
+  const [days, encoder] = await Promise.all([
     Promise.all(dates.map(async stamp => DigestDaySchema.parse(JSON.parse(await readFile(paths(stamp), "utf8"))))),
-    Bun.file(fixtureDayPath(digestRoot, date, "run.json")).json(),
     fixtureSearchModel(configRoot),
   ]);
-  const day = days.find(candidate => candidate.date === date);
-  if (!day || days.some((held, index) => held.date !== dates[index])) throw new Error("Fixture day does not match its named file");
-  const { prepareDayMetrics } = await import("./prepare-day-metrics");
-  const metrics = await prepareDayMetrics({ stateRoot, configRoot, date, day, manifest });
-  for (const warning of metrics.warnings) writeEventLine(warning);
-  if (metrics.write !== null) {
-    await writeFixtureFile(join(stateRoot, ...metrics.write.path.split("/").slice(1)), metrics.write.bytes);
-  }
+  if (days.some((held, index) => held.date !== dates[index])) throw new Error("Fixture day does not match its named file");
   const { buildMonthSearchIndex, serializeMonthSearchIndex } = await import("./build-month-search-index");
   const indexRoot = join(dirname(digestRoot), "assist", "index");
   const months = [...new Set(dates.map(stamp => stamp.slice(0, 7)))].sort();
@@ -100,8 +88,7 @@ export async function writeCanaryFixtureRecords(
     await writeFixtureFile(join(indexRoot, `${month}.bin`), vectors);
     entryCount += index.entries.length;
   }
-  if (metrics.write === null) throw new Error(`No day metrics were written for ${date}`);
-  return { months: months.length, entries: entryCount, day_metrics: metrics.write.path };
+  return { months: months.length, entries: entryCount };
 }
 
 const consoleFacts = z.strictObject({

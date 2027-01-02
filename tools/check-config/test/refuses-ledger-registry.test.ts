@@ -41,14 +41,10 @@ const registryRefused: [knob: string, edit: (registry: Json) => void][] = [
   ["seen", (registry) => { family(registry, "feed-health").ledgers.push({ ...ledger(registry, "seen") }); }],
   ["traces", move("traces", "content-similarity-judge")],
   ["prefix", patch("pair-verdicts", { prefix: [] })],
-  ["day-metrics", (registry) => {
-    move("day-metrics", "content-similarity-judge")(registry);
-    patch("day-metrics", { prefix: ["content-similarity-judge", "day-metrics"] })(registry);
-  }],
   ["suffix", patch("traces", { suffix: ".json" })],
-  ["suffix", patch("day-metrics", { suffix: null })],
+  ["suffix", patch("traces", { grain: "day" })],
   ["suffix", patch("item-health", { suffix: ".json" })],
-  ["day-metrics", patch("day-metrics", { suffix: ".csv" })],
+  ["traces", patch("traces", { grain: "day", suffix: ".csv" })],
   ["gardener", patch("gardener", { prefix: ["gardener", "x"] })],
   ["pair-verdicts", patch("pair-verdicts", { prefix: ["content-similarity-judge", "deep"] })],
   ["prefix segment", patch("seen", { prefix: ["..", "elsewhere"] })],

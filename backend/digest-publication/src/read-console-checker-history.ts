@@ -1,7 +1,7 @@
 /** Which bounded scorer versions inform the console band's checker changes? */
 import { DateStampSchema } from "@idhazh/common-contracts";
 import { daysAscending } from "@idhazh/ledger-file-writer";
-import { readDayMetricsLedger } from "./read-day-metrics-ledger";
+import { readDayLedgerRows } from "./read-day-ledger-rows";
 
 export async function readConsoleCheckerHistory(input: {
   stateRoot: string;
@@ -23,9 +23,9 @@ export async function readConsoleCheckerHistory(input: {
   const prior = new Date(firstDate);
   prior.setUTCDate(prior.getUTCDate() - 1);
   const versions: Record<string, string[]> = {};
-  const warnings: Awaited<ReturnType<typeof readDayMetricsLedger>>["warnings"] = [];
+  const warnings: Awaited<ReturnType<typeof readDayLedgerRows>>["warnings"] = [];
   const read = async (date: string) => {
-    const result = await readDayMetricsLedger({
+    const result = await readDayLedgerRows({
       stateRoot: input.stateRoot, configRoot: input.configRoot,
       date, ledger: "summary-quality-evals",
     });

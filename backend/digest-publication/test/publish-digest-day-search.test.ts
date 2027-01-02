@@ -30,7 +30,7 @@ test("publishes without new vectors when the native encoder assets are unavailab
       admission,
       base: {
         day: null, fragments: [], manifest: null, publishedUrlKeys: new Set<string>(), monthDays: [],
-        chartPaths: new Set<string>(), scoreRows: [], healthRows: [],
+        chartPaths: new Set<string>(),
       },
       assembly: {
         completedAt: AT, sourceNames: {}, verticalNames: {},

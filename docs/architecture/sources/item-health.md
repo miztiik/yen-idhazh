@@ -10,8 +10,7 @@ shows where item evidence stops and the planner's feed rest or retirement begins
 
 **This ledger is the pipeline's spine.** It is the most granular record the
 pipeline keeps, and every other telemetry surface is derived from it - the
-native panel query answers, the day aggregate in
-`state/day-metrics/`, and the operator console. New
+native panel query answers, the console band and the operator console. New
 telemetry lands here first and is projected outward, rather than each surface
 growing its own ledger.
 
@@ -378,8 +377,7 @@ step that plans and draws a picture, and it is a stage the pipeline can name
 rather than a place an item can stop: an item whose picture failed still reaches
 the digest, so it leaves a `publish` row. `ItemHealthStageSchema` is the five this
 column accepts, so a row carrying `visual` cannot be written rather than being
-merely unusual. The day metrics' stage clock (`DayMetricsStageSchema`) names the
-step a clock was read at, which is not an ending, so it does hold `visual`.
+merely unusual.
 
 **A successful item leaves a `publish` row, so `summarize` rows are a failure
 count and nothing else.** The stage on the row is where the item STOPPED, not
@@ -894,7 +892,7 @@ by the row identity above. Authority: Fowler, over Carmack's original ruling.
 | Keep the worker's rows in the `items-*` artifact and raise its retention | The artifact is never committed and expires, so a longer retention delays the loss rather than preventing it. The committed row is what a later run and the console read. |
 | Let a worker record every item it was planned, not only the settled ones | An item the shard was interrupted on would be filed as a failure, and an append-only ledger cannot take that back. |
 | Add a visual-planning or render outcome column | Neither is a terminal item stage: a render failure degrades an item, never fails it. The run manifest and the day payload already carry what the planner did. |
-| Record a render failure as a `visual` row here | It would say the item stopped where it did not - the item publishes, shorter - and it would take one off the `publish` count that `day_metrics` and the console read. The row still shows it: a planned type with no rendered type. |
+| Record a render failure as a `visual` row here | It would say the item stopped where it did not - the item publishes, shorter - and it would take one off the `publish` count the console reads. The row still shows it: a planned type with no rendered type. |
 
 ## See also
 

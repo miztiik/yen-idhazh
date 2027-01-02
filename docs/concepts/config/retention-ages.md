@@ -137,8 +137,7 @@ Raw writes pack into lossless day files, months and years. The console's
 only through the item-health compaction declaration.
 
 **Retired copies have no retention policy.** The former public projection is
-gone. Native host-fingerprint compaction, item-health rows and state day-metrics
-remain.
+gone. Native host-fingerprint compaction and item-health rows remain.
 
 **This block sets the ages. Which policy a tree is under - fold, delete or keep
 - is [../adaptive-pruning.md](../adaptive-pruning.md)**, which is also where an age is

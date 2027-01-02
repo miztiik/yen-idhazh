@@ -78,7 +78,7 @@
 			summary: 'Assembly collects the worker artifacts, groups related stories, selects leading stories and writes the verified dated digest. Partial worker failure does not erase useful completed items.',
 			decision: 'A completed item enters the day. A failed item stays visible in the item-health records rather than silently replacing the run with an empty day.',
 			operation: 'The workflow calls the digest Publisher. It owns the story-assembly and lead-selection APIs before validating and landing the day.',
-			evidence: 'The day payload reaches frontend/public/digest. The published, item-health, run-shards and day-metrics records describe what landed.',
+			evidence: 'The day payload reaches frontend/public/digest. The published, item-health and run-shards records describe what landed.',
 			handoffs: [
 				{ kind: 'PUBLISH API', call: 'POST /api/2026-12-19/publish-digest-day' },
 				{ kind: 'PUBLISH API', call: 'POST /api/2026-12-28/assemble-story-day' },

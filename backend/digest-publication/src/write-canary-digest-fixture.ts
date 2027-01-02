@@ -62,11 +62,11 @@ async function run(command: string | undefined, root: string | undefined, state:
     return encodeCanarySearch(configRoot, request);
   }
   if (root !== undefined && command === "write-days") return writeDays(root, request);
+  if (root !== undefined && command === "write-search-indexes") {
+    const { writeCanarySearchIndexes } = await import("./write-canary-fixture-records");
+    return writeCanarySearchIndexes(root, configRoot, request);
+  }
   if (root !== undefined && state !== undefined) {
-    if (command === "write-records") {
-      const { writeCanaryFixtureRecords } = await import("./write-canary-fixture-records");
-      return writeCanaryFixtureRecords(root, state, configRoot, request);
-    }
     if (command === "write-console-band") {
       const { writeCanaryFixtureBand } = await import("./write-canary-fixture-records");
       return writeCanaryFixtureBand(root, state, configRoot, request);

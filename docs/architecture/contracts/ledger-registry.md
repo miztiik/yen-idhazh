@@ -113,12 +113,12 @@ checkout-relative POSIX receipt, and `checkTrustedParent` refuses a resolved
 parent outside the selected root. `maintenance/name-period-sources.ts` names
 the exact compact file and staging folder a period pass may use.
 
-The non-door ledgers - `traces`, `day-metrics`, `digest-fragments` and
-`topic-tree-view` - keep their own narrowly scoped address code in their owning
-producers. The first three compose the validated registry prefix rather than
-joining a hard-coded ledger name; the view is one file the browser reads too, so
-its contract declares the path. `covers` is the period the rows describe and
-never the day the job woke (CLAUDE.md section 2).
+The non-door ledgers - `traces`, `digest-fragments` and `topic-tree-view` -
+keep their own narrowly scoped address code in their owning producers. The
+first two compose the validated registry prefix rather than joining a
+hard-coded ledger name; the view is one file the browser reads too, so its
+contract declares the path. `covers` is the period the rows describe and never
+the day the job woke (CLAUDE.md section 2).
 
 Every ledger has a prefix, so nothing sits loose at the top of `state/`.
 
@@ -486,7 +486,7 @@ one family-wide lifecycle decision. Consent belongs to an entry because
 registration protects storage, while publication is a separate choice; neither
 family status nor the presence of files can safely stand in for that choice.
 
-**The last three folders joined the registry rather than keep their own names.** `traces`, `day-metrics` and `digest-fragments` were built by their owning modules from directory constants, and the state cleanup of the day protected them from a list typed into the sweep beside the registry. That list was a second place to forget a folder, and each constant was a second spelling of where a ledger lives - the two defects the registry exists to remove. Each is now a one-ledger family, its maintainer composes its paths from the registry, and the one file name a maintainer minted, a digest fragment's, is minted inside the package like every other name under `state/`. None of them moved: each builder lands on the bytes it built before, and a test holds it.
+**The last folders joined the registry rather than keep their own names.** `traces` and `digest-fragments` were built by their owning modules from directory constants, and the state cleanup of the day protected them from a list typed into the sweep beside the registry. That list was a second place to forget a folder, and each constant was a second spelling of where a ledger lives - the two defects the registry exists to remove. Each is now a one-ledger family, its maintainer composes its paths from the registry, and the one file name a maintainer minted, a digest fragment's, is minted inside the package like every other name under `state/`. None of them moved: each builder lands on the bytes it built before, and a test holds it.
 
 **No raw-and-compact operation invents a folder from a ledger name alone.**
 A hand-joined folder is right only until the registry moves the ledger, and

@@ -185,7 +185,7 @@ test("the supervisor forwards the events of the servers the Publisher runs and i
     event: "published-history-file-skipped", day: "2026-12-20",
     path: "state/compact/published/2026/12.parquet", reason: "unreadable-ledger-file",
   }, {
-    event: "day-metrics-ledger-read", ledger: "item-health", date: "2026-12-20", kind: "settled-cell",
+    event: "day-ledger-rows-read", ledger: "item-health", date: "2026-12-20", kind: "settled-cell",
     path: "raw/item-health/2026/12/20", cell: "machine_job",
   }, {
     event: "console-band-host-evidence", ledger: "host-fingerprint", day: "2026-12-20", kind: "index-missing",

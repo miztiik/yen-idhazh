@@ -168,10 +168,7 @@ no article reached. A changed tag definition changes its scores, so its floor is
 then read again from a new table.
 
 The consumer stores no target vectors, article vectors, scores or comparison
-matrices. Vectors exist only in the consuming process. New day-metrics records
-omit the retired `label_similarity` diagnostic; the optional field remains in
-the read contract for existing historical records. Historical state is not
-rewritten or deleted.
+matrices. Vectors exist only in the consuming process.
 
 ## Label decisions for prepared shards
 

@@ -229,7 +229,7 @@ Table L - rejected
   - 4.1 Split the item handoff schema from the ledger row schema.
   - 4.2 Retire the seven columns, change the key and bump the version.
   - 4.3 Stop the second, whole-article scoring pass.
-  - 4.4 Update the console faithfulness panel and its column list, day metrics and the digest checks.
+  - 4.4 Update the console faithfulness panel and its column list, and the digest checks.
 - **Files touched:**
   - packages/common-contracts/src/schemas/eval-row.schema.ts
   - packages/common-contracts/src/schemas/eval-handoff.schema.ts (new)

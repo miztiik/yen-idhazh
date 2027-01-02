@@ -19,7 +19,7 @@ const FAMILY_MEMBERS: Partial<Record<LedgerName, string>> = {
 };
 // Everything else files under raw and compact; a new tree filed by day is a decision, not an accident.
 const FILED_BY_DAY: Partial<Record<LedgerName, string>> = {
-  "day-metrics": "day .json", traces: "tree", "digest-fragments": "tree",
+  traces: "tree", "digest-fragments": "tree",
   // One file the newest run replaces, so nothing in it grows with the repository.
   "topic-tree-view": "tree",
 };
