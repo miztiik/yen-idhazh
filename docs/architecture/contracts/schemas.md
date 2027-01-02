@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2027-01-02
 
 The persisted-shape subsystem: where the schemas live, how a JSON Schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -729,7 +729,7 @@ A path with no folder is under `packages/common-contracts/src/schemas/`:
 | `RunManifest` | `digest-run-manifest.schema.ts` | `.../<DD>/run.json`, append-only per date |
 | `DigestDay` | `digest-day.schema.ts` | `.../<DD>/digest.json` and each `run-<N>.json` |
 | `SearchIndex` | `digest-search-index.schema.ts` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
-| `RollingCorpusRow` | `services/harvest-corpus/src/declare-rolling-corpus.ts` | one row in a configured `<dataset_root>/active/part-<slot>.jsonl` file |
+| `RollingCorpusRow` | `rolling-corpus-row.schema.ts` | one row in a configured `<dataset_root>/active/part-<slot>.jsonl` file |
 | `RotationCredit` | `services/harvest-corpus/src/declare-rolling-corpus.ts` | `<dataset_root>/active/rotation.json` |
 | `MainHistorySquashCheckpointSchema` | `main-history-squash-checkpoint.schema.ts` | `<dataset_root>/squash-main-history.meta.json` |
 | `LiveIndexSchema` | `live-index.schema.ts` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |

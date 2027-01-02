@@ -2,7 +2,7 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { measureBytes, readCouncilFile } from "@idhazh/model-guardrails/prepared-files";
+import { measureBytes, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import {
   ReportSeal, reportIncoming, reportMachineFile, reportSlots,
 } from "./council-report-slots";

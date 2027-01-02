@@ -1,7 +1,7 @@
 /** Bind the exact report bytes to the current job before its existing artifact upload. */
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
-import { councilDestination, measureBytes } from "@idhazh/model-guardrails/prepared-files";
+import { councilDestination, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { parseMachineServerEvidence } from "@idhazh/host-probes/machine-evidence";
 import {
   ReportSeal, reportInvocation, reportMachineFile, reportSealVersion, reportSlots, reportWriter,
